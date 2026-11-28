@@ -306,8 +306,8 @@ const UnsubscribeScheduleKindDocument = graphql(`
 `);
 
 const CreateWorkScheduleDocument = graphql(`
-  mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean) {
-    createWorkSchedule(input: $input, confirmLoss: $confirmLoss)
+  mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean, $copyOf: ID) {
+    createWorkSchedule(input: $input, confirmLoss: $confirmLoss, copyOf: $copyOf)
   }
 `);
 
@@ -845,16 +845,25 @@ export function useScheduleSources() {
 }
 
 /**
+ * Creates a schedule, the occurrences of routines it makes disappear confirmed first; a copy keeps the rules of the
+ * schedule it copies.
+ * @param {WorkScheduleInput} input Schedule.
+ * @param {string} [copyOf] Schedule it copies. Optional.
+ * @returns {Promise<string>} Its id.
+ */
+const createdSchedule = (input: WorkScheduleInput, copyOf?: string) =>
+  withLossConfirmation(async (confirmLoss) => (await execute(CreateWorkScheduleDocument, { input, confirmLoss, copyOf } as never)).createWorkSchedule);
+
+/**
  * Working hours edition.
  * @returns {object} Mutations.
  */
 export function useWorkScheduleMutations() {
   return {
     // The occurrences of routines a change makes disappear (no moment left) are confirmed first, with what they lose.
-    create: useCalendarMutation(
-      async (input: WorkScheduleInput) => withLossConfirmation(async (confirmLoss) => (await execute(CreateWorkScheduleDocument, { input, confirmLoss } as never)).createWorkSchedule),
-      SLOT_DEPENDENT_KEYS,
-    ),
+    create: useCalendarMutation(async (input: WorkScheduleInput) => createdSchedule(input), SLOT_DEPENDENT_KEYS),
+    // A copy keeps the rules of its schedule, even out of the limits of their durations (its error shows once opened).
+    duplicate: useCalendarMutation(async ({ input, copyOf }: { input: WorkScheduleInput; copyOf: string }) => createdSchedule(input, copyOf), SLOT_DEPENDENT_KEYS),
     update: useCalendarMutation(
       async (variables: { id: string; input: WorkScheduleInput }) =>
         withLossConfirmation(async (confirmLoss) => (await execute(UpdateWorkScheduleDocument, { ...variables, confirmLoss } as never)).updateWorkSchedule),

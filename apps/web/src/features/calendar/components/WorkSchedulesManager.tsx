@@ -209,7 +209,7 @@ function ScheduleHours({ schedule }: { schedule: { cases: unknown; startDate: st
 export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolean }) {
   const { columns, schedules, types, defaultKind, typeById, defaultLabel } = useScheduleColumns(ephemeris);
   const convert = useScheduleConversion();
-  const { create, update } = useWorkScheduleMutations();
+  const { duplicate, update } = useWorkScheduleMutations();
   const queryClient = useQueryClient();
   const setArchived = useSlotSourceArchiving('WORK_SCHEDULE', []);
 
@@ -242,7 +242,7 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
   };
   /** « Dupliquer » a schedule: saved at once with its dates, cases and type, without its exceptions, then its form opens. */
   const duplicateSchedule: DuplicateOptions<WorkSchedule, string> = {
-    duplicate: (schedule) => create.mutateAsync({ ...scheduleInputOf(schedule), label: copyName(schedule.label), exceptions: [] }),
+    duplicate: (schedule) => duplicate.mutateAsync({ input: { ...scheduleInputOf(schedule), label: copyName(schedule.label), exceptions: [] }, copyOf: schedule.id }),
     done: words.copied,
     open: (id) => {
       const copy = cachedItem(queryClient, [...calendarQueryKey, 'work-schedules'], id, (data: WorkSchedulesQuery) => data.workSchedules);

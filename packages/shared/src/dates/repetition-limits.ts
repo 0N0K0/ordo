@@ -159,6 +159,19 @@ export function stricterLimits(a: RepetitionLimits | null, b: RepetitionLimits |
 export const casesKeepLimits = (cases: readonly { rule: Recurrence | null }[]): boolean => cases.every((item) => !repetitionLimitError(item.rule, item.rule?.duration));
 
 /**
+ * Error of the first rule of some cases out of the limits of its duration (a copy opened with it), none when all keep them.
+ * @param {readonly { rule: Recurrence | null }[]} cases Cases.
+ * @returns {string | null} Message.
+ */
+export const casesLimitMessage = (cases: readonly { rule: Recurrence | null }[]): string | null => {
+  for (const item of cases) {
+    const error = repetitionLimitError(item.rule, item.rule?.duration);
+    if (error) return error.message;
+  }
+  return null;
+};
+
+/**
  * What of a rule its limits read (its rhythm and duration, not its end nor its exceptions: a series cut or moved keeps
  * them), to know a rule saved before.
  * @param {Recurrence | null} rule Rule.

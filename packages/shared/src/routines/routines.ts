@@ -1,6 +1,7 @@
 import { dayInMonth, dayOfMonthOf, daysInMonth } from '../dates/months';
 import { plural } from '../core/text';
 import { minutesToTime, timeToMinutes } from '../dates/times';
+import { DAY_MINUTES, timeSlotEnd, type TimeSlotEnd } from '../dates/time-slot';
 import { z } from 'zod';
 import { endAfter, markdownSchema, optionalText, requiredText, UserError } from '../core/rules';
 import { locatedFields } from '../core/geo';
@@ -532,6 +533,52 @@ export function routineSchedule(routine: { fromTime: string | null; dueTime: str
   return { leaveAt: null, backAt: null };
 }
 
+/**
+ * A moment of a routine as its span: its start, how long it lasts (no 24 h limit) and its end (time, and days after its
+ * start day).
+ */
+export interface MomentSpan {
+  start: string;
+  minutes: number;
+  end: TimeSlotEnd;
+}
+
+/** What a moment of a routine says of its hours: « dès », « jusqu'à » (each optional), and its duration once saved with one. */
+export interface MomentHours {
+  fromTime: string | null;
+  dueTime: string | null;
+  /** Duration from its start, in minutes (over several days too); none: read from its hours, its routine's time to spend on it, its rule's duration. Optional. */
+  minutes?: number | null;
+}
+
+/**
+ * Span of a moment of a routine, the one reader of its hours: its start, its duration and its end. Without any hour:
+ * none (any time). A duration saved with it is its own; else, read from what was saved before: « dès » and
+ * « jusqu'à » over the days of its rule's duration (« dès 08:30 jusqu'à 12:00 » over 3 days: from day 1 08:30 to day 3
+ * 12:00); only « dès »: the time to spend on it (`estimate`) from then on; only « jusqu'à »: that time up to it (from
+ * 00:00 at the earliest); without that time (or 0): `ROUTINE_DEFAULT_MINUTES`.
+ * @param {MomentHours} moment Moment.
+ * @param {number | null} [estimate] Time to spend on its routine, in minutes (saved before the durations of its moments). Optional. Default = none.
+ * @param {number} [ruleDays=1] Days each occurrence of its rule lasts (« pendant N jours », saved before). Optional. Default = 1.
+ * @returns {MomentSpan | null} Span, null without any hour.
+ */
+export function momentSpan(moment: MomentHours, estimate: number | null = null, ruleDays = 1): MomentSpan | null {
+  const { fromTime, dueTime } = moment;
+  if (!fromTime && !dueTime) return null;
+  const length = routineMinutes(estimate);
+  const start = fromTime ?? minutesToTime(Math.max(0, timeToMinutes(dueTime!) - length));
+  const days = Math.max(1, ruleDays) - 1;
+  const minutes =
+    moment.minutes && moment.minutes > 0
+      ? moment.minutes
+      : fromTime && dueTime
+        ? days * DAY_MINUTES + timeToMinutes(dueTime) - timeToMinutes(fromTime)
+        : dueTime
+          ? days * DAY_MINUTES + timeToMinutes(dueTime) - timeToMinutes(start)
+          : days * DAY_MINUTES + length;
+  return { start, minutes, end: timeSlotEnd(start, minutes) };
+}
+
 /** Start and end of a time of the day of a routine (HH:MM; end null: the midnight after the day). */
 export interface RoutineSlotSpan {
   start: string;
@@ -539,21 +586,19 @@ export interface RoutineSlotSpan {
 }
 
 /**
- * Start and end of a time of the day of a routine, the same for its display (agenda of the day) and its reminders
- * (`routineSlotAnchors`, in the app and on the server): its « dès » and its « jusqu'à »; without « jusqu'à »,
- * « dès » + the time to spend on it; without « dès », « jusqu'à » − that time (00:00 at the earliest). Without that
- * time (or 0): `ROUTINE_DEFAULT_MINUTES` (`routineMinutes`). Without any hour: none (no reminder « avant »).
- * @param {{ fromTime: string | null, dueTime: string | null }} slot Time of the day.
+ * Start and end of a time of the day of a routine on one day, the same for its display (agenda of the day) and its
+ * reminders (`routineSlotAnchors`, in the app and on the server): its span (`momentSpan`) within that day, its end at
+ * the midnight after it at the latest (« dès 23:45 » for 30 min ends at midnight). Without any hour: none (no
+ * reminder « avant »).
+ * @param {{ fromTime: string | null, dueTime: string | null }} slot Time of the day, its hours that day.
  * @param {number | null} minutes Time to spend on it (`estimate`), in minutes.
  * @returns {RoutineSlotSpan | null} Start and end, null without any hour.
  */
 export function routineSlotSpan(slot: { fromTime: string | null; dueTime: string | null }, minutes: number | null): RoutineSlotSpan | null {
-  if (!slot.fromTime && !slot.dueTime) return null;
-  const length = routineMinutes(minutes);
-  const start = slot.fromTime ?? minutesToTime(Math.max(0, timeToMinutes(slot.dueTime!) - length));
-  if (slot.dueTime) return { start, end: slot.dueTime };
-  const end = timeToMinutes(slot.fromTime!) + length;
-  return { start, end: end < 1440 ? minutesToTime(end) : null };
+  // Its hours that day only (a duration saved with it not read here).
+  const span = momentSpan({ fromTime: slot.fromTime, dueTime: slot.dueTime }, minutes);
+  if (!span) return null;
+  return { start: span.start, end: span.end.days > 0 ? null : span.end.time };
 }
 
 /**

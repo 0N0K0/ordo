@@ -55,7 +55,8 @@ export const calendarEventInputSchema = z
     }
     const start = `${event.startDate} ${event.allDay ? '' : (event.startTime ?? '')}`;
     const end = `${event.endDate} ${event.allDay ? '' : (event.endTime ?? '')}`;
-    if (!endsAfter(start, end)) context.addIssue({ code: 'custom', path: ['endDate'], message: END_AFTER_START });
+    // With hours, never a zero duration: the end strictly after the start.
+    if (!endsAfter(start, end, !event.allDay)) context.addIssue({ code: 'custom', path: ['endDate'], message: END_AFTER_START });
     if (event.recurrence?.until && event.recurrence.until < event.startDate) {
       context.addIssue({ code: 'custom', path: ['recurrence'], message: 'La fin de la répétition doit suivre le début.' });
     }

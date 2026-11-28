@@ -29,7 +29,7 @@ import {
 } from '@ordo/shared';
 import { BY_POSITION } from '../core/ordering';
 import { createLabelService } from '../core/labels';
-import { assertExists, deleteOrNotFound } from '../core/lookup';
+import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive, findActive, refuseArchived, refuseForeignArchived } from '../core/archive';
 import { prisma, unscopedPrisma } from '../../db';
 import type { Prisma, ScheduleType, WorkSchedule } from '../../generated/prisma/client';
@@ -144,10 +144,13 @@ const NO_SETTLER: ScheduleChangeSettler = async () => NOTHING_AFTER;
  * Creates a schedule.
  * @param {WorkScheduleInput} input Schedule.
  * @param {ScheduleChangeSettler} [settle] Run once checked, before it is saved. Optional. Default = none.
+ * @param {string | null} [copyOf] Schedule it copies (its rules out of limits kept). Optional. Default = none.
  * @returns {Promise<WorkSchedule>} Schedule.
  */
-export async function createWorkSchedule(input: WorkScheduleInput, settle: ScheduleChangeSettler = NO_SETTLER): Promise<WorkSchedule> {
-  const data = await scheduleData(input);
+export async function createWorkSchedule(input: WorkScheduleInput, settle: ScheduleChangeSettler = NO_SETTLER, copyOf: string | null = null): Promise<WorkSchedule> {
+  // A copy keeps the rules of its schedule, even out of the limits of their durations.
+  const source = copyOf ? await findOrNotFound(prisma.workSchedule, copyOf, 'Créneau de travail') : null;
+  const data = await scheduleData(input, null, source);
   const after = await settle((own) => [...own, scheduleRuleOf('new', input, data)]);
   const created = await prisma.workSchedule.create({ data });
   await after();

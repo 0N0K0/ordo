@@ -2394,6 +2394,11 @@ type Mutation {
     Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked).
     """
     confirmLoss: Boolean
+
+    """
+    Schedule it copies: its rules out of the limits of their durations are kept in the copy.
+    """
+    copyOf: ID
     input: WorkScheduleInput!
   ): ID!
   createWorkspace(input: WorkspaceInput!): Workspace!

@@ -1,6 +1,6 @@
 import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { Checkbox, Divider, Group, Stack, Text, TextInput, Switch } from '@mantine/core';
-import { type ScheduleCase, type ScheduleException, type ScheduleTimes, DURATION_UNITS, lastsWeeksOrMonths, timeToMinutes, type Recurrence } from '@ordo/shared';
+import { type ScheduleCase, type ScheduleException, type ScheduleTimes, DURATION_UNITS, casesLimitMessage, lastsWeeksOrMonths, timeToMinutes, type Recurrence } from '@ordo/shared';
 import { TimeSlotFields } from '../../../components/inputs/TimeSlotFields';
 
 import { useState, type ReactNode } from 'react';
@@ -255,7 +255,8 @@ export function ScheduleRepetition({ value, onChange, periodError, error }: { va
       <RepetitionField<ScheduleRepetitionValue>
         label="Horaires"
         required
-        error={error}
+        // A rule out of the limits of its duration (a copy of an older one): told at once, applied only once fixed.
+        error={error ?? casesLimitMessage([...value.cases, ...value.exceptions.flatMap((exception) => exception.cases)])}
         value={value}
         onChange={onChange}
         valid={(draft) => draft.cases.length > 0 && scheduleCasesApplicable([...draft.cases, ...draft.exceptions.flatMap((exception) => exception.cases)])}

@@ -2504,6 +2504,7 @@ export type UnsubscribeScheduleKindMutation = { unsubscribeScheduleKind: boolean
 export type CreateWorkScheduleMutationVariables = Exact<{
   input: WorkScheduleInput;
   confirmLoss?: boolean | null | undefined;
+  copyOf?: string | number | null | undefined;
 }>;
 
 
@@ -7525,8 +7526,8 @@ export const UnsubscribeScheduleKindDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<UnsubscribeScheduleKindMutation, UnsubscribeScheduleKindMutationVariables>;
 export const CreateWorkScheduleDocument = new TypedDocumentString(`
-    mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean) {
-  createWorkSchedule(input: $input, confirmLoss: $confirmLoss)
+    mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean, $copyOf: ID) {
+  createWorkSchedule(input: $input, confirmLoss: $confirmLoss, copyOf: $copyOf)
 }
     `) as unknown as TypedDocumentString<CreateWorkScheduleMutation, CreateWorkScheduleMutationVariables>;
 export const UpdateWorkScheduleDocument = new TypedDocumentString(`

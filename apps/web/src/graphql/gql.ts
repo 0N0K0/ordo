@@ -138,7 +138,7 @@ type Documents = {
     "\n  mutation SetScheduleSubscriptionLook($workspaceId: ID!, $typeId: ID, $input: ScheduleSubscriptionLookInput!) {\n    setScheduleSubscriptionLook(workspaceId: $workspaceId, typeId: $typeId, input: $input)\n  }\n": typeof types.SetScheduleSubscriptionLookDocument,
     "\n  mutation SetScheduleSubscriptionUnavailable($workspaceId: ID!, $typeId: ID, $unavailable: Boolean!, $confirmLoss: Boolean) {\n    setScheduleSubscriptionUnavailable(workspaceId: $workspaceId, typeId: $typeId, unavailable: $unavailable, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetScheduleSubscriptionUnavailableDocument,
     "\n  mutation UnsubscribeScheduleKind($workspaceId: ID!, $typeId: ID) {\n    unsubscribeScheduleKind(workspaceId: $workspaceId, typeId: $typeId)\n  }\n": typeof types.UnsubscribeScheduleKindDocument,
-    "\n  mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean) {\n    createWorkSchedule(input: $input, confirmLoss: $confirmLoss)\n  }\n": typeof types.CreateWorkScheduleDocument,
+    "\n  mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean, $copyOf: ID) {\n    createWorkSchedule(input: $input, confirmLoss: $confirmLoss, copyOf: $copyOf)\n  }\n": typeof types.CreateWorkScheduleDocument,
     "\n  mutation UpdateWorkSchedule($id: ID!, $input: WorkScheduleInput!, $confirmLoss: Boolean) {\n    updateWorkSchedule(id: $id, input: $input, confirmLoss: $confirmLoss)\n  }\n": typeof types.UpdateWorkScheduleDocument,
     "\n  mutation SetWorkScheduleEphemeris($id: ID!, $ephemeris: Boolean!, $confirmLoss: Boolean) {\n    setWorkScheduleEphemeris(id: $id, ephemeris: $ephemeris, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetWorkScheduleEphemerisDocument,
     "\n  mutation SetScheduleTypeEphemeris($id: ID!, $ephemeris: Boolean!, $confirmLoss: Boolean) {\n    setScheduleTypeEphemeris(id: $id, ephemeris: $ephemeris, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetScheduleTypeEphemerisDocument,
@@ -646,7 +646,7 @@ const documents: Documents = {
     "\n  mutation SetScheduleSubscriptionLook($workspaceId: ID!, $typeId: ID, $input: ScheduleSubscriptionLookInput!) {\n    setScheduleSubscriptionLook(workspaceId: $workspaceId, typeId: $typeId, input: $input)\n  }\n": types.SetScheduleSubscriptionLookDocument,
     "\n  mutation SetScheduleSubscriptionUnavailable($workspaceId: ID!, $typeId: ID, $unavailable: Boolean!, $confirmLoss: Boolean) {\n    setScheduleSubscriptionUnavailable(workspaceId: $workspaceId, typeId: $typeId, unavailable: $unavailable, confirmLoss: $confirmLoss)\n  }\n": types.SetScheduleSubscriptionUnavailableDocument,
     "\n  mutation UnsubscribeScheduleKind($workspaceId: ID!, $typeId: ID) {\n    unsubscribeScheduleKind(workspaceId: $workspaceId, typeId: $typeId)\n  }\n": types.UnsubscribeScheduleKindDocument,
-    "\n  mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean) {\n    createWorkSchedule(input: $input, confirmLoss: $confirmLoss)\n  }\n": types.CreateWorkScheduleDocument,
+    "\n  mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean, $copyOf: ID) {\n    createWorkSchedule(input: $input, confirmLoss: $confirmLoss, copyOf: $copyOf)\n  }\n": types.CreateWorkScheduleDocument,
     "\n  mutation UpdateWorkSchedule($id: ID!, $input: WorkScheduleInput!, $confirmLoss: Boolean) {\n    updateWorkSchedule(id: $id, input: $input, confirmLoss: $confirmLoss)\n  }\n": types.UpdateWorkScheduleDocument,
     "\n  mutation SetWorkScheduleEphemeris($id: ID!, $ephemeris: Boolean!, $confirmLoss: Boolean) {\n    setWorkScheduleEphemeris(id: $id, ephemeris: $ephemeris, confirmLoss: $confirmLoss)\n  }\n": types.SetWorkScheduleEphemerisDocument,
     "\n  mutation SetScheduleTypeEphemeris($id: ID!, $ephemeris: Boolean!, $confirmLoss: Boolean) {\n    setScheduleTypeEphemeris(id: $id, ephemeris: $ephemeris, confirmLoss: $confirmLoss)\n  }\n": types.SetScheduleTypeEphemerisDocument,
@@ -1526,7 +1526,7 @@ export function graphql(source: "\n  mutation UnsubscribeScheduleKind($workspace
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean) {\n    createWorkSchedule(input: $input, confirmLoss: $confirmLoss)\n  }\n"): typeof import('./graphql').CreateWorkScheduleDocument;
+export function graphql(source: "\n  mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean, $copyOf: ID) {\n    createWorkSchedule(input: $input, confirmLoss: $confirmLoss, copyOf: $copyOf)\n  }\n"): typeof import('./graphql').CreateWorkScheduleDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

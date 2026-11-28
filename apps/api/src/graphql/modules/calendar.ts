@@ -686,8 +686,13 @@ builder.mutationFields((t) => ({
   }),
   createWorkSchedule: t.id({
     description: 'Creates a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed.',
-    args: { input: t.arg({ type: WorkScheduleInput, required: true }), confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }) },
-    resolve: async (_root, { input, confirmLoss }) => (await schedules.createWorkSchedule(scheduleInput(input), (change) => settleScheduleChange({ apply: change }, confirmLoss ?? false))).id,
+    args: {
+      input: t.arg({ type: WorkScheduleInput, required: true }),
+      confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
+      copyOf: t.arg.id({ description: 'Schedule it copies: its rules out of the limits of their durations are kept in the copy.' }),
+    },
+    resolve: async (_root, { input, confirmLoss, copyOf }) =>
+      (await schedules.createWorkSchedule(scheduleInput(input), (change) => settleScheduleChange({ apply: change }, confirmLoss ?? false), copyOf ?? null)).id,
   }),
   updateWorkSchedule: t.boolean({
     description: 'Changes a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed.',

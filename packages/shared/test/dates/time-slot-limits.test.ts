@@ -27,6 +27,8 @@ describe('time slot: duration and end recompute each other, no 24 h limit', () =
   it('duration from the end; an end before the start on its day moves to the next day', () => {
     expect(timeSlotDuration('09:00', { time: '17:00', days: 0 })).toEqual({ minutes: 480, days: 0 });
     expect(timeSlotDuration('22:00', { time: '01:00', days: 0 })).toEqual({ minutes: 180, days: 1 });
+    // An end equal to the start: a zero duration, never the next day.
+    expect(timeSlotDuration('09:00', { time: '09:00', days: 0 })).toEqual({ minutes: 0, days: 0 });
     expect(timeSlotDuration('08:30', { time: '12:00', days: 2 })).toEqual({ minutes: 2 * 1440 + 210, days: 2 });
   });
   it('parts and words', () => {

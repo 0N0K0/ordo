@@ -123,9 +123,11 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
   const { minDate, deadline } = goesBy;
   const due = deadline ?? minDate ?? parisToday();
   const opens: RoutineOpens | null = minDate && deadline && minDate < deadline ? { mode: 'BEFORE', unit: 'DAYS', days: Math.min(MAX_OPENS_BEFORE, daysBetween(minDate, deadline)) } : null;
+  // Opened N days before: every N + 1 days, the next one opening after its due day (the limits of its « Ouverture »).
+  const recurrence = opens ? { ...DAILY_RECURRENCE, interval: opens.days + 1 } : DAILY_RECURRENCE;
   const timing: RoutineTiming = {
     startDate: parseDay(due),
-    recurrence: DAILY_RECURRENCE as unknown as Prisma.JsonValue,
+    recurrence: recurrence as unknown as Prisma.JsonValue,
     cases: [],
     moves: [],
     fromTime: null,
@@ -153,7 +155,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
           label: task.label,
           description: task.description,
           startDate: timing.startDate,
-          recurrence: toJson(DAILY_RECURRENCE),
+          recurrence: toJson(recurrence),
           slotCondition: readSlotCondition(task.slotCondition) ? toJson(task.slotCondition) : Prisma.DbNull,
           // « N jours avant » the « Échéance » of the task stay so: counted from the due day of the routine.
           reminders: toJson(normalizedReminders(readReminders(task.reminders).map((reminder) => (reminder.days ? { ...reminder, anchor: 'end' as const } : reminder)))),

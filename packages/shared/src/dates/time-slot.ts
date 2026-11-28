@@ -22,8 +22,8 @@ export function timeSlotEnd(start: string, minutes: number): TimeSlotEnd {
 }
 
 /**
- * Duration of a time slot from its start and its end: an end before the start on the same day (or equal to it) moves
- * to the next day (« 22:00 » to « 01:00 » lasts 3 h).
+ * Duration of a time slot from its start and its end: an end before the start on the same day moves to the next day
+ * (« 22:00 » to « 01:00 » lasts 3 h); an end equal to it stays (a zero duration, refused everywhere: its error shows).
  * @param {string} start Start, HH:MM.
  * @param {TimeSlotEnd} end End.
  * @returns {{ minutes: number, days: number }} Duration in minutes, and the days of its end once moved.
@@ -31,7 +31,7 @@ export function timeSlotEnd(start: string, minutes: number): TimeSlotEnd {
 export function timeSlotDuration(start: string, end: TimeSlotEnd): { minutes: number; days: number } {
   const from = timeToMinutes(start);
   const to = timeToMinutes(end.time);
-  const days = end.days === 0 && to <= from ? 1 : end.days;
+  const days = end.days === 0 && to < from ? 1 : end.days;
   return { minutes: days * DAY_MINUTES + to - from, days };
 }
 
