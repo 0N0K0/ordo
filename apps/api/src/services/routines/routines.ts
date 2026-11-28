@@ -832,7 +832,6 @@ const scalars = (data: ReturnType<typeof routineSchema.parse>) => ({
   startDate: parseDay(data.startDate),
   // « Rien » exceptions no longer on a day of their rule are dropped.
   recurrence: data.recurrence && prunedExceptions(data.recurrence, data.startDate),
-  estimate: data.estimate,
   fromTime: data.fromTime,
   dueTime: data.dueTime,
   scheduleId: data.scheduleId,
@@ -1280,7 +1279,6 @@ async function inputOf(id: string): Promise<RoutineInput> {
     parentId: routine.parentId,
     startDate: formatDay(routine.startDate),
     recurrence: storedRule(routine) ?? (routine.recurrence as RoutineInput['recurrence']),
-    estimate: routine.estimate,
     fromTime: routine.fromTime,
     dueTime: routine.dueTime,
     scheduleId: null,
@@ -2153,7 +2151,8 @@ export async function changeRoutineOccurrence(
     if (!item) throw clientError('BAD_USER_INPUT', 'Occurrence introuvable.');
     const index = cases.indexOf(item);
     const own = caseStart(item, start);
-    const slots = item.slots.map((other, position) => (position === slot ? { ...other, fromTime: window.fromTime, dueTime: window.dueTime } : other));
+    // New hours of a day: from their start to their end (its duration saved before left out).
+    const slots = item.slots.map((other, position) => (position === slot ? { ...other, fromTime: window.fromTime, dueTime: window.dueTime, minutes: null } : other));
     const split = scope === 'FOLLOWING' && hasBefore(item.recurrence, own, origin);
     // Each case moves on its own, never compared with the others: its rule (with its end) as the piece gives it.
     const pieceCase = (piece: ShiftedPiece, from: string | null) => ({ ...item, from, recurrence: piece.recurrence, slots });
@@ -2178,7 +2177,7 @@ export async function changeRoutineOccurrence(
     // Its moments, the one changed with its new times.
     const own = storedMoments(routine);
     const changedMoments = (own.length ? own : [{ fromTime: null, dueTime: null, optional: false }]).map((moment, index) =>
-      index === slot ? { ...moment, fromTime: window.fromTime, dueTime: window.dueTime } : moment,
+      index === slot ? { ...moment, fromTime: window.fromTime, dueTime: window.dueTime, minutes: null } : moment,
     );
     // Cases its repetition becomes keep its condition and its « Ouverture » (a routine with cases holds them on its cases).
     const kept = { condition: storedCondition(routine), opens: readOpens(routine.opensOn) };

@@ -19,7 +19,6 @@ import {
   type RepetitionCase,
   type RoutineCase,
   type RoutineSlot,
-  DURATION_UNITS,
 } from '@ordo/shared';
 import { useState, type ReactNode } from 'react';
 import { RepetitionEditor, type RepetitionModeValue, type RepetitionTimes } from '../../../components/recurrence/RepetitionEditor';
@@ -53,7 +52,6 @@ interface RoutineScheduleValues {
   moments: RoutineSlot[];
   opensOn: RoutineOpens | null;
   reminders: Reminder[];
-  estimate: number | null;
   location: string;
   locationLat: number | null;
   locationLon: number | null;
@@ -282,7 +280,6 @@ function RoutineRepetitionEditor({
         start={start}
         multiple
         allowNone={false}
-        durations={DURATION_UNITS}
         times={routineTimes(names)}
         onCommit={onCommit}
         endFirst
@@ -311,11 +308,13 @@ type RoutineRepetition = Pick<RoutineScheduleValues, 'startDate' | 'recurrence' 
  */
 function routineRepetitionValue(routine: Routine): RoutineRepetitionValue {
   const cases = ((routine.cases as RoutineCase[] | null) ?? []).map((item) => ({ ...item, opens: readOpens(item.opens) }));
+  // A routine has no duration of its own (its moments have theirs): one saved before is left out.
+  const rule = ruleOf(routine) ?? DAILY;
   return {
     mode: cases.length ? 'CASES' : 'RULE',
     startDate: routine.startDate,
-    recurrence: ruleOf(routine) ?? DAILY,
-    cases,
+    recurrence: { ...rule, duration: null },
+    cases: cases.map((item) => ({ ...item, recurrence: { ...item.recurrence, duration: null } })),
     slotCondition: readSlotCondition(routine.slotCondition),
     moments: (routine.moments as RoutineSlot[] | null)?.length ? (routine.moments as RoutineSlot[]) : [ANY_TIME],
     opensOn: readOpens(routine.opensOn),
@@ -452,11 +451,11 @@ export function RoutineRepetition({ values, errors, onChange, onCommit, inherite
  */
 export function RoutinePlace({ values, errors, onChange, onCommit, inherited }: RoutineFieldsProps) {
   const single = !values.cases.length && values.moments.length <= 1 ? (values.moments[0] ?? ANY_TIME) : null;
-  const { leaveAt, backAt } = routineSchedule({ ...values, fromTime: single?.fromTime ?? null, dueTime: single?.dueTime ?? null });
+  const { leaveAt, backAt } = routineSchedule({ moment: single, travelBefore: values.travelBefore, travelAfter: values.travelAfter });
   // Put in the form (and saved, field by field) once chosen, cleared or left.
   const place = useFormLocation(values, onChange, onCommit);
   const leave = leaveAt
-    ? `Partir à ${leaveAt.replace(':', ' h ')}${values.estimate && single?.dueTime ? ` (trajet et ${values.estimate} min sur place)` : ''}${backAt ? ` · retour vers ${backAt.replace(':', ' h ')}` : ''}`
+    ? `Partir à ${leaveAt.replace(':', ' h ')}${backAt ? ` · retour vers ${backAt.replace(':', ' h ')}` : ''}`
     : null;
   return (
     <Stack gap="sm">

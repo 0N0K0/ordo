@@ -4,7 +4,7 @@ import { countOf, removedLinksNote } from '../../../lib/text';
 import { summaryLabels } from '../../../components/actions/fold-summary';
 import { reminderLabel } from '../../../components/inputs/reminder-presets';
 import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
-import { Group, NumberInput, Select } from '@mantine/core';
+import { Group, Select } from '@mantine/core';
 import {
   opensFits,
   readOpens,
@@ -50,7 +50,6 @@ import { useSheetLinks } from '../../sheets/api';
 import { useRoutineCategoryItems } from '../hooks/use-category-items';
 import { itemCreator } from '../../../components/settings/create-settings-item';
 import { FormActions } from '../../../components/dialogs/FormActions';
-import { optionalNumberProps } from '../../../components/inputs/number-format';
 import { LinksField } from '../../../components/inputs/LinksField';
 import { DocumentsField } from '../../documents/components/DocumentsField';
 import { inProjectTree } from '../../tasks/lib/task-links';
@@ -79,7 +78,6 @@ interface RoutineFormValues extends Record<string, unknown> {
   parentId: string | null;
   startDate: string;
   recurrence: Recurrence;
-  estimate: number | null;
   fromTime: string | null;
   dueTime: string | null;
   slotCondition: SlotCondition | null;
@@ -153,8 +151,8 @@ function routineFormValues(routine: Routine): RoutineFormValues {
     typeId: routine.typeId ?? null,
     parentId: routine.parentId,
     startDate: routine.startDate,
-    recurrence: ruleOf(routine) ?? DAILY,
-    estimate: routine.estimate ?? null,
+    // A routine has no duration of its own (its moments have theirs): one saved before is left out.
+    recurrence: { ...(ruleOf(routine) ?? DAILY), duration: null },
     fromTime: routine.fromTime ?? null,
     slotCondition: readSlotCondition(routine.slotCondition),
     moments: (routine.moments as RoutineSlot[] | undefined) ?? [{ fromTime: null, dueTime: null, optional: false }],
@@ -197,7 +195,7 @@ function formInput(values: RoutineFormValues, inheritedFields: RoutineInheritabl
  * Fields of a routine saved on leaving them, in its panel: texts, numbers, its links and its place; its repetition once
  * a value is chosen or an hour, a number left (`RoutineRepetition`'s `onCommit`), never on each key typed.
  */
-const ON_BLUR = ['label', 'description', 'estimate', 'links', 'location', 'locationLat', 'locationLon', 'travelBefore', 'travelAfter', ...ROUTINE_REPETITION_KEYS] as const;
+const ON_BLUR = ['label', 'description', 'links', 'location', 'locationLat', 'locationLon', 'travelBefore', 'travelAfter', ...ROUTINE_REPETITION_KEYS] as const;
 
 export interface RoutineFormProps {
   /** Routine edited. */
@@ -250,7 +248,6 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
           parentId: parent?.id ?? null,
           startDate: startDate ?? (parent && parent.startDate > parisToday() ? parent.startDate : parisToday()),
           recurrence: (parent && ruleOf(parent)) ?? DAILY,
-          estimate: null,
           fromTime: null,
           slotCondition: readSlotCondition(parent?.slotCondition),
           moments: (parent?.moments as RoutineSlot[] | undefined) ?? [{ fromTime: null, dueTime: null, optional: false }],
@@ -410,7 +407,6 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
     people: values.assigneeIds.length + values.beneficiaryIds.length + values.beneficiaryRelationIds.length,
     planning: [
       values.startDate && `Première fois ${fmt.day(values.startDate)}`,
-      typeof values.estimate === 'number' && `${values.estimate} min`,
       values.deadTimes.length > 0 && countOf(values.deadTimes.length, 'temps mort'),
       current && current.trackedSeconds > 0 && formatDuration(current.trackedSeconds),
     ],
@@ -585,11 +581,10 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
                 />
               </InheritedField>
             </PanelGroup>
-            <PanelGroup title={PANEL_GROUPS.planning} collapsible defaultExpanded={false} summary={summaries.planning} invalid={invalid('startDate', 'estimate', 'deadTimes')}>
+            <PanelGroup title={PANEL_GROUPS.planning} collapsible defaultExpanded={false} summary={summaries.planning} invalid={invalid('startDate', 'deadTimes')}>
               <InheritedField {...inherited('START_DATE')}>
                 <DateField label="Première fois" required value={form.values.startDate || null} onChange={(date) => date && form.setFieldValue('startDate', date)} error={form.errors.startDate} />
               </InheritedField>
-              <NumberInput label="Temps à y consacrer" description="En minutes" min={1} max={24 * 60} allowDecimal={false} suffix=" min" {...optionalNumberProps(form, 'estimate')} />
               <DeadTimesField
                 value={form.values.deadTimes}
                 onChange={(deadTimes) => form.setFieldValue('deadTimes', deadTimes)}

@@ -94,11 +94,6 @@ export function RoutinesCard({ today }: { today: string }) {
                       {[scheduleOf(routine).leaveAt && `départ ${scheduleOf(routine).leaveAt}`, windowText(windowOf(routine))].filter(Boolean).join(' · ')}
                     </Text>
                   )}
-                  {!routine.windowFrom && !routine.windowTo && routine.estimate && (
-                    <Text size="xs" c="dimmed">
-                      {routine.estimate} min
-                    </Text>
-                  )}
                   {movableOccurrence(routine) && (
                     <IconAction label="Reporter au lendemain" size="sm" item={routine.label} onClick={() => postpone(routine)}>
                       <ArrowBendUpRightIcon aria-hidden />

@@ -668,10 +668,10 @@ describe('« Ouverture »', () => {
 });
 
 describe('times of a routine', () => {
-  it('routineSchedule: leave by the latest time less travel and time spent, back after travel', () => {
-    expect(routineSchedule({ fromTime: null, dueTime: '09:00', estimate: 20, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '08:30', backAt: '09:15' });
-    expect(routineSchedule({ fromTime: '08:00', dueTime: null, estimate: null, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '07:50', backAt: '08:45' });
-    expect(routineSchedule({ fromTime: null, dueTime: null, estimate: 20, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: null, backAt: null });
+  it('routineSchedule: leave at its start less travel, back at its end after travel', () => {
+    expect(routineSchedule({ moment: { fromTime: '08:30', dueTime: '09:00' }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '08:20', backAt: '09:15' });
+    expect(routineSchedule({ moment: { fromTime: '08:00', dueTime: null }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '07:50', backAt: '08:45' });
+    expect(routineSchedule({ moment: { fromTime: null, dueTime: null }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: null, backAt: null });
   });
 
   it('times stay within the day', () => {
@@ -679,12 +679,10 @@ describe('times of a routine', () => {
     expect(shiftTime('23:50', 20)).toBe('00:10');
   });
 
-  it('routineSlotSpan: without « jusqu’à » start + time spent (midnight at most); without « dès » end − time spent (00:00 at the earliest); 30 min by default', () => {
-    expect(routineSlotSpan({ fromTime: '08:00', dueTime: null }, null)).toEqual({ start: '08:00', end: '08:30' });
-    expect(routineSlotSpan({ fromTime: null, dueTime: '10:00' }, 0)).toEqual({ start: '09:30', end: '10:00' });
-    expect(routineSlotSpan({ fromTime: null, dueTime: '00:10' }, 30)).toEqual({ start: '00:00', end: '00:10' });
-    expect(routineSlotSpan({ fromTime: '23:45', dueTime: null }, 30)).toEqual({ start: '23:45', end: null });
-    expect(routineSlotSpan({ fromTime: null, dueTime: null }, 30)).toBeNull();
+  it('routineSlotSpan: a window of a day as it is', () => {
+    expect(routineSlotSpan({ fromTime: '08:00', dueTime: null })).toEqual({ start: '08:00', end: null });
+    expect(routineSlotSpan({ fromTime: null, dueTime: '10:00' })).toEqual({ start: '00:00', end: '10:00' });
+    expect(routineSlotSpan({ fromTime: null, dueTime: null })).toBeNull();
   });
 
   it('routineHasHours: a moment with an hour or a condition; with cases, theirs only', () => {

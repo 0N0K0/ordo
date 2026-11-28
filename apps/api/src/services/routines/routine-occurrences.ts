@@ -27,6 +27,7 @@ import {
   storedRecurrence,
   type TimeWindow,
   windowsAllowed,
+  momentDayWindows,
 } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
@@ -212,7 +213,9 @@ export function storedCondition(routine: Pick<RoutineTiming, 'slotCondition' | '
  * @returns {Recurrence | null} Rule.
  */
 export function storedRule(routine: Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition'>): Recurrence | null {
-  const rule = storedRecurrence(routine.recurrence);
+  // A routine has no duration of its own: its moments say when it is possible (one saved before is left out).
+  const stored = storedRecurrence(routine.recurrence);
+  const rule = stored && { ...stored, duration: null };
   if (routine.scheduleIds.length && routine.slotCondition === null && rule) return { ...rule, frequency: 'DAILY', interval: 1, weekdays: [], weekParity: null, parityInterval: null, weekdayParity: null, duration: null };
   return rule;
 }
@@ -287,7 +290,8 @@ export interface RoutineOccurrenceSpan extends RoutineSpan {
  * @param {Pick<RoutineTiming, 'cases' | 'startDate'>} routine Routine.
  * @returns {RoutineCase[]} Cases.
  */
-export const storedCases = (routine: Pick<RoutineTiming, 'cases' | 'startDate'>): RoutineCase[] => readRoutineCases(routine.cases, formatDay(routine.startDate));
+export const storedCases = (routine: Pick<RoutineTiming, 'cases' | 'startDate'>): RoutineCase[] =>
+  readRoutineCases(routine.cases, formatDay(routine.startDate)).map((item) => ({ ...item, recurrence: { ...item.recurrence, duration: null } }));
 
 /**
  * Times of the day of a routine following its rule: its moments, else its former window.
@@ -312,8 +316,10 @@ export function storedMoves(value: unknown): RoutineMove[] {
 
 /**
  * Every moment of the rule (or of the case) of an occurrence of a routine, in order, with the windows of a day it can
- * be done in: kept to the hours its condition on calendar schedules allows that day, out of the slots « Indisponible »
- * (several windows where slots cut it; none: not that day).
+ * be done in: those its moment makes possible that day (`momentDayWindows`: each window of the moment starting on a day
+ * of the occurrence, from its « Ouverture », and ending by its due day; a day out of it, as an occurrence moved there:
+ * the windows of that day alone), kept to the hours its condition on calendar schedules allows that day, out of the
+ * slots « Indisponible » (several windows where slots cut it; none: not that day).
  * @param {RoutineTiming} routine Routine.
  * @param {string} due Due day of the occurrence (its case).
  * @param {string} day Day.
@@ -326,7 +332,14 @@ export function momentWindows(routine: RoutineTiming, due: string, day: string, 
   const base = cases.length ? (item?.slots ?? []) : storedMoments(routine);
   const condition = cases.length ? (item?.condition ?? null) : storedCondition(routine);
   const allowed = conditionWindows(condition, (query) => schedules.slotsOn(query, day));
-  return base.map((moment) => ({ moment, windows: windowsAllowed(moment, allowed) }));
+  // Its first day: its « Ouverture » before its due day, not before the first time of the routine.
+  const opens = cases.length ? (item?.opens ?? null) : readOpens(routine.opensOn);
+  const frequency = cases.length ? (item?.recurrence.frequency ?? 'DAILY') : (storedRule(routine)?.frequency ?? 'DAILY');
+  const start = formatDay(routine.startDate);
+  const opened = routineOpenDate(due, opens, frequency);
+  const open = opened < start ? (start < due ? start : due) : opened;
+  const [first, last] = day >= open && day <= due ? [open, due] : [day, day];
+  return base.map((moment) => ({ moment, windows: momentDayWindows(moment, first, last, day).flatMap((window) => windowsAllowed(window, allowed)) }));
 }
 
 /**

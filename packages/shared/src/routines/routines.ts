@@ -3,7 +3,7 @@ import { plural } from '../core/text';
 import { minutesToTime, timeToMinutes } from '../dates/times';
 import { DAY_MINUTES, timeSlotEnd, type TimeSlotEnd } from '../dates/time-slot';
 import { z } from 'zod';
-import { endAfter, markdownSchema, optionalText, requiredText, UserError } from '../core/rules';
+import { END_AFTER_START, endAfter, markdownSchema, optionalText, requiredText, UserError } from '../core/rules';
 import { locatedFields } from '../core/geo';
 import { itemLinksSchema } from '../core/links';
 import { linkedDocumentsFields } from '../core/documents';
@@ -31,7 +31,7 @@ import { lengthLimits, limitsError, repetitionLimits, type RepetitionLimitError,
 import { timeOfDaySchema, daySchema, startDaySchema } from '../dates/times';
 import { remindersSchema } from '../dates/reminders';
 import { deadTimesSchema } from '../dates/countdowns';
-import { conditionConstrains, slotConditionSchema, type SlotCondition } from '../calendar/slot-conditions';
+import { conditionConstrains, slotConditionSchema, type SlotCondition, type TimeWindow } from '../calendar/slot-conditions';
 import { optionalColorSchema } from '../core/workspace';
 import { formatNumber } from '../core/numbers';
 import { ROUTINE_INHERITABLE_FIELDS, type RoutineInheritableField } from './routine-inheritance';
@@ -53,13 +53,16 @@ const timeOfDay = timeOfDaySchema.nullable().default(null);
 /** One time of the day a routine is done in a case (brushing teeth in the morning, at noon, in the evening). */
 export const routineSlotSchema = z
   .object({
-    /** From when, by when at the latest; null: no limit on that side. */
+    /** Its start and its end time (none: any time); saved before with only one of them: 30 min from it or up to it. */
     fromTime: timeOfDay,
     dueTime: timeOfDay,
+    /** Its duration from its start, in minutes (over several days too: its end time on a later day). Optional. */
+    minutes: z.number().int().min(1, 'Durée nulle.').max(366 * 1440).nullable().optional(),
     /** Not needed for the day to be done ("2 to 3 times a day": the third one). */
     optional: z.boolean().default(false),
   })
-  .refine(...endAfter('fromTime', 'dueTime', true));
+  // Without a duration, the end after the start (never a zero duration).
+  .refine((slot) => Boolean(slot.minutes) || !slot.fromTime || !slot.dueTime || slot.dueTime > slot.fromTime, { path: ['dueTime'], message: END_AFTER_START });
 export type RoutineSlot = z.infer<typeof routineSlotSchema>;
 
 const monthNumber = z.number().int().min(1).max(12);
@@ -254,13 +257,6 @@ export const routineSchema = z
     parentId: z.string().nullable(),
     startDate: startDaySchema,
     recurrence: recurrenceSchema,
-    /** Minutes. */
-    estimate: z
-      .number()
-      .int()
-      .min(1, 'Au moins 1 minute.')
-      .max(24 * 60, '24 heures maximum.')
-      .nullable(),
     /** Time window to do it in (HH:MM): from fromTime, by dueTime at the latest; null: no limit on that side. */
     fromTime: timeOfDay,
     dueTime: timeOfDay,
@@ -496,41 +492,22 @@ export function shiftTime(time: string, minutes: number): string {
   return minutesToTime((((timeToMinutes(time) + minutes) % 1440) + 1440) % 1440);
 }
 
-/**
- * Minutes a moment of a routine lasts without time to spend on it (`estimate` null or 0), the same for its display (agenda
- * of the day, agenda), its departure and return and its reminders.
- */
+/** Minutes a moment of a routine saved with only a start or only an end lasts (the same for its display and its reminders). */
 export const ROUTINE_DEFAULT_MINUTES = 30;
 
 /**
- * Time to spend on a routine, in minutes: its `estimate`, else `ROUTINE_DEFAULT_MINUTES`.
- * @param {number | null | undefined} estimate Time to spend on it (null or 0: none).
- * @returns {number} Minutes.
- */
-export const routineMinutes = (estimate: number | null | undefined): number => (estimate && estimate > 0 ? estimate : ROUTINE_DEFAULT_MINUTES);
-
-/**
- * Schedule of a routine done in a time window: when to leave (to be there by its latest time with its time to spend on
- * it, or at its start time) and when back; without time to spend on it, `ROUTINE_DEFAULT_MINUTES`.
- * @param {{ fromTime: string | null, dueTime: string | null, estimate: number | null, travelBefore: number, travelAfter: number }} routine Routine.
+ * Schedule of a routine done at a moment: when to leave (its start, its travel there before) and when back (its end,
+ * its travel back after); without any hour or travel, nothing to say.
+ * @param {{ moment: MomentHours | null, travelBefore: number, travelAfter: number }} routine Its moment and its travels.
  * @returns {{ leaveAt: string | null, backAt: string | null }} Times (null: nothing to say).
  */
-export function routineSchedule(routine: { fromTime: string | null; dueTime: string | null; estimate: number | null; travelBefore: number; travelAfter: number }): {
-  leaveAt: string | null;
-  backAt: string | null;
-} {
-  const estimate = routineMinutes(routine.estimate);
-  if (routine.dueTime) {
-    const before = routine.travelBefore + estimate;
-    return { leaveAt: before > 0 ? shiftTime(routine.dueTime, -before) : null, backAt: routine.travelAfter > 0 ? shiftTime(routine.dueTime, routine.travelAfter) : null };
-  }
-  if (routine.fromTime) {
-    return {
-      leaveAt: routine.travelBefore > 0 ? shiftTime(routine.fromTime, -routine.travelBefore) : null,
-      backAt: routine.travelAfter > 0 ? shiftTime(routine.fromTime, estimate + routine.travelAfter) : null,
-    };
-  }
-  return { leaveAt: null, backAt: null };
+export function routineSchedule(routine: { moment: MomentHours | null; travelBefore: number; travelAfter: number }): { leaveAt: string | null; backAt: string | null } {
+  const span = routine.moment && momentSpan(routine.moment);
+  if (!span) return { leaveAt: null, backAt: null };
+  return {
+    leaveAt: routine.travelBefore > 0 ? shiftTime(span.start, -routine.travelBefore) : null,
+    backAt: routine.travelAfter > 0 ? shiftTime(span.end.time, routine.travelAfter) : null,
+  };
 }
 
 /**
@@ -543,40 +520,81 @@ export interface MomentSpan {
   end: TimeSlotEnd;
 }
 
-/** What a moment of a routine says of its hours: « dès », « jusqu'à » (each optional), and its duration once saved with one. */
+/** What a moment of a routine says of its hours: its start (« fromTime »), its end time (« dueTime ») and its duration. */
 export interface MomentHours {
   fromTime: string | null;
   dueTime: string | null;
-  /** Duration from its start, in minutes (over several days too); none: read from its hours, its routine's time to spend on it, its rule's duration. Optional. */
+  /** Duration from its start, in minutes (over several days too); none: from its start to its end time. Optional. */
   minutes?: number | null;
 }
 
 /**
  * Span of a moment of a routine, the one reader of its hours: its start, its duration and its end. Without any hour:
- * none (any time). A duration saved with it is its own; else, read from what was saved before: « dès » and
- * « jusqu'à » over the days of its rule's duration (« dès 08:30 jusqu'à 12:00 » over 3 days: from day 1 08:30 to day 3
- * 12:00); only « dès »: the time to spend on it (`estimate`) from then on; only « jusqu'à »: that time up to it (from
- * 00:00 at the earliest); without that time (or 0): `ROUTINE_DEFAULT_MINUTES`.
+ * none (any time, the whole day). A duration saved with it is its own; else from its start to its end time; saved
+ * before with only a start or only an end: 30 min from it, or up to it (`ROUTINE_DEFAULT_MINUTES`, from 00:00 at the
+ * earliest).
  * @param {MomentHours} moment Moment.
- * @param {number | null} [estimate] Time to spend on its routine, in minutes (saved before the durations of its moments). Optional. Default = none.
- * @param {number} [ruleDays=1] Days each occurrence of its rule lasts (« pendant N jours », saved before). Optional. Default = 1.
  * @returns {MomentSpan | null} Span, null without any hour.
  */
-export function momentSpan(moment: MomentHours, estimate: number | null = null, ruleDays = 1): MomentSpan | null {
+export function momentSpan(moment: MomentHours): MomentSpan | null {
   const { fromTime, dueTime } = moment;
   if (!fromTime && !dueTime) return null;
-  const length = routineMinutes(estimate);
-  const start = fromTime ?? minutesToTime(Math.max(0, timeToMinutes(dueTime!) - length));
-  const days = Math.max(1, ruleDays) - 1;
-  const minutes =
-    moment.minutes && moment.minutes > 0
-      ? moment.minutes
-      : fromTime && dueTime
-        ? days * DAY_MINUTES + timeToMinutes(dueTime) - timeToMinutes(fromTime)
-        : dueTime
-          ? days * DAY_MINUTES + timeToMinutes(dueTime) - timeToMinutes(start)
-          : days * DAY_MINUTES + length;
+  const start = fromTime ?? minutesToTime(Math.max(0, timeToMinutes(dueTime!) - ROUTINE_DEFAULT_MINUTES));
+  const minutes = moment.minutes && moment.minutes > 0 ? moment.minutes : dueTime ? timeToMinutes(dueTime) - timeToMinutes(start) : ROUTINE_DEFAULT_MINUTES;
   return { start, minutes, end: timeSlotEnd(start, minutes) };
+}
+
+/**
+ * Moment of a routine from a span (`TimeSlotFields`): its start, its end time and its duration.
+ * @param {M} moment Moment (its other fields, « Facultatif », kept).
+ * @param {{ start: string, minutes: number }} span Start and duration.
+ * @returns {M} Moment.
+ */
+export const momentFromSpan = <M extends MomentHours>(moment: M, span: { start: string; minutes: number }): Omit<M, keyof MomentHours> & { fromTime: string; dueTime: string; minutes: number } => ({
+  ...moment,
+  fromTime: span.start,
+  dueTime: timeSlotEnd(span.start, span.minutes).time,
+  minutes: span.minutes,
+});
+
+/**
+ * Windows of a day in which a moment of an occurrence is possible: each window of the moment starting on a day of the
+ * occurrence (from its first day to its due day) and ending by the end of its due day (a moment of a day at most
+ * starting on the due day ends at its midnight at the latest), merged where they overlap, cut to that day (from 00:00: `fromTime` null; to midnight: `dueTime` null). A moment of a single day: its hours each day.
+ * Due Thursday, opened from Monday, « 08:30 for 2 days 3 h 30 »: Monday 08:30 → Wednesday 12:00 and Tuesday 08:30 →
+ * Thursday 12:00, possible from Monday 08:30 to Thursday 12:00 (one starting Wednesday would end Friday). Without
+ * hours: the whole day, each day of the occurrence.
+ * @param {MomentHours} moment Moment.
+ * @param {string} open First day of the occurrence.
+ * @param {string} due Due day.
+ * @param {string} day Day.
+ * @returns {TimeWindow[]} Windows that day (none: not possible).
+ */
+export function momentDayWindows(moment: MomentHours, open: string, due: string, day: string): TimeWindow[] {
+  if (day < open || day > due) return [];
+  const span = momentSpan(moment);
+  if (!span) return [{ fromTime: null, dueTime: null }];
+  const offset = (date: string) => daysBetween(open, date) * DAY_MINUTES;
+  const limit = offset(due) + DAY_MINUTES;
+  const merged: { from: number; to: number }[] = [];
+  for (let start = open; start <= due; start = addDays(start, 1)) {
+    const from = offset(start) + timeToMinutes(span.start);
+    // A moment of a day at most starting on the due day ends with it at the latest (« 23:45 » for 30 min: until
+    // midnight); any other one ending after it is not possible.
+    const to = start === due && span.minutes <= DAY_MINUTES ? Math.min(from + span.minutes, limit) : from + span.minutes;
+    if (to > limit || to <= from) continue;
+    const last = merged.at(-1);
+    if (last && from <= last.to) last.to = Math.max(last.to, to);
+    else merged.push({ from, to });
+  }
+  const dayFrom = offset(day);
+  const dayTo = dayFrom + DAY_MINUTES;
+  return merged
+    .filter((window) => window.to > dayFrom && window.from < dayTo)
+    .map((window) => ({
+      fromTime: window.from <= dayFrom ? null : minutesToTime(window.from - dayFrom),
+      dueTime: window.to >= dayTo ? null : minutesToTime(window.to - dayFrom),
+    }));
 }
 
 /** Start and end of a time of the day of a routine (HH:MM; end null: the midnight after the day). */
@@ -586,19 +604,16 @@ export interface RoutineSlotSpan {
 }
 
 /**
- * Start and end of a time of the day of a routine on one day, the same for its display (agenda of the day) and its
- * reminders (`routineSlotAnchors`, in the app and on the server): its span (`momentSpan`) within that day, its end at
- * the midnight after it at the latest (« dès 23:45 » for 30 min ends at midnight). Without any hour: none (no
- * reminder « avant »).
+ * Start and end of a window of a day of a routine (`momentDayWindows`, as the API gives them), the same for its display
+ * (agenda of the day) and its reminders (`routineSlotAnchors`, in the app and on the server): as it is, from 00:00
+ * without a start, until midnight without an end. Without any hour (the whole day): none (no reminder « avant »).
  * @param {{ fromTime: string | null, dueTime: string | null }} slot Time of the day, its hours that day.
- * @param {number | null} minutes Time to spend on it (`estimate`), in minutes.
  * @returns {RoutineSlotSpan | null} Start and end, null without any hour.
  */
-export function routineSlotSpan(slot: { fromTime: string | null; dueTime: string | null }, minutes: number | null): RoutineSlotSpan | null {
-  // Its hours that day only (a duration saved with it not read here).
-  const span = momentSpan({ fromTime: slot.fromTime, dueTime: slot.dueTime }, minutes);
-  if (!span) return null;
-  return { start: span.start, end: span.end.days > 0 ? null : span.end.time };
+export function routineSlotSpan(slot: { fromTime: string | null; dueTime: string | null }): RoutineSlotSpan | null {
+  // A window of a day as it is: no start, from 00:00; no end, until midnight.
+  if (!slot.fromTime && !slot.dueTime) return null;
+  return { start: slot.fromTime ?? '00:00', end: slot.dueTime };
 }
 
 /**
@@ -1261,8 +1276,6 @@ export interface RoutineBulkChanges {
   /** « Relative à »: routines added to and removed from the relations of each (never itself). */
   addRelatedIds?: string[];
   removeRelatedIds?: string[];
-  /** Minutes. */
-  estimate?: number | null;
   projectId?: string | null;
   /** Parent routine of each (« Sous-routines » of a routine); null: top-level. */
   parentId?: string | null;
@@ -1286,7 +1299,7 @@ export interface RoutineBulkChanges {
 }
 
 /** Values of the changes of several routines that each routine takes as given (null: none). */
-const ROUTINE_BULK_VALUES = ['estimate', 'projectId', 'priorityId', 'typeId'] as const;
+const ROUTINE_BULK_VALUES = ['projectId', 'priorityId', 'typeId'] as const;
 type RoutineBulkValues = Pick<RoutineBulkChanges, (typeof ROUTINE_BULK_VALUES)[number]>;
 
 /**

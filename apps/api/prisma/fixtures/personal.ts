@@ -393,10 +393,9 @@ export async function seedPersonal({
   const kidsCategory = (await createRoutineCategory({ label: 'Enfants', color: '#7950f2', parentId: null })).id;
   const healthCategory = (await createRoutineCategory({ label: 'Santé', color: '#fa5252', parentId: null })).id;
   const routine = (label: string, recurrence: Recurrence, changes: Partial<Parameters<typeof createRoutine>[0]>) =>
-    createRoutine({ label, description: null, categoryIds: [], parentId: null, startDate: day(-35), recurrence, estimate: null, projectId: null, assigneeIds: [], requiredIds: [], relatedIds: [], links: [], deadTimes: [], ...changes });
+    createRoutine({ label, description: null, categoryIds: [], parentId: null, startDate: day(-35), recurrence, projectId: null, assigneeIds: [], requiredIds: [], relatedIds: [], links: [], deadTimes: [], ...changes });
   await routine('Se brosser les dents', rule({}), {
     categoryIds: [healthCategory],
-    estimate: 3,
     assigneeIds: [lea.id, tom.id],
     cases: [
       {
@@ -424,16 +423,15 @@ export async function seedPersonal({
     travelBefore: 15,
     reminders: [{ before: 20 }],
   });
-  const homework = await routine('Devoirs', rule({ weekdays: [1, 2, 4] }), { categoryIds: [kidsCategory], fromTime: '17:30', dueTime: '19:00', estimate: 45, assigneeIds: [lea.id, tom.id] });
-  await routine('Préparer les cartables', rule({ weekdays: [1, 2, 3, 4, 7] }), { categoryIds: [kidsCategory], fromTime: '20:00', dueTime: '21:00', estimate: 10, requiredIds: [homework.id] });
-  const chores = await routine('Ménage', rule({ weekdays: [6] }), { categoryIds: [homeCategory], estimate: 90, assigneeIds: meId ? [meId, alex.id] : [alex.id] });
-  await routine('Aspirateur', rule({ weekdays: [6] }), { parentId: chores.id, categoryIds: [homeCategory], estimate: 30 });
-  await routine('Changer les draps', rule({ interval: 2, weekdays: [6] }), { parentId: chores.id, categoryIds: [homeCategory], estimate: 20 });
+  const homework = await routine('Devoirs', rule({ weekdays: [1, 2, 4] }), { categoryIds: [kidsCategory], fromTime: '17:30', dueTime: '19:00', assigneeIds: [lea.id, tom.id] });
+  await routine('Préparer les cartables', rule({ weekdays: [1, 2, 3, 4, 7] }), { categoryIds: [kidsCategory], fromTime: '20:00', dueTime: '21:00', requiredIds: [homework.id] });
+  const chores = await routine('Ménage', rule({ weekdays: [6] }), { categoryIds: [homeCategory], assigneeIds: meId ? [meId, alex.id] : [alex.id] });
+  await routine('Aspirateur', rule({ weekdays: [6] }), { parentId: chores.id, categoryIds: [homeCategory] });
+  await routine('Changer les draps', rule({ interval: 2, weekdays: [6] }), { parentId: chores.id, categoryIds: [homeCategory] });
   await routine('Arroser le jardin', rule({ frequency: 'DAILY', exceptions: Array.from({ length: 15 }, (_, index) => day(30 + index)) }), {
     categoryIds: [homeCategory],
     fromTime: '19:00',
     dueTime: '21:00',
-    estimate: 10,
     location: home.label,
     locationLat: home.lat,
     locationLon: home.lon,

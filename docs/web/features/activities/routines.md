@@ -92,7 +92,7 @@ Internes : `NONE`, `modeOptions(frequency)`, `firstValue(mode, frequency)`.
 
 | Export                                       | Rôle                                                                                                                                                     |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SlotTimesFields({ value, onChange, name, onBlur? })` | Deux `TimePicker` « dès » / « avant » d'un moment (`rangeProps` : l'autre suit quand ils se croisent) ; `onBlur` en quittant l'un d'eux. Utilisé par `MomentsEditor` et `RoutineMoveForm`. |
+| `SlotTimesFields({ value, onChange, name, onBlur?, sameDay? })` | Heures d'un moment : `TimeSlotFields` (début, durée en jours, heures, minutes, fin et son jour ; lues par `momentSpan`, écrites avec `minutes`) et la case « N’importe quand » (aucune heure ; décochée : 09:00 pendant 30 min) ; `sameDay` : les heures d'un jour (une occurrence déplacée ou changée seule, sans durée enregistrée) ; `onBlur` en quittant un champ. Utilisé par `MomentsEditor` et `RoutineMoveForm`. |
 
 ### `components/RoutineMoveForm.tsx`
 
@@ -147,7 +147,6 @@ Cellules éditables du tableau (toutes passent par `useRoutineCellEdit`, donc pa
 | Export                     | Rôle                                                                                                                                         |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `RoutineLabelCell`         | Libellé : clic ouvre le formulaire, double-clic renomme.                                                                                     |
-| `EstimateCell`             | Temps estimé (minutes).                                                                                                                      |
 | `CategoriesCell`           | Catégories (chemins, avatars), ajouts / retraits en masse.                                                                                   |
 | `RoutineLabelChipCell`     | `column` `priority` ou `type` : pastille choisie sur place (`ChipChoiceCell`) parmi les listes des tâches (`items`) ; re-choisir la valeur la vide ; sur une sélection, `priorityId` / `typeId` donnés à toutes. |
 | `AssigneesCell`            | Assignés (contributeurs du ou des projets).                                                                                                  |
@@ -332,7 +331,8 @@ Héritage des sous-routines à l’écran (règles : [Héritage](../../../busine
 | `routineMoveKind(move)`                               | Ce qu’une exception fait de l’occurrence : « annulée », « autres horaires », « fusionnée avec celle du … », « reportée au … » / « avancée au … » (« , autres horaires », « , à part de celle du jour »). |
 | `routineMoveLine(move)`                               | Exception en ligne (`ExceptionLine`, `exceptionText`). |
 | `routineExceptionLines(routine, rules)`               | Exceptions d’une routine en mots : ses déplacements (`movesOf`) et les jours « rien » de ses règles (`skippedLines`). Utilisé par `RoutineRepetition`. |
-| `describeMoments(moments)`                            | Moments en clair : « avant 08:00, 12:00–14:00 (facultatif) ». |
+| `momentText(moment)`                                  | Un moment en clair depuis `momentSpan` : « 07:30–08:00 », « 22:00–06:00 le lendemain », « dans la journée » sans heure. |
+| `describeMoments(moments)`                            | Moments en clair : « 07:30–08:00, 12:00–14:00 (facultatif) ». |
 | `routineRepetitionLines(value, names)`                | Répétition en lignes : un cas par ligne (`describeRoutineCase`), ou la règle, ses moments (donnés) et sa condition ; rien sans règle. Utilisé par `RepetitionText` et `RoutineRepetition`. |
 | `movableOccurrence(routine)`                           | Occurrence déplaçable : en cours si rien n'est coché, sinon la suivante.                                                                                                                  |
 | `panelOccurrence(routine)`                             | Occurrence ouverte par le panneau sans occurrence choisie (ses commentaires) : en cours, sinon la suivante, sinon la première ; `null` sans aucune. Utilisée par `RoutineForm` et la colonne « Commentaires » (`routine-columns.ts`, `RoutinesPage`). |

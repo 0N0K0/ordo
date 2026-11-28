@@ -19,7 +19,7 @@ import { RoutineRepetitionModal } from './RoutineSchedule';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { BeneficiariesCell } from '../../beneficiaries/components/BeneficiariesSelect';
 import { routineTreeOptions } from '../lib/routine-format';
-import { EditableMultiSelect, EditableNumber } from '../../../components/data-table/cells/EditableCells';
+import { EditableMultiSelect } from '../../../components/data-table/cells/EditableCells';
 import { EditableLabel } from '../../../components/data-table/cells/EditableLabel';
 import { AssigneesCell as SharedAssigneesCell, ProjectCell as SharedProjectCell } from '../../tasks/components/context-cells';
 import { DependencyIcon } from '../../../components/data-table/cells/DependencyIcon';
@@ -49,30 +49,6 @@ export function RoutineLabelCell({ routine, readOnly = false }: CellProps) {
       onOpen={readOnly ? undefined : () => openRoutineForm({ routine })}
       readOnly={readOnly}
       onSave={(label) => apply({ label })}
-    />
-  );
-}
-
-/**
- * Time to spend on it, in minutes: typed in place, saved when leaving the field if valid and changed (on a selection,
- * given to every routine of it).
- * @param {CellProps} props Component props.
- * @returns {JSX.Element} Cell.
- */
-export function EstimateCell({ routine, readOnly = false }: CellProps) {
-  const { apply, count } = useRoutineCellEdit(routine, 'estimate');
-  return (
-    <EditableNumber
-      value={routine.estimate}
-      label={routineCellLabel('Temps à consacrer', routine, count)}
-      decimals={0}
-      min={1}
-      max={24 * 60}
-      suffix="min"
-      schema={routineSchema.shape.estimate}
-      saveUnchanged={count > 1}
-      readOnly={readOnly}
-      onSave={(estimate) => apply({ estimate }, { estimate })}
     />
   );
 }

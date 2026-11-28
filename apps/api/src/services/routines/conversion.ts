@@ -258,7 +258,6 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
     beforeReminders: reminders.filter((reminder) => reminder.at === null).length,
     routineLinks: sumOf([routine.requires, routine.requiredBy, routine.relationsA, routine.relationsB], (links) => links.length),
     categories: routine.categories.length,
-    estimate: routine.estimate === null ? 0 : 1,
     travel: routine.travelBefore || routine.travelAfter ? 1 : 0,
     comments: routine.comments.length - comments.length,
     // Those of the other occurrences go (counted when started: one item ticked).

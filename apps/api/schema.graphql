@@ -4143,9 +4143,6 @@ type Routine {
   """Values it goes by."""
   effective: RoutineEffective!
 
-  """Minutes."""
-  estimate: Int
-
   """First occurrence of the routine (from its start)."""
   firstDate: Date
 
@@ -4182,7 +4179,7 @@ type Routine {
   locationLon: Float
 
   """
-  Times of the day following its rule or its schedules, [{ fromTime, dueTime, optional }].
+  Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, optional }]: start, end time, duration in minutes (over several days too).
   """
   moments: JSON!
 
@@ -4283,7 +4280,7 @@ type Routine {
 }
 
 """
-Same changes for several routines (omitted fields unchanged; null clears estimate, projectId, parentId, priorityId and typeId).
+Same changes for several routines (omitted fields unchanged; null clears projectId, parentId, priorityId and typeId).
 """
 input RoutineBulkChanges {
   addAssigneeIds: [ID!]
@@ -4303,9 +4300,6 @@ input RoutineBulkChanges {
 
   """HH:MM; null: no limit."""
   dueTime: String
-
-  """Minutes."""
-  estimate: Int
 
   """HH:MM; null: no limit."""
   fromTime: String
@@ -4443,9 +4437,6 @@ input RoutineInput {
   """HH:MM."""
   dueTime: String
 
-  """Minutes."""
-  estimate: Int
-
   """HH:MM."""
   fromTime: String
 
@@ -4468,7 +4459,9 @@ input RoutineInput {
   locationLat: Float
   locationLon: Float
 
-  """Times of the day, [{ fromTime, dueTime, optional }]."""
+  """
+  Moments, [{ fromTime, dueTime, minutes, optional }]: start, end time, duration in minutes (over several days too).
+  """
   moments: JSON
 
   """
@@ -4585,7 +4578,6 @@ input RoutinePatch {
 
   """HH:MM; null: no limit."""
   dueTime: String
-  estimate: Int
 
   """HH:MM; null: no limit."""
   fromTime: String

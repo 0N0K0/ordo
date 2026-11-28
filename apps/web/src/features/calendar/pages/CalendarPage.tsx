@@ -18,7 +18,7 @@ import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { parisCalendarOptions } from '../lib/paris-calendar';
 import { Group, Paper, SegmentedControl, Stack, Switch, Text } from '@mantine/core';
-import { addDays, calendarViewConfig, type CalendarDisplay, type CalendarViewConfig, entrySeconds, formatDuration, mapById, occurrenceKey, plannedSlots, routineGroupIds, routineMinutes, type ScheduleSlotTime, shiftTime, slotWords, timeToMinutes, weekLength, taskPlacement, type TaskSpanKind } from '@ordo/shared';
+import { addDays, calendarViewConfig, type CalendarDisplay, type CalendarViewConfig, entrySeconds, formatDuration, mapById, occurrenceKey, plannedSlots, routineGroupIds, ROUTINE_DEFAULT_MINUTES, type ScheduleSlotTime, shiftTime, slotWords, timeToMinutes, weekLength, taskPlacement, type TaskSpanKind } from '@ordo/shared';
 import { CalendarDotsIcon, CalendarPlusIcon, CalendarStarIcon, ClockIcon, FilePdfIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -456,7 +456,8 @@ export function CalendarPage() {
                   assigneeIds: routine.assigneeIds,
                   fromTime: window.fromTime,
                   dueTime: window.dueTime,
-                  minutes: routineMinutes(routine.estimate),
+                  // Its window that day (30 min from a start without an end).
+                  minutes: window.fromTime && window.dueTime ? timeToMinutes(window.dueTime) - timeToMinutes(window.fromTime) : ROUTINE_DEFAULT_MINUTES,
                   position: order.get(routine.id) ?? routine.position,
                   requiredIds: routine.requiredIds,
                   travelBefore: routine.travelBefore,

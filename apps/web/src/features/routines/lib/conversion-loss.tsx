@@ -33,7 +33,6 @@ const LOSS_TEXT: Record<ConversionLossKind, (count: number) => string> = {
   beforeReminders: (count) => countWith(count, 'rappel « avant »', ['son', 'ses'], 'rappels « avant »'),
   routineLinks: (count) => `${countWith(count, 'lien', ['son', 'ses'])} « Dépend de » ou « Relative à » avec d’autres routines`,
   categories: (count) => countWith(count, 'catégorie', ['sa', 'ses']),
-  estimate: () => 'son temps à y consacrer',
   travel: () => 'ses trajets',
   comments: (count) => countWith(count, 'commentaire des autres occurrences', ['le', 'les'], 'commentaires des autres occurrences'),
   checklists: (count) => countWith(count, 'autre liste à cocher commencée', ['son', 'ses'], 'autres listes à cocher commencées'),

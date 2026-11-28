@@ -243,7 +243,6 @@ builder.prismaObject('Routine', {
       select: { recurrence: true, scheduleIds: true, slotCondition: true },
       resolve: (routine) => occurrences.storedRule(routine) ?? routine.recurrence,
     }),
-    estimate: t.exposeInt('estimate', { nullable: true, description: 'Minutes.' }),
     projectId: t.exposeID('projectId', { nullable: true }),
     fromTime: t.exposeString('fromTime', { nullable: true, description: 'Time to do it from (HH:MM), its own (see windowFrom).' }),
     slotCondition: t.field({
@@ -252,7 +251,7 @@ builder.prismaObject('Routine', {
       description: 'Following its rule: on or out of calendar schedules, in groups combined with and / or (the filters of the tables); null: any time.',
       resolve: (routine) => occurrences.storedCondition(routine),
     }),
-    moments: t.field({ type: 'JSON', description: 'Times of the day following its rule or its schedules, [{ fromTime, dueTime, optional }].', resolve: (routine) => occurrences.storedMoments(routine) }),
+    moments: t.field({ type: 'JSON', description: 'Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, optional }]: start, end time, duration in minutes (over several days too).', resolve: (routine) => occurrences.storedMoments(routine) }),
     reminders: t.field({
       type: [ReminderRef],
       description: 'Reminders: minutes (24 hours at most) before the start or the end of each time of the day on the first day (« Ouverture ») or the due day of an occurrence (`anchor`), or a time of one of those days or of some days before it.',
@@ -423,10 +422,9 @@ const RoutineInputType = builder.inputType('RoutineInput', {
     parentId: t.id(),
     startDate: t.field({ type: 'Date', required: true }),
     recurrence: t.field({ type: 'JSON', required: true }),
-    estimate: t.int({ description: 'Minutes.' }),
     fromTime: t.string({ description: 'HH:MM.' }),
     slotCondition: t.field({ type: 'JSON', description: 'Following its rule: on or out of calendar schedules, in groups (and / or); null: any time.' }),
-    moments: t.field({ type: 'JSON', description: 'Times of the day, [{ fromTime, dueTime, optional }].' }),
+    moments: t.field({ type: 'JSON', description: 'Moments, [{ fromTime, dueTime, minutes, optional }]: start, end time, duration in minutes (over several days too).' }),
     cases: t.field({ type: 'JSON', description: 'Cases (days and times of the day); empty: the repetition.' }),
     reminders: t.field({ type: [ReminderInput] }),
     deadTimes: t.field({ type: [DeadTimeInput], required: true, description: '« Temps morts », 20 at most; required, as links: an omitted field never wipes them.' }),
@@ -487,7 +485,6 @@ const RoutinePatch = builder.inputType('RoutinePatch', {
     priorityId: t.id({ description: 'Null: none.' }),
     typeId: t.id({ description: 'Null: none.' }),
     parentId: t.id({ description: 'Null: top level.' }),
-    estimate: t.int(),
     assigneeIds: t.idList(),
     beneficiaryIds: t.idList(),
     beneficiaryRelationIds: t.idList(),
@@ -513,7 +510,7 @@ const RoutineSlotTickInput = builder.inputType('RoutineSlotTick', {
 });
 
 const RoutineBulkChangesInput = builder.inputType('RoutineBulkChanges', {
-  description: 'Same changes for several routines (omitted fields unchanged; null clears estimate, projectId, parentId, priorityId and typeId).',
+  description: 'Same changes for several routines (omitted fields unchanged; null clears projectId, parentId, priorityId and typeId).',
   fields: (t) => ({
     addCategoryIds: t.idList(),
     removeCategoryIds: t.idList(),
@@ -523,7 +520,6 @@ const RoutineBulkChangesInput = builder.inputType('RoutineBulkChanges', {
     removeRequiredIds: t.idList(),
     addRelatedIds: t.idList({ description: '« Relative à » added (never to itself).' }),
     removeRelatedIds: t.idList(),
-    estimate: t.int({ description: 'Minutes.' }),
     projectId: t.id(),
     parentId: t.id({ description: 'Parent routine of each (put under it as its sub-routines); null: top-level.' }),
     priorityId: t.id(),
@@ -556,7 +552,6 @@ const routineInput = (input: typeof RoutineInputType.$inferInput): RoutineInput 
   parentId: idOrNull(input.parentId),
   startDate: input.startDate,
   recurrence: input.recurrence as RoutineInput['recurrence'],
-  estimate: input.estimate ?? null,
   fromTime: input.fromTime ?? null,
   scheduleId: null,
   scheduleAnchor: null,
@@ -823,7 +818,6 @@ builder.mutationFields((t) => ({
       if (input.priorityId !== undefined) changes.priorityId = idOrNull(input.priorityId);
       if (input.typeId !== undefined) changes.typeId = idOrNull(input.typeId);
       if (input.parentId !== undefined) changes.parentId = idOrNull(input.parentId);
-      if (input.estimate !== undefined) changes.estimate = input.estimate;
       if (input.assigneeIds) changes.assigneeIds = input.assigneeIds;
       if (input.beneficiaryIds) changes.beneficiaryIds = input.beneficiaryIds;
       if (input.beneficiaryRelationIds) changes.beneficiaryRelationIds = input.beneficiaryRelationIds;
@@ -872,7 +866,6 @@ builder.mutationFields((t) => ({
         removeRequiredIds: list(changes.removeRequiredIds),
         addRelatedIds: list(changes.addRelatedIds),
         removeRelatedIds: list(changes.removeRelatedIds),
-        estimate: changes.estimate,
         projectId: changes.projectId === undefined ? undefined : idOrNull(changes.projectId),
         parentId: changes.parentId === undefined ? undefined : idOrNull(changes.parentId),
         priorityId: changes.priorityId === undefined ? undefined : idOrNull(changes.priorityId),

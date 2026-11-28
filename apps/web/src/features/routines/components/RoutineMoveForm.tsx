@@ -143,7 +143,7 @@ export function RoutineMoveForm({ routineId, date: firstDate, onDone }: { routin
             <LabeledField label="Horaires">
               {times.map((item, index) => (
                 <Group key={index} gap={6} wrap="nowrap">
-                  <SlotTimesFields value={item} onChange={(changes) => changeTimes(index, changes)} name={`moment ${index + 1}`} />
+                  <SlotTimesFields sameDay value={item} onChange={({ fromTime, dueTime }) => changeTimes(index, { fromTime, dueTime })} name={`moment ${index + 1}`} />
                 </Group>
               ))}
             </LabeledField>

@@ -1,6 +1,8 @@
 import {
   byPosition,
   childrenByParent,
+  endDayText,
+  momentSpan,
   DAILY_RECURRENCE,
   mapById,
   moveKey,
@@ -159,17 +161,28 @@ export const windowOf = (routine: Routine) => ({ fromTime: routine.windowFrom, d
  * @param {Routine} routine Routine.
  * @returns {{ leaveAt: string | null, backAt: string | null }} Times.
  */
-export const scheduleOf = (routine: Routine) => routineSchedule({ ...routine, ...windowOf(routine) });
+export const scheduleOf = (routine: Routine) => routineSchedule({ moment: windowOf(routine), travelBefore: routine.travelBefore, travelAfter: routine.travelAfter });
 
 /** Window as words (« 8:20–8:30 », « avant 8:30 »): the shared brick, also used by the rings pushed by the API. */
 export { windowText };
 
 /**
- * Moments as text: "avant 08:00, 12:00–14:00 (facultatif)".
+ * A moment as text, from its span (`momentSpan`): "07:30–08:00", "22:00–06:00 le lendemain", "dans la journée" without hours.
+ * @param {RoutineSlot} moment Moment.
+ * @returns {string} Text.
+ */
+export function momentText(moment: RoutineSlot): string {
+  const span = momentSpan(moment);
+  if (!span) return 'dans la journée';
+  return `${span.start}–${span.end.time}${span.end.days ? ` ${endDayText(span.end.days)}` : ''}`;
+}
+
+/**
+ * Moments as text: "07:30–08:00, 12:00–14:00 (facultatif)".
  * @param {readonly RoutineSlot[]} moments Moments.
  * @returns {string} Text.
  */
-export const describeMoments = (moments: readonly RoutineSlot[]): string => moments.map((moment) => `${windowText(moment) || 'dans la journée'}${moment.optional ? ' (facultatif)' : ''}`).join(', ');
+export const describeMoments = (moments: readonly RoutineSlot[]): string => moments.map((moment) => `${momentText(moment)}${moment.optional ? ' (facultatif)' : ''}`).join(', ');
 
 /**
  * Repetition and times of a routine case in words: "Tous les jours · avant 08:00, 12:00–14:00, dès 20:00 (facultatif)".

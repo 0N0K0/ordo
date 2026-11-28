@@ -188,8 +188,6 @@ export interface RemindedRoutine {
   label: string;
   archived: boolean;
   location?: string | null;
-  /** Time to spend on it, in minutes: the end of a time without « jusqu'à », the start of one without « dès ». */
-  estimate: number | null;
   /** Due day of its current occurrence. */
   currentDate?: string | null;
   reminders: readonly ReminderValue[];
@@ -212,17 +210,16 @@ export type RoutineRing<R> = PlannedRing & { routine: R; slot: number; current: 
 const openingRingDay = (occurrence: Pick<RemindedRoutineOccurrence, 'day' | 'firstDay'>): string | null => (occurrence.firstDay === undefined ? occurrence.day : occurrence.firstDay);
 
 /**
- * Instants the reminders « avant » of a time of the day count from on a day: its start and its end (`routineSlotSpan`,
- * as the agenda shows it: « dès » / « jusqu'à », the other one from the time to spend on it; no end: the Paris midnight
- * after the day), Paris time: on the first day of the opening it shows on for the anchors `start` and `openEnd`, on
- * the due day for `dueStart` and `end`. A time without any hour has none (no reminder « avant »).
+ * Instants the reminders « avant » of a time of the day count from on a day: its start and its end that day
+ * (`routineSlotSpan`, as the agenda shows it; no end: the Paris midnight after the day), Paris time: on the first day of
+ * the opening it shows on for the anchors `start` and `openEnd`, on the due day for `dueStart` and `end`. A time
+ * without any hour has none (no reminder « avant »).
  * @param {string} day Day.
  * @param {Omit<RemindedRoutineSlot, 'slot'>} slot Time of the day, with its hours that day.
- * @param {number | null} minutes Time to spend on the routine (`estimate`).
  * @returns {{ start: Date, end: Date } | null} Its start and its end, null without any hour.
  */
-export function routineSlotAnchors(day: string, slot: Omit<RemindedRoutineSlot, 'slot'>, minutes: number | null): { start: Date; end: Date } | null {
-  const span = routineSlotSpan(slot, minutes);
+export function routineSlotAnchors(day: string, slot: Omit<RemindedRoutineSlot, 'slot'>): { start: Date; end: Date } | null {
+  const span = routineSlotSpan(slot);
   if (!span) return null;
   return { start: parisInstant(day, span.start), end: span.end ? parisInstant(day, span.end) : parisInstant(addDays(day, 1)) };
 }
@@ -280,7 +277,7 @@ export function routineRings<R extends RemindedRoutine>(routines: readonly R[], 
        */
       const before = (slots: readonly RemindedRoutineSlot[], day: string, [startAnchor, endAnchor]: [ReminderAnchor, ReminderAnchor]) =>
         slots.flatMap((slot) => {
-          const span = routineSlotAnchors(day, slot, routine.estimate);
+          const span = routineSlotAnchors(day, slot);
           if (!span) return [];
           const slotKey = `${key}:${slot.slot}`;
           return [...remindersBefore(slotKey, span.start, routine.reminders, startAnchor), ...remindersBefore(slotKey, span.end, routine.reminders, endAnchor)].map((reminder) => ({ ...reminder, slot: slot.slot }));

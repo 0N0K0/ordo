@@ -70,7 +70,6 @@ const routine = (id: string, dates: string[], reminders: ReminderValue[], hasSub
   id,
   label: `Routine ${id}`,
   archived: false,
-  estimate: null,
   currentDate: dates[0],
   reminders,
   reminderOccurrences: dates.map((date) => ({

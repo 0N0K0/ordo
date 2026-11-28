@@ -146,7 +146,6 @@ export function AddRoutineRow({ categoryId, projectId, groupName }: { categoryId
           parentId: null,
           startDate: parisToday(),
           recurrence: DAILY,
-          estimate: null,
           projectId,
           assigneeIds: [],
           requiredIds: [],

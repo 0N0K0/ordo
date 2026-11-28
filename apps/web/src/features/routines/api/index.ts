@@ -56,7 +56,6 @@ const RoutinesDataDocument = graphql(`
       parentId
       startDate
       recurrence
-      estimate
       fromTime
       dueTime
       slotCondition
@@ -434,7 +433,6 @@ function draftRoutine(input: RoutineInput, routines: readonly Routine[]): Routin
     hasSubRoutines: false,
     startDate: input.startDate,
     recurrence: input.recurrence,
-    estimate: input.estimate ?? null,
     fromTime: input.fromTime ?? null,
     dueTime: input.dueTime ?? null,
     slotCondition: input.slotCondition ?? null,
@@ -590,7 +588,6 @@ export interface RoutinePatchValues {
   priorityId?: string | null;
   typeId?: string | null;
   parentId?: string | null;
-  estimate?: number | null;
   assigneeIds?: string[];
   beneficiaryIds?: string[];
   beneficiaryRelationIds?: string[];
@@ -637,7 +634,6 @@ export function routineInputOf(routine: Routine): RoutineInput {
     parentId: routine.parentId,
     startDate: routine.startDate,
     recurrence: storedRecurrence(routine.recurrence) ?? (routine.recurrence as Recurrence),
-    estimate: routine.estimate,
     fromTime: routine.fromTime,
     dueTime: routine.dueTime,
     slotCondition: readSlotCondition(routine.slotCondition),

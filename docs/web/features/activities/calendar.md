@@ -348,7 +348,7 @@ Utilisés par `ScheduleSettings`.
 
 ### `lib/routine-layout.ts`
 
-- `RoutineBlock` (interface) : occurrence à heures d’une routine à placer (jour, assignés, fenêtre, minutes — `routineMinutes(estimate)`, 30 sans temps estimé —, position, routines requises, trajets, `travelWithin`).
+- `RoutineBlock` (interface) : occurrence à heures d’une routine à placer (jour, assignés, fenêtre, minutes — la longueur de sa fenêtre du jour, `ROUTINE_DEFAULT_MINUTES` pour une fenêtre sans fin —, position, routines requises, trajets, `travelWithin`).
 - `placeRoutineBlocks(blocks)` : places (`start`, `end`, `leave`, `back`) jour par jour, une chose à la fois par personne, dépendances puis ordre manuel ; au plus tôt dans la fenêtre, ou au plus tard avec seulement une heure limite. Utilisé par `CalendarPage`.
 - Internes : `BlockPlace`, `Interval`, `toTime`, `NOBODY`, `inOrder`.
 

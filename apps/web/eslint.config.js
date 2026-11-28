@@ -128,6 +128,12 @@ const NO_FEATURES = {
 const RESTRICTED_SYNTAX = [
   // Sizes of the texts: one maximum per kind.
   ...TEXT_SIZE_RULES,
+  // The hours of a moment of a routine (start, duration, over several days too) are read by its accessor; the windows of
+  // a day the API gives (`slots`, `windowFrom` / `windowTo`) are read as they are.
+  {
+    selector: "MemberExpression[property.name=/^(fromTime|dueTime)$/][object.name=/^moments?$/], MemberExpression[property.name=/^(fromTime|dueTime)$/][object.object.property.name='moments']",
+    message: 'Lire un moment de routine par momentSpan (@ordo/shared) : début, durée et fin, sur plusieurs jours aussi.',
+  },
   // The hours of a case (over several days too) are read by their accessors: no list of their ranges walked by hand.
   {
     selector: "CallExpression[callee.object.property.name='ranges']",
@@ -224,12 +230,7 @@ const RESTRICTED_SYNTAX = [
   // Start and end of a moment of a routine, the same in its display and its reminders.
   {
     selector: "CallExpression[callee.name='shiftTime'][arguments.0.property.name=/^(fromTime|dueTime)$/]",
-    message: 'Utiliser routineSlotSpan(moment, minutes) (@ordo/shared, routines) : début et fin d’un moment, les mêmes pour l’affichage et les rappels.',
-  },
-  // Time of a routine without estimate: 30 min everywhere, one constant.
-  {
-    selector: "LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/][left.property.name='estimate'][right.type='Literal'][right.raw=/^[0-9]/]",
-    message: 'Utiliser routineMinutes(estimate) (@ordo/shared, routines) : le temps d’une routine, ROUTINE_DEFAULT_MINUTES sans temps estimé.',
+    message: 'Utiliser routineSlotSpan(moment) ou momentSpan (@ordo/shared, routines) : début et fin d’un moment, les mêmes pour l’affichage et les rappels.',
   },
   {
     selector: "JSXAttribute[name.name='kinds'] > JSXExpressionContainer > ArrayExpression",
