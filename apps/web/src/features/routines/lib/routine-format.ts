@@ -14,7 +14,8 @@ import {
   type RoutineSlot,
   type SlotCondition,
   routineSchedule,
-  routineState,
+  routineLateAt,
+  routineStateAt,
   windowText,
   type RoutineState,
 } from '@ordo/shared';
@@ -69,17 +70,34 @@ export const doneAtParts = (doneAt: string): RoutineDoneAt => {
 };
 
 /**
- * State of a routine today: « à faire » only while its slots allow it now (« à venir » otherwise). A routine that has
- * sub-routines (a group) is never to do itself, nor late: « à venir » (its progress is read from its sub-routines).
+ * State of a routine now (`routineStateAt`): late once the last window of its current occurrence has ended (a night
+ * due Monday: from Tuesday 06:00), « à faire » only while its slots allow it now (« à venir » otherwise). A routine
+ * that has sub-routines (a group) is never to do itself, nor late: « à venir » (its progress is read from its
+ * sub-routines).
  * @param {Routine} routine Routine.
- * @param {string} today Today.
  * @param {boolean} [doable] Its slot rule allows now. Optional. Default = true.
+ * @param {Date} [now] Now. Optional. Default = now.
  * @returns {RoutineState} State.
  */
-export const currentRoutineState = (routine: Routine, today: string, doable = true): RoutineState => {
+export const currentRoutineState = (routine: Routine, doable = true, now = new Date()): RoutineState => {
   if (routine.hasSubRoutines) return 'upcoming';
-  const state = routineState(routine.currentDueDate, isDone(routine), today);
+  const state = routineStateAt(routine.currentDate, routine.currentLateFrom, isDone(routine), now);
   return state === 'due' && !doable ? 'upcoming' : state;
+};
+
+/**
+ * When the current occurrence of a routine runs until once its due day is over, its last window still running (a
+ * night due Monday, on Tuesday before 06:00: « 06:00 »; « 08:30 for 2 days 3 h 30 » due Thursday, on Friday: « sam. 30
+ * nov. 12:00 »): its badge says « Jusqu’à … ». None on its due day or before, nor once late.
+ * @param {Routine} routine Routine.
+ * @param {string} today Today (Paris).
+ * @param {Date} [now] Now. Optional. Default = now.
+ * @returns {string | null} Time (HH:MM, Paris), with its day when it is not today; null: none.
+ */
+export const runningUntil = (routine: Routine, today: string, now = new Date()): string | null => {
+  if (!routine.currentLateFrom || !routine.currentDueDate || routine.currentDueDate === today || routineLateAt(routine.currentLateFrom, isDone(routine), now)) return null;
+  const { date, time } = parisParts(routine.currentLateFrom);
+  return date === today ? time : `${fmt.weekday(date)} ${time}`;
 };
 
 /**

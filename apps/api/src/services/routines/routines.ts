@@ -48,6 +48,8 @@ import {
   OPENS_MISFIT,
   opensMisfits,
   routineRuleLimitError,
+  occurrenceEnd,
+  type TimeWindow,
   ROUTINE_INHERITABLE_FIELDS,
   routineBulkValues,
   timingHeirs,
@@ -117,6 +119,7 @@ import {
   NEAR_DAYS,
   NO_SCHEDULES,
   occurrenceSpansBetween,
+  routineReach,
   occurrenceTiming,
   remember,
   ruleSpans,
@@ -135,6 +138,7 @@ import {
   hasSubRoutines,
   LATEST_CHECKS,
   withinWindows,
+  momentEndOn,
 } from './routine-occurrences';
 import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, loadRoutineInheritance, syncInheritedRoutineProjects, withOwnMoves, type StoredInheritingRoutine } from './routine-inheritance';
 
@@ -146,15 +150,18 @@ import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, fre
  * when the routine comes with its latest ones (`checks`, with those of its occurrences kept apart: `ticksOf`); else the
  * first. To take a tick away, the current one among them is the one ticked last (by when it was done: the one a tick
  * was just given to).
+ * At an instant (now by default), an earlier occurrence whose last window still runs (a night due Monday, on Tuesday
+ * 03:00) and that is not done stays the current one; the one opened that day is then the next one. On a day given
+ * alone, the occurrences of that day.
  * @param {RoutineTiming & { checks?: readonly RoutineTick[] }} routine Routine (with its latest ticks, optional).
- * @param {string} [today] Today. Optional. Default = today in Paris.
+ * @param {string | Date} [at] Instant, or a day alone. Optional. Default = now.
  * @param {ScheduleContext} [schedules] Schedules. Optional. Default = none.
  * @param {boolean} [unticking] For a tick taken away. Optional. Default = false.
  * @returns {{ current: string | null, next: string | null }} Occurrences.
  */
 export function occurrencesOf(
   given: RoutineTiming & { checks?: readonly RoutineTick[] },
-  today = parisToday(),
+  at: string | Date = new Date(),
   schedules: ScheduleContext = NO_SCHEDULES,
   unticking = false,
 ): { current: string | null; next: string | null } {
@@ -162,7 +169,11 @@ export function occurrencesOf(
   if (given.archivedAt) return { current: null, next: null };
   const routine = occurrenceTiming(given, schedules);
   const checks = ticksOf(given, schedules);
-  return remember(routine, schedules, joinedKey('occurrences', today, checks ? 'ticks' : '', unticking ? 'untick' : ''), () => {
+  const now = typeof at === 'string' ? null : at;
+  const today = typeof at === 'string' ? at : dayIn(at, PARIS);
+  // To the minute: the fields of a request read the same.
+  const minute = now ? String(Math.floor(now.getTime() / 60_000)) : '';
+  return remember(routine, schedules, joinedKey('occurrences', today, minute, checks ? 'ticks' : '', unticking ? 'untick' : ''), () => {
     const start = formatDay(routine.startDate);
     /**
      * Occurrences of the rule alone around a day: looked for close to it first, further when none is there.
@@ -185,7 +196,43 @@ export function occurrencesOf(
     const ticks = checks?.map((check) => ({ date: formatDay(check.date), doneAt: check.doneAt?.getTime() })) ?? [];
     const pick = (dates: string[]) =>
       checks ? ((unticking ? lastTicked(dates, ticks) : undefined) ?? dates.find((date) => !occurrenceDone(routine, date, checks, schedules)) ?? dates.at(-1)!) : dates[0];
-    return movedOccurrences(compute, liveMoves(routine, schedules), today, pick);
+    const moves = liveMoves(routine, schedules);
+    const found = movedOccurrences(compute, moves, today, pick);
+    if (!now || !found.current) return found;
+    // An earlier one still running (its last window not ended) and not done stays current, the earliest first; to take
+    // a tick away, the one ticked last.
+    for (let back = routineReach(routine); back >= 1; back -= 1) {
+      const earlier = movedOccurrences(compute, moves, addDays(today, -back), pick).current;
+      if (!earlier || earlier >= found.current || occurrenceEndOf(routine, earlier, schedules).lateFrom.getTime() <= now.getTime()) continue;
+      if (unticking) return { current: lastTicked([earlier, found.current], ticks) ?? found.current, next: found.next };
+      if (checks && occurrenceDone(routine, earlier, checks, schedules)) continue;
+      return { current: earlier, next: found.current };
+    }
+    return found;
+  });
+}
+
+/**
+ * Last day and instant an occurrence of a routine is late from (`occurrenceEnd`, Paris time): the end of the last of
+ * its windows allowed (its condition, the slots « Indisponible »), from its real due day to the last day its moments
+ * reach (« 08:00–09:00 »: 09:00; a night due Monday: Tuesday 06:00; a moved one with other hours: those hours, no
+ * night after them); without any, the midnight after its real due day; on the « quand » it goes by (inherited too:
+ * `occurrenceTiming`, which gives a routine already read as it goes back as it is).
+ * @param {RoutineTiming} given Routine.
+ * @param {string} date Day that identifies the occurrence.
+ * @param {ScheduleContext} [schedules] Schedules. Optional. Default = none.
+ * @param {RoutineSpan} [known] Its span when already found. Optional. Default = looked for.
+ * @returns {{ last: string, lateFrom: Date }} Last day with a window, and the instant it is late from.
+ */
+export function occurrenceEndOf(given: RoutineTiming, date: string, schedules: ScheduleContext = NO_SCHEDULES, known?: RoutineSpan): { last: string; lateFrom: Date } {
+  const routine = occurrenceTiming(given, schedules);
+  return remember(routine, schedules, `end|${date}`, () => {
+    const span = known ?? occurrenceOn(routine, date, schedules);
+    const realDue = span?.due ?? span?.end ?? occurrenceDueDay(liveMoves(routine, schedules), date);
+    const slots = slotsOf(routine, date, schedules).map((slot) => ({ ...slot, done: false }));
+    const days: { day: string; windows: TimeWindow[] }[] = [];
+    for (let day = realDue; day <= (span?.last ?? realDue); day = addDays(day, 1)) days.push({ day, windows: slotsOnDay(routine, date, day, slots, schedules).flatMap((slot) => slot.windows) });
+    return occurrenceEnd(realDue, days);
   });
 }
 
@@ -364,11 +411,15 @@ export interface RoutineReminderOccurrence {
 }
 
 /**
- * Time of the day of an occurrence as its reminders read it: its rank and its hours.
- * @param {{ index: number, fromTime: string | null, dueTime: string | null }} slot Time of the day.
+ * Time of the day of an occurrence as its reminders read it on a day: its rank and its hours that day (those of the
+ * windows starting that day); one running past midnight (a night « 22:00–06:00 », `momentEndOn`) ends with its window,
+ * the day after (`endDays`): its reminders « avant » the end count from 06:00 the next day. Its key stays its rank.
+ * @param {RoutineDaySlot & { index: number }} slot Time of the day.
  * @returns {RemindedRoutineSlot} Time of the day.
  */
-const remindedSlot = ({ index, fromTime, dueTime }: { index: number; fromTime: string | null; dueTime: string | null }): RemindedRoutineSlot => ({ slot: index, fromTime, dueTime });
+const remindedSlot = ({ index, fromTime, dueTime, endDays, endTime }: RoutineDaySlot & { index: number }): RemindedRoutineSlot =>
+  // Ending at a midnight: 00:00 the day after.
+  endDays ? { slot: index, fromTime, dueTime: endTime ?? '00:00', endDays: endTime ? endDays : endDays + 1 } : { slot: index, fromTime, dueTime };
 
 /**
  * Occurrences the reminders of a routine ring for: its current one while not done and its next one (a reminder up to 24
@@ -398,7 +449,8 @@ export function reminderOccurrences(routine: RoutineTiming & { checks: { date: D
   // Each occurrence once: one kept apart, due after the day of its rule, overlaps the later days too.
   return [...new Set([current, next, ...later])].flatMap((due) => {
     if (!due) return [];
-    const ticked = new Set(due === current ? (ticksOf(routine, schedules) ?? []).filter((check) => formatDay(check.date) === due).map((check) => check.slot) : []);
+    // Its own ticks, whichever it is (at 03:00 the next one may be ticked already).
+    const ticked = new Set((ticksOf(routine, schedules) ?? []).filter((check) => formatDay(check.date) === due).map((check) => check.slot));
     const slots = slotsOf(routine, due, schedules);
     // A done occurrence (every required time ticked) rings no more.
     if (slots.every((slot, index) => ticked.has(index) || slot.optional)) return [];
@@ -440,7 +492,7 @@ function occurrenceOrigin(moves: readonly RoutineMove[], occurrence: string): { 
  * condition on calendar schedules allows that day, out of the slots « Indisponible » (several windows where slots cut
  * it); one without any window that day, not ticked, has none (`windows` empty: neither listed nor counted that day, but
  * still to do for the occurrence to be done); a ticked one stays as it is (it shows on the day it was done). An
- * occurrence moved keeps its own (it lasts its new day only).
+ * occurrence moved keeps its own on its new day, and on the days after it, the end of the windows started that day.
  * @param {RoutineTiming} given Routine.
  * @param {string} occurrence Day that identifies the occurrence.
  * @param {string} day Day shown.
@@ -451,12 +503,17 @@ function occurrenceOrigin(moves: readonly RoutineMove[], occurrence: string): { 
 export function slotsOnDay<S extends RoutineDaySlot & { done: boolean }>(given: RoutineTiming, occurrence: string, day: string, slots: readonly S[], schedules: ScheduleContext = NO_SCHEDULES): S[] {
   const routine = occurrenceTiming(given, schedules);
   const { date, due, move } = occurrenceOrigin(liveMoves(routine, schedules), occurrence);
-  if (move || date !== due) return [...slots];
-  const windows = momentWindows(routine, due, day, schedules);
+  const moved = Boolean(move) || date !== due;
+  // Moved: its own on its new day; the days after, the end of its windows started that day.
+  if (moved && day === due) return [...slots];
+  const windows = momentWindows(routine, date, day, schedules, moved ? due : undefined);
   return slots.map((slot) => {
     if (slot.done) return slot;
-    const allowed = windows[slot.moment]?.windows ?? [];
-    return allowed.length ? withinWindows(slot, allowed) : { ...slot, windows: [] };
+    const { moment, windows: allowed = [], starts = null } = windows[slot.moment] ?? {};
+    // Moved, the days after its new day: only the end of a window started that day (none for hours its exception changed).
+    if (!moment || !allowed.length || (moved && !slot.endDays)) return { ...slot, windows: [], endDays: null, endTime: null };
+    const within = withinWindows(slot, allowed);
+    return { ...within, ...momentEndOn(moment, within, starts, day) };
   });
 }
 
@@ -493,9 +550,9 @@ function firstShownDay<S extends RoutineDaySlot & { done: boolean; index: number
  */
 function slotsOn(routine: RoutineTiming, occurrence: string, schedules: ScheduleContext): RoutineDaySlot[] {
   const { date, due, move } = occurrenceOrigin(liveMoves(routine, schedules), occurrence);
-  const base = date === due ? ruleSlotsOn(routine, date, schedules) : dayMoments(routine, date, due, schedules);
+  const base = date === due ? ruleSlotsOn(routine, date, schedules) : dayMoments(routine, date, due, schedules, due);
   return withMovedTimes(base, move?.times ?? null).map((slot, index) =>
-    slot.fromTime === base[index]?.fromTime && slot.dueTime === base[index]?.dueTime ? slot : { ...slot, windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }] },
+    slot.fromTime === base[index]?.fromTime && slot.dueTime === base[index]?.dueTime ? slot : { ...slot, windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }], endDays: null, endTime: null },
   );
 }
 
@@ -1567,7 +1624,9 @@ const NO_OCCURRENCE = 'Cette routine n’a pas d’occurrence ce jour-là.';
  */
 function checkableOccurrence(routine: Routine & { checks?: readonly RoutineTick[] }, slots: ScheduleContext, date?: string | null, slot?: number | null, doneAt?: Date | null, ticking = true): { occurrence: string; index: number } {
   refuseArchived(routine);
-  const occurrence = date ?? occurrencesOf(routine, undefined, slots, !ticking).current;
+  // The occurrence current when it was done (« faite à 03:00 » ticked at 23:00: the night started the evening before),
+  // else now.
+  const occurrence = date ?? occurrencesOf(routine, (ticking && doneAt) || new Date(), slots, !ticking).current;
   if (!occurrence) throw clientError('BAD_USER_INPUT', 'Cette routine n’a pas encore commencé.');
   // A tick is always taken away (nothing else to check: an untick that finds none changes nothing).
   if (!ticking) return { occurrence, index: slot ?? 0 };
@@ -1656,8 +1715,9 @@ export async function bulkSetRoutinesDone(
   for (const routine of await prisma.routine.findMany({ where: { id: { in: ids }, archivedAt: null }, include: { checks: LATEST_CHECKS } })) {
     // A parent is a group of its sub-routines: never ticked, left aside.
     if (hasSubRoutines(routine.id, context)) continue;
-    // Unticked without a day given: the occurrence last ticked among two due the same day.
-    const current = dateOf.get(routine.id) ?? occurrencesOf(routine, today, context, !done).current;
+    // Unticked without a day given: the occurrence last ticked among two due the same day. Now: the one still running
+    // (a night due the day before, until its end) first.
+    const current = dateOf.get(routine.id) ?? occurrencesOf(routine, now, context, !done).current;
     if (!current) continue;
     // Ticked already: kept as it is, with the time it was done at.
     const ticked = new Set((ticksOf(routine, context) ?? []).filter((check) => formatDay(check.date) === current).map((check) => check.slot));

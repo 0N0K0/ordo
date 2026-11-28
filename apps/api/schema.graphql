@@ -4121,6 +4121,11 @@ type Routine {
   currentDueDate: Date
 
   """
+  Instant the current occurrence is late from: the midnight after its real due day, or the end of the last window of its moments started on its due day (a night due Monday: Tuesday 06:00, Paris time). Null: no current occurrence.
+  """
+  currentLateFrom: DateTime
+
+  """
   Due day of the current occurrence by its rule (currentDate unless moved and kept apart), before its condition moves it back.
   """
   currentRuleDueDate: Date
@@ -4528,6 +4533,16 @@ type RoutineOccurrence {
   """
   dueDate: Date!
 
+  """
+  Last day it can be done on: its due day, or the day the last window of one of its moments started on its due day ends (a night due Monday: Tuesday); listed on those days with the end of its windows.
+  """
+  lastDate: Date!
+
+  """
+  Instant it is late from (Paris time): the midnight after its real due day, or the end of the last window of its moments started on its due day (a night due Monday: Tuesday 06:00).
+  """
+  lateFrom: DateTime!
+
   """Day of the rule it was moved from (an exception)."""
   movedFrom: Date
   routineId: ID!
@@ -4667,6 +4682,11 @@ type RoutineReminderSlot {
   """End of the time of the day (« jusqu’à », HH:MM); null: none."""
   dueTime: String
 
+  """
+  Days from the day its window starts to the day its end (dueTime) falls on: a window running past midnight (a night « 22:00–06:00 »: 1); null: the same day.
+  """
+  endDays: Int
+
   """Start of the time of the day (« dès », HH:MM); null: none."""
   fromTime: String
 
@@ -4694,12 +4714,22 @@ type RoutineSlot {
   """When it was done (its tick); null: not ticked."""
   doneAt: DateTime
   dueTime: String
+
+  """
+  Its window starting that day running past midnight (a night « 22:00–06:00 »): days after that day it ends on (1); null: it ends that day.
+  """
+  endDays: Int
+
+  """
+  Time its window running past midnight ends at (HH:MM, with endDays; null: midnight).
+  """
+  endTime: String
   fromTime: String
   index: Int!
   optional: Boolean!
 
   """
-  Windows it can be done in that day, [{ fromTime, dueTime }] (several where slots cut it; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).
+  Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).
   """
   windows: JSON!
 }

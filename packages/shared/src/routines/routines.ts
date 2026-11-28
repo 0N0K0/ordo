@@ -29,7 +29,7 @@ import {
 import { caseSpans, caseUntil } from '../dates/repetition';
 import { lengthLimits, limitsError, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
 import { timeOfDaySchema, daySchema, startDaySchema } from '../dates/times';
-import { remindersSchema } from '../dates/reminders';
+import { parisInstant, remindersSchema } from '../dates/reminders';
 import { deadTimesSchema } from '../dates/countdowns';
 import { conditionConstrains, slotConditionSchema, type SlotCondition, type TimeWindow } from '../calendar/slot-conditions';
 import { optionalColorSchema } from '../core/workspace';
@@ -470,19 +470,6 @@ export function routineOccurrences(rule: Recurrence, start: string, today: strin
 }
 
 /**
- * State of a routine today.
- * @param {string | null} current Current occurrence.
- * @param {boolean} done It is ticked.
- * @param {string} today Today.
- * @returns {RoutineState} State.
- */
-export function routineState(current: string | null, done: boolean, today: string): RoutineState {
-  if (!current) return 'upcoming';
-  if (done) return 'done';
-  return current < today ? 'late' : 'due';
-}
-
-/**
  * Clock time shifted by some minutes, within the day ("08:30" − 25 → "08:05").
  * @param {string} time HH:MM.
  * @param {number} minutes Minutes added (negative: removed).
@@ -557,43 +544,149 @@ export const momentFromSpan = <M extends MomentHours>(moment: M, span: { start: 
   minutes: span.minutes,
 });
 
+/** A window of a day of a moment; `carried`: the end of a window started a day before (a night), apart from the others. */
+export interface MomentWindow extends TimeWindow {
+  carried?: boolean;
+}
+
 /**
- * Windows of a day in which a moment of an occurrence is possible: each window of the moment starting on a day of the
- * occurrence (from its first day to its due day) and ending by the end of its due day (a moment of a day at most
- * starting on the due day ends at its midnight at the latest), merged where they overlap, cut to that day (from 00:00: `fromTime` null; to midnight: `dueTime` null). A moment of a single day: its hours each day.
- * Due Thursday, opened from Monday, « 08:30 for 2 days 3 h 30 »: Monday 08:30 → Wednesday 12:00 and Tuesday 08:30 →
- * Thursday 12:00, possible from Monday 08:30 to Thursday 12:00 (one starting Wednesday would end Friday). Without
- * hours: the whole day, each day of the occurrence.
+ * Days after the due day of an occurrence a window of a moment may reach (« 22:00–06:00 »: 1), the moments of a single
+ * day: 0.
  * @param {MomentHours} moment Moment.
+ * @returns {number} Days.
+ */
+export function momentReach(moment: MomentHours): number {
+  const span = momentSpan(moment);
+  if (!span) return 0;
+  const end = timeToMinutes(span.start) + span.minutes;
+  return Math.max(0, Math.ceil(end / DAY_MINUTES) - 1);
+}
+
+/**
+ * Last day an occurrence may be done on: its due day, or the day its last window ends (« 22:00–06:00 » due Monday:
+ * Tuesday): the occurrence is listed up to it; late from `occurrenceLateFrom`, to the hour.
+ * @param {readonly MomentHours[]} moments Its moments.
+ * @param {string} due Due day.
+ * @returns {string} Day.
+ */
+export const occurrenceLastDay = (moments: readonly MomentHours[], due: string): string => addDays(due, Math.max(0, ...moments.map(momentReach)));
+
+/**
+ * Last day and instant an occurrence is late from (Paris time), from the windows it can be done in on each day from its
+ * real due day on (those its condition and the slots « Indisponible » allow; `momentWindows` in the API): the end of
+ * the last of them (« 08:00–09:00 »: 09:00 that day; « 22:00–06:00 » due Monday: Tuesday 06:00; « 08:30 for 2 days
+ * 3 h 30 » due Thursday, opened Monday: Saturday 12:00; without any hour: the midnight after); without any window, the
+ * midnight after its real due day.
+ * @param {string} realDue Its real due day.
+ * @param {readonly { day: string, windows: readonly TimeWindow[] }[]} days Its windows on each day from its real due day on, in order.
+ * @returns {{ last: string, lateFrom: Date }} Last day with a window, and the instant it is late from.
+ */
+export function occurrenceEnd(realDue: string, days: readonly { day: string; windows: readonly TimeWindow[] }[]): { last: string; lateFrom: Date } {
+  let found = { last: realDue, lateFrom: parisInstant(addDays(realDue, 1)) };
+  let any = false;
+  for (const { day, windows } of days) {
+    for (const window of windows) {
+      const end = window.dueTime ? parisInstant(day, window.dueTime) : parisInstant(addDays(day, 1));
+      if (!any || end > found.lateFrom) found = { last: day, lateFrom: end };
+      any = true;
+    }
+  }
+  return found;
+}
+
+/**
+ * Whether the current occurrence of a routine is late at an instant: not done, and the instant it is late from
+ * (`occurrenceEnd`, the API's `currentLateFrom`) reached. The one test of « En retard », everywhere.
+ * @param {Date | string | null | undefined} lateFrom Instant its current occurrence is late from; none: no current occurrence.
+ * @param {boolean} done Its current occurrence is done.
+ * @param {Date} now Instant.
+ * @returns {boolean} Late.
+ */
+export const routineLateAt = (lateFrom: Date | string | null | undefined, done: boolean, now: Date): boolean =>
+  !done && lateFrom !== null && lateFrom !== undefined && new Date(lateFrom).getTime() <= now.getTime();
+
+/**
+ * State of a routine at an instant: no current occurrence, upcoming; done; late from the instant its current
+ * occurrence is late from (`routineLateAt`); else due.
+ * @param {string | null | undefined} current Current occurrence.
+ * @param {Date | string | null | undefined} lateFrom Instant it is late from.
+ * @param {boolean} done It is done.
+ * @param {Date} now Instant.
+ * @returns {RoutineState} State.
+ */
+export function routineStateAt(current: string | null | undefined, lateFrom: Date | string | null | undefined, done: boolean, now: Date): RoutineState {
+  if (!current) return 'upcoming';
+  if (done) return 'done';
+  return routineLateAt(lateFrom, done, now) ? 'late' : 'due';
+}
+
+/**
+ * Windows of a moment over an occurrence, in minutes from the midnight of its first day: each one starting on a day of
+ * it (from its first day to its due day), in full, merged where they overlap.
+ * @param {MomentSpan} span Hours of the moment (`momentSpan`).
  * @param {string} open First day of the occurrence.
  * @param {string} due Due day.
- * @param {string} day Day.
- * @returns {TimeWindow[]} Windows that day (none: not possible).
+ * @returns {{ from: number, to: number }[]} Windows, in order.
  */
-export function momentDayWindows(moment: MomentHours, open: string, due: string, day: string): TimeWindow[] {
-  if (day < open || day > due) return [];
-  const span = momentSpan(moment);
-  if (!span) return [{ fromTime: null, dueTime: null }];
-  const offset = (date: string) => daysBetween(open, date) * DAY_MINUTES;
-  const limit = offset(due) + DAY_MINUTES;
+function mergedMomentWindows(span: MomentSpan, open: string, due: string): { from: number; to: number }[] {
   const merged: { from: number; to: number }[] = [];
   for (let start = open; start <= due; start = addDays(start, 1)) {
-    const from = offset(start) + timeToMinutes(span.start);
-    // A moment of a day at most starting on the due day ends with it at the latest (« 23:45 » for 30 min: until
-    // midnight); any other one ending after it is not possible.
-    const to = start === due && span.minutes <= DAY_MINUTES ? Math.min(from + span.minutes, limit) : from + span.minutes;
-    if (to > limit || to <= from) continue;
+    const from = daysBetween(open, start) * DAY_MINUTES + timeToMinutes(span.start);
+    const to = from + span.minutes;
     const last = merged.at(-1);
     if (last && from <= last.to) last.to = Math.max(last.to, to);
     else merged.push({ from, to });
   }
-  const dayFrom = offset(day);
+  return merged;
+}
+
+/**
+ * End of the window of a moment running past the midnight after a day (merged with the others of the occurrence: « 08:30
+ * for 2 days 3 h 30 » due Thursday, opened Monday, on Tuesday: Saturday 12:00; a night « 22:00–06:00 »: the next day
+ * 06:00). None when no window runs past that midnight.
+ * @param {MomentHours} moment Moment.
+ * @param {string} open First day of the occurrence.
+ * @param {string} due Due day.
+ * @param {string} day Day.
+ * @returns {{ endDays: number, endTime: string | null } | null} Days after that day it ends on and its time then (null: midnight); null: none.
+ */
+export function momentWindowEnd(moment: MomentHours, open: string, due: string, day: string): { endDays: number; endTime: string | null } | null {
+  const span = momentSpan(moment);
+  if (!span) return null;
+  const dayTo = (daysBetween(open, day) + 1) * DAY_MINUTES;
+  const window = mergedMomentWindows(span, open, due).find((item) => item.from < dayTo && item.to > dayTo);
+  if (!window) return null;
+  const after = window.to - dayTo;
+  // Ending at a midnight: the day before, until its end.
+  return after % DAY_MINUTES ? { endDays: Math.floor(after / DAY_MINUTES) + 1, endTime: minutesToTime(after % DAY_MINUTES) } : { endDays: after / DAY_MINUTES, endTime: null };
+}
+
+/**
+ * Windows of a day in which a moment of an occurrence is possible: each window of the moment starting on a day of the
+ * occurrence (from its first day to its due day), in full even when it ends after the due day, merged where they
+ * overlap, cut to that day (from 00:00: `fromTime` null; to midnight: `dueTime` null). A moment of a single day: its
+ * hours each day. Due Thursday, opened from Monday, « 08:30 for 2 days 3 h 30 »: from Monday 08:30 to Saturday 12:00
+ * (the window starting Thursday ends then); « 22:00–06:00 » due Monday: until Tuesday 06:00. Without hours: the whole
+ * day, each day of the occurrence.
+ * @param {MomentHours} moment Moment.
+ * @param {string} open First day of the occurrence.
+ * @param {string} due Due day.
+ * @param {string} day Day.
+ * @returns {MomentWindow[]} Windows that day (none: not possible); `carried`: the end of one started a day before.
+ */
+export function momentDayWindows(moment: MomentHours, open: string, due: string, day: string): MomentWindow[] {
+  const span = momentSpan(moment);
+  if (!span) return day < open || day > due ? [] : [{ fromTime: null, dueTime: null }];
+  if (day < open || day > addDays(due, momentReach(moment))) return [];
+  const dayFrom = daysBetween(open, day) * DAY_MINUTES;
   const dayTo = dayFrom + DAY_MINUTES;
-  return merged
+  return mergedMomentWindows(span, open, due)
     .filter((window) => window.to > dayFrom && window.from < dayTo)
     .map((window) => ({
       fromTime: window.from <= dayFrom ? null : minutesToTime(window.from - dayFrom),
       dueTime: window.to >= dayTo ? null : minutesToTime(window.to - dayFrom),
+      // The end of a window started a day before (a night): apart from those starting that day.
+      ...(window.from < dayFrom && { carried: true }),
     }));
 }
 

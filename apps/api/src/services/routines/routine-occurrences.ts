@@ -28,6 +28,10 @@ import {
   type TimeWindow,
   windowsAllowed,
   momentDayWindows,
+  occurrenceLastDay,
+  momentReach,
+  momentWindowEnd,
+  type MomentWindow,
 } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
@@ -265,6 +269,13 @@ export interface RoutineDaySlot extends RoutineSlot {
   windows: TimeWindow[];
   /** Rank of the moment of its rule (or of its case) it comes from. */
   moment: number;
+  /**
+   * Its window starting that day running past midnight (a night): days after that day it ends on (`momentEndOn`);
+   * null: that day. Optional. Default = null.
+   */
+  endDays?: number | null;
+  /** Time it ends then (HH:MM; null: midnight). Optional. Default = null. */
+  endTime?: string | null;
 }
 
 /** Occurrence of a routine: from its first day to its due (last) day. */
@@ -276,6 +287,11 @@ export interface RoutineSpan {
    * moved); what late, « Ma journée », the agenda and the reminders of its due day read. Optional. Default = `end`.
    */
   due?: string;
+  /**
+   * Last day it can be done on: its due day, or the day the last window of one of its moments started on its due day
+   * ends (a night due Monday: Tuesday). Optional. Default = `end`.
+   */
+  last?: string;
 }
 
 /** Occurrence of a routine with the day that identifies it (its ticks, comments…): its due day, or the day of its rule when kept apart. */
@@ -315,21 +331,44 @@ export function storedMoves(value: unknown): RoutineMove[] {
 }
 
 /**
+ * Moments of the rule (or of the case) of an occurrence of a routine.
+ * @param {RoutineTiming} routine Routine (its « quand » as it goes).
+ * @param {string} due Due day of the occurrence by its rule (its case).
+ * @returns {RoutineSlot[]} Moments.
+ */
+export function occurrenceMoments(routine: RoutineTiming, due: string): RoutineSlot[] {
+  const cases = storedCases(routine);
+  return cases.length ? (routineCaseOn(cases, formatDay(routine.startDate), due)?.slots ?? []) : storedMoments(routine);
+}
+
+/**
+ * Most days after its due day a window of a moment of a routine may reach (its rule and all its cases; a night: 1).
+ * @param {RoutineTiming} routine Routine (its « quand » as it goes).
+ * @returns {number} Days.
+ */
+export function routineReach(routine: RoutineTiming): number {
+  const cases = storedCases(routine);
+  const moments = cases.length ? cases.flatMap((item) => item.slots) : storedMoments(routine);
+  return Math.max(0, ...moments.map(momentReach));
+}
+
+/**
  * Every moment of the rule (or of the case) of an occurrence of a routine, in order, with the windows of a day it can
  * be done in: those its moment makes possible that day (`momentDayWindows`: each window of the moment starting on a day
- * of the occurrence, from its « Ouverture », and ending by its due day; a day out of it, as an occurrence moved there:
- * the windows of that day alone), kept to the hours its condition on calendar schedules allows that day, out of the
- * slots « Indisponible » (several windows where slots cut it; none: not that day).
+ * of the occurrence, from its « Ouverture », in full, also on the days after its due day it reaches; an occurrence moved,
+ * `on`: the windows starting on its new day alone), kept to the hours its condition on calendar schedules allows that
+ * day, out of the slots « Indisponible » (several windows where slots cut it; none: not that day).
  * @param {RoutineTiming} routine Routine.
- * @param {string} due Due day of the occurrence (its case).
+ * @param {string} due Due day of the occurrence by its rule (its case).
  * @param {string} day Day.
  * @param {ScheduleContext} schedules Schedules.
- * @returns {{ moment: RoutineSlot, windows: TimeWindow[] }[]} Moments and their windows that day.
+ * @param {string} [on] Day it was moved to (its only day). Optional. Default = not moved.
+ * @returns {{ moment: RoutineSlot, windows: MomentWindow[] }[]} Moments and their windows that day.
  */
-export function momentWindows(routine: RoutineTiming, due: string, day: string, schedules: ScheduleContext): { moment: RoutineSlot; windows: TimeWindow[] }[] {
+export function momentWindows(routine: RoutineTiming, due: string, day: string, schedules: ScheduleContext, on?: string): { moment: RoutineSlot; windows: MomentWindow[]; starts: [string, string] | null }[] {
   const cases = storedCases(routine);
   const item = cases.length ? routineCaseOn(cases, formatDay(routine.startDate), due) : null;
-  const base = cases.length ? (item?.slots ?? []) : storedMoments(routine);
+  const base = occurrenceMoments(routine, due);
   const condition = cases.length ? (item?.condition ?? null) : storedCondition(routine);
   const allowed = conditionWindows(condition, (query) => schedules.slotsOn(query, day));
   // Its first day: its « Ouverture » before its due day, not before the first time of the routine.
@@ -338,22 +377,49 @@ export function momentWindows(routine: RoutineTiming, due: string, day: string, 
   const start = formatDay(routine.startDate);
   const opened = routineOpenDate(due, opens, frequency);
   const open = opened < start ? (start < due ? start : due) : opened;
-  const [first, last] = day >= open && day <= due ? [open, due] : [day, day];
-  return base.map((moment) => ({ moment, windows: momentDayWindows(moment, first, last, day).flatMap((window) => windowsAllowed(window, allowed)) }));
+  // Moved: its new day alone (with the end of its windows on the days after). Else from its first day to its due day,
+  // also on the days after it its windows reach; another day (a former move): that day alone.
+  const [first, last] = on ? [on, on] : day >= open && day <= occurrenceLastDay(base, due) ? [open, due] : [day, day];
+  // Kept to the hours allowed, each part marked as the end of a window started the day before when it is; `starts`:
+  // one of its windows starts that day (merged with those of the days before or not).
+  const starts: [string, string] | null = day >= first && day <= last ? [first, last] : null;
+  return base.map((moment) => ({
+    moment,
+    starts,
+    windows: momentDayWindows(moment, first, last, day).flatMap((window) => windowsAllowed(window, allowed).map((part): MomentWindow => (window.carried ? { ...part, carried: true } : part))),
+  }));
 }
 
 /**
- * Time of the day kept to some windows: its hours from the start of the first one to the end of the last one.
+ * Time of the day kept to some windows: its hours from the start of the first to the end of the last of those starting
+ * that day (the end of a night started the day before apart, `carried`), all of them in `windows`.
  * @param {T} slot Time of the day.
  * @param {TimeWindow[]} windows Windows it can be done in (at least one).
  * @returns {T & { windows: TimeWindow[] }} Time of the day with its windows.
  */
-export const withinWindows = <T extends Pick<RoutineSlot, 'fromTime' | 'dueTime'>>(slot: T, windows: TimeWindow[]): T & { windows: TimeWindow[] } => ({
-  ...slot,
-  fromTime: windows[0].fromTime,
-  dueTime: windows.at(-1)!.dueTime,
-  windows,
-});
+export const withinWindows = <T extends Pick<RoutineSlot, 'fromTime' | 'dueTime'>>(slot: T, windows: TimeWindow[]): T & { windows: TimeWindow[] } => {
+  // The end of a window started the day before (a night) is apart from those starting this day: never one window
+  // from the first to the last (00:00–06:00 and 22:00–midnight).
+  const starting = windows.filter((window) => !(window as MomentWindow).carried);
+  const own = starting.length ? starting : windows;
+  return { ...slot, fromTime: own[0].fromTime, dueTime: own.at(-1)!.dueTime, windows };
+};
+
+/**
+ * End of the window a moment starts on a day when it runs past midnight (a night « 22:00–06:00 »: the next day,
+ * 06:00; « 08:30 for 2 days 3 h 30 » started Thursday, merged with those of the days before: Saturday 12:00): read only
+ * when one of its windows starts that day (`starts`, `momentWindows`) and its hours that day run to midnight; the end of
+ * the window merged with those of the other days (`momentWindowEnd`).
+ * @param {RoutineSlot} moment Moment.
+ * @param {Pick<RoutineSlot, 'dueTime'>} slot Its time of the day that day (`withinWindows`).
+ * @param {[string, string] | null} starts First and due days of the occurrence when one of its windows starts that day; null: none.
+ * @param {string} day Day.
+ * @returns {{ endDays: number | null, endTime: string | null }} Days after that day its end is on, and its time there (null: midnight); none: `endDays` null.
+ */
+export function momentEndOn(moment: RoutineSlot, slot: Pick<RoutineSlot, 'dueTime'>, starts: [string, string] | null, day: string): { endDays: number | null; endTime: string | null } {
+  const end = starts && slot.dueTime === null ? momentWindowEnd(moment, starts[0], starts[1], day) : null;
+  return end ?? { endDays: null, endTime: null };
+}
 
 /**
  * Times of the day of an occurrence of a routine on one of its days: those of its rule (or of its case), kept to the
@@ -363,10 +429,15 @@ export const withinWindows = <T extends Pick<RoutineSlot, 'fromTime' | 'dueTime'
  * @param {string} due Due day of the occurrence (its case).
  * @param {string} day Day.
  * @param {ScheduleContext} schedules Schedules.
+ * @param {string} [on] Day it was moved to (its only day, `momentWindows`). Optional. Default = not moved.
  * @returns {RoutineDaySlot[]} Times (none: not doable that day).
  */
-export function dayMoments(routine: RoutineTiming, due: string, day: string, schedules: ScheduleContext): RoutineDaySlot[] {
-  return momentWindows(routine, due, day, schedules).flatMap(({ moment, windows }, index) => (windows.length ? [{ ...withinWindows(moment, windows), moment: index }] : []));
+export function dayMoments(routine: RoutineTiming, due: string, day: string, schedules: ScheduleContext, on?: string): RoutineDaySlot[] {
+  return momentWindows(routine, due, day, schedules, on).flatMap(({ moment, windows, starts }, index) => {
+    if (!windows.length) return [];
+    const slot = withinWindows(moment, windows);
+    return [{ ...slot, ...momentEndOn(moment, slot, starts, day), moment: index }];
+  });
 }
 
 /**
@@ -403,6 +474,7 @@ export function ruleSpans(routine: RoutineTiming, from: string, to: string, sche
   if (first > to) return [];
   const spans = new Map<string, RoutineSpan>();
   const cases = storedCases(routine);
+  const reach = routineReach(routine);
   const rule = cases.length ? null : storedRule(routine);
   // Its cases, else its rule: each with its « Ouverture ».
   const sources = cases.length
@@ -416,7 +488,10 @@ export function ruleSpans(routine: RoutineTiming, from: string, to: string, sche
       const opened = routineOpenDate(span.end, opens, frequency);
       const open = opened < span.start ? opened : span.start;
       // A day due in several cases follows the first one.
-      if (open <= to && span.end >= first && !spans.has(span.end)) spans.set(span.end, { start: open < start ? start : open, end: span.end });
+      if (open <= to && span.end >= first && !spans.has(span.end)) {
+        // Its last day: its due day, or the day its windows reach (read only when some moment reaches past a day).
+        spans.set(span.end, { start: open < start ? start : open, end: span.end, last: reach ? occurrenceLastDay(occurrenceMoments(routine, span.end), span.end) : span.end });
+      }
     }
   }
   // One its condition leaves no moment to is not scheduled, unless already done (a time of the day ticked); each with
@@ -470,7 +545,9 @@ export function occurrenceSpansBetween(
   if (last < from) return [];
   // By the day that identifies each occurrence: those moved away (merged into another, cancelled) leave their day
   // first, then those moved come in (one moved onto a day another one left is not taken away with it).
-  const rule = new Map<string, RoutineOccurrenceSpan>(ruleSpans(routine, from, last, schedules).map((span) => [span.end, { ...span, date: span.end }]));
+  // Those due before the period whose windows reach into it (a night due the day before) too.
+  const reach = routineReach(routine);
+  const rule = new Map<string, RoutineOccurrenceSpan>(ruleSpans(routine, addDays(from, -reach), last, schedules).map((span) => [span.end, { ...span, date: span.end }]));
   const spans = new Map(rule);
   const moves = liveMoves(routine, schedules);
   for (const move of moves) spans.delete(move.from);
@@ -479,9 +556,13 @@ export function occurrenceSpansBetween(
     if (move.merged) continue;
     const key = moveKey(move);
     const span = rule.get(move.from);
-    if (move.to && move.to >= from && move.to <= last) spans.set(key, { start: move.to, end: move.to, date: key });
+    // Moved: its new day, with the end of its windows on the days after.
+    const reached = move.to && reach ? occurrenceLastDay(occurrenceMoments(routine, move.from), move.to) : move.to;
+    if (move.to && reached && reached >= from && move.to <= last) spans.set(key, { start: move.to, end: move.to, last: reached, date: key });
     else if (!move.to && withCancelled && span) spans.set(move.from, { ...span, cancelled: true });
   }
   // Archived: those started (opened) before the day it was archived stay, even due after it.
-  return [...spans.values()].filter((span) => !archived || span.start < archived).sort((a, b) => a.end.localeCompare(b.end) || a.date.localeCompare(b.date));
+  return [...spans.values()]
+    .filter((span) => (span.last ?? span.end) >= from && (!archived || span.start < archived))
+    .sort((a, b) => a.end.localeCompare(b.end) || a.date.localeCompare(b.date));
 }

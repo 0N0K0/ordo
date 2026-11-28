@@ -62,6 +62,10 @@ interface SlotState {
   windows: { fromTime: string | null; dueTime: string | null }[];
   /** Rank of the moment of its rule (or of its case) it comes from. */
   moment: number;
+  /** Its window starting that day running past midnight: days after that day it ends on; null: that day. Optional. */
+  endDays?: number | null;
+  /** Time it ends then (HH:MM; null: midnight). Optional. */
+  endTime?: string | null;
 }
 
 /**
@@ -120,7 +124,9 @@ const RoutineSlotRef = builder.objectRef<SlotState>('RoutineSlot').implement({
     optional: t.exposeBoolean('optional'),
     done: t.exposeBoolean('done'),
     doneAt: t.expose('doneAt', { type: 'DateTime', nullable: true, description: 'When it was done (its tick); null: not ticked.' }),
-    windows: t.field({ type: 'JSON', description: 'Windows it can be done in that day, [{ fromTime, dueTime }] (several where slots cut it; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).', resolve: (slot) => slot.windows }),
+    windows: t.field({ type: 'JSON', description: 'Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).', resolve: (slot) => slot.windows }),
+    endDays: t.int({ nullable: true, description: 'Its window starting that day running past midnight (a night « 22:00–06:00 »): days after that day it ends on (1); null: it ends that day.', resolve: (slot) => slot.endDays ?? null }),
+    endTime: t.string({ nullable: true, description: 'Time its window running past midnight ends at (HH:MM, with endDays; null: midnight).', resolve: (slot) => slot.endTime ?? null }),
   }),
 });
 
@@ -129,6 +135,11 @@ const RoutineReminderSlotRef = builder.objectRef<routines.RoutineReminderOccurre
     slot: t.exposeInt('slot', { description: 'Index of its time of the day.' }),
     fromTime: t.exposeString('fromTime', { nullable: true, description: 'Start of the time of the day (« dès », HH:MM); null: none.' }),
     dueTime: t.exposeString('dueTime', { nullable: true, description: 'End of the time of the day (« jusqu’à », HH:MM); null: none.' }),
+    endDays: t.int({
+      nullable: true,
+      description: 'Days from the day its window starts to the day its end (dueTime) falls on: a window running past midnight (a night « 22:00–06:00 »: 1); null: the same day.',
+      resolve: (slot) => slot.endDays ?? null,
+    }),
   }),
 });
 
@@ -322,6 +333,17 @@ builder.prismaObject('Routine', {
       description: 'Real due day of the current occurrence: the last day of it that its condition allows a moment on (its due day, currentDate unless moved and kept apart, when that day does).',
       select: { ...TIMING, ...TODAY_CHECKS },
       resolve: async (routine, _args, ctx) => parseOptionalDay(dueDayOf(routine, routines.occurrencesOf(routine, undefined, await slotsOf(ctx)).current, await slotsOf(ctx))),
+    }),
+    currentLateFrom: t.field({
+      type: 'DateTime',
+      nullable: true,
+      description: 'Instant the current occurrence is late from: the midnight after its real due day, or the end of the last window of its moments started on its due day (a night due Monday: Tuesday 06:00, Paris time). Null: no current occurrence.',
+      select: { ...TIMING, ...TODAY_CHECKS },
+      resolve: async (routine, _args, ctx) => {
+        const schedules = await slotsOf(ctx);
+        const current = routines.occurrencesOf(routine, undefined, schedules).current;
+        return current ? routines.occurrenceEndOf(routine, current, schedules).lateFrom : null;
+      },
     }),
     currentRuleDueDate: t.field({
       type: 'Date',
@@ -589,6 +611,10 @@ interface OccurrenceState {
   ruleDueDate: string;
   /** First day it can be done (its due day for a single day). */
   startDate: string;
+  /** Last day it can be done on: its due day, or the day the last window of its moments ends (a night: the day after). */
+  lastDate: string;
+  /** Instant it is late from (`occurrenceEndOf`): the end of its last window allowed, else the midnight after its real due day. */
+  lateFrom: Date;
   /** Day it shows on: its due day once past, today while it runs, its first day before. */
   shownDate: string;
   movedFrom: string | null;
@@ -611,6 +637,16 @@ const RoutineOccurrenceRef = builder.objectRef<OccurrenceState>('RoutineOccurren
     dueDate: t.field({ type: 'Date', description: 'Real due day: the last day of it that its condition allows a moment on (its last day when that day does).', resolve: (occurrence) => parseDay(occurrence.dueDate) }),
     ruleDueDate: t.field({ type: 'Date', description: 'Due day by its rule (or the day it was moved to), before its condition moves it back: the day an undo of a move goes back to.', resolve: (occurrence) => parseDay(occurrence.ruleDueDate) }),
     startDate: t.field({ type: 'Date', description: 'First day it can be done.', resolve: (occurrence) => parseDay(occurrence.startDate) }),
+    lateFrom: t.field({
+      type: 'DateTime',
+      description: 'Instant it is late from (Paris time): the midnight after its real due day, or the end of the last window of its moments started on its due day (a night due Monday: Tuesday 06:00).',
+      resolve: (occurrence) => occurrence.lateFrom,
+    }),
+    lastDate: t.field({
+      type: 'Date',
+      description: 'Last day it can be done on: its due day, or the day the last window of one of its moments started on its due day ends (a night due Monday: Tuesday); listed on those days with the end of its windows.',
+      resolve: (occurrence) => parseDay(occurrence.lastDate),
+    }),
     shownDate: t.field({ type: 'Date', description: 'Day it shows on: its due day once past, today while it runs, its first day before.', resolve: (occurrence) => parseDay(occurrence.shownDate) }),
     movedFrom: t.field({ type: 'Date', nullable: true, description: 'Day of the rule it was moved from (an exception).', resolve: (occurrence) => parseOptionalDay(occurrence.movedFrom) }),
     cancelled: t.exposeBoolean('cancelled', { description: 'Cancelled (an exception without a day): shown struck through, read only, given back by removing its exception.' }),
@@ -706,8 +742,11 @@ builder.queryFields((t) => ({
         const moves = occurrences.liveMoves(occurrences.occurrenceTiming(routine, context), context);
         // A group (sub-routines not archived) is never ticked: its ticks of before are not read.
         const checks = occurrences.hasSubRoutines(routine.id, context) ? [] : [...routine.checks, ...more.filter((check) => check.routineId === routine.id)];
-        return spans.map(({ start, end, due = end, date, cancelled = false }) => {
+        return spans.map((span) => {
+          const { start, end, due = end, date, cancelled = false } = span;
           const ruleDay = movedFrom(moves, date);
+          // Its last day with a window and the instant it is late from: the end of its last window allowed.
+          const ended = routines.occurrenceEndOf(routine, date, context, span);
           const ticks = new Map(checks.filter((check) => formatDay(check.date) === date).map((check) => [check.slot, check.doneAt]));
           return {
             routineId: routine.id,
@@ -715,6 +754,8 @@ builder.queryFields((t) => ({
             dueDate: due,
             ruleDueDate: end,
             startDate: start,
+            lastDate: ended.last,
+            lateFrom: ended.lateFrom,
             shownDate: routines.shownDay({ start, end: due }, today),
             movedFrom: ruleDay !== end ? ruleDay : null,
             cancelled,

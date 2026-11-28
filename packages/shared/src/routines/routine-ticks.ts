@@ -1,6 +1,7 @@
 import { dayIn, parisParts } from '../dates/days';
 import { parisInstant } from '../dates/reminders';
 import { windowsAllowed, type TimeWindow } from '../calendar/slot-conditions';
+import { routineLateAt } from './routines';
 
 /** Day (YYYY-MM-DD) and time (HH:MM) in Paris a time of the day of a routine was (or is said to be) done at. */
 export interface RoutineDoneAt {
@@ -41,25 +42,51 @@ export function routineTickPrefill({ dueDate, fromTime, dueTime }: RoutineTickTa
 export interface RoutineDayOccurrence {
   /** First day it can be done (its « Ouverture »), YYYY-MM-DD. */
   startDate: string;
-  /** Due day (its last day), YYYY-MM-DD. */
+  /** Due day, YYYY-MM-DD. */
   dueDate: string;
+  /**
+   * Last day it can be done on: its due day, or the day the last window of its moments started on its due day ends (a
+   * night due Monday: Tuesday, with the end of the night). Optional. Default = `dueDate`.
+   */
+  lastDate?: string | null;
+  /** Instant it is late from (the end of its last window allowed). Optional. Default = none: open all its last day. */
+  lateFrom?: Date | string | null;
   /** Cancelled: not due, never shown by this rule. Optional. Default = false. */
   cancelled?: boolean;
 }
 
 /**
+ * Last day an occurrence can be done on (`lastDate`, else its due day).
+ * @param {Pick<RoutineDayOccurrence, 'dueDate' | 'lastDate'>} occurrence Occurrence.
+ * @returns {string} Day (YYYY-MM-DD).
+ */
+const lastDayOf = (occurrence: Pick<RoutineDayOccurrence, 'dueDate' | 'lastDate'>): string => occurrence.lastDate ?? occurrence.dueDate;
+
+/**
+ * Whether an occurrence not done is open on a day: from its first day to its last day (`lastDate`), the days after its
+ * due day (the end of a night) only until its last window has ended (`lateFrom`, at `now`).
+ * @param {Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom'>} occurrence Occurrence.
+ * @param {string} day Day (YYYY-MM-DD).
+ * @param {Date} now Now.
+ * @returns {boolean} Open that day.
+ */
+const openOn = (occurrence: Pick<RoutineDayOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom'>, day: string, now: Date): boolean =>
+  occurrence.startDate <= day && day <= lastDayOf(occurrence) && !(day > occurrence.dueDate && routineLateAt(occurrence.lateFrom, false, now));
+
+/**
  * Whether a time of the day of an occurrence shows on a day (« Ma journée », the badge of the menu): once done, on the
  * day it was done (in Paris), whichever day that is; not done yet, on each day it is open, from its first day to its
- * due day; never when the occurrence is cancelled.
+ * last day (`lastDate`: the end of a night the day after its due day); never when the occurrence is cancelled.
  * @param {RoutineDayOccurrence} occurrence Occurrence.
  * @param {Date | string | null} doneAt When the time of the day was done (its tick); null: not done.
  * @param {string} day Day (YYYY-MM-DD).
+ * @param {Date} [now] Now: the end of a night shows until its last window has ended. Optional. Default = now.
  * @returns {boolean} It shows that day.
  */
-export function routineSlotShownOn(occurrence: RoutineDayOccurrence, doneAt: Date | string | null, day: string): boolean {
+export function routineSlotShownOn(occurrence: RoutineDayOccurrence, doneAt: Date | string | null, day: string, now: Date = new Date()): boolean {
   if (occurrence.cancelled) return false;
   if (doneAt) return dayIn(typeof doneAt === 'string' ? new Date(doneAt) : doneAt) === day;
-  return occurrence.startDate <= day && day <= occurrence.dueDate;
+  return openOn(occurrence, day, now);
 }
 
 /** Time of the day given to a time of the day ticked on a day without a time of its own, when that day is not today. */
@@ -165,15 +192,18 @@ export function routineDoneDay({ startDate, slots }: Pick<RoutineTickOccurrence,
 
 /**
  * Whether an occurrence of a sub-routine counts for its group on a day: not done yet, on each day it is open, from its
- * first day (« Ouverture ») to its due day, both included; once done, on the day it was done only (`routineDoneDay`;
- * neither the days of its window before, nor those after); never when it is cancelled, nor without any required time
- * of the day its condition allows that day (nothing to do then; `windows` empty). A late one (past due) never counts.
- * @param {Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'cancelled' | 'slots'>} occurrence Occurrence, with its ticks.
+ * first day (« Ouverture ») to its last day (`lastDate`: the end of a night the day after its due day), both included;
+ * once done, on the day it was done only (`routineDoneDay`; neither the days of its window before, nor those after);
+ * never when it is cancelled, nor without any required time of the day its condition allows that day (nothing to do
+ * then; `windows` empty). The days after its due day, it no longer counts once late (`lateFrom` at `now`); on its
+ * due day it counts all day.
+ * @param {Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom' | 'cancelled' | 'slots'>} occurrence Occurrence, with its ticks.
  * @param {string} day Day (YYYY-MM-DD).
+ * @param {Date} [now] Now: the end of a night shows until its last window has ended. Optional. Default = now.
  * @returns {boolean} It counts that day.
  */
-export function routineCountsOn(occurrence: Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'cancelled' | 'slots'>, day: string): boolean {
-  if (occurrence.cancelled || day < occurrence.startDate || day > occurrence.dueDate || !requiredSlots(occurrence.slots).some(allowedThatDay)) return false;
+export function routineCountsOn(occurrence: Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom' | 'cancelled' | 'slots'>, day: string, now: Date = new Date()): boolean {
+  if (occurrence.cancelled || !openOn(occurrence, day, now) || !requiredSlots(occurrence.slots).some(allowedThatDay)) return false;
   const doneDay = routineDoneDay(occurrence);
   return doneDay === null || doneDay === day;
 }
@@ -185,24 +215,26 @@ export function routineCountsOn(occurrence: Pick<RoutineTickOccurrence, 'startDa
  * @param {RoutineTickOccurrence} occurrence Occurrence.
  * @param {RoutineTickSlot} slot Time of the day.
  * @param {string} day Day (YYYY-MM-DD).
+ * @param {Date} [now] Now: the end of a night shows until its last window has ended. Optional. Default = now.
  * @returns {boolean} Listed that day.
  */
-export function routineSlotListedOn(occurrence: Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'cancelled'>, slot: RoutineTickSlot, day: string): boolean {
+export function routineSlotListedOn(occurrence: Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom' | 'cancelled'>, slot: RoutineTickSlot, day: string, now: Date = new Date()): boolean {
   if (occurrence.cancelled) return occurrence.dueDate === day;
-  return routineSlotShownOn(occurrence, slot.doneAt ?? null, day) && (Boolean(slot.doneAt) || allowedThatDay(slot));
+  return routineSlotShownOn(occurrence, slot.doneAt ?? null, day, now) && (Boolean(slot.doneAt) || allowedThatDay(slot));
 }
 
 /**
  * Whether a time of the day of a sub-routine listed on a day goes under its parent (its group): an optional one
  * always; a required one when its occurrence counts for its group that day (`routineCountsOn`); never one of a
  * cancelled occurrence, nor of a late one (read apart).
- * @param {Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'cancelled' | 'slots'>} occurrence Occurrence, with its ticks.
+ * @param {Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom' | 'cancelled' | 'slots'>} occurrence Occurrence, with its ticks.
  * @param {RoutineTickSlot} slot Time of the day.
  * @param {string} day Day (YYYY-MM-DD).
+ * @param {Date} [now] Now: the end of a night shows until its last window has ended. Optional. Default = now.
  * @returns {boolean} Under its parent.
  */
-export function routineSlotInGroupOn(occurrence: Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'cancelled' | 'slots'>, slot: RoutineTickSlot, day: string): boolean {
-  return !occurrence.cancelled && (slot.optional || routineCountsOn(occurrence, day));
+export function routineSlotInGroupOn(occurrence: Pick<RoutineTickOccurrence, 'startDate' | 'dueDate' | 'lastDate' | 'lateFrom' | 'cancelled' | 'slots'>, slot: RoutineTickSlot, day: string, now: Date = new Date()): boolean {
+  return !occurrence.cancelled && (slot.optional || routineCountsOn(occurrence, day, now));
 }
 
 /** A moment of a group on a day: moment `index` of its sub-routines that count that day (`routineCountsOn`). */
@@ -265,9 +297,10 @@ function gather(moments: Map<number, RoutineGroupMoment>, moment: RoutineGroupMo
  * @param {readonly RoutineGroupMember[]} routines Routines of the workspace.
  * @param {readonly RoutineTickOccurrence[]} occurrences Their occurrences around that day, with their ticks.
  * @param {string} day Day (YYYY-MM-DD).
+ * @param {Date} [now] Now: the end of a night shows until its last window has ended. Optional. Default = now.
  * @returns {Map<string, RoutineGroupState>} State of each group present that day, by id.
  */
-export function routineGroupStatesOn(routines: readonly RoutineGroupMember[], occurrences: readonly RoutineTickOccurrence[], day: string): Map<string, RoutineGroupState> {
+export function routineGroupStatesOn(routines: readonly RoutineGroupMember[], occurrences: readonly RoutineTickOccurrence[], day: string, now: Date = new Date()): Map<string, RoutineGroupState> {
   const groups = routineGroupIds(routines);
   const children = new Map<string, RoutineGroupMember[]>();
   for (const routine of routines) if (routine.parentId && !routine.archived) children.set(routine.parentId, [...(children.get(routine.parentId) ?? []), routine]);
@@ -275,9 +308,9 @@ export function routineGroupStatesOn(routines: readonly RoutineGroupMember[], oc
   // Routines with an optional moment listed that day (under their parent, without counting): whether all are ticked.
   const optional = new Map<string, boolean>();
   for (const occurrence of occurrences) {
-    const listed = occurrence.cancelled ? [] : occurrence.slots.filter((slot) => slot.optional && routineSlotListedOn(occurrence, slot, day));
+    const listed = occurrence.cancelled ? [] : occurrence.slots.filter((slot) => slot.optional && routineSlotListedOn(occurrence, slot, day, now));
     if (listed.length) optional.set(occurrence.routineId, (optional.get(occurrence.routineId) ?? true) && listed.every((slot) => Boolean(slot.doneAt)));
-    if (!routineCountsOn(occurrence, day)) continue;
+    if (!routineCountsOn(occurrence, day, now)) continue;
     countedOf.set(occurrence.routineId, [...(countedOf.get(occurrence.routineId) ?? []), occurrence]);
   }
   const states = new Map<string, RoutineGroupState>();
@@ -333,6 +366,8 @@ export interface RoutineDayRoutine<S extends RoutineTickSlot = RoutineTickSlot> 
   currentDate: string | null;
   /** Due day of its current occurrence; null: none. */
   currentDueDate: string | null;
+  /** Instant its current occurrence is late from (`occurrenceLateFrom`); null: none. Optional. Default = none. */
+  currentLateFrom?: Date | string | null;
   /** Its current occurrence is done. */
   done: boolean;
   /** Times of the day of its current occurrence. */
@@ -344,6 +379,10 @@ export interface RoutineLateOccurrence<S extends RoutineTickSlot = RoutineTickSl
   routineId: string;
   date: string;
   dueDate: string;
+  /** Last day it can be done on. Optional. Default = `dueDate`. */
+  lastDate?: string | null;
+  /** Instant it is late from. Optional. Default = none. */
+  lateFrom?: Date | string | null;
   startDate: string;
   cancelled: false;
   archived: false;
@@ -365,6 +404,8 @@ export interface RoutineDayEntry<R extends RoutineDayRoutine, O extends RoutineT
 export interface RoutineDayOptions<R> {
   /** Today (YYYY-MM-DD). */
   today: string;
+  /** Now: the late routines are those late at this instant (`routineLateAt`). Optional. Default = now. */
+  now?: Date;
   /** Routines shown (a filter). Optional. Default = all. */
   shown?: (routine: R) => boolean;
   /**
@@ -377,7 +418,8 @@ export interface RoutineDayOptions<R> {
 /**
  * Times of the day of the routines a day shows (« Ma journée », the badge of the menu), each once: every time of the
  * day of an occurrence open that day (`routineSlotShownOn`: done, on the day it was done; not done, only when its
- * condition allows it that day: `windows` not empty), a cancelled occurrence on its due day; today, the required times of the day not done of the current occurrence of a late routine (past due),
+ * condition allows it that day: `windows` not empty), a cancelled occurrence on its due day; today, the required times
+ * of the day not done of the current occurrence of a routine late now (`routineLateAt`: its last window ended),
  * kept to the hours `allowedToday` allows (none: not listed). Neither an archived routine (nor an archived
  * occurrence), nor a group (`routineGroupIds`: seen through its sub-routines).
  * @param {readonly R[]} routines Routines of the workspace.
@@ -390,7 +432,7 @@ export function routineDayEntries<R extends RoutineDayRoutine, O extends Routine
   routines: readonly R[],
   occurrences: readonly O[],
   day: string,
-  { today, shown = () => true, allowedToday }: RoutineDayOptions<R>,
+  { today, now = new Date(), shown = () => true, allowedToday }: RoutineDayOptions<R>,
 ): RoutineDayEntry<R, O>[] {
   const groups = routineGroupIds(routines);
   const byId = new Map(routines.map((routine) => [routine.id, routine]));
@@ -408,20 +450,28 @@ export function routineDayEntries<R extends RoutineDayRoutine, O extends Routine
     keys.add(key);
     entries.push(entry);
   };
+  // Today, the moments not done of the current occurrence of a routine late now are listed as late below (the end of
+  // a night once past), not here.
+  const lateNow = (routine: R) => day === today && Boolean(allowedToday) && routineLateAt(routine.currentLateFrom, routine.done, now);
   for (const occurrence of occurrences) {
     const routine = byId.get(occurrence.routineId);
     if (!listed(routine) || occurrence.archived) continue;
+    const late = occurrence.date === routine.currentDate && !occurrence.cancelled && lateNow(routine);
     for (const slot of occurrence.slots) {
-      if (routineSlotListedOn(occurrence, slot, day)) add({ routine, occurrence, slot, late: false, windows: null });
+      // Its moments not done: late, below; those done stay on the day they were done.
+      if (late && !slot.doneAt) continue;
+      if (routineSlotListedOn(occurrence, slot, day, now)) add({ routine, occurrence, slot, late: false, windows: null });
     }
   }
   if (day !== today || !allowedToday) return entries;
   for (const routine of routines) {
-    if (!listed(routine) || !routine.currentDate || !routine.currentDueDate || routine.currentDueDate >= today || routine.done) continue;
+    // Late at this instant (a night due the day before: once it has ended), the one test of « En retard ».
+    if (!listed(routine) || !routine.currentDate || !routine.currentDueDate || !lateNow(routine)) continue;
     const occurrence: RoutineLateOccurrence<R['slots'][number]> = {
       routineId: routine.id,
       date: routine.currentDate,
       dueDate: routine.currentDueDate,
+      lateFrom: routine.currentLateFrom ?? null,
       startDate: routine.currentDate,
       cancelled: false,
       archived: false,

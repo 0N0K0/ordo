@@ -32,7 +32,7 @@ import {
   routineOpenDate,
   routineSchedule,
   routineSlotSpan,
-  routineState,
+  routineStateAt,
   shiftedRoutineLink,
   shiftTime,
   withMove,
@@ -578,12 +578,13 @@ describe('routineOccurrences: current and next', () => {
     expect(routineOccurrences(monthly, '2026-10-30', '2026-11-27', opens)).toEqual({ current: '2026-11-30', next: '2026-12-30' });
   });
 
-  it('routineState: upcoming without current, done, late before today, due today', () => {
-    expect(routineState(null, false, '2026-11-23')).toBe('upcoming');
-    expect(routineState('2026-11-20', true, '2026-11-23')).toBe('done');
-    expect(routineState('2026-11-20', false, '2026-11-23')).toBe('late');
-    expect(routineState('2026-11-23', false, '2026-11-23')).toBe('due');
-    expect(routineState('2026-11-30', false, '2026-11-23')).toBe('due');
+  it('routineStateAt: upcoming without current, done, late from the instant given, due before it', () => {
+    const now = new Date('2026-11-23T10:00:00Z');
+    expect(routineStateAt(null, null, false, now)).toBe('upcoming');
+    expect(routineStateAt('2026-11-20', '2026-11-20T23:00:00Z', true, now)).toBe('done');
+    expect(routineStateAt('2026-11-20', '2026-11-20T23:00:00Z', false, now)).toBe('late');
+    expect(routineStateAt('2026-11-23', '2026-11-23T23:00:00Z', false, now)).toBe('due');
+    expect(routineStateAt('2026-11-30', '2026-11-30T23:00:00Z', false, now)).toBe('due');
   });
 });
 

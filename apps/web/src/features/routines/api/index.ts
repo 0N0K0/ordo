@@ -76,11 +76,13 @@ const RoutinesDataDocument = graphql(`
           slot
           fromTime
           dueTime
+          endDays
         }
         openingSlots {
           slot
           fromTime
           dueTime
+          endDays
         }
       }
       cases
@@ -95,6 +97,8 @@ const RoutinesDataDocument = graphql(`
         done
         doneAt
         windows
+        endDays
+        endTime
       }
       windowFrom
       windowTo
@@ -119,6 +123,7 @@ const RoutinesDataDocument = graphql(`
       relatedIds
       currentDate
       currentDueDate
+      currentLateFrom
       currentRuleDueDate
       firstDate
       nextDate
@@ -319,6 +324,8 @@ const RoutineOccurrencesDocument = graphql(`
       dueDate
       ruleDueDate
       startDate
+      lastDate
+      lateFrom
       shownDate
       movedFrom
       cancelled
@@ -331,6 +338,8 @@ const RoutineOccurrencesDocument = graphql(`
         done
         doneAt
         windows
+        endDays
+        endTime
       }
     }
   }
@@ -367,12 +376,25 @@ async function fetchRoutinesData(): Promise<RoutinesDataQuery> {
 }
 
 /**
- * Routines and their categories. Refreshed when the window gets the focus back and when the day changes in Paris
- * (the current occurrences move with the day).
+ * Milliseconds until the current occurrences of the routines may change: the next day in Paris, or sooner the end of
+ * the last window of a current occurrence still running (a night due the day before, at 06:00: the next one becomes
+ * current).
+ * @param {RoutinesDataQuery | undefined} data Routines loaded.
+ * @returns {number} Milliseconds.
+ */
+function untilRoutinesChange(data: RoutinesDataQuery | undefined): number {
+  const now = Date.now();
+  const ends = (data?.routines ?? []).map((routine) => (routine.currentLateFrom ? new Date(routine.currentLateFrom).getTime() - now + 1000 : Infinity)).filter((wait) => wait > 0);
+  return Math.min(untilNextParisDay(), ...ends);
+}
+
+/**
+ * Routines and their categories. Refreshed when the window gets the focus back, when the day changes in Paris and when
+ * the last window of a current occurrence ends (the current occurrences move with them).
  * @returns {UseQueryResult<RoutinesDataQuery>} Query state.
  */
 export function useRoutinesData() {
-  return useQuery({ queryKey: routinesKey, queryFn: fetchRoutinesData, refetchOnWindowFocus: true, refetchInterval: untilNextParisDay, refetchIntervalInBackground: true });
+  return useQuery({ queryKey: routinesKey, queryFn: fetchRoutinesData, refetchOnWindowFocus: true, refetchInterval: (query) => untilRoutinesChange(query.state.data), refetchIntervalInBackground: true });
 }
 
 /**
@@ -464,6 +486,7 @@ function draftRoutine(input: RoutineInput, routines: readonly Routine[]): Routin
     relatedIds: input.relatedIds ?? [],
     currentDate: null,
     currentDueDate: null,
+    currentLateFrom: null,
     currentRuleDueDate: null,
     firstDate: null,
     nextDate: null,

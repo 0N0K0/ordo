@@ -18,7 +18,7 @@ import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { parisCalendarOptions } from '../lib/paris-calendar';
 import { Group, Paper, SegmentedControl, Stack, Switch, Text } from '@mantine/core';
-import { addDays, calendarViewConfig, type CalendarDisplay, type CalendarViewConfig, entrySeconds, formatDuration, mapById, occurrenceKey, plannedSlots, routineGroupIds, ROUTINE_DEFAULT_MINUTES, type ScheduleSlotTime, shiftTime, slotWords, timeToMinutes, weekLength, taskPlacement, type TaskSpanKind } from '@ordo/shared';
+import { addDays, calendarViewConfig, DAY_MINUTES, daysBetween, type CalendarDisplay, type CalendarViewConfig, entrySeconds, formatDuration, mapById, occurrenceKey, plannedSlots, routineGroupIds, ROUTINE_DEFAULT_MINUTES, type ScheduleSlotTime, shiftTime, slotWords, timeToMinutes, weekLength, taskPlacement, type TaskSpanKind } from '@ordo/shared';
 import { CalendarDotsIcon, CalendarPlusIcon, CalendarStarIcon, ClockIcon, FilePdfIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -438,40 +438,63 @@ export function CalendarPage() {
         const locked = occurrence.cancelled || occurrence.archived;
         const category = routine.categoryIds.map((id) => routineCategory.get(id)).find((item) => item?.color);
         const color = category?.color ?? (routine.projectId ? context.projectById.get(routine.projectId)?.color : null) ?? 'var(--mantine-color-gray-6)';
-        const slots = occurrence.slots.length ? occurrence.slots : [{ index: 0, fromTime: null, dueTime: null, optional: false, done: false, doneAt: null, windows: [] }];
+        const slots = occurrence.slots.length ? occurrence.slots : [{ index: 0, fromTime: null, dueTime: null, optional: false, done: false, doneAt: null, windows: [], endDays: null, endTime: null }];
         // Shown on its due day once past, today while it runs, its first day before.
         const day = occurrence.shownDate;
-        for (const slot of slots) {
-          // Its first window (free time cut by slots: the first part).
-          const windows = Array.isArray(slot.windows) ? (slot.windows as { fromTime: string | null; dueTime: string | null }[]) : [];
-          const window = windows[0] ?? { fromTime: slot.fromTime, dueTime: slot.dueTime };
+        // Each time of the day: its first window starting that day (free time cut by slots: the first part); one running
+        // past midnight (a night « 22:00–06:00 », `endDays`) until midnight, then the end of its window on each day
+        // after (`part` 1, 2…), not dragged; the way there before its start, the way back after its end.
+        const parts = slots.flatMap((slot) => {
+          const windows = Array.isArray(slot.windows) ? (slot.windows as { fromTime: string | null; dueTime: string | null; carried?: boolean }[]) : [];
+          const own = windows.find((window) => !window.carried) ?? windows[0] ?? { fromTime: slot.fromTime, dueTime: slot.dueTime };
+          // Its end on the days after, kept to the windows they allow (its last day, the end of its last window allowed).
+          const limit = parisParts(occurrence.lateFrom);
+          const after = own.dueTime === null ? Math.min(slot.endDays ?? 0, Math.max(0, daysBetween(day, occurrence.lastDate))) : 0;
+          const endOn = (on: string, end: string | null) => (limit.date === on && limit.time !== '00:00' && (end === null || limit.time < end) ? limit.time : end);
+          // Going on past midnight: its window that day from its start (00:00 at the latest).
+          const first = after ? { fromTime: own.fromTime ?? '00:00', dueTime: null } : own;
+          return [
+            { slot, on: day, window: first, part: 0, last: after === 0, whole: after > 0 },
+            ...Array.from({ length: after }, (_, index) => ({
+              slot,
+              on: addDays(day, index + 1),
+              window: { fromTime: '00:00', dueTime: endOn(addDays(day, index + 1), index + 1 === after && after === slot.endDays ? (slot.endTime ?? null) : null) },
+              part: index + 1,
+              last: index + 1 === after,
+              whole: true,
+            })),
+          ];
+        });
+        for (const { slot, on, window, part, last, whole } of parts) {
           const timed = window.fromTime !== null || window.dueTime !== null;
-          const key = `routine:${routine.id}:${occurrence.date}:${slot.index}`;
+          const key = `routine:${routine.id}:${occurrence.date}:${slot.index}${part ? `:${part}` : ''}`;
+          // A part of a window over several days: its whole window that day (to midnight too).
+          const minutes = window.fromTime && (window.dueTime || whole) ? (window.dueTime ? timeToMinutes(window.dueTime) : DAY_MINUTES) - timeToMinutes(window.fromTime) : ROUTINE_DEFAULT_MINUTES;
           events.push({
             block: timed
               ? {
                   key,
                   routineId: routine.id,
-                  day,
+                  day: on,
                   assigneeIds: routine.assigneeIds,
                   fromTime: window.fromTime,
                   dueTime: window.dueTime,
                   // Its window that day (30 min from a start without an end).
-                  minutes: window.fromTime && window.dueTime ? timeToMinutes(window.dueTime) - timeToMinutes(window.fromTime) : ROUTINE_DEFAULT_MINUTES,
+                  minutes,
                   position: order.get(routine.id) ?? routine.position,
                   requiredIds: routine.requiredIds,
-                  travelBefore: routine.travelBefore,
+                  travelBefore: part === 0 ? routine.travelBefore : 0,
                   // On or out of calendar schedules: its travel stays within the hours they allow.
                   travelWithin: Boolean(routine.slotCondition) || ((routine.cases as { condition?: unknown }[] | null) ?? []).some((item) => Boolean(item.condition)),
-                  travelAfter: routine.travelAfter,
+                  travelAfter: last ? routine.travelAfter : 0,
                 }
               : null,
             event: {
               id: key,
               title: `${routine.label}${slot.optional ? ' (facultatif)' : ''}`,
               allDay: !timed,
-              start: day,
-              end: addDays(day, 1),
+              start: on,
+              end: addDays(on, 1),
               backgroundColor: 'transparent',
               borderColor: color,
               textColor: 'var(--mantine-color-text)',
@@ -484,7 +507,7 @@ export function CalendarPage() {
               ],
               // Dragged to another day or hour: asks which occurrences change (its window moves by as much). Its
               // length is the time it takes, not its window: not stretched.
-              startEditable: !locked && !occurrence.slots.some((item) => item.done),
+              startEditable: part === 0 && !locked && !occurrence.slots.some((item) => item.done),
               durationEditable: false,
               extendedProps: {
                 kind: 'routine',

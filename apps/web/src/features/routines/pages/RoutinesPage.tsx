@@ -141,7 +141,7 @@ export function RoutinesPanel({ projectId, projectIds }: { projectId?: string; p
           {routine.hasSubRoutines ? (
             groupState && <RoutineGroupProgress state={groupState} when="aujourd’hui" />
           ) : (
-            <StateCell routine={routine} today={today} doable={doable(routine)} />
+            <StateCell routine={routine} doable={doable(routine)} />
           )}
         </RepetitionCell>
       ),

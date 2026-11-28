@@ -346,7 +346,7 @@ describe('routineDayEntries', () => {
   });
 
   it('lists a cancelled occurrence on its due day only, and today the late ones within the hours allowed', () => {
-    const late = routine('l', null, { currentDate: '2026-11-20', currentDueDate: '2026-11-20', slots: [slot(0, false, { fromTime: '08:00', dueTime: '09:00' }), slot(1, false, { optional: true })] });
+    const late = routine('l', null, { currentDate: '2026-11-20', currentDueDate: '2026-11-20', currentLateFrom: '2026-11-20T23:00:00Z', slots: [slot(0, false, { fromTime: '08:00', dueTime: '09:00' }), slot(1, false, { optional: true })] });
     const occurrences = [occurrence('a', [slot(0, false)], { cancelled: true, startDate: '2026-11-20' })];
     const entries = routineDayEntries([routine('a'), late], occurrences, DAY, { today: DAY, allowedToday: () => null });
     expect(entries.map((entry) => [entry.routine.id, entry.late])).toEqual([
@@ -357,6 +357,32 @@ describe('routineDayEntries', () => {
     expect(routineDayEntries([late], [], DAY, { today: DAY, allowedToday: () => [] })).toEqual([]);
     expect(routineDayEntries([late], [], '2026-11-24', { today: DAY, allowedToday: () => null })).toEqual([]);
     expect(routineDayEntries([routine('a')], occurrences, '2026-11-21', { today: DAY })).toEqual([]);
+  });
+
+  it('a night due the day before: listed with the end of its night, late only once it has ended (to the hour)', () => {
+    const night = slot(0, false, { fromTime: null, dueTime: '06:00', windows: [{ fromTime: null, dueTime: '06:00', carried: true }] });
+    // Monday's night on Tuesday (DAY), and Tuesday's own occurrence: two live the same day.
+    const monday = occurrence('n', [night], { date: '2026-11-24', startDate: '2026-11-24', dueDate: '2026-11-24', lastDate: DAY, lateFrom: '2026-11-25T05:00:00Z' });
+    const tuesday = occurrence('n', [slot(0, false, { fromTime: '22:00' })], { date: DAY, startDate: DAY, dueDate: DAY, lastDate: '2026-11-26' });
+    const tail = routine('n', null, { currentDate: '2026-11-24', currentDueDate: '2026-11-24', currentLateFrom: '2026-11-25T05:00:00Z', slots: [night] });
+    const at = (iso: string) => routineDayEntries([tail], [monday, tuesday], DAY, { today: DAY, now: new Date(iso), allowedToday: () => null }).map((entry) => [entry.occurrence.date, entry.late]);
+    expect(at('2026-11-25T02:00:00Z')).toEqual([
+      ['2026-11-24', false],
+      [DAY, false],
+    ]);
+    // Once its night has ended (07:00 in Paris), late, once.
+    expect(at('2026-11-25T06:00:00Z')).toEqual([
+      [DAY, false],
+      ['2026-11-24', true],
+    ]);
+    // Without its last day, Monday's is not listed on Tuesday.
+    expect(routineDayEntries([tail], [{ ...monday, lastDate: null }], DAY, { today: DAY, now: new Date('2026-11-25T02:00:00Z') })).toEqual([]);
+    expect(routineCountsOn(monday, DAY, new Date('2026-11-25T02:00:00Z'))).toBe(true);
+    // Its night over: no longer counted for its parent, nor listed (Tuesday's is current, a daily routine).
+    expect(routineCountsOn(monday, DAY, new Date('2026-11-25T06:00:00Z'))).toBe(false);
+    expect(routineCountsOn(monday, '2026-11-26')).toBe(false);
+    const daily = { ...tail, currentDate: DAY, currentDueDate: DAY, currentLateFrom: '2026-11-25T23:00:00Z' };
+    expect(routineDayEntries([daily], [monday, tuesday], DAY, { today: DAY, now: new Date('2026-11-25T06:00:00Z'), allowedToday: () => null }).map((entry) => entry.occurrence.date)).toEqual([DAY]);
   });
 });
 

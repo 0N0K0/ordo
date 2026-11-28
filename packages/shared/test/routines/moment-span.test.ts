@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { momentDayWindows, momentFromSpan, momentSpan, routineSlotSpan, ROUTINE_DEFAULT_MINUTES } from '../../src/routines/routines';
+import { addDays } from '../../src/dates/days';
+import type { TimeWindow } from '../../src/calendar/slot-conditions';
+import { momentDayWindows, momentFromSpan, momentReach, momentSpan, occurrenceLastDay, occurrenceEnd, momentWindowEnd, routineStateAt, routineSlotSpan, ROUTINE_DEFAULT_MINUTES } from '../../src/routines/routines';
 
 describe('momentSpan: the one reader of the hours of a moment', () => {
   it('without any hour: none (any time)', () => {
@@ -34,36 +36,87 @@ describe('momentDayWindows: when a moment makes the routine possible', () => {
   const open = '2026-11-09';
   const due = '2026-11-12';
   const long = { fromTime: '08:30', dueTime: '12:00', minutes: 2 * 1440 + 210 };
-  it('« 08:30 for 2 days 3 h 30 »: from Monday 08:30 to Thursday 12:00, one starting Wednesday would end Friday', () => {
+  it('« 08:30 for 2 days 3 h 30 »: every window starting on a day of the opening, the one starting Wednesday (and Thursday) too', () => {
     expect(momentDayWindows(long, open, due, '2026-11-09')).toEqual([{ fromTime: '08:30', dueTime: null }]);
-    expect(momentDayWindows(long, open, due, '2026-11-10')).toEqual([{ fromTime: null, dueTime: null }]);
-    expect(momentDayWindows(long, open, due, '2026-11-11')).toEqual([{ fromTime: null, dueTime: null }]);
-    expect(momentDayWindows(long, open, due, '2026-11-12')).toEqual([{ fromTime: null, dueTime: '12:00' }]);
+    expect(momentDayWindows(long, open, due, '2026-11-12')).toEqual([{ fromTime: null, dueTime: null, carried: true }]);
+    // Wednesday's window ends Friday 12:00, Thursday's Saturday 12:00.
+    expect(momentDayWindows(long, open, due, '2026-11-13')).toEqual([{ fromTime: null, dueTime: null, carried: true }]);
+    expect(momentDayWindows(long, open, due, '2026-11-14')).toEqual([{ fromTime: null, dueTime: '12:00', carried: true }]);
+    expect(momentDayWindows(long, open, due, '2026-11-15')).toEqual([]);
+    expect(momentReach(long)).toBe(2);
   });
   it('a moment of a single day: its hours each day of the opening, as before', () => {
     const morning = { fromTime: '08:00', dueTime: '09:00' };
     for (const day of ['2026-11-09', '2026-11-10', '2026-11-12']) expect(momentDayWindows(morning, open, due, day)).toEqual([{ fromTime: '08:00', dueTime: '09:00' }]);
     expect(momentDayWindows(morning, open, due, '2026-11-13')).toEqual([]);
+    expect(momentReach(morning)).toBe(0);
   });
-  it('a night moment: the end of the night before and the start of the night; on the due day, until its midnight', () => {
+  it('a night moment on a daily routine (due Monday): possible until Tuesday 06:00', () => {
+    const night = { fromTime: '22:00', dueTime: '06:00', minutes: 480 };
+    expect(momentDayWindows(night, '2026-11-09', '2026-11-09', '2026-11-09')).toEqual([{ fromTime: '22:00', dueTime: null }]);
+    expect(momentDayWindows(night, '2026-11-09', '2026-11-09', '2026-11-10')).toEqual([{ fromTime: null, dueTime: '06:00', carried: true }]);
+    expect(momentReach(night)).toBe(1);
+  });
+  it('a day with two windows: the end of the night before and the start of the night', () => {
     const night = { fromTime: '22:00', dueTime: '06:00', minutes: 480 };
     expect(momentDayWindows(night, open, due, '2026-11-10')).toEqual([
-      { fromTime: null, dueTime: '06:00' },
+      { fromTime: null, dueTime: '06:00', carried: true },
       { fromTime: '22:00', dueTime: null },
     ]);
-    expect(momentDayWindows(night, open, due, '2026-11-12')).toEqual([
-      { fromTime: null, dueTime: '06:00' },
+    // Opened Monday, due Thursday: the night of Thursday counts in full, until Friday 06:00.
+    expect(momentDayWindows(night, open, due, due)).toEqual([
+      { fromTime: null, dueTime: '06:00', carried: true },
       { fromTime: '22:00', dueTime: null },
     ]);
+    expect(momentDayWindows(night, open, due, '2026-11-13')).toEqual([{ fromTime: null, dueTime: '06:00', carried: true }]);
   });
-  it('without hours: the whole day, each day of the occurrence', () => {
+  it('the last day an occurrence reaches: a night due Monday, Tuesday', () => {
+    const night = { fromTime: '22:00', dueTime: '06:00', minutes: 480 };
+    expect(occurrenceLastDay([night, { fromTime: '08:00', dueTime: '09:00' }], '2026-11-09')).toBe('2026-11-10');
+    expect(occurrenceLastDay([{ fromTime: '08:00', dueTime: '09:00' }], '2026-11-09')).toBe('2026-11-09');
+  });
+  /**
+   * End of an occurrence of one moment, from its windows on each day from its due day on (`momentDayWindows`).
+   * @param {object} moment Moment.
+   * @param {string} first First day.
+   * @param {string} last Due day.
+   * @param {(day: string) => TimeWindow[]} [allowed] Windows allowed a day (a condition). Optional. Default = all.
+   * @returns {{ last: string, lateFrom: Date }} End.
+   */
+  const endOf = (moment: { fromTime: string | null; dueTime: string | null; minutes?: number }, first: string, last: string, allowed = (day: string, windows: TimeWindow[]) => windows) =>
+    occurrenceEnd(
+      last,
+      [0, 1, 2, 3].map((days) => addDays(last, days)).map((day) => ({ day, windows: allowed(day, momentDayWindows(moment, first, last, day)) })),
+    );
+  it('late to the hour once its last window has ended: a night due Monday, from Tuesday 06:00', () => {
+    const night = { fromTime: '22:00', dueTime: '06:00', minutes: 480 };
+    const { last, lateFrom } = endOf(night, '2026-11-09', '2026-11-09');
+    // Paris is UTC+1 in November.
+    expect([last, lateFrom.toISOString()]).toEqual(['2026-11-10', '2026-11-10T05:00:00.000Z']);
+    expect(routineStateAt('2026-11-09', lateFrom, false, new Date('2026-11-10T02:00:00Z'))).toBe('due');
+    expect(routineStateAt('2026-11-09', lateFrom, false, new Date('2026-11-10T05:00:00Z'))).toBe('late');
+  });
+  it('late to the hour: due Thursday, « 08:30 for 2 days 3 h 30 », from Saturday 12:00', () => {
+    expect(endOf(long, open, due).lateFrom.toISOString()).toBe('2026-11-14T11:00:00.000Z');
+  });
+  it('a short moment: late right after its window (« 08:00–09:00 »: 09:00); without hours, the midnight after', () => {
+    expect(endOf({ fromTime: '08:00', dueTime: '09:00' }, '2026-11-09', '2026-11-09').lateFrom.toISOString()).toBe('2026-11-09T08:00:00.000Z');
+    expect(endOf({ fromTime: null, dueTime: null }, '2026-11-09', '2026-11-09').lateFrom.toISOString()).toBe('2026-11-09T23:00:00.000Z');
+    // Without any window: the midnight after its real due day.
+    expect(occurrenceEnd('2026-11-08', []).lateFrom.toISOString()).toBe('2026-11-08T23:00:00.000Z');
+  });
+  it('the days after kept to the windows allowed: a night cut at 04:00 the next day ends then', () => {
+    const night = { fromTime: '22:00', dueTime: '06:00', minutes: 480 };
+    const cut = (day: string, windows: TimeWindow[]) => (day === '2026-11-10' ? windows.map((window) => ({ ...window, dueTime: '04:00' })) : windows);
+    expect(endOf(night, '2026-11-09', '2026-11-09', cut).lateFrom.toISOString()).toBe('2026-11-10T03:00:00.000Z');
+  });
+  it('the end of a window merged over the days: « 08:30 for 2 days 3 h 30 » due Thursday, from Tuesday: Saturday 12:00', () => {
+    expect(momentWindowEnd(long, open, due, '2026-11-10')).toEqual({ endDays: 4, endTime: '12:00' });
+    expect(momentWindowEnd({ fromTime: '22:00', dueTime: '06:00', minutes: 480 }, '2026-11-09', '2026-11-09', '2026-11-09')).toEqual({ endDays: 1, endTime: '06:00' });
+    expect(momentWindowEnd({ fromTime: '08:00', dueTime: '09:00' }, '2026-11-09', '2026-11-09', '2026-11-09')).toBeNull();
+  });
+  it('without hours: the whole day, each day of the occurrence only', () => {
     expect(momentDayWindows({ fromTime: null, dueTime: null }, open, due, '2026-11-11')).toEqual([{ fromTime: null, dueTime: null }]);
-  });
-  it('an occurrence of one day: a moment starting that day ends at its midnight at the latest', () => {
-    expect(momentDayWindows({ fromTime: '23:45', dueTime: null }, due, due, due)).toEqual([{ fromTime: '23:45', dueTime: null }]);
-    expect(momentDayWindows({ fromTime: '22:00', dueTime: '06:00', minutes: 480 }, due, due, due)).toEqual([{ fromTime: '22:00', dueTime: null }]);
-  });
-  it('a moment longer than the occurrence: never possible', () => {
-    expect(momentDayWindows({ fromTime: '08:00', dueTime: '08:00', minutes: 5 * 1440 }, open, due, '2026-11-10')).toEqual([]);
+    expect(momentDayWindows({ fromTime: null, dueTime: null }, open, due, '2026-11-13')).toEqual([]);
   });
 });

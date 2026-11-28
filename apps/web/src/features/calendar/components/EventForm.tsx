@@ -10,7 +10,7 @@ import { formatDuration, readReminders, mapById, type CalendarEventInput, calend
 import { ArrowArcRightIcon, CalendarXIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { useRef, useState, type ReactNode } from 'react';
-import { parisToday } from '../../../lib/dates';
+import { parisInstant, parisToday } from '../../../lib/dates';
 import { useAppForm, useFieldSave, formCallbacks, hasFieldError } from '../../../lib/form';
 import { ProjectSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
@@ -238,8 +238,11 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   const shownDays = new Map((routineDays ?? []).map((item) => [routineLinkKey(item), item.dueDate]));
   // Its day by its rule (or the day it was moved to): another than the one that identifies it once moved.
   const ruleDays = new Map((routineDays ?? []).map((item) => [routineLinkKey(item), item.ruleDueDate]));
+  // An occurrence due before the event (the end of a night) only while its window still runs at the event's start.
+  const eventStart = values.startDate ? parisInstant(values.startDate, !values.allDay && values.startTime ? values.startTime : '00:00') : null;
+  const overlaps = (item: { dueDate: string; lateFrom: string }) => !values.startDate || item.dueDate >= values.startDate || (eventStart !== null && new Date(item.lateFrom) > eventStart);
   const routineOptions = [
-    ...new Map([...unarchived(routineDays ?? []).filter((item) => !item.cancelled).map((item) => ({ routineId: item.routineId, date: item.date })), ...(values.routineLinks ?? [])].map((link) => [routineLinkKey(link), link])).values(),
+    ...new Map([...unarchived(routineDays ?? []).filter((item) => !item.cancelled && overlaps(item)).map((item) => ({ routineId: item.routineId, date: item.date })), ...(values.routineLinks ?? [])].map((link) => [routineLinkKey(link), link])).values(),
   ].flatMap((link) => {
     const routine = routineById.get(link.routineId);
     const key = routineLinkKey(link);

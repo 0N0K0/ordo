@@ -134,6 +134,12 @@ const RESTRICTED_SYNTAX = [
     selector: "MemberExpression[property.name=/^(fromTime|dueTime)$/][object.name=/^moments?$/], MemberExpression[property.name=/^(fromTime|dueTime)$/][object.object.property.name='moments']",
     message: 'Lire un moment de routine par momentSpan (@ordo/shared) : début, durée et fin, sur plusieurs jours aussi.',
   },
+  // A routine is late at an instant (the end of the last window of its current occurrence, a night too): one test,
+  // never its due day compared with today by hand.
+  {
+    selector: "BinaryExpression[operator=/^(<|>=)$/][left.property.name='currentDueDate'], BinaryExpression[operator=/^(>|<=)$/][right.property.name='currentDueDate']",
+    message: 'Le retard d’une routine se lit par currentRoutineState / routineLateAt (@ordo/shared, currentLateFrom) : à l’heure, pas en comparant son échéance à un jour.',
+  },
   // The hours of a case (over several days too) are read by their accessors: no list of their ranges walked by hand.
   {
     selector: "CallExpression[callee.object.property.name='ranges']",

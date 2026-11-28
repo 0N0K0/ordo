@@ -301,6 +301,29 @@ describe('reminders of a routine opened before the first day it shows on', () =>
   });
 });
 
+describe('reminders of a night « 22:00–06:00 » due Monday', () => {
+  const reminders: ReminderValue[] = [
+    { before: 15, at: null },
+    { before: 10, at: null, anchor: 'end' },
+  ];
+  const night = routineRings([
+    {
+      ...routine('n', [], reminders),
+      currentDate: '2026-11-23',
+      reminderOccurrences: [{ date: '2026-11-23', dueDate: '2026-11-23', day: '2026-11-23', slots: [{ slot: 0, fromTime: '22:00', dueTime: '06:00', endDays: 1 }] }],
+    },
+  ]);
+  it('the end counts from Tuesday 06:00; the keys stay those of the moment', () => {
+    expect(night.map((ring) => [ring.key.replace('routine:n|2026-11-23:', ''), ring.at.toISOString()])).toEqual([
+      ['0:before:15', '2026-11-23T20:45:00.000Z'],
+      ['0:end:before:10', '2026-11-24T04:50:00.000Z'],
+    ]);
+  });
+  it('its line gives the hours of its window, not « dès 22:00 »', () => {
+    expect(night[0].lines[0]).toContain('22:00–06:00');
+  });
+});
+
 describe('reminders of a task with « Horaires »', () => {
   // Open from Thursday 26 to Monday 30 November, doable Monday to Friday.
   const weekdays = [scheduleCase({ weekdays: [1, 2, 3, 4, 5] })];
