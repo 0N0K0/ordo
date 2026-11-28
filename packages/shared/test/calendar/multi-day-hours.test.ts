@@ -59,11 +59,24 @@ describe('hours over several days', () => {
       workScheduleSchema.safeParse({ ...input, cases: [hoursCase({ weekdays: [1] }, [{ start: '08:00', end: '10:00', days: 1 }, { start: '12:00', end: '13:00' }])] }).error?.issues[0].message,
     ).toBe('Des horaires se chevauchent.');
   });
-  it('limits: J+2 covers 3 days, every 4 days at least; a single day may repeat every day', () => {
-    expect(scheduleCaseLimitError(hoursCase({ frequency: 'DAILY', interval: 3 }, [{ start: '22:00', end: '06:00', days: 2 }]))?.field).toBe('interval');
-    expect(scheduleCaseLimitError(hoursCase({ frequency: 'DAILY', interval: 4 }, [{ start: '22:00', end: '06:00', days: 2 }]))).toBeNull();
+  it('limits: the real length of the hours, the next occurrence once the previous one has ended', () => {
+    const night = [{ start: '22:00', end: '06:00', days: 1 }];
+    // A night slot (8 h): every day, Monday to Friday.
+    expect(scheduleCaseLimitError(hoursCase({ frequency: 'DAILY' }, night))).toBeNull();
+    expect(scheduleCaseLimitError(hoursCase({ weekdays: [1, 2, 3, 4, 5] }, night))).toBeNull();
+    // 26 h: not every day, every 2 days.
+    const long = [{ start: '08:00', end: '10:00', days: 1 }];
+    expect(scheduleCaseLimitError(hoursCase({ frequency: 'DAILY' }, long))?.field).toBe('interval');
+    expect(scheduleCaseLimitError(hoursCase({ frequency: 'DAILY', interval: 2 }, long))).toBeNull();
+    expect(scheduleCaseLimitError(hoursCase({ weekdays: [1, 2] }, long))?.field).toBe('weekdays');
+    expect(scheduleCaseLimitError(hoursCase({ weekdays: [1, 3] }, long))).toBeNull();
+    // 48 h every 2 days: end to end.
+    expect(scheduleCaseLimitError(hoursCase({ frequency: 'DAILY', interval: 2 }, [{ start: '08:00', end: '08:00', days: 2 }]))).toBeNull();
+    expect(scheduleCaseLimitError(hoursCase({ frequency: 'DAILY' }, long))?.message).toBe('Chaque occurrence dure 1 jour 2 h : au moins 2, la suivante dès sa fin.');
+    // Exactly a day: the next one starts when it ends.
+    expect(scheduleCaseLimitError(hoursCase({ frequency: 'DAILY' }, [{ start: '09:00', end: '09:00', days: 1 }]))).toBeNull();
     expect(scheduleCaseLimitError(hoursCase({ frequency: 'DAILY' }))).toBeNull();
-    const kept = hoursCase({ frequency: 'DAILY', interval: 2 }, [{ start: '22:00', end: '06:00', days: 2 }]);
+    const kept = hoursCase({ frequency: 'DAILY' }, long);
     expect(newScheduleLimitBreak([kept], [kept])).toBeNull();
     expect(newScheduleLimitBreak([kept])?.field).toBe('interval');
   });

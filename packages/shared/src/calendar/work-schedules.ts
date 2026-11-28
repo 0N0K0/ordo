@@ -1,7 +1,7 @@
 import { groupBy, joinedKey, sumOf } from '../core/collections';
 import { timeToMinutes } from '../dates/times';
 import { DAY_MINUTES, type TimeSlotEnd } from '../dates/time-slot';
-import { lengthLimits, limitKey, limitsError, newLimitBreak, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
+import { hoursLengthLimits, limitKey, limitsError, newLimitBreak, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
 import { z } from 'zod';
 import { END_AFTER_START, endAfter, endsAfter, requiredText, shortTextSchema, UserError } from '../core/rules';
 import { addDays, daysBetween, monthOfDay, weekdayOfDate, yearOfDay } from '../dates/days';
@@ -525,12 +525,23 @@ export function withinSlots(slots: readonly PlannedSlot[], date: string, start: 
 }
 
 /**
- * Limits of the repetition of a case by its hours: hours over several days cover them all (« J+2 »: 3 days, from
- * « Tous les 4 jours »); hours of a single day, none.
+ * Length of the hours of an occurrence, in minutes: from its earliest start to its latest end (over several days too).
+ * @param {readonly TimeRange[]} ranges Hours.
+ * @returns {number} Minutes (0 without any).
+ */
+export function hoursLength(ranges: readonly TimeRange[]): number {
+  if (!ranges.length) return 0;
+  const earliest = Math.min(...ranges.map((range) => timeToMinutes(range.start)));
+  return Math.max(...ranges.map((range) => timeToMinutes(range.start) + rangeSpan(range).minutes)) - earliest;
+}
+
+/**
+ * Limits of the repetition of a case by its hours: their real length (`hoursLengthLimits`), the next occurrence
+ * starting once the previous one has ended (« 22:00–06:00 le lendemain »: none; 26 h: from « Tous les 2 jours »).
  * @param {ScheduleTimes} times Hours.
  * @returns {RepetitionLimits | null} Limits.
  */
-export const hoursLimits = (times: ScheduleTimes): RepetitionLimits | null => (times.allDay ? null : lengthLimits('DAYS', rangesDays(times.ranges)));
+export const hoursLimits = (times: ScheduleTimes): RepetitionLimits | null => (times.allDay ? null : hoursLengthLimits(hoursLength(times.ranges)));
 
 /**
  * Error of the rule of a case out of the limits of its duration or of its hours over several days (the duration first).
@@ -540,11 +551,11 @@ export const hoursLimits = (times: ScheduleTimes): RepetitionLimits | null => (t
 export const scheduleCaseLimitError = (item: ScheduleCase): RepetitionLimitError | null => limitsError(item.rule, repetitionLimits(item.rule?.duration)) ?? limitsError(item.rule, hoursLimits(item.times));
 
 /**
- * What of a case its limits read: the rhythm and duration of its rule, and the days its hours cover.
+ * What of a case its limits read: the rhythm and duration of its rule, and the length of its hours.
  * @param {ScheduleCase} item Case.
  * @returns {string} Key.
  */
-export const scheduleCaseLimitKey = (item: ScheduleCase): string => joinedKey(limitKey(item.rule), String(item.times.allDay ? 1 : rangesDays(item.times.ranges)));
+export const scheduleCaseLimitKey = (item: ScheduleCase): string => joinedKey(limitKey(item.rule), String(item.times.allDay ? 0 : hoursLength(item.times.ranges)));
 
 /**
  * First case newly out of the limits of its duration or hours (`newLimitBreak`): one saved before stays.

@@ -1,4 +1,5 @@
 import type { Duration, Recurrence, RecurrenceFrequency } from './recurrence';
+import { durationParts } from './time-slot';
 
 /** What a rule may be once each occurrence lasts a while: the next occurrence starts after the last day of the previous one. */
 export interface RepetitionLimits {
@@ -12,6 +13,8 @@ export interface RepetitionLimits {
   words: string;
   /** The length in its unit (days for weekdays apart). */
   length: number;
+  /** The next occurrence may start right when the previous one ends (hours: their real length), else strictly after its last day. Optional. Default = false. */
+  touching?: boolean;
   /** What gives them: the duration of each occurrence, or an « Ouverture » before the due day (for the words). Optional. Default = the duration. */
   kind?: 'duration' | 'opening';
 }
@@ -59,6 +62,29 @@ export function lengthLimits(unit: 'DAYS' | 'WEEKS' | 'MONTHS', amount: number, 
   if (unit === 'WEEKS')
     return { frequencies: ['WEEKLY', 'MONTHLY', 'YEARLY'], minInterval: { DAILY: 1, WEEKLY: beyond(amount), MONTHLY: beyond(amount, 4), YEARLY: beyond(amount, 52) }, weekdays: false, words: counted(amount, 'semaine', 'semaines'), length: amount };
   return { frequencies: ['MONTHLY', 'YEARLY'], minInterval: { DAILY: 1, WEEKLY: 1, MONTHLY: beyond(amount), YEARLY: beyond(amount, 12) }, weekdays: false, words: `${amount} mois`, length: amount };
+}
+
+/**
+ * Limits of a rule by the real length of hours (from the earliest start to the latest end of an occurrence): the next
+ * occurrence starts once the previous one has ended (it may start right then), weekdays as far apart; up to a day long
+ * (« 22:00–06:00 le lendemain », 8 h): none, every day is fine; 26 h: from « Tous les 2 jours ».
+ * @param {number} minutes Length, in minutes.
+ * @returns {RepetitionLimits | null} Limits, null up to a day.
+ */
+export function hoursLengthLimits(minutes: number): RepetitionLimits | null {
+  const days = minutes / 1440;
+  if (days <= 1) return null;
+  const within = (size: number) => Math.max(1, Math.ceil(days / size));
+  const parts = durationParts(minutes);
+  const shown = [parts.days && counted(parts.days, 'jour', 'jours'), parts.hours && `${parts.hours} h`, parts.minutes && `${parts.minutes} min`].filter(Boolean).join(' ');
+  return {
+    frequencies: ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'],
+    minInterval: { DAILY: within(1), WEEKLY: within(7), MONTHLY: within(28), YEARLY: within(365) },
+    weekdays: true,
+    words: shown,
+    length: days,
+    touching: true,
+  };
 }
 
 /**
@@ -123,10 +149,11 @@ export function limitsError(rule: Recurrence | null | undefined, limits: Repetit
   const min = limits.minInterval[rule.frequency];
   // Even or odd weeks: one out of n of them, n weeks of that parity apart at least.
   const interval = rule.frequency === 'WEEKLY' && rule.weekParity ? (rule.parityInterval ?? 1) * 2 : rule.interval;
-  if (interval < min) return { field: 'interval', message: `${limitsLead(limits)} : au moins ${min}, la suivante ${limits.kind === 'opening' ? 'ouverte après son échéance' : 'après sa fin'}.` };
+  if (interval < min) return { field: 'interval', message: `${limitsLead(limits)} : au moins ${min}, la suivante ${limits.kind === 'opening' ? 'ouverte après son échéance' : limits.touching ? 'dès sa fin' : 'après sa fin'}.` };
   if (rule.frequency === 'WEEKLY' && rule.weekdays.length > 1) {
     if (!limits.weekdays) return { field: 'weekdays', message: `${limitsLead(limits)} : un seul jour de semaine, celui de son début.` };
-    if (smallestWeekdayGap(rule.weekdays, interval) <= limits.length) return { field: 'weekdays', message: `${limitsLead(limits)} : des jours de semaine écartés de plus.` };
+    const gap = smallestWeekdayGap(rule.weekdays, interval);
+    if (limits.touching ? gap < limits.length : gap <= limits.length) return { field: 'weekdays', message: `${limitsLead(limits)} : des jours de semaine écartés de plus.` };
   }
   return null;
 }
@@ -148,6 +175,8 @@ export function stricterLimits(a: RepetitionLimits | null, b: RepetitionLimits |
     weekdays: a.weekdays && b.weekdays,
     words: more.words,
     length: Math.max(a.length, b.length),
+    touching: more.touching,
+    kind: more.kind,
   };
 }
 
