@@ -128,6 +128,11 @@ const NO_FEATURES = {
 const RESTRICTED_SYNTAX = [
   // Sizes of the texts: one maximum per kind.
   ...TEXT_SIZE_RULES,
+  // The hours of a case (over several days too) are read by their accessors: no list of their ranges walked by hand.
+  {
+    selector: "CallExpression[callee.object.property.name='ranges']",
+    message: 'Lire les horaires d’un cas par rangeSpan, rangePieces, rangesDays ou plannedSlots (@ordo/shared) : une fin peut tomber un autre jour.',
+  },
   // A time slot (start, duration, end) is one brick: no pair of time pickers laid out by hand.
   {
     selector: ":matches(JSXElement, JSXFragment) > JSXElement[openingElement.name.name='TimePicker'] ~ JSXElement[openingElement.name.name='TimePicker']",

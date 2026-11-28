@@ -52,7 +52,7 @@ import { EPHEMERIDES_TITLE, schedulesTitle, unavailableWarning } from '../lib/sc
 import classes from './CalendarPage.module.css';
 import { downloadCalendarPdf, pdfItems } from '../lib/calendar-pdf';
 import { newEventDefaults, scopedInput } from '../lib/event-input';
-import { birthdayEvents, followingOffered, isArchivedOccurrence, occurrenceSpan, scheduleSources, type ShownSlots, slotEvents, slotLook } from '../lib/calendar-events';
+import { birthdayEvents, followingOffered, isArchivedOccurrence, occurrenceSpan, scheduleSources, type ShownSlots, slotEvents, slotInstant, slotLook } from '../lib/calendar-events';
 import { usePersonOpener } from '../hooks/use-person-opener';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { placeRoutineBlocks, type RoutineBlock } from '../lib/routine-layout';
@@ -357,11 +357,14 @@ export function CalendarPage() {
               id: `edit-slot:${rule.id}:${slot.date}:${slot.start}:${slot.end}`,
               title: label,
               allDay: slot.allDay,
-              start: slot.allDay ? slot.date : `${slot.date}T${slot.start}:00`,
-              end: slot.allDay ? addDays(slot.date, 1) : `${slot.date}T${slot.end}:00`,
+              start: slot.allDay ? slot.date : slotInstant(slot.date, slot.start),
+              end: slot.allDay ? addDays(slot.date, 1) : slotInstant(slot.date, slot.end),
               ...look.event,
               durationEditable: !slot.allDay,
-              extendedProps: { kind: 'editSlot', schedule: rule, label, slot: time, print: look.print },
+              // A day of hours over several days: neither moved nor opened alone, changed as a whole from the panel of its
+              // schedule (its « Horaires »).
+              ...(slot.partOf && { editable: false, startEditable: false, durationEditable: false }),
+              extendedProps: slot.partOf ? { kind: 'slot', print: look.print } : { kind: 'editSlot', schedule: rule, label, slot: time, print: look.print },
             });
           }
           continue;

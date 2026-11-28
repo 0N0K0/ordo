@@ -1,6 +1,6 @@
 import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { Checkbox, Divider, Group, Stack, Text, TextInput, Switch } from '@mantine/core';
-import { type ScheduleCase, type ScheduleException, type ScheduleTimes, DURATION_UNITS, casesLimitMessage, lastsWeeksOrMonths, timeToMinutes, type Recurrence } from '@ordo/shared';
+import { type ScheduleCase, type ScheduleException, type ScheduleTimes, DURATION_UNITS, hoursLimits, hoursOverDaysKept, lastsWeeksOrMonths, rangeOf, rangeSpan, scheduleCaseLimitError, type Recurrence, type TimeRange } from '@ordo/shared';
 import { TimeSlotFields } from '../../../components/inputs/TimeSlotFields';
 
 import { useState, type ReactNode } from 'react';
@@ -26,7 +26,7 @@ interface ScheduleRepetitionValue {
 const WHOLE_DAYS_ERROR = 'Une durée en semaines ou en mois dure des journées entières.';
 
 /**
- * Hours of a case: the whole day, or time ranges (each `TimeSlotFields`, on its day). Each occurrence lasting weeks or
+ * Hours of a case: the whole day, or time ranges (each `TimeSlotFields`: its end on its day or a later one). Each occurrence lasting weeks or
  * months is the whole day: « Journée entière » ticked, not changed (hours saved before can still be dropped by ticking it).
  * @param {{ value: ScheduleTimes, onChange: (value: ScheduleTimes) => void, index: number, rule: Recurrence | null }} props Hours, their change, case number, its rule.
  * @returns {JSX.Element} Fields.
@@ -36,11 +36,11 @@ function ScheduleTimesFields({ value, onChange, index, rule }: { value: Schedule
   /**
    * Changes a range.
    * @param {number} position Range.
-   * @param {Partial<{ start: string, end: string }>} changes Changes.
+   * @param {TimeRange} next Its new hours.
    * @returns {void}
    */
-  const setRange = (position: number, changes: Partial<{ start: string; end: string }>) =>
-    onChange({ ...value, ranges: value.ranges.map((range, other) => (other === position ? { ...range, ...changes } : range)) });
+  // eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields.
+  const setRange = (position: number, next: TimeRange) => onChange({ ...value, ranges: value.ranges.map((range, other) => (other === position ? next : range)) });
   return (
     <Group gap="xs" align="flex-start">
       <Switch
@@ -54,19 +54,17 @@ function ScheduleTimesFields({ value, onChange, index, rule }: { value: Schedule
       />
       {!value.allDay && (
         <Stack gap={4}>
+          {/* eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields. */}
           {value.ranges.map((range, position) => (
             <Group key={position} gap={6} wrap="nowrap" align="flex-end">
-              <TimeSlotFields
-                sameDay
-                name={`cas ${index + 1}`}
-                value={{ start: range.start, minutes: timeToMinutes(range.end) - timeToMinutes(range.start) }}
-                onChange={(slot) => setRange(position, { start: slot.start, end: slot.end.time })}
-              />
+              <TimeSlotFields name={`cas ${index + 1}`} value={rangeSpan(range)} onChange={(slot) => setRange(position, rangeOf(slot.start, slot.end))} />
+              {/* eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields. */}
               <RemoveButton label="Retirer" aria-label="Retirer ces horaires" size="sm" onClick={() => onChange({ ...value, ranges: value.ranges.filter((_, other) => other !== position) })} />
             </Group>
           ))}
           <AddItemButton
             onClick={() => {
+              // eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields.
               const last = value.ranges.at(-1);
               onChange({
                 ...value,
@@ -88,6 +86,12 @@ const SCHEDULE_TIMES: RepetitionTimes<ScheduleTimes> = {
   describe: describeScheduleTimes,
   empty: defaultScheduleTimes,
   withDuration: (times, duration) => (lastsWeeksOrMonths(duration) ? { allDay: true, ranges: [] } : times),
+  // Its duration in days lives in each of its hours: the rule has one for the whole day only (or a case saved with
+  // hours each day of a duration that cannot be written otherwise, kept).
+  durationUnits: (times, rule) => (times.allDay || hoursOverDaysKept({ start: null, rule, times }) ? DURATION_UNITS : []),
+  // Hours instead of the whole day: its days in its hours, the rule back to a single day.
+  ruleWith: (times, rule, before) => (before.allDay && !times.allDay && rule?.duration && !lastsWeeksOrMonths(rule.duration) ? { ...rule, duration: null } : rule),
+  limits: hoursLimits,
 };
 
 /**
@@ -256,7 +260,7 @@ export function ScheduleRepetition({ value, onChange, periodError, error }: { va
         label="Horaires"
         required
         // A rule out of the limits of its duration (a copy of an older one): told at once, applied only once fixed.
-        error={error ?? casesLimitMessage([...value.cases, ...value.exceptions.flatMap((exception) => exception.cases)])}
+        error={error ?? [...value.cases, ...value.exceptions.flatMap((exception) => exception.cases)].map(scheduleCaseLimitError).find(Boolean)?.message}
         value={value}
         onChange={onChange}
         valid={(draft) => draft.cases.length > 0 && scheduleCasesApplicable([...draft.cases, ...draft.exceptions.flatMap((exception) => exception.cases)])}

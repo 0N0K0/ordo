@@ -10,7 +10,7 @@ import {
   parseOptionalDay,
   readScheduleDisplay,
   readScheduleCases,
-  newLimitBreak,
+  newScheduleLimitBreak,
   readScheduleExceptions,
   scheduleSubscriptionLookSchema,
   scheduleTypeSchema,
@@ -109,7 +109,7 @@ async function scheduleData(input: WorkScheduleInput, currentTypeId: string | nu
   const schedule = parseInput(workScheduleSchema, input);
   const was = current && scheduleRule(current);
   const before = was ? [...was.cases, ...was.exceptions.flatMap((item) => item.cases)] : [];
-  const broken = newLimitBreak([...schedule.cases, ...schedule.exceptions.flatMap((item) => item.cases)], before);
+  const broken = newScheduleLimitBreak([...schedule.cases, ...schedule.exceptions.flatMap((item) => item.cases)], before);
   if (broken) throw fieldError('cases', broken.message);
   await assertActive(prisma.scheduleType, schedule.typeId, 'Type de créneau', { keep: currentTypeId, field: 'typeId' });
   const type = schedule.typeId ? await prisma.scheduleType.findUnique({ where: { id: schedule.typeId }, select: { ephemeris: true, unavailable: true } }) : null;

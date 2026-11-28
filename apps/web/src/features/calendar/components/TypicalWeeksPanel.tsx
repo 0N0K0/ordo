@@ -11,7 +11,7 @@ import * as fmt from '../../../lib/format';
 import { countOf } from '../../../lib/text';
 import { useAsyncAction } from '../../../lib/use-async-action';
 import { useScheduleSources } from '../api';
-import { scheduleSources, type ShownSlots, slotEvents, slotLook } from '../lib/calendar-events';
+import { scheduleSources, type ShownSlots, slotEvents, slotInstant, slotLook } from '../lib/calendar-events';
 import { downloadTypicalWeeksPdf, pdfItems } from '../lib/calendar-pdf';
 import { scheduleChoices } from '../lib/layer-label';
 import classes from '../pages/CalendarPage.module.css';
@@ -34,8 +34,9 @@ function typicalWeekEvents(sources: readonly (ShownSlots & { schedule: { label: 
   const blocks = sources.flatMap((source) => {
     const { print } = slotLook(source, 'background');
     return slotPlacements(source.display, false, source.slots, new Map())
-      .filter(({ place, wholeDay }) => place === 'background' && !wholeDay)
-      .map(({ slot }): EventInput => ({ title: source.schedule.label, start: `${slot.date}T${slot.start}:00`, end: `${slot.date}T${slot.end}:00`, extendedProps: { kind: 'slot', print } }));
+      // A whole day of hours over several days is kept above (drawn once).
+      .filter(({ place, wholeDay, slot }) => place === 'background' && !wholeDay && !(slot.start === '00:00' && slot.end === '24:00'))
+      .map(({ slot }): EventInput => ({ title: source.schedule.label, start: slotInstant(slot.date, slot.start), end: slotInstant(slot.date, slot.end), extendedProps: { kind: 'slot', print } }));
   });
   return [...kept, ...blocks];
 }

@@ -25,8 +25,12 @@ export interface RepetitionTimes<T> {
   empty: () => T;
   /** Times once the duration of each occurrence changed (the whole day when it lasts weeks or months). Optional. */
   withDuration?: (times: T, duration: Duration) => T;
-  /** Limits the times give the rule (an « Ouverture » before the due day). Optional. */
+  /** Limits the times give the rule (an « Ouverture » before the due day, hours over several days). Optional. */
   limits?: (times: T) => RepetitionLimits | null;
+  /** Durations its rule offers with these times (default: `durations` of the editor; none: no « Durée » on the rule). Optional. */
+  durationUnits?: (times: T, rule: Recurrence | null) => readonly DurationUnit[];
+  /** Rule once its times changed (from `before`; a duration given up for hours of their own). Optional. */
+  ruleWith?: (times: T, rule: Recurrence | null, before: T) => Recurrence | null;
 }
 
 /** Another way to repeat than a rule or cases (a routine following calendar schedules). */
@@ -153,15 +157,16 @@ function CaseFields<T>({
       part={part}
     />
   );
-  const durationFields = props.durations && props.durations.length > 0 && item.rule && (
+  const units = props.times?.durationUnits?.(item.times, item.rule) ?? props.durations;
+  const durationFields = units && units.length > 0 && item.rule && (
     <DurationFields
       value={duration}
       onChange={(next) => item.rule && onChange({ rule: { ...item.rule, duration: next }, times: props.times?.withDuration ? props.times.withDuration(item.times, next) : item.times })}
-      units={props.durations}
+      units={units}
       onCommit={props.onCommit}
     />
   );
-  const timesFields = props.times?.render(item.times, (times) => onChange({ times }), index, item.rule, props.onCommit);
+  const timesFields = props.times?.render(item.times, (times) => onChange({ times, rule: props.times?.ruleWith ? props.times.ruleWith(times, item.rule, item.times) : item.rule }), index, item.rule, props.onCommit);
   if (props.endFirst)
     return (
       <Stack gap="sm">

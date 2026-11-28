@@ -1,4 +1,4 @@
-import { casesKeepLimits, DEFAULT_RECURRENCE, lastsWeeksOrMonths, withRuleValues, type ScheduleCase, type ScheduleException, type ScheduleTimes } from '@ordo/shared';
+import { endDayText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, withRuleValues, type ScheduleCase, type ScheduleException, type ScheduleTimes } from '@ordo/shared';
 import { describeCase } from '../../../components/recurrence/describe-recurrence';
 import * as fmt from '../../../lib/format';
 import { plural } from '../../../lib/text';
@@ -23,11 +23,13 @@ export const unavailableWarning = (names: readonly string[]): string | null =>
   names.length ? `Pendant ${names.map((name) => `« ${name} »`).join(', ')} (${plural(names.length, 'indisponible')}).` : null;
 
 /**
- * Hours of a case in words: "journée entière", "09:00–12:30, 14:00–18:00".
+ * Hours of a case in words: "journée entière", "09:00–12:30, 14:00–18:00", "22:00–06:00 le lendemain".
  * @param {ScheduleTimes} times Hours.
  * @returns {string} Text.
  */
-export const describeScheduleTimes = (times: ScheduleTimes) => (times.allDay ? 'journée entière' : times.ranges.map((range) => `${range.start}–${range.end}`).join(', '));
+export const describeScheduleTimes = (times: ScheduleTimes) =>
+  // eslint-disable-next-line no-restricted-syntax -- their words, with the day of their end.
+  times.allDay ? 'journée entière' : times.ranges.map((range) => `${range.start}–${range.end}${range.days ? ` ${endDayText(range.days)}` : ''}`).join(', ');
 
 /** New hours: 9:00–17:00. */
 export const defaultScheduleTimes = (): ScheduleTimes => ({ allDay: false, ranges: [{ start: '09:00', end: '17:00' }] });
@@ -64,4 +66,4 @@ export const exceptionPeriod = (exception: ScheduleException) => (exception.from
  * @returns {boolean} Applicable.
  */
 export const scheduleCasesApplicable = (cases: readonly ScheduleCase[]): boolean =>
-  casesKeepLimits(cases) && cases.every((item) => item.times.allDay || !lastsWeeksOrMonths(item.rule?.duration));
+  cases.every((item) => !scheduleCaseLimitError(item) && (item.times.allDay || !lastsWeeksOrMonths(item.rule?.duration)));

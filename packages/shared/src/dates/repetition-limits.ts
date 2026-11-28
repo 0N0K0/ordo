@@ -177,7 +177,7 @@ export const casesLimitMessage = (cases: readonly { rule: Recurrence | null }[])
  * @param {Recurrence | null} rule Rule.
  * @returns {string} Key.
  */
-const limitKey = (rule: Recurrence | null) =>
+export const limitKey = (rule: Recurrence | null): string =>
   rule
     ? JSON.stringify([rule.frequency, rule.interval, [...rule.weekdays].sort(), rule.weekParity ?? null, rule.parityInterval ?? null, rule.duration?.unit ?? 'DAYS', rule.duration?.count ?? 1])
     : '';
@@ -187,13 +187,20 @@ const limitKey = (rule: Recurrence | null) =>
  * and duration among `before`, its end or exceptions changed or not) stays, never refused nor changed while it is kept.
  * @param {readonly { rule: Recurrence | null }[]} next Cases saved.
  * @param {readonly { rule: Recurrence | null }[]} [before] Cases they replace. Optional. Default = none.
+ * @param {(item: C) => RepetitionLimitError | null} [errorOf] Error of a case (default: the limits of the duration of its rule; a créneau: of its hours too). Optional.
+ * @param {(item: C) => string} [keyOf] What of a case its limits read, to know one saved before (default: the rhythm and duration of its rule). Optional.
  * @returns {RepetitionLimitError | null} Error of the first one, none when all keep them.
  */
-export function newLimitBreak(next: readonly { rule: Recurrence | null }[], before: readonly { rule: Recurrence | null }[] = []): RepetitionLimitError | null {
-  const kept = new Set(before.filter((item) => repetitionLimitError(item.rule, item.rule?.duration)).map((item) => limitKey(item.rule)));
+export function newLimitBreak<C extends { rule: Recurrence | null }>(
+  next: readonly C[],
+  before: readonly C[] = [],
+  errorOf: (item: C) => RepetitionLimitError | null = (item) => repetitionLimitError(item.rule, item.rule?.duration),
+  keyOf: (item: C) => string = (item) => limitKey(item.rule),
+): RepetitionLimitError | null {
+  const kept = new Set(before.filter((item) => errorOf(item)).map(keyOf));
   for (const item of next) {
-    const error = repetitionLimitError(item.rule, item.rule?.duration);
-    if (error && !kept.has(limitKey(item.rule))) return error;
+    const error = errorOf(item);
+    if (error && !kept.has(keyOf(item))) return error;
   }
   return null;
 }
