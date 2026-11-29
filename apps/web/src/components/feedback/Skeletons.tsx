@@ -45,30 +45,26 @@ export function TextSkeleton({ lines = 3, title = false }: { lines?: number; tit
 }
 
 /**
- * Table loading: its header, then its rows of two steps, each with the bars of its first columns.
+ * Table loading, as the table will look: its header, then its rows of two steps, on the same columns (each header bar
+ * above the bars of its column), every cell a bar of text of the height of a line of text — nothing that looks like an
+ * icon, an avatar or a button.
  * @param {{ rows?: number, columns?: number }} props Component props: rows, columns.
  * @returns {JSX.Element} Skeleton.
  */
 export function TableSkeleton({ rows = 5, columns = 4 }: { rows?: number; columns?: number }) {
   return (
-    <Stack gap={0} className={classes.frame} aria-label="Chargement">
-      <Group className={classes.header} gap="md" wrap="nowrap">
-        {Array.from({ length: columns }, (_, index) => (
-          <Skeleton key={index} height={steps(0.5)} width={`${Math.round(100 / columns) - 8}%`} radius="sm" />
+    <Stack gap={0} className={classes.frame} style={{ '--skeleton-columns': columns }} aria-label="Chargement">
+      <div className={`${classes.header} ${classes.cells}`}>
+        {Array.from({ length: columns }, (_, column) => (
+          <Skeleton key={column} className={classes.text} width="50%" radius="sm" />
         ))}
-      </Group>
+      </div>
       {Array.from({ length: rows }, (_, row) => (
-        <Group key={row} className={classes.row} gap="md" wrap="nowrap">
+        <div key={row} className={`${classes.row} ${classes.cells}`}>
           {Array.from({ length: columns }, (_, column) => (
-            <Skeleton
-              key={column}
-              height={steps(0.5)}
-              width={column === 0 ? WIDTHS[row % WIDTHS.length] : `${Math.round(100 / columns) - 12}%`}
-              radius="sm"
-              style={{ flex: column === 0 ? 1 : undefined }}
-            />
+            <Skeleton key={column} className={classes.text} width={WIDTHS[(row + column) % WIDTHS.length]} radius="sm" />
           ))}
-        </Group>
+        </div>
       ))}
     </Stack>
   );
