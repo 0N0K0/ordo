@@ -131,7 +131,15 @@ const RESTRICTED_SYNTAX = [
   // The hours of a moment of a routine (start, duration, over several days too) are read by its accessor; the windows of
   // a day the API gives (`slots`, `windowFrom` / `windowTo`) are read as they are.
   {
-    selector: "MemberExpression[property.name=/^(fromTime|dueTime)$/][object.name=/^moments?$/], MemberExpression[property.name=/^(fromTime|dueTime)$/][object.object.property.name='moments']",
+    selector: [
+      "MemberExpression[property.name=/^(fromTime|dueTime)$/][object.name=/^moments?$/]",
+      "MemberExpression[property.name=/^(fromTime|dueTime)$/][object.object.property.name='moments']",
+      // Destructured: `const { fromTime } = moment`, `moments.map(({ dueTime }) => …)`, `for (const { fromTime } of moments)`.
+      "VariableDeclarator[init.name=/^moments?$/] > ObjectPattern > Property[key.name=/^(fromTime|dueTime)$/]",
+      "VariableDeclarator[init.object.property.name='moments'] > ObjectPattern > Property[key.name=/^(fromTime|dueTime)$/]",
+      ":matches(CallExpression[callee.object.name='moments'], CallExpression[callee.object.property.name='moments']) > ArrowFunctionExpression > ObjectPattern > Property[key.name=/^(fromTime|dueTime)$/]",
+      ":matches(ForOfStatement[right.name='moments'], ForOfStatement[right.property.name='moments']) > VariableDeclaration ObjectPattern > Property[key.name=/^(fromTime|dueTime)$/]",
+    ].join(', '),
     message: 'Lire un moment de routine par momentSpan (@ordo/shared) : début, durée et fin, sur plusieurs jours aussi.',
   },
   // A routine is late at an instant (the end of the last window of its current occurrence, a night too): one test,
@@ -142,8 +150,18 @@ const RESTRICTED_SYNTAX = [
   },
   // The hours of a case (over several days too) are read by their accessors: no list of their ranges walked by hand.
   {
-    selector: "CallExpression[callee.object.property.name='ranges']",
+    selector: [
+      "CallExpression[callee.object.property.name='ranges']",
+      // Walked by `for…of`, or destructured (`const [first] = times.ranges`).
+      "ForOfStatement[right.property.name='ranges']",
+      "VariableDeclarator[init.property.name='ranges'] > ArrayPattern",
+    ].join(', '),
     message: 'Lire les horaires d’un cas par rangeSpan, rangePieces, rangesDays ou plannedSlots (@ordo/shared) : une fin peut tomber un autre jour.',
+  },
+  // An item of a settings list is edited in place, in its row (SettingsList): never its form opened in the side panel.
+  {
+    selector: "CallExpression[callee.name='openFormPanel'] JSXElement[openingElement.name.name='SettingsItemForm']",
+    message: 'Un élément d’une liste de réglages se modifie sur place, dans sa ligne (SettingsList), pas dans le panneau latéral.',
   },
   // A time slot (start, duration, end) is one brick: no pair of time pickers laid out by hand.
   {

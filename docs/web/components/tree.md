@@ -61,7 +61,7 @@ Internes : `treeCollision` (ligne sous le pointeur, sinon la plus proche), `poin
 
 - En arbre (`nested`, défaut `true`) : chaque élément replie ses sous-éléments (`FoldButton`, plis mémorisés par `storageKey`) et se déplace avant, après ou sous un autre ; le premier niveau est en gras.
 - En liste plate : avant ou après seulement, sans pli.
-- Props : `categories`, `storageKey?`, `renderMeta?(placed)` (cellule après le libellé : nombre d’usages…), `renderBadges?(category)`, `renderActions(placed)`, `onMove(id, parentId, index)`, `nested?`, `canMove?(id, parentId)` (les dépôts refusés ne sont pas montrés), `locked?(category)` (lecture seule : pas de poignée), `noun` (« Catégorie », « Statut ») et `feminine?` pour les annonces (« Catégorie déplacée », « Statut déplacé »).
+- Props : `categories`, `storageKey?`, `renderMeta?(placed)` (cellule après le libellé : nombre d’usages…), `renderBadges?(category)`, `renderActions(placed)`, `renderBody?(placed)` (sous une ligne, sur toute la largeur : son formulaire modifié sur place, un nouveau sous-élément ; rien : aucune), `onMove(id, parentId, index)`, `nested?`, `canMove?(id, parentId)` (les dépôts refusés ne sont pas montrés), `locked?(category)` (lecture seule : pas de poignée), `noun` (« Catégorie », « Statut ») et `feminine?` pour les annonces (« Catégorie déplacée », « Statut déplacé »).
 - Un élément replié cache tous ses descendants. Pendant le glisser, un `DragOverlay` montre `DragLabel` avec le libellé.
 - `CategoryRow` (interne) : ligne à la fois draggable (par sa poignée) et cible de dépôt ; `data-drop` / `data-dragging` pour le style.
 

@@ -484,16 +484,19 @@ export const ROUTINE_DEFAULT_MINUTES = 30;
 
 /**
  * Schedule of a routine done at a moment: when to leave (its start, its travel there before) and when back (its end,
- * its travel back after); without any hour or travel, nothing to say.
+ * its travel back after), with the days after its start day it is back on (a moment over several days, or a travel
+ * past midnight: « le lendemain »); without any hour or travel, nothing to say.
  * @param {{ moment: MomentHours | null, travelBefore: number, travelAfter: number }} routine Its moment and its travels.
- * @returns {{ leaveAt: string | null, backAt: string | null }} Times (null: nothing to say).
+ * @returns {{ leaveAt: string | null, backAt: string | null, backDays: number }} Times (null: nothing to say), and the days after its start day it is back on.
  */
-export function routineSchedule(routine: { moment: MomentHours | null; travelBefore: number; travelAfter: number }): { leaveAt: string | null; backAt: string | null } {
+export function routineSchedule(routine: { moment: MomentHours | null; travelBefore: number; travelAfter: number }): { leaveAt: string | null; backAt: string | null; backDays: number } {
   const span = routine.moment && momentSpan(routine.moment);
-  if (!span) return { leaveAt: null, backAt: null };
+  if (!span) return { leaveAt: null, backAt: null, backDays: 0 };
+  const back = routine.travelAfter > 0 ? span.end.days * DAY_MINUTES + timeToMinutes(span.end.time) + routine.travelAfter : null;
   return {
     leaveAt: routine.travelBefore > 0 ? shiftTime(span.start, -routine.travelBefore) : null,
-    backAt: routine.travelAfter > 0 ? shiftTime(span.end.time, routine.travelAfter) : null,
+    backAt: back === null ? null : shiftTime(span.end.time, routine.travelAfter),
+    backDays: back === null ? 0 : Math.floor(back / DAY_MINUTES),
   };
 }
 
@@ -543,6 +546,24 @@ export const momentFromSpan = <M extends MomentHours>(moment: M, span: { start: 
   dueTime: timeSlotEnd(span.start, span.minutes).time,
   minutes: span.minutes,
 });
+
+/**
+ * Moment with other hours of a day, given from one of its occurrences (the agenda): over one day, those hours (its
+ * duration saved before left out); over several days, its duration kept, its start and its end moved as much as
+ * they were (a block dragged keeps its days; its end time changed alone lengthens or shortens it).
+ * @param {M} moment Moment.
+ * @param {{ fromTime: string | null, dueTime: string | null }} times New hours of the day (its end: on its end day).
+ * @returns {M} Moment.
+ */
+export function momentWithHours<M extends MomentHours>(moment: M, times: { fromTime: string | null; dueTime: string | null }): M {
+  const span = momentSpan(moment);
+  if (!span || span.end.days === 0 || !times.fromTime) return { ...moment, fromTime: times.fromTime, dueTime: times.dueTime, minutes: null };
+  const shift = timeToMinutes(times.fromTime) - timeToMinutes(span.start);
+  const endShift = times.dueTime ? timeToMinutes(times.dueTime) - timeToMinutes(span.end.time) : shift;
+  // The change of its length, past midnight too (dragged from 22:00 to 01:00, its end from 00:00 to 03:00: none).
+  const change = ((((endShift - shift) % DAY_MINUTES) + DAY_MINUTES + DAY_MINUTES / 2) % DAY_MINUTES) - DAY_MINUTES / 2;
+  return { ...moment, ...momentFromSpan(moment, { start: times.fromTime, minutes: Math.max(1, span.minutes + change) }) };
+}
 
 /** A window of a day of a moment; `carried`: the end of a window started a day before (a night), apart from the others. */
 export interface MomentWindow extends TimeWindow {

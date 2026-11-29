@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/dates/days';
 import type { TimeWindow } from '../../src/calendar/slot-conditions';
-import { momentDayWindows, momentFromSpan, momentReach, momentSpan, occurrenceLastDay, occurrenceEnd, momentWindowEnd, routineStateAt, routineSlotSpan, ROUTINE_DEFAULT_MINUTES } from '../../src/routines/routines';
+import { momentDayWindows, momentFromSpan, momentWithHours, momentReach, momentSpan, occurrenceLastDay, occurrenceEnd, momentWindowEnd, routineStateAt, routineSlotSpan, ROUTINE_DEFAULT_MINUTES } from '../../src/routines/routines';
 
 describe('momentSpan: the one reader of the hours of a moment', () => {
   it('without any hour: none (any time)', () => {
@@ -118,5 +118,21 @@ describe('momentDayWindows: when a moment makes the routine possible', () => {
   it('without hours: the whole day, each day of the occurrence only', () => {
     expect(momentDayWindows({ fromTime: null, dueTime: null }, open, due, '2026-11-11')).toEqual([{ fromTime: null, dueTime: null }]);
     expect(momentDayWindows({ fromTime: null, dueTime: null }, open, due, '2026-11-13')).toEqual([]);
+  });
+});
+
+describe('momentWithHours: other hours given from an occurrence', () => {
+  it('over one day: those hours, its saved duration left out', () => {
+    expect(momentWithHours({ fromTime: '08:00', dueTime: '09:00', minutes: 60 }, { fromTime: '10:00', dueTime: '11:30' })).toEqual({ fromTime: '10:00', dueTime: '11:30', minutes: null });
+  });
+  it('over several days, moved: its duration kept', () => {
+    // 22:00 for 2 days and 2 h (ends J+2 at 00:00), dragged one hour later.
+    expect(momentWithHours({ fromTime: '22:00', dueTime: '00:00', minutes: 2 * 1440 + 120 }, { fromTime: '23:00', dueTime: '01:00' })).toEqual({ fromTime: '23:00', dueTime: '01:00', minutes: 2 * 1440 + 120 });
+  });
+  it('over several days, moved past midnight: its duration kept', () => {
+    expect(momentWithHours({ fromTime: '22:00', dueTime: '00:00', minutes: 2 * 1440 + 120 }, { fromTime: '01:00', dueTime: '03:00' })).toEqual({ fromTime: '01:00', dueTime: '03:00', minutes: 2 * 1440 + 120 });
+  });
+  it('over several days, its end time changed alone: longer', () => {
+    expect(momentWithHours({ fromTime: '22:00', dueTime: '00:00', minutes: 2 * 1440 + 120 }, { fromTime: '22:00', dueTime: '01:00' })).toEqual({ fromTime: '22:00', dueTime: '01:00', minutes: 2 * 1440 + 180 });
   });
 });

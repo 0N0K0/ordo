@@ -13,6 +13,7 @@ import {
   routineRuleLimitError,
   readSlotCondition,
   routineSchedule,
+  endDayText,
   type RoutineOpens,
   type SlotCondition,
   type Recurrence,
@@ -451,11 +452,11 @@ export function RoutineRepetition({ values, errors, onChange, onCommit, inherite
  */
 export function RoutinePlace({ values, errors, onChange, onCommit, inherited }: RoutineFieldsProps) {
   const single = !values.cases.length && values.moments.length <= 1 ? (values.moments[0] ?? ANY_TIME) : null;
-  const { leaveAt, backAt } = routineSchedule({ moment: single, travelBefore: values.travelBefore, travelAfter: values.travelAfter });
+  const { leaveAt, backAt, backDays } = routineSchedule({ moment: single, travelBefore: values.travelBefore, travelAfter: values.travelAfter });
   // Put in the form (and saved, field by field) once chosen, cleared or left.
   const place = useFormLocation(values, onChange, onCommit);
   const leave = leaveAt
-    ? `Partir à ${leaveAt.replace(':', ' h ')}${backAt ? ` · retour vers ${backAt.replace(':', ' h ')}` : ''}`
+    ? `Partir à ${leaveAt.replace(':', ' h ')}${backAt ? ` · retour vers ${backAt.replace(':', ' h ')}${backDays ? ` ${endDayText(backDays)}` : ''}` : ''}`
     : null;
   return (
     <Stack gap="sm">

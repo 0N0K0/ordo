@@ -1,5 +1,5 @@
 import { groupBy, joinedKey, sumOf } from '../core/collections';
-import { timeToMinutes } from '../dates/times';
+import { minutesToTime, timeToMinutes } from '../dates/times';
 import { DAY_MINUTES, type TimeSlotEnd } from '../dates/time-slot';
 import { hoursLengthLimits, limitKey, limitsError, newLimitBreak, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
 import { z } from 'zod';
@@ -68,6 +68,31 @@ export function rangePieces(date: string, range: TimeRange): { date: string; sta
  * @returns {number} Days.
  */
 export const rangesDays = (ranges: readonly TimeRange[]): number => Math.max(1, ...ranges.map((range) => (range.days ?? 0) + (range.days && range.end === '00:00' ? 0 : 1)));
+
+/**
+ * Hours proposed by « Ajouter des horaires » after those of a case: 09:00–12:30 first; after a range ending the same
+ * day, the afternoon (14:00–18:00 after a morning, else up to 23:59 from its end); after a range ending on a later
+ * day (« 20:00–14:00 le lendemain »), from its end time on the first day (after the ranges it falls in), up to 4
+ * hours and before the next range starting that day (14:00–18:00), never over another range.
+ * @param {readonly TimeRange[]} ranges Hours of the case.
+ * @returns {TimeRange} Hours proposed.
+ */
+export function nextRange(ranges: readonly TimeRange[]): TimeRange {
+  const last = ranges.at(-1);
+  if (!last) return { start: '09:00', end: '12:30' };
+  const sameDay = { start: last.end < '13:00' ? '14:00' : last.end, end: last.end < '13:00' ? '18:00' : '23:59' };
+  if (!last.days) return sameDay;
+  const spans = ranges.map(rangeSpan);
+  // From its end time, after the ranges of the first day it falls in.
+  let start = timeToMinutes(last.end);
+  for (let covering = spans.find((span) => timeToMinutes(span.start) <= start && start < timeToMinutes(span.start) + span.minutes); covering; ) {
+    start = timeToMinutes(covering.start) + covering.minutes;
+    if (start >= DAY_MINUTES) return sameDay;
+    covering = spans.find((span) => timeToMinutes(span.start) <= start && start < timeToMinutes(span.start) + span.minutes);
+  }
+  const end = Math.min(start + 240, DAY_MINUTES - 1, ...spans.map((span) => timeToMinutes(span.start)).filter((other) => other > start));
+  return end > start ? { start: minutesToTime(start), end: minutesToTime(end) } : sameDay;
+}
 
 /** Which days a case is on: every day of its period, weekdays (every n weeks), every n days, a day of the month
  * (every n months) or of a month of the year (every n years). */

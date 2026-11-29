@@ -65,6 +65,7 @@ export function BaseLists() {
     openFormPanel(
       baseList ? 'Modifier la référence' : 'Nouvelle référence',
       (close) => (
+        // eslint-disable-next-line no-restricted-syntax -- the base lists are the tabs of the page, not a settings list.
         <SettingsItemForm<ShoppingBaseList>
           kind="SHOPPING_BASE_LIST"
           item={baseList}

@@ -320,7 +320,17 @@ describe('reminders of a night « 22:00–06:00 » due Monday', () => {
     ]);
   });
   it('its line gives the hours of its window, not « dès 22:00 »', () => {
-    expect(night[0].lines[0]).toContain('22:00–06:00');
+    expect(night[0].lines[0]).toContain('22:00–06:00 le lendemain');
+  });
+  it('over more days, its line gives the weekday of its end', () => {
+    const long = routineRings([
+      {
+        ...routine('l', [], reminders),
+        currentDate: '2026-11-23',
+        reminderOccurrences: [{ date: '2026-11-23', dueDate: '2026-11-23', day: '2026-11-23', slots: [{ slot: 0, fromTime: '22:00', dueTime: '00:00', endDays: 3 }] }],
+      },
+    ]);
+    expect(long[0].lines[0]).toContain('22:00 → jeu. 00:00');
   });
 });
 

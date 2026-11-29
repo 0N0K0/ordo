@@ -1,4 +1,6 @@
 import { timeToMinutes, minutesToTime } from './times';
+import { addDays, weekdayOfDate } from './days';
+import { WEEKDAY_SHORT_LABELS } from './weeks';
 
 /** Minutes in a day. */
 export const DAY_MINUTES = 1440;
@@ -54,4 +56,19 @@ export function endDayText(days: number): string {
   if (days <= 0) return 'le jour même';
   if (days === 1) return 'le lendemain';
   return `J+${days}`;
+}
+
+/**
+ * Hours of a time slot in words, with the day of its end: « 07:30–08:00 », a night « 22:00–06:00 le lendemain », over
+ * more days « 22:00 → jeu. 00:00 » (its end weekday, from its start day), or « 22:00–00:00 J+2 » without that day.
+ * @param {string} start Start, HH:MM.
+ * @param {string} end End time, HH:MM.
+ * @param {number} days Days after its start day its end falls on.
+ * @param {string | null} [startDay] Day it starts on (YYYY-MM-DD), to name the weekday of its end. Optional.
+ * @returns {string} Text.
+ */
+export function spanText(start: string, end: string, days: number, startDay?: string | null): string {
+  if (days <= 0) return `${start}–${end}`;
+  if (days > 1 && startDay) return `${start} → ${WEEKDAY_SHORT_LABELS[weekdayOfDate(addDays(startDay, days)) - 1]} ${end}`;
+  return `${start}–${end} ${endDayText(days)}`;
 }

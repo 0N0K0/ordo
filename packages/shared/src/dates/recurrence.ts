@@ -1,7 +1,7 @@
 import { dayInMonth, dayOfMonthOf, daysInMonth, lastDayOfMonth } from './months';
 import { z } from 'zod';
 import { addDays, DAY_MS, formatDay, isoWeek, isoWeekday, isoWeekHasParity, isoWeeksInYear, isoYear, monthOfYear, parseDay, WEEK_PARITIES, weekdayOfDate, yearOfDay, type WeekParity } from './days';
-import { daySchema } from './times';
+import { daySchema, timeOfDaySchema } from './times';
 import { endAfter, UserError } from '../core/rules';
 import { groupBy } from '../core/collections';
 
@@ -125,6 +125,24 @@ export const FOURTH_PARITY_WEEK_REFUSAL = 'Un mois n’a jamais de 4e semaine pa
 /** Most « rien » exceptions (days without their occurrence) a rule keeps. */
 export const MAX_RULE_EXCEPTIONS = 5000;
 
+/** Most occurrences changed alone (cancelled or moved) a rule keeps. */
+export const MAX_RULE_CHANGES = 500;
+
+/**
+ * An occurrence of a rule changed alone, by the day of the rule it is (`date`): cancelled (kept, struck through, and
+ * not happening: an alarm does not ring), or moved (another day, another time). Only the alarms use them for now; the
+ * other domains keep theirs apart (events, routines, schedules).
+ */
+export const ruleChangeSchema = z.object({
+  date: daySchema(),
+  cancelled: z.boolean().optional(),
+  /** Day it takes place instead (none: its own). */
+  startDate: daySchema().nullish(),
+  /** Time it takes place instead, HH:MM (none: that of its item). */
+  time: timeOfDaySchema.nullish(),
+});
+export type RuleChange = z.infer<typeof ruleChangeSchema>;
+
 /** Former paused period of a rule (dates included), read to turn it into exceptions. */
 const legacyPauseSchema = z.object({ from: daySchema(), to: daySchema() }).refine(...endAfter('from', 'to'));
 
@@ -220,6 +238,8 @@ export const recurrenceSchema = z
     count: z.number().int().min(1, 'Au moins 1.').max(9999, '9 999 maximum.').nullable(),
     /** « Rien » exceptions: days whose occurrence does not take place (« Supprimer cette occurrence »). */
     exceptions: z.array(daySchema()).max(MAX_RULE_EXCEPTIONS),
+    /** Occurrences changed alone, « annulée » or « modifiée » (`ruleChangeSchema`), one per day of the rule. */
+    changed: z.array(ruleChangeSchema).max(MAX_RULE_CHANGES, `${MAX_RULE_CHANGES} occurrences modifiées au plus.`).optional(),
     /** How long each occurrence lasts from its first day (none: a day, or the length of the event). */
     duration: occurrenceDurationSchema.nullish(),
     /** Former paused periods (read only): turned into exceptions, never written again. */
@@ -615,7 +635,7 @@ export interface RulePiece {
  * @returns {Recurrence} Pattern.
  */
 // eslint-disable-next-line no-restricted-syntax -- the brick itself.
-export const rulePattern = (rule: Recurrence): Recurrence => ({ ...rule, until: null, count: null, exceptions: [] });
+export const rulePattern = (rule: Recurrence): Recurrence => ({ ...rule, until: null, count: null, exceptions: [], changed: undefined });
 
 /**
  * Rule without its « rien » exceptions that are no longer days of it (its rule or its first day changed): those on a
@@ -626,8 +646,9 @@ export const rulePattern = (rule: Recurrence): Recurrence => ({ ...rule, until: 
  * @returns {Recurrence} Rule (the same when all are kept).
  */
 export function prunedExceptions(rule: Recurrence, start: string): Recurrence {
-  if (!rule.exceptions.length) return rule;
-  const sorted = [...rule.exceptions].sort();
+  const changed = rule.changed ?? [];
+  if (!rule.exceptions.length && !changed.length) return rule;
+  const sorted = [...rule.exceptions, ...changed.map((change) => change.date)].sort();
   // Within a hundred years of its first day: an exception further is no day of it.
   const limit = addDays(start, 36_600);
   const last = rule.until ?? (rule.count !== null ? lastCountedOccurrence(rule, start) : undefined) ?? sorted.at(-1)!;
@@ -635,7 +656,11 @@ export function prunedExceptions(rule: Recurrence, start: string): Recurrence {
   const from = sorted[0] > start ? sorted[0] : start;
   const days = new Set(from > end ? [] : occurrenceDates(rulePattern(rule), start, from, end));
   const kept = rule.exceptions.filter((day) => days.has(day));
-  return kept.length === rule.exceptions.length ? rule : { ...rule, exceptions: kept };
+  // A day changed alone stays while it is a day of the rule, not « rien », once.
+  const skipped = new Set(kept);
+  const keptChanges = changed.filter((change, index) => days.has(change.date) && !skipped.has(change.date) && changed.findIndex((other) => other.date === change.date) === index);
+  if (kept.length === rule.exceptions.length && keptChanges.length === changed.length) return rule;
+  return { ...rule, exceptions: kept, ...(rule.changed && { changed: keptChanges }) };
 }
 
 /**
@@ -648,6 +673,7 @@ export const shiftedDates = (rule: Recurrence, days: number): Recurrence => ({
   ...rule,
   until: rule.until && addDays(rule.until, days),
   exceptions: rule.exceptions.map((day) => addDays(day, days)),
+  ...(rule.changed && { changed: rule.changed.map((change) => ({ ...change, date: addDays(change.date, days), startDate: change.startDate && addDays(change.startDate, days) })) }),
 });
 
 /**

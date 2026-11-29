@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, markdownSchema, markdownTextSchema, optionalPlainText, requiredText } from '../core/rules';
-import { DEFAULT_RECURRENCE, occurrenceDates, recurrenceSchema, storedRecurrence, zonedInstant, type Recurrence } from '../dates/recurrence';
+import { DEFAULT_RECURRENCE, lastCountedOccurrence, occurrenceDates, recurrenceSchema, storedRecurrence, zonedInstant, type Recurrence } from '../dates/recurrence';
 import { dateSchema } from '../core/workspace';
 import { daySchema, timeOfDaySchema } from '../dates/times';
 import { addDays, dayIn, PARIS_ZONE } from '../dates/days';
@@ -285,60 +285,118 @@ export function alarmRule(schedule: AlarmSchedule): Recurrence | null {
 }
 
 /**
- * Whether the schedule rings on a calendar day (YYYY-MM-DD): a day of its rule from its first day (that day only
- * without a rule).
- * @param {AlarmSchedule} schedule Schedule.
+ * Whether a day is a day of the schedule: a day of its rule from its first day (that day only without a rule), before
+ * its changes alone.
+ * @param {Recurrence | null} rule Rule.
  * @param {string} start First day.
  * @param {string} day Day.
- * @returns {boolean} True when it rings that day.
+ * @returns {boolean} A day of it.
  */
-function ringsOnDay(schedule: AlarmSchedule, start: string, day: string): boolean {
+function isScheduleDay(rule: Recurrence | null, start: string, day: string): boolean {
   if (day < start) return false;
-  const rule = alarmRule(schedule);
   if (!rule) return day === start;
   return occurrenceDates(rule, start, day, day).length > 0;
+}
+
+/** An occurrence of an alarm: the day of its rule it is, when it rings, and whether it is cancelled or changed alone. */
+export interface AlarmOccurrence {
+  /** Day of its rule (what identifies it, and its exception). */
+  date: string;
+  /** When it rings (Paris time): its day and time, or those it was changed to. */
+  at: Date;
+  /** Cancelled alone: kept, struck through, it does not ring. */
+  cancelled: boolean;
+  /** Changed alone: another day or another time. */
+  changed: boolean;
+}
+
+/**
+ * Occurrence of an alarm on a day of its rule, as its change alone makes it (cancelled, another day or time).
+ * @param {AlarmSchedule & { time: string }} schedule Schedule.
+ * @param {Recurrence | null} rule Its rule.
+ * @param {string} date Day of its rule.
+ * @returns {AlarmOccurrence} Occurrence.
+ */
+function alarmOccurrenceOn(schedule: AlarmSchedule & { time: string }, rule: Recurrence | null, date: string): AlarmOccurrence {
+  const change = rule?.changed?.find((item) => item.date === date);
+  const at = zonedInstant(change?.startDate ?? date, change?.time ?? schedule.time, PARIS_ZONE);
+  return { date, at, cancelled: change?.cancelled === true, changed: Boolean(change && !change.cancelled && (change.startDate || change.time)) };
+}
+
+/**
+ * Occurrences of an alarm ringing within some days (Paris time, both included), in the order they ring: the days of
+ * its rule there, and those changed alone to a day there; cancelled ones too (flagged), not those moved out.
+ * @param {AlarmSchedule} schedule Schedule.
+ * @param {string} from First day.
+ * @param {string} to Last day.
+ * @returns {AlarmOccurrence[]} Occurrences.
+ */
+export function alarmOccurrencesBetween(schedule: AlarmSchedule, from: string, to: string): AlarmOccurrence[] {
+  const { startDate, time } = schedule;
+  if (!startDate || !time) return [];
+  const rule = alarmRule(schedule);
+  const timed = { ...schedule, time };
+  const days = rule ? occurrenceDates(rule, startDate, from > startDate ? from : startDate, to) : from <= startDate && startDate <= to ? [startDate] : [];
+  // Changed alone onto one of these days, from a day of its rule elsewhere.
+  const movedIn = (rule?.changed ?? []).filter((change) => change.startDate && change.startDate >= from && change.startDate <= to && !days.includes(change.date) && !rule!.exceptions.includes(change.date) && isScheduleDay(rule, startDate, change.date));
+  return [...days, ...movedIn.map((change) => change.date)]
+    .map((date) => alarmOccurrenceOn(timed, rule, date))
+    .filter((occurrence) => {
+      const day = dayIn(occurrence.at, PARIS_ZONE);
+      return day >= from && day <= to;
+    })
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 /**
  * Last occurrence of a schedule at or before a moment, looking back a limited number of days, in Paris time: the open
  * app and the server ringing outside it find the same instant and key (every hour of Ordo is a Paris
- * hour).
+ * hour). A cancelled occurrence does not ring; one changed alone rings at its new day and time.
  * @param {AlarmSchedule} schedule Schedule.
  * @param {Date} moment Moment.
  * @param {number} [lookBackDays] Days to look back. Optional. Default = 2.
  * @returns {Date | null} Occurrence, or null.
  */
 export function previousOccurrence(schedule: AlarmSchedule, moment: Date, lookBackDays = 2): Date | null {
-  if (!schedule.startDate || !schedule.time) return null;
   const today = dayIn(moment, PARIS_ZONE);
-  for (let offset = 0; offset <= lookBackDays; offset += 1) {
-    const day = addDays(today, -offset);
-    if (!ringsOnDay(schedule, schedule.startDate, day)) continue;
-    const occurrence = zonedInstant(day, schedule.time, PARIS_ZONE);
-    if (occurrence <= moment) return occurrence;
+  const rings = alarmOccurrencesBetween(schedule, addDays(today, -lookBackDays), today).filter((occurrence) => !occurrence.cancelled && occurrence.at <= moment);
+  return rings.at(-1)?.at ?? null;
+}
+
+/**
+ * Next occurrence of a schedule ringing after a moment, within about two years, in Paris time (as
+ * `previousOccurrence`): cancelled ones skipped (or taken, `withCancelled`: the next one shown), those changed alone
+ * at their new day and time.
+ * @param {AlarmSchedule} schedule Schedule.
+ * @param {Date} moment Moment.
+ * @param {boolean} [withCancelled] A cancelled one taken too. Optional. Default = false.
+ * @returns {AlarmOccurrence | null} Occurrence, or null when the schedule is over.
+ */
+export function nextAlarmOccurrence(schedule: AlarmSchedule, moment: Date, withCancelled = false): AlarmOccurrence | null {
+  const { startDate } = schedule;
+  if (!startDate || !schedule.time) return null;
+  const today = dayIn(moment, PARIS_ZONE);
+  const first = startDate > today ? startDate : today;
+  const rule = alarmRule(schedule);
+  // Last day it may ring: the end of its rule (its last occurrence when counted), its first day without one, or the
+  // last day an occurrence was moved to.
+  const end = rule ? (rule.until ?? (rule.count !== null ? (lastCountedOccurrence(rule, startDate) ?? startDate) : null)) : startDate;
+  const lastMoved = (rule?.changed ?? []).reduce((last, change) => (change.startDate && change.startDate > last ? change.startDate : last), '');
+  // Week by week, up to about two years ahead.
+  for (let offset = 0; offset < 800; offset += 7) {
+    const from = addDays(first, offset);
+    const to = addDays(from, 6);
+    const found = alarmOccurrencesBetween(schedule, from, to).find((occurrence) => (withCancelled || !occurrence.cancelled) && occurrence.at > moment);
+    if (found) return found;
+    if (end && to >= end && to >= lastMoved) return null;
   }
   return null;
 }
 
 /**
- * Next occurrence of a schedule after a moment, within about two years, in Paris time (as `previousOccurrence`).
+ * Next occurrence of a schedule after a moment (`nextAlarmOccurrence`): when it rings.
  * @param {AlarmSchedule} schedule Schedule.
  * @param {Date} moment Moment.
  * @returns {Date | null} Occurrence, or null when the schedule is over.
  */
-export function nextOccurrence(schedule: AlarmSchedule, moment: Date): Date | null {
-  if (!schedule.startDate || !schedule.time) return null;
-  const today = dayIn(moment, PARIS_ZONE);
-  const first = schedule.startDate > today ? schedule.startDate : today;
-  // Last day it may ring: the end of its rule, its first day without one.
-  const rule = alarmRule(schedule);
-  const end = rule ? rule.until : schedule.startDate;
-  for (let offset = 0; offset < 800; offset += 1) {
-    const day = addDays(first, offset);
-    if (end && day > end) return null;
-    if (!ringsOnDay(schedule, schedule.startDate, day)) continue;
-    const occurrence = zonedInstant(day, schedule.time, PARIS_ZONE);
-    if (occurrence > moment) return occurrence;
-  }
-  return null;
-}
+export const nextOccurrence = (schedule: AlarmSchedule, moment: Date): Date | null => nextAlarmOccurrence(schedule, moment)?.at ?? null;

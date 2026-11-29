@@ -9,12 +9,11 @@ import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ProjectSelect, TaskSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { timeTasks } from '../../time/lib/time-tasks';
-import { describeAlarmTiming, legacyFields, type AlarmTiming } from '../lib/alarm-labels';
+import { legacyFields, type AlarmTiming } from '../lib/alarm-labels';
 import { RuleEditor } from '../../../components/recurrence/RepetitionEditor';
-import { RepetitionField } from '../../../components/recurrence/RepetitionField';
-import { LabeledField } from '../../../components/inputs/LabeledField';
-import { RuleExceptions } from '../../../components/recurrence/RuleExceptions';
-import { skippedLines } from '../../../components/recurrence/exceptions';
+import { ExceptionsSummary } from '../../../components/recurrence/ExceptionsSummary';
+import { openAlarmExceptions } from '../lib/open-alarm-exceptions';
+import { ruleExceptionLines } from '../../../components/recurrence/exceptions';
 import { useAlarmMutations, useAlarms, type Alarm, type AlarmInput } from '../api';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { optionalNumberProps } from '../../../components/inputs/number-format';
@@ -99,8 +98,58 @@ const alarmInputOf = (values: AlarmFormValues): AlarmInput => ({
  */
 const alarmFormSchema = z.preprocess((values) => alarmInputOf(values as AlarmFormValues), alarmInputSchema);
 
+/** Its date, time and repetition: saved once chosen, or once a number of the repetition is left (`onCommit`). */
+const TIMING = ['startDate', 'time', 'recurrence'] as const;
+
 /** Fields of an alarm saved on leaving them, in its panel. */
-const ON_BLUR = ['label', 'note', 'minutes'] as const;
+const ON_BLUR = ['label', 'note', 'minutes', ...TIMING] as const;
+
+/**
+ * Date, time and repetition of an alarm, right in its form (no modal): its date and time (« À partir du » once it
+ * repeats), its rule, then its exceptions (`ExceptionsSummary`: its « rien » days and its occurrences cancelled or
+ * changed alone, changed in their modal and saved on « Appliquer »). Each change is given at once (`onChange`);
+ * `onCommit` follows a choice at once and a number once it is left: the panel of an alarm saves then.
+ * @param {{ value: AlarmTiming, onChange: (value: AlarmTiming) => void, onCommit: () => void, error?: string }} props Timing, its change, its commit, error (optional).
+ * @returns {JSX.Element} Fields.
+ */
+function AlarmTimingFields({ value, onChange, onCommit, error }: { value: AlarmTiming; onChange: (value: AlarmTiming) => void; onCommit: () => void; error?: string }) {
+  const start = value.startDate ?? parisToday();
+  const rule = value.recurrence;
+  return (
+    <Stack gap="sm">
+      <DateTimeField
+        label={rule ? 'À partir du' : 'Date et heure'}
+        required
+        day={value.startDate}
+        time={value.time}
+        error={error}
+        onChange={(startDate, time) => {
+          if (!startDate) return;
+          onChange({ ...value, startDate, time });
+          onCommit();
+        }}
+      />
+      <RuleEditor rule={rule} onChange={(recurrence) => onChange({ ...value, recurrence })} onCommit={onCommit} start={start} />
+      {rule && (
+        <ExceptionsSummary
+          lines={ruleExceptionLines(rule)}
+          showEmpty
+          onEdit={() =>
+            openAlarmExceptions({
+              rule,
+              start,
+              time: value.time ?? '09:00',
+              onApply: (recurrence) => {
+                onChange({ ...value, recurrence });
+                onCommit();
+              },
+            })
+          }
+        />
+      )}
+    </Stack>
+  );
+}
 
 /**
  * Alarm creation / edition: label, type, schedule (date, time, repetition, weekdays, end) or tracking
@@ -130,7 +179,7 @@ export function AlarmForm({ context, alarm, defaults, onDone }: AlarmFormProps) 
     schema: alarmFormSchema,
   });
   const current = alarm && (alarms?.find((item) => item.id === alarm.id) ?? alarm);
-  const { form, saving } = useFieldSave(base, {
+  const { form, saving, commit } = useFieldSave(base, {
     save: alarm ? (_changes, values) => update.mutateAsync({ id: alarm.id, input: alarmInputOf(values) }) : null,
     schema: alarmFormSchema,
     saved: current && alarmFormValues(current),
@@ -157,38 +206,11 @@ export function AlarmForm({ context, alarm, defaults, onDone }: AlarmFormProps) 
         {tracking ? (
           <NumberInput label="Toutes les" suffix=" min de chrono" min={1} max={24 * 60} required {...optionalNumberProps(form, 'minutes')} />
         ) : (
-          <RepetitionField<AlarmTiming>
-            label="Date, heure et répétition"
-            required
-            error={(form.errors.startDate ?? form.errors.time ?? form.errors.recurrence) as string | undefined}
+          <AlarmTimingFields
             value={{ startDate: form.values.startDate, time: form.values.time, recurrence: form.values.recurrence }}
+            error={(form.errors.startDate ?? form.errors.time ?? form.errors.recurrence) as string | undefined}
             onChange={(timing) => form.setValues({ ...timing })}
-            valid={(draft) => Boolean(draft.startDate && draft.time)}
-            describe={(timing) => (timing.startDate ? [describeAlarmTiming(timing)] : [])}
-            exceptions={(timing) => skippedLines([timing.recurrence])}
-            editor={(draft, setDraft) => (
-              <Stack gap="md">
-                <RuleEditor
-                  rule={draft.recurrence}
-                  onChange={(recurrence) => setDraft({ ...draft, recurrence })}
-                  start={draft.startDate ?? parisToday()}
-                  footer={
-                    <DateTimeField
-                      label={draft.recurrence ? 'À partir du' : 'Date et heure'}
-                      required
-                      day={draft.startDate}
-                      time={draft.time}
-                      onChange={(startDate, time) => startDate && setDraft({ ...draft, startDate, time })}
-                    />
-                  }
-                />
-                {draft.recurrence && (
-                  <LabeledField label="Exceptions">
-                    <RuleExceptions rule={draft.recurrence} onChange={(recurrence) => setDraft({ ...draft, recurrence })} start={draft.startDate ?? parisToday()} />
-                  </LabeledField>
-                )}
-              </Stack>
-            )}
+            onCommit={() => commit(TIMING)}
           />
         )}
 

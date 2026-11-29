@@ -10,6 +10,7 @@ import { hoursAllowDay, readTaskHours, taskDueDay } from '../tasks/task-hours';
 import { entrySeconds, previousOccurrence, type AlarmType } from '../tasks/time';
 import { addDays } from './days';
 import { dayText, weekdayText } from './format';
+import { spanText } from './time-slot';
 import {
   occurrenceReminders,
   parisInstant,
@@ -279,14 +280,14 @@ export function routineRings<R extends RemindedRoutine>(routines: readonly R[], 
        * @param {readonly RemindedRoutineSlot[]} slots Times of the day, with their hours that day.
        * @param {string} day Day.
        * @param {[ReminderAnchor, ReminderAnchor]} anchors Anchors of their start and of their end.
-       * @returns {(PlannedReminder & { slot: number, hours: RemindedRoutineSlot })[]} Reminders, with the hours they ring for.
+       * @returns {(PlannedReminder & { slot: number, hours: RemindedRoutineSlot, day: string })[]} Reminders, with the hours they ring for and the day they start on.
        */
       const before = (slots: readonly RemindedRoutineSlot[], day: string, [startAnchor, endAnchor]: [ReminderAnchor, ReminderAnchor]) =>
         slots.flatMap((slot) => {
           const span = routineSlotAnchors(day, slot);
           if (!span) return [];
           const slotKey = `${key}:${slot.slot}`;
-          return [...remindersBefore(slotKey, span.start, routine.reminders, startAnchor), ...remindersBefore(slotKey, span.end, routine.reminders, endAnchor)].map((reminder) => ({ ...reminder, slot: slot.slot, hours: slot }));
+          return [...remindersBefore(slotKey, span.start, routine.reminders, startAnchor), ...remindersBefore(slotKey, span.end, routine.reminders, endAnchor)].map((reminder) => ({ ...reminder, slot: slot.slot, hours: slot, day }));
         });
       const planned = [
         // From the opening: on the first day it shows on, for the times allowed that day.
@@ -300,11 +301,13 @@ export function routineRings<R extends RemindedRoutine>(routines: readonly R[], 
       return planned.flatMap((reminder) => {
         const at = defer ? defer(routine, reminder.at) : reminder.at;
         if (!at) return [];
-        // A window running past midnight (a night): its hours (« 22:00–06:00 »); else those of its time of the day now.
-        const { hours } = reminder as { hours?: RemindedRoutineSlot };
+        // A window running past midnight: its hours with the day of its end (« 22:00–06:00 le lendemain », « 22:00 →
+        // jeu. 00:00 »); else those of its time of the day now.
+        const { hours, day } = reminder as { hours?: RemindedRoutineSlot; day?: string };
+        const slot = routine.slots.find((item) => item.index === reminder.slot);
         const night = hours?.endDays ? hours : undefined;
-        const slot = night ?? routine.slots.find((item) => item.index === reminder.slot);
-        const lines = [[slot && windowText(slot), routine.location].filter(Boolean).join(' · ')];
+        const window = night ? (night.fromTime && night.dueTime ? spanText(night.fromTime, night.dueTime, night.endDays ?? 0, day) : windowText(night)) : slot && windowText(slot);
+        const lines = [[window, routine.location].filter(Boolean).join(' · ')];
         return [{ ...reminder, at, title: routine.label, lines, routine, current }];
       });
     });

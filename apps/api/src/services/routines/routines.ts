@@ -28,6 +28,7 @@ import {
   reaches,
   groupBy,
   readOpens,
+  momentWithHours,
   type Recurrence,
   type RoutineBulkChanges as SharedBulkChanges,
   type RoutineCase,
@@ -2202,6 +2203,8 @@ export async function changeRoutineOccurrence(
     return saveMoves(found, { before: moves, moves: next, dead }, date);
   }
   const delta = daysBetween(origin, parsedTo);
+  // The moment of its rule (or of its case) it is: its rank among those of that day may differ.
+  const moment = base[slot]?.moment ?? slot;
   // The exceptions of the occurrences changed no longer match (those ignored alike).
   const keptMoves = withDead(dead, moves).filter((move) => (scope === 'ALL' ? delta === 0 : move.from < origin));
   let changes: Partial<RoutineInput>;
@@ -2211,8 +2214,8 @@ export async function changeRoutineOccurrence(
     if (!item) throw clientError('BAD_USER_INPUT', 'Occurrence introuvable.');
     const index = cases.indexOf(item);
     const own = caseStart(item, start);
-    // New hours of a day: from their start to their end (its duration saved before left out).
-    const slots = item.slots.map((other, position) => (position === slot ? { ...other, fromTime: window.fromTime, dueTime: window.dueTime, minutes: null } : other));
+    // New hours of a day (`momentWithHours`: over several days, its duration kept).
+    const slots = item.slots.map((other, position) => (position === moment ? momentWithHours(other, window) : other));
     const split = scope === 'FOLLOWING' && hasBefore(item.recurrence, own, origin);
     // Each case moves on its own, never compared with the others: its rule (with its end) as the piece gives it.
     const pieceCase = (piece: ShiftedPiece, from: string | null) => ({ ...item, from, recurrence: piece.recurrence, slots });
@@ -2236,8 +2239,8 @@ export async function changeRoutineOccurrence(
     if (!rule) throw clientError('BAD_USER_INPUT', 'Cette routine n’a pas de répétition.');
     // Its moments, the one changed with its new times.
     const own = storedMoments(routine);
-    const changedMoments = (own.length ? own : [{ fromTime: null, dueTime: null, optional: false }]).map((moment, index) =>
-      index === slot ? { ...moment, fromTime: window.fromTime, dueTime: window.dueTime, minutes: null } : moment,
+    const changedMoments = (own.length ? own : [{ fromTime: null, dueTime: null, optional: false }]).map((item, index) =>
+      index === moment ? momentWithHours(item, window) : item,
     );
     // Cases its repetition becomes keep its condition and its « Ouverture » (a routine with cases holds them on its cases).
     const kept = { condition: storedCondition(routine), opens: readOpens(routine.opensOn) };

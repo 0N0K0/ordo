@@ -1,4 +1,4 @@
-import { occurrenceDates, type Recurrence, type RepetitionCase } from '@ordo/shared';
+import { occurrenceDates, type Recurrence, type RepetitionCase, type RuleChange } from '@ordo/shared';
 import * as fmt from '../../lib/format';
 import type { ExceptionEntry, ExceptionsAdd } from './ExceptionsList';
 
@@ -42,6 +42,49 @@ export function skippedLines(rules: readonly (Recurrence | null | undefined)[], 
 }
 
 /**
+ * What an occurrence of a rule changed alone is, in the words of every exceptions summary: « annulée », « déplacée au
+ * ven. 6 nov. », « à 18:00 », joined by commas.
+ * @param {RuleChange} change Change.
+ * @returns {string} Text.
+ */
+export function ruleChangeKind(change: RuleChange): string {
+  if (change.cancelled) return 'annulée';
+  const kinds = [...(change.startDate && change.startDate !== change.date ? [`déplacée au ${fmt.weekday(change.startDate)}`] : []), ...(change.time ? [`à ${change.time}`] : [])];
+  return kinds.length ? kinds.join(', ') : 'modifiée';
+}
+
+/**
+ * Exceptions of a rule, in words: its « rien » days, then its occurrences cancelled or changed alone (`changed`).
+ * @param {Recurrence | null | undefined} rule Rule.
+ * @returns {ExceptionLine[]} Lines.
+ */
+export const ruleExceptionLines = (rule: Recurrence | null | undefined): ExceptionLine[] => [
+  ...skippedLines([rule]),
+  ...(rule?.changed ?? []).map((change) => ({ key: `change-${change.date}`, day: change.date, text: exceptionText(change.date, ruleChangeKind(change)) })),
+];
+
+/**
+ * Rule with an occurrence changed alone (cancelled, another day or time), in place of what that day had (its « rien »
+ * exception too): one change per day of the rule.
+ * @param {Recurrence} rule Rule.
+ * @param {RuleChange} change Change.
+ * @returns {Recurrence} Rule.
+ */
+export const withChange = (rule: Recurrence, change: RuleChange): Recurrence => ({
+  ...rule,
+  exceptions: rule.exceptions.filter((day) => day !== change.date),
+  changed: [...(rule.changed ?? []).filter((other) => other.date !== change.date), change].sort((a, b) => a.date.localeCompare(b.date)),
+});
+
+/**
+ * Rule without the change alone of an occurrence: it takes place again as its rule gives it.
+ * @param {Recurrence} rule Rule.
+ * @param {string} day Day of the rule.
+ * @returns {Recurrence} Rule.
+ */
+export const withoutChange = (rule: Recurrence, day: string): Recurrence => ({ ...rule, changed: (rule.changed ?? []).filter((other) => other.date !== day) });
+
+/**
  * Rule without one of its « rien » exceptions: the occurrence of that day takes place again.
  * @param {Recurrence} rule Rule.
  * @param {string} day Day restored.
@@ -55,7 +98,8 @@ export const withoutSkipped = (rule: Recurrence, day: string): Recurrence => ({ 
  * @param {string} day Day without its occurrence.
  * @returns {Recurrence} Rule.
  */
-export const withSkipped = (rule: Recurrence, day: string): Recurrence => (rule.exceptions.includes(day) ? rule : { ...rule, exceptions: [...rule.exceptions, day].sort() });
+export const withSkipped = (rule: Recurrence, day: string): Recurrence =>
+  rule.exceptions.includes(day) ? rule : { ...rule, exceptions: [...rule.exceptions, day].sort(), ...(rule.changed && { changed: rule.changed.filter((other) => other.date !== day) }) };
 
 /**
  * « Rien » exceptions of the rules of cases, each restored in the cases given back (a schedule, the « Horaires » of a

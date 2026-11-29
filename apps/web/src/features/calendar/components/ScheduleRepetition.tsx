@@ -1,6 +1,6 @@
 import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { Checkbox, Divider, Group, Stack, Text, TextInput, Switch } from '@mantine/core';
-import { type ScheduleCase, type ScheduleException, type ScheduleTimes, DURATION_UNITS, hoursLimits, hoursOverDaysKept, lastsWeeksOrMonths, rangeOf, rangeSpan, scheduleCaseLimitError, type Recurrence, type TimeRange } from '@ordo/shared';
+import { type ScheduleCase, type ScheduleException, type ScheduleTimes, DURATION_UNITS, hoursLimits, hoursOverDaysKept, lastsWeeksOrMonths, nextRange, rangeOf, rangeSpan, scheduleCaseLimitError, type Recurrence, type TimeRange } from '@ordo/shared';
 import { TimeSlotFields } from '../../../components/inputs/TimeSlotFields';
 
 import { useState, type ReactNode } from 'react';
@@ -62,16 +62,7 @@ function ScheduleTimesFields({ value, onChange, index, rule }: { value: Schedule
               <RemoveButton label="Retirer" aria-label="Retirer ces horaires" size="sm" onClick={() => onChange({ ...value, ranges: value.ranges.filter((_, other) => other !== position) })} />
             </Group>
           ))}
-          <AddItemButton
-            onClick={() => {
-              // eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields.
-              const last = value.ranges.at(-1);
-              onChange({
-                ...value,
-                ranges: [...value.ranges, last ? { start: last.end < '13:00' ? '14:00' : last.end, end: last.end < '13:00' ? '18:00' : '23:59' } : { start: '09:00', end: '12:30' }],
-              });
-            }}
-          >
+          <AddItemButton onClick={() => onChange({ ...value, ranges: [...value.ranges, nextRange(value.ranges)] })}>
             Ajouter des horaires
           </AddItemButton>
         </Stack>

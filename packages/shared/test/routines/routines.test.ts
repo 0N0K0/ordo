@@ -670,9 +670,11 @@ describe('« Ouverture »', () => {
 
 describe('times of a routine', () => {
   it('routineSchedule: leave at its start less travel, back at its end after travel', () => {
-    expect(routineSchedule({ moment: { fromTime: '08:30', dueTime: '09:00' }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '08:20', backAt: '09:15' });
-    expect(routineSchedule({ moment: { fromTime: '08:00', dueTime: null }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '07:50', backAt: '08:45' });
-    expect(routineSchedule({ moment: { fromTime: null, dueTime: null }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: null, backAt: null });
+    expect(routineSchedule({ moment: { fromTime: '08:30', dueTime: '09:00' }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '08:20', backAt: '09:15', backDays: 0 });
+    // Over several days: back on its end day (22:00 for 2 days and 2 h, then 30 min).
+    expect(routineSchedule({ moment: { fromTime: '22:00', dueTime: '00:00', minutes: 2 * 1440 + 120 }, travelBefore: 0, travelAfter: 30 })).toEqual({ leaveAt: null, backAt: '00:30', backDays: 3 });
+    expect(routineSchedule({ moment: { fromTime: '08:00', dueTime: null }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '07:50', backAt: '08:45', backDays: 0 });
+    expect(routineSchedule({ moment: { fromTime: null, dueTime: null }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: null, backAt: null, backDays: 0 });
   });
 
   it('times stay within the day', () => {

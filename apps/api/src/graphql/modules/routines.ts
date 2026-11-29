@@ -1,6 +1,7 @@
 import { parseOptionalDay, sumOf } from '@ordo/shared';
 import { addDays, daysBetween, formatDay, movedFrom, parisInstant, parseDay, readDeadTimes, readOpens, readReminders, reminderDaysAhead, type RoutineInput, type RoutineMoveTimes } from '@ordo/shared';
 import { prisma } from '../../db';
+import { env } from '../../env';
 import { clientError, done } from '../errors';
 import * as occurrences from '../../services/routines/routine-occurrences';
 import * as routines from '../../services/routines/routines';
@@ -735,9 +736,11 @@ builder.queryFields((t) => ({
         return { routine, spans };
       });
       // Occurrences kept apart are identified by the day of their rule, maybe out of the period: their ticks too.
+      // `ORDO_DEBUG_TIMING=1`: the time spent on the end of each occurrence, logged once per request.
+      const timing = env.ORDO_DEBUG_TIMING ? { ms: 0, calls: 0 } : null;
       const outside = found.flatMap(({ routine, spans }) => spans.filter((span) => span.date < from || span.date > to).map((span) => ({ routineId: routine.id, date: parseDay(span.date) })));
       const more = outside.length ? await prisma.routineCheck.findMany({ where: { OR: outside }, select: { routineId: true, date: true, slot: true, doneAt: true } }) : [];
-      return found.flatMap(({ routine, spans }) => {
+      const result = found.flatMap(({ routine, spans }) => {
         // Its exceptions as it goes (its parent's when it inherits them).
         const moves = occurrences.liveMoves(occurrences.occurrenceTiming(routine, context), context);
         // A group (sub-routines not archived) is never ticked: its ticks of before are not read.
@@ -746,7 +749,12 @@ builder.queryFields((t) => ({
           const { start, end, due = end, date, cancelled = false } = span;
           const ruleDay = movedFrom(moves, date);
           // Its last day with a window and the instant it is late from: the end of its last window allowed.
+          const started = timing ? performance.now() : 0;
           const ended = routines.occurrenceEndOf(routine, date, context, span);
+          if (timing) {
+            timing.ms += performance.now() - started;
+            timing.calls += 1;
+          }
           const ticks = new Map(checks.filter((check) => formatDay(check.date) === date).map((check) => [check.slot, check.doneAt]));
           return {
             routineId: routine.id,
@@ -764,6 +772,8 @@ builder.queryFields((t) => ({
           };
         });
       });
+      if (timing) console.info(`routineOccurrences ${from}…${to}: end of ${timing.calls} occurrences in ${timing.ms.toFixed(1)} ms.`);
+      return result;
     },
   }),
   routineChecks: t.prismaField({

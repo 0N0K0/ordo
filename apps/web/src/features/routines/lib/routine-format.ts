@@ -1,7 +1,7 @@
 import {
   byPosition,
   childrenByParent,
-  endDayText,
+  spanText,
   momentSpan,
   DAILY_RECURRENCE,
   mapById,
@@ -177,7 +177,7 @@ export const windowOf = (routine: Routine) => ({ fromTime: routine.windowFrom, d
  * When to leave and when back for a routine, from its window (its own or its schedule's), travel times and time to
  * spend on it.
  * @param {Routine} routine Routine.
- * @returns {{ leaveAt: string | null, backAt: string | null }} Times.
+ * @returns {{ leaveAt: string | null, backAt: string | null, backDays: number }} Times, and the days after its start day it is back on.
  */
 export const scheduleOf = (routine: Routine) => routineSchedule({ moment: windowOf(routine), travelBefore: routine.travelBefore, travelAfter: routine.travelAfter });
 
@@ -192,7 +192,7 @@ export { windowText };
 export function momentText(moment: RoutineSlot): string {
   const span = momentSpan(moment);
   if (!span) return 'dans la journée';
-  return `${span.start}–${span.end.time}${span.end.days ? ` ${endDayText(span.end.days)}` : ''}`;
+  return spanText(span.start, span.end.time, span.end.days);
 }
 
 /**

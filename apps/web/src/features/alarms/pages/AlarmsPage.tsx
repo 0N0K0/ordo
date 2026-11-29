@@ -10,16 +10,13 @@ import { useState, type ReactNode } from 'react';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { AlarmList } from '../components/AlarmList';
 import { useAlarms } from '../api';
-import { useAlarmForm } from '../hooks/use-alarm-form';
 import classes from './AlarmsPage.module.css';
 import { SubSection } from '../../../components/page/SubSection';
 import { CountdownList } from '../../countdowns/components/CountdownList';
 import { SavedCountdownsSettings } from '../../countdowns/components/SavedCountdownsSettings';
-import { PageSettings } from '../../../app/layout/PageSettings';
 import { PageTabs } from '../../../components/tabs/PageTabs';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
 import { useIsBelowDesktop } from '../../../lib/use-is-phone';
-import { SavedCountdownCards } from '../components/SavedCountdownCards';
 import { UpcomingReminderList } from '../components/UpcomingReminderList';
 
 /** Columns of the page, side by side on a large screen, tabs on a narrow one. */
@@ -34,34 +31,35 @@ const COLUMN_TITLES: Record<AlarmColumn, { label: string; icon: ReactNode }> = {
 };
 
 /**
- * Alarms of the workspace, one card each: skeleton while loading, « Aucune alarme. » (with « Nouvelle alarme ») when
- * none.
- * @param {{ openForm: ReturnType<typeof useAlarmForm>, context: ReturnType<typeof useTaskContext>['context'] }} props Opener of the alarm form, task context.
+ * Alarms of the workspace, one card each, edited in place: skeleton while loading, « Aucune alarme. » (with « Nouvelle
+ * alarme ») when none; a new alarm in a card at the top (`adding`).
+ * @param {{ context: ReturnType<typeof useTaskContext>['context'], adding: boolean, setAdding: (adding: boolean) => void }} props Task context, a new alarm being created, its opening.
  * @returns {JSX.Element} Column.
  */
-function AlarmsColumn({ openForm, context }: { openForm: ReturnType<typeof useAlarmForm>; context: ReturnType<typeof useTaskContext>['context'] }) {
+function AlarmsColumn({ context, adding, setAdding }: { context: ReturnType<typeof useTaskContext>['context']; adding: boolean; setAdding: (adding: boolean) => void }) {
   const { data: alarms, isPending } = useAlarms();
   if (isPending || !context) return <ListSkeleton items={3} lines={2} />;
-  if (!alarms?.length)
+  if (!alarms?.length && !adding)
     return (
       <EmptyState
         icon={<AlarmIcon aria-hidden />}
         message="Aucune alarme."
         action={
-          <ActionButton priority="secondary" size="xs" icon={<PlusIcon aria-hidden />} onClick={() => openForm()}>
+          <ActionButton priority="secondary" size="xs" icon={<PlusIcon aria-hidden />} onClick={() => setAdding(true)}>
             Nouvelle alarme
           </ActionButton>
         }
       />
     );
-  return <AlarmList alarms={alarms} context={context} openForm={openForm} />;
+  return <AlarmList alarms={alarms ?? []} context={context} adding={adding} onAdded={() => setAdding(false)} />;
 }
 
 /**
  * Alarms page, in three columns of cards (tabs on a narrow screen): « Alarmes » (one-off and recurring reminders,
  * alarms when no timer runs, alarms during the timer), « Minuteurs » (the timers of the user running, then the saved
  * timers of the workspace) and « Rappels à venir » (the reminders of the next occurrence of the events, tasks and
- * routines, for 30 days). They ring while Ordo is open in a tab. Its settings: the saved timers of the workspace.
+ * routines, for 30 days). They ring while Ordo is open in a tab. The saved timers of the workspace are managed in
+ * their column (`SavedCountdownsSettings` in place); the page has no settings of its own.
  * @returns {JSX.Element} Page.
  */
 export function AlarmsPage() {
@@ -70,14 +68,23 @@ export function AlarmsPage() {
   const narrow = useIsBelowDesktop();
   const [tab, setTab] = usePageTab(ALARM_COLUMNS);
 
-  const openForm = useAlarmForm(context);
+  // A new alarm in a card at the top of its column (its tab shown on a narrow screen).
+  const [adding, setAdding] = useState(false);
+  /**
+   * Opens the card of a new alarm.
+   * @returns {void}
+   */
+  const startAdding = () => {
+    setAdding(true);
+    if (narrow) setTab('alarms');
+  };
 
   const columns: Record<AlarmColumn, ReactNode> = {
-    alarms: <AlarmsColumn openForm={openForm} context={context} />,
+    alarms: <AlarmsColumn context={context} adding={adding} setAdding={(value) => (value ? startAdding() : setAdding(false))} />,
     countdowns: (
       <Stack gap="md">
         <CountdownList withSaved={false} />
-        <SavedCountdownCards />
+        <SavedCountdownsSettings plain />
       </Stack>
     ),
     reminders: <UpcomingReminderList />,
@@ -88,7 +95,7 @@ export function AlarmsPage() {
       <PageHeader
         title={PAGES.alarms.label}
         actions={
-          <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openForm()} disabled={!context}>
+          <ActionButton icon={<PlusIcon aria-hidden />} onClick={startAdding} disabled={!context || adding}>
             Nouvelle alarme
           </ActionButton>
         }
@@ -129,9 +136,6 @@ export function AlarmsPage() {
           ))}
         </div>
       )}
-      <PageSettings title="Paramètres des alarmes">
-        <SavedCountdownsSettings />
-      </PageSettings>
     </Stack>
   );
 }

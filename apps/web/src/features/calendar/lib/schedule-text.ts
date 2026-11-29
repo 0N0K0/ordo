@@ -1,4 +1,4 @@
-import { endDayText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, withRuleValues, type ScheduleCase, type ScheduleException, type ScheduleTimes } from '@ordo/shared';
+import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, withRuleValues, type ScheduleCase, type ScheduleException, type ScheduleTimes } from '@ordo/shared';
 import { describeCase } from '../../../components/recurrence/describe-recurrence';
 import * as fmt from '../../../lib/format';
 import { plural } from '../../../lib/text';
@@ -29,7 +29,7 @@ export const unavailableWarning = (names: readonly string[]): string | null =>
  */
 export const describeScheduleTimes = (times: ScheduleTimes) =>
   // eslint-disable-next-line no-restricted-syntax -- their words, with the day of their end.
-  times.allDay ? 'journée entière' : times.ranges.map((range) => `${range.start}–${range.end}${range.days ? ` ${endDayText(range.days)}` : ''}`).join(', ');
+  times.allDay ? 'journée entière' : times.ranges.map((range) => spanText(range.start, range.end, range.days ?? 0)).join(', ');
 
 /** New hours: 9:00–17:00. */
 export const defaultScheduleTimes = (): ScheduleTimes => ({ allDay: false, ranges: [{ start: '09:00', end: '17:00' }] });

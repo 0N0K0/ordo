@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { durationParts, endDayText, timeSlotDuration, timeSlotEnd } from '../../src/dates/time-slot';
+import { durationParts, endDayText, spanText, timeSlotDuration, timeSlotEnd } from '../../src/dates/time-slot';
 import { casesKeepLimits, lastsWeeksOrMonths, lengthLimits, limitsError, newLimitBreak, repetitionLimitError, repetitionLimits } from '../../src/dates/repetition-limits';
 import { DEFAULT_RECURRENCE, ONE_DAY, type Duration, type Recurrence } from '../../src/dates/recurrence';
 
@@ -34,6 +34,8 @@ describe('time slot: duration and end recompute each other, no 24 h limit', () =
   it('parts and words', () => {
     expect(durationParts(1440 + 95)).toEqual({ days: 1, hours: 1, minutes: 35 });
     expect([0, 1, 2].map(endDayText)).toEqual(['le jour même', 'le lendemain', 'J+2']);
+    // Monday 23 November 2026: a night, then three days later (Thursday).
+    expect([spanText('07:30', '08:00', 0), spanText('22:00', '06:00', 1, '2026-11-23'), spanText('22:00', '00:00', 3, '2026-11-23'), spanText('22:00', '00:00', 3)]).toEqual(['07:30–08:00', '22:00–06:00 le lendemain', '22:00 → jeu. 00:00', '22:00–00:00 J+3']);
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedScheduleSlot, daysInHours, hoursOverDaysKept, newScheduleLimitBreak, plannedSlots, rangePieces, rangeSpan, rangesDays, scheduleCaseLimitError, slotMinutes, workScheduleSchema } from '../../src/calendar/work-schedules';
+import { changedScheduleSlot, daysInHours, hoursOverDaysKept, newScheduleLimitBreak, nextRange, plannedSlots, rangePieces, rangeSpan, rangesDays, scheduleCaseLimitError, slotMinutes, workScheduleSchema } from '../../src/calendar/work-schedules';
 import { DEFAULT_RECURRENCE, ONE_DAY, type Recurrence } from '../../src/dates/recurrence';
 import { schedule, scheduleCase } from './schedules';
 
@@ -132,5 +132,21 @@ describe('review: first week, end of the period, a change of one day', () => {
       '2026-11-02 22:00-24:00',
       '2026-11-03 00:00-06:00',
     ]);
+  });
+});
+
+describe('nextRange: hours « Ajouter des horaires » proposes', () => {
+  it('first, the morning; after it, the afternoon; after the afternoon, up to 23:59', () => {
+    expect([nextRange([]), nextRange([{ start: '09:00', end: '12:30' }]), nextRange([{ start: '14:00', end: '18:00' }])]).toEqual([
+      { start: '09:00', end: '12:30' },
+      { start: '14:00', end: '18:00' },
+      { start: '18:00', end: '23:59' },
+    ]);
+  });
+  it('after hours ending the next day: from their end, up to 4 hours, before the next range, without overlap', () => {
+    expect(nextRange([{ start: '20:00', end: '14:00', days: 1 }])).toEqual({ start: '14:00', end: '18:00' });
+    expect(nextRange([{ start: '16:00', end: '18:00' }, { start: '20:00', end: '15:00', days: 1 }])).toEqual({ start: '15:00', end: '16:00' });
+    // Its end inside another range of the first day: after that range.
+    expect(nextRange([{ start: '10:00', end: '18:00' }, { start: '20:00', end: '12:00', days: 1 }])).toEqual({ start: '18:00', end: '20:00' });
   });
 });

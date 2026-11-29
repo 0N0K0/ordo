@@ -12,6 +12,8 @@ import {
   formatClock,
   formatDuration,
   nextOccurrence,
+  nextAlarmOccurrence,
+  alarmOccurrencesBetween,
   parseDuration,
   previousOccurrence,
   reachedDurationMax,
@@ -23,6 +25,7 @@ import {
 import { addDays } from '../../src/dates/days';
 import { parisInstant } from '../../src/dates/reminders';
 import { rule } from '../rules';
+import { prunedExceptions } from '../../src/dates/recurrence';
 
 describe('durations of a time: 1 minute to 24 hours', () => {
   it('bounds are 60 s and 86 400 s', () => {
@@ -222,6 +225,42 @@ describe('alarms', () => {
     const weekly = { ...alarm, frequency: 'WEEKLY' as const, weekdays: [1], endDate: '2026-11-30' };
     expect(nextOccurrence(weekly, new Date('2026-11-23T09:00:00Z'))?.toISOString()).toBe('2026-11-30T08:00:00.000Z');
     expect(nextOccurrence(weekly, new Date('2026-11-30T09:00:00Z'))).toBeNull();
+  });
+
+  describe('occurrences changed alone', () => {
+    // Every day at 09:00 from Monday 23 November: Tuesday cancelled, Wednesday moved to Thursday 18:00, Friday at 07:00.
+    const changed = [{ date: '2026-11-24', cancelled: true }, { date: '2026-11-25', startDate: '2026-11-26', time: '18:00' }, { date: '2026-11-27', time: '07:00' }];
+    const daily = { ...alarm, recurrence: rule({ frequency: 'DAILY', changed }) };
+    it('a cancelled one is listed but does not ring; a moved one rings at its new day and time', () => {
+      expect(alarmOccurrencesBetween(daily, '2026-11-23', '2026-11-27').map((occurrence) => [occurrence.date, occurrence.at.toISOString(), occurrence.cancelled, occurrence.changed])).toEqual([
+        ['2026-11-23', '2026-11-23T08:00:00.000Z', false, false],
+        ['2026-11-24', '2026-11-24T08:00:00.000Z', true, false],
+        ['2026-11-26', '2026-11-26T08:00:00.000Z', false, false],
+        ['2026-11-25', '2026-11-26T17:00:00.000Z', false, true],
+        ['2026-11-27', '2026-11-27T06:00:00.000Z', false, true],
+      ]);
+    });
+    it('next and previous follow them', () => {
+      expect(nextOccurrence(daily, new Date('2026-11-23T09:00:00Z'))?.toISOString()).toBe('2026-11-26T08:00:00.000Z');
+      expect(nextAlarmOccurrence(daily, new Date('2026-11-26T09:00:00Z'))).toMatchObject({ date: '2026-11-25', changed: true });
+      expect(previousOccurrence(daily, new Date('2026-11-24T12:00:00Z'))?.toISOString()).toBe('2026-11-23T08:00:00.000Z');
+      expect(previousOccurrence(daily, new Date('2026-11-26T18:00:00Z'))?.toISOString()).toBe('2026-11-26T17:00:00.000Z');
+    });
+    it('a moved one after the end of its rule still rings', () => {
+      const ended = { ...alarm, recurrence: rule({ frequency: 'DAILY', until: '2026-11-24', changed: [{ date: '2026-11-24', startDate: '2026-12-10' }] }) };
+      expect(nextOccurrence(ended, new Date('2026-11-23T09:00:00Z'))?.toISOString()).toBe('2026-12-10T08:00:00.000Z');
+      expect(nextOccurrence(ended, new Date('2026-12-10T09:00:00Z'))).toBeNull();
+    });
+    it('a rule counted ends after its last occurrence; one starting later is found from its first day', () => {
+      const counted = { ...alarm, recurrence: rule({ frequency: 'DAILY', count: 2 }) };
+      expect(nextOccurrence(counted, new Date('2026-11-24T09:00:00Z'))).toBeNull();
+      const later = { ...alarm, startDate: '2029-06-01', recurrence: rule({ frequency: 'DAILY' }) };
+      expect(nextOccurrence(later, new Date('2026-11-24T09:00:00Z'))?.toISOString()).toBe('2029-06-01T07:00:00.000Z');
+    });
+    it('a change no longer on a day of the rule is pruned, and one on a « rien » day', () => {
+      const pruned = prunedExceptions(rule({ frequency: 'WEEKLY', weekdays: [1], exceptions: ['2026-11-30'], changed: [{ date: '2026-11-24', cancelled: true }, { date: '2026-11-30', cancelled: true }, { date: '2026-12-07', time: '10:00' }] }), '2026-11-23');
+      expect(pruned.changed).toEqual([{ date: '2026-12-07', time: '10:00' }]);
+    });
   });
 });
 

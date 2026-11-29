@@ -1,6 +1,5 @@
 import { Group, Stack } from '@mantine/core';
-import { GearSixIcon, PlayIcon, TimerIcon } from '@phosphor-icons/react';
-import { PAGES, settingsPath } from '../../../app/pages';
+import { PlayIcon, TimerIcon } from '@phosphor-icons/react';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { unarchived } from '../../../lib/archive';
 import { EmptyState } from '../../../components/feedback/EmptyState';
@@ -13,8 +12,8 @@ import { CountdownRow } from './CountdownRow';
 
 /**
  * Timers of the user (every workspace), the soonest end first, each with its commands, « Lancer un
- * minuteur » (the form of « Ajouter › Minuteur »), the saved timers of the workspace started in one click, and
- * « Minuteurs enregistrés » (their settings, on the page « Alarmes »): the page « Alarmes », the header, the home card.
+ * minuteur » (the form of « Ajouter › Minuteur ») and the saved timers of the workspace started in one click (managed
+ * in the column « Minuteurs » of the page « Alarmes »): the page « Alarmes », the header, the home card.
  * @param {{ compact?: boolean, bare?: boolean, withSaved?: boolean }} props In a popover (`compact`: small button), or in
  *   a card (`bare`): no empty state text but the button (optional); without the buttons of the saved timers
  *   (`withSaved` false: they have their cards beside, the page « Alarmes »; optional, default = with them).
@@ -43,9 +42,6 @@ export function CountdownList({ compact = false, bare = compact, withSaved = tru
             {timerLabel(saved)}
           </ActionButton>
         ))}
-        <ActionButton priority="tertiary" size="xs" icon={<GearSixIcon aria-hidden />} to={settingsPath(PAGES.alarms.path)}>
-          Minuteurs enregistrés
-        </ActionButton>
       </Group>
     </Stack>
   );

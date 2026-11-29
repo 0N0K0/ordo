@@ -96,7 +96,7 @@ Exceptions à modifier dans une modale, la même partout : une carte chacune (`F
 
 ### `RuleExceptions`
 
-Exceptions « rien » d'une seule règle dans une modale de répétition (évènement, alarme, trésorerie, facturation) : `ExceptionsList`, chacune rétablie, « Ajouter une exception « rien » » un jour de la règle (`ruleDayAdding`) ; les autres exceptions de l’élément parmi elles (`others` : les occurrences d’un évènement supprimées, annulées ou modifiées seules). Props : `rule`, `onChange`, `start`, `others`.
+Exceptions d'une seule règle dans une modale de répétition (évènement, alarme, trésorerie, facturation) : `ExceptionsList`, ses jours « rien » et ses occurrences annulées ou modifiées seules (`changed` de la règle, `ruleExceptionLines`), chacune rétablie, une modifiée changée dans sa carte (`changeBody` : la date et l’heure d’une alarme), « Ajouter une exception « rien » » un jour de la règle (`ruleDayAdding`) ; les autres exceptions de l’élément parmi elles (`others` : les occurrences d’un évènement supprimées, annulées ou modifiées seules). Props : `rule`, `onChange`, `start`, `others?`, `changeBody?(change, onChange)`.
 
 ### `ExceptionsFocusContext` (`exceptions-focus.ts`)
 
@@ -111,7 +111,10 @@ Garde eslint : une liste d'exceptions écrite à la main dans du JSX (`….excep
 - `exceptionText(day, kind)` : « 3 novembre 2026 : rien », « 4 novembre 2026 : reportée au ven. 6 nov. ».
 - `byExceptionDay(lines)` : triées par jour.
 - `skippedLines(rules, prefix?)` : exceptions « rien » de règles (une règle, ou celles des cas), avec l'indice de leur règle.
-- `withSkipped(rule, day)` / `withoutSkipped(rule, day)` : règle avec / sans l'exception « rien » de ce jour.
+- `withSkipped(rule, day)` / `withoutSkipped(rule, day)` : règle avec / sans l'exception « rien » de ce jour (avec : son occurrence annulée ou modifiée seule ce jour-là retirée).
+- `ruleChangeKind(change)` : une occurrence annulée ou modifiée seule en mots : « annulée », « déplacée au ven. 6 nov. », « à 18:00 ».
+- `ruleExceptionLines(rule)` : exceptions d’une règle en mots : ses jours « rien », puis ses occurrences annulées ou modifiées seules (`changed`). Utilisé par la synthèse d’une alarme et `RuleExceptions`.
+- `withChange(rule, change)` / `withoutChange(rule, day)` : règle avec une occurrence annulée ou modifiée seule (à la place de ce qu’avait ce jour, son « rien » compris ; une par jour) / sans elle.
 - `withSkippedOn(rules, day)` : règles (chacune avec son premier jour) avec une exception « rien » ce jour-là, donnée à chaque règle qui a ce jour (plusieurs cas un même jour : rien ce jour-là pour aucun) ; les autres inchangées.
 - `rulesDayAdding(rules, onChange, minDate)` : ajout d'une exception « rien » à des règles (`ExceptionsAdd` : un jour de l'une d'elles, `occurrenceDates` ; `withSkippedOn`).
 - `ruleDayAdding(rule, start, onChange)` : ajout d'une exception « rien » à une règle seule (ses jours seulement, depuis son premier jour). Utilisé par `RuleExceptions` et les routines à une règle.
