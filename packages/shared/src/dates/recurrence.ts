@@ -1,7 +1,21 @@
 import { dayInMonth, dayOfMonthOf, daysInMonth, lastDayOfMonth } from './months';
 import { z } from 'zod';
 import { addDays, DAY_MS, formatDay, isoWeek, isoWeekday, isoWeekHasParity, isoWeeksInYear, isoYear, monthOfYear, parseDay, WEEK_PARITIES, weekdayOfDate, yearOfDay, type WeekParity } from './days';
-import { daySchema, timeOfDaySchema } from './times';
+import { daySchema } from './times';
+import {
+  legacyRuleChangeSchema,
+  mappedExceptions,
+  MAX_RULE_CHANGES,
+  MAX_RULE_EXCEPTIONS,
+  normalizedExceptions,
+  ruleExceptions,
+  skippedDays,
+  skippedExceptions,
+  storedRuleExceptionSchema,
+  withExceptions,
+  withoutExceptions,
+  type RuleException,
+} from './rule-exceptions';
 import { endAfter, UserError } from '../core/rules';
 import { groupBy } from '../core/collections';
 
@@ -122,27 +136,6 @@ export const WEEKDAY_PARITY_REFUSAL = 'Une semaine paire ou impaire du mois va s
 /** Refusal of a 4th even or odd week of the month: a month has 3 of them at most. */
 export const FOURTH_PARITY_WEEK_REFUSAL = 'Un mois n’a jamais de 4e semaine paire ou impaire : choisissez la 1re, la 2e, la 3e ou la dernière.';
 
-/** Most « rien » exceptions (days without their occurrence) a rule keeps. */
-export const MAX_RULE_EXCEPTIONS = 5000;
-
-/** Most occurrences changed alone (cancelled or moved) a rule keeps. */
-export const MAX_RULE_CHANGES = 500;
-
-/**
- * An occurrence of a rule changed alone, by the day of the rule it is (`date`): cancelled (kept, struck through, and
- * not happening: an alarm does not ring), or moved (another day, another time). Only the alarms use them for now; the
- * other domains keep theirs apart (events, routines, schedules).
- */
-export const ruleChangeSchema = z.object({
-  date: daySchema(),
-  cancelled: z.boolean().optional(),
-  /** Day it takes place instead (none: its own). */
-  startDate: daySchema().nullish(),
-  /** Time it takes place instead, HH:MM (none: that of its item). */
-  time: timeOfDaySchema.nullish(),
-});
-export type RuleChange = z.infer<typeof ruleChangeSchema>;
-
 /** Former paused period of a rule (dates included), read to turn it into exceptions. */
 const legacyPauseSchema = z.object({ from: daySchema(), to: daySchema() }).refine(...endAfter('from', 'to'));
 
@@ -173,18 +166,29 @@ function mayOccurOn(
 /**
  * Exceptions of a rule with the days of its former pauses added (those that may be occurrences, `mayOccurOn`), in
  * order, `MAX_RULE_EXCEPTIONS` at most: past that, the last paused days are left out (they occur again).
- * @param {Parameters<typeof mayOccurOn>[0] & { exceptions: string[], until: string | null }} rule Rule (its end bounds the days).
+ * @param {Parameters<typeof mayOccurOn>[0] & { exceptions: readonly RuleException[], until: string | null }} rule Rule (its end bounds the days).
  * @param {readonly { from: string, to: string }[]} pauses Former pauses.
- * @returns {string[]} Exceptions.
+ * @returns {RuleException[]} Exceptions.
  */
-function withPausedDays(rule: Parameters<typeof mayOccurOn>[0] & { exceptions: string[]; until: string | null }, pauses: readonly { from: string; to: string }[]): string[] {
-  const days = new Set(rule.exceptions);
+function withPausedDays(rule: Parameters<typeof mayOccurOn>[0] & { exceptions: readonly RuleException[]; until: string | null }, pauses: readonly { from: string; to: string }[]): RuleException[] {
+  // eslint-disable-next-line no-restricted-syntax -- the reader itself.
+  const taken = new Set(rule.exceptions.map((exception) => exception.date));
+  const added: string[] = [];
+  // « Rien » counted alone (an occurrence changed alone does not count).
+  // eslint-disable-next-line no-restricted-syntax -- the reader itself.
+  const skipped = rule.exceptions.filter((exception) => exception.kind === 'NONE').length;
   for (const pause of [...pauses].sort((a, b) => a.from.localeCompare(b.from))) {
     // Past the end of the rule, no occurrence to take away.
     const to = rule.until && rule.until < pause.to ? rule.until : pause.to;
-    for (let day = pause.from; day <= to && days.size < MAX_RULE_EXCEPTIONS; day = addDays(day, 1)) if (mayOccurOn(rule, day)) days.add(day);
+    for (let day = pause.from; day <= to && skipped + added.length < MAX_RULE_EXCEPTIONS; day = addDays(day, 1)) {
+      if (!taken.has(day) && mayOccurOn(rule, day)) {
+        taken.add(day);
+        added.push(day);
+      }
+    }
   }
-  return [...days].sort();
+  // eslint-disable-next-line no-restricted-syntax -- the reader itself.
+  return normalizedExceptions([...rule.exceptions, ...skippedExceptions(added)]);
 }
 
 /**
@@ -236,17 +240,31 @@ export const recurrenceSchema = z
     until: daySchema().nullable(),
     /** Number of occurrences. */
     count: z.number().int().min(1, 'Au moins 1.').max(9999, '9 999 maximum.').nullable(),
-    /** « Rien » exceptions: days whose occurrence does not take place (« Supprimer cette occurrence »). */
-    exceptions: z.array(daySchema()).max(MAX_RULE_EXCEPTIONS),
-    /** Occurrences changed alone, « annulée » or « modifiée » (`ruleChangeSchema`), one per day of the rule. */
-    changed: z.array(ruleChangeSchema).max(MAX_RULE_CHANGES, `${MAX_RULE_CHANGES} occurrences modifiées au plus.`).optional(),
+    /**
+     * Exceptions, one per day of the rule: « rien », « annulée » or « modifiée » (`ruleExceptionSchema`); a plain day
+     * (saved before the kinds) is « rien ». Read through `ruleExceptions` / `skippedDays`, never by hand.
+     */
+    exceptions: z.array(storedRuleExceptionSchema).max(MAX_RULE_EXCEPTIONS + MAX_RULE_CHANGES),
+    /** Former occurrences of an alarm changed alone (read only): turned into exceptions, never written again. */
+    changed: z.array(legacyRuleChangeSchema).max(MAX_RULE_CHANGES).optional(),
     /** How long each occurrence lasts from its first day (none: a day, or the length of the event). */
     duration: occurrenceDurationSchema.nullish(),
+    /**
+     * Events: their occurrences deleted alone (kept apart, read as exceptions « supprimée ») never count in `count`;
+     * absent: a rule saved before, where they counted, read with its number of times lowered as much.
+     */
+    deletedUncounted: z.boolean().optional(),
     /** Former paused periods (read only): turned into exceptions, never written again. */
     pauses: z.array(legacyPauseSchema).max(100).optional(),
   })
   .refine((rule) => rule.until === null || rule.count === null, 'Choisissez une date de fin ou un nombre d’occurrences.')
   .superRefine((rule, context) => {
+    // « Rien » and changed alone counted apart (the former changes of an alarm among the latter).
+    // eslint-disable-next-line no-restricted-syntax -- the reader itself.
+    const changes = rule.exceptions.filter((entry) => typeof entry !== 'string' && entry.kind !== 'NONE').length + (rule.changed?.length ?? 0);
+    if (changes > MAX_RULE_CHANGES) context.addIssue({ code: 'custom', path: ['exceptions'], message: `${MAX_RULE_CHANGES} occurrences modifiées au plus.` });
+    // eslint-disable-next-line no-restricted-syntax -- the reader itself.
+    if (rule.exceptions.length - changes + (rule.changed?.length ?? 0) > MAX_RULE_EXCEPTIONS) context.addIssue({ code: 'custom', path: ['exceptions'], message: `${MAX_RULE_EXCEPTIONS} exceptions au plus.` });
     if ((rule.parityInterval ?? 1) > 1 && !(rule.frequency === 'WEEKLY' && rule.weekParity)) {
       context.addIssue({ code: 'custom', path: ['parityInterval'], message: PARITY_INTERVAL_REFUSAL });
     }
@@ -254,7 +272,11 @@ export const recurrenceSchema = z
     if (rule.frequency !== 'MONTHLY' || rule.monthlyMode !== 'WEEKDAY') context.addIssue({ code: 'custom', path: ['weekdayParity'], message: WEEKDAY_PARITY_REFUSAL });
     else if (rule.position === 4) context.addIssue({ code: 'custom', path: ['position'], message: FOURTH_PARITY_WEEK_REFUSAL });
   })
-  .transform(({ pauses, ...rule }) => (pauses?.length ? { ...rule, exceptions: withPausedDays(rule, pauses) } : rule));
+  .transform(({ pauses, changed, ...stored }) => {
+    const rule = { ...stored, exceptions: normalizedExceptions(stored.exceptions, changed) };
+    // eslint-disable-next-line no-restricted-syntax -- the reader itself.
+    return pauses?.length ? { ...rule, exceptions: withPausedDays(rule, pauses) } : rule;
+  });
 export type Recurrence = z.output<typeof recurrenceSchema>;
 
 /**
@@ -498,7 +520,7 @@ function matches(rule: Recurrence, start: Date, day: Date): boolean {
 export function occurrenceDates(rule: Recurrence, start: string, from: string, to: string): string[] {
   const first = parseDay(start);
   const last = rule.until && rule.until < to ? rule.until : to;
-  const exceptions = new Set(rule.exceptions);
+  const exceptions = skippedDays(rule);
   const result: string[] = [];
   let counted = 0;
   // Counted occurrences start at the first date, so the scan does too when a count is set.
@@ -634,8 +656,7 @@ export interface RulePiece {
  * @param {Recurrence} rule Rule.
  * @returns {Recurrence} Pattern.
  */
-// eslint-disable-next-line no-restricted-syntax -- the brick itself.
-export const rulePattern = (rule: Recurrence): Recurrence => ({ ...rule, until: null, count: null, exceptions: [], changed: undefined });
+export const rulePattern = (rule: Recurrence): Recurrence => ({ ...withoutExceptions(rule), until: null, count: null });
 
 /**
  * Rule without its « rien » exceptions that are no longer days of it (its rule or its first day changed): those on a
@@ -646,21 +667,19 @@ export const rulePattern = (rule: Recurrence): Recurrence => ({ ...rule, until: 
  * @returns {Recurrence} Rule (the same when all are kept).
  */
 export function prunedExceptions(rule: Recurrence, start: string): Recurrence {
-  const changed = rule.changed ?? [];
-  if (!rule.exceptions.length && !changed.length) return rule;
-  const sorted = [...rule.exceptions, ...changed.map((change) => change.date)].sort();
+  const exceptions = ruleExceptions(rule);
+  if (!exceptions.length) return rule;
   // Within a hundred years of its first day: an exception further is no day of it.
   const limit = addDays(start, 36_600);
-  const last = rule.until ?? (rule.count !== null ? lastCountedOccurrence(rule, start) : undefined) ?? sorted.at(-1)!;
+  const last = rule.until ?? (rule.count !== null ? lastCountedOccurrence(rule, start) : undefined) ?? exceptions.at(-1)!.date;
   const end = last < limit ? last : limit;
-  const from = sorted[0] > start ? sorted[0] : start;
+  const from = exceptions[0].date > start ? exceptions[0].date : start;
   const days = new Set(from > end ? [] : occurrenceDates(rulePattern(rule), start, from, end));
-  const kept = rule.exceptions.filter((day) => days.has(day));
-  // A day changed alone stays while it is a day of the rule, not « rien », once.
-  const skipped = new Set(kept);
-  const keptChanges = changed.filter((change, index) => days.has(change.date) && !skipped.has(change.date) && changed.findIndex((other) => other.date === change.date) === index);
-  if (kept.length === rule.exceptions.length && keptChanges.length === changed.length) return rule;
-  return { ...rule, exceptions: kept, ...(rule.changed && { changed: keptChanges }) };
+  // Every kind stays while it is a day of the rule, once (`ruleExceptions`: a « rien » wins).
+  const kept = exceptions.filter((exception) => days.has(exception.date));
+  // eslint-disable-next-line no-restricted-syntax -- the reader itself.
+  if (kept.length === exceptions.length && rule.exceptions.length === exceptions.length && rule.exceptions.every((entry) => typeof entry !== 'string')) return rule;
+  return withExceptions(rule, kept);
 }
 
 /**
@@ -670,10 +689,8 @@ export function prunedExceptions(rule: Recurrence, start: string): Recurrence {
  * @returns {Recurrence} Rule.
  */
 export const shiftedDates = (rule: Recurrence, days: number): Recurrence => ({
-  ...rule,
+  ...mappedExceptions(rule, (exception) => ({ ...exception, date: addDays(exception.date, days), ...(exception.startDate && { startDate: addDays(exception.startDate, days) }) })),
   until: rule.until && addDays(rule.until, days),
-  exceptions: rule.exceptions.map((day) => addDays(day, days)),
-  ...(rule.changed && { changed: rule.changed.map((change) => ({ ...change, date: addDays(change.date, days), startDate: change.startDate && addDays(change.startDate, days) })) }),
 });
 
 /**
@@ -769,7 +786,7 @@ export interface MovedSeries {
  * @returns {boolean} It has one.
  */
 const hasOccurrence = (series: MovedSeries): boolean =>
-  series.rule.until === null || occurrenceDates({ ...series.rule, exceptions: [] }, series.start, series.start, series.rule.until).length > 0;
+  series.rule.until === null || occurrenceDates(withoutExceptions(series.rule), series.start, series.start, series.rule.until).length > 0;
 
 /**
  * Series of events a series becomes once moved (`shiftedRulePieces`): one (from its first day, moved), or, weekly with its weeks counted and only
@@ -1005,6 +1022,24 @@ export function ruleStartedFrom(rule: Recurrence, rhythmStart: string, since: st
   return { start: first, rule: { ...withRuleValues(rule, rhythmStart), position: rule.position, weekdays, count } };
 }
 
+/** Formats of the parts of a date in a time zone, one per zone (building one costs far more than using it). */
+const zonePartsFormats = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Format of the parts of a date (year to second, 24 h) in a time zone, built once per zone.
+ * @param {string} timeZone IANA time zone.
+ * @returns {Intl.DateTimeFormat} Format.
+ */
+function zonePartsFormat(timeZone: string): Intl.DateTimeFormat {
+  let format = zonePartsFormats.get(timeZone);
+  if (!format) {
+    // eslint-disable-next-line no-restricted-syntax -- the parts of a time zone, not a display format.
+    format = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    zonePartsFormats.set(timeZone, format);
+  }
+  return format;
+}
+
 /**
  * Offset of a time zone at an instant, in minutes (Paris in winter: 60).
  * @param {number} time Instant in ms.
@@ -1012,17 +1047,7 @@ export function ruleStartedFrom(rule: Recurrence, rhythmStart: string, since: st
  * @returns {number} Offset.
  */
 function zoneOffset(time: number, timeZone: string): number {
-  // eslint-disable-next-line no-restricted-syntax -- the parts of a time zone, not a display format.
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).formatToParts(new Date(time));
+  const parts = zonePartsFormat(timeZone).formatToParts(new Date(time));
   const value = (type: string) => Number(parts.find((part) => part.type === type)?.value);
   const local = Date.UTC(value('year'), value('month') - 1, value('day'), value('hour'), value('minute'), value('second'));
   return Math.round((local - Math.floor(time / 1000) * 1000) / 60_000);

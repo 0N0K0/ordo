@@ -7,9 +7,11 @@ import { END_AFTER_START, endAfter, endsAfter, requiredText, shortTextSchema, Us
 import { addDays, daysBetween, monthOfDay, weekdayOfDate, yearOfDay } from '../dates/days';
 import { hasOccurrenceAfter, hasOccurrenceBefore, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, type Duration, type Recurrence } from '../dates/recurrence';
 import { caseFrom, caseSpanOn, caseSpans, caseUntil, periodCase, repetitionCaseSchema, storedRepetitionCaseSchema, type RepetitionCase } from '../dates/repetition';
+import { MAX_RULE_EXCEPTIONS, ruleExceptions, skippedDays, skippedExceptions, withExceptions } from '../dates/rule-exceptions';
 import { colorSchema } from '../core/workspace';
 import { timeOfDaySchema, daySchema } from '../dates/times';
-import { monthIndex, shiftMonth } from '../dates/months';
+import { monthIndex, ordinal, shiftMonth } from '../dates/months';
+import { ISO_WEEKDAYS, WEEKDAY_SHORT_LABELS } from '../dates/weeks';
 import { startRemindersSchema } from '../dates/reminders';
 
 /**
@@ -22,6 +24,10 @@ const timeRangeSchema = z
     end: timeOfDaySchema,
     /** Days after its start day its end is on (none: the same day). */
     days: z.number().int().min(0).max(366).optional(),
+    /** Weekdays it starts on, 1 (Monday) to 7 (none: every day of the occurrence); read for a daily or weekly rule. */
+    onWeekdays: z.array(z.number().int().min(1).max(7)).max(7).optional(),
+    /** Days of the occurrence it starts on, in order (1: its first day; none: every one); read for a monthly or yearly rule. */
+    onDays: z.array(z.number().int().min(1).max(366)).max(366).optional(),
   })
   .refine((range) => (range.days ?? 0) > 0 || range.end > range.start, { path: ['end'], message: END_AFTER_START });
 export type TimeRange = z.infer<typeof timeRangeSchema>;
@@ -38,12 +44,166 @@ export function rangeSpan(range: TimeRange): { start: string; minutes: number; e
 }
 
 /**
- * Hours of a case from a span (`TimeSlotFields`): its start, its end and the days after its start day.
+ * Hours of a case from a span (`TimeSlotFields`): its start, its end and the days after its start day; the days it
+ * chooses kept from the hours it replaces.
  * @param {string} start Start.
  * @param {TimeSlotEnd} end End.
+ * @param {Pick<TimeRange, 'onWeekdays' | 'onDays'>} [chosen] Hours it replaces (their days). Optional. Default = every day.
  * @returns {TimeRange} Hours.
  */
-export const rangeOf = (start: string, end: TimeSlotEnd): TimeRange => (end.days > 0 ? { start, end: end.time, days: end.days } : { start, end: end.time });
+export const rangeOf = (start: string, end: TimeSlotEnd, chosen: Pick<TimeRange, 'onWeekdays' | 'onDays'> = {}): TimeRange => ({
+  start,
+  end: end.time,
+  ...(end.days > 0 && { days: end.days }),
+  ...(chosen.onWeekdays?.length && { onWeekdays: chosen.onWeekdays }),
+  ...(chosen.onDays?.length && { onDays: chosen.onDays }),
+});
+
+/** How the hours of a rule choose their days: weekdays (daily, weekly), or the days of an occurrence in order (monthly, yearly). */
+export type RangeDaysKind = 'WEEKDAYS' | 'DAYS';
+
+/**
+ * How the hours of a rule choose their days.
+ * @param {Recurrence | null | undefined} rule Rule.
+ * @returns {RangeDaysKind} Kind.
+ */
+export const rangeDaysKind = (rule: Recurrence | null | undefined): RangeDaysKind => (rule?.frequency === 'MONTHLY' || rule?.frequency === 'YEARLY' ? 'DAYS' : 'WEEKDAYS');
+
+/**
+ * Days some hours chose, as their rule reads them (`rangeDaysKind`), among those it offers (`rangeDayChoices`: one it
+ * no longer offers is left out, none left is every day): the one reader of `onWeekdays` / `onDays`.
+ * @param {TimeRange} range Hours.
+ * @param {Recurrence | null | undefined} rule Rule of their case.
+ * @returns {readonly number[] | null} Days chosen; none: every day of the occurrence.
+ */
+export function rangeChosenDays(range: TimeRange, rule: Recurrence | null | undefined): readonly number[] | null {
+  const days = rangeDaysKind(rule) === 'DAYS' ? range.onDays : range.onWeekdays;
+  if (!days?.length) return null;
+  // Only those its rule still offers (its days or its duration changed); none left: every day, as shown.
+  const offered = rangeDayChoices(rule)?.days;
+  const kept = offered ? days.filter((day) => offered.includes(day)) : [];
+  return kept.length ? kept : null;
+}
+
+/**
+ * Whether some hours start on a day of an occurrence: every day without days chosen, else its weekday (daily, weekly)
+ * or its place in the occurrence (monthly, yearly: 1 its first day).
+ * @param {TimeRange} range Hours.
+ * @param {Recurrence | null | undefined} rule Rule of their case.
+ * @param {string} day Day.
+ * @param {string} occurrenceStart First day of the occurrence covering it.
+ * @returns {boolean} They start that day.
+ */
+export function rangeOn(range: TimeRange, rule: Recurrence | null | undefined, day: string, occurrenceStart: string): boolean {
+  const chosen = rangeChosenDays(range, rule);
+  if (!chosen) return true;
+  return chosen.includes(rangeDaysKind(rule) === 'DAYS' ? daysBetween(occurrenceStart, day) + 1 : weekdayOfDate(day));
+}
+
+/**
+ * Days the hours of a rule can choose among, those its rule and duration allow: the weekdays its occurrences cover
+ * (daily: every one; weekly: its weekdays and the days after them its duration covers), or the days of an occurrence
+ * (monthly, yearly, over several days: 1st, 2nd, 3rd…). None (no choice): a single day, or a duration up to a day, a
+ * week or a month (its days vary).
+ * @param {Recurrence | null | undefined} rule Rule.
+ * @returns {{ kind: RangeDaysKind, days: number[] } | null} Days offered.
+ */
+export function rangeDayChoices(rule: Recurrence | null | undefined): { kind: RangeDaysKind; days: number[] } | null {
+  const offered = ruleDaysOffered(rule, null);
+  return offered && offered.days.length > 1 ? offered : null;
+}
+
+/**
+ * Days the occurrences of a rule cover, as its hours choose them (`rangeDaysKind`), a single one included: every
+ * weekday (daily), its weekdays (or that of its first day) and those after them its duration covers (weekly), or the
+ * days of an occurrence (monthly, yearly). None: no rule, or a duration up to a day, a week or a month (its days vary).
+ * @param {Recurrence | null | undefined} rule Rule.
+ * @param {string | null} start First day of its rhythm (the weekday of a weekly rule without weekdays); none: unknown.
+ * @returns {{ kind: RangeDaysKind, days: number[] } | null} Days.
+ */
+function ruleDaysOffered(rule: Recurrence | null | undefined, start: string | null): { kind: RangeDaysKind; days: number[] } | null {
+  if (!rule) return null;
+  const duration = rule.duration ?? ONE_DAY;
+  if (duration.unit !== 'DAYS') return null;
+  const kind = rangeDaysKind(rule);
+  if (kind === 'DAYS') return { kind, days: Array.from({ length: duration.count }, (_, index) => index + 1) };
+  if (rule.frequency === 'DAILY') return { kind, days: [...ISO_WEEKDAYS] };
+  const base = rule.weekdays.length ? rule.weekdays : start ? [weekdayOfDate(start)] : [];
+  const days = [...new Set(base.flatMap((weekday) => Array.from({ length: Math.min(7, duration.count) }, (_, index) => ((weekday - 1 + index) % 7) + 1)))].sort((a, b) => a - b);
+  return { kind, days };
+}
+
+/**
+ * Case whose hours keep only the days its rule still has (a piece cut from a case, its weekdays or duration changed):
+ * the days each range chose, among those left; a range left with none goes, and the case with it when it has no
+ * hours left; a range choosing all the days left chooses none (every day).
+ * @param {ScheduleCase} item Case.
+ * @param {string} periodStart First day of its period (the weekday of a weekly rule without weekdays).
+ * @param {Recurrence | null} [chosenUnder] Rule the days of its ranges were chosen under (they are first read as it
+ * reads them, `effectiveRangeDays`). Optional. Default = none: its ranges already as read.
+ * @returns {ScheduleCase | null} Case, none without hours left.
+ */
+export function recutRangeDays(item: ScheduleCase, periodStart: string, chosenUnder?: Recurrence | null): ScheduleCase | null {
+  if (item.times.allDay) return item;
+  const offered = ruleDaysOffered(item.rule, item.start ?? periodStart);
+  if (!offered) return item;
+  const field = offered.kind === 'DAYS' ? 'onDays' : 'onWeekdays';
+  const ranges = item.times.ranges.flatMap((given) => {
+    const range = chosenUnder === undefined ? given : effectiveRangeDays(given, chosenUnder);
+    const chosen = range[field];
+    if (!chosen?.length) return [range];
+    const kept = chosen.filter((day) => offered.days.includes(day));
+    if (!kept.length) return [];
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: replaced by the days kept.
+    const { [field]: _left, ...rest } = range;
+    return [kept.length === offered.days.length ? rest : { ...rest, [field]: kept }];
+  });
+  return ranges.length ? { ...item, times: { ...item.times, ranges } } : null;
+}
+
+/**
+ * Hours with the days they choose as their rule reads them (`rangeChosenDays`: those it no longer offers left out,
+ * none left: every day), written so before a case is cut or moved.
+ * @param {TimeRange} range Hours.
+ * @param {Recurrence | null | undefined} rule Rule they were chosen under.
+ * @returns {TimeRange} Hours.
+ */
+function effectiveRangeDays(range: TimeRange, rule: Recurrence | null | undefined): TimeRange {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: written again as read.
+  const { onWeekdays: _weekdays, onDays: _days, ...rest } = range;
+  const chosen = rangeChosenDays(range, rule);
+  return chosen ? { ...rest, [rangeDaysKind(rule) === 'DAYS' ? 'onDays' : 'onWeekdays']: [...chosen] } : rest;
+}
+
+/**
+ * Hours with their weekdays turned by a number of days (their days of an occurrence as they are).
+ * @param {TimeRange} range Hours.
+ * @param {number} days Days moved (negative: earlier).
+ * @returns {TimeRange} Hours.
+ */
+const turnedRangeDays = (range: TimeRange, days: number): TimeRange =>
+  range.onWeekdays?.length ? { ...range, onWeekdays: [...new Set(range.onWeekdays.map((weekday) => ((((weekday - 1 + days) % 7) + 7) % 7) + 1))].sort((a, b) => a - b) } : range;
+
+/**
+ * Name of a day hours can choose: its weekday (« lun. »), or its place in the occurrence (« 1er jour »).
+ * @param {RangeDaysKind} kind How the days are chosen.
+ * @param {number} day Weekday (1 Monday to 7), or place (1: the first day).
+ * @returns {string} Name.
+ */
+export const rangeDayLabel = (kind: RangeDaysKind, day: number): string => (kind === 'DAYS' ? `${ordinal(day)} jour` : WEEKDAY_SHORT_LABELS[day - 1]);
+
+/**
+ * Whether two hours of a rule may start on the same day (neither chose its days, or they chose a day in common).
+ * @param {TimeRange} a Hours.
+ * @param {TimeRange} b Other hours.
+ * @param {Recurrence | null | undefined} rule Rule of their case.
+ * @returns {boolean} They share a day.
+ */
+function shareDay(a: TimeRange, b: TimeRange, rule: Recurrence | null | undefined): boolean {
+  const first = rangeChosenDays(a, rule);
+  const second = rangeChosenDays(b, rule);
+  return !first || !second || first.some((day) => second.includes(day));
+}
 
 /**
  * Pieces of the hours of a case starting on a day, one per day they cover: its start to midnight (« 24:00 »), whole
@@ -106,15 +266,14 @@ export type SchedulePattern = (typeof SCHEDULE_PATTERNS)[number];
  * @param {string[]} path Path of the hours in the case.
  * @returns {void}
  */
-function refineScheduleTimes(times: { allDay: boolean; ranges: TimeRange[] }, context: z.RefinementCtx, path: string[]): void {
+function refineScheduleTimes(times: { allDay: boolean; ranges: TimeRange[] }, context: z.RefinementCtx, path: string[], rule: Recurrence | null = null): void {
   if (!times.allDay && !times.ranges.length) context.addIssue({ code: 'custom', path: [...path, 'ranges'], message: 'Ajoutez des horaires, ou « Journée entière ».' });
   const sorted = [...times.ranges].sort((a, b) => a.start.localeCompare(b.start));
-  sorted.forEach((range, index) => {
-    // Hours over several days run until their end (« le lendemain »…).
-    const previous = index ? sorted[index - 1] : null;
-    if (previous && timeToMinutes(previous.start) + rangeSpan(previous).minutes > timeToMinutes(range.start))
-      context.addIssue({ code: 'custom', path: [...path, 'ranges'], message: 'Des horaires se chevauchent.' });
-  });
+  // Hours over several days run until their end (« le lendemain »…); only those starting on a same day can overlap.
+  const overlapping = sorted.some((range, index) =>
+    sorted.slice(0, index).some((previous) => shareDay(previous, range, rule) && timeToMinutes(previous.start) + rangeSpan(previous).minutes > timeToMinutes(range.start)),
+  );
+  if (overlapping) context.addIssue({ code: 'custom', path: [...path, 'ranges'], message: 'Des horaires se chevauchent.' });
 }
 
 /**
@@ -181,7 +340,7 @@ export type ScheduleTimes = z.infer<typeof scheduleTimesSchema>;
  */
 function refineScheduleCase(item: { rule: Recurrence | null; times: ScheduleTimes }, context: z.RefinementCtx): void {
   if (item.rule?.frequency === 'WEEKLY' && !item.rule.weekdays.length) context.addIssue({ code: 'custom', path: ['rule', 'weekdays'], message: 'Choisissez au moins un jour.' });
-  refineScheduleTimes(item.times, context, ['times']);
+  refineScheduleTimes(item.times, context, ['times'], item.rule);
 }
 
 /** A case of a schedule: its « Début », its rule (with its end and how long each occurrence lasts) and its hours. */
@@ -441,23 +600,25 @@ export function plannedSlots(schedules: readonly WorkScheduleRule[], from: strin
      */
     const covered = (cases: readonly ScheduleCase[], periodStart: string) =>
       cases.map((item) => {
-        const days = new Set<string>();
-        for (const span of caseSpans(item, periodStart, scanFrom, to)) for (let day = span.start; day <= span.end; day = addDays(day, 1)) days.add(day);
-        return { days, times: item.times };
+        // Each day with the first day of its occurrence (the days its hours choose count from it).
+        const days = new Map<string, string>();
+        for (const span of caseSpans(item, periodStart, scanFrom, to)) for (let day = span.start; day <= span.end; day = addDays(day, 1)) if (!days.has(day)) days.set(day, span.start);
+        return { days, times: item.times, rule: item.rule };
       });
     const general = covered(schedule.cases, schedule.startDate);
     const exceptions = new Map(schedule.exceptions.map((exception) => [exception, covered(exception.cases, exception.from)]));
     for (let date = scanFrom < schedule.startDate ? schedule.startDate : scanFrom; date <= to; date = addDays(date, 1)) {
       if (schedule.endDate && date > schedule.endDate) break;
       const { exception } = casesOn(schedule, date);
-      for (const { days, times } of exception ? (exceptions.get(exception) ?? []) : general) {
-        if (!days.has(date)) continue;
+      for (const { days, times, rule } of exception ? (exceptions.get(exception) ?? []) : general) {
+        const occurrenceStart = days.get(date);
+        if (occurrenceStart === undefined) continue;
         if (times.allDay) {
           if (date >= from) result.push({ date, start: '00:00', end: '24:00', allDay: true, scheduleId: schedule.id });
           continue;
         }
         // Hours over several days: a piece each day, all of them from the period of their start day, none after its end.
-        for (const range of times.ranges)
+        for (const range of times.ranges.filter((other) => rangeOn(other, rule, date, occurrenceStart)))
           for (const piece of rangePieces(date, range))
             if (piece.date >= from && piece.date <= to && (!schedule.endDate || piece.date <= schedule.endDate))
               result.push({ ...piece, allDay: false, scheduleId: schedule.id, ...(range.days ? { partOf: { date, range } } : {}) });
@@ -550,37 +711,48 @@ export function withinSlots(slots: readonly PlannedSlot[], date: string, start: 
 }
 
 /**
- * Length of the hours of an occurrence, in minutes: from its earliest start to its latest end (over several days too).
+ * Length of the hours of an occurrence, in minutes: from its earliest start to its latest end (over several days too),
+ * on the day they are longest when they choose their days (each day, the hours starting on it).
  * @param {readonly TimeRange[]} ranges Hours.
+ * @param {Recurrence | null} [rule] Rule of their case (how their days are read). Optional. Default = none (weekdays).
  * @returns {number} Minutes (0 without any).
  */
-export function hoursLength(ranges: readonly TimeRange[]): number {
+export function hoursLength(ranges: readonly TimeRange[], rule: Recurrence | null = null): number {
   if (!ranges.length) return 0;
-  const earliest = Math.min(...ranges.map((range) => timeToMinutes(range.start)));
-  return Math.max(...ranges.map((range) => timeToMinutes(range.start) + rangeSpan(range).minutes)) - earliest;
+  /**
+   * Length of some hours: their earliest start to their latest end.
+   * @param {readonly TimeRange[]} some Hours.
+   * @returns {number} Minutes.
+   */
+  const lengthOf = (some: readonly TimeRange[]) =>
+    some.length ? Math.max(...some.map((range) => timeToMinutes(range.start) + rangeSpan(range).minutes)) - Math.min(...some.map((range) => timeToMinutes(range.start))) : 0;
+  const chosen = [...new Set(ranges.flatMap((range) => rangeChosenDays(range, rule) ?? []))];
+  if (!chosen.length) return lengthOf(ranges);
+  return Math.max(...chosen.map((day) => lengthOf(ranges.filter((range) => rangeChosenDays(range, rule)?.includes(day) ?? true))));
 }
 
 /**
  * Limits of the repetition of a case by its hours: their real length (`hoursLengthLimits`), the next occurrence
  * starting once the previous one has ended (« 22:00–06:00 le lendemain »: none; 26 h: from « Tous les 2 jours »).
  * @param {ScheduleTimes} times Hours.
+ * @param {Recurrence | null} [rule] Rule of the case (how the days of its hours are read). Optional. Default = none.
  * @returns {RepetitionLimits | null} Limits.
  */
-export const hoursLimits = (times: ScheduleTimes): RepetitionLimits | null => (times.allDay ? null : hoursLengthLimits(hoursLength(times.ranges)));
+export const hoursLimits = (times: ScheduleTimes, rule: Recurrence | null = null): RepetitionLimits | null => (times.allDay ? null : hoursLengthLimits(hoursLength(times.ranges, rule)));
 
 /**
  * Error of the rule of a case out of the limits of its duration or of its hours over several days (the duration first).
  * @param {ScheduleCase} item Case.
  * @returns {RepetitionLimitError | null} Error.
  */
-export const scheduleCaseLimitError = (item: ScheduleCase): RepetitionLimitError | null => limitsError(item.rule, repetitionLimits(item.rule?.duration)) ?? limitsError(item.rule, hoursLimits(item.times));
+export const scheduleCaseLimitError = (item: ScheduleCase): RepetitionLimitError | null => limitsError(item.rule, repetitionLimits(item.rule?.duration)) ?? limitsError(item.rule, hoursLimits(item.times, item.rule));
 
 /**
  * What of a case its limits read: the rhythm and duration of its rule, and the length of its hours.
  * @param {ScheduleCase} item Case.
  * @returns {string} Key.
  */
-export const scheduleCaseLimitKey = (item: ScheduleCase): string => joinedKey(limitKey(item.rule), String(item.times.allDay ? 0 : hoursLength(item.times.ranges)));
+export const scheduleCaseLimitKey = (item: ScheduleCase): string => joinedKey(limitKey(item.rule), String(item.times.allDay ? 0 : hoursLength(item.times.ranges, item.rule)));
 
 /**
  * First case newly out of the limits of its duration or hours (`newLimitBreak`): one saved before stays.
@@ -638,13 +810,13 @@ export function daysInHours(item: ScheduleCase, periodStart: string): ScheduleCa
     if (extended.some((weekday) => weekday > 7) && rule.interval !== 1) return item;
     weekdays = [...new Set(extended.map((weekday) => ((weekday - 1) % 7) + 1))].sort((a, b) => a - b);
     if (weekdays.length !== extended.length) return item;
-  } else if (!(rule.frequency === 'DAILY' && rule.interval === 1 && !rule.exceptions.length)) return item;
+  } else if (!(rule.frequency === 'DAILY' && rule.interval === 1 && !ruleExceptions(rule).length)) return item;
   // Its last occurrence (by its end or its number of times), then its last day.
   const last = lastShownOccurrence(rule, from, new Set());
   if (last === undefined) return item;
-  const exceptions = rule.exceptions.flatMap((day) => Array.from({ length }, (_, index) => addDays(day, index)));
-  if (exceptions.length > 5000) return item;
-  return { ...item, ...(start !== from && { start }), rule: { ...rule, weekdays, duration: null, until: last ? addDays(last, length - 1) : null, count: null, exceptions } };
+  const skipped = [...skippedDays(rule)].flatMap((day) => Array.from({ length }, (_, index) => addDays(day, index)));
+  if (skipped.length > MAX_RULE_EXCEPTIONS) return item;
+  return { ...item, ...(start !== from && { start }), rule: { ...withExceptions(rule, skippedExceptions(skipped)), weekdays, duration: null, until: last ? addDays(last, length - 1) : null, count: null } };
 }
 
 /**
@@ -952,13 +1124,21 @@ const sameHours = (a: ScheduleSlotTime, b: ScheduleSlotTime) => a.allDay === b.a
  * @param {ScheduleSlotTime} change New day and hours.
  * @param {string | null} since First day its occurrences are kept (a case split at a day); none: all of them.
  * @param {Recurrence | null} chosen New rule chosen for a rule on the last day of the month.
+ * @param {TimeRange} [range] Hours the slot comes from: the days they choose go with it (weekdays turned as much as
+ * the slot moves; the days of an occurrence kept), then kept to those its rule has (`recutRangeDays`). Optional.
+ * Default = none (every day).
  * @returns {ScheduleCase | null} Case, none without occurrence from `since`.
  */
-function movedCase(item: ScheduleCase, periodStart: string, date: string, change: ScheduleSlotTime, since: string | null, chosen: Recurrence | null): ScheduleCase | null {
-  const result = { ...item, times: { allDay: change.allDay, ranges: change.allDay ? [] : [{ start: change.start, end: change.end }] } };
-  const moved = movedCaseRhythm(item, periodStart, date, change.date, chosen);
-  const next = moved ? { ...result, ...moved } : result;
-  return since ? caseFrom(next, since, periodStart) : next;
+function movedCase(item: ScheduleCase, periodStart: string, date: string, change: ScheduleSlotTime, since: string | null, chosen: Recurrence | null, range?: TimeRange): ScheduleCase | null {
+  const days = daysBetween(date, change.date);
+  const own = range ? effectiveRangeDays(range, item.rule) : null;
+  const chosenDays = turnedRangeDays({ start: change.start, end: change.end, ...(own?.onWeekdays && { onWeekdays: own.onWeekdays }), ...(own?.onDays && { onDays: own.onDays }) }, days);
+  const result = { ...item, times: { allDay: change.allDay, ranges: change.allDay ? [] : [chosenDays] } };
+  // The rhythm moves from the first day of the occurrence (a slot on a later day of an occurrence of several days).
+  const first = caseSpanOn(item, periodStart, date)?.start ?? date;
+  const moved = movedCaseRhythm(item, periodStart, first, addDays(first, days), chosen);
+  const next = recutRangeDays(moved ? { ...result, ...moved } : result, periodStart);
+  return next && since ? caseFrom(next, since, periodStart) : next;
 }
 
 /**
@@ -1003,14 +1183,16 @@ function movedCaseRhythm(item: ScheduleCase, periodStart: string, date: string, 
  * @returns {ScheduleCase[]} Case, or its pieces.
  */
 function shiftedCases(item: ScheduleCase, periodStart: string, periodEnd: string | null, days: number, chosen: Recurrence | null): ScheduleCase[] {
-  const result: ScheduleCase = { ...item, start: item.start && addDays(item.start, days) };
+  const result: ScheduleCase = { ...item, start: item.start && addDays(item.start, days), times: { ...item.times, ranges: item.times.ranges.map((range) => turnedRangeDays(effectiveRangeDays(range, item.rule), days)) } };
   if (!item.rule) return [result];
   const needsFirst = item.rule.frequency === 'MONTHLY' || item.rule.frequency === 'YEARLY' || (item.rule.frequency === 'WEEKLY' && !item.rule.weekdays.length);
   const pieces = shiftedRulePieces(item.rule, needsFirst ? caseFirstDay(item, periodStart, periodEnd) : null, days, item.start ?? periodStart, chosen);
   // A piece counting from a day of its own keeps the occurrences from the case's « Début » moved only.
   return pieces.flatMap((piece) => {
     const moved = piece.anchor && result.start ? caseFrom({ ...result, start: piece.anchor, rule: piece.rule }, result.start, addDays(periodStart, days)) : { ...result, start: piece.anchor ?? result.start, rule: piece.rule };
-    return moved ? [moved] : [];
+    // Each piece keeps the hours of its own weekdays.
+    const kept = moved && (pieces.length > 1 ? recutRangeDays(moved, addDays(periodStart, days)) : moved);
+    return kept ? [kept] : [];
   });
 }
 
@@ -1125,7 +1307,7 @@ export function changedScheduleSlot(schedule: WorkScheduleRule, slot: ScheduleSl
   const { cases, from: periodStart, exception, caseIndex } = slotCase(schedule, slot);
   if (caseIndex < 0) throw new UserError('Horaires introuvables ce jour-là.');
   const item = cases[caseIndex];
-  const range = item.times.ranges.findIndex((other) => other.start === slot.start && other.end === slot.end);
+  const range = slotRangeIndex(item, periodStart, slot);
   // Split only when the case had days before this one.
   let earlier = false;
   const scanStart = [item.start, periodStart, schedule.startDate].reduce<string>((latest, day) => (day && day > latest ? day : latest), periodStart);
@@ -1140,18 +1322,35 @@ export function changedScheduleSlot(schedule: WorkScheduleRule, slot: ScheduleSl
   const following = (piece: ScheduleCase) => (since ? caseFrom(piece, since, periodStart) : piece);
   const pieces: (ScheduleCase | null)[] = [];
   if (split) pieces.push(caseUntil(item, addDays(slot.date, -1), periodStart));
+  /**
+   * A piece of the case on its other days, its hours kept to the days it still has (`recutRangeDays`).
+   * @param {ScheduleCase} piece Piece.
+   * @returns {ScheduleCase | null} Piece, none without hours or occurrence left.
+   */
+  const rest = (piece: ScheduleCase) => {
+    const kept = recutRangeDays(piece, periodStart, item.rule);
+    return kept && following(kept);
+  };
+  const own = item.times.allDay ? undefined : item.times.ranges[range];
+  const weekday = weekdayOf(slot.date);
+  // The weekday of the rule the slot is on: that of the first day of its occurrence (one of several days).
+  const ruleWeekday = weekdayOf(caseSpanOn(item, periodStart, slot.date)?.start ?? slot.date);
+  // Hours on chosen weekdays of a rule without weekdays of its own (daily): only the day of the slot moves.
+  const ownDays = own && item.rule?.frequency !== 'WEEKLY' && rangeDaysKind(item.rule) === 'WEEKDAYS' ? rangeChosenDays(own, item.rule) : null;
+  const moved = ownDays ? { ...own!, onWeekdays: [weekday] } : own;
   // Its other hours, and this slot on its other weekdays, stay.
-  if (!item.times.allDay && item.times.ranges.length > 1) pieces.push(following({ ...item, times: { ...item.times, ranges: item.times.ranges.filter((_, index) => index !== range) } }));
+  if (!item.times.allDay && item.times.ranges.length > 1) pieces.push(rest({ ...item, times: { ...item.times, ranges: item.times.ranges.filter((_, index) => index !== range) } }));
+  if (ownDays && ownDays.length > 1) pieces.push(rest({ ...item, times: { ...item.times, ranges: [{ ...own!, onWeekdays: ownDays.filter((day) => day !== weekday) }] } }));
   if (item.rule?.frequency === 'WEEKLY' && item.rule.weekdays.length > 1) {
     pieces.push(
-      following({
+      rest({
         ...item,
-        rule: { ...item.rule, weekdays: item.rule.weekdays.filter((weekday) => weekday !== weekdayOf(slot.date)) },
+        rule: { ...item.rule, weekdays: item.rule.weekdays.filter((other) => other !== ruleWeekday) },
         times: { ...item.times, ranges: item.times.allDay ? [] : [item.times.ranges[range]] },
       }),
     );
   }
-  if (change) pieces.push(movedCase(item, periodStart, slot.date, change, split && change.date < slot.date ? change.date : since, movedRule));
+  if (change) pieces.push(movedCase(item, periodStart, slot.date, change, split && change.date < slot.date ? change.date : since, movedRule, moved));
   const nextCases = [...cases.slice(0, caseIndex), ...pieces.filter((piece) => piece !== null), ...cases.slice(caseIndex + 1)];
   if (exception) {
     return { ...period, cases: [...schedule.cases], exceptions: schedule.exceptions.map((other) => (other === exception ? { ...other, cases: nextCases } : other)) };
@@ -1169,10 +1368,20 @@ export function changedScheduleSlot(schedule: WorkScheduleRule, slot: ScheduleSl
  */
 function slotCase(schedule: WorkScheduleRule, slot: ScheduleSlotTime) {
   const { cases, from, exception } = casesOn(schedule, slot.date);
-  const caseIndex = cases.findIndex(
-    (item) => caseOn(item, from, slot.date) && (slot.allDay ? item.times.allDay : !item.times.allDay && item.times.ranges.some((range) => range.start === slot.start && range.end === slot.end)),
-  );
+  const caseIndex = cases.findIndex((item) => caseOn(item, from, slot.date) && (slot.allDay ? item.times.allDay : !item.times.allDay && slotRangeIndex(item, from, slot) >= 0));
   return { cases, from, exception, caseIndex };
+}
+
+/**
+ * Hours of a case a slot comes from: the same start and end, starting on its day (the days they choose).
+ * @param {ScheduleCase} item Case.
+ * @param {string} periodStart First day of its period.
+ * @param {ScheduleSlotTime} slot Slot.
+ * @returns {number} Index in its ranges, -1 when none.
+ */
+function slotRangeIndex(item: ScheduleCase, periodStart: string, slot: ScheduleSlotTime): number {
+  const occurrenceStart = caseSpanOn(item, periodStart, slot.date)?.start ?? slot.date;
+  return item.times.ranges.findIndex((range) => range.start === slot.start && range.end === slot.end && rangeOn(range, item.rule, slot.date, occurrenceStart));
 }
 
 /**

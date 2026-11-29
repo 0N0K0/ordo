@@ -1,4 +1,4 @@
-import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, withRuleValues, type ScheduleCase, type ScheduleException, type ScheduleTimes } from '@ordo/shared';
+import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, rangeChosenDays, rangeDayLabel, rangeDaysKind, withRuleValues, type Recurrence, type ScheduleCase, type ScheduleException, type ScheduleTimes } from '@ordo/shared';
 import { describeCase } from '../../../components/recurrence/describe-recurrence';
 import * as fmt from '../../../lib/format';
 import { plural } from '../../../lib/text';
@@ -23,13 +23,19 @@ export const unavailableWarning = (names: readonly string[]): string | null =>
   names.length ? `Pendant ${names.map((name) => `« ${name} »`).join(', ')} (${plural(names.length, 'indisponible')}).` : null;
 
 /**
- * Hours of a case in words: "journée entière", "09:00–12:30, 14:00–18:00", "22:00–06:00 le lendemain".
+ * Hours of a case in words: "journée entière", "09:00–12:30, 14:00–18:00", "22:00–06:00 le lendemain"; those choosing
+ * their days with them: "lun., mar. : 09:00–17:00 ; ven. : 09:00–12:00".
  * @param {ScheduleTimes} times Hours.
+ * @param {Recurrence | null} [rule] Rule of the case (how the days of its hours are read). Optional. Default = none.
  * @returns {string} Text.
  */
-export const describeScheduleTimes = (times: ScheduleTimes) =>
+export const describeScheduleTimes = (times: ScheduleTimes, rule: Recurrence | null = null) => {
+  if (times.allDay) return 'journée entière';
+  const kind = rangeDaysKind(rule);
   // eslint-disable-next-line no-restricted-syntax -- their words, with the day of their end.
-  times.allDay ? 'journée entière' : times.ranges.map((range) => spanText(range.start, range.end, range.days ?? 0)).join(', ');
+  const parts = times.ranges.map((range) => ({ days: rangeChosenDays(range, rule), span: spanText(range.start, range.end, range.days ?? 0) }));
+  return parts.map(({ days, span }) => (days ? `${days.map((day) => rangeDayLabel(kind, day)).join(', ')} : ${span}` : span)).join(parts.some((part) => part.days) ? ' ; ' : ', ');
+};
 
 /** New hours: 9:00–17:00. */
 export const defaultScheduleTimes = (): ScheduleTimes => ({ allDay: false, ranges: [{ start: '09:00', end: '17:00' }] });

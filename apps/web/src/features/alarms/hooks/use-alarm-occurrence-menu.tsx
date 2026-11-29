@@ -1,8 +1,8 @@
-import { alarmRule, followingScopeOffered, ruleEndedBefore, type AlarmOccurrence, type Recurrence } from '@ordo/shared';
+import { alarmRule, exceptionOn, followingScopeOffered, mappedExceptions, ruleEndedBefore, withException, withoutException, type AlarmOccurrence, type Recurrence } from '@ordo/shared';
 import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { askScope } from '../../../components/recurrence/ask-scope';
-import { withChange, withoutChange, withSkipped } from '../../../components/recurrence/exceptions';
+import { withSkipped } from '../../../components/recurrence/exceptions';
 import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../lib/notify';
 import * as fmt from '../../../lib/format';
 import { useAlarmMutations, type Alarm } from '../api';
@@ -41,8 +41,9 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
     const rule = alarmRule(alarm);
     if (!rule || !alarm.startDate) return [];
     const { date } = occurrence;
-    // Its change alone, if any (another day or time).
-    const own = rule.changed?.find((change) => change.date === date);
+    // Its change alone, if any (cancelled, another day or time).
+    const found = exceptionOn(rule, date);
+    const own = found && found.kind !== 'NONE' ? found : undefined;
     const day = fmt.dayLong(date);
     /**
      * Deletes this occurrence, it and the following ones, or the alarm, as answered.
@@ -55,7 +56,7 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
       const cut = scope === 'FOLLOWING' ? ruleEndedBefore(rule, alarm.startDate!, date) : null;
       if (!cut) return onDeleteAll(alarm);
       // An earlier one moved to that day or after goes with the following ones.
-      const ended = cut.changed ? { ...cut, changed: cut.changed.filter((change) => !(change.startDate && change.startDate >= date)) } : cut;
+      const ended = mappedExceptions(cut, (change) => (change.kind !== 'NONE' && change.startDate && change.startDate >= date ? null : change));
       save(alarm, ended, `« ${alarm.label} » s’arrête avant le ${day}.`, rule);
     };
     /**
@@ -68,7 +69,7 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
       if (scope === 'ALL') return onEditAll(alarm);
       if (scope !== 'THIS') return;
       openAlarmExceptions({
-        rule: rule.changed?.some((change) => change.date === date) ? rule : withChange(rule, { date }),
+        rule: own ? rule : withException(rule, { date, kind: 'MOVED' }),
         start: alarm.startDate!,
         time: alarm.time ?? '09:00',
         onApply: (next) => save(alarm, next, `Occurrence du ${day} modifiée.`, rule),
@@ -82,8 +83,8 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
       },
       // Cancelled, a moved one keeps its other day and time: given back, it is there again.
       occurrence.cancelled
-        ? occurrenceEntry('restore', () => save(alarm, own?.startDate || own?.time ? withChange(rule, { ...own, cancelled: undefined }) : withoutChange(rule, date), `Occurrence du ${day} rétablie.`, rule), update.isPending)
-        : occurrenceEntry('cancel', () => save(alarm, withChange(rule, { ...own, date, cancelled: true }), `Occurrence du ${day} annulée.`, rule), update.isPending),
+        ? occurrenceEntry('restore', () => save(alarm, own?.startDate || own?.time ? withException(rule, { ...own, kind: 'MOVED' }) : withoutException(rule, date), `Occurrence du ${day} rétablie.`, rule), update.isPending)
+        : occurrenceEntry('cancel', () => save(alarm, withException(rule, { ...own, date, kind: 'CANCELLED' }), `Occurrence du ${day} annulée.`, rule), update.isPending),
       occurrenceEntry('delete', () => void remove(), update.isPending),
     ];
   };

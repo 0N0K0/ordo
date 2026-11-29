@@ -90,6 +90,20 @@ export const RECURRENCE_RULES = [
     message: 'Motif d’une règle (sans fin, nombre de fois ni exceptions) : rulePattern(rule) (@ordo/shared).',
   },
   {
+    // rule.exceptions.includes(day), item.recurrence.exceptions, rule.changed: a plain day, an old change of an alarm
+    // and the kinds are read by one reader.
+    selector:
+      "MemberExpression[property.name=/^(exceptions|changed)$/]:matches([object.name=/(^r|R)ule$|(^r|R)ecurrence$/], [object.property.name=/(^r|R)ule$|(^r|R)ecurrence$/])",
+    message:
+      'Exceptions d’une règle : les lire par ruleExceptions / skippedDays / exceptionsOfKind / exceptionOn, les écrire par withException(s) / withSkippedDays / withoutException(s) / mappedExceptions (@ordo/shared) ; une date seule (ancienne règle) se lit « rien ».',
+  },
+  {
+    // { ...rule, exceptions: [...] }: written by hand.
+    selector:
+      "ObjectExpression:has(> SpreadElement:matches([argument.name=/(^r|R)ule$|(^r|R)ecurrence$/], [argument.property.name=/(^r|R)ule$|(^r|R)ecurrence$/])) > Property[key.name=/^(exceptions|changed)$/]",
+    message: 'Écrire les exceptions d’une règle par withException(s) / withSkippedDays / withoutException(s) / mappedExceptions (@ordo/shared) : une seule forme, toutes les sortes.',
+  },
+  {
     selector: "ObjectExpression:has(> Property[key.name='rule']):has(> Property[key.name='times']):has(> Property[key.name=/^(since|until|anchor)$/])",
     message: 'Un cas a un seul « Début » (start), sa fin dans sa règle : un cas de l’ancienne forme (période, anchor) se lit avec periodCase, se coupe avec caseFrom / caseUntil (@ordo/shared).',
   },

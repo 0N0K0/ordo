@@ -1,9 +1,9 @@
-import { occurrenceDates, type Recurrence, type RepetitionCase, type RuleChange } from '@ordo/shared';
+import { exceptionsOfKind, occurrenceDates, RULE_EXCEPTION_WORDS, skippedDays, withoutException, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException } from '@ordo/shared';
 import * as fmt from '../../lib/format';
 import type { ExceptionEntry, ExceptionsAdd } from './ExceptionsList';
 
-/** Kind of a « rien » exception: the occurrence of that day does not take place. */
-export const SKIPPED_KIND = 'rien';
+/** Kind of an occurrence deleted (« supprimée »): it does not take place, nor shows. */
+export const SKIPPED_KIND = RULE_EXCEPTION_WORDS.NONE;
 
 /** One exception of a repetition in words, the same in every summary: its day (to sort them) and its text. */
 export interface ExceptionLine {
@@ -38,68 +38,38 @@ export const byExceptionDay = <E extends { day: string }>(lines: readonly E[]): 
  * @returns {(ExceptionLine & { rule: number })[]} Lines, with the index of their rule.
  */
 export function skippedLines(rules: readonly (Recurrence | null | undefined)[], prefix = 'rule'): (ExceptionLine & { rule: number })[] {
-  return rules.flatMap((rule, index) => (rule?.exceptions ?? []).map((day) => ({ key: `${prefix}-${index}-${day}`, day, text: exceptionText(day, SKIPPED_KIND), rule: index })));
+  return rules.flatMap((rule, index) => [...skippedDays(rule)].map((day) => ({ key: `${prefix}-${index}-${day}`, day, text: exceptionText(day, SKIPPED_KIND), rule: index })));
 }
 
 /**
  * What an occurrence of a rule changed alone is, in the words of every exceptions summary: « annulée », « déplacée au
  * ven. 6 nov. », « à 18:00 », joined by commas.
- * @param {RuleChange} change Change.
+ * @param {RuleException} change Exception « annulée » or « modifiée ».
  * @returns {string} Text.
  */
-export function ruleChangeKind(change: RuleChange): string {
-  if (change.cancelled) return 'annulée';
+export function ruleChangeKind(change: RuleException): string {
+  if (change.kind === 'CANCELLED') return RULE_EXCEPTION_WORDS.CANCELLED;
   const kinds = [...(change.startDate && change.startDate !== change.date ? [`déplacée au ${fmt.weekday(change.startDate)}`] : []), ...(change.time ? [`à ${change.time}`] : [])];
-  return kinds.length ? kinds.join(', ') : 'modifiée';
+  return kinds.length ? kinds.join(', ') : RULE_EXCEPTION_WORDS.MOVED;
 }
 
 /**
- * Exceptions of a rule, in words: its « rien » days, then its occurrences cancelled or changed alone (`changed`).
+ * Exceptions of a rule, in words: its « rien » days, then its occurrences cancelled or changed alone.
  * @param {Recurrence | null | undefined} rule Rule.
  * @returns {ExceptionLine[]} Lines.
  */
 export const ruleExceptionLines = (rule: Recurrence | null | undefined): ExceptionLine[] => [
   ...skippedLines([rule]),
-  ...(rule?.changed ?? []).map((change) => ({ key: `change-${change.date}`, day: change.date, text: exceptionText(change.date, ruleChangeKind(change)) })),
+  ...exceptionsOfKind(rule, 'CANCELLED', 'MOVED').map((change) => ({ key: `change-${change.date}`, day: change.date, text: exceptionText(change.date, ruleChangeKind(change)) })),
 ];
 
 /**
- * Rule with an occurrence changed alone (cancelled, another day or time), in place of what that day had (its « rien »
- * exception too): one change per day of the rule.
- * @param {Recurrence} rule Rule.
- * @param {RuleChange} change Change.
- * @returns {Recurrence} Rule.
- */
-export const withChange = (rule: Recurrence, change: RuleChange): Recurrence => ({
-  ...rule,
-  exceptions: rule.exceptions.filter((day) => day !== change.date),
-  changed: [...(rule.changed ?? []).filter((other) => other.date !== change.date), change].sort((a, b) => a.date.localeCompare(b.date)),
-});
-
-/**
- * Rule without the change alone of an occurrence: it takes place again as its rule gives it.
- * @param {Recurrence} rule Rule.
- * @param {string} day Day of the rule.
- * @returns {Recurrence} Rule.
- */
-export const withoutChange = (rule: Recurrence, day: string): Recurrence => ({ ...rule, changed: (rule.changed ?? []).filter((other) => other.date !== day) });
-
-/**
- * Rule without one of its « rien » exceptions: the occurrence of that day takes place again.
- * @param {Recurrence} rule Rule.
- * @param {string} day Day restored.
- * @returns {Recurrence} Rule.
- */
-export const withoutSkipped = (rule: Recurrence, day: string): Recurrence => ({ ...rule, exceptions: rule.exceptions.filter((other) => other !== day) });
-
-/**
- * Rule with a « rien » exception more: the occurrence of that day does not take place.
+ * Rule with a « rien » exception more (in place of what that day had): the occurrence of that day does not take place.
  * @param {Recurrence} rule Rule.
  * @param {string} day Day without its occurrence.
  * @returns {Recurrence} Rule.
  */
-export const withSkipped = (rule: Recurrence, day: string): Recurrence =>
-  rule.exceptions.includes(day) ? rule : { ...rule, exceptions: [...rule.exceptions, day].sort(), ...(rule.changed && { changed: rule.changed.filter((other) => other.date !== day) }) };
+export const withSkipped = (rule: Recurrence, day: string): Recurrence => withSkippedDays(rule, [day]);
 
 /**
  * « Rien » exceptions of the rules of cases, each restored in the cases given back (a schedule, the « Horaires » of a
@@ -116,7 +86,7 @@ export function casesSkippedEntries<T>(cases: readonly RepetitionCase<T>[], onCh
     prefix,
   ).map(({ rule, ...line }) => ({
     ...line,
-    onRestore: () => onChange(cases.map((item, index) => (index === rule && item.rule ? { ...item, rule: withoutSkipped(item.rule, line.day) } : item))),
+    onRestore: () => onChange(cases.map((item, index) => (index === rule && item.rule ? { ...item, rule: withoutException(item.rule, line.day) } : item))),
   }));
 }
 
@@ -163,7 +133,7 @@ export const rulesDayAdding = (rules: readonly { rule: Recurrence | null | undef
 export const ruleDayAdding = (rule: Recurrence, start: string, onChange: (rule: Recurrence) => void): ExceptionsAdd => rulesDayAdding([{ rule, start }], ([next]) => next && onChange(next), start);
 
 /** Help of adding a « rien » exception to cases. */
-const CASES_ADD_DESCRIPTION = 'Un jour d’un des cas : rien ce jour-là, pour tous les cas qui y tombent.';
+const CASES_ADD_DESCRIPTION = 'Un jour d’un des cas : son occurrence est supprimée, pour tous les cas qui y tombent.';
 
 /**
  * Adding a « rien » exception to cases in `ExceptionsList`: a day of any case, given to every case that has that day

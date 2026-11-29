@@ -1,3 +1,4 @@
+import { skippedExceptions } from '../../src/dates/rule-exceptions';
 import { describe, expect, it, vi } from 'vitest';
 import {
   alarmInputSchema,
@@ -258,8 +259,8 @@ describe('alarms', () => {
       expect(nextOccurrence(later, new Date('2026-11-24T09:00:00Z'))?.toISOString()).toBe('2029-06-01T07:00:00.000Z');
     });
     it('a change no longer on a day of the rule is pruned, and one on a « rien » day', () => {
-      const pruned = prunedExceptions(rule({ frequency: 'WEEKLY', weekdays: [1], exceptions: ['2026-11-30'], changed: [{ date: '2026-11-24', cancelled: true }, { date: '2026-11-30', cancelled: true }, { date: '2026-12-07', time: '10:00' }] }), '2026-11-23');
-      expect(pruned.changed).toEqual([{ date: '2026-12-07', time: '10:00' }]);
+      const pruned = prunedExceptions(rule({ frequency: 'WEEKLY', weekdays: [1], exceptions: skippedExceptions(['2026-11-30']), changed: [{ date: '2026-11-24', cancelled: true }, { date: '2026-11-30', cancelled: true }, { date: '2026-12-07', time: '10:00' }] }), '2026-11-23');
+      expect(pruned.exceptions).toEqual([{ date: '2026-11-30', kind: 'NONE' }, { date: '2026-12-07', kind: 'MOVED', time: '10:00' }]);
     });
   });
 });

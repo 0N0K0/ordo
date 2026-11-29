@@ -20,6 +20,12 @@ import {
   parseDay,
   parseOptionalDay,
   type Recurrence,
+  lastCountedOccurrence,
+  rulePattern,
+  skippedDays,
+  withoutException,
+  withoutExceptions,
+  withSkippedDays,
   sharePeople,
   spanEnd,
   sumOf,
@@ -50,7 +56,7 @@ import { clientError, fieldError, notFound, orNotFound, parseInput } from '../..
 import { runInWorkspace } from '../../workspace-context';
 import { listSubscriptions, resolveCalendarId } from './calendars';
 import { assertProjectContributors, followProject } from '../projects/contributors';
-import { assertAllExist, findOrNotFound } from '../core/lookup';
+import { assertAllExist } from '../core/lookup';
 import { archivedError, assertActive, assertNotArchived, activeIds, archivedOn, refuseArchived } from '../core/archive';
 import { connectIds } from '../core/relations';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
@@ -212,9 +218,10 @@ export const occurrenceInclude = {
  * @returns {Promise<string | null>} Day, null for a one-off event or without any.
  */
 export async function firstShownOccurrence(event: Pick<CalendarEvent, 'id' | 'startDate' | 'recurrence'>, client: Prisma.TransactionClient = prisma): Promise<string | null> {
-  const rule = storedRecurrence(event.recurrence);
-  if (!rule) return null;
-  const deleted = new Set((await client.calendarEventException.findMany({ where: { eventId: event.id, cancelled: true }, select: { date: true } })).map((change) => formatDay(change.date)));
+  if (!storedRecurrence(event.recurrence)) return null;
+  const rows = await client.calendarEventException.findMany({ where: { eventId: event.id, cancelled: true }, select: { date: true, cancelled: true } });
+  const rule = eventRule({ ...event, exceptions: rows })!;
+  const deleted = new Set(rows.map((change) => formatDay(change.date)));
   return firstShownDay(rule, formatDay(event.startDate), deleted) ?? null;
 }
 
@@ -642,8 +649,9 @@ function eventData(event: Awaited<ReturnType<typeof parseEvent>>) {
  * @param {string} id Event id.
  * @returns {Promise<CalendarEvent>} Event.
  */
-function findEvent(id: string): Promise<CalendarEvent> {
-  return findOrNotFound(prisma.calendarEvent, id, 'Évènement');
+function findEvent(id: string): Promise<CalendarEvent & { exceptions: { date: Date; cancelled: boolean }[] }> {
+  // Its occurrences deleted alone: its rule is read with them (`eventRule`).
+  return orNotFound(prisma.calendarEvent.findUnique({ where: { id }, include: { exceptions: { where: { cancelled: true }, select: { date: true, cancelled: true } } } }), 'Évènement');
 }
 
 /**
@@ -653,17 +661,86 @@ function findEvent(id: string): Promise<CalendarEvent> {
  */
 export async function createCalendarEvent(input: CalendarEventInput): Promise<CalendarEvent> {
   const event = await parseEvent(input);
-  const created = await prisma.calendarEvent.create({
-    data: {
-      ...eventData(event),
-      recurrence: event.recurrence ? prunedExceptions(event.recurrence, event.startDate) : undefined,
-      ...eventRelations(event),
-    },
+  return inTransaction(async () => {
+    const created = await prisma.calendarEvent.create({
+      data: {
+        ...eventData(event),
+        recurrence: event.recurrence ? prunedExceptions(event.recurrence, event.startDate) : undefined,
+        ...eventRelations(event),
+      },
+    });
+    await saveRoutineLinks(created.id, event.routineLinks, null);
+    return (await skippedDaysToTable(created.id)) ?? created;
   });
-  await saveRoutineLinks(created.id, event.routineLinks, null);
-  return created;
 }
 
+/** Rules of the events loaded, read once per event (`eventRule`). */
+const eventRules = new WeakMap<object, Recurrence | null>();
+
+/**
+ * Rule of an event as everything reads it: its occurrences deleted alone (`CalendarEventException`, `cancelled`, the
+ * one place they live) as its exceptions « supprimée », which never count in its number of times. A rule saved before
+ * counted them (`deletedUncounted` absent): read with its number of times lowered by those before its last occurrence,
+ * so that it keeps the same dates (none left: it ends on its first day), then written so on its next save.
+ * @param {{ startDate: Date, recurrence: unknown, exceptions?: readonly { date: Date, cancelled: boolean }[] }} event Event (its rows deleted alone loaded; none: none).
+ * @returns {Recurrence | null} Rule, none for a one-off event.
+ */
+export function eventRule(event: { startDate: Date; recurrence: unknown; exceptions?: readonly { date: Date; cancelled: boolean }[] }): Recurrence | null {
+  const known = eventRules.get(event);
+  if (known !== undefined) return known;
+  const rule = readEventRule(event);
+  eventRules.set(event, rule);
+  return rule;
+}
+
+
+/**
+ * Rule of an event as everything reads it (`eventRule`), computed.
+ * @param {{ startDate: Date, recurrence: unknown, exceptions?: readonly { date: Date, cancelled: boolean }[] }} event Event.
+ * @returns {Recurrence | null} Rule.
+ */
+function readEventRule(event: { startDate: Date; recurrence: unknown; exceptions?: readonly { date: Date; cancelled: boolean }[] }): Recurrence | null {
+  const stored = storedRecurrence(event.recurrence);
+  if (!stored) return null;
+  const deleted = (event.exceptions ?? []).filter((row) => row.cancelled).map((row) => formatDay(row.date));
+  let rule: Recurrence = { ...stored, deletedUncounted: true };
+  if (stored.count !== null && !stored.deletedUncounted && deleted.length) {
+    const start = formatDay(event.startDate);
+    // As it was read: its rows deleted alone counted, then left out.
+    const days = occurrenceDates(stored, start, start, addDays(start, 36_600));
+    const kept = days.filter((day) => !deleted.includes(day));
+    const lowered = stored.count - (days.length - kept.length);
+    // None left that takes place: it ends on its first day (deleted too).
+    rule = lowered >= 1 ? { ...rule, count: lowered } : { ...rule, count: null, until: start };
+  }
+  return deleted.length ? withSkippedDays(rule, deleted) : rule;
+}
+
+/**
+ * Days « supprimée » of the rule of a recurring event moved to its exceptions (`CalendarEventException`, `cancelled`),
+ * the rule written without them, as it is read (`eventRule`: its number of times not counting them): those that are
+ * days of the rule only (the others were none). Done when an event is created or saved, so that they live in one place.
+ * @param {string} id Event.
+ * @returns {Promise<CalendarEvent | null>} Event once written, none when nothing changed.
+ */
+async function skippedDaysToTable(id: string): Promise<CalendarEvent | null> {
+  const event = await prisma.calendarEvent.findUnique({ where: { id }, include: { exceptions: { where: { cancelled: true }, select: { date: true, cancelled: true } } } });
+  const stored = event && storedRecurrence(event.recurrence);
+  const rule = event && eventRule(event);
+  if (!event || !stored || !rule) return null;
+  if (stored.deletedUncounted && !skippedDays(stored).size) return null;
+  const start = formatDay(event.startDate);
+  const rows = new Set(event.exceptions.map((row) => formatDay(row.date)));
+  const end = rule.count !== null ? lastCountedOccurrence(rule, start) : (rule.until ?? undefined);
+  const pattern = rulePattern(rule);
+  const days = [...skippedDays(rule)].filter((day) => !rows.has(day) && day >= start && (end === undefined || day <= end) && occursOn(pattern, start, day));
+  if (days.length) {
+    const dates = days.map(parseDay);
+    await prisma.calendarEventException.updateMany({ where: { eventId: id, date: { in: dates } }, data: { cancelled: true } });
+    await prisma.calendarEventException.createMany({ data: dates.map((date) => ({ eventId: id, date, cancelled: true })), skipDuplicates: true });
+  }
+  return prisma.calendarEvent.update({ where: { id }, data: { recurrence: toJson(withoutExceptions(rule, 'NONE')) } });
+}
 /**
  * Checks the occurrence a scoped change applies to.
  * @param {CalendarEvent} event Event.
@@ -671,12 +748,15 @@ export async function createCalendarEvent(input: CalendarEventInput): Promise<Ca
  * @returns {{ rule: Recurrence, date: string } | null} Rule and date, or null for a one-off event (NOT_FOUND-like refusal
  * « Occurrence introuvable. » for a date that is not one of its rule).
  */
-function occurrenceOf(event: CalendarEvent, occurrenceDate: string | null | undefined): { rule: Recurrence; date: string } | null {
-  const rule = storedRecurrence(event.recurrence);
+function occurrenceOf(event: CalendarEvent & { exceptions?: readonly { date: Date; cancelled: boolean }[] }, occurrenceDate: string | null | undefined): { rule: Recurrence; date: string } | null {
+  const rule = eventRule(event);
   if (!rule) return null;
   if (!occurrenceDate) throw clientError('BAD_USER_INPUT', 'Occurrence manquante.');
-  // One of its days: another date (before its start, out of its rule) would change the series from nowhere.
-  if (!occursOn(rule, formatDay(event.startDate), occurrenceDate)) throw clientError('BAD_USER_INPUT', 'Occurrence introuvable.');
+  // One of its days (one deleted alone too, to restore it): another date (before its start, out of its rule) would
+  // change the series from nowhere.
+  const start = formatDay(event.startDate);
+  const deleted = (event.exceptions ?? []).some((row) => row.cancelled && formatDay(row.date) === occurrenceDate);
+  if (!occursOn(rule, start, occurrenceDate) && !(deleted && occursOn(withoutException(rule, occurrenceDate), start, occurrenceDate))) throw clientError('BAD_USER_INPUT', 'Occurrence introuvable.');
   return { rule, date: occurrenceDate };
 }
 
@@ -690,7 +770,9 @@ function occurrenceOf(event: CalendarEvent, occurrenceDate: string | null | unde
  */
 async function endSeriesBefore(event: CalendarEvent, rule: Recurrence, date: string, tx: Prisma.TransactionClient): Promise<void> {
   const start = formatDay(event.startDate);
-  const ended: Recurrence = rule.count !== null ? { ...rule, count: Math.max(1, occurrencesBefore(rule, start, date)) } : { ...rule, until: addDays(date, -1) };
+  const before = rule.count !== null ? occurrencesBefore(rule, start, date) : 0;
+  // None before it that takes place (all deleted): it ends the day before, not on it.
+  const ended: Recurrence = before >= 1 ? { ...rule, count: before } : { ...rule, count: null, until: addDays(date, -1) };
   await tx.calendarEvent.update({ where: { id: event.id }, data: { recurrence: ended } });
   await tx.calendarEventException.deleteMany({ where: { eventId: event.id, date: { gte: parseDay(date) } } });
 }
@@ -719,25 +801,59 @@ export async function updateCalendarEvent(
   movedRule?: Recurrence | null,
   exceptions?: EventExceptionsChange,
 ): Promise<CalendarEvent> {
-  if (!exceptions || (!exceptions.restored.length && !exceptions.changed.length)) return savedCalendarEvent(id, input, scope, occurrenceDate, confirmLoss, movedRule);
-  // Its exceptions restored and changed first, on the series as it is, then the save: all or nothing.
+  // Its days « rien » in its exceptions first (a series saved before), then its exceptions restored and changed, on
+  // the series as it is, then the save, its days « rien » sent in its exceptions too: all or nothing.
   // Their losses and those of the save are confirmed together: added up, then nothing changed while unconfirmed.
   return inTransaction(async () => {
+    await skippedDaysToTable(id);
+    if (!exceptions || (!exceptions.restored.length && !exceptions.changed.length)) return savedSkippedToTable(id, await savedCalendarEvent(id, await tableInput(id, input), scope, occurrenceDate, confirmLoss, movedRule));
     let links = 0;
     for (const date of exceptions.restored) links += await restoreEventException(id, date);
     // One restored is not changed too.
     for (const change of exceptions.changed.filter((item) => !exceptions.restored.includes(item.date))) await changeEventException(id, change);
     let saved: CalendarEvent;
     try {
-      saved = await savedCalendarEvent(id, input, scope, occurrenceDate, confirmLoss, movedRule);
+      saved = await savedCalendarEvent(id, await tableInput(id, input), scope, occurrenceDate, confirmLoss, movedRule);
     } catch (error) {
       const lost = refusedLoss(error);
       if (lost) assertLossConfirmed([lost, { times: 0, comments: 0, checklists: 0, links }], false);
       throw error;
     }
     assertLossConfirmed([{ times: 0, comments: 0, checklists: 0, links }], confirmLoss);
-    return saved;
+    return savedSkippedToTable(id, saved);
   });
+}
+
+/**
+ * Fields sent for an event read as its rule is (`eventRule`): its occurrences deleted alone among its exceptions, its
+ * number of times not counting them (the rule stored before held by an open panel, counting them, lowered so; any
+ * other rule given counts as it says); new
+ * days « supprimée » stay, saved then moved to its exceptions, their losses confirmed as any change of the rule.
+ * @param {string} id Event.
+ * @param {CalendarEventInput} input Fields sent.
+ * @returns {Promise<CalendarEventInput>} Fields.
+ */
+async function tableInput(id: string, input: CalendarEventInput): Promise<CalendarEventInput> {
+  const given = input.recurrence ? storedRecurrence(input.recurrence) : null;
+  if (!given) return input;
+  const event = await prisma.calendarEvent.findUnique({ where: { id }, select: { startDate: true, recurrence: true, exceptions: { where: { cancelled: true }, select: { date: true, cancelled: true } } } });
+  if (!event) return input;
+  const stored = storedRecurrence(event.recurrence);
+  // Lowered only when it is the rule stored before as it was (same number of times, read by a panel since); a rule
+  // given anew counts as it says.
+  const held = !given.deletedUncounted && stored && !stored.deletedUncounted && given.count === stored.count;
+  return { ...input, recurrence: eventRule({ ...event, recurrence: held ? given : { ...given, deletedUncounted: true } }) };
+}
+/**
+ * Event saved, its days « rien » (and those of the series it was split from) moved to its exceptions
+ * (`skippedDaysToTable`).
+ * @param {string} id Event changed.
+ * @param {CalendarEvent} saved Event saved (the new series after a split).
+ * @returns {Promise<CalendarEvent>} Event saved, as written.
+ */
+async function savedSkippedToTable(id: string, saved: CalendarEvent): Promise<CalendarEvent> {
+  if (saved.id !== id) await skippedDaysToTable(id);
+  return (await skippedDaysToTable(saved.id)) ?? saved;
 }
 
 /**
@@ -1229,6 +1345,8 @@ export async function deleteCalendarEvent(id: string, scope: EventScope, occurre
     }
     await endSeriesBefore(event, occurrence.rule, occurrence.date, tx);
   });
+  // The series ended before it: its days « supprimée » back in its exceptions only.
+  if (occurrence && !gone.on && gone.from) await skippedDaysToTable(id);
 }
 
 /**
@@ -1267,7 +1385,7 @@ export function toOccurrence(event: EventWithRelations, date: string | null, cha
     endTime,
     start: instant(startDate, startTime),
     end: allDay ? parseDay(addDays(endDate, 1)) : instant(endDate, endTime),
-    recurrence: storedRecurrence(event.recurrence),
+    recurrence: eventRule(event),
     seriesStartDate: seriesStart,
     reminders: readReminders(event.reminders),
     travelBefore: change?.travelBefore ?? event.travelBefore,
@@ -1322,7 +1440,7 @@ interface ShownBounds {
 function shownBoundsOf(event: EventWithRelations): ShownBounds {
   const known = shownBoundsOfEvent.get(event);
   if (known) return known;
-  const rule = storedRecurrence(event.recurrence);
+  const rule = eventRule(event);
   const start = formatDay(event.startDate);
   const deleted = new Set(event.exceptions.filter((change) => change.cancelled).map((change) => formatDay(change.date)));
   const bounds = rule ? { first: firstShownDay(rule, start, deleted) ?? start, last: lastShownOccurrence(rule, start, deleted) ?? start } : { first: null, last: null };
@@ -1340,12 +1458,18 @@ const CHANGED_FIELDS = ['label', 'description', 'location', 'travelBefore', 'tra
  * @returns {EventException[]} Exceptions.
  */
 function eventExceptions(event: EventWithRelations): EventException[] {
-  const rule = storedRecurrence(event.recurrence);
+  const rule = eventRule(event);
   const start = formatDay(event.startDate);
+  // Its days « supprimée » still in its rule (saved before) read as occurrences deleted alone, until its next save.
+  const listed = new Set(event.exceptions.map((change) => formatDay(change.date)));
+  const skipped = rule ? [...skippedDays(rule)].filter((day) => !listed.has(day)) : [];
+  // A day of it: an occurrence, or one deleted alone on a day of its pattern up to its end.
+  const end = rule ? (rule.count !== null ? lastCountedOccurrence(rule, start) : (rule.until ?? undefined)) : undefined;
+  const deleted = rule && skippedDays(rule);
+  const pattern = rule && rulePattern(rule);
   return rule
-    ? event.exceptions
-        .map((change) => ({ change, date: formatDay(change.date) }))
-        .filter(({ date }) => occursOn(rule, start, date))
+    ? [...event.exceptions.map((change) => ({ change, date: formatDay(change.date) })), ...skipped.map((date) => ({ change: undefined, date }))]
+        .filter(({ date }) => occursOn(rule, start, date) || (deleted!.has(date) && date >= start && (end === undefined || date <= end) && occursOn(pattern!, start, date)))
         .sort((a, b) => a.date.localeCompare(b.date))
         .map(({ change, date }): EventException => {
           const own = toOccurrence(event, date, change);
@@ -1353,8 +1477,8 @@ function eventExceptions(event: EventWithRelations): EventException[] {
           const postponement = own.postponedTo[0];
           return {
             date,
-            cancelled: change.cancelled,
-            calledOff: change.calledOff,
+            cancelled: change?.cancelled ?? true,
+            calledOff: change?.calledOff ?? false,
             postponedTo: postponement ? postponement.startDate : null,
             label: own.label,
             allDay: own.allDay,
@@ -1510,7 +1634,7 @@ function shownOccurrence(event: EventWithRelations, date: string): EventOccurren
  */
 function seriesOccurrences(event: EventWithRelations, from: string, to: string): EventOccurrence[] {
   const result: EventOccurrence[] = [];
-  const rule = storedRecurrence(event.recurrence);
+  const rule = eventRule(event);
   // Archived: its occurrences started before the day it was archived stay (archived), none starting on or after it.
   const archived = archivedOn(event);
   const changes = new Map(event.exceptions.map((change) => [formatDay(change.date), change]));
@@ -1602,7 +1726,7 @@ function seriesInput(event: EventWithRelations, date: string): CalendarEventInpu
     startTime: event.startTime,
     endDate: addDays(date, span),
     endTime: event.endTime,
-    recurrence: storedRecurrence(event.recurrence),
+    recurrence: eventRule(event),
     reminders: readReminders(event.reminders),
     travelBefore: event.travelBefore,
     travelAfter: event.travelAfter,

@@ -4,7 +4,7 @@ import type { EventException } from '../api';
 
 /**
  * What an occurrence of a series deleted, cancelled or changed alone is, in the words of every exceptions summary:
- * « rien » (deleted), « annulée », « reportée au ven. 6 nov. », « déplacée au ven. 6 nov. », « autres horaires »,
+ * « supprimée » (deleted), « annulée », « reportée au ven. 6 nov. », « déplacée au ven. 6 nov. », « autres horaires »,
  * « modifiée », joined by commas.
  * @param {EventException} exception Exception.
  * @returns {string} Text.

@@ -1,6 +1,6 @@
 # Répétitions : règles, cas, durées
 
-L'éditeur commun des répétitions (évènements, créneaux, routines, alarmes, trésorerie, facturation) : une règle, ou plusieurs cas avec leur période ; durée de chaque occurrence ; résumé en mots ; synthèse et liste des exceptions. Les exceptions naissent des actions des occurrences (« Annuler », « Supprimer » « Cette occurrence », déplacer, modifier ; `occurrenceEntry`, `OccurrenceButton`) ; sous la répétition, leur synthèse (`ExceptionsSummary`) ouvre leur modale (`ExceptionsList`), où chacune se rétablit et où une exception « rien » s'ajoute un jour de la règle. Source : `apps/web/src/components/recurrence/`. Le modèle (`Recurrence`, `RepetitionCase`, `Duration`, `ruleValues`, libellés des jours et mois) vient de `@ordo/shared` : voir [Partagé : dates](../../shared/cross-cutting/dates.md) et [Règles : dates](../../business-rules/cross-cutting/dates.md).
+L'éditeur commun des répétitions (évènements, créneaux, routines, alarmes, trésorerie, facturation) : une règle, ou plusieurs cas avec leur période ; durée de chaque occurrence ; résumé en mots ; synthèse et liste des exceptions. Les exceptions naissent des actions des occurrences (« Annuler », « Supprimer » « Cette occurrence », déplacer, modifier ; `occurrenceEntry`, `OccurrenceButton`) ; sous la répétition, leur synthèse (`ExceptionsSummary`) ouvre leur modale (`ExceptionsList`), où chacune se rétablit et où une occurrence supprimée s'ajoute un jour de la règle. Source : `apps/web/src/components/recurrence/`. Le modèle (`Recurrence`, `RepetitionCase`, `Duration`, `ruleValues`, libellés des jours et mois) vient de `@ordo/shared` : voir [Partagé : dates](../../shared/cross-cutting/dates.md) et [Règles : dates](../../business-rules/cross-cutting/dates.md).
 
 ## Champ et modale
 
@@ -19,7 +19,7 @@ Modale (`Modal` taille `xl`) des réglages de répétition sur un brouillon : `h
 
 ### `RuleField`
 
-Répétition d'une seule règle, sans horaires (trésorerie, facturation) : `RepetitionField` + `RuleEditor`, résumé `describeRecurrence` capitalisé, synthèse des exceptions « rien » dessous et, dans la modale, « Exceptions » (`RuleExceptions`). `required` : une règle est obligatoire (« Ne se répète pas » non proposé, « Appliquer » refusé sans règle). Props : `value`, `onChange`, `start`, `label`, `description`, `error`, `required`, `weekly`.
+Répétition d'une seule règle, sans horaires (trésorerie, facturation) : `RepetitionField` + `RuleEditor`, résumé `describeRecurrence` capitalisé, synthèse des occurrences supprimées dessous et, dans la modale, « Exceptions » (`RuleExceptions`). `required` : une règle est obligatoire (« Ne se répète pas » non proposé, « Appliquer » refusé sans règle). Props : `value`, `onChange`, `start`, `label`, `description`, `error`, `required`, `weekly`.
 
 ## Éditeurs
 
@@ -43,7 +43,7 @@ Tous les réglages d'une répétition, selon ce que l'élément permet. Généri
 
 Comportement : choix du mode en `SegmentedControl` (« Une règle », « Plusieurs cas », modes propres) quand il y en a plusieurs ; passer en cas garde la règle comme premier cas ; revenir à une règle garde le premier cas (sans début, sauf un début requis). En mode cas : cartes `CaseCard` réordonnables par glisser-déposer (`SortableArea`), pliables et retirables quand il y en a plusieurs ; texte « Chaque cas a son début, ses jours, sa fin et ses horaires ; un jour pris par plusieurs cas suit le premier (glissez-les pour les réordonner). » ; « Ajouter un cas » (nouveau cas : toutes les semaines depuis le premier jour, déplié). Composant interne `CaseFields` : « Début » (`DateField`, cas seulement ou requis ; facultatif : placeholder « Dès le début », effaçable ; un début avant `start`, jour technique des plus anciens cas, s'affiche vide, sauf avec `caseStart` : horaires d'une tâche), puis la règle comptée depuis lui (sa « Fin » : « Jamais », « À une date », « Après un nombre de fois »), durée, horaires (ou, avec `endFirst` : « Début » + « Fin », durée, horaires, répétition : `RecurrenceEditor` en deux `part`). La durée de chaque cas est passée à sa règle (`duration` de `RecurrenceEditor`) : seules les règles qu'elle permet sont proposées ; la changer passe ses horaires par `times.withDuration`.
 
-- `RepetitionTimes<T>` (interface) : `render(times, onChange, index, rule, onCommit?)` (`onCommit` : celui de l’éditeur, à appeler après un choix, une heure ou un nombre quitté), `describe(times, rule)`, `empty()`, `withDuration?(times, duration)` (horaires une fois la durée changée : la journée entière en semaines ou en mois), `limits?(times)` (limites que les horaires donnent à la règle : l'« Ouverture » d'une routine, des horaires sur plusieurs jours), `durationUnits?(times, rule)` (durées proposées à la règle avec ces horaires ; aucune : pas de « Durée »), `ruleWith?(times, rule, before)` (règle une fois les horaires changés).
+- `RepetitionTimes<T>` (interface) : `render(times, onChange, index, rule, onCommit?)` (`onCommit` : celui de l’éditeur, à appeler après un choix, une heure ou un nombre quitté), `describe(times, rule)`, `empty()`, `withDuration?(times, duration)` (horaires une fois la durée changée : la journée entière en semaines ou en mois), `limits?(times, rule)` (limites que les horaires donnent à la règle, sa règle donnée : l'« Ouverture » d'une routine, des horaires sur plusieurs jours), `durationUnits?(times, rule)` (durées proposées à la règle avec ces horaires ; aucune : pas de « Durée »), `ruleWith?(times, rule, before)` (règle une fois les horaires changés).
 - `CaseStart<T>` (interface) : `needed(item)`, `message`.
 - `RepetitionModeValue` (type) : `'RULE' | 'CASES' | string`.
 
@@ -84,7 +84,7 @@ Un cas d'une répétition (`FoldCard`) : « Cas 2 · son résumé », pliable qu
 
 ### `ExceptionsSummary`
 
-Synthèse des exceptions d'une répétition, sous elle, la même partout (évènements, créneaux et éphémérides, routines, horaires des tâches, alarmes, trésorerie, facturation) : « Exceptions », une ligne chacune triée par jour (« 3 novembre 2026 : rien ») ; plus de 5 : les 4 premières et « + X exceptions » (`FoldHeading` `inline`, `aria-expanded`) qui développe les autres sur place (« Moins d’exceptions » les replie) ; bouton « Modifier les exceptions » (`secondary`, `xs`) qui ouvre leur modale (dans `RepetitionField`, la même que « Modifier », défilée jusqu’aux exceptions). Titre « Exceptions » (`LabeledField`). Rien sans exception, sauf `showEmpty` (« Aucune exception »). Props : `lines`, `onEdit` (aucun : lecture seule), `showEmpty`.
+Synthèse des exceptions d'une répétition, sous elle, la même partout (évènements, créneaux et éphémérides, routines, horaires des tâches, alarmes, trésorerie, facturation) : « Exceptions », une ligne chacune triée par jour (« 3 novembre 2026 : supprimée ») ; plus de 5 : les 4 premières et « + X exceptions » (`FoldHeading` `inline`, `aria-expanded`) qui développe les autres sur place (« Moins d’exceptions » les replie) ; bouton « Modifier les exceptions » (`secondary`, `xs`) qui ouvre leur modale (dans `RepetitionField`, la même que « Modifier », défilée jusqu’aux exceptions). Titre « Exceptions » (`LabeledField`). Rien sans exception, sauf `showEmpty` (« Aucune exception »). Props : `lines`, `onEdit` (aucun : lecture seule), `showEmpty`.
 
 ### `useFoldedExceptions` (`use-folded-exceptions.tsx`)
 
@@ -92,11 +92,11 @@ Synthèse des exceptions d'une répétition, sous elle, la même partout (évèn
 
 ### `ExceptionsList`
 
-Exceptions à modifier dans une modale, la même partout : une carte chacune (`FoldCard`), triées par jour, 5 ou les 4 premières et « + X exceptions » (`useFoldedExceptions`), toutes réduites à l'ouverture, celles ajoutées ensuite développées ; les plis repartent de zéro après un retrait ; celles qui ont des réglages (une période d'exception d'un créneau) se développent ; chacune se retire par « Rétablir « son texte » » (`IconAction`, flèche de retour : son occurrence revient comme sa règle la donne). `add` : champ « Ajouter une exception « rien » » (`DateField`, seuls les jours de la règle se choisissent ; aide `description` de `ExceptionsAdd`, sinon « Un jour de la règle dont l’occurrence n’a pas lieu. »). Dans une modale ouverte par « Modifier les exceptions » (`ExceptionsFocusContext`), elle défile jusqu’à elle (`scrollIntoView`). Props : `entries` (`ExceptionEntry` : une `ExceptionLine` avec `body`, `onRestore`, `restoring`), `add` (`ExceptionsAdd` : `isDay`, `onAdd`, `minDate`, `description`), `footer`, `emptyText` (défaut « Aucune exception. »).
+Exceptions à modifier dans une modale, la même partout : une carte chacune (`FoldCard`), triées par jour, 5 ou les 4 premières et « + X exceptions » (`useFoldedExceptions`), toutes réduites à l'ouverture, celles ajoutées ensuite développées ; les plis repartent de zéro après un retrait ; celles qui ont des réglages (une période d'exception d'un créneau) se développent ; chacune se retire par « Rétablir « son texte » » (`IconAction`, flèche de retour : son occurrence revient comme sa règle la donne). `add` : champ « Supprimer une occurrence » (`DateField`, seuls les jours de la règle se choisissent ; aide `description` de `ExceptionsAdd`, sinon « Un jour de la règle dont l’occurrence n’a pas lieu. »). Dans une modale ouverte par « Modifier les exceptions » (`ExceptionsFocusContext`), elle défile jusqu’à elle (`scrollIntoView`). Props : `entries` (`ExceptionEntry` : une `ExceptionLine` avec `body`, `onRestore`, `restoring`), `add` (`ExceptionsAdd` : `isDay`, `onAdd`, `minDate`, `description`), `footer`, `emptyText` (défaut « Aucune exception. »).
 
 ### `RuleExceptions`
 
-Exceptions d'une seule règle dans une modale de répétition (évènement, alarme, trésorerie, facturation) : `ExceptionsList`, ses jours « rien » et ses occurrences annulées ou modifiées seules (`changed` de la règle, `ruleExceptionLines`), chacune rétablie, une modifiée changée dans sa carte (`changeBody` : la date et l’heure d’une alarme), « Ajouter une exception « rien » » un jour de la règle (`ruleDayAdding`) ; les autres exceptions de l’élément parmi elles (`others` : les occurrences d’un évènement supprimées, annulées ou modifiées seules). Props : `rule`, `onChange`, `start`, `others?`, `changeBody?(change, onChange)`.
+Exceptions d'une seule règle dans une modale de répétition (évènement, alarme, trésorerie, facturation) : `ExceptionsList`, ses jours supprimés et ses occurrences annulées ou modifiées seules (ses exceptions « annulée » / « modifiée », `ruleExceptionLines`), chacune rétablie (`withoutException`), une modifiée changée dans sa carte (`changeBody` : la date et l’heure d’une alarme ; `withException`), « Supprimer une occurrence » un jour de la règle (`ruleDayAdding`) ; les autres exceptions de l’élément parmi elles (`others` : les occurrences d’un évènement supprimées, annulées ou modifiées seules). Props : `rule`, `onChange`, `start`, `others?`, `changeBody?(change, onChange)`.
 
 ### `ExceptionsFocusContext` (`exceptions-focus.ts`)
 
@@ -106,20 +106,19 @@ Garde eslint : une liste d'exceptions écrite à la main dans du JSX (`….excep
 
 ### `exceptions.ts`
 
-- `SKIPPED_KIND` : « rien ».
+- `SKIPPED_KIND` : « supprimée » (`RULE_EXCEPTION_WORDS.NONE`).
 - `ExceptionLine` (interface) : `key`, `day` (pour trier), `text`.
-- `exceptionText(day, kind)` : « 3 novembre 2026 : rien », « 4 novembre 2026 : reportée au ven. 6 nov. ».
+- `exceptionText(day, kind)` : « 3 novembre 2026 : supprimée », « 4 novembre 2026 : reportée au ven. 6 nov. ».
 - `byExceptionDay(lines)` : triées par jour.
-- `skippedLines(rules, prefix?)` : exceptions « rien » de règles (une règle, ou celles des cas), avec l'indice de leur règle.
-- `withSkipped(rule, day)` / `withoutSkipped(rule, day)` : règle avec / sans l'exception « rien » de ce jour (avec : son occurrence annulée ou modifiée seule ce jour-là retirée).
-- `ruleChangeKind(change)` : une occurrence annulée ou modifiée seule en mots : « annulée », « déplacée au ven. 6 nov. », « à 18:00 ».
-- `ruleExceptionLines(rule)` : exceptions d’une règle en mots : ses jours « rien », puis ses occurrences annulées ou modifiées seules (`changed`). Utilisé par la synthèse d’une alarme et `RuleExceptions`.
-- `withChange(rule, change)` / `withoutChange(rule, day)` : règle avec une occurrence annulée ou modifiée seule (à la place de ce qu’avait ce jour, son « rien » compris ; une par jour) / sans elle.
-- `withSkippedOn(rules, day)` : règles (chacune avec son premier jour) avec une exception « rien » ce jour-là, donnée à chaque règle qui a ce jour (plusieurs cas un même jour : rien ce jour-là pour aucun) ; les autres inchangées.
-- `rulesDayAdding(rules, onChange, minDate)` : ajout d'une exception « rien » à des règles (`ExceptionsAdd` : un jour de l'une d'elles, `occurrenceDates` ; `withSkippedOn`).
-- `ruleDayAdding(rule, start, onChange)` : ajout d'une exception « rien » à une règle seule (ses jours seulement, depuis son premier jour). Utilisé par `RuleExceptions` et les routines à une règle.
-- `casesDayAdding(cases, start, onChange, minDate?)` : ajout d'une exception « rien » à des cas : un jour d'un des cas (chacun compté depuis son « Début », sinon `start`), donnée à tous les cas qui ont ce jour ; aide « Un jour d’un des cas : rien ce jour-là, pour tous les cas qui y tombent. ». Utilisé par les créneaux et éphémérides (`ScheduleRepetition`), les horaires des tâches (`TaskHoursField`, depuis `OWN_CASES_START`, proposés depuis aujourd’hui) et les routines à plusieurs cas. Fonction interne `isRuleDay`, constante interne `CASES_ADD_DESCRIPTION`.
-- `casesSkippedEntries(cases, onChange, prefix?)` : exceptions « rien » des règles de cas, chacune rétablie dans les cas rendus (créneau, période d'exception, horaires d'une tâche).
+- `skippedLines(rules, prefix?)` : occurrences supprimées de règles (une règle, ou celles des cas, `skippedDays`), avec l'indice de leur règle.
+- `withSkipped(rule, day)` : règle avec l’occurrence supprimée de ce jour, à la place de ce qu'il avait (`withSkippedDays`). Sans elle, ou sans une autre exception : `withoutException` (`@ordo/shared`).
+- `ruleChangeKind(change)` : une exception « annulée » ou « modifiée » en mots : « annulée », « déplacée au ven. 6 nov. », « à 18:00 », « modifiée » (`RULE_EXCEPTION_WORDS`).
+- `ruleExceptionLines(rule)` : exceptions d’une règle en mots : ses jours supprimés, puis ses exceptions « annulée » et « modifiée » (`exceptionsOfKind`). Utilisé par la synthèse d’une alarme et `RuleExceptions`.
+- `withSkippedOn(rules, day)` : règles (chacune avec son premier jour) avec une occurrence supprimée ce jour-là, donnée à chaque règle qui a ce jour (plusieurs cas un même jour : supprimée pour tous) ; les autres inchangées.
+- `rulesDayAdding(rules, onChange, minDate)` : ajout d'une occurrence supprimée à des règles (`ExceptionsAdd` : un jour de l'une d'elles, `occurrenceDates` ; `withSkippedOn`).
+- `ruleDayAdding(rule, start, onChange)` : ajout d'une occurrence supprimée à une règle seule (ses jours seulement, depuis son premier jour). Utilisé par `RuleExceptions` et les routines à une règle.
+- `casesDayAdding(cases, start, onChange, minDate?)` : ajout d'une occurrence supprimée à des cas : un jour d'un des cas (chacun compté depuis son « Début », sinon `start`), donnée à tous les cas qui ont ce jour ; aide « Un jour d’un des cas : son occurrence est supprimée, pour tous les cas qui y tombent. ». Utilisé par les créneaux et éphémérides (`ScheduleRepetition`), les horaires des tâches (`TaskHoursField`, depuis `OWN_CASES_START`, proposés depuis aujourd’hui) et les routines à plusieurs cas. Fonction interne `isRuleDay`, constante interne `CASES_ADD_DESCRIPTION`.
+- `casesSkippedEntries(cases, onChange, prefix?)` : occurrences supprimées des règles de cas, chacune rétablie dans les cas rendus (créneau, période d'exception, horaires d'une tâche).
 
 ## Portée d'un changement (`ScopeChoices.tsx`, `ask-scope.tsx`, `scope-title.ts`)
 

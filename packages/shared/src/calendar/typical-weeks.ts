@@ -2,6 +2,7 @@ import { groupBy, joinedKey } from '../core/collections';
 import { plural } from '../core/text';
 import { addDays, daysBetween, isoWeek, isoWeekHasParity, isoYear, printedDay, WEEK_PARITIES, WEEK_PARITY_WORDS, weekdayOfDate, yearOfDay } from '../dates/days';
 import { lastCountedOccurrence, type Recurrence } from '../dates/recurrence';
+import { withoutExceptions } from '../dates/rule-exceptions';
 import { weekStartOf } from '../dates/weeks';
 import { plannedSlots, type PlannedSlot, type WorkScheduleRule } from './work-schedules';
 
@@ -38,7 +39,7 @@ export interface TypicalWeek {
  * @returns {Recurrence} Bare rule.
  */
 function bareRule(rule: Recurrence, start: string): Recurrence {
-  const bare = { ...rule, exceptions: [] };
+  const bare = withoutExceptions(rule);
   if (rule.count === null) return bare;
   // No occurrence at all (every one an exception): none either, a day before its first one.
   return { ...bare, count: null, until: lastCountedOccurrence(rule, start) ?? addDays(start, -1) };

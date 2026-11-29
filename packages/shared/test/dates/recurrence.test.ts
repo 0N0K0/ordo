@@ -1,3 +1,4 @@
+import { skippedExceptions } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import {
   crossedWeeks,
@@ -136,12 +137,12 @@ describe('occurrenceDates: end, exceptions', () => {
   });
 
   it('exceptions, and the days of a former pause, do not occur and are not counted', () => {
-    const repeated = rule({ frequency: 'DAILY', interval: 1, count: 3, exceptions: ['2026-11-03'], pauses: [{ from: '2026-11-05', to: '2026-11-06' }] });
+    const repeated = rule({ frequency: 'DAILY', interval: 1, count: 3, exceptions: skippedExceptions(['2026-11-03']), pauses: [{ from: '2026-11-05', to: '2026-11-06' }] });
     expect(occurrenceDates(repeated, '2026-11-02', '2026-11-01', '2026-11-30')).toEqual(['2026-11-02', '2026-11-04', '2026-11-07']);
   });
 
   it('the first date excluded is no occurrence', () => {
-    expect(occurrenceDates(rule({ exceptions: ['2026-11-02'] }), '2026-11-02', '2026-11-01', '2026-11-10')).toEqual(['2026-11-09']);
+    expect(occurrenceDates(rule({ exceptions: skippedExceptions(['2026-11-02']) }), '2026-11-02', '2026-11-01', '2026-11-10')).toEqual(['2026-11-09']);
   });
 
   it('nothing before the first date', () => {
@@ -174,18 +175,18 @@ describe('recurrenceSchema', () => {
   });
 
   it('reads former pauses as exceptions on the days they may occur, and never keeps them', () => {
-    const read = rule({ weekdays: [1], exceptions: ['2026-11-30'], pauses: [{ from: '2026-11-09', to: '2026-11-17' }] });
-    expect(read.exceptions).toEqual(['2026-11-09', '2026-11-16', '2026-11-30']);
+    const read = rule({ weekdays: [1], exceptions: skippedExceptions(['2026-11-30']), pauses: [{ from: '2026-11-09', to: '2026-11-17' }] });
+    expect(read.exceptions).toEqual(skippedExceptions(['2026-11-09', '2026-11-16', '2026-11-30']));
     expect('pauses' in read).toBe(false);
-    expect(rule({ frequency: 'MONTHLY', monthDay: 31, pauses: [{ from: '2027-02-01', to: '2027-04-30' }] }).exceptions).toEqual(['2027-02-28', '2027-03-31', '2027-04-30']);
+    expect(rule({ frequency: 'MONTHLY', monthDay: 31, pauses: [{ from: '2027-02-01', to: '2027-04-30' }] }).exceptions).toEqual(skippedExceptions(['2027-02-28', '2027-03-31', '2027-04-30']));
   });
 
   it('a former pause on a day-of-month rule with a weekday left from another mode: every paused day of the month taken away', () => {
-    expect(rule({ frequency: 'MONTHLY', monthlyMode: 'DAY', monthDay: null, weekday: 3, pauses: [{ from: '2026-12-10', to: '2026-12-10' }] }).exceptions).toEqual(['2026-12-10']);
+    expect(rule({ frequency: 'MONTHLY', monthlyMode: 'DAY', monthDay: null, weekday: 3, pauses: [{ from: '2026-12-10', to: '2026-12-10' }] }).exceptions).toEqual(skippedExceptions(['2026-12-10']));
   });
 
   it('a former pause past the end of the rule: only its days up to that end', () => {
-    expect(rule({ frequency: 'DAILY', until: '2026-11-11', pauses: [{ from: '2026-11-10', to: '2026-11-20' }] }).exceptions).toEqual(['2026-11-10', '2026-11-11']);
+    expect(rule({ frequency: 'DAILY', until: '2026-11-11', pauses: [{ from: '2026-11-10', to: '2026-11-20' }] }).exceptions).toEqual(skippedExceptions(['2026-11-10', '2026-11-11']));
   });
 
   it('a former pause too long for the exceptions: its last days left out, 5000 exceptions at most', () => {
@@ -330,9 +331,9 @@ describe('shiftedRulePieces', () => {
   });
 
   it('daily: end and exceptions moved, one piece', () => {
-    const daily = rule({ frequency: 'DAILY', interval: 2, until: '2026-11-30', exceptions: ['2026-11-10'], pauses: [{ from: '2026-11-20', to: '2026-11-21' }] });
+    const daily = rule({ frequency: 'DAILY', interval: 2, until: '2026-11-30', exceptions: skippedExceptions(['2026-11-10']), pauses: [{ from: '2026-11-20', to: '2026-11-21' }] });
     expect(shiftedRulePieces(daily, null, 2, '2026-11-02')).toEqual([
-      { rule: { ...daily, until: '2026-12-02', exceptions: ['2026-11-12', '2026-11-22', '2026-11-23'] }, anchor: null },
+      { rule: { ...daily, until: '2026-12-02', exceptions: skippedExceptions(['2026-11-12', '2026-11-22', '2026-11-23']) }, anchor: null },
     ]);
   });
 
@@ -417,7 +418,7 @@ describe('shiftedSeries', () => {
 
   it('a piece whose days are all excluded or paused is kept: they can be given back', () => {
     // Mon + Fri every 2 weeks until Mon 11-16: +3 days, the Fridays (11-06) become Mondays 11-09, excluded.
-    const excluded = rule({ weekdays: [1, 5], interval: 2, until: '2026-11-16', exceptions: ['2026-11-06'] });
+    const excluded = rule({ weekdays: [1, 5], interval: 2, until: '2026-11-16', exceptions: skippedExceptions(['2026-11-06']) });
     const series = shiftedSeries(excluded, '2026-11-02', 3);
     expect(series.map((item) => item.rule.weekdays)).toEqual([[4], [1]]);
     expect(datesOf(series)).toEqual(['2026-11-05', '2026-11-19']);
@@ -528,7 +529,7 @@ describe('seriesHolding', () => {
 
 describe('lastCountedOccurrence', () => {
   it('ends a counted series on its last occurrence, its days deleted and paused not counted', () => {
-    const counted = rule({ weekdays: [1], count: 3, exceptions: ['2026-11-09'], pauses: [{ from: '2026-11-16', to: '2026-11-22' }] });
+    const counted = rule({ weekdays: [1], count: 3, exceptions: skippedExceptions(['2026-11-09']), pauses: [{ from: '2026-11-16', to: '2026-11-22' }] });
     expect(lastCountedOccurrence(counted, '2026-11-02')).toBe('2026-11-30');
     expect(lastCountedOccurrence(rule({ weekdays: [1], count: 1 }), '2026-11-02')).toBe('2026-11-02');
   });

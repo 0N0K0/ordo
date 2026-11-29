@@ -16,6 +16,9 @@ export const DEFAULT_WEEK: WeekSpan = { start: 1, end: 7 };
 
 export const WEEKDAY_LABELS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'] as const;
 
+/** Weekdays by their number, 1 (Monday) to 7 (Sunday). */
+export const ISO_WEEKDAYS: readonly number[] = [1, 2, 3, 4, 5, 6, 7];
+
 /** Short names of the days of the week, Monday first: « lun. », « mar. »… */
 // eslint-disable-next-line no-restricted-syntax -- the abbreviation of a weekday, not a cut text.
 export const WEEKDAY_SHORT_LABELS = WEEKDAY_LABELS.map((label) => `${label.slice(0, 3)}.`);

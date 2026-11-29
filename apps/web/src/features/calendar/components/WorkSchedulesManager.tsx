@@ -381,7 +381,7 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
                         label={exceptions.map((exception, index) => (
                           <Stack key={index} gap={0}>
                             <Text size="xs">
-                              {exception.label || 'Exception'} {exceptionPeriod(exception)} :{exception.cases.length ? '' : ' rien'}
+                              {exception.label || 'Exception'} {exceptionPeriod(exception)} :{exception.cases.length ? '' : ' supprimées'}
                             </Text>
                             {exception.cases.map((item, caseIndex) => (
                               <Text key={caseIndex} size="xs" pl="sm">

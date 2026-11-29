@@ -36,7 +36,7 @@ Interne : `useCountdownMutation`.
 
 ### `components/CountdownList.tsx`
 
-- `CountdownList({ compact?, bare?, withSaved? })` : les minuteurs (`CountdownRow`), « Aucun minuteur en cours. » (pas en `compact` ni `bare`), « Lancer un minuteur » (`openCountdownForm`, le formulaire de « Ajouter › Minuteur » ; petit en `compact`), un bouton par minuteur enregistré non archivé (`useStartSavedCountdown`, en un clic ; pas avec `withSaved` faux : la page « Alarmes » les montre dans sa liste, `SavedCountdownsSettings plain`). Utilisé par la page « Alarmes », la bulle de `CountdownWidget` (`compact`) et la carte « Chrono et alarmes » de l’accueil (`bare`).
+- `CountdownList({ compact?, bare?, withSaved? })` : les minuteurs (`CountdownRow`), « Aucun minuteur en cours. » (pas en `compact` ni `bare`), « Lancer un minuteur » (`openCountdownForm`, le formulaire de « Ajouter › Minuteur » ; petit en `compact`), un bouton par minuteur enregistré non archivé (`useStartSavedCountdown`, en un clic ; pas avec `withSaved` faux : la page « Alarmes » les montre dans sa liste, `SavedCountdownsSettings plain`), puis le lien « Minuteurs enregistrés » (`SAVED_COUNTDOWNS_PATH` de `app/pages.ts`, `/alarms?tab=countdowns` : la colonne « Minuteurs » de la page « Alarmes », son onglet sur un écran étroit ; pas avec `withSaved` faux). Utilisé par la page « Alarmes », la bulle de `CountdownWidget` (`compact`) et la carte « Chrono et alarmes » de l’accueil (`bare`).
 
 ### `components/CountdownWidget.tsx`
 

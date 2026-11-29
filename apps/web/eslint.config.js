@@ -348,6 +348,11 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser ExceptionsSummary (synthèse sous la répétition) ou ExceptionsList (modale) de components/recurrence : les exceptions s’affichent partout de la même façon.',
   },
   {
+    // Weekdays to tick written by hand in JSX (a chip per weekday): one brick for the days to tick.
+    selector: "JSXExpressionContainer > CallExpression[callee.property.name='map'][callee.object.name='WEEKDAY_SHORT_LABELS']",
+    message: 'Utiliser DayChips (components/inputs) : les jours à cocher, partout de la même façon (jours d’une règle, jours d’une plage horaire).',
+  },
+  {
     // Scope of a change of a repetition asked by hand: one question everywhere (events, routines, slots, forecasts…).
     selector: "Literal[value=/^(Cette occurrence|Celle-ci et les suivantes|Toutes les occurrences)$/], JSXText[value=/^\\s*(Cette occurrence|Celle-ci et les suivantes|Toutes les occurrences)\\s*$/]",
     message: 'Utiliser askScope (components/recurrence/ask-scope) : « Cette occurrence », « Celle-ci et les suivantes » (jamais sur la dernière), « Toutes les occurrences », la même question partout.',

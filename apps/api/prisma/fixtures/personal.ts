@@ -1,5 +1,5 @@
 import { fakerFR as faker } from '@faker-js/faker';
-import { addDays, DEFAULT_LABEL_COLOR, emptyTableFilter, monthOfDay, occurrenceDates, parseDay, type Recurrence } from '@ordo/shared';
+import { addDays, DEFAULT_LABEL_COLOR, emptyTableFilter, monthOfDay, occurrenceDates, parseDay, type Recurrence, skippedExceptions } from '@ordo/shared';
 import { prisma } from '../../src/db';
 import type { Prisma } from '../../src/generated/prisma/client';
 import { createAlarm } from '../../src/services/tasks/alarms';
@@ -188,7 +188,7 @@ export async function seedPersonal({
     startTime: '14:00',
     endDate: addDays(monday, -26),
     endTime: '15:00',
-    recurrence: rule({ weekdays: [3], exceptions: [addDays(monday, 44)] }),
+    recurrence: rule({ weekdays: [3], exceptions: skippedExceptions([addDays(monday, 44)]) }),
     contributorIds: [lea.id],
     categoryIds: [kids],
   });
@@ -428,7 +428,7 @@ export async function seedPersonal({
   const chores = await routine('Ménage', rule({ weekdays: [6] }), { categoryIds: [homeCategory], assigneeIds: meId ? [meId, alex.id] : [alex.id] });
   await routine('Aspirateur', rule({ weekdays: [6] }), { parentId: chores.id, categoryIds: [homeCategory] });
   await routine('Changer les draps', rule({ interval: 2, weekdays: [6] }), { parentId: chores.id, categoryIds: [homeCategory] });
-  await routine('Arroser le jardin', rule({ frequency: 'DAILY', exceptions: Array.from({ length: 15 }, (_, index) => day(30 + index)) }), {
+  await routine('Arroser le jardin', rule({ frequency: 'DAILY', exceptions: skippedExceptions(Array.from({ length: 15 }, (_, index) => day(30 + index))) }), {
     categoryIds: [homeCategory],
     fromTime: '19:00',
     dueTime: '21:00',

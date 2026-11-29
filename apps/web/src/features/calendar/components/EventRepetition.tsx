@@ -3,7 +3,7 @@ import { DateField } from '../../../components/inputs/DateField';
 import { TimeSlotFields } from '../../../components/inputs/TimeSlotFields';
 import { LabelField } from '../../../components/inputs/LabelField';
 import { useEffect, useRef } from 'react';
-import { addDays, DAY_MINUTES, daysBetween, postponedRestoreRefusal, spanEnd, timeToMinutes, type Recurrence, DURATION_UNITS } from '@ordo/shared';
+import { addDays, DAY_MINUTES, daysBetween, mappedExceptions, skippedDays, withoutException, withSkippedDays, postponedRestoreRefusal, spanEnd, timeToMinutes, type Recurrence, DURATION_UNITS } from '@ordo/shared';
 import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
 import { RuleEditor } from '../../../components/recurrence/RepetitionEditor';
 import { PeriodField } from '../../../components/inputs/PeriodField';
@@ -116,6 +116,14 @@ function EventDays({
   );
 }
 
+/**
+ * Rule without its days « rien » already listed among the exceptions of the event (shown there once).
+ * @param {Recurrence} rule Rule.
+ * @param {ReadonlySet<string>} listed Days of the exceptions listed.
+ * @returns {Recurrence} Rule.
+ */
+const withoutListed = (rule: Recurrence, listed: ReadonlySet<string>): Recurrence => mappedExceptions(rule, (exception) => (exception.kind === 'NONE' && listed.has(exception.date) ? null : exception));
+
 /** Exceptions of a series edited in their modal: its rule (« rien » days), its occurrences restored and changed alone. */
 interface ExceptionsDraft {
   rule: Recurrence;
@@ -150,7 +158,8 @@ function EventExceptions({ eventId, draft, setDraft, start }: { eventId: string 
           ? undefined
           : () => {
               const changed = Object.fromEntries(Object.entries(draft.changed).filter(([day]) => day !== exception.date));
-              setDraft({ ...draft, restored: [...draft.restored, exception.date], changed });
+              // A day « rien » still in its rule (saved before) leaves it too.
+              setDraft({ ...draft, rule: withoutException(draft.rule, exception.date), restored: [...draft.restored, exception.date], changed });
             },
         body: exception.cancelled ? undefined : exception.postponedTo ? (
           <Text size="xs" c="dimmed">
@@ -164,7 +173,18 @@ function EventExceptions({ eventId, draft, setDraft, start }: { eventId: string 
         ),
       };
     });
-  return <RuleExceptions rule={draft.rule} onChange={(rule) => setDraft({ ...draft, rule })} start={start} others={others} />;
+  // Its days « rien » already in its exceptions are among `others`: the rule shows only those added; they stay in it
+  // (its number of times is read with them), a restored one leaves it.
+  const listed = new Set((exceptions ?? []).map((exception) => exception.date));
+  const kept = skippedDays(draft.rule);
+  return (
+    <RuleExceptions
+      rule={withoutListed(draft.rule, listed)}
+      onChange={(rule) => setDraft({ ...draft, rule: withSkippedDays(rule, [...kept].filter((day) => listed.has(day) && !draft.restored.includes(day))) })}
+      start={start}
+      others={others}
+    />
+  );
 }
 
 /**
@@ -235,6 +255,8 @@ export function EventRepetition({
   );
   if (ruleLocked) return days;
   const rule = value.recurrence;
+  // Its days « rien » live in its exceptions (`useEventExceptions`, those of a rule saved before too): shown once.
+  const listed = new Set((exceptions ?? []).map((exception) => exception.date));
   return (
     <Stack gap="sm">
       {days}
@@ -251,7 +273,7 @@ export function EventRepetition({
       />
       {rule && (
         <ExceptionsSummary
-          lines={[...skippedLines([rule]), ...eventExceptionLines(exceptions ?? [])]}
+          lines={[...skippedLines([withoutListed(rule, listed)]), ...eventExceptionLines(exceptions ?? [])]}
           showEmpty
           onEdit={() =>
             openRepetitionModal<ExceptionsDraft>({

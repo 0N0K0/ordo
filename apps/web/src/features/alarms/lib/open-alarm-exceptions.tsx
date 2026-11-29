@@ -1,4 +1,4 @@
-import type { Recurrence, RuleChange } from '@ordo/shared';
+import { mappedExceptions, type Recurrence, type RuleException } from '@ordo/shared';
 import { DateTimeField } from '../../../components/inputs/DateTimeField';
 import { openRepetitionModal } from '../../../components/recurrence/open-repetition-modal';
 import { RuleExceptions } from '../../../components/recurrence/RuleExceptions';
@@ -7,26 +7,26 @@ import { RuleExceptions } from '../../../components/recurrence/RuleExceptions';
  * Fields of an occurrence of an alarm changed alone, in the exceptions modal: its day and its time (those of the alarm
  * not written: a change back to them is none).
  * @param {string} time Time of the alarm.
- * @param {RuleChange} change Change.
- * @param {(change: RuleChange) => void} onChange Its change.
+ * @param {RuleException} change Exception « modifiée ».
+ * @param {(change: RuleException) => void} onChange Its change.
  * @returns {JSX.Element} Fields.
  */
-const changeFields = (time: string, change: RuleChange, onChange: (change: RuleChange) => void) => (
+const changeFields = (time: string, change: RuleException, onChange: (change: RuleException) => void) => (
   <DateTimeField
     label="Date et heure"
     size="xs"
     day={change.startDate ?? change.date}
     time={change.time ?? time}
-    onChange={(startDate, changed) => startDate && onChange({ date: change.date, startDate: startDate === change.date ? null : startDate, time: changed === time ? null : changed })}
+    onChange={(startDate, changed) => startDate && onChange({ date: change.date, kind: 'MOVED', startDate: startDate === change.date ? null : startDate, time: changed === time ? null : changed })}
   />
 );
 
 /**
- * Rule without its changes alone that change nothing (neither cancelled, nor another day or time).
+ * Rule without its exceptions « modifiée » that change nothing (neither another day nor another time).
  * @param {Recurrence} rule Rule.
  * @returns {Recurrence} Rule.
  */
-const withoutEmptyChanges = (rule: Recurrence): Recurrence => (rule.changed ? { ...rule, changed: rule.changed.filter((change) => change.cancelled || change.startDate || change.time) } : rule);
+const withoutEmptyChanges = (rule: Recurrence): Recurrence => mappedExceptions(rule, (change) => (change.kind === 'MOVED' && !change.startDate && !change.time ? null : change));
 
 /**
  * Opens the exceptions of an alarm in their modal (`openRepetitionModal`, « Exceptions de la répétition »): its

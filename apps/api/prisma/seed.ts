@@ -21,7 +21,7 @@ import {
   taskFactory,
   timeEntryFactory,
 } from './fixtures/factories';
-import { addDays, dayIn, DEFAULT_LABEL_COLOR, emptyTableFilter, formatDay, minutesToTime, parseDay, type Recurrence, weekdayOfDate } from '@ordo/shared';
+import { addDays, dayIn, DEFAULT_LABEL_COLOR, emptyTableFilter, formatDay, minutesToTime, parseDay, type Recurrence, skippedExceptions, weekdayOfDate } from '@ordo/shared';
 import { createAlarm } from '../src/services/tasks/alarms';
 import { createCalendarEvent, postponeCalendarEvent } from '../src/services/calendar/calendar-events';
 import { createView } from '../src/services/tasks/task-views';
@@ -422,7 +422,7 @@ const teamMeeting = await recurring({
   start: addDays(monday, -28),
   from: 9 * 60 + 30,
   to: 10 * 60,
-  recurrence: rule({ weekdays: [1], exceptions: [addDays(monday, 42), addDays(monday, 49)] }),
+  recurrence: rule({ weekdays: [1], exceptions: skippedExceptions([addDays(monday, 42), addDays(monday, 49)]) }),
   categoryIds: [meetings],
   location: 'Salle Ada',
 });

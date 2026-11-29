@@ -1,3 +1,4 @@
+import { skippedDays, skippedExceptions } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import { cutRoutineBefore, INEXACT_MOVE_REFUSAL, readRoutineCases, shiftedRoutinePiece, shiftMovesAll } from '../../src/routines/routines';
 import { crossedWeeks, occurrenceDates, occurrencesBefore, weeksChange, type Recurrence } from '../../src/dates/recurrence';
@@ -71,7 +72,7 @@ function movesOf(seed: number, wanted: number, { single = false, longPauses = fa
     if (old.length < 6) continue;
     if (random(2)) {
       const [from, to] = [old[4 + random(2)], addDays(old[4], longPauses ? random(730) : random(10))].sort();
-      weekly = rule({ ...weekly, exceptions: [old[2 + random(3)]], pauses: [{ from, to }] });
+      weekly = rule({ ...weekly, exceptions: skippedExceptions([old[2 + random(3)]]), pauses: [{ from, to }] });
     }
     const occurrences = occurrenceDates(weekly, start, start, LAST);
     if (occurrences.length < 4) continue;
@@ -179,7 +180,7 @@ describe('weekday moves, more generated moves', () => {
       const free = [1, 2, 3, 4, 5, 6, 7].find((day) => !move.weekly.weekdays.includes(day) && day !== weekdayOfDate(move.to))!;
       const first = addDays('1990-01-01', (free - weekdayOfDate('1990-01-01') + 7) % 7);
       const padding = Array.from({ length: 5000 - move.weekly.exceptions.length }, (_, index) => addDays(first, 7 * index));
-      const crowded: Move = { ...move, weekly: { ...move.weekly, exceptions: [...padding, ...move.weekly.exceptions] } };
+      const crowded: Move = { ...move, weekly: { ...move.weekly, exceptions: [...skippedExceptions(padding), ...move.weekly.exceptions] } };
       const all = exactOrRefused(() => shiftedRoutinePiece(crowded.weekly, crowded.start, crowded.date, crowded.to, false));
       if (all) expect(occurrenceDates(all.recurrence, all.start, all.start, SEEN), JSON.stringify(move)).toEqual(expectedOf(crowded, false));
       if (all) exact += 1;
@@ -215,9 +216,9 @@ describe('one weekday of several moved alone: the cases found', () => {
     const weekly = rule({ frequency: 'WEEKLY', weekdays: [1, 4], pauses: [{ from: '2026-11-10', to: '2036-11-10' }] });
     const piece = shiftedRoutinePiece(weekly, '2026-11-02', '2026-11-02', '2026-11-04', false);
     // Its paused Mondays stay away on their Wednesdays, its Thursdays stay where they were.
-    expect(piece.recurrence.exceptions).toContain('2036-11-12');
-    expect(piece.recurrence.exceptions).toContain('2026-11-12');
-    expect(piece.recurrence.exceptions).not.toContain('2026-11-16');
+    expect([...skippedDays(piece.recurrence)]).toContain('2036-11-12');
+    expect([...skippedDays(piece.recurrence)]).toContain('2026-11-12');
+    expect([...skippedDays(piece.recurrence)]).not.toContain('2026-11-16');
     expect(occurrenceDates(piece.recurrence, piece.start, piece.start, '2026-12-31')).toEqual(['2026-11-04', '2026-11-05', '2026-11-11']);
   });
 

@@ -16,7 +16,6 @@ import {
   occurrenceDates,
   occurrencesBefore,
   proposedMovedRule,
-  MAX_RULE_EXCEPTIONS,
   recurrenceSchema,
   rulePattern,
   rhythmInterval,
@@ -27,6 +26,7 @@ import {
   type Span,
 } from '../dates/recurrence';
 import { caseSpans, caseUntil } from '../dates/repetition';
+import { mappedExceptions, MAX_RULE_EXCEPTIONS, ruleExceptions, skippedDays, withExceptions, withSkippedDays } from '../dates/rule-exceptions';
 import { lengthLimits, limitsError, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
 import { timeOfDaySchema, daySchema, startDaySchema } from '../dates/times';
 import { parisInstant, remindersSchema } from '../dates/reminders';
@@ -1124,16 +1124,16 @@ export function shiftedRoutineRule(rule: Recurrence, start: string, date: string
   const weekdays =
     rule.frequency === 'WEEKLY' && rule.weekdays.length && to !== date ? [...new Set(rule.weekdays.map((day) => (day === weekday ? weekdayOfDate(to) : day)))].sort() : rule.weekdays;
   const count = split && rule.count !== null ? Math.max(1, rule.count - occurrencesBefore(rule, start, date)) : rule.count;
-  const kept: Recurrence = { ...moved, weekdays, count, exceptions: split ? rule.exceptions.filter((day) => day >= date) : rule.exceptions };
+  const kept: Recurrence = { ...(split ? mappedExceptions(moved, (exception) => (exception.date >= date ? exception : null)) : moved), weekdays, count };
   const days = daysBetween(date, to);
   if (shiftMovesAll(rule)) return shiftedDates(kept, days);
   // Its other weekdays stay: their end too; the weekday moved onto another one of them merges into it.
   if (weekdays.length < rule.weekdays.length) return kept;
-  const exceptions = kept.exceptions.map((day) => (weekdayOfDate(day) === weekday ? addDays(day, days) : day));
-  if (!kept.until) return { ...kept, exceptions };
+  const shifted = mappedExceptions(kept, (exception) => (weekdayOfDate(exception.date) === weekday ? { ...exception, date: addDays(exception.date, days), ...(exception.startDate && { startDate: addDays(exception.startDate, days) }) } : exception));
+  if (!kept.until) return shifted;
   // The last occurrence of the weekday moved past the end: the end goes as far (`exactMovedRule` keeps the
   // other weekdays to their occurrences).
-  return { ...kept, exceptions, until: weekdayMovedEnd(rule, start, date, to, kept.until) };
+  return { ...shifted, until: weekdayMovedEnd(rule, start, date, to, kept.until) };
 }
 
 /**
@@ -1265,7 +1265,7 @@ export function exactMovedRule(
   // Counted too far to be followed: given up.
   if (before.count !== null && before.until === null && occurrenceDates(before, beforeStart, beforeStart, limit).length < before.count) return null;
   const whole = lastOld !== null;
-  const marks = [beforeStart, afterStart, since, ...before.exceptions, ...after.exceptions].sort();
+  const marks = [beforeStart, afterStart, since, ...ruleExceptions(before).map((exception) => exception.date), ...ruleExceptions(after).map((exception) => exception.date)].sort();
   const firstZone: [string, string] = [since, addDays(marks.at(-1)!, margin)];
   let zones: [string, string][];
   // Up to the former last occurrence moved, or to the new rule's end when later (the days it has past the former).
@@ -1279,7 +1279,7 @@ export function exactMovedRule(
   const lastWanted = wanted.flat().at(-1) ?? null;
   const finite = before.until !== null || before.count !== null;
   if (finite && lastWanted === null) return null;
-  let rule: Recurrence = { ...after, exceptions: [...after.exceptions] };
+  let rule: Recurrence = withExceptions(after, ruleExceptions(after));
   if (rule.count !== null) rule = { ...rule, count: wanted.flat().length, until: null };
   else if (finite) rule = { ...rule, until: trim || rule.until === null || rule.until < lastWanted! ? lastWanted : rule.until };
   const end = rule.count !== null ? lastWanted : rule.until;
@@ -1292,14 +1292,14 @@ export function exactMovedRule(
       const has = new Set(have);
       const missing = wanted[index].filter((day) => !has.has(day));
       // An expected day with an exception gets it back; a day its pattern does not have: it cannot be made exact.
-      if (missing.some((day) => !rule.exceptions.includes(day))) return null;
-      if (missing.length) rule = { ...rule, exceptions: rule.exceptions.filter((day) => !missing.includes(day)) };
-      if (extra.length) rule = { ...rule, exceptions: [...rule.exceptions, ...extra] };
+      const skipped = skippedDays(rule);
+      if (missing.some((day) => !skipped.has(day))) return null;
+      if (missing.length) rule = mappedExceptions(rule, (exception) => (missing.includes(exception.date) ? null : exception));
+      if (extra.length) rule = withSkippedDays(rule, extra);
       changed ||= extra.length > 0 || missing.length > 0;
     }
     if (!changed) {
-      const exceptions = [...new Set(rule.exceptions)].sort();
-      return exceptions.length > MAX_RULE_EXCEPTIONS ? null : { ...rule, exceptions };
+      return ruleExceptions(rule).length > MAX_RULE_EXCEPTIONS ? null : rule;
     }
   }
   return null;

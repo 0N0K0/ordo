@@ -18,6 +18,8 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Exceptions des évènements
 
+- **« Supprimée » des créneaux sous deux formes :** un créneau supprimé seul depuis l'agenda (« Cette occurrence ») devient une période d'exception d'un jour (sans horaires s'il n'en reste aucun : « supprimée »), alors qu'une occurrence supprimée ajoutée dans la modale va dans la règle de son cas (`exceptions`). Les deux ne s'écartent pas (un jour, deux rangements possibles). Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
+- **Prévision réalisée :** son occurrence est une occurrence supprimée de sa règle, le mouvement réalisé un mouvement à part : rien ne relie les deux (la sorte « réalisée le… » viendra avec les écrans des prévisions).
 - **Sans tests :** l'API et le web n'ont pas encore de tests ; l'aller-retour des exceptions (rétablir, modifier, avec commentaires, temps et liens de routines) n'est vérifié que par relecture.
 
 ## Début des cas
@@ -27,6 +29,20 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 ## Répétitions en semaines paires / impaires
 
 - **Passage de l’année :** les limites d’une règle par une durée (ou des horaires de plus d’une semaine) comptent deux semaines d’écart entre deux semaines de même parité ; les semaines 53 et 1, impaires toutes deux, se suivent : une occurrence de plus de 7 jours en semaines impaires peut y chevaucher la suivante. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
+
+## Plages par jours
+
+- **Nuit qui chevauche le lendemain :** le refus « Des horaires se chevauchent. » compare les plages par leur heure de début, entre celles qui commencent un même jour ; une plage qui finit le lendemain (22:00–06:00, le lundi) n'est pas comparée à une plage du mardi (05:00–07:00) : leur chevauchement réel n'est pas refusé (déjà le cas avant les jours par plage, pour une règle quotidienne). Voir [Dates](business-rules/cross-cutting/dates.md#plages-par-jours).
+
+- **Coupure au milieu d'une occurrence de plusieurs jours :** « Celle-ci et les suivantes » sur un créneau d'un autre jour que le premier d'une occurrence mensuelle ou annuelle de plusieurs jours (le 15 pendant 3 jours, une plage le 2e jour, déplacée du 16 au 17) : la partie d'avant garde cette occurrence et la suite la recommence, une plage s'y montre deux fois. Voir [Dates](business-rules/cross-cutting/dates.md#plages-par-jours).
+
+## Occurrences supprimées des évènements
+
+- **Rétablir dans une série à nombre de fois :** une occurrence supprimée ne compte pas ; rétablie, elle compte, et la dernière de la série en sort, sans confirmation de ce qu'elle perd (commentaires, temps, listes, liens de routines).
+- **Morceaux de série :** une série décalée ou coupée en plusieurs morceaux (semaines paires / impaires, jours qui changent de semaine) : seuls la série modifiée et la nouvelle rangent leurs occurrences supprimées dans la table ; les autres morceaux les gardent dans leur règle (lues de même) jusqu'à leur prochain enregistrement.
+- **Plus de 5000 occurrences supprimées :** la règle envoyée au web les porte toutes ; au-delà de 5000, elle n'est plus lisible.
+
+Ces trois points disparaissent avec le lot qui sort toutes les exceptions de la règle.
 
 ## Comportements à confirmer
 

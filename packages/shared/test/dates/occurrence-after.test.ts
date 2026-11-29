@@ -1,3 +1,4 @@
+import { skippedExceptions } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import { anyOccurrenceAfter, anyOccurrenceBefore, DEFAULT_RECURRENCE, firstShownOccurrence, followingScopeOffered, hasOccurrenceAfter, hasOccurrenceBefore, lastShownOccurrence, type Recurrence } from '../../src/dates/recurrence';
 import { scheduleFollowingOffered } from '../../src/calendar/work-schedules';
@@ -22,7 +23,7 @@ describe('hasOccurrenceAfter: « Celle-ci et les suivantes » never on the last 
 
   it('counted: a « rien » exception does not count, the last one is further', () => {
     // Three Mondays, 11-16 skipped: 11-02, 11-09, 11-23.
-    const weekly = rule({ weekdays: [1], count: 3, exceptions: ['2026-11-16'] });
+    const weekly = rule({ weekdays: [1], count: 3, exceptions: skippedExceptions(['2026-11-16']) });
     expect(hasOccurrenceAfter(weekly, '2026-11-02', '2026-11-09')).toBe(true);
     expect(hasOccurrenceAfter(weekly, '2026-11-02', '2026-11-23')).toBe(false);
   });
@@ -101,7 +102,7 @@ describe('hasOccurrenceBefore: « Celle-ci et les suivantes » never on the firs
     expect(hasOccurrenceBefore(rule({ weekdays: [1] }), '2026-11-02', '2026-11-09')).toBe(true);
   });
   it('the first one skipped (« rien ») or deleted alone: the second is the first', () => {
-    expect(hasOccurrenceBefore(rule({ weekdays: [1], exceptions: ['2026-11-02'] }), '2026-11-02', '2026-11-09')).toBe(false);
+    expect(hasOccurrenceBefore(rule({ weekdays: [1], exceptions: skippedExceptions(['2026-11-02']) }), '2026-11-02', '2026-11-09')).toBe(false);
     expect(hasOccurrenceBefore(rule({ weekdays: [1] }), '2026-11-02', '2026-11-09', new Set(['2026-11-02']))).toBe(false);
   });
   it('no rule: none before', () => {

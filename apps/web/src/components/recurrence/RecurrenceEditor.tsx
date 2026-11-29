@@ -1,5 +1,6 @@
-import { Chip, Group, NumberInput, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { Group, NumberInput, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { DateField } from '../inputs/DateField';
+import { DayChips } from '../inputs/DayChips';
 import {
   DEFAULT_RECURRENCE,
   dayOfMonthOf,
@@ -10,6 +11,7 @@ import {
   type Recurrence,
   type RecurrenceFrequency,
   WEEKDAY_SHORT_LABELS,
+  ISO_WEEKDAYS,
   weekdayOptions,
   monthOptions,
   positionOptions,
@@ -262,15 +264,7 @@ export function RecurrenceEditor({ value, onChange, start, withinPortal = true, 
         />
       )}
       {weekdayChips && rule?.frequency === 'WEEKLY' && (
-        <Chip.Group multiple value={rule.weekdays.map(String)} onChange={(days) => choose({ weekdays: days.map(Number).sort() })}>
-          <Group gap={6}>
-            {WEEKDAY_SHORT_LABELS.map((name, index) => (
-              <Chip key={name} value={String(index + 1)} size="xs">
-                {name}
-              </Chip>
-            ))}
-          </Group>
-        </Chip.Group>
+        <DayChips days={ISO_WEEKDAYS} value={rule.weekdays} onChange={(weekdays) => choose({ weekdays })} label={(day) => WEEKDAY_SHORT_LABELS[day - 1]} />
       )}
       {limitError?.field === 'weekdays' && (
         <Text size="xs" c="var(--mantine-color-error)">

@@ -1,7 +1,7 @@
-import { addDays, dayOfMonthOf, daysBetween, fileName, formatDay, minutesBeforeMoment, readReminders, reminderAnchorOf, occurrenceDates, type ItemLink, type Recurrence, rhythmInterval, ruleValues, rulePattern, storedRecurrence, weekdayOfDate, zonedInstant } from '@ordo/shared';
+import { addDays, dayOfMonthOf, daysBetween, fileName, formatDay, minutesBeforeMoment, readReminders, reminderAnchorOf, occurrenceDates, type ItemLink, type Recurrence, rhythmInterval, ruleValues, rulePattern, skippedDays, weekdayOfDate, zonedInstant } from '@ordo/shared';
 import { prisma } from '../../db';
 import { orNotFound } from '../../graphql/errors';
-import { occurrenceInclude, toOccurrence, type EventWithRelations } from './calendar-events';
+import { eventRule, occurrenceInclude, toOccurrence, type EventWithRelations } from './calendar-events';
 import { readLinks } from '../core/links';
 import { PARIS } from '../../today';
 
@@ -134,7 +134,7 @@ function rrule(rule: Recurrence, start: string, time: string | null): string[] {
  */
 function excludedDates(rule: Recurrence, start: string, cancelled: string[]): string[] {
   const pattern = rulePattern(rule);
-  const skipped = rule.exceptions.filter((date) => date >= start && occurrenceDates(pattern, start, date, date).length > 0);
+  const skipped = [...skippedDays(rule)].filter((date) => date >= start && occurrenceDates(pattern, start, date, date).length > 0);
   return [...new Set([...skipped, ...cancelled])].filter((date) => date >= start).sort();
 }
 
@@ -254,7 +254,7 @@ type ExportedEvent = Omit<EventWithRelations, 'categories'> & { categories: { id
  * @returns {string[]} Content lines.
  */
 function eventLines(event: ExportedEvent, stamp: Date): string[] {
-  const rule = storedRecurrence(event.recurrence);
+  const rule = eventRule(event);
   const seriesStart = formatDay(event.startDate);
   // The series starts on its first occurrence (a day of its rule, in a week of the right parity): readers count the
   // DTSTART as an occurrence even off the rule.

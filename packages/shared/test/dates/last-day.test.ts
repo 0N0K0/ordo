@@ -1,3 +1,4 @@
+import { skippedExceptions } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import {
   cutSeries,
@@ -98,7 +99,7 @@ describe('occurrenceDates: the last day of the month', () => {
   });
 
   it('every 2 months, counted, with two exceptions (not counted)', () => {
-    const counted = { ...MONTHLY_LAST, interval: 2, count: 3, exceptions: ['2027-03-31', '2027-05-31'] };
+    const counted = { ...MONTHLY_LAST, interval: 2, count: 3, exceptions: skippedExceptions(['2027-03-31', '2027-05-31']) };
     expect(occurrenceDates(counted, '2027-01-31', '2027-01-01', '2028-12-31')).toEqual(['2027-01-31', '2027-07-31', '2027-09-30']);
   });
 
@@ -146,9 +147,9 @@ describe('moves of a rule on the last day of the month: never decided, the new r
   });
 
   it('« Toutes »: its end and exceptions moved as another rule, in the rule proposed', () => {
-    const ended = { ...MONTHLY_LAST, until: '2027-06-30', exceptions: ['2027-01-31', '2027-03-31'] };
+    const ended = { ...MONTHLY_LAST, until: '2027-06-30', exceptions: skippedExceptions(['2027-01-31', '2027-03-31']) };
     const { proposal } = refusalOf(() => shiftedSeries(ended, '2026-10-31', -1, null, '2026-11-29'));
-    expect(proposal).toMatchObject({ until: '2027-06-29', exceptions: ['2027-01-30', '2027-03-30'], monthDay: 29 });
+    expect(proposal).toMatchObject({ until: '2027-06-29', exceptions: skippedExceptions(['2027-01-30', '2027-03-30']), monthDay: 29 });
   });
 
   it('« Toutes » with the new rule chosen: that rule, the series moved by as many days', () => {

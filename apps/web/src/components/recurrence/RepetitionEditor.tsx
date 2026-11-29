@@ -25,8 +25,8 @@ export interface RepetitionTimes<T> {
   empty: () => T;
   /** Times once the duration of each occurrence changed (the whole day when it lasts weeks or months). Optional. */
   withDuration?: (times: T, duration: Duration) => T;
-  /** Limits the times give the rule (an « Ouverture » before the due day, hours over several days). Optional. */
-  limits?: (times: T) => RepetitionLimits | null;
+  /** Limits the times give the rule (an « Ouverture » before the due day, hours over several days), its rule given. Optional. */
+  limits?: (times: T, rule: Recurrence | null) => RepetitionLimits | null;
   /** Durations its rule offers with these times (default: `durations` of the editor; none: no « Durée » on the rule). Optional. */
   durationUnits?: (times: T, rule: Recurrence | null) => readonly DurationUnit[];
   /** Rule once its times changed (from `before`; a duration given up for hours of their own). Optional. */
@@ -153,7 +153,7 @@ function CaseFields<T>({
       allowNone={!withStart && props.allowNone !== false}
       onCommit={props.onCommit}
       duration={duration}
-      limits={props.times?.limits?.(item.times) ?? null}
+      limits={props.times?.limits?.(item.times, item.rule) ?? null}
       part={part}
     />
   );

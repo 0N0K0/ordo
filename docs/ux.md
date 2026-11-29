@@ -64,7 +64,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 
 ## Un mot, un sens
 
-- Le même mot fait la même action partout : « Annuler » (l’occurrence reste affichée, barrée), « Supprimer » (rien ce jour-là, ou l’élément), « Archiver », « Rétablir ».
+- Le même mot fait la même action partout : « Annuler » (l’occurrence reste affichée, barrée), « Supprimer » (l’occurrence supprimée, ou l’élément), « Archiver », « Rétablir ».
 - Une occurrence d’une répétition propose la même question partout : « Cette occurrence », « Celle-ci et les suivantes », « Toutes » ; « Celle-ci et les suivantes » n’est proposé ni sur la première ni sur la dernière occurrence affichée, et ne touche jamais les précédentes.
 - Copier un élément se dit « Dupliquer », jamais « Cloner » : la copie « … (copie) » est enregistrée tout de suite puis ouverte dans son panneau.
 - Plier se dit « Développer » / « Réduire », et « Tout développer » / « Tout réduire ».

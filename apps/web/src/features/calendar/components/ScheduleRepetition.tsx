@@ -1,6 +1,24 @@
 import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { Checkbox, Divider, Group, Stack, Text, TextInput, Switch } from '@mantine/core';
-import { type ScheduleCase, type ScheduleException, type ScheduleTimes, DURATION_UNITS, hoursLimits, hoursOverDaysKept, lastsWeeksOrMonths, nextRange, rangeOf, rangeSpan, scheduleCaseLimitError, type Recurrence, type TimeRange } from '@ordo/shared';
+import {
+  type ScheduleCase,
+  type ScheduleException,
+  type ScheduleTimes,
+  DURATION_UNITS,
+  hoursLimits,
+  hoursOverDaysKept,
+  lastsWeeksOrMonths,
+  nextRange,
+  rangeChosenDays,
+  rangeDayChoices,
+  rangeDayLabel,
+  rangeOf,
+  rangeSpan,
+  scheduleCaseLimitError,
+  type Recurrence,
+  type TimeRange,
+} from '@ordo/shared';
+import { DayChips } from '../../../components/inputs/DayChips';
 import { TimeSlotFields } from '../../../components/inputs/TimeSlotFields';
 
 import { useState, type ReactNode } from 'react';
@@ -12,7 +30,7 @@ import { defaultScheduleTimes, describeScheduleCase, describeScheduleTimes, exce
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { ExceptionsList, type ExceptionEntry, type ExceptionsAdd } from '../../../components/recurrence/ExceptionsList';
-import { casesDayAdding, casesSkippedEntries, skippedLines, SKIPPED_KIND, type ExceptionLine } from '../../../components/recurrence/exceptions';
+import { casesDayAdding, casesSkippedEntries, skippedLines, type ExceptionLine } from '../../../components/recurrence/exceptions';
 
 /** Period, cases and exceptions of a schedule: everything about how it repeats. */
 interface ScheduleRepetitionValue {
@@ -22,17 +40,23 @@ interface ScheduleRepetitionValue {
   exceptions: ScheduleException[];
 }
 
+/** Kind of an exception period without hours of its own: its occurrences do not take place. */
+const SKIPPED_PERIOD = 'supprimées';
+
 /** Error of hours saved on a case whose occurrences last weeks or months. */
 const WHOLE_DAYS_ERROR = 'Une durée en semaines ou en mois dure des journées entières.';
 
 /**
- * Hours of a case: the whole day, or time ranges (each `TimeSlotFields`: its end on its day or a later one). Each occurrence lasting weeks or
+ * Hours of a case: the whole day, or time ranges (each `TimeSlotFields`: its end on its day or a later one), each on the
+ * days it chooses among those its rule and duration allow (`rangeDayChoices`: weekdays, or the days of an occurrence of
+ * several days, monthly or yearly; none ticked: every day; no choice on a single day). Each occurrence lasting weeks or
  * months is the whole day: « Journée entière » ticked, not changed (hours saved before can still be dropped by ticking it).
  * @param {{ value: ScheduleTimes, onChange: (value: ScheduleTimes) => void, index: number, rule: Recurrence | null }} props Hours, their change, case number, its rule.
  * @returns {JSX.Element} Fields.
  */
 function ScheduleTimesFields({ value, onChange, index, rule }: { value: ScheduleTimes; onChange: (value: ScheduleTimes) => void; index: number; rule: Recurrence | null }) {
   const wholeDays = lastsWeeksOrMonths(rule?.duration);
+  const choices = rangeDayChoices(rule);
   /**
    * Changes a range.
    * @param {number} position Range.
@@ -56,11 +80,21 @@ function ScheduleTimesFields({ value, onChange, index, rule }: { value: Schedule
         <Stack gap={4}>
           {/* eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields. */}
           {value.ranges.map((range, position) => (
-            <Group key={position} gap={6} wrap="nowrap" align="flex-end">
-              <TimeSlotFields name={`cas ${index + 1}`} value={rangeSpan(range)} onChange={(slot) => setRange(position, rangeOf(slot.start, slot.end))} />
-              {/* eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields. */}
-              <RemoveButton label="Retirer" aria-label="Retirer ces horaires" size="sm" onClick={() => onChange({ ...value, ranges: value.ranges.filter((_, other) => other !== position) })} />
-            </Group>
+            <Stack key={position} gap={4}>
+              <Group gap={6} wrap="nowrap" align="flex-end">
+                <TimeSlotFields name={`cas ${index + 1}`} value={rangeSpan(range)} onChange={(slot) => setRange(position, rangeOf(slot.start, slot.end, range))} />
+                {/* eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields. */}
+                <RemoveButton label="Retirer" aria-label="Retirer ces horaires" size="sm" onClick={() => onChange({ ...value, ranges: value.ranges.filter((_, other) => other !== position) })} />
+              </Group>
+              {choices && (
+                <DayChips
+                  days={choices.days}
+                  value={(rangeChosenDays(range, rule) ?? []).filter((day) => choices.days.includes(day))}
+                  onChange={(days) => setRange(position, { ...range, [choices.kind === 'DAYS' ? 'onDays' : 'onWeekdays']: days.length ? days : undefined })}
+                  label={(day) => rangeDayLabel(choices.kind, day)}
+                />
+              )}
+            </Stack>
           ))}
           <AddItemButton onClick={() => onChange({ ...value, ranges: [...value.ranges, nextRange(value.ranges)] })}>
             Ajouter des horaires
@@ -82,7 +116,7 @@ const SCHEDULE_TIMES: RepetitionTimes<ScheduleTimes> = {
   durationUnits: (times, rule) => (times.allDay || hoursOverDaysKept({ start: null, rule, times }) ? DURATION_UNITS : []),
   // Hours instead of the whole day: its days in its hours, the rule back to a single day.
   ruleWith: (times, rule, before) => (before.allDay && !times.allDay && rule?.duration && !lastsWeeksOrMonths(rule.duration) ? { ...rule, duration: null } : rule),
-  limits: hoursLimits,
+  limits: (times, rule) => hoursLimits(times, rule),
 };
 
 /**
@@ -117,7 +151,7 @@ export function ScheduleCases({ cases, onChange, start, caseStart }: { cases: Sc
  * @returns {string} Text.
  */
 const periodExceptionText = (exception: ScheduleException) =>
-  `${fmt.capitalize(exceptionPeriod(exception))} : ${exception.cases.length ? 'autres horaires' : SKIPPED_KIND}${exception.label ? ` (${exception.label})` : ''}`;
+  `${fmt.capitalize(exceptionPeriod(exception))} : ${exception.cases.length ? 'autres horaires' : SKIPPED_PERIOD}${exception.label ? ` (${exception.label})` : ''}`;
 
 /**
  * Exceptions of a schedule in words: its exception periods, and the « rien » days of the rules of its cases and of

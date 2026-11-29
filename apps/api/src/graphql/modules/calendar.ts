@@ -332,6 +332,7 @@ const ForeignScheduleRef = builder.objectRef<schedules.ForeignSchedule>('Foreign
     startDate: t.string({ resolve: (item) => item.rule.startDate }),
     endDate: t.string({ nullable: true, resolve: (item) => item.rule.endDate }),
     cases: t.field({ type: 'JSON', resolve: (item) => item.rule.cases }),
+    // eslint-disable-next-line no-restricted-syntax -- the exception periods of a schedule, not those of a rule.
     exceptions: t.field({ type: 'JSON', resolve: (item) => item.rule.exceptions }),
     typeLabel: t.exposeString('typeLabel', { nullable: true }),
     typeId: t.id({ nullable: true, description: 'Kind in its workspace; none: its working hours (or, an éphéméride, no kind).', resolve: (item) => item.rule.typeId ?? null }),

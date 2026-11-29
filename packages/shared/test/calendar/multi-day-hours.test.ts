@@ -1,3 +1,4 @@
+import { skippedExceptions } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import { changedScheduleSlot, daysInHours, hoursOverDaysKept, newScheduleLimitBreak, nextRange, plannedSlots, rangePieces, rangeSpan, rangesDays, scheduleCaseLimitError, slotMinutes, workScheduleSchema } from '../../src/calendar/work-schedules';
 import { DEFAULT_RECURRENCE, ONE_DAY, type Recurrence } from '../../src/dates/recurrence';
@@ -99,7 +100,7 @@ describe('saved « pendant N jours » with hours: each of those days at those ho
   it('its end: the last day of its last occurrence; a number of times turned into it; « rien » stretched', () => {
     expect(daysInHours(hoursCase({ weekdays: [1], duration: threeDays, count: 2 }), '2026-11-02').rule).toMatchObject({ count: null, until: '2026-11-11' });
     expect(daysInHours(hoursCase({ weekdays: [1], duration: threeDays, until: '2026-11-20' }), '2026-11-02').rule?.until).toBe('2026-11-18');
-    expect(daysInHours(hoursCase({ weekdays: [1], duration: threeDays, exceptions: ['2026-11-09'] }), '2026-11-02').rule?.exceptions).toEqual(['2026-11-09', '2026-11-10', '2026-11-11']);
+    expect(daysInHours(hoursCase({ weekdays: [1], duration: threeDays, exceptions: skippedExceptions(['2026-11-09']) }), '2026-11-02').rule?.exceptions).toEqual(skippedExceptions(['2026-11-09', '2026-11-10', '2026-11-11']));
   });
   it('a rule that cannot be written so is kept as it is', () => {
     const monthly = hoursCase({ frequency: 'MONTHLY', monthDay: 15, duration: threeDays });

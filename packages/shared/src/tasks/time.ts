@@ -6,6 +6,7 @@ import { daySchema, timeOfDaySchema } from '../dates/times';
 import { addDays, dayIn, PARIS_ZONE } from '../dates/days';
 import { twoDigits } from '../core/numbers';
 import { parisInstant } from '../dates/reminders';
+import { exceptionOn, exceptionsOfKind } from '../dates/rule-exceptions';
 
 /** What was done during a tracked time: markdown (its editor). Blank becomes null. */
 export const timeDescriptionSchema = markdownSchema;
@@ -318,9 +319,11 @@ export interface AlarmOccurrence {
  * @returns {AlarmOccurrence} Occurrence.
  */
 function alarmOccurrenceOn(schedule: AlarmSchedule & { time: string }, rule: Recurrence | null, date: string): AlarmOccurrence {
-  const change = rule?.changed?.find((item) => item.date === date);
-  const at = zonedInstant(change?.startDate ?? date, change?.time ?? schedule.time, PARIS_ZONE);
-  return { date, at, cancelled: change?.cancelled === true, changed: Boolean(change && !change.cancelled && (change.startDate || change.time)) };
+  // A cancelled one keeps the day and time it was moved to (given back, it is there again).
+  const change = exceptionOn(rule, date);
+  const own = change && change.kind !== 'NONE' ? change : undefined;
+  const at = zonedInstant(own?.startDate ?? date, own?.time ?? schedule.time, PARIS_ZONE);
+  return { date, at, cancelled: own?.kind === 'CANCELLED', changed: Boolean(own?.kind === 'MOVED' && (own.startDate || own.time)) };
 }
 
 /**
@@ -338,7 +341,7 @@ export function alarmOccurrencesBetween(schedule: AlarmSchedule, from: string, t
   const timed = { ...schedule, time };
   const days = rule ? occurrenceDates(rule, startDate, from > startDate ? from : startDate, to) : from <= startDate && startDate <= to ? [startDate] : [];
   // Changed alone onto one of these days, from a day of its rule elsewhere.
-  const movedIn = (rule?.changed ?? []).filter((change) => change.startDate && change.startDate >= from && change.startDate <= to && !days.includes(change.date) && !rule!.exceptions.includes(change.date) && isScheduleDay(rule, startDate, change.date));
+  const movedIn = exceptionsOfKind(rule, 'CANCELLED', 'MOVED').filter((change) => change.startDate && change.startDate >= from && change.startDate <= to && !days.includes(change.date) && isScheduleDay(rule, startDate, change.date));
   return [...days, ...movedIn.map((change) => change.date)]
     .map((date) => alarmOccurrenceOn(timed, rule, date))
     .filter((occurrence) => {
@@ -381,7 +384,7 @@ export function nextAlarmOccurrence(schedule: AlarmSchedule, moment: Date, withC
   // Last day it may ring: the end of its rule (its last occurrence when counted), its first day without one, or the
   // last day an occurrence was moved to.
   const end = rule ? (rule.until ?? (rule.count !== null ? (lastCountedOccurrence(rule, startDate) ?? startDate) : null)) : startDate;
-  const lastMoved = (rule?.changed ?? []).reduce((last, change) => (change.startDate && change.startDate > last ? change.startDate : last), '');
+  const lastMoved = exceptionsOfKind(rule, 'CANCELLED', 'MOVED').reduce((last, change) => (change.startDate && change.startDate > last ? change.startDate : last), '');
   // Week by week, up to about two years ahead.
   for (let offset = 0; offset < 800; offset += 7) {
     const from = addDays(first, offset);

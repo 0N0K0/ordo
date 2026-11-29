@@ -18,6 +18,9 @@ export function parseDay(date: string): Date {
   return new Date(`${date}T00:00:00.000Z`);
 }
 
+/** Formats of the day in a time zone (YYYY-MM-DD), one per zone (building one costs far more than using it). */
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
+
 /**
  * Day of an instant in a time zone, YYYY-MM-DD.
  * @param {Date} instant Instant.
@@ -25,9 +28,17 @@ export function parseDay(date: string): Date {
  * @returns {string} Day.
  */
 export function dayIn(instant: Date, timeZone: string = PARIS_ZONE): string {
-  // eslint-disable-next-line no-restricted-syntax -- the day in a time zone, as YYYY-MM-DD.
-  return instant.toLocaleDateString('sv-SE', { timeZone });
+  // An invalid date, as its text says it (a format would throw).
+  if (Number.isNaN(instant.getTime())) return 'Invalid Date';
+  let format = dayFormats.get(timeZone);
+  if (!format) {
+    // eslint-disable-next-line no-restricted-syntax -- the day in a time zone, as YYYY-MM-DD.
+    format = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    dayFormats.set(timeZone, format);
+  }
+  return format.format(instant);
 }
+
 
 /**
  * Time of the day of an instant in a time zone, HH:MM (the inverse of `zonedInstant` with `dayIn`).

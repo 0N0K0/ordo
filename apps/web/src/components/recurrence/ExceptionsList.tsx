@@ -108,7 +108,7 @@ export function ExceptionsList({ entries, add, footer, emptyText = 'Aucune excep
       {more}
       {add && (
         <DateField
-          label="Ajouter une exception « rien »"
+          label="Supprimer une occurrence"
           description={add.description ?? 'Un jour de la règle dont l’occurrence n’a pas lieu.'}
           placeholder="Choisir un jour"
           size="xs"

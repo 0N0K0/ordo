@@ -149,6 +149,9 @@ export const shoppingListPath = (id: string): string => `/shopping/${id}`;
 /** The lists tab of the shopping page. */
 export const SHOPPING_LISTS_PATH = `${PAGES.shopping.path}?tab=lists`;
 
+/** The column « Minuteurs » of the page « Alarmes » (its tab on a narrow screen), where the saved timers are managed. */
+export const SAVED_COUNTDOWNS_PATH = `${PAGES.alarms.path}?tab=countdowns`;
+
 /**
  * Time page on the time of a task.
  * @param {string} taskId Task.

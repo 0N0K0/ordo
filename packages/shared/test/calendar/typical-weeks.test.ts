@@ -1,3 +1,4 @@
+import { skippedExceptions } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import { periodMondays, ruleOnlySchedule, typicalWeekNames, typicalWeeks, typicalWeeksRefusal } from '../../src/calendar/typical-weeks';
 import { isoWeek } from '../../src/dates/days';
@@ -52,7 +53,7 @@ describe('typicalWeeks', () => {
   });
 
   it('counts the rules only: neither the days changed or paused, nor the days deleted, nor what does not repeat', () => {
-    const changed = schedule([scheduleCase({ weekdays: [1], exceptions: ['2026-11-09'], pauses: [{ from: '2026-11-23', to: '2026-11-29' }] })], {
+    const changed = schedule([scheduleCase({ weekdays: [1], exceptions: skippedExceptions(['2026-11-09']), pauses: [{ from: '2026-11-23', to: '2026-11-29' }] })], {
       exceptions: [
         { from: '2026-11-16', to: '2026-11-16', label: '', cases: [] },
         { from: '2026-11-24', to: '2026-11-24', label: '', cases: [scheduleCase({ frequency: 'DAILY' })] },
@@ -66,13 +67,13 @@ describe('typicalWeeks', () => {
 
   it('keeps the end of a rule limited to a number of occurrences where its days deleted and paused put it', () => {
     // 3 Mondays counted without the 9th nor the 16th (paused): the 2nd, the 23rd and the 30th; the 9th and the 16th given back.
-    const counted = schedule([scheduleCase({ weekdays: [1], count: 3, exceptions: ['2026-11-09'], pauses: [{ from: '2026-11-16', to: '2026-11-16' }] })]);
+    const counted = schedule([scheduleCase({ weekdays: [1], count: 3, exceptions: skippedExceptions(['2026-11-09']), pauses: [{ from: '2026-11-16', to: '2026-11-16' }] })]);
     expect(short(typicalWeeks([counted], '2026-11-02', '2026-12-13'))).toEqual([{ name: 'Toutes les semaines, jusqu’au 06/12', weeks: ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30'] }]);
   });
 
   it('counts the occurrences of a rule from the first day of its case', () => {
     // From the 2nd (its case), the 9th deleted: the 2nd and the 16th, the 9th given back.
-    const since = schedule([scheduleCase({ weekdays: [1], count: 2, exceptions: ['2026-11-09'] }, { start: '2026-11-02' })], { startDate: '2026-10-05' });
+    const since = schedule([scheduleCase({ weekdays: [1], count: 2, exceptions: skippedExceptions(['2026-11-09']) }, { start: '2026-11-02' })], { startDate: '2026-10-05' });
     expect(short(typicalWeeks([since], '2026-11-02', '2026-11-29'))).toEqual([{ name: 'Toutes les semaines, jusqu’au 22/11', weeks: ['2026-11-02', '2026-11-09', '2026-11-16'] }]);
   });
 

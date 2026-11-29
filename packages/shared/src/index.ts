@@ -18,6 +18,7 @@ export * from './tasks/github-iterations';
 export * from './mail/mail';
 export * from './dates/days';
 export * from './dates/recurrence';
+export * from './dates/rule-exceptions';
 export * from './dates/repetition';
 export * from './calendar/calendar';
 export * from './accounting/accounting';

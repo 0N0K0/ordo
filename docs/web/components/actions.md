@@ -147,7 +147,7 @@ Rangée d'actions sans titre (sous une liste, au-dessus d'une liste vide), toujo
 
 ## `occurrence-entries.tsx`, `OccurrenceButton.tsx`
 
-Actions d'une occurrence d'une répétition, les mêmes mots partout (évènements, routines, créneaux, éphémérides) : « Annuler » (elle reste affichée, barrée, avec ses commentaires ; agenda-croix), « Rétablir » (flèche de retour), « Supprimer » (rien ce jour-là, ou celle-ci et les suivantes ; corbeille, rouge).
+Actions d'une occurrence d'une répétition, les mêmes mots partout (évènements, routines, créneaux, éphémérides) : « Annuler » (elle reste affichée, barrée, avec ses commentaires ; agenda-croix), « Rétablir » (flèche de retour), « Supprimer » (l’occurrence supprimée, ou celle-ci et les suivantes ; corbeille, rouge).
 
 - `OccurrenceAction` (type) : `cancel`, `restore`, `delete` ; `OCCURRENCE_ACTIONS` : leurs mots et icônes.
 - `occurrenceEntry(action, onClick, disabled?)` : entrée du menu « … » (`RowMenuEntry`). Utilisé par `useEventMenu`.

@@ -1,4 +1,4 @@
-import { routineHasHours, type Reminder } from '@ordo/shared';
+import { routineHasHours, withoutException, type Reminder } from '@ordo/shared';
 import { InheritedField, type InheritedFieldState } from '../../../components/inheritance/InheritedField';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { AddItemButton } from '../../../components/actions/AddItemButton';
@@ -25,7 +25,7 @@ import { useState, type ReactNode } from 'react';
 import { RepetitionEditor, type RepetitionModeValue, type RepetitionTimes } from '../../../components/recurrence/RepetitionEditor';
 import { RepetitionField, RepetitionModal } from '../../../components/recurrence/RepetitionField';
 import { ExceptionsList } from '../../../components/recurrence/ExceptionsList';
-import { casesDayAdding, ruleDayAdding, skippedLines, withoutSkipped } from '../../../components/recurrence/exceptions';
+import { casesDayAdding, ruleDayAdding, skippedLines } from '../../../components/recurrence/exceptions';
 import { useRoutineMoveEntries } from '../hooks/use-routine-exceptions';
 import { parisToday } from '../../../lib/dates';
 import { EventLocation } from '../../geo/components/EventLocation';
@@ -250,8 +250,8 @@ function RoutineRepetitionEditor({
     onRestore: () =>
       setDraft(
         draft.mode === 'CASES'
-          ? { ...draft, cases: draft.cases.map((item, index) => (index === rule ? { ...item, recurrence: withoutSkipped(item.recurrence, line.day) } : item)) }
-          : { ...draft, recurrence: withoutSkipped(draft.recurrence, line.day) },
+          ? { ...draft, cases: draft.cases.map((item, index) => (index === rule ? { ...item, recurrence: withoutException(item.recurrence, line.day) } : item)) }
+          : { ...draft, recurrence: withoutException(draft.recurrence, line.day) },
       ),
   }));
   return (

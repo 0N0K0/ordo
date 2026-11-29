@@ -15,6 +15,7 @@ import {
   treasuryEntrySchema,
   storedRecurrence,
   prunedExceptions,
+  withSkippedDays,
 } from '@ordo/shared';
 import { prisma } from '../../db';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
@@ -481,7 +482,7 @@ export async function realizeForecast(id: string, occurrence: string, actual: { 
   );
   return prisma.$transaction(async (tx) => {
     if (rule) {
-      await tx.treasuryEntry.update({ where: { id }, data: { recurrence: { ...rule, exceptions: [...new Set([...rule.exceptions, occurrence])] } } });
+      await tx.treasuryEntry.update({ where: { id }, data: { recurrence: withSkippedDays(rule, [occurrence]) } });
     } else await tx.treasuryEntry.delete({ where: { id } });
     return tx.treasuryEntry.create({ data: { ...entryData(entry), lines: { create: linesData(entry.lines) } } });
   });
