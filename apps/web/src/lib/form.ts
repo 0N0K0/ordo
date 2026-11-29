@@ -1,7 +1,7 @@
 import { schemaResolver, useForm, type UseFormReturnType } from '@mantine/form';
 import { useEffect, useRef, useState } from 'react';
 import { GraphQLRequestError } from './graphql-client';
-import { notifyFailure, notifySuccess } from './notify';
+import { notifyFailure, notifyProgress, notifySuccess, type ProgressToast } from './notify';
 import { usePanelFlush } from '../components/panels/panels';
 
 type Schema = Parameters<typeof schemaResolver>[0];
@@ -220,6 +220,11 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
   const seen = useRef<Values | undefined>(saved);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const [pending, setPending] = useState(0);
+  // Saves still running (read when the form goes away), the toast that follows them once it is gone, and the first
+  // failure meanwhile (told by that toast, not under a field nobody sees any more).
+  const running = useRef(0);
+  const closed = useRef<ProgressToast | null>(null);
+  const failedClosed = useRef<unknown>(null);
 
   /**
    * Values as saved (or being saved): those the form started with, until a save.
@@ -246,12 +251,18 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
     if (!changed.length || !save) return true;
     const next = { ...previous, ...changes } as Values;
     savedValues.current = next;
+    running.current += 1;
     setPending((count) => count + 1);
     queue.current = queue.current
       .then(() => save(changes, next))
       .then(
         (result) => onSaved?.(result, changes),
         (error: unknown) => {
+          // Form gone (the panel closed before the save ended): its toast tells the failure.
+          if (closed.current) {
+            failedClosed.current ??= error;
+            return;
+          }
           // Put back as saved; the API's errors on these fields go under them (what was typed stays).
           const back = Object.fromEntries(changed.map((field) => [field, previous[field]])) as Partial<Values>;
           savedValues.current = { ...(savedValues.current ?? previous), ...back };
@@ -263,7 +274,10 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
           notifyFailure(error);
         },
       )
-      .finally(() => setPending((count) => count - 1));
+      .finally(() => {
+        running.current -= 1;
+        setPending((count) => count - 1);
+      });
     return true;
   };
 
@@ -280,6 +294,17 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
 
   // What was not saved yet is saved before the panel closes, when the form goes away or the page.
   usePanelFlush(live ? flush : () => true);
+
+  // Closed before its saves ended: a toast follows them, « Enregistrement… » then « Enregistré. » or the failure.
+  useEffect(
+    () => () => {
+      if (running.current === 0) return;
+      const toast = notifyProgress('Enregistrement…');
+      closed.current = toast;
+      void queue.current.then(() => (failedClosed.current ? toast.failure(failedClosed.current) : toast.success('Enregistré.')));
+    },
+    [],
+  );
 
   // Values changed elsewhere: taken, unless the field is being typed (it differs from what was saved).
   useEffect(() => {

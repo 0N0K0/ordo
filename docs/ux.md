@@ -42,6 +42,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 
 - Un formulaire s’ouvre dans le panneau latéral, enregistré champ par champ.
 - Enregistrement automatique : chaque champ s’enregistre en le quittant, sans bouton « Enregistrer » ; fermer le panneau ou changer de page ne perd rien.
+- L’état de l’enregistrement se voit : en haut du panneau, assez grand (1rem), « Enregistrement… » clignote pendant l’enregistrement, « Enregistré » passe en vert quelques secondes. Un panneau fermé avant la fin de son enregistrement laisse une notification qui dit quand c’est enregistré, ou l’erreur.
 - Ce qui change ailleurs (un autre onglet, une autre personne) apparaît sans recharger ; un champ en cours de saisie n’est jamais écrasé.
 - Une valeur héritée d’un parent est grisée, avec « Hérité de … » et « Rétablir l’héritage », partout de la même façon.
 - Un formulaire très simple se modifie sur place, dans sa carte ou sa ligne : alarmes, minuteurs, catégories et autres listes de réglages.
@@ -126,6 +127,42 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 
 ## Clavier
 
+Liste visée (pas encore faite), d’après les outils connus (Gmail, Google Agenda, Linear, Notion), compatible AZERTY, sans prendre les raccourcis du navigateur. Une touche seule ne vaut que hors d’un champ de saisie.
+
+| Où | Raccourci | Action |
+| --- | --- | --- |
+| Partout | `Ctrl+K` | Recherche rapide : aller à une page, un projet, une tâche, une routine, ou lancer une action |
+| Partout | `?` | Liste des raccourcis |
+| Partout | `/` | Champ de recherche ou filtre de la page |
+| Partout | `C` | Créer, selon la page |
+| Partout | `G` puis `J` / `T` / `R` / `A` / `L` / `P` | Ma journée, Tâches, Routines, Agenda, Alarmes, Projets |
+| Partout | `Échap` | Fermer la modale, le panneau ou le menu, ou annuler la saisie |
+| Partout | `Ctrl+Z` | Annuler la dernière action (comme le toast « Annuler ») |
+| Tableaux et listes | flèches | Cellule ou ligne voisine |
+| Tableaux et listes | `J` / `K` | Ligne suivante / précédente |
+| Tableaux et listes | `Entrée` | Modifier la cellule, ou ouvrir l’élément |
+| Tableaux et listes | `Tab` / `Maj+Tab` | Cellule suivante / précédente |
+| Tableaux et listes | `Espace` | Cocher la ligne (sélection) |
+| Tableaux et listes | `Ctrl+A` | Tout sélectionner |
+| Tableaux et listes | `X` | Basculer l’état (fait / à faire) |
+| Tableaux et listes | `E` | Ouvrir le panneau de l’élément |
+| Tableaux et listes | `Suppr` | Supprimer (avec la confirmation habituelle) |
+| Tableaux et listes | `Ctrl+D` | Dupliquer |
+| Panneau | `Échap` | Fermer (l’enregistrement est automatique) |
+| Panneau | `Alt+↑` / `Alt+↓` | Élément précédent / suivant de la liste, sans fermer |
+| Panneau | `Ctrl+Entrée` | Envoyer un commentaire |
+| Agenda | `J` / `S` / `M` | Vue jour, semaine, mois |
+| Agenda | `T` | Aujourd’hui |
+| Agenda | `←` / `→` | Période précédente / suivante |
+| Agenda | `C` | Nouvel évènement au jour affiché |
+| Ma journée | `←` / `→` | Jour précédent / suivant |
+| Ma journée | `T` | Aujourd’hui |
+| Ma journée | `X` | Cocher le moment sélectionné |
+| Sonnerie | `Espace` | Arrêter |
+| Sonnerie | `R` | Répéter dans N minutes |
+
+Règles :
+
 - Les actions fréquentes ont un raccourci : créer, chercher, enregistrer, passer à l’élément suivant.
 - Entrée valide et Échap ferme, partout de la même façon ; une recherche rapide est accessible de partout.
 - Un tableau se parcourt au clavier : les flèches passent d’une cellule à l’autre, Entrée modifie la cellule (ou ouvre l’élément), Échap annule la saisie, Espace coche la ligne, Tab passe à la cellule suivante.
@@ -138,6 +175,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 
 - Chaque élément interactif a ses états : survol, focus, actif, désactivé (opacité d’environ 40 %, non focusable), chargement (sans saut de mise en page), erreur.
 - Un contenu chargé à l’ouverture montre un squelette ; une action serveur un indicateur ; rien ne saute à la fin du chargement.
+- Un squelette est le reflet du contenu qui va s’afficher : même disposition, mêmes hauteurs. Un tableau montre des colonnes, les blocs de l’en-tête alignés sur ceux des lignes, des barres de texte à la hauteur d’une ligne de texte ; rien qui ressemble à une icône, un avatar ou un bouton quand le contenu n’en a pas.
 - Un clic donne un retour immédiat (mise à jour optimiste, annulée en cas d’échec avec un toast d’erreur) ; les longues listes restent fluides ; la page n’est jamais rechargée en entier.
 - Les formulaires se valident en quittant un champ, puis à chaque changement après une erreur ; jamais à l’ouverture.
 - Les notifications sont en haut à droite : une erreur reste jusqu’à sa fermeture, les autres se ferment seules. Exception : le toast d’une sonnerie reste jusqu’à « Arrêter », sans bouton de fermeture.

@@ -44,7 +44,7 @@ Page de détail dont l'élément n'existe pas (supprimé, mauvaise adresse) : `B
 
 ### `SaveStatus`
 
-État d'un panneau de détail enregistré champ par champ (`useFieldSave`), en haut du panneau : « Enregistrement… » (petit chargement) pendant un enregistrement, « Enregistré » (coche) sinon ; même place dans les deux cas, lu par les lecteurs d'écran quand il change (`role="status"`). Prop `saving`. Dans l’en-tête de `DetailLayout` pour les tâches, les routines et les évènements. Utilisé par tous les panneaux de détail enregistrés champ par champ (tâches, routines, évènements, temps, alarmes, achats, fiches, facturation, trésorerie, projets, clients, réglages, mail…).
+État d'un panneau de détail enregistré champ par champ (`useFieldSave`), en haut du panneau, en 1rem (`SaveStatus.module.css`) : « Enregistrement… » (chargement), qui clignote doucement pendant un enregistrement (pas d'animation si l'utilisateur réduit les mouvements), puis « Enregistré » (coche), en vert pendant 3 secondes juste après, ensuite estompé ; même place dans les deux cas, lu par les lecteurs d'écran quand il change (`role="status"`). Prop `saving`. Dans l’en-tête de `DetailLayout` pour les tâches, les routines et les évènements. Utilisé par tous les panneaux de détail enregistrés champ par champ (tâches, routines, évènements, temps, alarmes, achats, fiches, facturation, trésorerie, projets, clients, réglages, mail…).
 
 ### `RunningPill`
 
@@ -61,7 +61,7 @@ Squelettes de chargement alignés sur le rythme vertical (`--onoko-vertical-step
 | Composant        | Rôle                                                                               | Props                                                                         |
 | ---------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `TextSkeleton`   | Lignes de texte (titre, paragraphe, carte), un pas chacune ; dernière ligne à 60 % | `lines` (3), `title` (ligne de titre plus épaisse, 2 pas)                     |
-| `TableSkeleton`  | Tableau : en-tête puis lignes de deux pas, largeurs variées en première colonne    | `rows` (5), `columns` (4)                                                     |
+| `TableSkeleton`  | Tableau : en-tête puis lignes de deux pas, sur les mêmes colonnes (chaque barre d'en-tête au-dessus de sa colonne), des barres de texte à la hauteur d'une ligne de texte, rien qui ressemble à une icône | `rows` (5), `columns` (4)                                                     |
 | `ListSkeleton`   | Liste (cartes, réglages, dossiers) : éléments d'un pas de plus que leurs lignes    | `items` (3), `lines` (1), `avatar`, `dense` (éléments d'un pas : menu, arbre) |
 | `FormSkeleton`   | Formulaire : chaque champ = ligne de libellé + champ (3 pas)                       | `fields` (4)                                                                  |
 | `DetailSkeleton` | Détail (panneau, page) : titre, deux lignes, puis champs                           | `fields` (3)                                                                  |
