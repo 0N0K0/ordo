@@ -7,7 +7,7 @@ import {
   momentDaysMisfit,
   momentsInOpening,
   momentStartDays,
-  openingWeekdays,
+  momentWeekdaysOffered,
   routineCaseSchema,
   routineSchema,
   routineSlotSchema,
@@ -18,6 +18,9 @@ import {
 /** Weekly on Sunday, opened 4 days before: from Wednesday to Sunday. */
 const SUNDAYS: Recurrence = { ...DEFAULT_RECURRENCE, weekdays: [7] };
 const WEDNESDAY_TO_SUNDAY: RoutineOpens = { mode: 'BEFORE', days: 4 };
+/** Weekly from Monday to Friday; daily. */
+const WEEKDAYS: Recurrence = { ...DEFAULT_RECURRENCE, weekdays: [1, 2, 3, 4, 5] };
+const DAILY: Recurrence = { ...DEFAULT_RECURRENCE, frequency: 'DAILY' };
 /** An occurrence of it: Wednesday 2 to Sunday 6 December 2026. */
 const OPEN = '2026-12-02';
 const DUE = '2026-12-06';
@@ -49,19 +52,35 @@ describe('weekdays of a moment of a routine', () => {
     expect(momentDayWindows({ fromTime: null, dueTime: null }, OPEN, DUE, '2026-12-03')).toEqual([{ fromTime: null, dueTime: null }]);
   });
 
-  it('offered within an « Ouverture » only: the weekdays it covers', () => {
-    expect(openingWeekdays(SUNDAYS, WEDNESDAY_TO_SUNDAY)).toEqual([3, 4, 5, 6, 7]);
-    expect(openingWeekdays(SUNDAYS, null)).toBeNull();
-    expect(openingWeekdays({ ...DEFAULT_RECURRENCE, frequency: 'DAILY' }, { mode: 'BEFORE', days: 2 })).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(openingWeekdays(SUNDAYS, { mode: 'BEFORE', days: 1, unit: 'WEEKS' })).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    // Not fitting a weekly rule (a day of the month): a single day.
-    expect(openingWeekdays(SUNDAYS, { mode: 'DAY', day: 15, month: null })).toBeNull();
+  it('offered within an « Ouverture »: the weekdays it covers', () => {
+    expect(momentWeekdaysOffered(SUNDAYS, WEDNESDAY_TO_SUNDAY)).toEqual([3, 4, 5, 6, 7]);
+    expect(momentWeekdaysOffered({ ...DEFAULT_RECURRENCE, frequency: 'DAILY' }, { mode: 'BEFORE', days: 2 })).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(momentWeekdaysOffered(SUNDAYS, { mode: 'BEFORE', days: 1, unit: 'WEEKS' })).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    // Not fitting a weekly rule (a day of the month): as without « Ouverture », every Sunday.
+    expect(momentWeekdaysOffered(SUNDAYS, { mode: 'DAY', day: 15, month: null })).toBeNull();
   });
 
-  it('none falling in the « Ouverture » is refused; a single day is not checked', () => {
+  it('offered without « Ouverture » when the occurrences fall on several weekdays; none on a single one', () => {
+    expect(momentWeekdaysOffered(SUNDAYS, null)).toBeNull();
+    expect(momentWeekdaysOffered({ ...DEFAULT_RECURRENCE, frequency: 'WEEKLY', weekdays: [3] }, null)).toBeNull();
+    expect(momentWeekdaysOffered({ ...DEFAULT_RECURRENCE, frequency: 'WEEKLY', weekdays: [] }, null)).toBeNull();
+    expect(momentWeekdaysOffered(WEEKDAYS, null)).toEqual([1, 2, 3, 4, 5]);
+    expect(momentWeekdaysOffered(DAILY, null)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(momentWeekdaysOffered({ ...DAILY, interval: 3 }, null)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(momentWeekdaysOffered({ ...DAILY, interval: 14 }, null)).toBeNull();
+    expect(momentWeekdaysOffered({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY', monthlyMode: 'DAY' }, null)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(momentWeekdaysOffered({ ...DEFAULT_RECURRENCE, frequency: 'YEARLY', monthlyMode: 'DAY' }, null)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(momentWeekdaysOffered({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY', monthlyMode: 'WEEKDAY' }, null)).toBeNull();
+    expect(momentWeekdaysOffered({ ...DEFAULT_RECURRENCE, frequency: 'YEARLY', monthlyMode: 'WEEK' }, null)).toBeNull();
+    expect(momentWeekdaysOffered(null, null)).toBeNull();
+  });
+
+  it('none of the days offered is refused; a single weekday is not checked', () => {
     expect(momentDaysMisfit({ onWeekdays: [1] }, SUNDAYS, WEDNESDAY_TO_SUNDAY)).toBe(true);
     expect(momentDaysMisfit({ onWeekdays: [1, 3] }, SUNDAYS, WEDNESDAY_TO_SUNDAY)).toBe(false);
     expect(momentDaysMisfit({ onWeekdays: [1] }, SUNDAYS, null)).toBe(false);
+    expect(momentDaysMisfit({ onWeekdays: [6] }, WEEKDAYS, null)).toBe(true);
+    expect(momentDaysMisfit({ onWeekdays: [5, 6] }, WEEKDAYS, null)).toBe(false);
     const item = { recurrence: SUNDAYS, opens: WEDNESDAY_TO_SUNDAY, slots: [{ fromTime: null, dueTime: null, onWeekdays: [1] }] };
     expect(routineCaseSchema.safeParse(item).error?.issues[0]?.message).toBe(MOMENT_DAYS_OUT);
     expect(routineCaseSchema.safeParse({ ...item, slots: [A, { ...B, optional: false }] }).success).toBe(true);
@@ -93,6 +112,7 @@ describe('weekdays of a moment of a routine', () => {
     const moments: RoutineSlot[] = [{ ...A, onWeekdays: [1, 3] }, { ...B, onWeekdays: [1] }, { fromTime: null, dueTime: null, optional: false }];
     expect(momentsInOpening(moments, SUNDAYS, WEDNESDAY_TO_SUNDAY)).toEqual([{ ...A, onWeekdays: [3] }, { fromTime: '14:00', dueTime: '17:00', optional: true }, moments[2]]);
     expect(momentsInOpening([A], SUNDAYS, null)).toEqual([{ fromTime: '09:00', dueTime: '12:00', optional: true }]);
+    expect(momentsInOpening([{ ...A, onWeekdays: [3, 6] }], WEEKDAYS, null)).toEqual([A]);
   });
 });
 
@@ -109,9 +129,35 @@ describe('« Faire les courses » once a week: Wednesday 09:00–12:00, or Satur
     expect(momentDayWindows(B, OPEN, DUE, DUE)).toEqual([{ fromTime: '14:00', dueTime: '17:00' }]);
   });
 
-  it('an occurrence of a single day (moved) has each of its moments that day', () => {
-    expect(momentDayWindows(A, '2026-12-03', '2026-12-03', '2026-12-03')).toEqual([{ fromTime: '09:00', dueTime: '12:00' }]);
-    expect(momentDayWindows(B, '2026-12-03', '2026-12-03', '2026-12-03')).toEqual([{ fromTime: '14:00', dueTime: '17:00' }]);
+  it('an occurrence of a single day (moved) has only the moments on its weekday', () => {
+    expect(momentDayWindows(A, '2026-12-03', '2026-12-03', '2026-12-03')).toEqual([]);
+    expect(momentDayWindows(B, '2026-12-05', '2026-12-05', '2026-12-05')).toEqual([{ fromTime: '14:00', dueTime: '17:00' }]);
+    expect(momentStartDays(A, '2026-12-03', '2026-12-03')).toEqual([]);
+  });
+});
+
+describe('a routine done from Monday to Friday each week: A Monday to Thursday 09:00–12:00, B Friday 13:00–16:00', () => {
+  const MON_TO_THU = { fromTime: '09:00', dueTime: '12:00', optional: false, onWeekdays: [1, 2, 3, 4] };
+  const FRIDAY = { fromTime: '13:00', dueTime: '16:00', optional: false, onWeekdays: [5] };
+
+  it('offers Monday to Friday; Monday shows A only, Friday B only', () => {
+    expect(momentWeekdaysOffered(WEEKDAYS, null)).toEqual([1, 2, 3, 4, 5]);
+    const monday = '2026-11-30';
+    const friday = '2026-12-04';
+    expect(momentDayWindows(MON_TO_THU, monday, monday, monday)).toEqual([{ fromTime: '09:00', dueTime: '12:00' }]);
+    expect(momentDayWindows(FRIDAY, monday, monday, monday)).toEqual([]);
+    expect(momentDayWindows(MON_TO_THU, friday, friday, friday)).toEqual([]);
+    expect(momentDayWindows(FRIDAY, friday, friday, friday)).toEqual([{ fromTime: '13:00', dueTime: '16:00' }]);
+  });
+});
+
+describe('a daily routine with a moment on Saturday only', () => {
+  const SATURDAY = { fromTime: null, dueTime: null, optional: false, onWeekdays: [6] };
+
+  it('is possible on Saturday only; any other day it has no window', () => {
+    expect(momentDayWindows(SATURDAY, '2026-12-05', '2026-12-05', '2026-12-05')).toEqual([{ fromTime: null, dueTime: null }]);
+    for (const day of ['2026-11-30', '2026-12-01', '2026-12-06']) expect(momentDayWindows(SATURDAY, day, day, day)).toEqual([]);
+    expect(momentDayWindows({ ...SATURDAY, fromTime: '10:00', dueTime: '11:00' }, '2026-12-06', '2026-12-06', '2026-12-06')).toEqual([]);
   });
 });
 

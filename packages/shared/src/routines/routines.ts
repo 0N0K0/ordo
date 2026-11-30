@@ -70,8 +70,9 @@ export const routineSlotSchema = z
     /** Not needed for the day to be done ("2 to 3 times a day": the third one). */
     optional: z.boolean().default(false),
     /**
-     * Weekdays it starts on, 1 (Monday) to 7, within an occurrence over several days (its « Ouverture »): those of them
-     * falling in it (none chosen, or none falling: every day of it, `momentStartDays`). Optional.
+     * Weekdays it starts on, 1 (Monday) to 7, when its occurrences can fall on several weekdays (`momentWeekdaysOffered`):
+     * those of them falling in each occurrence (none chosen: every day of it; none falling: not possible in it,
+     * `momentStartDays`). Optional.
      */
     onWeekdays: chosenWeekdaysSchema.optional(),
   })
@@ -148,24 +149,42 @@ export function opensMisfits(routine: { opensOn: RoutineOpens | null; cases: rea
   return routine.opensOn !== null && (routine.cases.length > 0 || !routine.recurrence || !opensFits(routine.opensOn, routine.recurrence.frequency));
 }
 
-/** Refusal of the days of a moment none of which falls in the « Ouverture » of its occurrences (`momentDaysMisfit`). */
-export const MOMENT_DAYS_OUT = 'Aucun des jours choisis pour un moment ne tombe dans l’ouverture.';
+/** Refusal of the days of a moment none of which its occurrences can fall on (`momentDaysMisfit`). */
+export const MOMENT_DAYS_OUT = 'Aucun des jours choisis pour un moment ne tombe dans ses occurrences.';
 
-/** What the days its moments choose among read of a rule: its frequency and its weekdays (none: that of its start). */
-type RuleDays = { frequency: Recurrence['frequency']; weekdays?: readonly number[] };
+/** What the days its moments choose among read of a rule: its frequency, interval, weekdays (none: that of its start) and monthly mode. */
+type RuleDays = Pick<Recurrence, 'frequency'> & Partial<Pick<Recurrence, 'interval' | 'monthlyMode'>> & { weekdays?: readonly number[] };
 
 /**
- * Weekdays the occurrences of a rule can cover from their « Ouverture » to their due day, those a moment can choose
- * among: weekly on some weekdays, opened some days before (less than a week), each of these weekdays and the days
- * before it; any other « Ouverture » (a week or more, a day of the period), a weekly rule without weekdays (its day is
- * that of its first time, not known here) or a daily rule, every weekday. None: an
- * occurrence of a single day (no « Ouverture », or one not fitting its rule): no day to choose.
+ * Whether every occurrence of a rule falls on the same weekday: weekly on one weekday (none chosen: that of its start),
+ * every multiple of 7 days, monthly or yearly on a weekday of the month or of an ISO week.
+ * @param {RuleDays} rule Rule.
+ * @returns {boolean} A single weekday.
+ */
+function ruleOnOneWeekday(rule: RuleDays): boolean {
+  if (rule.frequency === 'WEEKLY') return (rule.weekdays?.length ?? 0) <= 1;
+  if (rule.frequency === 'DAILY') return (rule.interval ?? 1) % 7 === 0;
+  return rule.monthlyMode === 'WEEKDAY' || (rule.frequency === 'YEARLY' && rule.monthlyMode === 'WEEK');
+}
+
+/**
+ * Weekdays the occurrences of a rule can fall on from their « Ouverture » to their due day, those a moment can choose
+ * among. With an « Ouverture » fitting the rule: weekly on some weekdays, opened some days before (less than a week),
+ * each of these weekdays and the days before it; any other « Ouverture » (a week or more, a day of the period), a
+ * weekly rule without weekdays (its day is that of its first time, not known here) or another frequency, every
+ * weekday. Without one (an occurrence of a single day): weekly on several weekdays, these; daily, every n days,
+ * monthly or yearly by a day number, every weekday. None: every occurrence falls on the same weekday
+ * (`ruleOnOneWeekday`): no day to choose.
  * @param {RuleDays | null} rule Rule.
  * @param {RoutineOpens | null} opens Its « Ouverture ».
- * @returns {number[] | null} Weekdays, in order; none: a single day.
+ * @returns {number[] | null} Weekdays, in order; none: a single weekday.
  */
-export function openingWeekdays(rule: RuleDays | null, opens: RoutineOpens | null): number[] | null {
-  if (!rule || !opens || !opensFits(opens, rule.frequency)) return null;
+export function momentWeekdaysOffered(rule: RuleDays | null, opens: RoutineOpens | null): number[] | null {
+  if (!rule) return null;
+  if (!opens || !opensFits(opens, rule.frequency)) {
+    if (ruleOnOneWeekday(rule)) return null;
+    return rule.frequency === 'WEEKLY' ? ISO_WEEKDAYS.filter((weekday) => rule.weekdays?.includes(weekday)) : [...ISO_WEEKDAYS];
+  }
   const days = opens.mode === 'BEFORE' && (opens.unit ?? 'DAYS') === 'DAYS' ? opens.days : 7;
   if (rule.frequency !== 'WEEKLY' || !rule.weekdays?.length || days >= 6) return [...ISO_WEEKDAYS];
   const covered = new Set(rule.weekdays.flatMap((weekday) => Array.from({ length: days + 1 }, (_, back) => ((weekday - 1 - back + 7) % 7) + 1)));
@@ -173,28 +192,28 @@ export function openingWeekdays(rule: RuleDays | null, opens: RoutineOpens | nul
 }
 
 /**
- * Whether a moment chose days none of which its occurrences can cover (`openingWeekdays`); never for an occurrence of
- * a single day (its days are not read).
+ * Whether a moment chose days none of which its occurrences can fall on (`momentWeekdaysOffered`); never for a rule
+ * whose occurrences all fall on the same weekday (no day to choose).
  * @param {{ onWeekdays?: readonly number[] }} moment Moment.
  * @param {RuleDays | null} rule Rule of its occurrences.
  * @param {RoutineOpens | null} opens Their « Ouverture ».
  * @returns {boolean} None of its days falls in them.
  */
 export function momentDaysMisfit(moment: { onWeekdays?: readonly number[] }, rule: RuleDays | null, opens: RoutineOpens | null): boolean {
-  const offered = openingWeekdays(rule, opens);
+  const offered = momentWeekdaysOffered(rule, opens);
   return Boolean(offered && moment.onWeekdays?.length && !moment.onWeekdays.some((day) => offered.includes(day)));
 }
 
 /**
- * Moments keeping only the days their occurrences can cover (`openingWeekdays`), as a form saves them once its
- * repetition or « Ouverture » changed: none left, or an occurrence of a single day, every day (no day kept).
+ * Moments keeping only the days their occurrences can fall on (`momentWeekdaysOffered`), as a form saves them once its
+ * repetition or « Ouverture » changed: none left, or occurrences all on the same weekday, every day (no day kept).
  * @param {readonly M[]} moments Moments.
  * @param {RuleDays | null} rule Rule of their occurrences.
  * @param {RoutineOpens | null} opens Their « Ouverture ».
  * @returns {M[]} Moments.
  */
 export function momentsInOpening<M extends { onWeekdays?: number[] }>(moments: readonly M[], rule: RuleDays | null, opens: RoutineOpens | null): M[] {
-  const offered = openingWeekdays(rule, opens);
+  const offered = momentWeekdaysOffered(rule, opens);
   return moments.map((moment) => {
     if (!moment.onWeekdays) return moment;
     const kept = offered ? moment.onWeekdays.filter((day) => offered.includes(day)) : [];
@@ -205,7 +224,7 @@ export function momentsInOpening<M extends { onWeekdays?: number[] }>(moments: r
 /** Fields an « Ouverture » is checked with: inherited, the API checks it on the values the routine goes by. */
 const OPENS_CHECKED_WITH: readonly RoutineInheritableField[] = ['OPENS_ON', 'RECURRENCE', 'CASES'];
 
-/** Fields the days of the moments of its rule are read with: one inherited, they are neither checked nor kept to its « Ouverture » on its input. */
+/** Fields the days of the moments of its rule are read with: one inherited, they are neither checked nor kept to the days its occurrences can fall on, on its input. */
 const MOMENT_DAYS_CHECKED_WITH: readonly RoutineInheritableField[] = [...OPENS_CHECKED_WITH, 'MOMENTS'];
 
 /**
@@ -241,7 +260,7 @@ const refinedCase = <T extends z.ZodType<{ slots: { optional: boolean }[]; opens
     .refine((item) => item.slots.some((slot) => !slot.optional), { path: ['slots'], message: 'Au moins un moment doit être obligatoire.' })
     .refine((item) => !item.opens || opensFits(item.opens, item.recurrence.frequency), { path: ['opens'], message: OPENS_MISFIT });
 
-/** A case of a routine as given: on which days (a repetition, as the events'), and its times of the day, each on days its « Ouverture » covers (`momentDaysMisfit`). */
+/** A case of a routine as given: on which days (a repetition, as the events'), and its times of the day, each on days its occurrences can fall on (`momentDaysMisfit`). */
 export const routineCaseSchema = refinedCase(z.object(routineCaseFields)).refine((item) => !item.slots.some((slot) => momentDaysMisfit(slot, item.recurrence, item.opens)), {
   path: ['slots'],
   message: MOMENT_DAYS_OUT,
@@ -400,7 +419,8 @@ export const routineSchema = z
   .refine(
     (routine) =>
       momentDaysInherited(routine) ||
-      !routine.moments.some((moment) => momentDaysMisfit(moment, routine.recurrence, routine.cases.length ? null : (routine.opensOn ?? null))),
+      routine.cases.length > 0 ||
+      !routine.moments.some((moment) => momentDaysMisfit(moment, routine.recurrence, routine.opensOn ?? null)),
     { path: ['moments'], message: MOMENT_DAYS_OUT },
   );
 export type RoutineInput = z.input<typeof routineSchema>;
@@ -607,7 +627,7 @@ export interface MomentHours {
   dueTime: string | null;
   /** Length of its range from its start, in minutes (over several days too); none: from its start to its end time. Optional. */
   minutes?: number | null;
-  /** Weekdays it starts on within an occurrence over several days (`momentStartDays`); none: every day. Optional. */
+  /** Weekdays it starts on within an occurrence (`momentStartDays`); none: every day. Optional. */
   onWeekdays?: readonly number[] | null;
 }
 
@@ -747,8 +767,8 @@ export function routineStateAt(current: string | null | undefined, lateFrom: Dat
 
 /**
  * Days of an occurrence a moment starts on, the one reader of its days (`onWeekdays`): from its first day to its due
- * day, those on a weekday it chose; none chosen, or none of them falling in the occurrence (a single day: moved, without
- * « Ouverture »), each of its days.
+ * day, those on a weekday it chose (an occurrence of a single day: that day if it is one of them); none chosen, each of
+ * its days. None of them falling in the occurrence: no day, the moment is not possible in it.
  * @param {MomentHours} moment Moment.
  * @param {string} open First day of the occurrence.
  * @param {string} due Due day.
@@ -758,8 +778,7 @@ export function momentStartDays(moment: MomentHours, open: string, due: string):
   const days: string[] = [];
   for (let day = open; day <= due; day = addDays(day, 1)) days.push(day);
   const chosen = moment.onWeekdays;
-  const falling = chosen?.length ? days.filter((day) => chosen.includes(weekdayOfDate(day))) : [];
-  return falling.length ? falling : days;
+  return chosen?.length ? days.filter((day) => chosen.includes(weekdayOfDate(day))) : days;
 }
 
 /**
