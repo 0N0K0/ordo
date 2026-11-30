@@ -1280,7 +1280,7 @@ export type TaskInput = {
   description?: string | null | undefined;
   effort?: number | null | undefined;
   endDate?: string | null | undefined;
-  /** « Horaires »: cases of days and hours, as those of a schedule (20 at most, no overlapping hours); null or empty: any time. */
+  /** « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused. */
   hours?: unknown;
   /** Under a parent: the fields it inherits (their values given are ignored); omitted: every field left out of the input. Ignored without parent. */
   inheritedFields?: Array<TaskInheritableField> | null | undefined;
@@ -1354,7 +1354,7 @@ export type TaskUpdateInput = {
   description?: string | null | undefined;
   effort?: number | null | undefined;
   endDate?: string | null | undefined;
-  /** « Horaires »: cases of days and hours, as those of a schedule (20 at most, no overlapping hours); null or empty: any time. */
+  /** « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused. */
   hours?: unknown;
   /** Fields made inherited from its parent again (« Rétablir l’héritage »); a sub-task only. */
   inherit?: Array<TaskInheritableField> | null | undefined;

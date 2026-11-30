@@ -1,5 +1,5 @@
 import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, rangeChosenDays, rangeDayLabel, rangeDaysKind, withRuleValues, type Recurrence, type ScheduleCase, type ScheduleException, type ScheduleTimes, scheduleExceptionEnd, RULE_EXCEPTION_WORDS } from '@ordo/shared';
-import { periodInWords, ruleChangeKind } from '../../../components/recurrence/exceptions';
+import { periodInWords, ruleChangeKind, type ExceptionLine } from '../../../components/recurrence/exceptions';
 import { describeCase } from '../../../components/recurrence/describe-recurrence';
 import * as fmt from '../../../lib/format';
 import { plural } from '../../../lib/text';
@@ -75,6 +75,15 @@ export function scheduleExceptionText(exception: ScheduleException): string {
   const kind = `${RULE_EXCEPTION_WORDS[exception.kind]}${several}${exception.kind === 'MOVED' ? ` (${changed})` : ''}`;
   return `${exception.label ? `${exception.label} ${period}` : fmt.capitalize(period)} : ${kind}`;
 }
+
+/**
+ * Exceptions kept next to some cases (a schedule, the « Horaires » of a task) in words, in the summary under them:
+ * each day or period « supprimée » or « modifiée » (`scheduleExceptionText`).
+ * @param {readonly ScheduleException[]} exceptions Exceptions.
+ * @returns {ExceptionLine[]} Lines.
+ */
+export const scheduleExceptionLines = (exceptions: readonly ScheduleException[]): ExceptionLine[] =>
+  exceptions.map((exception, index) => ({ key: `exception-${index}`, day: exception.date, text: scheduleExceptionText(exception) }));
 
 /**
  * Whether cases can be applied: the rules their durations allow (`casesKeepLimits`), and the whole day when one lasts

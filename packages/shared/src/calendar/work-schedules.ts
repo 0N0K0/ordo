@@ -442,6 +442,19 @@ export function scheduleExceptionsError(exceptions: readonly Pick<ScheduleExcept
   return null;
 }
 
+/**
+ * Exceptions kept next to some cases (those of a schedule, the « Horaires » of a task), never in their rules:
+ * `MAX_RULE_EXCEPTIONS` at most, one per day or period (`scheduleExceptionsError`, its refusal under the day of the
+ * second one).
+ */
+export const scheduleExceptionsSchema = z
+  .array(scheduleExceptionSchema)
+  .max(MAX_RULE_EXCEPTIONS, `${MAX_RULE_EXCEPTIONS} exceptions au plus.`)
+  .superRefine((exceptions, context) => {
+    const taken = scheduleExceptionsError(exceptions);
+    if (taken) context.addIssue({ code: 'custom', path: [taken.index, 'date'], message: taken.message });
+  });
+
 /** Planned time slots: a label, a kind, a period, its cases, and exceptions (days or periods « supprimées » or « modifiées »). */
 export const workScheduleSchema = z
   .object({
@@ -449,7 +462,7 @@ export const workScheduleSchema = z
     startDate: daySchema(),
     endDate: daySchema().nullable(),
     cases: scheduleCasesSchema.min(1, 'Ajoutez au moins un cas.'),
-    exceptions: z.array(scheduleExceptionSchema).max(MAX_RULE_EXCEPTIONS, `${MAX_RULE_EXCEPTIONS} exceptions au plus.`),
+    exceptions: scheduleExceptionsSchema,
     /** Kind of time it plans; none: working hours (or, an éphéméride, no kind). */
     typeId: z.string().nullish(),
     /** An éphéméride, not a créneau: with a kind, that of the kind (set by the API). */
@@ -461,19 +474,24 @@ export const workScheduleSchema = z
   })
   .superRefine((schedule, context) => {
     if (!endsAfter(schedule.startDate, schedule.endDate)) context.addIssue({ code: 'custom', path: ['endDate'], message: END_AFTER_START });
-    const taken = scheduleExceptionsError(schedule.exceptions);
-    if (taken) context.addIssue({ code: 'custom', path: ['exceptions', taken.index, 'date'], message: taken.message });
   });
 export type WorkScheduleInput = z.input<typeof workScheduleSchema>;
 
+/**
+ * Cases and the exceptions kept next to them, as a schedule holds them and the « Horaires » of a task do (no period, no
+ * kind: those of a schedule are its own).
+ */
+export interface ScheduleHours {
+  cases: readonly ScheduleCase[];
+  exceptions: readonly ScheduleException[];
+}
+
 /** Stored schedule, as the functions below read it. */
-export interface WorkScheduleRule {
+export interface WorkScheduleRule extends ScheduleHours {
   id: string;
   label: string;
   startDate: string;
   endDate: string | null;
-  cases: readonly ScheduleCase[];
-  exceptions: readonly ScheduleException[];
   /** Kind of time it plans; none: working hours (or, an éphéméride, no kind). */
   typeId?: string | null;
   /** An éphéméride (holidays, birthday…), not a créneau: never in the free time, the working hours nor the planned time. */
@@ -876,16 +894,24 @@ export function prunedScheduleExceptions(schedule: WorkScheduleRule): ScheduleEx
 export const OWN_CASES_START = '2000-01-03';
 
 /**
- * Slots some cases give a day on their own, out of any schedule (the « Horaires » of a task): the days and hours they
- * would give a créneau, their rhythm counted from their anchor, else their first day, else `start`.
- * @param {readonly ScheduleCase[]} cases Cases.
+ * Cases and their exceptions out of any schedule (the « Horaires » of a task) read as a schedule without end, their
+ * rhythm counted from `OWN_CASES_START` without a « Début »: what their slots (`hoursSlotsOn`) and the exceptions they
+ * keep (`prunedScheduleExceptions`) are read from, the same calculations as a créneau.
+ * @param {ScheduleHours} hours Cases and exceptions.
+ * @returns {WorkScheduleRule} Schedule (no id, no label).
+ */
+export const ownHoursSchedule = (hours: ScheduleHours): WorkScheduleRule => ({ id: '', label: '', startDate: OWN_CASES_START, endDate: null, cases: hours.cases, exceptions: hours.exceptions });
+
+/**
+ * Slots some cases give a day on their own, out of any schedule (the « Horaires » of a task), their exceptions taken
+ * into account (a day « supprimée »: none, and the end of the hours started the day before neither): the days and hours
+ * they would give a créneau (`ownHoursSchedule`).
+ * @param {ScheduleHours} hours Cases and exceptions.
  * @param {string} date YYYY-MM-DD.
- * @param {string} [start] First day their rhythm counts from when they have none (no slot before it). Optional.
- * Default = `OWN_CASES_START`.
  * @returns {PlannedSlot[]} Slots of that day, in order (no schedule id).
  */
-export function casesSlotsOn(cases: readonly ScheduleCase[], date: string, start: string = OWN_CASES_START): PlannedSlot[] {
-  return plannedSlots([{ id: '', label: '', startDate: start, endDate: null, cases, exceptions: [] }], date, date);
+export function hoursSlotsOn(hours: ScheduleHours, date: string): PlannedSlot[] {
+  return plannedSlots([ownHoursSchedule(hours)], date, date);
 }
 
 /** Start of a run of consecutive days of a schedule: its first day and the start of its first slot (00:00 all day). */

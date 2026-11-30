@@ -1,4 +1,4 @@
-import { changedInheritance, effectiveTask, emptyTaskFields, readTaskHours, taskFieldsGiven, formatDay, formatOptionalDay, parseOptionalDay, TASK_INHERITABLE_FIELDS, taskFieldOrigin, type EffectiveTask, type InheritingTask, type TaskInheritableField, type TaskInheritanceContext } from '@ordo/shared';
+import { changedInheritance, effectiveTask, emptyTaskFields, noTaskHours, readTaskHours, taskFieldsGiven, formatDay, formatOptionalDay, parseOptionalDay, TASK_INHERITABLE_FIELDS, taskFieldOrigin, type EffectiveTask, type InheritingTask, type TaskInheritableField, type TaskInheritanceContext } from '@ordo/shared';
 import { prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
 import { fieldError } from '../../graphql/errors';
@@ -135,7 +135,7 @@ export function clearedTaskData(fields: readonly TaskInheritableField[] | null |
     ...(cleared.has('ASSIGNEES') && { assignees: { set: [] } }),
     ...(cleared.has('BENEFICIARIES') && { beneficiaries: { set: [] }, beneficiaryRelations: { set: [] } }),
     ...(cleared.has('SLOT_CONDITION') && { slotCondition: Prisma.DbNull }),
-    ...(cleared.has('HOURS') && { hours: [] }),
+    ...(cleared.has('HOURS') && { hours: toJson(noTaskHours()) }),
     ...(cleared.has('MIN_DATE') && { minDate: null }),
     ...(cleared.has('DEADLINE') && { deadline: null }),
     ...(cleared.has('LOCATION') && { location: null, locationLat: null, locationLon: null }),

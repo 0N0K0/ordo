@@ -817,9 +817,10 @@ model Task {
   label                String
   /// On or out of calendar schedules, or on the free time, in groups (and / or), as a routine; null: any time.
   slotCondition        Json?
-  /// « Horaires »: days and hours it can be done, cases shaped as those of a créneau (`taskHoursSchema`); empty: any
-  /// time. With a slot condition, doable only when both allow it. Not shown in the agenda.
-  hours                Json               @default("[]")
+  /// « Horaires »: days and hours it can be done (`taskHoursSchema`): { cases, exceptions }, cases shaped as those of a
+  /// créneau, and their exceptions next to them as those of a créneau (never in the rules of the cases: occurrences
+  /// « supprimées » only); no case: any time. With a slot condition, doable only when both allow it. Not shown in the agenda.
+  hours                Json               @default("{\"cases\": [], \"exceptions\": []}")
   /// Markdown.
   description          String?
   /// Where it is done: free text, and its point when chosen from the map or a search (no travel time: no hours).

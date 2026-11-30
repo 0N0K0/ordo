@@ -3,7 +3,7 @@ import { readWeek, weekLength, weekRange, weekStartOf } from '../../src/dates/we
 import { dayInMonth, shiftMonth } from '../../src/dates/months';
 import { isoWeek } from '../../src/dates/days';
 import { HOURS_START_REQUIRED, taskHoursSchema } from '../../src/tasks/task-hours';
-import { scheduleCase } from '../calendar/schedules';
+import { ownHours, scheduleCase } from '../calendar/schedules';
 
 describe('week of the workspace', () => {
   it('Monday to Sunday by default; the latest start on or before the day', () => {
@@ -52,12 +52,12 @@ describe('months', () => {
 describe('« Horaires » of a task', () => {
   it('a case whose rhythm counts from a day needs its « Début »', () => {
     const everyTwo = scheduleCase({ weekdays: [1], interval: 2 });
-    expect(taskHoursSchema.safeParse([everyTwo]).error?.issues[0]).toMatchObject({ message: HOURS_START_REQUIRED, path: [0, 'start'] });
-    expect(taskHoursSchema.safeParse([{ ...everyTwo, start: '2026-11-02' }]).success).toBe(true);
-    expect(taskHoursSchema.safeParse([scheduleCase({ weekdays: [1], weekParity: 'EVEN' })]).success).toBe(true);
+    expect(taskHoursSchema.safeParse(ownHours([everyTwo])).error?.issues[0]).toMatchObject({ message: HOURS_START_REQUIRED, path: ['cases', 0, 'start'] });
+    expect(taskHoursSchema.safeParse(ownHours([{ ...everyTwo, start: '2026-11-02' }])).success).toBe(true);
+    expect(taskHoursSchema.safeParse(ownHours([scheduleCase({ weekdays: [1], weekParity: 'EVEN' })])).success).toBe(true);
   });
 
   it('20 cases at most, as a créneau', () => {
-    expect(taskHoursSchema.safeParse(Array(21).fill(scheduleCase({ weekdays: [1] }))).error?.issues[0].message).toBe('20 cas au plus.');
+    expect(taskHoursSchema.safeParse(ownHours(Array(21).fill(scheduleCase({ weekdays: [1] })))).error?.issues[0].message).toBe('20 cas au plus.');
   });
 });

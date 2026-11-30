@@ -206,7 +206,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
       task.deadline && `Échéance ${fmt.day(task.deadline)}`,
       readDeadTimes(task.deadTimes).length > 0 && countOf(readDeadTimes(task.deadTimes).length, 'temps mort'),
       readSlotCondition(task.slotCondition) && 'Condition de créneaux',
-      readTaskHours(task.hours).length > 0 && 'Horaires',
+      readTaskHours(task.hours).cases.length > 0 && 'Horaires',
     ],
     resources:
       task.links.length +

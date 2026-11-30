@@ -13,5 +13,5 @@ export const NO_TASK_DUE_DAY = 'Aucun jour possible selon ses horaires';
  */
 export function taskExcludedDay(task: { hours?: unknown }): ((day: string) => boolean) | undefined {
   const hours = readTaskHours(task.hours);
-  return hours.length ? (day) => !hoursAllowDay(hours, day) : undefined;
+  return hours.cases.length ? (day) => !hoursAllowDay(hours, day) : undefined;
 }

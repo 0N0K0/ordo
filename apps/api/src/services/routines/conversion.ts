@@ -114,7 +114,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
     // A task has a single checklist: any other one goes (counted when started: one item ticked).
     checklists: task.checklists.slice(1).filter((item) => item.items.length > 0).length,
     // A routine has no « Horaires » of its own: its moments and its slot condition say when it is done.
-    hours: readTaskHours(task.hours).length ? 1 : 0,
+    hours: readTaskHours(task.hours).cases.length ? 1 : 0,
     parent: flag(task.parentId),
   });
   assertConversionConfirmed(lost, confirm, 'Transformer la tâche en routine lui fait perdre ce qu’une routine n’a pas : confirmez pour continuer.');

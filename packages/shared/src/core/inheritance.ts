@@ -42,11 +42,24 @@ export interface FieldOrigin<F extends string = string> {
 export type InheritedColumns<T, F extends string> = Record<F, readonly (keyof T)[]>;
 
 /**
- * Whether a stored value is empty (no value): null, undefined, an empty text, an empty list.
+ * Whether a value is a plain object (a JSON object), not a list, a date or another instance.
+ * @param {unknown} value Value.
+ * @returns {boolean} A plain object.
+ */
+const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && Object.getPrototypeOf(value) === Object.prototype;
+
+/**
+ * Whether a stored value is empty (no value): null, undefined, an empty text, an empty list, an object whose every
+ * value is empty (the « Horaires » of a task without cases nor exceptions).
  * @param {unknown} value Value.
  * @returns {boolean} Empty.
  */
-export const isEmptyValue = (value: unknown): boolean => value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+export const isEmptyValue = (value: unknown): boolean =>
+  value === null ||
+  value === undefined ||
+  value === '' ||
+  (Array.isArray(value) && value.length === 0) ||
+  (isPlainObject(value) && Object.keys(value).length > 0 && Object.values(value).every(isEmptyValue));
 
 /**
  * Whether an item takes a field from its parent: it has a parent (known) and the field is in its inherited list.

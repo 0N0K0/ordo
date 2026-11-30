@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  casesSlotsOn,
+  hoursSlotsOn,
   changedScheduleSlot,
   countedSchedules,
   fromLegacySchedule,
@@ -25,7 +25,7 @@ import {
   type WorkScheduleRule,
 } from '../../src/calendar/work-schedules';
 import { addDays } from '../../src/dates/days';
-import { schedule, scheduleCase } from './schedules';
+import { ownHours, schedule, scheduleCase } from './schedules';
 
 /**
  * Days with a slot of a schedule between two dates.
@@ -121,7 +121,7 @@ describe('plannedSlots', () => {
   });
 
   it('cases out of any schedule count their rhythm from 2000-01-03 (a Monday)', () => {
-    expect(casesSlotsOn([scheduleCase({ weekdays: [1], interval: 2 })], '2026-11-02').length + casesSlotsOn([scheduleCase({ weekdays: [1], interval: 2 })], '2026-11-09').length).toBe(1);
+    expect(hoursSlotsOn(ownHours([scheduleCase({ weekdays: [1], interval: 2 })]), '2026-11-02').length + hoursSlotsOn(ownHours([scheduleCase({ weekdays: [1], interval: 2 })]), '2026-11-09').length).toBe(1);
   });
 });
 

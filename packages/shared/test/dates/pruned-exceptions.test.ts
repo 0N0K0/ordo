@@ -1,7 +1,6 @@
 import { skippedExceptions } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RECURRENCE, prunedExceptions, type Recurrence } from '../../src/dates/recurrence';
-import { prunedCases } from '../../src/dates/repetition';
 
 /**
  * Rule changed by some fields.
@@ -26,13 +25,5 @@ describe('prunedExceptions: « rien » exceptions no longer on a day of their ru
   it('all kept: the same rule', () => {
     const daily = rule({ frequency: 'DAILY', interval: 2, exceptions: skippedExceptions(['2026-11-04']) });
     expect(prunedExceptions(daily, '2026-11-02')).toBe(daily);
-  });
-
-  it('cases: each counted from its « Début », else from the first day', () => {
-    const cases = [
-      { start: null, rule: rule({ frequency: 'DAILY', interval: 2, exceptions: skippedExceptions(['2026-11-03', '2026-11-04']) }) },
-      { start: '2026-11-03', rule: rule({ frequency: 'DAILY', interval: 2, exceptions: skippedExceptions(['2026-11-03', '2026-11-04']) }) },
-    ];
-    expect(prunedCases(cases, '2026-11-02').map((item) => item.rule.exceptions)).toEqual([skippedExceptions(['2026-11-04']), skippedExceptions(['2026-11-03'])]);
   });
 });
