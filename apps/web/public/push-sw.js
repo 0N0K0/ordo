@@ -71,20 +71,29 @@
   });
 
   /**
-   * Stops or snoozes a ring with the API (session cookie), then tells the open tabs.
+   * Stops or snoozes a ring with the API (session cookie), then tells the open tabs. Refused by the API (this service
+   * worker is of an older version than the one deployed…): the app is opened on the page of the ring instead, to answer
+   * it there. Unreachable: left (the ring is pushed again at its next ring).
    * @param {'stop' | 'snooze'} action Action.
    * @param {string} key Key of the ring.
-   * @returns {Promise<void>} Done (a failure is left: the ring is pushed again at its next ring).
+   * @param {{ path: string, workspaceId: string | null }} target Page and workspace of the ring.
+   * @returns {Promise<unknown>} Done.
    */
-  function answer(action, key) {
+  function answer(action, key, target) {
     return fetch('/api/graphql', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      // The version of the build of this service worker (version.js, loaded before this script): the API refuses the
+      // writes of another version than the one deployed.
+      headers: { 'content-type': 'application/json', accept: 'application/json', 'x-ordo-version': self.ORDO_VERSION || '' },
       body: JSON.stringify({ query: MUTATIONS[action], variables: { key: key } }),
     })
-      .then(function () {
-        return tellWindows({ type: 'ordo.push.changed' });
+      .then(function (response) {
+        if (!response.ok) return open(target);
+        return response.json().catch(function () { return null; }).then(function (json) {
+          if (!json || (json.errors && json.errors.length)) return open(target);
+          return tellWindows({ type: 'ordo.push.changed' });
+        });
       })
       .catch(function () {
         return undefined;
@@ -116,7 +125,7 @@
     var data = notification.data || {};
     notification.close();
     if (data.key && (event.action === 'stop' || event.action === 'snooze')) {
-      event.waitUntil(answer(event.action, data.key));
+      event.waitUntil(answer(event.action, data.key, { path: data.path || '/', workspaceId: data.workspaceId || null }));
       return;
     }
     event.waitUntil(open({ path: data.path || '/', workspaceId: data.workspaceId || null }));

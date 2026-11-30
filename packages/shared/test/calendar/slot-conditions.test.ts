@@ -15,9 +15,9 @@ import {
   type SlotConditionItem,
 } from '../../src/calendar/slot-conditions';
 import { birthdaySlotId, BIRTHDAY_SLOT_KIND, foreignSlotKind } from '../../src/calendar/slot-kinds';
-import type { ScheduleCase, WorkScheduleRule } from '../../src/calendar/work-schedules';
+import type { ScheduleHours, WorkScheduleRule } from '../../src/calendar/work-schedules';
 import { minutesToTime } from '../../src/dates/times';
-import { schedule, scheduleCase } from './schedules';
+import { ownHours, schedule, scheduleCase } from './schedules';
 
 const MONDAY = '2026-11-23';
 const TUESDAY = '2026-11-24';
@@ -160,7 +160,7 @@ describe('slotConditionSchema', () => {
 describe('a moment of a task or a routine', () => {
   const slotsOn = scheduleSlotsOn([WORK, SPORT, daily('lunch', [['12:00', '13:00']], { unavailable: true })]);
   const inWork = group('and', [condition('schedules', 'in', ['work'])]);
-  const hours = [scheduleCase({ weekdays: [1] }, { times: { allDay: false, ranges: [{ start: '10:00', end: '11:00' }] } })];
+  const hours = ownHours([scheduleCase({ weekdays: [1] }, { times: { allDay: false, ranges: [{ start: '10:00', end: '11:00' }] } })]);
 
   it('allowed by its own hours, its condition and out of the unavailable slots; the first reason that fails', () => {
     expect(conditionAllowsAt(inWork, slotsOn, MONDAY, '10:30', hours)).toBe(true);
@@ -205,8 +205,8 @@ describe('itemWindowsOn: windows of a day an item can be done in', () => {
   const lunch = daily('lunch', [['12:00', '13:00']], { unavailable: true });
   const night = daily('night', [['22:00', '23:59']], { unavailable: true });
   const allDayOff = schedule([scheduleCase({ frequency: 'DAILY' }, { times: { allDay: true, ranges: [] } })], { id: 'off', unavailable: true, startDate: '2026-03-29', endDate: '2026-03-29' });
-  const mondayMorning = [scheduleCase({ weekdays: [1] }, { times: { allDay: false, ranges: [{ start: '08:00', end: '10:30' }] } })];
-  const wholeMonday = [scheduleCase({ weekdays: [1] }, { times: { allDay: true, ranges: [] } })];
+  const mondayMorning = ownHours([scheduleCase({ weekdays: [1] }, { times: { allDay: false, ranges: [{ start: '08:00', end: '10:30' }] } })]);
+  const wholeMonday = ownHours([scheduleCase({ weekdays: [1] }, { times: { allDay: true, ranges: [] } })]);
   const label = (list: ReturnType<typeof itemWindowsOn>) => list?.map((window) => `${window.fromTime ?? ''}–${window.dueTime ?? ''}`) ?? null;
 
   it('its own hours, its condition and the unavailable slots meet', () => {
@@ -227,15 +227,15 @@ describe('itemWindowsOn: windows of a day an item can be done in', () => {
   });
 
   // The same moments as conditionAllowsAt, minute by minute, on ordinary days and on the days the clock changes in Paris.
-  const fixtures: { name: string; rules: WorkScheduleRule[]; condition: SlotCondition | null; hours: ScheduleCase[] }[] = [
-    { name: 'nothing', rules: [WORK], condition: null, hours: [] },
-    { name: 'on work', rules: [WORK, SPORT, lunch], condition: group('and', [condition('schedules', 'in', ['work'])]), hours: [] },
+  const fixtures: { name: string; rules: WorkScheduleRule[]; condition: SlotCondition | null; hours?: ScheduleHours }[] = [
+    { name: 'nothing', rules: [WORK], condition: null },
+    { name: 'on work', rules: [WORK, SPORT, lunch], condition: group('and', [condition('schedules', 'in', ['work'])]) },
     { name: 'out of work, own hours', rules: [WORK, SPORT, lunch, night], condition: group('and', [condition('schedules', 'notIn', ['work'])]), hours: mondayMorning },
-    { name: 'free time or sport', rules: [WORK, SPORT, HOLIDAY, night], condition: group('or', [condition('freeTime', 'isEmpty'), condition('kinds', 'in', ['sport'])]), hours: [] },
+    { name: 'free time or sport', rules: [WORK, SPORT, HOLIDAY, night], condition: group('or', [condition('freeTime', 'isEmpty'), condition('kinds', 'in', ['sport'])]) },
     { name: 'a « et » with an empty group', rules: [WORK, SPORT, lunch], condition: group('and', [group('or', []), condition('schedules', 'in', ['sport', 'work'])]), hours: wholeMonday },
-    { name: 'a kind without schedule', rules: [WORK], condition: group('and', [condition('kinds', 'in', ['nothing'])]), hours: [] },
-    { name: 'unavailable the whole day', rules: [WORK, allDayOff], condition: null, hours: [] },
-    { name: 'own hours alone, a slot up to 23:59', rules: [night], condition: null, hours: [scheduleCase({ frequency: 'DAILY' }, { times: { allDay: false, ranges: [{ start: '06:15', end: '07:45' }, { start: '21:00', end: '23:59' }] } })] },
+    { name: 'a kind without schedule', rules: [WORK], condition: group('and', [condition('kinds', 'in', ['nothing'])]) },
+    { name: 'unavailable the whole day', rules: [WORK, allDayOff], condition: null },
+    { name: 'own hours alone, a slot up to 23:59', rules: [night], condition: null, hours: ownHours([scheduleCase({ frequency: 'DAILY' }, { times: { allDay: false, ranges: [{ start: '06:15', end: '07:45' }, { start: '21:00', end: '23:59' }] } })]) },
   ];
   const days = [MONDAY, TUESDAY, '2026-03-29', '2026-10-25'];
   for (const fixture of fixtures)

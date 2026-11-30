@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { upcomingReminders, UPCOMING_REMINDER_DAYS } from '../../src/dates/upcoming-reminders';
 import { routineRings, taskRings } from '../../src/dates/reminder-rings';
-import { scheduleCase } from '../calendar/schedules';
+import { ownHours, scheduleCase } from '../calendar/schedules';
 import type { ReminderValue } from '../../src/dates/reminders';
 
 // 09:00 in Paris (UTC+1 in November).
@@ -336,7 +336,7 @@ describe('reminders of a night « 22:00–06:00 » due Monday', () => {
 
 describe('reminders of a task with « Horaires »', () => {
   // Open from Thursday 26 to Monday 30 November, doable Monday to Friday.
-  const weekdays = [scheduleCase({ weekdays: [1, 2, 3, 4, 5] })];
+  const weekdays = ownHours([scheduleCase({ weekdays: [1, 2, 3, 4, 5] })]);
   const reminders: ReminderValue[] = [
     { before: null, at: '08:00' },
     { before: null, at: '09:00', days: 1 },
@@ -383,11 +383,11 @@ describe('reminders of a task with « Horaires »', () => {
   });
 
   it('no day allowed within a year: nothing rings', () => {
-    expect(rings({ minDate: null, deadline: '2026-11-29' }, [scheduleCase({ weekdays: [1], until: '2024-01-01' })])).toEqual({});
+    expect(rings({ minDate: null, deadline: '2026-11-29' }, ownHours([scheduleCase({ weekdays: [1], until: '2024-01-01' })]))).toEqual({});
   });
 
   it('without hours: every day of its opening', () => {
-    expect(keys([])).toHaveLength(6);
+    expect(keys(ownHours([]))).toHaveLength(6);
     expect(keys(undefined)).toHaveLength(6);
   });
 });

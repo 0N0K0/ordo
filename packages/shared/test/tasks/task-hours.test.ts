@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { hoursAllowDay, taskDueDay } from '../../src/tasks/task-hours';
 import { effectiveTask } from '../../src/tasks/task-inheritance';
 import { isTaskOverdue } from '../../src/tasks/task-day';
-import { scheduleCase } from '../calendar/schedules';
+import { ownHours, scheduleCase } from '../calendar/schedules';
 
 // Doable Monday to Friday; Sunday 29 November 2026.
-const WEEKDAYS = [scheduleCase({ weekdays: [1, 2, 3, 4, 5] })];
+const WEEKDAYS = ownHours([scheduleCase({ weekdays: [1, 2, 3, 4, 5] })]);
 const SUNDAY = '2026-11-29';
 
 describe('taskDueDay', () => {
@@ -16,19 +16,19 @@ describe('taskDueDay', () => {
   });
 
   it('without hours: its « Échéance »; without « Échéance »: none', () => {
-    expect(taskDueDay(SUNDAY, [])).toBe(SUNDAY);
+    expect(taskDueDay(SUNDAY, ownHours([]))).toBe(SUNDAY);
     expect(taskDueDay(SUNDAY, null)).toBe(SUNDAY);
     expect(taskDueDay(null, WEEKDAYS)).toBeNull();
   });
 
   it('no day allowed within a year before it: none (its « Échéance » is not taken)', () => {
-    const past = [scheduleCase({ weekdays: [1], until: '2024-01-01' })];
+    const past = ownHours([scheduleCase({ weekdays: [1], until: '2024-01-01' })]);
     expect(taskDueDay(SUNDAY, past)).toBeNull();
   });
 
   it('late from the day after its real « Échéance »', () => {
     expect(isTaskOverdue({ dueDay: taskDueDay(SUNDAY, WEEKDAYS) }, '2026-11-28')).toBe(true);
-    expect(isTaskOverdue({ dueDay: taskDueDay(SUNDAY, []) }, '2026-11-28')).toBe(false);
+    expect(isTaskOverdue({ dueDay: taskDueDay(SUNDAY, ownHours([])) }, '2026-11-28')).toBe(false);
   });
 });
 
@@ -40,7 +40,7 @@ describe('effectiveTask: its real « Échéance »', () => {
    * @returns {object} Task.
    */
   const task = (id: string, fields: Record<string, unknown>) =>
-    ({ id, parentId: null, projectId: 'p', inheritedFields: [], assigneeIds: [], beneficiaryIds: [], beneficiaryRelationIds: [], slotCondition: null, hours: [], location: null, locationLat: null, locationLon: null, priorityId: null, milestoneId: null, sprintIds: [], minDate: null, deadline: null, ...fields }) as never;
+    ({ id, parentId: null, projectId: 'p', inheritedFields: [], assigneeIds: [], beneficiaryIds: [], beneficiaryRelationIds: [], slotCondition: null, hours: ownHours([]), location: null, locationLat: null, locationLon: null, priorityId: null, milestoneId: null, sprintIds: [], minDate: null, deadline: null, ...fields }) as never;
 
   it('a sub-task inheriting its « Échéance » but not the hours: its own hours on its parent’s stored « Échéance »', () => {
     const parent = task('parent', { deadline: SUNDAY });

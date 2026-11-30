@@ -2,7 +2,7 @@ import { addDays, dayIn, PARIS_ZONE, timeIn } from '../dates/days';
 import { zonedInstant } from '../dates/recurrence';
 import { parisInstant } from '../dates/reminders';
 import { nextConditionMoment, type SlotCondition, type SlotsOn } from './slot-conditions';
-import type { ScheduleCase } from './work-schedules';
+import type { ScheduleHours } from './work-schedules';
 
 /** Event occurrence as far as being busy goes. */
 export interface BusyEvent {
@@ -98,11 +98,11 @@ export interface NextAllowedContext {
  * `nextAllowedMoment`.
  * @param {SlotCondition | null | undefined} condition Condition (none: any time).
  * @param {SlotsOn} slotsOn Slots of some schedules on a day.
- * @param {readonly ScheduleCase[]} [hours] Own hours of the item. Optional. Default = none.
+ * @param {ScheduleHours} [hours] Own hours of the item and their exceptions. Optional. Default = none.
  * @returns {(at: Date) => Date | null} Next moment, null: none within `NEXT_ALLOWED_DAYS`.
  */
 export const nextInSlotsOf =
-  (condition: SlotCondition | null | undefined, slotsOn: SlotsOn, hours: readonly ScheduleCase[] = []) =>
+  (condition: SlotCondition | null | undefined, slotsOn: SlotsOn, hours?: ScheduleHours) =>
   (at: Date): Date | null => {
     const moment = nextConditionMoment(condition, slotsOn, dayIn(at, PARIS_ZONE), timeIn(at, PARIS_ZONE), NEXT_ALLOWED_DAYS, hours);
     return moment ? parisInstant(moment.date, moment.time) : null;

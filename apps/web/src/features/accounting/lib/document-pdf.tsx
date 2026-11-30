@@ -1,6 +1,7 @@
 import { openFile } from '../../files/lib/open-file';
 
 import { paidOnReceipt, reminderMail, type AccountingDocumentType } from '@ordo/shared';
+import { apiFetch } from '../../../lib/api-fetch';
 import { fileName } from '../../../lib/download';
 import type { ComposeOptions } from '../../mail/lib/compose-options';
 import { escapeHtml } from '../../mail/lib/mail-format';
@@ -39,7 +40,7 @@ export function openPdfPreview(id: string, title: string): void {
  * @returns {Promise<File>} File.
  */
 async function fetchFile(url: string, name: string): Promise<File> {
-  const response = await fetch(url, { credentials: 'same-origin' });
+  const response = await apiFetch(url);
   if (!response.ok) throw new Error(`Fichier « ${name} » indisponible.`);
   const blob = await response.blob();
   return new File([blob], name, { type: blob.type });

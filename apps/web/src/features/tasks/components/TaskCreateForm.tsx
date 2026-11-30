@@ -1,7 +1,7 @@
 import { Select, SimpleGrid, Stack } from '@mantine/core';
 import { SlotConditionBuilder } from '../../calendar/components/SlotConditionBuilder';
 import { TaskHoursField } from './TaskHoursField';
-import { readSlotCondition, readTaskHours, TASK_INHERITABLE_FIELDS, taskFormSchema, type TaskFormValues, type TaskInheritableField } from '@ordo/shared';
+import { noTaskHours, readSlotCondition, readTaskHours, TASK_INHERITABLE_FIELDS, taskFormSchema, type TaskFormValues, type TaskInheritableField } from '@ordo/shared';
 import { useState } from 'react';
 import { formInheritance } from '../../../components/inheritance/form-inheritance';
 import { InheritedField } from '../../../components/inheritance/InheritedField';
@@ -110,7 +110,7 @@ export function TaskCreateForm({ context, defaults, onDone }: TaskCreateFormProp
       beneficiaryIds: [],
       beneficiaryRelationIds: [],
       slotCondition: null,
-      hours: [],
+      hours: noTaskHours(),
       location: '',
       locationLat: null,
       locationLon: null,

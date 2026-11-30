@@ -6,9 +6,9 @@ import { locationPointFields } from '../core/geo';
 import { itemLinksSchema, type ItemLink } from '../core/links';
 import { dateSchema } from '../core/workspace';
 import { slotConditionSchema, type SlotCondition } from '../calendar/slot-conditions';
-import type { ScheduleCase } from '../calendar/work-schedules';
-import { taskHoursSchema } from './task-hours';
+import { noTaskHours, taskHoursSchema, type TaskHours } from './task-hours';
 import { endDaySchema, startDaySchema } from '../dates/times';
+import { durationMinutesSchema } from '../dates/time-slot';
 import { taskRemindersSchema, type ReminderFields } from '../dates/reminders';
 import { deadTimesSchema, type DeadTimeInput } from '../dates/countdowns';
 import { contributorLinkSchema } from '../people/contributor-link';
@@ -22,8 +22,10 @@ export const effortFieldSchema = z
   .union([z.number(), z.literal('')])
   .transform((value) => (value === '' ? null : value))
   .pipe(effortSchema);
-/** Label and effort of a task, the texts of its panel saved on leaving them. */
-export const taskPanelFormSchema = z.object({ label: taskLabelSchema, effort: effortFieldSchema });
+/** « Durée » of a task (the time doing it takes), as that of a moment of a routine: 1 minute to 24 hours, or none. */
+export const taskDurationSchema = durationMinutesSchema.nullable();
+/** Label, effort and « Durée » of a task, the fields of its panel saved on leaving them. */
+export const taskPanelFormSchema = z.object({ label: taskLabelSchema, effort: effortFieldSchema, duration: taskDurationSchema });
 
 export const commentBodySchema = markdownTextSchema.refine((value) => value.trim().length > 0, 'Le commentaire est vide.');
 
@@ -89,8 +91,8 @@ export const taskFormSchema = z
     beneficiaryRelationIds: z.array(z.string()).default([]),
     /** On or out of calendar schedules, or on the free time, in groups (and / or); null: any time. */
     slotCondition: slotConditionSchema.nullable().default(null),
-    /** « Horaires »: days and hours it can be done (as the cases of a créneau); none: any time. */
-    hours: taskHoursSchema.default([]),
+    /** « Horaires »: days and hours it can be done (as the cases of a créneau) and their exceptions; null (emptied) or no case: any time. */
+    hours: taskHoursSchema.nullable().default(noTaskHours),
     /** Where it is done: free text, and its point when chosen from the map or a search (no travel time). */
     location: optionalText().default(null),
     ...locationPointFields,
@@ -139,6 +141,8 @@ export interface TaskInput {
   assigneeIds?: string[] | null;
   tagIds?: string[] | null;
   effort?: number | null;
+  /** « Durée »: the time doing it takes, in minutes (1 minute to 24 hours); not inherited. */
+  duration?: number | null;
   startDate?: string | null;
   endDate?: string | null;
   deadline?: string | null;
@@ -152,8 +156,8 @@ export interface TaskInput {
   beneficiaryRelationIds?: string[] | null;
   /** On or out of calendar schedules, or on the free time, in groups (and / or); null: any time. */
   slotCondition?: SlotCondition | null;
-  /** « Horaires »: days and hours it can be done (as the cases of a créneau); null or none: any time. */
-  hours?: ScheduleCase[] | null;
+  /** « Horaires »: days and hours it can be done (as the cases of a créneau) and their exceptions; null or no case: any time. */
+  hours?: TaskHours | null;
   /** Where it is done (null: nowhere, its point too), and its point when chosen from the map or a search. */
   location?: string | null;
   locationLat?: number | null;

@@ -1,0 +1,32 @@
+import { newScheduleLimitBreak, noTaskHours, readTaskHours, storedTaskHours, type TaskHours } from '@ordo/shared';
+import { clientError, fieldError } from '../../graphql/errors';
+import { toJson } from '../core/json';
+import { assertRhythmsOnly, RULE_WITH_EXCEPTIONS_REFUSAL } from '../core/repetition';
+
+/**
+ * Refuses « Horaires » sent as a list of cases (a page opened before their exceptions were kept next to them, in the
+ * rules of their cases), rather than saving them without (`RULE_WITH_EXCEPTIONS_REFUSAL`).
+ * @param {unknown} hours « Horaires » sent, before their validation.
+ * @returns {void}
+ */
+export function assertHoursApart(hours: unknown): void {
+  if (Array.isArray(hours)) throw clientError('BAD_USER_INPUT', RULE_WITH_EXCEPTIONS_REFUSAL);
+}
+
+/**
+ * « Horaires » of a task as Prisma stores them, from those sent (validated: `taskHoursSchema`): their rules of their
+ * rhythm alone (one with exceptions in it is refused: `RULE_WITH_EXCEPTIONS_REFUSAL`), within the limits of their
+ * durations (one saved before that breaks them stays), their exceptions kept as those of a créneau
+ * (`storedTaskHours`); null: none (any time); undefined: unchanged.
+ * @param {TaskHours | null | undefined} hours « Horaires » sent.
+ * @param {unknown} current « Horaires » stored (JSON), none for a new task.
+ * @returns {ReturnType<typeof toJson> | undefined} Data.
+ */
+export function taskHoursData(hours: TaskHours | null | undefined, current: unknown): ReturnType<typeof toJson> | undefined {
+  if (hours === undefined) return undefined;
+  if (!hours) return toJson(noTaskHours());
+  assertRhythmsOnly(hours.cases.map((item) => item.rule));
+  const broken = newScheduleLimitBreak(hours.cases, readTaskHours(current).cases);
+  if (broken) throw fieldError('hours', broken.message);
+  return toJson(storedTaskHours(hours));
+}

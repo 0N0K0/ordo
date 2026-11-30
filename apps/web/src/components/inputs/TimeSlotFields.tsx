@@ -1,7 +1,8 @@
-import { Group, NumberInput, Select, Text } from '@mantine/core';
+import { Group, Select } from '@mantine/core';
 import { TimePicker } from '@mantine/dates';
-import { DAY_MINUTES, durationParts, END_AFTER_START, endDayText, timeSlotDuration, minutesToTime, timeSlotEnd, timeToMinutes, type TimeSlotEnd } from '@ordo/shared';
+import { DAY_MINUTES, END_AFTER_START, endDayText, timeSlotDuration, minutesToTime, timeSlotEnd, timeToMinutes, type TimeSlotEnd } from '@ordo/shared';
 import { useState } from 'react';
+import { DurationInput } from './DurationInput';
 
 /** A time slot: its start, its duration, and its end (the days after its start day: 0, the same day). */
 export interface TimeSlotValue {
@@ -24,10 +25,16 @@ interface TimeSlotFieldsProps {
   sameDay?: boolean;
   /** Called once a time or a number is left (a panel saved field by field saves then). Optional. */
   onCommit?: () => void;
+  /**
+   * Its duration fields shown: without them, the range is typed by its start and its end (the « Durée » of a moment of
+   * a routine is another field, the time doing it takes). Optional. Default = true.
+   */
+  withDuration?: boolean;
 }
 
 /**
- * A time slot on one line, the same everywhere: « Début [HH:MM] Durée [j] [h] [min] Fin [HH:MM] [jour] ». The duration
+ * A time slot on one line, the same everywhere: « Début [HH:MM] Durée [j] [h] [min] Fin [HH:MM] [jour] » (its duration
+ * fields `DurationInput`; without them, `withDuration` false: « Début Fin [jour] »). The duration
  * and the end recompute each other, with no 24 h limit (« 22:00 » for 3 h ends « 01:00 » « le lendemain ») and no
  * locked field; changing the start keeps the duration; an end typed before the start moves to the next day. A time
  * typed is applied once its field is left (each digit typed is a change). With
@@ -36,13 +43,12 @@ interface TimeSlotFieldsProps {
  * @param {TimeSlotFieldsProps} props Component props.
  * @returns {JSX.Element} Fields.
  */
-export function TimeSlotFields({ value, onChange, name, sameDay = false, onCommit }: TimeSlotFieldsProps) {
+export function TimeSlotFields({ value, onChange, name, sameDay = false, onCommit, withDuration = true }: TimeSlotFieldsProps) {
   const [left, setLeft] = useState(false);
   // A time being typed (each digit is a change: « 2 » of « 21:00 » reads 02:00): applied once its field is left.
   const [typed, setTyped] = useState<{ field: 'start' | 'end'; time: string } | null>(null);
   // On its day only, the end is the one typed, even before the start (its error shown).
   const end = sameDay ? { time: minutesToTime(Math.min(DAY_MINUTES - 1, Math.max(0, timeToMinutes(value.start) + value.minutes))), days: 0 } : timeSlotEnd(value.start, value.minutes);
-  const parts = durationParts(value.minutes);
   const invalid = value.minutes <= 0;
   /**
    * Gives a duration, its end recomputed.
@@ -76,16 +82,6 @@ export function TimeSlotFields({ value, onChange, name, sameDay = false, onCommi
     setDuration(start, value.minutes);
   };
   /**
-   * Gives one part of the duration.
-   * @param {'days' | 'hours' | 'minutes'} part Part.
-   * @param {number | string} amount Its new amount.
-   * @returns {void}
-   */
-  const setPart = (part: 'days' | 'hours' | 'minutes', amount: number | string) => {
-    const next = { ...parts, [part]: Math.max(0, Number(amount) || 0) };
-    setDuration(value.start, next.days * DAY_MINUTES + next.hours * 60 + next.minutes);
-  };
-  /**
    * Field left: its error shown from then on, and the change committed.
    * @returns {void}
    */
@@ -101,25 +97,7 @@ export function TimeSlotFields({ value, onChange, name, sameDay = false, onCommi
   return (
     <Group gap={6} wrap="wrap" align="flex-start">
       <TimePicker size="xs" label="Début" aria-label={`Début, ${name}`} value={typed?.field === 'start' ? typed.time : value.start} onChange={(time) => time && setTyped({ field: 'start', time })} onBlur={leave} />
-      <Group gap={4} wrap="nowrap" align="flex-end">
-        {!sameDay && (
-          <NumberInput size="xs" w={64} label="Durée" aria-label={`Durée en jours, ${name}`} rightSection={<Text size="xs">j</Text>} min={0} max={366} allowDecimal={false} value={parts.days} onChange={(amount) => setPart('days', amount)} onBlur={leave} />
-        )}
-        <NumberInput
-          size="xs"
-          w={64}
-          label={sameDay ? 'Durée' : undefined}
-          aria-label={`Durée en heures, ${name}`}
-          rightSection={<Text size="xs">h</Text>}
-          min={0}
-          max={sameDay ? 23 : 999}
-          allowDecimal={false}
-          value={parts.hours}
-          onChange={(amount) => setPart('hours', amount)}
-          onBlur={leave}
-        />
-        <NumberInput size="xs" w={72} aria-label={`Durée en minutes, ${name}`} rightSection={<Text size="xs">min</Text>} min={0} max={59} step={5} allowDecimal={false} value={parts.minutes} onChange={(amount) => setPart('minutes', amount)} onBlur={leave} />
-      </Group>
+      {withDuration && <DurationInput size="xs" name={name} withDays={!sameDay} maxHours={sameDay ? 23 : undefined} required value={value.minutes} onChange={(minutes) => setDuration(value.start, minutes ?? 0)} onBlur={leave} />}
       <Group gap={4} wrap="nowrap" align="flex-end">
         <TimePicker
           size="xs"

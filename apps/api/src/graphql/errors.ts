@@ -13,7 +13,8 @@ type ErrorCode =
   | 'TOO_MANY_REQUESTS'
   | 'SERVICE_UNAVAILABLE'
   | 'CONFIRMATION_REQUIRED'
-  | 'RULE_CHOICE_REQUIRED';
+  | 'RULE_CHOICE_REQUIRED'
+  | 'STALE_PAGE';
 
 /**
  * Error thrown when a requested record does not exist: « X introuvable. », attached to a form field when one is given.

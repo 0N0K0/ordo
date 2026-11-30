@@ -1,6 +1,6 @@
 import { filterConditionSchemaFor, filterGroupSchemaFor, type FilterConditionOf, type FilterGroupOf } from '../tables/filters';
 import { addDays } from '../dates/days';
-import { casesSlotsOn, countedSchedules, plannedSlots, slotSchedules, type PlannedSlot, type ScheduleCase, type WorkScheduleRule } from './work-schedules';
+import { countedSchedules, hoursSlotsOn, plannedSlots, slotSchedules, type PlannedSlot, type ScheduleHours, type WorkScheduleRule } from './work-schedules';
 import { BIRTHDAY_SLOT_KIND, birthdaySlotId, birthdaySlotPerson, scheduleSlotKind } from './slot-kinds';
 import { birthdaysBetween, readBirthDate } from '../people/birthdays';
 
@@ -346,13 +346,13 @@ export function scheduleSlotsOn(rules: readonly WorkScheduleRule[], foreign: rea
  * @param {SlotCondition | null | undefined} condition Condition.
  * @param {SlotsOn} slotsOn Slots of some schedules on a day.
  * @param {string} date YYYY-MM-DD.
- * @param {readonly ScheduleCase[]} hours Its own hours (none: no limit).
+ * @param {ScheduleHours | undefined} hours Its own hours and their exceptions (none, or no case: no limit).
  * @returns {Interval[] | null} Intervals, in order (none: never that day).
  */
-function allowedIntervals(condition: SlotCondition | null | undefined, slotsOn: SlotsOn, date: string, hours: readonly ScheduleCase[]): Interval[] | null {
+function allowedIntervals(condition: SlotCondition | null | undefined, slotsOn: SlotsOn, date: string, hours: ScheduleHours | undefined): Interval[] | null {
   const parts = [
     conditionConstrains(condition) ? (conditionIntervals(condition, (query) => slotsOn(query, date)) ?? []) : null,
-    hours.length ? merged(casesSlotsOn(hours, date)) : null,
+    hours?.cases.length ? merged(hoursSlotsOn(hours, date)) : null,
     availableIntervals((query) => slotsOn(query, date)),
   ].filter((part): part is Interval[] => part !== null);
   return parts.length ? parts.reduce((all, part) => intersect(all, part)) : null;
@@ -365,10 +365,10 @@ function allowedIntervals(condition: SlotCondition | null | undefined, slotsOn: 
  * @param {SlotCondition | null | undefined} condition Condition.
  * @param {SlotsOn} slotsOn Slots of some schedules on a day.
  * @param {string} date YYYY-MM-DD.
- * @param {readonly ScheduleCase[]} [hours] Own hours of the item. Optional. Default = none (no limit).
+ * @param {ScheduleHours} [hours] Own hours of the item and their exceptions. Optional. Default = none (no limit).
  * @returns {TimeWindow[] | null} Windows, in order, without overlap (none: never that day).
  */
-export function itemWindowsOn(condition: SlotCondition | null | undefined, slotsOn: SlotsOn, date: string, hours: readonly ScheduleCase[] = []): TimeWindow[] | null {
+export function itemWindowsOn(condition: SlotCondition | null | undefined, slotsOn: SlotsOn, date: string, hours?: ScheduleHours): TimeWindow[] | null {
   return allowedIntervals(condition, slotsOn, date, hours)?.map(windowOf) ?? null;
 }
 
@@ -385,12 +385,12 @@ export type ConditionBlock = 'hours' | 'slots' | 'unavailable';
  * @param {SlotsOn} slotsOn Slots of some schedules on a day.
  * @param {string} date YYYY-MM-DD.
  * @param {string} time HH:MM.
- * @param {readonly ScheduleCase[]} [hours] Own hours of the item. Optional. Default = none (no limit).
+ * @param {ScheduleHours} [hours] Own hours of the item and their exceptions. Optional. Default = none (no limit).
  * @returns {ConditionBlock | null} What keeps it, null: allowed.
  */
-export function conditionBlockAt(condition: SlotCondition | null | undefined, slotsOn: SlotsOn, date: string, time: string, hours: readonly ScheduleCase[] = []): ConditionBlock | null {
+export function conditionBlockAt(condition: SlotCondition | null | undefined, slotsOn: SlotsOn, date: string, time: string, hours?: ScheduleHours): ConditionBlock | null {
   const holds = (intervals: readonly Interval[]) => intervals.some((interval) => interval.start <= time && time < interval.end);
-  if (hours.length && !holds(merged(casesSlotsOn(hours, date)))) return 'hours';
+  if (hours?.cases.length && !holds(merged(hoursSlotsOn(hours, date)))) return 'hours';
   if (conditionConstrains(condition) && !holds(conditionIntervals(condition, (query) => slotsOn(query, date)) ?? [])) return 'slots';
   if (slotsOn({ unavailable: true }, date).some((slot) => holds(merged([slot])))) return 'unavailable';
   return null;
@@ -404,10 +404,10 @@ export function conditionBlockAt(condition: SlotCondition | null | undefined, sl
  * @param {SlotsOn} slotsOn Slots of some schedules on a day.
  * @param {string} date YYYY-MM-DD.
  * @param {string} time HH:MM.
- * @param {readonly ScheduleCase[]} [hours] Own hours of the item. Optional. Default = none (no limit).
+ * @param {ScheduleHours} [hours] Own hours of the item and their exceptions. Optional. Default = none (no limit).
  * @returns {boolean} Allowed.
  */
-export function conditionAllowsAt(condition: SlotCondition | null | undefined, slotsOn: SlotsOn, date: string, time: string, hours: readonly ScheduleCase[] = []): boolean {
+export function conditionAllowsAt(condition: SlotCondition | null | undefined, slotsOn: SlotsOn, date: string, time: string, hours?: ScheduleHours): boolean {
   return conditionBlockAt(condition, slotsOn, date, time, hours) === null;
 }
 
@@ -419,7 +419,7 @@ export function conditionAllowsAt(condition: SlotCondition | null | undefined, s
  * @param {string} date YYYY-MM-DD.
  * @param {string} time HH:MM.
  * @param {number} days Days looked at, the date included.
- * @param {readonly ScheduleCase[]} [hours] Own hours of the item. Optional. Default = none (no limit).
+ * @param {ScheduleHours} [hours] Own hours of the item and their exceptions. Optional. Default = none (no limit).
  * @returns {{ date: string, time: string } | null} Moment.
  */
 export function nextConditionMoment(
@@ -428,7 +428,7 @@ export function nextConditionMoment(
   date: string,
   time: string,
   days: number,
-  hours: readonly ScheduleCase[] = [],
+  hours?: ScheduleHours,
 ): { date: string; time: string } | null {
   for (let offset = 0; offset < days; offset++) {
     const day = addDays(date, offset);

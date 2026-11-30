@@ -7,6 +7,8 @@
 - **Éditeur d’un texte selon sa taille :** un texte imprimé ou affiché en markdown se saisit dans l’éditeur markdown ; l’introduction et la conclusion d’un document comptable et la description d’un projet ou d’un produit du catalogue sont pourtant saisies dans une zone de texte simple. Voir [Nommage](business-rules/cross-cutting/naming.md). _A aligner avec le reste_
 - **Date de péremption d’un produit :** la description GraphQL de `ShoppingProduct.expiresAt` dit qu’une fois la date passée le produit est marqué manquant ; aucun code ni tâche de fond ne le fait. Voir [Règles des achats](business-rules/supplies/shopping.md). _il faut enlever la doc, un produit périmé n'est pas forcément manquant_
 
+- **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version).
+
 ## Formulaires de données hors de la disposition commune
 
 Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu principal, côté en groupes titrés), voir [Application web](web/app.md#formulaires-et-modales). Aujourd'hui seuls les panneaux d'une tâche, d'une routine et d'un évènement la suivent. Ne la suivent pas encore, par domaine (à reprendre avec chaque chantier) :
@@ -44,11 +46,13 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 ## Exceptions encore dans la règle
 
 - **Période en mots des semaines types :** le texte « du … au … » des semaines types (`packages/shared/src/calendar/typical-weeks.ts`, document « Semaines types ») n'utilise pas encore `periodInWords` : la brique est côté web, le document est écrit côté partagé ; il garde « du 3 nov. 2026 au 12 nov. 2026 ».
-- **Pas encore sorties partout :** alarmes, mouvements prévus, factures récurrentes, créneaux et éphémérides rangent leurs exceptions à part (colonne `exceptions`) ; évènements (règle lue avec la table `CalendarEventException`, `deletedUncounted`), routines (`rule.exceptions` à côté de `moves`), horaires des tâches (règles des cas) les gardent encore dans la règle, et leurs anciennes pauses sont encore lues à la lecture. Le garde eslint qui interdit toute exception dans une règle viendra avec eux. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
+- **Pas encore sorties partout :** alarmes, mouvements prévus, factures récurrentes, créneaux et éphémérides rangent leurs exceptions à part (colonne `exceptions`), les horaires des tâches à côté de leurs cas (`Task.hours.exceptions`) ; évènements (règle lue avec la table `CalendarEventException`, `deletedUncounted`) et routines (`rule.exceptions` à côté de `moves`) les gardent encore dans la règle, et leurs anciennes pauses sont encore lues à la lecture. Le garde eslint qui interdit toute exception dans une règle viendra avec eux. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
 - **Occurrence annulée d'un évènement :** elle prend encore une des « N fois » (la table `CalendarEventException`, `calledOff`, n'est pas lue par le nombre de fois) ; partout ailleurs une occurrence annulée n'en prend aucune.
 - **Mémoire des lectures :** une règle lue avec les exceptions de son élément (`storedRepetition`) est une nouvelle liste à chaque lecture : les jours supprimés et annulés sont recalculés à chaque lecture (les sonneries d'une alarme relisent sa règle chaque semaine cherchée).
 
 ## Comportements à confirmer
+
+- **Déplacer un horaire sur un jour qui en a déjà un, « Toutes » :** sur un créneau à un seul cas « lundi et mercredi » sans exception, déplacer l’horaire d’un lundi au mercredi avec « Toutes » (`changedScheduleSlot`, portée `ALL`) donne deux cas « le mercredi » aux mêmes heures : deux fois le même horaire chaque mercredi, sans refus. Déjà le cas avant la forme commune des exceptions des créneaux. Voir [Agenda](business-rules/activities/calendar.md#changement-des-horaires-dun-jour-depuis-lagenda-changedscheduleslot). _à confirmer_
 
 - **Libellé fixe** : celui de `WorkSchedulesManager` est dans une ligne avec « Type » (`sticky={false}`), donc pas fixe au défilement. La garde eslint ne voit que le texte « Libellé » (pas « Nom » ni un libellé calculé). L'« Objet » d'un document comptable (`DocumentEditor`, `ImportedDocumentForm`) reste un `TextInput`, hors de la garde.
 

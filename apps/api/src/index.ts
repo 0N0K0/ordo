@@ -20,6 +20,7 @@ import { iconsRouter } from './routes/icons';
 import { mailRouter } from './routes/mail';
 import { sessionRequired } from './routes/http';
 import { treasuryRouter } from './routes/treasury';
+import { deployedPageVersion, pageVersionPlugin, pageVersionRequired } from './page-version';
 import { CSP_DIRECTIVES } from './security-headers';
 import { scheduleConversationFollowUp } from './services/mail/linked';
 import { scheduleMailSending } from './services/mail/scheduled';
@@ -44,15 +45,23 @@ const app = express();
 // Express reads NODE_ENV itself (stack traces in its error pages): the mode of the app decides instead.
 app.set('env', env.NODE_ENV);
 
+/** Folder of the built web app (apps/web/dist). */
+const WEB_ROOT = fileURLToPath(new URL('../../web/dist', import.meta.url));
+
+/**
+ * Version of the pages allowed to write: the one of the web app built with the API, in production only (development:
+ * nothing is checked).
+ */
+const pageVersion = isProd ? deployedPageVersion(WEB_ROOT) : null;
+
 /**
  * Serves the built web app (apps/web/dist) and falls back to its index.html for the client-side routes, so one Node
  * app hosts the whole site in production. Hashed assets are cached for good; the page and the service worker never.
  * @returns {void}
  */
 function serveWeb(): void {
-  const root = fileURLToPath(new URL('../../web/dist', import.meta.url));
   app.use(
-    express.static(root, {
+    express.static(WEB_ROOT, {
       index: false,
       setHeaders: (res, file) => {
         res.setHeader('Cache-Control', file.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
@@ -62,7 +71,7 @@ function serveWeb(): void {
   // A missing built file is a 404, never the page: the browser must not take it for the file.
   app.get(/^\/(?!api\/|assets\/).*/, (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
-    res.sendFile('index.html', { root });
+    res.sendFile('index.html', { root: WEB_ROOT });
   });
 }
 
@@ -90,7 +99,8 @@ const yoga = createYoga<ServerContext>({
     },
   },
   context: createContext,
-  plugins: isProd ? [disableIntrospection, taskAutomationsPlugin] : [taskAutomationsPlugin],
+  // A mutation from a page built before the version deployed is refused.
+  plugins: [...(isProd ? [disableIntrospection] : []), pageVersionPlugin(pageVersion), taskAutomationsPlugin],
 });
 
 // Behind the Vite proxy in dev, and a reverse proxy in production: needed for req.ip.
@@ -101,6 +111,8 @@ app.use(helmet({ contentSecurityPolicy: isProd ? { directives: CSP_DIRECTIVES } 
 // The host compresses the files it serves, not the answers of the API: lists shrink several times (PDFs, ZIPs and images
 // are left as they are).
 app.use(compression());
+// A write of the routes from a page built before the version deployed is refused (GraphQL: pageVersionPlugin).
+app.use('/api', pageVersionRequired(pageVersion, yoga.graphqlEndpoint));
 // Every request works in one workspace: its data only.
 app.use(workspaceMiddleware);
 app.use('/api/icons', iconsRouter);

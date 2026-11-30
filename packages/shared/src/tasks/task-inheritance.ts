@@ -21,7 +21,7 @@ export interface InheritingTask {
   minDate: string | null;
   deadline: string | null;
   slotCondition: unknown;
-  /** « Horaires » (JSON: cases of days and hours; empty: none). */
+  /** « Horaires » (JSON `{ cases, exceptions }`: cases of days and hours and their exceptions; no case: none). */
   hours: unknown;
   location: string | null;
   locationLat: number | null;

@@ -1,4 +1,5 @@
-import type { ScheduleCase, WorkScheduleRule } from '../../src/calendar/work-schedules';
+import type { ScheduleCase, ScheduleException, WorkScheduleRule } from '../../src/calendar/work-schedules';
+import type { TaskHours } from '../../src/tasks/task-hours';
 import { rule, type RuleFields } from '../rules';
 
 /**
@@ -29,3 +30,11 @@ export const schedule = (cases: ScheduleCase[], other: Partial<WorkScheduleRule>
   exceptions: [],
   ...other,
 });
+
+/**
+ * « Horaires » of a task for a test: some cases, and their exceptions.
+ * @param {ScheduleCase[]} cases Cases.
+ * @param {ScheduleException[]} [exceptions] Exceptions. Optional. Default = none.
+ * @returns {TaskHours} Hours.
+ */
+export const ownHours = (cases: ScheduleCase[], exceptions: ScheduleException[] = []): TaskHours => ({ cases, exceptions });
