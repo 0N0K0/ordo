@@ -1438,8 +1438,10 @@ model Alarm {
   weekdays    Int[]
   /// Last day of the schedule, included.
   endDate     DateTime?      @db.Date
-  /// Repetition in the common form (rule, end, pauses, deleted dates); none: frequency, interval, weekdays, endDate.
+  /// Repetition in the common form, its rhythm alone (frequency, days, end); none: frequency, interval, weekdays, endDate.
   recurrence  Json?
+  /// Exceptions of its repetition (never in the rule): [{ date, to?, kind: NONE | CANCELLED | MOVED, startDate?, time? }].
+  exceptions  Json           @default("[]")
   /// Tracking time between two rings (TRACKING_DURATION).
   minutes     Int?
   /// A deleted project leaves its alarms without project.
@@ -1824,8 +1826,8 @@ model CalendarEventException {
   @@index([workspaceId])
 }
 
-/// Planned working hours: from a date (to another, or open-ended), every n weeks, time slots on weekdays;
-/// paused periods (holidays…) have none.
+/// Planned working hours: from a date (to another, or open-ended), its cases (days and hours), and its exceptions
+/// (days or periods without slots, holidays…, or with hours of their own).
 /// Kind of time slots ("Travail", "Garde des enfants", "Sport"…), with its color in the calendar.
 model ScheduleType {
   id            String                     @id @default(cuid())
@@ -1912,7 +1914,8 @@ model WorkSchedule {
   pauses        Json          @default("[]")
   /// Cases: which days (every day, weekdays every n weeks, every n days, monthly, yearly) and which hours.
   cases         Json          @default("[]")
-  /// Periods with cases of their own instead of the general ones (none: a pause), dates included.
+  /// Exceptions, never in the rules of the cases: [{ date, to?, kind, label, cases }], a day or a period (dates
+  /// included); NONE: occurrences « supprimées » (no slot), MOVED: « modifiées », its own cases instead of the general ones.
   exceptions    Json          @default("[]")
   /// Reminders of an éphéméride, [{ before, at, days }] as those of the events; a créneau has none (kept
   /// without ringing when an éphéméride becomes one).
@@ -2168,8 +2171,10 @@ model RecurringInvoice {
   label        String
   templateId   String               @unique
   template     AccountingDocument   @relation("RecurringTemplate", fields: [templateId], references: [id], onDelete: Cascade)
-  /// Repetition (shared recurrence rule), from `startDate`.
+  /// Repetition (shared recurrence rule, its rhythm alone), from `startDate`.
   recurrence   Json
+  /// Exceptions of its repetition (never in the rule): [{ date, to?, kind }], « supprimée » for now.
+  exceptions   Json                 @default("[]")
   startDate    DateTime             @db.Date
   /// Next issue date, null when the schedule is over.
   nextDate     DateTime?            @db.Date
@@ -2653,8 +2658,11 @@ model TreasuryEntry {
   note             String?
   /// Page about it on the internet (an online order…).
   url              String?
-  /// Forecast only: repetition from `date` (shared recurrence rule); realized dates become exceptions.
+  /// Forecast only: repetition from `date` (shared recurrence rule, its rhythm alone).
   recurrence       Json?
+  /// Forecast only: exceptions of its repetition (never in the rule), [{ date, to?, kind }]; an occurrence realized
+  /// becomes one « supprimée ».
+  exceptions       Json                   @default("[]")
   /// Archived: hidden by default and read only until restored.
   archivedAt       DateTime?
   createdAt        DateTime               @default(now())

@@ -1,3 +1,4 @@
+import { periodInWords } from '../../../components/recurrence/exceptions';
 import { PERIOD_STATES, periodState } from '../../../lib/periods';
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { PlanCard } from './PlanCard';
@@ -187,7 +188,7 @@ export function SprintsPanel({ projectId }: { projectId: string }) {
                   </Badge>
                 }
                 late={late ? tasks.length - done.length : 0}
-                dates={`Du ${fmt.day(start)} au ${fmt.day(end)}`}
+                dates={fmt.capitalize(periodInWords(start, end))}
                 actions={planCardActions(sprint, {
                   type: 'Sprint',
                   locked: Boolean(project?.archived),

@@ -1,6 +1,8 @@
 import {
   byPosition,
   childrenByParent,
+  spanText,
+  momentSpan,
   DAILY_RECURRENCE,
   mapById,
   moveKey,
@@ -9,12 +11,17 @@ import {
   recurrenceSchema,
   type RoutineCase,
   type RoutineMove,
+  type RoutineSlot,
+  type SlotCondition,
   routineSchedule,
-  routineState,
+  routineLateAt,
+  routineStateAt,
   windowText,
   type RoutineState,
 } from '@ordo/shared';
 import { describeRecurrence } from '../../../components/recurrence/describe-recurrence';
+import { describeSlotCondition } from '../../calendar/lib/slot-condition-text';
+import { exceptionText, skippedLines, type ExceptionLine } from '../../../components/recurrence/exceptions';
 
 import { treeOptions, type TreeOption } from '../../../components/tree/tree-select';
 import type { Routine } from '../api';
@@ -63,17 +70,34 @@ export const doneAtParts = (doneAt: string): RoutineDoneAt => {
 };
 
 /**
- * State of a routine today: « à faire » only while its slots allow it now (« à venir » otherwise). A routine that has
- * sub-routines (a group) is never to do itself, nor late: « à venir » (its progress is read from its sub-routines).
+ * State of a routine now (`routineStateAt`): late once the last window of its current occurrence has ended (a night
+ * due Monday: from Tuesday 06:00), « à faire » only while its slots allow it now (« à venir » otherwise). A routine
+ * that has sub-routines (a group) is never to do itself, nor late: « à venir » (its progress is read from its
+ * sub-routines).
  * @param {Routine} routine Routine.
- * @param {string} today Today.
  * @param {boolean} [doable] Its slot rule allows now. Optional. Default = true.
+ * @param {Date} [now] Now. Optional. Default = now.
  * @returns {RoutineState} State.
  */
-export const currentRoutineState = (routine: Routine, today: string, doable = true): RoutineState => {
+export const currentRoutineState = (routine: Routine, doable = true, now = new Date()): RoutineState => {
   if (routine.hasSubRoutines) return 'upcoming';
-  const state = routineState(routine.currentDueDate, isDone(routine), today);
+  const state = routineStateAt(routine.currentDate, routine.currentLateFrom, isDone(routine), now);
   return state === 'due' && !doable ? 'upcoming' : state;
+};
+
+/**
+ * When the current occurrence of a routine runs until once its due day is over, its last window still running (a
+ * night due Monday, on Tuesday before 06:00: « 06:00 »; « 08:30 for 2 days 3 h 30 » due Thursday, on Friday: « sam. 30
+ * nov. 12:00 »): its badge says « Jusqu’à … ». None on its due day or before, nor once late.
+ * @param {Routine} routine Routine.
+ * @param {string} today Today (Paris).
+ * @param {Date} [now] Now. Optional. Default = now.
+ * @returns {string | null} Time (HH:MM, Paris), with its day when it is not today; null: none.
+ */
+export const runningUntil = (routine: Routine, today: string, now = new Date()): string | null => {
+  if (!routine.currentLateFrom || !routine.currentDueDate || routine.currentDueDate === today || routineLateAt(routine.currentLateFrom, isDone(routine), now)) return null;
+  const { date, time } = parisParts(routine.currentLateFrom);
+  return date === today ? time : `${fmt.weekday(date)} ${time}`;
 };
 
 /**
@@ -153,12 +177,30 @@ export const windowOf = (routine: Routine) => ({ fromTime: routine.windowFrom, d
  * When to leave and when back for a routine, from its window (its own or its schedule's), travel times and time to
  * spend on it.
  * @param {Routine} routine Routine.
- * @returns {{ leaveAt: string | null, backAt: string | null }} Times.
+ * @returns {{ leaveAt: string | null, backAt: string | null, backDays: number }} Times, and the days after its start day it is back on.
  */
-export const scheduleOf = (routine: Routine) => routineSchedule({ ...routine, ...windowOf(routine) });
+export const scheduleOf = (routine: Routine) => routineSchedule({ moment: windowOf(routine), travelBefore: routine.travelBefore, travelAfter: routine.travelAfter });
 
 /** Window as words (« 8:20–8:30 », « avant 8:30 »): the shared brick, also used by the rings pushed by the API. */
 export { windowText };
+
+/**
+ * A moment as text, from its span (`momentSpan`): "07:30–08:00", "22:00–06:00 le lendemain", "dans la journée" without hours.
+ * @param {RoutineSlot} moment Moment.
+ * @returns {string} Text.
+ */
+export function momentText(moment: RoutineSlot): string {
+  const span = momentSpan(moment);
+  if (!span) return 'dans la journée';
+  return spanText(span.start, span.end.time, span.end.days);
+}
+
+/**
+ * Moments as text: "07:30–08:00, 12:00–14:00 (facultatif)".
+ * @param {readonly RoutineSlot[]} moments Moments.
+ * @returns {string} Text.
+ */
+export const describeMoments = (moments: readonly RoutineSlot[]): string => moments.map((moment) => `${momentText(moment)}${moment.optional ? ' (facultatif)' : ''}`).join(', ');
 
 /**
  * Repetition and times of a routine case in words: "Tous les jours · avant 08:00, 12:00–14:00, dès 20:00 (facultatif)".
@@ -167,8 +209,23 @@ export { windowText };
  * @returns {string} Description.
  */
 export function describeRoutineCase(item: RoutineCase, start: string): string {
-  const times = item.slots.map((slot) => `${windowText(slot) || 'dans la journée'}${slot.optional ? ' (facultatif)' : ''}`).join(', ');
-  return `${describeRecurrence(item.recurrence, item.from && item.from > start ? item.from : start)} · ${times}${item.from && item.from > start ? ` · dès le ${fmt.day(item.from)}` : ''}`;
+  return `${describeRecurrence(item.recurrence, item.from && item.from > start ? item.from : start)} · ${describeMoments(item.slots)}${item.from && item.from > start ? ` · dès le ${fmt.day(item.from)}` : ''}`;
+}
+
+/**
+ * Repetition of a routine in words, a line each: its cases one under the other, or its rule (with its moments when
+ * given) and its condition on calendar schedules; nothing without a rule.
+ * @param {{ startDate: string, cases: readonly RoutineCase[], recurrence: Recurrence | null, slotCondition: SlotCondition | null, moments?: readonly RoutineSlot[] }} value Repetition. Optional `moments`.
+ * @param {Map<string, string>} names Names of the calendar schedules.
+ * @returns {string[]} Lines.
+ */
+export function routineRepetitionLines(
+  value: { startDate: string; cases: readonly RoutineCase[]; recurrence: Recurrence | null; slotCondition: SlotCondition | null; moments?: readonly RoutineSlot[] },
+  names: Map<string, string>,
+): string[] {
+  if (value.cases.length) return value.cases.map((item) => describeRoutineCase(item, value.startDate));
+  if (!value.recurrence) return [];
+  return [[describeRecurrence(value.recurrence, value.startDate), value.moments && describeMoments(value.moments), describeSlotCondition(value.slotCondition, names)].filter(Boolean).join(' · ')];
 }
 
 /**
@@ -180,6 +237,38 @@ export function describeRoutineCase(item: RoutineCase, start: string): string {
 export const movesOf = (routine: Pick<Routine, 'moves' | 'effective'>): RoutineMove[] =>
   // eslint-disable-next-line no-restricted-syntax -- the exceptions it goes by: not a field of the row (its own ones are given back by an undo).
   ((routine.effective.moves ?? routine.moves) as RoutineMove[] | null) ?? [];
+
+/**
+ * What an exception of a routine makes of its occurrence: « annulée », « autres horaires », « fusionnée avec celle du
+ * ven. 13 nov. », « reportée au ven. 13 nov., autres horaires, à part de celle du jour ».
+ * @param {RoutineMove} move Exception.
+ * @returns {string} Text.
+ */
+export function routineMoveKind(move: RoutineMove): string {
+  if (move.to === null) return 'annulée';
+  if (move.to === move.from) return 'autres horaires';
+  if (move.merged) return `fusionnée avec celle du ${fmt.weekday(move.to)}`;
+  return `${move.to > move.from ? 'reportée' : 'avancée'} au ${fmt.weekday(move.to)}${move.times ? ', autres horaires' : ''}${move.apart ? ', à part de celle du jour' : ''}`;
+}
+
+/**
+ * One move of a routine as an exception line: « 13 novembre 2026 : annulée ».
+ * @param {RoutineMove} move Exception.
+ * @returns {ExceptionLine} Line.
+ */
+export const routineMoveLine = (move: RoutineMove): ExceptionLine => ({ key: `move-${move.from}`, day: move.from, text: exceptionText(move.from, routineMoveKind(move)) });
+
+/**
+ * Exceptions of a routine in words: its occurrences cancelled, moved or with other times (those it goes by), and the
+ * « rien » days of its rule or of the rules of its cases.
+ * @param {Pick<Routine, 'moves' | 'effective'> | undefined} routine Routine (none: a new one, without moves).
+ * @param {readonly (Recurrence | null)[]} rules Its rule, or the rules of its cases, as edited.
+ * @returns {ExceptionLine[]} Lines.
+ */
+export const routineExceptionLines = (routine: Pick<Routine, 'moves' | 'effective'> | undefined, rules: readonly (Recurrence | null)[]): ExceptionLine[] => [
+  ...(routine ? movesOf(routine) : []).map(routineMoveLine),
+  ...skippedLines(rules),
+];
 
 /**
  * Occurrence of a routine open in its panel when none is chosen (its comments are those of it): the

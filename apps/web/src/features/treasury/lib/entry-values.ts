@@ -1,5 +1,5 @@
 import { parisToday } from '../../../lib/dates';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR, toastCallbacks } from '../../../lib/notify';
 import type { Recurrence, TreasuryAllocationInput } from '@ordo/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
@@ -7,7 +7,7 @@ import { cachedItem } from '../../../lib/mutation';
 import { copyName } from '../../../lib/text';
 import { treasuryKey, useTreasuryMutations, type ForecastEntry, type TreasuryEntry } from '../api';
 import { newSplitLine, type LineLink, type LineValues } from './lines';
-import { directionOf } from '@ordo/shared';
+import { directionOf, ruleApart, storedRepetition } from '@ordo/shared';
 
 /** Values of the entry form (and of an entry changed in a cell of a table). */
 export interface EntryValues extends Record<string, unknown> {
@@ -62,7 +62,8 @@ export function entryValues(entry: TreasuryEntry | ForecastEntry | undefined, de
     projectId: entry?.projectId ?? null,
     note: entry?.note ?? '',
     url: entry?.url ?? '',
-    recurrence: (entry?.recurrence as Recurrence | null) ?? null,
+    // Read with its exceptions, kept apart with the entry (`storedRepetition`), split back when saved (`entryPayload`).
+    recurrence: storedRepetition(entry?.recurrence, entry?.exceptions),
     // A copy settles no document: the original already does.
     allocations: (defaults.copy ? [] : (entry?.allocations ?? [])).map((allocation) => ({
       documentId: allocation.documentId ?? null,
@@ -132,8 +133,8 @@ export function linesChange(values: EntryValues, lines: LineValues[], linked: Li
 }
 
 /**
- * Input of an entry saved from its values: the amount signed by its direction, no repetition for an actual entry, no
- * settlement for a forecast.
+ * Input of an entry saved from its values: the amount signed by its direction, no repetition for an actual entry (a
+ * forecast's: its rhythm and its exceptions apart, `ruleApart`), no settlement for a forecast.
  * @param {EntryValues} input Values.
  * @returns {object} Input of the save.
  */
@@ -142,7 +143,7 @@ export function entryPayload(input: EntryValues) {
   return {
     ...fields,
     amount: direction === 'IN' ? input.amount : -input.amount,
-    recurrence: input.status === 'FORECAST' ? input.recurrence : null,
+    ...(input.status === 'FORECAST' && input.recurrence ? ruleApart(input.recurrence) : { recurrence: null, exceptions: [] }),
     allocations: input.status === 'ACTUAL' ? input.allocations : [],
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     lines: input.lines.map(({ links: _links, ...line }) => ({ ...line, value: line.mode === 'AMOUNT' && direction === 'OUT' ? -line.value : line.value })),
@@ -150,13 +151,14 @@ export function entryPayload(input: EntryValues) {
 }
 
 /**
- * Saving of fields of an entry changed in the cells of a table: the rest of the entry kept as it is.
- * @returns {(entry: TreasuryEntry | ForecastEntry, change: Partial<EntryValues>) => void} Save.
+ * Saving of fields of an entry changed in the cells of a table (or from an occurrence of a forecast): the rest of the
+ * entry kept as it is; a success toast when given.
+ * @returns {(entry: TreasuryEntry | ForecastEntry, change: Partial<EntryValues>, done?: string) => void} Save.
  */
 export function useEntryCellSave() {
   const { updateEntry } = useTreasuryMutations();
-  return (entry: TreasuryEntry | ForecastEntry, change: Partial<EntryValues>) =>
-    updateEntry.mutate({ id: entry.id, input: entryPayload({ ...entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId }), ...change }) as never }, ON_ERROR);
+  return (entry: TreasuryEntry | ForecastEntry, change: Partial<EntryValues>, done?: string) =>
+    updateEntry.mutate({ id: entry.id, input: entryPayload({ ...entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId }), ...change }) as never }, done ? toastCallbacks(done) : ON_ERROR);
 }
 
 /**

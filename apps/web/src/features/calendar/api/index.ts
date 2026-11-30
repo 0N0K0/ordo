@@ -7,6 +7,9 @@ import type {
   BirthdaysQuery,
   CalendarEventInput,
   CalendarEventOccurrenceFieldsFragment,
+  CalendarEventExceptionChange,
+  CalendarEventExceptionsChange,
+  CalendarEventExceptionsQuery,
   CalendarEventScope,
   CalendarEventsQuery,
   CalendarsQuery,
@@ -85,6 +88,8 @@ graphql(`
       startTime
     }
     trackedSeconds
+    lastShownDate
+    firstShownDate
     series {
       label
       description
@@ -102,6 +107,25 @@ graphql(`
       endTime
       travelBefore
       travelAfter
+    }
+  }
+`);
+
+const EventExceptionsDocument = graphql(`
+  query CalendarEventExceptions($id: ID!) {
+    calendarEventExceptions(id: $id) {
+      date
+      cancelled
+      calledOff
+      postponedTo
+      allDay
+      startDate
+      startTime
+      endDate
+      endTime
+      otherHours
+      label
+      changed
     }
   }
 `);
@@ -282,8 +306,8 @@ const UnsubscribeScheduleKindDocument = graphql(`
 `);
 
 const CreateWorkScheduleDocument = graphql(`
-  mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean) {
-    createWorkSchedule(input: $input, confirmLoss: $confirmLoss)
+  mutation CreateWorkSchedule($input: WorkScheduleInput!, $confirmLoss: Boolean, $copyOf: ID) {
+    createWorkSchedule(input: $input, confirmLoss: $confirmLoss, copyOf: $copyOf)
   }
 `);
 
@@ -467,8 +491,8 @@ const CreateCalendarEventDocument = graphql(`
 `);
 
 const UpdateCalendarEventDocument = graphql(`
-  mutation UpdateCalendarEvent($id: ID!, $input: CalendarEventInput!, $scope: CalendarEventScope!, $occurrenceDate: Date, $confirmLoss: Boolean, $movedRule: JSON) {
-    updateCalendarEvent(id: $id, input: $input, scope: $scope, occurrenceDate: $occurrenceDate, confirmLoss: $confirmLoss, movedRule: $movedRule)
+  mutation UpdateCalendarEvent($id: ID!, $input: CalendarEventInput!, $scope: CalendarEventScope!, $occurrenceDate: Date, $confirmLoss: Boolean, $movedRule: JSON, $exceptions: CalendarEventExceptionsChange) {
+    updateCalendarEvent(id: $id, input: $input, scope: $scope, occurrenceDate: $occurrenceDate, confirmLoss: $confirmLoss, movedRule: $movedRule, exceptions: $exceptions)
   }
 `);
 
@@ -522,6 +546,28 @@ export function useCalendarEvents(range: { from: string; to: string } | null, in
     queryFn: async () => occurrencesOf(await execute(CalendarEventsDocument, range!), includeArchived),
     enabled: range !== null,
     placeholderData: (previous) => previous,
+  });
+}
+
+/** An occurrence of a series deleted, cancelled or changed alone. */
+export type EventException = CalendarEventExceptionsQuery['calendarEventExceptions'][number];
+
+/** Exceptions of a series restored (days of their rule) and changed alone, saved with it. */
+export type EventExceptionsChange = CalendarEventExceptionsChange;
+
+/** An occurrence of a series changed alone from the list of its exceptions: its label, days and hours. */
+export type EventExceptionChange = CalendarEventExceptionChange;
+
+/**
+ * Occurrences of a recurring event deleted, cancelled or changed alone, by day; reloaded with the calendar.
+ * @param {string | null} id Event (none: nothing loaded).
+ * @returns {UseQueryResult} Query state.
+ */
+export function useEventExceptions(id: string | null) {
+  return useQuery({
+    queryKey: [...calendarQueryKey, 'exceptions', id],
+    queryFn: async () => (await execute(EventExceptionsDocument, { id: id! })).calendarEventExceptions,
+    enabled: id !== null,
   });
 }
 
@@ -637,7 +683,8 @@ export function useCalendarEventMutations() {
     // A series on the last day of the month moved to another day: its new rule is asked first (`withMovedRuleChoice`);
     // gives the event saved and that rule (none: not asked).
     update: useCalendarMutation(
-      async (variables: { id: string; input: CalendarEventInput; scope: CalendarEventScope; occurrenceDate: string | null }) => {
+      // Exceptions restored and changed alone with it (`exceptions`): all or nothing, with the save.
+      async (variables: { id: string; input: CalendarEventInput; scope: CalendarEventScope; occurrenceDate: string | null; exceptions?: EventExceptionsChange }) => {
         const asked: { rule: Recurrence | null } = { rule: null };
         const id = await withMovedRuleChoice((movedRule) => {
           asked.rule = movedRule;
@@ -798,16 +845,25 @@ export function useScheduleSources() {
 }
 
 /**
+ * Creates a schedule, the occurrences of routines it makes disappear confirmed first; a copy keeps the rules of the
+ * schedule it copies.
+ * @param {WorkScheduleInput} input Schedule.
+ * @param {string} [copyOf] Schedule it copies. Optional.
+ * @returns {Promise<string>} Its id.
+ */
+const createdSchedule = (input: WorkScheduleInput, copyOf?: string) =>
+  withLossConfirmation(async (confirmLoss) => (await execute(CreateWorkScheduleDocument, { input, confirmLoss, copyOf } as never)).createWorkSchedule);
+
+/**
  * Working hours edition.
  * @returns {object} Mutations.
  */
 export function useWorkScheduleMutations() {
   return {
     // The occurrences of routines a change makes disappear (no moment left) are confirmed first, with what they lose.
-    create: useCalendarMutation(
-      async (input: WorkScheduleInput) => withLossConfirmation(async (confirmLoss) => (await execute(CreateWorkScheduleDocument, { input, confirmLoss } as never)).createWorkSchedule),
-      SLOT_DEPENDENT_KEYS,
-    ),
+    create: useCalendarMutation(async (input: WorkScheduleInput) => createdSchedule(input), SLOT_DEPENDENT_KEYS),
+    // A copy keeps the rules of its schedule, even out of the limits of their durations (its error shows once opened).
+    duplicate: useCalendarMutation(async ({ input, copyOf }: { input: WorkScheduleInput; copyOf: string }) => createdSchedule(input, copyOf), SLOT_DEPENDENT_KEYS),
     update: useCalendarMutation(
       async (variables: { id: string; input: WorkScheduleInput }) =>
         withLossConfirmation(async (confirmLoss) => (await execute(UpdateWorkScheduleDocument, { ...variables, confirmLoss } as never)).updateWorkSchedule),

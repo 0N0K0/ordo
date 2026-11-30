@@ -1,6 +1,6 @@
 import { Fieldset, Stack, Switch } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { DEFAULT_RECURRENCE, recurrenceSchema, recurringInvoiceSchema, type Recurrence } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, recurrenceSchema, recurringInvoiceSchema, ruleApart, storedRepetition, type Recurrence } from '@ordo/shared';
 import { parisToday } from '../../../lib/dates';
 import { formCallbacks, useAppForm, useFieldSave } from '../../../lib/form';
 import { useRecurringInvoices, useRecurringMutations, type RecurringInvoice } from '../api/documents';
@@ -37,11 +37,12 @@ type RecurringValues = {
  * @returns {RecurringValues} Values.
  */
 const recurringValues = (recurring?: RecurringInvoice): RecurringValues => {
-  const stored = recurring ? recurrenceSchema.safeParse(recurring.recurrence) : null;
+  // Read with its exceptions, kept apart (`storedRepetition`), split back when sent (`ruleApart`).
+  const stored = recurring ? storedRepetition(recurring.recurrence, recurring.exceptions) : null;
   return {
     label: recurring?.label ?? '',
     startDate: recurring ? recurring.startDate : parisToday(),
-    recurrence: stored?.success ? stored.data : { ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' },
+    recurrence: stored ?? { ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' },
     autoFinalize: recurring?.autoFinalize ?? false,
     active: recurring?.active ?? true,
   };
@@ -68,7 +69,7 @@ export function RecurringForm({ documentId, recurring, onDone }: RecurringFormPr
       ? (_changes, { recurrence, ...fields }) =>
           update.mutateAsync({
             id: recurring.id,
-            input: { ...fields, recurrence: recurrence! },
+            input: { ...fields, ...ruleApart(recurrence!) },
           })
       : null,
     schema: FORM_SCHEMA,
@@ -84,7 +85,7 @@ export function RecurringForm({ documentId, recurring, onDone }: RecurringFormPr
       // A new schedule only: an existing one is saved field by field (Enter saves the label typed).
       onSubmit={form.onSubmit(({ recurrence, ...fields }) => {
         if (!recurrence || !documentId) return;
-        create.mutate({ documentId, input: { ...fields, recurrence } }, formCallbacks(form, 'Facture récurrente créée : la facture a été copiée comme modèle.', onDone));
+        create.mutate({ documentId, input: { ...fields, ...ruleApart(recurrence) } }, formCallbacks(form, 'Facture récurrente créée : la facture a été copiée comme modèle.', onDone));
       })}
     >
       <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>

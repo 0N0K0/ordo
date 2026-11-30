@@ -6,15 +6,15 @@ import { notifySuccess } from '../../../lib/notify';
 import { itemSelectProps } from '../../../components/items/item-look';
 
 import { Anchor, Badge, Fieldset, Select, Text } from '@mantine/core';
-import { formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, seriesOn, sharePeople, shiftedSeries, shiftTime } from '@ordo/shared';
+import { formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, seriesOn, sharePeople, shiftedSeries, shiftTime, storedRecurrence } from '@ordo/shared';
 import { ArrowArcRightIcon, CalendarXIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { useRef, useState, type ReactNode } from 'react';
-import { parisToday } from '../../../lib/dates';
+import { parisInstant, parisToday } from '../../../lib/dates';
 import { useAppForm, useFieldSave, formCallbacks, hasFieldError } from '../../../lib/form';
 import { ProjectSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
-import { calendarQueryKey, useCalendarCategories, useCalendarEventMutations, useCalendars, type EventOccurrence, type CalendarEventScope } from '../api';
+import { calendarQueryKey, useCalendarCategories, useCalendarEventMutations, useCalendars, type EventOccurrence, type CalendarEventScope, type EventExceptionsChange } from '../api';
 import { archivedIds, unarchived, unarchivedOffered } from '../../../lib/archive';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { timeTaskOptions, timeTasks } from '../../time/lib/time-tasks';
@@ -35,6 +35,7 @@ import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
 import { EventRepetition } from './EventRepetition';
 import { Comments } from '../../comments/components/Comments';
 import { SheetsSection } from '../../sheets/components/SheetsSection';
+import { useSheetLinks } from '../../sheets/api';
 import { useCalendarCategoryItems } from '../hooks/use-settings-items';
 import { itemCreator } from '../../../components/settings/create-settings-item';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -76,6 +77,9 @@ interface EventFormProps {
 /** Days, hours and repetition of an event: saved together, once chosen or left (`EventRepetition`'s `onCommit`). */
 const TIMING = ['allDay', 'startDate', 'startTime', 'endDate', 'endTime', 'recurrence'] as const;
 
+/** Value of the form holding the exceptions restored or changed in the exceptions modal, saved with the repetition. */
+const EXCEPTIONS_FIELD = 'pendingExceptions';
+
 /**
  * Fields of an event saved on leaving them, in its panel: texts, travel times, its links and its place; its days,
  * hours and repetition once chosen (a number of its repetition once left).
@@ -96,7 +100,7 @@ interface SaveTarget {
 
 /**
  * Calendar event, laid out as the task and routine panels (`DetailLayout`): its label and its « … » menu
- * (« Dupliquer », « Annuler l’évènement » / « Rétablir », « Reporter », « Archiver » / « Restaurer », « Supprimer »,
+ * (« Dupliquer », « Annuler » / « Rétablir », « Reporter », « Archiver » / « Restaurer », « Supprimer »,
  * its saved timers), its project, the mentions « Annulé », « Reporté », « Archivé » and « Enregistré »; on the left its
  * description, « Relations » (tasks, routines of its days) and the comments of the occurrence; on the right
  * « Classement » (calendar, categories), « Parties prenantes », « Dates et heures » (its repetition, whole day, period,
@@ -174,15 +178,19 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
     occurrenceDate: occurrence?.occurrenceDate ?? null,
     scope: occurrence?.occurrenceDate != null ? (scope ?? 'ALL') : 'ALL',
     ruleStart: occurrence?.seriesStartDate ?? occurrence?.startDate ?? '',
-    rule: (occurrence?.recurrence as Recurrence | null | undefined) ?? null,
+    rule: storedRecurrence(occurrence?.recurrence),
   }));
   // The saves run one after the other: each reads where the previous one left the event.
   const saveTarget = useRef(target);
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
     save: occurrence
-      ? async (_changes, input) => {
+      ? async (changes, values) => {
           const now = saveTarget.current;
-          const { id: eventId, movedRule } = await update.mutateAsync({ id: now.eventId, input, scope: now.scope, occurrenceDate: now.occurrenceDate });
+          // Exceptions restored or changed in the modal: a value of the form committed with the repetition (taken when
+          // committed, never sent with another save), all or nothing; not a field of the event.
+          const { [EXCEPTIONS_FIELD]: given, ...input } = values;
+          const exceptions = EXCEPTIONS_FIELD in changes ? (given as EventExceptionsChange | null) : null;
+          const { id: eventId, movedRule } = await update.mutateAsync({ id: now.eventId, input, scope: now.scope, occurrenceDate: now.occurrenceDate, ...(exceptions && { exceptions }) });
           if (now.scope === 'THIS') return;
           const split = now.scope === 'FOLLOWING' && eventId !== now.eventId;
           // A series moved keeps its days of the week, of the month or of the year (as the API moves its rule); on the
@@ -230,8 +238,11 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   const shownDays = new Map((routineDays ?? []).map((item) => [routineLinkKey(item), item.dueDate]));
   // Its day by its rule (or the day it was moved to): another than the one that identifies it once moved.
   const ruleDays = new Map((routineDays ?? []).map((item) => [routineLinkKey(item), item.ruleDueDate]));
+  // An occurrence due before the event (the end of a night) only while its window still runs at the event's start.
+  const eventStart = values.startDate ? parisInstant(values.startDate, !values.allDay && values.startTime ? values.startTime : '00:00') : null;
+  const overlaps = (item: { dueDate: string; lateFrom: string }) => !values.startDate || item.dueDate >= values.startDate || (eventStart !== null && new Date(item.lateFrom) > eventStart);
   const routineOptions = [
-    ...new Map([...unarchived(routineDays ?? []).filter((item) => !item.cancelled).map((item) => ({ routineId: item.routineId, date: item.date })), ...(values.routineLinks ?? [])].map((link) => [routineLinkKey(link), link])).values(),
+    ...new Map([...unarchived(routineDays ?? []).filter((item) => !item.cancelled && overlaps(item)).map((item) => ({ routineId: item.routineId, date: item.date })), ...(values.routineLinks ?? [])].map((link) => [routineLinkKey(link), link])).values(),
   ].flatMap((link) => {
     const routine = routineById.get(link.routineId);
     const key = routineLinkKey(link);
@@ -280,10 +291,13 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
     </Fieldset>
   );
 
-  // Its « … » menu: « Dupliquer », « Annuler l’évènement » / « Rétablir », « Reporter », « Archiver » / « Restaurer »
+  // Its « … » menu: « Dupliquer », « Annuler » / « Rétablir », « Reporter », « Archiver » / « Restaurer »
   // (the whole series), « Supprimer », then « Lancer » its saved timers; archived: restored or deleted only.
   const menu = useEventMenu(occurrence, { fields: values, target, readOnly, savedCountdownIds, onDuplicated, onDone });
 
+  // « Ressources » counted from the query its sheets section runs (the same one: loaded once).
+  const sheetOwner = occurrence && !readOnly ? { eventId: target.eventId } : null;
+  const { data: sheetLinks } = useSheetLinks(sheetOwner);
   // What each folded group shows after its title.
   const summaries = {
     ranking: [...summaryLabels(calendars, [values.calendarId ?? defaultCalendarId]), ...summaryLabels(categories ?? [], values.categoryIds)],
@@ -294,6 +308,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
       occurrence && occurrence.trackedSeconds > 0 && formatDuration(occurrence.trackedSeconds),
     ],
     place: [values.location],
+    resources: (values.links?.length ?? 0) + (values.libraryDocumentIds?.length ?? 0) + (values.projectResourceIds?.length ?? 0) + (sheetOwner ? (sheetLinks?.length ?? 0) : 0),
     alarms: [...readReminders(values.reminders).map((reminder) => reminderLabel(reminder, { target: 'event' })), savedCountdownIds.length > 0 && countOf(savedCountdownIds.length, 'minuteur')],
   };
   return (
@@ -495,6 +510,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.dates} collapsible defaultExpanded={false} summary={summaries.dates} invalid={hasFieldError(form.errors, ['startDate', 'endDate', 'startTime', 'endTime', 'recurrence', 'allDay'])}>
               <EventRepetition
+                eventId={occurrence ? target.eventId : null}
                 ruleStart={ruleStart}
                 ruleLocked={seriesFields}
                 error={(form.errors.startDate ?? form.errors.endDate ?? form.errors.startTime ?? form.errors.endTime ?? form.errors.recurrence) as string | undefined}
@@ -511,7 +527,8 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                 onChange={(timing) =>
                   form.setValues({ ...timing, routineLinks: withDays(values, timing.startDate, timing.endDate).routineLinks, ...(seriesFields && { recurrence: values.recurrence }) })
                 }
-                onCommit={() => commit(TIMING)}
+                onExceptions={(change) => form.setValues({ [EXCEPTIONS_FIELD]: change })}
+                onCommit={(always) => commit(always ? [...TIMING, EXCEPTIONS_FIELD] : TIMING, always)}
               />
               <AvailabilityHint allDay={values.allDay} startDate={values.startDate} startTime={values.startTime ?? null} endDate={values.endDate} endTime={values.endTime ?? null} />
               {occurrence && (
@@ -553,7 +570,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                 />
               )}
             </PanelGroup>
-            <PanelGroup title={PANEL_GROUPS.resources} collapsible defaultExpanded={false} invalid={hasFieldError(form.errors, ['links', 'libraryDocumentIds', 'projectResourceIds'])}>
+            <PanelGroup title={PANEL_GROUPS.resources} collapsible defaultExpanded={false} summary={summaries.resources} invalid={hasFieldError(form.errors, ['links', 'libraryDocumentIds', 'projectResourceIds'])}>
               <LinksField form={form} onRemoved={() => commit(['links'])} />
               {series(
                 <DocumentsField

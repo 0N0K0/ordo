@@ -1,9 +1,10 @@
+import { useRef } from 'react';
 import { formatDuration, readDeadTimes, readReminders, type DeadTime, type Reminder } from '@ordo/shared';
 import { countOf, removedLinksNote } from '../../../lib/text';
 import { summaryLabels } from '../../../components/actions/fold-summary';
 import { reminderLabel } from '../../../components/inputs/reminder-presets';
 import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
-import { Group, NumberInput, Select } from '@mantine/core';
+import { Group, Select } from '@mantine/core';
 import {
   opensFits,
   readOpens,
@@ -34,7 +35,7 @@ import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { TrackedTime } from '../../time/components/TrackedTime';
 import { onRoutine } from '../../time/api';
 import { RoutineDoneToggles } from './DoneToggle';
-import { addSubRoutineEntry } from '../lib/open-routine-form';
+import { addSubRoutineEntry, openRoutineForm } from '../lib/open-routine-form';
 import { AssigneesSelect, LabelSelect, ProjectSelect } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useRoutineMutations, useRoutinesData, type Routine } from '../api';
@@ -45,10 +46,10 @@ import { treeSelectProps } from '../../../components/tree/tree-select';
 import { BeneficiariesSelect } from '../../beneficiaries/components/BeneficiariesSelect';
 import { Comments } from '../../comments/components/Comments';
 import { SheetsSection } from '../../sheets/components/SheetsSection';
+import { useSheetLinks } from '../../sheets/api';
 import { useRoutineCategoryItems } from '../hooks/use-category-items';
 import { itemCreator } from '../../../components/settings/create-settings-item';
 import { FormActions } from '../../../components/dialogs/FormActions';
-import { optionalNumberProps } from '../../../components/inputs/number-format';
 import { LinksField } from '../../../components/inputs/LinksField';
 import { DocumentsField } from '../../documents/components/DocumentsField';
 import { inProjectTree } from '../../tasks/lib/task-links';
@@ -77,7 +78,6 @@ interface RoutineFormValues extends Record<string, unknown> {
   parentId: string | null;
   startDate: string;
   recurrence: Recurrence;
-  estimate: number | null;
   fromTime: string | null;
   dueTime: string | null;
   slotCondition: SlotCondition | null;
@@ -151,8 +151,8 @@ function routineFormValues(routine: Routine): RoutineFormValues {
     typeId: routine.typeId ?? null,
     parentId: routine.parentId,
     startDate: routine.startDate,
-    recurrence: ruleOf(routine) ?? DAILY,
-    estimate: routine.estimate ?? null,
+    // A routine has no duration of its own (its moments have theirs): one saved before is left out.
+    recurrence: { ...(ruleOf(routine) ?? DAILY), duration: null },
     fromTime: routine.fromTime ?? null,
     slotCondition: readSlotCondition(routine.slotCondition),
     moments: (routine.moments as RoutineSlot[] | undefined) ?? [{ fromTime: null, dueTime: null, optional: false }],
@@ -195,7 +195,7 @@ function formInput(values: RoutineFormValues, inheritedFields: RoutineInheritabl
  * Fields of a routine saved on leaving them, in its panel: texts, numbers, its links and its place; its repetition once
  * a value is chosen or an hour, a number left (`RoutineRepetition`'s `onCommit`), never on each key typed.
  */
-const ON_BLUR = ['label', 'description', 'estimate', 'links', 'location', 'locationLat', 'locationLon', 'travelBefore', 'travelAfter', ...ROUTINE_REPETITION_KEYS] as const;
+const ON_BLUR = ['label', 'description', 'links', 'location', 'locationLat', 'locationLon', 'travelBefore', 'travelAfter', ...ROUTINE_REPETITION_KEYS] as const;
 
 export interface RoutineFormProps {
   /** Routine edited. */
@@ -248,7 +248,6 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
           parentId: parent?.id ?? null,
           startDate: startDate ?? (parent && parent.startDate > parisToday() ? parent.startDate : parisToday()),
           recurrence: (parent && ruleOf(parent)) ?? DAILY,
-          estimate: null,
           fromTime: null,
           slotCondition: readSlotCondition(parent?.slotCondition),
           moments: (parent?.moments as RoutineSlot[] | undefined) ?? [{ fromTime: null, dueTime: null, optional: false }],
@@ -306,8 +305,13 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
    * @returns {RoutineInput} Input.
    */
   const inputOf = (values: RoutineFormValues) => formInput(values, inheritanceOf(values).inheritedFields(values));
+  // Moves restored in the repetition modal: sent with the save of the repetition that follows, all or nothing.
+  const restoredMoves = useRef<string[]>([]);
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
-    save: routine ? (_changes, values) => update.mutateAsync({ id: routine.id, input: inputOf(values) }) : null,
+    // Only the save of the repetition takes them (another field saved before it does not).
+    save: routine
+      ? (changes, values) => update.mutateAsync({ id: routine.id, input: inputOf(values), restoredMoves: ROUTINE_REPETITION_KEYS.some((key) => key in changes) ? restoredMoves.current.splice(0) : [] })
+      : null,
     schema: routineSchema,
     saved: current && routineFormValues(current),
     onBlur: ON_BLUR,
@@ -387,6 +391,8 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
   const blocked = current ? blockedRoutineIds(routines, current.id) : [];
   const subRoutines = routine ? routines.filter((item) => item.parentId === routine.id) : [];
   const commentsDate = routine ? (occurrenceDate ?? panelOccurrence(routine)) : null;
+  // « Ressources » counted from the query its sheets section runs (the same one: loaded once).
+  const { data: sheetLinks } = useSheetLinks(routine ? { routineId: routine.id } : null);
   // What each folded group shows after its title; a group with a field in error stays unfolded.
   const { values } = form;
   /**
@@ -401,11 +407,11 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
     people: values.assigneeIds.length + values.beneficiaryIds.length + values.beneficiaryRelationIds.length,
     planning: [
       values.startDate && `Première fois ${fmt.day(values.startDate)}`,
-      typeof values.estimate === 'number' && `${values.estimate} min`,
       values.deadTimes.length > 0 && countOf(values.deadTimes.length, 'temps mort'),
       current && current.trackedSeconds > 0 && formatDuration(current.trackedSeconds),
     ],
     place: [values.location],
+    resources: values.links.length + values.libraryDocumentIds.length + values.projectResourceIds.length + (routine ? (sheetLinks?.length ?? 0) : 0),
     alarms: [...values.reminders.map((reminder) => reminderLabel(reminder, { target: 'routine' })), current && current.savedCountdownIds.length > 0 && countOf(current.savedCountdownIds.length, 'minuteur')],
   };
   // The fields of its « quand » and its place, with the inheritance of a sub-routine.
@@ -471,6 +477,11 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
                   searchable
                   clearable
                   value={subRoutines.map((item) => item.id)}
+                  // Each pill opens the panel of its sub-routine.
+                  onPillClick={(id) => {
+                    const item = routines.find((other) => other.id === id);
+                    if (item) openRoutineForm({ routine: item });
+                  }}
                   // Written in the « Routine parente » of the routines chosen or removed, saved at once.
                   onChange={(next) =>
                     setSubRoutines(
@@ -514,7 +525,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
               />
             </PanelGroup>
             <PanelGroup>
-              <RoutineRepetition {...scheduleProps} inherited={{ from: parentName, state: inheritance.group(ROUTINE_REPETITION_FIELDS, ROUTINE_FIELD_LABELS), readOnly }} />
+              <RoutineRepetition {...scheduleProps} routine={current} onRestoreMoves={(froms) => (restoredMoves.current = [...froms])} inherited={{ from: parentName, state: inheritance.group(ROUTINE_REPETITION_FIELDS, ROUTINE_FIELD_LABELS), readOnly }} />
             </PanelGroup>
           </>
         }
@@ -570,11 +581,10 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
                 />
               </InheritedField>
             </PanelGroup>
-            <PanelGroup title={PANEL_GROUPS.planning} collapsible defaultExpanded={false} summary={summaries.planning} invalid={invalid('startDate', 'estimate', 'deadTimes')}>
+            <PanelGroup title={PANEL_GROUPS.planning} collapsible defaultExpanded={false} summary={summaries.planning} invalid={invalid('startDate', 'deadTimes')}>
               <InheritedField {...inherited('START_DATE')}>
                 <DateField label="Première fois" required value={form.values.startDate || null} onChange={(date) => date && form.setFieldValue('startDate', date)} error={form.errors.startDate} />
               </InheritedField>
-              <NumberInput label="Temps à y consacrer" description="En minutes" min={1} max={24 * 60} allowDecimal={false} suffix=" min" {...optionalNumberProps(form, 'estimate')} />
               <DeadTimesField
                 value={form.values.deadTimes}
                 onChange={(deadTimes) => form.setFieldValue('deadTimes', deadTimes)}
@@ -597,7 +607,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
               <RoutineReminders {...scheduleProps} />
               <SavedCountdownsField target="ROUTINE" id={current?.id ?? null} value={current?.savedCountdownIds ?? []} invalidate={[routinesKey]} readOnly={readOnly} />
             </PanelGroup>
-            <PanelGroup title={PANEL_GROUPS.resources} collapsible defaultExpanded={false} invalid={invalid('links', 'libraryDocumentIds', 'projectResourceIds')}>
+            <PanelGroup title={PANEL_GROUPS.resources} collapsible defaultExpanded={false} summary={summaries.resources} invalid={invalid('links', 'libraryDocumentIds', 'projectResourceIds')}>
               <LinksField form={form} onRemoved={() => commit(['links'])} />
               <DocumentsField
                 value={{ libraryDocumentIds: form.values.libraryDocumentIds, projectResourceIds: form.values.projectResourceIds }}

@@ -1,6 +1,7 @@
 import { parseOptionalDay, sumOf } from '@ordo/shared';
 import { addDays, daysBetween, formatDay, movedFrom, parisInstant, parseDay, readDeadTimes, readOpens, readReminders, reminderDaysAhead, type RoutineInput, type RoutineMoveTimes } from '@ordo/shared';
 import { prisma } from '../../db';
+import { env } from '../../env';
 import { clientError, done } from '../errors';
 import * as occurrences from '../../services/routines/routine-occurrences';
 import * as routines from '../../services/routines/routines';
@@ -62,6 +63,10 @@ interface SlotState {
   windows: { fromTime: string | null; dueTime: string | null }[];
   /** Rank of the moment of its rule (or of its case) it comes from. */
   moment: number;
+  /** Its window starting that day running past midnight: days after that day it ends on; null: that day. Optional. */
+  endDays?: number | null;
+  /** Time it ends then (HH:MM; null: midnight). Optional. */
+  endTime?: string | null;
 }
 
 /**
@@ -120,7 +125,9 @@ const RoutineSlotRef = builder.objectRef<SlotState>('RoutineSlot').implement({
     optional: t.exposeBoolean('optional'),
     done: t.exposeBoolean('done'),
     doneAt: t.expose('doneAt', { type: 'DateTime', nullable: true, description: 'When it was done (its tick); null: not ticked.' }),
-    windows: t.field({ type: 'JSON', description: 'Windows it can be done in that day, [{ fromTime, dueTime }] (several where slots cut it; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).', resolve: (slot) => slot.windows }),
+    windows: t.field({ type: 'JSON', description: 'Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).', resolve: (slot) => slot.windows }),
+    endDays: t.int({ nullable: true, description: 'Its window starting that day running past midnight (a night « 22:00–06:00 »): days after that day it ends on (1); null: it ends that day.', resolve: (slot) => slot.endDays ?? null }),
+    endTime: t.string({ nullable: true, description: 'Time its window running past midnight ends at (HH:MM, with endDays; null: midnight).', resolve: (slot) => slot.endTime ?? null }),
   }),
 });
 
@@ -129,6 +136,11 @@ const RoutineReminderSlotRef = builder.objectRef<routines.RoutineReminderOccurre
     slot: t.exposeInt('slot', { description: 'Index of its time of the day.' }),
     fromTime: t.exposeString('fromTime', { nullable: true, description: 'Start of the time of the day (« dès », HH:MM); null: none.' }),
     dueTime: t.exposeString('dueTime', { nullable: true, description: 'End of the time of the day (« jusqu’à », HH:MM); null: none.' }),
+    endDays: t.int({
+      nullable: true,
+      description: 'Days from the day its window starts to the day its end (dueTime) falls on: a window running past midnight (a night « 22:00–06:00 »: 1); null: the same day.',
+      resolve: (slot) => slot.endDays ?? null,
+    }),
   }),
 });
 
@@ -206,7 +218,7 @@ const RoutineEffectiveRef = builder.objectRef<StoredInheritingRoutine>('RoutineE
     locationLon: t.exposeFloat('locationLon', { nullable: true }),
     startDate: t.field({ type: 'Date', resolve: (routine) => routine.startDate }),
     recurrence: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedRule(routine) ?? routine.recurrence }),
-    cases: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedCases(routine.cases) }),
+    cases: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedCases(routine) }),
     moments: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedMoments(routine) }),
     moves: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedMoves(routine.moves) }),
   }),
@@ -243,7 +255,6 @@ builder.prismaObject('Routine', {
       select: { recurrence: true, scheduleIds: true, slotCondition: true },
       resolve: (routine) => occurrences.storedRule(routine) ?? routine.recurrence,
     }),
-    estimate: t.exposeInt('estimate', { nullable: true, description: 'Minutes.' }),
     projectId: t.exposeID('projectId', { nullable: true }),
     fromTime: t.exposeString('fromTime', { nullable: true, description: 'Time to do it from (HH:MM), its own (see windowFrom).' }),
     slotCondition: t.field({
@@ -252,7 +263,7 @@ builder.prismaObject('Routine', {
       description: 'Following its rule: on or out of calendar schedules, in groups combined with and / or (the filters of the tables); null: any time.',
       resolve: (routine) => occurrences.storedCondition(routine),
     }),
-    moments: t.field({ type: 'JSON', description: 'Times of the day following its rule or its schedules, [{ fromTime, dueTime, optional }].', resolve: (routine) => occurrences.storedMoments(routine) }),
+    moments: t.field({ type: 'JSON', description: 'Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, optional }]: start, end time, duration in minutes (over several days too).', resolve: (routine) => occurrences.storedMoments(routine) }),
     reminders: t.field({
       type: [ReminderRef],
       description: 'Reminders: minutes (24 hours at most) before the start or the end of each time of the day on the first day (« Ouverture ») or the due day of an occurrence (`anchor`), or a time of one of those days or of some days before it.',
@@ -324,6 +335,17 @@ builder.prismaObject('Routine', {
       select: { ...TIMING, ...TODAY_CHECKS },
       resolve: async (routine, _args, ctx) => parseOptionalDay(dueDayOf(routine, routines.occurrencesOf(routine, undefined, await slotsOf(ctx)).current, await slotsOf(ctx))),
     }),
+    currentLateFrom: t.field({
+      type: 'DateTime',
+      nullable: true,
+      description: 'Instant the current occurrence is late from: the midnight after its real due day, or the end of the last window of its moments started on its due day (a night due Monday: Tuesday 06:00, Paris time). Null: no current occurrence.',
+      select: { ...TIMING, ...TODAY_CHECKS },
+      resolve: async (routine, _args, ctx) => {
+        const schedules = await slotsOf(ctx);
+        const current = routines.occurrencesOf(routine, undefined, schedules).current;
+        return current ? routines.occurrenceEndOf(routine, current, schedules).lateFrom : null;
+      },
+    }),
     currentRuleDueDate: t.field({
       type: 'Date',
       nullable: true,
@@ -359,7 +381,7 @@ builder.prismaObject('Routine', {
       select: { ...TIMING, ...TODAY_CHECKS },
       resolve: async (routine, _args, ctx) => parseOptionalDay(dueDayOf(routine, routines.occurrencesOf(routine, undefined, await slotsOf(ctx)).next, await slotsOf(ctx), false)),
     }),
-    cases: t.expose('cases', { type: 'JSON', description: 'Cases (days and times of the day); empty: its repetition.' }),
+    cases: t.field({ type: 'JSON', description: 'Cases (days and times of the day), as read (former pauses turned into exceptions); empty: its repetition.', resolve: (routine) => occurrences.storedCases(routine) }),
     moves: t.field({
       type: 'JSON',
       description: 'Exceptions: occurrences moved to another day, deleted (to null) or with other times, [{ from, to, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), by day of the rule; apart: moved onto a day that has its own and kept apart (identified by from); merged: merged into the occurrence of that day (no longer one of its own; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before, given back when that is undone.',
@@ -423,10 +445,9 @@ const RoutineInputType = builder.inputType('RoutineInput', {
     parentId: t.id(),
     startDate: t.field({ type: 'Date', required: true }),
     recurrence: t.field({ type: 'JSON', required: true }),
-    estimate: t.int({ description: 'Minutes.' }),
     fromTime: t.string({ description: 'HH:MM.' }),
     slotCondition: t.field({ type: 'JSON', description: 'Following its rule: on or out of calendar schedules, in groups (and / or); null: any time.' }),
-    moments: t.field({ type: 'JSON', description: 'Times of the day, [{ fromTime, dueTime, optional }].' }),
+    moments: t.field({ type: 'JSON', description: 'Moments, [{ fromTime, dueTime, minutes, optional }]: start, end time, duration in minutes (over several days too).' }),
     cases: t.field({ type: 'JSON', description: 'Cases (days and times of the day); empty: the repetition.' }),
     reminders: t.field({ type: [ReminderInput] }),
     deadTimes: t.field({ type: [DeadTimeInput], required: true, description: '« Temps morts », 20 at most; required, as links: an omitted field never wipes them.' }),
@@ -475,6 +496,10 @@ const repetitionChangeFields = (t: InputFields) => ({
   slotCondition: t.field({ type: 'JSON', description: 'On or out of calendar schedules, following its rule; null: any time.' }),
 });
 
+/** Description of the exceptions restored with a save of a routine. */
+const RESTORED_MOVES_DESCRIPTION =
+  'Days of the rule of exceptions (moves, cancels) restored with the save (`removeRoutineMove`), all or nothing: a refusal or a failure restores none and saves nothing.';
+
 const RoutinePatch = builder.inputType('RoutinePatch', {
   description: 'Changes of a routine (omitted fields unchanged).',
   fields: (t) => ({
@@ -483,7 +508,6 @@ const RoutinePatch = builder.inputType('RoutinePatch', {
     priorityId: t.id({ description: 'Null: none.' }),
     typeId: t.id({ description: 'Null: none.' }),
     parentId: t.id({ description: 'Null: top level.' }),
-    estimate: t.int(),
     assigneeIds: t.idList(),
     beneficiaryIds: t.idList(),
     beneficiaryRelationIds: t.idList(),
@@ -509,7 +533,7 @@ const RoutineSlotTickInput = builder.inputType('RoutineSlotTick', {
 });
 
 const RoutineBulkChangesInput = builder.inputType('RoutineBulkChanges', {
-  description: 'Same changes for several routines (omitted fields unchanged; null clears estimate, projectId, priorityId and typeId).',
+  description: 'Same changes for several routines (omitted fields unchanged; null clears projectId, parentId, priorityId and typeId).',
   fields: (t) => ({
     addCategoryIds: t.idList(),
     removeCategoryIds: t.idList(),
@@ -519,8 +543,8 @@ const RoutineBulkChangesInput = builder.inputType('RoutineBulkChanges', {
     removeRequiredIds: t.idList(),
     addRelatedIds: t.idList({ description: '« Relative à » added (never to itself).' }),
     removeRelatedIds: t.idList(),
-    estimate: t.int({ description: 'Minutes.' }),
     projectId: t.id(),
+    parentId: t.id({ description: 'Parent routine of each (put under it as its sub-routines); null: top-level.' }),
     priorityId: t.id(),
     typeId: t.id(),
     ...repetitionChangeFields(t),
@@ -551,7 +575,6 @@ const routineInput = (input: typeof RoutineInputType.$inferInput): RoutineInput 
   parentId: idOrNull(input.parentId),
   startDate: input.startDate,
   recurrence: input.recurrence as RoutineInput['recurrence'],
-  estimate: input.estimate ?? null,
   fromTime: input.fromTime ?? null,
   scheduleId: null,
   scheduleAnchor: null,
@@ -589,6 +612,10 @@ interface OccurrenceState {
   ruleDueDate: string;
   /** First day it can be done (its due day for a single day). */
   startDate: string;
+  /** Last day it can be done on: its due day, or the day the last window of its moments ends (a night: the day after). */
+  lastDate: string;
+  /** Instant it is late from (`occurrenceEndOf`): the end of its last window allowed, else the midnight after its real due day. */
+  lateFrom: Date;
   /** Day it shows on: its due day once past, today while it runs, its first day before. */
   shownDate: string;
   movedFrom: string | null;
@@ -611,6 +638,16 @@ const RoutineOccurrenceRef = builder.objectRef<OccurrenceState>('RoutineOccurren
     dueDate: t.field({ type: 'Date', description: 'Real due day: the last day of it that its condition allows a moment on (its last day when that day does).', resolve: (occurrence) => parseDay(occurrence.dueDate) }),
     ruleDueDate: t.field({ type: 'Date', description: 'Due day by its rule (or the day it was moved to), before its condition moves it back: the day an undo of a move goes back to.', resolve: (occurrence) => parseDay(occurrence.ruleDueDate) }),
     startDate: t.field({ type: 'Date', description: 'First day it can be done.', resolve: (occurrence) => parseDay(occurrence.startDate) }),
+    lateFrom: t.field({
+      type: 'DateTime',
+      description: 'Instant it is late from (Paris time): the midnight after its real due day, or the end of the last window of its moments started on its due day (a night due Monday: Tuesday 06:00).',
+      resolve: (occurrence) => occurrence.lateFrom,
+    }),
+    lastDate: t.field({
+      type: 'Date',
+      description: 'Last day it can be done on: its due day, or the day the last window of one of its moments started on its due day ends (a night due Monday: Tuesday); listed on those days with the end of its windows.',
+      resolve: (occurrence) => parseDay(occurrence.lastDate),
+    }),
     shownDate: t.field({ type: 'Date', description: 'Day it shows on: its due day once past, today while it runs, its first day before.', resolve: (occurrence) => parseDay(occurrence.shownDate) }),
     movedFrom: t.field({ type: 'Date', nullable: true, description: 'Day of the rule it was moved from (an exception).', resolve: (occurrence) => parseOptionalDay(occurrence.movedFrom) }),
     cancelled: t.exposeBoolean('cancelled', { description: 'Cancelled (an exception without a day): shown struck through, read only, given back by removing its exception.' }),
@@ -699,15 +736,25 @@ builder.queryFields((t) => ({
         return { routine, spans };
       });
       // Occurrences kept apart are identified by the day of their rule, maybe out of the period: their ticks too.
+      // `ORDO_DEBUG_TIMING=1`: the time spent on the end of each occurrence, logged once per request.
+      const timing = env.ORDO_DEBUG_TIMING ? { ms: 0, calls: 0 } : null;
       const outside = found.flatMap(({ routine, spans }) => spans.filter((span) => span.date < from || span.date > to).map((span) => ({ routineId: routine.id, date: parseDay(span.date) })));
       const more = outside.length ? await prisma.routineCheck.findMany({ where: { OR: outside }, select: { routineId: true, date: true, slot: true, doneAt: true } }) : [];
-      return found.flatMap(({ routine, spans }) => {
+      const result = found.flatMap(({ routine, spans }) => {
         // Its exceptions as it goes (its parent's when it inherits them).
         const moves = occurrences.liveMoves(occurrences.occurrenceTiming(routine, context), context);
         // A group (sub-routines not archived) is never ticked: its ticks of before are not read.
         const checks = occurrences.hasSubRoutines(routine.id, context) ? [] : [...routine.checks, ...more.filter((check) => check.routineId === routine.id)];
-        return spans.map(({ start, end, due = end, date, cancelled = false }) => {
+        return spans.map((span) => {
+          const { start, end, due = end, date, cancelled = false } = span;
           const ruleDay = movedFrom(moves, date);
+          // Its last day with a window and the instant it is late from: the end of its last window allowed.
+          const started = timing ? performance.now() : 0;
+          const ended = routines.occurrenceEndOf(routine, date, context, span);
+          if (timing) {
+            timing.ms += performance.now() - started;
+            timing.calls += 1;
+          }
           const ticks = new Map(checks.filter((check) => formatDay(check.date) === date).map((check) => [check.slot, check.doneAt]));
           return {
             routineId: routine.id,
@@ -715,6 +762,8 @@ builder.queryFields((t) => ({
             dueDate: due,
             ruleDueDate: end,
             startDate: start,
+            lastDate: ended.last,
+            lateFrom: ended.lateFrom,
             shownDate: routines.shownDay({ start, end: due }, today),
             movedFrom: ruleDay !== end ? ruleDay : null,
             cancelled,
@@ -723,6 +772,8 @@ builder.queryFields((t) => ({
           };
         });
       });
+      if (timing) console.info(`routineOccurrences ${from}…${to}: end of ${timing.calls} occurrences in ${timing.ms.toFixed(1)} ms.`);
+      return result;
     },
   }),
   routineChecks: t.prismaField({
@@ -742,7 +793,6 @@ builder.queryFields((t) => ({
 /** What deleting an occurrence of a routine did. */
 const RoutineOccurrenceDeletionRef = builder.objectRef<routines.RoutineOccurrenceDeletion>('RoutineOccurrenceDeletion').implement({
   fields: (t) => ({
-    archived: t.exposeBoolean('archived', { description: 'No occurrence left: the routine was archived.' }),
     comments: t.field({ type: [CommentSnapshotRef], description: 'Comments deleted with this occurrence alone (THIS), for an undo.', resolve: (deletion) => deletion.comments }),
   }),
 });
@@ -795,23 +845,30 @@ builder.mutationFields((t) => ({
       input: t.arg({ type: RoutineInputType, required: true }),
       restoring: t.arg.boolean({ description: 'Undo: archived values and hourless « avant » reminders given back are accepted, links out of the tree it moves back to are dropped; every other check is made.' }),
       confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
+      restoredMoves: t.arg({ type: ['Date'], description: RESTORED_MOVES_DESCRIPTION }),
     },
-    resolve: (_root, { id, input, restoring, confirmLoss }) =>
+    resolve: (_root, { id, input, restoring, confirmLoss, restoredMoves }) =>
       // An undo puts back what was there: nothing asked.
-      removedLinks(routines.updateRoutine(id, routineInput(input), { restoring: restoring ?? false, confirmLoss: restoring ? undefined : (confirmLoss ?? false) })),
+      removedLinks(
+        routines.withRestoredMoves(id, restoredMoves ?? [], () => routines.updateRoutine(id, routineInput(input), { restoring: restoring ?? false, confirmLoss: restoring ? undefined : (confirmLoss ?? false) })),
+      ),
   }),
   patchRoutine: t.field({
     type: RemovedLinksResult,
     description: 'Changes some fields of a routine (inline edits); moved to another project tree, it loses its links out of it (told back).',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: RoutinePatch, required: true }), confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }) },
-    resolve: async (_root, { id, input, confirmLoss }) => {
+    args: {
+      id: t.arg.id({ required: true }),
+      input: t.arg({ type: RoutinePatch, required: true }),
+      confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
+      restoredMoves: t.arg({ type: ['Date'], description: RESTORED_MOVES_DESCRIPTION }),
+    },
+    resolve: async (_root, { id, input, confirmLoss, restoredMoves }) => {
       const changes: Partial<RoutineInput> = {};
       if (input.label !== undefined && input.label !== null) changes.label = input.label;
       if (input.categoryIds) changes.categoryIds = input.categoryIds;
       if (input.priorityId !== undefined) changes.priorityId = idOrNull(input.priorityId);
       if (input.typeId !== undefined) changes.typeId = idOrNull(input.typeId);
       if (input.parentId !== undefined) changes.parentId = idOrNull(input.parentId);
-      if (input.estimate !== undefined) changes.estimate = input.estimate;
       if (input.assigneeIds) changes.assigneeIds = input.assigneeIds;
       if (input.beneficiaryIds) changes.beneficiaryIds = input.beneficiaryIds;
       if (input.beneficiaryRelationIds) changes.beneficiaryRelationIds = input.beneficiaryRelationIds;
@@ -836,7 +893,7 @@ builder.mutationFields((t) => ({
       if (input.cases !== undefined && input.cases !== null) changes.cases = input.cases as RoutineInput['cases'];
       if (input.moments !== undefined && input.moments !== null) changes.moments = input.moments as RoutineInput['moments'];
       if (input.slotCondition !== undefined) changes.slotCondition = (input.slotCondition ?? null) as RoutineInput['slotCondition'];
-      return removedLinks(routines.patchRoutine(id, changes, { confirmLoss: confirmLoss ?? false, inherit: input.inherit, clear: input.clear }));
+      return removedLinks(routines.withRestoredMoves(id, restoredMoves ?? [], () => routines.patchRoutine(id, changes, { confirmLoss: confirmLoss ?? false, inherit: input.inherit, clear: input.clear })));
     },
   }),
   moveRoutine: t.boolean({
@@ -860,8 +917,8 @@ builder.mutationFields((t) => ({
         removeRequiredIds: list(changes.removeRequiredIds),
         addRelatedIds: list(changes.addRelatedIds),
         removeRelatedIds: list(changes.removeRelatedIds),
-        estimate: changes.estimate,
         projectId: changes.projectId === undefined ? undefined : idOrNull(changes.projectId),
+        parentId: changes.parentId === undefined ? undefined : idOrNull(changes.parentId),
         priorityId: changes.priorityId === undefined ? undefined : idOrNull(changes.priorityId),
         typeId: changes.typeId === undefined ? undefined : idOrNull(changes.typeId),
         fromTime: changes.fromTime,
@@ -942,10 +999,10 @@ builder.mutationFields((t) => ({
   deleteRoutineOccurrence: t.field({
     type: RoutineOccurrenceDeletionRef,
     description:
-      'Deletes an occurrence (THIS: an exception) or it and the following ones (FOLLOWING), with their comments; tells whether the routine was archived (nothing left) and gives the comments deleted with THIS, for an undo.',
+      'Cancels an occurrence (THIS: an exception, struck through) or deletes it and the following ones (FOLLOWING, refused when nothing comes before: the routine itself is deleted), with their comments; gives the comments deleted with THIS, for an undo.',
     args: { id: t.arg.id({ required: true }), date: t.arg({ type: 'Date', required: true }), scope: t.arg({ type: EventScope, required: true }) },
     resolve: async (_root, { id, date, scope }) => {
-      if (scope === 'ALL') throw clientError('BAD_USER_INPUT', 'Archivez ou supprimez la routine elle-même.');
+      if (scope === 'ALL') throw clientError('BAD_USER_INPUT', 'Supprimez la routine elle-même.');
       return routines.deleteRoutineOccurrence(id, date, scope);
     },
   }),

@@ -16,9 +16,41 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 - **Ressources** : mails et dossiers de recherche (`features/mail`), tableaux de bord (`features/dashboards`) ; la bibliothèque (`features/library`) sera refaite.
 - **Activités, en dehors des trois panneaux** : alarmes (`AlarmForm`), minuteurs (`CountdownForm`), temps passés (`features/time`), créneaux et éphémérides (`features/calendar`, panneaux d'un créneau et d'une occurrence), personnes (contributeurs, membres, proches), projets (`ProjectForm`), espaces (`features/workspaces`).
 
+## Exceptions des évènements
+
+- **Prévision réalisée :** son occurrence est une occurrence supprimée de sa règle, le mouvement réalisé un mouvement à part : rien ne relie les deux (la sorte « réalisée le… » viendra avec les écrans des prévisions).
+- **Sans tests :** l'API et le web n'ont pas encore de tests ; l'aller-retour des exceptions (rétablir, modifier, avec commentaires, temps et liens de routines) n'est vérifié que par relecture.
+
+## Début des cas
+
+- **Occurrence qui dure plusieurs jours :** un ancien cas (créneau, éphéméride, cas de routine) avec une période dont la dernière occurrence la dépassait s’arrêtait à la fin de la période ; lu avec la fin dans sa règle, elle va jusqu’à son dernier jour. Pour une routine, cette dernière occurrence a donc un autre jour dû : ses coches, commentaires et exceptions, rangés par l’ancien jour dû (la fin de la période), ne la retrouvent plus (rare : un ancien cas avec une période et des occurrences de plusieurs jours). De même, une occurrence commencée avant la période d’un ancien cas et qui y entrait se montre maintenant depuis son premier jour, avant la période. Le « Début » d’un cas de la plus ancienne forme (`pattern`) est un jour technique (un lundi, un 1er du mois ou de l’année, souvent avant la période) : avant le début de la période, ni le résumé ni le champ « Début » (vide, « Dès le début ») ne le montrent, mais il reste enregistré tant que le champ n’est pas changé. Voir [Dates](business-rules/cross-cutting/dates.md#répétition-par-cas).
+
+## Répétitions en semaines paires / impaires
+
+- **Passage de l’année :** les limites d’une règle par une durée (ou des horaires de plus d’une semaine) comptent deux semaines d’écart entre deux semaines de même parité ; les semaines 53 et 1, impaires toutes deux, se suivent : une occurrence de plus de 7 jours en semaines impaires peut y chevaucher la suivante. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
+
+## Plages par jours
+
+- **Nuit qui chevauche le lendemain :** le refus « Des horaires se chevauchent. » compare les plages par leur heure de début, entre celles qui commencent un même jour ; une plage qui finit le lendemain (22:00–06:00, le lundi) n'est pas comparée à une plage du mardi (05:00–07:00) : leur chevauchement réel n'est pas refusé (déjà le cas avant les jours par plage, pour une règle quotidienne). Voir [Dates](business-rules/cross-cutting/dates.md#plages-par-jours).
+
+- **Coupure au milieu d'une occurrence de plusieurs jours :** « Celle-ci et les suivantes » sur un créneau d'un autre jour que le premier d'une occurrence mensuelle ou annuelle de plusieurs jours (le 15 pendant 3 jours, une plage le 2e jour, déplacée du 16 au 17) : la partie d'avant garde cette occurrence et la suite la recommence, une plage s'y montre deux fois. Voir [Dates](business-rules/cross-cutting/dates.md#plages-par-jours).
+
+## Occurrences supprimées des évènements
+
+- **Rétablir dans une série à nombre de fois :** une occurrence supprimée ne compte pas ; rétablie, elle compte, et la dernière de la série en sort, sans confirmation de ce qu'elle perd (commentaires, temps, listes, liens de routines).
+- **Morceaux de série :** une série décalée ou coupée en plusieurs morceaux (semaines paires / impaires, jours qui changent de semaine) : seuls la série modifiée et la nouvelle rangent leurs occurrences supprimées dans la table ; les autres morceaux les gardent dans leur règle (lues de même) jusqu'à leur prochain enregistrement.
+- **Plus de 5000 occurrences supprimées :** la règle envoyée au web les porte toutes ; au-delà de 5000, elle n'est plus lisible.
+
+## Exceptions encore dans la règle
+
+- **Période en mots des semaines types :** le texte « du … au … » des semaines types (`packages/shared/src/calendar/typical-weeks.ts`, document « Semaines types ») n'utilise pas encore `periodInWords` : la brique est côté web, le document est écrit côté partagé ; il garde « du 3 nov. 2026 au 12 nov. 2026 ».
+- **Pas encore sorties partout :** alarmes, mouvements prévus, factures récurrentes, créneaux et éphémérides rangent leurs exceptions à part (colonne `exceptions`) ; évènements (règle lue avec la table `CalendarEventException`, `deletedUncounted`), routines (`rule.exceptions` à côté de `moves`), horaires des tâches (règles des cas) les gardent encore dans la règle, et leurs anciennes pauses sont encore lues à la lecture. Le garde eslint qui interdit toute exception dans une règle viendra avec eux. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
+- **Occurrence annulée d'un évènement :** elle prend encore une des « N fois » (la table `CalendarEventException`, `calledOff`, n'est pas lue par le nombre de fois) ; partout ailleurs une occurrence annulée n'en prend aucune.
+- **Mémoire des lectures :** une règle lue avec les exceptions de son élément (`storedRepetition`) est une nouvelle liste à chaque lecture : les jours supprimés et annulés sont recalculés à chaque lecture (les sonneries d'une alarme relisent sa règle chaque semaine cherchée).
+
 ## Comportements à confirmer
 
-- **Libellé fixe incomplet** : le libellé de `SettingsItemForm`, `ShoppingForm`, `MailAccountForm` et « Libellé du service » de `ClientPartyForms` est encore un `TextInput` (pas fixe au défilement, hors de la garde eslint, qui ne voit que le texte « Libellé ») ; celui de `WorkSchedulesManager` est dans une ligne avec « Type » (`sticky={false}`). Les résumés de « Ressources » (tâches, routines, évènements) manquent : listes de courses et fiches sont chargées dans leurs composants.
+- **Libellé fixe** : celui de `WorkSchedulesManager` est dans une ligne avec « Type » (`sticky={false}`), donc pas fixe au défilement. La garde eslint ne voit que le texte « Libellé » (pas « Nom » ni un libellé calculé). L'« Objet » d'un document comptable (`DocumentEditor`, `ImportedDocumentForm`) reste un `TextInput`, hors de la garde.
 
 - **SIREN / SIRET obligatoire :** mention obligatoire de tout document comptable pour un client société (pas pour un particulier), mais la validation (`finalizeDocument`) ne refuse pas un client société sans SIREN ni SIRET : le document est émis sans la mention. Voir [Règles de la facturation](business-rules/finances/accounting.md#clients--coordonnées-services-contacts). _à confirmer_
 
@@ -31,6 +63,7 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 - **Programmer un mail pendant l’heure vécue deux fois :** au passage à l’heure d’hiver à Paris (02:00–03:00 vécue deux fois), le sélecteur de « Envoyer plus tard » compare des heures de Paris sans distinguer les deux passages : un moment à venir du second passage peut être refusé au clic (« Choisissez un moment à venir. »). Voir [Mails](features/resources/mail.md#programmer). _à corriger_
 - **Personnes liées dans des états différents :** un contributeur et sa relation déjà enregistrés l'un archivé, l'autre non, le restent (aucune migration ne les aligne) ; le prochain archivage ou la prochaine restauration de l'un met l'autre dans le même état. Voir [Archivage](business-rules/cross-cutting/archiving.md#personnes-liées). _passer, rien n'est archivé pour l'instant en prod_
 - **Durée « Jusqu’à un jour » sans numéro de jour :** une durée enregistrée sans jour (données anciennes, `day` vide) affiche 1 dans le champ (`DurationFields`), alors que le calcul prend le jour du premier jour de l’occurrence (`spanEnd`) et que son libellé reste vide (« jusqu’au »). Voir [Dates](business-rules/cross-cutting/dates.md#répétitions). _à corriger_
+- **Ancien évènement dont la fin est avant le début :** l’API refuse aujourd’hui une fin avant le début (`calendarEventInputSchema`), mais un évènement enregistré avant ainsi garde sa fin. L’agenda le dessine sur 1 heure depuis son début (FullCalendar ignore une fin avant le début et prend sa durée par défaut), alors que sa carte et son panneau disent « 10:00 – 09:00 », qu’il n’occupe personne (de son début à sa fin, rien) et que ses rappels « avant la fin » sonnent avant son début. Voir [Agenda](business-rules/activities/calendar.md). _à décider : le lire comme fini à son début (ou une heure après), partout de la même façon_
 - **Lien de routine d’un jour qui montre plusieurs occurrences perdues :** quand une série décalée perd des occurrences, un lien de routine dont le jour montre plusieurs occurrences de l’évènement part par son jour (vers la série qui a ce jour, sinon celle de l’occurrence modifiée), même si toutes ces occurrences sont perdues et leurs commentaires supprimés. Voir [Agenda](business-rules/activities/calendar.md). _à confirmer_
 
 ## Écarts relevés par les tests
@@ -46,3 +79,13 @@ Aucun pour l’instant.
 - **Unicité des libellés dans les arbres :** aucune contrainte dans le schéma pour les projets, fiches, listes, comptes, catégories et emplacements ; à confirmer arbre par arbre (les tâches, évènements et routines n’ont pas de libellé unique ; les calendriers en ont un). Voir [Noms et libellés](business-rules/cross-cutting/naming.md). _pas d'unicité pour les emplacement ; unicité pour les comptes ; projets fiches, listes et catégories à voir plus tard_
 - **Partage multi-utilisateur :** aucun rôle ni permission par espace dans le code actuel ; prévu sur la branche `multi-user-sharing`. Voir [Espaces et accès](business-rules/cross-cutting/workspaces-and-access.md). À limiter alors aux espaces de l'utilisateur connecté : les lectures d'autres espaces par `unscopedPrisma` qui prennent aujourd'hui « tout espace autre que l'espace courant » — `foreignScheduleKinds` et `otherWorkspaceSchedules` (`services/calendar/work-schedules.ts`), `assertConditionSchedules` et `loadSlotsOn` (`services/calendar/slot-conditions.ts`), et `settleScheduleChange` (`services/routines/routines.ts`), qui lit et règle les routines des autres espaces par `runInWorkspace`. De même les contextes du budget partagés entre espaces (`syncKindContexts`, `addSharedContexts`, `assertKindContextsKept` dans `services/treasury/treasury-contexts.ts`, qui prennent « tous les espaces »), et `contextEphemerides` (`services/treasury/treasury-team.ts`), qui lit les éphémérides d'un type d'un autre espace. Les sonneries hors de l'app (`services/tasks/outside-rings.ts`) sont poussées à tous les utilisateurs pour tous les espaces : à limiter aux espaces de chacun. Les minuteurs (`services/tasks/countdowns.ts`, `startCountdown`) enregistrent l'espace (`workspaceId`) et le lien (`path`) envoyés sans les vérifier côté serveur (espace de l'utilisateur, chemin de l'app). Le « Moi » des conditions des règles d'automatisation des tâches est celui du premier utilisateur (`firstUserContributorId`) : à revoir (l'utilisateur qui agit, ou l'auteur de la règle).
 - **Dossier `components/address/` vide :** à supprimer, ou à garder pour une brique commune. Voir [Adresses](web/components/address.md). _il devrait contenir un composant puisque les adresses sont utilisées dans les clients, leurs services et la société_
+
+## Expérience utilisateur
+
+Écarts aux [règles d’expérience utilisateur](ux.md), relevés sans audit complet :
+
+- Téléphone : les écrans sont peu adaptés aux petits écrans (densité, panneaux, tableaux).
+- Clavier : pas de raccourcis pour les actions fréquentes, pas de recherche rapide accessible de partout, pas de navigation au clavier dans les tableaux (flèches, Entrée, Échap, Espace).
+- Formulaires très simples (alarmes, minuteurs, listes de réglages) encore ouverts dans le panneau latéral, pas modifiés sur place.
+- Aperçu d’un évènement en lecture (modale) pas encore fait : un clic ouvre le panneau.
+- Rédaction d’un mail dans le panneau latéral (verrouillé), pas comme dans une messagerie connue : viser une fenêtre de rédaction flottante en bas à droite, réductible, agrandissable, plusieurs à la fois, la boîte restant accessible derrière.

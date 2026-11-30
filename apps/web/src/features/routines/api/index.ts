@@ -1,7 +1,7 @@
 import { routinesKey } from '../../../lib/query-keys';
 import { linkInputs } from '../../../lib/links';
 import { untilNextParisDay } from '../../../lib/dates';
-import { ancestorsOf, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type RoutineInheritableField } from '@ordo/shared';
+import { ancestorsOf, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type RoutineInheritableField } from '@ordo/shared';
 import { ownedFields } from '../../../components/inheritance/inheritance';
 import { routineRow } from '../lib/routine-inheritance';
 import type { Reminder, RoutineBulkChanges } from '@ordo/shared';
@@ -56,7 +56,6 @@ const RoutinesDataDocument = graphql(`
       parentId
       startDate
       recurrence
-      estimate
       fromTime
       dueTime
       slotCondition
@@ -77,11 +76,13 @@ const RoutinesDataDocument = graphql(`
           slot
           fromTime
           dueTime
+          endDays
         }
         openingSlots {
           slot
           fromTime
           dueTime
+          endDays
         }
       }
       cases
@@ -96,6 +97,8 @@ const RoutinesDataDocument = graphql(`
         done
         doneAt
         windows
+        endDays
+        endTime
       }
       windowFrom
       windowTo
@@ -120,6 +123,7 @@ const RoutinesDataDocument = graphql(`
       relatedIds
       currentDate
       currentDueDate
+      currentLateFrom
       currentRuleDueDate
       firstDate
       nextDate
@@ -204,16 +208,16 @@ const CreateRoutineDocument = graphql(`
 `);
 
 const UpdateRoutineDocument = graphql(`
-  mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean) {
-    updateRoutine(id: $id, input: $input, restoring: $restoring, confirmLoss: $confirmLoss) {
+  mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredMoves: [Date!]) {
+    updateRoutine(id: $id, input: $input, restoring: $restoring, confirmLoss: $confirmLoss, restoredMoves: $restoredMoves) {
       removedLinks
     }
   }
 `);
 
 const PatchRoutineDocument = graphql(`
-  mutation PatchRoutine($id: ID!, $input: RoutinePatch!, $confirmLoss: Boolean) {
-    patchRoutine(id: $id, input: $input, confirmLoss: $confirmLoss) {
+  mutation PatchRoutine($id: ID!, $input: RoutinePatch!, $confirmLoss: Boolean, $restoredMoves: [Date!]) {
+    patchRoutine(id: $id, input: $input, confirmLoss: $confirmLoss, restoredMoves: $restoredMoves) {
       removedLinks
     }
   }
@@ -294,7 +298,6 @@ const ChangeRoutineOccurrenceDocument = graphql(`
 const DeleteRoutineOccurrenceDocument = graphql(`
   mutation DeleteRoutineOccurrence($id: ID!, $date: Date!, $scope: CalendarEventScope!) {
     deleteRoutineOccurrence(id: $id, date: $date, scope: $scope) {
-      archived
       comments {
         body
         createdAt
@@ -321,6 +324,8 @@ const RoutineOccurrencesDocument = graphql(`
       dueDate
       ruleDueDate
       startDate
+      lastDate
+      lateFrom
       shownDate
       movedFrom
       cancelled
@@ -333,6 +338,8 @@ const RoutineOccurrencesDocument = graphql(`
         done
         doneAt
         windows
+        endDays
+        endTime
       }
     }
   }
@@ -369,12 +376,25 @@ async function fetchRoutinesData(): Promise<RoutinesDataQuery> {
 }
 
 /**
- * Routines and their categories. Refreshed when the window gets the focus back and when the day changes in Paris
- * (the current occurrences move with the day).
+ * Milliseconds until the current occurrences of the routines may change: the next day in Paris, or sooner the end of
+ * the last window of a current occurrence still running (a night due the day before, at 06:00: the next one becomes
+ * current).
+ * @param {RoutinesDataQuery | undefined} data Routines loaded.
+ * @returns {number} Milliseconds.
+ */
+function untilRoutinesChange(data: RoutinesDataQuery | undefined): number {
+  const now = Date.now();
+  const ends = (data?.routines ?? []).map((routine) => (routine.currentLateFrom ? new Date(routine.currentLateFrom).getTime() - now + 1000 : Infinity)).filter((wait) => wait > 0);
+  return Math.min(untilNextParisDay(), ...ends);
+}
+
+/**
+ * Routines and their categories. Refreshed when the window gets the focus back, when the day changes in Paris and when
+ * the last window of a current occurrence ends (the current occurrences move with them).
  * @returns {UseQueryResult<RoutinesDataQuery>} Query state.
  */
 export function useRoutinesData() {
-  return useQuery({ queryKey: routinesKey, queryFn: fetchRoutinesData, refetchOnWindowFocus: true, refetchInterval: untilNextParisDay, refetchIntervalInBackground: true });
+  return useQuery({ queryKey: routinesKey, queryFn: fetchRoutinesData, refetchOnWindowFocus: true, refetchInterval: (query) => untilRoutinesChange(query.state.data), refetchIntervalInBackground: true });
 }
 
 /**
@@ -435,7 +455,6 @@ function draftRoutine(input: RoutineInput, routines: readonly Routine[]): Routin
     hasSubRoutines: false,
     startDate: input.startDate,
     recurrence: input.recurrence,
-    estimate: input.estimate ?? null,
     fromTime: input.fromTime ?? null,
     dueTime: input.dueTime ?? null,
     slotCondition: input.slotCondition ?? null,
@@ -467,6 +486,7 @@ function draftRoutine(input: RoutineInput, routines: readonly Routine[]): Routin
     relatedIds: input.relatedIds ?? [],
     currentDate: null,
     currentDueDate: null,
+    currentLateFrom: null,
     currentRuleDueDate: null,
     firstDate: null,
     nextDate: null,
@@ -591,7 +611,6 @@ export interface RoutinePatchValues {
   priorityId?: string | null;
   typeId?: string | null;
   parentId?: string | null;
-  estimate?: number | null;
   assigneeIds?: string[];
   beneficiaryIds?: string[];
   beneficiaryRelationIds?: string[];
@@ -617,6 +636,8 @@ export interface RoutinePatchValues {
   inherit?: RoutineInheritableField[];
   /** Fields emptied on purpose (« Vider »; never its first time nor its repetition). */
   clear?: RoutineInheritableField[];
+  /** Days of the rule of exceptions restored with the change, all or nothing (sent apart from the patch). */
+  restoredMoves?: string[];
 }
 
 export type { RoutineBulkChanges };
@@ -635,8 +656,7 @@ export function routineInputOf(routine: Routine): RoutineInput {
     typeId: routine.typeId,
     parentId: routine.parentId,
     startDate: routine.startDate,
-    recurrence: routine.recurrence as Recurrence,
-    estimate: routine.estimate,
+    recurrence: storedRecurrence(routine.recurrence) ?? (routine.recurrence as Recurrence),
     fromTime: routine.fromTime,
     dueTime: routine.dueTime,
     slotCondition: readSlotCondition(routine.slotCondition),
@@ -681,6 +701,9 @@ function withBulkChanges(routine: Routine, changes: RoutineBulkChanges): Routine
     requiredIds: changedList(routine.requiredIds, changes.addRequiredIds, changes.removeRequiredIds).filter((id) => id !== routine.id),
     relatedIds: changedList(routine.relatedIds, changes.addRelatedIds, changes.removeRelatedIds).filter((id) => id !== routine.id),
     ...routineBulkValues(changes),
+    ...(changes.parentId !== undefined && { parentId: changes.parentId }),
+    // Made top-level: it inherits nothing any more.
+    ...(changes.parentId === null && { inheritedFields: [] }),
     ...(changes.fromTime !== undefined && { fromTime: changes.fromTime }),
     ...(changes.dueTime !== undefined && { dueTime: changes.dueTime }),
     ...(changes.startDate !== undefined && { startDate: changes.startDate }),
@@ -712,7 +735,13 @@ export function useRoutineMutations() {
       }),
     ),
     // A change of project attaches the assignees to it: the contributors (task data) are refreshed too.
-    update: useRoutineMutation(async (variables: { id: string; input: RoutineInput }) => withLossConfirmation(async (confirmLoss) => (await execute(UpdateRoutineDocument, { ...variables, confirmLoss })).updateRoutine), undefined, [tasksQueryKey]),
+    // Exceptions restored with it (`restoredMoves`): all or nothing, with the save.
+    update: useRoutineMutation(
+      async (variables: { id: string; input: RoutineInput; restoredMoves?: string[] }) =>
+        withLossConfirmation(async (confirmLoss) => (await execute(UpdateRoutineDocument, { ...variables, confirmLoss })).updateRoutine),
+      undefined,
+      [tasksQueryKey],
+    ),
     /** Copies the sub-routines of a routine under its copy (theirs too). */
     copySubRoutines: useRoutineMutation(async (variables: { fromId: string; toId: string }) => (await execute(CopySubRoutinesDocument, variables)).copySubRoutines),
     /**
@@ -739,12 +768,14 @@ export function useRoutineMutations() {
       [tasksQueryKey, timeQueryKey],
     ),
     patch: useRoutineMutation(
-      async (variables: { id: string; input: RoutinePatchValues }) => withLossConfirmation(async (confirmLoss) => (await execute(PatchRoutineDocument, { ...variables, confirmLoss })).patchRoutine),
+      // Exceptions restored with it (`restoredMoves`, sent apart): all or nothing, with the change.
+      async ({ id, input: { restoredMoves, ...input } }: { id: string; input: RoutinePatchValues }) =>
+        withLossConfirmation(async (confirmLoss) => (await execute(PatchRoutineDocument, { id, input, confirmLoss, restoredMoves })).patchRoutine),
       (data, { id, input }) =>
         patchRoutine(data, id, (routine) => ({
           // Its values given are its own at once; inherited again or emptied, the refresh tells their values.
           ...ownedFields(routine, routineFieldsGiven(input)),
-          ...(Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'inherit' && key !== 'clear')) as Partial<Routine>),
+          ...(Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'inherit' && key !== 'clear' && key !== 'restoredMoves')) as Partial<Routine>),
           reminders: input.reminders ? readReminderOutputs(input.reminders) : routine.reminders,
         })),
       [tasksQueryKey],

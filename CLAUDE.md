@@ -22,10 +22,18 @@ The global rule « reuse before writing, never write the same thing twice » (`~
 
 `docs/code-redundancies.md` lists only the redundancies still present; the shared bricks and their roles are in `docs/web/` and `docs/shared/`. Lint guards live in `apps/web/eslint.config.js`.
 
+## Content first (see docs/ux.md)
+
+Every UI change follows `docs/ux.md` (the UX rules, read it before any UI work). Ordo is business software, not a public website: UX over UI, the content comes first. Titles, navigation, search, filters, sorts and toolbars stay readable and recognisable as such, but never take too much space from the content (compact headers and toolbars, no oversized titles or empty bands).
+
+- The essential actions (add, edit, bulk edit, delete, cancel…) and the information that identifies a content stay visible on screen at all times, when the screen size allows it.
+- An action takes 3 clicks at most, and the user never has to think about where or how to do it: the action sits where its content is. Rare exceptions balance the workflow against dense forms (e.g. a repetition and its exceptions stay in their own modal, out of the heavy routine and task forms).
+- Where there is a lot of information, it can be folded (collapsible groups with a summary), except the essential information: identification, description, comments.
+
 ## Other rules
 
 - Folder layout: web `features/<feature>/{api,pages,components,hooks,lib}`, web `components/<domain>`, `packages/shared/src/<domain>`, `apps/api/src/services/<domain>`.
-- One shared component per UI role; forms in the side panel (`openFormPanel`), modals only for confirmations, except a sub-form of a field opened from the panel (repetition, exceptions, hours).
+- One shared component per UI role; forms in the side panel (`openFormPanel`), except very simple forms (alarms, timers, categories and other settings lists), edited in place in their card or row; modals only for confirmations, except a sub-form of a field opened from the panel (repetition, exceptions, hours).
 - Migrations are append-only and must run on PostgreSQL 9.6.
 - JSDoc on every function. Icons: `@phosphor-icons/react`.
 - The documents library (`features/library`, `services/library`) will be rewritten: leave it alone.

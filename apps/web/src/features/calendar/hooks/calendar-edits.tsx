@@ -1,14 +1,19 @@
 import { openFormPanel } from '../../../components/panels/panels';
-import { changedScheduleSlot, slotWords, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
-import { notifyFailure, notifySuccess, notifyWithUndo, ON_ERROR, onMutationError, toastCallbacks } from '../../../lib/notify';
+import { changedScheduleSlot, movedScheduleSeries, scheduleFollowingOffered, slotWords, UserError, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
+import { notifyError, notifyFailure, onMutationError, toastCallbacks } from '../../../lib/notify';
 import { useRoutineMutations, type Routine } from '../../routines/api';
 import * as fmt from '../../../lib/format';
 import { ruleScheduleInput, useWorkScheduleMutations, type CalendarEventScope } from '../api';
-import { askScope } from '../lib/ask-scope';
+import { askScope } from '../../../components/recurrence/ask-scope';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
 import { fetchLostOnDelete } from '../../time/api';
 import { scopeLostNote } from '../../time/lib/lost-on-delete';
 import { RoutineOccurrenceForm, SlotEditForm } from '../components/CalendarEditForms';
+import { INHERITED_SKIP_REFUSAL, routineFollowingOffered, skippedRepetition } from '../../routines/lib/skipped-repetition';
+import { useRoutineRowsActions } from '../../routines/components/RoutineBulkBar';
+import { useDeleteSchedules } from './use-delete-schedules';
+import { runAction } from '../../../components/data-table/selection/selection-actions';
+import { useCancelOccurrence } from '../../routines/hooks/use-cancel-occurrence';
 
 /** Time of the day of a routine occurrence shown in the calendar. */
 interface RoutineSlotTimes {
@@ -43,7 +48,10 @@ export interface RoutineOccurrenceRef {
  */
 export function useCalendarEdits() {
   const { update } = useWorkScheduleMutations();
-  const { changeOccurrence, deleteOccurrence, removeMove } = useRoutineMutations();
+  const { changeOccurrence, deleteOccurrence, patch } = useRoutineMutations();
+  const cancelOccurrence = useCancelOccurrence();
+  const routineRowsActions = useRoutineRowsActions();
+  const deleteSchedules = useDeleteSchedules();
 
   /**
    * Moves, stretches or deletes (no change) a slot of a schedule (a créneau or an éphéméride: its own words); an
@@ -58,13 +66,18 @@ export function useCalendarEdits() {
     const words = slotWords(schedule.ephemeris);
     // An éphéméride of a single day moved to another day moves with its period: nothing to choose.
     const wholePeriod = schedule.ephemeris && schedule.startDate === schedule.endDate && change && change.date !== slot.date;
-    const scope = wholePeriod ? 'ALL' : await askScope({ action: change ? 'update' : 'delete', title: `${change ? 'Modifier' : 'Supprimer'} ${words.recurring}` });
+    const scope = wholePeriod
+      ? 'ALL'
+      : await askScope({ action: change ? 'update' : 'delete', allowFollowing: scheduleFollowingOffered(schedule, slot), title: `${change ? 'Modifier' : 'Supprimer'} ${words.recurring}` });
     if (!scope) return revert?.();
     let next: ReturnType<typeof changedScheduleSlot>;
     try {
       // A case on the last day of the month moved to another day: its new rule is asked first (given up: put back).
       next = await withMovedRuleChoice((movedRule) => changedScheduleSlot(schedule, slot, change, scope, movedRule));
     } catch (error) {
+      // Its last case deleted (« Toutes », or « Celle-ci et les suivantes » from its first day): the schedule itself goes,
+      // after its usual confirmation (a schedule has a case at least); never archived.
+      if (!change && error instanceof UserError && error.message === words.lastHours) return runAction(deleteSchedules([schedule]));
       notifyFailure(error, 'Changement impossible.');
       return revert?.();
     }
@@ -86,11 +99,12 @@ export function useCalendarEdits() {
    * @param {string} to New day.
    * @param {{ fromTime: string | null, dueTime: string | null }} times New times.
    * @param {() => void} [revert] Puts it back in the calendar (cancelled or failed). Optional.
+   * @param {string | null} [movedFrom] Day of the rule it was moved from, if any (« Celle-ci et les suivantes » is judged on the day of its rule). Optional.
    * @returns {Promise<void>}
    */
-  const changeRoutine = async (occurrence: RoutineOccurrenceRef, to: string, times: { fromTime: string | null; dueTime: string | null }, revert?: () => void) => {
+  const changeRoutine = async (occurrence: RoutineOccurrenceRef, to: string, times: { fromTime: string | null; dueTime: string | null }, revert?: () => void, movedFrom: string | null = null) => {
     const { routine, date, slot } = occurrence;
-    const scope = await askScope({ action: 'update', title: 'Modifier une routine', allowFollowing: true, allowAll: true });
+    const scope = await askScope({ action: 'update', title: 'Modifier une routine', allowFollowing: routineFollowingOffered(routine, movedFrom ?? date), allowAll: true });
     if (!scope) return revert?.();
     changeOccurrence.mutate(
       { id: routine.id, date, scope, to, slot: slot.index, ...times },
@@ -105,36 +119,34 @@ export function useCalendarEdits() {
   };
 
   /**
-   * Cancels an occurrence of a routine (it stays shown struck through, with its comments), or deletes it and
-   * the following ones, telling the comments deleted with them; « Annuler » gives a single occurrence back.
+   * Deletes an occurrence of a routine, asking which ones: this one (a « rien » exception on the day of its rule, on
+   * every case that has that day: its comments, checklist and links go, once confirmed), it and the following ones
+   * (the repetition stops before it, the previous ones untouched; not offered on its first nor its last one), or all
+   * of them; all delete the routine itself (its usual confirmation: its
+   * sub-routines, what is lost), never archive it.
    * @param {RoutineOccurrenceRef} occurrence Occurrence.
    * @param {string | null} movedFrom Day of the rule it was moved from, if any.
    * @returns {Promise<void>}
    */
-  const removeRoutine = async (occurrence: RoutineOccurrenceRef, movedFrom: string | null) => {
+  const deleteRoutine = async (occurrence: RoutineOccurrenceRef, movedFrom: string | null) => {
     const { routine, date, dueDate } = occurrence;
-    const [THIS, FOLLOWING] = await Promise.all((['THIS', 'FOLLOWING'] as const).map((scope) => fetchLostOnDelete({ routineOccurrence: { id: routine.id, date, scope } })));
-    // This one is cancelled (it stays, struck through), it and the following ones really disappear.
-    const scope = await askScope({
-      action: 'cancelOrDelete',
-      title: 'Annuler ou supprimer une occurrence de routine',
-      allowFollowing: true,
-      allowAll: false,
-      note: scopeLostNote({ THIS, FOLLOWING }),
-    });
+    const ruleDay = movedFrom ?? date;
+    const following = routineFollowingOffered(routine, ruleDay);
+    const FOLLOWING = following ? await fetchLostOnDelete({ routineOccurrence: { id: routine.id, date, scope: 'FOLLOWING' } }) : undefined;
+    const scope = await askScope({ action: 'delete', title: 'Supprimer une occurrence de routine', allowFollowing: following, note: FOLLOWING && scopeLostNote({ FOLLOWING }) });
     if (!scope) return;
-    deleteOccurrence.mutate(
-      { id: routine.id, date, scope },
-      {
-        onError: onMutationError,
-        onSuccess: ({ archived, comments }) => {
-          if (archived) notifySuccess(`Plus aucune occurrence : « ${routine.label} » est archivée.`);
-          // « Annuler » gives the occurrence back as it was before (its day, kept apart, its times), with its comments.
-          else if (scope === 'THIS') notifyWithUndo(`Occurrence du ${fmt.dayLong(dueDate)} annulée.`, () => removeMove.mutate({ id: routine.id, from: movedFrom ?? date, comments, undo: true }, ON_ERROR));
-          else notifySuccess(`« ${routine.label} » s’arrête avant le ${fmt.dayLong(dueDate)}.`);
-        },
-      },
-    );
+    if (scope === 'THIS') {
+      const input = skippedRepetition(routine, ruleDay);
+      if (!input) return notifyError(INHERITED_SKIP_REFUSAL);
+      patch.mutate({ id: routine.id, input }, toastCallbacks(`Occurrence du ${fmt.dayLong(dueDate)} supprimée.`));
+      return;
+    }
+    // All of them, or from its first one: the routine itself (as « Supprimer la routine »).
+    if (scope === 'ALL' || !routine.firstDate || ruleDay <= routine.firstDate) {
+      runAction(routineRowsActions([routine]).remove);
+      return;
+    }
+    deleteOccurrence.mutate({ id: routine.id, date, scope }, toastCallbacks(`« ${routine.label} » s’arrête avant le ${fmt.dayLong(dueDate)}.`));
   };
 
   /**
@@ -148,12 +160,15 @@ export function useCalendarEdits() {
   const openSlot = async (schedule: WorkScheduleRule, label: string, slot: ScheduleSlotTime) => {
     // Dismissed: no scope, the panel opens read only.
     const words = slotWords(schedule.ephemeris);
-    const scope = await askScope({ action: 'update', title: `Modifier ${words.recurring}`, note: 'Les modifications faites dans le panneau, chacune enregistrée aussitôt, s’y appliqueront.' });
+    const scope = await askScope({ action: 'update', allowFollowing: scheduleFollowingOffered(schedule, slot), title: `Modifier ${words.recurring}`, note: 'Les modifications faites dans le panneau, chacune enregistrée aussitôt, s’y appliqueront.' });
+    // An occurrence moved to another day, « Celle-ci et les suivantes » or « Toutes »: the values of its series on its
+    // own day, as an event changed alone; the panel stays the one of that occurrence.
+    const series = scope && scope !== 'THIS' ? movedScheduleSeries(schedule, slot)?.series : undefined;
     openFormPanel(`${words.title} du ${fmt.dayLong(slot.date)}`, (close) => (
       <SlotEditForm
         label={label}
         schedule={schedule}
-        slot={slot}
+        slot={series ?? slot}
         scope={scope}
         onClose={close}
         onDelete={(current, now) => {
@@ -177,21 +192,25 @@ export function useCalendarEdits() {
     const scope: CalendarEventScope | null =
       occurrence.cancelled || occurrence.archived
         ? 'THIS'
-        : await askScope({ action: 'update', title: 'Modifier une routine', note: 'Les modifications faites dans le panneau, chacune enregistrée aussitôt, s’y appliqueront.' });
+        : await askScope({ action: 'update', title: 'Modifier une routine', allowFollowing: routineFollowingOffered(occurrence.routine, movedFrom ?? occurrence.date), note: 'Les modifications faites dans le panneau, chacune enregistrée aussitôt, s’y appliqueront.' });
     openFormPanel(`« ${occurrence.routine.label} » du ${fmt.dayLong(occurrence.dueDate)}`, (close) => (
       <RoutineOccurrenceForm
         occurrence={occurrence}
         movedFrom={movedFrom}
         scope={scope}
         onClose={close}
+        onCancel={() => {
+          close();
+          cancelOccurrence.cancel({ routineId: occurrence.routine.id, date: occurrence.date, dueDate: occurrence.dueDate, movedFrom });
+        }}
         onDelete={() => {
           close();
-          void removeRoutine(occurrence, movedFrom);
+          void deleteRoutine(occurrence, movedFrom);
         }}
         onRestore={() => {
           close();
           // As before its cancel (its day, kept apart, its times), as « Annuler » of the cancel does.
-          removeMove.mutate({ id: occurrence.routine.id, from: occurrence.date, undo: true }, toastCallbacks(`Occurrence du ${fmt.dayLong(occurrence.date)} rétablie.`));
+          cancelOccurrence.restore({ routineId: occurrence.routine.id, date: occurrence.date, dueDate: occurrence.dueDate });
         }}
       />
     ));

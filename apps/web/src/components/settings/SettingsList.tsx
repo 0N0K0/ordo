@@ -1,6 +1,6 @@
 import { InlineActions, type RowMenuEntry } from '../actions/ActionsMenu';
 import { Group, Text, ThemeIcon } from '@mantine/core';
-import { ArchiveIcon, ArrowCounterClockwiseIcon, PencilSimpleIcon, PlusIcon, TagIcon, TrashIcon } from '@phosphor-icons/react';
+import { ArchiveIcon, ArrowCounterClockwiseIcon, CheckIcon, PencilSimpleIcon, PlusIcon, TagIcon, TrashIcon } from '@phosphor-icons/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { capitalize, agreed } from '@ordo/shared';
 import { archivedMessage, archiveWithUndo, useSetArchived, useArchivedToggle, unarchived } from '../../lib/archive';
@@ -11,12 +11,13 @@ import { confirmDestructive } from '../dialogs/confirm-destructive';
 import { EmptyState } from '../feedback/EmptyState';
 import { ListSkeleton } from '../feedback/Skeletons';
 import { ShowArchivedSwitch } from '../filters/ShowArchivedSwitch';
-import { openFormPanel } from '../panels/panels';
+import { ListCard } from '../items/ListCard';
 import { ArchivedBadge } from '../feedback/ArchivedBadge';
 import { useReorderSettingsItems } from './settings-api';
 import { useLiveSource } from '../../lib/live-value';
 import { SettingsItemForm, type SettingsItem, type SettingsItemKind, type SettingsItemValues } from './SettingsItemForm';
 import { SettingsSection } from './SettingsSection';
+import { SubSection } from '../page/SubSection';
 import { ActionButton } from '../actions/ActionButton';
 
 interface SettingsListProps<C extends SettingsItem, E extends object> extends SettingsItemKind<C, E> {
@@ -59,14 +60,21 @@ interface SettingsListProps<C extends SettingsItem, E extends object> extends Se
   withParent?: boolean;
   /** Whether an item may go under a parent (null: the top level); refused drops are not shown. Optional. */
   canMove?: (item: C, parentId: string | null) => boolean;
+  /**
+   * In a column of a page (the saved timers of « Alarmes »), not in a settings card: its title as a small heading, no
+   * description. Optional. Default = false.
+   */
+  plain?: boolean;
+  /** Message without any item (what they are, in a column of a page). Optional. Default = « Aucun élément pour le moment. ». */
+  emptyMessage?: ReactNode;
   /** Given a function opening the form of a new item with starting values (a map click…). Optional. */
   adderRef?: { current: ((values: Partial<SettingsItemValues<E>>) => void) | null };
 }
 
 /**
  * Settings list, flat or tree (every one of the app): each item with its avatar (its image, or its initials on its
- * color), its name and number of uses; added, edited (name, color, image, parent, fields of the list) in the side
- * panel (the item followed as the list refreshes), archived or restored (with an undo), deleted once confirmed, reordered — and in a tree put under another — by
+ * color), its name and number of uses; added (at the top; a sub-item under its parent) and edited (name, color, image,
+ * parent, fields of the list) in place, in its row, never in the side panel (the item followed as the list refreshes), archived or restored (with an undo), deleted once confirmed, reordered — and in a tree put under another — by
  * drag and drop. An archive that loses something for good (`archiveRisk`, read on the items reloaded just before, the
  * « Archiver » entry loading meanwhile) is confirmed first. Archived items are hidden behind « Afficher les archivés » (shown when there are some), with their
  * badge, read only (neither edited nor moved, nor given sub-items).
@@ -105,6 +113,8 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
   withParent = true,
   canMove,
   adderRef,
+  plain = false,
+  emptyMessage,
   confirmLoss,
   archiveRisk,
 }: SettingsListProps<C, E>) {
@@ -114,33 +124,49 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
   // The form of an item follows the list (a panel renders once): values changed elsewhere are taken.
   const liveItems = useLiveSource(items);
 
+  /** What is edited in place: an item in its row, or a new one (at the top, or under its parent in a tree). */
+  // `seq`: each new item opened is a new form (its starting values are read when it opens).
+  const [editing, setEditing] = useState<{ itemId?: string; parentId?: string | null; initial?: Partial<SettingsItemValues<E>>; seq: number } | null>(null);
+
   /**
-   * Opens the form of an item in the side panel.
+   * Opens the form of an item in place, in its row (again: closes it), or of a new one (at the top of the list, or
+   * under its parent).
    * @param {{ item?: C, parentId?: string | null, initial?: object }} [options] Item edited, or parent and starting values of a new one. Optional.
    * @returns {void}
    */
-  const openForm = ({ item, parentId, initial }: { item?: C; parentId?: string | null; initial?: Partial<SettingsItemValues<E>> } = {}) => {
-    openFormPanel(item ? `Modifier ${noun}` : `Ajouter ${noun}`, (close) => (
-      <SettingsItemForm<C, E>
-        kind={kind}
-        item={item}
-        parentId={parentId}
-        tree={nested ? items : undefined}
-        liveItems={liveItems}
-        withParent={withParent}
-        initial={initial}
-        withColor={withColor}
-        colorRequired={colorRequired}
-        labelPlaceholder={labelPlaceholder}
-        labelField={labelField}
-        schema={schema}
-        extra={extra}
-        create={create}
-        update={update}
-        onDone={close}
-      />
-    ));
-  };
+  const openForm = ({ item, parentId = null, initial }: { item?: C; parentId?: string | null; initial?: Partial<SettingsItemValues<E>> } = {}) =>
+    setEditing((current) => (item ? (current?.itemId === item.id ? null : { itemId: item.id, seq: current?.seq ?? 0 }) : { parentId, initial, seq: (current?.seq ?? 0) + 1 }));
+
+  /**
+   * Form of an item edited in place, or of a new one: the same as everywhere (`SettingsItemForm`), closed once
+   * created, cancelled or done.
+   * @param {C} [item] Item edited; none: a new one. Optional.
+   * @returns {JSX.Element} Form.
+   */
+  const formOf = (item?: C) => (
+    <SettingsItemForm<C, E>
+      key={item ? item.id : `new-${editing?.seq ?? 0}`}
+      kind={kind}
+      item={item}
+      parentId={item ? undefined : (editing?.parentId ?? null)}
+      tree={nested ? items : undefined}
+      liveItems={liveItems}
+      withParent={withParent}
+      initial={item ? undefined : editing?.initial}
+      withColor={withColor}
+      colorRequired={colorRequired}
+      labelPlaceholder={labelPlaceholder}
+      labelField={labelField}
+      schema={schema}
+      extra={extra}
+      create={create}
+      update={update}
+      onDone={() => setEditing(null)}
+    />
+  );
+  // A new item at the top of the list (under its parent in a tree: in its row).
+  const adding = editing && !editing.itemId ? editing : null;
+
 
   // The opening of a new item with starting values, for the page (a click on its map…).
   useEffect(() => {
@@ -190,10 +216,14 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
    */
   const toggleArchived = async (item: C, path: string) => {
     /**
-     * Archives or restores the item.
+     * Archives or restores the item; archived, its form closes (only once it really is: a confirmation declined, a
+     * failed reload, leaves it open).
      * @returns {void}
      */
-    const toggle = () => void archiveWithUndo(setArchived, { ids: [item.id], archived: !item.archived, label: `« ${path} »`, feminine });
+    const toggle = () => {
+      if (!item.archived && editing?.itemId === item.id) setEditing(null);
+      void archiveWithUndo(setArchived, { ids: [item.id], archived: !item.archived, label: `« ${path} »`, feminine });
+    };
     if (item.archived || !archiveRisk) return toggle();
     setChecking(item.id);
     let reloaded: readonly C[] | undefined;
@@ -248,22 +278,18 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
     });
   };
 
-  return (
-    <SettingsSection
-      title={title}
-      description={description}
-      actions={
-        <>
-          <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-            <ShowArchivedSwitch {...archivedToggle} />
-            {headerActions}
-            <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openForm()}>
-              Ajouter
-            </ActionButton>
-          </Group>
-        </>
-      }
-    >
+  const actions = (
+    <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
+      <ShowArchivedSwitch {...archivedToggle} />
+      {headerActions}
+      <ActionButton priority={plain ? 'secondary' : undefined} size={plain ? 'xs' : undefined} icon={<PlusIcon aria-hidden />} onClick={() => openForm()}>
+        Ajouter
+      </ActionButton>
+    </Group>
+  );
+  const content = (
+    <>
+      {adding && !adding.parentId && <ListCard>{formOf()}</ListCard>}
       {loading ? (
         <ListSkeleton items={3} />
       ) : shown.length === 0 ? (
@@ -271,7 +297,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
           <ThemeIcon variant="light" color="gray" radius="xl">
             <TagIcon aria-hidden />
           </ThemeIcon>
-          <EmptyState compact message={items.length === 0 ? 'Aucun élément pour le moment.' : 'Tous les éléments sont archivés.'} />
+          <EmptyState compact message={items.length === 0 ? (emptyMessage ?? 'Aucun élément pour le moment.') : 'Tous les éléments sont archivés.'} />
         </Group>
       ) : (
         <CategoryTree
@@ -296,6 +322,9 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
             </>
           )}
           locked={(item) => item.archived}
+          renderBody={({ category }) =>
+            editing?.itemId === category.id && !category.archived ? formOf(category) : adding?.parentId === category.id ? formOf() : null
+          }
           renderActions={({ category, path }) => (
             <>
               {renderActions?.(category)}
@@ -303,7 +332,10 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
                 name={path}
                 items={[
                   nested && !category.archived && { label: 'Ajouter un sous-élément', icon: <PlusIcon aria-hidden />, onClick: () => openForm({ parentId: category.id }) },
-                  !category.archived && { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openForm({ item: category }) },
+                  !category.archived &&
+                    (editing?.itemId === category.id
+                      ? { label: 'Terminer la modification', icon: <CheckIcon aria-hidden />, onClick: () => setEditing(null) }
+                      : { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openForm({ item: category }) }),
                   {
                     // eslint-disable-next-line no-restricted-syntax -- told with the noun of the list (archiveEntry tells its type).
                     label: category.archived ? 'Restaurer' : 'Archiver',
@@ -335,6 +367,18 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
           }}
         />
       )}
+    </>
+  );
+  // In a column of a page: a small heading, no card.
+  if (plain)
+    return (
+      <SubSection title={title} action={actions} gap="xs">
+        {content}
+      </SubSection>
+    );
+  return (
+    <SettingsSection title={title} description={description} actions={actions}>
+      {content}
     </SettingsSection>
   );
 }

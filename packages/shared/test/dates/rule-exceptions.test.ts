@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import {
+  cutSeries,
+  DEFAULT_RECURRENCE,
+  lastCountedOccurrence,
+  occurrenceDates,
+  occurrencesBefore,
+  prunedExceptions,
+  recurrenceSchema,
+  repetitionApart,
+  ruleEndedBefore,
+  shiftedDates,
+  storedRecurrence,
+  storedRepetition,
+  type Recurrence,
+} from '../../src/dates/recurrence';
+import { exceptionOn, exceptionsOfKind, itemExceptionsSchema, ruleExceptions, storedExceptions, skippedDays, withException, withExceptions, withoutException, withSkippedDays } from '../../src/dates/rule-exceptions';
+
+/** A rule as an older version stored it: plain days, and the changes of an alarm apart. */
+const OLD = { ...DEFAULT_RECURRENCE, frequency: 'DAILY', exceptions: ['2026-11-25'], changed: [{ date: '2026-11-24', cancelled: true }, { date: '2026-11-26', time: '18:00' }] };
+
+describe('exceptions of a rule: one list, three kinds', () => {
+  it('reads an old rule (plain days « rien », the changes of an alarm) at read time, whatever the path', () => {
+    const expected = [
+      { date: '2026-11-24', kind: 'CANCELLED' },
+      { date: '2026-11-25', kind: 'NONE' },
+      { date: '2026-11-26', kind: 'MOVED', time: '18:00' },
+    ];
+    // Raw, as the web gets it.
+    expect(ruleExceptions(OLD as unknown as Recurrence)).toEqual(expected);
+    // Parsed, as the API saves it: the new shape, `changed` gone.
+    const parsed = recurrenceSchema.parse(OLD);
+    expect(parsed.exceptions).toEqual(expected);
+    expect('changed' in parsed).toBe(false);
+  });
+
+  it('only « supprimée » leaves out an occurrence; « annulée » stays shown but takes no place in the count, « modifiée » takes one', () => {
+    const rule = recurrenceSchema.parse({ ...OLD, count: 3 });
+    expect([...skippedDays(rule)]).toEqual(['2026-11-25']);
+    // 23, 24 cancelled (shown, not counted), 25 deleted, 26 moved, 27: three that take place.
+    expect(occurrenceDates(rule, '2026-11-23', '2026-11-23', '2026-11-30')).toEqual(['2026-11-23', '2026-11-24', '2026-11-26', '2026-11-27']);
+  });
+
+  it('one per day: a « rien » wins over a change of the same day', () => {
+    const both = { ...OLD, exceptions: ['2026-11-24'] } as unknown as Recurrence;
+    expect(exceptionOn(both, '2026-11-24')).toEqual({ date: '2026-11-24', kind: 'NONE' });
+  });
+
+  it('writes: set, « rien », removed, each kind found', () => {
+    const rule: Recurrence = { ...DEFAULT_RECURRENCE };
+    const moved = withException(rule, { date: '2026-11-24', kind: 'MOVED', time: '07:00' });
+    const skipped = withSkippedDays(moved, ['2026-11-24', '2026-11-30']);
+    expect(skipped.exceptions).toEqual([
+      { date: '2026-11-24', kind: 'NONE' },
+      { date: '2026-11-30', kind: 'NONE' },
+    ]);
+    expect(withoutException(skipped, '2026-11-24').exceptions).toEqual([{ date: '2026-11-30', kind: 'NONE' }]);
+    expect(exceptionsOfKind(moved, 'MOVED')).toHaveLength(1);
+  });
+
+  it('shifted and pruned with every kind: a moved one moves its new day too; one no longer a day of the rule goes', () => {
+    const rule = recurrenceSchema.parse({ ...OLD, changed: [{ date: '2026-11-24', startDate: '2026-11-27' }] });
+    expect(shiftedDates(rule, 7).exceptions).toEqual([
+      { date: '2026-12-01', kind: 'MOVED', startDate: '2026-12-04' },
+      { date: '2026-12-02', kind: 'NONE' },
+    ]);
+    expect(prunedExceptions(rule, '2026-11-25').exceptions).toEqual([{ date: '2026-11-25', kind: 'NONE' }]);
+  });
+  it('« rien » and changed alone are counted apart: 5000 « rien » and 500 changes at most', () => {
+    const days = Array.from({ length: 5000 }, (_, index) => `${2030 + Math.floor(index / 300)}-01-01`).map((day, index) => day.replace('-01-01', `-${String(1 + Math.floor((index % 300) / 28)).padStart(2, '0')}-${String(1 + (index % 28)).padStart(2, '0')}`));
+    expect(recurrenceSchema.safeParse({ ...OLD, exceptions: days }).success).toBe(true);
+    expect(recurrenceSchema.safeParse({ ...OLD, exceptions: [...days, '2050-01-01'], changed: [] }).success).toBe(false);
+  });
+});
+
+describe('number of times: a deleted occurrence never counts', () => {
+  it('« tous les lundis, 5 fois » from Monday 2 with Monday 9 deleted: 2, 16, 23, 30 and 7', () => {
+    const rule = recurrenceSchema.parse({ ...DEFAULT_RECURRENCE, weekdays: [1], count: 5, exceptions: [{ date: '2026-11-09', kind: 'NONE' }] });
+    expect(occurrenceDates(rule, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07']);
+  });
+  it('a series cut (« Celle-ci et les suivantes ») with its number of times changed keeps the one given, deleted days not counted', () => {
+    // Weekly from 2026-11-02, 6 times, 11-09 deleted: 11-02, 16, 23, 30, 12-07, 14; from 11-30, 3 times.
+    const before = recurrenceSchema.parse({ ...DEFAULT_RECURRENCE, weekdays: [1], count: 6, exceptions: [{ date: '2026-11-09', kind: 'NONE' }] });
+    const series = cutSeries({ ...before, count: 3 }, before, '2026-11-02', '2026-11-30', 0);
+    expect(series.flatMap((item) => occurrenceDates(item.rule, item.start, item.start, '2027-03-01'))).toEqual(['2026-11-30', '2026-12-07', '2026-12-14']);
+  });
+});
+
+describe('number of times: a cancelled occurrence takes no place either', () => {
+  const MONDAYS = { ...DEFAULT_RECURRENCE, weekdays: [1], count: 5 };
+  it('« tous les lundis, 5 fois » from Monday 2 with Monday 9 cancelled: 2, 9 struck, 16, 23, 30 and 7', () => {
+    const rule = recurrenceSchema.parse({ ...MONDAYS, exceptions: [{ date: '2026-11-09', kind: 'CANCELLED' }] });
+    expect(occurrenceDates(rule, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07']);
+    expect(lastCountedOccurrence(rule, '2026-11-02')).toBe('2026-12-07');
+  });
+  it('a cancelled one after the last that takes place is not shown: the series is over', () => {
+    const rule = recurrenceSchema.parse({ ...MONDAYS, exceptions: [{ date: '2026-12-07', kind: 'CANCELLED' }] });
+    expect(occurrenceDates(rule, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']);
+  });
+  it('ended before a day (« Celle-ci et les suivantes »): the occurrences before stay, cancelled ones included', () => {
+    const rule = recurrenceSchema.parse({ ...MONDAYS, exceptions: [{ date: '2026-11-09', kind: 'CANCELLED' }] });
+    expect(occurrencesBefore(rule, '2026-11-02', '2026-11-23')).toBe(2);
+    const ended = ruleEndedBefore(rule, '2026-11-02', '2026-11-23')!;
+    expect(occurrenceDates(ended, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16']);
+    // The last one before the cut cancelled: ended by a date, so that it stays shown.
+    const lastCancelled = recurrenceSchema.parse({ ...MONDAYS, exceptions: [{ date: '2026-11-16', kind: 'CANCELLED' }] });
+    const cut = ruleEndedBefore(lastCancelled, '2026-11-02', '2026-11-23')!;
+    expect(occurrenceDates(cut, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16']);
+  });
+});
+
+describe('exceptions kept apart from the rule, with the item', () => {
+  it('reads the rule with the exceptions of the item, never those left in the rule', () => {
+    const rule = storedRepetition({ ...DEFAULT_RECURRENCE, frequency: 'DAILY', exceptions: ['2026-11-24'] }, [{ date: '2026-11-25', kind: 'NONE' }])!;
+    expect(occurrenceDates(rule, '2026-11-23', '2026-11-23', '2026-11-26')).toEqual(['2026-11-23', '2026-11-24', '2026-11-26']);
+    expect(storedRepetition(null, [])).toBeNull();
+  });
+  it('a period « supprimée » leaves out every occurrence in it, and is kept while it covers one', () => {
+    const rule = storedRepetition({ ...DEFAULT_RECURRENCE, weekdays: [1, 3] }, [{ date: '2026-11-03', to: '2026-11-12', kind: 'NONE' }])!;
+    expect(occurrenceDates(rule, '2026-11-02', '2026-11-02', '2026-11-18')).toEqual(['2026-11-02', '2026-11-16', '2026-11-18']);
+    expect(exceptionOn(rule, '2026-11-09')).toEqual({ date: '2026-11-03', to: '2026-11-12', kind: 'NONE' });
+    expect(prunedExceptions(rule, '2026-11-02').exceptions).toEqual([{ date: '2026-11-03', to: '2026-11-12', kind: 'NONE' }]);
+    expect(shiftedDates(rule, 7).exceptions).toEqual([{ date: '2026-11-10', to: '2026-11-19', kind: 'NONE' }]);
+    // Within a weekend: no Monday nor Wednesday in it, pruned.
+    const weekend = storedRepetition({ ...DEFAULT_RECURRENCE, weekdays: [1, 3] }, [{ date: '2026-11-07', to: '2026-11-08', kind: 'NONE' }])!;
+    expect(prunedExceptions(weekend, '2026-11-02').exceptions).toEqual([]);
+  });
+  it('written apart: the rhythm alone in the rule, the exceptions still days of it with the item', () => {
+    const { recurrence, exceptions } = repetitionApart({ ...DEFAULT_RECURRENCE, weekdays: [1] }, [{ date: '2026-11-09', kind: 'CANCELLED' }, { date: '2026-11-10', kind: 'NONE' }], '2026-11-02');
+    expect('exceptions' in recurrence).toBe(false);
+    expect(exceptions).toEqual([{ date: '2026-11-09', kind: 'CANCELLED' }]);
+    expect(storedRepetition(recurrence, exceptions)).toEqual(withExceptions(storedRecurrence(recurrence)!, exceptions));
+  });
+  it('a day of a period with an exception of its own follows it; a period and that day are restored apart', () => {
+    const exceptions = [
+      { date: '2026-11-02', to: '2026-11-12', kind: 'NONE' as const },
+      { date: '2026-11-02', kind: 'CANCELLED' as const },
+      { date: '2026-11-09', kind: 'MOVED' as const, time: '18:00' },
+    ];
+    const rule = storedRepetition({ ...DEFAULT_RECURRENCE, weekdays: [1] }, exceptions)!;
+    expect(occurrenceDates(rule, '2026-11-02', '2026-11-02', '2026-11-16')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16']);
+    expect(withoutException(rule, '2026-11-02').exceptions).toEqual([exceptions[0], exceptions[2]]);
+    expect(withoutException(rule, '2026-11-02', '2026-11-12').exceptions).toEqual([exceptions[1], exceptions[2]]);
+    expect(withSkippedDays(rule, ['2026-11-02']).exceptions).toEqual([{ date: '2026-11-02', kind: 'NONE' }, exceptions[0], exceptions[2]]);
+  });
+  it('reads the exceptions of an item one by one: an unreadable one is left out, the others kept', () => {
+    expect(storedExceptions([{ date: '2026-11-03', kind: 'NONE' }, { date: 'nope', kind: 'NONE' }, { date: '2026-11-04', to: '2026-11-06', kind: 'MOVED' }])).toEqual([{ date: '2026-11-03', kind: 'NONE' }]);
+    expect(storedExceptions(null)).toEqual([]);
+  });
+  it('refuses a period that is not « supprimée », or that ends before it starts', () => {
+    expect(itemExceptionsSchema.safeParse([{ date: '2026-11-03', to: '2026-11-05', kind: 'CANCELLED' }]).success).toBe(false);
+    expect(itemExceptionsSchema.safeParse([{ date: '2026-11-03', to: '2026-11-01', kind: 'NONE' }]).success).toBe(false);
+  });
+});

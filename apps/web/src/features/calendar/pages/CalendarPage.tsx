@@ -18,7 +18,7 @@ import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { parisCalendarOptions } from '../lib/paris-calendar';
 import { Group, Paper, SegmentedControl, Stack, Switch, Text } from '@mantine/core';
-import { addDays, calendarViewConfig, type CalendarDisplay, type CalendarViewConfig, entrySeconds, formatDuration, mapById, occurrenceKey, plannedSlots, routineGroupIds, routineMinutes, type ScheduleSlotTime, shiftTime, slotWords, timeToMinutes, weekLength, taskPlacement, type TaskSpanKind } from '@ordo/shared';
+import { addDays, calendarViewConfig, DAY_MINUTES, daysBetween, type CalendarDisplay, type CalendarViewConfig, entrySeconds, formatDuration, mapById, occurrenceKey, plannedSlots, routineGroupIds, ROUTINE_DEFAULT_MINUTES, type ScheduleSlotTime, shiftTime, slotWords, timeToMinutes, weekLength, taskPlacement, type TaskSpanKind } from '@ordo/shared';
 import { CalendarDotsIcon, CalendarPlusIcon, CalendarStarIcon, ClockIcon, FilePdfIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -46,13 +46,13 @@ import {
   useScheduleSources,
   type EventOccurrence,
 } from '../api';
-import { askScope } from '../lib/ask-scope';
+import { askScope } from '../../../components/recurrence/ask-scope';
 import { useCalendarEdits, type RoutineOccurrenceRef } from '../hooks/calendar-edits';
 import { EPHEMERIDES_TITLE, schedulesTitle, unavailableWarning } from '../lib/schedule-text';
 import classes from './CalendarPage.module.css';
 import { downloadCalendarPdf, pdfItems } from '../lib/calendar-pdf';
 import { newEventDefaults, scopedInput } from '../lib/event-input';
-import { birthdayEvents, isArchivedOccurrence, occurrenceSpan, scheduleSources, type ShownSlots, slotEvents, slotLook } from '../lib/calendar-events';
+import { birthdayEvents, followingOffered, isArchivedOccurrence, occurrenceSpan, scheduleSources, type ShownSlots, slotEvents, slotInstant, slotLook } from '../lib/calendar-events';
 import { usePersonOpener } from '../hooks/use-person-opener';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { placeRoutineBlocks, type RoutineBlock } from '../lib/routine-layout';
@@ -352,16 +352,20 @@ export function CalendarPage() {
           // Being changed: each slot an event (an éphéméride dotted), moved to another day or hour, stretched, or opened.
           const look = slotLook(source, 'edit');
           for (const slot of plannedSlots([rule], range.from, range.to)) {
-            const time: ScheduleSlotTime = { date: slot.date, start: slot.start, end: slot.end, allDay: slot.allDay };
+            const time: ScheduleSlotTime = { date: slot.date, start: slot.start, end: slot.end, allDay: slot.allDay, ...(slot.movedFrom && { movedFrom: slot.movedFrom }) };
             result.push({
-              id: `edit-slot:${rule.id}:${slot.date}:${slot.start}:${slot.end}`,
+              // An occurrence moved there apart from the own slots of that day, even with the same hours.
+              id: `edit-slot:${rule.id}:${slot.date}:${slot.start}:${slot.end}${slot.movedFrom ? `:${slot.movedFrom}` : ''}`,
               title: label,
               allDay: slot.allDay,
-              start: slot.allDay ? slot.date : `${slot.date}T${slot.start}:00`,
-              end: slot.allDay ? addDays(slot.date, 1) : `${slot.date}T${slot.end}:00`,
+              start: slot.allDay ? slot.date : slotInstant(slot.date, slot.start),
+              end: slot.allDay ? addDays(slot.date, 1) : slotInstant(slot.date, slot.end),
               ...look.event,
               durationEditable: !slot.allDay,
-              extendedProps: { kind: 'editSlot', schedule: rule, label, slot: time, print: look.print },
+              // A day of hours over several days: neither moved nor opened alone, changed as a whole from the panel of its
+              // schedule (its « Horaires »).
+              ...(slot.partOf && { editable: false, startEditable: false, durationEditable: false }),
+              extendedProps: slot.partOf ? { kind: 'slot', print: look.print } : { kind: 'editSlot', schedule: rule, label, slot: time, print: look.print },
             });
           }
           continue;
@@ -435,39 +439,63 @@ export function CalendarPage() {
         const locked = occurrence.cancelled || occurrence.archived;
         const category = routine.categoryIds.map((id) => routineCategory.get(id)).find((item) => item?.color);
         const color = category?.color ?? (routine.projectId ? context.projectById.get(routine.projectId)?.color : null) ?? 'var(--mantine-color-gray-6)';
-        const slots = occurrence.slots.length ? occurrence.slots : [{ index: 0, fromTime: null, dueTime: null, optional: false, done: false, doneAt: null, windows: [] }];
+        const slots = occurrence.slots.length ? occurrence.slots : [{ index: 0, fromTime: null, dueTime: null, optional: false, done: false, doneAt: null, windows: [], endDays: null, endTime: null }];
         // Shown on its due day once past, today while it runs, its first day before.
         const day = occurrence.shownDate;
-        for (const slot of slots) {
-          // Its first window (free time cut by slots: the first part).
-          const windows = Array.isArray(slot.windows) ? (slot.windows as { fromTime: string | null; dueTime: string | null }[]) : [];
-          const window = windows[0] ?? { fromTime: slot.fromTime, dueTime: slot.dueTime };
+        // Each time of the day: its first window starting that day (free time cut by slots: the first part); one running
+        // past midnight (a night « 22:00–06:00 », `endDays`) until midnight, then the end of its window on each day
+        // after (`part` 1, 2…), not dragged; the way there before its start, the way back after its end.
+        const parts = slots.flatMap((slot) => {
+          const windows = Array.isArray(slot.windows) ? (slot.windows as { fromTime: string | null; dueTime: string | null; carried?: boolean }[]) : [];
+          const own = windows.find((window) => !window.carried) ?? windows[0] ?? { fromTime: slot.fromTime, dueTime: slot.dueTime };
+          // Its end on the days after, kept to the windows they allow (its last day, the end of its last window allowed).
+          const limit = parisParts(occurrence.lateFrom);
+          const after = own.dueTime === null ? Math.min(slot.endDays ?? 0, Math.max(0, daysBetween(day, occurrence.lastDate))) : 0;
+          const endOn = (on: string, end: string | null) => (limit.date === on && limit.time !== '00:00' && (end === null || limit.time < end) ? limit.time : end);
+          // Going on past midnight: its window that day from its start (00:00 at the latest).
+          const first = after ? { fromTime: own.fromTime ?? '00:00', dueTime: null } : own;
+          return [
+            { slot, on: day, window: first, part: 0, last: after === 0, whole: after > 0 },
+            ...Array.from({ length: after }, (_, index) => ({
+              slot,
+              on: addDays(day, index + 1),
+              window: { fromTime: '00:00', dueTime: endOn(addDays(day, index + 1), index + 1 === after && after === slot.endDays ? (slot.endTime ?? null) : null) },
+              part: index + 1,
+              last: index + 1 === after,
+              whole: true,
+            })),
+          ];
+        });
+        for (const { slot, on, window, part, last, whole } of parts) {
           const timed = window.fromTime !== null || window.dueTime !== null;
-          const key = `routine:${routine.id}:${occurrence.date}:${slot.index}`;
+          const key = `routine:${routine.id}:${occurrence.date}:${slot.index}${part ? `:${part}` : ''}`;
+          // A part of a window over several days: its whole window that day (to midnight too).
+          const minutes = window.fromTime && (window.dueTime || whole) ? (window.dueTime ? timeToMinutes(window.dueTime) : DAY_MINUTES) - timeToMinutes(window.fromTime) : ROUTINE_DEFAULT_MINUTES;
           events.push({
             block: timed
               ? {
                   key,
                   routineId: routine.id,
-                  day,
+                  day: on,
                   assigneeIds: routine.assigneeIds,
                   fromTime: window.fromTime,
                   dueTime: window.dueTime,
-                  minutes: routineMinutes(routine.estimate),
+                  // Its window that day (30 min from a start without an end).
+                  minutes,
                   position: order.get(routine.id) ?? routine.position,
                   requiredIds: routine.requiredIds,
-                  travelBefore: routine.travelBefore,
+                  travelBefore: part === 0 ? routine.travelBefore : 0,
                   // On or out of calendar schedules: its travel stays within the hours they allow.
                   travelWithin: Boolean(routine.slotCondition) || ((routine.cases as { condition?: unknown }[] | null) ?? []).some((item) => Boolean(item.condition)),
-                  travelAfter: routine.travelAfter,
+                  travelAfter: last ? routine.travelAfter : 0,
                 }
               : null,
             event: {
               id: key,
               title: `${routine.label}${slot.optional ? ' (facultatif)' : ''}`,
               allDay: !timed,
-              start: day,
-              end: addDays(day, 1),
+              start: on,
+              end: addDays(on, 1),
               backgroundColor: 'transparent',
               borderColor: color,
               textColor: 'var(--mantine-color-text)',
@@ -480,7 +508,7 @@ export function CalendarPage() {
               ],
               // Dragged to another day or hour: asks which occurrences change (its window moves by as much). Its
               // length is the time it takes, not its window: not stretched.
-              startEditable: !locked && !occurrence.slots.some((item) => item.done),
+              startEditable: part === 0 && !locked && !occurrence.slots.some((item) => item.done),
               durationEditable: false,
               extendedProps: {
                 kind: 'routine',
@@ -614,7 +642,7 @@ export function CalendarPage() {
       const kept = occurrence.ruleDueDate ?? occurrence.dueDate;
       const to = startParts.date === (occurrence.shownDate ?? occurrence.dueDate) ? kept : startParts.date;
       if (to === kept && times.fromTime === fromTime && times.dueTime === dueTime) return;
-      void edits.changeRoutine(occurrence, to, times, revert);
+      void edits.changeRoutine(occurrence, to, times, revert, (event.extendedProps.movedFrom as string | null | undefined) ?? null);
       return;
     }
 
@@ -641,7 +669,7 @@ export function CalendarPage() {
     const warning = allDay ? null : unavailableWarning(slotRules.unavailable(event.start, endDate));
     let scope: 'THIS' | 'FOLLOWING' | 'ALL' = 'ALL';
     if (occurrence.occurrenceDate) {
-      const chosen = await askScope({ action: 'update' });
+      const chosen = await askScope({ action: 'update', allowFollowing: followingOffered(occurrence) });
       if (!chosen) return revert();
       scope = chosen;
     }

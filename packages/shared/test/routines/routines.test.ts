@@ -1,3 +1,4 @@
+import { skippedExceptions } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import {
   dayTakenByMoves,
@@ -8,11 +9,9 @@ import {
   shiftedRoutineRule,
   shiftMovesAll,
   weekdayMovedEnd,
-  weekdayMovedCase,
   listedWeeklyStart,
   shiftedRoutinePiece,
   earlierCases,
-  shiftedCaseUntil,
   lastTicked,
   MAX_MERGED_ROWS,
   MAX_ROUTINE_MOVES,
@@ -34,7 +33,7 @@ import {
   routineOpenDate,
   routineSchedule,
   routineSlotSpan,
-  routineState,
+  routineStateAt,
   shiftedRoutineLink,
   shiftTime,
   withMove,
@@ -267,42 +266,41 @@ describe('shiftedRoutineRule: the rule going on from an occurrence changed', () 
     expect(shiftedRoutineRule(daily, '2026-11-01', '2026-11-10', '2026-11-12', false)).toEqual(daily);
   });
 
-  it('all its occurrences moved: its end, excluded dates and pauses move with them, as an event series', () => {
-    const daily = rule({ frequency: 'DAILY', interval: 2, until: '2026-12-31', exceptions: ['2026-11-15'], pauses: [{ from: '2026-12-01', to: '2026-12-05' }] });
+  it('all its occurrences moved: its end and exceptions move with them, as an event series', () => {
+    const daily = rule({ frequency: 'DAILY', interval: 2, until: '2026-12-31', exceptions: skippedExceptions(['2026-11-15']), pauses: [{ from: '2026-12-01', to: '2026-12-05' }] });
     expect(shiftedRoutineRule(daily, '2026-11-01', '2026-11-11', '2026-11-13', false)).toMatchObject({
       until: '2027-01-02',
-      exceptions: ['2026-11-17'],
-      pauses: [{ from: '2026-12-03', to: '2026-12-07' }],
+      exceptions: skippedExceptions(['2026-11-17', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07']),
     });
   });
 
   it('monthly moved to another day of the month: an excluded occurrence stays excluded', () => {
-    const monthly = rule({ frequency: 'MONTHLY', monthDay: 10, exceptions: ['2027-01-10'] });
+    const monthly = rule({ frequency: 'MONTHLY', monthDay: 10, exceptions: skippedExceptions(['2027-01-10']) });
     const shifted = shiftedRoutineRule(monthly, '2026-01-10', '2026-11-10', '2026-11-12', false);
-    expect(shifted.exceptions).toEqual(['2027-01-12']);
+    expect(shifted.exceptions).toEqual(skippedExceptions(['2027-01-12']));
     expect(occurrenceDates(shifted, '2026-01-12', '2026-11-01', '2027-02-28')).toEqual(['2026-11-12', '2026-12-12', '2027-02-12']);
   });
 
   it('cut (« Celle-ci et les suivantes »): the excluded dates after the occurrence, moved', () => {
-    const weekly = rule({ frequency: 'WEEKLY', exceptions: ['2026-10-26', '2026-11-16'] });
-    expect(shiftedRoutineRule(weekly, '2026-10-05', '2026-11-09', '2026-11-11', true).exceptions).toEqual(['2026-11-18']);
+    const weekly = rule({ frequency: 'WEEKLY', exceptions: skippedExceptions(['2026-10-26', '2026-11-16']) });
+    expect(shiftedRoutineRule(weekly, '2026-10-05', '2026-11-09', '2026-11-11', true).exceptions).toEqual(skippedExceptions(['2026-11-18']));
   });
 
   it('weekly on one listed day: everything moves with it', () => {
-    const weekly = rule({ frequency: 'WEEKLY', weekdays: [1], until: '2026-12-28', exceptions: ['2026-11-23'] });
-    expect(shiftedRoutineRule(weekly, '2026-11-02', '2026-11-09', '2026-11-10', false)).toMatchObject({ weekdays: [2], until: '2026-12-29', exceptions: ['2026-11-24'] });
+    const weekly = rule({ frequency: 'WEEKLY', weekdays: [1], until: '2026-12-28', exceptions: skippedExceptions(['2026-11-23']) });
+    expect(shiftedRoutineRule(weekly, '2026-11-02', '2026-11-09', '2026-11-10', false)).toMatchObject({ weekdays: [2], until: '2026-12-29', exceptions: skippedExceptions(['2026-11-24']) });
   });
 
-  it('weekly on several listed days: only the excluded dates of the weekday moved move; its pauses stay', () => {
-    const weekly = rule({ frequency: 'WEEKLY', weekdays: [1, 5], until: '2026-12-25', exceptions: ['2026-11-16', '2026-11-20'], pauses: [{ from: '2026-12-07', to: '2026-12-11' }] });
+  it('weekly on several listed days: only the exceptions of the weekday moved move (those of a former pause too)', () => {
+    const weekly = rule({ frequency: 'WEEKLY', weekdays: [1, 5], until: '2026-12-25', exceptions: skippedExceptions(['2026-11-16', '2026-11-20']), pauses: [{ from: '2026-12-07', to: '2026-12-11' }] });
     const shifted = shiftedRoutineRule(weekly, '2026-11-02', '2026-11-13', '2026-11-14', false);
-    expect(shifted).toMatchObject({ weekdays: [1, 6], until: '2026-12-26', exceptions: ['2026-11-16', '2026-11-21'], pauses: [{ from: '2026-12-07', to: '2026-12-11' }] });
+    expect(shifted).toMatchObject({ weekdays: [1, 6], until: '2026-12-26', exceptions: skippedExceptions(['2026-11-16', '2026-11-21', '2026-12-07', '2026-12-12']) });
     expect(occurrenceDates(shifted, '2026-11-02', '2026-11-14', '2026-11-22')).toEqual(['2026-11-14']);
   });
 
   it('weekly, the weekday moved onto another of its weekdays: its occurrences merge there, nothing moves', () => {
-    const weekly = rule({ frequency: 'WEEKLY', weekdays: [1, 5], exceptions: ['2026-11-20'] });
-    expect(shiftedRoutineRule(weekly, '2026-11-02', '2026-11-13', '2026-11-16', false)).toMatchObject({ weekdays: [1], exceptions: ['2026-11-20'] });
+    const weekly = rule({ frequency: 'WEEKLY', weekdays: [1, 5], exceptions: skippedExceptions(['2026-11-20']) });
+    expect(shiftedRoutineRule(weekly, '2026-11-02', '2026-11-13', '2026-11-16', false)).toMatchObject({ weekdays: [1], exceptions: skippedExceptions(['2026-11-20']) });
   });
 });
 
@@ -404,26 +402,6 @@ describe('« Toutes » on a weekly rule with several listed weekdays, one moved 
   });
 });
 
-describe('weekdayMovedCase: a case with its own end, one weekday moved alone', () => {
-  // Mondays and Thursdays from Monday 2026-11-02, the case to Tuesday 2026-11-24; Monday 2026-11-09 moved to Saturday.
-  const item = { until: '2026-11-24', recurrence: rule({ frequency: 'WEEKLY', weekdays: [1, 4] }) };
-  const piece = shiftedRoutinePiece(item.recurrence, '2026-11-02', '2026-11-09', '2026-11-14', false);
-
-  it('its end put off, its occurrences exact', () => {
-    const result = weekdayMovedCase(item, piece.recurrence, '2026-11-02', piece.start, '2026-11-09', '2026-11-14', [], '2026-11-02', false);
-    expect(result.until).toBe('2026-11-28');
-    expect(occurrenceDates({ ...result.recurrence, until: result.until }, '2026-11-02', '2026-11-02', '2026-12-31')).toEqual(
-      expectedMoved({ ...item.recurrence, until: item.until }, '2026-11-02', '2026-11-09', 5),
-    );
-  });
-
-  it('never into the period of the next case', () => {
-    const result = weekdayMovedCase(item, piece.recurrence, '2026-11-02', piece.start, '2026-11-09', '2026-11-14', [{ from: '2026-11-26' }], '2026-11-02', false);
-    expect(result.until).toBe('2026-11-25');
-    expect(occurrenceDates({ ...result.recurrence, until: result.until }, '2026-11-02', '2026-11-02', '2026-12-31')).toEqual(['2026-11-05', '2026-11-07', '2026-11-12', '2026-11-14', '2026-11-19', '2026-11-21']);
-  });
-});
-
 describe('earlierCases: « Toutes » moved before the first time of the routine', () => {
   type Item = { from: string | null; name: string };
   const START = '2026-11-10';
@@ -442,21 +420,6 @@ describe('earlierCases: « Toutes » moved before the first time of the routine'
     const moved: Item = { from: '2026-11-12', name: 'moved' };
     const other: Item = { from: null, name: 'other' };
     expect(earlierCases([other, moved], new Set([moved]), START)).toEqual({ startDate: START, cases: [other, moved] });
-  });
-});
-
-describe('shiftedCaseUntil: the end of a case moved with its occurrences', () => {
-  const START = '2026-01-01';
-
-  it('moved as much', () => {
-    expect(shiftedCaseUntil('2026-06-30', 3, [], START)).toBe('2026-07-03');
-    expect(shiftedCaseUntil('2026-06-30', -3, [{ from: '2026-07-01' }], START)).toBe('2026-06-27');
-    expect(shiftedCaseUntil(null, 3, [], START)).toBeNull();
-    expect(shiftedCaseUntil('2026-06-30', 0, [], START)).toBe('2026-06-30');
-  });
-
-  it('never into the period of a case starting after it: the day before it at the latest', () => {
-    expect(shiftedCaseUntil('2026-06-30', 5, [{ from: '2026-07-02' }, { from: '2026-09-01' }, { from: null }], START)).toBe('2026-07-01');
   });
 });
 
@@ -616,12 +579,13 @@ describe('routineOccurrences: current and next', () => {
     expect(routineOccurrences(monthly, '2026-10-30', '2026-11-27', opens)).toEqual({ current: '2026-11-30', next: '2026-12-30' });
   });
 
-  it('routineState: upcoming without current, done, late before today, due today', () => {
-    expect(routineState(null, false, '2026-11-23')).toBe('upcoming');
-    expect(routineState('2026-11-20', true, '2026-11-23')).toBe('done');
-    expect(routineState('2026-11-20', false, '2026-11-23')).toBe('late');
-    expect(routineState('2026-11-23', false, '2026-11-23')).toBe('due');
-    expect(routineState('2026-11-30', false, '2026-11-23')).toBe('due');
+  it('routineStateAt: upcoming without current, done, late from the instant given, due before it', () => {
+    const now = new Date('2026-11-23T10:00:00Z');
+    expect(routineStateAt(null, null, false, now)).toBe('upcoming');
+    expect(routineStateAt('2026-11-20', '2026-11-20T23:00:00Z', true, now)).toBe('done');
+    expect(routineStateAt('2026-11-20', '2026-11-20T23:00:00Z', false, now)).toBe('late');
+    expect(routineStateAt('2026-11-23', '2026-11-23T23:00:00Z', false, now)).toBe('due');
+    expect(routineStateAt('2026-11-30', '2026-11-30T23:00:00Z', false, now)).toBe('due');
   });
 });
 
@@ -706,10 +670,12 @@ describe('« Ouverture »', () => {
 });
 
 describe('times of a routine', () => {
-  it('routineSchedule: leave by the latest time less travel and time spent, back after travel', () => {
-    expect(routineSchedule({ fromTime: null, dueTime: '09:00', estimate: 20, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '08:30', backAt: '09:15' });
-    expect(routineSchedule({ fromTime: '08:00', dueTime: null, estimate: null, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '07:50', backAt: '08:45' });
-    expect(routineSchedule({ fromTime: null, dueTime: null, estimate: 20, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: null, backAt: null });
+  it('routineSchedule: leave at its start less travel, back at its end after travel', () => {
+    expect(routineSchedule({ moment: { fromTime: '08:30', dueTime: '09:00' }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '08:20', backAt: '09:15', backDays: 0 });
+    // Over several days: back on its end day (22:00 for 2 days and 2 h, then 30 min).
+    expect(routineSchedule({ moment: { fromTime: '22:00', dueTime: '00:00', minutes: 2 * 1440 + 120 }, travelBefore: 0, travelAfter: 30 })).toEqual({ leaveAt: null, backAt: '00:30', backDays: 3 });
+    expect(routineSchedule({ moment: { fromTime: '08:00', dueTime: null }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: '07:50', backAt: '08:45', backDays: 0 });
+    expect(routineSchedule({ moment: { fromTime: null, dueTime: null }, travelBefore: 10, travelAfter: 15 })).toEqual({ leaveAt: null, backAt: null, backDays: 0 });
   });
 
   it('times stay within the day', () => {
@@ -717,12 +683,10 @@ describe('times of a routine', () => {
     expect(shiftTime('23:50', 20)).toBe('00:10');
   });
 
-  it('routineSlotSpan: without « jusqu’à » start + time spent (midnight at most); without « dès » end − time spent (00:00 at the earliest); 30 min by default', () => {
-    expect(routineSlotSpan({ fromTime: '08:00', dueTime: null }, null)).toEqual({ start: '08:00', end: '08:30' });
-    expect(routineSlotSpan({ fromTime: null, dueTime: '10:00' }, 0)).toEqual({ start: '09:30', end: '10:00' });
-    expect(routineSlotSpan({ fromTime: null, dueTime: '00:10' }, 30)).toEqual({ start: '00:00', end: '00:10' });
-    expect(routineSlotSpan({ fromTime: '23:45', dueTime: null }, 30)).toEqual({ start: '23:45', end: null });
-    expect(routineSlotSpan({ fromTime: null, dueTime: null }, 30)).toBeNull();
+  it('routineSlotSpan: a window of a day as it is', () => {
+    expect(routineSlotSpan({ fromTime: '08:00', dueTime: null })).toEqual({ start: '08:00', end: null });
+    expect(routineSlotSpan({ fromTime: null, dueTime: '10:00' })).toEqual({ start: '00:00', end: '10:00' });
+    expect(routineSlotSpan({ fromTime: null, dueTime: null })).toBeNull();
   });
 
   it('routineHasHours: a moment with an hour or a condition; with cases, theirs only', () => {

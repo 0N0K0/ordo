@@ -3,7 +3,7 @@ import { DragLabel } from '../dnd/DragLabel';
 import { Group, Table, Text } from '@mantine/core';
 import { ItemAvatar } from '../items/ItemAvatar';
 
-import { type ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { categoryTree, treeDestination, type PlacedCategory, type TreeCategory, type TreePlace } from './category-tree';
 import { useFolded, useTreeDrop } from './tree-dnd';
 
@@ -81,6 +81,8 @@ interface CategoryTreeProps<C extends TreeCategory> {
   renderBadges?: (category: C) => ReactNode;
   /** Buttons at the end of a row. */
   renderActions: (placed: PlacedCategory<C>) => ReactNode;
+  /** Under a row, across the table (its form edited in place, a new sub-item); nothing: none. Optional. */
+  renderBody?: (placed: PlacedCategory<C>) => ReactNode;
   /** Puts a category under a parent (null: top level) at an index among its siblings. */
   onMove: (id: string, parentId: string | null, index: number) => void;
   /** Rows can be put under another (else a flat list, reordered only). Optional. Default = true. */
@@ -98,7 +100,8 @@ interface CategoryTreeProps<C extends TreeCategory> {
 /**
  * Items of a settings list as a table, each with its avatar (its image, or its initials on its color): in a tree, each
  * one folds its sub-items and moves by drag and drop before or after another one (top of a row: before, bottom: after,
- * middle: under it, last; with the keyboard: under it); in a flat list, before or after another one.
+ * middle: under it, last; with the keyboard: under it); in a flat list, before or after another one. Under a row, what
+ * `renderBody` gives (its form edited in place).
  * @param {CategoryTreeProps<C>} props Component props.
  * @returns {JSX.Element} Tree.
  */
@@ -108,6 +111,7 @@ export function CategoryTree<C extends TreeCategory>({
   renderMeta,
   renderBadges,
   renderActions,
+  renderBody,
   onMove,
   nested = true,
   canMove,
@@ -155,19 +159,28 @@ export function CategoryTree<C extends TreeCategory>({
         <Table.Tbody>
           {shown.map((placed) => {
             const { id } = placed.category;
+            const body = renderBody?.(placed);
             return (
-              <CategoryRow
-                key={id}
-                placed={placed}
-                meta={renderMeta?.(placed)}
-                badges={renderBadges?.(placed.category)}
-                actions={renderActions(placed)}
-                drop={dropOn(id)}
-                folded={parents.has(id) ? folded.has(id) : undefined}
-                onToggle={() => toggle(id)}
-                nested={nested}
-                locked={locked?.(placed.category)}
-              />
+              <Fragment key={id}>
+                <CategoryRow
+                  placed={placed}
+                  meta={renderMeta?.(placed)}
+                  badges={renderBadges?.(placed.category)}
+                  actions={renderActions(placed)}
+                  drop={dropOn(id)}
+                  folded={parents.has(id) ? folded.has(id) : undefined}
+                  onToggle={() => toggle(id)}
+                  nested={nested}
+                  locked={locked?.(placed.category)}
+                />
+                {body && (
+                  <Table.Tr>
+                    <Table.Td colSpan={renderMeta ? 4 : 3} pb="sm">
+                      {body}
+                    </Table.Td>
+                  </Table.Tr>
+                )}
+              </Fragment>
             );
           })}
         </Table.Tbody>

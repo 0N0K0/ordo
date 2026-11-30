@@ -1,0 +1,36 @@
+@layer app {
+  /* State of the save, at the top of a panel: readable at a glance. */
+  .status {
+    /* Typographie */
+    font-size: 1rem;
+    color: var(--mantine-color-dimmed);
+
+    /* Animation */
+    transition: color 200ms ease;
+
+    /* Saving: it blinks, softly, until the save is done. */
+    &[data-state='saving'] {
+      /* Typographie */
+      color: var(--mantine-color-text);
+
+      /* Animation */
+      animation: blink 1.2s ease-in-out infinite;
+
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+      }
+    }
+
+    /* Just saved: green for a few seconds. */
+    &[data-state='saved'] {
+      /* Typographie */
+      color: var(--mantine-color-green-text);
+    }
+  }
+
+  @keyframes blink {
+    50% {
+      opacity: var(--onoko-pulse-opacity);
+    }
+  }
+}

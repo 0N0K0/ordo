@@ -21,7 +21,7 @@ import {
   taskFactory,
   timeEntryFactory,
 } from './fixtures/factories';
-import { addDays, dayIn, DEFAULT_LABEL_COLOR, emptyTableFilter, formatDay, minutesToTime, parseDay, type Recurrence, weekdayOfDate } from '@ordo/shared';
+import { addDays, dayIn, DEFAULT_LABEL_COLOR, emptyTableFilter, formatDay, minutesToTime, parseDay, type Recurrence, skippedExceptions, weekdayOfDate } from '@ordo/shared';
 import { createAlarm } from '../src/services/tasks/alarms';
 import { createCalendarEvent, postponeCalendarEvent } from '../src/services/calendar/calendar-events';
 import { createView } from '../src/services/tasks/task-views';
@@ -422,7 +422,7 @@ const teamMeeting = await recurring({
   start: addDays(monday, -28),
   from: 9 * 60 + 30,
   to: 10 * 60,
-  recurrence: rule({ weekdays: [1], pauses: [{ from: addDays(monday, 42), to: addDays(monday, 55) }] }),
+  recurrence: rule({ weekdays: [1], exceptions: skippedExceptions([addDays(monday, 42), addDays(monday, 49)]) }),
   categoryIds: [meetings],
   location: 'Salle Ada',
 });
@@ -584,8 +584,13 @@ const workWeek = await prisma.workSchedule.create({
     startDate: parseDay(addDays(monday, -56)),
     cases: [weekly([1, 2, 3, 4], [range('09:00', '12:30'), range('14:00', '18:00')]), weekly([5], [range('09:00', '12:30')])],
     exceptions: [
-      { from: addDays(monday, 38), to: addDays(monday, 42), label: 'Congés', cases: [] },
-      { from: addDays(monday, 9), to: addDays(monday, 9), label: 'Formation', cases: [{ pattern: 'DAILY', allDay: false, ranges: [range('08:00', '17:00')] }] },
+      { date: addDays(monday, 38), to: addDays(monday, 42), kind: 'NONE', label: 'Congés', cases: [] },
+      {
+        date: addDays(monday, 9),
+        kind: 'MOVED',
+        label: 'Formation',
+        cases: [{ start: null, rule: { frequency: 'DAILY', interval: 1, weekdays: [], weekParity: null, monthlyMode: 'DAY', until: null, count: null }, times: { allDay: false, ranges: [range('08:00', '17:00')] } }],
+      },
     ],
   },
 });

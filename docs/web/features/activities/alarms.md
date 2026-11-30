@@ -28,13 +28,13 @@ Fragments `AlarmFields`, `ReminderFields` (un rappel : `before`, `at`, `days`, `
 
 ### `pages/AlarmsPage.tsx`
 
-`AlarmsPage()` : page `/alarms` (route dans `app/router.tsx`, `PAGES.alarms`). `PageHeader` avec « Nouvelle alarme » (`useAlarmForm`), encart d’autorisation des notifications (état `permission` : `Notification.permission`, `Notification.requestPermission()`), puis trois colonnes (`ALARM_COLUMNS` : `alarms`, `countdowns`, `reminders` ; titres et icônes `COLUMN_TITLES`), côte à côte dans une `SubSection` chacune, ou en onglets (`PageTabs`, `usePageTab`, `?tab=`) sous le point de rupture `desktop` (`useIsBelowDesktop`) :
+`AlarmsPage()` : page `/alarms` (route dans `app/router.tsx`, `PAGES.alarms`). `PageHeader` avec « Nouvelle alarme » (une carte de nouvelle alarme en haut de la colonne, état `adding`, l’onglet « Alarmes » affiché sur un écran étroit ; désactivé pendant ce temps), encart d’autorisation des notifications (état `permission` : `Notification.permission`, `Notification.requestPermission()`), puis trois colonnes (`ALARM_COLUMNS` : `alarms`, `countdowns`, `reminders` ; titres et icônes `COLUMN_TITLES`), côte à côte dans une `SubSection` chacune, ou en onglets (`PageTabs`, `usePageTab`, `?tab=`) sous le point de rupture `desktop` (`useIsBelowDesktop`) :
 
-- « Alarmes » (interne `AlarmsColumn`) : `ListSkeleton`, `EmptyState` « Aucune alarme. » avec « Nouvelle alarme », sinon `AlarmList` ;
-- « Minuteurs » : `CountdownList withSaved={false}` (les minuteurs en cours, « Lancer un minuteur », « Minuteurs enregistrés »), puis `SavedCountdownCards` ;
+- « Alarmes » (interne `AlarmsColumn`) : `ListSkeleton`, `EmptyState` « Aucune alarme. » avec « Nouvelle alarme », sinon `AlarmList` (avec `adding`) ;
+- « Minuteurs » : `CountdownList withSaved={false}` (les minuteurs en cours, « Lancer un minuteur »), puis `SavedCountdownsSettings plain` (les minuteurs enregistrés gérés sur place, voir [minuteurs](countdowns.md)) ;
 - « Rappels à venir » : `UpcomingReminderList`.
 
-Réglages de la page (`PageSettings` « Paramètres des alarmes ») : `SavedCountdownsSettings` (voir [minuteurs](countdowns.md)).
+La page n’a pas de `PageSettings`.
 
 ### `pages/AlarmsPage.module.css`
 
@@ -86,27 +86,27 @@ Rappels des éphémérides et des anniversaires.
 
 `ReminderItemPanel({ reminder, close })` : contenu du panneau latéral d’un rappel à venir : `SaveStatus`, l’icône, le titre et l’échéance de l’élément, puis ses « Rappels » seulement, par le champ de sa sorte (`TaskRemindersField` avec son ouverture et son échéance suivies ; `RoutineRemindersField` avec `routineHasHoursOf` ; `EventRemindersField` avec sa journée entière ; voir [Composants de saisie](../../components/inputs.md#itemreminderstsx)), lus dans le cache tels qu’ils sont (interne `useCurrentItem` : la tâche, la routine ou l’occurrence actuelle, `useUpcomingSources` ; et s’il manque ; manquant : avertissement `NoticeAlert` « Élément introuvable », champ et « Ouvrir » désactivés (sans lien vers la tâche), rien n’est enregistré depuis l’élément cliqué), enregistrés à chaque changement (les rappels choisis restent affichés jusqu’à ce que le cache change ; un échec remontre ceux enregistrés et le dit dans un toast d’erreur, `onMutationError`) ; « Ouvrir » (`ActionButton` secondaire) ferme d’abord ce panneau, puis ouvre la page de la tâche (`taskPath`, son panneau ouvert), le panneau de la routine sur l’occurrence du rappel (`openRoutineForm`), le panneau de l’occurrence de l’évènement (`useEventForm`, qui demande la portée pour un évènement récurrent). Interne `useItemRemindersSave(reminder)` : tâche `useUpdateTask` (`{ reminders }`), routine `useRoutineMutations().patch` (`{ reminders }`), évènement `useCalendarEventMutations().update` sur toute la série (`seriesInput` de l’occurrence actuelle avec les nouveaux rappels, portée `ALL`, comme le panneau « Toutes les occurrences » ; l’aide du champ suit la journée entière de la série). Utilisé par `openReminderPanel`.
 
-### `components/SavedCountdownCards.tsx`
-
-`SavedCountdownCards()` : les minuteurs enregistrés non archivés de l’espace, dans l’ordre de leur liste, une `ListCard` chacun : `ItemAvatar` (image ou couleur), nom, durée en badge (`formatDuration`), « Lancer » (`useStartSavedCountdown`, aussitôt ; « Lancer « Œufs durs » »). `ListSkeleton` au chargement ; vide : `EmptyState` « Aucun minuteur enregistré. » avec « Minuteurs enregistrés » (les réglages de la page). Utilisé par `AlarmsPage`.
-
 ### `components/AlarmForm.tsx`
 
-- `AlarmForm({ context, alarm?, defaults?, onDone })` : formulaire de création (« Créer l’alarme ») ou panneau d’une alarme existante enregistré champ par champ (`useFieldSave` : libellé, description et minutes en les quittant, le reste dès qu’il change, projet et tâche ensemble ; `SaveStatus` en tête ; l’alarme du cache suivie, `useAlarms`) — `useAppForm` + `alarmFormSchema` (interne : `alarmInputSchema` appliqué à l’entrée telle qu’envoyée, `alarmInputOf`, car les anciens champs de répétition n’existent pas dans le formulaire) : libellé, type (`SegmentedControl` + aide), minutes de chrono (`optionalNumberProps`) ou `RepetitionField` + `RuleEditor` (date, heure, répétition ; résumé `describeAlarmTiming`), `ProjectSelect` / `TaskSelect` (tâches `timeTasks`), description, « Active ». À l’envoi (`alarmInputOf`) : `legacyFields(recurrence)` ajouté, `minutes` vidé hors chrono ; création par `formCallbacks` (« Alarme créée. »). Pas de mode copie : « Dupliquer » de `AlarmList` (`duplicateRowsAction`) enregistre la copie (`toAlarmInput` + `copyName`), puis ouvre le formulaire sur elle (`cachedItem`, `alarmsQueryKey`, exporté).
+- `AlarmForm({ context, alarm?, defaults?, onDone })` : formulaire de création (« Créer l’alarme ») ou panneau d’une alarme existante enregistré champ par champ (`useFieldSave` : libellé, description et minutes en les quittant ; date, heure et répétition par `commit(TIMING)` une fois choisies, un nombre de la répétition en le quittant ; le reste dès qu’il change ; projet et tâche ensemble ; `SaveStatus` en tête ; l’alarme du cache suivie, `useAlarms`) — `useAppForm` + `alarmFormSchema` (interne : `alarmInputSchema` appliqué à l’entrée telle qu’envoyée, `alarmInputOf`, car les anciens champs de répétition n’existent pas dans le formulaire) : libellé, type (`SegmentedControl` + aide), minutes de chrono (`optionalNumberProps`) ou, directement dans le formulaire, interne `AlarmTimingFields` (`DateTimeField` « Date et heure » / « À partir du », `RuleEditor`, puis `ExceptionsSummary` de `ruleExceptionLines` ; « Modifier les exceptions » : `openAlarmExceptions` ; date, heure et répétition enregistrées par `commit(TIMING)` une fois choisies, un nombre de la règle en le quittant), `ProjectSelect` / `TaskSelect` (tâches `timeTasks`), description, « Active ». À l’envoi (`alarmInputOf`) : la répétition rendue en son rythme et ses exceptions à part (`alarmRepetitionInput`), `legacyFields(recurrence)` ajouté, `minutes` vidé hors chrono ; création par `formCallbacks` (« Alarme créée. »). Pas de mode copie : « Dupliquer » de `AlarmList` (`duplicateRowsAction`) enregistre la copie (`toAlarmInput` + `copyName`), puis la modifie dans sa carte.
 - `AlarmDefaults` (interface) : `label`, `projectId`, `taskId` d’une nouvelle alarme.
-- Internes : `TYPES` (libellés des types), `TYPE_HELP` (aides), `AlarmFormValues`, `AlarmFormProps`, `alarmFormValues(alarm)`, `alarmInputOf(values)`, `ON_BLUR`.
-- Utilisé par `useAlarmForm`.
+- Internes : `TYPES` (libellés des types), `TYPE_HELP` (aides), `AlarmFormValues`, `AlarmFormProps`, `alarmFormValues(alarm)`, `alarmInputOf(values)`, `TIMING`, `ON_BLUR`, `AlarmTimingFields`.
+- Utilisé par `useAlarmForm` (panneau latéral) et `AlarmList` (dans la carte d’une alarme, et la carte d’une nouvelle).
 
 ### `components/AlarmList.tsx`
 
-`AlarmList({ alarms, context, openForm, showTarget = true })` : cartes d’alarmes (`ListCard`, estompée inactive ; libellé, badge « Terminée », `describeAlarm`, « Prochaine : … » via `nextRing`, lien `alarmTarget` si `showTarget`, note), `StateSwitch` actif/inactif, `InlineActions` « Modifier », « Dupliquer », « Supprimer » (`confirmDestructive`). Interne `toAlarmInput(alarm, changes)` : renvoie l’alarme entière avec un changement (interrupteur). Utilisé par `AlarmsPage`.
+`AlarmList({ alarms, context, adding?, onAdded?, showTarget = true })` : cartes d’alarmes (`ListCard`, estompée inactive ; libellé, badge « Terminée », `describeAlarm`, « Prochaine : … » (alarme active planifiée) : `nextAlarmOccurrence` avec les annulées, barrée et « (annulée) » puis « Puis : … » (`nextRing`), son menu `ActionsMenu` « Actions de l’occurrence du … » (`useAlarmOccurrenceMenu`), lien `alarmTarget` si `showTarget`, note), `StateSwitch` actif/inactif, `InlineActions` « Modifier » (le formulaire `AlarmForm` dans la carte, `EditToggle` « Terminer la modification de « X » »), « Dupliquer » (la copie modifiée dans sa carte), « Supprimer » (`confirmDestructive`) ; `adding` : la carte d’une nouvelle alarme en haut (`AlarmForm` « Créer l’alarme », fermée par `onAdded`). Utilisé par `AlarmsPage`.
 
 ## hooks
 
 ### `hooks/use-alarm-form.tsx`
 
 - `AlarmFormOpener` (type) : `(alarm?, { defaults? }) => void`.
-- `useAlarmForm(context)` : ouvre `AlarmForm` dans `openFormPanel` (« Nouvelle alarme », « Alarme ») ; sans contexte : rien. Utilisé par `AlarmsPage`, `AlarmsCell` (`extra-cells`, tâches), `ChronoCard` (accueil), `QuickActions` (app).
+- `useAlarmForm(context)` : ouvre `AlarmForm` dans `openFormPanel` (« Nouvelle alarme », « Alarme ») ; sans contexte : rien. Utilisé par `AlarmsCell` (`extra-cells`, tâches), `ChronoCard` (accueil), `QuickActions` (app) ; pas par la page « Alarmes » (sur place).
+
+### `hooks/use-alarm-occurrence-menu.tsx`
+
+- `useAlarmOccurrenceMenu(onDeleteAll, onEditAll)` : `(alarm, occurrence) => RowMenuEntry[]` : menu d’une occurrence d’une alarme répétée : « Modifier » (`askScope` sans « Celle-ci et les suivantes » : « Cette occurrence » ouvre `openAlarmExceptions` avec un changement de ce jour ajouté, « Toutes » `onEditAll`), puis (`occurrenceEntry`) « Annuler » (`withChange` `cancelled`, son déplacement gardé) ou « Rétablir » (`withoutChange`, ou son déplacement seul gardé), « Supprimer » avec la portée commune (`askScope`, « Supprimer une occurrence d’alarme », « Celle-ci et les suivantes » seulement entre la première et la dernière, `followingScopeOffered`) : « Cette occurrence » (`withSkipped`), « Celle-ci et les suivantes » (`ruleEndedBefore`, sans les occurrences d’avant déplacées à ce jour ou après ; aucune avant : toute l’alarme), « Toutes » (`onDeleteAll`, sa confirmation) ; chaque changement de la règle enregistré (`toAlarmInput`) avec un toast « Annuler » qui remet la règle d’avant. Une alarme sans répétition : aucun. Utilisé par `AlarmList`.
 
 ### `hooks/use-upcoming-reminders.ts`
 
@@ -136,13 +136,22 @@ Rappels des éphémérides et des anniversaires.
 - `ephemerisRule(schedule)` : règle des jours d’une éphéméride (`scheduleRules`). Utilisé par `nextRingAt`, `ringEphemerisReminders`.
 - `nextRingAt(sources, now)` : prochaine sonnerie après maintenant, par les mêmes planificateurs que `AlarmCenter` : rappels d’évènements, de tâches, de routines (reportés hors de leurs créneaux), d’éphémérides et d’anniversaires (`eventRings`, `taskRings`, `routineRings`, `ephemerisRings`, `birthdayRings`), alarmes programmées (`nextRings` ; « pas de chrono » écartées pendant qu’un chrono tourne ou tant que les chronos ne sont pas chargés), prochain palier de chaque chrono en cours (non en pause) des alarmes de chrono (`timerCountsForAlarm`, `trackingStep` : quand son temps atteint le multiple suivant), fin des minuteurs en cours de l’utilisateur (`endsAt`) ; null : rien de prévu. Interne : `nextTrackingRing`. Utilisé par `useNextRing`.
 
+### `lib/open-alarm-exceptions.tsx`
+
+- `openAlarmExceptions({ rule, start, time, onApply })` : la modale des exceptions d’une alarme (`openRepetitionModal`, « Exceptions de la répétition », `RuleExceptions` : une occurrence modifiée changée dans sa carte, `DateTimeField` « Date et heure », interne `changeFields`) ; à « Appliquer », sans les changements qui ne changent rien (interne `withoutEmptyChanges`). Utilisé par `AlarmForm` et `useAlarmOccurrenceMenu`.
+
+### `lib/alarm-input.ts`
+
+- `toAlarmInput(alarm, changes)` : l’entrée d’une alarme telle qu’enregistrée, avec des changements ; une répétition changée (lue avec ses exceptions, `alarmRule`) envoie son rythme, ses exceptions à part et ses anciens champs (`alarmRepetitionInput`, `legacyFields`) ; sinon sa règle et ses exceptions telles que rangées. Utilisé par `AlarmList` (interrupteur, « Dupliquer ») et `useAlarmOccurrenceMenu`.
+- `alarmRepetitionInput(rule)` : `{ recurrence, exceptions }` d’une règle lue avec ses exceptions (`ruleApart`) ; aucune règle : `null` et aucune exception. Utilisé par `toAlarmInput` et le formulaire (`alarmInputOf`).
+
 ### `lib/alarm-labels.ts`
 
 | Export                                  | Rôle                                                                                                                          | Utilisé par                                     |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `legacyFields(rule)`                    | Anciens champs (fréquence, intervalle, jours, fin) déduits de la répétition ; `YEARLY` → `MONTHLY` ; aucune règle → `ONCE`    | `AlarmForm`                                     |
 | `AlarmTiming` (interface)               | Date, heure et répétition                                                                                                     | `AlarmForm`                                     |
-| `describeAlarmTiming(timing)`           | « Le 3 nov. 2026 à 09:00 », « Tous les jours à 07:30 » (`describeRecurrence`)                                                 | `AlarmForm`, `describeAlarm`                    |
+| `describeAlarmTiming(timing)`           | « Le 3 nov. 2026 à 09:00 », « Tous les jours à 07:30 » (`describeRecurrence`)                                                 | `describeAlarm`                                 |
 | `nextRing(alarm, now)`                  | Prochaine sonnerie (aucune si inactive ou de chrono) via `nextOccurrence`                                                     | `AlarmList`, `nextRings`                        |
 | `describeAlarm(alarm)`                  | Programmation lisible, y compris « Toutes les N min de chrono » et « , si aucun chrono ne tourne »                            | `AlarmList`                                     |
 | `alarmTaskLabel(task, projectLabel?)`, `alarmTarget(alarm, taskOf, projectOf)` | Réexportés de `@ordo/shared` (`dates/reminder-rings.ts` : aussi les sonneries poussées par le serveur) : « Projet #12 Libellé » ; lien de l’alarme, sa tâche, sinon son projet, ou null | `AlarmList`, `AlarmCenter`, `ElsewhereNotifier` |

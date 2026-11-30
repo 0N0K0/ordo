@@ -22,25 +22,21 @@ import {
   mergeRefusal,
   occurrenceDueDay,
   occurrenceDates,
-  occurrencesBefore,
+  ruleEndedBefore,
   parseDay,
   previousMove,
   reaches,
   groupBy,
   readOpens,
+  momentWithHours,
   type Recurrence,
   type RoutineBulkChanges as SharedBulkChanges,
   type RoutineCase,
   routineCaseOn,
   shiftedRoutineRule,
-  shiftMovesAll,
   earlierCases,
-  shiftedCaseUntil,
   shiftedRoutinePiece,
-  weekdayMovedCase,
   cutRoutineBefore,
-  caseAfterItsEnd,
-  NEXT_CASE_REFUSAL,
   shiftedDates,
   type RoutineCategoryInput,
   routineCategorySchema,
@@ -52,6 +48,9 @@ import {
   inheritsTiming,
   OPENS_MISFIT,
   opensMisfits,
+  routineRuleLimitError,
+  occurrenceEnd,
+  type TimeWindow,
   ROUTINE_INHERITABLE_FIELDS,
   routineBulkValues,
   timingHeirs,
@@ -84,10 +83,11 @@ import {
   reminderKey,
   reminderKindOf,
   routineHasHours,
+  prunedExceptions,
 } from '@ordo/shared';
 import { deleteTreeItems, subtreeIds, topmostIds, treeListService } from '../core/trees';
 import { releaseSubjectTime } from '../tasks/time-entries';
-import { prisma, unscopedPrisma } from '../../db';
+import { inTransaction, prisma, unscopedPrisma } from '../../db';
 import { currentWorkspaceId, runInWorkspace } from '../../workspace-context';
 import { assertBeneficiaries } from '../core/beneficiaries';
 import { BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
@@ -120,6 +120,7 @@ import {
   NEAR_DAYS,
   NO_SCHEDULES,
   occurrenceSpansBetween,
+  routineReach,
   occurrenceTiming,
   remember,
   ruleSpans,
@@ -138,6 +139,7 @@ import {
   hasSubRoutines,
   LATEST_CHECKS,
   withinWindows,
+  momentEndOn,
 } from './routine-occurrences';
 import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, loadRoutineInheritance, syncInheritedRoutineProjects, withOwnMoves, type StoredInheritingRoutine } from './routine-inheritance';
 
@@ -149,15 +151,18 @@ import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, fre
  * when the routine comes with its latest ones (`checks`, with those of its occurrences kept apart: `ticksOf`); else the
  * first. To take a tick away, the current one among them is the one ticked last (by when it was done: the one a tick
  * was just given to).
+ * At an instant (now by default), an earlier occurrence whose last window still runs (a night due Monday, on Tuesday
+ * 03:00) and that is not done stays the current one; the one opened that day is then the next one. On a day given
+ * alone, the occurrences of that day.
  * @param {RoutineTiming & { checks?: readonly RoutineTick[] }} routine Routine (with its latest ticks, optional).
- * @param {string} [today] Today. Optional. Default = today in Paris.
+ * @param {string | Date} [at] Instant, or a day alone. Optional. Default = now.
  * @param {ScheduleContext} [schedules] Schedules. Optional. Default = none.
  * @param {boolean} [unticking] For a tick taken away. Optional. Default = false.
  * @returns {{ current: string | null, next: string | null }} Occurrences.
  */
 export function occurrencesOf(
   given: RoutineTiming & { checks?: readonly RoutineTick[] },
-  today = parisToday(),
+  at: string | Date = new Date(),
   schedules: ScheduleContext = NO_SCHEDULES,
   unticking = false,
 ): { current: string | null; next: string | null } {
@@ -165,7 +170,11 @@ export function occurrencesOf(
   if (given.archivedAt) return { current: null, next: null };
   const routine = occurrenceTiming(given, schedules);
   const checks = ticksOf(given, schedules);
-  return remember(routine, schedules, joinedKey('occurrences', today, checks ? 'ticks' : '', unticking ? 'untick' : ''), () => {
+  const now = typeof at === 'string' ? null : at;
+  const today = typeof at === 'string' ? at : dayIn(at, PARIS);
+  // To the minute: the fields of a request read the same.
+  const minute = now ? String(Math.floor(now.getTime() / 60_000)) : '';
+  return remember(routine, schedules, joinedKey('occurrences', today, minute, checks ? 'ticks' : '', unticking ? 'untick' : ''), () => {
     const start = formatDay(routine.startDate);
     /**
      * Occurrences of the rule alone around a day: looked for close to it first, further when none is there.
@@ -188,7 +197,43 @@ export function occurrencesOf(
     const ticks = checks?.map((check) => ({ date: formatDay(check.date), doneAt: check.doneAt?.getTime() })) ?? [];
     const pick = (dates: string[]) =>
       checks ? ((unticking ? lastTicked(dates, ticks) : undefined) ?? dates.find((date) => !occurrenceDone(routine, date, checks, schedules)) ?? dates.at(-1)!) : dates[0];
-    return movedOccurrences(compute, liveMoves(routine, schedules), today, pick);
+    const moves = liveMoves(routine, schedules);
+    const found = movedOccurrences(compute, moves, today, pick);
+    if (!now || !found.current) return found;
+    // An earlier one still running (its last window not ended) and not done stays current, the earliest first; to take
+    // a tick away, the one ticked last.
+    for (let back = routineReach(routine); back >= 1; back -= 1) {
+      const earlier = movedOccurrences(compute, moves, addDays(today, -back), pick).current;
+      if (!earlier || earlier >= found.current || occurrenceEndOf(routine, earlier, schedules).lateFrom.getTime() <= now.getTime()) continue;
+      if (unticking) return { current: lastTicked([earlier, found.current], ticks) ?? found.current, next: found.next };
+      if (checks && occurrenceDone(routine, earlier, checks, schedules)) continue;
+      return { current: earlier, next: found.current };
+    }
+    return found;
+  });
+}
+
+/**
+ * Last day and instant an occurrence of a routine is late from (`occurrenceEnd`, Paris time): the end of the last of
+ * its windows allowed (its condition, the slots « Indisponible »), from its real due day to the last day its moments
+ * reach (« 08:00–09:00 »: 09:00; a night due Monday: Tuesday 06:00; a moved one with other hours: those hours, no
+ * night after them); without any, the midnight after its real due day; on the « quand » it goes by (inherited too:
+ * `occurrenceTiming`, which gives a routine already read as it goes back as it is).
+ * @param {RoutineTiming} given Routine.
+ * @param {string} date Day that identifies the occurrence.
+ * @param {ScheduleContext} [schedules] Schedules. Optional. Default = none.
+ * @param {RoutineSpan} [known] Its span when already found. Optional. Default = looked for.
+ * @returns {{ last: string, lateFrom: Date }} Last day with a window, and the instant it is late from.
+ */
+export function occurrenceEndOf(given: RoutineTiming, date: string, schedules: ScheduleContext = NO_SCHEDULES, known?: RoutineSpan): { last: string; lateFrom: Date } {
+  const routine = occurrenceTiming(given, schedules);
+  return remember(routine, schedules, `end|${date}`, () => {
+    const span = known ?? occurrenceOn(routine, date, schedules);
+    const realDue = span?.due ?? span?.end ?? occurrenceDueDay(liveMoves(routine, schedules), date);
+    const slots = slotsOf(routine, date, schedules).map((slot) => ({ ...slot, done: false }));
+    const days: { day: string; windows: TimeWindow[] }[] = [];
+    for (let day = realDue; day <= (span?.last ?? realDue); day = addDays(day, 1)) days.push({ day, windows: slotsOnDay(routine, date, day, slots, schedules).flatMap((slot) => slot.windows) });
+    return occurrenceEnd(realDue, days);
   });
 }
 
@@ -367,11 +412,15 @@ export interface RoutineReminderOccurrence {
 }
 
 /**
- * Time of the day of an occurrence as its reminders read it: its rank and its hours.
- * @param {{ index: number, fromTime: string | null, dueTime: string | null }} slot Time of the day.
+ * Time of the day of an occurrence as its reminders read it on a day: its rank and its hours that day (those of the
+ * windows starting that day); one running past midnight (a night « 22:00–06:00 », `momentEndOn`) ends with its window,
+ * the day after (`endDays`): its reminders « avant » the end count from 06:00 the next day. Its key stays its rank.
+ * @param {RoutineDaySlot & { index: number }} slot Time of the day.
  * @returns {RemindedRoutineSlot} Time of the day.
  */
-const remindedSlot = ({ index, fromTime, dueTime }: { index: number; fromTime: string | null; dueTime: string | null }): RemindedRoutineSlot => ({ slot: index, fromTime, dueTime });
+const remindedSlot = ({ index, fromTime, dueTime, endDays, endTime }: RoutineDaySlot & { index: number }): RemindedRoutineSlot =>
+  // Ending at a midnight: 00:00 the day after.
+  endDays ? { slot: index, fromTime, dueTime: endTime ?? '00:00', endDays: endTime ? endDays : endDays + 1 } : { slot: index, fromTime, dueTime };
 
 /**
  * Occurrences the reminders of a routine ring for: its current one while not done and its next one (a reminder up to 24
@@ -401,7 +450,8 @@ export function reminderOccurrences(routine: RoutineTiming & { checks: { date: D
   // Each occurrence once: one kept apart, due after the day of its rule, overlaps the later days too.
   return [...new Set([current, next, ...later])].flatMap((due) => {
     if (!due) return [];
-    const ticked = new Set(due === current ? (ticksOf(routine, schedules) ?? []).filter((check) => formatDay(check.date) === due).map((check) => check.slot) : []);
+    // Its own ticks, whichever it is (at 03:00 the next one may be ticked already).
+    const ticked = new Set((ticksOf(routine, schedules) ?? []).filter((check) => formatDay(check.date) === due).map((check) => check.slot));
     const slots = slotsOf(routine, due, schedules);
     // A done occurrence (every required time ticked) rings no more.
     if (slots.every((slot, index) => ticked.has(index) || slot.optional)) return [];
@@ -443,7 +493,7 @@ function occurrenceOrigin(moves: readonly RoutineMove[], occurrence: string): { 
  * condition on calendar schedules allows that day, out of the slots « Indisponible » (several windows where slots cut
  * it); one without any window that day, not ticked, has none (`windows` empty: neither listed nor counted that day, but
  * still to do for the occurrence to be done); a ticked one stays as it is (it shows on the day it was done). An
- * occurrence moved keeps its own (it lasts its new day only).
+ * occurrence moved keeps its own on its new day, and on the days after it, the end of the windows started that day.
  * @param {RoutineTiming} given Routine.
  * @param {string} occurrence Day that identifies the occurrence.
  * @param {string} day Day shown.
@@ -454,12 +504,17 @@ function occurrenceOrigin(moves: readonly RoutineMove[], occurrence: string): { 
 export function slotsOnDay<S extends RoutineDaySlot & { done: boolean }>(given: RoutineTiming, occurrence: string, day: string, slots: readonly S[], schedules: ScheduleContext = NO_SCHEDULES): S[] {
   const routine = occurrenceTiming(given, schedules);
   const { date, due, move } = occurrenceOrigin(liveMoves(routine, schedules), occurrence);
-  if (move || date !== due) return [...slots];
-  const windows = momentWindows(routine, due, day, schedules);
+  const moved = Boolean(move) || date !== due;
+  // Moved: its own on its new day; the days after, the end of its windows started that day.
+  if (moved && day === due) return [...slots];
+  const windows = momentWindows(routine, date, day, schedules, moved ? due : undefined);
   return slots.map((slot) => {
     if (slot.done) return slot;
-    const allowed = windows[slot.moment]?.windows ?? [];
-    return allowed.length ? withinWindows(slot, allowed) : { ...slot, windows: [] };
+    const { moment, windows: allowed = [], starts = null } = windows[slot.moment] ?? {};
+    // Moved, the days after its new day: only the end of a window started that day (none for hours its exception changed).
+    if (!moment || !allowed.length || (moved && !slot.endDays)) return { ...slot, windows: [], endDays: null, endTime: null };
+    const within = withinWindows(slot, allowed);
+    return { ...within, ...momentEndOn(moment, within, starts, day) };
   });
 }
 
@@ -496,9 +551,9 @@ function firstShownDay<S extends RoutineDaySlot & { done: boolean; index: number
  */
 function slotsOn(routine: RoutineTiming, occurrence: string, schedules: ScheduleContext): RoutineDaySlot[] {
   const { date, due, move } = occurrenceOrigin(liveMoves(routine, schedules), occurrence);
-  const base = date === due ? ruleSlotsOn(routine, date, schedules) : dayMoments(routine, date, due, schedules);
+  const base = date === due ? ruleSlotsOn(routine, date, schedules) : dayMoments(routine, date, due, schedules, due);
   return withMovedTimes(base, move?.times ?? null).map((slot, index) =>
-    slot.fromTime === base[index]?.fromTime && slot.dueTime === base[index]?.dueTime ? slot : { ...slot, windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }] },
+    slot.fromTime === base[index]?.fromTime && slot.dueTime === base[index]?.dueTime ? slot : { ...slot, windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }], endDays: null, endTime: null },
   );
 }
 
@@ -599,12 +654,12 @@ function timingFromInput(data: ReturnType<typeof routineSchema.parse>, id?: stri
 
 /**
  * Conditions on calendar schedules of a routine: that of its rule and those of its cases.
- * @param {Pick<RoutineTiming, 'slotCondition' | 'scheduleIds' | 'excludedScheduleIds' | 'cases'>} routine Routine.
+ * @param {Pick<RoutineTiming, 'slotCondition' | 'scheduleIds' | 'excludedScheduleIds' | 'cases' | 'startDate'>} routine Routine.
  * @returns {(SlotCondition | null)[]} Conditions.
  */
-const conditionsOf = (routine: Pick<RoutineTiming, 'slotCondition' | 'scheduleIds' | 'excludedScheduleIds' | 'cases'>) => [
+const conditionsOf = (routine: Pick<RoutineTiming, 'slotCondition' | 'scheduleIds' | 'excludedScheduleIds' | 'cases' | 'startDate'>) => [
   storedCondition(routine),
-  ...storedCases(routine.cases).map((item) => item.condition),
+  ...storedCases(routine).map((item) => item.condition),
 ];
 
 /**
@@ -612,7 +667,26 @@ const conditionsOf = (routine: Pick<RoutineTiming, 'slotCondition' | 'scheduleId
  * @param {RoutineTiming} routine Routine.
  * @returns {boolean} It does not fit.
  */
-const opensMisfitOf = (routine: RoutineTiming) => opensMisfits({ opensOn: readOpens(routine.opensOn), cases: storedCases(routine.cases), recurrence: storedRule(routine) });
+const opensMisfitOf = (routine: RoutineTiming) => opensMisfits({ opensOn: readOpens(routine.opensOn), cases: storedCases(routine), recurrence: storedRule(routine) });
+
+/**
+ * First error of the repetition of a routine out of the limits of its durations and « Ouverture » (its rule, or one of
+ * its cases: `routineRuleLimitError`), with the field it goes under; none when it keeps them.
+ * @param {Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition' | 'opensOn' | 'cases' | 'startDate'>} routine Routine.
+ * @returns {{ field: string, message: string } | null} Error.
+ */
+function repetitionLimitOf(routine: Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition' | 'opensOn' | 'cases' | 'startDate'>): { field: string; message: string } | null {
+  const cases = storedCases(routine);
+  if (!cases.length) {
+    const error = routineRuleLimitError(storedRule(routine), readOpens(routine.opensOn));
+    return error && { field: 'recurrence', message: error.message };
+  }
+  for (const item of cases) {
+    const error = routineRuleLimitError(item.recurrence, readOpens(item.opens));
+    if (error) return { field: 'cases', message: error.message };
+  }
+  return null;
+}
 
 /** Refusal of a reminder « avant » of a routine without any hour. */
 const HOURLESS_REMINDERS = 'Sans heure « dès » ni « jusqu’à » (ni créneau), une routine n’a que des rappels à une heure : le jour J ou quelques jours avant.';
@@ -645,6 +719,9 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
           categories: { select: { id: true } },
           slotCondition: true,
           cases: true,
+          startDate: true,
+          recurrence: true,
+          opensOn: true,
           scheduleIds: true,
           excludedScheduleIds: true,
           parentId: true,
@@ -684,6 +761,10 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   // Its own « Ouverture » fits the repetition it goes by (an inherited one, its parent's, is checked there); one that no
   // longer fits after a change of its parent stays.
   if (routines && !inherits('OPENS_ON') && opensMisfitOf(next) && !(wasTiming && opensMisfitOf(wasTiming))) throw fieldError('opensOn', OPENS_MISFIT);
+  // Its own repetition keeps the limits of its durations and « Ouverture » (an inherited one is its parent's, checked
+  // there); one saved before them that breaks them stays, as an undo or a copy of it.
+  const limit = restoring || copyOf || inherits('RECURRENCE') || inherits('CASES') ? null : repetitionLimitOf(next);
+  if (limit && (!was || !repetitionLimitOf(was))) throw fieldError(limit.field, limit.message);
   // Undo: everything counts as kept.
   const keptCategoryIds = restoring ? data.categoryIds : (current?.categories.map((category) => category.id) ?? []);
   await assertNoneArchived('routineCategory', data.categoryIds, { keep: keptCategoryIds, field: 'categoryIds' });
@@ -752,7 +833,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   // A copy leaves out the former links of its routine out of its tree, as a routine moved loses its own.
   const source = copyOf ? await inputOf(copyOf) : null;
   // Without any hour, no reminder « avant »: those it already had (or its copy) stay stored, never rung.
-  if (!restoring && !routineHasHours({ moments: storedMoments(next), slotCondition: storedCondition(next), cases: storedCases(next.cases) })) {
+  if (!restoring && !routineHasHours({ moments: storedMoments(next), slotCondition: storedCondition(next), cases: storedCases(next) })) {
     const kept = new Set(readReminders(current?.reminders ?? source?.reminders ?? []).map(reminderKey));
     if (data.reminders.some((reminder) => reminderKindOf(reminder) === 'before' && !kept.has(reminderKey(reminder)))) throw fieldError('reminders', HOURLESS_REMINDERS);
   }
@@ -807,8 +888,8 @@ const scalars = (data: ReturnType<typeof routineSchema.parse>) => ({
   typeId: data.typeId,
   parentId: data.parentId,
   startDate: parseDay(data.startDate),
-  recurrence: data.recurrence,
-  estimate: data.estimate,
+  // « Rien » exceptions no longer on a day of their rule are dropped.
+  recurrence: data.recurrence && prunedExceptions(data.recurrence, data.startDate),
   fromTime: data.fromTime,
   dueTime: data.dueTime,
   scheduleId: data.scheduleId,
@@ -820,7 +901,7 @@ const scalars = (data: ReturnType<typeof routineSchema.parse>) => ({
   reminders: toJson(normalizedReminders(data.reminders)),
   deadTimes: toJson(storedDeadTimes(data.deadTimes)),
   opensOn: data.opensOn ?? Prisma.DbNull,
-  cases: toJson(data.cases),
+  cases: toJson(data.cases.map((item) => ({ ...item, recurrence: prunedExceptions(item.recurrence, caseStart(item, data.startDate)) }))),
   ...storedLocation(data),
   links: toJson(data.links),
   travelBefore: data.travelBefore,
@@ -917,6 +998,22 @@ function findRoutine(id: string): Promise<Routine> {
 }
 
 /**
+ * Input of a routine as it will be saved once its parent changes: made top-level, what it inherited becomes its own
+ * (whatever the input holds for those fields); placed under a parent after the fact, its empty fields inherit, as at
+ * its creation. Unchanged otherwise.
+ * @param {Routine} found Routine as it is.
+ * @param {RoutineInput} given Input.
+ * @returns {Promise<{ input: RoutineInput, unparented: boolean }>} Input, and whether it is made top-level.
+ */
+async function reparentedInput(found: Routine, given: RoutineInput): Promise<{ input: RoutineInput; unparented: boolean }> {
+  const unparented = found.parentId !== null && !given.parentId;
+  if (unparented) return { input: { ...given, ...(await inheritedInputOf(found.id)), inheritedFields: [] }, unparented };
+  const adopted = found.parentId === null && given.parentId ? emptyRoutineFields(given as unknown as InheritingRoutine) : [];
+  if (!adopted.length) return { input: given, unparented };
+  return { input: { ...given, inheritedFields: ROUTINE_INHERITABLE_FIELDS.filter((field) => adopted.includes(field) || new Set(given.inheritedFields ?? []).has(field)) }, unparented };
+}
+
+/**
  * Updates a routine (its ticked occurrences stay). Moved to another project tree, it loses its links with the routines
  * left out of it (dependencies both ways, relations), as a task transferred; those moved along keep theirs.
  * @param {string} id Routine id.
@@ -927,15 +1024,7 @@ function findRoutine(id: string): Promise<Routine> {
 export async function updateRoutine(id: string, given: RoutineInput, options: Omit<RoutineSaveOptions, 'copyOf'> = {}): Promise<number> {
   const found = await findRoutine(id);
   refuseArchived(found);
-  // Made top-level: what it inherited becomes its own, whatever the input holds for those fields.
-  const unparented = found.parentId !== null && !given.parentId;
-  // Placed under a parent after the fact: its empty fields inherit, as at its creation.
-  const adopted = found.parentId === null && given.parentId ? emptyRoutineFields(given as unknown as InheritingRoutine) : [];
-  const input = unparented
-    ? { ...given, ...(await inheritedInputOf(id)), inheritedFields: [] }
-    : adopted.length
-      ? { ...given, inheritedFields: ROUTINE_INHERITABLE_FIELDS.filter((field) => adopted.includes(field) || new Set(given.inheritedFields ?? []).has(field)) }
-      : given;
+  const { input, unparented } = await reparentedInput(found, given);
   if (!unparented) return savedRoutine(found, input, options);
   // Put back if the change is refused.
   const thaw = await freezeRoutineInheritance([id]);
@@ -1189,7 +1278,7 @@ async function routinesLosing(change: ScheduleChange, concerned: (condition: Slo
   // Its conditions as it goes: those of its parent when it inherits them.
   const conditionsOf = (stored: Routine) => {
     const routine = occurrenceTiming(stored, before);
-    return storedCases(routine.cases).length ? storedCases(routine.cases).map((item) => item.condition) : [storedCondition(routine)];
+    return storedCases(routine).length ? storedCases(routine).map((item) => item.condition) : [storedCondition(routine)];
   };
   const following = (await prisma.routine.findMany({ where: { archivedAt: null } })).filter(
     (routine) => every || conditionsOf(routine).some((condition): condition is SlotCondition => constrains(condition) && concerned(condition!)),
@@ -1248,7 +1337,6 @@ async function inputOf(id: string): Promise<RoutineInput> {
     parentId: routine.parentId,
     startDate: formatDay(routine.startDate),
     recurrence: storedRule(routine) ?? (routine.recurrence as RoutineInput['recurrence']),
-    estimate: routine.estimate,
     fromTime: routine.fromTime,
     dueTime: routine.dueTime,
     scheduleId: null,
@@ -1260,7 +1348,7 @@ async function inputOf(id: string): Promise<RoutineInput> {
     reminders: readReminders(routine.reminders),
     deadTimes: readDeadTimes(routine.deadTimes),
     opensOn: readOpens(routine.opensOn),
-    cases: storedCases(routine.cases),
+    cases: storedCases(routine),
     location: routine.location,
     locationLat: routine.locationLat,
     locationLon: routine.locationLon,
@@ -1300,7 +1388,7 @@ async function inheritedInputOf(id: string): Promise<Partial<RoutineInput>> {
     ...(has('LOCATION') && { location: routine.location, locationLat: routine.locationLat, locationLon: routine.locationLon }),
     ...(has('START_DATE') && { startDate: formatDay(routine.startDate) }),
     ...(has('RECURRENCE') && { recurrence: storedRule(routine) ?? (routine.recurrence as RoutineInput['recurrence']) }),
-    ...(has('CASES') && { cases: storedCases(routine.cases) }),
+    ...(has('CASES') && { cases: storedCases(routine) }),
     ...(has('MOMENTS') && { moments: storedMoments(routine), fromTime: routine.fromTime, dueTime: routine.dueTime }),
     ...(has('MOVES') && { moves: storedMoves(routine.moves) }),
   };
@@ -1378,6 +1466,8 @@ export async function bulkUpdateRoutines(ids: string[], changes: RoutineBulkChan
         // Nor is it related to itself.
         relatedIds: changedList(current.relatedIds, changes.addRelatedIds, changes.removeRelatedIds).filter((relatedId) => relatedId !== id),
         ...routineBulkValues(changes),
+        // Put under another parent (or none): its inheritance follows, as for one routine (`updateRoutine`).
+        ...(changes.parentId !== undefined && { parentId: changes.parentId }),
         // A repetition of its own: it no longer follows its cases.
         ...(changes.recurrence !== undefined && { cases: [] }),
         // Times of its own: a single moment.
@@ -1399,7 +1489,12 @@ export async function bulkUpdateRoutines(ids: string[], changes: RoutineBulkChan
         ...(changes.slotCondition !== undefined && { slotCondition: changes.slotCondition as RoutineInput['slotCondition'] }),
         ...(changes.opensOn !== undefined && { opensOn: changes.opensOn as RoutineInput['opensOn'] }),
         ...clearedRoutineInput(changes.clearFields),
-        inheritedFields: changedRoutineInheritance(current.inheritedFields ?? [], { inherit: changes.inheritFields, clear: changes.clearFields, input: changes, hasParent: Boolean(current.parentId) }),
+        inheritedFields: changedRoutineInheritance(current.inheritedFields ?? [], {
+          inherit: changes.inheritFields,
+          clear: changes.clearFields,
+          input: changes,
+          hasParent: Boolean(changes.parentId !== undefined ? changes.parentId : current.parentId),
+        }),
       };
       return { id, input };
     }),
@@ -1409,11 +1504,13 @@ export async function bulkUpdateRoutines(ids: string[], changes: RoutineBulkChan
   const nexts: Routine[] = [];
   const required = new Map<string, readonly string[]>();
   for (const { id, input } of inputs) {
+    // Checked as it will be saved: put under another parent or none, its inheritance changes first (`updateRoutine`).
+    const current = await findRoutine(id);
+    const ready = (await reparentedInput(current, input)).input;
     // Loops checked below, against the final state of the whole selection.
-    const data = await parseRoutine(input, id, { movedWith, loopsChecked: true });
+    const data = await parseRoutine(ready, id, { movedWith, loopsChecked: true });
     required.set(id, data.requiredIds);
     if (confirmLoss === undefined) continue;
-    const current = await findRoutine(id);
     nexts.push(timingOf(current, data));
   }
   // No loop once the whole selection is saved (each routine with the dependencies the others will have).
@@ -1528,7 +1625,9 @@ const NO_OCCURRENCE = 'Cette routine n’a pas d’occurrence ce jour-là.';
  */
 function checkableOccurrence(routine: Routine & { checks?: readonly RoutineTick[] }, slots: ScheduleContext, date?: string | null, slot?: number | null, doneAt?: Date | null, ticking = true): { occurrence: string; index: number } {
   refuseArchived(routine);
-  const occurrence = date ?? occurrencesOf(routine, undefined, slots, !ticking).current;
+  // The occurrence current when it was done (« faite à 03:00 » ticked at 23:00: the night started the evening before),
+  // else now.
+  const occurrence = date ?? occurrencesOf(routine, (ticking && doneAt) || new Date(), slots, !ticking).current;
   if (!occurrence) throw clientError('BAD_USER_INPUT', 'Cette routine n’a pas encore commencé.');
   // A tick is always taken away (nothing else to check: an untick that finds none changes nothing).
   if (!ticking) return { occurrence, index: slot ?? 0 };
@@ -1617,8 +1716,9 @@ export async function bulkSetRoutinesDone(
   for (const routine of await prisma.routine.findMany({ where: { id: { in: ids }, archivedAt: null }, include: { checks: LATEST_CHECKS } })) {
     // A parent is a group of its sub-routines: never ticked, left aside.
     if (hasSubRoutines(routine.id, context)) continue;
-    // Unticked without a day given: the occurrence last ticked among two due the same day.
-    const current = dateOf.get(routine.id) ?? occurrencesOf(routine, today, context, !done).current;
+    // Unticked without a day given: the occurrence last ticked among two due the same day. Now: the one still running
+    // (a night due the day before, until its end) first.
+    const current = dateOf.get(routine.id) ?? occurrencesOf(routine, now, context, !done).current;
     if (!current) continue;
     // Ticked already: kept as it is, with the time it was done at.
     const ticked = new Set((ticksOf(routine, context) ?? []).filter((check) => formatDay(check.date) === current).map((check) => check.slot));
@@ -1878,9 +1978,8 @@ async function followOccurrence(id: string, date: string, to: string | null): Pr
   if (to && to !== date) await remapOccurrenceRows('routineId', id, (day) => (day === date ? to : undefined));
 }
 
-/** What deleting an occurrence of a routine did: archived it (nothing left), and the comments deleted with it alone. */
+/** What deleting an occurrence of a routine did: the comments deleted with it alone. */
 export interface RoutineOccurrenceDeletion {
-  archived: boolean;
   comments: CommentSnapshot[];
 }
 
@@ -1945,29 +2044,41 @@ export async function removeRoutineMove(id: string, from: string, comments: read
   await restoreComments('ROUTINE', id, target, comments);
 }
 
+/**
+ * Restores exceptions of a routine (`removeRoutineMove`, one after the other) and saves a change of it, all or
+ * nothing (`inTransaction`): a refusal (a loss not confirmed, a move that cannot be restored) or a failure restores
+ * none of them and saves nothing.
+ * @param {string} id Routine id.
+ * @param {readonly string[]} froms Days of the rule of the exceptions restored (none: the change only).
+ * @param {() => Promise<T>} save The change (`updateRoutine`, `patchRoutine`).
+ * @returns {Promise<T>} What the change gives.
+ */
+export function withRestoredMoves<T>(id: string, froms: readonly string[], save: () => Promise<T>): Promise<T> {
+  if (!froms.length) return save();
+  return inTransaction(async () => {
+    for (const from of froms) await removeRoutineMove(id, from);
+    return save();
+  });
+}
+
 /** Which occurrences a change applies to: this one (an exception), it and the following ones, or all. */
 type RoutineScope = 'THIS' | 'FOLLOWING' | 'ALL';
 
 /**
- * Rule ending before a date: as many occurrences as before it, or up to the day before.
+ * Rule ending before a date (`ruleEndedBefore`); without occurrence before it, a single one left (a count), or up to
+ * the day before.
  * @param {Recurrence} rule Rule.
  * @param {string} start First day it counts from.
  * @param {string} date First occurrence left out.
  * @returns {Recurrence} Rule.
  */
 const endedBefore = (rule: Recurrence, start: string, date: string): Recurrence =>
-  rule.count !== null ? { ...rule, count: Math.max(1, occurrencesBefore(rule, start, date)) } : { ...rule, until: addDays(date, -1) };
+  ruleEndedBefore(rule, start, date) ?? (rule.count !== null ? { ...rule, count: 1 } : { ...rule, until: addDays(date, -1) });
 
-/**
- * A piece of the rule of a routine going on from an occurrence moved: its rule, the day it counts from (none: as
- * before), the days the last day of its case moves by (its occurrences all moved; 0: they stay), and whether one
- * weekday of a weekly rule on several listed weekdays moved alone (its case's end then goes as far as it does).
- */
+/** A piece of the rule of a routine going on from an occurrence moved: its rule (with its end) and the day it counts from (none: as before). */
 interface ShiftedPiece {
   recurrence: Recurrence;
   from: string | null;
-  shift: number;
-  weekdayAlone: boolean;
 }
 
 /**
@@ -1976,8 +2087,8 @@ interface ShiftedPiece {
  * its weeks along: it becomes a piece of its own (its even or odd weeks swapped, its rhythm counted from its first
  * day moved: `movedWeekdays`), its other weekdays another one on their former weeks (from the occurrence when split);
  * a number of occurrences then becomes the day of the last one (moved for the weekday moved), so that the pieces keep
- * the same occurrences together. A rule without weekdays moves its rhythm with the occurrence. The end, excluded dates
- * and pauses of a piece whose occurrences all move move with them (`shiftedDates`), those of the weekdays that stay do not.
+ * the same occurrences together. A rule without weekdays moves its rhythm with the occurrence. The end and exceptions
+ * of a piece whose occurrences all move move with them (`shiftedDates`), those of the weekdays that stay do not.
  * @param {Recurrence} rule Rule.
  * @param {string} start First day it counts from.
  * @param {string} date Occurrence.
@@ -1996,8 +2107,6 @@ function shiftedPieces(rule: Recurrence, start: string, date: string, to: string
       {
         recurrence,
         from: split || first === start ? null : first,
-        shift: shiftMovesAll(rule) ? days : 0,
-        weekdayAlone: !shiftMovesAll(rule),
       },
     ];
   }
@@ -2009,8 +2118,8 @@ function shiftedPieces(rule: Recurrence, start: string, date: string, to: string
     if (last) base = { ...base, count: null, until: last };
   }
   const moved = movedWeekdays(shiftedDates(base, days), split ? date : start, [weekday], days);
-  const pieces: ShiftedPiece[] = others.length ? [{ recurrence: { ...base, weekdays: others }, from: split ? date : null, shift: 0, weekdayAlone: false }] : [];
-  return [...pieces, { recurrence: moved.rule, from: moved.anchor, shift: days, weekdayAlone: false }];
+  const pieces: ShiftedPiece[] = others.length ? [{ recurrence: { ...base, weekdays: others }, from: split ? date : null }] : [];
+  return [...pieces, { recurrence: moved.rule, from: moved.anchor }];
 }
 
 /**
@@ -2078,7 +2187,7 @@ export async function changeRoutineOccurrence(
   const origin = movedFrom(moves, date);
   const base = ruleSlotsOn(routine, origin, schedules);
   if (slot < 0 || slot >= Math.max(1, base.length)) throw clientError('BAD_USER_INPUT', 'Moment introuvable ce jour-là.');
-  const cases = storedCases(routine.cases);
+  const cases = storedCases(routine);
   const rule = storedRule(routine);
 
   if (scope === 'THIS') {
@@ -2094,6 +2203,8 @@ export async function changeRoutineOccurrence(
     return saveMoves(found, { before: moves, moves: next, dead }, date);
   }
   const delta = daysBetween(origin, parsedTo);
+  // The moment of its rule (or of its case) it is: its rank among those of that day may differ.
+  const moment = base[slot]?.moment ?? slot;
   // The exceptions of the occurrences changed no longer match (those ignored alike).
   const keptMoves = withDead(dead, moves).filter((move) => (scope === 'ALL' ? delta === 0 : move.from < origin));
   let changes: Partial<RoutineInput>;
@@ -2102,32 +2213,24 @@ export async function changeRoutineOccurrence(
     const item = routineCaseOn(cases, start, origin);
     if (!item) throw clientError('BAD_USER_INPUT', 'Occurrence introuvable.');
     const index = cases.indexOf(item);
-    const others = cases.filter((other) => other !== item);
     const own = caseStart(item, start);
-    const slots = item.slots.map((other, position) => (position === slot ? { ...other, fromTime: window.fromTime, dueTime: window.dueTime } : other));
+    // New hours of a day (`momentWithHours`: over several days, its duration kept).
+    const slots = item.slots.map((other, position) => (position === moment ? momentWithHours(other, window) : other));
     const split = scope === 'FOLLOWING' && hasBefore(item.recurrence, own, origin);
-    // End and rule of the case for a piece: its end moved with its occurrences, or as far as a weekday moved alone goes.
-    const pieceCase = (piece: ShiftedPiece, from: string | null) => {
-      if (!piece.weekdayAlone) return { from, until: shiftedCaseUntil(item.until, piece.shift, others, start), recurrence: piece.recurrence };
-      const counted = from && from < start ? from : caseStart({ from }, start);
-      return { from, ...weekdayMovedCase(item, piece.recurrence, own, counted, origin, parsedTo, others, start, split) };
-    };
+    // Each case moves on its own, never compared with the others: its rule (with its end) as the piece gives it.
+    const pieceCase = (piece: ShiftedPiece, from: string | null) => ({ ...item, from, recurrence: piece.recurrence, slots });
     let pieces: RoutineCase[];
     if (split) {
       pieces = [
         { ...item, recurrence: cutRoutineBefore(item.recurrence, own, origin, parsedTo) ?? endedBefore(item.recurrence, own, origin) },
-        ...shiftedPieces(item.recurrence, own, origin, parsedTo, true, movedRule).map((piece) => ({ ...item, ...pieceCase(piece, piece.from ?? parsedTo), slots })),
+        ...shiftedPieces(item.recurrence, own, origin, parsedTo, true, movedRule).map((piece) => pieceCase(piece, piece.from ?? parsedTo)),
       ];
     } else {
       // Weekly on listed days: the weekday changes; else its repetition counts from as much later or earlier (its own
       // day never before the routine's first time, as it counted).
       const listed = item.recurrence.frequency === 'WEEKLY' && item.recurrence.weekdays.length > 0;
       const from = delta === 0 || listed ? item.from && own : addDays(own, delta);
-      pieces = shiftedPieces(item.recurrence, own, origin, parsedTo, false, movedRule).map((piece) => ({ ...item, ...pieceCase(piece, piece.from ?? from), slots }));
-    }
-    // A piece starting past its end (its end held before the next case): its occurrences would be lost.
-    if ((split ? pieces.slice(1) : pieces).some((piece) => caseAfterItsEnd(piece, start))) {
-      throw fieldError('to', NEXT_CASE_REFUSAL);
+      pieces = shiftedPieces(item.recurrence, own, origin, parsedTo, false, movedRule).map((piece) => pieceCase(piece, piece.from ?? from));
     }
     // Moved before its first time: the routine starts as much earlier, its other cases where they were.
     const earlier = earlierCases([...cases.slice(0, index), ...pieces, ...cases.slice(index + 1)], new Set(split ? pieces.slice(1) : pieces), start);
@@ -2136,8 +2239,8 @@ export async function changeRoutineOccurrence(
     if (!rule) throw clientError('BAD_USER_INPUT', 'Cette routine n’a pas de répétition.');
     // Its moments, the one changed with its new times.
     const own = storedMoments(routine);
-    const changedMoments = (own.length ? own : [{ fromTime: null, dueTime: null, optional: false }]).map((moment, index) =>
-      index === slot ? { ...moment, fromTime: window.fromTime, dueTime: window.dueTime } : moment,
+    const changedMoments = (own.length ? own : [{ fromTime: null, dueTime: null, optional: false }]).map((item, index) =>
+      index === moment ? momentWithHours(item, window) : item,
     );
     // Cases its repetition becomes keep its condition and its « Ouverture » (a routine with cases holds them on its cases).
     const kept = { condition: storedCondition(routine), opens: readOpens(routine.opensOn) };
@@ -2145,8 +2248,8 @@ export async function changeRoutineOccurrence(
       // Its repetition becomes cases: the former one up to the occurrence, the new one (or its pieces) from it.
       changes = {
         cases: [
-          { from: null, until: null, recurrence: cutRoutineBefore(rule, start, origin, parsedTo) ?? endedBefore(rule, start, origin), slots: storedMoments(routine), ...kept },
-          ...shiftedPieces(rule, start, origin, parsedTo, true, movedRule).map((piece) => ({ from: piece.from ?? parsedTo, until: null, recurrence: piece.recurrence, slots: changedMoments, ...kept })),
+          { from: null, recurrence: cutRoutineBefore(rule, start, origin, parsedTo) ?? endedBefore(rule, start, origin), slots: storedMoments(routine), ...kept },
+          ...shiftedPieces(rule, start, origin, parsedTo, true, movedRule).map((piece) => ({ from: piece.from ?? parsedTo, recurrence: piece.recurrence, slots: changedMoments, ...kept })),
         ],
         slotCondition: null,
         opensOn: null,
@@ -2160,7 +2263,7 @@ export async function changeRoutineOccurrence(
       } else {
         // Its weekdays on weeks of their own: its repetition becomes a case for each (one moved before its first time:
         // the routine starts as much earlier, the other one where it was).
-        const made = pieces.map((piece) => ({ from: piece.from, until: null, recurrence: piece.recurrence, slots: changedMoments, ...kept }));
+        const made = pieces.map((piece) => ({ from: piece.from, recurrence: piece.recurrence, slots: changedMoments, ...kept }));
         const earlier = earlierCases(made, new Set(made), start);
         changes = { cases: earlier.cases, ...(earlier.startDate !== start && { startDate: earlier.startDate }), slotCondition: null, opensOn: null };
       }
@@ -2214,7 +2317,7 @@ function followingGone(routine: RoutineTiming & { id: string }, schedules: Sched
  */
 function followingCut(routine: RoutineTiming, origin: string): Partial<RoutineInput> | null {
   const start = formatDay(routine.startDate);
-  const cases = storedCases(routine.cases);
+  const cases = storedCases(routine);
   if (cases.length) {
     const kept = cases
       .filter((item) => hasBefore(item.recurrence, caseStart(item, start), origin))
@@ -2227,7 +2330,7 @@ function followingCut(routine: RoutineTiming, origin: string): Partial<RoutineIn
 
 /**
  * Occurrences of a routine whose comments « Supprimer celle-ci et les suivantes » from an occurrence deletes, to count
- * them before: those of `followingGone`, and, when its repetition ends before it (not archived), those that disappear
+ * them before: those of `followingGone`, and, when its repetition ends before it, those that disappear
  * with that change, on it and on the sub-routines going by its « quand » (as `patchRoutine` deletes them: the days of
  * its rule between the day it comes from and the day of an occurrence postponed past it, those of the sub-routines).
  * @param {string} id Routine id.
@@ -2246,15 +2349,17 @@ export async function followingOccurrencesGone(id: string, date: string): Promis
   return [...gone, ...losses.flatMap((loss) => loss.occurrences)];
 }
 
+/** Refusal of deleting an occurrence and the following ones when nothing comes before: the routine itself is deleted. */
+const NOTHING_BEFORE_REFUSAL = 'Aucune occurrence avant celle-ci : supprimez la routine elle-même.';
+
 /**
  * Cancels an occurrence of a routine from the calendar: this one alone (an exception: it stays shown, struck through,
  * with its comments), or deletes it and the following ones (its repetitions end before it, their
- * comments, checklists and links with events deleted; archived with its sub-routines when nothing comes before). Ticked occurrences keep their ticks.
+ * comments, checklists and links with events deleted; refused when nothing comes before: the routine itself is deleted). Ticked occurrences keep their ticks.
  * @param {string} id Routine id.
  * @param {string} date Occurrence (the day that identifies it: its day, or the day of its rule when kept apart).
  * @param {'THIS' | 'FOLLOWING'} scope Occurrences deleted.
- * @returns {Promise<RoutineOccurrenceDeletion>} Whether the routine was archived (nothing left), and the comments
- * deleted with this occurrence alone (THIS), for « Annuler ».
+ * @returns {Promise<RoutineOccurrenceDeletion>} The comments deleted with this occurrence alone (THIS), for « Annuler ».
  */
 export async function deleteRoutineOccurrence(id: string, date: string, scope: 'THIS' | 'FOLLOWING'): Promise<RoutineOccurrenceDeletion> {
   const found = await changeableOccurrence(id, date);
@@ -2270,25 +2375,20 @@ export async function deleteRoutineOccurrence(id: string, date: string, scope: '
     const next = withMove(moves, date, null, undefined, sameDayJoin(routine, schedules, moves, date, null));
     if (dead.length + next.length > MAX_ROUTINE_MOVES) throw clientError('BAD_USER_INPUT', `${MAX_ROUTINE_MOVES} exceptions au plus.`);
     await saveMoves(found, { before: moves, moves: next, dead }, date);
-    return { archived: false, comments: [] };
+    return { comments: [] };
   }
+  const origin = movedFrom(moves, date);
+  const cut = followingCut(routine, origin);
+  // Nothing before it: deleting is never archiving, the routine itself is deleted (`deleteRoutines`); refused before any write.
+  if (!cut) throw clientError('BAD_USER_INPUT', NOTHING_BEFORE_REFUSAL);
   // The following ones go, with their comments (those written before placed first), checklists and links with events,
   // deleted once it is saved; an occurrence that stays (one from before moved after the cut) keeps its own.
   await placeLegacyRoutineComments([id]);
   const dropComments = () => deleteGoneOccurrenceRows({ routines: followingGone(routine, schedules, moves, date) });
-  const origin = movedFrom(moves, date);
-  const cut = followingCut(routine, origin);
   const pastMoves = withDead(dead, moves.filter((move) => move.from < origin));
-  if (!cut) {
-    // Archived as by hand, its sub-routines with it; its past occurrences stay, archived.
-    await prisma.routine.update({ where: { id }, data: withOwnMoves(found, pastMoves) });
-    await archiveTree<Routine>('routine', id, true, 'Routine');
-    await dropComments();
-    return { archived: true, comments: [] };
-  }
   // The sub-routines going by its repetition lose those occurrences too, with their comments (the deletion is confirmed).
   await patchRoutine(id, cut, { confirmLoss: true });
   await prisma.routine.update({ where: { id }, data: withOwnMoves(await findRoutine(id), pastMoves) });
   await dropComments();
-  return { archived: false, comments: [] };
+  return { comments: [] };
 }

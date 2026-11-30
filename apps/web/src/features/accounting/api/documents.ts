@@ -182,6 +182,7 @@ const RecurringInvoicesDocument = graphql(`
       label
       templateId
       recurrence
+      exceptions
       startDate
       nextDate
       autoFinalize
@@ -443,7 +444,10 @@ export function useDocumentMutations() {
 
 export interface RecurringSettings {
   label: string;
+  /** Its repetition, its rhythm alone. */
   recurrence: unknown;
+  /** Exceptions of its repetition, kept apart; omitted: those it has. */
+  exceptions?: unknown;
   startDate: string;
   autoFinalize: boolean;
   active: boolean;

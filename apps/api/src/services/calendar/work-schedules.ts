@@ -10,6 +10,7 @@ import {
   parseOptionalDay,
   readScheduleDisplay,
   readScheduleCases,
+  newScheduleLimitBreak,
   readScheduleExceptions,
   scheduleSubscriptionLookSchema,
   scheduleTypeSchema,
@@ -24,11 +25,12 @@ import {
   foreignSlotKind,
   scheduleTypeContextError,
   UNTYPED_EPHEMERIS_LABEL,
+  prunedScheduleExceptions,
 } from '@ordo/shared';
 import { BY_POSITION } from '../core/ordering';
 import { createLabelService } from '../core/labels';
-import { assertExists, deleteOrNotFound } from '../core/lookup';
-import { assertActive, refuseArchived, refuseForeignArchived } from '../core/archive';
+import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
+import { assertActive, findActive, refuseArchived, refuseForeignArchived } from '../core/archive';
 import { prisma, unscopedPrisma } from '../../db';
 import type { Prisma, ScheduleType, WorkSchedule } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
@@ -36,6 +38,7 @@ import { assertKindContextsKept, syncKindContexts } from '../treasury/treasury-c
 import { currentWorkspaceId } from '../../workspace-context';
 import { currentWorkspaceFields } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
+import { assertRhythmsOnly, RULE_WITH_EXCEPTIONS_REFUSAL } from '../core/repetition';
 import { NOTHING_AFTER, type AfterSave } from '../core/occurrence-rows';
 
 /**
@@ -97,12 +100,21 @@ function scheduleRuleOf(id: string, input: WorkScheduleInput, { ephemeris, unava
  * Prisma data of a schedule, exceptions by date; the former format is emptied (cases replace it). A kind archived
  * is refused unless it is the current one. With a kind, it is of the nature of its kind (créneau or éphéméride) and
  * « Indisponible » as its kind is; without one, as asked.
+ * Rules of its cases kept within the limits of their durations (`newLimitBreak`: one saved before that breaks them stays).
  * @param {WorkScheduleInput} input Schedule.
  * @param {string | null} [currentTypeId] Kind of the schedule changed. Optional.
+ * @param {WorkSchedule | null} [current] Schedule changed, as saved. Optional.
  * @returns {Promise<object>} Data.
  */
-async function scheduleData(input: WorkScheduleInput, currentTypeId: string | null = null) {
+async function scheduleData(input: WorkScheduleInput, currentTypeId: string | null = null, current: WorkSchedule | null = null) {
+  // A page opened before the exceptions took their common shape sends periods (`from`): refused rather than lost.
+  if ((input.exceptions as readonly object[] | undefined)?.some((item) => item && typeof item === 'object' && 'from' in item)) throw clientError('BAD_USER_INPUT', RULE_WITH_EXCEPTIONS_REFUSAL);
   const schedule = parseInput(workScheduleSchema, input);
+  assertRhythmsOnly([...schedule.cases, ...schedule.exceptions.flatMap((item) => item.cases)].map((item) => item.rule));
+  const was = current && scheduleRule(current);
+  const before = was ? [...was.cases, ...was.exceptions.flatMap((item) => item.cases)] : [];
+  const broken = newScheduleLimitBreak([...schedule.cases, ...schedule.exceptions.flatMap((item) => item.cases)], before);
+  if (broken) throw fieldError('cases', broken.message);
   await assertActive(prisma.scheduleType, schedule.typeId, 'Type de créneau', { keep: currentTypeId, field: 'typeId' });
   const type = schedule.typeId ? await prisma.scheduleType.findUnique({ where: { id: schedule.typeId }, select: { ephemeris: true, unavailable: true } }) : null;
   return {
@@ -113,7 +125,8 @@ async function scheduleData(input: WorkScheduleInput, currentTypeId: string | nu
     startDate: parseDay(schedule.startDate),
     endDate: parseOptionalDay(schedule.endDate),
     cases: toJson(schedule.cases),
-    exceptions: toJson([...schedule.exceptions].sort((a, b) => a.from.localeCompare(b.from))),
+    // A day « supprimée » that no longer has slots without it is dropped.
+    exceptions: toJson(prunedScheduleExceptions({ id: '', label: schedule.label, startDate: schedule.startDate, endDate: schedule.endDate ?? null, cases: schedule.cases, exceptions: schedule.exceptions })),
     // Omitted: left unchanged (a change of its hours from the calendar).
     ...(schedule.reminders && { reminders: toJson(normalizedReminders(schedule.reminders)) }),
     intervalWeeks: 1,
@@ -135,10 +148,13 @@ const NO_SETTLER: ScheduleChangeSettler = async () => NOTHING_AFTER;
  * Creates a schedule.
  * @param {WorkScheduleInput} input Schedule.
  * @param {ScheduleChangeSettler} [settle] Run once checked, before it is saved. Optional. Default = none.
+ * @param {string | null} [copyOf] Schedule it copies (its rules out of limits kept). Optional. Default = none.
  * @returns {Promise<WorkSchedule>} Schedule.
  */
-export async function createWorkSchedule(input: WorkScheduleInput, settle: ScheduleChangeSettler = NO_SETTLER): Promise<WorkSchedule> {
-  const data = await scheduleData(input);
+export async function createWorkSchedule(input: WorkScheduleInput, settle: ScheduleChangeSettler = NO_SETTLER, copyOf: string | null = null): Promise<WorkSchedule> {
+  // A copy keeps the rules of its schedule, even out of the limits of their durations.
+  const source = copyOf ? await findOrNotFound(prisma.workSchedule, copyOf, 'Créneau de travail') : null;
+  const data = await scheduleData(input, null, source);
   const after = await settle((own) => [...own, scheduleRuleOf('new', input, data)]);
   const created = await prisma.workSchedule.create({ data });
   await after();
@@ -153,9 +169,8 @@ export async function createWorkSchedule(input: WorkScheduleInput, settle: Sched
  * @returns {Promise<WorkSchedule>} Schedule.
  */
 export async function updateWorkSchedule(id: string, input: WorkScheduleInput, settle: ScheduleChangeSettler = NO_SETTLER): Promise<WorkSchedule> {
-  const current = await orNotFound(prisma.workSchedule.findUnique({ where: { id }, select: { id: true, typeId: true, archivedAt: true } }), 'Créneau de travail');
-  refuseArchived(current);
-  const data = await scheduleData(input, current.typeId);
+  const current = await findActive(prisma.workSchedule, id, 'Créneau de travail');
+  const data = await scheduleData(input, current.typeId, current);
   // Its kind kept: archived as it is; another one: not archived (checked).
   const after = await settle((own) =>
     own.map((rule) => {

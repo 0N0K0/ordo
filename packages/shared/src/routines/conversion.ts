@@ -26,7 +26,6 @@ export const CONVERSION_LOSSES = [
   'beforeReminders',
   'routineLinks',
   'categories',
-  'estimate',
   'travel',
   'comments',
   'checklists',

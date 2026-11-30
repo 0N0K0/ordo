@@ -29,6 +29,8 @@ const envSchema = z.object({
   GITHUB_GRAPHQL_URL: z.url().default('https://api.github.com/graphql'),
   /** Photon geocoder (OpenStreetMap addresses and places), without trailing slash. */
   PHOTON_URL: z.url().default('https://photon.komoot.io'),
+  /** Set (any value): the time spent on the end of each occurrence of the routines (`routineOccurrences`) is logged once per request. */
+  ORDO_DEBUG_TIMING: z.string().optional(),
   /** OSRM routing servers, one per mode (`{profile}`: car, bike or foot), without trailing slash. */
   ROUTING_URL: z.string().default('https://routing.openstreetmap.de/routed-{profile}'),
   /**

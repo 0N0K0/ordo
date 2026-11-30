@@ -1,5 +1,8 @@
-import type { CalendarEventInput } from '@ordo/shared';
-import { ArrowArcRightIcon, ArrowCounterClockwiseIcon, CalendarXIcon, TrashIcon } from '@phosphor-icons/react';
+import { postponedRestoreRefusal, type CalendarEventInput } from '@ordo/shared';
+import { followingOffered } from '../lib/calendar-events';
+import { notifyError } from '../../../lib/notify';
+import { ArrowArcRightIcon } from '@phosphor-icons/react';
+import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
@@ -14,7 +17,7 @@ import { LostOnDeleteRisk } from '../../time/components/LostOnDeleteRisk';
 import { scopeLostNote } from '../../time/lib/lost-on-delete';
 import { calendarQueryKey, useCalendarEventMutations, useCalendars, type CalendarEventScope, type EventOccurrence } from '../api';
 import { PostponePanel } from '../components/EventPostpone';
-import { askScope } from '../lib/ask-scope';
+import { askScope } from '../../../components/recurrence/ask-scope';
 import { eventCountdownItem } from '../lib/event-countdowns';
 import { occurrenceInput, seriesInput } from '../lib/event-input';
 
@@ -23,7 +26,7 @@ export interface EventMenuTarget {
   eventId: string;
   /** Occurrence in its series (null: a single event). */
   occurrenceDate: string | null;
-  /** Occurrences « Annuler l’évènement » / « Rétablir » apply to. */
+  /** Occurrences « Annuler » / « Rétablir » apply to. */
   scope: CalendarEventScope;
 }
 
@@ -47,7 +50,7 @@ export interface EventMenuOptions {
 }
 
 /**
- * « … » menu of an occurrence of an event, the same in its panel and in a list: « Dupliquer », « Annuler l’évènement »
+ * « … » menu of an occurrence of an event, the same in its panel and in a list: « Dupliquer », « Annuler »
  * / « Rétablir », « Reporter », « Archiver » / « Restaurer » (the whole series), « Supprimer » (asking which occurrences
  * for a recurring one, telling the times and comments deleted with it), then « Lancer » its saved timers for this
  * occurrence; read only: archived or restored, and deleted, only. No occurrence: no entry.
@@ -95,22 +98,27 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
      */
     const run = (scope: CalendarEventScope) => remove.mutate({ id: target.eventId, scope, occurrenceDate: target.occurrenceDate }, formCallbacks(null, 'Évènement supprimé.', onDone));
     const lost = { eventId: target.eventId, occurrenceDate: target.occurrenceDate };
-    if (recurring) {
-      const [THIS, FOLLOWING, ALL] = await Promise.all((['THIS', 'FOLLOWING', 'ALL'] as const).map((scope) => fetchLostOnDelete({ ...lost, scope })));
-      const scope = await askScope({ action: 'delete', note: scopeLostNote({ THIS, FOLLOWING, ALL }) });
-      if (scope) run(scope);
-      return;
-    }
-    confirmDestructive({
-      title: 'Supprimer l’évènement',
-      risks: (
-        <>
-          L’évènement « {occurrence.label} » sera supprimé définitivement.
-          <LostOnDeleteRisk query={{ ...lost, scope: 'ALL' }} />
-        </>
-      ),
-      onConfirm: () => run('ALL'),
-    });
+    /**
+     * Deletes the whole event once confirmed, telling what goes with it (its usual confirmation).
+     * @returns {void}
+     */
+    const confirmWhole = () =>
+      confirmDestructive({
+        title: 'Supprimer l’évènement',
+        risks: (
+          <>
+            L’évènement « {occurrence.label} » sera supprimé définitivement{recurring ? ', avec toutes ses occurrences' : ''}.
+            <LostOnDeleteRisk query={{ ...lost, scope: 'ALL' }} />
+          </>
+        ),
+        onConfirm: () => run('ALL'),
+      });
+    if (!recurring) return confirmWhole();
+    const [THIS, FOLLOWING, ALL] = await Promise.all((['THIS', 'FOLLOWING', 'ALL'] as const).map((scope) => fetchLostOnDelete({ ...lost, scope })));
+    const scope = await askScope({ action: 'delete', allowFollowing: followingOffered(occurrence), note: scopeLostNote({ THIS, FOLLOWING, ALL }) });
+    // « Toutes »: the event itself, its own confirmation after the question, as a routine.
+    if (scope === 'ALL') confirmWhole();
+    else if (scope) run(scope);
   };
 
   /**
@@ -142,13 +150,16 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
     ...(readOnly
       ? []
       : occurrence.calledOff
-        ? [{ label: 'Rétablir', icon: <ArrowCounterClockwiseIcon aria-hidden />, disabled: setCalledOff.isPending, onClick: () => handleCalledOff(false) }]
+        ? [
+            // A postponed occurrence (alone, or a one-off event) is not given back: its postponement would take place too.
+            occurrenceEntry('restore', () => ((target.scope === 'THIS' || !recurring) && occurrence.postponedTo[0] ? notifyError(postponedRestoreRefusal(occurrence.postponedTo[0].startDate)) : handleCalledOff(false)), setCalledOff.isPending),
+          ]
         : [
-            { label: 'Annuler l’évènement', icon: <CalendarXIcon aria-hidden />, disabled: setCalledOff.isPending, onClick: () => handleCalledOff(true) },
+            occurrenceEntry('cancel', () => handleCalledOff(true), setCalledOff.isPending),
             { label: 'Reporter', icon: <ArrowArcRightIcon aria-hidden />, onClick: openPostpone },
           ]),
     !calendarArchived && archiveEntry({ archived: occurrence.archived, type: 'Évènement', label: occurrence.label }, setArchived, target.eventId, onDone),
-    { label: 'Supprimer', icon: <TrashIcon aria-hidden />, danger: true, disabled: remove.isPending, onClick: () => void handleDelete() },
+    occurrenceEntry('delete', () => void handleDelete(), remove.isPending),
     // « Lancer » its saved timers, for this occurrence.
     ...(readOnly ? [] : countdownEntries({ savedCountdownIds }, eventCountdownItem({ eventId: target.eventId, label: fields.label || occurrence.label }, target.occurrenceDate))),
   ];

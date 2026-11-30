@@ -60,7 +60,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
    * @returns {RoutineState} State.
    */
   const state = (routine: Routine): RoutineState => {
-    if (!routine.hasSubRoutines) return currentRoutineState(routine, env.today, env.doable(routine));
+    if (!routine.hasSubRoutines) return currentRoutineState(routine, env.doable(routine));
     const group = env.groupStates?.get(routine.id);
     return group?.counted ? (group.complete ? 'done' : 'due') : 'upcoming';
   };
@@ -135,17 +135,6 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       sortValue: (routine) => ROUTINE_REPETITIONS.indexOf(routineFrequency(routine)),
       text: (routine) => REPETITION_LABELS[routineFrequency(routine)],
       filter: { kind: 'choice', value: routineFrequency, options: ROUTINE_REPETITIONS.map((value) => ({ value, label: REPETITION_LABELS[value] })) },
-    },
-    {
-      id: 'estimate',
-      label: 'Temps estimé',
-      size: 110,
-      ...DURATION_COLUMN,
-      bulk: true,
-      sortValue: (routine) => routine.estimate ?? null,
-      text: (routine) => minutes(routine.estimate ?? null),
-      filter: { kind: 'number', value: (routine) => routine.estimate ?? null },
-      formatTotal: (value) => minutes(Math.round(value)),
     },
     { id: 'fromTime', label: 'À partir de', size: 110, ...TIME_COLUMN, bulk: true, sortValue: (routine) => routine.fromTime ?? null, text: (routine) => routine.fromTime ?? '' },
     { id: 'dueTime', label: 'Avant', size: 110, ...TIME_COLUMN, bulk: true, sortValue: (routine) => routine.dueTime ?? null, text: (routine) => routine.dueTime ?? '' },
