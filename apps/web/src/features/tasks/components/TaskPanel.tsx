@@ -46,6 +46,7 @@ import { TaskHoursField } from './TaskHoursField';
 import { BeneficiariesSelect } from '../../beneficiaries/components/BeneficiariesSelect';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { EffortInput } from './EffortInput';
+import { DurationInput } from '../../../components/inputs/DurationInput';
 import { TaskLinks } from './TaskLinks';
 import { TaskDescription } from './TaskDescription';
 import { TaskLocation } from './TaskLocation';
@@ -154,14 +155,19 @@ function TaskDetail({ task, context }: TaskDetailProps) {
    */
   const saveNow = (input: Omit<TaskInputValues, 'projectId'>) => updateTask.mutateAsync({ id: task.id, input });
   const overdue = isTaskOverdue(task, parisToday());
-  // The label and the effort: saved on leaving them, also when the panel closes while they are typed.
-  const texts: { label: string; effort: number | '' } = { label: task.label, effort: task.effort ?? '' };
+  // The label, the effort and the « Durée »: saved on leaving them, also when the panel closes while they are typed.
+  const texts: { label: string; effort: number | ''; duration: number | null } = { label: task.label, effort: task.effort ?? '', duration: task.duration ?? null };
   const textBase = useAppForm<typeof texts>({ initialValues: texts, schema: taskPanelFormSchema });
   const text = useFieldSave(textBase, {
-    save: (changes) => saveNow({ ...(changes.label !== undefined && { label: changes.label }), ...(changes.effort !== undefined && { effort: typeof changes.effort === 'number' ? changes.effort : null }) }),
+    save: (changes) =>
+      saveNow({
+        ...(changes.label !== undefined && { label: changes.label }),
+        ...(changes.effort !== undefined && { effort: typeof changes.effort === 'number' ? changes.effort : null }),
+        ...(changes.duration !== undefined && { duration: changes.duration }),
+      }),
     schema: taskPanelFormSchema,
     saved: texts,
-    onBlur: ['label', 'effort'],
+    onBlur: ['label', 'effort', 'duration'],
     readOnly: locked,
   });
   /**
@@ -193,7 +199,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
     relations: (task.parentId ? 1 : 0) + subtasks.length + task.blockedByIds.length + task.blockingIds.length + task.relatedIds.length,
     ranking: [...summaryLabels(context.statuses, [task.statusId]), ...summaryLabels(context.priorities, [task.priorityId]), ...summaryLabels(context.types, [task.typeId]), ...summaryLabels(context.tags, task.tagIds)],
     people: task.assigneeIds.length + task.beneficiaryIds.length + task.beneficiaryRelationIds.length,
-    workload: [task.effort != null && `Effort ${fmt.number(task.effort)}`, task.trackedSeconds > 0 && formatDuration(task.trackedSeconds)],
+    workload: [task.effort != null && `Effort ${fmt.number(task.effort)}`, task.duration != null && `Durée ${formatDuration(task.duration * 60)}`, task.trackedSeconds > 0 && formatDuration(task.trackedSeconds)],
     periods: [
       milestone && context.milestoneLabel(milestone),
       ...context
@@ -367,8 +373,9 @@ function TaskDetail({ task, context }: TaskDetailProps) {
                 <BeneficiariesSelect value={{ beneficiaryIds: task.beneficiaryIds, beneficiaryRelationIds: task.beneficiaryRelationIds }} onChange={(beneficiaries) => save(beneficiaries)} />
               </InheritedField>
             </PanelGroup>
-            <PanelGroup title={PANEL_GROUPS.workload} collapsible defaultExpanded={false} summary={summaries.workload} invalid={Boolean(text.form.errors.effort)}>
+            <PanelGroup title={PANEL_GROUPS.workload} collapsible defaultExpanded={false} summary={summaries.workload} invalid={Boolean(text.form.errors.effort || text.form.errors.duration)}>
               <EffortInput {...text.form.getInputProps('effort')} />
+              <DurationInput {...text.form.getInputProps('duration')} value={text.form.values.duration} readOnly={locked} />
               <TrackedTime seconds={task.trackedSeconds} on={(entry) => entry.taskIds.includes(task.id)} start={{ projectId: task.projectId, taskIds: [task.id] }} disabled={locked} />
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.periods} collapsible defaultExpanded={false} summary={summaries.periods}>

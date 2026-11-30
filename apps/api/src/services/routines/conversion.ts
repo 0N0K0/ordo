@@ -1,4 +1,4 @@
-import { type EffectiveTask, conversionLoss, DAILY_RECURRENCE, daysBetween, formatOptionalDay, normalizedReminders, parseDay, parseOptionalDay, readDeadTimes, readReminders, readSlotCondition, readTaskHours, sumOf, type ConversionLoss, type RoutineOpens } from '@ordo/shared';
+import { type EffectiveTask, conversionLoss, momentsOfTaskDuration, taskDurationOfMoments, DAILY_RECURRENCE, daysBetween, formatOptionalDay, normalizedReminders, parseDay, parseOptionalDay, readDeadTimes, readReminders, readSlotCondition, readTaskHours, sumOf, type ConversionLoss, type RoutineOpens } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
 import { clientError } from '../../graphql/errors';
@@ -15,7 +15,7 @@ import { parisToday } from '../../today';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { automated } from '../tasks/task-automation-engine';
 import { firstOccurrence, occurrenceOn, occurrencesOf, placeLegacyRoutineComments, ROUTINE_LINKS, slotsOf } from './routines';
-import { LATEST_CHECKS, loadScheduleContext, storedCondition, type RoutineTiming } from './routine-occurrences';
+import { LATEST_CHECKS, loadScheduleContext, storedCases, storedCondition, storedMoments, type RoutineTiming } from './routine-occurrences';
 
 /** Largest « Ouverture » of a routine before its due day, in days (`routineOpensSchema`, mode BEFORE). */
 const MAX_OPENS_BEFORE = 366;
@@ -50,8 +50,8 @@ const pickInherited = (task: EffectiveTask) => ({
 
 /**
  * Turns a task into a routine, in one transaction: a new routine, the task deleted. It keeps the label,
- * description, project, priority (as it goes), type, assignees, beneficiaries, links, documents, place, slot condition and reminders
- * « À HH:MM »; its times, sheets and checklist move to the routine; its comments go to the first occurrence; its one-off events become events
+ * description, project, priority (as it goes), type, assignees, beneficiaries, links, documents, place, slot condition, « Durée » (that of its
+ * one moment) and reminders « À HH:MM »; its times, sheets and checklist move to the routine; its comments go to the first occurrence; its one-off events become events
  * of that day of the routine. Its « Échéance » (as it goes: its own, its parent's, its milestone's or its first sprint's) is the due day of the first
  * occurrence (none: its « Ouverture », else today), its « Ouverture » the routine's « Ouverture » when it differs. It
  * repeats every day (chosen afterwards in its panel). A closed task (« Fermée », cancelled included) ticks that first
@@ -162,6 +162,8 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
           deadTimes: toJson(readDeadTimes(task.deadTimes)),
           savedCountdowns: await linkedSavedCountdowns('TASK', id, tx),
           opensOn: opens ? toJson(opens) : Prisma.DbNull,
+          // Its « Durée »: that of the one moment of the routine (any time).
+          moments: toJson(momentsOfTaskDuration(task.duration)),
           location: task.location,
           locationLat: task.locationLat,
           locationLon: task.locationLon,
@@ -198,8 +200,8 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
 
 /**
  * Turns a routine into a task, in one transaction: a new task, the routine deleted. It keeps the label,
- * description, project, priority (as it goes), type, assignees, beneficiaries, links, documents, place, slot condition and reminders
- * « À HH:MM »; its times and sheets move to the task; the comments, checklist and events of its current occurrence (else the next, else the
+ * description, project, priority (as it goes), type, assignees, beneficiaries, links, documents, place, slot condition, « Durée » (of its
+ * moment when it has only one) and reminders « À HH:MM »; its times and sheets move to the task; the comments, checklist and events of its current occurrence (else the next, else the
  * first) go to the task, its « Échéance » that occurrence's due day and its « Ouverture » its first day when it
  * differs; it gets the first status « À faire » (not archived; none without any). Refused for an archived routine or
  * one with sub-routines. What it loses (repetition, ticks, reminders « avant », links with routines, categories, time
@@ -268,6 +270,7 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
   assertConversionConfirmed(lost, confirm, 'Transformer la routine en tâche lui fait perdre ce qu’une tâche n’a pas : confirmez pour continuer.');
 
   const condition = storedCondition(routine);
+  const cases = storedCases(routine);
   const todo = await prisma.taskStatus.findFirst({ where: { category: 'TODO', archivedAt: null }, orderBy: BY_POSITION, select: { id: true } });
   return prisma.$transaction(async (tx) => {
     const task = await tx.task.create({
@@ -280,6 +283,8 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
         priorityId: routine.priorityId,
         typeId: routine.typeId,
         slotCondition: condition ? toJson(condition) : Prisma.DbNull,
+        // The « Durée » of its moment when it has only one (of its rule, or of all its cases).
+        duration: taskDurationOfMoments(cases.length ? cases.flatMap((item) => item.slots) : storedMoments(routine)),
         // A task counts them from its due day: those of the routine lose their anchor (from its opening day or its due day).
         reminders: toJson(reminders.flatMap(({ anchor: _anchor, ...reminder }) => (reminder.at !== null ? [reminder] : []))),
         deadTimes: toJson(readDeadTimes(routine.deadTimes)),

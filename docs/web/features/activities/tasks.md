@@ -255,6 +255,8 @@ Internes : `NEW_LABEL_TITLES`, `useLabelCreator(kind)` (ouvre le formulaire du l
 
 - `EffortInput(props: NumberInputProps)` : champ « Effort » (≥ 0, deux décimales, virgule française). Utilisé par le formulaire et le panneau.
 
+La « Durée » d'une tâche, dans le groupe « Charge » du panneau, est le champ commun `DurationInput` (heures, minutes ; voir [Champs](../../components/inputs.md#durationinput)), enregistrée en le quittant avec le libellé et l'effort (`taskPanelFormSchema`).
+
 ### `components/MilestonesPanel.tsx`
 
 - `MilestonesPanel({ projectId })` : jalons d’un projet (paramètres du projet) : ordre (`SegmentedControl`, `useMilestoneOrder`), glisser-déposer en ordre manuel (`SortableArea`), archivés (`useArchivedToggle`), cartes `PlanCard`, création / modification / suppression.

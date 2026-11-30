@@ -173,6 +173,11 @@ const RESTRICTED_SYNTAX = [
     selector: ":matches(JSXElement, JSXFragment) > JSXElement[openingElement.name.name='TimePicker'] ~ JSXElement[openingElement.name.name='TimePicker']",
     message: 'Utiliser TimeSlotFields (components/inputs) : début, durée et fin d’un horaire, les mêmes partout.',
   },
+  // A duration typed in parts (hours, minutes) is one brick: no « min » number field written by hand.
+  {
+    selector: "JSXAttribute[name.name='rightSection'] JSXText[value='min'], JSXAttribute[name.name='rightSection'] > Literal[value='min']",
+    message: 'Utiliser DurationInput (components/inputs) : une durée en jours, heures, minutes, le même champ partout.',
+  },
   ...INHERITANCE_RULES,
   // What a sub-item inherits: its rows already hold the values it goes by, and one brick says where each comes from.
   {

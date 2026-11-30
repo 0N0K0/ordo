@@ -3,6 +3,7 @@ import { optionalText, readStoredList, requiredText, shortTextSchema } from '../
 import { labelFormSchema } from '../core/workspace';
 import { durationSchema, durationTextSchema, formatDuration } from '../tasks/time';
 import { daySchema } from './times';
+import { durationMinutesSchema } from './time-slot';
 import { isRingtone, RING_KEY_MAX, RING_LATE_MS, type RingtoneId } from './ringing';
 
 /**
@@ -42,17 +43,10 @@ const optionalRingtone = z
   .nullish()
   .transform((ringtone) => (isRingtone(ringtone) ? ringtone : null));
 
-/** Minutes of a dead time or a saved timer: 1 to 1 440. */
-const minutesSchema = z
-  .number({ error: 'Durée attendue.' })
-  .int()
-  .min(1, 'Au moins 1 minute.')
-  .max(24 * 60, '24 heures maximum.');
-
 /** A dead time of a task or a routine: what is waited for, how long (minutes), the ringtone at its end (none: the settings). */
 export const deadTimeSchema = z.object({
   label: requiredText(),
-  minutes: minutesSchema,
+  minutes: durationMinutesSchema,
   ringtone: optionalRingtone,
 });
 
@@ -109,7 +103,7 @@ export const countdownInputSchema = z.object({
 export type CountdownInput = z.input<typeof countdownInputSchema>;
 
 /** A saved timer of the workspace (a settings list): its name (unique), color, duration (minutes), ringtone (none: the settings). */
-export const savedCountdownSchema = labelFormSchema.extend({ minutes: minutesSchema, ringtone: optionalRingtone });
+export const savedCountdownSchema = labelFormSchema.extend({ minutes: durationMinutesSchema, ringtone: optionalRingtone });
 export type SavedCountdownInput = z.input<typeof savedCountdownSchema>;
 
 /** Form of a saved timer: its name and color, its duration typed (« 9 », « 1:30 », `parseDuration`), its ringtone. */

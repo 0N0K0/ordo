@@ -45,3 +45,23 @@ export type ConversionLoss = Partial<Record<ConversionLossKind, number>>;
 export function conversionLoss(counts: Partial<Record<ConversionLossKind, number>>): ConversionLoss {
   return Object.fromEntries(Object.entries(counts).filter(([, count]) => (count ?? 0) > 0)) as ConversionLoss;
 }
+
+/**
+ * Moments of a routine made from a task: none (any time) without « Durée »; with one, a single moment any time with that
+ * « Durée ».
+ * @param {number | null} duration « Durée » of the task, in minutes.
+ * @returns {{ fromTime: null, dueTime: null, duration: number, optional: false }[]} Moments.
+ */
+export function momentsOfTaskDuration(duration: number | null): { fromTime: null; dueTime: null; duration: number; optional: false }[] {
+  return duration ? [{ fromTime: null, dueTime: null, duration, optional: false }] : [];
+}
+
+/**
+ * « Durée » of a task made from a routine: that of its moment when it has only one (all its cases counted); with
+ * several, none (lost with its repetition).
+ * @param {readonly { duration?: number | null }[]} moments Moments of the routine (of its rule, or of all its cases).
+ * @returns {number | null} « Durée », in minutes.
+ */
+export function taskDurationOfMoments(moments: readonly { duration?: number | null }[]): number | null {
+  return moments.length === 1 ? (moments[0].duration ?? null) : null;
+}

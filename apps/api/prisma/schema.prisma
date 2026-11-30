@@ -852,6 +852,9 @@ model Task {
   /// Synchronized values at the last sync, for the three-way merge.
   githubSnapshot       Json?
   effort               Float?
+  /// « Durée »: the time doing it takes, in minutes (1 minute to 24 hours); none: not said. Not inherited by its
+  /// sub-tasks; a copy keeps it; a routine made from it gets it as the « Durée » of its moment.
+  duration             Int?
   startDate            DateTime?          @db.Date
   endDate              DateTime?          @db.Date
   /// Latest acceptable date (« Échéance »): an open task past it is overdue.

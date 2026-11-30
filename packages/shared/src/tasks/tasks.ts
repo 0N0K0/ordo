@@ -8,6 +8,7 @@ import { dateSchema } from '../core/workspace';
 import { slotConditionSchema, type SlotCondition } from '../calendar/slot-conditions';
 import { noTaskHours, taskHoursSchema, type TaskHours } from './task-hours';
 import { endDaySchema, startDaySchema } from '../dates/times';
+import { durationMinutesSchema } from '../dates/time-slot';
 import { taskRemindersSchema, type ReminderFields } from '../dates/reminders';
 import { deadTimesSchema, type DeadTimeInput } from '../dates/countdowns';
 import { contributorLinkSchema } from '../people/contributor-link';
@@ -21,8 +22,10 @@ export const effortFieldSchema = z
   .union([z.number(), z.literal('')])
   .transform((value) => (value === '' ? null : value))
   .pipe(effortSchema);
-/** Label and effort of a task, the texts of its panel saved on leaving them. */
-export const taskPanelFormSchema = z.object({ label: taskLabelSchema, effort: effortFieldSchema });
+/** « Durée » of a task (the time doing it takes), as that of a moment of a routine: 1 minute to 24 hours, or none. */
+export const taskDurationSchema = durationMinutesSchema.nullable();
+/** Label, effort and « Durée » of a task, the fields of its panel saved on leaving them. */
+export const taskPanelFormSchema = z.object({ label: taskLabelSchema, effort: effortFieldSchema, duration: taskDurationSchema });
 
 export const commentBodySchema = markdownTextSchema.refine((value) => value.trim().length > 0, 'Le commentaire est vide.');
 
@@ -138,6 +141,8 @@ export interface TaskInput {
   assigneeIds?: string[] | null;
   tagIds?: string[] | null;
   effort?: number | null;
+  /** « Durée »: the time doing it takes, in minutes (1 minute to 24 hours); not inherited. */
+  duration?: number | null;
   startDate?: string | null;
   endDate?: string | null;
   deadline?: string | null;

@@ -1,4 +1,4 @@
-import { changedList, copyName, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, readDeadTimes, storedDeadTimes, effortSchema, groupBy, itemLinksSchema, normalizedReminders, readReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, readTaskHours, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost } from '@ordo/shared';
+import { changedList, copyName, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { assertBeneficiaries } from '../core/beneficiaries';
@@ -17,7 +17,7 @@ import { inProjectTree, loadProjectRootOf as loadRootOf, outsideMovedTree } from
 import { checkLinkedDocuments, outOfTree } from '../projects/linked-documents';
 import { commentBody } from '../core/comments';
 import { toJson } from '../core/json';
-import { readLinks } from '../core/links';
+import { copiedTaskValues } from './task-copy';
 import { storedLocation } from '../core/geo';
 import { assertConditionSchedules } from '../calendar/slot-conditions';
 import { assertHoursApart, taskHoursData } from './task-hours';
@@ -188,6 +188,7 @@ const detailsSchema = z.object({
   label: taskLabelSchema.optional(),
   description: markdownSchema.optional(),
   effort: effortSchema.optional(),
+  duration: taskDurationSchema.optional(),
   startDate: dateSchema.optional(),
   endDate: dateSchema.optional(),
   deadline: dateSchema.optional(),
@@ -242,6 +243,7 @@ function parseDetails(input: TaskInput, current?: TaskDays, notOwn: readonly str
     label: input.label ?? undefined,
     description: input.description,
     effort: input.effort,
+    duration: input.duration,
     startDate: input.startDate,
     endDate: input.endDate,
     deadline: input.deadline,
@@ -261,6 +263,7 @@ function parseDetails(input: TaskInput, current?: TaskDays, notOwn: readonly str
     label: details.label,
     description: details.description,
     effort: details.effort,
+    duration: details.duration,
     startDate: parseOptionalDay(details.startDate),
     endDate: parseOptionalDay(details.endDate),
     deadline: parseOptionalDay(details.deadline),
@@ -648,24 +651,7 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
       tx.task.create({
         data: {
           label,
-          description: task.description,
-          projectId: task.projectId,
-          statusId: task.statusId,
-          priorityId: task.priorityId,
-          typeId: task.typeId,
-          effort: task.effort,
-          startDate: task.startDate,
-          endDate: task.endDate,
-          deadline: task.deadline,
-          minDate: task.minDate,
-          location: task.location,
-          locationLat: task.locationLat,
-          locationLon: task.locationLon,
-          links: toJson(readLinks(task.links)),
-          reminders: toJson(readReminders(task.reminders)),
-          deadTimes: toJson(readDeadTimes(task.deadTimes)),
-          slotCondition: task.slotCondition === null ? Prisma.DbNull : toJson(task.slotCondition),
-          hours: toJson(readTaskHours(task.hours)),
+          ...copiedTaskValues(task),
           parentId,
           // The copy inherits what its source inherits (from the same parent, or from the copy of its parent).
           inheritedFields: task.inheritedFields,
