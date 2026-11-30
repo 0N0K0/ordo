@@ -5,6 +5,15 @@ import { addDays, weekdayOfDate } from './days';
 const weekdaySchema = z.number().int().min(1).max(7);
 
 /**
+ * Weekdays a moment of a routine starts on (`onWeekdays`, the shape of the days of the hours of a case), 1 (Monday)
+ * to 7, each once (none: every day).
+ */
+export const chosenWeekdaysSchema = z
+  .array(weekdaySchema)
+  .max(7)
+  .refine((days) => new Set(days).size === days.length, 'Un jour est choisi deux fois.');
+
+/**
  * Week of a workspace: the day it starts on and the day it ends on, both included. From Monday to Sunday by default;
  * the same day twice (Wednesday to Wednesday) makes weeks of 8 days, overlapping on that day; a shorter span (Monday
  * to Friday) leaves days out of any week.

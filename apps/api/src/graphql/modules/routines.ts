@@ -1,4 +1,4 @@
-import { parseOptionalDay, sumOf } from '@ordo/shared';
+import { momentPossible, momentsDone, parseOptionalDay, sumOf } from '@ordo/shared';
 import { addDays, daysBetween, formatDay, movedFrom, parisInstant, parseDay, readDeadTimes, readOpens, readReminders, reminderDaysAhead, type RoutineInput, type RoutineMoveTimes } from '@ordo/shared';
 import { prisma } from '../../db';
 import { env } from '../../env';
@@ -110,11 +110,13 @@ const slotStates = (routine: occurrences.RoutineTiming & { checks: occurrences.R
 };
 
 /**
- * Time of the day to come: the first not ticked (a required one first), else the first.
+ * Time of the day to come: the first not ticked possible in the occurrence (a required one first), else the first not
+ * ticked, else the first.
  * @param {SlotState[]} slots Times of the day.
  * @returns {SlotState | undefined} Time.
  */
-const pendingSlot = (slots: SlotState[]) => slots.find((slot) => !slot.done && !slot.optional) ?? slots.find((slot) => !slot.done) ?? slots[0];
+const pendingSlot = (slots: SlotState[]) =>
+  slots.find((slot) => !slot.done && !slot.optional && momentPossible(slot)) ?? slots.find((slot) => !slot.done && momentPossible(slot)) ?? slots.find((slot) => !slot.done) ?? slots[0];
 
 const RoutineSlotRef = builder.objectRef<SlotState>('RoutineSlot').implement({
   description: 'Time of the day of an occurrence of a routine.',
@@ -263,7 +265,7 @@ builder.prismaObject('Routine', {
       description: 'Following its rule: on or out of calendar schedules, in groups combined with and / or (the filters of the tables); null: any time.',
       resolve: (routine) => occurrences.storedCondition(routine),
     }),
-    moments: t.field({ type: 'JSON', description: 'Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional }]: their range (start, end time, its length in minutes, over several days too) and their « Durée » (`duration`: the time doing it takes, in minutes, within the range).', resolve: (routine) => occurrences.storedMoments(routine) }),
+    moments: t.field({ type: 'JSON', description: 'Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day).', resolve: (routine) => occurrences.storedMoments(routine) }),
     reminders: t.field({
       type: [ReminderRef],
       description: 'Reminders: minutes (24 hours at most) before the start or the end of each time of the day on the first day (« Ouverture ») or the due day of an occurrence (`anchor`), or a time of one of those days or of some days before it.',
@@ -401,7 +403,7 @@ builder.prismaObject('Routine', {
         const context = await slotsOf(ctx);
         const { current } = routines.occurrencesOf(routine, undefined, context);
         const { slots } = slotStates(routine, context);
-        return current !== null && slots.length > 0 && slots.every((slot) => slot.done || slot.optional);
+        return current !== null && slots.length > 0 && momentsDone(slots, (index) => slots[index].done);
       },
     }),
     hasSubRoutines: t.boolean({
@@ -447,7 +449,7 @@ const RoutineInputType = builder.inputType('RoutineInput', {
     recurrence: t.field({ type: 'JSON', required: true }),
     fromTime: t.string({ description: 'HH:MM.' }),
     slotCondition: t.field({ type: 'JSON', description: 'Following its rule: on or out of calendar schedules, in groups (and / or); null: any time.' }),
-    moments: t.field({ type: 'JSON', description: 'Moments, [{ fromTime, dueTime, minutes, duration?, optional }]: their range (start, end time, its length in minutes, over several days too) and their « Durée » (`duration`: the time doing it takes, in minutes, within the range).' }),
+    moments: t.field({ type: 'JSON', description: 'Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day).' }),
     cases: t.field({ type: 'JSON', description: 'Cases (days and times of the day); empty: the repetition.' }),
     reminders: t.field({ type: [ReminderInput] }),
     deadTimes: t.field({ type: [DeadTimeInput], required: true, description: '« Temps morts », 20 at most; required, as links: an omitted field never wipes them.' }),

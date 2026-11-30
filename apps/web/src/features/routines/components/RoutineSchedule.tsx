@@ -7,6 +7,9 @@ import { TravelTimes } from '../../geo/components/TravelTimes';
 import { Checkbox, Group, Stack, Text } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import {
+  momentsInOpening,
+  openingWeekdays,
+  rangeDayLabel,
   opensFits,
   opensLimits,
   readOpens,
@@ -40,6 +43,7 @@ import type { Routine } from '../api';
 import { RoutineRemindersField } from '../../../components/inputs/ItemReminders';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { SlotTimesFields } from './SlotTimesFields';
+import { DayChips } from '../../../components/inputs/DayChips';
 import { ROUTINE_REPETITION_KEYS } from '../lib/routine-inheritance';
 
 /** Time and place fields of a routine. */
@@ -78,22 +82,25 @@ interface RoutineTimes {
 const ANY_TIME: RoutineSlot = { fromTime: null, dueTime: null, optional: false };
 
 /**
- * Times of the day of a routine: from when and by when (each optional), optional or not, as many as needed. Each change
- * is given at once; `onCommit` follows a choice at once (« Facultatif », a moment added or removed), and an hour once
- * it is left.
- * @param {{ moments: RoutineSlot[], onChange: (moments: RoutineSlot[]) => void, index: number, allowEmpty?: boolean, onCommit?: () => void }} props Moments, their change, case number, none allowed (one per slot of the schedules), commit. Optional.
+ * Times of the day of a routine: from when and by when (each optional), optional or not, as many as needed; over an
+ * occurrence of several days (`days`, its « Ouverture »: `openingWeekdays`), the weekdays each one starts on
+ * (`DayChips`, as the hours of a case; none ticked: every day). Each change is given at once; `onCommit` follows a
+ * choice at once (« Facultatif », a day, a moment added or removed), and an hour once it is left.
+ * @param {{ moments: RoutineSlot[], onChange: (moments: RoutineSlot[]) => void, index: number, days?: readonly number[] | null, allowEmpty?: boolean, onCommit?: () => void }} props Moments, their change, case number, weekdays offered (none: a single day), none allowed (one per slot of the schedules), commit. Optional `days`, `allowEmpty`, `onCommit`.
  * @returns {JSX.Element} Moments.
  */
 function MomentsEditor({
   moments,
   onChange,
   index,
+  days = null,
   allowEmpty = false,
   onCommit,
 }: {
   moments: RoutineSlot[];
   onChange: (moments: RoutineSlot[]) => void;
   index: number;
+  days?: readonly number[] | null;
   allowEmpty?: boolean;
   onCommit?: () => void;
 }) {
@@ -116,18 +123,28 @@ function MomentsEditor({
   return (
     <LabeledField label="Moments de la journée">
       {moments.map((moment, position) => (
-        <Group key={position} gap={6} wrap="nowrap">
-          <SlotTimesFields value={moment} onChange={(times) => update(position, times)} name={`moment ${position + 1}, cas ${index + 1}`} onBlur={onCommit} />
-          <Checkbox
-            size="xs"
-            label="Facultatif"
-            checked={moment.optional}
-            onChange={(event) => choose(moments.map((other, at) => (at === position ? { ...other, optional: event.currentTarget.checked } : other)))}
-          />
-          {(allowEmpty || moments.length > 1) && (
-            <RemoveButton label="Retirer" size="sm" aria-label={`Retirer le moment ${position + 1}`} onClick={() => choose(moments.filter((_, other) => other !== position))} />
+        <Stack key={position} gap={4}>
+          <Group gap={6} wrap="nowrap">
+            <SlotTimesFields value={moment} onChange={(times) => update(position, times)} name={`moment ${position + 1}, cas ${index + 1}`} onBlur={onCommit} />
+            <Checkbox
+              size="xs"
+              label="Facultatif"
+              checked={moment.optional}
+              onChange={(event) => choose(moments.map((other, at) => (at === position ? { ...other, optional: event.currentTarget.checked } : other)))}
+            />
+            {(allowEmpty || moments.length > 1) && (
+              <RemoveButton label="Retirer" size="sm" aria-label={`Retirer le moment ${position + 1}`} onClick={() => choose(moments.filter((_, other) => other !== position))} />
+            )}
+          </Group>
+          {days && (
+            <DayChips
+              days={days}
+              value={(moment.onWeekdays ?? []).filter((day) => days.includes(day))}
+              onChange={(chosen) => choose(moments.map((other, at) => (at === position ? { ...other, onWeekdays: chosen.length ? chosen : undefined } : other)))}
+              label={(day) => rangeDayLabel('WEEKDAYS', day)}
+            />
           )}
-        </Group>
+        </Stack>
       ))}
       {allowEmpty && !moments.length && (
         <Text size="xs" c="dimmed">
@@ -149,7 +166,7 @@ const routineTimes = (names: Map<string, string>): RepetitionTimes<RoutineTimes>
   render: (times, onChange, index, rule, onCommit) => (
     <Stack gap="sm">
       <OpensOnInput frequency={rule?.frequency ?? 'DAILY'} value={times.opens} onChange={(opens) => onChange({ ...times, opens })} onCommit={onCommit} />
-      <MomentsEditor moments={times.moments} onChange={(moments) => onChange({ ...times, moments })} index={index} onCommit={onCommit} />
+      <MomentsEditor moments={times.moments} onChange={(moments) => onChange({ ...times, moments })} index={index} days={openingWeekdays(rule, times.opens)} onCommit={onCommit} />
       <SlotConditionBuilder
         item="routine"
         value={times.condition}
@@ -162,7 +179,7 @@ const routineTimes = (names: Map<string, string>): RepetitionTimes<RoutineTimes>
   ),
   limits: (times) => opensLimits(times.opens),
   describe: (times, rule) =>
-    [describeMoments(times.moments), describeSlotCondition(times.condition, names), times.opens && rule && opensText(times.opens, rule.frequency) && `dès ${opensText(times.opens, rule.frequency)}`]
+    [describeMoments(times.moments, openingWeekdays(rule, times.opens)), describeSlotCondition(times.condition, names), times.opens && rule && opensText(times.opens, rule.frequency) && `dès ${opensText(times.opens, rule.frequency)}`]
       .filter(Boolean)
       .join(' · '),
   empty: () => ({ moments: [ANY_TIME], condition: null, opens: null }),
@@ -190,7 +207,8 @@ function editedCases(value: RoutineRepetitionValue): RepetitionCase<RoutineTimes
 const fittingOpens = (opens: RoutineOpens | null, rule: Recurrence | null) => (opens && rule && opensFits(opens, rule.frequency) ? opens : null);
 
 /**
- * Repetition with the cases of the common editor.
+ * Repetition with the cases of the common editor: each « Ouverture » kept while it fits its rule, the days of each
+ * moment kept to those its occurrences cover (`momentsInOpening`).
  * @param {RoutineRepetitionValue} value Repetition.
  * @param {RepetitionCase<RoutineTimes>[]} cases Cases edited.
  * @returns {RoutineRepetitionValue} Repetition.
@@ -202,18 +220,19 @@ function withEditedCases(value: RoutineRepetitionValue, cases: RepetitionCase<Ro
       cases: cases.map((item) => ({
         from: item.start,
         recurrence: item.rule ?? DAILY,
-        slots: item.times.moments,
+        slots: momentsInOpening(item.times.moments, item.rule, fittingOpens(item.times.opens, item.rule)),
         condition: item.times.condition,
         opens: fittingOpens(item.times.opens, item.rule),
       })),
     };
   const recurrence = cases[0]?.rule ?? value.recurrence;
+  const opensOn = fittingOpens(cases[0]?.times.opens ?? null, recurrence);
   return {
     ...value,
     recurrence,
-    moments: cases[0]?.times.moments ?? value.moments,
+    moments: momentsInOpening(cases[0]?.times.moments ?? value.moments, recurrence, opensOn),
     slotCondition: cases[0]?.times.condition ?? null,
-    opensOn: fittingOpens(cases[0]?.times.opens ?? null, recurrence),
+    opensOn,
   };
 }
 

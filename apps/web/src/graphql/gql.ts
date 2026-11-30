@@ -143,7 +143,7 @@ type Documents = {
     "\n  mutation SetWorkScheduleEphemeris($id: ID!, $ephemeris: Boolean!, $confirmLoss: Boolean) {\n    setWorkScheduleEphemeris(id: $id, ephemeris: $ephemeris, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetWorkScheduleEphemerisDocument,
     "\n  mutation SetScheduleTypeEphemeris($id: ID!, $ephemeris: Boolean!, $confirmLoss: Boolean) {\n    setScheduleTypeEphemeris(id: $id, ephemeris: $ephemeris, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetScheduleTypeEphemerisDocument,
     "\n  mutation DeleteWorkSchedule($id: ID!, $confirmLoss: Boolean) {\n    deleteWorkSchedule(id: $id, confirmLoss: $confirmLoss)\n  }\n": typeof types.DeleteWorkScheduleDocument,
-    "\n  mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!) {\n    setCalendarEventCalledOff(id: $id, scope: $scope, occurrenceDate: $occurrenceDate, calledOff: $calledOff)\n  }\n": typeof types.SetCalendarEventCalledOffDocument,
+    "\n  mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!, $confirmLoss: Boolean) {\n    setCalendarEventCalledOff(id: $id, scope: $scope, occurrenceDate: $occurrenceDate, calledOff: $calledOff, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetCalendarEventCalledOffDocument,
     "\n  mutation PostponeCalendarEvent($id: ID!, $occurrenceDate: Date, $input: CalendarEventInput!) {\n    postponeCalendarEvent(id: $id, occurrenceDate: $occurrenceDate, input: $input)\n  }\n": typeof types.PostponeCalendarEventDocument,
     "\n  query CalendarCategories {\n    calendarCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": typeof types.CalendarCategoriesDocument,
     "\n  query CalendarEvents($from: Date!, $to: Date!) {\n    calendarEvents(from: $from, to: $to) {\n      ...CalendarEventOccurrenceFields\n    }\n    calendars {\n      id\n      archived\n    }\n  }\n": typeof types.CalendarEventsDocument,
@@ -159,7 +159,7 @@ type Documents = {
     "\n  mutation UpdateCalendarCategory($id: ID!, $input: CalendarCategoryInput!) {\n    updateCalendarCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateCalendarCategoryDocument,
     "\n  mutation DeleteCalendarCategory($id: ID!) {\n    deleteCalendarCategory(id: $id)\n  }\n": typeof types.DeleteCalendarCategoryDocument,
     "\n  mutation MoveCalendarCategory($id: ID!, $index: Int!, $parentId: ID) {\n    moveCalendarCategory(id: $id, index: $index, parentId: $parentId)\n  }\n": typeof types.MoveCalendarCategoryDocument,
-    "\n  mutation CreateCalendarEvent($input: CalendarEventInput!) {\n    createCalendarEvent(input: $input)\n  }\n": typeof types.CreateCalendarEventDocument,
+    "\n  mutation CreateCalendarEvent($input: CalendarEventInput!, $deleted: [Date!]) {\n    createCalendarEvent(input: $input, deleted: $deleted)\n  }\n": typeof types.CreateCalendarEventDocument,
     "\n  mutation UpdateCalendarEvent($id: ID!, $input: CalendarEventInput!, $scope: CalendarEventScope!, $occurrenceDate: Date, $confirmLoss: Boolean, $movedRule: JSON, $exceptions: CalendarEventExceptionsChange) {\n    updateCalendarEvent(id: $id, input: $input, scope: $scope, occurrenceDate: $occurrenceDate, confirmLoss: $confirmLoss, movedRule: $movedRule, exceptions: $exceptions)\n  }\n": typeof types.UpdateCalendarEventDocument,
     "\n  mutation DeleteCalendarEvent($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date) {\n    deleteCalendarEvent(id: $id, scope: $scope, occurrenceDate: $occurrenceDate)\n  }\n": typeof types.DeleteCalendarEventDocument,
     "\n  query Birthdays {\n    birthdays(archived: true) {\n      id\n      contributorId\n      relationId\n      name\n      birthDate\n      archived\n      aliases\n      reminders {\n        ...ReminderFields\n      }\n    }\n  }\n": typeof types.BirthdaysDocument,
@@ -651,7 +651,7 @@ const documents: Documents = {
     "\n  mutation SetWorkScheduleEphemeris($id: ID!, $ephemeris: Boolean!, $confirmLoss: Boolean) {\n    setWorkScheduleEphemeris(id: $id, ephemeris: $ephemeris, confirmLoss: $confirmLoss)\n  }\n": types.SetWorkScheduleEphemerisDocument,
     "\n  mutation SetScheduleTypeEphemeris($id: ID!, $ephemeris: Boolean!, $confirmLoss: Boolean) {\n    setScheduleTypeEphemeris(id: $id, ephemeris: $ephemeris, confirmLoss: $confirmLoss)\n  }\n": types.SetScheduleTypeEphemerisDocument,
     "\n  mutation DeleteWorkSchedule($id: ID!, $confirmLoss: Boolean) {\n    deleteWorkSchedule(id: $id, confirmLoss: $confirmLoss)\n  }\n": types.DeleteWorkScheduleDocument,
-    "\n  mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!) {\n    setCalendarEventCalledOff(id: $id, scope: $scope, occurrenceDate: $occurrenceDate, calledOff: $calledOff)\n  }\n": types.SetCalendarEventCalledOffDocument,
+    "\n  mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!, $confirmLoss: Boolean) {\n    setCalendarEventCalledOff(id: $id, scope: $scope, occurrenceDate: $occurrenceDate, calledOff: $calledOff, confirmLoss: $confirmLoss)\n  }\n": types.SetCalendarEventCalledOffDocument,
     "\n  mutation PostponeCalendarEvent($id: ID!, $occurrenceDate: Date, $input: CalendarEventInput!) {\n    postponeCalendarEvent(id: $id, occurrenceDate: $occurrenceDate, input: $input)\n  }\n": types.PostponeCalendarEventDocument,
     "\n  query CalendarCategories {\n    calendarCategories {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": types.CalendarCategoriesDocument,
     "\n  query CalendarEvents($from: Date!, $to: Date!) {\n    calendarEvents(from: $from, to: $to) {\n      ...CalendarEventOccurrenceFields\n    }\n    calendars {\n      id\n      archived\n    }\n  }\n": types.CalendarEventsDocument,
@@ -667,7 +667,7 @@ const documents: Documents = {
     "\n  mutation UpdateCalendarCategory($id: ID!, $input: CalendarCategoryInput!) {\n    updateCalendarCategory(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateCalendarCategoryDocument,
     "\n  mutation DeleteCalendarCategory($id: ID!) {\n    deleteCalendarCategory(id: $id)\n  }\n": types.DeleteCalendarCategoryDocument,
     "\n  mutation MoveCalendarCategory($id: ID!, $index: Int!, $parentId: ID) {\n    moveCalendarCategory(id: $id, index: $index, parentId: $parentId)\n  }\n": types.MoveCalendarCategoryDocument,
-    "\n  mutation CreateCalendarEvent($input: CalendarEventInput!) {\n    createCalendarEvent(input: $input)\n  }\n": types.CreateCalendarEventDocument,
+    "\n  mutation CreateCalendarEvent($input: CalendarEventInput!, $deleted: [Date!]) {\n    createCalendarEvent(input: $input, deleted: $deleted)\n  }\n": types.CreateCalendarEventDocument,
     "\n  mutation UpdateCalendarEvent($id: ID!, $input: CalendarEventInput!, $scope: CalendarEventScope!, $occurrenceDate: Date, $confirmLoss: Boolean, $movedRule: JSON, $exceptions: CalendarEventExceptionsChange) {\n    updateCalendarEvent(id: $id, input: $input, scope: $scope, occurrenceDate: $occurrenceDate, confirmLoss: $confirmLoss, movedRule: $movedRule, exceptions: $exceptions)\n  }\n": types.UpdateCalendarEventDocument,
     "\n  mutation DeleteCalendarEvent($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date) {\n    deleteCalendarEvent(id: $id, scope: $scope, occurrenceDate: $occurrenceDate)\n  }\n": types.DeleteCalendarEventDocument,
     "\n  query Birthdays {\n    birthdays(archived: true) {\n      id\n      contributorId\n      relationId\n      name\n      birthDate\n      archived\n      aliases\n      reminders {\n        ...ReminderFields\n      }\n    }\n  }\n": types.BirthdaysDocument,
@@ -1546,7 +1546,7 @@ export function graphql(source: "\n  mutation DeleteWorkSchedule($id: ID!, $conf
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!) {\n    setCalendarEventCalledOff(id: $id, scope: $scope, occurrenceDate: $occurrenceDate, calledOff: $calledOff)\n  }\n"): typeof import('./graphql').SetCalendarEventCalledOffDocument;
+export function graphql(source: "\n  mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!, $confirmLoss: Boolean) {\n    setCalendarEventCalledOff(id: $id, scope: $scope, occurrenceDate: $occurrenceDate, calledOff: $calledOff, confirmLoss: $confirmLoss)\n  }\n"): typeof import('./graphql').SetCalendarEventCalledOffDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -1610,7 +1610,7 @@ export function graphql(source: "\n  mutation MoveCalendarCategory($id: ID!, $in
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateCalendarEvent($input: CalendarEventInput!) {\n    createCalendarEvent(input: $input)\n  }\n"): typeof import('./graphql').CreateCalendarEventDocument;
+export function graphql(source: "\n  mutation CreateCalendarEvent($input: CalendarEventInput!, $deleted: [Date!]) {\n    createCalendarEvent(input: $input, deleted: $deleted)\n  }\n"): typeof import('./graphql').CreateCalendarEventDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

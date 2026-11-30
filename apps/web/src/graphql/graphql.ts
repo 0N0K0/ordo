@@ -211,10 +211,12 @@ export type CalendarEventExceptionChange = {
   startTime?: string | null | undefined;
 };
 
-/** Exceptions of a series restored and changed alone with a save of it, all or nothing. */
+/** Exceptions of a series restored, changed alone and deleted with a save of it, all or nothing (kept in its table, never in its rule). */
 export type CalendarEventExceptionsChange = {
   /** Occurrences changed alone (`THIS`). */
   changed?: Array<CalendarEventExceptionChange> | null | undefined;
+  /** Days of the rule of the occurrences deleted alone (« supprimées »), as « Supprimer › Cette occurrence ». */
+  deleted?: Array<string> | null | undefined;
   /** Days of the rule of the exceptions restored (their occurrence goes back to the series). */
   restored?: Array<string> | null | undefined;
 };
@@ -847,7 +849,7 @@ export type RoutineInput = {
   /** Point of the location; none: unknown. */
   locationLat?: number | null | undefined;
   locationLon?: number | null | undefined;
-  /** Moments, [{ fromTime, dueTime, minutes, duration?, optional }]: their range (start, end time, its length in minutes, over several days too) and their « Durée » (`duration`: the time doing it takes, in minutes, within the range). */
+  /** Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day). */
   moments?: unknown;
   /** Its exceptions, [{ from, to, times }] (an undo gives them back). Omitted: kept; not taken by a new routine. */
   moves?: unknown;
@@ -2557,6 +2559,7 @@ export type SetCalendarEventCalledOffMutationVariables = Exact<{
   scope: CalendarEventScope;
   occurrenceDate?: string | null | undefined;
   calledOff: boolean;
+  confirmLoss?: boolean | null | undefined;
 }>;
 
 
@@ -2671,6 +2674,7 @@ export type MoveCalendarCategoryMutation = { moveCalendarCategory: boolean };
 
 export type CreateCalendarEventMutationVariables = Exact<{
   input: CalendarEventInput;
+  deleted?: Array<string> | string | null | undefined;
 }>;
 
 
@@ -7571,12 +7575,13 @@ export const DeleteWorkScheduleDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<DeleteWorkScheduleMutation, DeleteWorkScheduleMutationVariables>;
 export const SetCalendarEventCalledOffDocument = new TypedDocumentString(`
-    mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!) {
+    mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!, $confirmLoss: Boolean) {
   setCalendarEventCalledOff(
     id: $id
     scope: $scope
     occurrenceDate: $occurrenceDate
     calledOff: $calledOff
+    confirmLoss: $confirmLoss
   )
 }
     `) as unknown as TypedDocumentString<SetCalendarEventCalledOffMutation, SetCalendarEventCalledOffMutationVariables>;
@@ -7879,8 +7884,8 @@ export const MoveCalendarCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<MoveCalendarCategoryMutation, MoveCalendarCategoryMutationVariables>;
 export const CreateCalendarEventDocument = new TypedDocumentString(`
-    mutation CreateCalendarEvent($input: CalendarEventInput!) {
-  createCalendarEvent(input: $input)
+    mutation CreateCalendarEvent($input: CalendarEventInput!, $deleted: [Date!]) {
+  createCalendarEvent(input: $input, deleted: $deleted)
 }
     `) as unknown as TypedDocumentString<CreateCalendarEventMutation, CreateCalendarEventMutationVariables>;
 export const UpdateCalendarEventDocument = new TypedDocumentString(`

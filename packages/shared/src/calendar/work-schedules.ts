@@ -5,7 +5,7 @@ import { hoursLengthLimits, limitKey, limitsError, newLimitBreak, repetitionLimi
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, requiredText, shortTextSchema, UserError } from '../core/rules';
 import { addDays, daysBetween, monthOfDay, weekdayOfDate, yearOfDay } from '../dates/days';
-import { hasOccurrenceAfter, hasOccurrenceBefore, lastCountedOccurrence, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, spanEnd, type Duration, type Recurrence } from '../dates/recurrence';
+import { hasOccurrenceAfter, hasOccurrenceBefore, lastOccurrenceTakingPlace, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, spanEnd, type Duration, type Recurrence } from '../dates/recurrence';
 import { caseFrom, caseSpanOn, caseSpans, caseUntil, periodCase, repetitionCaseSchema, storedRepetitionCaseSchema, type RepetitionCase } from '../dates/repetition';
 import { MAX_RULE_EXCEPTIONS, ruleExceptions, ruleExceptionSchema, skippedDays, skippedExceptions, withExceptions, withoutExceptions, shiftedException, type RuleExceptionKind } from '../dates/rule-exceptions';
 import { colorSchema } from '../core/workspace';
@@ -781,7 +781,7 @@ export function countedUntil(item: ScheduleCase, exceptions: readonly ScheduleEx
   const { rule } = withSkippedOccurrences(item, exceptions, owner);
   const start = item.start ?? periodStart;
   // No occurrence at all (every one deleted): none either, a day before its first one.
-  return { ...item, rule: { ...withoutExceptions(rule!), count: null, until: lastCountedOccurrence(rule!, start) ?? addDays(start, -1) } };
+  return { ...item, rule: { ...withoutExceptions(rule!), count: null, until: lastOccurrenceTakingPlace(rule!, start) ?? addDays(start, -1) } };
 }
 
 /**

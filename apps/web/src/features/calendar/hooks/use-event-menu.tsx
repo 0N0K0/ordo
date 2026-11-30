@@ -138,7 +138,7 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
       rowMenuEntry(
         duplicateRowsAction([{ ...fields, label: copyName(fields.label), recurrence: recurring ? null : (fields.recurrence ?? null) }], {
           duplicate: async (copy: CalendarEventInput) => {
-            const id = await create.mutateAsync(copy);
+            const id = await create.mutateAsync({ input: copy });
             // The copy launches the same saved timers.
             if (savedCountdownIds.length) await copyCountdowns.mutateAsync({ target: 'EVENT', id, savedCountdownIds });
             return { id, fields: copy };

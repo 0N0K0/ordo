@@ -1,4 +1,4 @@
-import { addDays, dayOfMonthOf, daysBetween, fileName, formatDay, minutesBeforeMoment, readReminders, reminderAnchorOf, occurrenceDates, type ItemLink, type Recurrence, rhythmInterval, ruleValues, rulePattern, skippedDays, weekdayOfDate, zonedInstant } from '@ordo/shared';
+import { addDays, dayOfMonthOf, daysBetween, fileName, formatDay, lastOccurrenceTakingPlace, minutesBeforeMoment, readReminders, reminderAnchorOf, occurrenceDates, type ItemLink, type Recurrence, rhythmInterval, ruleValues, rulePattern, skippedDays, weekdayOfDate, zonedInstant } from '@ordo/shared';
 import { prisma } from '../../db';
 import { orNotFound } from '../../graphql/errors';
 import { eventRule, occurrenceInclude, toOccurrence, type EventWithRelations } from './calendar-events';
@@ -125,17 +125,22 @@ function rrule(rule: Recurrence, start: string, time: string | null): string[] {
 }
 
 /**
- * Dates of the pattern of a rule that do not occur: its « rien » exceptions that are days of its pattern (a former
- * pause turned into exceptions may hold other days), and the occurrences cancelled.
- * @param {Recurrence} rule Rule.
+ * Dates of the pattern of a rule that do not occur: its occurrences « supprimées » (read with the rows of its table,
+ * `eventRule`) that are days of its pattern, and the dates its iCalendar rule has more.
+ * @param {Recurrence} rule Rule (with its exceptions).
  * @param {string} start First date.
- * @param {string[]} cancelled Occurrences deleted (exceptions marked cancelled).
+ * @param {string[]} extra Dates of its iCalendar rule Ordo does not have (`parityDates`).
  * @returns {string[]} Dates.
  */
-function excludedDates(rule: Recurrence, start: string, cancelled: string[]): string[] {
+function excludedDates(rule: Recurrence, start: string, extra: string[]): string[] {
   const pattern = rulePattern(rule);
   const skipped = [...skippedDays(rule)].filter((date) => date >= start && occurrenceDates(pattern, start, date, date).length > 0);
-  return [...new Set([...skipped, ...cancelled])].filter((date) => date >= start).sort();
+  // A number of times: past its last one that takes place, its cancelled ones are still shown (its end is the last of
+  // them), the other days of its pattern up to there are none.
+  const counted = rule.count !== null ? lastOccurrenceTakingPlace(rule, start) : undefined;
+  const shown = counted && occurrenceDates(rule, start, addDays(counted, 1), addDays(start, 366 * 100));
+  const past = shown?.length ? occurrenceDates(pattern, start, addDays(counted!, 1), shown.at(-1)!).filter((date) => !shown.includes(date)) : [];
+  return [...new Set([...skipped, ...past, ...extra])].filter((date) => date >= start).sort();
 }
 
 /**
@@ -244,7 +249,7 @@ function alarms(stored: unknown, summary: string, { startTime, endTime }: { star
   });
 }
 
-type ExportedEvent = Omit<EventWithRelations, 'categories'> & { categories: { id: string; label: string }[] };
+export type ExportedEvent = Omit<EventWithRelations, 'categories'> & { categories: { id: string; label: string }[] };
 
 /**
  * VEVENT blocks of an event: the series (with its repetition and the dates that do not occur) and its occurrences
@@ -253,14 +258,14 @@ type ExportedEvent = Omit<EventWithRelations, 'categories'> & { categories: { id
  * @param {Date} stamp Time of the export.
  * @returns {string[]} Content lines.
  */
-function eventLines(event: ExportedEvent, stamp: Date): string[] {
+export function eventLines(event: ExportedEvent, stamp: Date): string[] {
   const rule = eventRule(event);
   const seriesStart = formatDay(event.startDate);
   // The series starts on its first occurrence (a day of its rule, in a week of the right parity): readers count the
   // DTSTART as an occurrence even off the rule.
   const start = rule ? firstRuleDate(rule, seriesStart) : seriesStart;
   const uid = `${event.id}@ordo`;
-  // An exception whose day is no longer one of the rule (the rule changed since) is left out.
+  // An exception whose day is no longer an occurrence of the rule (deleted alone: an EXDATE; the rule changed since) is left out.
   const current = rule ? event.exceptions.filter((change) => occurrenceDates(rule, seriesStart, formatDay(change.date), formatDay(change.date)).length > 0) : [];
 
   /**
@@ -316,11 +321,7 @@ function eventLines(event: ExportedEvent, stamp: Date): string[] {
     series.push(...rrule(rule, start, time));
     const { extra, missing } = parityDates(rule, start, rule.until);
     for (const date of missing) series.push(moment('RDATE', date, time));
-    const excluded = excludedDates(
-      rule,
-      start,
-      [...current.filter((change) => change.cancelled).map((change) => formatDay(change.date)), ...extra],
-    );
+    const excluded = excludedDates(rule, start, extra);
     for (const date of excluded) series.push(moment('EXDATE', date, time));
   }
   series.push(...travel(event.allDay ? 0 : event.travelBefore), ...alarms(event.reminders, event.label, event.allDay ? { startTime: null, endTime: null } : event), 'END:VEVENT');

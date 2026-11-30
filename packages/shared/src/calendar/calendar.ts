@@ -4,7 +4,8 @@ import { END_AFTER_START, endsAfter, markdownSchema, optionalText, requiredText 
 import { locatedFields } from '../core/geo';
 import { itemLinksSchema } from '../core/links';
 import { linkedDocumentsFields } from '../core/documents';
-import { recurrenceSchema } from '../dates/recurrence';
+import { recurrenceSchema, storedRepetition, type Recurrence } from '../dates/recurrence';
+import type { RuleException } from '../dates/rule-exceptions';
 import { daySchema, timeOfDaySchema, endDaySchema, startDaySchema } from '../dates/times';
 import { eventRemindersSchema } from '../dates/reminders';
 import { colorSchema } from '../core/workspace';
@@ -151,3 +152,31 @@ export function postponedRestoreRefusal(day: string): string {
   // « nov. » already ends the sentence.
   return `Supprimez d’abord le report du ${text}${text.endsWith('.') ? '' : '.'}`;
 }
+
+/** An exception of an event as its table keeps it (`CalendarEventException`): the day of its rule, and its kind. */
+export interface EventExceptionRow {
+  /** Day of its rule (YYYY-MM-DD). */
+  date: string;
+  /** Deleted alone: no occurrence that day. */
+  cancelled: boolean;
+  /** Cancelled: shown struck through, not taking place. */
+  calledOff: boolean;
+}
+
+/**
+ * Exceptions of the rule of an event from the rows of its table, the one place they live: one deleted alone
+ * « supprimée », one cancelled « annulée », any other « modifiée » (it takes place).
+ * @param {readonly EventExceptionRow[]} rows Rows of its table.
+ * @returns {RuleException[]} Exceptions.
+ */
+export const eventRuleExceptions = (rows: readonly EventExceptionRow[]): RuleException[] =>
+  rows.map((row) => ({ date: row.date, kind: row.cancelled ? 'NONE' : row.calledOff ? 'CANCELLED' : 'MOVED' }));
+
+/**
+ * Rule of an event as every reader reads it: its rule as stored (its rhythm alone) with the exceptions of its table
+ * (`storedRepetition`); anything of an exception left in the stored rule is not read.
+ * @param {unknown} recurrence Rule as stored (JSON).
+ * @param {readonly EventExceptionRow[]} rows Rows of its table.
+ * @returns {Recurrence | null} Rule with its exceptions, none for a one-off event.
+ */
+export const eventRepetition = (recurrence: unknown, rows: readonly EventExceptionRow[]): Recurrence | null => storedRepetition(recurrence, eventRuleExceptions(rows));
