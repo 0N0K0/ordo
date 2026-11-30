@@ -1,6 +1,6 @@
 import { AddItemButton } from '../actions/AddItemButton';
-import { SegmentedControl, Stack, Text } from '@mantine/core';
-import { DEFAULT_RECURRENCE, ONE_DAY, withRuleValues, type DurationUnit, type Recurrence, type RepetitionCase } from '@ordo/shared';
+import { Group, SegmentedControl, Stack, Text } from '@mantine/core';
+import { DEFAULT_RECURRENCE, ONE_DAY, withRuleValues, type Duration, type DurationUnit, type RepetitionLimits, type Recurrence, type RepetitionCase } from '@ordo/shared';
 
 import { useState, type ReactNode } from 'react';
 import { CaseCard } from './CaseCard';
@@ -10,7 +10,6 @@ import { RecurrenceEditor } from './RecurrenceEditor';
 import { useCaseFolds, useCaseKeys } from './use-case-folds';
 import { arrayMove } from '@dnd-kit/sortable';
 import { SortableArea } from '../dnd/sortable';
-import { PeriodField } from '../inputs/PeriodField';
 import { DateField } from '../inputs/DateField';
 
 /** Times of the occurrences of what repeats (an event's hours, a schedule's slots, a routine's moments, an alarm's time). */
@@ -24,6 +23,14 @@ export interface RepetitionTimes<T> {
   describe: (times: T, rule: Recurrence | null) => string;
   /** Times of a new case. */
   empty: () => T;
+  /** Times once the duration of each occurrence changed (the whole day when it lasts weeks or months). Optional. */
+  withDuration?: (times: T, duration: Duration) => T;
+  /** Limits the times give the rule (an « Ouverture » before the due day, hours over several days), its rule given. Optional. */
+  limits?: (times: T, rule: Recurrence | null) => RepetitionLimits | null;
+  /** Durations its rule offers with these times (default: `durations` of the editor; none: no « Durée » on the rule). Optional. */
+  durationUnits?: (times: T, rule: Recurrence | null) => readonly DurationUnit[];
+  /** Rule once its times changed (from `before`; a duration given up for hours of their own). Optional. */
+  ruleWith?: (times: T, rule: Recurrence | null, before: T) => Recurrence | null;
 }
 
 /** Another way to repeat than a rule or cases (a routine following calendar schedules). */
@@ -61,8 +68,9 @@ interface RepetitionEditorProps<T> {
   /** Settings shown under every mode (slots excluded…). Optional. */
   footer?: ReactNode;
   /**
-   * Day its rhythm counts from asked of each case that needs one (« À partir du », its `anchor`), required: `needed`
-   * tells which cases, `message` is the error while it is missing. Optional. Default = none (rhythms count from `start`).
+   * « Début » required of each case that needs one (its rhythm counts from it, its `start`), one rule too: `needed`
+   * tells which cases, `message` is the error while it is missing. Optional. Default = none (asked of cases only, and
+   * optional: without it, rhythms count from `start`).
    */
   caseStart?: CaseStart<T>;
   /**
@@ -70,16 +78,23 @@ interface RepetitionEditorProps<T> {
    * field saves the repetition then, not on each key typed. Optional.
    */
   onCommit?: () => void;
+  /**
+   * Fields in the order of what repeats with hours (slots, éphémérides, hours of a task): « Début » and « Fin » on one
+   * line, then the duration, the hours, and the rule last. Optional. Default = false (the rule, its « Fin », the
+   * duration, the hours).
+   */
+  endFirst?: boolean;
 }
 
-/** Day a case's rhythm counts from, asked of the cases that need one. */
+/** « Début » of a case (the day its rhythm counts from), required of the cases that need one. */
 export interface CaseStart<T> {
   needed: (item: RepetitionCase<T>) => boolean;
   message: string;
 }
 
 /**
- * Case settings: its period (cases only), its rule, how long each occurrence lasts and its times.
+ * Case settings: its « Début » (cases only, or when required), its rule with its « Fin », how long each occurrence
+ * lasts and its times.
  * @param {object} props Component props.
  * @returns {JSX.Element} Settings.
  */
@@ -88,73 +103,95 @@ function CaseFields<T>({
   onChange,
   start,
   index,
-  withPeriod,
+  withStart,
   props,
 }: {
   item: RepetitionCase<T>;
   onChange: (changes: Partial<RepetitionCase<T>>) => void;
   start: string;
   index: number;
-  withPeriod: boolean;
+  withStart: boolean;
   props: RepetitionEditorProps<T>;
 }) {
-  const asksStart = props.caseStart?.needed(item) ?? false;
+  const required = props.caseStart?.needed(item) ?? false;
   // Its error once the field is left (validated on blur, then on every change).
   const [startLeft, setStartLeft] = useState(false);
-  // Its rhythm counts from the day chosen when one is asked.
-  const ruleStart = asksStart && item.anchor ? item.anchor : item.since && item.since > start ? item.since : start;
-  // Its rhythm counts from its first day.
+  // Its rhythm counts from its « Début », else from the first day of what repeats.
+  const ruleStart = item.start ?? start;
+  const startField = (withStart || required) && (
+    <DateField
+      size="xs"
+      w={190}
+      label="Début"
+      required={required}
+      placeholder={required ? 'À choisir' : 'Dès le début'}
+      clearable={!required}
+      // A technical « Début » before the first day (the oldest cases of a schedule or a routine) shows as none: its
+      // rhythm stays as it is. Not where a « Début » may be asked (the hours of a task: `start` is today there).
+      value={!props.caseStart && item.start && item.start < start ? null : item.start}
+      onChange={(day) => {
+        onChange({ start: day });
+        props.onCommit?.();
+      }}
+      onBlur={() => setStartLeft(true)}
+      onDropdownClose={() => setStartLeft(true)}
+      error={required && startLeft && !item.start ? props.caseStart?.message : undefined}
+    />
+  );
+  const duration = item.rule?.duration ?? ONE_DAY;
+  /**
+   * The rule of the case, or one part of it (`RecurrenceEditor`).
+   * @param {'all' | 'rule' | 'end'} part Part.
+   * @returns {JSX.Element} Editor.
+   */
+  const rule = (part: 'all' | 'rule' | 'end') => (
+    <RecurrenceEditor
+      value={item.rule}
+      onChange={(next) => onChange({ rule: next })}
+      start={ruleStart}
+      weekly={props.weekly}
+      allowNone={!withStart && props.allowNone !== false}
+      onCommit={props.onCommit}
+      duration={duration}
+      limits={props.times?.limits?.(item.times, item.rule) ?? null}
+      part={part}
+    />
+  );
+  const units = props.times?.durationUnits?.(item.times, item.rule) ?? props.durations;
+  const durationFields = units && units.length > 0 && item.rule && (
+    <DurationFields
+      value={duration}
+      onChange={(next) => item.rule && onChange({ rule: { ...item.rule, duration: next }, times: props.times?.withDuration ? props.times.withDuration(item.times, next) : item.times })}
+      units={units}
+      onCommit={props.onCommit}
+    />
+  );
+  const timesFields = props.times?.render(item.times, (times) => onChange({ times, rule: props.times?.ruleWith ? props.times.ruleWith(times, item.rule, item.times) : item.rule }), index, item.rule, props.onCommit);
+  if (props.endFirst)
+    return (
+      <Stack gap="sm">
+        <Group gap="sm" align="flex-start" wrap="wrap">
+          {startField}
+          {rule('end')}
+        </Group>
+        {durationFields}
+        {timesFields}
+        {rule('rule')}
+      </Stack>
+    );
   return (
     <Stack gap="sm">
-      {withPeriod && (
-        <PeriodField
-          size="xs"
-          w={380}
-          label="Période"
-          placeholder="Toujours"
-          value={[item.since, item.until]}
-          onChange={([since, until]) => {
-            onChange({ since, until, ...(since !== item.since ? { anchor: null } : {}) });
-            props.onCommit?.();
-          }}
-        />
-      )}
-      {asksStart && (
-        <DateField
-          size="xs"
-          w={190}
-          label="À partir du"
-          required
-          placeholder="À choisir"
-          value={item.anchor}
-          onChange={(anchor) => {
-            onChange({ anchor });
-            props.onCommit?.();
-          }}
-          onBlur={() => setStartLeft(true)}
-          onDropdownClose={() => setStartLeft(true)}
-          error={startLeft && !item.anchor ? props.caseStart?.message : undefined}
-        />
-      )}
-      <RecurrenceEditor
-        value={item.rule}
-        onChange={(rule) => onChange({ rule })}
-        start={ruleStart}
-        weekly={props.weekly}
-        allowNone={!withPeriod && props.allowNone !== false}
-        onCommit={props.onCommit}
-      />
-      {props.durations && props.durations.length > 0 && item.rule && (
-        <DurationFields value={item.rule.duration ?? ONE_DAY} onChange={(duration) => item.rule && onChange({ rule: { ...item.rule, duration } })} units={props.durations} onCommit={props.onCommit} />
-      )}
-      {props.times?.render(item.times, (times) => onChange({ times }), index, item.rule, props.onCommit)}
+      {startField}
+      {rule('all')}
+      {durationFields}
+      {timesFields}
     </Stack>
   );
 }
 
 /**
  * Every setting of a repetition: its mode (one rule, cases, or another), then the rule, the length of each occurrence
- * and the times of each case (and the period of each one with cases), as what repeats allows. Each change is given at
+ * and the times of each case (and the « Début » of each one with cases), as what repeats allows. Each change is given at
  * once (`onChange`); `onCommit` follows a choice at once (a case added, removed or moved too), and a number once it is
  * left.
  * @template T
@@ -197,7 +234,7 @@ export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
    * New case, every week from the first day.
    * @returns {RepetitionCase<T>} Case.
    */
-  const newCase = (): RepetitionCase<T> => ({ since: null, until: null, anchor: null, rule: withRuleValues(DEFAULT_RECURRENCE, start), times: (times?.empty() ?? null) as T });
+  const newCase = (): RepetitionCase<T> => ({ start: null, rule: withRuleValues(DEFAULT_RECURRENCE, start), times: (times?.empty() ?? null) as T });
   const offered = [
     ...(multiple || modes.length ? [{ value: 'RULE', label: 'Une règle' }] : []),
     ...(multiple ? [{ value: 'CASES', label: 'Plusieurs cas' }] : []),
@@ -213,7 +250,8 @@ export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
           onChange={(value) => {
             // Cases keep the rule as their first one; back to one rule keeps the first case.
             if (value === 'CASES' && !cases.length) give([newCase()]);
-            if (value === 'RULE') give(cases.length ? [{ ...cases[0], since: null, until: null }] : [newCase()]);
+            // A « Début » required stays.
+            if (value === 'RULE') give(cases.length ? [{ ...cases[0], start: props.caseStart?.needed(cases[0]) ? cases[0].start : null }] : [newCase()]);
             onModeChange(value);
             onCommit?.();
           }}
@@ -221,7 +259,7 @@ export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
         />
       )}
       {custom?.render()}
-      {mode === 'RULE' && cases[0] && <CaseFields item={cases[0]} onChange={(changes) => update(0, changes)} start={start} index={0} withPeriod={false} props={props} />}
+      {mode === 'RULE' && cases[0] && <CaseFields item={cases[0]} onChange={(changes) => update(0, changes)} start={start} index={0} withStart={false} props={props} />}
       {mode === 'CASES' && (
         <Stack gap="xs">
           <SortableArea ids={keys.list} layout="list" onMove={handleMove}>
@@ -245,12 +283,12 @@ export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
                     : undefined
                 }
               >
-                <CaseFields item={item} onChange={(changes) => update(index, changes)} start={start} index={index} withPeriod props={props} />
+                <CaseFields item={item} onChange={(changes) => update(index, changes)} start={start} index={index} withStart props={props} />
               </CaseCard>
             ))}
           </SortableArea>
           <Text size="xs" c="dimmed">
-            Chaque cas a sa période, ses jours et ses horaires ; un jour pris par plusieurs cas suit le premier (glissez-les pour les réordonner).
+            Chaque cas a son début, ses jours, sa fin et ses horaires ; un jour pris par plusieurs cas suit le premier (glissez-les pour les réordonner).
           </Text>
           <AddItemButton
             onClick={() => {
@@ -284,7 +322,7 @@ export function RuleEditor({ rule, onChange, ...props }: RuleEditorProps) {
       {...props}
       mode="RULE"
       onModeChange={() => undefined}
-      cases={[{ since: null, until: null, anchor: null, rule, times: null }]}
+      cases={[{ start: null, rule, times: null }]}
       onChange={(cases) => onChange(cases[0]?.rule ?? null)}
     />
   );

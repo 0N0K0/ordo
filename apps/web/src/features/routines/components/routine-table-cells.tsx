@@ -9,7 +9,7 @@ import { routineTimer, type TimeEntry } from '../../time/api';
 import { AddRowField } from '../../../components/data-table/cells/AddRowField';
 import { CELL_JUSTIFY } from '../../../components/data-table/cells/cell-field';
 import { useRoutineMutations, type Routine } from '../api';
-import { DAILY, moveTo, NO_ROUTINE_DUE_DAY, ROUTINE_DUE_SHIFT_REASON, scheduleOf, currentRoutineState, windowOf, windowText } from '../lib/routine-format';
+import { DAILY, moveTo, NO_ROUTINE_DUE_DAY, ROUTINE_DUE_SHIFT_REASON, scheduleOf, currentRoutineState, runningUntil, windowOf, windowText } from '../lib/routine-format';
 import { RealDueDate } from '../../../components/feedback/RealDueDate';
 import classes from './Routines.module.css';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
@@ -23,7 +23,8 @@ import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
  */
 function DueBadge({ routine }: { routine: Routine }) {
   // Refreshed every minute: it turns late, or time to leave, without a reload.
-  const { date: today, time: now } = parisParts(new Date(useNow(true, 60_000)));
+  const instant = new Date(useNow(true, 60_000));
+  const { date: today, time: now } = parisParts(instant);
   const { fromTime, dueTime } = windowOf(routine);
   const { leaveAt } = scheduleOf(routine);
   if (routine.currentDueDate && routine.currentDueDate > today) {
@@ -35,7 +36,18 @@ function DueBadge({ routine }: { routine: Routine }) {
       </Badge>
     );
   }
-  if (dueTime && now > dueTime) {
+  // Still running past its due day (the end of a night, a moment of several days): until the end of its last window.
+  const until = runningUntil(routine, today, instant);
+  if (until) {
+    return (
+      <Badge variant="light">
+        Jusqu’à {until}
+      </Badge>
+    );
+  }
+  // Past the end of a window that day (an occurrence ending on its due day; a night or a moment of several days runs on).
+  const endsThatDay = !routine.currentLateFrom || parisParts(routine.currentLateFrom).date === routine.currentDueDate;
+  if (dueTime && now > dueTime && endsThatDay) {
     return (
       <Badge variant="light" color={LATE_COLOR}>
         Après {dueTime}
@@ -59,11 +71,11 @@ function DueBadge({ routine }: { routine: Routine }) {
 
 /**
  * Where a routine stands today: due, late since a date, done, or its next date.
- * @param {{ routine: Routine, today: string, doable: boolean }} props Component props: `doable` when its slots allow now.
+ * @param {{ routine: Routine, doable: boolean }} props Component props: `doable` when its slots allow now.
  * @returns {JSX.Element} Badge or text.
  */
-export function StateCell({ routine, today, doable }: { routine: Routine; today: string; doable: boolean }) {
-  const state = currentRoutineState(routine, today, doable);
+export function StateCell({ routine, doable }: { routine: Routine; doable: boolean }) {
+  const state = currentRoutineState(routine, doable);
   const next = routine.nextDueDate ? `Prochaine fois : ${fmt.weekday(routine.nextDueDate)}` : 'Plus d’occurrence à venir';
   // The occurrence shown comes from another day (an exception).
   const moved = moveTo(routine, state === 'upcoming' ? routine.nextDate : routine.currentDate);
@@ -146,7 +158,6 @@ export function AddRoutineRow({ categoryId, projectId, groupName }: { categoryId
           parentId: null,
           startDate: parisToday(),
           recurrence: DAILY,
-          estimate: null,
           projectId,
           assigneeIds: [],
           requiredIds: [],

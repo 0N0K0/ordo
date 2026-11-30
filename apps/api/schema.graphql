@@ -206,6 +206,11 @@ type Alarm {
   createdAt: DateTime!
   enabled: Boolean!
   endDate: Date
+
+  """
+  Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind, startDate?, time? }].
+  """
+  exceptions: JSON!
   frequency: AlarmFrequency!
   id: ID!
   interval: Int!
@@ -217,7 +222,7 @@ type Alarm {
   projectId: ID
 
   """
-  Repetition in the common form; null: frequency, interval, weekdays and endDate.
+  Repetition in the common form, its rhythm alone; null: frequency, interval, weekdays and endDate.
   """
   recurrence: JSON
   startDate: Date
@@ -238,6 +243,11 @@ enum AlarmFrequency {
 input AlarmInput {
   enabled: Boolean!
   endDate: Date
+
+  """
+  Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has (none for a new one).
+  """
+  exceptions: JSON
   frequency: AlarmFrequency!
   interval: Int!
   label: String!
@@ -245,7 +255,7 @@ input AlarmInput {
   note: String
   projectId: ID
 
-  """Repetition in the common form; null: it rings once."""
+  """Repetition in the common form, its rhythm alone; null: it rings once."""
   recurrence: JSON
   startDate: Date
   taskId: ID
@@ -493,6 +503,66 @@ input CalendarCategoryInput {
   parentId: ID
 }
 
+"""An occurrence of a series deleted, cancelled or changed alone."""
+type CalendarEventException {
+  allDay: Boolean!
+
+  """Cancelled, kept struck through."""
+  calledOff: Boolean!
+
+  """Deleted alone: nothing that day."""
+  cancelled: Boolean!
+
+  """
+  Another label, description, place, links or travel than its series on its day.
+  """
+  changed: Boolean!
+
+  """Day of its rule: the day that identifies it (YYYY-MM-DD)."""
+  date: String!
+  endDate: String!
+  endTime: String
+
+  """Its label (that of its series when not changed)."""
+  label: String!
+
+  """Other hours (or length, or whole day) than its series on its day."""
+  otherHours: Boolean!
+
+  """Postponed: the first day of its postponement."""
+  postponedTo: String
+  startDate: String!
+  startTime: String
+}
+
+"""
+An occurrence of a series changed alone from the list of its exceptions: its label, days and hours.
+"""
+input CalendarEventExceptionChange {
+  allDay: Boolean!
+
+  """Day of its rule."""
+  date: Date!
+  endDate: Date!
+  endTime: String
+  label: String!
+  startDate: Date!
+  startTime: String
+}
+
+"""
+Exceptions of a series restored and changed alone with a save of it, all or nothing.
+"""
+input CalendarEventExceptionsChange {
+  """Occurrences changed alone (`THIS`)."""
+  changed: [CalendarEventExceptionChange!]
+
+  """
+  Days of the rule of the exceptions restored (their occurrence goes back to the series).
+  """
+  restored: [Date!]
+}
+
 """Times are Paris times; all-day events have none."""
 input CalendarEventInput {
   allDay: Boolean!
@@ -576,8 +646,18 @@ type CalendarEventOccurrence {
   endDate: String!
   endTime: String
   eventId: ID!
+
+  """
+  First occurrence of its series still shown (the day of its rule; those deleted alone left out); null for a one-off event: « Celle-ci et les suivantes » is not offered from it.
+  """
+  firstShownDate: String
   key: String!
   label: String!
+
+  """
+  Last occurrence of its series still shown (the day of its rule; those deleted alone left out); null without an end or for a one-off event: « Celle-ci et les suivantes » is not offered from it.
+  """
+  lastShownDate: String
 
   """Documents of the library linked to the event (its whole series)."""
   libraryDocumentIds: [ID!]!
@@ -2324,6 +2404,11 @@ type Mutation {
     Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked).
     """
     confirmLoss: Boolean
+
+    """
+    Schedule it copies: its rules out of the limits of their durations are kept in the copy.
+    """
+    copyOf: ID
     input: WorkScheduleInput!
   ): ID!
   createWorkspace(input: WorkspaceInput!): Workspace!
@@ -2390,7 +2475,7 @@ type Mutation {
   deleteRoutineCategory(id: ID!): Boolean!
 
   """
-  Deletes an occurrence (THIS: an exception) or it and the following ones (FOLLOWING), with their comments; tells whether the routine was archived (nothing left) and gives the comments deleted with THIS, for an undo.
+  Cancels an occurrence (THIS: an exception, struck through) or deletes it and the following ones (FOLLOWING, refused when nothing comes before: the routine itself is deleted), with their comments; gives the comments deleted with THIS, for an undo.
   """
   deleteRoutineOccurrence(date: Date!, id: ID!, scope: CalendarEventScope!): RoutineOccurrenceDeletion!
   deleteSavedCountdown(id: ID!): Boolean!
@@ -2633,6 +2718,11 @@ type Mutation {
     confirmLoss: Boolean
     id: ID!
     input: RoutinePatch!
+
+    """
+    Days of the rule of exceptions (moves, cancels) restored with the save (`removeRoutineMove`), all or nothing: a refusal or a failure restores none and saves nothing.
+    """
+    restoredMoves: [Date!]
   ): RemovedLinksResult!
 
   """
@@ -3041,6 +3131,11 @@ type Mutation {
     Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked).
     """
     confirmLoss: Boolean
+
+    """
+    Exceptions of the series restored and changed alone with the save, first, in the same transaction: all or nothing.
+    """
+    exceptions: CalendarEventExceptionsChange
     id: ID!
     input: CalendarEventInput!
 
@@ -3099,6 +3194,11 @@ type Mutation {
     confirmLoss: Boolean
     id: ID!
     input: RoutineInput!
+
+    """
+    Days of the rule of exceptions (moves, cancels) restored with the save (`removeRoutineMove`), all or nothing: a refusal or a failure restores none and saves nothing.
+    """
+    restoredMoves: [Date!]
 
     """
     Undo: archived values and hourless « avant » reminders given back are accepted, links out of the tree it moves back to are dropped; every other check is made.
@@ -3443,6 +3543,11 @@ type Query {
     archived: Boolean
   ): [Birthday!]!
   calendarCategories: [CalendarCategory!]!
+
+  """
+  Occurrences of a recurring event deleted, cancelled or changed alone, by day (those on a day of its rule); none for a one-off event.
+  """
+  calendarEventExceptions(id: ID!): [CalendarEventException!]!
 
   """Occurrences of the events overlapping a period (dates included)."""
   calendarEvents(from: Date!, to: Date!): [CalendarEventOccurrence!]!
@@ -3886,10 +3991,17 @@ type RecurringInvoice {
   """Archived: hidden by default, read only."""
   archived: Boolean!
   autoFinalize: Boolean!
+
+  """
+  Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].
+  """
+  exceptions: JSON!
   id: ID!
   issuedCount: Int!
   label: String!
   nextDate: Date
+
+  """Its repetition, its rhythm alone."""
   recurrence: JSON!
   startDate: Date!
   template: AccountingDocument!
@@ -3899,7 +4011,14 @@ type RecurringInvoice {
 input RecurringInvoiceInput {
   active: Boolean!
   autoFinalize: Boolean!
+
+  """
+  Exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.
+  """
+  exceptions: JSON
   label: String!
+
+  """Its repetition, its rhythm alone."""
   recurrence: JSON!
   startDate: Date!
 }
@@ -4007,7 +4126,9 @@ type Routine {
   """« Bénéficiaires »: relations it is for."""
   beneficiaryRelationIds: [ID!]!
 
-  """Cases (days and times of the day); empty: its repetition."""
+  """
+  Cases (days and times of the day), as read (former pauses turned into exceptions); empty: its repetition.
+  """
   cases: JSON!
 
   """Categories it is shown in."""
@@ -4022,6 +4143,11 @@ type Routine {
   Real due day of the current occurrence: the last day of it that its condition allows a moment on (its due day, currentDate unless moved and kept apart, when that day does).
   """
   currentDueDate: Date
+
+  """
+  Instant the current occurrence is late from: the midnight after its real due day, or the end of the last window of its moments started on its due day (a night due Monday: Tuesday 06:00, Paris time). Null: no current occurrence.
+  """
+  currentLateFrom: DateTime
 
   """
   Due day of the current occurrence by its rule (currentDate unless moved and kept apart), before its condition moves it back.
@@ -4045,9 +4171,6 @@ type Routine {
 
   """Values it goes by."""
   effective: RoutineEffective!
-
-  """Minutes."""
-  estimate: Int
 
   """First occurrence of the routine (from its start)."""
   firstDate: Date
@@ -4085,7 +4208,7 @@ type Routine {
   locationLon: Float
 
   """
-  Times of the day following its rule or its schedules, [{ fromTime, dueTime, optional }].
+  Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, optional }]: start, end time, duration in minutes (over several days too).
   """
   moments: JSON!
 
@@ -4186,7 +4309,7 @@ type Routine {
 }
 
 """
-Same changes for several routines (omitted fields unchanged; null clears estimate, projectId, priorityId and typeId).
+Same changes for several routines (omitted fields unchanged; null clears projectId, parentId, priorityId and typeId).
 """
 input RoutineBulkChanges {
   addAssigneeIds: [ID!]
@@ -4207,9 +4330,6 @@ input RoutineBulkChanges {
   """HH:MM; null: no limit."""
   dueTime: String
 
-  """Minutes."""
-  estimate: Int
-
   """HH:MM; null: no limit."""
   fromTime: String
 
@@ -4223,6 +4343,11 @@ input RoutineBulkChanges {
 
   """« Ouverture » of its rule; null: none."""
   opensOn: JSON
+
+  """
+  Parent routine of each (put under it as its sub-routines); null: top-level.
+  """
+  parentId: ID
   priorityId: ID
   projectId: ID
   recurrence: JSON
@@ -4341,9 +4466,6 @@ input RoutineInput {
   """HH:MM."""
   dueTime: String
 
-  """Minutes."""
-  estimate: Int
-
   """HH:MM."""
   fromTime: String
 
@@ -4366,7 +4488,9 @@ input RoutineInput {
   locationLat: Float
   locationLon: Float
 
-  """Times of the day, [{ fromTime, dueTime, optional }]."""
+  """
+  Moments, [{ fromTime, dueTime, minutes, optional }]: start, end time, duration in minutes (over several days too).
+  """
   moments: JSON
 
   """
@@ -4433,6 +4557,16 @@ type RoutineOccurrence {
   """
   dueDate: Date!
 
+  """
+  Last day it can be done on: its due day, or the day the last window of one of its moments started on its due day ends (a night due Monday: Tuesday); listed on those days with the end of its windows.
+  """
+  lastDate: Date!
+
+  """
+  Instant it is late from (Paris time): the midnight after its real due day, or the end of the last window of its moments started on its due day (a night due Monday: Tuesday 06:00).
+  """
+  lateFrom: DateTime!
+
   """Day of the rule it was moved from (an exception)."""
   movedFrom: Date
   routineId: ID!
@@ -4453,9 +4587,6 @@ type RoutineOccurrence {
 }
 
 type RoutineOccurrenceDeletion {
-  """No occurrence left: the routine was archived."""
-  archived: Boolean!
-
   """Comments deleted with this occurrence alone (THIS), for an undo."""
   comments: [CommentSnapshot!]!
 }
@@ -4486,7 +4617,6 @@ input RoutinePatch {
 
   """HH:MM; null: no limit."""
   dueTime: String
-  estimate: Int
 
   """HH:MM; null: no limit."""
   fromTime: String
@@ -4576,6 +4706,11 @@ type RoutineReminderSlot {
   """End of the time of the day (« jusqu’à », HH:MM); null: none."""
   dueTime: String
 
+  """
+  Days from the day its window starts to the day its end (dueTime) falls on: a window running past midnight (a night « 22:00–06:00 »: 1); null: the same day.
+  """
+  endDays: Int
+
   """Start of the time of the day (« dès », HH:MM); null: none."""
   fromTime: String
 
@@ -4603,12 +4738,22 @@ type RoutineSlot {
   """When it was done (its tick); null: not ticked."""
   doneAt: DateTime
   dueTime: String
+
+  """
+  Its window starting that day running past midnight (a night « 22:00–06:00 »): days after that day it ends on (1); null: it ends that day.
+  """
+  endDays: Int
+
+  """
+  Time its window running past midnight ends at (HH:MM, with endDays; null: midnight).
+  """
+  endTime: String
   fromTime: String
   index: Int!
   optional: Boolean!
 
   """
-  Windows it can be done in that day, [{ fromTime, dueTime }] (several where slots cut it; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).
+  Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).
   """
   windows: JSON!
 }
@@ -6301,6 +6446,11 @@ type TreasuryEntry {
 
   """Supporting documents: of the library, then of projects."""
   documents: [LinkedDocument!]!
+
+  """
+  Forecast: exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].
+  """
+  exceptions: JSON!
   id: ID!
   label: String!
 
@@ -6317,6 +6467,8 @@ type TreasuryEntry {
   """Payer or payee: the client or the counterparty."""
   payerName: String
   projectId: ID
+
+  """Forecast: its repetition, its rhythm alone."""
   recurrence: JSON
   status: TreasuryEntryStatus!
 
@@ -6333,6 +6485,11 @@ input TreasuryEntryInput {
   clientId: ID
   counterpartyId: ID
   date: Date!
+
+  """
+  Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.
+  """
+  exceptions: JSON
   label: String!
   libraryDocumentIds: [ID!]
 
@@ -6343,6 +6500,8 @@ input TreasuryEntryInput {
   note: String
   projectId: ID
   projectResourceIds: [ID!]
+
+  """Forecast: its repetition, its rhythm alone."""
   recurrence: JSON
   status: TreasuryEntryStatus!
 
@@ -6624,7 +6783,7 @@ enum ViewKind {
 }
 
 """
-Planned time slots: a period, its cases (which days, which hours) and exceptions (periods with cases of their own).
+Planned time slots: a period, its cases (which days, which hours) and exceptions (days or periods without slots, or with hours of their own).
 """
 type WorkSchedule {
   """Archived: hidden by default, read only."""
@@ -6637,7 +6796,9 @@ type WorkSchedule {
   """An éphéméride, not a créneau (that of its kind when it has one)."""
   ephemeris: Boolean!
 
-  """Exceptions: { from, to, label, cases }."""
+  """
+  Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }.
+  """
   exceptions: JSON!
   id: ID!
   label: String!
@@ -6669,7 +6830,9 @@ input WorkScheduleInput {
   """
   ephemeris: Boolean
 
-  """Exceptions: { from, to, label, cases }."""
+  """
+  Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }.
+  """
   exceptions: JSON!
   label: String!
 

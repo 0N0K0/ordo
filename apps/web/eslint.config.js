@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
-import { INHERITANCE_RULES, PARIS_TIME_RULES, planReferencesConfig, TEXT_SIZE_RULES } from '../../packages/shared/eslint-rules.js';
+import { INHERITANCE_RULES, PARIS_TIME_RULES, planReferencesConfig, RECURRENCE_RULES, TEXT_SIZE_RULES } from '../../packages/shared/eslint-rules.js';
 
 // Detail panels saved field by field (useFieldSave): every one of the app.
 const D22_PANELS =
@@ -128,6 +128,46 @@ const NO_FEATURES = {
 const RESTRICTED_SYNTAX = [
   // Sizes of the texts: one maximum per kind.
   ...TEXT_SIZE_RULES,
+  // The hours of a moment of a routine (start, duration, over several days too) are read by its accessor; the windows of
+  // a day the API gives (`slots`, `windowFrom` / `windowTo`) are read as they are.
+  {
+    selector: [
+      "MemberExpression[property.name=/^(fromTime|dueTime)$/][object.name=/^moments?$/]",
+      "MemberExpression[property.name=/^(fromTime|dueTime)$/][object.object.property.name='moments']",
+      // Destructured: `const { fromTime } = moment`, `moments.map(({ dueTime }) => …)`, `for (const { fromTime } of moments)`.
+      "VariableDeclarator[init.name=/^moments?$/] > ObjectPattern > Property[key.name=/^(fromTime|dueTime)$/]",
+      "VariableDeclarator[init.object.property.name='moments'] > ObjectPattern > Property[key.name=/^(fromTime|dueTime)$/]",
+      ":matches(CallExpression[callee.object.name='moments'], CallExpression[callee.object.property.name='moments']) > ArrowFunctionExpression > ObjectPattern > Property[key.name=/^(fromTime|dueTime)$/]",
+      ":matches(ForOfStatement[right.name='moments'], ForOfStatement[right.property.name='moments']) > VariableDeclaration ObjectPattern > Property[key.name=/^(fromTime|dueTime)$/]",
+    ].join(', '),
+    message: 'Lire un moment de routine par momentSpan (@ordo/shared) : début, durée et fin, sur plusieurs jours aussi.',
+  },
+  // A routine is late at an instant (the end of the last window of its current occurrence, a night too): one test,
+  // never its due day compared with today by hand.
+  {
+    selector: "BinaryExpression[operator=/^(<|>=)$/][left.property.name='currentDueDate'], BinaryExpression[operator=/^(>|<=)$/][right.property.name='currentDueDate']",
+    message: 'Le retard d’une routine se lit par currentRoutineState / routineLateAt (@ordo/shared, currentLateFrom) : à l’heure, pas en comparant son échéance à un jour.',
+  },
+  // The hours of a case (over several days too) are read by their accessors: no list of their ranges walked by hand.
+  {
+    selector: [
+      "CallExpression[callee.object.property.name='ranges']",
+      // Walked by `for…of`, or destructured (`const [first] = times.ranges`).
+      "ForOfStatement[right.property.name='ranges']",
+      "VariableDeclarator[init.property.name='ranges'] > ArrayPattern",
+    ].join(', '),
+    message: 'Lire les horaires d’un cas par rangeSpan, rangePieces, rangesDays ou plannedSlots (@ordo/shared) : une fin peut tomber un autre jour.',
+  },
+  // An item of a settings list is edited in place, in its row (SettingsList): never its form opened in the side panel.
+  {
+    selector: "CallExpression[callee.name='openFormPanel'] JSXElement[openingElement.name.name='SettingsItemForm']",
+    message: 'Un élément d’une liste de réglages se modifie sur place, dans sa ligne (SettingsList), pas dans le panneau latéral.',
+  },
+  // A time slot (start, duration, end) is one brick: no pair of time pickers laid out by hand.
+  {
+    selector: ":matches(JSXElement, JSXFragment) > JSXElement[openingElement.name.name='TimePicker'] ~ JSXElement[openingElement.name.name='TimePicker']",
+    message: 'Utiliser TimeSlotFields (components/inputs) : début, durée et fin d’un horaire, les mêmes partout.',
+  },
   ...INHERITANCE_RULES,
   // What a sub-item inherits: its rows already hold the values it goes by, and one brick says where each comes from.
   {
@@ -214,12 +254,7 @@ const RESTRICTED_SYNTAX = [
   // Start and end of a moment of a routine, the same in its display and its reminders.
   {
     selector: "CallExpression[callee.name='shiftTime'][arguments.0.property.name=/^(fromTime|dueTime)$/]",
-    message: 'Utiliser routineSlotSpan(moment, minutes) (@ordo/shared, routines) : début et fin d’un moment, les mêmes pour l’affichage et les rappels.',
-  },
-  // Time of a routine without estimate: 30 min everywhere, one constant.
-  {
-    selector: "LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/][left.property.name='estimate'][right.type='Literal'][right.raw=/^[0-9]/]",
-    message: 'Utiliser routineMinutes(estimate) (@ordo/shared, routines) : le temps d’une routine, ROUTINE_DEFAULT_MINUTES sans temps estimé.',
+    message: 'Utiliser routineSlotSpan(moment) ou momentSpan (@ordo/shared, routines) : début et fin d’un moment, les mêmes pour l’affichage et les rappels.',
   },
   {
     selector: "JSXAttribute[name.name='kinds'] > JSXExpressionContainer > ArrayExpression",
@@ -306,6 +341,27 @@ const RESTRICTED_SYNTAX = [
   },
   // Days and times: read in Paris, whatever the zone of the browser.
   ...PARIS_TIME_RULES,
+  ...RECURRENCE_RULES,
+  {
+    // Exceptions of a repetition listed by hand in JSX: the summary and the list are the same everywhere.
+    selector: "JSXExpressionContainer > CallExpression[callee.property.name='map']:matches([callee.object.name=/^(exceptions|moves)$/], [callee.object.property.name=/^(exceptions|moves)$/])",
+    message: 'Utiliser ExceptionsSummary (synthèse sous la répétition) ou ExceptionsList (modale) de components/recurrence : les exceptions s’affichent partout de la même façon.',
+  },
+  {
+    // Weekdays to tick written by hand in JSX (a chip per weekday): one brick for the days to tick.
+    selector: "JSXExpressionContainer > CallExpression[callee.property.name='map'][callee.object.name='WEEKDAY_SHORT_LABELS']",
+    message: 'Utiliser DayChips (components/inputs) : les jours à cocher, partout de la même façon (jours d’une règle, jours d’une plage horaire).',
+  },
+  {
+    // Scope of a change of a repetition asked by hand: one question everywhere (events, routines, slots, forecasts…).
+    selector: "Literal[value=/^(Cette occurrence|Celle-ci et les suivantes|Toutes les occurrences)$/], JSXText[value=/^\\s*(Cette occurrence|Celle-ci et les suivantes|Toutes les occurrences)\\s*$/]",
+    message: 'Utiliser askScope (components/recurrence/ask-scope) : « Cette occurrence », « Celle-ci et les suivantes » (jamais sur la dernière), « Toutes les occurrences », la même question partout.',
+  },
+  {
+    // Actions of an occurrence written by hand: the same words everywhere (« Annuler », « Rétablir », « Supprimer »).
+    selector: "Literal[value=/^(Annuler l’évènement|Annuler cette occurrence|Annuler ou supprimer une occurrence)$/], JSXText[value=/^\\s*(Annuler l’évènement|Annuler l’occurrence)\\s*$/]",
+    message: 'Utiliser occurrenceEntry (menu « … ») ou OccurrenceButton de components/actions/occurrence-entries : « Annuler », « Rétablir », « Supprimer », les mêmes mots partout.',
+  },
   {
     // A bound of a picker from the browser's clock: its day and time are read in the zone of the browser.
     selector: "JSXAttribute[name.name=/^(minDate|maxDate)$/] > JSXExpressionContainer > :matches(NewExpression[callee.name='Date'], CallExpression[callee.object.name='Date'][callee.property.name='now'])",
@@ -471,6 +527,12 @@ const RESTRICTED_SYNTAX = [
     selector:
       "FunctionDeclaration[id.name=/^(plural|plurali[sz]e)\\w*$/i], VariableDeclarator[id.name=/^(plural|plurali[sz]e)\\w*$/i]:matches([init.type='ArrowFunctionExpression'], [init.type='FunctionExpression'])",
     message: 'Utiliser plural(count, singulier, pluriel), countOf ou countWith (lib/text) : pas d’aide de pluriel locale.',
+  },
+  // A period in words: one brick, its year (and month) said once.
+  {
+    selector:
+      "TemplateLiteral[quasis.0.value.raw=/(^|\\s)[Dd]u $/][quasis.1.value.raw=/^ au /]:matches([expressions.0.callee.property.name=/^day/], [expressions.0.callee.name=/^day/])",
+    message: 'Une période en mots : periodInWords(from, to) (components/recurrence/exceptions), « du 1 au 10 août 2026 ».',
   },
   // A count and its verb or determiner agree: « 1 élément sera retiré », « sa sous-tâche ».
   {

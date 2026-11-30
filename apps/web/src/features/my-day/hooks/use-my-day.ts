@@ -11,6 +11,7 @@ import {
   readSlotCondition,
   readTaskHours,
   routineDayEntries,
+  routineLateAt,
   routineGroupStatesOn,
   routineSlotInGroupOn,
   taskDayReasons,
@@ -257,7 +258,7 @@ export function useMyDay(day: string): MyDay {
     const routines = routinesData.data?.routines ?? NONE;
     const routineById = mapById(routines);
     const dayRoutineOccurrences = occurrences.data ?? NONE;
-    const groups = routineGroupStatesOn(routines, dayRoutineOccurrences, day);
+    const groups = routineGroupStatesOn(routines, dayRoutineOccurrences, day, new Date(now));
     /**
      * Whether a routine is shown: routines shown, kept by the filter of the routines (with all its occurrences).
      * @param {Routine} routine Routine.
@@ -283,6 +284,7 @@ export function useMyDay(day: string): MyDay {
     // « Indisponible » allow today (none: not in the day).
     const routineEntries = routineDayEntries(routines, dayRoutineOccurrences, day, {
       today,
+      now: new Date(now),
       shown: routineShown,
       allowedToday: (routine) => itemWindowsOn(readSlotCondition(routine.slotCondition), slotsOn, today),
     });
@@ -294,8 +296,8 @@ export function useMyDay(day: string): MyDay {
         routine,
         occurrence,
         slot,
-        // Missed once its due day is past, an optional one skipped.
-        missed: past && !done && !occurrence.cancelled && occurrence.dueDate < today && !slot.optional,
+        // Missed once it is late (`routineLateAt`: its last window ended, a night the next morning), an optional one skipped.
+        missed: past && !done && !occurrence.cancelled && routineLateAt(occurrence.lateFrom, false, new Date(now)) && !slot.optional,
         time: { start: slot.fromTime ?? null, end: slot.dueTime ?? null },
         windows: windows ?? routineWindows(slot),
         late,
@@ -305,7 +307,7 @@ export function useMyDay(day: string): MyDay {
         eventKeys: linkedKeys(dayOccurrences, (event) => event.routineLinks.some((link) => link.routineId === routine.id && link.date === occurrence.date)),
         // Under its parent when it counts for it that day (open that day not done yet, or done that day), an optional one
         // always; else on its own.
-        groupKey: !late && routineSlotInGroupOn(occurrence, slot, day) ? groupKeyOf(routine) : undefined,
+        groupKey: !late && routineSlotInGroupOn(occurrence, slot, day, new Date(now)) ? groupKeyOf(routine) : undefined,
       });
     }
     // Tasks: every task of the workspace with a reason that day, kept by the filter of the tasks.

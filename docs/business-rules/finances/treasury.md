@@ -53,7 +53,8 @@ Sources : `apps/api/src/services/treasury/treasury.ts`, schéma `treasuryEntrySc
 | `projectId`                                | Facultatif, doit exister.                                                                                                                                      |
 | `note`                                     | Facultative, markdown, 65 536 caractères (« Texte trop long. ») ; blanche → null.                                                                              |
 | `url`                                      | Facultative, http ou https (« Lien invalide (http ou https). ») ; vide = null.                                                                                 |
-| `recurrence`                               | Règle de répétition ([Dates](../cross-cutting/dates.md)) ; seulement pour une prévision : « Seul un mouvement prévu peut se répéter. »                         |
+| `recurrence`                               | Règle de répétition, son rythme seul ([Dates](../cross-cutting/dates.md)) ; seulement pour une prévision : « Seul un mouvement prévu peut se répéter. »        |
+| `exceptions`                               | Prévision : exceptions de sa répétition, rangées à part (`itemExceptionsSchema`, `repetitionData`) ; omises : celles rangées ; aucune sans répétition          |
 | `allocations`                              | Documents réglés (voir plus bas) ; 50 au plus (« 50 documents maximum. ») ; seulement pour un mouvement réel : « Seul un mouvement réel règle des documents. » |
 | `linkedEntryIds`                           | Mouvements liés, 50 au plus (« 50 mouvements liés maximum. »).                                                                                                 |
 | `libraryDocumentIds`, `projectResourceIds` | Pièces justificatives (documents de la bibliothèque, documents de projet), 50 au plus chacun ; doivent exister (« Document », « Document du projet »).         |
@@ -131,7 +132,7 @@ Source : `realizeForecast` (`treasury.ts`), mutation `realizeTreasuryForecast(id
 - La prévision doit exister et être `FORECAST` (sinon « Prévision » introuvable) et ne pas être archivée.
 - Un mouvement réel est créé avec la date et le montant donnés (signé par le client), et les champs de la prévision : compte, libellé, catégorie, moyen, client, tiers, projet, note, lien. Les lignes suivent (les pourcentages s’appliquent au montant réel), avec leurs projets et pièces ; les liens de la prévision restent avec elle ; les pièces et liens du mouvement entier ne sont pas repris ; aucun document réglé.
 - Les éléments archivés que la prévision avait déjà restent acceptés.
-- Prévision répétée : la date réalisée (`occurrence`) est ajoutée aux exceptions de sa règle ; prévision simple : elle est supprimée. Le tout dans une transaction.
+- Prévision répétée : la date réalisée (`occurrence`) devient une occurrence supprimée parmi ses exceptions (sa colonne `exceptions`, jamais dans sa règle) ; prévision simple : elle est supprimée. Le tout dans une transaction.
 
 ### Liste des prévisions
 

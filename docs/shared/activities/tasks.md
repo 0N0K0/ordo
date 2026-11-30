@@ -64,9 +64,9 @@ Champs de `taskFormSchema` :
 
 | Export | Rôle |
 | ------ | ---- |
-| `taskHoursSchema` | « Horaires » d'une tâche : les cas d'un créneau (`scheduleCasesSchema`, voir [calendar](calendar.md)), mêmes règles et messages ; en plus, un cas qui demande le jour d'où compter (`hoursCaseNeedsStart`) sans `anchor` est refusé : `HOURS_START_REQUIRED` (chemin `[index, 'anchor']`) ; aucun : n'importe quand. |
-| `HOURS_START_REQUIRED` | « Choisissez le jour à partir duquel compter. » |
-| `hoursCaseNeedsStart(item)` | Le cas demande-t-il « À partir du » : sa règle compte depuis un jour (`ruleCountsFromDay`) et il n'a pas de période à lui (son premier jour compte alors). |
+| `taskHoursSchema` | « Horaires » d'une tâche : les cas d'un créneau (`scheduleCasesSchema`, voir [calendar](calendar.md)), mêmes règles et messages ; en plus, un cas qui demande son début (`hoursCaseNeedsStart`) sans `start` est refusé : `HOURS_START_REQUIRED` (chemin `[index, 'start']`) ; aucun : n'importe quand. |
+| `HOURS_START_REQUIRED` | « Choisissez son début : le rythme compte depuis ce jour. » |
+| `hoursCaseNeedsStart(item)` | Le cas demande-t-il son « Début » : sa règle compte depuis un jour (`ruleCountsFromDay`). |
 | `readTaskHours(value)` | Horaires stockés ou reçus (JSON) validés, cas invalides écartés (`readScheduleCases`). |
 | `hoursAllowDay(hours, day)` | Les horaires permettent un jour : un horaire ce jour-là (`casesSlotsOn`) ; sans horaires, chaque jour. Utilisé par `taskDueDay`, `taskRings`, `taskExcludedDay` (web). |
 | `taskDueDay(deadline, hours)` | Échéance réelle : le dernier jour, l’échéance comprise, que les horaires permettent (`lastAllowedDay`) ; sans horaires l’échéance ; null sans échéance ou sans jour permis dans l’année. Utilisé par `effectiveTask` (`dueDay`), `taskRings`, `upcomingReminders`. |
@@ -143,10 +143,11 @@ Règles « quand … alors … » d'un espace (voir [Règles métier — Automat
 | `ALARM_FREQUENCIES` / `AlarmFrequency`                   | Fréquences de la forme lue par compatibilité (`frequency`) : `ONCE`, `DAILY`, `WEEKLY`, `MONTHLY`.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `alarmInputSchema` / `AlarmInput`                        | Alarme : `label` (requis, 250), `note` (texte multiligne, `optionalPlainText`, 4 000), `type`, `startDate`, `time`, `frequency`, `interval` (1 à 365), `weekdays`, `endDate`, `recurrence` (forme commune ; absente : anciens champs), `minutes` (1 à 1440), `projectId`, `taskId`, `enabled`. `TRACKING_DURATION` exige `minutes` (« La durée est requise. ») ; les autres exigent `startDate` (« La date est requise. ») et `time` (« L’heure est requise. ») et une fin après le début. |
 | `alarmRule(schedule)`                                    | Règle de sonnerie : `recurrence` si valide, sinon conversion des anciens champs ; `ONCE` : `null` (une seule fois).                                                                                                                                                                                                                                                                                                                                                                        |
-| `previousOccurrence(schedule, moment, lookBackDays = 2)` | Dernière sonnerie à ou avant un moment, en remontant au plus quelques jours, à l’heure de Paris (l’app et le serveur). |
-| `nextOccurrence(schedule, moment)`                       | Prochaine sonnerie après un moment, sur environ deux ans (800 jours), à l’heure de Paris ; `null` si terminée. |
+| `AlarmOccurrence`, `alarmOccurrencesBetween(schedule, from, to)` | Occurrence d’une alarme (`date` : son jour de la règle ; `at` : quand elle sonne ; `cancelled` ; `changed`) ; celles qui sonnent dans des jours (Paris), dans l’ordre, les annulées comprises, celles modifiées vers ces jours comprises (`changed` de la règle). |
+| `previousOccurrence(schedule, moment, lookBackDays = 2)` | Dernière sonnerie à ou avant un moment, en remontant au plus quelques jours, à l’heure de Paris (l’app et le serveur) ; annulées écartées, modifiées à leur jour et leur heure. |
+| `nextAlarmOccurrence(schedule, moment, withCancelled = false)`, `nextOccurrence(schedule, moment)` | Prochaine occurrence après un moment (ou son instant seul), sur environ deux ans (800 jours, semaine par semaine), à l’heure de Paris ; annulées écartées (sauf `withCancelled`) ; `null` si terminée. |
 
-Internes : `AlarmSchedule`, `ringsOnDay` (l'alarme sonne ce jour-là, jour de Paris).
+Internes : `AlarmSchedule`, `isScheduleDay` (un jour de la règle depuis son premier jour), `alarmOccurrenceOn` (l’occurrence d’un jour de la règle avec son exception).
 
 ## `github.ts` — lien avec un tableau GitHub
 

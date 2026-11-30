@@ -26,7 +26,7 @@ import { useRoutineColumns } from '../hooks/use-routine-columns';
 import { routinesLabel } from '../lib/routine-cell-edit';
 import { AddRoutineRow, ChronoCell, StateCell } from '../components/routine-table-cells';
 import { RoutineDoneToggles } from '../components/DoneToggle';
-import { AssigneesCell, CategoriesCell, EstimateCell, ProjectCell, RepetitionCell, RepetitionText, RoutineBeneficiariesCell, RoutineLabelCell, RoutineLabelChipCell, RoutineLinksCell } from '../components/routine-cells';
+import { AssigneesCell, CategoriesCell, ProjectCell, RepetitionCell, RepetitionText, RoutineBeneficiariesCell, RoutineLabelCell, RoutineLabelChipCell, RoutineLinksCell } from '../components/routine-cells';
 import { BlocksCell, RoutineLocationCell, OpensOnCell, ParentRoutineCell, RemindersCell, SubRoutinesCell, TimeOfDayCell, TravelCell } from '../components/extra-cells';
 import { isDone, waitingFor } from '../lib/routine-format';
 import { useRoutineSelectionActions } from '../components/RoutineBulkBar';
@@ -141,12 +141,11 @@ export function RoutinesPanel({ projectId, projectIds }: { projectId?: string; p
           {routine.hasSubRoutines ? (
             groupState && <RoutineGroupProgress state={groupState} when="aujourd’hui" />
           ) : (
-            <StateCell routine={routine} today={today} doable={doable(routine)} />
+            <StateCell routine={routine} doable={doable(routine)} />
           )}
         </RepetitionCell>
       ),
       repetition: <RepetitionText routine={routine} />,
-      estimate: <EstimateCell routine={routine} readOnly={readOnly} />,
       fromTime: <TimeOfDayCell routine={routine} field="fromTime" readOnly={readOnly} />,
       dueTime: <TimeOfDayCell routine={routine} field="dueTime" readOnly={readOnly} />,
       opensOn: <OpensOnCell routine={routine} readOnly={readOnly} />,

@@ -1,4 +1,4 @@
-import { formatDuration, recurrenceSchema, UNIT_LABELS } from '@ordo/shared';
+import { formatDuration, storedRepetition, UNIT_LABELS } from '@ordo/shared';
 import { DURATION_COLUMN, STACKED_COLUMN, type DataColumn } from '../../../components/data-table/table/data-table';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
 import { FEEDBACK_COLORS } from '../../../components/feedback/feedback-colors';
@@ -122,8 +122,8 @@ export const BILLING_COLUMNS: DataColumn<BillableTime>[] = [
  * @returns {string} Text.
  */
 export function repetitionText(item: RecurringInvoice): string {
-  const rule = recurrenceSchema.safeParse(item.recurrence);
-  return rule.success ? describeRecurrence(rule.data, item.startDate) : '';
+  const rule = storedRepetition(item.recurrence, item.exceptions);
+  return rule ? describeRecurrence(rule, item.startDate) : '';
 }
 
 /** Columns of the recurring invoices. */

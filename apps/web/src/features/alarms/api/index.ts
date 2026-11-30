@@ -117,6 +117,7 @@ graphql(`
     weekdays
     endDate
     recurrence
+    exceptions
     minutes
     projectId
     taskId

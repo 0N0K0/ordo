@@ -1,7 +1,9 @@
-import { dayInMonth, daysInMonth } from '../dates/months';
+import { dayInMonth, dayOfMonthOf, daysInMonth } from '../dates/months';
+import { plural } from '../core/text';
 import { minutesToTime, timeToMinutes } from '../dates/times';
+import { DAY_MINUTES, timeSlotEnd, type TimeSlotEnd } from '../dates/time-slot';
 import { z } from 'zod';
-import { endAfter, markdownSchema, optionalText, requiredText, UserError } from '../core/rules';
+import { END_AFTER_START, endAfter, markdownSchema, optionalText, requiredText, UserError } from '../core/rules';
 import { locatedFields } from '../core/geo';
 import { itemLinksSchema } from '../core/links';
 import { linkedDocumentsFields } from '../core/documents';
@@ -15,6 +17,7 @@ import {
   occurrencesBefore,
   proposedMovedRule,
   recurrenceSchema,
+  rulePattern,
   rhythmInterval,
   RuleChoiceRequired,
   ruleMovedTo,
@@ -22,11 +25,13 @@ import {
   type Recurrence,
   type Span,
 } from '../dates/recurrence';
-import { caseSpans } from '../dates/repetition';
+import { caseSpans, caseUntil } from '../dates/repetition';
+import { mappedExceptions, MAX_RULE_EXCEPTIONS, ruleExceptions, skippedDays, withExceptions, withSkippedDays } from '../dates/rule-exceptions';
+import { lengthLimits, limitsError, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
 import { timeOfDaySchema, daySchema, startDaySchema } from '../dates/times';
-import { remindersSchema } from '../dates/reminders';
+import { parisInstant, remindersSchema } from '../dates/reminders';
 import { deadTimesSchema } from '../dates/countdowns';
-import { conditionConstrains, slotConditionSchema, type SlotCondition } from '../calendar/slot-conditions';
+import { conditionConstrains, slotConditionSchema, type SlotCondition, type TimeWindow } from '../calendar/slot-conditions';
 import { optionalColorSchema } from '../core/workspace';
 import { formatNumber } from '../core/numbers';
 import { ROUTINE_INHERITABLE_FIELDS, type RoutineInheritableField } from './routine-inheritance';
@@ -48,17 +53,24 @@ const timeOfDay = timeOfDaySchema.nullable().default(null);
 /** One time of the day a routine is done in a case (brushing teeth in the morning, at noon, in the evening). */
 export const routineSlotSchema = z
   .object({
-    /** From when, by when at the latest; null: no limit on that side. */
+    /** Its start and its end time (none: any time); saved before with only one of them: 30 min from it or up to it. */
     fromTime: timeOfDay,
     dueTime: timeOfDay,
+    /** Its duration from its start, in minutes (over several days too: its end time on a later day). Optional. */
+    minutes: z.number().int().min(1, 'Durée nulle.').max(366 * 1440).nullable().optional(),
     /** Not needed for the day to be done ("2 to 3 times a day": the third one). */
     optional: z.boolean().default(false),
   })
-  .refine(...endAfter('fromTime', 'dueTime', true));
+  // Without a duration, the end after the start (never a zero duration).
+  .refine((slot) => Boolean(slot.minutes) || !slot.fromTime || !slot.dueTime || slot.dueTime > slot.fromTime, { path: ['dueTime'], message: END_AFTER_START });
 export type RoutineSlot = z.infer<typeof routineSlotSchema>;
 
 const monthNumber = z.number().int().min(1).max(12);
 const weekdayNumber = z.number().int().min(1).max(7);
+
+/** Units of an « Ouverture » some time before the due day. */
+export const OPENS_UNITS = ['DAYS', 'WEEKS', 'MONTHS'] as const;
+export type OpensUnit = (typeof OPENS_UNITS)[number];
 
 /**
  * « Ouverture »: day an occurrence can be done from, before its due day. A day number (the 15th, the 15th of March),
@@ -73,8 +85,8 @@ const routineOpensSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('WEEKDAY'), position: z.union([z.literal(-1), z.number().int().min(1).max(4)]), weekday: weekdayNumber, month: monthNumber.nullable().default(null) }),
   /** A weekday of a week: monthly, the week of the month (1 to 6, from the one of its 1st, weeks from Monday); yearly, the ISO week. */
   z.object({ mode: z.literal('WEEK'), week: z.number().int().min(1).max(53), weekday: weekdayNumber }),
-  /** Days before its due day. */
-  z.object({ mode: z.literal('BEFORE'), days: z.number().int().min(1, 'Au moins 1.').max(366, '366 maximum.') }),
+  /** Some days, weeks or months before its due day (`days`: how many of its unit; none saved: days). */
+  z.object({ mode: z.literal('BEFORE'), days: z.number().int().min(1, 'Au moins 1.').max(366, '366 maximum.'), unit: z.enum(OPENS_UNITS).optional() }),
 ]);
 export type RoutineOpens = z.infer<typeof routineOpensSchema>;
 export type RoutineOpensMode = RoutineOpens['mode'];
@@ -124,24 +136,56 @@ export function opensMisfits(routine: { opensOn: RoutineOpens | null; cases: rea
 /** Fields an « Ouverture » is checked with: inherited, the API checks it on the values the routine goes by. */
 const OPENS_CHECKED_WITH: readonly RoutineInheritableField[] = ['OPENS_ON', 'RECURRENCE', 'CASES'];
 
+/** Fields of a case of a routine: on which days (a repetition, as the events'), and its times of the day. */
+const routineCaseFields = {
+  /** « Début »: first day its repetition counts from (none: the first date of the routine). Its end is its rule's. */
+  from: daySchema().nullable().default(null),
+  /** On or out of calendar schedules, combined in groups (none: any time). */
+  condition: slotConditionSchema.nullable().default(null),
+  recurrence: recurrenceSchema,
+  slots: z.array(routineSlotSchema).min(1, 'Ajoutez au moins un moment.').max(10, '10 moments au plus.'),
+  /** « Ouverture » of its occurrences (none: from their first day). */
+  opens: routineOpensSchema.nullable().default(null),
+};
+
+/**
+ * Refinements of a case of a routine: a moment required, an « Ouverture » fitting its rule.
+ * @template T
+ * @param {T} schema Schema of a case.
+ * @returns {z.ZodEffects} Schema refined.
+ */
+const refinedCase = <T extends z.ZodType<{ slots: { optional: boolean }[]; opens: RoutineOpens | null; recurrence: Recurrence }>>(schema: T) =>
+  schema
+    .refine((item) => item.slots.some((slot) => !slot.optional), { path: ['slots'], message: 'Au moins un moment doit être obligatoire.' })
+    .refine((item) => !item.opens || opensFits(item.opens, item.recurrence.frequency), { path: ['opens'], message: OPENS_MISFIT });
+
 /** A case of a routine: on which days (a repetition, as the events'), and its times of the day. */
-export const routineCaseSchema = z
-  .object({
-    /** First day its repetition counts from (none: the first date of the routine). */
-    from: daySchema().nullable().default(null),
-    /** Last day it applies (none: no end). */
-    until: daySchema().nullable().default(null),
-    /** On or out of calendar schedules, combined in groups (none: any time). */
-    condition: slotConditionSchema.nullable().default(null),
-    recurrence: recurrenceSchema,
-    slots: z.array(routineSlotSchema).min(1, 'Ajoutez au moins un moment.').max(10, '10 moments au plus.'),
-    /** « Ouverture » of its occurrences (none: from their first day). */
-    opens: routineOpensSchema.nullable().default(null),
-  })
-  .refine((item) => item.slots.some((slot) => !slot.optional), { path: ['slots'], message: 'Au moins un moment doit être obligatoire.' })
-  .refine((item) => !item.opens || opensFits(item.opens, item.recurrence.frequency), { path: ['opens'], message: OPENS_MISFIT });
+export const routineCaseSchema = refinedCase(z.object(routineCaseFields));
 export type RoutineCase = z.infer<typeof routineCaseSchema>;
 export type RoutineCaseInput = z.input<typeof routineCaseSchema>;
+
+/** A case of a routine as stored: maybe with a last day of its own (`until`, its former period), only read (`readRoutineCases`). */
+const storedRoutineCaseSchema = refinedCase(z.object({ ...routineCaseFields, until: daySchema().nullable().default(null) }));
+
+/**
+ * Stored cases of a routine as read (invalid ones: none): one stored with a last day of its own (its former period)
+ * gets it as the end of its rule (`caseUntil`: a number of occurrences reduced to those up to it, an earlier end date
+ * kept), written so on the next save; one without any occurrence up to it keeps none (its rule ends before its start).
+ * @param {unknown} value Stored JSON.
+ * @param {string} start First date of the routine.
+ * @returns {RoutineCase[]} Cases.
+ */
+export function readRoutineCases(value: unknown, start: string): RoutineCase[] {
+  const parsed = z.array(storedRoutineCaseSchema).safeParse(value);
+  if (!parsed.success) return [];
+  return parsed.data.flatMap(({ until, ...item }) => {
+    if (!until) return [item];
+    const first = caseStart(item, start);
+    const kept = caseUntil({ start: first, rule: item.recurrence, times: null }, until, start);
+    // None up to its last day: kept without any occurrence (its place among the cases stays).
+    return [{ ...item, recurrence: kept?.rule ?? { ...item.recurrence, count: null, until: addDays(first, -1) } }];
+  });
+}
 
 /**
  * Rows (comments, checklist, links with events) a merged occurrence notes at most (`mergedRows`): a merge that would
@@ -213,13 +257,6 @@ export const routineSchema = z
     parentId: z.string().nullable(),
     startDate: startDaySchema,
     recurrence: recurrenceSchema,
-    /** Minutes. */
-    estimate: z
-      .number()
-      .int()
-      .min(1, 'Au moins 1 minute.')
-      .max(24 * 60, '24 heures maximum.')
-      .nullable(),
     /** Time window to do it in (HH:MM): from fromTime, by dueTime at the latest; null: no limit on that side. */
     fromTime: timeOfDay,
     dueTime: timeOfDay,
@@ -326,7 +363,7 @@ function isoWeekDate(year: number, week: number, weekday: number): string {
  */
 export function routineOpenDate(due: string, opens: RoutineOpens | null, frequency: Recurrence['frequency']): string {
   if (!opens || !opensFits(opens, frequency)) return due;
-  if (opens.mode === 'BEFORE') return addDays(due, -opens.days);
+  if (opens.mode === 'BEFORE') return opensBeforeDay(due, opens.days, opens.unit);
   const year = yearOfDay(due);
   const month = monthOfYear(due);
   let open: string;
@@ -346,11 +383,54 @@ export function routineOpenDate(due: string, opens: RoutineOpens | null, frequen
 }
 
 /**
+ * Day some days, weeks or months before a due day: N months before is the same day number (the last day of a shorter
+ * month: 3 months before the 31st of May is the 28th or 29th of February).
+ * @param {string} due Due day.
+ * @param {number} count How many.
+ * @param {OpensUnit} [unit='DAYS'] Unit. Optional. Default = 'DAYS'.
+ * @returns {string} Day.
+ */
+export function opensBeforeDay(due: string, count: number, unit: OpensUnit = 'DAYS'): string {
+  if (unit === 'DAYS') return addDays(due, -count);
+  if (unit === 'WEEKS') return addDays(due, -7 * count);
+  const month = monthOfYear(due) - 1 - count;
+  const year = yearOfDay(due) + Math.floor(month / 12);
+  const monthNumber = ((month % 12) + 12) % 12 + 1;
+  return dayInMonth(year, monthNumber, Math.min(dayOfMonthOf(due), daysInMonth(year, monthNumber)));
+}
+
+/**
  * Days at most between the day an occurrence can be done from and its due day.
  * @param {RoutineOpens | null} opens « Ouverture ».
  * @returns {number} Days.
  */
-export const opensReach = (opens: RoutineOpens | null): number => (!opens ? 0 : opens.mode === 'BEFORE' ? opens.days : 400);
+export const opensReach = (opens: RoutineOpens | null): number =>
+  !opens ? 0 : opens.mode === 'BEFORE' ? (opens.unit === 'WEEKS' ? 7 * opens.days : opens.unit === 'MONTHS' ? 31 * opens.days : opens.days) : 400;
+
+/**
+ * Limits of the repetition of a rule by its « Ouverture » some time before the due day: the next occurrence opens
+ * strictly after the due day of the previous one (3 days before: from « Tous les 4 jours »; 2 weeks before: from
+ * « Toutes les 3 semaines »). Another « Ouverture » (a day of the period): none.
+ * @param {RoutineOpens | null} opens « Ouverture ».
+ * @returns {RepetitionLimits | null} Limits.
+ */
+export function opensLimits(opens: RoutineOpens | null): RepetitionLimits | null {
+  if (opens?.mode !== 'BEFORE') return null;
+  const unit = opens.unit ?? 'DAYS';
+  const limits = lengthLimits(unit, opens.days, false);
+  const word = unit === 'MONTHS' ? 'mois' : plural(opens.days, unit === 'WEEKS' ? 'semaine' : 'jour');
+  return limits && { ...limits, kind: 'opening', words: `ouverte ${opens.days} ${word} avant` };
+}
+
+/**
+ * Error of the rule of a routine (or of one of its cases) out of the limits of the duration of its occurrences and of
+ * its « Ouverture » before the due day (the error of the one it breaks, the duration first); none when it keeps them.
+ * @param {Recurrence | null} rule Rule.
+ * @param {RoutineOpens | null} opens Its « Ouverture ».
+ * @returns {RepetitionLimitError | null} Error.
+ */
+export const routineRuleLimitError = (rule: Recurrence | null, opens: RoutineOpens | null): RepetitionLimitError | null =>
+  limitsError(rule, repetitionLimits(rule?.duration)) ?? limitsError(rule, opensLimits(opens));
 
 /** Where a routine stands today. */
 export type RoutineState = 'upcoming' | 'due' | 'late' | 'done';
@@ -375,7 +455,7 @@ export function routineOccurrences(rule: Recurrence, start: string, today: strin
     if (found.next && today >= routineOpenDate(found.next, opensOn, rule.frequency)) return { current: found.next, next: routineOccurrences(rule, start, found.next).next };
     return found;
   }
-  // A period of the rule plus a year, for the paused periods and excluded dates.
+  // A period of the rule plus a year, for its exceptions.
   const span = PERIOD_DAYS[rule.frequency] * rhythmInterval(rule) + 366;
   let current: string | null = null;
   if (start <= today) {
@@ -390,19 +470,6 @@ export function routineOccurrences(rule: Recurrence, start: string, today: strin
 }
 
 /**
- * State of a routine today.
- * @param {string | null} current Current occurrence.
- * @param {boolean} done It is ticked.
- * @param {string} today Today.
- * @returns {RoutineState} State.
- */
-export function routineState(current: string | null, done: boolean, today: string): RoutineState {
-  if (!current) return 'upcoming';
-  if (done) return 'done';
-  return current < today ? 'late' : 'due';
-}
-
-/**
  * Clock time shifted by some minutes, within the day ("08:30" − 25 → "08:05").
  * @param {string} time HH:MM.
  * @param {number} minutes Minutes added (negative: removed).
@@ -412,41 +479,236 @@ export function shiftTime(time: string, minutes: number): string {
   return minutesToTime((((timeToMinutes(time) + minutes) % 1440) + 1440) % 1440);
 }
 
-/**
- * Minutes a moment of a routine lasts without time to spend on it (`estimate` null or 0), the same for its display (agenda
- * of the day, agenda), its departure and return and its reminders.
- */
+/** Minutes a moment of a routine saved with only a start or only an end lasts (the same for its display and its reminders). */
 export const ROUTINE_DEFAULT_MINUTES = 30;
 
 /**
- * Time to spend on a routine, in minutes: its `estimate`, else `ROUTINE_DEFAULT_MINUTES`.
- * @param {number | null | undefined} estimate Time to spend on it (null or 0: none).
- * @returns {number} Minutes.
+ * Schedule of a routine done at a moment: when to leave (its start, its travel there before) and when back (its end,
+ * its travel back after), with the days after its start day it is back on (a moment over several days, or a travel
+ * past midnight: « le lendemain »); without any hour or travel, nothing to say.
+ * @param {{ moment: MomentHours | null, travelBefore: number, travelAfter: number }} routine Its moment and its travels.
+ * @returns {{ leaveAt: string | null, backAt: string | null, backDays: number }} Times (null: nothing to say), and the days after its start day it is back on.
  */
-export const routineMinutes = (estimate: number | null | undefined): number => (estimate && estimate > 0 ? estimate : ROUTINE_DEFAULT_MINUTES);
+export function routineSchedule(routine: { moment: MomentHours | null; travelBefore: number; travelAfter: number }): { leaveAt: string | null; backAt: string | null; backDays: number } {
+  const span = routine.moment && momentSpan(routine.moment);
+  if (!span) return { leaveAt: null, backAt: null, backDays: 0 };
+  const back = routine.travelAfter > 0 ? span.end.days * DAY_MINUTES + timeToMinutes(span.end.time) + routine.travelAfter : null;
+  return {
+    leaveAt: routine.travelBefore > 0 ? shiftTime(span.start, -routine.travelBefore) : null,
+    backAt: back === null ? null : shiftTime(span.end.time, routine.travelAfter),
+    backDays: back === null ? 0 : Math.floor(back / DAY_MINUTES),
+  };
+}
 
 /**
- * Schedule of a routine done in a time window: when to leave (to be there by its latest time with its time to spend on
- * it, or at its start time) and when back; without time to spend on it, `ROUTINE_DEFAULT_MINUTES`.
- * @param {{ fromTime: string | null, dueTime: string | null, estimate: number | null, travelBefore: number, travelAfter: number }} routine Routine.
- * @returns {{ leaveAt: string | null, backAt: string | null }} Times (null: nothing to say).
+ * A moment of a routine as its span: its start, how long it lasts (no 24 h limit) and its end (time, and days after its
+ * start day).
  */
-export function routineSchedule(routine: { fromTime: string | null; dueTime: string | null; estimate: number | null; travelBefore: number; travelAfter: number }): {
-  leaveAt: string | null;
-  backAt: string | null;
-} {
-  const estimate = routineMinutes(routine.estimate);
-  if (routine.dueTime) {
-    const before = routine.travelBefore + estimate;
-    return { leaveAt: before > 0 ? shiftTime(routine.dueTime, -before) : null, backAt: routine.travelAfter > 0 ? shiftTime(routine.dueTime, routine.travelAfter) : null };
+export interface MomentSpan {
+  start: string;
+  minutes: number;
+  end: TimeSlotEnd;
+}
+
+/** What a moment of a routine says of its hours: its start (« fromTime »), its end time (« dueTime ») and its duration. */
+export interface MomentHours {
+  fromTime: string | null;
+  dueTime: string | null;
+  /** Duration from its start, in minutes (over several days too); none: from its start to its end time. Optional. */
+  minutes?: number | null;
+}
+
+/**
+ * Span of a moment of a routine, the one reader of its hours: its start, its duration and its end. Without any hour:
+ * none (any time, the whole day). A duration saved with it is its own; else from its start to its end time; saved
+ * before with only a start or only an end: 30 min from it, or up to it (`ROUTINE_DEFAULT_MINUTES`, from 00:00 at the
+ * earliest).
+ * @param {MomentHours} moment Moment.
+ * @returns {MomentSpan | null} Span, null without any hour.
+ */
+export function momentSpan(moment: MomentHours): MomentSpan | null {
+  const { fromTime, dueTime } = moment;
+  if (!fromTime && !dueTime) return null;
+  const start = fromTime ?? minutesToTime(Math.max(0, timeToMinutes(dueTime!) - ROUTINE_DEFAULT_MINUTES));
+  const minutes = moment.minutes && moment.minutes > 0 ? moment.minutes : dueTime ? timeToMinutes(dueTime) - timeToMinutes(start) : ROUTINE_DEFAULT_MINUTES;
+  return { start, minutes, end: timeSlotEnd(start, minutes) };
+}
+
+/**
+ * Moment of a routine from a span (`TimeSlotFields`): its start, its end time and its duration.
+ * @param {M} moment Moment (its other fields, « Facultatif », kept).
+ * @param {{ start: string, minutes: number }} span Start and duration.
+ * @returns {M} Moment.
+ */
+export const momentFromSpan = <M extends MomentHours>(moment: M, span: { start: string; minutes: number }): Omit<M, keyof MomentHours> & { fromTime: string; dueTime: string; minutes: number } => ({
+  ...moment,
+  fromTime: span.start,
+  dueTime: timeSlotEnd(span.start, span.minutes).time,
+  minutes: span.minutes,
+});
+
+/**
+ * Moment with other hours of a day, given from one of its occurrences (the agenda): over one day, those hours (its
+ * duration saved before left out); over several days, its duration kept, its start and its end moved as much as
+ * they were (a block dragged keeps its days; its end time changed alone lengthens or shortens it).
+ * @param {M} moment Moment.
+ * @param {{ fromTime: string | null, dueTime: string | null }} times New hours of the day (its end: on its end day).
+ * @returns {M} Moment.
+ */
+export function momentWithHours<M extends MomentHours>(moment: M, times: { fromTime: string | null; dueTime: string | null }): M {
+  const span = momentSpan(moment);
+  if (!span || span.end.days === 0 || !times.fromTime) return { ...moment, fromTime: times.fromTime, dueTime: times.dueTime, minutes: null };
+  const shift = timeToMinutes(times.fromTime) - timeToMinutes(span.start);
+  const endShift = times.dueTime ? timeToMinutes(times.dueTime) - timeToMinutes(span.end.time) : shift;
+  // The change of its length, past midnight too (dragged from 22:00 to 01:00, its end from 00:00 to 03:00: none).
+  const change = ((((endShift - shift) % DAY_MINUTES) + DAY_MINUTES + DAY_MINUTES / 2) % DAY_MINUTES) - DAY_MINUTES / 2;
+  return { ...moment, ...momentFromSpan(moment, { start: times.fromTime, minutes: Math.max(1, span.minutes + change) }) };
+}
+
+/** A window of a day of a moment; `carried`: the end of a window started a day before (a night), apart from the others. */
+export interface MomentWindow extends TimeWindow {
+  carried?: boolean;
+}
+
+/**
+ * Days after the due day of an occurrence a window of a moment may reach (« 22:00–06:00 »: 1), the moments of a single
+ * day: 0.
+ * @param {MomentHours} moment Moment.
+ * @returns {number} Days.
+ */
+export function momentReach(moment: MomentHours): number {
+  const span = momentSpan(moment);
+  if (!span) return 0;
+  const end = timeToMinutes(span.start) + span.minutes;
+  return Math.max(0, Math.ceil(end / DAY_MINUTES) - 1);
+}
+
+/**
+ * Last day an occurrence may be done on: its due day, or the day its last window ends (« 22:00–06:00 » due Monday:
+ * Tuesday): the occurrence is listed up to it; late from `occurrenceLateFrom`, to the hour.
+ * @param {readonly MomentHours[]} moments Its moments.
+ * @param {string} due Due day.
+ * @returns {string} Day.
+ */
+export const occurrenceLastDay = (moments: readonly MomentHours[], due: string): string => addDays(due, Math.max(0, ...moments.map(momentReach)));
+
+/**
+ * Last day and instant an occurrence is late from (Paris time), from the windows it can be done in on each day from its
+ * real due day on (those its condition and the slots « Indisponible » allow; `momentWindows` in the API): the end of
+ * the last of them (« 08:00–09:00 »: 09:00 that day; « 22:00–06:00 » due Monday: Tuesday 06:00; « 08:30 for 2 days
+ * 3 h 30 » due Thursday, opened Monday: Saturday 12:00; without any hour: the midnight after); without any window, the
+ * midnight after its real due day.
+ * @param {string} realDue Its real due day.
+ * @param {readonly { day: string, windows: readonly TimeWindow[] }[]} days Its windows on each day from its real due day on, in order.
+ * @returns {{ last: string, lateFrom: Date }} Last day with a window, and the instant it is late from.
+ */
+export function occurrenceEnd(realDue: string, days: readonly { day: string; windows: readonly TimeWindow[] }[]): { last: string; lateFrom: Date } {
+  let found = { last: realDue, lateFrom: parisInstant(addDays(realDue, 1)) };
+  let any = false;
+  for (const { day, windows } of days) {
+    for (const window of windows) {
+      const end = window.dueTime ? parisInstant(day, window.dueTime) : parisInstant(addDays(day, 1));
+      if (!any || end > found.lateFrom) found = { last: day, lateFrom: end };
+      any = true;
+    }
   }
-  if (routine.fromTime) {
-    return {
-      leaveAt: routine.travelBefore > 0 ? shiftTime(routine.fromTime, -routine.travelBefore) : null,
-      backAt: routine.travelAfter > 0 ? shiftTime(routine.fromTime, estimate + routine.travelAfter) : null,
-    };
+  return found;
+}
+
+/**
+ * Whether the current occurrence of a routine is late at an instant: not done, and the instant it is late from
+ * (`occurrenceEnd`, the API's `currentLateFrom`) reached. The one test of « En retard », everywhere.
+ * @param {Date | string | null | undefined} lateFrom Instant its current occurrence is late from; none: no current occurrence.
+ * @param {boolean} done Its current occurrence is done.
+ * @param {Date} now Instant.
+ * @returns {boolean} Late.
+ */
+export const routineLateAt = (lateFrom: Date | string | null | undefined, done: boolean, now: Date): boolean =>
+  !done && lateFrom !== null && lateFrom !== undefined && new Date(lateFrom).getTime() <= now.getTime();
+
+/**
+ * State of a routine at an instant: no current occurrence, upcoming; done; late from the instant its current
+ * occurrence is late from (`routineLateAt`); else due.
+ * @param {string | null | undefined} current Current occurrence.
+ * @param {Date | string | null | undefined} lateFrom Instant it is late from.
+ * @param {boolean} done It is done.
+ * @param {Date} now Instant.
+ * @returns {RoutineState} State.
+ */
+export function routineStateAt(current: string | null | undefined, lateFrom: Date | string | null | undefined, done: boolean, now: Date): RoutineState {
+  if (!current) return 'upcoming';
+  if (done) return 'done';
+  return routineLateAt(lateFrom, done, now) ? 'late' : 'due';
+}
+
+/**
+ * Windows of a moment over an occurrence, in minutes from the midnight of its first day: each one starting on a day of
+ * it (from its first day to its due day), in full, merged where they overlap.
+ * @param {MomentSpan} span Hours of the moment (`momentSpan`).
+ * @param {string} open First day of the occurrence.
+ * @param {string} due Due day.
+ * @returns {{ from: number, to: number }[]} Windows, in order.
+ */
+function mergedMomentWindows(span: MomentSpan, open: string, due: string): { from: number; to: number }[] {
+  const merged: { from: number; to: number }[] = [];
+  for (let start = open; start <= due; start = addDays(start, 1)) {
+    const from = daysBetween(open, start) * DAY_MINUTES + timeToMinutes(span.start);
+    const to = from + span.minutes;
+    const last = merged.at(-1);
+    if (last && from <= last.to) last.to = Math.max(last.to, to);
+    else merged.push({ from, to });
   }
-  return { leaveAt: null, backAt: null };
+  return merged;
+}
+
+/**
+ * End of the window of a moment running past the midnight after a day (merged with the others of the occurrence: « 08:30
+ * for 2 days 3 h 30 » due Thursday, opened Monday, on Tuesday: Saturday 12:00; a night « 22:00–06:00 »: the next day
+ * 06:00). None when no window runs past that midnight.
+ * @param {MomentHours} moment Moment.
+ * @param {string} open First day of the occurrence.
+ * @param {string} due Due day.
+ * @param {string} day Day.
+ * @returns {{ endDays: number, endTime: string | null } | null} Days after that day it ends on and its time then (null: midnight); null: none.
+ */
+export function momentWindowEnd(moment: MomentHours, open: string, due: string, day: string): { endDays: number; endTime: string | null } | null {
+  const span = momentSpan(moment);
+  if (!span) return null;
+  const dayTo = (daysBetween(open, day) + 1) * DAY_MINUTES;
+  const window = mergedMomentWindows(span, open, due).find((item) => item.from < dayTo && item.to > dayTo);
+  if (!window) return null;
+  const after = window.to - dayTo;
+  // Ending at a midnight: the day before, until its end.
+  return after % DAY_MINUTES ? { endDays: Math.floor(after / DAY_MINUTES) + 1, endTime: minutesToTime(after % DAY_MINUTES) } : { endDays: after / DAY_MINUTES, endTime: null };
+}
+
+/**
+ * Windows of a day in which a moment of an occurrence is possible: each window of the moment starting on a day of the
+ * occurrence (from its first day to its due day), in full even when it ends after the due day, merged where they
+ * overlap, cut to that day (from 00:00: `fromTime` null; to midnight: `dueTime` null). A moment of a single day: its
+ * hours each day. Due Thursday, opened from Monday, « 08:30 for 2 days 3 h 30 »: from Monday 08:30 to Saturday 12:00
+ * (the window starting Thursday ends then); « 22:00–06:00 » due Monday: until Tuesday 06:00. Without hours: the whole
+ * day, each day of the occurrence.
+ * @param {MomentHours} moment Moment.
+ * @param {string} open First day of the occurrence.
+ * @param {string} due Due day.
+ * @param {string} day Day.
+ * @returns {MomentWindow[]} Windows that day (none: not possible); `carried`: the end of one started a day before.
+ */
+export function momentDayWindows(moment: MomentHours, open: string, due: string, day: string): MomentWindow[] {
+  const span = momentSpan(moment);
+  if (!span) return day < open || day > due ? [] : [{ fromTime: null, dueTime: null }];
+  if (day < open || day > addDays(due, momentReach(moment))) return [];
+  const dayFrom = daysBetween(open, day) * DAY_MINUTES;
+  const dayTo = dayFrom + DAY_MINUTES;
+  return mergedMomentWindows(span, open, due)
+    .filter((window) => window.to > dayFrom && window.from < dayTo)
+    .map((window) => ({
+      fromTime: window.from <= dayFrom ? null : minutesToTime(window.from - dayFrom),
+      dueTime: window.to >= dayTo ? null : minutesToTime(window.to - dayFrom),
+      // The end of a window started a day before (a night): apart from those starting that day.
+      ...(window.from < dayFrom && { carried: true }),
+    }));
 }
 
 /** Start and end of a time of the day of a routine (HH:MM; end null: the midnight after the day). */
@@ -456,21 +718,16 @@ export interface RoutineSlotSpan {
 }
 
 /**
- * Start and end of a time of the day of a routine, the same for its display (agenda of the day) and its reminders
- * (`routineSlotAnchors`, in the app and on the server): its « dès » and its « jusqu'à »; without « jusqu'à »,
- * « dès » + the time to spend on it; without « dès », « jusqu'à » − that time (00:00 at the earliest). Without that
- * time (or 0): `ROUTINE_DEFAULT_MINUTES` (`routineMinutes`). Without any hour: none (no reminder « avant »).
- * @param {{ fromTime: string | null, dueTime: string | null }} slot Time of the day.
- * @param {number | null} minutes Time to spend on it (`estimate`), in minutes.
+ * Start and end of a window of a day of a routine (`momentDayWindows`, as the API gives them), the same for its display
+ * (agenda of the day) and its reminders (`routineSlotAnchors`, in the app and on the server): as it is, from 00:00
+ * without a start, until midnight without an end. Without any hour (the whole day): none (no reminder « avant »).
+ * @param {{ fromTime: string | null, dueTime: string | null }} slot Time of the day, its hours that day.
  * @returns {RoutineSlotSpan | null} Start and end, null without any hour.
  */
-export function routineSlotSpan(slot: { fromTime: string | null; dueTime: string | null }, minutes: number | null): RoutineSlotSpan | null {
+export function routineSlotSpan(slot: { fromTime: string | null; dueTime: string | null }): RoutineSlotSpan | null {
+  // A window of a day as it is: no start, from 00:00; no end, until midnight.
   if (!slot.fromTime && !slot.dueTime) return null;
-  const length = routineMinutes(minutes);
-  const start = slot.fromTime ?? minutesToTime(Math.max(0, timeToMinutes(slot.dueTime!) - length));
-  if (slot.dueTime) return { start, end: slot.dueTime };
-  const end = timeToMinutes(slot.fromTime!) + length;
-  return { start, end: end < 1440 ? minutesToTime(end) : null };
+  return { start: slot.fromTime ?? '00:00', end: slot.dueTime };
 }
 
 /**
@@ -504,7 +761,7 @@ export function routineHasHours(routine: {
 
 /**
  * Case of a routine an occurrence comes from: the first of its cases with an occurrence due on that day (its last
- * day), within its period.
+ * day).
  * @param {readonly RoutineCase[]} cases Cases.
  * @param {string} start First date of the routine.
  * @param {string} date Due day.
@@ -523,8 +780,7 @@ export function routineCaseOn(cases: readonly RoutineCase[], start: string, date
  * @returns {Span[]} Occurrences.
  */
 export function routineCaseSpans(item: RoutineCase, start: string, from: string, to: string): Span[] {
-  const first = caseStart(item, start);
-  return caseSpans({ since: first, until: item.until ?? null, anchor: null, rule: item.recurrence, times: null }, start, from, to);
+  return caseSpans({ start: caseStart(item, start), rule: item.recurrence, times: null }, start, from, to);
 }
 
 /**
@@ -553,35 +809,6 @@ export function earlierCases<T extends { from: string | null }>(cases: readonly 
   if (startDate === start) return { startDate, cases: [...cases] };
   return { startDate, cases: cases.map((item) => (earlier(item) ? item : { ...item, from: caseStart(item, start) })) };
 }
-
-/**
- * Last day of a case once its occurrences moved by a number of days (« Toutes », « Celle-ci et les suivantes »): moved
- * as much, but never into the period of a case starting after it (the day before that one at the latest: those days
- * belong to that case).
- * @param {string | null} until Last day of the case (none: no end).
- * @param {number} days Days its occurrences moved (0: they stay).
- * @param {readonly { from: string | null }[]} others The other cases.
- * @param {string} start First time of the routine.
- * @returns {string | null} Last day.
- */
-export function shiftedCaseUntil(until: string | null, days: number, others: readonly { from: string | null }[], start: string): string | null {
-  if (!until || !days) return until;
-  const moved = addDays(until, days);
-  const next = others
-    .map((item) => caseStart(item, start))
-    .filter((day) => day > until)
-    .sort()[0];
-  return next && moved >= next ? addDays(next, -1) : moved;
-}
-
-/**
- * Whether a case starts after its last day: it has no occurrence (moved into the period of a case starting after it,
- * its end held the day before that one, `shiftedCaseUntil`).
- * @param {{ from?: string | null, until: string | null }} item Case.
- * @param {string} start First time of the routine.
- * @returns {boolean} Past its end.
- */
-export const caseAfterItsEnd = (item: { from?: string | null; until: string | null }, start: string): boolean => item.until !== null && caseStart(item, start) > item.until;
 
 /**
  * Whether an exception takes the occurrence away from its day (moved elsewhere, merged into another or deleted).
@@ -837,7 +1064,6 @@ export function dayTakenByMoves(moves: readonly RoutineMove[], from: string, day
   return null;
 }
 
-
 /**
  * Exceptions once an occurrence is moved, deleted (no new day), merged into the occurrence of its new day or its times
  * changed: changing a moved one again changes its exception (back to its own day with its own times: no exception).
@@ -872,10 +1098,10 @@ export const shiftMovesAll = (rule: Recurrence): boolean => !(rule.frequency ===
  * Rule of a routine going on from an occurrence moved to another day (« Celle-ci et les suivantes », « Toutes »): weekly
  * on the new weekday instead of the former one; monthly and yearly on the values of the new day (its day of the month,
  * weekday and position, month, week: `ruleMovedTo`, as an event series), so that the occurrence moved is a day of the
- * new rule; the occurrences left (when counted) and the dates left out after it. Its end, excluded dates and pauses
+ * new rule; the occurrences left (when counted) and the dates left out after it. Its end and exceptions
  * move with the occurrences by as many days (`shiftedDates`, as an event series), when they all move
  * (`shiftMovesAll`); weekly with other listed weekdays, only the excluded dates of the weekday moved do, unless it
- * joins another of its weekdays (its occurrences then merge into those of that weekday); its pauses stay, and its end
+ * joins another of its weekdays (its occurrences then merge into those of that weekday); its end
  * is put off as far as the last occurrence of the weekday moved goes (never brought forward), so that none is lost.
  * On the last day of the month and moved to another day: the new rule chosen, as it is; none chosen, refused with the
  * rule proposed (`RuleChoiceRequired`: this computation on `lastDayStandIn`, on the values of the new day,
@@ -898,25 +1124,25 @@ export function shiftedRoutineRule(rule: Recurrence, start: string, date: string
   const weekdays =
     rule.frequency === 'WEEKLY' && rule.weekdays.length && to !== date ? [...new Set(rule.weekdays.map((day) => (day === weekday ? weekdayOfDate(to) : day)))].sort() : rule.weekdays;
   const count = split && rule.count !== null ? Math.max(1, rule.count - occurrencesBefore(rule, start, date)) : rule.count;
-  const kept: Recurrence = { ...moved, weekdays, count, exceptions: split ? rule.exceptions.filter((day) => day >= date) : rule.exceptions };
+  const kept: Recurrence = { ...(split ? mappedExceptions(moved, (exception) => (exception.date >= date ? exception : null)) : moved), weekdays, count };
   const days = daysBetween(date, to);
   if (shiftMovesAll(rule)) return shiftedDates(kept, days);
-  // Its other weekdays stay: their end and pauses too; the weekday moved onto another one of them merges into it.
+  // Its other weekdays stay: their end too; the weekday moved onto another one of them merges into it.
   if (weekdays.length < rule.weekdays.length) return kept;
-  const exceptions = kept.exceptions.map((day) => (weekdayOfDate(day) === weekday ? addDays(day, days) : day));
-  if (!kept.until) return { ...kept, exceptions };
+  const shifted = mappedExceptions(kept, (exception) => (weekdayOfDate(exception.date) === weekday ? { ...exception, date: addDays(exception.date, days), ...(exception.startDate && { startDate: addDays(exception.startDate, days) }) } : exception));
+  if (!kept.until) return shifted;
   // The last occurrence of the weekday moved past the end: the end goes as far (`exactMovedRule` keeps the
   // other weekdays to their occurrences).
-  return { ...kept, exceptions, until: weekdayMovedEnd(rule, start, date, to, kept.until) };
+  return { ...shifted, until: weekdayMovedEnd(rule, start, date, to, kept.until) };
 }
 
 /**
- * Weekly pattern of a rule on some of its weekdays: no end, no number of occurrences, no excluded dates, no pauses.
+ * Weekly pattern of a rule on some of its weekdays: no end, no number of occurrences, no exceptions.
  * @param {Recurrence} rule Rule.
  * @param {readonly number[]} weekdays Weekdays.
  * @returns {Recurrence} Pattern.
  */
-const weekdayPattern = (rule: Recurrence, weekdays: readonly number[]): Recurrence => ({ ...rule, weekdays: [...weekdays], count: null, until: null, exceptions: [], pauses: [] });
+const weekdayPattern = (rule: Recurrence, weekdays: readonly number[]): Recurrence => ({ ...rulePattern(rule), weekdays: [...weekdays] });
 
 /**
  * Other listed weekdays of a weekly rule than the one of a day, or null when the day's weekday, moved to another day,
@@ -933,14 +1159,14 @@ function otherWeekdays(rule: Recurrence, date: string, to: string): number[] | n
 }
 
 /**
- * End of a weekly rule on several listed weekdays (or of its case) once one weekday moved (its other weekdays stay):
+ * End of a weekly rule on several listed weekdays once one weekday moved (its other weekdays stay):
  * put off as far as the last occurrence of that weekday, moved, goes (never brought forward), so that none is lost
  * (the days its other weekdays would gain are excluded by `exactMovedRule`).
  * @param {Recurrence} rule Rule (before the move).
  * @param {string} start First day it counts from.
  * @param {string} date Occurrence moved (the day of its rule).
  * @param {string} to New day.
- * @param {string} until End (the rule's, or its case's).
+ * @param {string} until End of the rule.
  * @returns {string} End.
  */
 export function weekdayMovedEnd(rule: Recurrence, start: string, date: string, to: string, until: string): string {
@@ -982,20 +1208,11 @@ const earliestDay = (a: string | null, b: string | null): string | null => (a &&
 /** Longest a rule is followed day by day to find its occurrences one by one (about a hundred years). */
 const SCAN_DAYS = 36_600;
 
-/** Most excluded dates a rule keeps (`recurrenceSchema`). */
-const MAX_EXCLUDED = 5000;
-
 /**
  * Refusal of a move of one weekday of several alone (« Celle-ci et les suivantes », « Toutes ») that no rule can make
  * exact (`exactMovedRule`: too many excluded dates, counted too far, a day its pattern does not have).
  */
-export const INEXACT_MOVE_REFUSAL = 'Ce déplacement ne peut pas garder exactement les occurrences de la routine (trop de dates exclues, ou trop d’occurrences) : choisissez « Cette occurrence » pour la déplacer seule, ou simplifiez sa répétition.';
-
-/** Refusal of a move of the occurrences of a case into the period of the case after it (none would be left in it). */
-export const NEXT_CASE_REFUSAL = 'Ce jour est dans la période du cas suivant : choisissez « Cette occurrence » pour l’y déplacer seule.';
-
-/** Most pauses a rule keeps (`recurrenceSchema`). */
-const MAX_PAUSES = 100;
+export const INEXACT_MOVE_REFUSAL = 'Ce déplacement ne peut pas garder exactement les occurrences de la routine (trop d’exceptions, ou trop d’occurrences) : choisissez « Cette occurrence » pour la déplacer seule, ou simplifiez sa répétition.';
 
 /**
  * Days of a rule, between two days, its number of occurrences aside (its end then given by `until`).
@@ -1011,13 +1228,12 @@ const daysOf = (rule: Recurrence, start: string, from: string, to: string, until
 
 /**
  * Rule made to have exactly the occurrences expected from a former one (`expect`: where each former occurrence goes in
- * it, or nowhere): from the new rule (its weekdays, rhythm, first day), the days it would have more are excluded and a
- * pause that would hold an expected day is cut at that day (it goes on on both sides of it; past `MAX_PAUSES` pauses,
- * it is left out and its days not expected are excluded); counted, it counts the expected occurrences
+ * it, or nowhere): from the new rule (its weekdays, rhythm, first day), the days it would have more get an exception and an
+ * expected day that has one gets it back; counted, it counts the expected occurrences
  * (excluded days are not counted), else it ends at the latest of its end and its last expected day (`trim`: at its last
  * expected day). Followed day by day over its whole span when it ends within about a hundred years; else (no end, or a
- * far one) from its first days to past its excluded days and pauses, and near its end: elsewhere both repeat alike.
- * @param {Recurrence} before Former rule (its end: the earliest of its own and its case's).
+ * far one) from its first days to past its exceptions, and near its end: elsewhere both repeat alike.
+ * @param {Recurrence} before Former rule.
  * @param {string} beforeStart First day it counted from.
  * @param {Recurrence} after New rule.
  * @param {string} afterStart First day it counts from.
@@ -1049,7 +1265,7 @@ export function exactMovedRule(
   // Counted too far to be followed: given up.
   if (before.count !== null && before.until === null && occurrenceDates(before, beforeStart, beforeStart, limit).length < before.count) return null;
   const whole = lastOld !== null;
-  const marks = [beforeStart, afterStart, since, ...before.exceptions, ...after.exceptions, ...[...before.pauses, ...after.pauses].map((pause) => pause.to)].sort();
+  const marks = [beforeStart, afterStart, since, ...ruleExceptions(before).map((exception) => exception.date), ...ruleExceptions(after).map((exception) => exception.date)].sort();
   const firstZone: [string, string] = [since, addDays(marks.at(-1)!, margin)];
   let zones: [string, string][];
   // Up to the former last occurrence moved, or to the new rule's end when later (the days it has past the former).
@@ -1063,11 +1279,11 @@ export function exactMovedRule(
   const lastWanted = wanted.flat().at(-1) ?? null;
   const finite = before.until !== null || before.count !== null;
   if (finite && lastWanted === null) return null;
-  let rule: Recurrence = { ...after, exceptions: [...after.exceptions], pauses: [...after.pauses] };
+  let rule: Recurrence = withExceptions(after, ruleExceptions(after));
   if (rule.count !== null) rule = { ...rule, count: wanted.flat().length, until: null };
   else if (finite) rule = { ...rule, until: trim || rule.until === null || rule.until < lastWanted! ? lastWanted : rule.until };
   const end = rule.count !== null ? lastWanted : rule.until;
-  for (let pass = 0; pass <= after.pauses.length + 2; pass += 1) {
+  for (let pass = 0; pass <= 2; pass += 1) {
     let changed = false;
     for (const [index, [from, to]] of zones.entries()) {
       const want = new Set(wanted[index]);
@@ -1075,25 +1291,15 @@ export function exactMovedRule(
       const extra = have.filter((day) => day >= since && !want.has(day));
       const has = new Set(have);
       const missing = wanted[index].filter((day) => !has.has(day));
-      for (const day of missing) {
-        const pause = rule.pauses.findIndex((item) => day >= item.from && day <= item.to);
-        // A day its pattern does not have (or excluded): it cannot be made exact.
-        if (pause < 0) return null;
-        // The pause cut at that day, going on on both sides of it (too many pauses: left out, its days excluded).
-        const { from, to } = rule.pauses[pause];
-        const parts = [
-          { from, to: addDays(day, -1) },
-          { from: addDays(day, 1), to },
-        ].filter((part) => part.from <= part.to);
-        const cut = rule.pauses.length - 1 + parts.length <= MAX_PAUSES ? parts : [];
-        rule = { ...rule, pauses: [...rule.pauses.slice(0, pause), ...cut, ...rule.pauses.slice(pause + 1)] };
-      }
-      if (extra.length) rule = { ...rule, exceptions: [...rule.exceptions, ...extra] };
+      // An expected day with an exception gets it back; a day its pattern does not have: it cannot be made exact.
+      const skipped = skippedDays(rule);
+      if (missing.some((day) => !skipped.has(day))) return null;
+      if (missing.length) rule = mappedExceptions(rule, (exception) => (missing.includes(exception.date) ? null : exception));
+      if (extra.length) rule = withSkippedDays(rule, extra);
       changed ||= extra.length > 0 || missing.length > 0;
     }
     if (!changed) {
-      const exceptions = [...new Set(rule.exceptions)].sort();
-      return exceptions.length > MAX_EXCLUDED ? null : { ...rule, exceptions };
+      return ruleExceptions(rule).length > MAX_RULE_EXCEPTIONS ? null : rule;
     }
   }
   return null;
@@ -1173,60 +1379,6 @@ export function cutRoutineBefore(rule: Recurrence, start: string, date: string, 
   return exact;
 }
 
-/**
- * End and rule of a case once one weekday of its weekly rule on several listed weekdays moved alone: its end put off
- * as its rule's (`weekdayMovedEnd` on the case's own end), never into the period of a case starting after it
- * (`shiftedCaseUntil`), and its rule made exact within the case (`exactMovedRule`, its former occurrences within its
- * former period; those past its new end are the next case's); refused when it cannot be (`INEXACT_MOVE_REFUSAL`; none of
- * its occurrences left within its period: `NEXT_CASE_REFUSAL`), returned as it is when it starts past its end (refused
- * by the API, `caseAfterItsEnd`).
- * @param {{ until: string | null, recurrence: Recurrence }} item Case (before the move).
- * @param {Recurrence} recurrence Its rule once moved.
- * @param {string} own First day it counted from.
- * @param {string} from First day it counts from once moved.
- * @param {string} date Occurrence moved (the day of its rule).
- * @param {string} to New day.
- * @param {readonly { from: string | null }[]} others The other cases.
- * @param {string} start First time of the routine (before the move).
- * @param {boolean} split It goes on from the occurrence (cut).
- * @returns {{ until: string | null, recurrence: Recurrence }} End and rule of the case.
- * @throws {UserError} One weekday of several moved alone that cannot be made exact.
- */
-export function weekdayMovedCase(
-  item: { until: string | null; recurrence: Recurrence },
-  recurrence: Recurrence,
-  own: string,
-  from: string,
-  date: string,
-  to: string,
-  others: readonly { from: string | null }[],
-  start: string,
-  split: boolean,
-): { until: string | null; recurrence: Recurrence } {
-  const until = item.until ? shiftedCaseUntil(item.until, daysBetween(item.until, weekdayMovedEnd(item.recurrence, own, date, to, item.until)), others, start) : null;
-  if (!until) return { until, recurrence };
-  const before = { ...item.recurrence, until: earliestDay(item.recurrence.until, item.until) };
-  const place = movedWeekdayPlace(date, to, split ? 'piece' : 'all');
-  let since = from < own ? from : own;
-  if (split) since = to;
-  // Starting past its end (into the period of the next case): no occurrence to make exact (`caseAfterItsEnd`).
-  if (since > until) return { until, recurrence };
-  const exact = exactMovedRule(before, own, { ...recurrence, until: earliestDay(recurrence.until, until) }, from, since, (day) => {
-    const moved = place(day);
-    return moved && moved <= until ? moved : null;
-  }, Math.abs(daysBetween(date, to)), false);
-  if (exact) return { until, recurrence: { ...exact, until: recurrence.until === null ? null : exact.until } };
-  // Merged into another of its weekdays: as it is; moved alone, refused rather than inexact.
-  if (!otherWeekdays(item.recurrence, date, to)?.length) return { until, recurrence };
-  // None of its occurrences left within its period (moved into the next case's).
-  const gap = Math.abs(daysBetween(date, to));
-  const kept = occurrenceDates(before, own, addDays(since, -gap), addDays(until, gap)).some((day) => {
-    const moved = place(day);
-    return moved !== null && moved >= since && moved <= until;
-  });
-  throw new UserError(kept ? INEXACT_MOVE_REFUSAL : NEXT_CASE_REFUSAL);
-}
-
 /** Same changes for several routines: values set (null: none, undefined: unchanged), or ids added to and removed from their lists. */
 export interface RoutineBulkChanges {
   addCategoryIds?: string[];
@@ -1238,9 +1390,9 @@ export interface RoutineBulkChanges {
   /** « Relative à »: routines added to and removed from the relations of each (never itself). */
   addRelatedIds?: string[];
   removeRelatedIds?: string[];
-  /** Minutes. */
-  estimate?: number | null;
   projectId?: string | null;
+  /** Parent routine of each (« Sous-routines » of a routine); null: top-level. */
+  parentId?: string | null;
   /** Priority and type (the lists of the tasks); null: none. */
   priorityId?: string | null;
   typeId?: string | null;
@@ -1261,7 +1413,7 @@ export interface RoutineBulkChanges {
 }
 
 /** Values of the changes of several routines that each routine takes as given (null: none). */
-const ROUTINE_BULK_VALUES = ['estimate', 'projectId', 'priorityId', 'typeId'] as const;
+const ROUTINE_BULK_VALUES = ['projectId', 'priorityId', 'typeId'] as const;
 type RoutineBulkValues = Pick<RoutineBulkChanges, (typeof ROUTINE_BULK_VALUES)[number]>;
 
 /**

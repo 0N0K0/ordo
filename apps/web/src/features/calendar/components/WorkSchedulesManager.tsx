@@ -25,16 +25,17 @@ import { notifyError, ON_ERROR } from '../../../lib/notify';
 import { openFormPanel } from '../../../components/panels/panels';
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { useActiveWorkspace } from '../../workspaces/api';
+import { useDeleteSchedules } from '../hooks/use-delete-schedules';
 import { calendarQueryKey, useDefaultScheduleKind, useScheduleTypes, useSlotSourceArchiving, useWorkScheduleMutations, useWorkSchedules, type WorkSchedule } from '../api';
 import { archiveEntry } from '../../../lib/archive';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ScheduleRepetition } from './ScheduleRepetition';
-import { describeScheduleCase, EPHEMERIDES_TITLE, exceptionPeriod, newScheduleCase, schedulesTitle } from '../lib/schedule-text';
+import { describeScheduleCase, EPHEMERIDES_TITLE, newScheduleCase, scheduleExceptionText, schedulesTitle } from '../lib/schedule-text';
 import { EPHEMERIS_COLOR } from '../lib/calendar-events';
 import { useScheduleConversion } from '../hooks/use-schedule-conversion';
 import { Comments } from '../../comments/components/Comments';
 import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
-import { archiveRowsAction, deleteItemsAction, duplicateRowsAction, rowMenuEntry, type DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
+import { archiveRowsAction, duplicateRowsAction, rowMenuEntry, type DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { useScheduleTypeItems } from '../hooks/use-settings-items';
 import { itemCreator } from '../../../components/settings/create-settings-item';
@@ -162,7 +163,8 @@ function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkSchedule
               onChange={(unavailable) => form.setFieldValue('unavailable', unavailable)}
             />
             <ScheduleRepetition
-              error={(form.errors.startDate ?? form.errors.endDate ?? form.errors.cases ?? form.errors.exceptions) as string | undefined}
+              periodError={(form.errors.startDate ?? form.errors.endDate) as string | undefined}
+              error={(form.errors.cases ?? form.errors.exceptions) as string | undefined}
               value={{ startDate: values.startDate, endDate: values.endDate, cases: values.cases, exceptions: values.exceptions }}
               onChange={(repetition) => form.setValues({ ...repetition })}
             />
@@ -207,7 +209,7 @@ function ScheduleHours({ schedule }: { schedule: { cases: unknown; startDate: st
 export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolean }) {
   const { columns, schedules, types, defaultKind, typeById, defaultLabel } = useScheduleColumns(ephemeris);
   const convert = useScheduleConversion();
-  const { create, remove, update } = useWorkScheduleMutations();
+  const { duplicate, update } = useWorkScheduleMutations();
   const queryClient = useQueryClient();
   const setArchived = useSlotSourceArchiving('WORK_SCHEDULE', []);
 
@@ -240,30 +242,21 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
   };
   /** « Dupliquer » a schedule: saved at once with its dates, cases and type, without its exceptions, then its form opens. */
   const duplicateSchedule: DuplicateOptions<WorkSchedule, string> = {
-    duplicate: (schedule) => create.mutateAsync({ ...scheduleInputOf(schedule), label: copyName(schedule.label), exceptions: [] }),
+    duplicate: (schedule) => duplicate.mutateAsync({ input: { ...scheduleInputOf(schedule), label: copyName(schedule.label), exceptions: [] }, copyOf: schedule.id }),
     done: words.copied,
     open: (id) => {
       const copy = cachedItem(queryClient, [...calendarQueryKey, 'work-schedules'], id, (data: WorkSchedulesQuery) => data.workSchedules);
       if (copy) openForm({ schedule: copy });
     },
   };
+  const deleteOf = useDeleteSchedules();
   /**
-   * « Supprimer » of schedules, on a row as on a selection.
+   * « Supprimer » of schedules, on a row as on a selection (`useDeleteSchedules`).
    * @param {ScheduleRow[]} rows Schedules.
    * @param {() => void} [clear] Clears the selection once done. Optional.
    * @returns {SelectionAction} Action.
    */
-  const deleteSchedules = (rows: ScheduleRow[], clear?: () => void) =>
-    deleteItemsAction(rows, {
-      noun: words.one,
-      many: words.many,
-      the: `l${ephemeris ? '’' : 'e '}${words.one}`,
-      label: ({ schedule }) => schedule.label,
-      risks: (subject, one) =>
-        `${subject} et ${one ? 'ses' : 'leurs'} exceptions seront supprimés définitivement${perso || ephemeris ? '' : ` : ${one ? 'il ne comptera' : 'ils ne compteront'} plus dans le temps prévu`}. Les autres espaces abonnés ne ${one ? 'le' : 'les'} verront plus. Les évènements ne sont pas touchés.`,
-      remove: ({ schedule }) => remove.mutateAsync(schedule.id),
-      clear,
-    });
+  const deleteSchedules = (rows: ScheduleRow[], clear?: () => void) => deleteOf(rows.map((row) => row.schedule), clear);
   const defaultColor = ephemeris ? EPHEMERIS_COLOR : (defaultKind?.color ?? null);
   const today = parisToday();
   const rows = scheduleRows(schedules ?? [], today);
@@ -384,14 +377,15 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
                         multiline
                         w={360}
                         // Each exception, then its cases one under the other.
+                        // eslint-disable-next-line no-restricted-syntax -- a tooltip of a table cell, with the cases of each exception.
                         label={exceptions.map((exception, index) => (
                           <Stack key={index} gap={0}>
                             <Text size="xs">
-                              {exception.label || 'Exception'} {exceptionPeriod(exception)} :{exception.cases.length ? '' : ' pause'}
+                              {scheduleExceptionText(exception)}
                             </Text>
                             {exception.cases.map((item, caseIndex) => (
                               <Text key={caseIndex} size="xs" pl="sm">
-                                {describeScheduleCase(item, exception.from)}
+                                {describeScheduleCase(item, exception.date)}
                               </Text>
                             ))}
                           </Stack>

@@ -1,6 +1,6 @@
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 
-import { plannedPauses, plannedSlots, withinSlots, type WorkScheduleRule } from '@ordo/shared';
+import { plannedSlots, scheduleExceptionOn, withinSlots, type WorkScheduleRule } from '@ordo/shared';
 import { parisInstant } from '../../../lib/dates';
 
 import { useWorkingHours } from '../api';
@@ -17,8 +17,8 @@ interface AvailabilityHintProps {
 }
 
 /**
- * Warning of a timed event of one day outside the planned working hours of that day (a pause is told only when no
- * other schedule works that day), PRO only; null when none.
+ * Warning of a timed event of one day outside the planned working hours of that day, with the reason of the exception
+ * a schedule follows that day when it has one (« Congés »), PRO only; null when none.
  * @param {WorkScheduleRule[]} rules Working hours (`useWorkingHours`).
  * @param {string} date Day of the event.
  * @param {string} startTime Start.
@@ -27,15 +27,20 @@ interface AvailabilityHintProps {
  */
 function workingHoursWarning(rules: readonly WorkScheduleRule[], date: string, startTime: string, endTime: string): string | null {
   const slots = plannedSlots(rules, date, date);
-  // Within the slots of a schedule working that day (another one may be paused): fine.
+  // Within the slots of a schedule working that day (another one may have its occurrences « supprimées »): fine.
   if (withinSlots(slots, date, startTime, endTime)) return null;
-  // A pause is told only when no schedule works that day.
-  const pause = slots.length ? undefined : plannedPauses(rules, date, date)[0];
-  return pause
-    ? `Pendant une pause de vos créneaux de travail : ${pause.label || 'pause'}.`
-    : slots.length
-      ? `En dehors de vos créneaux de travail ce jour-là (${slots.map((slot) => `${slot.start}–${slot.end}`).join(', ')}).`
-      : 'Pas de créneau de travail prévu ce jour-là.';
+  // The reason of the exception a schedule follows that day (« Congés », « Formation »), when it has one.
+  // Only of the schedules without slot that day.
+  const working = new Set(slots.map((slot) => slot.scheduleId));
+  const reason = rules
+    .filter((schedule) => !working.has(schedule.id))
+    .map((schedule) => scheduleExceptionOn(schedule.exceptions, date))
+    .find((exception) => exception?.label)?.label;
+  const told = reason ? ` : ${reason}` : '';
+  if (slots.length) return `En dehors de vos créneaux de travail ce jour-là (${slots.map((slot) => `${slot.start}–${slot.end}`).join(', ')})${told}.`;
+  // A day « supprimée »: no slot that day; none planned otherwise.
+  const deleted = rules.some((schedule) => scheduleExceptionOn(schedule.exceptions, date)?.kind === 'NONE');
+  return deleted ? `Pas de créneau de travail ce jour-là${told}.` : 'Pas de créneau de travail prévu ce jour-là.';
 }
 
 /**

@@ -83,7 +83,6 @@ export async function seedRoutines({ projects, contributors, meId, scheduleId }:
     parentId: null,
     startDate: addDays(today, startOffset),
     recurrence,
-    estimate: null,
     projectId: null,
     assigneeIds: [],
     requiredIds: [],
@@ -100,7 +99,6 @@ export async function seedRoutines({ projects, contributors, meId, scheduleId }:
       categoryIds: [paperwork],
       fromTime: '09:00',
       dueTime: '10:00',
-      estimate: 10,
       location: office.label,
       locationLat: office.lat,
       locationLon: office.lon,
@@ -108,25 +106,23 @@ export async function seedRoutines({ projects, contributors, meId, scheduleId }:
     }),
   );
   const timesheet = await createRoutine(
-    base('Saisir les temps de la semaine', -56, rule({ weekdays: [5] }), { categoryIds: [paperwork], dueTime: '18:00', estimate: 15, reminders: [{ before: 30 }], assigneeIds: mine }),
+    base('Saisir les temps de la semaine', -56, rule({ weekdays: [5] }), { categoryIds: [paperwork], dueTime: '18:00', reminders: [{ before: 30 }], assigneeIds: mine }),
   );
   await createRoutine(
     base('Préparer la facturation du mois', -90, rule({ frequency: 'MONTHLY', monthlyMode: 'DAY' }), {
       description: 'Relever les temps passés, vérifier les acomptes, puis émettre les factures.',
       categoryIds: [paperwork],
-      estimate: 60,
       reminders: [{ before: 1440 }],
       requiredIds: [timesheet.id],
       assigneeIds: mine,
     }),
   );
   await createRoutine(
-    base('Sauvegarde des postes', -42, rule({}), { categoryIds: [tidying], estimate: 10, scheduleIds: [scheduleId], description: 'Pendant les horaires de travail, avant de partir.' }),
+    base('Sauvegarde des postes', -42, rule({}), { categoryIds: [tidying], scheduleIds: [scheduleId], description: 'Pendant les horaires de travail, avant de partir.' }),
   );
   await createRoutine(
     base('Pauses actives', -30, rule({}), {
       categoryIds: [health],
-      estimate: 5,
       cases: [
         {
           recurrence: rule({ weekdays: [1, 2, 3, 4] }),
@@ -145,7 +141,6 @@ export async function seedRoutines({ projects, contributors, meId, scheduleId }:
       categoryIds: [health],
       fromTime: '18:30',
       dueTime: '20:00',
-      estimate: 60,
       location: gym.label,
       locationLat: gym.lat,
       locationLon: gym.lon,
@@ -154,29 +149,29 @@ export async function seedRoutines({ projects, contributors, meId, scheduleId }:
       reminders: [{ before: 15 }],
     }),
   );
-  const cleaning = await createRoutine(base('Ménage du bureau', -70, rule({ weekdays: [1, 4] }), { categoryIds: [tidying], estimate: 30, assigneeIds: contributors.slice(0, 2).map(({ id }) => id) }));
-  await createRoutine(base('Vider les poubelles', -70, rule({ weekdays: [1, 4] }), { parentId: cleaning.id, categoryIds: [tidying], estimate: 5 }));
-  await createRoutine(base('Nettoyer la machine à café', -70, rule({ interval: 2, weekdays: [5] }), { parentId: cleaning.id, categoryIds: [tidying], estimate: 10 }));
-  const plants = await createRoutine(base('Arroser les plantes', -50, rule({ weekdays: [1] }), { categoryIds: [tidying], estimate: 5 }));
+  const cleaning = await createRoutine(base('Ménage du bureau', -70, rule({ weekdays: [1, 4] }), { categoryIds: [tidying], assigneeIds: contributors.slice(0, 2).map(({ id }) => id) }));
+  await createRoutine(base('Vider les poubelles', -70, rule({ weekdays: [1, 4] }), { parentId: cleaning.id, categoryIds: [tidying] }));
+  await createRoutine(base('Nettoyer la machine à café', -70, rule({ interval: 2, weekdays: [5] }), { parentId: cleaning.id, categoryIds: [tidying] }));
+  const plants = await createRoutine(base('Arroser les plantes', -50, rule({ weekdays: [1] }), { categoryIds: [tidying] }));
   if (activeRoots[0]) {
     await createRoutine(
-      base(`Point d’avancement — ${activeRoots[0].label}`, -35, rule({ weekdays: [4] }), { projectId: activeRoots[0].id, fromTime: '11:00', dueTime: '12:00', estimate: 20, assigneeIds: mine }),
+      base(`Point d’avancement — ${activeRoots[0].label}`, -35, rule({ weekdays: [4] }), { projectId: activeRoots[0].id, fromTime: '11:00', dueTime: '12:00', assigneeIds: mine }),
     );
   }
-  await createRoutine(base('Lire un chapitre de documentation', -40, rule({ frequency: 'DAILY', count: 60 }), { categoryIds: [learning], estimate: 20, dueTime: '22:00' }));
-  const watch = await createRoutine(base('Veille techno', -120, rule({ weekdays: [2] }), { categoryIds: [learning], fromTime: '08:30', dueTime: '09:00', estimate: 30 }));
+  await createRoutine(base('Lire un chapitre de documentation', -40, rule({ frequency: 'DAILY', count: 60 }), { categoryIds: [learning], dueTime: '22:00' }));
+  const watch = await createRoutine(base('Veille techno', -120, rule({ weekdays: [2] }), { categoryIds: [learning], fromTime: '08:30', dueTime: '09:00' }));
 
   // --- Ticks of the last four weeks (most of them, some late, some forgotten) ----------------------------
   const checks = await tickRoutines(today);
   const routines = await prisma.routine.findMany();
 
   // --- Time spent on some ticked routines (with the project of the routine, if any) -----------------------------
-  const timed = routines.filter((routine) => routine.estimate && routine.estimate >= 15 && !routine.parentId);
+  const timed = routines.filter((routine) => !routine.parentId);
   // A time is over by now: only ticks already past.
   for (const check of checks.filter((item) => item.doneAt.getTime() <= Date.now() && timed.some((routine) => routine.id === item.routineId)).slice(0, 25)) {
     const routine = timed.find((item) => item.id === check.routineId)!;
     if (!faker.datatype.boolean(0.6)) continue;
-    const minutes = Math.max(5, routine.estimate! + faker.number.int({ min: -5, max: 10 }));
+    const minutes = faker.number.int({ min: 10, max: 60 });
     await createTimeEntry({ routineIds: [routine.id], projectId: routine.projectId, startedAt: new Date(check.doneAt.getTime() - minutes * 60_000), duration: minutes * 60 });
   }
 

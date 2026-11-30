@@ -52,7 +52,7 @@ Utilisé par `SettingsList`, `create-settings-item` et des features (`calendar`,
 
 ## `SettingsList.tsx`
 
-`SettingsList` — liste de réglages, plate ou en arbre, dans une `SettingsSection`.
+`SettingsList` — liste de réglages, plate ou en arbre, dans une `SettingsSection` (ou, `plain`, une `SubSection` dans une colonne de page). Ses éléments s’ajoutent et se modifient sur place, jamais dans le panneau latéral.
 
 Props (en plus du `SettingsItemKind`) :
 
@@ -73,19 +73,21 @@ Props (en plus du `SettingsItemKind`) :
 | `undeletable?(item)`                                | Raison pour laquelle un élément ne peut pas être supprimé (« le dernier agenda »…) : « Supprimer » désactivé avec cette raison en infobulle.  |
 | `loading?`                                          | Squelette (`ListSkeleton`, 3 lignes).                                                                                                         |
 | `withParent?`, `canMove?(item, parentId)`           | Choix du parent dans le formulaire ; dépôts permis.                                                                                           |
-| `adderRef?`                                         | Reçoit une fonction qui ouvre le formulaire d’un nouvel élément avec des valeurs de départ (clic sur une carte…).                             |
+| `adderRef?`                                         | Reçoit une fonction qui ouvre le formulaire d’un nouvel élément avec des valeurs de départ (clic sur une carte…), en haut de la liste.       |
+| `plain?`, `emptyMessage?`                           | Dans une colonne de page (les minuteurs enregistrés d’« Alarmes ») : son titre en petit (`SubSection`), sans carte ni description, « Ajouter » secondaire ; message sans élément (défaut « Aucun élément pour le moment. »). |
 
 Comportement :
 
 - En-tête : `ShowArchivedSwitch`, `headerActions`, bouton « Ajouter ».
+- Formulaire sur place (`SettingsItemForm`, le même partout) : « Ajouter » en haut de la liste (`ListCard`), « Ajouter un sous-élément » sous son parent, « Modifier » sous l’élément, dans sa ligne (`renderBody` de `CategoryTree`), son entrée devenant « Terminer la modification » ; un seul à la fois (chaque nouvel élément ouvert est un nouveau formulaire, ses valeurs de départ lues à l’ouverture), fermé une fois créé, annulé ou terminé ; archivé ici, le sien se ferme ; archivé ailleurs, il est caché tant qu’il le reste. Garde eslint : `SettingsItemForm` ouvert par `openFormPanel` refusé.
 - États vides : « Aucun élément pour le moment. » ou « Tous les éléments sont archivés. » (icône étiquette).
-- Actions d’une ligne (`InlineActions`) : « Ajouter un sous-élément » (arbre, non archivé), « Modifier » (non archivé), « Archiver » / « Restaurer » (toujours dans le menu « … », jamais un bouton), « Supprimer » (danger).
+- Actions d’une ligne (`InlineActions`) : « Ajouter un sous-élément » (arbre, non archivé), « Modifier » / « Terminer la modification » (non archivé), « Archiver » / « Restaurer » (toujours dans le menu « … », jamais un bouton), « Supprimer » (danger).
 - Archiver / restaurer : `archiveWithUndo` (`lib/archive`) avec « « chemin » » et l’accord ; un archivage qui perd quelque chose définitivement (`archiveRisk`) relit d’abord les éléments sur le serveur (`reload`, l’entrée « Archiver » en chargement pendant ce temps : le bouton « … » tourne ; un échec est dit par un toast d’erreur et rien n’est archivé ; un élément qui n’est plus sur le serveur est envoyé sans confirmation, l’API dit pourquoi elle refuse), puis, si l’élément relu perd quelque chose (`risk`), est confirmé (`confirmDestructive`) et annoncé sans « Annuler » (le restaurer ne rend pas ce qui est perdu) ; sinon il est archivé aussitôt, avec « Annuler ».
 - Supprimer : `confirmDestructive`, titre « Supprimer {noun} », risques « « X » sera supprimé définitivement [et retiré de la tâche qui l’utilise / des N tâches qui l’utilisent]. [Ses sous-éléments remonteront d’un niveau.] », toast « « X » supprimé. ».
 - Déplacer : l’index reçu est parmi les frères affichés ; il est converti en index parmi tous les frères (les archivés cachés gardent leur place). Rien ne va sous un élément archivé.
 - Les lignes archivées portent `ArchivedBadge` et sont verrouillées (pas de poignée).
 
-Utilisé par les réglages de `accounting`, `calendar`, `geo`, `mail`, `projects`, `routines`, `sheets`, `shopping`, `stock`, `tasks`, `treasury`.
+Utilisé par les réglages de `accounting`, `calendar`, `geo`, `mail`, `projects`, `routines`, `sheets`, `shopping`, `stock`, `tasks`, `treasury`, et la colonne « Minuteurs » d’`alarms` (`SavedCountdownsSettings plain`).
 
 ## `create-settings-item.tsx`
 

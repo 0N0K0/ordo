@@ -23,7 +23,6 @@ type RoutineColumn =
   | 'alarms'
   | 'assignees'
   | 'beneficiaries'
-  | 'estimate'
   | 'requires'
   | 'related'
   | 'blocks'

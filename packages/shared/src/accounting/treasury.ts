@@ -7,6 +7,7 @@ import { END_AFTER_START, endsAfter, markdownSchema, optionalPlainText, optional
 import { monthFromIndex, monthIndex } from '../dates/months';
 import { printedDay } from '../dates/days';
 import { recurrenceSchema } from '../dates/recurrence';
+import { itemExceptionsSchema } from '../dates/rule-exceptions';
 import { daySchema, isRealDay } from '../dates/times';
 import { colorSchema, optionalColorSchema } from '../core/workspace';
 import { twoDigits } from '../core/numbers';
@@ -267,8 +268,10 @@ export const treasuryEntrySchema = z
       .union([z.url({ protocol: /^https?$/, error: 'Lien invalide (http ou https).' }), z.literal('')])
       .transform((value) => value || null)
       .nullish(),
-    /** Forecast only. */
+    /** Forecast only: its repetition, its rhythm alone. */
     recurrence: recurrenceSchema.nullable(),
+    /** Forecast only: exceptions of its repetition, kept with it (never in its rule); omitted: those it has. */
+    exceptions: itemExceptionsSchema.optional(),
     /** Actual only: documents it settles. */
     allocations: z.array(treasuryAllocationSchema).max(50, '50 documents maximum.'),
     /** Linked entries (both ways). */

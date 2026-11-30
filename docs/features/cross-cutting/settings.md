@@ -16,7 +16,7 @@ Où se règle quoi : le panneau de paramètres de chaque page (barre latérale d
 La plupart des sections sont des listes de paramètres (statuts, catégories, étiquettes…), qui se comportent toutes de la même façon :
 
 - Chaque élément montre son avatar (image, ou initiales sur sa couleur), son nom et son nombre d’utilisations.
-- « Ajouter » ouvre le formulaire dans le panneau latéral (nom, couleur, image, parent pour une arborescence, champs propres à la liste ; bouton « Créer », toast « Ajout enregistré. ») ; « Modifier » ouvre le même panneau, enregistré champ par champ : chaque champ dès qu’il change (nom, textes et nombres en les quittant ; couleur dès qu’elle est choisie dans le nuancier ou le sélecteur, en la quittant quand elle est tapée ; adresse d’un lieu dès qu’elle est choisie, effacée ou quittée), « Enregistrement… » / « Enregistré » en haut, sans bouton ; un élément changé ailleurs pendant que le panneau est ouvert (glissé sous un autre parent, une autre fenêtre) y prend ses nouvelles valeurs, sauf un champ en cours de saisie. Une confirmation demandée par la liste (catégorie d’un statut de tâche qui ferme ou rouvre ses tâches) passe avant l’enregistrement ; refusée, le champ revient à sa valeur.
+- Tout se fait sur place, dans la liste, jamais dans le panneau latéral : « Ajouter » ouvre le formulaire en haut de la liste (nom, couleur, image, parent pour une arborescence, champs propres à la liste ; « Créer » et « Annuler », toast « Ajout enregistré. ») ; « Ajouter un sous-élément », sous son parent ; « Modifier » ouvre le même formulaire sous l’élément, dans sa ligne (à nouveau, ou « Terminer la modification » : il se referme), enregistré champ par champ : chaque champ dès qu’il change (nom, textes et nombres en les quittant ; couleur dès qu’elle est choisie dans le nuancier ou le sélecteur, en la quittant quand elle est tapée ; adresse d’un lieu dès qu’elle est choisie, effacée ou quittée), « Enregistrement… » / « Enregistré » en haut, sans bouton ; un élément changé ailleurs pendant que son formulaire est ouvert (glissé sous un autre parent, une autre fenêtre) y prend ses nouvelles valeurs, sauf un champ en cours de saisie ; archivé, son formulaire se ferme (archivé ailleurs : caché tant qu’il le reste). Une confirmation demandée par la liste (catégorie d’un statut de tâche qui ferme ou rouvre ses tâches) passe avant l’enregistrement ; refusée, le champ revient à sa valeur.
 - Réordonner par glisser-déposer ; dans une arborescence, glisser un élément sur un autre l’y range ; menu « Ajouter un sous-élément ».
 - Actions de chaque élément : icônes « Ajouter un sous-élément » (arborescence), « Modifier », puis le menu « … » avec « Archiver » / « Restaurer » (avec annulation) et les actions propres à la liste ; les archivés sont masqués derrière « Afficher les archivés », en lecture seule.
 - « Supprimer » (icône corbeille rouge, à côté du menu) après confirmation : « « X » sera supprimé définitivement et retiré des N … qui l’utilisent. » ; dans une arborescence : « Ses sous-éléments remonteront d’un niveau. »
@@ -155,13 +155,9 @@ Page `/stock`. Sections « Emplacements » (où sont rangés les articles, en ar
 
 Page `/time`. Section « Semaine » (la même que dans les paramètres de l’agenda) : elle fixe « Cette semaine » des temps et du temps prévu ; puis « Colonnes des nouvelles vues : Temps passé ». Voir [Temps](../activities/time.md).
 
-### Alarmes — « Paramètres des alarmes »
-
-Page `/alarms`. Liste « Minuteurs enregistrés ». Voir [Alarmes](../activities/alarms.md).
-
 ### Pages sans panneau
 
-Accueil, Documents, Tableaux de bord, Mon compte et la page Paramètres n’ont pas de panneau de paramètres.
+Accueil, Documents, Tableaux de bord, Alarmes (ses minuteurs enregistrés sont gérés dans sa colonne « Minuteurs », voir [Alarmes](../activities/alarms.md)), Mon compte et la page Paramètres n’ont pas de panneau de paramètres.
 
 ## Où chaque section apparaît
 
@@ -185,7 +181,7 @@ Portée : « espace » = un réglage de tout l’espace, le même partout où il
 | Calendriers, catégories d’agenda, créneaux, types, anniversaires          | espace      | Agenda                                                                                              |
 | Paramètres de la trésorerie                                               | espace      | Trésorerie (« Équipe » / « Foyer » et « Relations » / « Proches » aussi dans la page Paramètres)    |
 | Paramètres de l’inventaire (emplacements, catégories des articles, unités) | espace     | Inventaire                                                                                          |
-| Minuteurs enregistrés                                                     | espace      | Alarmes                                                                                             |
+| Minuteurs enregistrés                                                     | espace      | Alarmes, colonne « Minuteurs »                                                                      |
 | Jalons, sprints                                                           | projet      | Paramètres du projet, depuis son onglet « Tâches »                                                  |
 | Contributeurs, GitHub du projet, formulaire du projet                     | projet      | Paramètres du projet, depuis tous ses onglets                                                       |
 | Facturation et formulaire du client                                       | client      | Paramètres du client                                                                                |

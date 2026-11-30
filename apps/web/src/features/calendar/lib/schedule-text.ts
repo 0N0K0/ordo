@@ -1,4 +1,5 @@
-import { DEFAULT_RECURRENCE, withRuleValues, type ScheduleCase, type ScheduleException, type ScheduleTimes } from '@ordo/shared';
+import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, rangeChosenDays, rangeDayLabel, rangeDaysKind, withRuleValues, type Recurrence, type ScheduleCase, type ScheduleException, type ScheduleTimes, scheduleExceptionEnd, RULE_EXCEPTION_WORDS } from '@ordo/shared';
+import { periodInWords, ruleChangeKind } from '../../../components/recurrence/exceptions';
 import { describeCase } from '../../../components/recurrence/describe-recurrence';
 import * as fmt from '../../../lib/format';
 import { plural } from '../../../lib/text';
@@ -23,11 +24,19 @@ export const unavailableWarning = (names: readonly string[]): string | null =>
   names.length ? `Pendant ${names.map((name) => `« ${name} »`).join(', ')} (${plural(names.length, 'indisponible')}).` : null;
 
 /**
- * Hours of a case in words: "journée entière", "09:00–12:30, 14:00–18:00".
+ * Hours of a case in words: "journée entière", "09:00–12:30, 14:00–18:00", "22:00–06:00 le lendemain"; those choosing
+ * their days with them: "lun., mar. : 09:00–17:00 ; ven. : 09:00–12:00".
  * @param {ScheduleTimes} times Hours.
+ * @param {Recurrence | null} [rule] Rule of the case (how the days of its hours are read). Optional. Default = none.
  * @returns {string} Text.
  */
-export const describeScheduleTimes = (times: ScheduleTimes) => (times.allDay ? 'journée entière' : times.ranges.map((range) => `${range.start}–${range.end}`).join(', '));
+export const describeScheduleTimes = (times: ScheduleTimes, rule: Recurrence | null = null) => {
+  if (times.allDay) return 'journée entière';
+  const kind = rangeDaysKind(rule);
+  // eslint-disable-next-line no-restricted-syntax -- their words, with the day of their end.
+  const parts = times.ranges.map((range) => ({ days: rangeChosenDays(range, rule), span: spanText(range.start, range.end, range.days ?? 0) }));
+  return parts.map(({ days, span }) => (days ? `${days.map((day) => rangeDayLabel(kind, day)).join(', ')} : ${span}` : span)).join(parts.some((part) => part.days) ? ' ; ' : ', ');
+};
 
 /** New hours: 9:00–17:00. */
 export const defaultScheduleTimes = (): ScheduleTimes => ({ allDay: false, ranges: [{ start: '09:00', end: '17:00' }] });
@@ -38,7 +47,7 @@ export const defaultScheduleTimes = (): ScheduleTimes => ({ allDay: false, range
  * @returns {ScheduleCase} Case.
  */
 export function newScheduleCase(start: string): ScheduleCase {
-  return { since: null, until: null, anchor: null, rule: withRuleValues({ ...DEFAULT_RECURRENCE, weekdays: [1, 2, 3, 4, 5] }, start), times: defaultScheduleTimes() };
+  return { start: null, rule: withRuleValues({ ...DEFAULT_RECURRENCE, weekdays: [1, 2, 3, 4, 5] }, start), times: defaultScheduleTimes() };
 }
 
 /**
@@ -51,8 +60,27 @@ export const describeScheduleCase = (item: ScheduleCase, start: string) =>
   fmt.capitalize(describeCase(item, start, { times: { describe: describeScheduleTimes, empty: defaultScheduleTimes, render: () => null } }));
 
 /**
- * Period of an exception in words.
+ * Exception of a schedule in words, the same in its summary, its list, the table and the warnings: its reason and its
+ * period, then its kind in the words of every exception (`RULE_EXCEPTION_WORDS`): « Vacances du 1 au 10 août 2026 :
+ * supprimées », « Le 8 nov. 2026 : supprimée », « Le 8 nov. 2026 : modifiée (autres horaires) », « Formation du 3 au
+ * 5 nov. 2026 : modifiées (autres horaires) ».
  * @param {ScheduleException} exception Exception.
- * @returns {string} "le 12 nov. 2026" or "du 1 août 2026 au 15 août 2026".
+ * @returns {string} Text.
  */
-export const exceptionPeriod = (exception: ScheduleException) => (exception.from === exception.to ? `le ${fmt.day(exception.from)}` : `du ${fmt.day(exception.from)} au ${fmt.day(exception.to)}`);
+export function scheduleExceptionText(exception: ScheduleException): string {
+  const period = periodInWords(exception.date, scheduleExceptionEnd(exception));
+  const several = scheduleExceptionEnd(exception) > exception.date ? 's' : '';
+  // « Modifiée »: moved to another day (`ruleChangeKind`), or other hours.
+  const changed = exception.startDate ? ruleChangeKind({ date: exception.date, kind: 'MOVED', startDate: exception.startDate }) : 'autres horaires';
+  const kind = `${RULE_EXCEPTION_WORDS[exception.kind]}${several}${exception.kind === 'MOVED' ? ` (${changed})` : ''}`;
+  return `${exception.label ? `${exception.label} ${period}` : fmt.capitalize(period)} : ${kind}`;
+}
+
+/**
+ * Whether cases can be applied: the rules their durations allow (`casesKeepLimits`), and the whole day when one lasts
+ * weeks or months.
+ * @param {readonly ScheduleCase[]} cases Cases.
+ * @returns {boolean} Applicable.
+ */
+export const scheduleCasesApplicable = (cases: readonly ScheduleCase[]): boolean =>
+  cases.every((item) => !scheduleCaseLimitError(item) && (item.times.allDay || !lastsWeeksOrMonths(item.rule?.duration)));

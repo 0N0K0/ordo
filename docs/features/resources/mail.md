@@ -11,6 +11,7 @@ Les règles appliquées par l’API sont dans [Règles métier des mails](../../
 - Les drapeaux et l’état « traité » sont écrits sur le serveur (mots-clés IMAP), donc visibles d’un poste à l’autre ; pour un serveur qui refuse les mots-clés, ils sont gardés dans Ordo.
 - Les dossiers de recherche et les envois programmés n’existent que dans Ordo.
 - Les mails sont relevés toutes les 10 minutes, ou à la demande avec « Relever ».
+- Limite : la connexion à une boîte se fait par identifiant et mot de passe (IMAP / SMTP), jamais par « Se connecter avec Google » ou Microsoft (OAuth). Pour Gmail et Outlook, il faut un mot de passe d’application : validation en deux étapes activée sur le compte, puis un mot de passe créé pour Ordo (Google : myaccount.google.com/apppasswords) ; le mot de passe habituel du compte est refusé par ces serveurs.
 
 ## PRO et PERSO
 

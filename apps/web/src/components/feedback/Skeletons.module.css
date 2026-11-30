@@ -44,6 +44,23 @@
     background: var(--mantine-color-default-hover);
   }
 
+  /* Cells of the header and of a row: the same columns, so that each header bar stands above the bars of its column. */
+  .cells {
+    /* Agencement */
+    display: grid;
+    grid-template-columns: repeat(var(--skeleton-columns, 4), minmax(0, 1fr));
+    align-items: center;
+
+    /* Espacement */
+    gap: var(--mantine-spacing-md);
+  }
+
+  /* Bar of a cell: the height of a line of the table's text. */
+  .text {
+    /* Dimension */
+    height: var(--mantine-font-size-sm);
+  }
+
   .row + .row,
   .header + .row {
     /* Bordures */

@@ -12,7 +12,7 @@ import {
   splitAmounts,
   type TreasuryBudgetInput,
   treasuryBudgetSchema,
-  storedRecurrence,
+  storedRepetition,
 } from '@ordo/shared';
 import { prisma } from '../../db';
 import { invoiceCategories } from '../accounting/company';
@@ -178,11 +178,11 @@ export async function budgetReport(from: string, to: string, meId: string | null
         { status: 'FORECAST', date: { lte: last } },
       ],
     },
-    select: { status: true, date: true, amount: true, categoryId: true, recurrence: true, lines: { orderBy: BY_POSITION } },
+    select: { status: true, date: true, amount: true, categoryId: true, recurrence: true, exceptions: true, lines: { orderBy: BY_POSITION } },
   });
   for (const entry of entries) {
     const start = formatDay(entry.date);
-    const rule = entry.status === 'FORECAST' ? storedRecurrence(entry.recurrence) : null;
+    const rule = entry.status === 'FORECAST' ? storedRepetition(entry.recurrence, entry.exceptions) : null;
     // Out of the range, an actual entry only counts by its lines of their own day (the check of `add`).
     const days = rule ? occurrenceDates(rule, start, `${from}-01`, lastDayOfMonth(to)) : entry.status === 'ACTUAL' || start >= `${from}-01` ? [start] : [];
     const total = fromDecimal(entry.amount);

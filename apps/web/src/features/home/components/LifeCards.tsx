@@ -49,7 +49,7 @@ export function RoutinesCard({ today }: { today: string }) {
   const list = useMemo(() => {
     if (view) return viewList(shown, (routine) => routine.id);
     const todo = unarchived(routines)
-      .filter((routine) => ['due', 'late'].includes(currentRoutineState(routine, today, doable(routine))))
+      .filter((routine) => ['due', 'late'].includes(currentRoutineState(routine, doable(routine))))
       // Late ones first, then by time to leave (or to do it by), those of any time of the day last.
       .sort(
         (a, b) =>
@@ -58,7 +58,7 @@ export function RoutinesCard({ today }: { today: string }) {
           collator.compare(a.label, b.label),
       );
     return { items: todo.map((routine): ViewItem<Routine> => ({ key: routine.id, group: '', row: routine })), group: undefined };
-  }, [view, shown, routines, today, doable]);
+  }, [view, shown, routines, doable]);
   const loading = !data || isPending || (view !== null && columns.length === 0);
 
   return (
@@ -77,7 +77,7 @@ export function RoutinesCard({ today }: { today: string }) {
           render={({ key, row: routine }) => {
             const waiting = waitingFor(routine, byId);
             // A routine that has sub-routines (a group) is never late.
-            const late = !routine.hasSubRoutines && routine.currentDueDate !== null && routine.currentDueDate < today;
+            const late = currentRoutineState(routine) === 'late';
             return (
               <Group key={key} justify="space-between" wrap="nowrap" gap="xs" className={`${tile.tile} ${classes.row}`}>
                 <Group gap="xs" wrap="nowrap" miw={0}>
@@ -92,11 +92,6 @@ export function RoutinesCard({ today }: { today: string }) {
                   {(routine.windowFrom || routine.windowTo) && (
                     <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
                       {[scheduleOf(routine).leaveAt && `départ ${scheduleOf(routine).leaveAt}`, windowText(windowOf(routine))].filter(Boolean).join(' · ')}
-                    </Text>
-                  )}
-                  {!routine.windowFrom && !routine.windowTo && routine.estimate && (
-                    <Text size="xs" c="dimmed">
-                      {routine.estimate} min
                     </Text>
                   )}
                   {movableOccurrence(routine) && (

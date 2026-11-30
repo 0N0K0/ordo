@@ -275,6 +275,15 @@ export interface ShownSlots {
 }
 
 /**
+ * Instant of a time of a day for the agenda: « 24:00 » (the end of a piece of hours over several days) is the next day's
+ * midnight.
+ * @param {string} date Day.
+ * @param {string} time HH:MM, or « 24:00 ».
+ * @returns {string} Local date-time.
+ */
+export const slotInstant = (date: string, time: string): string => (time === '24:00' ? `${addDays(date, 1)}T00:00:00` : `${date}T${time}:00`);
+
+/**
  * Events of the slots of some schedules, as the agenda shows them, each placed as the display of its kind (or of the
  * subscription to it) asks (`slotPlacements`) and in its look (`slotLook`): in the week and the day, a bar at the top
  * (all-day row) and, in the time grid, their hours (the whole day for an all-day slot) or the whole day in the
@@ -320,7 +329,7 @@ export function slotEvents(sources: readonly ShownSlots[], month: boolean): Even
           // The lane in the id: a line moved to another lane is drawn again (see eventDidMount). The whole day of
           // slots in the background (once a day) apart.
           id: place === 'background' && wholeDay && !slot.allDay ? `work-whole:${slot.scheduleId}:${slot.date}` : `work:${slot.scheduleId}:${slot.date}:${slot.start}:${lane}`,
-          ...(wholeDay ? { start: `${slot.date}T00:00:00`, end: `${addDays(slot.date, 1)}T00:00:00` } : { start: `${slot.date}T${slot.start}:00`, end: `${slot.date}T${slot.end}:00` }),
+          ...(wholeDay ? { start: `${slot.date}T00:00:00`, end: `${addDays(slot.date, 1)}T00:00:00` } : { start: slotInstant(slot.date, slot.start), end: slotInstant(slot.date, slot.end) }),
           ...(place === 'line' ? line(lane) : backgroundEvent),
         });
     }
@@ -332,8 +341,8 @@ export function slotEvents(sources: readonly ShownSlots[], month: boolean): Even
       result.push({
         // Its column in the id: a part placed elsewhere is drawn again (see eventDidMount).
         id: `work:${part.key}:${date}:${part.start}:${part.column}/${part.columns}`,
-        start: `${date}T${part.start}:00`,
-        end: `${date}T${part.end}:00`,
+        start: slotInstant(date, part.start),
+        end: slotInstant(date, part.end),
         ...part.look,
         classNames: [...((part.look.classNames as string[] | undefined) ?? []), classes.slotColumn],
         extendedProps: { ...(part.look.extendedProps as Record<string, unknown> | undefined), slotColumn: part.column, slotColumns: part.columns },
@@ -373,3 +382,15 @@ export function birthdayEvents(birthdays: readonly PersonBirthday[], look: Birth
     }));
   });
 }
+
+/**
+ * Whether « Celle-ci et les suivantes » is offered for an occurrence of an event: a recurring one after the first and
+ * before the last occurrence its series still shows (`firstShownDate`, `lastShownDate` of the API: those deleted alone
+ * left out; no last one: no end).
+ * @param {{ occurrenceDate: string | null, firstShownDate: string | null, lastShownDate: string | null }} occurrence Occurrence.
+ * @returns {boolean} Offered.
+ */
+export const followingOffered = (occurrence: { occurrenceDate: string | null; firstShownDate: string | null; lastShownDate: string | null }): boolean =>
+  occurrence.occurrenceDate !== null &&
+  (occurrence.firstShownDate === null || occurrence.occurrenceDate > occurrence.firstShownDate) &&
+  (occurrence.lastShownDate === null || occurrence.occurrenceDate < occurrence.lastShownDate);

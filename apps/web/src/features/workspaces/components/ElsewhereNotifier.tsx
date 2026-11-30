@@ -68,7 +68,6 @@ const ElsewhereRemindersDocument = graphql(`
       label
       archived
       location
-      estimate
       currentDate
       reminders {
         ...ReminderFields
@@ -82,11 +81,13 @@ const ElsewhereRemindersDocument = graphql(`
           slot
           fromTime
           dueTime
+          endDays
         }
         openingSlots {
           slot
           fromTime
           dueTime
+          endDays
         }
       }
       slots {
@@ -97,6 +98,8 @@ const ElsewhereRemindersDocument = graphql(`
         done
         doneAt
         windows
+        endDays
+        endTime
       }
     }
     workSchedules {

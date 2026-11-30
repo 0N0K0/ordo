@@ -10,6 +10,7 @@ import { hoursAllowDay, readTaskHours, taskDueDay } from '../tasks/task-hours';
 import { entrySeconds, previousOccurrence, type AlarmType } from '../tasks/time';
 import { addDays } from './days';
 import { dayText, weekdayText } from './format';
+import { spanText } from './time-slot';
 import {
   occurrenceReminders,
   parisInstant,
@@ -157,6 +158,11 @@ export interface RemindedRoutineSlot {
   slot: number;
   fromTime: string | null;
   dueTime: string | null;
+  /**
+   * Days from the day its window starts to the day its end (`dueTime`) falls on: a window running past midnight (a
+   * night « 22:00–06:00 »: 1). Optional. Default = 0, the same day.
+   */
+  endDays?: number | null;
 }
 
 /** An occurrence of a routine its reminders ring for (`reminderOccurrences` of the API). */
@@ -188,8 +194,6 @@ export interface RemindedRoutine {
   label: string;
   archived: boolean;
   location?: string | null;
-  /** Time to spend on it, in minutes: the end of a time without « jusqu'à », the start of one without « dès ». */
-  estimate: number | null;
   /** Due day of its current occurrence. */
   currentDate?: string | null;
   reminders: readonly ReminderValue[];
@@ -212,19 +216,19 @@ export type RoutineRing<R> = PlannedRing & { routine: R; slot: number; current: 
 const openingRingDay = (occurrence: Pick<RemindedRoutineOccurrence, 'day' | 'firstDay'>): string | null => (occurrence.firstDay === undefined ? occurrence.day : occurrence.firstDay);
 
 /**
- * Instants the reminders « avant » of a time of the day count from on a day: its start and its end (`routineSlotSpan`,
- * as the agenda shows it: « dès » / « jusqu'à », the other one from the time to spend on it; no end: the Paris midnight
- * after the day), Paris time: on the first day of the opening it shows on for the anchors `start` and `openEnd`, on
- * the due day for `dueStart` and `end`. A time without any hour has none (no reminder « avant »).
+ * Instants the reminders « avant » of a time of the day count from on a day: its start and its end that day
+ * (`routineSlotSpan`, as the agenda shows it; no end: the Paris midnight after the day; a window running past midnight:
+ * its end `endDays` days later, a night « 22:00–06:00 » the next day at 06:00), Paris time: on the first day of
+ * the opening it shows on for the anchors `start` and `openEnd`, on the due day for `dueStart` and `end`. A time
+ * without any hour has none (no reminder « avant »).
  * @param {string} day Day.
  * @param {Omit<RemindedRoutineSlot, 'slot'>} slot Time of the day, with its hours that day.
- * @param {number | null} minutes Time to spend on the routine (`estimate`).
  * @returns {{ start: Date, end: Date } | null} Its start and its end, null without any hour.
  */
-export function routineSlotAnchors(day: string, slot: Omit<RemindedRoutineSlot, 'slot'>, minutes: number | null): { start: Date; end: Date } | null {
-  const span = routineSlotSpan(slot, minutes);
+export function routineSlotAnchors(day: string, slot: Omit<RemindedRoutineSlot, 'slot'>): { start: Date; end: Date } | null {
+  const span = routineSlotSpan(slot);
   if (!span) return null;
-  return { start: parisInstant(day, span.start), end: span.end ? parisInstant(day, span.end) : parisInstant(addDays(day, 1)) };
+  return { start: parisInstant(day, span.start), end: span.end ? parisInstant(addDays(day, slot.endDays ?? 0), span.end) : parisInstant(addDays(day, 1)) };
 }
 
 /**
@@ -276,14 +280,14 @@ export function routineRings<R extends RemindedRoutine>(routines: readonly R[], 
        * @param {readonly RemindedRoutineSlot[]} slots Times of the day, with their hours that day.
        * @param {string} day Day.
        * @param {[ReminderAnchor, ReminderAnchor]} anchors Anchors of their start and of their end.
-       * @returns {(PlannedReminder & { slot: number })[]} Reminders.
+       * @returns {(PlannedReminder & { slot: number, hours: RemindedRoutineSlot, day: string })[]} Reminders, with the hours they ring for and the day they start on.
        */
       const before = (slots: readonly RemindedRoutineSlot[], day: string, [startAnchor, endAnchor]: [ReminderAnchor, ReminderAnchor]) =>
         slots.flatMap((slot) => {
-          const span = routineSlotAnchors(day, slot, routine.estimate);
+          const span = routineSlotAnchors(day, slot);
           if (!span) return [];
           const slotKey = `${key}:${slot.slot}`;
-          return [...remindersBefore(slotKey, span.start, routine.reminders, startAnchor), ...remindersBefore(slotKey, span.end, routine.reminders, endAnchor)].map((reminder) => ({ ...reminder, slot: slot.slot }));
+          return [...remindersBefore(slotKey, span.start, routine.reminders, startAnchor), ...remindersBefore(slotKey, span.end, routine.reminders, endAnchor)].map((reminder) => ({ ...reminder, slot: slot.slot, hours: slot, day }));
         });
       const planned = [
         // From the opening: on the first day it shows on, for the times allowed that day.
@@ -297,8 +301,13 @@ export function routineRings<R extends RemindedRoutine>(routines: readonly R[], 
       return planned.flatMap((reminder) => {
         const at = defer ? defer(routine, reminder.at) : reminder.at;
         if (!at) return [];
+        // A window running past midnight: its hours with the day of its end (« 22:00–06:00 le lendemain », « 22:00 →
+        // jeu. 00:00 »); else those of its time of the day now.
+        const { hours, day } = reminder as { hours?: RemindedRoutineSlot; day?: string };
         const slot = routine.slots.find((item) => item.index === reminder.slot);
-        const lines = [[slot && windowText(slot), routine.location].filter(Boolean).join(' · ')];
+        const night = hours?.endDays ? hours : undefined;
+        const window = night ? (night.fromTime && night.dueTime ? spanText(night.fromTime, night.dueTime, night.endDays ?? 0, day) : windowText(night)) : slot && windowText(slot);
+        const lines = [[window, routine.location].filter(Boolean).join(' · ')];
         return [{ ...reminder, at, title: routine.label, lines, routine, current }];
       });
     });
@@ -397,6 +406,8 @@ export interface DueAlarmFields {
   weekdays: number[];
   endDate: string | null;
   recurrence?: unknown;
+  /** Exceptions of its repetition, kept with the alarm (JSON as stored). */
+  exceptions: unknown;
   lastFiredAt: string | Date | null;
   createdAt: string | Date;
 }
