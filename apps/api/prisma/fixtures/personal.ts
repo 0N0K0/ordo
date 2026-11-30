@@ -265,7 +265,7 @@ export async function seedPersonal({
       typeId: childcare.id,
       startDate: date(addDays(monday, -28)),
       cases: [weekly([1, 2, 4, 5], [range('16:30', '19:30')], 2), weekly([3], [range('12:00', '19:30')], 2)],
-      exceptions: [{ from: addDays(monday, 38), to: addDays(monday, 45), label: 'Chez l’autre parent', cases: [] }],
+      exceptions: [{ date: addDays(monday, 38), to: addDays(monday, 45), kind: 'NONE', label: 'Chez l’autre parent', cases: [] }],
     },
   });
   await subscribeScheduleKind(proWorkspaceId, null);

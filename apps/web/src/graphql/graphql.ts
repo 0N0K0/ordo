@@ -1612,7 +1612,7 @@ export type WorkScheduleInput = {
   endDate?: string | null | undefined;
   /** Without kind: an éphéméride, not a créneau (with one: that of its kind). */
   ephemeris?: boolean | null | undefined;
-  /** Exceptions: { from, to, label, cases }. */
+  /** Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }. */
   exceptions: unknown;
   label: string;
   /** Reminders of an éphéméride, 10 at most; omitted: left unchanged. */

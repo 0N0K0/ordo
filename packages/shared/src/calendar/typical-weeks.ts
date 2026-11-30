@@ -1,10 +1,9 @@
 import { groupBy, joinedKey } from '../core/collections';
 import { plural } from '../core/text';
 import { addDays, daysBetween, isoWeek, isoWeekHasParity, isoYear, printedDay, WEEK_PARITIES, WEEK_PARITY_WORDS, weekdayOfDate, yearOfDay } from '../dates/days';
-import { lastCountedOccurrence, type Recurrence } from '../dates/recurrence';
 import { withoutExceptions } from '../dates/rule-exceptions';
 import { weekStartOf } from '../dates/weeks';
-import { plannedSlots, type PlannedSlot, type WorkScheduleRule } from './work-schedules';
+import { countedUntil, plannedSlots, type PlannedSlot, type WorkScheduleRule } from './work-schedules';
 
 /** Most typical weeks a document of typical weeks shows (one page each). */
 export const TYPICAL_WEEKS_MAX = 6;
@@ -31,21 +30,6 @@ export interface TypicalWeek {
 }
 
 /**
- * Bare rule of a case: without its exceptions. A rule limited to a number of occurrences
- * ends on its last occurrence as it counts them (its exceptions not counted, `lastCountedOccurrence`):
- * the days it gives back are those it skipped, its end does not move.
- * @param {Recurrence} rule Rule of the case.
- * @param {string} start First day its rhythm and its count start from.
- * @returns {Recurrence} Bare rule.
- */
-function bareRule(rule: Recurrence, start: string): Recurrence {
-  const bare = withoutExceptions(rule);
-  if (rule.count === null) return bare;
-  // No occurrence at all (every one an exception): none either, a day before its first one.
-  return { ...bare, count: null, until: lastCountedOccurrence(rule, start) ?? addDays(start, -1) };
-}
-
-/**
  * A schedule reduced to its rules: its cases that repeat, by their bare rule (`bareRule`: without the exceptions of
  * its rule), and without the exceptions of the schedule (days or periods changed, moved or without slots); none when it has no case
  * that repeats.
@@ -53,7 +37,10 @@ function bareRule(rule: Recurrence, start: string): Recurrence {
  * @returns {WorkScheduleRule | null} Schedule of its rules, or none.
  */
 export function ruleOnlySchedule(schedule: WorkScheduleRule): WorkScheduleRule | null {
-  const cases = schedule.cases.flatMap((item) => (item.rule ? [{ ...item, rule: bareRule(item.rule, item.start ?? schedule.startDate) }] : []));
+  // Its number of times turned into the end the schedule gives it (its occurrences « supprimées » not counted).
+  const cases = schedule.cases
+    .map((item) => countedUntil(item, schedule.exceptions, null, schedule.startDate))
+    .flatMap((item) => (item.rule ? [{ ...item, rule: withoutExceptions(item.rule) }] : []));
   return cases.length ? { ...schedule, cases, exceptions: [] } : null;
 }
 

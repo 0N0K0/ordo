@@ -528,6 +528,12 @@ const RESTRICTED_SYNTAX = [
       "FunctionDeclaration[id.name=/^(plural|plurali[sz]e)\\w*$/i], VariableDeclarator[id.name=/^(plural|plurali[sz]e)\\w*$/i]:matches([init.type='ArrowFunctionExpression'], [init.type='FunctionExpression'])",
     message: 'Utiliser plural(count, singulier, pluriel), countOf ou countWith (lib/text) : pas d’aide de pluriel locale.',
   },
+  // A period in words: one brick, its year (and month) said once.
+  {
+    selector:
+      "TemplateLiteral[quasis.0.value.raw=/(^|\\s)[Dd]u $/][quasis.1.value.raw=/^ au /]:matches([expressions.0.callee.property.name=/^day/], [expressions.0.callee.name=/^day/])",
+    message: 'Une période en mots : periodInWords(from, to) (components/recurrence/exceptions), « du 1 au 10 août 2026 ».',
+  },
   // A count and its verb or determiner agree: « 1 élément sera retiré », « sa sous-tâche ».
   {
     selector: "TemplateLiteral:has(> CallExpression[callee.name='countOf']) > TemplateElement[value.raw=/^ (seront|sont|ont) /]",

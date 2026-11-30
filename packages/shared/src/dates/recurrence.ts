@@ -10,6 +10,7 @@ import {
   MAX_RULE_CHANGES,
   MAX_RULE_EXCEPTIONS,
   normalizedExceptions,
+  shiftedException,
   refineExceptionLimits,
   ruleExceptions,
   skippedDays,
@@ -737,12 +738,7 @@ export function prunedExceptions(rule: Recurrence, start: string): Recurrence {
  * @returns {Recurrence} Rule.
  */
 export const shiftedDates = (rule: Recurrence, days: number): Recurrence => ({
-  ...mappedExceptions(rule, (exception) => ({
-    ...exception,
-    date: addDays(exception.date, days),
-    ...(exception.to && { to: addDays(exception.to, days) }),
-    ...(exception.startDate && { startDate: addDays(exception.startDate, days) }),
-  })),
+  ...mappedExceptions(rule, (exception) => shiftedException(exception, days)),
   until: rule.until && addDays(rule.until, days),
 });
 

@@ -3,16 +3,17 @@ import { minutesToTime, timeToMinutes } from '../dates/times';
 import { DAY_MINUTES, type TimeSlotEnd } from '../dates/time-slot';
 import { hoursLengthLimits, limitKey, limitsError, newLimitBreak, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
 import { z } from 'zod';
-import { END_AFTER_START, endAfter, endsAfter, requiredText, shortTextSchema, UserError } from '../core/rules';
+import { END_AFTER_START, endsAfter, requiredText, shortTextSchema, UserError } from '../core/rules';
 import { addDays, daysBetween, monthOfDay, weekdayOfDate, yearOfDay } from '../dates/days';
-import { hasOccurrenceAfter, hasOccurrenceBefore, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, type Duration, type Recurrence } from '../dates/recurrence';
+import { hasOccurrenceAfter, hasOccurrenceBefore, lastCountedOccurrence, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, spanEnd, type Duration, type Recurrence } from '../dates/recurrence';
 import { caseFrom, caseSpanOn, caseSpans, caseUntil, periodCase, repetitionCaseSchema, storedRepetitionCaseSchema, type RepetitionCase } from '../dates/repetition';
-import { MAX_RULE_EXCEPTIONS, ruleExceptions, skippedDays, skippedExceptions, withExceptions } from '../dates/rule-exceptions';
+import { MAX_RULE_EXCEPTIONS, ruleExceptions, ruleExceptionSchema, skippedDays, skippedExceptions, withExceptions, withoutExceptions, shiftedException, type RuleExceptionKind } from '../dates/rule-exceptions';
 import { colorSchema } from '../core/workspace';
 import { timeOfDaySchema, daySchema } from '../dates/times';
 import { monthIndex, ordinal, shiftMonth } from '../dates/months';
 import { ISO_WEEKDAYS, WEEKDAY_SHORT_LABELS } from '../dates/weeks';
 import { startRemindersSchema } from '../dates/reminders';
+import { dayText, weekdayText } from '../dates/format';
 
 /**
  * Hours of a case, in Paris time: from its start to its end, on its day or `days` later (« le lendemain », « J+2 »…);
@@ -355,24 +356,100 @@ const MAX_CASES = 20;
 /** Cases of a period (a schedule's, an exception's, the hours of a task), 20 at most. */
 export const scheduleCasesSchema = z.array(scheduleRepetitionCaseSchema).max(MAX_CASES, '20 cas au plus.');
 
-const exceptionFields = {
-  from: daySchema(),
-  to: daySchema(),
-  label: shortTextSchema.default(''),
-};
+/** Kinds an exception of a schedule may have: « supprimée » (no slot) or « modifiée » (hours of its own). */
+const SCHEDULE_EXCEPTION_KINDS = ['NONE', 'MOVED'] as const satisfies readonly RuleExceptionKind[];
 
-/** Period with its own cases instead of the general ones (none: a pause, holidays…), dates included. */
-const scheduleExceptionSchema = z.object({ ...exceptionFields, cases: scheduleCasesSchema.default([]) }).refine(...endAfter('from', 'to'));
+/** Refusal of an occurrence « modifiée » of a schedule without hours of its own. */
+const MOVED_WITHOUT_HOURS = 'Une occurrence modifiée a ses propres horaires.';
+/** Refusal of an occurrence « supprimée » of a schedule with hours of its own. */
+const NONE_WITH_HOURS = 'Une occurrence supprimée n’a pas d’horaires.';
+
+/**
+ * Exception of a schedule, in the common shape of the exceptions (`ruleExceptionSchema`: a day, or a period `date` →
+ * `to`, and its kind), with its reason (« Congés ») and, « modifiée », the hours it has instead of the general ones (its
+ * cases); « supprimée »: no slot those days. Dates included.
+ */
+const scheduleExceptionFields = ruleExceptionSchema.pick({ date: true, to: true, startDate: true }).extend({ kind: z.enum(SCHEDULE_EXCEPTION_KINDS), label: shortTextSchema.default('') });
+
+/** Refusal of a period, or an occurrence « supprimée », moved to another day: only an occurrence « modifiée » of a day moves. */
+const MOVED_DAY_ONLY = 'Seule une occurrence modifiée d’un jour se déplace à un autre jour.';
+const scheduleExceptionSchema = scheduleExceptionFields
+  .extend({ cases: scheduleCasesSchema.default([]) })
+  .superRefine((exception, context) => {
+    if (exception.to && exception.to < exception.date) context.addIssue({ code: 'custom', path: ['to'], message: END_AFTER_START });
+    if (exception.kind === 'MOVED' && !exception.cases.length) context.addIssue({ code: 'custom', path: ['cases'], message: MOVED_WITHOUT_HOURS });
+    if (exception.kind === 'NONE' && exception.cases.length) context.addIssue({ code: 'custom', path: ['cases'], message: NONE_WITH_HOURS });
+    if (exception.startDate && (exception.kind !== 'MOVED' || (exception.to ?? exception.date) > exception.date)) context.addIssue({ code: 'custom', path: ['startDate'], message: MOVED_DAY_ONLY });
+  });
 export type ScheduleException = z.infer<typeof scheduleExceptionSchema>;
 
-/** Planned time slots: a label, a kind, a period, its cases, and exceptions (periods with cases of their own). */
+/**
+ * Last day of an exception of a schedule: that of its period, else its day.
+ * @param {Pick<ScheduleException, 'date' | 'to'>} exception Exception.
+ * @returns {string} Day, included.
+ */
+export const scheduleExceptionEnd = (exception: Pick<ScheduleException, 'date' | 'to'>): string => (exception.to && exception.to > exception.date ? exception.to : exception.date);
+
+/**
+ * Order of the exceptions of a schedule: by their day, then their last day.
+ * @param {Pick<ScheduleException, 'date' | 'to'>} a Exception.
+ * @param {Pick<ScheduleException, 'date' | 'to'>} b Other one.
+ * @returns {number} Order.
+ */
+const byScheduleExceptionDay = (a: Pick<ScheduleException, 'date' | 'to'>, b: Pick<ScheduleException, 'date' | 'to'>): number =>
+  a.date.localeCompare(b.date) || scheduleExceptionEnd(a).localeCompare(scheduleExceptionEnd(b));
+
+/**
+ * Exception of a schedule over a period: « modifiée » with the hours given (its cases), else « supprimée »; a period of
+ * one day is that day; a day « modifiée » may take place on another day (`startDate`: its hours there, none on its own).
+ * @param {{ date: string, to?: string | null, startDate?: string | null, label?: string, cases?: readonly ScheduleCase[] }} period Period, day it moves to, reason and hours.
+ * @returns {ScheduleException} Exception.
+ */
+export function scheduleException(period: { date: string; to?: string | null; startDate?: string | null; label?: string; cases?: readonly ScheduleCase[] }): ScheduleException {
+  const cases = [...(period.cases ?? [])];
+  const days = period.to && period.to > period.date;
+  return {
+    date: period.date,
+    ...(days && { to: period.to }),
+    kind: cases.length ? 'MOVED' : 'NONE',
+    // Moved to another day: an occurrence « modifiée » of a day only.
+    ...(cases.length && !days && period.startDate && period.startDate !== period.date && { startDate: period.startDate }),
+    label: period.label ?? '',
+    cases,
+  };
+}
+
+/** Refusal of a second exception on a day that has one. */
+const DAY_TAKEN = 'Ce jour a déjà une exception.';
+/** Refusal of a second exception over a period that has one. */
+const PERIOD_TAKEN = 'Cette période a déjà une exception.';
+
+/**
+ * First exception of a schedule over the same days as one before it (a day, or a period with the same first and last
+ * days: one exception each), with its refusal (« Ce jour a déjà une exception. », « Cette période a déjà une
+ * exception. »): checked on save (`workScheduleSchema`) and shown in the list of exceptions under it.
+ * @param {readonly Pick<ScheduleException, 'date' | 'to'>[]} exceptions Exceptions.
+ * @returns {{ index: number, message: string } | null} Exception refused, none.
+ */
+export function scheduleExceptionsError(exceptions: readonly Pick<ScheduleException, 'date' | 'to'>[]): { index: number; message: string } | null {
+  const seen = new Set<string>();
+  for (const [index, exception] of exceptions.entries()) {
+    const end = scheduleExceptionEnd(exception);
+    const key = `${exception.date}/${end}`;
+    if (seen.has(key)) return { index, message: end === exception.date ? DAY_TAKEN : PERIOD_TAKEN };
+    seen.add(key);
+  }
+  return null;
+}
+
+/** Planned time slots: a label, a kind, a period, its cases, and exceptions (days or periods « supprimées » or « modifiées »). */
 export const workScheduleSchema = z
   .object({
     label: requiredText(),
     startDate: daySchema(),
     endDate: daySchema().nullable(),
     cases: scheduleCasesSchema.min(1, 'Ajoutez au moins un cas.'),
-    exceptions: z.array(scheduleExceptionSchema).max(200, '200 exceptions au plus.'),
+    exceptions: z.array(scheduleExceptionSchema).max(MAX_RULE_EXCEPTIONS, `${MAX_RULE_EXCEPTIONS} exceptions au plus.`),
     /** Kind of time it plans; none: working hours (or, an éphéméride, no kind). */
     typeId: z.string().nullish(),
     /** An éphéméride, not a créneau: with a kind, that of the kind (set by the API). */
@@ -384,6 +461,8 @@ export const workScheduleSchema = z
   })
   .superRefine((schedule, context) => {
     if (!endsAfter(schedule.startDate, schedule.endDate)) context.addIssue({ code: 'custom', path: ['endDate'], message: END_AFTER_START });
+    const taken = scheduleExceptionsError(schedule.exceptions);
+    if (taken) context.addIssue({ code: 'custom', path: ['exceptions', taken.index, 'date'], message: taken.message });
   });
 export type WorkScheduleInput = z.input<typeof workScheduleSchema>;
 
@@ -448,15 +527,8 @@ export interface PlannedSlot {
   scheduleId: string;
   /** A day of hours over several days: the day they start on and those hours (moved or changed as a whole, from their panel). Optional. */
   partOf?: { date: string; range: TimeRange };
-}
-
-/** Paused period of a schedule (an exception without cases) overlapping a period. */
-interface PlannedPause {
-  from: string;
-  to: string;
-  label: string;
-  scheduleId: string;
-  scheduleLabel: string;
+  /** An occurrence « modifiée » moved to this day: the day of its rule, whose exception holds it. Optional. */
+  movedFrom?: string;
 }
 
 /**
@@ -567,16 +639,131 @@ function caseOn(item: ScheduleCase, periodStart: string, date: string): boolean 
 }
 
 /**
- * Cases in force on a date: those of the exception covering it (the one started last, then the shorter, when several do), or else
- * the general ones; with the first day of their period.
+ * Exception of a schedule a day follows, among those covering it: the one started last; on the same day, the shorter
+ * one (a day changed within a longer exception).
+ * @param {readonly ScheduleException[]} exceptions Exceptions.
+ * @param {string} date YYYY-MM-DD.
+ * @returns {ScheduleException | null} Exception, none.
+ */
+export function scheduleExceptionOn(exceptions: readonly ScheduleException[], date: string): ScheduleException | null {
+  return (
+    exceptions
+      .filter((item) => item.date <= date && date <= scheduleExceptionEnd(item))
+      .sort((a, b) => b.date.localeCompare(a.date) || scheduleExceptionEnd(a).localeCompare(scheduleExceptionEnd(b)))[0] ?? null
+  );
+}
+
+/**
+ * Cases in force on a date: those of the exception covering it (the one started last, then the shorter, when several
+ * do: « modifiée », its own; « supprimée », none), or else the general ones; with the first day of their period.
  * @param {WorkScheduleRule} schedule Schedule.
  * @param {string} date YYYY-MM-DD.
  * @returns {{ cases: readonly ScheduleCase[], from: string, exception: ScheduleException | null }} Cases.
  */
 function casesOn(schedule: WorkScheduleRule, date: string): { cases: readonly ScheduleCase[]; from: string; exception: ScheduleException | null } {
-  // The one started last; on the same day, the shorter one (a day changed within a longer exception).
-  const exception = schedule.exceptions.filter((item) => item.from <= date && date <= item.to).sort((a, b) => b.from.localeCompare(a.from) || a.to.localeCompare(b.to))[0];
-  return exception ? { cases: exception.cases, from: exception.from, exception } : { cases: schedule.cases, from: schedule.startDate, exception: null };
+  const exception = scheduleExceptionOn(schedule.exceptions, date);
+  // « Modifiée » moved to another day: its hours are there, none on its own day.
+  const cases = exception ? (exception.kind === 'MOVED' && !exception.startDate ? exception.cases : []) : schedule.cases;
+  return { cases: cases.map((item) => withSkippedOccurrences(item, schedule.exceptions, exception)), from: exception ? exception.date : schedule.startDate, exception };
+}
+
+/**
+ * Case as written back to its schedule: its rule of its rhythm alone (its occurrences « supprimées » are those of the
+ * schedule, `withSkippedOccurrences`).
+ * @param {ScheduleCase} item Case.
+ * @returns {ScheduleCase} Case.
+ */
+const rhythmCase = (item: ScheduleCase): ScheduleCase => (item.rule && ruleExceptions(item.rule).length ? { ...item, rule: withoutExceptions(item.rule) } : item);
+
+/** Days « supprimée » of a list of exceptions, once per list. */
+const deletedCache = new WeakMap<readonly ScheduleException[], ReadonlySet<string>>();
+
+/**
+ * Days where the exception a day follows (`scheduleExceptionOn`) is « supprimée », read once per list of exceptions
+ * (never changed in place), `MAX_RULE_EXCEPTIONS` days in all at most.
+ * @param {readonly ScheduleException[]} exceptions Exceptions.
+ * @returns {ReadonlySet<string>} Days.
+ */
+function deletedDaysOf(exceptions: readonly ScheduleException[]): ReadonlySet<string> {
+  const known = deletedCache.get(exceptions);
+  if (known) return known;
+  // In the order a day follows them: the one started last, then the shorter; the first one met wins.
+  const ordered = [...exceptions].sort((a, b) => b.date.localeCompare(a.date) || scheduleExceptionEnd(a).localeCompare(scheduleExceptionEnd(b)));
+  const seen = new Set<string>();
+  const days = new Set<string>();
+  for (const exception of ordered) {
+    for (let day = exception.date; day <= scheduleExceptionEnd(exception) && days.size < MAX_RULE_EXCEPTIONS; day = addDays(day, 1)) {
+      if (seen.has(day)) continue;
+      seen.add(day);
+      if (exception.kind === 'NONE') days.add(day);
+    }
+  }
+  deletedCache.set(exceptions, days);
+  return days;
+}
+
+/** Cases read with the occurrences « supprimées » of their schedule, once per list of exceptions (never changed in place: a change is a new list). */
+const skippedCache = new WeakMap<readonly ScheduleException[], Map<ScheduleException | null, WeakMap<ScheduleCase, ScheduleCase>>>();
+
+/**
+ * Case read with the occurrences « supprimées » of its schedule that do not take place: those whose every day the
+ * exceptions without hours of the schedule cover, so that they take no place in its number of times (only a rule
+ * limited to a number of times: any other one is not changed, the days are left out anyway, `casesOn`). The one
+ * reader of the cases of a schedule (`casesOn`, `plannedSlots`, the moves, the typical weeks); written back through
+ * `rhythmCase`.
+ * @param {ScheduleCase} item Case.
+ * @param {readonly ScheduleException[]} exceptions Exceptions of the schedule.
+ * @returns {ScheduleCase} Case.
+ */
+export function withSkippedOccurrences(item: ScheduleCase, exceptions: readonly ScheduleException[], owner: ScheduleException | null = null): ScheduleCase {
+  const { rule } = item;
+  if (!rule || rule.count === null || !exceptions.some((exception) => exception.kind === 'NONE')) return item;
+  const byOwner = skippedCache.get(exceptions) ?? new Map<ScheduleException | null, WeakMap<ScheduleCase, ScheduleCase>>();
+  skippedCache.set(exceptions, byOwner);
+  const byCase = byOwner.get(owner) ?? new WeakMap<ScheduleCase, ScheduleCase>();
+  byOwner.set(owner, byCase);
+  const known = byCase.get(item);
+  if (known) return known;
+  const none = exceptions.filter((exception) => exception.kind === 'NONE');
+  // A day without slot: the exception it follows (`casesOn`) is « supprimée »; and a day its cases are in force: the
+  // days of its period for those of an exception, those no exception « modifiée » covers for the general ones.
+  const deleted = deletedDaysOf(exceptions);
+  const moved = exceptions.filter((exception) => exception.kind === 'MOVED');
+  const inForce = (day: string) =>
+    owner ? owner.date <= day && day <= scheduleExceptionEnd(owner) : !moved.some((exception) => exception.date <= day && day <= scheduleExceptionEnd(exception));
+  const covered = (day: string) => deleted.has(day) && inForce(day);
+  const duration = rule.duration ?? ONE_DAY;
+  const skipped: string[] = [];
+  for (const exception of none) {
+    for (let day = exception.date; day <= scheduleExceptionEnd(exception) && skipped.length < MAX_RULE_EXCEPTIONS; day = addDays(day, 1)) {
+      const end = spanEnd(duration, day);
+      let whole = covered(day);
+      for (let other = addDays(day, 1); other <= end && whole; other = addDays(other, 1)) whole = covered(other);
+      if (whole) skipped.push(day);
+    }
+  }
+  const read = skipped.length ? { ...item, rule: withExceptions(rule, [...ruleExceptions(rule), ...skippedExceptions(skipped)]) } : item;
+  byCase.set(item, read);
+  return read;
+}
+
+/**
+ * Case limited to a number of times read as ending on its last occurrence as its schedule counts it (its occurrences
+ * « supprimées » taking no place, `withSkippedOccurrences`): its number of times turned into that end, its rule of its
+ * rhythm alone; any other case as it is. The days it gives back are those it skipped, its end does not move (typical
+ * weeks, the days a deleted day would have).
+ * @param {ScheduleCase} item Case.
+ * @param {readonly ScheduleException[]} exceptions Exceptions of the schedule.
+ * @param {ScheduleException | null} owner Exception whose cases it is, none: a general one.
+ * @param {string} periodStart First day of its period (its rhythm counts from it without a « Début »).
+ * @returns {ScheduleCase} Case.
+ */
+export function countedUntil(item: ScheduleCase, exceptions: readonly ScheduleException[], owner: ScheduleException | null, periodStart: string): ScheduleCase {
+  if (!item.rule || item.rule.count === null) return item;
+  const { rule } = withSkippedOccurrences(item, exceptions, owner);
+  const start = item.start ?? periodStart;
+  // No occurrence at all (every one deleted): none either, a day before its first one.
+  return { ...item, rule: { ...withoutExceptions(rule!), count: null, until: lastCountedOccurrence(rule!, start) ?? addDays(start, -1) } };
 }
 
 /**
@@ -598,34 +785,91 @@ export function plannedSlots(schedules: readonly WorkScheduleRule[], from: strin
      * @param {string} periodStart First day of their period.
      * @returns {{ days: Set<string>, times: ScheduleTimes }[]} Cases.
      */
-    const covered = (cases: readonly ScheduleCase[], periodStart: string) =>
+    const covered = (cases: readonly ScheduleCase[], periodStart: string, owner: ScheduleException | null) =>
       cases.map((item) => {
         // Each day with the first day of its occurrence (the days its hours choose count from it).
         const days = new Map<string, string>();
-        for (const span of caseSpans(item, periodStart, scanFrom, to)) for (let day = span.start; day <= span.end; day = addDays(day, 1)) if (!days.has(day)) days.set(day, span.start);
+        for (const span of caseSpans(withSkippedOccurrences(item, schedule.exceptions, owner), periodStart, scanFrom, to))
+          for (let day = span.start; day <= span.end; day = addDays(day, 1)) if (!days.has(day)) days.set(day, span.start);
         return { days, times: item.times, rule: item.rule };
       });
-    const general = covered(schedule.cases, schedule.startDate);
-    const exceptions = new Map(schedule.exceptions.map((exception) => [exception, covered(exception.cases, exception.from)]));
-    for (let date = scanFrom < schedule.startDate ? schedule.startDate : scanFrom; date <= to; date = addDays(date, 1)) {
-      if (schedule.endDate && date > schedule.endDate) break;
-      const { exception } = casesOn(schedule, date);
-      for (const { days, times, rule } of exception ? (exceptions.get(exception) ?? []) : general) {
+    const general = covered(schedule.cases, schedule.startDate, null);
+    const exceptions = new Map(schedule.exceptions.map((exception) => [exception, covered(exception.cases, exception.date, exception)]));
+    // Occurrences « modifiée » moved to another day: their hours on that day, counted from it.
+    const movedIn = schedule.exceptions.filter((exception) => exception.kind === 'MOVED' && exception.startDate).map((exception) => ({ exception, cases: covered(exception.cases, exception.startDate!, exception) }));
+    /**
+     * Slots some cases give a day.
+     * @param {string} date Day.
+     * @param {ReturnType<typeof covered>} cases Cases, with the days they cover.
+     * @param {string} [movedFrom] Day of the rule of an occurrence moved there. Optional.
+     * @returns {void}
+     */
+    const push = (date: string, cases: ReturnType<typeof covered>, movedFrom?: string) => {
+      for (const { days, times, rule } of cases) {
         const occurrenceStart = days.get(date);
         if (occurrenceStart === undefined) continue;
         if (times.allDay) {
-          if (date >= from) result.push({ date, start: '00:00', end: '24:00', allDay: true, scheduleId: schedule.id });
+          if (date >= from) result.push({ date, start: '00:00', end: '24:00', allDay: true, scheduleId: schedule.id, ...(movedFrom && { movedFrom }) });
           continue;
         }
         // Hours over several days: a piece each day, all of them from the period of their start day, none after its end.
         for (const range of times.ranges.filter((other) => rangeOn(other, rule, date, occurrenceStart)))
           for (const piece of rangePieces(date, range))
             if (piece.date >= from && piece.date <= to && (!schedule.endDate || piece.date <= schedule.endDate))
-              result.push({ ...piece, allDay: false, scheduleId: schedule.id, ...(range.days ? { partOf: { date, range } } : {}) });
+              result.push({ ...piece, allDay: false, scheduleId: schedule.id, ...(range.days ? { partOf: { date, range } } : {}), ...(movedFrom && { movedFrom }) });
       }
+    };
+    for (let date = scanFrom < schedule.startDate ? schedule.startDate : scanFrom; date <= to; date = addDays(date, 1)) {
+      if (schedule.endDate && date > schedule.endDate) break;
+      const { exception } = casesOn(schedule, date);
+      // Moved to another day: nothing on its own day.
+      if (!exception?.startDate) push(date, exception ? (exceptions.get(exception) ?? []) : general);
+      for (const moved of movedIn) if (moved.exception.startDate === date) push(date, moved.cases, moved.exception.date);
     }
   }
   return result.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
+}
+
+/**
+ * Exceptions of a schedule as it stores them, in order of their day, a period of one day as that day: a day « supprimée » without reason that has no
+ * slot starting that day once it is taken away (its cases, its period or the exception covering it changed since) is
+ * dropped, as the exceptions no longer on a day of their rule elsewhere; periods and days with a reason are kept.
+ * @param {WorkScheduleRule} schedule Schedule.
+ * @returns {ScheduleException[]} Exceptions.
+ */
+export function prunedScheduleExceptions(schedule: WorkScheduleRule): ScheduleException[] {
+  // A period of one day is that day.
+  const exceptions = schedule.exceptions.map((exception): ScheduleException => {
+    if (!exception.to || exception.to > exception.date) return exception;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: a day.
+    const { to, ...day } = exception;
+    return day;
+  });
+  const candidate = (exception: ScheduleException) => exception.kind === 'NONE' && !exception.to && !exception.label;
+  const candidates = exceptions.filter(candidate);
+  if (!candidates.length) return [...exceptions].sort(byScheduleExceptionDay);
+  // One reading over their days, every one of them taken away, the numbers of times turned into the end they have
+  // with all of them (`countedUntil`): the occurrences before a day are the same without that day alone, and that day
+  // takes place then only if the series reaches past it; so a slot starting there in that reading is one without that
+  // day alone, and none there is none without it.
+  const kept = exceptions.filter((exception) => !candidate(exception));
+  const reading: WorkScheduleRule = {
+    ...schedule,
+    cases: schedule.cases.map((item) => countedUntil(item, schedule.exceptions, null, schedule.startDate)),
+    exceptions: kept.map((exception) => {
+      const owner = schedule.exceptions[exceptions.indexOf(exception)];
+      return exception.cases.length ? { ...exception, cases: exception.cases.map((item) => countedUntil(item, schedule.exceptions, owner, exception.date)) } : exception;
+    }),
+  };
+  const days = candidates.map((exception) => exception.date).sort();
+  const starting = new Set(
+    plannedSlots([reading], days[0], days[days.length - 1])
+      .filter((slot) => !slot.partOf || slot.partOf.date === slot.date)
+      .map((slot) => slot.date),
+  );
+  return exceptions
+    .filter((exception) => !candidate(exception) || starting.has(exception.date))
+    .sort(byScheduleExceptionDay);
 }
 
 /** First day the rhythm of cases out of any schedule (the « Horaires » of a task) counts from when they have no « Début »: a Monday. */
@@ -669,21 +913,6 @@ export function scheduleRuns(schedule: WorkScheduleRule, from: string, to: strin
     runs.push({ day: slot.date, start: slot.start });
   }
   return runs;
-}
-
-/**
- * Paused periods of the schedules (exceptions without cases) overlapping two dates (included).
- * @param {readonly WorkScheduleRule[]} schedules Schedules.
- * @param {string} from First date.
- * @param {string} to Last date.
- * @returns {PlannedPause[]} Pauses.
- */
-export function plannedPauses(schedules: readonly WorkScheduleRule[], from: string, to: string): PlannedPause[] {
-  return schedules.flatMap((schedule) =>
-    schedule.exceptions
-      .filter((exception) => !exception.cases.length && exception.from <= to && exception.to >= from)
-      .map((exception) => ({ from: exception.from, to: exception.to, label: exception.label, scheduleId: schedule.id, scheduleLabel: schedule.label })),
-  );
 }
 
 /**
@@ -831,17 +1060,23 @@ export const hoursOverDaysKept = (item: ScheduleCase): boolean => {
 };
 
 /**
- * Exceptions stored or received (JSON), validated (invalid ones left out); their cases of the former form converted.
+ * Exceptions stored or received (JSON), validated one by one (an invalid one left out), in order of their day; the
+ * cases of an occurrence « modifiée » read as those of a period (`readScheduleCases`).
  * @param {unknown} value Exceptions.
  * @returns {ScheduleException[]} Exceptions.
  */
 export function readScheduleExceptions(value: unknown): ScheduleException[] {
   if (!Array.isArray(value)) return [];
-  return value.flatMap((item: unknown) => {
-    const parsed = z.object({ ...exceptionFields, cases: z.unknown() }).safeParse(item);
-    if (!parsed.success || parsed.data.to < parsed.data.from) return [];
-    return [{ from: parsed.data.from, to: parsed.data.to, label: parsed.data.label, cases: readScheduleCases(parsed.data.cases ?? [], parsed.data.from) }];
-  });
+  return value
+    .flatMap((item: unknown) => {
+      const parsed = scheduleExceptionFields.extend({ cases: z.unknown().optional() }).safeParse(item);
+      if (!parsed.success || (parsed.data.to && parsed.data.to < parsed.data.date)) return [];
+      const { cases: stored, kind, ...period } = parsed.data;
+      // In the one shape (`scheduleException`: a period of one day is that day, only a day « modifiée » moves); hours
+      // of its own all unreadable: no slot those days rather than the general ones.
+      return [scheduleException({ ...period, cases: kind === 'NONE' ? [] : readScheduleCases(stored ?? [], period.date) })];
+    })
+    .sort(byScheduleExceptionDay);
 }
 
 /** Former format of a schedule (slots per weekday every n weeks, pauses), read to convert it. */
@@ -850,7 +1085,7 @@ const legacyPauseSchema = z.object({ from: daySchema(), to: daySchema(), label: 
 
 /**
  * Cases and exceptions of a schedule stored in the former format: the weekdays with the same hours become one
- * case (every n weeks from the first week), the pauses exceptions without cases.
+ * case (every n weeks from the first week), the pauses periods of occurrences « supprimées ».
  * @param {{ startDate: string, intervalWeeks: number, slots: unknown, pauses: unknown }} legacy Former fields.
  * @returns {{ cases: ScheduleCase[], exceptions: ScheduleException[] }} Cases and exceptions.
  */
@@ -895,7 +1130,7 @@ export function fromLegacySchedule(legacy: { startDate: string; intervalWeeks: n
       );
       return converted ? [converted] : [];
     }),
-    exceptions: (pauses.success ? pauses.data : []).map((pause) => ({ from: pause.from, to: pause.to, label: pause.label, cases: [] })),
+    exceptions: (pauses.success ? pauses.data : []).filter((pause) => pause.to >= pause.from).map((pause) => scheduleException({ date: pause.from, to: pause.to, label: pause.label })),
   };
 }
 
@@ -1006,6 +1241,8 @@ export interface ScheduleSlotTime {
   allDay: boolean;
   /** Days after that day its end is on (hours over several days, kept as they are by a change of another slot). Optional. */
   days?: number;
+  /** An occurrence « modifiée » moved to that day: the day of its rule (`PlannedSlot.movedFrom`), not a slot of that day. Optional. */
+  movedFrom?: string;
 }
 
 /** Day and hours of a slot changed from the calendar (its panel): the end after the start, but for the whole day. */
@@ -1081,16 +1318,39 @@ const singleSlotCase = (slot: ScheduleSlotTime): ScheduleCase => ({
 });
 
 /**
- * Exceptions with one day given its own slots (each slot its own case: they may overlap); an exception of that day
- * alone is replaced (its label kept).
+ * Exceptions with one day given its own slots (each slot its own case: they may overlap), the occurrence of that day
+ * « modifiée »; without any slot left, « supprimée » (`withScheduleDay`).
  * @param {readonly ScheduleException[]} exceptions Exceptions.
  * @param {string} date Day.
  * @param {readonly ScheduleSlotTime[]} slots Slots of the day.
  * @returns {ScheduleException[]} Exceptions.
  */
-function withDaySlots(exceptions: readonly ScheduleException[], date: string, slots: readonly ScheduleSlotTime[]): ScheduleException[] {
-  const own = exceptions.find((item) => item.from === date && item.to === date);
-  return [...exceptions.filter((item) => item !== own), { from: date, to: date, label: own?.label ?? '', cases: slots.map(singleSlotCase) }];
+const withDaySlots = (exceptions: readonly ScheduleException[], date: string, slots: readonly ScheduleSlotTime[]): ScheduleException[] =>
+  withScheduleDay(exceptions, date, slots.map(singleSlotCase));
+
+/**
+ * Refusal of a change of a day whose own occurrence is moved to another day: its exception would be lost.
+ * @param {ScheduleException} exception Exception of that day, moved (`startDate`).
+ * @returns {string} « Le 5 nov. 2026 a son horaire déplacé au jeu. 12 nov. : rétablissez-le d’abord pour y déplacer un horaire d’un jour qui en garde d’autres. »
+ */
+const movedAwayRefusal = (exception: ScheduleException): string =>
+  `Le ${dayText(exception.date)} a son horaire déplacé au ${weekdayText(exception.startDate!)} : rétablissez-le d’abord pour y déplacer un horaire d’un jour qui en garde d’autres.`;
+
+/**
+ * Exceptions of a schedule with the occurrence of a day « modifiée » (hours given: its cases) or « supprimée » (none):
+ * the one way a day is changed alone, from the calendar as from the list of its exceptions; an exception of that day
+ * alone is replaced (its reason kept).
+ * @param {readonly ScheduleException[]} exceptions Exceptions.
+ * @param {string} date Day.
+ * @param {readonly ScheduleCase[]} [cases] Hours of the day. Optional. Default = none: « supprimée ».
+ * @param {string | null} [startDate] Day it takes place on instead, with those hours (a move). Optional. Default = its own.
+ * @returns {ScheduleException[]} Exceptions, in order of their day.
+ */
+export function withScheduleDay(exceptions: readonly ScheduleException[], date: string, cases: readonly ScheduleCase[] = [], startDate: string | null = null): ScheduleException[] {
+  const own = exceptions.find((item) => item.date === date && !item.to);
+  // Its own occurrence moved to another day is never lost: restored first.
+  if (own?.startDate) throw new UserError(movedAwayRefusal(own));
+  return [...exceptions.filter((item) => item !== own), scheduleException({ date, label: own?.label, cases, startDate })].sort(byScheduleExceptionDay);
 }
 
 /**
@@ -1101,8 +1361,9 @@ function withDaySlots(exceptions: readonly ScheduleException[], date: string, sl
  */
 const daySlots = (schedule: WorkScheduleRule, date: string): ScheduleSlotTime[] =>
   plannedSlots([schedule], date, date)
-    // Hours over several days: those starting that day as a whole, the others (started before) left to their day.
-    .filter((slot) => !slot.partOf || slot.partOf.date === date)
+    // Hours over several days: those starting that day as a whole, the others (started before) left to their day; those
+    // moved there from another day left to the exception holding them.
+    .filter((slot) => (!slot.partOf || slot.partOf.date === date) && !slot.movedFrom)
     .map((slot) => (slot.partOf ? { date, start: slot.partOf.range.start, end: slot.partOf.range.end, allDay: false, days: slot.partOf.range.days } : { date, start: slot.start, end: slot.end, allDay: slot.allDay }));
 
 /**
@@ -1129,7 +1390,10 @@ const sameHours = (a: ScheduleSlotTime, b: ScheduleSlotTime) => a.allDay === b.a
  * Default = none (every day).
  * @returns {ScheduleCase | null} Case, none without occurrence from `since`.
  */
-function movedCase(item: ScheduleCase, periodStart: string, date: string, change: ScheduleSlotTime, since: string | null, chosen: Recurrence | null, range?: TimeRange): ScheduleCase | null {
+function movedCase(original: ScheduleCase, periodStart: string, date: string, change: ScheduleSlotTime, since: string | null, chosen: Recurrence | null, range?: TimeRange): ScheduleCase | null {
+  // Cut first, on its own rhythm (its number of times counted on the days it had), then moved.
+  const item = since ? caseFrom(original, since, periodStart) : original;
+  if (!item) return null;
   const days = daysBetween(date, change.date);
   const own = range ? effectiveRangeDays(range, item.rule) : null;
   const chosenDays = turnedRangeDays({ start: change.start, end: change.end, ...(own?.onWeekdays && { onWeekdays: own.onWeekdays }), ...(own?.onDays && { onDays: own.onDays }) }, days);
@@ -1137,8 +1401,7 @@ function movedCase(item: ScheduleCase, periodStart: string, date: string, change
   // The rhythm moves from the first day of the occurrence (a slot on a later day of an occurrence of several days).
   const first = caseSpanOn(item, periodStart, date)?.start ?? date;
   const moved = movedCaseRhythm(item, periodStart, first, addDays(first, days), chosen);
-  const next = recutRangeDays(moved ? { ...result, ...moved } : result, periodStart);
-  return next && since ? caseFrom(next, since, periodStart) : next;
+  return recutRangeDays(moved ? { ...result, ...moved } : result, periodStart);
 }
 
 /**
@@ -1248,15 +1511,20 @@ function shiftedPeriodCases(cases: readonly ScheduleCase[], periodStart: string,
 function shiftedSchedule(schedule: WorkScheduleRule, days: number, chosen: Recurrence | null): ChangedSchedule {
   const lastDayCases = [...schedule.cases, ...schedule.exceptions.flatMap((exception) => exception.cases)].filter((item) => isLastDayRule(item.rule));
   if (days !== 0 && lastDayCases.length > 1) throw new UserError(LAST_DAY_CASES_REFUSAL);
+  /**
+   * Cases read with the occurrences « supprimées » of the schedule (their number of times counted without them).
+   * @param {readonly ScheduleCase[]} cases Cases.
+   * @param {ScheduleException | null} owner Exception whose cases they are, none: the general ones.
+   * @returns {ScheduleCase[]} Cases.
+   */
+  const read = (cases: readonly ScheduleCase[], owner: ScheduleException | null) => cases.map((item) => withSkippedOccurrences(item, schedule.exceptions, owner));
   return {
     startDate: addDays(schedule.startDate, days),
     endDate: schedule.endDate && addDays(schedule.endDate, days),
-    cases: shiftedPeriodCases(schedule.cases, schedule.startDate, schedule.endDate, days, chosen),
+    cases: shiftedPeriodCases(read(schedule.cases, null), schedule.startDate, schedule.endDate, days, chosen).map(rhythmCase),
     exceptions: schedule.exceptions.map((exception) => ({
-      ...exception,
-      from: addDays(exception.from, days),
-      to: addDays(exception.to, days),
-      cases: shiftedPeriodCases(exception.cases, exception.from, exception.to, days, chosen),
+      ...shiftedException(exception, days),
+      cases: shiftedPeriodCases(read(exception.cases, exception), exception.date, scheduleExceptionEnd(exception), days, chosen).map(rhythmCase),
     })),
   };
 }
@@ -1291,15 +1559,58 @@ export function changedScheduleSlot(schedule: WorkScheduleRule, slot: ScheduleSl
   const period = { startDate: schedule.startDate, endDate: schedule.endDate };
   if (change && change.date !== slot.date && schedule.ephemeris && (schedule.startDate === schedule.endDate || scope === 'ALL')) {
     const moved = shiftedSchedule(schedule, daysBetween(slot.date, change.date), movedRule);
-    const there = { ...slot, date: change.date };
+    const days = daysBetween(slot.date, change.date);
+    const there = { ...slot, date: change.date, ...(slot.movedFrom && { movedFrom: addDays(slot.movedFrom, days) }) };
     return sameHours(there, change) ? moved : changedScheduleSlot({ ...schedule, ...moved }, there, change, 'ALL');
   }
   if (change && (change.date < schedule.startDate || (schedule.endDate && change.date > schedule.endDate))) throw new UserError(words.outside);
+  // An occurrence moved to this day from another one: its exception changes, whatever the scope (it is one occurrence).
+  // « Celle-ci et les suivantes », « Toutes » from an occurrence moved to another day: its series changes from its own
+  // day, computed without the exception of the move; a change keeps it as it is, a deletion takes it away with the days
+  // it takes (all of them, or that day and the following ones).
+  const fromSeries = scope === 'THIS' ? null : movedScheduleSeries(schedule, slot);
+  if (fromSeries) {
+    const { holder, without, series } = fromSeries;
+    const given = change && (slot.movedFrom ? seriesChange(series, slot, change) : change);
+    const next = changedScheduleSlot(without, series, given, scope, movedRule);
+    if (!change || !given) return next;
+    // Its move follows the series by as many days, as the occurrences of an event changed alone do; dragged itself,
+    // it goes where it is dropped.
+    const days = daysBetween(series.date, given.date);
+    const kept = slot.movedFrom
+      ? scheduleException({ date: addDays(holder.date, days), label: holder.label, startDate: change.date, cases: [singleSlotCase(change)] })
+      : scheduleException({ ...holder, date: addDays(holder.date, days) });
+    // Never written over another exception of that day, nor over its other slots: refused, nothing written.
+    if (next.exceptions.some((other) => other.date === kept.date && !other.to)) throw new UserError(DAY_TAKEN);
+    // Counted, not compared: its series' own slot set aside once, any other slot of that day (same hours included) refuses.
+    const landed = days ? daySlots({ ...schedule, ...next, exceptions: next.exceptions }, kept.date) : [];
+    const own = landed.findIndex((other) => other.date === given.date && sameHours(other, given));
+    if (landed.length - (own >= 0 ? 1 : 0) > 0)
+      throw new UserError(`Le ${dayText(kept.date)} a d’autres horaires : l’occurrence déplacée du ${dayText(holder.date)} ne peut pas y suivre la série. Rétablissez-la d’abord.`);
+    return { ...next, exceptions: [...next.exceptions, kept].sort(byScheduleExceptionDay) };
+  }
+  // « Cette occurrence » from the slot of its series on its own day (a panel opened on its series): the occurrence moved.
+  if (scope === 'THIS' && !slot.movedFrom) {
+    const away = movedScheduleSeries(schedule, slot);
+    const occurrence = away && plannedSlots([schedule], away.holder.startDate!, away.holder.startDate!).find((other) => other.movedFrom === away.holder.date);
+    if (occurrence) return changedScheduleSlot(schedule, { date: occurrence.date, start: occurrence.start, end: occurrence.end, allDay: occurrence.allDay, movedFrom: away!.holder.date }, change, scope, movedRule);
+  }
+  // Told apart from the own slots of that day by the day it comes from (`movedFrom`), never by its hours.
+  const holder = slot.movedFrom ? schedule.exceptions.find((exception) => exception.date === slot.movedFrom && exception.startDate === slot.date) : undefined;
+  if (slot.movedFrom && !holder) throw new UserError('Horaires introuvables ce jour-là.');
+  if (holder) {
+    // Deleted: its occurrence « supprimée »; moved again: to its new day (back on its own day, there).
+    const next = change ? scheduleException({ date: holder.date, label: holder.label, startDate: change.date, cases: [singleSlotCase(change)] }) : scheduleException({ date: holder.date, label: holder.label });
+    return { ...period, cases: [...schedule.cases], exceptions: schedule.exceptions.map((exception) => (exception === holder ? next : exception)) };
+  }
   if (scope === 'THIS') {
     const others = daySlots(schedule, slot.date);
     const index = others.findIndex((other) => sameHours(other, slot));
     if (index >= 0) others.splice(index, 1);
     if (change?.date === slot.date) return { ...period, cases: [...schedule.cases], exceptions: withDaySlots(schedule.exceptions, slot.date, [...others, change]) };
+    // Its only slot that day moved to another day: one occurrence « modifiée », held by its own day, taking place on
+    // the other one (so it keeps its place in a number of times).
+    if (change && !others.length) return { ...period, cases: [...schedule.cases], exceptions: withScheduleDay(schedule.exceptions, slot.date, [singleSlotCase(change)], change.date) };
     let exceptions = withDaySlots(schedule.exceptions, slot.date, others);
     if (change) exceptions = withDaySlots(exceptions, change.date, [...daySlots({ ...schedule, exceptions }, change.date), change]);
     return { ...period, cases: [...schedule.cases], exceptions };
@@ -1350,13 +1661,65 @@ export function changedScheduleSlot(schedule: WorkScheduleRule, slot: ScheduleSl
       }),
     );
   }
-  if (change) pieces.push(movedCase(item, periodStart, slot.date, change, split && change.date < slot.date ? change.date : since, movedRule, moved));
-  const nextCases = [...cases.slice(0, caseIndex), ...pieces.filter((piece) => piece !== null), ...cases.slice(caseIndex + 1)];
+  if (change) pieces.push(movedCase(item, periodStart, slot.date, change, since, movedRule, moved));
+  const nextCases = [...cases.slice(0, caseIndex), ...pieces.filter((piece) => piece !== null), ...cases.slice(caseIndex + 1)].map(rhythmCase);
   if (exception) {
-    return { ...period, cases: [...schedule.cases], exceptions: schedule.exceptions.map((other) => (other === exception ? { ...other, cases: nextCases } : other)) };
+    // Its last hours gone, the period stays, its occurrences « supprimées ».
+    return { ...period, cases: [...schedule.cases], exceptions: schedule.exceptions.map((other) => (other === exception ? scheduleException({ ...other, cases: nextCases }) : other)) };
   }
   if (!nextCases.length) throw new UserError(words.lastHours);
   return { ...period, cases: nextCases, exceptions: [...schedule.exceptions] };
+}
+
+/**
+ * Occurrence moved to another day, read with its series (« Celle-ci et les suivantes », « Toutes »): the exception
+ * holding it, the schedule without it, and the slot of its series on its own day (`movedFrom`), what such a change
+ * starts from, as the events do with an occurrence changed alone. None for any other slot.
+ * @param {WorkScheduleRule} schedule Schedule.
+ * @param {ScheduleSlotTime} slot Slot: an occurrence moved there (`movedFrom`), or the slot of its series on its own day.
+ * @returns {{ holder: ScheduleException, without: WorkScheduleRule, series: ScheduleSlotTime } | null} Its series, none.
+ */
+export function movedScheduleSeries(schedule: WorkScheduleRule, slot: ScheduleSlotTime): { holder: ScheduleException; without: WorkScheduleRule; series: ScheduleSlotTime } | null {
+  const holder = schedule.exceptions.find((exception) => exception.startDate && (slot.movedFrom ? exception.date === slot.movedFrom && exception.startDate === slot.date : exception.date === slot.date && !exception.to));
+  if (!holder) return null;
+  const without = { ...schedule, exceptions: schedule.exceptions.filter((exception) => exception !== holder) };
+  const own = daySlots(without, holder.date);
+  const series = slot.movedFrom ? own[0] : own.find((other) => sameHours(other, slot));
+  return series ? { holder, without, series } : null;
+}
+
+/**
+ * A change made from an occurrence moved to another day given to the slot of its series on its own day: moved by as
+ * many days, its hours moved by as many minutes (changed to a whole day, or from one: those of the change).
+ * @param {ScheduleSlotTime} series Slot of its series on its own day.
+ * @param {ScheduleSlotTime} slot Occurrence moved.
+ * @param {ScheduleSlotTime} change Its new day and hours.
+ * @returns {ScheduleSlotTime} Change of the series.
+ */
+function seriesChange(series: ScheduleSlotTime, slot: ScheduleSlotTime, change: ScheduleSlotTime): ScheduleSlotTime {
+  const date = addDays(series.date, daysBetween(slot.date, change.date));
+  if (series.allDay || slot.allDay || change.allDay) return { date, start: change.start, end: change.end, allDay: change.allDay };
+  const moved = (time: string, by: number) => minutesToTime(Math.min(DAY_MINUTES, Math.max(0, timeToMinutes(time) + by)));
+  const start = moved(series.start, timeToMinutes(change.start) - timeToMinutes(slot.start));
+  const end = moved(series.end, timeToMinutes(change.end) - timeToMinutes(slot.end));
+  return start < end ? { date, start, end, allDay: false } : { date, start: change.start, end: change.end, allDay: false };
+}
+
+/**
+ * A slot as it is once changed and saved (`changedScheduleSlot`), to change it again (a panel saved field by field):
+ * its new day and hours, and, when it is an occurrence moved to that day, the day it comes from (`movedFrom`: moved
+ * alone from its own day, or moved there before; none back on its own day, or one of the slots of that day).
+ * @param {WorkScheduleRule} schedule Schedule once changed.
+ * @param {ScheduleSlotTime} slot Slot before the change.
+ * @param {ScheduleSlotTime} change Its new day and hours.
+ * @returns {ScheduleSlotTime} Slot.
+ */
+export function slotOnceChanged(schedule: WorkScheduleRule, slot: ScheduleSlotTime, change: ScheduleSlotTime): ScheduleSlotTime {
+  const origin = slot.movedFrom ?? slot.date;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: told by the schedule saved.
+  const { movedFrom, ...time } = change;
+  const moved = origin !== change.date && plannedSlots([schedule], change.date, change.date).some((other) => other.movedFrom === origin && sameHours({ ...other, date: change.date }, change));
+  return moved ? { ...time, movedFrom: origin } : time;
 }
 
 /**
@@ -1393,16 +1756,19 @@ function slotRangeIndex(item: ScheduleCase, periodStart: string, slot: ScheduleS
  * @returns {boolean} Offered.
  */
 export function scheduleFollowingOffered(schedule: WorkScheduleRule, slot: ScheduleSlotTime): boolean {
+  // An occurrence moved to another day: from its series on its own day.
+  const fromSeries = movedScheduleSeries(schedule, slot);
+  if (fromSeries) return scheduleFollowingOffered(fromSeries.without, fromSeries.series);
   const { cases, from, exception, caseIndex } = slotCase(schedule, slot);
   const item = cases[caseIndex];
   if (!item?.rule) return false;
   // Within its period: its rule ends with it at the latest.
-  const end = exception ? exception.to : schedule.endDate;
+  const end = exception ? scheduleExceptionEnd(exception) : schedule.endDate;
   const rule = end !== null && (item.rule.until === null || item.rule.until > end) ? { ...item.rule, until: end } : item.rule;
   const start = item.start ?? from;
   // Out of an exception period, the days its periods cover are not shown: never « before ».
   const covered = new Set<string>();
   if (!exception)
-    for (const period of schedule.exceptions) for (let day = period.from; day <= period.to && day < slot.date; day = addDays(day, 1)) covered.add(day);
+    for (const period of schedule.exceptions) for (let day = period.date; day <= scheduleExceptionEnd(period) && day < slot.date; day = addDays(day, 1)) covered.add(day);
   return hasOccurrenceBefore(rule, start, slot.date, covered, from) && hasOccurrenceAfter(rule, start, slot.date);
 }

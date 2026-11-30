@@ -225,14 +225,14 @@ const EventOccurrence = builder.objectRef<events.EventOccurrence>('CalendarEvent
 
 /** Planned time slots (a créneau or an éphéméride); also the periods of the contexts of the treasury. */
 export const WorkScheduleRef = builder.prismaObject('WorkSchedule', {
-  description: 'Planned time slots: a period, its cases (which days, which hours) and exceptions (periods with cases of their own).',
+  description: 'Planned time slots: a period, its cases (which days, which hours) and exceptions (days or periods without slots, or with hours of their own).',
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
     startDate: t.expose('startDate', { type: 'Date' }),
     endDate: t.expose('endDate', { type: 'Date', nullable: true }),
     cases: t.field({ type: 'JSON', description: 'Cases (shared schedule case shape).', resolve: (schedule) => schedules.scheduleRule(schedule).cases }),
-    exceptions: t.field({ type: 'JSON', description: 'Exceptions: { from, to, label, cases }.', resolve: (schedule) => schedules.scheduleRule(schedule).exceptions }),
+    exceptions: t.field({ type: 'JSON', description: 'Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }.', resolve: (schedule) => schedules.scheduleRule(schedule).exceptions }),
     typeId: t.exposeID('typeId', { nullable: true, description: 'Kind of time it plans; none: working hours (or, an éphéméride, no kind).' }),
     ephemeris: t.exposeBoolean('ephemeris', { description: 'An éphéméride, not a créneau (that of its kind when it has one).' }),
     unavailable: t.exposeBoolean('unavailable', { description: '« Indisponible » in this workspace: nothing is scheduled during its slots (that of its kind when it has one).' }),
@@ -374,7 +374,7 @@ const WorkScheduleInput = builder.inputType('WorkScheduleInput', {
     startDate: t.field({ type: 'Date', required: true }),
     endDate: t.field({ type: 'Date' }),
     cases: t.field({ type: 'JSON', required: true, description: 'Cases (shared schedule case shape).' }),
-    exceptions: t.field({ type: 'JSON', required: true, description: 'Exceptions: { from, to, label, cases }.' }),
+    exceptions: t.field({ type: 'JSON', required: true, description: 'Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }.' }),
     typeId: t.id({ description: 'Kind of time it plans; none: working hours (or, an éphéméride, no kind).' }),
     ephemeris: t.boolean({ description: 'Without kind: an éphéméride, not a créneau (with one: that of its kind).' }),
     unavailable: t.boolean({ description: 'Without kind: « Indisponible », nothing is scheduled during its slots (with one: that of its kind).' }),

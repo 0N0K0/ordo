@@ -1,5 +1,5 @@
 import { openFormPanel } from '../../../components/panels/panels';
-import { changedScheduleSlot, scheduleFollowingOffered, slotWords, UserError, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
+import { changedScheduleSlot, movedScheduleSeries, scheduleFollowingOffered, slotWords, UserError, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
 import { notifyError, notifyFailure, onMutationError, toastCallbacks } from '../../../lib/notify';
 import { useRoutineMutations, type Routine } from '../../routines/api';
 import * as fmt from '../../../lib/format';
@@ -161,11 +161,14 @@ export function useCalendarEdits() {
     // Dismissed: no scope, the panel opens read only.
     const words = slotWords(schedule.ephemeris);
     const scope = await askScope({ action: 'update', allowFollowing: scheduleFollowingOffered(schedule, slot), title: `Modifier ${words.recurring}`, note: 'Les modifications faites dans le panneau, chacune enregistrée aussitôt, s’y appliqueront.' });
+    // An occurrence moved to another day, « Celle-ci et les suivantes » or « Toutes »: the values of its series on its
+    // own day, as an event changed alone; the panel stays the one of that occurrence.
+    const series = scope && scope !== 'THIS' ? movedScheduleSeries(schedule, slot)?.series : undefined;
     openFormPanel(`${words.title} du ${fmt.dayLong(slot.date)}`, (close) => (
       <SlotEditForm
         label={label}
         schedule={schedule}
-        slot={slot}
+        slot={series ?? slot}
         scope={scope}
         onClose={close}
         onDelete={(current, now) => {

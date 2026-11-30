@@ -2,7 +2,7 @@ import { ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react';
 import { OccurrenceButton } from '../../../components/actions/OccurrenceButton';
 import { Fieldset, Group, Stack, Text, Switch } from '@mantine/core';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
-import { changedScheduleSlot, routineSlotSchema, scheduleSlotTimeSchema, slotWords, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
+import { changedScheduleSlot, routineSlotSchema, scheduleSlotTimeSchema, slotOnceChanged, slotWords, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
 import { useEffect, useRef } from 'react';
 import { openRoutineForm } from '../../routines/lib/open-routine-form';
 import { OccurrenceOpening } from '../../routines/components/OccurrenceOpening';
@@ -78,7 +78,8 @@ export function SlotEditForm({
             const next = await withMovedRuleChoice((movedRule) => changedScheduleSlot(saved.current.schedule, saved.current.slot, change, scope, movedRule));
             const current = saved.current.schedule;
             await update.mutateAsync({ id: current.id, input: ruleScheduleInput(current, next) });
-            saved.current = { schedule: { ...current, ...next }, slot: change };
+            // An occurrence moved to another day keeps telling the day it comes from (`movedFrom`).
+            saved.current = { schedule: { ...current, ...next }, slot: slotOnceChanged({ ...current, ...next }, saved.current.slot, change) };
           },
     schema: scheduleSlotTimeSchema,
   });

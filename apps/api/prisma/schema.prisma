@@ -1826,8 +1826,8 @@ model CalendarEventException {
   @@index([workspaceId])
 }
 
-/// Planned working hours: from a date (to another, or open-ended), every n weeks, time slots on weekdays;
-/// paused periods (holidays…) have none.
+/// Planned working hours: from a date (to another, or open-ended), its cases (days and hours), and its exceptions
+/// (days or periods without slots, holidays…, or with hours of their own).
 /// Kind of time slots ("Travail", "Garde des enfants", "Sport"…), with its color in the calendar.
 model ScheduleType {
   id            String                     @id @default(cuid())
@@ -1914,7 +1914,8 @@ model WorkSchedule {
   pauses        Json          @default("[]")
   /// Cases: which days (every day, weekdays every n weeks, every n days, monthly, yearly) and which hours.
   cases         Json          @default("[]")
-  /// Periods with cases of their own instead of the general ones (none: a pause), dates included.
+  /// Exceptions, never in the rules of the cases: [{ date, to?, kind, label, cases }], a day or a period (dates
+  /// included); NONE: occurrences « supprimées » (no slot), MOVED: « modifiées », its own cases instead of the general ones.
   exceptions    Json          @default("[]")
   /// Reminders of an éphéméride, [{ before, at, days }] as those of the events; a créneau has none (kept
   /// without ringing when an éphéméride becomes one).

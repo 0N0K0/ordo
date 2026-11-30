@@ -6783,7 +6783,7 @@ enum ViewKind {
 }
 
 """
-Planned time slots: a period, its cases (which days, which hours) and exceptions (periods with cases of their own).
+Planned time slots: a period, its cases (which days, which hours) and exceptions (days or periods without slots, or with hours of their own).
 """
 type WorkSchedule {
   """Archived: hidden by default, read only."""
@@ -6796,7 +6796,9 @@ type WorkSchedule {
   """An éphéméride, not a créneau (that of its kind when it has one)."""
   ephemeris: Boolean!
 
-  """Exceptions: { from, to, label, cases }."""
+  """
+  Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }.
+  """
   exceptions: JSON!
   id: ID!
   label: String!
@@ -6828,7 +6830,9 @@ input WorkScheduleInput {
   """
   ephemeris: Boolean
 
-  """Exceptions: { from, to, label, cases }."""
+  """
+  Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }.
+  """
   exceptions: JSON!
   label: String!
 

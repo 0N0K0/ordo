@@ -352,9 +352,10 @@ export function CalendarPage() {
           // Being changed: each slot an event (an éphéméride dotted), moved to another day or hour, stretched, or opened.
           const look = slotLook(source, 'edit');
           for (const slot of plannedSlots([rule], range.from, range.to)) {
-            const time: ScheduleSlotTime = { date: slot.date, start: slot.start, end: slot.end, allDay: slot.allDay };
+            const time: ScheduleSlotTime = { date: slot.date, start: slot.start, end: slot.end, allDay: slot.allDay, ...(slot.movedFrom && { movedFrom: slot.movedFrom }) };
             result.push({
-              id: `edit-slot:${rule.id}:${slot.date}:${slot.start}:${slot.end}`,
+              // An occurrence moved there apart from the own slots of that day, even with the same hours.
+              id: `edit-slot:${rule.id}:${slot.date}:${slot.start}:${slot.end}${slot.movedFrom ? `:${slot.movedFrom}` : ''}`,
               title: label,
               allDay: slot.allDay,
               start: slot.allDay ? slot.date : slotInstant(slot.date, slot.start),

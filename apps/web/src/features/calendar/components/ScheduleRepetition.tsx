@@ -5,6 +5,11 @@ import {
   type ScheduleException,
   type ScheduleTimes,
   DURATION_UNITS,
+  scheduleException,
+  scheduleExceptionEnd,
+  scheduleExceptionsError,
+  withScheduleDay,
+  withSkippedOccurrences,
   hoursLimits,
   hoursOverDaysKept,
   lastsWeeksOrMonths,
@@ -24,13 +29,12 @@ import { TimeSlotFields } from '../../../components/inputs/TimeSlotFields';
 import { useState, type ReactNode } from 'react';
 import { RepetitionEditor, type CaseStart, type RepetitionModeValue, type RepetitionTimes } from '../../../components/recurrence/RepetitionEditor';
 import { RepetitionField } from '../../../components/recurrence/RepetitionField';
-import * as fmt from '../../../lib/format';
 import { parisToday } from '../../../lib/dates';
-import { defaultScheduleTimes, describeScheduleCase, describeScheduleTimes, exceptionPeriod, newScheduleCase, scheduleCasesApplicable } from '../lib/schedule-text';
+import { defaultScheduleTimes, describeScheduleCase, describeScheduleTimes, newScheduleCase, scheduleCasesApplicable, scheduleExceptionText } from '../lib/schedule-text';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { ExceptionsList, type ExceptionEntry, type ExceptionsAdd } from '../../../components/recurrence/ExceptionsList';
-import { casesDayAdding, casesSkippedEntries, skippedLines, type ExceptionLine } from '../../../components/recurrence/exceptions';
+import { casesDayAdding, type ExceptionLine } from '../../../components/recurrence/exceptions';
 
 /** Period, cases and exceptions of a schedule: everything about how it repeats. */
 interface ScheduleRepetitionValue {
@@ -39,9 +43,6 @@ interface ScheduleRepetitionValue {
   cases: ScheduleCase[];
   exceptions: ScheduleException[];
 }
-
-/** Kind of an exception period without hours of its own: its occurrences do not take place. */
-const SKIPPED_PERIOD = 'supprimées';
 
 /** Error of hours saved on a case whose occurrences last weeks or months. */
 const WHOLE_DAYS_ERROR = 'Une durée en semaines ou en mois dure des journées entières.';
@@ -145,37 +146,63 @@ export function ScheduleCases({ cases, onChange, start, caseStart }: { cases: Sc
 }
 
 /**
- * Kind of an exception period of a schedule in words: « autres horaires », or « rien » without cases of its own; its
- * reason after it.
- * @param {ScheduleException} exception Exception period.
- * @returns {string} Text.
- */
-const periodExceptionText = (exception: ScheduleException) =>
-  `${fmt.capitalize(exceptionPeriod(exception))} : ${exception.cases.length ? 'autres horaires' : SKIPPED_PERIOD}${exception.label ? ` (${exception.label})` : ''}`;
-
-/**
- * Exceptions of a schedule in words: its exception periods, and the « rien » days of the rules of its cases and of
- * theirs.
- * @param {Pick<ScheduleRepetitionValue, 'cases' | 'exceptions'>} value Cases and exceptions.
+ * Exceptions of a schedule in words, in its summary: each day or period « supprimée » or « modifiée »
+ * (`scheduleExceptionText`).
+ * @param {Pick<ScheduleRepetitionValue, 'exceptions'>} value Exceptions.
  * @returns {ExceptionLine[]} Lines.
  */
-const scheduleExceptionLines = (value: Pick<ScheduleRepetitionValue, 'cases' | 'exceptions'>): ExceptionLine[] => [
-  ...value.exceptions.map((exception, index) => ({ key: `period-${index}`, day: exception.from, text: periodExceptionText(exception) })),
-  ...skippedLines(value.cases.map((item) => item.rule)),
-  ...value.exceptions.flatMap((exception, index) => skippedLines(exception.cases.map((item) => item.rule), `period-${index}`)),
-];
+const scheduleExceptionLines = (value: Pick<ScheduleRepetitionValue, 'exceptions'>): ExceptionLine[] =>
+  value.exceptions.map((exception, index) => ({ key: `exception-${index}`, day: exception.date, text: scheduleExceptionText(exception) }));
+
+/** Keys given to the exceptions of a schedule in its list, one per exception object (`exceptionKeyOf`). */
+interface ExceptionKeys {
+  ids: WeakMap<ScheduleException, string>;
+  next: number;
+}
 
 /**
- * Adding a « rien » exception to the cases of a schedule without the days its exception periods cover: their own cases
- * hold there, a « rien » of the schedule's cases would change nothing.
- * @param {ExceptionsAdd} add Adding to the cases of the schedule.
- * @param {readonly ScheduleException[]} periods Its exception periods.
+ * Key of an exception in the list of a schedule: given once to its object, kept when it is replaced by its change
+ * (`replaced`), so that a card keeps its place and its fold whatever its days become or the others do.
+ * @param {ExceptionKeys} keys Keys given so far.
+ * @param {ScheduleException} exception Exception.
+ * @param {ScheduleException} [replaced] Exception it replaces. Optional.
+ * @returns {string} Key.
+ */
+function exceptionKeyOf(keys: ExceptionKeys, exception: ScheduleException, replaced?: ScheduleException): string {
+  const known = keys.ids.get(exception) ?? (replaced && keys.ids.get(replaced));
+  const key = known ?? `exception-${(keys.next += 1)}`;
+  keys.ids.set(exception, key);
+  return key;
+}
+
+/**
+ * Adding an occurrence « supprimée » to a schedule in `ExceptionsList`: a day of one of its cases (`casesDayAdding`:
+ * each counted from its « Début », else from the first day) that no exception covers (its own cases hold there),
+ * for every case that falls there, written as the calendar writes it (`withScheduleDay`).
+ * @param {ScheduleRepetitionValue} value Period, cases and exceptions.
+ * @param {(exceptions: ScheduleException[], added: ScheduleException) => void} onChange Exceptions with the day « supprimée », and the one added.
  * @returns {ExceptionsAdd} Adding.
  */
-const withoutPeriods = (add: ExceptionsAdd, periods: readonly ScheduleException[]): ExceptionsAdd => ({
-  ...add,
-  isDay: (day) => add.isDay(day) && !periods.some((period) => period.from <= day && day <= period.to),
-});
+function scheduleDayAdding(value: ScheduleRepetitionValue, onChange: (exceptions: ScheduleException[], added: ScheduleException) => void): ExceptionsAdd {
+  const start = value.startDate || parisToday();
+  // Their days as the schedule counts them: its days « supprimée » take no place in a number of times.
+  const ofCases = casesDayAdding(value.cases.map((item) => withSkippedOccurrences(item, value.exceptions)), start, () => undefined);
+  return {
+    ...ofCases,
+    isDay: (day) => ofCases.isDay(day) && !value.exceptions.some((exception) => exception.date <= day && day <= scheduleExceptionEnd(exception)),
+    onAdd: (day) => {
+      const exceptions = withScheduleDay(value.exceptions, day);
+      onChange(exceptions, exceptions.find((exception) => exception.date === day && !exception.to)!);
+    },
+  };
+}
+
+/**
+ * Whether an exception is a day « supprimée » alone (no reason): shown as such in the list, without settings.
+ * @param {ScheduleException} exception Exception.
+ * @returns {boolean} A day deleted alone.
+ */
+const isDeletedDay = (exception: ScheduleException): boolean => exception.kind === 'NONE' && scheduleExceptionEnd(exception) === exception.date && !exception.label;
 
 /**
  * Every repetition setting of a schedule, in the common modal: its cases (rule, length, hours), then its exceptions
@@ -188,36 +215,46 @@ function ScheduleRepetitionEditor({ draft, setDraft }: { draft: ScheduleRepetiti
   const start = draft.startDate || parisToday();
   // The period whose start is being edited keeps its place in the list until the field is left.
   const [editing, setEditing] = useState<{ index: number; day: string } | null>(null);
+  // Days deleted alone (when the modal opened, or added by « Supprimer une occurrence »): no settings, as the days
+  // deleted from the rules showed; any exception changed since (a new object) keeps its settings.
+  const [deletedDays, setDeletedDays] = useState<ReadonlySet<ScheduleException>>(() => new Set(draft.exceptions.filter(isDeletedDay)));
+  const [keys] = useState<ExceptionKeys>(() => ({ ids: new WeakMap(), next: 0 }));
+  const taken = scheduleExceptionsError(draft.exceptions);
   /**
-   * Changes an exception.
+   * Replaces an exception.
    * @param {number} index Exception.
-   * @param {Partial<ScheduleException>} changes Changes.
+   * @param {ScheduleException} next Exception instead.
    * @returns {void}
    */
-  const setException = (index: number, changes: Partial<ScheduleException>) =>
+  const setException = (index: number, next: ScheduleException) => {
+    // The change keeps the key of the exception it replaces.
+    exceptionKeyOf(keys, next, draft.exceptions[index]);
     setDraft({
       ...draft,
-      exceptions: draft.exceptions.map((other, position) => (position === index ? { ...other, ...changes } : other)),
+      exceptions: draft.exceptions.map((other, position) => (position === index ? next : other)),
     });
-  const entries: ExceptionEntry[] = [
-    ...draft.exceptions.map((exception, index) => {
-      const none = exception.cases.length === 0;
+  };
+  const entries: ExceptionEntry[] = draft.exceptions.map((exception, index) => {
+      const none = exception.kind === 'NONE';
+      const error = taken?.index === index ? taken.message : undefined;
+      // A refusal shows the settings of its exception, where it is said.
+      const plain = isDeletedDay(exception) && deletedDays.has(exception) && !error;
       return {
-        key: `period-${index}`,
-        day: editing?.index === index ? editing.day : exception.from,
-        text: periodExceptionText(exception),
+        key: exceptionKeyOf(keys, exception),
+        day: editing?.index === index ? editing.day : exception.date,
+        text: scheduleExceptionText(exception),
         onRestore: () => {
           setEditing(null);
           setDraft({ ...draft, exceptions: draft.exceptions.filter((_, position) => position !== index) });
         },
-        body: (
+        body: plain ? undefined : (
           <>
             <Group gap={6} wrap="nowrap" align="flex-end">
-              <PeriodField label="Période" size="xs" w={280} required value={[exception.from, exception.to]}
+              <PeriodField label="Période" size="xs" w={280} required error={error} value={[exception.date, scheduleExceptionEnd(exception)]}
                 onChange={([from, to]) => {
                   if (!from || !to) return;
-                  if (editing?.index !== index) setEditing({ index, day: exception.from });
-                  setException(index, { from, to });
+                  if (editing?.index !== index) setEditing({ index, day: exception.date });
+                  setException(index, scheduleException({ ...exception, date: from, to }));
                 }}
                 onBlur={[() => setEditing(null), () => setEditing(null)]}
               />
@@ -227,23 +264,20 @@ function ScheduleRepetitionEditor({ draft, setDraft }: { draft: ScheduleRepetiti
                 placeholder="Congés, formation…"
                 style={{ flex: 1 }}
                 value={exception.label}
-                onChange={(event) => setException(index, { label: event.currentTarget.value })}
+                onChange={(event) => setException(index, { ...exception, label: event.currentTarget.value })}
               />
             </Group>
             <Checkbox
               size="xs"
               label="Rien (aucun créneau pendant cette période)"
               checked={none}
-              onChange={(event) => setException(index, { cases: event.currentTarget.checked ? [] : [newScheduleCase(exception.from)] })}
+              onChange={(event) => setException(index, scheduleException({ ...exception, cases: event.currentTarget.checked ? [] : [newScheduleCase(exception.date)] }))}
             />
-            {!none && <ScheduleCases cases={exception.cases} start={exception.from} onChange={(cases) => setException(index, { cases })} />}
+            {!none && <ScheduleCases cases={exception.cases} start={exception.date} onChange={(cases) => setException(index, scheduleException({ ...exception, cases }))} />}
           </>
         ),
       };
-    }),
-    ...casesSkippedEntries(draft.cases, (cases) => setDraft({ ...draft, cases })),
-    ...draft.exceptions.flatMap((exception, index) => casesSkippedEntries(exception.cases, (cases) => setException(index, { cases }), `period-${index}`)),
-  ];
+    });
   return (
     <Stack gap="md">
       <ScheduleCases cases={draft.cases} onChange={(cases) => setDraft({ ...draft, cases })} start={start} />
@@ -253,9 +287,12 @@ function ScheduleRepetitionEditor({ draft, setDraft }: { draft: ScheduleRepetiti
       </Text>
       <ExceptionsList
         entries={entries}
-        add={withoutPeriods(casesDayAdding(draft.cases, start, (cases) => setDraft({ ...draft, cases })), draft.exceptions)}
+        add={scheduleDayAdding(draft, (exceptions, added) => {
+          setDeletedDays(new Set([...deletedDays, added]));
+          setDraft({ ...draft, exceptions });
+        })}
         footer={
-          <AddItemButton onClick={() => setDraft({ ...draft, exceptions: [...draft.exceptions, { from: parisToday(), to: parisToday(), label: 'Congés', cases: [] }] })}>
+          <AddItemButton onClick={() => setDraft({ ...draft, exceptions: [...draft.exceptions, scheduleException({ date: parisToday(), label: 'Congés' })] })}>
             Ajouter une exception
           </AddItemButton>
         }
@@ -288,7 +325,7 @@ export function ScheduleRepetition({ value, onChange, periodError, error }: { va
         error={error ?? [...value.cases, ...value.exceptions.flatMap((exception) => exception.cases)].map(scheduleCaseLimitError).find(Boolean)?.message}
         value={value}
         onChange={onChange}
-        valid={(draft) => draft.cases.length > 0 && scheduleCasesApplicable([...draft.cases, ...draft.exceptions.flatMap((exception) => exception.cases)])}
+        valid={(draft) => draft.cases.length > 0 && !scheduleExceptionsError(draft.exceptions) && scheduleCasesApplicable([...draft.cases, ...draft.exceptions.flatMap((exception) => exception.cases)])}
         describe={(item) => item.cases.map((other) => describeScheduleCase(other, item.startDate || parisToday()))}
         exceptions={scheduleExceptionLines}
         editor={(draft, setDraft) => <ScheduleRepetitionEditor draft={draft} setDraft={setDraft} />}

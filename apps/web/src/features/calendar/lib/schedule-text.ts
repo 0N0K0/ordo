@@ -1,6 +1,6 @@
-import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, rangeChosenDays, rangeDayLabel, rangeDaysKind, withRuleValues, type Recurrence, type ScheduleCase, type ScheduleException, type ScheduleTimes } from '@ordo/shared';
+import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, rangeChosenDays, rangeDayLabel, rangeDaysKind, withRuleValues, type Recurrence, type ScheduleCase, type ScheduleException, type ScheduleTimes, scheduleExceptionEnd, RULE_EXCEPTION_WORDS } from '@ordo/shared';
+import { periodInWords, ruleChangeKind } from '../../../components/recurrence/exceptions';
 import { describeCase } from '../../../components/recurrence/describe-recurrence';
-import { periodInWords } from '../../../components/recurrence/exceptions';
 import * as fmt from '../../../lib/format';
 import { plural } from '../../../lib/text';
 
@@ -60,11 +60,21 @@ export const describeScheduleCase = (item: ScheduleCase, start: string) =>
   fmt.capitalize(describeCase(item, start, { times: { describe: describeScheduleTimes, empty: defaultScheduleTimes, render: () => null } }));
 
 /**
- * Period of an exception in words.
+ * Exception of a schedule in words, the same in its summary, its list, the table and the warnings: its reason and its
+ * period, then its kind in the words of every exception (`RULE_EXCEPTION_WORDS`): « Vacances du 1 au 10 août 2026 :
+ * supprimées », « Le 8 nov. 2026 : supprimée », « Le 8 nov. 2026 : modifiée (autres horaires) », « Formation du 3 au
+ * 5 nov. 2026 : modifiées (autres horaires) ».
  * @param {ScheduleException} exception Exception.
- * @returns {string} "le 12 nov. 2026" or "du 1 août 2026 au 15 août 2026".
+ * @returns {string} Text.
  */
-export const exceptionPeriod = (exception: ScheduleException) => periodInWords(exception.from, exception.to);
+export function scheduleExceptionText(exception: ScheduleException): string {
+  const period = periodInWords(exception.date, scheduleExceptionEnd(exception));
+  const several = scheduleExceptionEnd(exception) > exception.date ? 's' : '';
+  // « Modifiée »: moved to another day (`ruleChangeKind`), or other hours.
+  const changed = exception.startDate ? ruleChangeKind({ date: exception.date, kind: 'MOVED', startDate: exception.startDate }) : 'autres horaires';
+  const kind = `${RULE_EXCEPTION_WORDS[exception.kind]}${several}${exception.kind === 'MOVED' ? ` (${changed})` : ''}`;
+  return `${exception.label ? `${exception.label} ${period}` : fmt.capitalize(period)} : ${kind}`;
+}
 
 /**
  * Whether cases can be applied: the rules their durations allow (`casesKeepLimits`), and the whole day when one lasts

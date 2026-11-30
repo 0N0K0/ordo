@@ -1,5 +1,6 @@
-import { exceptionsOfKind, occurrenceDates, RULE_EXCEPTION_WORDS, withoutException, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException } from '@ordo/shared';
+import { dayOfMonthOf, exceptionsOfKind, occurrenceDates, RULE_EXCEPTION_WORDS, withoutException, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException } from '@ordo/shared';
 import * as fmt from '../../lib/format';
+import { monthOfDay, yearOfDay } from '../../lib/dates';
 import type { ExceptionEntry, ExceptionsAdd } from './ExceptionsList';
 
 /** Kind of an occurrence deleted (« supprimée »): it does not take place, nor shows. */
@@ -13,12 +14,12 @@ export interface ExceptionLine {
   day: string;
   /** A period « supprimée »: its last day (to restore it, `withoutException`). Optional. */
   to?: string | null;
-  /** « 3 novembre 2026 : rien », « Du 3 au 5 novembre 2026 : autres horaires (Congés) ». */
+  /** « 3 novembre 2026 : supprimée », « Du 3 au 12 nov. 2026 : occurrences supprimées ». */
   text: string;
 }
 
 /**
- * Text of an exception on one day: « 3 novembre 2026 : rien », « 4 novembre 2026 : déplacée au 6 novembre 2026 ».
+ * Text of an exception on one day: « 3 novembre 2026 : supprimée », « 4 novembre 2026 : déplacée au 6 novembre 2026 ».
  * @param {string} day Day of the occurrence (YYYY-MM-DD).
  * @param {string} kind What it is (« rien », « annulée », « autres horaires »…).
  * @returns {string} Text.
@@ -34,19 +35,25 @@ export const exceptionText = (day: string, kind: string): string => `${fmt.capit
 export const byExceptionDay = <E extends { day: string }>(lines: readonly E[]): E[] => [...lines].sort((a, b) => a.day.localeCompare(b.day));
 
 /**
- * A period in words: « le 12 nov. 2026 », « du 1 août 2026 au 15 août 2026 ».
+ * A period in words, its year (and month) said once, the same everywhere: « le 8 nov. 2026 », « du 1 au 10 août
+ * 2026 », « du 28 oct. au 3 nov. 2026 », « du 28 déc. 2026 au 3 janv. 2027 ».
  * @param {string} from First day.
  * @param {string} to Last day, included.
  * @returns {string} Text.
  */
-export const periodInWords = (from: string, to: string): string => (from === to ? `le ${fmt.day(from)}` : `du ${fmt.day(from)} au ${fmt.day(to)}`);
+export function periodInWords(from: string, to: string): string {
+  if (from === to) return `le ${fmt.day(from)}`;
+  // eslint-disable-next-line no-restricted-syntax -- the brick the rule points to.
+  if (monthOfDay(from) === monthOfDay(to)) return `du ${dayOfMonthOf(from)} au ${fmt.day(to)}`;
+  return `du ${yearOfDay(from) === yearOfDay(to) ? fmt.dayShort(from) : fmt.day(from)} au ${fmt.day(to)}`;
+}
 
 /** Kind of a period of occurrences deleted. */
 const SKIPPED_PERIOD_KIND = 'occurrences supprimées';
 
 /**
  * « Supprimée » exceptions of rules (a rule, or the rules of cases): one line per day without its occurrence, one per
- * period (« Du 3 nov. 2026 au 12 nov. 2026 : occurrences supprimées »).
+ * period (« Du 3 au 12 nov. 2026 : occurrences supprimées »).
  * @param {readonly (Recurrence | null | undefined)[]} rules Rules.
  * @param {string} [prefix] Start of their keys (several groups of rules in one list). Optional. Default = « rule ».
  * @returns {(ExceptionLine & { rule: number })[]} Lines, with the index of their rule (a period: its first day).

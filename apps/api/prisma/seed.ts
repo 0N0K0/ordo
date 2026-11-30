@@ -584,8 +584,13 @@ const workWeek = await prisma.workSchedule.create({
     startDate: parseDay(addDays(monday, -56)),
     cases: [weekly([1, 2, 3, 4], [range('09:00', '12:30'), range('14:00', '18:00')]), weekly([5], [range('09:00', '12:30')])],
     exceptions: [
-      { from: addDays(monday, 38), to: addDays(monday, 42), label: 'Congés', cases: [] },
-      { from: addDays(monday, 9), to: addDays(monday, 9), label: 'Formation', cases: [{ pattern: 'DAILY', allDay: false, ranges: [range('08:00', '17:00')] }] },
+      { date: addDays(monday, 38), to: addDays(monday, 42), kind: 'NONE', label: 'Congés', cases: [] },
+      {
+        date: addDays(monday, 9),
+        kind: 'MOVED',
+        label: 'Formation',
+        cases: [{ start: null, rule: { frequency: 'DAILY', interval: 1, weekdays: [], weekParity: null, monthlyMode: 'DAY', until: null, count: null }, times: { allDay: false, ranges: [range('08:00', '17:00')] } }],
+      },
     ],
   },
 });

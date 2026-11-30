@@ -18,7 +18,6 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Exceptions des évènements
 
-- **« Supprimée » des créneaux sous deux formes :** un créneau supprimé seul depuis l'agenda (« Cette occurrence ») devient une période d'exception d'un jour (sans horaires s'il n'en reste aucun : « supprimée »), alors qu'une occurrence supprimée ajoutée dans la modale va dans la règle de son cas (`exceptions`). Les deux ne s'écartent pas (un jour, deux rangements possibles). Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
 - **Prévision réalisée :** son occurrence est une occurrence supprimée de sa règle, le mouvement réalisé un mouvement à part : rien ne relie les deux (la sorte « réalisée le… » viendra avec les écrans des prévisions).
 - **Sans tests :** l'API et le web n'ont pas encore de tests ; l'aller-retour des exceptions (rétablir, modifier, avec commentaires, temps et liens de routines) n'est vérifié que par relecture.
 
@@ -42,11 +41,10 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 - **Morceaux de série :** une série décalée ou coupée en plusieurs morceaux (semaines paires / impaires, jours qui changent de semaine) : seuls la série modifiée et la nouvelle rangent leurs occurrences supprimées dans la table ; les autres morceaux les gardent dans leur règle (lues de même) jusqu'à leur prochain enregistrement.
 - **Plus de 5000 occurrences supprimées :** la règle envoyée au web les porte toutes ; au-delà de 5000, elle n'est plus lisible.
 
-Ces trois points disparaissent avec le lot qui sort toutes les exceptions de la règle.
-
 ## Exceptions encore dans la règle
 
-- **Pas encore sorties partout :** alarmes, mouvements prévus et factures récurrentes rangent leurs exceptions à part (colonne `exceptions`) ; évènements (règle lue avec la table `CalendarEventException`, `deletedUncounted`), routines (`rule.exceptions` à côté de `moves`), créneaux et éphémérides (exceptions des règles des cas à côté des périodes), horaires des tâches (règles des cas) les gardent encore dans la règle, et leurs anciennes pauses sont encore lues à la lecture. Le garde eslint qui interdit toute exception dans une règle viendra avec eux. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
+- **Période en mots des semaines types :** le texte « du … au … » des semaines types (`packages/shared/src/calendar/typical-weeks.ts`, document « Semaines types ») n'utilise pas encore `periodInWords` : la brique est côté web, le document est écrit côté partagé ; il garde « du 3 nov. 2026 au 12 nov. 2026 ».
+- **Pas encore sorties partout :** alarmes, mouvements prévus, factures récurrentes, créneaux et éphémérides rangent leurs exceptions à part (colonne `exceptions`) ; évènements (règle lue avec la table `CalendarEventException`, `deletedUncounted`), routines (`rule.exceptions` à côté de `moves`), horaires des tâches (règles des cas) les gardent encore dans la règle, et leurs anciennes pauses sont encore lues à la lecture. Le garde eslint qui interdit toute exception dans une règle viendra avec eux. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
 - **Occurrence annulée d'un évènement :** elle prend encore une des « N fois » (la table `CalendarEventException`, `calledOff`, n'est pas lue par le nombre de fois) ; partout ailleurs une occurrence annulée n'en prend aucune.
 - **Mémoire des lectures :** une règle lue avec les exceptions de son élément (`storedRepetition`) est une nouvelle liste à chaque lecture : les jours supprimés et annulés sont recalculés à chaque lecture (les sonneries d'une alarme relisent sa règle chaque semaine cherchée).
 

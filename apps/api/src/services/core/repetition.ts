@@ -6,6 +6,16 @@ import { toJson } from './json';
 /** Refusal of a rule sent with exceptions in it, by a page opened before they were kept apart. */
 export const RULE_WITH_EXCEPTIONS_REFUSAL = 'Cette page date d’avant une mise à jour : rechargez-la pour enregistrer la répétition.';
 
+/**
+ * Refuses rules sent with exceptions in them (a page opened before they were kept apart), rather than saving them
+ * without (`RULE_WITH_EXCEPTIONS_REFUSAL`).
+ * @param {readonly (Recurrence | null | undefined)[]} rules Rules sent.
+ * @returns {void}
+ */
+export function assertRhythmsOnly(rules: readonly (Recurrence | null | undefined)[]): void {
+  if (rules.some((rule) => ruleExceptions(rule).length)) throw clientError('BAD_USER_INPUT', RULE_WITH_EXCEPTIONS_REFUSAL);
+}
+
 /** A repetition as Prisma stores it: the rule's rhythm alone, and the exceptions apart. */
 interface RepetitionData<R> {
   recurrence: R;
@@ -39,7 +49,7 @@ export function repetitionData(
 ): RepetitionData<Prisma.InputJsonValue | typeof Prisma.DbNull> {
   if (!rule || !start) return { recurrence: Prisma.DbNull, exceptions: [] };
   // A page opened before the exceptions were kept apart sends them in the rule: refused rather than lost.
-  if (ruleExceptions(rule).length) throw clientError('BAD_USER_INPUT', RULE_WITH_EXCEPTIONS_REFUSAL);
+  assertRhythmsOnly([rule]);
   const apart = repetitionApart(rule, exceptions ?? storedExceptions(stored), start);
   return { recurrence: toJson(apart.recurrence), exceptions: toJson(apart.exceptions) };
 }

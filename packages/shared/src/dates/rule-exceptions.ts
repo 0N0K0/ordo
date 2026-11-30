@@ -54,6 +54,21 @@ export function exceptionDays(exception: RuleException): string[] {
 }
 
 /**
+ * Exception moved with its series by a number of days: its day, the end of its period and the day it takes place on
+ * instead.
+ * @template T
+ * @param {T} exception Exception (of a rule, or of a schedule).
+ * @param {number} days Days moved (negative: earlier).
+ * @returns {T} Exception.
+ */
+export const shiftedException = <T extends Pick<RuleException, 'date' | 'to' | 'startDate'>>(exception: T, days: number): T => ({
+  ...exception,
+  date: addDays(exception.date, days),
+  ...(exception.to && { to: addDays(exception.to, days) }),
+  ...(exception.startDate && { startDate: addDays(exception.startDate, days) }),
+});
+
+/**
  * Whether an exception covers a day (its day, or a day of its period).
  * @param {RuleException} exception Exception.
  * @param {string} day Day.

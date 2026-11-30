@@ -30,7 +30,7 @@ import { calendarQueryKey, useDefaultScheduleKind, useScheduleTypes, useSlotSour
 import { archiveEntry } from '../../../lib/archive';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ScheduleRepetition } from './ScheduleRepetition';
-import { describeScheduleCase, EPHEMERIDES_TITLE, exceptionPeriod, newScheduleCase, schedulesTitle } from '../lib/schedule-text';
+import { describeScheduleCase, EPHEMERIDES_TITLE, newScheduleCase, scheduleExceptionText, schedulesTitle } from '../lib/schedule-text';
 import { EPHEMERIS_COLOR } from '../lib/calendar-events';
 import { useScheduleConversion } from '../hooks/use-schedule-conversion';
 import { Comments } from '../../comments/components/Comments';
@@ -381,11 +381,11 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
                         label={exceptions.map((exception, index) => (
                           <Stack key={index} gap={0}>
                             <Text size="xs">
-                              {exception.label || 'Exception'} {exceptionPeriod(exception)} :{exception.cases.length ? '' : ' supprimées'}
+                              {scheduleExceptionText(exception)}
                             </Text>
                             {exception.cases.map((item, caseIndex) => (
                               <Text key={caseIndex} size="xs" pl="sm">
-                                {describeScheduleCase(item, exception.from)}
+                                {describeScheduleCase(item, exception.date)}
                               </Text>
                             ))}
                           </Stack>

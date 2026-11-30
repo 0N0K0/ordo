@@ -25,7 +25,7 @@ import {
   foreignSlotKind,
   scheduleTypeContextError,
   UNTYPED_EPHEMERIS_LABEL,
-  prunedCases,
+  prunedScheduleExceptions,
 } from '@ordo/shared';
 import { BY_POSITION } from '../core/ordering';
 import { createLabelService } from '../core/labels';
@@ -38,6 +38,7 @@ import { assertKindContextsKept, syncKindContexts } from '../treasury/treasury-c
 import { currentWorkspaceId } from '../../workspace-context';
 import { currentWorkspaceFields } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
+import { assertRhythmsOnly, RULE_WITH_EXCEPTIONS_REFUSAL } from '../core/repetition';
 import { NOTHING_AFTER, type AfterSave } from '../core/occurrence-rows';
 
 /**
@@ -106,7 +107,10 @@ function scheduleRuleOf(id: string, input: WorkScheduleInput, { ephemeris, unava
  * @returns {Promise<object>} Data.
  */
 async function scheduleData(input: WorkScheduleInput, currentTypeId: string | null = null, current: WorkSchedule | null = null) {
+  // A page opened before the exceptions took their common shape sends periods (`from`): refused rather than lost.
+  if ((input.exceptions as readonly object[] | undefined)?.some((item) => item && typeof item === 'object' && 'from' in item)) throw clientError('BAD_USER_INPUT', RULE_WITH_EXCEPTIONS_REFUSAL);
   const schedule = parseInput(workScheduleSchema, input);
+  assertRhythmsOnly([...schedule.cases, ...schedule.exceptions.flatMap((item) => item.cases)].map((item) => item.rule));
   const was = current && scheduleRule(current);
   const before = was ? [...was.cases, ...was.exceptions.flatMap((item) => item.cases)] : [];
   const broken = newScheduleLimitBreak([...schedule.cases, ...schedule.exceptions.flatMap((item) => item.cases)], before);
@@ -120,9 +124,9 @@ async function scheduleData(input: WorkScheduleInput, currentTypeId: string | nu
     label: schedule.label,
     startDate: parseDay(schedule.startDate),
     endDate: parseOptionalDay(schedule.endDate),
-    // « Rien » exceptions no longer on a day of their rule are dropped.
-    cases: toJson(prunedCases(schedule.cases, schedule.startDate)),
-    exceptions: toJson([...schedule.exceptions].sort((a, b) => a.from.localeCompare(b.from)).map((item) => ({ ...item, cases: prunedCases(item.cases, item.from) }))),
+    cases: toJson(schedule.cases),
+    // A day « supprimée » that no longer has slots without it is dropped.
+    exceptions: toJson(prunedScheduleExceptions({ id: '', label: schedule.label, startDate: schedule.startDate, endDate: schedule.endDate ?? null, cases: schedule.cases, exceptions: schedule.exceptions })),
     // Omitted: left unchanged (a change of its hours from the calendar).
     ...(schedule.reminders && { reminders: toJson(normalizedReminders(schedule.reminders)) }),
     intervalWeeks: 1,

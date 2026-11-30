@@ -75,7 +75,7 @@ describe('scheduleFollowingOffered: the case of that day, not on its last day', 
       startDate: '2026-11-02',
       endDate: null,
       cases: [{ start: null, rule: rule({ weekdays: [1] }), times: allDay }],
-      exceptions: [{ from: '2026-11-10', to: '2026-11-20', label: '', cases: [{ start: null, rule: rule({ weekdays: [3] }), times: allDay }] }],
+      exceptions: [{ date: '2026-11-10', to: '2026-11-20', kind: 'MOVED' as const, label: '', cases: [{ start: null, rule: rule({ weekdays: [3] }), times: allDay }] }],
     };
     expect(scheduleFollowingOffered(schedule, slot('2026-11-11'))).toBe(false);
     expect(scheduleFollowingOffered(schedule, slot('2026-11-18'))).toBe(false);
@@ -146,7 +146,7 @@ describe('scheduleFollowingOffered: the days of an exception period are not « b
       startDate: '2026-11-02',
       endDate: null,
       cases: [{ start: null, rule: rule({ weekdays: [1] }), times: allDay }],
-      exceptions: [{ from: '2026-11-02', to: '2026-11-20', label: '', cases: [] }],
+      exceptions: [{ date: '2026-11-02', to: '2026-11-20', kind: 'NONE' as const, label: '', cases: [] }],
     };
     expect(scheduleFollowingOffered(schedule, { date: '2026-11-23', start: '00:00', end: '24:00', allDay: true })).toBe(false);
     expect(scheduleFollowingOffered(schedule, { date: '2026-11-30', start: '00:00', end: '24:00', allDay: true })).toBe(true);

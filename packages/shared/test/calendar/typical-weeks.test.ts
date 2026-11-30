@@ -55,8 +55,8 @@ describe('typicalWeeks', () => {
   it('counts the rules only: neither the days changed or paused, nor the days deleted, nor what does not repeat', () => {
     const changed = schedule([scheduleCase({ weekdays: [1], exceptions: skippedExceptions(['2026-11-09']), pauses: [{ from: '2026-11-23', to: '2026-11-29' }] })], {
       exceptions: [
-        { from: '2026-11-16', to: '2026-11-16', label: '', cases: [] },
-        { from: '2026-11-24', to: '2026-11-24', label: '', cases: [scheduleCase({ frequency: 'DAILY' })] },
+        { date: '2026-11-16', kind: 'NONE' as const, label: '', cases: [] },
+        { date: '2026-11-24', kind: 'MOVED' as const, label: '', cases: [scheduleCase({ frequency: 'DAILY' })] },
       ],
     });
     expect(short(typicalWeeks([changed], '2026-11-02', '2026-11-29'))).toEqual([{ name: 'Toutes les semaines', weeks: ['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23'] }]);
