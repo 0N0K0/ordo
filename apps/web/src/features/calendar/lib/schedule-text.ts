@@ -1,5 +1,6 @@
 import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, rangeChosenDays, rangeDayLabel, rangeDaysKind, withRuleValues, type Recurrence, type ScheduleCase, type ScheduleException, type ScheduleTimes } from '@ordo/shared';
 import { describeCase } from '../../../components/recurrence/describe-recurrence';
+import { periodInWords } from '../../../components/recurrence/exceptions';
 import * as fmt from '../../../lib/format';
 import { plural } from '../../../lib/text';
 
@@ -63,7 +64,7 @@ export const describeScheduleCase = (item: ScheduleCase, start: string) =>
  * @param {ScheduleException} exception Exception.
  * @returns {string} "le 12 nov. 2026" or "du 1 août 2026 au 15 août 2026".
  */
-export const exceptionPeriod = (exception: ScheduleException) => (exception.from === exception.to ? `le ${fmt.day(exception.from)}` : `du ${fmt.day(exception.from)} au ${fmt.day(exception.to)}`);
+export const exceptionPeriod = (exception: ScheduleException) => periodInWords(exception.from, exception.to);
 
 /**
  * Whether cases can be applied: the rules their durations allow (`casesKeepLimits`), and the whole day when one lasts

@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, markdownSchema, markdownTextSchema, optionalPlainText, requiredText } from '../core/rules';
-import { DEFAULT_RECURRENCE, lastCountedOccurrence, occurrenceDates, recurrenceSchema, storedRecurrence, zonedInstant, type Recurrence } from '../dates/recurrence';
+import { DEFAULT_RECURRENCE, lastCountedOccurrence, occurrenceDates, recurrenceSchema, storedRepetition, zonedInstant, type Recurrence } from '../dates/recurrence';
 import { dateSchema } from '../core/workspace';
 import { daySchema, timeOfDaySchema } from '../dates/times';
 import { addDays, dayIn, PARIS_ZONE } from '../dates/days';
 import { twoDigits } from '../core/numbers';
 import { parisInstant } from '../dates/reminders';
-import { exceptionOn, exceptionsOfKind } from '../dates/rule-exceptions';
+import { exceptionOn, exceptionsOfKind, itemExceptionsSchema } from '../dates/rule-exceptions';
 
 /** What was done during a tracked time: markdown (its editor). Blank becomes null. */
 export const timeDescriptionSchema = markdownSchema;
@@ -234,6 +234,8 @@ export const alarmInputSchema = z
     endDate: dateSchema,
     /** Repetition in the common form; none: the former fields above (ONCE: rings once). */
     recurrence: recurrenceSchema.nullable().optional(),
+    /** Exceptions of its repetition, kept with the alarm (never in its rule); omitted: those it has (none for a new one). */
+    exceptions: itemExceptionsSchema.optional(),
     minutes: z
       .number()
       .int()
@@ -263,17 +265,19 @@ interface AlarmSchedule {
   interval: number;
   weekdays: number[];
   endDate: string | null;
-  /** Repetition in the common form; none: the former fields. */
+  /** Repetition in the common form (its rhythm alone); none: the former fields. */
   recurrence?: unknown;
+  /** Exceptions of its repetition, kept with the alarm (JSON as stored). */
+  exceptions: unknown;
 }
 
 /**
- * Rule an alarm rings by: its repetition, else its former fields (once: none).
+ * Rule an alarm rings by: its repetition with its exceptions (`storedRepetition`), else its former fields (once: none).
  * @param {AlarmSchedule} schedule Schedule.
  * @returns {Recurrence | null} Rule.
  */
 export function alarmRule(schedule: AlarmSchedule): Recurrence | null {
-  const stored = storedRecurrence(schedule.recurrence);
+  const stored = storedRepetition(schedule.recurrence, schedule.exceptions);
   if (stored) return stored;
   if (schedule.frequency === 'ONCE') return null;
   return {

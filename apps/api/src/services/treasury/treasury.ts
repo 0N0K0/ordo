@@ -13,8 +13,8 @@ import {
   treasuryAccountSchema,
   type TreasuryEntryInput,
   treasuryEntrySchema,
-  storedRecurrence,
-  prunedExceptions,
+  ruleExceptions,
+  storedRepetition,
   withSkippedDays,
 } from '@ordo/shared';
 import { prisma } from '../../db';
@@ -28,6 +28,7 @@ import { assertNotArchived, assertActive, refuseArchived } from '../core/archive
 import { connectIds } from '../core/relations';
 import { assertContextsActive } from './treasury-contexts';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
+import { repetitionData } from '../core/repetition';
 import { toJson } from '../core/json';
 
 /**
@@ -309,11 +310,12 @@ async function parseEntry(input: TreasuryEntryInput, id: string | null = null, p
 }
 
 /**
- * Prisma data of a validated entry.
+ * Prisma data of a validated entry: a forecast's repetition, its rhythm and its exceptions apart (`repetitionData`).
  * @param {Awaited<ReturnType<typeof parseEntry>>} entry Entry.
+ * @param {unknown} [storedExceptions] Exceptions it has, kept when none are sent. Optional. Default = none.
  * @returns {object} Data (allocations apart).
  */
-function entryData(entry: Awaited<ReturnType<typeof parseEntry>>) {
+function entryData(entry: Awaited<ReturnType<typeof parseEntry>>, storedExceptions: unknown = []) {
   return {
     accountId: entry.accountId,
     status: entry.status,
@@ -329,7 +331,7 @@ function entryData(entry: Awaited<ReturnType<typeof parseEntry>>) {
     projectId: entry.projectId,
     note: entry.note,
     url: entry.url ?? null,
-    recurrence: entry.recurrence ? toJson(prunedExceptions(entry.recurrence, entry.date)) : Prisma.DbNull,
+    ...repetitionData(entry.recurrence, entry.exceptions, storedExceptions, entry.date),
   };
 }
 
@@ -386,7 +388,7 @@ export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEn
  * @returns {Promise<TreasuryEntry>} Entry.
  */
 export async function updateEntry(id: string, input: TreasuryEntryInput): Promise<TreasuryEntry> {
-  const previous = await orNotFound(prisma.treasuryEntry.findUnique({ where: { id }, select: { ...ENTRY_REFS, archivedAt: true } }), 'Mouvement');
+  const previous = await orNotFound(prisma.treasuryEntry.findUnique({ where: { id }, select: { ...ENTRY_REFS, archivedAt: true, exceptions: true } }), 'Mouvement');
   refuseArchived(previous);
   const entry = await parseEntry(input, id, previous);
   if (entry.linkedEntryIds.includes(id)) throw fieldError('linkedEntryIds', 'Un mouvement ne peut pas être lié à lui-même.', 'Retirez ce mouvement de ses liens.');
@@ -394,7 +396,7 @@ export async function updateEntry(id: string, input: TreasuryEntryInput): Promis
     const saved = await tx.treasuryEntry.update({
       where: { id },
       data: {
-        ...entryData(entry),
+        ...entryData(entry, previous.exceptions),
         ...documentsData(entry, 'set'),
         allocations: { deleteMany: {}, create: allocationsData(entry) },
         // A link is kept once, from this side.
@@ -439,7 +441,7 @@ export async function realizeForecast(id: string, occurrence: string, actual: { 
   });
   if (!forecast || forecast.status !== 'FORECAST') throw notFound('Prévision');
   refuseArchived(forecast);
-  const rule = storedRecurrence(forecast.recurrence);
+  const rule = storedRepetition(forecast.recurrence, forecast.exceptions);
   const entry = await parseEntry(
     {
       accountId: forecast.accountId,
@@ -482,7 +484,8 @@ export async function realizeForecast(id: string, occurrence: string, actual: { 
   );
   return prisma.$transaction(async (tx) => {
     if (rule) {
-      await tx.treasuryEntry.update({ where: { id }, data: { recurrence: withSkippedDays(rule, [occurrence]) } });
+      // The occurrence realized: one « supprimée » among the exceptions of the forecast.
+      await tx.treasuryEntry.update({ where: { id }, data: { exceptions: toJson(ruleExceptions(withSkippedDays(rule, [occurrence]))) } });
     } else await tx.treasuryEntry.delete({ where: { id } });
     return tx.treasuryEntry.create({ data: { ...entryData(entry), lines: { create: linesData(entry.lines) } } });
   });
@@ -541,7 +544,7 @@ export async function treasuryProjection(today: string, from: string, until: str
   });
   for (const entry of upcoming) {
     const start = formatDay(entry.date);
-    const rule = storedRecurrence(entry.recurrence);
+    const rule = storedRepetition(entry.recurrence, entry.exceptions);
     const dates = entry.status === 'FORECAST' && rule ? occurrenceDates(rule, start, today, until) : start <= until ? [start] : [];
     for (const date of dates) {
       items.push({
@@ -615,7 +618,7 @@ export async function treasuryProjection(today: string, from: string, until: str
     include: { template: { include: { client: { select: { name: true } } } } },
   });
   for (const schedule of recurring) {
-    const rule = storedRecurrence(schedule.recurrence);
+    const rule = storedRepetition(schedule.recurrence, schedule.exceptions);
     if (!rule || !schedule.nextDate) continue;
     const delay = schedule.template.dueDate ? daysBetween(formatDay(schedule.template.issueDate), formatDay(schedule.template.dueDate)) : 0;
     for (const date of occurrenceDates(rule, formatDay(schedule.startDate), formatDay(schedule.nextDate), until)) {

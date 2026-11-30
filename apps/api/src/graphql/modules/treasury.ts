@@ -389,7 +389,8 @@ builder.prismaObject('TreasuryEntry', {
     projectId: t.exposeID('projectId', { nullable: true }),
     note: t.exposeString('note', { nullable: true }),
     url: t.exposeString('url', { nullable: true, description: 'Page about it on the internet (an online order…).' }),
-    recurrence: t.field({ type: 'JSON', nullable: true, resolve: (entry) => entry.recurrence }),
+    recurrence: t.field({ type: 'JSON', nullable: true, description: 'Forecast: its repetition, its rhythm alone.', resolve: (entry) => entry.recurrence }),
+    exceptions: t.field({ type: 'JSON', description: 'Forecast: exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].', resolve: (entry) => entry.exceptions }),
     allocations: t.relation('allocations'),
     lines: t.relation('lines', { description: 'Split of the amount; what the lines leave is "not split".', query: { orderBy: BY_POSITION } }),
     documents: t.field({
@@ -629,7 +630,8 @@ const EntryInput = builder.inputType('TreasuryEntryInput', {
     projectId: t.id(),
     note: t.string(),
     url: t.string({ description: 'Page about it on the internet (an online order…).' }),
-    recurrence: t.field({ type: 'JSON' }),
+    recurrence: t.field({ type: 'JSON', description: 'Forecast: its repetition, its rhythm alone.' }),
+    exceptions: t.field({ type: 'JSON', description: 'Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.' }),
     allocations: t.field({ type: [AllocationInput], required: true }),
     linkedEntryIds: t.idList(),
     libraryDocumentIds: t.idList(),
@@ -681,6 +683,7 @@ const entryInput = (input: typeof EntryInput.$inferInput): TreasuryEntryInput =>
   note: input.note ?? null,
   url: input.url ?? null,
   recurrence: (input.recurrence ?? null) as TreasuryEntryInput['recurrence'],
+  exceptions: (input.exceptions ?? undefined) as TreasuryEntryInput['exceptions'],
   allocations: input.allocations.map((allocation) => ({
     documentId: allocation.documentId ?? null,
     importedDocumentId: allocation.importedDocumentId ?? null,

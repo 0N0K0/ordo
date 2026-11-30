@@ -1,5 +1,5 @@
 import { personKey } from '../../../components/people/people-keys';
-import { recurrenceSchema } from '@ordo/shared';
+import { storedRepetition } from '@ordo/shared';
 import type { BulkChange } from '../../../components/data-table/selection/bulk-edit';
 import { useMemo } from 'react';
 import { describeRecurrence } from '../../../components/recurrence/describe-recurrence';
@@ -147,6 +147,6 @@ export const linkedLabels = (entry: AnyEntry): string[] => [
  */
 export function recurrenceText(entry: AnyEntry): string {
   if (entry.recurrence == null) return '';
-  const rule = recurrenceSchema.safeParse(entry.recurrence);
-  return rule.success ? describeRecurrence(rule.data, entry.date) : '';
+  const rule = storedRepetition(entry.recurrence, entry.exceptions);
+  return rule ? describeRecurrence(rule, entry.date) : '';
 }

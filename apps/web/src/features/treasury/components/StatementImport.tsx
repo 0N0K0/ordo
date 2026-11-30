@@ -5,7 +5,7 @@ import { formCallbacks } from '../../../lib/form';
 import { Badge, Checkbox, FileInput, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { countOf, normalize, plural } from '../../../lib/text';
 import { itemSelectProps } from '../../../components/items/item-look';
-import { addDays, daysBetween, occurrenceDates, parseCsv, readStatement, recurrenceSchema, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
+import { addDays, daysBetween, occurrenceDates, parseCsv, readStatement, storedRepetition, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
 import { FileCsvIcon, ArrowLeftIcon, ArrowRightIcon, EyeIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { useForecastEntries, useImportStatement, useTreasuryEntries, type TreasuryAccount } from '../api';
@@ -145,9 +145,9 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
     const expected = (forecasts.data ?? [])
       .filter((entry) => entry.status === 'FORECAST' && entry.accountId === accountId)
       .flatMap((entry) => {
-        const rule = recurrenceSchema.safeParse(entry.recurrence);
+        const rule = storedRepetition(entry.recurrence, entry.exceptions);
         const start = entry.date;
-        const dates = rule.success && range ? occurrenceDates(rule.data, start, addDays(range.from, -FORECAST_DAYS), addDays(range.to, FORECAST_DAYS)) : [start];
+        const dates = rule && range ? occurrenceDates(rule, start, addDays(range.from, -FORECAST_DAYS), addDays(range.to, FORECAST_DAYS)) : [start];
         return dates.map((occurrence) => ({ id: entry.id, occurrence, label: entry.label, amount: entry.amount }));
       });
     return rows.map((row, key) => {

@@ -1,4 +1,4 @@
-import { followingScopeOffered, ruleEndedBefore, storedRecurrence } from '@ordo/shared';
+import { followingScopeOffered, ruleEndedBefore, storedRepetition } from '@ordo/shared';
 import { deleteItemsAction, rowLabel, runAction } from '../../../components/data-table/selection/selection-actions';
 import { askScope } from '../../../components/recurrence/ask-scope';
 import { withSkipped } from '../../../components/recurrence/exceptions';
@@ -61,7 +61,7 @@ export function useDeleteForecastOccurrence(): (entry: ForecastEntry, day: strin
   const { forecasts } = useDeleteEntries();
   const save = useEntryCellSave();
   return async (entry, day) => {
-    const rule = storedRecurrence(entry.recurrence);
+    const rule = storedRepetition(entry.recurrence, entry.exceptions);
     const remove = () => runAction(forecasts([entry as TreasuryEntry]));
     // Not repeated, or archived (read only: deleted as one).
     if (!rule || entry.archived) return remove();

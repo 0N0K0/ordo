@@ -1438,8 +1438,10 @@ model Alarm {
   weekdays    Int[]
   /// Last day of the schedule, included.
   endDate     DateTime?      @db.Date
-  /// Repetition in the common form (rule, end, « rien » exceptions; former pauses read as exceptions); none: frequency, interval, weekdays, endDate.
+  /// Repetition in the common form, its rhythm alone (frequency, days, end); none: frequency, interval, weekdays, endDate.
   recurrence  Json?
+  /// Exceptions of its repetition (never in the rule): [{ date, to?, kind: NONE | CANCELLED | MOVED, startDate?, time? }].
+  exceptions  Json           @default("[]")
   /// Tracking time between two rings (TRACKING_DURATION).
   minutes     Int?
   /// A deleted project leaves its alarms without project.
@@ -2168,8 +2170,10 @@ model RecurringInvoice {
   label        String
   templateId   String               @unique
   template     AccountingDocument   @relation("RecurringTemplate", fields: [templateId], references: [id], onDelete: Cascade)
-  /// Repetition (shared recurrence rule), from `startDate`.
+  /// Repetition (shared recurrence rule, its rhythm alone), from `startDate`.
   recurrence   Json
+  /// Exceptions of its repetition (never in the rule): [{ date, to?, kind }], « supprimée » for now.
+  exceptions   Json                 @default("[]")
   startDate    DateTime             @db.Date
   /// Next issue date, null when the schedule is over.
   nextDate     DateTime?            @db.Date
@@ -2653,8 +2657,11 @@ model TreasuryEntry {
   note             String?
   /// Page about it on the internet (an online order…).
   url              String?
-  /// Forecast only: repetition from `date` (shared recurrence rule); realized dates become exceptions.
+  /// Forecast only: repetition from `date` (shared recurrence rule, its rhythm alone).
   recurrence       Json?
+  /// Forecast only: exceptions of its repetition (never in the rule), [{ date, to?, kind }]; an occurrence realized
+  /// becomes one « supprimée ».
+  exceptions       Json                   @default("[]")
   /// Archived: hidden by default and read only until restored.
   archivedAt       DateTime?
   createdAt        DateTime               @default(now())

@@ -8,6 +8,7 @@ import { addDays } from '../dates/days';
 import { LOCALE } from '../core/numbers';
 import { daySchema, startDaySchema } from '../dates/times';
 import { recurrenceSchema } from '../dates/recurrence';
+import { itemExceptionsSchema } from '../dates/rule-exceptions';
 
 export const ACCOUNTING_UNITS = ['UNIT', 'HOUR', 'DAY', 'MONTH', 'FLAT', 'DEPOSIT'] as const;
 export type AccountingUnit = (typeof ACCOUNTING_UNITS)[number];
@@ -411,7 +412,10 @@ export const REMINDER_DELAY_DAYS = 15;
 /** Schedule of a recurring invoice: its label, repetition, first issue date, drafts or final invoices, active. */
 export const recurringInvoiceSchema = z.object({
   label: requiredText(),
+  /** Its repetition, its rhythm alone. */
   recurrence: recurrenceSchema,
+  /** Exceptions of its repetition, kept with it (never in its rule); omitted: those it has. */
+  exceptions: itemExceptionsSchema.optional(),
   startDate: startDaySchema,
   autoFinalize: z.boolean(),
   active: z.boolean(),

@@ -3,14 +3,18 @@ import { z } from 'zod';
 import { addDays, DAY_MS, formatDay, isoWeek, isoWeekday, isoWeekHasParity, isoWeeksInYear, isoYear, monthOfYear, parseDay, WEEK_PARITIES, weekdayOfDate, yearOfDay, type WeekParity } from './days';
 import { daySchema } from './times';
 import {
+  cancelledDays,
+  exceptionDays,
   legacyRuleChangeSchema,
   mappedExceptions,
   MAX_RULE_CHANGES,
   MAX_RULE_EXCEPTIONS,
   normalizedExceptions,
+  refineExceptionLimits,
   ruleExceptions,
   skippedDays,
   skippedExceptions,
+  storedExceptions,
   storedRuleExceptionSchema,
   withExceptions,
   withoutExceptions,
@@ -238,13 +242,16 @@ export const recurrenceSchema = z
     weekdayParity: z.enum(WEEK_PARITIES).nullish(),
     /** Last date, included. */
     until: daySchema().nullable(),
-    /** Number of occurrences. */
+    /** Number of occurrences that take place (those deleted or cancelled take none). */
     count: z.number().int().min(1, 'Au moins 1.').max(9999, '9 999 maximum.').nullable(),
     /**
      * Exceptions, one per day of the rule: « rien », « annulée » or « modifiée » (`ruleExceptionSchema`); a plain day
      * (saved before the kinds) is « rien ». Read through `ruleExceptions` / `skippedDays`, never by hand.
      */
-    exceptions: z.array(storedRuleExceptionSchema).max(MAX_RULE_EXCEPTIONS + MAX_RULE_CHANGES),
+    exceptions: z
+      .array(storedRuleExceptionSchema)
+      .max(MAX_RULE_EXCEPTIONS + MAX_RULE_CHANGES)
+      .default([]),
     /** Former occurrences of an alarm changed alone (read only): turned into exceptions, never written again. */
     changed: z.array(legacyRuleChangeSchema).max(MAX_RULE_CHANGES).optional(),
     /** How long each occurrence lasts from its first day (none: a day, or the length of the event). */
@@ -261,10 +268,7 @@ export const recurrenceSchema = z
   .superRefine((rule, context) => {
     // « Rien » and changed alone counted apart (the former changes of an alarm among the latter).
     // eslint-disable-next-line no-restricted-syntax -- the reader itself.
-    const changes = rule.exceptions.filter((entry) => typeof entry !== 'string' && entry.kind !== 'NONE').length + (rule.changed?.length ?? 0);
-    if (changes > MAX_RULE_CHANGES) context.addIssue({ code: 'custom', path: ['exceptions'], message: `${MAX_RULE_CHANGES} occurrences modifiées au plus.` });
-    // eslint-disable-next-line no-restricted-syntax -- the reader itself.
-    if (rule.exceptions.length - changes + (rule.changed?.length ?? 0) > MAX_RULE_EXCEPTIONS) context.addIssue({ code: 'custom', path: ['exceptions'], message: `${MAX_RULE_EXCEPTIONS} exceptions au plus.` });
+    refineExceptionLimits(rule.exceptions, context, ['exceptions'], rule.changed?.length ?? 0);
     if ((rule.parityInterval ?? 1) > 1 && !(rule.frequency === 'WEEKLY' && rule.weekParity)) {
       context.addIssue({ code: 'custom', path: ['parityInterval'], message: PARITY_INTERVAL_REFUSAL });
     }
@@ -299,6 +303,46 @@ export function storedRecurrence(value: unknown): Recurrence | null {
   const parsed = recurrenceSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
+
+/** A rule as an item stores it: its rhythm alone (frequency, days, end), its exceptions kept apart with the item. */
+export type StoredRhythm = Omit<Recurrence, 'exceptions' | 'deletedUncounted'>;
+
+/**
+ * Repetition of an item that keeps its exceptions apart (an alarm, a forecast, a recurring invoice): its rule as
+ * stored (its rhythm alone) read with the exceptions of the item, what every reader of its occurrences gets. Anything
+ * of an exception left in the stored rule is not read.
+ * @param {unknown} recurrence Rule as stored (JSON).
+ * @param {unknown} exceptions Exceptions of the item as stored (JSON).
+ * @returns {Recurrence | null} Rule with its exceptions, none without a rule.
+ */
+export function storedRepetition(recurrence: unknown, exceptions: unknown): Recurrence | null {
+  const rule = storedRecurrence(recurrence);
+  return rule && withExceptions(rule, storedExceptions(exceptions));
+}
+
+/**
+ * A rule read with its exceptions (`storedRepetition`) split back as an item that keeps them apart sends them: its
+ * rhythm alone, and its exceptions.
+ * @param {Recurrence} rule Rule with its exceptions.
+ * @returns {{ recurrence: StoredRhythm, exceptions: RuleException[] }} Rule and exceptions.
+ */
+export function ruleApart(rule: Recurrence): { recurrence: StoredRhythm; exceptions: RuleException[] } {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: exceptions are kept apart.
+  const { exceptions, deletedUncounted, ...rhythm } = rule;
+  return { recurrence: rhythm, exceptions: [...ruleExceptions(rule)] };
+}
+
+/**
+ * A rule and the exceptions of its item as the item stores them (`storedRepetition` reads them back): the rule's
+ * rhythm alone, and its exceptions still days of it (`prunedExceptions`). Anything of an exception sent in the rule
+ * is left out.
+ * @param {Recurrence} rule Rule (its rhythm).
+ * @param {readonly RuleException[]} exceptions Exceptions of the item.
+ * @param {string} start First day it counts from.
+ * @returns {{ recurrence: StoredRhythm, exceptions: RuleException[] }} Rule and exceptions to store.
+ */
+export const repetitionApart = (rule: Recurrence, exceptions: readonly RuleException[], start: string): { recurrence: StoredRhythm; exceptions: RuleException[] } =>
+  ruleApart(prunedExceptions(withExceptions(rule, exceptions), start));
 
 /**
  * Whether the occurrences of a rule depend on the day it counts from: every n days / weeks / months / years (n > 1),
@@ -521,6 +565,7 @@ export function occurrenceDates(rule: Recurrence, start: string, from: string, t
   const first = parseDay(start);
   const last = rule.until && rule.until < to ? rule.until : to;
   const exceptions = skippedDays(rule);
+  const cancelled = cancelledDays(rule);
   const result: string[] = [];
   let counted = 0;
   // Counted occurrences start at the first date, so the scan does too when a count is set.
@@ -530,8 +575,9 @@ export function occurrenceDates(rule: Recurrence, start: string, from: string, t
     if (!matches(rule, first, day)) continue;
     const date = formatDay(day);
     if (exceptions.has(date)) continue;
-    counted += 1;
-    if (rule.count !== null && counted > rule.count) break;
+    if (rule.count !== null && counted >= rule.count) break;
+    // « N fois »: N that take place; one cancelled is shown but takes none of them.
+    if (!cancelled.has(date)) counted += 1;
     if (date >= from) result.push(date);
   }
   return result;
@@ -671,12 +717,14 @@ export function prunedExceptions(rule: Recurrence, start: string): Recurrence {
   if (!exceptions.length) return rule;
   // Within a hundred years of its first day: an exception further is no day of it.
   const limit = addDays(start, 36_600);
-  const last = rule.until ?? (rule.count !== null ? lastCountedOccurrence(rule, start) : undefined) ?? exceptions.at(-1)!.date;
+  const latest = exceptions.reduce((day, exception) => ((exception.to ?? exception.date) > day ? (exception.to ?? exception.date) : day), exceptions[0].date);
+  const last = rule.until ?? (rule.count !== null ? lastCountedOccurrence(rule, start) : undefined) ?? latest;
   const end = last < limit ? last : limit;
   const from = exceptions[0].date > start ? exceptions[0].date : start;
   const days = new Set(from > end ? [] : occurrenceDates(rulePattern(rule), start, from, end));
-  // Every kind stays while it is a day of the rule, once (`ruleExceptions`: a « rien » wins).
-  const kept = exceptions.filter((exception) => days.has(exception.date));
+  // Every kind stays while it is a day of the rule, once (`ruleExceptions`: a « rien » wins); a period while it
+  // covers one.
+  const kept = exceptions.filter((exception) => (exception.to ? exceptionDays(exception).some((day) => days.has(day)) : days.has(exception.date)));
   // eslint-disable-next-line no-restricted-syntax -- the reader itself.
   if (kept.length === exceptions.length && rule.exceptions.length === exceptions.length && rule.exceptions.every((entry) => typeof entry !== 'string')) return rule;
   return withExceptions(rule, kept);
@@ -689,7 +737,12 @@ export function prunedExceptions(rule: Recurrence, start: string): Recurrence {
  * @returns {Recurrence} Rule.
  */
 export const shiftedDates = (rule: Recurrence, days: number): Recurrence => ({
-  ...mappedExceptions(rule, (exception) => ({ ...exception, date: addDays(exception.date, days), ...(exception.startDate && { startDate: addDays(exception.startDate, days) }) })),
+  ...mappedExceptions(rule, (exception) => ({
+    ...exception,
+    date: addDays(exception.date, days),
+    ...(exception.to && { to: addDays(exception.to, days) }),
+    ...(exception.startDate && { startDate: addDays(exception.startDate, days) }),
+  })),
   until: rule.until && addDays(rule.until, days),
 });
 
@@ -866,7 +919,8 @@ export function seriesHolding<S extends MovedSeries>(series: readonly S[], day: 
 }
 
 /**
- * Number of occurrences before a date (for the count of a series split at that date).
+ * Number of occurrences taking place before a date (for the count of a series split at that date): those cancelled
+ * take none of its number of times.
  * @param {Recurrence} rule Rule.
  * @param {string} start First date.
  * @param {string} date Split date (excluded).
@@ -874,7 +928,8 @@ export function seriesHolding<S extends MovedSeries>(series: readonly S[], day: 
  */
 export function occurrencesBefore(rule: Recurrence, start: string, date: string): number {
   if (date <= start) return 0;
-  return occurrenceDates({ ...rule, count: null }, start, start, addDays(date, -1)).length;
+  const cancelled = cancelledDays(rule);
+  return occurrenceDates({ ...rule, count: null }, start, start, addDays(date, -1)).filter((day) => !cancelled.has(day)).length;
 }
 
 /**
@@ -974,19 +1029,21 @@ export const anyOccurrenceBefore = (rules: readonly { rule: Recurrence | null | 
   rules.some((item) => hasOccurrenceBefore(item.rule, item.start, day, undefined, from && from > item.start ? from : item.start));
 
 /**
- * Rule whose series ends before a date: its count kept, reduced to the occurrences before that date; else its end
- * date, the day before at the latest.
+ * Rule whose series ends before a date, the occurrences before it unchanged: its count kept, reduced to those taking
+ * place before that date; else (or when the last one before it is cancelled, which takes none of them) its end date,
+ * the day before at the latest.
  * @param {Recurrence} rule Rule.
  * @param {string} start First date (where its rhythm and count start).
  * @param {string} date First day left out.
  * @returns {Recurrence | null} Rule, none when it has no occurrence before that date.
  */
 export function ruleEndedBefore(rule: Recurrence, start: string, date: string): Recurrence | null {
+  const shown = date > start ? occurrenceDates(rule, start, start, addDays(date, -1)) : [];
+  if (!shown.length) return null;
   const before = Math.min(occurrencesBefore(rule, start, date), rule.count ?? Infinity);
-  if (!before) return null;
-  if (rule.count !== null) return { ...rule, count: before };
+  if (rule.count !== null && before >= 1 && !cancelledDays(rule).has(shown.at(-1)!)) return { ...rule, count: before };
   const last = addDays(date, -1);
-  return { ...rule, until: rule.until && rule.until < last ? rule.until : last };
+  return { ...rule, count: null, until: rule.until && rule.until < last ? rule.until : last };
 }
 
 /**

@@ -406,6 +406,8 @@ export interface DueAlarmFields {
   weekdays: number[];
   endDate: string | null;
   recurrence?: unknown;
+  /** Exceptions of its repetition, kept with the alarm (JSON as stored). */
+  exceptions: unknown;
   lastFiredAt: string | Date | null;
   createdAt: string | Date;
 }

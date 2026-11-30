@@ -206,6 +206,11 @@ type Alarm {
   createdAt: DateTime!
   enabled: Boolean!
   endDate: Date
+
+  """
+  Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind, startDate?, time? }].
+  """
+  exceptions: JSON!
   frequency: AlarmFrequency!
   id: ID!
   interval: Int!
@@ -217,7 +222,7 @@ type Alarm {
   projectId: ID
 
   """
-  Repetition in the common form; null: frequency, interval, weekdays and endDate.
+  Repetition in the common form, its rhythm alone; null: frequency, interval, weekdays and endDate.
   """
   recurrence: JSON
   startDate: Date
@@ -238,6 +243,11 @@ enum AlarmFrequency {
 input AlarmInput {
   enabled: Boolean!
   endDate: Date
+
+  """
+  Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has (none for a new one).
+  """
+  exceptions: JSON
   frequency: AlarmFrequency!
   interval: Int!
   label: String!
@@ -245,7 +255,7 @@ input AlarmInput {
   note: String
   projectId: ID
 
-  """Repetition in the common form; null: it rings once."""
+  """Repetition in the common form, its rhythm alone; null: it rings once."""
   recurrence: JSON
   startDate: Date
   taskId: ID
@@ -3981,10 +3991,17 @@ type RecurringInvoice {
   """Archived: hidden by default, read only."""
   archived: Boolean!
   autoFinalize: Boolean!
+
+  """
+  Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].
+  """
+  exceptions: JSON!
   id: ID!
   issuedCount: Int!
   label: String!
   nextDate: Date
+
+  """Its repetition, its rhythm alone."""
   recurrence: JSON!
   startDate: Date!
   template: AccountingDocument!
@@ -3994,7 +4011,14 @@ type RecurringInvoice {
 input RecurringInvoiceInput {
   active: Boolean!
   autoFinalize: Boolean!
+
+  """
+  Exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.
+  """
+  exceptions: JSON
   label: String!
+
+  """Its repetition, its rhythm alone."""
   recurrence: JSON!
   startDate: Date!
 }
@@ -6422,6 +6446,11 @@ type TreasuryEntry {
 
   """Supporting documents: of the library, then of projects."""
   documents: [LinkedDocument!]!
+
+  """
+  Forecast: exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].
+  """
+  exceptions: JSON!
   id: ID!
   label: String!
 
@@ -6438,6 +6467,8 @@ type TreasuryEntry {
   """Payer or payee: the client or the counterparty."""
   payerName: String
   projectId: ID
+
+  """Forecast: its repetition, its rhythm alone."""
   recurrence: JSON
   status: TreasuryEntryStatus!
 
@@ -6454,6 +6485,11 @@ input TreasuryEntryInput {
   clientId: ID
   counterpartyId: ID
   date: Date!
+
+  """
+  Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.
+  """
+  exceptions: JSON
   label: String!
   libraryDocumentIds: [ID!]
 
@@ -6464,6 +6500,8 @@ input TreasuryEntryInput {
   note: String
   projectId: ID
   projectResourceIds: [ID!]
+
+  """Forecast: its repetition, its rhythm alone."""
   recurrence: JSON
   status: TreasuryEntryStatus!
 

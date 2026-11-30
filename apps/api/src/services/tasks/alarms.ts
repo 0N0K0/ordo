@@ -1,19 +1,20 @@
-import { type AlarmInput, alarmInputSchema, parseOptionalDay, prunedExceptions } from '@ordo/shared';
+import { type AlarmInput, alarmInputSchema, parseOptionalDay } from '@ordo/shared';
 import { prisma } from '../../db';
-import { Prisma, type Alarm } from '../../generated/prisma/client';
+import { type Alarm } from '../../generated/prisma/client';
 import { clientError, parseInput } from '../../graphql/errors';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive } from '../core/archive';
+import { repetitionData } from '../core/repetition';
 
 /**
  * Validates an alarm and the project (not an archived one, unless the alarm already has it) or task it points to.
  * @param {AlarmInput} input Alarm input.
- * @param {string | null} [keptProjectId] Project the alarm already has. Optional.
+ * @param {Alarm | null} [current] Alarm saved (its project kept even archived, its exceptions when none are sent). Optional.
  * @returns {Promise<object>} Prisma data.
  */
-async function parseAlarm(input: AlarmInput, keptProjectId: string | null = null) {
+async function parseAlarm(input: AlarmInput, current: Alarm | null = null) {
   const alarm = parseInput(alarmInputSchema, input);
-  await assertActive(prisma.project, alarm.projectId, 'Projet', { keep: keptProjectId, field: 'projectId' });
+  await assertActive(prisma.project, alarm.projectId, 'Projet', { keep: current?.projectId ?? null, field: 'projectId' });
   await assertExists(prisma.task, alarm.taskId, 'Tâche');
   const tracking = alarm.type === 'TRACKING_DURATION';
   return {
@@ -24,8 +25,9 @@ async function parseAlarm(input: AlarmInput, keptProjectId: string | null = null
     endDate: tracking ? null : parseOptionalDay(alarm.endDate),
     minutes: tracking ? alarm.minutes : null,
     weekdays: alarm.frequency === 'WEEKLY' ? [...new Set(alarm.weekdays)].sort() : [],
-    // The common repetition; none: once (or, for an alarm saved before it, its former fields).
-    recurrence: tracking || !alarm.recurrence ? Prisma.DbNull : alarm.startDate ? prunedExceptions(alarm.recurrence, alarm.startDate) : alarm.recurrence,
+    // The common repetition (its rhythm alone) and its exceptions apart; none: once (or, for an alarm saved before it,
+    // its former fields).
+    ...repetitionData(tracking ? null : alarm.recurrence, alarm.exceptions, current?.exceptions, alarm.startDate),
   };
 }
 
@@ -46,7 +48,7 @@ export async function createAlarm(input: AlarmInput): Promise<Alarm> {
  */
 export async function updateAlarm(id: string, input: AlarmInput): Promise<Alarm> {
   const current = await findOrNotFound(prisma.alarm, id, 'Alarme');
-  return prisma.alarm.update({ where: { id }, data: { ...(await parseAlarm(input, current.projectId)), lastFiredAt: new Date() } });
+  return prisma.alarm.update({ where: { id }, data: { ...(await parseAlarm(input, current)), lastFiredAt: new Date() } });
 }
 
 /**

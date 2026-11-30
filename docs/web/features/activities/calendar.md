@@ -365,7 +365,7 @@ Utilisés par `ScheduleSettings`.
 - `defaultScheduleTimes()` : 09:00–17:00.
 - `newScheduleCase(start)` : lundi–vendredi 09:00–17:00.
 - `describeScheduleCase(item, start)` : « Toutes les semaines du lundi au vendredi · … » (`describeCase`).
-- `exceptionPeriod(exception)` : « le … » ou « du … au … ».
+- `exceptionPeriod(exception)` : « le … » ou « du … au … » (`periodInWords`).
 - `scheduleCasesApplicable(cases)` : des cas applicables : règles dans les limites de leur durée (`casesKeepLimits`), journée entière quand une durée est en semaines ou en mois. Utilisé par `ScheduleRepetition` et `TaskHoursField`.
 
 ### `lib/slot-choices.ts`

@@ -253,7 +253,7 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 
 `apps/api/src/services/accounting/recurring-invoices.ts`, schéma `recurringInvoiceSchema` :
 
-- planification : `label` obligatoire (250), `recurrence` (règle partagée, voir [Dates](../cross-cutting/dates.md)), `startDate` (premier jour), `autoFinalize`, `active` ;
+- planification : `label` obligatoire (250), `recurrence` (règle partagée, son rythme seul, voir [Dates](../cross-cutting/dates.md)), `exceptions` (rangées à part, `repetitionData` ; omises : celles rangées ; elles comptent pour la prochaine date d'émission et l'émission), `startDate` (premier jour), `autoFinalize`, `active` ;
 - seule une facture peut devenir récurrente (« Seule une facture peut être rendue récurrente. »), non archivée ; elle est copiée comme modèle (`TEMPLATE`), la facture elle-même ne change pas ;
 - prochaine date : première occurrence à partir du début (ou d’aujourd’hui en modification), cherchée sur environ 800 jours ; aucune : récurrente terminée (`nextDate` null) ;
 - modifier une récurrente archivée est refusé ; le modèle se modifie comme un brouillon (refusé si la récurrente est archivée) ;

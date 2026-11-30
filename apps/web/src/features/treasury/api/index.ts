@@ -77,6 +77,7 @@ graphql(`
     note
     url
     recurrence
+    exceptions
     lines {
       id
       label

@@ -1,4 +1,18 @@
-import { addDays, daysBetween, formatDay, formatOptionalDay, occurrenceDates, parseDay, parseOptionalDay, prunedExceptions, type Recurrence, recurringInvoiceSchema as settingsSchema, storedRecurrence } from '@ordo/shared';
+import {
+  addDays,
+  daysBetween,
+  formatDay,
+  formatOptionalDay,
+  occurrenceDates,
+  parseDay,
+  parseOptionalDay,
+  type Recurrence,
+  recurringInvoiceSchema as settingsSchema,
+  storedExceptions,
+  storedRepetition,
+  withExceptions,
+} from '@ordo/shared';
+import { repetitionData } from '../core/repetition';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { parisToday } from '../../today';
@@ -36,17 +50,17 @@ export async function createRecurringInvoice(documentId: string, input: Recurrin
   const source = await findDocument(documentId);
   if (source.type !== 'INVOICE') throw clientError('BAD_USER_INPUT', 'Seule une facture peut être rendue récurrente.');
   refuseArchived(source);
+  // Its repetition checked before the model is copied: a refused one leaves no model behind.
+  const repetition = repetitionData(settings.recurrence, settings.exceptions, [], settings.startDate);
   const template = await createDocument('INVOICE', await editableFields(source), { status: 'TEMPLATE' });
+  const rule = withExceptions(settings.recurrence, settings.exceptions ?? []);
   return prisma.recurringInvoice.create({
     data: {
       label: settings.label,
       templateId: template.id,
-      recurrence: prunedExceptions(settings.recurrence, settings.startDate),
+      ...repetition,
       startDate: parseDay(settings.startDate),
-      nextDate: (() => {
-        const next = nextIssueDate(settings.recurrence, settings.startDate, settings.startDate);
-        return parseOptionalDay(next);
-      })(),
+      nextDate: parseOptionalDay(nextIssueDate(rule, settings.startDate, settings.startDate)),
       autoFinalize: settings.autoFinalize,
       active: settings.active,
     },
@@ -62,11 +76,14 @@ export async function createRecurringInvoice(documentId: string, input: Recurrin
  */
 export async function updateRecurringInvoice(id: string, input: RecurringSettings, today: string): Promise<RecurringInvoice> {
   await assertActive(prisma.recurringInvoice, id, 'Facture récurrente');
+  const current = await findOrNotFound(prisma.recurringInvoice, id, 'Facture récurrente');
   const settings = parseInput(settingsSchema, input);
-  const next = nextIssueDate(settings.recurrence, settings.startDate, today > settings.startDate ? today : settings.startDate);
+  // Its exceptions sent, else those it has.
+  const exceptions = settings.exceptions ?? storedExceptions(current.exceptions);
+  const next = nextIssueDate(withExceptions(settings.recurrence, exceptions), settings.startDate, today > settings.startDate ? today : settings.startDate);
   return prisma.recurringInvoice.update({
     where: { id },
-    data: { ...settings, recurrence: prunedExceptions(settings.recurrence, settings.startDate), startDate: parseDay(settings.startDate), nextDate: parseOptionalDay(next) },
+    data: { ...settings, ...repetitionData(settings.recurrence, exceptions, null, settings.startDate), startDate: parseDay(settings.startDate), nextDate: parseOptionalDay(next) },
   });
 }
 
@@ -89,7 +106,7 @@ export async function deleteRecurringInvoice(id: string): Promise<void> {
 async function skipArchivedDates(today: string): Promise<void> {
   const archived = await prisma.recurringInvoice.findMany({ where: { archivedAt: { not: null }, nextDate: { lte: parseDay(today) } } });
   for (const recurring of archived) {
-    const rule = storedRecurrence(recurring.recurrence);
+    const rule = storedRepetition(recurring.recurrence, recurring.exceptions);
     if (!rule) continue;
     const next = nextIssueDate(rule, formatDay(recurring.startDate), addDays(today, 1));
     await prisma.recurringInvoice.update({ where: { id: recurring.id }, data: { nextDate: parseOptionalDay(next) } });
@@ -107,7 +124,7 @@ export async function issueDueInvoices(today: string): Promise<number> {
   const due = await prisma.recurringInvoice.findMany({ where: { active: true, archivedAt: null, nextDate: { lte: parseDay(today) } } });
   let issued = 0;
   for (const recurring of due) {
-    const rule = storedRecurrence(recurring.recurrence);
+    const rule = storedRepetition(recurring.recurrence, recurring.exceptions);
     if (!rule) continue;
     let next: string | null = formatOptionalDay(recurring.nextDate);
     // A long stop does not flood the drafts: at most 24 invoices per schedule and run.

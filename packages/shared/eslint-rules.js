@@ -104,6 +104,20 @@ export const RECURRENCE_RULES = [
     message: 'Écrire les exceptions d’une règle par withException(s) / withSkippedDays / withoutException(s) / mappedExceptions (@ordo/shared) : une seule forme, toutes les sortes.',
   },
   {
+    // storedRecurrence(alarm.recurrence), recurrenceSchema.safeParse(entry.recurrence): the rule of an item that keeps
+    // its exceptions apart, read without them.
+    selector: [
+      "CallExpression[callee.name='storedRecurrence']",
+      "CallExpression[callee.object.name='recurrenceSchema'][callee.property.name=/^(safeParse|parse)$/]",
+    ]
+      .flatMap((call) => [
+        `${call} > MemberExpression[property.name='recurrence'][object.name=/^(alarm|entry|forecast|item|recurring|schedule)$/]`,
+        `${call} > ChainExpression > MemberExpression[property.name='recurrence'][object.name=/^(alarm|entry|forecast|item|recurring|schedule)$/]`,
+      ])
+      .join(', '),
+    message: 'Une alarme, une prévision ou une facture récurrente garde ses exceptions à part : lire sa répétition par storedRepetition(item.recurrence, item.exceptions), l’écrire par repetitionApart / ruleApart (@ordo/shared) ou repetitionData (API).',
+  },
+  {
     selector: "ObjectExpression:has(> Property[key.name='rule']):has(> Property[key.name='times']):has(> Property[key.name=/^(since|until|anchor)$/])",
     message: 'Un cas a un seul « Début » (start), sa fin dans sa règle : un cas de l’ancienne forme (période, anchor) se lit avec periodCase, se coupe avec caseFrom / caseUntil (@ordo/shared).',
   },

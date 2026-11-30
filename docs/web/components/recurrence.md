@@ -110,7 +110,8 @@ Garde eslint : une liste d'exceptions écrite à la main dans du JSX (`….excep
 - `ExceptionLine` (interface) : `key`, `day` (pour trier), `text`.
 - `exceptionText(day, kind)` : « 3 novembre 2026 : supprimée », « 4 novembre 2026 : reportée au ven. 6 nov. ».
 - `byExceptionDay(lines)` : triées par jour.
-- `skippedLines(rules, prefix?)` : occurrences supprimées de règles (une règle, ou celles des cas, `skippedDays`), avec l'indice de leur règle.
+- `skippedLines(rules, prefix?)` : occurrences supprimées de règles (une règle, ou celles des cas, `exceptionsOfKind(…, 'NONE')`), avec l'indice de leur règle ; une période en une ligne (« Du 3 nov. 2026 au 12 nov. 2026 : occurrences supprimées »).
+- `periodInWords(from, to)` : « le 12 nov. 2026 », « du 1 août 2026 au 15 août 2026 » (périodes d'exceptions, aussi celles des créneaux, `exceptionPeriod`).
 - `withSkipped(rule, day)` : règle avec l’occurrence supprimée de ce jour, à la place de ce qu'il avait (`withSkippedDays`). Sans elle, ou sans une autre exception : `withoutException` (`@ordo/shared`).
 - `ruleChangeKind(change)` : une exception « annulée » ou « modifiée » en mots : « annulée », « déplacée au ven. 6 nov. », « à 18:00 », « modifiée » (`RULE_EXCEPTION_WORDS`).
 - `ruleExceptionLines(rule)` : exceptions d’une règle en mots : ses jours supprimés, puis ses exceptions « annulée » et « modifiée » (`exceptionsOfKind`). Utilisé par la synthèse d’une alarme et `RuleExceptions`.

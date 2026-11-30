@@ -130,7 +130,8 @@ builder.prismaObject('RecurringInvoice', {
     label: t.exposeString('label'),
     templateId: t.exposeID('templateId'),
     template: t.relation('template'),
-    recurrence: t.field({ type: 'JSON', resolve: (item) => item.recurrence }),
+    recurrence: t.field({ type: 'JSON', description: 'Its repetition, its rhythm alone.', resolve: (item) => item.recurrence }),
+    exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].', resolve: (item) => item.exceptions }),
     startDate: t.expose('startDate', { type: 'Date' }),
     nextDate: t.expose('nextDate', { type: 'Date', nullable: true }),
     autoFinalize: t.exposeBoolean('autoFinalize'),
@@ -253,7 +254,8 @@ const DocumentInput = builder.inputType('AccountingDocumentInput', {
 const RecurringInput = builder.inputType('RecurringInvoiceInput', {
   fields: (t) => ({
     label: t.string({ required: true }),
-    recurrence: t.field({ type: 'JSON', required: true }),
+    recurrence: t.field({ type: 'JSON', required: true, description: 'Its repetition, its rhythm alone.' }),
+    exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.' }),
     startDate: t.field({ type: 'Date', required: true }),
     autoFinalize: t.boolean({ required: true }),
     active: t.boolean({ required: true }),
@@ -444,7 +446,7 @@ builder.mutationFields((t) => ({
   createRecurringInvoice: t.id({
     args: { documentId: t.arg.id({ required: true }), input: t.arg({ type: RecurringInput, required: true }) },
     resolve: async (_root, { documentId, input }) => {
-      const created = await recurring.createRecurringInvoice(documentId, input as recurring.RecurringSettings);
+      const created = await recurring.createRecurringInvoice(documentId, { ...input, exceptions: input.exceptions ?? undefined } as recurring.RecurringSettings);
       // An invoice due today is issued at once rather than at the next hourly run.
       await recurring.issueDueInvoices(parisToday());
       return created.id;
@@ -453,7 +455,7 @@ builder.mutationFields((t) => ({
   updateRecurringInvoice: t.boolean({
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: RecurringInput, required: true }) },
     resolve: async (_root, { id, input }) => {
-      await recurring.updateRecurringInvoice(id, input as recurring.RecurringSettings, parisToday());
+      await recurring.updateRecurringInvoice(id, { ...input, exceptions: input.exceptions ?? undefined } as recurring.RecurringSettings, parisToday());
       return done(recurring.issueDueInvoices(parisToday()));
     },
   }),

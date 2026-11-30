@@ -44,6 +44,12 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 Ces trois points disparaissent avec le lot qui sort toutes les exceptions de la règle.
 
+## Exceptions encore dans la règle
+
+- **Pas encore sorties partout :** alarmes, mouvements prévus et factures récurrentes rangent leurs exceptions à part (colonne `exceptions`) ; évènements (règle lue avec la table `CalendarEventException`, `deletedUncounted`), routines (`rule.exceptions` à côté de `moves`), créneaux et éphémérides (exceptions des règles des cas à côté des périodes), horaires des tâches (règles des cas) les gardent encore dans la règle, et leurs anciennes pauses sont encore lues à la lecture. Le garde eslint qui interdit toute exception dans une règle viendra avec eux. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
+- **Occurrence annulée d'un évènement :** elle prend encore une des « N fois » (la table `CalendarEventException`, `calledOff`, n'est pas lue par le nombre de fois) ; partout ailleurs une occurrence annulée n'en prend aucune.
+- **Mémoire des lectures :** une règle lue avec les exceptions de son élément (`storedRepetition`) est une nouvelle liste à chaque lecture : les jours supprimés et annulés sont recalculés à chaque lecture (les sonneries d'une alarme relisent sa règle chaque semaine cherchée).
+
 ## Comportements à confirmer
 
 - **Libellé fixe** : celui de `WorkSchedulesManager` est dans une ligne avec « Type » (`sticky={false}`), donc pas fixe au défilement. La garde eslint ne voit que le texte « Libellé » (pas « Nom » ni un libellé calculé). L'« Objet » d'un document comptable (`DocumentEditor`, `ImportedDocumentForm`) reste un `TextInput`, hors de la garde.

@@ -250,8 +250,8 @@ function RoutineRepetitionEditor({
     onRestore: () =>
       setDraft(
         draft.mode === 'CASES'
-          ? { ...draft, cases: draft.cases.map((item, index) => (index === rule ? { ...item, recurrence: withoutException(item.recurrence, line.day) } : item)) }
-          : { ...draft, recurrence: withoutException(draft.recurrence, line.day) },
+          ? { ...draft, cases: draft.cases.map((item, index) => (index === rule ? { ...item, recurrence: withoutException(item.recurrence, line.day, line.to) } : item)) }
+          : { ...draft, recurrence: withoutException(draft.recurrence, line.day, line.to) },
       ),
   }));
   return (

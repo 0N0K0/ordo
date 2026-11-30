@@ -30,7 +30,7 @@ export function RuleExceptions({
   const changes = new Map(exceptionsOfKind(rule, 'CANCELLED', 'MOVED').map((change) => [`change-${change.date}`, change]));
   const own = ruleExceptionLines(rule).map((line): ExceptionEntry => {
     const change = changes.get(line.key);
-    const onRestore = () => onChange(withoutException(rule, line.day));
+    const onRestore = () => onChange(withoutException(rule, line.day, line.to));
     if (!change) return { ...line, onRestore };
     return { ...line, onRestore, body: change.kind === 'CANCELLED' || !changeBody ? undefined : changeBody(change, (next) => onChange(withException(rule, next))) };
   });

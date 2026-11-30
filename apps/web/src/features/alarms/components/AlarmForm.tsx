@@ -10,6 +10,7 @@ import { ProjectSelect, TaskSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { timeTasks } from '../../time/lib/time-tasks';
 import { legacyFields, type AlarmTiming } from '../lib/alarm-labels';
+import { alarmRepetitionInput } from '../lib/alarm-input';
 import { RuleEditor } from '../../../components/recurrence/RepetitionEditor';
 import { ExceptionsSummary } from '../../../components/recurrence/ExceptionsSummary';
 import { openAlarmExceptions } from '../lib/open-alarm-exceptions';
@@ -80,12 +81,14 @@ function alarmFormValues(alarm: Alarm): AlarmFormValues {
 }
 
 /**
- * Input of the API from the values of the form: the minutes of a tracking alarm only.
+ * Input of the API from the values of the form: its repetition's rhythm and its exceptions apart, the minutes of a
+ * tracking alarm only.
  * @param {AlarmFormValues} values Values.
  * @returns {AlarmInput} Input.
  */
 const alarmInputOf = (values: AlarmFormValues): AlarmInput => ({
   ...values,
+  ...alarmRepetitionInput(values.recurrence),
   ...legacyFields(values.recurrence),
   note: values.note || null,
   minutes: values.type === 'TRACKING_DURATION' ? values.minutes : null,

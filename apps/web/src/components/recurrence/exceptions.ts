@@ -1,4 +1,4 @@
-import { exceptionsOfKind, occurrenceDates, RULE_EXCEPTION_WORDS, skippedDays, withoutException, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException } from '@ordo/shared';
+import { exceptionsOfKind, occurrenceDates, RULE_EXCEPTION_WORDS, withoutException, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException } from '@ordo/shared';
 import * as fmt from '../../lib/format';
 import type { ExceptionEntry, ExceptionsAdd } from './ExceptionsList';
 
@@ -11,6 +11,8 @@ export interface ExceptionLine {
   key: string;
   /** Day it starts (YYYY-MM-DD), to sort them. */
   day: string;
+  /** A period « supprimée »: its last day (to restore it, `withoutException`). Optional. */
+  to?: string | null;
   /** « 3 novembre 2026 : rien », « Du 3 au 5 novembre 2026 : autres horaires (Congés) ». */
   text: string;
 }
@@ -32,13 +34,33 @@ export const exceptionText = (day: string, kind: string): string => `${fmt.capit
 export const byExceptionDay = <E extends { day: string }>(lines: readonly E[]): E[] => [...lines].sort((a, b) => a.day.localeCompare(b.day));
 
 /**
- * « Rien » exceptions of rules (a rule, or the rules of cases): one line per day without its occurrence.
+ * A period in words: « le 12 nov. 2026 », « du 1 août 2026 au 15 août 2026 ».
+ * @param {string} from First day.
+ * @param {string} to Last day, included.
+ * @returns {string} Text.
+ */
+export const periodInWords = (from: string, to: string): string => (from === to ? `le ${fmt.day(from)}` : `du ${fmt.day(from)} au ${fmt.day(to)}`);
+
+/** Kind of a period of occurrences deleted. */
+const SKIPPED_PERIOD_KIND = 'occurrences supprimées';
+
+/**
+ * « Supprimée » exceptions of rules (a rule, or the rules of cases): one line per day without its occurrence, one per
+ * period (« Du 3 nov. 2026 au 12 nov. 2026 : occurrences supprimées »).
  * @param {readonly (Recurrence | null | undefined)[]} rules Rules.
  * @param {string} [prefix] Start of their keys (several groups of rules in one list). Optional. Default = « rule ».
- * @returns {(ExceptionLine & { rule: number })[]} Lines, with the index of their rule.
+ * @returns {(ExceptionLine & { rule: number })[]} Lines, with the index of their rule (a period: its first day).
  */
 export function skippedLines(rules: readonly (Recurrence | null | undefined)[], prefix = 'rule'): (ExceptionLine & { rule: number })[] {
-  return rules.flatMap((rule, index) => [...skippedDays(rule)].map((day) => ({ key: `${prefix}-${index}-${day}`, day, text: exceptionText(day, SKIPPED_KIND), rule: index })));
+  return rules.flatMap((rule, index) =>
+    exceptionsOfKind(rule, 'NONE').map(({ date, to }) => ({
+      key: `${prefix}-${index}-${date}${to ? `-${to}` : ''}`,
+      day: date,
+      to: to ?? null,
+      text: to ? `${fmt.capitalize(periodInWords(date, to))} : ${SKIPPED_PERIOD_KIND}` : exceptionText(date, SKIPPED_KIND),
+      rule: index,
+    })),
+  );
 }
 
 /**
@@ -86,7 +108,7 @@ export function casesSkippedEntries<T>(cases: readonly RepetitionCase<T>[], onCh
     prefix,
   ).map(({ rule, ...line }) => ({
     ...line,
-    onRestore: () => onChange(cases.map((item, index) => (index === rule && item.rule ? { ...item, rule: withoutException(item.rule, line.day) } : item))),
+    onRestore: () => onChange(cases.map((item, index) => (index === rule && item.rule ? { ...item, rule: withoutException(item.rule, line.day, line.to) } : item))),
   }));
 }
 

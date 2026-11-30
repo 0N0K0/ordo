@@ -180,6 +180,7 @@ describe('alarms', () => {
     projectId: null,
     taskId: null,
     enabled: true,
+    exceptions: [] as unknown,
   };
 
   it('a reminder needs a date and a time; a tracking duration needs minutes', () => {
@@ -229,9 +230,18 @@ describe('alarms', () => {
   });
 
   describe('occurrences changed alone', () => {
-    // Every day at 09:00 from Monday 23 November: Tuesday cancelled, Wednesday moved to Thursday 18:00, Friday at 07:00.
-    const changed = [{ date: '2026-11-24', cancelled: true }, { date: '2026-11-25', startDate: '2026-11-26', time: '18:00' }, { date: '2026-11-27', time: '07:00' }];
-    const daily = { ...alarm, recurrence: rule({ frequency: 'DAILY', changed }) };
+    // Every day at 09:00 from Monday 23 November: Tuesday cancelled, Wednesday moved to Thursday 18:00, Friday at 07:00;
+    // kept with the alarm, as the migration writes the former `changed` of its rule.
+    const exceptions = [
+      { date: '2026-11-24', kind: 'CANCELLED' },
+      { date: '2026-11-25', kind: 'MOVED', startDate: '2026-11-26', time: '18:00' },
+      { date: '2026-11-27', kind: 'MOVED', time: '07:00' },
+    ];
+    const daily = { ...alarm, recurrence: rule({ frequency: 'DAILY' }), exceptions };
+    it('exceptions left in the rule are not read: only those kept with the alarm', () => {
+      const inRule = { ...alarm, recurrence: rule({ frequency: 'DAILY', changed: [{ date: '2026-11-24', cancelled: true }] }) };
+      expect(alarmOccurrencesBetween(inRule, '2026-11-24', '2026-11-24')[0].cancelled).toBe(false);
+    });
     it('a cancelled one is listed but does not ring; a moved one rings at its new day and time', () => {
       expect(alarmOccurrencesBetween(daily, '2026-11-23', '2026-11-27').map((occurrence) => [occurrence.date, occurrence.at.toISOString(), occurrence.cancelled, occurrence.changed])).toEqual([
         ['2026-11-23', '2026-11-23T08:00:00.000Z', false, false],
@@ -248,7 +258,7 @@ describe('alarms', () => {
       expect(previousOccurrence(daily, new Date('2026-11-26T18:00:00Z'))?.toISOString()).toBe('2026-11-26T17:00:00.000Z');
     });
     it('a moved one after the end of its rule still rings', () => {
-      const ended = { ...alarm, recurrence: rule({ frequency: 'DAILY', until: '2026-11-24', changed: [{ date: '2026-11-24', startDate: '2026-12-10' }] }) };
+      const ended = { ...alarm, recurrence: rule({ frequency: 'DAILY', until: '2026-11-24' }), exceptions: [{ date: '2026-11-24', kind: 'MOVED', startDate: '2026-12-10' }] };
       expect(nextOccurrence(ended, new Date('2026-11-23T09:00:00Z'))?.toISOString()).toBe('2026-12-10T08:00:00.000Z');
       expect(nextOccurrence(ended, new Date('2026-12-10T09:00:00Z'))).toBeNull();
     });
@@ -257,6 +267,13 @@ describe('alarms', () => {
       expect(nextOccurrence(counted, new Date('2026-11-24T09:00:00Z'))).toBeNull();
       const later = { ...alarm, startDate: '2029-06-01', recurrence: rule({ frequency: 'DAILY' }) };
       expect(nextOccurrence(later, new Date('2026-11-24T09:00:00Z'))?.toISOString()).toBe('2029-06-01T07:00:00.000Z');
+    });
+    it('« 3 fois » with one cancelled: the cancelled one is listed, and a third one rings after (the count lowered by the migration keeps the same ones)', () => {
+      // Before: 3 times, Tuesday cancelled taking a place (23, 24 struck, 25). Migrated: 2 times, the same three listed.
+      const migrated = { ...alarm, recurrence: rule({ frequency: 'DAILY', count: 2 }), exceptions: [{ date: '2026-11-24', kind: 'CANCELLED' }] };
+      expect(alarmOccurrencesBetween(migrated, '2026-11-23', '2026-11-30').map((occurrence) => occurrence.date)).toEqual(['2026-11-23', '2026-11-24', '2026-11-25']);
+      const kept = { ...migrated, recurrence: rule({ frequency: 'DAILY', count: 3 }) };
+      expect(alarmOccurrencesBetween(kept, '2026-11-23', '2026-11-30').map((occurrence) => occurrence.date)).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26']);
     });
     it('a change no longer on a day of the rule is pruned, and one on a « rien » day', () => {
       const pruned = prunedExceptions(rule({ frequency: 'WEEKLY', weekdays: [1], exceptions: skippedExceptions(['2026-11-30']), changed: [{ date: '2026-11-24', cancelled: true }, { date: '2026-11-30', cancelled: true }, { date: '2026-12-07', time: '10:00' }] }), '2026-11-23');
