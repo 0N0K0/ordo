@@ -10,7 +10,12 @@ import {
   type Recurrence,
   recurrenceSchema,
   type RoutineCase,
-  type RoutineMove,
+  type RoutineException,
+  type RuleException,
+  exceptionDay,
+  occurrenceChanges,
+  RULE_EXCEPTION_WORDS,
+  withExceptions,
   type RoutineSlot,
   type SlotCondition,
   routineSchedule,
@@ -241,45 +246,71 @@ export function routineRepetitionLines(
 }
 
 /**
- * Exceptions of a routine: occurrences moved to another day; those it goes by (`effective`: of the routine it follows
- * when it inherits them, none when emptied on purpose), as its occurrences are computed.
+ * Exceptions of a routine in the common shape, every kind (`moves`): those it goes by (`effective`: of the routine it
+ * follows when it inherits them, none when emptied on purpose), as its occurrences are computed.
  * @param {Pick<Routine, 'moves' | 'effective'>} routine Routine.
- * @returns {RoutineMove[]} Moves, by day of the rule.
+ * @returns {RoutineException[]} Exceptions, by day of the rule.
  */
-export const movesOf = (routine: Pick<Routine, 'moves' | 'effective'>): RoutineMove[] =>
+export const routineExceptionsOf = (routine: Pick<Routine, 'moves' | 'effective'>): RoutineException[] =>
   // eslint-disable-next-line no-restricted-syntax -- the exceptions it goes by: not a field of the row (its own ones are given back by an undo).
-  ((routine.effective.moves ?? routine.moves) as RoutineMove[] | null) ?? [];
+  ((routine.effective.moves ?? routine.moves) as RoutineException[] | null) ?? [];
+
+/**
+ * Exceptions of a routine that change an occurrence alone: occurrences « annulées » or « modifiées » (moved to another
+ * day, other times, merged), those it goes by (`routineExceptionsOf`).
+ * @param {Pick<Routine, 'moves' | 'effective'>} routine Routine.
+ * @returns {RoutineException[]} Exceptions, by day of the rule.
+ */
+export const movesOf = (routine: Pick<Routine, 'moves' | 'effective'>): RoutineException[] => occurrenceChanges(routineExceptionsOf(routine));
+
+/**
+ * Occurrences « supprimées » of a routine (those it goes by, `routineExceptionsOf`): what its repetition shows and
+ * edits with its rule.
+ * @param {Pick<Routine, 'moves' | 'effective'>} routine Routine.
+ * @returns {RoutineException[]} Exceptions « supprimée ».
+ */
+export const deletedOf = (routine: Pick<Routine, 'moves' | 'effective'>): RoutineException[] => routineExceptionsOf(routine).filter((exception) => exception.kind === 'NONE');
 
 /**
  * What an exception of a routine makes of its occurrence: « annulée », « autres horaires », « fusionnée avec celle du
  * ven. 13 nov. », « reportée au ven. 13 nov., autres horaires, à part de celle du jour ».
- * @param {RoutineMove} move Exception.
+ * @param {RoutineException} move Exception (« annulée » or « modifiée »).
  * @returns {string} Text.
  */
-export function routineMoveKind(move: RoutineMove): string {
-  if (move.to === null) return 'annulée';
-  if (move.to === move.from) return 'autres horaires';
-  if (move.merged) return `fusionnée avec celle du ${fmt.weekday(move.to)}`;
-  return `${move.to > move.from ? 'reportée' : 'avancée'} au ${fmt.weekday(move.to)}${move.times ? ', autres horaires' : ''}${move.apart ? ', à part de celle du jour' : ''}`;
+export function routineMoveKind(move: RoutineException): string {
+  const to = exceptionDay(move);
+  if (to === null) return RULE_EXCEPTION_WORDS.CANCELLED;
+  if (to === move.date) return 'autres horaires';
+  if (move.merged) return `fusionnée avec celle du ${fmt.weekday(to)}`;
+  return `${to > move.date ? 'reportée' : 'avancée'} au ${fmt.weekday(to)}${move.times ? ', autres horaires' : ''}${move.apart ? ', à part de celle du jour' : ''}`;
 }
 
 /**
  * One move of a routine as an exception line: « 13 novembre 2026 : annulée ».
- * @param {RoutineMove} move Exception.
+ * @param {RoutineException} move Exception (« annulée » or « modifiée »).
  * @returns {ExceptionLine} Line.
  */
-export const routineMoveLine = (move: RoutineMove): ExceptionLine => ({ key: `move-${move.from}`, day: move.from, text: exceptionText(move.from, routineMoveKind(move)) });
+export const routineMoveLine = (move: RoutineException): ExceptionLine => ({ key: `move-${move.date}`, day: move.date, text: exceptionText(move.date, routineMoveKind(move)) });
 
 /**
- * Exceptions of a routine in words: its occurrences cancelled, moved or with other times (those it goes by), and the
- * « rien » days of its rule or of the rules of its cases.
- * @param {Pick<Routine, 'moves' | 'effective'> | undefined} routine Routine (none: a new one, without moves).
- * @param {readonly (Recurrence | null)[]} rules Its rule, or the rules of its cases, as edited.
+ * Occurrences « supprimées » of a routine as exception lines (`skippedLines`: a day, or a period).
+ * @param {readonly RuleException[]} deleted Occurrences « supprimées ».
  * @returns {ExceptionLine[]} Lines.
  */
-export const routineExceptionLines = (routine: Pick<Routine, 'moves' | 'effective'> | undefined, rules: readonly (Recurrence | null)[]): ExceptionLine[] => [
+export const deletedLines = (deleted: readonly RuleException[]): ExceptionLine[] =>
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- one list: the index of its rule is always 0.
+  skippedLines([withExceptions(DAILY, deleted)], 'deleted').map(({ rule, ...line }) => line);
+
+/**
+ * Exceptions of a routine in words: its occurrences cancelled, moved or with other times (those it goes by), and its
+ * occurrences « supprimées ».
+ * @param {Pick<Routine, 'moves' | 'effective'> | undefined} routine Routine (none: a new one, without moves).
+ * @param {readonly RuleException[]} deleted Its occurrences « supprimées », as edited.
+ * @returns {ExceptionLine[]} Lines.
+ */
+export const routineExceptionLines = (routine: Pick<Routine, 'moves' | 'effective'> | undefined, deleted: readonly RuleException[]): ExceptionLine[] => [
   ...(routine ? movesOf(routine) : []).map(routineMoveLine),
-  ...skippedLines(rules),
+  ...deletedLines(deleted),
 ];
 
 /**
@@ -305,10 +336,15 @@ export function movableOccurrence(routine: Routine): string | null {
  * Exception that brought an occurrence to its day from another one, if any.
  * @param {Routine} routine Routine.
  * @param {string | null} date Occurrence (the day that identifies it: `moveKey`).
- * @returns {RoutineMove | undefined} Move.
+ * @returns {RoutineException | undefined} Exception « modifiée » that moved it there.
  */
-export const moveTo = (routine: Routine, date: string | null): (RoutineMove & { to: string }) | undefined =>
-  date ? (movesOf(routine).find((move) => move.to !== null && move.to !== move.from && !move.merged && moveKey(move) === date) as (RoutineMove & { to: string }) | undefined) : undefined;
+export const moveTo = (routine: Routine, date: string | null): RoutineException | undefined =>
+  date
+    ? movesOf(routine).find((move) => {
+        const to = exceptionDay(move);
+        return to !== null && to !== move.date && !move.merged && moveKey(move) === date;
+      })
+    : undefined;
 
 /**
  * Due day of the current or next occurrence of a routine, from the day that identifies it (another one only when it

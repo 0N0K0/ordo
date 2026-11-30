@@ -54,7 +54,7 @@ export function useRoutineOccurrenceMenu() {
     const canMove = occurrence === null ? false : occurrence ? movable(occurrence) : Boolean(movableOccurrence(routine));
     const date = occurrence?.date ?? null;
     // The occurrence « Annuler » / « Rétablir » act on: the one given, else the one that can be moved.
-    const target = occurrence ?? (canMove ? { date: movableOccurrence(routine)!, dueDate: dueDayOf(routine, movableOccurrence(routine)!), movedFrom: moveTo(routine, movableOccurrence(routine))?.from ?? null } : null);
+    const target = occurrence ?? (canMove ? { date: movableOccurrence(routine)!, dueDate: dueDayOf(routine, movableOccurrence(routine)!), movedFrom: moveTo(routine, movableOccurrence(routine))?.date ?? null } : null);
     const acted = target && { routineId: routine.id, date: target.date, dueDate: target.dueDate, movedFrom: target.movedFrom ?? null };
     return {
       primary: !readOnly && { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openRoutineForm(occurrence ? { routine, occurrenceDate: occurrence.date } : { routine }) },

@@ -135,9 +135,22 @@ export function normalizedExceptions(stored: readonly (StoredRuleException | Rul
  * @returns {void}
  */
 export function refineExceptionLimits(entries: readonly (StoredRuleException | RuleException)[], context: z.RefinementCtx, path: (string | number)[], former = 0): void {
+  for (const message of exceptionLimitErrors(entries, former)) context.addIssue({ code: 'custom', path, message });
+}
+
+/**
+ * What the limits of the exceptions refuse (`MAX_RULE_EXCEPTIONS` in all, `MAX_RULE_CHANGES` « annulée » or
+ * « modifiée » counted apart): « 500 occurrences modifiées au plus. », « 5000 exceptions au plus. ».
+ * @param {readonly (StoredRuleException | RuleException)[]} entries Exceptions.
+ * @param {number} [former] Former changes of an alarm, counted among the changes. Optional. Default = 0.
+ * @returns {string[]} Messages (none: within the limits).
+ */
+export function exceptionLimitErrors(entries: readonly (StoredRuleException | RuleException)[], former = 0): string[] {
   const changes = entries.filter((entry) => typeof entry !== 'string' && entry.kind !== 'NONE').length + former;
-  if (changes > MAX_RULE_CHANGES) context.addIssue({ code: 'custom', path, message: `${MAX_RULE_CHANGES} occurrences modifiées au plus.` });
-  if (entries.length - changes + former > MAX_RULE_EXCEPTIONS) context.addIssue({ code: 'custom', path, message: `${MAX_RULE_EXCEPTIONS} exceptions au plus.` });
+  return [
+    ...(changes > MAX_RULE_CHANGES ? [`${MAX_RULE_CHANGES} occurrences modifiées au plus.`] : []),
+    ...(entries.length - changes + former > MAX_RULE_EXCEPTIONS ? [`${MAX_RULE_EXCEPTIONS} exceptions au plus.`] : []),
+  ];
 }
 
 /**

@@ -166,7 +166,8 @@ export const ROUTINE_FIELD_INPUTS: Record<RoutineInheritableField, readonly stri
   RECURRENCE: ['recurrence'],
   CASES: ['cases', 'recurrence'],
   MOMENTS: ['moments', 'fromTime', 'dueTime'],
-  MOVES: [],
+  // Its occurrences « supprimées » given (the exceptions of its repetition, « Supprimer » « Cette occurrence »).
+  MOVES: ['moves'],
 };
 
 /**

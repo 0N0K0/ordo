@@ -4,7 +4,8 @@ import { untilNextParisDay } from '../../../lib/dates';
 import { ancestorsOf, momentsDone, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type RoutineInheritableField } from '@ordo/shared';
 import { ownedFields } from '../../../components/inheritance/inheritance';
 import { routineRow } from '../lib/routine-inheritance';
-import type { Reminder, RoutineBulkChanges } from '@ordo/shared';
+import { movesOf } from '../lib/routine-format';
+import type { Reminder, RoutineBulkChanges, RoutineException } from '@ordo/shared';
 import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
 import {
   readSlotCondition,
@@ -627,6 +628,8 @@ export interface RoutinePatchValues {
   fromTime?: string | null;
   dueTime?: string | null;
   startDate?: string;
+  /** Its occurrences « supprimées » (exceptions `NONE`, the common shape), replacing those it has; its other exceptions stay. */
+  moves?: RoutineException[];
   recurrence?: Recurrence;
   /** Whole repetition (with recurrence): its cases (empty: its rule), moments and condition. */
   cases?: RoutineCaseInput[];
@@ -775,7 +778,9 @@ export function useRoutineMutations() {
         patchRoutine(data, id, (routine) => ({
           // Its values given are its own at once; inherited again or emptied, the refresh tells their values.
           ...ownedFields(routine, routineFieldsGiven(input)),
-          ...(Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'inherit' && key !== 'clear' && key !== 'restoredMoves')) as Partial<Routine>),
+          ...(Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'inherit' && key !== 'clear' && key !== 'restoredMoves' && key !== 'moves')) as Partial<Routine>),
+          // Its occurrences « supprimées » given, its other exceptions kept (as the API saves them).
+          ...(input.moves && { moves: [...movesOf(routine), ...input.moves], effective: { ...routine.effective, moves: [...movesOf(routine), ...input.moves] } }),
           reminders: input.reminders ? readReminderOutputs(input.reminders) : routine.reminders,
         })),
       [tasksQueryKey],

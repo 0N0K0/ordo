@@ -851,7 +851,7 @@ export type RoutineInput = {
   locationLon?: number | null | undefined;
   /** Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day). */
   moments?: unknown;
-  /** Its exceptions, [{ from, to, times }] (an undo gives them back). Omitted: kept; not taken by a new routine. */
+  /** Its exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring). */
   moves?: unknown;
   /** « Ouverture » of the occurrences of its rule: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none. */
   opensOn?: unknown;
@@ -909,6 +909,8 @@ export type RoutinePatch = {
   locationLon?: number | null | undefined;
   /** Times of the day following its rule. */
   moments?: unknown;
+  /** Its exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring). */
+  moves?: unknown;
   /** « Ouverture »: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none. */
   opensOn?: unknown;
   /** Null: top level. */

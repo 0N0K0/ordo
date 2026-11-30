@@ -23,10 +23,10 @@ export function useRoutineMoveEntries(routine: Routine | undefined, draft?: Draf
   const { removeMove } = useRoutineMutations();
   if (!routine) return [];
   return movesOf(routine)
-    .filter((move) => !draft?.restored.includes(move.from))
+    .filter((move) => !draft?.restored.includes(move.date))
     .map((move) => ({
       ...routineMoveLine(move),
-      restoring: removeMove.isPending && removeMove.variables?.from === move.from,
-      onRestore: () => (draft ? draft.onRestore(move.from) : removeMove.mutate({ id: routine.id, from: move.from }, ON_ERROR)),
+      restoring: removeMove.isPending && removeMove.variables?.from === move.date,
+      onRestore: () => (draft ? draft.onRestore(move.date) : removeMove.mutate({ id: routine.id, from: move.date }, ON_ERROR)),
     }));
 }

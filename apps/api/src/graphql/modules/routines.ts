@@ -219,8 +219,8 @@ const RoutineEffectiveRef = builder.objectRef<StoredInheritingRoutine>('RoutineE
     locationLat: t.exposeFloat('locationLat', { nullable: true }),
     locationLon: t.exposeFloat('locationLon', { nullable: true }),
     startDate: t.field({ type: 'Date', resolve: (routine) => routine.startDate }),
-    recurrence: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedRule(routine) ?? routine.recurrence }),
-    cases: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedCases(routine) }),
+    recurrence: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedRhythm(routine) ?? routine.recurrence }),
+    cases: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedCaseRhythms(routine) }),
     moments: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedMoments(routine) }),
     moves: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedMoves(routine.moves) }),
   }),
@@ -253,9 +253,9 @@ builder.prismaObject('Routine', {
     startDate: t.expose('startDate', { type: 'Date' }),
     recurrence: t.field({
       type: 'JSON',
-      description: 'Rule of its repetition (every day for one saved following calendar schedules).',
+      description: 'Rule of its repetition, its rhythm alone (every day for one saved following calendar schedules); its exceptions are in moves.',
       select: { recurrence: true, scheduleIds: true, slotCondition: true },
-      resolve: (routine) => occurrences.storedRule(routine) ?? routine.recurrence,
+      resolve: (routine) => occurrences.storedRhythm(routine) ?? routine.recurrence,
     }),
     projectId: t.exposeID('projectId', { nullable: true }),
     fromTime: t.exposeString('fromTime', { nullable: true, description: 'Time to do it from (HH:MM), its own (see windowFrom).' }),
@@ -383,10 +383,10 @@ builder.prismaObject('Routine', {
       select: { ...TIMING, ...TODAY_CHECKS },
       resolve: async (routine, _args, ctx) => parseOptionalDay(dueDayOf(routine, routines.occurrencesOf(routine, undefined, await slotsOf(ctx)).next, await slotsOf(ctx), false)),
     }),
-    cases: t.field({ type: 'JSON', description: 'Cases (days and times of the day), as read (former pauses turned into exceptions); empty: its repetition.', resolve: (routine) => occurrences.storedCases(routine) }),
+    cases: t.field({ type: 'JSON', description: 'Cases (days and times of the day), as read, their rules their rhythm alone (their exceptions are in moves); empty: its repetition.', resolve: (routine) => occurrences.storedCaseRhythms(routine) }),
     moves: t.field({
       type: 'JSON',
-      description: 'Exceptions: occurrences moved to another day, deleted (to null) or with other times, [{ from, to, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), by day of the rule; apart: moved onto a day that has its own and kept apart (identified by from); merged: merged into the occurrence of that day (no longer one of its own; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before, given back when that is undone.',
+      description: 'Exceptions: ' + '[{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.',
       select: { moves: true },
       resolve: (routine) => occurrences.storedMoves(routine.moves),
     }),
@@ -437,6 +437,10 @@ const CategoryInput = builder.inputType('RoutineCategoryInput', {
   fields: (t) => ({ label: t.string({ required: true }), color: t.string(), parentId: t.id() }),
 });
 
+/** Description of the exceptions given with a routine. */
+const ROUTINE_MOVES_INPUT =
+  'Its exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).';
+
 const RoutineInputType = builder.inputType('RoutineInput', {
   fields: (t) => ({
     label: t.string({ required: true }),
@@ -469,7 +473,7 @@ const RoutineInputType = builder.inputType('RoutineInput', {
       type: [RoutineInheritableFieldEnum],
       description: 'Under a parent: the fields it inherits, live (their values given are not used, its project is its parent’s). Omitted: none for a new routine, unchanged for an update.',
     }),
-    moves: t.field({ type: 'JSON', description: 'Its exceptions, [{ from, to, times }] (an undo gives them back). Omitted: kept; not taken by a new routine.' }),
+    moves: t.field({ type: 'JSON', description: ROUTINE_MOVES_INPUT }),
   }),
 });
 
@@ -521,6 +525,7 @@ const RoutinePatch = builder.inputType('RoutinePatch', {
     reminders: t.field({ type: [ReminderInput], description: 'Minutes (24 hours at most) before the lowest date and time of an occurrence, or a time of its first day.' }),
     opensOn: t.field({ type: 'JSON', description: '« Ouverture »: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none.' }),
     ...repetitionChangeFields(t),
+    moves: t.field({ type: 'JSON', description: ROUTINE_MOVES_INPUT }),
     ...routineInheritanceFields(t),
   }),
 });
@@ -895,6 +900,7 @@ builder.mutationFields((t) => ({
       if (input.cases !== undefined && input.cases !== null) changes.cases = input.cases as RoutineInput['cases'];
       if (input.moments !== undefined && input.moments !== null) changes.moments = input.moments as RoutineInput['moments'];
       if (input.slotCondition !== undefined) changes.slotCondition = (input.slotCondition ?? null) as RoutineInput['slotCondition'];
+      if (input.moves !== undefined && input.moves !== null) changes.moves = input.moves as RoutineInput['moves'];
       return removedLinks(routines.withRestoredMoves(id, restoredMoves ?? [], () => routines.patchRoutine(id, changes, { confirmLoss: confirmLoss ?? false, inherit: input.inherit, clear: input.clear })));
     },
   }),

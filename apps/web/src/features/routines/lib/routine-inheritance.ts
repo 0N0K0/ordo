@@ -46,7 +46,7 @@ export const ROUTINE_INHERITANCE_OPTIONS: InheritableFieldOption<RoutineInherita
 export const ROUTINE_REPETITION_FIELDS: readonly RoutineInheritableField[] = [...ROUTINE_WHEN_FIELDS.filter((field) => field !== 'MOVES' && field !== 'START_DATE'), 'SLOT_CONDITION'];
 
 /** Fields of the form « Répétition et moments » changes in the panel (its first time apart), saved together. */
-export const ROUTINE_REPETITION_KEYS = ['recurrence', 'cases', 'slotCondition', 'moments', 'opensOn'] as const;
+export const ROUTINE_REPETITION_KEYS = ['recurrence', 'cases', 'slotCondition', 'moments', 'opensOn', 'moves'] as const;
 
 /** Inherited field shown by each column of the routine table. */
 export const ROUTINE_CELL_FIELDS: Partial<Record<string, RoutineInheritableField>> = {
