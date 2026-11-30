@@ -28,6 +28,10 @@ import {
   reaches,
   groupBy,
   readOpens,
+  momentsInOpening,
+  momentDaysInherited,
+  momentsDone,
+  momentPossible,
   momentWithHours,
   type Recurrence,
   type RoutineBulkChanges as SharedBulkChanges,
@@ -112,7 +116,7 @@ import { placeLegacyComments, restoreComments, type CommentSnapshot, type GoneCo
 import { assertLossConfirmed, deleteGoneOccurrenceRows, lostOccurrences, occurrenceRowIds, putOccurrenceRows, remapOccurrenceRows, type AfterSave, type LostOccurrences } from '../core/occurrence-rows';
 import {
   constrains,
-  dayMoments,
+  occurrenceSlots,
   liveMoves,
   loadScheduleContext,
   LOOK_DAYS,
@@ -248,7 +252,7 @@ export function occurrenceEndOf(given: RoutineTiming, date: string, schedules: S
 function occurrenceDone(routine: RoutineTiming, date: string, checks: readonly { date: Date; slot: number }[], schedules: ScheduleContext): boolean {
   const ticked = new Set(checks.filter((check) => formatDay(check.date) === date).map((check) => check.slot));
   const slots = slotsOf(routine, date, schedules);
-  return ticked.size > 0 && (slots.length ? slots : [{ optional: false }]).every((slot, index) => ticked.has(index) || slot.optional);
+  return ticked.size > 0 && momentsDone(slots.length ? slots : [{ optional: false }], (index) => ticked.has(index));
 }
 
 /**
@@ -354,24 +358,21 @@ export function lastOccurrenceBefore(given: RoutineTiming, day: string, schedule
 }
 
 /**
- * Times of the day of a routine on an occurrence (by due day of its rule), on the day it shows (today while it
- * runs; else its first doable day).
+ * Times of the day of a routine on an occurrence (by due day of its rule): each of its moments at its rank, with its
+ * hours on the day it shows (today while it runs), else on the first day of its opening it is allowed on
+ * (`occurrenceSlots`).
  * @param {RoutineTiming} routine Routine.
  * @param {string} due Due day of the occurrence.
  * @param {ScheduleContext} schedules Schedules.
  * @param {string} today Today.
- * @returns {RoutineDaySlot[]} Times (none: not on that day).
+ * @returns {RoutineDaySlot[]} Times, one per moment.
  */
 function ruleSlotsOn(routine: RoutineTiming, due: string, schedules: ScheduleContext, today = parisToday()): RoutineDaySlot[] {
   const span = ruleSpans(routine, due, due, schedules).find((item) => item.end === due) ?? { start: due, end: due };
-  const preferred = shownDay(span, today);
-  const own = dayMoments(routine, due, preferred, schedules);
-  if (own.length) return own;
-  for (let day = span.start; day <= span.end; day = addDays(day, 1)) {
-    const moments = dayMoments(routine, due, day, schedules);
-    if (moments.length) return moments;
-  }
-  return [];
+  const shown = shownDay(span, today);
+  const days = [shown];
+  for (let day = span.start; day <= span.end; day = addDays(day, 1)) if (day !== shown) days.push(day);
+  return occurrenceSlots(routine, due, days, schedules);
 }
 
 /**
@@ -380,7 +381,7 @@ function ruleSlotsOn(routine: RoutineTiming, due: string, schedules: ScheduleCon
  * @param {RoutineTiming} routine Routine.
  * @param {string | null} occurrence Due day of the occurrence.
  * @param {ScheduleContext} [schedules] Schedules. Optional. Default = none.
- * @returns {RoutineDaySlot[]} Times (none: not on that day).
+ * @returns {RoutineDaySlot[]} Times, one per moment at its rank (the number of its ticks); none: no occurrence.
  */
 export function slotsOf(given: RoutineTiming, occurrence: string | null, schedules: ScheduleContext = NO_SCHEDULES): RoutineDaySlot[] {
   if (!occurrence) return [];
@@ -454,7 +455,7 @@ export function reminderOccurrences(routine: RoutineTiming & { checks: { date: D
     const ticked = new Set((ticksOf(routine, schedules) ?? []).filter((check) => formatDay(check.date) === due).map((check) => check.slot));
     const slots = slotsOf(routine, due, schedules);
     // A done occurrence (every required time ticked) rings no more.
-    if (slots.every((slot, index) => ticked.has(index) || slot.optional)) return [];
+    if (momentsDone(slots, (index) => ticked.has(index))) return [];
     const span: RoutineSpan = occurrenceOn(routine, due, schedules) ?? { start: due, end: due };
     const open = slots.flatMap((slot, index) => (ticked.has(index) ? [] : [{ ...slot, index, done: false }]));
     const first = firstShownDay(routine, due, span, open, schedules);
@@ -551,7 +552,7 @@ function firstShownDay<S extends RoutineDaySlot & { done: boolean; index: number
  */
 function slotsOn(routine: RoutineTiming, occurrence: string, schedules: ScheduleContext): RoutineDaySlot[] {
   const { date, due, move } = occurrenceOrigin(liveMoves(routine, schedules), occurrence);
-  const base = date === due ? ruleSlotsOn(routine, date, schedules) : dayMoments(routine, date, due, schedules, due);
+  const base = date === due ? ruleSlotsOn(routine, date, schedules) : occurrenceSlots(routine, date, [due], schedules, due);
   return withMovedTimes(base, move?.times ?? null).map((slot, index) =>
     slot.fromTime === base[index]?.fromTime && slot.dueTime === base[index]?.dueTime ? slot : { ...slot, windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }], endDays: null, endTime: null },
   );
@@ -1423,12 +1424,29 @@ export async function patchRoutine(id: string, changes: Partial<RoutineInput>, o
  * @param {RoutineInheritanceChange} [inheritance] Fields made inherited again or emptied on purpose. Optional.
  * @returns {RoutineInput} Input.
  */
-function patchedInput(current: RoutineInput, changes: Partial<RoutineInput>, { inherit, clear }: RoutineInheritanceChange = {}): RoutineInput {
+export function patchedInput(current: RoutineInput, changes: Partial<RoutineInput>, { inherit, clear }: RoutineInheritanceChange = {}): RoutineInput {
   // A repetition of its own: it no longer follows cases (its own ones may be former values while it inherited them).
   const patched = { ...current, ...(changes.recurrence !== undefined && changes.cases === undefined && { cases: [] }), ...changes, ...clearedRoutineInput(clear) };
   // A field given a value or emptied is its own; those set to inherit again are inherited.
   const inheritedFields = changedRoutineInheritance(current.inheritedFields ?? [], { inherit, clear, input: changes, hasParent: Boolean(patched.parentId) });
-  return { ...patched, inheritedFields };
+  return withMomentsInOpening({ ...patched, inheritedFields });
+}
+
+/**
+ * Input of a routine whose moments (of its rule, of each case) keep only the days their « Ouverture » covers
+ * (`momentsInOpening`): a change of some of its fields (its repetition moved from an occurrence, its « Ouverture » or
+ * repetition changed alone, in bulk too) never leaves a moment on days it no longer covers. Those of its rule only
+ * without cases; none when they are read with an inherited field (`momentDaysInherited`: its own values may be former ones).
+ * @param {RoutineInput} input Input.
+ * @returns {RoutineInput} Input.
+ */
+export function withMomentsInOpening(input: RoutineInput): RoutineInput {
+  if (momentDaysInherited(input)) return input;
+  return {
+    ...input,
+    ...(input.moments && !input.cases?.length && { moments: momentsInOpening(input.moments, input.recurrence, readOpens(input.opensOn)) }),
+    ...(input.cases && { cases: input.cases.map((item) => ({ ...item, slots: momentsInOpening(item.slots, item.recurrence, readOpens(item.opens)) })) }),
+  };
 }
 
 /** Fields of routines made inherited again (« Rétablir l'héritage ») or emptied on purpose (« Vider »). */
@@ -1496,7 +1514,7 @@ export async function bulkUpdateRoutines(ids: string[], changes: RoutineBulkChan
           hasParent: Boolean(changes.parentId !== undefined ? changes.parentId : current.parentId),
         }),
       };
-      return { id, input };
+      return { id, input: withMomentsInOpening(input) };
     }),
   );
   // A new project for all: they move together, the links between them stay (as a transfer of tasks).
@@ -1726,6 +1744,8 @@ export async function bulkSetRoutinesDone(
     const daySlots = slotsOf(routine, current, context);
     for (let slot = 0; slot < Math.max(1, daySlots.length); slot += 1) {
       if (done && ticked.has(slot)) continue;
+      // A moment possible on no day of the occurrence does not count: not ticked with the others.
+      if (done && !given && daySlots[slot] && !momentPossible(daySlots[slot])) continue;
       const at = given?.get(`${routine.id}:${slot}`);
       if (given && !at) continue;
       const doneAt = at ?? (done && doneOn ? routineBulkDoneAt(doneOn, daySlots[slot] ?? { fromTime: null, dueTime: null }, now) : null);

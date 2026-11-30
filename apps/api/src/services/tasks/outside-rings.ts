@@ -33,6 +33,7 @@ import {
   type PlannedRing,
   type RingPage,
   type RingSettings,
+  momentPossible,
 } from '@ordo/shared';
 import { prisma } from '../../db';
 import type { AlarmRing, Workspace } from '../../generated/prisma/client';
@@ -152,7 +153,10 @@ async function dueReminders(workspace: Workspace, several: boolean, now: Date, u
       reminders,
       currentDate,
       reminderOccurrences: reminderOccurrences(routine, context, reminderDaysAhead(reminders)),
-      slots: slotsOf(routine, currentDate, context).map((slot, index) => ({ index, ...slot })),
+      // Those possible in the occurrence only: one possible on no day of it is never reminded.
+      slots: slotsOf(routine, currentDate, context)
+        .map((slot, index) => ({ index, ...slot }))
+        .filter(momentPossible),
     };
   });
   const ephemerides = schedules.map((schedule) => ({ id: schedule.id, label: schedule.label, archived: false, ephemeris: true, reminders: readReminders(schedule.reminders), row: schedule }));

@@ -177,7 +177,7 @@ Une durée, le même champ partout : « Durée [j] [h] [min] », un nombre par p
 
 ### `DayChips`
 
-Des jours à cocher, plusieurs d'un coup, en petites puces sur une ligne (`Chip.Group` multiple) ; la valeur rendue est triée. Props : `days` (jours proposés), `value`, `onChange`, `label(day)`. Utilisé par les jours d'une règle hebdomadaire (`RecurrenceEditor`) et les jours d'une plage horaire (`ScheduleTimesFields`, `rangeDayChoices`). Garde eslint : une puce par jour de la semaine écrite à la main (`WEEKDAY_SHORT_LABELS.map(…)` dans du JSX) est refusée.
+Des jours à cocher, plusieurs d'un coup, en petites puces sur une ligne (`Chip.Group` multiple) ; la valeur rendue est triée. Props : `days` (jours proposés), `value`, `onChange`, `label(day)`. Utilisé par les jours d'une règle hebdomadaire (`RecurrenceEditor`), les jours d'une plage horaire (`ScheduleTimesFields`, `rangeDayChoices`) et les jours d'un moment d'une routine dans une ouverture de plusieurs jours (`MomentsEditor`, `openingWeekdays`). Garde eslint : une puce par jour de la semaine écrite à la main (`WEEKDAY_SHORT_LABELS.map(…)` dans du JSX) est refusée.
 
 ### `PeriodRangeFields`
 

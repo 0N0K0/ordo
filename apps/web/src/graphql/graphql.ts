@@ -849,7 +849,7 @@ export type RoutineInput = {
   /** Point of the location; none: unknown. */
   locationLat?: number | null | undefined;
   locationLon?: number | null | undefined;
-  /** Moments, [{ fromTime, dueTime, minutes, duration?, optional }]: their range (start, end time, its length in minutes, over several days too) and their « Durée » (`duration`: the time doing it takes, in minutes, within the range). */
+  /** Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day). */
   moments?: unknown;
   /** Its exceptions, [{ from, to, times }] (an undo gives them back). Omitted: kept; not taken by a new routine. */
   moves?: unknown;

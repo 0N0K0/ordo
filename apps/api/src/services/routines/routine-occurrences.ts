@@ -441,8 +441,29 @@ export function dayMoments(routine: RoutineTiming, due: string, day: string, sch
 }
 
 /**
- * Last day of an occurrence (from its due day back to its first day) with a time of the day its condition allows, out
- * of the slots « Indisponible » (a day without condition nor slot « Indisponible » always has one): its real due day.
+ * Every moment of an occurrence of a routine, at its rank (the number its ticks keep): with its times of the day on the
+ * first of some days it is allowed on (`dayMoments`); allowed on none of them, with its own hours and no window.
+ * @param {RoutineTiming} routine Routine.
+ * @param {string} due Due day of the occurrence by its rule (its case).
+ * @param {readonly string[]} days Days looked at, in order.
+ * @param {ScheduleContext} schedules Schedules.
+ * @param {string} [on] Day it was moved to (its only day, `momentWindows`). Optional. Default = not moved.
+ * @returns {RoutineDaySlot[]} Times, one per moment, in order.
+ */
+export function occurrenceSlots(routine: RoutineTiming, due: string, days: readonly string[], schedules: ScheduleContext, on?: string): RoutineDaySlot[] {
+  const moments = occurrenceMoments(routine, due);
+  const found = new Map<number, RoutineDaySlot>();
+  for (const day of days) {
+    if (found.size === moments.length) break;
+    for (const slot of dayMoments(routine, due, day, schedules, on)) if (!found.has(slot.moment)) found.set(slot.moment, slot);
+  }
+  return moments.map((moment, index) => found.get(index) ?? { ...moment, windows: [], moment: index, endDays: null, endTime: null });
+}
+
+/**
+ * Last day of an occurrence (from its due day back to its first day) with a time of the day its condition and the days
+ * of its moments allow, out of the slots « Indisponible » (a day without condition, moment on some days only, nor slot
+ * « Indisponible » always has one): its real due day.
  * @param {RoutineTiming} routine Routine.
  * @param {RoutineSpan} span Occurrence.
  * @param {ScheduleContext} schedules Schedules.
@@ -450,7 +471,8 @@ export function dayMoments(routine: RoutineTiming, due: string, day: string, sch
  */
 function lastDoableDay(routine: RoutineTiming, span: RoutineSpan, schedules: ScheduleContext): string | null {
   const cases = storedCases(routine);
-  const limited = cases.length ? cases.some((item) => constrains(item.condition)) : constrains(storedCondition(routine));
+  const moments = cases.length ? cases.flatMap((item) => item.slots) : storedMoments(routine);
+  const limited = (cases.length ? cases.some((item) => constrains(item.condition)) : constrains(storedCondition(routine))) || moments.some((moment) => Boolean(moment.onWeekdays?.length));
   for (let day = span.end; day >= span.start; day = addDays(day, -1)) {
     if (!limited && !schedules.slotsOn({ unavailable: true }, day).length) return day;
     if (dayMoments(routine, span.end, day, schedules).length) return day;

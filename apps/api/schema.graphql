@@ -4233,7 +4233,7 @@ type Routine {
   locationLon: Float
 
   """
-  Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional }]: their range (start, end time, its length in minutes, over several days too) and their « Durée » (`duration`: the time doing it takes, in minutes, within the range).
+  Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day).
   """
   moments: JSON!
 
@@ -4514,7 +4514,7 @@ input RoutineInput {
   locationLon: Float
 
   """
-  Moments, [{ fromTime, dueTime, minutes, duration?, optional }]: their range (start, end time, its length in minutes, over several days too) and their « Durée » (`duration`: the time doing it takes, in minutes, within the range).
+  Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day).
   """
   moments: JSON
 

@@ -162,6 +162,26 @@ export interface RoutineTickOccurrence extends RoutineDayOccurrence {
 }
 
 /**
+ * Whether a time of the day of an occurrence is possible on some day of it (`windows` not empty; not given: possible).
+ * @param {{ windows?: unknown }} slot Time of the day.
+ * @returns {boolean} Possible.
+ */
+export const momentPossible = (slot: { windows?: unknown }): boolean => !Array.isArray(slot.windows) || slot.windows.length > 0;
+
+/**
+ * Whether the times of the day of an occurrence are done, the one test of « faite »: each required one ticked; a moment
+ * possible on no day of the occurrence (`windows` empty: its condition or its days leave it none) does not count, never
+ * required, never late, never reminded.
+ * @param {readonly { optional: boolean, windows?: unknown }[]} slots Times of the day of the occurrence, at their ranks.
+ * @param {(index: number) => boolean} ticked Whether the time at a rank is ticked.
+ * @returns {boolean} Done.
+ */
+export function momentsDone(slots: readonly { optional: boolean; windows?: unknown }[], ticked: (index: number) => boolean): boolean {
+  // eslint-disable-next-line no-restricted-syntax -- the one test of « faite ».
+  return slots.every((slot, index) => ticked(index) || slot.optional || !momentPossible(slot));
+}
+
+/**
  * Required times of the day of an occurrence (none: nothing to do).
  * @param {readonly RoutineTickSlot[]} slots Times of the day of the occurrence.
  * @returns {RoutineTickSlot[]} Required times of the day.
@@ -479,7 +499,8 @@ export function routineDayEntries<R extends RoutineDayRoutine, O extends Routine
     };
     const allowed = allowedToday(routine);
     for (const slot of routine.slots) {
-      if (slot.doneAt || slot.optional) continue;
+      // A moment possible no day of its occurrence does not count: never late.
+      if (slot.doneAt || slot.optional || !momentPossible(slot)) continue;
       const windows = windowsAllowed({ fromTime: slot.fromTime ?? null, dueTime: slot.dueTime ?? null }, allowed);
       if (windows.length) add({ routine, occurrence, slot, late: true, windows });
     }

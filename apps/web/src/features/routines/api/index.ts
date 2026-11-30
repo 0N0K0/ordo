@@ -1,7 +1,7 @@
 import { routinesKey } from '../../../lib/query-keys';
 import { linkInputs } from '../../../lib/links';
 import { untilNextParisDay } from '../../../lib/dates';
-import { ancestorsOf, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type RoutineInheritableField } from '@ordo/shared';
+import { ancestorsOf, momentsDone, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type RoutineInheritableField } from '@ordo/shared';
 import { ownedFields } from '../../../components/inheritance/inheritance';
 import { routineRow } from '../lib/routine-inheritance';
 import type { Reminder, RoutineBulkChanges } from '@ordo/shared';
@@ -544,7 +544,7 @@ function withSlotsDone(routine: Routine, indexes: number[], done: boolean, doneA
   return {
     ...routine,
     slots,
-    done: slots.length > 0 && slots.every((slot) => slot.done || slot.optional),
+    done: slots.length > 0 && momentsDone(slots, (index) => slots[index].done),
     doneDates: any ? [day, ...others].sort().reverse() : others,
   };
 }
