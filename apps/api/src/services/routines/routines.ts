@@ -1498,7 +1498,7 @@ export function patchedInput(current: RoutineInput, changes: Partial<RoutineInpu
 }
 
 /**
- * Input of a routine whose moments (of its rule, of each case) keep only the days their « Ouverture » covers
+ * Input of a routine whose moments (of its rule, of each case) keep only the days their occurrences can fall on
  * (`momentsInOpening`): a change of some of its fields (its repetition moved from an occurrence, its « Ouverture » or
  * repetition changed alone, in bulk too) never leaves a moment on days it no longer covers. Those of its rule only
  * without cases; none when they are read with an inherited field (`momentDaysInherited`: its own values may be former ones).

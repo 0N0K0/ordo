@@ -265,7 +265,7 @@ builder.prismaObject('Routine', {
       description: 'Following its rule: on or out of calendar schedules, in groups combined with and / or (the filters of the tables); null: any time.',
       resolve: (routine) => occurrences.storedCondition(routine),
     }),
-    moments: t.field({ type: 'JSON', description: 'Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day).', resolve: (routine) => occurrences.storedMoments(routine) }),
+    moments: t.field({ type: 'JSON', description: 'Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within each occurrence when the occurrences can fall on several weekdays (`onWeekdays`, 1 Monday to 7; none: every day; none of them in an occurrence: not possible in it, except an occurrence moved, which keeps the moments possible on its day of origin).', resolve: (routine) => occurrences.storedMoments(routine) }),
     reminders: t.field({
       type: [ReminderRef],
       description: 'Reminders: minutes (24 hours at most) before the start or the end of each time of the day on the first day (« Ouverture ») or the due day of an occurrence (`anchor`), or a time of one of those days or of some days before it.',
@@ -453,7 +453,7 @@ const RoutineInputType = builder.inputType('RoutineInput', {
     recurrence: t.field({ type: 'JSON', required: true }),
     fromTime: t.string({ description: 'HH:MM.' }),
     slotCondition: t.field({ type: 'JSON', description: 'Following its rule: on or out of calendar schedules, in groups (and / or); null: any time.' }),
-    moments: t.field({ type: 'JSON', description: 'Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day).' }),
+    moments: t.field({ type: 'JSON', description: 'Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within each occurrence when the occurrences can fall on several weekdays (`onWeekdays`, 1 Monday to 7; none: every day; none of them in an occurrence: not possible in it, except an occurrence moved, which keeps the moments possible on its day of origin).' }),
     cases: t.field({ type: 'JSON', description: 'Cases (days and times of the day); empty: the repetition.' }),
     reminders: t.field({ type: [ReminderInput] }),
     deadTimes: t.field({ type: [DeadTimeInput], required: true, description: '« Temps morts », 20 at most; required, as links: an omitted field never wipes them.' }),

@@ -22,7 +22,7 @@ import {
   routineLateAt,
   routineStateAt,
   windowText,
-  openingWeekdays,
+  momentWeekdaysOffered,
   rangeDayLabel,
   readOpens,
   type RoutineOpens,
@@ -205,10 +205,10 @@ export function momentText(moment: RoutineSlot): string {
 }
 
 /**
- * Moments as text: "07:30–08:00, 12:00–14:00 (facultatif)"; over an occurrence of several days, each with the weekdays
+ * Moments as text: "07:30–08:00, 12:00–14:00 (facultatif)"; when the occurrences can fall on several weekdays, each with the weekdays
  * it starts on among those offered, as the hours of a case: "mer. : 09:00–12:00 ; sam., dim. : 14:00–17:00".
  * @param {readonly RoutineSlot[]} moments Moments.
- * @param {readonly number[] | null} [offered] Weekdays its occurrences cover (`openingWeekdays`). Optional. Default = none: a single day.
+ * @param {readonly number[] | null} [offered] Weekdays its occurrences can fall on (`momentWeekdaysOffered`). Optional. Default = none: a single weekday.
  * @returns {string} Text.
  */
 export function describeMoments(moments: readonly RoutineSlot[], offered: readonly number[] | null = null): string {
@@ -226,7 +226,7 @@ export function describeMoments(moments: readonly RoutineSlot[], offered: readon
  * @returns {string} Description.
  */
 export function describeRoutineCase(item: RoutineCase, start: string): string {
-  return `${describeRecurrence(item.recurrence, item.from && item.from > start ? item.from : start)} · ${describeMoments(item.slots, openingWeekdays(item.recurrence, readOpens(item.opens)))}${item.from && item.from > start ? ` · dès le ${fmt.day(item.from)}` : ''}`;
+  return `${describeRecurrence(item.recurrence, item.from && item.from > start ? item.from : start)} · ${describeMoments(item.slots, momentWeekdaysOffered(item.recurrence, readOpens(item.opens)))}${item.from && item.from > start ? ` · dès le ${fmt.day(item.from)}` : ''}`;
 }
 
 /**
@@ -242,7 +242,7 @@ export function routineRepetitionLines(
 ): string[] {
   if (value.cases.length) return value.cases.map((item) => describeRoutineCase(item, value.startDate));
   if (!value.recurrence) return [];
-  return [[describeRecurrence(value.recurrence, value.startDate), value.moments && describeMoments(value.moments, openingWeekdays(value.recurrence, value.opensOn ?? null)), describeSlotCondition(value.slotCondition, names)].filter(Boolean).join(' · ')];
+  return [[describeRecurrence(value.recurrence, value.startDate), value.moments && describeMoments(value.moments, momentWeekdaysOffered(value.recurrence, value.opensOn ?? null)), describeSlotCondition(value.slotCondition, names)].filter(Boolean).join(' · ')];
 }
 
 /**

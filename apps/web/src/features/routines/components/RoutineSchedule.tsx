@@ -8,7 +8,7 @@ import { Checkbox, Group, Stack, Text } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import {
   momentsInOpening,
-  openingWeekdays,
+  momentWeekdaysOffered,
   rangeDayLabel,
   opensFits,
   opensLimits,
@@ -84,11 +84,11 @@ interface RoutineTimes {
 const ANY_TIME: RoutineSlot = { fromTime: null, dueTime: null, optional: false };
 
 /**
- * Times of the day of a routine: from when and by when (each optional), optional or not, as many as needed; over an
- * occurrence of several days (`days`, its « Ouverture »: `openingWeekdays`), the weekdays each one starts on
+ * Times of the day of a routine: from when and by when (each optional), optional or not, as many as needed;
+ * when its occurrences can fall on several weekdays (`days`: `momentWeekdaysOffered`), the weekdays each one starts on
  * (`DayChips`, as the hours of a case; none ticked: every day). Each change is given at once; `onCommit` follows a
  * choice at once (« Facultatif », a day, a moment added or removed), and an hour once it is left.
- * @param {{ moments: RoutineSlot[], onChange: (moments: RoutineSlot[]) => void, index: number, days?: readonly number[] | null, allowEmpty?: boolean, onCommit?: () => void }} props Moments, their change, case number, weekdays offered (none: a single day), none allowed (one per slot of the schedules), commit. Optional `days`, `allowEmpty`, `onCommit`.
+ * @param {{ moments: RoutineSlot[], onChange: (moments: RoutineSlot[]) => void, index: number, days?: readonly number[] | null, allowEmpty?: boolean, onCommit?: () => void }} props Moments, their change, case number, weekdays offered (none: a single weekday), none allowed (one per slot of the schedules), commit. Optional `days`, `allowEmpty`, `onCommit`.
  * @returns {JSX.Element} Moments.
  */
 function MomentsEditor({
@@ -168,7 +168,7 @@ const routineTimes = (names: Map<string, string>): RepetitionTimes<RoutineTimes>
   render: (times, onChange, index, rule, onCommit) => (
     <Stack gap="sm">
       <OpensOnInput frequency={rule?.frequency ?? 'DAILY'} value={times.opens} onChange={(opens) => onChange({ ...times, opens })} onCommit={onCommit} />
-      <MomentsEditor moments={times.moments} onChange={(moments) => onChange({ ...times, moments })} index={index} days={openingWeekdays(rule, times.opens)} onCommit={onCommit} />
+      <MomentsEditor moments={times.moments} onChange={(moments) => onChange({ ...times, moments })} index={index} days={momentWeekdaysOffered(rule, times.opens)} onCommit={onCommit} />
       <SlotConditionBuilder
         item="routine"
         value={times.condition}
@@ -181,7 +181,7 @@ const routineTimes = (names: Map<string, string>): RepetitionTimes<RoutineTimes>
   ),
   limits: (times) => opensLimits(times.opens),
   describe: (times, rule) =>
-    [describeMoments(times.moments, openingWeekdays(rule, times.opens)), describeSlotCondition(times.condition, names), times.opens && rule && opensText(times.opens, rule.frequency) && `dès ${opensText(times.opens, rule.frequency)}`]
+    [describeMoments(times.moments, momentWeekdaysOffered(rule, times.opens)), describeSlotCondition(times.condition, names), times.opens && rule && opensText(times.opens, rule.frequency) && `dès ${opensText(times.opens, rule.frequency)}`]
       .filter(Boolean)
       .join(' · '),
   empty: () => ({ moments: [ANY_TIME], condition: null, opens: null }),
@@ -210,7 +210,7 @@ const fittingOpens = (opens: RoutineOpens | null, rule: Recurrence | null) => (o
 
 /**
  * Repetition with the cases of the common editor: each « Ouverture » kept while it fits its rule, the days of each
- * moment kept to those its occurrences cover (`momentsInOpening`).
+ * moment kept to those its occurrences can fall on (`momentsInOpening`).
  * @param {RoutineRepetitionValue} value Repetition.
  * @param {RepetitionCase<RoutineTimes>[]} cases Cases edited.
  * @returns {RoutineRepetitionValue} Repetition.
