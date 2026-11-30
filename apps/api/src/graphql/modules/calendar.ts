@@ -169,10 +169,11 @@ const EventExceptionChangeInput = builder.inputType('CalendarEventExceptionChang
 });
 
 const EventExceptionsInput = builder.inputType('CalendarEventExceptionsChange', {
-  description: 'Exceptions of a series restored and changed alone with a save of it, all or nothing.',
+  description: 'Exceptions of a series restored, changed alone and deleted with a save of it, all or nothing (kept in its table, never in its rule).',
   fields: (t) => ({
     restored: t.field({ type: ['Date'], description: 'Days of the rule of the exceptions restored (their occurrence goes back to the series).' }),
     changed: t.field({ type: [EventExceptionChangeInput], description: 'Occurrences changed alone (`THIS`).' }),
+    deleted: t.field({ type: ['Date'], description: 'Days of the rule of the occurrences deleted alone (« supprimées »), as « Supprimer › Cette occurrence ».' }),
   }),
 });
 
@@ -187,7 +188,7 @@ const EventOccurrence = builder.objectRef<events.EventOccurrence>('CalendarEvent
     ...ownFields(t as unknown as Parameters<typeof ownFields>[0]),
     start: t.expose('start', { type: 'DateTime' }),
     end: t.expose('end', { type: 'DateTime' }),
-    recurrence: t.field({ type: 'JSON', nullable: true, resolve: (occurrence) => occurrence.recurrence }),
+    recurrence: t.field({ type: 'JSON', nullable: true, description: 'Rule of its series, its rhythm alone (its exceptions: `calendarEventExceptions`).', resolve: (occurrence) => occurrence.recurrence }),
     seriesStartDate: t.exposeString('seriesStartDate'),
     reminders: t.field({ type: [ReminderRef], description: 'Minutes before its start or its end (all day: Paris midnight of its first day, or after its last day), a time of its first (or last) day, or that time 1 to 30 days before.', resolve: (occurrence) => occurrence.reminders }),
     projectId: t.exposeID('projectId', { nullable: true }),
@@ -607,8 +608,11 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id, index, parentId }) => done(categories.moveCalendarCategory(id, parentId === undefined ? undefined : (parentId ?? null), index)),
   }),
   createCalendarEvent: t.id({
-    args: { input: t.arg({ type: CalendarEventInput, required: true }) },
-    resolve: async (_root, { input }) => (await events.createCalendarEvent(eventInput(input))).id,
+    args: {
+      input: t.arg({ type: CalendarEventInput, required: true }),
+      deleted: t.arg({ type: ['Date'], description: 'Days of its rule whose occurrences are deleted from its creation (« supprimées », kept in its table).' }),
+    },
+    resolve: async (_root, { input, deleted }) => (await events.createCalendarEvent(eventInput(input), deleted ?? [])).id,
   }),
   updateCalendarEvent: t.id({
     description: 'Changes an event; for a recurring one, the occurrence, it and the following ones, or the whole series.',
@@ -626,6 +630,7 @@ builder.mutationFields((t) => ({
         await events.updateCalendarEvent(id, eventInput(input), scope, occurrenceDate, confirmLoss ?? false, chosenRule(movedRule), {
           restored: exceptions?.restored ?? [],
           changed: (exceptions?.changed ?? []).map((change) => ({ ...change, startTime: change.startTime ?? null, endTime: change.endTime ?? null })),
+          deleted: exceptions?.deleted ?? [],
         })
       ).id,
   }),
@@ -636,8 +641,9 @@ builder.mutationFields((t) => ({
       scope: t.arg({ type: EventScope, required: true }),
       occurrenceDate: t.arg({ type: 'Date' }),
       calledOff: t.arg.boolean({ required: true }),
+      confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
     },
-    resolve: (_root, { id, scope, occurrenceDate, calledOff }) => done(events.setEventCalledOff(id, scope, occurrenceDate, calledOff)),
+    resolve: (_root, { id, scope, occurrenceDate, calledOff, confirmLoss }) => done(events.setEventCalledOff(id, scope, occurrenceDate, calledOff, confirmLoss ?? false)),
   }),
   postponeCalendarEvent: t.id({
     description: 'Cancels an event (or one occurrence) and creates its postponement, linked to it.',

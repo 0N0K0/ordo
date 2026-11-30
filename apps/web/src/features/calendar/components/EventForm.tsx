@@ -6,7 +6,7 @@ import { notifySuccess } from '../../../lib/notify';
 import { itemSelectProps } from '../../../components/items/item-look';
 
 import { Anchor, Badge, Fieldset, Select, Text } from '@mantine/core';
-import { formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, seriesOn, sharePeople, shiftedSeries, shiftTime, storedRecurrence } from '@ordo/shared';
+import { formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, ruleApart, ruleExceptions, seriesOn, sharePeople, shiftedDates, shiftedSeries, shiftTime, storedRecurrence, withExceptions, withoutExceptions } from '@ordo/shared';
 import { ArrowArcRightIcon, CalendarXIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { useRef, useState, type ReactNode } from 'react';
@@ -14,7 +14,7 @@ import { parisInstant, parisToday } from '../../../lib/dates';
 import { useAppForm, useFieldSave, formCallbacks, hasFieldError } from '../../../lib/form';
 import { ProjectSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
-import { calendarQueryKey, useCalendarCategories, useCalendarEventMutations, useCalendars, type EventOccurrence, type CalendarEventScope, type EventExceptionsChange } from '../api';
+import { calendarQueryKey, fetchEventExceptions, useCalendarCategories, useCalendarEventMutations, useCalendars, type EventOccurrence, type CalendarEventScope, type EventExceptionsChange } from '../api';
 import { archivedIds, unarchived, unarchivedOffered } from '../../../lib/archive';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { timeTaskOptions, timeTasks } from '../../time/lib/time-tasks';
@@ -24,7 +24,7 @@ import { useFormLocation } from '../../geo/hooks/use-location-draft';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { AvailabilityHint } from './AvailabilityHint';
 import { categoryOptions } from '../../../components/tree/category-tree';
-import { occurrenceInput, routineLinkKey, routineLinkOf, seriesInput, withDays } from '../lib/event-input';
+import { occurrenceInput, routineLinkKey, routineLinkOf, seriesInput, withDays, withTableExceptions } from '../lib/event-input';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
@@ -77,7 +77,7 @@ interface EventFormProps {
 /** Days, hours and repetition of an event: saved together, once chosen or left (`EventRepetition`'s `onCommit`). */
 const TIMING = ['allDay', 'startDate', 'startTime', 'endDate', 'endTime', 'recurrence'] as const;
 
-/** Value of the form holding the exceptions restored or changed in the exceptions modal, saved with the repetition. */
+/** Value of the form holding the exceptions restored, changed or deleted in the exceptions modal, saved with the repetition. */
 const EXCEPTIONS_FIELD = 'pendingExceptions';
 
 /**
@@ -94,7 +94,7 @@ interface SaveTarget {
   scope: CalendarEventScope;
   /** First day of its series (its rule is edited from there). */
   ruleStart: string;
-  /** Rule of its series as saved (a cut reduces its number of occurrences from it). */
+  /** Rule of its series as saved, its rhythm alone (a cut reduces its number of occurrences from it). */
   rule: Recurrence | null;
 }
 
@@ -190,29 +190,36 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
           // committed, never sent with another save), all or nothing; not a field of the event.
           const { [EXCEPTIONS_FIELD]: given, ...input } = values;
           const exceptions = EXCEPTIONS_FIELD in changes ? (given as EventExceptionsChange | null) : null;
+          const rule = input.recurrence as Recurrence | null | undefined;
+          // The exceptions of the series as they are before the save (its table): the API moves or cuts its rule read
+          // with them.
+          const rows = now.scope !== 'THIS' && rule && now.rule ? await fetchEventExceptions(now.eventId) : [];
           const { id: eventId, movedRule } = await update.mutateAsync({ id: now.eventId, input, scope: now.scope, occurrenceDate: now.occurrenceDate, ...(exceptions && { exceptions }) });
           if (now.scope === 'THIS') return;
           const split = now.scope === 'FOLLOWING' && eventId !== now.eventId;
           // A series moved keeps its days of the week, of the month or of the year (as the API moves its rule); on the
           // last day of the month, it takes the new rule chosen.
           const shift = daysBetween(now.occurrenceDate ?? input.startDate, input.startDate);
-          const rule = input.recurrence as Recurrence | null | undefined;
+          const read = (stored: Recurrence) => withTableExceptions(stored, rows, exceptions);
+          // The new rule chosen on the last day of the month (its rhythm) read with them too, moved as much.
+          const chosen = movedRule && now.rule ? withExceptions(movedRule, ruleExceptions(shiftedDates(read(now.rule), shift))) : movedRule;
           // The series the API saved the occurrence in: moved with the series (its weekdays changing week apart from
           // the others make series of their own), and, after a cut, its number of occurrences reduced by those before
-          // it; the next saves start from it.
+          // it; the next saves start from it (its rhythm: its exceptions stay in its table).
           const series = rule
             ? split && now.rule && now.occurrenceDate
-              ? cutSeries(rule, now.rule, now.ruleStart, now.occurrenceDate, shift, movedRule)
-              : shiftedSeries(rule, now.ruleStart, shift, movedRule, input.startDate)
+              ? cutSeries(read(rule), read(now.rule), now.ruleStart, now.occurrenceDate, shift, chosen)
+              : shiftedSeries(read(rule), now.ruleStart, shift, chosen, input.startDate)
             : null;
           const saved = series && seriesOn(series, input.startDate);
-          if (saved && saved.rule !== rule) form.setFieldValue('recurrence', saved.rule);
+          const savedRule = saved && withoutExceptions(saved.rule);
+          if (savedRule && rule && JSON.stringify(ruleApart(savedRule).recurrence) !== JSON.stringify(ruleApart(rule).recurrence)) form.setFieldValue('recurrence', savedRule);
           saveTarget.current = {
             eventId,
             occurrenceDate: input.recurrence ? input.startDate : null,
             scope: 'ALL',
             ruleStart: saved?.start ?? input.startDate,
-            rule: saved?.rule ?? null,
+            rule: savedRule ?? null,
           };
           setTarget(saveTarget.current);
         }
@@ -270,7 +277,11 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   const ruleStart = recurring ? target.ruleStart : values.startDate;
 
   // A new event only: an existing one is saved field by field (Enter saves the text typed).
-  const handleSubmit = form.onSubmit((input) => create.mutate(input, formCallbacks(form, 'Évènement créé.', onDone)));
+  const handleSubmit = form.onSubmit((values) => {
+    // Its occurrences deleted in the exceptions modal: kept apart from its rule, with its creation.
+    const { [EXCEPTIONS_FIELD]: given, ...input } = values;
+    create.mutate({ input, deleted: (given as EventExceptionsChange | null | undefined)?.deleted ?? [] }, formCallbacks(form, 'Évènement créé.', onDone));
+  });
 
   // The timer of « Temps passé »: its project and its linked tasks, on this occurrence.
   const timer = eventTimerInput(context, values, target);
@@ -528,6 +539,8 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                   form.setValues({ ...timing, routineLinks: withDays(values, timing.startDate, timing.endDate).routineLinks, ...(seriesFields && { recurrence: values.recurrence }) })
                 }
                 onExceptions={(change) => form.setValues({ [EXCEPTIONS_FIELD]: change })}
+                // A new event: its occurrences deleted, created with it.
+                deleted={occurrence ? undefined : ((values[EXCEPTIONS_FIELD] as EventExceptionsChange | null | undefined)?.deleted ?? undefined)}
                 onCommit={(always) => commit(always ? [...TIMING, EXCEPTIONS_FIELD] : TIMING, always)}
               />
               <AvailabilityHint allDay={values.allDay} startDate={values.startDate} startTime={values.startTime ?? null} endDate={values.endDate} endTime={values.endTime ?? null} />

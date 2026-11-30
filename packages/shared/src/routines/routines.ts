@@ -35,6 +35,7 @@ import { conditionConstrains, slotConditionSchema, type SlotCondition, type Time
 import { optionalColorSchema } from '../core/workspace';
 import { formatNumber } from '../core/numbers';
 import { ROUTINE_INHERITABLE_FIELDS, type RoutineInheritableField } from './routine-inheritance';
+import { chosenWeekdaysSchema, ISO_WEEKDAYS } from '../dates/weeks';
 
 /** Category of routines, in a tree. */
 export const routineCategorySchema = z.object({
@@ -68,6 +69,11 @@ export const routineSlotSchema = z
     duration: durationMinutesSchema.nullable().optional(),
     /** Not needed for the day to be done ("2 to 3 times a day": the third one). */
     optional: z.boolean().default(false),
+    /**
+     * Weekdays it starts on, 1 (Monday) to 7, within an occurrence over several days (its « Ouverture »): those of them
+     * falling in it (none chosen, or none falling: every day of it, `momentStartDays`). Optional.
+     */
+    onWeekdays: chosenWeekdaysSchema.optional(),
   })
   // Without a length of its range, the end after the start (never a zero range).
   .refine((slot) => Boolean(slot.minutes) || !slot.fromTime || !slot.dueTime || slot.dueTime > slot.fromTime, { path: ['dueTime'], message: END_AFTER_START })
@@ -142,8 +148,75 @@ export function opensMisfits(routine: { opensOn: RoutineOpens | null; cases: rea
   return routine.opensOn !== null && (routine.cases.length > 0 || !routine.recurrence || !opensFits(routine.opensOn, routine.recurrence.frequency));
 }
 
+/** Refusal of the days of a moment none of which falls in the « Ouverture » of its occurrences (`momentDaysMisfit`). */
+export const MOMENT_DAYS_OUT = 'Aucun des jours choisis pour un moment ne tombe dans l’ouverture.';
+
+/** What the days its moments choose among read of a rule: its frequency and its weekdays (none: that of its start). */
+type RuleDays = { frequency: Recurrence['frequency']; weekdays?: readonly number[] };
+
+/**
+ * Weekdays the occurrences of a rule can cover from their « Ouverture » to their due day, those a moment can choose
+ * among: weekly on some weekdays, opened some days before (less than a week), each of these weekdays and the days
+ * before it; any other « Ouverture » (a week or more, a day of the period), a weekly rule without weekdays (its day is
+ * that of its first time, not known here) or a daily rule, every weekday. None: an
+ * occurrence of a single day (no « Ouverture », or one not fitting its rule): no day to choose.
+ * @param {RuleDays | null} rule Rule.
+ * @param {RoutineOpens | null} opens Its « Ouverture ».
+ * @returns {number[] | null} Weekdays, in order; none: a single day.
+ */
+export function openingWeekdays(rule: RuleDays | null, opens: RoutineOpens | null): number[] | null {
+  if (!rule || !opens || !opensFits(opens, rule.frequency)) return null;
+  const days = opens.mode === 'BEFORE' && (opens.unit ?? 'DAYS') === 'DAYS' ? opens.days : 7;
+  if (rule.frequency !== 'WEEKLY' || !rule.weekdays?.length || days >= 6) return [...ISO_WEEKDAYS];
+  const covered = new Set(rule.weekdays.flatMap((weekday) => Array.from({ length: days + 1 }, (_, back) => ((weekday - 1 - back + 7) % 7) + 1)));
+  return ISO_WEEKDAYS.filter((weekday) => covered.has(weekday));
+}
+
+/**
+ * Whether a moment chose days none of which its occurrences can cover (`openingWeekdays`); never for an occurrence of
+ * a single day (its days are not read).
+ * @param {{ onWeekdays?: readonly number[] }} moment Moment.
+ * @param {RuleDays | null} rule Rule of its occurrences.
+ * @param {RoutineOpens | null} opens Their « Ouverture ».
+ * @returns {boolean} None of its days falls in them.
+ */
+export function momentDaysMisfit(moment: { onWeekdays?: readonly number[] }, rule: RuleDays | null, opens: RoutineOpens | null): boolean {
+  const offered = openingWeekdays(rule, opens);
+  return Boolean(offered && moment.onWeekdays?.length && !moment.onWeekdays.some((day) => offered.includes(day)));
+}
+
+/**
+ * Moments keeping only the days their occurrences can cover (`openingWeekdays`), as a form saves them once its
+ * repetition or « Ouverture » changed: none left, or an occurrence of a single day, every day (no day kept).
+ * @param {readonly M[]} moments Moments.
+ * @param {RuleDays | null} rule Rule of their occurrences.
+ * @param {RoutineOpens | null} opens Their « Ouverture ».
+ * @returns {M[]} Moments.
+ */
+export function momentsInOpening<M extends { onWeekdays?: number[] }>(moments: readonly M[], rule: RuleDays | null, opens: RoutineOpens | null): M[] {
+  const offered = openingWeekdays(rule, opens);
+  return moments.map((moment) => {
+    if (!moment.onWeekdays) return moment;
+    const kept = offered ? moment.onWeekdays.filter((day) => offered.includes(day)) : [];
+    return { ...moment, onWeekdays: kept.length ? kept : undefined };
+  });
+}
+
 /** Fields an « Ouverture » is checked with: inherited, the API checks it on the values the routine goes by. */
 const OPENS_CHECKED_WITH: readonly RoutineInheritableField[] = ['OPENS_ON', 'RECURRENCE', 'CASES'];
+
+/** Fields the days of the moments of its rule are read with: one inherited, they are neither checked nor kept to its « Ouverture » on its input. */
+const MOMENT_DAYS_CHECKED_WITH: readonly RoutineInheritableField[] = [...OPENS_CHECKED_WITH, 'MOMENTS'];
+
+/**
+ * Whether the days of the moments of a routine are read with an inherited field (a sub-routine taking its « Ouverture »,
+ * repetition, cases or moments from its parent): its own values may then be former ones, so its days are neither
+ * checked against them (`routineSchema`) nor kept to them (`momentsInOpening` in the API).
+ * @param {{ parentId?: string | null, inheritedFields?: readonly string[] }} routine Routine (its input).
+ * @returns {boolean} Read with an inherited field.
+ */
+export const momentDaysInherited = (routine: { parentId?: string | null; inheritedFields?: readonly string[] }): boolean =>
+  Boolean(routine.parentId && routine.inheritedFields?.some((field) => (MOMENT_DAYS_CHECKED_WITH as readonly string[]).includes(field)));
 
 /** Fields of a case of a routine: on which days (a repetition, as the events'), and its times of the day. */
 const routineCaseFields = {
@@ -168,8 +241,11 @@ const refinedCase = <T extends z.ZodType<{ slots: { optional: boolean }[]; opens
     .refine((item) => item.slots.some((slot) => !slot.optional), { path: ['slots'], message: 'Au moins un moment doit être obligatoire.' })
     .refine((item) => !item.opens || opensFits(item.opens, item.recurrence.frequency), { path: ['opens'], message: OPENS_MISFIT });
 
-/** A case of a routine: on which days (a repetition, as the events'), and its times of the day. */
-export const routineCaseSchema = refinedCase(z.object(routineCaseFields));
+/** A case of a routine as given: on which days (a repetition, as the events'), and its times of the day, each on days its « Ouverture » covers (`momentDaysMisfit`). */
+export const routineCaseSchema = refinedCase(z.object(routineCaseFields)).refine((item) => !item.slots.some((slot) => momentDaysMisfit(slot, item.recurrence, item.opens)), {
+  path: ['slots'],
+  message: MOMENT_DAYS_OUT,
+});
 export type RoutineCase = z.infer<typeof routineCaseSchema>;
 export type RoutineCaseInput = z.input<typeof routineCaseSchema>;
 
@@ -320,7 +396,13 @@ export const routineSchema = z
   .refine((routine) => (routine.parentId && routine.inheritedFields?.some((field) => OPENS_CHECKED_WITH.includes(field))) || !opensMisfits({ ...routine, opensOn: routine.opensOn ?? null }), {
     path: ['opensOn'],
     message: OPENS_MISFIT,
-  });
+  })
+  .refine(
+    (routine) =>
+      momentDaysInherited(routine) ||
+      !routine.moments.some((moment) => momentDaysMisfit(moment, routine.recurrence, routine.cases.length ? null : (routine.opensOn ?? null))),
+    { path: ['moments'], message: MOMENT_DAYS_OUT },
+  );
 export type RoutineInput = z.input<typeof routineSchema>;
 
 /**
@@ -525,6 +607,8 @@ export interface MomentHours {
   dueTime: string | null;
   /** Length of its range from its start, in minutes (over several days too); none: from its start to its end time. Optional. */
   minutes?: number | null;
+  /** Weekdays it starts on within an occurrence over several days (`momentStartDays`); none: every day. Optional. */
+  onWeekdays?: readonly number[] | null;
 }
 
 /**
@@ -662,16 +746,34 @@ export function routineStateAt(current: string | null | undefined, lateFrom: Dat
 }
 
 /**
+ * Days of an occurrence a moment starts on, the one reader of its days (`onWeekdays`): from its first day to its due
+ * day, those on a weekday it chose; none chosen, or none of them falling in the occurrence (a single day: moved, without
+ * « Ouverture »), each of its days.
+ * @param {MomentHours} moment Moment.
+ * @param {string} open First day of the occurrence.
+ * @param {string} due Due day.
+ * @returns {string[]} Days, in order.
+ */
+export function momentStartDays(moment: MomentHours, open: string, due: string): string[] {
+  const days: string[] = [];
+  for (let day = open; day <= due; day = addDays(day, 1)) days.push(day);
+  const chosen = moment.onWeekdays;
+  const falling = chosen?.length ? days.filter((day) => chosen.includes(weekdayOfDate(day))) : [];
+  return falling.length ? falling : days;
+}
+
+/**
  * Windows of a moment over an occurrence, in minutes from the midnight of its first day: each one starting on a day of
- * it (from its first day to its due day), in full, merged where they overlap.
- * @param {MomentSpan} span Hours of the moment (`momentSpan`).
+ * it it starts on (`momentStartDays`), in full, merged where they overlap.
+ * @param {MomentHours} moment Moment.
+ * @param {MomentSpan} span Its hours (`momentSpan`).
  * @param {string} open First day of the occurrence.
  * @param {string} due Due day.
  * @returns {{ from: number, to: number }[]} Windows, in order.
  */
-function mergedMomentWindows(span: MomentSpan, open: string, due: string): { from: number; to: number }[] {
+function mergedMomentWindows(moment: MomentHours, span: MomentSpan, open: string, due: string): { from: number; to: number }[] {
   const merged: { from: number; to: number }[] = [];
-  for (let start = open; start <= due; start = addDays(start, 1)) {
+  for (const start of momentStartDays(moment, open, due)) {
     const from = daysBetween(open, start) * DAY_MINUTES + timeToMinutes(span.start);
     const to = from + span.minutes;
     const last = merged.at(-1);
@@ -695,7 +797,7 @@ export function momentWindowEnd(moment: MomentHours, open: string, due: string, 
   const span = momentSpan(moment);
   if (!span) return null;
   const dayTo = (daysBetween(open, day) + 1) * DAY_MINUTES;
-  const window = mergedMomentWindows(span, open, due).find((item) => item.from < dayTo && item.to > dayTo);
+  const window = mergedMomentWindows(moment, span, open, due).find((item) => item.from < dayTo && item.to > dayTo);
   if (!window) return null;
   const after = window.to - dayTo;
   // Ending at a midnight: the day before, until its end.
@@ -704,11 +806,11 @@ export function momentWindowEnd(moment: MomentHours, open: string, due: string, 
 
 /**
  * Windows of a day in which a moment of an occurrence is possible: each window of the moment starting on a day of the
- * occurrence (from its first day to its due day), in full even when it ends after the due day, merged where they
- * overlap, cut to that day (from 00:00: `fromTime` null; to midnight: `dueTime` null). A moment of a single day: its
+ * occurrence it starts on (`momentStartDays`: from its first day to its due day, on the weekdays it chose), in full
+ * even when it ends after the due day, merged where they overlap, cut to that day (from 00:00: `fromTime` null; to midnight: `dueTime` null). A moment of a single day: its
  * hours each day. Due Thursday, opened from Monday, « 08:30 for 2 days 3 h 30 »: from Monday 08:30 to Saturday 12:00
  * (the window starting Thursday ends then); « 22:00–06:00 » due Monday: until Tuesday 06:00. Without hours: the whole
- * day, each day of the occurrence.
+ * day, each day of the occurrence it starts on.
  * @param {MomentHours} moment Moment.
  * @param {string} open First day of the occurrence.
  * @param {string} due Due day.
@@ -717,11 +819,11 @@ export function momentWindowEnd(moment: MomentHours, open: string, due: string, 
  */
 export function momentDayWindows(moment: MomentHours, open: string, due: string, day: string): MomentWindow[] {
   const span = momentSpan(moment);
-  if (!span) return day < open || day > due ? [] : [{ fromTime: null, dueTime: null }];
+  if (!span) return momentStartDays(moment, open, due).includes(day) ? [{ fromTime: null, dueTime: null }] : [];
   if (day < open || day > addDays(due, momentReach(moment))) return [];
   const dayFrom = daysBetween(open, day) * DAY_MINUTES;
   const dayTo = dayFrom + DAY_MINUTES;
-  return mergedMomentWindows(span, open, due)
+  return mergedMomentWindows(moment, span, open, due)
     .filter((window) => window.to > dayFrom && window.from < dayTo)
     .map((window) => ({
       fromTime: window.from <= dayFrom ? null : minutesToTime(window.from - dayFrom),

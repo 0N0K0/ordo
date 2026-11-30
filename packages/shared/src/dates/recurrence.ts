@@ -20,6 +20,7 @@ import {
   withExceptions,
   withoutExceptions,
   type RuleException,
+  type RuleExceptionKind,
 } from './rule-exceptions';
 import { endAfter, UserError } from '../core/rules';
 import { groupBy } from '../core/collections';
@@ -257,11 +258,6 @@ export const recurrenceSchema = z
     changed: z.array(legacyRuleChangeSchema).max(MAX_RULE_CHANGES).optional(),
     /** How long each occurrence lasts from its first day (none: a day, or the length of the event). */
     duration: occurrenceDurationSchema.nullish(),
-    /**
-     * Events: their occurrences deleted alone (kept apart, read as exceptions « supprimée ») never count in `count`;
-     * absent: a rule saved before, where they counted, read with its number of times lowered as much.
-     */
-    deletedUncounted: z.boolean().optional(),
     /** Former paused periods (read only): turned into exceptions, never written again. */
     pauses: z.array(legacyPauseSchema).max(100).optional(),
   })
@@ -306,7 +302,7 @@ export function storedRecurrence(value: unknown): Recurrence | null {
 }
 
 /** A rule as an item stores it: its rhythm alone (frequency, days, end), its exceptions kept apart with the item. */
-export type StoredRhythm = Omit<Recurrence, 'exceptions' | 'deletedUncounted'>;
+export type StoredRhythm = Omit<Recurrence, 'exceptions'>;
 
 /**
  * Repetition of an item that keeps its exceptions apart (an alarm, a forecast, a recurring invoice): its rule as
@@ -329,7 +325,7 @@ export function storedRepetition(recurrence: unknown, exceptions: unknown): Recu
  */
 export function ruleApart(rule: Recurrence): { recurrence: StoredRhythm; exceptions: RuleException[] } {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: exceptions are kept apart.
-  const { exceptions, deletedUncounted, ...rhythm } = rule;
+  const { exceptions, ...rhythm } = rule;
   return { recurrence: rhythm, exceptions: [...ruleExceptions(rule)] };
 }
 
@@ -567,6 +563,8 @@ export function occurrenceDates(rule: Recurrence, start: string, from: string, t
   const last = rule.until && rule.until < to ? rule.until : to;
   const exceptions = skippedDays(rule);
   const cancelled = cancelledDays(rule);
+  // Past its last one that takes place, a series still shows its cancelled ones: up to the last of them.
+  const lastCancelled = [...cancelled].reduce((latest, day) => (day > latest && matches(rule, first, parseDay(day)) ? day : latest), '');
   const result: string[] = [];
   let counted = 0;
   // Counted occurrences start at the first date, so the scan does too when a count is set.
@@ -576,8 +574,12 @@ export function occurrenceDates(rule: Recurrence, start: string, from: string, t
     if (!matches(rule, first, day)) continue;
     const date = formatDay(day);
     if (exceptions.has(date)) continue;
-    if (rule.count !== null && counted >= rule.count) break;
-    // « N fois »: N that take place; one cancelled is shown but takes none of them.
+    // « N fois »: N that take place; one cancelled is shown but takes none of them, always shown, even after the last
+    // one that takes place.
+    if (rule.count !== null && counted >= rule.count) {
+      if (date > lastCancelled) break;
+      if (!cancelled.has(date)) continue;
+    }
     if (!cancelled.has(date)) counted += 1;
     if (date >= from) result.push(date);
   }
@@ -585,14 +587,38 @@ export function occurrenceDates(rule: Recurrence, start: string, from: string, t
 }
 
 /**
- * Last occurrence of a rule limited to a number of occurrences, as it counts them (its exceptions not
- * counted): the day its series ends, to keep the same occurrences once the rule changes (its count turned into an end).
+ * Last occurrence of a rule limited to a number of occurrences, as it counts them (its exceptions not counted; its
+ * cancelled ones after its last one that takes place, still shown, included): the day its series ends, to keep the
+ * same occurrences once the rule changes (its count turned into an end).
  * @param {Recurrence} rule Rule (with a count; without one, its last occurrence within a hundred years).
  * @param {string} start First date (where the count starts).
  * @returns {string | undefined} Last occurrence, none when it has none.
  */
 export function lastCountedOccurrence(rule: Recurrence, start: string): string | undefined {
   return occurrenceDates(rule, start, start, addDays(start, 36_600)).at(-1);
+}
+
+/**
+ * Last occurrence of a rule limited to a number of occurrences that takes place (its cancelled ones after it, still
+ * shown, left out): the day its count is reached.
+ * @param {Recurrence} rule Rule (with a count; without one, its last one within a hundred years).
+ * @param {string} start First date (where the count starts).
+ * @returns {string | undefined} Last occurrence taking place, none when it has none.
+ */
+export function lastOccurrenceTakingPlace(rule: Recurrence, start: string): string | undefined {
+  const cancelled = cancelledDays(rule);
+  return occurrenceDates(rule, start, start, addDays(start, 36_600)).filter((day) => !cancelled.has(day)).at(-1);
+}
+
+/**
+ * Last occurrence of a rule shown, cancelled ones included: its end date, or its last occurrence within a hundred
+ * years (a count: after its last one that takes place, its cancelled ones still shown).
+ * @param {Recurrence} rule Rule (with an end).
+ * @param {string} start First date.
+ * @returns {string | undefined} Last day, none when it has none.
+ */
+function lastOccurrenceShown(rule: Recurrence, start: string): string | undefined {
+  return rule.until ?? lastCountedOccurrence(rule, start);
 }
 
 /**
@@ -719,13 +745,23 @@ export function prunedExceptions(rule: Recurrence, start: string): Recurrence {
   // Within a hundred years of its first day: an exception further is no day of it.
   const limit = addDays(start, 36_600);
   const latest = exceptions.reduce((day, exception) => ((exception.to ?? exception.date) > day ? (exception.to ?? exception.date) : day), exceptions[0].date);
-  const last = rule.until ?? (rule.count !== null ? lastCountedOccurrence(rule, start) : undefined) ?? latest;
+  const last = rule.until ?? (rule.count !== null ? lastOccurrenceTakingPlace(rule, start) : undefined) ?? latest;
   const end = last < limit ? last : limit;
+  // A count: its cancelled ones after its last that takes place are still shown, still days of it.
+  const shown = rule.until === null && rule.count !== null ? (lastOccurrenceShown(rule, start) ?? end) : end;
+  const scanEnd = shown > end && shown < limit ? shown : end;
   const from = exceptions[0].date > start ? exceptions[0].date : start;
-  const days = new Set(from > end ? [] : occurrenceDates(rulePattern(rule), start, from, end));
+  const days = new Set(from > scanEnd ? [] : occurrenceDates(rulePattern(rule), start, from, scanEnd));
+  /**
+   * Whether a day is still one of the rule for an exception of a kind.
+   * @param {string} day Day.
+   * @param {RuleExceptionKind} kind Kind of the exception.
+   * @returns {boolean} Still one.
+   */
+  const ruleDay = (day: string, kind: RuleExceptionKind): boolean => days.has(day) && (day <= end || kind === 'CANCELLED');
   // Every kind stays while it is a day of the rule, once (`ruleExceptions`: a « rien » wins); a period while it
   // covers one.
-  const kept = exceptions.filter((exception) => (exception.to ? exceptionDays(exception).some((day) => days.has(day)) : days.has(exception.date)));
+  const kept = exceptions.filter((exception) => (exception.to ? exceptionDays(exception).some((day) => ruleDay(day, exception.kind)) : ruleDay(exception.date, exception.kind)));
   // eslint-disable-next-line no-restricted-syntax -- the reader itself.
   if (kept.length === exceptions.length && rule.exceptions.length === exceptions.length && rule.exceptions.every((entry) => typeof entry !== 'string')) return rule;
   return withExceptions(rule, kept);
@@ -816,7 +852,7 @@ export function shiftedRulePieces(rule: Recurrence, first: string | null, days: 
   const groups = [...groupBy(own, (weekday) => crossedWeeks(weekday, days)).values()];
   let moved = shiftedDates(rule, days);
   if (groups.length > 1 && rule.count !== null) {
-    const last = lastCountedOccurrence(rule, anchor);
+    const last = lastOccurrenceTakingPlace(rule, anchor);
     if (last) moved = { ...moved, count: null, until: addDays(last, days) };
   }
   return groups.map((group) => movedWeekdays(moved, anchor, group, days));
@@ -940,7 +976,7 @@ export function occurrencesBefore(rule: Recurrence, start: string, date: string)
 export function hasOccurrenceAfter(rule: Recurrence | null | undefined, start: string, day: string): boolean {
   if (!rule) return false;
   if (rule.until === null && rule.count === null) return true;
-  const end = rule.until ?? lastCountedOccurrence(rule, start);
+  const end = lastOccurrenceShown(rule, start);
   return end !== undefined && end > day && occurrenceDates(rule, start, addDays(day, 1), end).length > 0;
 }
 
@@ -975,12 +1011,12 @@ export const followingScopeOffered = (rule: Recurrence | null | undefined, start
  * none is left.
  * @param {Recurrence} rule Rule.
  * @param {string} start First date.
- * @param {ReadonlySet<string>} deleted Days of the rule whose occurrence was deleted alone.
+ * @param {ReadonlySet<string>} [deleted] Days of the rule whose occurrence was deleted alone, apart from its exceptions. Optional. Default = none.
  * @returns {string | undefined} First day shown.
  */
-export function firstShownOccurrence(rule: Recurrence, start: string, deleted: ReadonlySet<string>): string | undefined {
+export function firstShownOccurrence(rule: Recurrence, start: string, deleted: ReadonlySet<string> = new Set()): string | undefined {
   // Scanned a year at a time (a series may start with many days deleted alone).
-  const end = rule.until ?? (rule.count !== null ? lastCountedOccurrence(rule, start) : addDays(start, 36_600));
+  const end = rule.until === null && rule.count === null ? addDays(start, 36_600) : lastOccurrenceShown(rule, start);
   if (!end) return undefined;
   for (let from = start; from <= end; from = addDays(from, 366)) {
     const to = addDays(from, 365) < end ? addDays(from, 365) : end;
@@ -995,10 +1031,10 @@ export function firstShownOccurrence(rule: Recurrence, start: string, deleted: R
  * null without an end (it goes on), undefined when none is left.
  * @param {Recurrence} rule Rule.
  * @param {string} start First date.
- * @param {ReadonlySet<string>} deleted Days of the rule whose occurrence was deleted alone.
+ * @param {ReadonlySet<string>} [deleted] Days of the rule whose occurrence was deleted alone, apart from its exceptions. Optional. Default = none.
  * @returns {string | null | undefined} Last day shown.
  */
-export function lastShownOccurrence(rule: Recurrence, start: string, deleted: ReadonlySet<string>): string | null | undefined {
+export function lastShownOccurrence(rule: Recurrence, start: string, deleted: ReadonlySet<string> = new Set()): string | null | undefined {
   if (rule.until === null && rule.count === null) return null;
   // One scan up to its end (a count: within a hundred years, as `lastCountedOccurrence`).
   return occurrenceDates(rule, start, start, rule.until ?? addDays(start, 36_600))
@@ -1025,9 +1061,10 @@ export const anyOccurrenceBefore = (rules: readonly { rule: Recurrence | null | 
   rules.some((item) => hasOccurrenceBefore(item.rule, item.start, day, undefined, from && from > item.start ? from : item.start));
 
 /**
- * Rule whose series ends before a date, the occurrences before it unchanged: its count kept, reduced to those taking
- * place before that date; else (or when the last one before it is cancelled, which takes none of them) its end date,
- * the day before at the latest.
+ * Rule whose series ends before a date, the occurrences before it unchanged, cancelled ones included (still shown after
+ * its last one that takes place): its count kept, reduced to those taking place before that date; else (none taking
+ * place before it) its end date, the day before at the latest. Its exceptions from that date on are left out (a
+ * cancelled one there would still be shown after its last one).
  * @param {Recurrence} rule Rule.
  * @param {string} start First date (where its rhythm and count start).
  * @param {string} date First day left out.
@@ -1037,9 +1074,10 @@ export function ruleEndedBefore(rule: Recurrence, start: string, date: string): 
   const shown = date > start ? occurrenceDates(rule, start, start, addDays(date, -1)) : [];
   if (!shown.length) return null;
   const before = Math.min(occurrencesBefore(rule, start, date), rule.count ?? Infinity);
-  if (rule.count !== null && before >= 1 && !cancelledDays(rule).has(shown.at(-1)!)) return { ...rule, count: before };
+  const kept = mappedExceptions(rule, (exception) => (exception.date < date ? exception : null));
+  if (rule.count !== null && before >= 1) return { ...kept, count: before };
   const last = addDays(date, -1);
-  return { ...rule, count: null, until: rule.until && rule.until < last ? rule.until : last };
+  return { ...kept, count: null, until: rule.until && rule.until < last ? rule.until : last };
 }
 
 /**

@@ -3,16 +3,16 @@ import { DateField } from '../../../components/inputs/DateField';
 import { TimeSlotFields } from '../../../components/inputs/TimeSlotFields';
 import { LabelField } from '../../../components/inputs/LabelField';
 import { useEffect, useRef } from 'react';
-import { addDays, DAY_MINUTES, daysBetween, mappedExceptions, skippedDays, withoutException, withSkippedDays, postponedRestoreRefusal, spanEnd, timeToMinutes, type Recurrence, DURATION_UNITS } from '@ordo/shared';
+import { addDays, DAY_MINUTES, daysBetween, exceptionsOfKind, skippedExceptions, withExceptions, postponedRestoreRefusal, spanEnd, timeToMinutes, type Recurrence, DURATION_UNITS } from '@ordo/shared';
 import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
 import { RuleEditor } from '../../../components/recurrence/RepetitionEditor';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { ExceptionsSummary } from '../../../components/recurrence/ExceptionsSummary';
 import { RuleExceptions } from '../../../components/recurrence/RuleExceptions';
 import { openRepetitionModal } from '../../../components/recurrence/open-repetition-modal';
-import { skippedLines } from '../../../components/recurrence/exceptions';
 import { useEventExceptions, type EventExceptionChange } from '../api';
 import { eventExceptionLines } from '../lib/event-exceptions';
+import { skippedLines } from '../../../components/recurrence/exceptions';
 
 /** When an event takes place, and how it repeats. */
 interface EventTiming {
@@ -117,25 +117,21 @@ function EventDays({
 }
 
 /**
- * Rule without its days « rien » already listed among the exceptions of the event (shown there once).
- * @param {Recurrence} rule Rule.
- * @param {ReadonlySet<string>} listed Days of the exceptions listed.
- * @returns {Recurrence} Rule.
+ * Exceptions of a series edited in their modal: its rule (its rhythm, the days offered), its occurrences restored,
+ * changed alone, and deleted (days of its rule, kept apart from it in its table once saved).
  */
-const withoutListed = (rule: Recurrence, listed: ReadonlySet<string>): Recurrence => mappedExceptions(rule, (exception) => (exception.kind === 'NONE' && listed.has(exception.date) ? null : exception));
-
-/** Exceptions of a series edited in their modal: its rule (« rien » days), its occurrences restored and changed alone. */
 interface ExceptionsDraft {
   rule: Recurrence;
   restored: string[];
   changed: Record<string, EventExceptionChange>;
+  deleted: string[];
 }
 
 /**
- * Exceptions of a recurring event in its modal: its « rien » days, and its occurrences deleted, cancelled or changed
- * alone (`useEventExceptions`): each restored by « Rétablir », or changed in its card (label, days and hours); all
- * saved on « Appliquer », with the repetition, all or nothing. A postponed one is not restored
- * (`postponedRestoreRefusal`).
+ * Exceptions of a recurring event in its modal: its occurrences deleted, cancelled or changed alone
+ * (`useEventExceptions`, its table): each restored by « Rétablir », or changed in its card (label, days and hours);
+ * occurrences deleted added on days of its rule; all saved on « Appliquer », with the repetition, all or nothing. A
+ * postponed one is not restored (`postponedRestoreRefusal`).
  * @param {{ eventId: string | null, draft: ExceptionsDraft, setDraft: (draft: ExceptionsDraft) => void, start: string }} props Event (none: a new one), draft, its change, first day of the series.
  * @returns {JSX.Element} List.
  */
@@ -158,8 +154,7 @@ function EventExceptions({ eventId, draft, setDraft, start }: { eventId: string 
           ? undefined
           : () => {
               const changed = Object.fromEntries(Object.entries(draft.changed).filter(([day]) => day !== exception.date));
-              // A day « rien » still in its rule (saved before) leaves it too.
-              setDraft({ ...draft, rule: withoutException(draft.rule, exception.date), restored: [...draft.restored, exception.date], changed });
+              setDraft({ ...draft, restored: [...draft.restored, exception.date], changed });
             },
         body: exception.cancelled ? undefined : exception.postponedTo ? (
           <Text size="xs" c="dimmed">
@@ -173,14 +168,11 @@ function EventExceptions({ eventId, draft, setDraft, start }: { eventId: string 
         ),
       };
     });
-  // Its days « rien » already in its exceptions are among `others`: the rule shows only those added; they stay in it
-  // (its number of times is read with them), a restored one leaves it.
-  const listed = new Set((exceptions ?? []).map((exception) => exception.date));
-  const kept = skippedDays(draft.rule);
+  // Those of its table are among `others`: the rule shows only the occurrences deleted here, not yet saved.
   return (
     <RuleExceptions
-      rule={withoutListed(draft.rule, listed)}
-      onChange={(rule) => setDraft({ ...draft, rule: withSkippedDays(rule, [...kept].filter((day) => listed.has(day) && !draft.restored.includes(day))) })}
+      rule={withExceptions(draft.rule, skippedExceptions(draft.deleted))}
+      onChange={(rule) => setDraft({ ...draft, deleted: exceptionsOfKind(rule, 'NONE').map((exception) => exception.date) })}
       start={start}
       others={others}
     />
@@ -190,13 +182,13 @@ function EventExceptions({ eventId, draft, setDraft, start }: { eventId: string 
 /**
  * Days, hours and repetition of an event, right in its panel (no modal): the whole day, the start and the end, then
  * the rule (its end) and the length of each occurrence of an all-day event, then its exceptions (`ExceptionsSummary`:
- * its « rien » days, changed in their modal and saved on « Appliquer », and its occurrences deleted, cancelled or
- * changed alone, restored or changed there on « Appliquer »: given to `onExceptions`, saved with the repetition, all or
+ * its occurrences deleted, cancelled or changed alone (its table), restored or changed in their modal, and occurrences
+ * deleted there, on « Appliquer »: given to `onExceptions`, saved with the repetition, all or
  * nothing). Each change is given at once
  * (`onChange`); `onCommit` follows a choice at once (a frequency, a weekday, the period…) and a number once it is left
  * (the interval, the count…): the event panel saves then. With `ruleLocked` (one occurrence of a series edited alone),
  * only its days and hours: the rule is the one of the series.
- * @param {{ value: EventTiming, onChange: (value: EventTiming) => void, onCommit?: () => void, ruleStart: string, error?: string, ruleLocked?: boolean, eventId?: string | null, onExceptions?: (change: { restored: string[], changed: EventExceptionChange[] }) => void }} props Timing, its change, its commit (`always`: saved even unchanged), first day of the series, error, rule not editable, event saved (its exceptions), exceptions restored and changed to send with the save of the repetition. Optional.
+ * @param {{ value: EventTiming, onChange: (value: EventTiming) => void, onCommit?: () => void, ruleStart: string, error?: string, ruleLocked?: boolean, eventId?: string | null, onExceptions?: (change: { restored: string[], changed: EventExceptionChange[], deleted: string[] }) => void, deleted?: readonly string[] }} props Timing, its change, its commit (`always`: saved even unchanged), first day of the series, error, rule not editable, event saved (its exceptions), exceptions restored, changed and deleted to send with the save of the repetition, occurrences deleted not saved yet (a new event, created with them). Optional.
  * @returns {JSX.Element} Fields.
  */
 export function EventRepetition({
@@ -208,6 +200,7 @@ export function EventRepetition({
   ruleLocked = false,
   eventId = null,
   onExceptions,
+  deleted = [],
 }: {
   value: EventTiming;
   onChange: (value: EventTiming) => void;
@@ -216,7 +209,8 @@ export function EventRepetition({
   error?: string;
   ruleLocked?: boolean;
   eventId?: string | null;
-  onExceptions?: (change: { restored: string[]; changed: EventExceptionChange[] }) => void;
+  onExceptions?: (change: { restored: string[]; changed: EventExceptionChange[]; deleted: string[] }) => void;
+  deleted?: readonly string[];
 }) {
   const { data: exceptions } = useEventExceptions(ruleLocked || !value.recurrence ? null : eventId);
   /**
@@ -255,8 +249,6 @@ export function EventRepetition({
   );
   if (ruleLocked) return days;
   const rule = value.recurrence;
-  // Its days « rien » live in its exceptions (`useEventExceptions`, those of a rule saved before too): shown once.
-  const listed = new Set((exceptions ?? []).map((exception) => exception.date));
   return (
     <Stack gap="sm">
       {days}
@@ -273,19 +265,20 @@ export function EventRepetition({
       />
       {rule && (
         <ExceptionsSummary
-          lines={[...skippedLines([withoutListed(rule, listed)]), ...eventExceptionLines(exceptions ?? [])]}
+          lines={[...skippedLines([withExceptions(rule, skippedExceptions(deleted))]), ...eventExceptionLines(exceptions ?? [])]}
           showEmpty
           onEdit={() =>
             openRepetitionModal<ExceptionsDraft>({
               title: 'Exceptions de la répétition',
-              value: { rule, restored: [], changed: {} },
+              value: { rule, restored: [], changed: {}, deleted: [...deleted] },
               editor: (draft, setDraft) => <EventExceptions eventId={eventId} draft={draft} setDraft={setDraft} start={ruleStart} />,
               valid: (draft) => Object.values(draft.changed).every((change) => change.label.trim() !== ''),
-              onApply: ({ rule: next, restored, changed }) => {
-                const given = { restored, changed: Object.values(changed) };
-                const carried = given.restored.length > 0 || given.changed.length > 0;
-                if (carried) onExceptions?.(given);
-                onChange({ ...latest.current, recurrence: next });
+              onApply: ({ restored, changed, deleted }) => {
+                const given = { restored, changed: Object.values(changed), deleted };
+                const carried = given.restored.length > 0 || given.changed.length > 0 || given.deleted.length > 0;
+                // Those of a new event not saved yet are replaced, none left too.
+                if (carried || deleted.length) onExceptions?.(given);
+                onChange({ ...latest.current });
                 // Saved even without another change when exceptions go with it.
                 onCommit?.(carried);
               },

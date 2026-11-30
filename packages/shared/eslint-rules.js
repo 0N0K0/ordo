@@ -86,6 +86,11 @@ export const PARIS_TIME_RULES = [
 /** Repetitions: the pattern of a rule (its rhythm alone) comes from one brick. */
 export const RECURRENCE_RULES = [
   {
+    // slots.every((slot, index) => ticked.has(index) || slot.optional): « faite » written by hand.
+    selector: "CallExpression[callee.property.name='every'] LogicalExpression[operator='||'] > MemberExpression[property.name='optional']",
+    message: 'Occurrence d’une routine faite : momentsDone(slots, ticked) (@ordo/shared), un moment possible aucun jour de l’occurrence ne compte pas.',
+  },
+  {
     selector: "ObjectExpression:has(> SpreadElement):has(> Property[key.name='exceptions'][value.elements.length=0]):has(> Property[key.name='count'][value.raw='null'])",
     message: 'Motif d’une règle (sans fin, nombre de fois ni exceptions) : rulePattern(rule) (@ordo/shared).',
   },

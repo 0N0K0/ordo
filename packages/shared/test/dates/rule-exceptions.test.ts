@@ -3,6 +3,7 @@ import {
   cutSeries,
   DEFAULT_RECURRENCE,
   lastCountedOccurrence,
+  lastOccurrenceTakingPlace,
   occurrenceDates,
   occurrencesBefore,
   prunedExceptions,
@@ -93,8 +94,20 @@ describe('number of times: a cancelled occurrence takes no place either', () => 
     expect(occurrenceDates(rule, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07']);
     expect(lastCountedOccurrence(rule, '2026-11-02')).toBe('2026-12-07');
   });
-  it('a cancelled one after the last that takes place is not shown: the series is over', () => {
+  it('a cancelled one after the last that takes place is still shown, struck through: the series ends on its last one', () => {
+    // Monday 9 given back after Monday 7 December was cancelled: the 9th takes a place, the 7th stays shown.
     const rule = recurrenceSchema.parse({ ...MONDAYS, exceptions: [{ date: '2026-12-07', kind: 'CANCELLED' }] });
+    expect(occurrenceDates(rule, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07']);
+    expect(lastCountedOccurrence(rule, '2026-11-02')).toBe('2026-12-07');
+    expect(lastOccurrenceTakingPlace(rule, '2026-11-02')).toBe('2026-11-30');
+    // Still a day of the rule: kept when saved.
+    expect(prunedExceptions(rule, '2026-11-02').exceptions).toEqual([{ date: '2026-12-07', kind: 'CANCELLED' }]);
+    // A day « supprimée » past its last one is none: dropped.
+    const deleted = recurrenceSchema.parse({ ...MONDAYS, exceptions: [{ date: '2026-12-07', kind: 'CANCELLED' }, { date: '2026-12-14', kind: 'NONE' }] });
+    expect(prunedExceptions(deleted, '2026-11-02').exceptions).toEqual([{ date: '2026-12-07', kind: 'CANCELLED' }]);
+  });
+  it('with an end date, the last day cancelled is shown struck through', () => {
+    const rule = recurrenceSchema.parse({ ...MONDAYS, count: null, until: '2026-11-30', exceptions: [{ date: '2026-11-30', kind: 'CANCELLED' }] });
     expect(occurrenceDates(rule, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']);
   });
   it('ended before a day (« Celle-ci et les suivantes »): the occurrences before stay, cancelled ones included', () => {
@@ -102,10 +115,20 @@ describe('number of times: a cancelled occurrence takes no place either', () => 
     expect(occurrencesBefore(rule, '2026-11-02', '2026-11-23')).toBe(2);
     const ended = ruleEndedBefore(rule, '2026-11-02', '2026-11-23')!;
     expect(occurrenceDates(ended, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16']);
-    // The last one before the cut cancelled: ended by a date, so that it stays shown.
+    // The last one before the cut cancelled: still shown, its count kept.
     const lastCancelled = recurrenceSchema.parse({ ...MONDAYS, exceptions: [{ date: '2026-11-16', kind: 'CANCELLED' }] });
     const cut = ruleEndedBefore(lastCancelled, '2026-11-02', '2026-11-23')!;
     expect(occurrenceDates(cut, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16']);
+    // A cancelled one from the cut on goes with the following ones: never shown past the end of the part before.
+    const after = recurrenceSchema.parse({ ...MONDAYS, exceptions: [{ date: '2026-11-09', kind: 'CANCELLED' }, { date: '2026-11-30', kind: 'CANCELLED' }] });
+    const before = ruleEndedBefore(after, '2026-11-02', '2026-11-23')!;
+    expect(occurrenceDates(before, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16']);
+    expect(before.exceptions).toEqual([{ date: '2026-11-09', kind: 'CANCELLED' }]);
+    // Cancelled ones after its last that takes place, cut after one of them: no day of the pattern between comes back.
+    const trailing = recurrenceSchema.parse({ ...MONDAYS, exceptions: [{ date: '2026-12-14', kind: 'CANCELLED' }, { date: '2026-12-28', kind: 'CANCELLED' }] });
+    expect(occurrenceDates(trailing, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-14', '2026-12-28']);
+    const cutTrailing = ruleEndedBefore(trailing, '2026-11-02', '2026-12-28')!;
+    expect(occurrenceDates(cutTrailing, '2026-11-02', '2026-11-02', '2027-01-31')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-14']);
   });
 });
 

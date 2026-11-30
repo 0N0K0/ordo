@@ -551,11 +551,16 @@ input CalendarEventExceptionChange {
 }
 
 """
-Exceptions of a series restored and changed alone with a save of it, all or nothing.
+Exceptions of a series restored, changed alone and deleted with a save of it, all or nothing (kept in its table, never in its rule).
 """
 input CalendarEventExceptionsChange {
   """Occurrences changed alone (`THIS`)."""
   changed: [CalendarEventExceptionChange!]
+
+  """
+  Days of the rule of the occurrences deleted alone (« supprimées »), as « Supprimer › Cette occurrence ».
+  """
+  deleted: [Date!]
 
   """
   Days of the rule of the exceptions restored (their occurrence goes back to the series).
@@ -675,6 +680,10 @@ type CalendarEventOccurrence {
   Documents of projects linked to the event (its whole series), of its project tree.
   """
   projectResourceIds: [ID!]!
+
+  """
+  Rule of its series, its rhythm alone (its exceptions: `calendarEventExceptions`).
+  """
   recurrence: JSON
 
   """Relations without contributor taking part."""
@@ -2320,7 +2329,13 @@ type Mutation {
   createAlarm(input: AlarmInput!): Alarm!
   createCalendar(input: LabelColorInput!): Calendar!
   createCalendarCategory(input: CalendarCategoryInput!): CalendarCategory!
-  createCalendarEvent(input: CalendarEventInput!): ID!
+  createCalendarEvent(
+    """
+    Days of its rule whose occurrences are deleted from its creation (« supprimées », kept in its table).
+    """
+    deleted: [Date!]
+    input: CalendarEventInput!
+  ): ID!
   createCatalogItem(input: CatalogItemInput!): ID!
   createClient(input: ClientInput!): Client!
   createClientContact(clientId: ID!, input: ClientContactInput!): ClientContact!
@@ -2899,7 +2914,17 @@ type Mutation {
   """
   Cancels an event, kept in the calendar struck through, or restores it; for a recurring one, the occurrence, it and the following ones, or the whole series.
   """
-  setCalendarEventCalledOff(calledOff: Boolean!, id: ID!, occurrenceDate: Date, scope: CalendarEventScope!): Boolean!
+  setCalendarEventCalledOff(
+    calledOff: Boolean!
+
+    """
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked).
+    """
+    confirmLoss: Boolean
+    id: ID!
+    occurrenceDate: Date
+    scope: CalendarEventScope!
+  ): Boolean!
   setChecklistItemsChecked(checked: Boolean!, ids: [ID!]!): Boolean!
 
   """Archiving cascades to the active projects; restoring brings them back."""
@@ -4208,7 +4233,7 @@ type Routine {
   locationLon: Float
 
   """
-  Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional }]: their range (start, end time, its length in minutes, over several days too) and their « Durée » (`duration`: the time doing it takes, in minutes, within the range).
+  Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day).
   """
   moments: JSON!
 
@@ -4489,7 +4514,7 @@ input RoutineInput {
   locationLon: Float
 
   """
-  Moments, [{ fromTime, dueTime, minutes, duration?, optional }]: their range (start, end time, its length in minutes, over several days too) and their « Durée » (`duration`: the time doing it takes, in minutes, within the range).
+  Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within an « Ouverture » of several days (`onWeekdays`, 1 Monday to 7; none: every day).
   """
   moments: JSON
 

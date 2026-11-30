@@ -1,0 +1,136 @@
+import { DEFAULT_RECURRENCE, momentsDone, parisInstant, routineCountsOn, type RoutineInput } from '@ordo/shared';
+import { describe, expect, it } from 'vitest';
+import { dayMoments, ruleSpans, type RoutineTiming, type ScheduleContext } from '../src/services/routines/routine-occurrences';
+import { occurrenceEndOf, patchedInput, slotsOf, slotsOnDay, withMomentsInOpening } from '../src/services/routines/routines';
+
+/** No calendar schedule. */
+const NONE: ScheduleContext = { slotsOn: () => [] };
+
+/**
+ * « Faire les courses » once a week, due on Sunday, opened 4 days before (from Wednesday): moment A the Wednesday
+ * 09:00–12:00, moment B the Saturday and the Sunday 14:00–17:00.
+ */
+const SHOPPING: RoutineTiming = {
+  startDate: new Date('2026-11-29T00:00:00Z'),
+  recurrence: { ...DEFAULT_RECURRENCE, weekdays: [7] },
+  cases: [],
+  moves: [],
+  fromTime: null,
+  dueTime: null,
+  scheduleIds: [],
+  excludedScheduleIds: [],
+  slotCondition: null,
+  opensOn: { mode: 'BEFORE', days: 4 },
+  moments: [
+    { fromTime: '09:00', dueTime: '12:00', optional: true, onWeekdays: [3] },
+    { fromTime: '14:00', dueTime: '17:00', optional: false, onWeekdays: [6, 7] },
+  ],
+};
+const DUE = '2026-12-06';
+
+describe('moments of a routine on some weekdays of its « Ouverture »', () => {
+  it('Wednesday shows A only, Saturday B only: each keeps its number (its ticks)', () => {
+    expect(dayMoments(SHOPPING, DUE, '2026-12-02', NONE).map(({ moment, fromTime, dueTime }) => ({ moment, fromTime, dueTime }))).toEqual([{ moment: 0, fromTime: '09:00', dueTime: '12:00' }]);
+    expect(dayMoments(SHOPPING, DUE, '2026-12-05', NONE).map(({ moment, fromTime, dueTime }) => ({ moment, fromTime, dueTime }))).toEqual([{ moment: 1, fromTime: '14:00', dueTime: '17:00' }]);
+  });
+
+  it('the occurrence has both moments, each at its rank whatever the day: ticks keep their number', () => {
+    const slots = slotsOf(SHOPPING, DUE, NONE);
+    expect(slots.map(({ moment, fromTime, dueTime, optional }) => ({ moment, fromTime, dueTime, optional }))).toEqual([
+      { moment: 0, fromTime: '09:00', dueTime: '12:00', optional: true },
+      { moment: 1, fromTime: '14:00', dueTime: '17:00', optional: false },
+    ]);
+    // A ticked: B still to do; on Saturday, B is listed at its own rank, A (ticked) as it is.
+    const ticked = slots.map((slot) => ({ ...slot, done: slot.moment === 0 }));
+    const saturday = slotsOnDay(SHOPPING, DUE, '2026-12-05', ticked, NONE);
+    expect(saturday.map(({ moment, done, windows }) => ({ moment, done, allowed: windows.length > 0 }))).toEqual([
+      { moment: 0, done: true, allowed: true },
+      { moment: 1, done: false, allowed: true },
+    ]);
+    const thursday = slotsOnDay(SHOPPING, DUE, '2026-12-03', slots.map((slot) => ({ ...slot, done: false })), NONE);
+    expect(thursday.every((slot) => !slot.windows.length)).toBe(true);
+  });
+
+  it('Thursday shows nothing: the occurrence does not count that day', () => {
+    expect(dayMoments(SHOPPING, DUE, '2026-12-03', NONE)).toEqual([]);
+    const occurrence = { startDate: '2026-12-02', dueDate: DUE, lastDate: DUE, lateFrom: null, cancelled: false };
+    const slots = [
+      { index: 0, optional: true, windows: [] },
+      { index: 1, optional: false, windows: [] },
+    ];
+    const now = new Date('2026-12-03T10:00:00Z');
+    expect(routineCountsOn({ ...occurrence, slots }, '2026-12-03', now)).toBe(false);
+    expect(routineCountsOn({ ...occurrence, slots: [slots[0], { ...slots[1], windows: [{ fromTime: '14:00', dueTime: '17:00' }] }] }, '2026-12-03', now)).toBe(true);
+  });
+
+  it('the occurrence stays from Wednesday to Sunday, due on Sunday (its last day with a moment)', () => {
+    expect(ruleSpans(SHOPPING, '2026-12-01', '2026-12-07', NONE)).toEqual([{ start: '2026-12-02', end: DUE, last: DUE, due: DUE }]);
+  });
+
+  it('its real due day is the last day with a moment: B on Saturday alone, due on Saturday', () => {
+    const saturday: RoutineTiming = { ...SHOPPING, moments: [{ fromTime: '14:00', dueTime: '17:00', optional: false, onWeekdays: [6] }] };
+    expect(ruleSpans(saturday, '2026-12-01', '2026-12-07', NONE)).toEqual([{ start: '2026-12-02', end: DUE, last: DUE, due: '2026-12-05' }]);
+  });
+});
+
+describe('a moment possible on no day of its occurrence does not count', () => {
+  /** Only in the slots of the schedule « Matin », 08:00–12:00 each day. */
+  const MORNINGS: ScheduleContext = {
+    slotsOn: (query, date) => (query.ids?.includes('morning') ? [{ date, start: '08:00', end: '12:00', allDay: false, scheduleId: 'morning' }] : []),
+  };
+  /** A 09:00–11:00 and B 14:00–17:00, both required: the condition leaves B no day. */
+  const MORNING_ONLY: RoutineTiming = {
+    ...SHOPPING,
+    slotCondition: { type: 'group', id: 'g', combinator: 'and', children: [{ type: 'condition', id: 'c', field: 'schedules', operator: 'in', value: ['morning'] }] },
+    moments: [
+      { fromTime: '09:00', dueTime: '11:00', optional: false },
+      { fromTime: '14:00', dueTime: '17:00', optional: false },
+    ],
+  };
+
+  it('B is kept at its rank without window; the occurrence is done once A is ticked', () => {
+    const slots = slotsOf(MORNING_ONLY, DUE, MORNINGS);
+    expect(slots.map(({ moment, windows }) => ({ moment, possible: windows.length > 0 }))).toEqual([
+      { moment: 0, possible: true },
+      { moment: 1, possible: false },
+    ]);
+    expect(momentsDone(slots, (index) => index === 0)).toBe(true);
+    expect(momentsDone(slots, () => false)).toBe(false);
+  });
+
+  it('B makes it neither late nor reminded later: late at the end of A on its due day', () => {
+    expect(occurrenceEndOf(MORNING_ONLY, DUE, MORNINGS).lateFrom).toEqual(parisInstant(DUE, '11:00'));
+  });
+});
+
+describe('days of the own moments of a sub-routine taking its « Ouverture » from its parent', () => {
+  /** Its own moments on Wednesday, its own « Ouverture » a former one (none: a single day), the one it goes by inherited. */
+  const heir: RoutineInput = {
+    label: 'Courses',
+    description: null,
+    categoryIds: [],
+    parentId: 'p',
+    inheritedFields: ['OPENS_ON'],
+    startDate: '2026-11-29',
+    recurrence: { ...DEFAULT_RECURRENCE, weekdays: [7] },
+    moments: [{ fromTime: '09:00', dueTime: '12:00', optional: false, onWeekdays: [3] }],
+    opensOn: null,
+    deadTimes: [],
+    links: [],
+    projectId: null,
+    assigneeIds: [],
+    requiredIds: [],
+    relatedIds: [],
+  };
+
+  it('keep their days after a change of its label, and in bulk', () => {
+    expect(patchedInput(heir, { label: 'Courses du marché' }).moments).toEqual(heir.moments);
+    expect(withMomentsInOpening({ ...heir, label: 'Courses du marché' }).moments).toEqual(heir.moments);
+  });
+
+  it('its own « Ouverture »: the days it no longer covers go; with cases, those of its rule are kept', () => {
+    expect(withMomentsInOpening({ ...heir, parentId: null }).moments).toEqual([{ fromTime: '09:00', dueTime: '12:00', optional: false, onWeekdays: undefined }]);
+    const cases = [{ from: null, recurrence: heir.recurrence, slots: [{ fromTime: null, dueTime: null, optional: false }], condition: null, opens: null }];
+    expect(withMomentsInOpening({ ...heir, parentId: null, cases }).moments).toEqual(heir.moments);
+  });
+});

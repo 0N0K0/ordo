@@ -1,7 +1,21 @@
 import { linkInputs } from '../../../lib/links';
 import { unarchived } from '../../../lib/archive';
-import { addDays, type CalendarEventInput, daysBetween, minutesToTime, occurrenceKey, readOccurrenceKey, shiftedRoutineLink, storedRecurrence, timeToMinutes } from '@ordo/shared';
-import type { CalendarEventScope, EventOccurrence } from '../api';
+import {
+  addDays,
+  type CalendarEventInput,
+  daysBetween,
+  eventRuleExceptions,
+  type EventExceptionRow,
+  minutesToTime,
+  occurrenceKey,
+  readOccurrenceKey,
+  type Recurrence,
+  shiftedRoutineLink,
+  storedRecurrence,
+  timeToMinutes,
+  withExceptions,
+} from '@ordo/shared';
+import type { CalendarEventScope, EventExceptionsChange, EventOccurrence } from '../api';
 
 /** A routine done during an event, on one of its days. */
 interface RoutineLink {
@@ -186,4 +200,18 @@ export function newEventDefaults(calendars: readonly { id: string; archived?: bo
     endDate: period.endDate,
     endTime: allDay ? null : (period.endTime ?? null),
   };
+}
+
+/**
+ * Rule of a series read with the exceptions of its table (`eventRuleExceptions`) as they are once those sent with a
+ * save are applied (restored ones left out, deleted ones « supprimées »): what the API moves or cuts on that save.
+ * @param {Recurrence} rule Rule (its rhythm).
+ * @param {readonly EventExceptionRow[]} rows Exceptions of its table, before the save.
+ * @param {EventExceptionsChange | null} change Exceptions sent with the save (none: none).
+ * @returns {Recurrence} Rule with its exceptions.
+ */
+export function withTableExceptions(rule: Recurrence, rows: readonly EventExceptionRow[], change: EventExceptionsChange | null): Recurrence {
+  const restored = new Set(change?.restored ?? []);
+  const deleted = (change?.deleted ?? []).filter((date) => !restored.has(date)).map((date): EventExceptionRow => ({ date, cancelled: true, calledOff: false }));
+  return withExceptions(rule, eventRuleExceptions([...rows.filter((row) => !restored.has(row.date)), ...deleted]));
 }
