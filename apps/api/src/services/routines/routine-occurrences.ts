@@ -28,6 +28,7 @@ import {
   type TimeWindow,
   windowsAllowed,
   momentDayWindows,
+  movedMoments,
   occurrenceLastDay,
   momentReach,
   momentWindowEnd,
@@ -356,7 +357,8 @@ export function routineReach(routine: RoutineTiming): number {
  * Every moment of the rule (or of the case) of an occurrence of a routine, in order, with the windows of a day it can
  * be done in: those its moment makes possible that day (`momentDayWindows`: each window of the moment starting on a day
  * of the occurrence, from its « Ouverture », in full, also on the days after its due day it reaches; an occurrence moved,
- * `on`: the windows starting on its new day alone), kept to the hours its condition on calendar schedules allows that
+ * `on`: the windows starting on its new day alone, for the moments possible on its days of origin whatever their
+ * weekdays, `movedMoments`), kept to the hours its condition on calendar schedules allows that
  * day, out of the slots « Indisponible » (several windows where slots cut it; none: not that day).
  * @param {RoutineTiming} routine Routine.
  * @param {string} due Due day of the occurrence by its rule (its case).
@@ -378,16 +380,22 @@ export function momentWindows(routine: RoutineTiming, due: string, day: string, 
   const opened = routineOpenDate(due, opens, frequency);
   const open = opened < start ? (start < due ? start : due) : opened;
   // Moved: its new day alone (with the end of its windows on the days after). Else from its first day to its due day,
-  // also on the days after it its windows reach; another day (a former move): that day alone.
-  const [first, last] = on ? [on, on] : day >= open && day <= occurrenceLastDay(base, due) ? [open, due] : [day, day];
+  // also on the days after it its windows reach; another day (one of its ticks was done on): that day alone.
+  const inside = day >= open && day <= occurrenceLastDay(base, due);
+  const [first, last] = on ? [on, on] : inside ? [open, due] : [day, day];
+  // Moved: the moments possible on its days of origin, whatever their weekdays (`movedMoments`).
+  const moments = on ? movedMoments(base, open, due) : base;
   // Kept to the hours allowed, each part marked as the end of a window started the day before when it is; `starts`:
   // one of its windows starts that day (merged with those of the days before or not).
   const starts: [string, string] | null = day >= first && day <= last ? [first, last] : null;
-  return base.map((moment) => ({
-    moment,
-    starts,
-    windows: momentDayWindows(moment, first, last, day).flatMap((window) => windowsAllowed(window, allowed).map((part): MomentWindow => (window.carried ? { ...part, carried: true } : part))),
-  }));
+  return base.map((stored, index) => {
+    const moment = moments[index];
+    return {
+      moment: moment ?? stored,
+      starts,
+      windows: moment ? momentDayWindows(moment, first, last, day).flatMap((window) => windowsAllowed(window, allowed).map((part): MomentWindow => (window.carried ? { ...part, carried: true } : part))) : [],
+    };
+  });
 }
 
 /**

@@ -768,7 +768,8 @@ export function routineStateAt(current: string | null | undefined, lateFrom: Dat
 /**
  * Days of an occurrence a moment starts on, the one reader of its days (`onWeekdays`): from its first day to its due
  * day, those on a weekday it chose (an occurrence of a single day: that day if it is one of them); none chosen, each of
- * its days. None of them falling in the occurrence: no day, the moment is not possible in it.
+ * its days. None of them falling in the occurrence: no day, the moment is not possible in it (an occurrence moved
+ * reads its moments with `movedMoments`).
  * @param {MomentHours} moment Moment.
  * @param {string} open First day of the occurrence.
  * @param {string} due Due day.
@@ -779,6 +780,22 @@ export function momentStartDays(moment: MomentHours, open: string, due: string):
   for (let day = open; day <= due; day = addDays(day, 1)) days.push(day);
   const chosen = moment.onWeekdays;
   return chosen?.length ? days.filter((day) => chosen.includes(weekdayOfDate(day))) : days;
+}
+
+/**
+ * Moments of an occurrence moved to another day (an occurrence modifiée: its new day, its hours there): those possible
+ * on its days of origin (`momentStartDays` from its first day to its due day by its rule), without their weekdays (they
+ * do not apply to its new day); not possible there, none (`null`). None possible there (its moments' days changed
+ * since the move): all of them, a moved occurrence never vanishes.
+ * @param {readonly M[]} moments Moments of its rule (its case), in order.
+ * @param {string} open First day of the occurrence by its rule.
+ * @param {string} due Its due day by its rule.
+ * @returns {(M | null)[]} Moments at their rank; null: not possible.
+ */
+export function movedMoments<M extends MomentHours>(moments: readonly M[], open: string, due: string): (M | null)[] {
+  const possible = moments.map((moment) => momentStartDays(moment, open, due).length > 0);
+  const any = possible.includes(true);
+  return moments.map((moment, index) => (any && !possible[index] ? null : { ...moment, onWeekdays: undefined }));
 }
 
 /**

@@ -1,7 +1,7 @@
 import { DEFAULT_RECURRENCE, momentsDone, parisInstant, routineCountsOn, type RoutineInput } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
 import { dayMoments, ruleSpans, type RoutineTiming, type ScheduleContext } from '../src/services/routines/routine-occurrences';
-import { occurrenceEndOf, patchedInput, slotsOf, slotsOnDay, withMomentsInOpening } from '../src/services/routines/routines';
+import { occurrenceEndOf, occurrencesBetween, patchedInput, slotsOf, slotsOnDay, withMomentsInOpening } from '../src/services/routines/routines';
 
 /** No calendar schedule. */
 const NONE: ScheduleContext = { slotsOn: () => [] };
@@ -114,6 +114,23 @@ describe('moments on some weekdays of a routine without « Ouverture »', () => 
     const plain: RoutineTiming = { ...WEEKDAYS, moments: [{ fromTime: '09:00', dueTime: '12:00', optional: false }] };
     expect(ruleSpans(plain, '2026-11-30', '2026-12-06', NONE)).toHaveLength(5);
     expect(shown(plain, '2026-12-04')).toEqual([{ moment: 0, fromTime: '09:00', dueTime: '12:00' }]);
+  });
+
+  it('Friday moved to Saturday shows B there, with its hours or those of its exception; it counts as any occurrence', () => {
+    const moved: RoutineTiming = { ...WEEKDAYS, moves: [{ from: '2026-12-04', to: '2026-12-05', times: null }] };
+    expect(occurrencesBetween(moved, '2026-11-30', '2026-12-06')).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-05']);
+    const slots = slotsOf(moved, '2026-12-05', NONE);
+    expect(slots.map(({ moment, fromTime, dueTime, windows }) => ({ moment, fromTime, dueTime, possible: windows.length > 0 }))).toEqual([
+      { moment: 0, fromTime: '09:00', dueTime: '12:00', possible: false },
+      { moment: 1, fromTime: '13:00', dueTime: '16:00', possible: true },
+    ]);
+    const saturday = slotsOnDay(moved, '2026-12-05', '2026-12-05', slots.map((slot) => ({ ...slot, done: false })), NONE);
+    expect(saturday.filter((slot) => slot.windows.length).map(({ moment, fromTime, dueTime }) => ({ moment, fromTime, dueTime }))).toEqual([{ moment: 1, fromTime: '13:00', dueTime: '16:00' }]);
+    expect(momentsDone(slots, (index) => index === 1)).toBe(true);
+    expect(momentsDone(slots, () => false)).toBe(false);
+    expect(occurrenceEndOf(moved, '2026-12-05', NONE).lateFrom).toEqual(parisInstant('2026-12-05', '16:00'));
+    const changed: RoutineTiming = { ...WEEKDAYS, moves: [{ from: '2026-12-04', to: '2026-12-05', times: [null, { fromTime: '14:00', dueTime: '15:00' }] }] };
+    expect(slotsOf(changed, '2026-12-05', NONE).map(({ moment, fromTime, dueTime, windows }) => ({ moment, fromTime, dueTime, possible: windows.length > 0 }))[1]).toEqual({ moment: 1, fromTime: '14:00', dueTime: '15:00', possible: true });
   });
 
   it('the days are kept on save: those the rule offers', () => {
