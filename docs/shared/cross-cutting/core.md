@@ -221,6 +221,13 @@ Les pages vers lesquelles mènent les sonneries, aussi pour le serveur (lien d'u
 | `APP_PATHS` | `home` (`/`), `tasks`, `routines`, `calendar`, `alarms`, `account` : le web en fait ses `PAGES`. |
 | `projectPath(id, tab?)`, `taskPath(task)` | Page d'un projet (sur un onglet) ; page d'une tâche (l'onglet « tasks » de son projet, sinon « Tâches », `task=<id>`). Le web les réexporte (`app/pages.ts`). |
 
+## `page-version.ts` — version de la page
+
+| Export | Rôle |
+| --- | --- |
+| `PAGE_VERSION_HEADER` | `x-ordo-version` : en-tête portant la version de la build du web d'où vient une requête (`apiFetch` du web ; `public/push-sw.js` l'écrit en clair). |
+| `STALE_PAGE_CODE` | `STALE_PAGE` : code d'erreur d'une écriture refusée parce que sa page date d'avant la version déployée (voir [Erreurs](../../business-rules/cross-cutting/errors.md#page-dune-ancienne-version)). |
+
 ## `people/` — personnes : coordonnées, dates de naissance, anniversaires
 
 Règles : [Personnes](../../business-rules/cross-cutting/people.md#coordonnées-date-de-naissance-anniversaire).

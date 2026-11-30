@@ -69,5 +69,6 @@ export * from './people/person-details';
 export * from './people/contributor-link';
 export * from './core/tagged-key';
 export * from './core/app-paths';
+export * from './core/page-version';
 export * from './dates/reminder-rings';
 export * from './dates/upcoming-reminders';

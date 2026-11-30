@@ -1,4 +1,6 @@
 import { fileName } from '@ordo/shared';
+import { apiFetch } from './api-fetch';
+import { GraphQLRequestError } from './graphql-client';
 /**
  * Blob of a base64 data URL.
  * @param {string} dataUrl Data URL.
@@ -30,17 +32,19 @@ export function download(content: Blob | string, filename: string): void {
 export { fileName };
 
 /**
- * Message of a failed request: the error the API gives (as JSON or text), else the one given.
+ * Error of a failed request: the message the API gives (as JSON or text), else the one given, with the code of the
+ * error (JSON) for the error toast (`STALE_PAGE`…).
  * @param {Response} response Failed response.
  * @param {string} fallback Message without one.
- * @returns {Promise<string>} Message.
+ * @returns {Promise<GraphQLRequestError>} Error.
  */
-async function failure(response: Response, fallback: string): Promise<string> {
+async function failure(response: Response, fallback: string): Promise<GraphQLRequestError> {
   const text = await response.text().catch(() => '');
   try {
-    return (JSON.parse(text) as { error?: string }).error || fallback;
+    const { error, code } = JSON.parse(text) as { error?: string; code?: string };
+    return new GraphQLRequestError({ message: error || fallback, extensions: { code } });
   } catch {
-    return text || fallback;
+    return new GraphQLRequestError({ message: text || fallback });
   }
 }
 
@@ -52,8 +56,8 @@ async function failure(response: Response, fallback: string): Promise<string> {
  * @returns {Promise<void>}
  */
 export async function fetchDownload(url: string, filename: string, fallback: string): Promise<void> {
-  const response = await fetch(url, { credentials: 'same-origin' });
-  if (!response.ok) throw new Error(await failure(response, fallback));
+  const response = await apiFetch(url);
+  if (!response.ok) throw await failure(response, fallback);
   download(await response.blob(), filename);
 }
 
@@ -66,8 +70,8 @@ export async function fetchDownload(url: string, filename: string, fallback: str
  * @returns {Promise<void>}
  */
 export async function postExport(path: string, body: unknown, filename: string, fallback = 'Le PDF n’a pas pu être créé.'): Promise<void> {
-  const response = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!response.ok) throw new Error(await failure(response, fallback));
+  const response = await apiFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!response.ok) throw await failure(response, fallback);
   download(await response.blob(), filename);
 }
 

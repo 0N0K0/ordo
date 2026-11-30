@@ -8,12 +8,13 @@
     "dev": "NODE_ENV=development tsx watch src/index.ts",
     "build": "tsup",
     "start": "node dist/index.js",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p tsconfig.test.json",
+    "test": "vitest run",
     "schema:print": "tsx src/cli/print-schema.ts",
     "user:create": "tsx src/cli/create-user.ts",
     "htaccess:print": "tsx src/cli/print-htaccess.ts",
     "db:seed": "prisma db seed --",
-    "lint": "eslint src prisma"
+    "lint": "eslint src prisma test"
   },
   "keywords": [],
   "author": "",
@@ -32,7 +33,8 @@
     "fishery": "^2.4.0",
     "prisma": "~7.10.1",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.1"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",

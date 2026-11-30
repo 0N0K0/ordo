@@ -18,7 +18,7 @@ import {
 } from '@phosphor-icons/react';
 import { useId, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { attachmentMarkdown, uploadAttachment } from './attachments';
-import { notifyError } from '../../lib/notify';
+import { notifyError, notifyFailure } from '../../lib/notify';
 import { completeReference, insertLink, isUrl, prefixLines, referenceAt, wrapSelection, type EditResult, type ReferenceToken } from './markdown-commands';
 import classes from './MarkdownEditor.module.css';
 import { MarkdownView } from './MarkdownView';
@@ -289,7 +289,7 @@ export function MarkdownEditor({ value, onChange, suggestions, label, placeholde
     setUploading((count) => count + accepted.length);
     const results = await Promise.allSettled(accepted.map((file) => uploadAttachment(file)));
     setUploading((count) => count - accepted.length);
-    for (const result of results) if (result.status === 'rejected') notifyError(result.reason?.message ?? 'Envoi impossible.');
+    for (const result of results) if (result.status === 'rejected') notifyFailure(result.reason, 'Envoi impossible.');
     const lines = results.flatMap((result) => (result.status === 'fulfilled' ? [attachmentMarkdown(result.value)] : []));
     if (lines.length === 0) return;
     run((text, start, end) => {

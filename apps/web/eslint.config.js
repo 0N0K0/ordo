@@ -128,6 +128,11 @@ const NO_FEATURES = {
 const RESTRICTED_SYNTAX = [
   // Sizes of the texts: one maximum per kind.
   ...TEXT_SIZE_RULES,
+  // The error of a failed write shown in its form goes through formFailureMessage (a page of an older version: its toast).
+  {
+    selector: "CallExpression[callee.name=/^set\\w*Error$/] > MemberExpression.arguments[property.name='message']",
+    message: 'Message d’un échec dans un formulaire : formFailureMessage(error) (lib/notify).',
+  },
   // The hours of a moment of a routine (start, duration, over several days too) are read by its accessor; the windows of
   // a day the API gives (`slots`, `windowFrom` / `windowTo`) are read as they are.
   {
@@ -1452,6 +1457,12 @@ export default defineConfig([
       'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS }],
       // Dates, numbers and amounts: one format per role, in lib/format.
       'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
+      // Every request carries the version of the page (the API refuses the writes of an older one).
+      'no-restricted-globals': ['error', { name: 'fetch', message: 'Utiliser apiFetch (lib/api-fetch) : la version de la page part avec chaque requête.' }],
+      'no-restricted-properties': [
+        'error',
+        ...['window', 'globalThis', 'self'].map((object) => ({ object, property: 'fetch', message: 'Utiliser apiFetch (lib/api-fetch) : la version de la page part avec chaque requête.' })),
+      ],
       // A value is declared before it is read (functions apart: they are hoisted), as in the API and the shared code.
       '@typescript-eslint/no-use-before-define': ['error', { functions: false, classes: true, variables: true, typedefs: false, ignoreTypeReferences: true, enums: true }],
     },

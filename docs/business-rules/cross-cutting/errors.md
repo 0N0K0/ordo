@@ -1,6 +1,6 @@
 # Erreurs
 
-Types d'erreurs renvoyées par l'API, forme des messages, rattachement aux champs de formulaire et équivalents HTTP des routes de fichiers. Sources : `apps/api/src/graphql/errors.ts`, `apps/api/src/routes/http.ts`, `apps/api/src/graphql/builder.ts`, `packages/shared/src/core/rules.ts`.
+Types d'erreurs renvoyées par l'API, forme des messages, rattachement aux champs de formulaire et équivalents HTTP des routes de fichiers. Sources : `apps/api/src/graphql/errors.ts`, `apps/api/src/routes/http.ts`, `apps/api/src/graphql/builder.ts`, `apps/api/src/page-version.ts`, `packages/shared/src/core/rules.ts`, `packages/shared/src/core/page-version.ts`.
 
 Voir aussi : [Archivage](archiving.md), [Nommage](naming.md), [Espaces et accès](workspaces-and-access.md).
 
@@ -20,6 +20,19 @@ Toute erreur destinée à l'utilisateur est une `GraphQLError` créée par `clie
 | `SERVICE_UNAVAILABLE` | Service externe injoignable (cartographie, serveur mail…).                                                         | 503                       |
 | `CONFIRMATION_REQUIRED` | Changement qui supprimerait des données sans confirmation : règle d'une série d'évènements ou d'une routine qui fait disparaître des occurrences ayant des commentaires, des temps, des listes à cocher commencées ou des liens entre routines et évènements (extension `lost` : `{ times, comments, checklists, links }`) ; transformation d'une tâche en routine ou l'inverse (extension `lost` : `ConversionLoss`, toujours demandée). Le web demande la confirmation et renvoie avec `confirmLoss: true` (`confirm: true` pour une transformation). | —                         |
 | `RULE_CHOICE_REQUIRED` | Déplacement d'une répétition le dernier jour du mois à un autre jour (« Celle-ci et les suivantes », « Toutes ») sans sa nouvelle règle (« Cette répétition tombe le dernier jour du mois : choisissez sa nouvelle règle pour la déplacer. », extension `movedRule` : `{ rule, start }`, la règle proposée et le jour d'où elle se montre). Le web demande la règle dans un formulaire et renvoie avec `movedRule`. | —                         |
+| `STALE_PAGE`          | Écriture venue d'une page construite avant la version déployée (« Cette page date d’avant une mise à jour : rechargez-la. », voir [Page d'une ancienne version](#page-dune-ancienne-version)). | 409                       |
+
+## Page d'une ancienne version
+
+Une page ouverte avant une mise à jour garde son code : elle peut ne plus lire les données telles qu'elles sont rangées depuis (une migration) et les renverrait fausses ou vides à l'enregistrement. Toute écriture d'une page d'une autre version que celle déployée est donc refusée, pour tous les domaines, au même endroit.
+
+- Chaque build du web a sa version (l'instant du build). Ses pages l'envoient dans l'en-tête `x-ordo-version` (`PAGE_VERSION_HEADER`) de chaque requête à l'API (`apiFetch`, voir [lib web](../../web/lib.md#api-fetchts)) ; le service worker envoie la sienne (`public/push-sw.js`).
+- L'API connaît la version déployée avec elle : celle que la build du web écrit dans `apps/web/dist/version.json`, lue au démarrage (`deployedPageVersion`, `apps/api/src/page-version.ts`).
+- Une écriture dont la version est absente ou différente est refusée : `STALE_PAGE` (`STALE_PAGE_CODE`), « Cette page date d’avant une mise à jour : rechargez-la. » (`STALE_PAGE_MESSAGE`). Une page d'avant l'envoi des versions n'envoie pas l'en-tête : refusée aussi.
+- Écritures : les mutations GraphQL (`pageVersionPlugin`, refusées avant de s'exécuter) et les routes HTTP de toute méthode autre que GET et HEAD (`pageVersionRequired`, 409 ; les exports PDF envoyés en POST compris). Les lectures (requêtes GraphQL, GET, HEAD) restent permises, comme la connexion et la déconnexion (`login`, `logout` : elles ne changent aucune donnée, une page ancienne peut toujours se déconnecter).
+- Rien n'est vérifié en développement, ni quand l'API ne connaît pas de version (pas de `version.json` : un avertissement au démarrage).
+- Les tâches de fond (planificateurs) ne passent pas par une requête : non concernées.
+- Le web montre le refus dans un seul toast d'erreur persistant, quel que soit le nombre d'écritures refusées, avec « Recharger » (sur la version déployée, voir [lib web](../../web/lib.md#notifytsx)).
 
 ## Erreurs rattachées à un champ
 
@@ -66,7 +79,8 @@ L'extension `fields` porte un message par chemin de champ (`« label »`, `« li
 
 - `requireSession` : 401 sans session.
 - `sessionRequired` : le même contrôle en middleware, placé avant la lecture du corps d'une requête (exports, envoi de fichiers) : un corps anonyme n'est jamais lu.
-- `sendServiceError(res, error, context)` : une `GraphQLError` est renvoyée avec le statut de son code (tableau ci-dessus), en JSON `{ error }` ou en texte si une page est demandée (lien, cadre d'aperçu) ; toute autre erreur est journalisée et renvoyée en 500 sans détail.
+- `sendServiceError(res, error, context)` : une `GraphQLError` est renvoyée avec le statut de son code (tableau ci-dessus), en JSON `{ error, code }` (message et code) ou son message en texte si une page est demandée (lien, cadre d'aperçu) ; toute autre erreur est journalisée et renvoyée en 500 sans détail.
+- `pageVersionRequired(current, graphqlEndpoint)` : refus des écritures d'une page d'une autre version (voir [Page d'une ancienne version](#page-dune-ancienne-version)), avant toutes les routes de `/api`.
 - `downloadRoute(produce, context)` : route de téléchargement avec ces deux règles ; messages de journal : « PDF impossible. », « Archive impossible. », « Export PDF impossible. », « Export ICS impossible. », « Relevé impossible. », « Pièce jointe impossible. », « Icône impossible. », « Pièce jointe de mail impossible. ».
 - Pièce jointe de mail mal désignée : « Pièce jointe mal désignée. » (`apps/api/src/routes/mail.ts`).
 

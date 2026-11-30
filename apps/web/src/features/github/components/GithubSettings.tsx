@@ -4,7 +4,7 @@ import { confirmDestructive } from '../../../components/dialogs/confirm-destruct
 import { Anchor, Badge, Group, PasswordInput, Table, Text, TextInput } from '@mantine/core';
 import { GithubLogoIcon, PlugsIcon, KeyIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { notifySuccess } from '../../../lib/notify';
+import { formFailureMessage, notifySuccess } from '../../../lib/notify';
 import { useGithubContributors, useGithubLogin, useGithubMutations } from '../api';
 import { SettingsGrid } from '../../../components/settings/SettingsGrid';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
@@ -31,7 +31,7 @@ function LoginField({ id, login }: { id: string; login: string | null }) {
       onBlur={() => {
         const next = value.trim().replace(/^@/, '') || null;
         if (next === login) return;
-        setLogin.mutate({ id, login: next }, { onSuccess: () => setError(null), onError: (saveError) => setError(saveError.message) });
+        setLogin.mutate({ id, login: next }, { onSuccess: () => setError(null), onError: (saveError) => setError(formFailureMessage(saveError)) });
       }}
     />
   );
@@ -99,7 +99,7 @@ export function GithubSettings() {
                 setError(null);
                 notifySuccess(`GitHub connecté : @${account}.`);
               },
-              onError: (saveError) => setError(saveError.message),
+              onError: (saveError) => setError(formFailureMessage(saveError)),
             });
           }}
         >

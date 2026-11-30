@@ -1,8 +1,10 @@
 import { Group, Stack, Text } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { ArrowCounterClockwiseIcon, ArrowRightIcon } from '@phosphor-icons/react';
+import { STALE_PAGE_CODE } from '@ordo/shared';
+import { ArrowCounterClockwiseIcon, ArrowRightIcon, ArrowsClockwiseIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { GraphQLRequestError } from './graphql-client';
+import { reloadApp } from './reload-app';
 import { FEEDBACK_COLORS } from '../components/feedback/feedback-colors';
 import { ErrorFeedbackIcon, InfoFeedbackIcon, SuccessFeedbackIcon, WarningFeedbackIcon } from '../components/feedback/feedback-icons';
 import { ActionButton } from '../components/actions/ActionButton';
@@ -58,6 +60,9 @@ function toastBody(id: string, lines: (string | null | undefined | false)[], act
     </Stack>
   );
 }
+
+/** « Recharger » of a toast: the page reloaded on the version deployed (`reloadApp`). */
+export const RELOAD_ACTION: NotifyAction = { label: 'Recharger', icon: <ArrowsClockwiseIcon aria-hidden />, onClick: () => void reloadApp() };
 
 let sequence = 0;
 
@@ -159,10 +164,11 @@ export function notifyWarning(title: string, message: string): void {
  * Shows an error toast that stays until closed, with its actions (« Réessayer »…), each closing it first.
  * @param {string} message Message to display.
  * @param {NotifyAction[]} [actions] Actions. Optional. Default = none.
+ * @param {string} [toastId] Id: a toast with this id already shown stays alone. Optional. Default = a new one.
  * @returns {void}
  */
-export function notifyError(message: string, actions: NotifyAction[] = []): void {
-  const id = `ordo-error-${(sequence += 1)}`;
+export function notifyError(message: string, actions: NotifyAction[] = [], toastId?: string): void {
+  const id = toastId ?? `ordo-error-${(sequence += 1)}`;
   // eslint-disable-next-line no-restricted-syntax -- the toasts of the app.
   notifications.show({ ...errorToast(message), id, message: actions.length ? toastBody(id, [message], actions) : message });
 }
@@ -220,8 +226,37 @@ const UNEXPECTED_ERROR = 'Une erreur inattendue est survenue.';
  * @returns {void}
  */
 export function notifyFailure(error: unknown, fallback: string = UNEXPECTED_ERROR, actions: NotifyAction[] = []): void {
+  if (notifiedStalePage(error)) return;
   const message = failureMessage(error, fallback);
   if (message !== null) notifyError(message, actions);
+}
+
+/** Id of the toast of a page older than the version deployed: one toast, however many writes it refused. */
+/**
+ * Message of a failed write to show in its form (under its field), or null when it is told elsewhere: a write refused
+ * because the page is of an older version goes to its toast with « Recharger » (`notifiedStalePage`).
+ * @param {unknown} error What was thrown.
+ * @param {string} [fallback=UNEXPECTED_ERROR] Message when the error has none. Optional.
+ * @returns {string | null} Message for the form, or null.
+ */
+export function formFailureMessage(error: unknown, fallback: string = UNEXPECTED_ERROR): string | null {
+  if (notifiedStalePage(error)) return null;
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+const STALE_PAGE_TOAST = 'ordo-stale-page';
+
+/**
+ * Tells a write refused because the page was built before the version deployed (`STALE_PAGE`): its error toast, with
+ * « Recharger » (on the version deployed), shown once whatever the number of writes refused.
+ * @param {unknown} error What was thrown.
+ * @returns {boolean} Whether it was such a refusal (told).
+ */
+function notifiedStalePage(error: unknown): boolean {
+  if (!(error instanceof GraphQLRequestError) || error.code !== STALE_PAGE_CODE) return false;
+  // eslint-disable-next-line no-restricted-syntax -- notifyFailure itself (the message of the API, never empty).
+  notifyError(error.message, [RELOAD_ACTION], STALE_PAGE_TOAST);
+  return true;
 }
 
 /**
@@ -278,7 +313,7 @@ export function notifyProgress(message: string): ProgressToast {
     error: (text) => settle(errorToast(text)),
     failure: (error) => {
       const text = failureMessage(error, UNEXPECTED_ERROR);
-      if (text === null) notifications.hide(id);
+      if (text === null || notifiedStalePage(error)) notifications.hide(id);
       else settle(errorToast(text));
     },
   };
