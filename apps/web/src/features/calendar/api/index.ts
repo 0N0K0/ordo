@@ -336,8 +336,8 @@ const DeleteWorkScheduleDocument = graphql(`
 `);
 
 const SetCalledOffDocument = graphql(`
-  mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!) {
-    setCalendarEventCalledOff(id: $id, scope: $scope, occurrenceDate: $occurrenceDate, calledOff: $calledOff)
+  mutation SetCalendarEventCalledOff($id: ID!, $scope: CalendarEventScope!, $occurrenceDate: Date, $calledOff: Boolean!, $confirmLoss: Boolean) {
+    setCalendarEventCalledOff(id: $id, scope: $scope, occurrenceDate: $occurrenceDate, calledOff: $calledOff, confirmLoss: $confirmLoss)
   }
 `);
 
@@ -485,8 +485,8 @@ const MoveCalendarCategoryDocument = graphql(`
 `);
 
 const CreateCalendarEventDocument = graphql(`
-  mutation CreateCalendarEvent($input: CalendarEventInput!) {
-    createCalendarEvent(input: $input)
+  mutation CreateCalendarEvent($input: CalendarEventInput!, $deleted: [Date!]) {
+    createCalendarEvent(input: $input, deleted: $deleted)
   }
 `);
 
@@ -552,7 +552,7 @@ export function useCalendarEvents(range: { from: string; to: string } | null, in
 /** An occurrence of a series deleted, cancelled or changed alone. */
 export type EventException = CalendarEventExceptionsQuery['calendarEventExceptions'][number];
 
-/** Exceptions of a series restored (days of their rule) and changed alone, saved with it. */
+/** Exceptions of a series restored (days of their rule), changed alone and deleted (days of their rule), saved with it. */
 export type EventExceptionsChange = CalendarEventExceptionsChange;
 
 /** An occurrence of a series changed alone from the list of its exceptions: its label, days and hours. */
@@ -566,9 +566,19 @@ export type EventExceptionChange = CalendarEventExceptionChange;
 export function useEventExceptions(id: string | null) {
   return useQuery({
     queryKey: [...calendarQueryKey, 'exceptions', id],
-    queryFn: async () => (await execute(EventExceptionsDocument, { id: id! })).calendarEventExceptions,
+    queryFn: () => fetchEventExceptions(id!),
     enabled: id !== null,
   });
+}
+
+/**
+ * Occurrences of a recurring event deleted, cancelled or changed alone, by day, as they are now (its table: what its
+ * rule is read with, `eventRepetition`).
+ * @param {string} id Event.
+ * @returns {Promise<EventException[]>} Exceptions.
+ */
+export async function fetchEventExceptions(id: string): Promise<EventException[]> {
+  return (await execute(EventExceptionsDocument, { id })).calendarEventExceptions;
 }
 
 /**
@@ -679,7 +689,8 @@ export function useCalendarCategoryMutations() {
  */
 export function useCalendarEventMutations() {
   return {
-    create: useCalendarMutation(async (input: CalendarEventInput) => (await execute(CreateCalendarEventDocument, { input })).createCalendarEvent),
+    // With its occurrences deleted from its creation (`deleted`, days of its rule), kept apart from its rule.
+    create: useCalendarMutation(async ({ input, deleted = [] }: { input: CalendarEventInput; deleted?: readonly string[] }) => (await execute(CreateCalendarEventDocument, { input, deleted: [...deleted] })).createCalendarEvent),
     // A series on the last day of the month moved to another day: its new rule is asked first (`withMovedRuleChoice`);
     // gives the event saved and that rule (none: not asked).
     update: useCalendarMutation(
@@ -698,8 +709,10 @@ export function useCalendarEventMutations() {
     remove: useCalendarMutation(
       async (variables: { id: string; scope: CalendarEventScope; occurrenceDate: string | null }) => (await execute(DeleteCalendarEventDocument, variables)).deleteCalendarEvent,
     ),
+    // An occurrence given back in a series of a number of times: its last one leaves it, what it holds confirmed first.
     setCalledOff: useCalendarMutation(
-      async (variables: { id: string; scope: CalendarEventScope; occurrenceDate: string | null; calledOff: boolean }) => (await execute(SetCalledOffDocument, variables)).setCalendarEventCalledOff,
+      async (variables: { id: string; scope: CalendarEventScope; occurrenceDate: string | null; calledOff: boolean }) =>
+        withLossConfirmation(async (confirmLoss) => (await execute(SetCalledOffDocument, { ...variables, confirmLoss })).setCalendarEventCalledOff),
     ),
     postpone: useCalendarMutation(async (variables: { id: string; occurrenceDate: string | null; input: CalendarEventInput }) => (await execute(PostponeDocument, variables)).postponeCalendarEvent,
       [tasksQueryKey],
