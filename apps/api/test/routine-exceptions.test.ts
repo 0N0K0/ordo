@@ -1,9 +1,8 @@
-import { DEFAULT_RECURRENCE, recurrenceSchema, ruleEndedBefore, ruleExceptions, shiftedRoutineRule, type InheritingRoutine, type Recurrence, type RoutineCase, type RoutineException } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, effectiveRoutine, recurrenceSchema, ruleEndedBefore, ruleExceptions, shiftedRoutineRule, type InheritingRoutine, type Recurrence, type RoutineCase, type RoutineException } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
 import { RULE_WITH_EXCEPTIONS_REFUSAL, assertRhythmsOnly } from '../src/services/core/repetition';
 import { liveMoves, occurrenceSpansBetween, storedCases, storedMoves, storedRhythm, storedRule, type RoutineTiming, type ScheduleContext } from '../src/services/routines/routine-occurrences';
 import { hoursChanged, occurrenceOn, occurrencesBetween, rhythmChanges, slotsOf } from '../src/services/routines/routines';
-import { withOwnMoves } from '../src/services/routines/routine-inheritance';
 
 /** No calendar schedule. */
 const NO_SLOTS: ScheduleContext = { slotsOn: () => [] };
@@ -174,8 +173,90 @@ describe('inheritance: the occurrences « supprimées » follow the exceptions (
     expect(occurrencesBetween(ownMoves, '2026-11-01', '2026-11-30', schedules)).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']);
   });
 
-  it('exceptions written on it are its own (`withOwnMoves`)', () => {
-    expect(withOwnMoves(heir, [DELETED_9])).toEqual({ moves: [DELETED_9], inheritedFields: ['START_DATE', 'RECURRENCE'] });
+});
+
+describe('inheritance: exceptions of its parent plus its own, those of its parent binding it winning on a day', () => {
+  /**
+   * Occurrences of a routine shown (« annulées » flagged), by the day that identifies them and the day they are on.
+   * @param {RoutineTiming} item Routine.
+   * @param {ScheduleContext} context Schedules and routines.
+   * @returns {[string, string, boolean][]} Day, day shown, cancelled.
+   */
+  const shown = (item: RoutineTiming, context: ScheduleContext) =>
+    occurrenceSpansBetween(item, '2026-11-01', '2026-12-31', context, true).map((span) => [span.date, span.start, Boolean(span.cancelled)]);
+
+  it('its parent cancels the 9th, a former own one moves its 9th to the 10th: cancelled (its parent wins)', () => {
+    const parent = inheriting({ id: 'p', moves: [CANCELLED_9] });
+    const heir = inheriting({ id: 'c', parentId: 'p', inheritedFields: ['MOVES'], moves: [exception({ date: '2026-11-09', startDate: '2026-11-10' })] });
+    const context = { ...NO_SLOTS, routines: new Map([parent, heir].map((item) => [item.id, item])) } as unknown as ScheduleContext;
+    expect(shown(heir, context).slice(0, 2)).toEqual([
+      ['2026-11-02', '2026-11-02', false],
+      ['2026-11-09', '2026-11-09', true],
+    ]);
+  });
+
+  it('its parent moves the 9th, a former own one deletes it: moved (its parent wins)', () => {
+    const parent = inheriting({ id: 'p', moves: [exception({ date: '2026-11-09', startDate: '2026-11-10' })] });
+    const heir = inheriting({ id: 'c', parentId: 'p', inheritedFields: ['MOVES'], moves: [DELETED_9] });
+    const context = { ...NO_SLOTS, routines: new Map([parent, heir].map((item) => [item.id, item])) } as unknown as ScheduleContext;
+    expect(occurrencesBetween(heir, '2026-11-01', '2026-11-30', context)).toEqual(['2026-11-02', '2026-11-10', '2026-11-16', '2026-11-23', '2026-11-30']);
+  });
+
+  it('its parent changes only the hours of the 9th, it cancels its 9th: cancelled (its own wins)', () => {
+    const parent = inheriting({ id: 'p', moves: [exception({ date: '2026-11-09', times: [{ fromTime: '10:00', dueTime: '11:00' }, null] })] });
+    const heir = inheriting({ id: 'c', parentId: 'p', inheritedFields: ['MOVES'], moves: [CANCELLED_9] });
+    const context = { ...NO_SLOTS, routines: new Map([parent, heir].map((item) => [item.id, item])) } as unknown as ScheduleContext;
+    expect(shown(heir, context).slice(0, 2)).toEqual([
+      ['2026-11-02', '2026-11-02', false],
+      ['2026-11-09', '2026-11-09', true],
+    ]);
+  });
+
+  it('its parent changes only the hours of the 9th, it changes its own: its hours', () => {
+    const own = exception({ date: '2026-11-09', times: [{ fromTime: '12:00', dueTime: '13:00' }, null] });
+    const parent = inheriting({ id: 'p', moves: [exception({ date: '2026-11-09', times: [{ fromTime: '10:00', dueTime: '11:00' }, null] })] });
+    const heir = inheriting({ id: 'c', parentId: 'p', inheritedFields: ['MOVES'], moves: [own] });
+    expect(effectiveRoutine(heir, new Map([parent, heir].map((item) => [item.id, item]))).routine.moves).toEqual([own]);
+  });
+
+  it('one of its own on a day its parent leaves free: both apply', () => {
+    const parent = inheriting({ id: 'p', moves: [DELETED_9] });
+    const heir = inheriting({ id: 'c', parentId: 'p', inheritedFields: ['MOVES'], moves: [exception({ date: '2026-11-16', kind: 'NONE' })] });
+    const context = { ...NO_SLOTS, routines: new Map([parent, heir].map((item) => [item.id, item])) } as unknown as ScheduleContext;
+    expect(occurrencesBetween(heir, '2026-11-01', '2026-11-30', context)).toEqual(['2026-11-02', '2026-11-23', '2026-11-30']);
+  });
+
+  it('three levels: those of each one up the chain, plus its own', () => {
+    const top = inheriting({ id: 't', moves: [DELETED_9] });
+    const middle = inheriting({ id: 'm', parentId: 't', inheritedFields: ['MOVES'], moves: [exception({ date: '2026-11-16', kind: 'NONE' })] });
+    const bottom = inheriting({ id: 'b', parentId: 'm', inheritedFields: ['MOVES'], moves: [exception({ date: '2026-11-23', kind: 'NONE' })] });
+    const byId = new Map([top, middle, bottom].map((item) => [item.id, item]));
+    expect((effectiveRoutine(bottom, byId).routine.moves as RoutineException[]).map((item) => item.date)).toEqual(['2026-11-09', '2026-11-16', '2026-11-23']);
+    const context = { ...NO_SLOTS, routines: byId } as unknown as ScheduleContext;
+    expect(occurrencesBetween(bottom, '2026-11-01', '2026-12-31', context)).toEqual(['2026-11-02', '2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21']);
+  });
+
+  it('its own exceptions only when it does not inherit them', () => {
+    const parent = inheriting({ id: 'p', moves: [DELETED_9] });
+    const own = inheriting({ id: 'c', parentId: 'p', inheritedFields: ['START_DATE'], moves: [exception({ date: '2026-11-16', kind: 'NONE' })] });
+    const byId = new Map([parent, own].map((item) => [item.id, item]));
+    expect(effectiveRoutine(own, byId).routine.moves).toEqual([exception({ date: '2026-11-16', kind: 'NONE' })]);
+  });
+
+  it('losing its parent freezes those it goes by, its parent winning (what `freezeRoutineInheritance` writes)', () => {
+    const parent = inheriting({ id: 'p', moves: [CANCELLED_9, exception({ date: '2026-11-16', kind: 'NONE' })] });
+    const moved23 = exception({ date: '2026-11-23', startDate: '2026-11-24' });
+    const heir = inheriting({ id: 'c', parentId: 'p', inheritedFields: ['MOVES'], moves: [exception({ date: '2026-11-09', startDate: '2026-11-10' }), moved23] });
+    const byId = new Map([parent, heir].map((item) => [item.id, item]));
+    expect(effectiveRoutine(heir, byId).routine.moves).toEqual([CANCELLED_9, exception({ date: '2026-11-16', kind: 'NONE' }), moved23]);
+  });
+
+  it('« N fois » counts neither the occurrences « supprimées » it inherits nor one merged into another', () => {
+    const parent = inheriting({ id: 'p', moves: [DELETED_9] });
+    const merged = exception({ date: '2026-11-16', startDate: '2026-11-23', merged: true });
+    const heir = inheriting({ id: 'c', parentId: 'p', inheritedFields: ['START_DATE', 'RECURRENCE', 'MOVES'], moves: [merged] });
+    const context = { ...NO_SLOTS, routines: new Map([parent, heir].map((item) => [item.id, item])) } as unknown as ScheduleContext;
+    expect(occurrencesBetween(heir, '2026-11-01', '2026-12-31', context)).toEqual(['2026-11-02', '2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14']);
   });
 });
 

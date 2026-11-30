@@ -1,7 +1,7 @@
-import { changedInheritance, effectiveTask, emptyTaskFields, noTaskHours, readTaskHours, taskFieldsGiven, formatDay, formatOptionalDay, parseOptionalDay, TASK_INHERITABLE_FIELDS, taskFieldOrigin, type EffectiveTask, type InheritingTask, type TaskInheritableField, type TaskInheritanceContext } from '@ordo/shared';
+import { changedInheritance, effectiveTask, inheritedExceptionRefusal, newOnBoundDays, type TaskHours, emptyTaskFields, noTaskHours, readTaskHours, taskFieldsGiven, formatDay, formatOptionalDay, parseOptionalDay, TASK_INHERITABLE_FIELDS, taskFieldOrigin, type EffectiveTask, type InheritingTask, type TaskInheritableField, type TaskInheritanceContext } from '@ordo/shared';
 import { prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
-import { fieldError } from '../../graphql/errors';
+import { clientError, fieldError } from '../../graphql/errors';
 import { toJson } from '../core/json';
 import { connectIds } from '../core/relations';
 
@@ -109,6 +109,24 @@ export async function effectiveTasks(ids: readonly string[]): Promise<Map<string
 }
 
 /**
+ * Refuses exceptions of its own given to the « Horaires » of a sub-task that inherits them on a day an exception of
+ * its parent covers (`newOnBoundDays`): only its parent changes those (`inheritedExceptionRefusal`). Those it already
+ * had pass.
+ * @param {{ parentId: string | null }} task Task (its parent).
+ * @param {unknown} stored Its « Horaires » as stored.
+ * @param {TaskHours} hours Its « Horaires » given.
+ * @returns {Promise<void>}
+ */
+export async function assertHoursNotBoundByParent(task: { parentId: string | null }, stored: unknown, hours: TaskHours): Promise<void> {
+  if (!task.parentId) return;
+  const parent = effectiveTaskOf(await loadTaskInheritance(), task.parentId);
+  if (!parent) return;
+  if (!newOnBoundDays(readTaskHours(parent.hours).exceptions, readTaskHours(stored).exceptions, hours.exceptions)) return;
+  const label = (await prisma.task.findUnique({ where: { id: parent.id }, select: { label: true } }))?.label ?? '';
+  throw clientError('BAD_USER_INPUT', inheritedExceptionRefusal('tâche', label));
+}
+
+/**
  * Fields a top-level task inherits once placed under a parent after the fact: those without any
  * value of its own (`emptyTaskFields`), as at its creation, except those the change gives a value; its own values stay.
  * @param {string} id Task.
@@ -196,14 +214,15 @@ export async function frozenTaskWrites(ids: readonly string[]): Promise<Prisma.P
 /**
  * Before tasks lose their parent: makes the fields they inherit their own at once (`frozenTaskWrites`).
  * @param {readonly string[]} ids Tasks.
- * @returns {Promise<() => Promise<void>>} Puts their inherited lists back (the change that took their parent away failed).
+ * @returns {Promise<() => Promise<void>>} Puts their inherited lists and own values of a combined field (exceptions, « Horaires ») back (the change that took their parent away failed).
  */
 export async function freezeTaskInheritance(ids: readonly string[]): Promise<() => Promise<void>> {
-  const before = await prisma.task.findMany({ where: { id: { in: [...ids] } }, select: { id: true, inheritedFields: true } });
+  const before = await prisma.task.findMany({ where: { id: { in: [...ids] } }, select: { id: true, inheritedFields: true, hours: true } });
   const writes = await frozenTaskWrites(ids);
   if (writes.length) await prisma.$transaction(writes);
   return async () => {
-    await prisma.$transaction(before.map((task) => prisma.task.update({ where: { id: task.id }, data: { inheritedFields: task.inheritedFields } })));
+    // Its own « Horaires » back too (frozen, they became those it went by: their own exceptions add to its parent's).
+    await prisma.$transaction(before.map((task) => prisma.task.update({ where: { id: task.id }, data: { inheritedFields: task.inheritedFields, hours: toJson(task.hours) } })));
   };
 }
 

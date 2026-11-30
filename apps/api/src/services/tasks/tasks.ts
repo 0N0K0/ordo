@@ -1,4 +1,4 @@
-import { changedList, copyName, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost } from '@ordo/shared';
+import { changedList, copyName, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { assertBeneficiaries } from '../core/beneficiaries';
@@ -21,7 +21,7 @@ import { copiedTaskValues } from './task-copy';
 import { storedLocation } from '../core/geo';
 import { assertConditionSchedules } from '../calendar/slot-conditions';
 import { assertHoursApart, taskHoursData } from './task-hours';
-import { adoptedTaskFields, changedTaskInheritance, clearedTaskData, effectiveTasks, freezeTaskInheritance, frozenTaskWrites, tasksOffParentProject } from './task-inheritance';
+import { adoptedTaskFields, assertHoursNotBoundByParent, changedTaskInheritance, clearedTaskData, effectiveTasks, freezeTaskInheritance, frozenTaskWrites, tasksOffParentProject } from './task-inheritance';
 import { undoOnFailure } from '../core/undo';
 import { automated, registerTaskAutomationWrites } from './task-automation-engine';
 
@@ -270,7 +270,8 @@ function parseDetails(input: TaskInput, current?: TaskDays, notOwn: readonly str
     minDate: parseOptionalDay(details.minDate),
     // An empty group is no condition (any time).
     slotCondition: details.slotCondition === undefined ? undefined : details.slotCondition?.children.length ? toJson(details.slotCondition) : Prisma.DbNull,
-    hours: taskHoursData(details.hours, current?.hours),
+    // Inherited: its own exceptions only (`taskHoursData`).
+    hours: taskHoursData(details.hours, current?.hours, notOwn.includes('HOURS')),
     // A location changed replaces its point too (none: unknown).
     ...(details.location !== undefined && storedLocation({ location: details.location, locationLat: details.locationLat, locationLon: details.locationLon })),
     links: details.links === undefined ? undefined : toJson(details.links ?? []),
@@ -399,6 +400,8 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
   const adopted = parentId && !task.parentId ? await adoptedTaskFields(id, input) : [];
   const inheritedFields = changedTaskInheritance(task.inheritedFields, { inherit: [...(input.inherit ?? []), ...adopted.filter((field) => !input.clear?.includes(field))], clear: input.clear, input, hasParent: parentId !== null });
   const details = parseDetails(input, task, inheritedFields);
+  // Inheriting its « Horaires »: its own exceptions given never on a day one of its parent covers.
+  if (details.hours !== undefined && inheritedFields.includes('HOURS') && input.hours && !restoring) await assertHoursNotBoundByParent({ parentId }, task.hours, readTaskHours(input.hours));
   // Archived schedules: no longer chosen, those already in its condition stay.
   if (input.slotCondition !== undefined) await assertConditionSchedules([readSlotCondition(input.slotCondition)], [readSlotCondition(task.slotCondition)]);
   await assertReferences(input);

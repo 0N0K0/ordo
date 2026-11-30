@@ -4,8 +4,8 @@ import { deletedOf, routineExceptionsOf } from './routine-format';
 
 /**
  * Exceptions of a routine with an occurrence « supprimée » more (« Supprimer » « Cette occurrence »), on the day of its
- * rule (with cases: for every case that falls there): its occurrences « supprimées » as sent (`moves`, in the common
- * shape), those it goes by included (they become its own, as any exception written on it); its other exceptions stay.
+ * rule (with cases: for every case that falls there): its own occurrences « supprimées » as sent (`moves`, in the
+ * common shape; inheriting its parent's, they add to them); its other exceptions stay.
  * @param {Routine} routine Routine.
  * @param {string} day Day of the rule of the occurrence.
  * @returns {RoutinePatchValues} Change to save (`patch`).

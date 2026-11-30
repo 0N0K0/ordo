@@ -1,4 +1,4 @@
-import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, rangeChosenDays, rangeDayLabel, rangeDaysKind, withRuleValues, type Recurrence, type ScheduleCase, type ScheduleException, type ScheduleTimes, scheduleExceptionEnd, RULE_EXCEPTION_WORDS } from '@ordo/shared';
+import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, rangeChosenDays, rangeDayLabel, rangeDaysKind, withRuleValues, type Recurrence, type ScheduleCase, type ScheduleException, type ScheduleTimes, exceptionEnd, RULE_EXCEPTION_WORDS } from '@ordo/shared';
 import { periodInWords, ruleChangeKind, type ExceptionLine } from '../../../components/recurrence/exceptions';
 import { describeCase } from '../../../components/recurrence/describe-recurrence';
 import * as fmt from '../../../lib/format';
@@ -68,8 +68,8 @@ export const describeScheduleCase = (item: ScheduleCase, start: string) =>
  * @returns {string} Text.
  */
 export function scheduleExceptionText(exception: ScheduleException): string {
-  const period = periodInWords(exception.date, scheduleExceptionEnd(exception));
-  const several = scheduleExceptionEnd(exception) > exception.date ? 's' : '';
+  const period = periodInWords(exception.date, exceptionEnd(exception));
+  const several = exceptionEnd(exception) > exception.date ? 's' : '';
   // « Modifiée »: moved to another day (`ruleChangeKind`), or other hours.
   const changed = exception.startDate ? ruleChangeKind({ date: exception.date, kind: 'MOVED', startDate: exception.startDate }) : 'autres horaires';
   const kind = `${RULE_EXCEPTION_WORDS[exception.kind]}${several}${exception.kind === 'MOVED' ? ` (${changed})` : ''}`;

@@ -167,6 +167,8 @@ graphql(`
     githubSendable
     slotCondition
     hours
+    # Its own « Horaires » as stored (taskRow puts those it goes by in hours): inheriting them, its own exceptions add to those of its parent.
+    ownHours: hours
     location
     locationLat
     locationLon

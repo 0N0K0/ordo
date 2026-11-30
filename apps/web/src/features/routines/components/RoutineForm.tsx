@@ -99,7 +99,7 @@ interface RoutineFormValues extends Record<string, unknown> {
   requiredIds: string[];
   relatedIds: string[];
   opensOn: RoutineOpens | null;
-  /** Its occurrences « supprimées » (exceptions `NONE`), edited with its repetition; its other exceptions apart. */
+  /** Its own occurrences « supprimées » (exceptions `NONE`), edited with its repetition; its other exceptions apart. */
   moves: RoutineException[];
   beneficiaryIds: string[];
   beneficiaryRelationIds: string[];
@@ -108,8 +108,8 @@ interface RoutineFormValues extends Record<string, unknown> {
 }
 
 /**
- * Keys of the form showing each inherited field of a sub-routine: its exceptions by its occurrences « supprimées »
- * (edited with its repetition; its occurrences « annulées » and « modifiées » are not in the form).
+ * Keys of the form showing each inherited field of a sub-routine. Its exceptions are not among them: its own ones
+ * (`moves`, its occurrences « supprimées » edited with its repetition) add to those it inherits, never replaced by them.
  */
 const FORM_COLUMNS: Partial<Record<RoutineInheritableField, readonly (keyof RoutineFormValues & string)[]>> = {
   PROJECT: ['projectId'],
@@ -124,17 +124,17 @@ const FORM_COLUMNS: Partial<Record<RoutineInheritableField, readonly (keyof Rout
   MOMENTS: ['moments', 'fromTime', 'dueTime'],
   SLOT_CONDITION: ['slotCondition'],
   OPENS_ON: ['opensOn'],
-  MOVES: ['moves'],
 };
 
 /** Fields of the form showing an inherited field. */
 const FORM_FIELDS = Object.keys(FORM_COLUMNS) as RoutineInheritableField[];
 
 /**
- * Fields of a new sub-routine inherited from its parent, until one is given a value or emptied: those of the form, its
- * exceptions too (its occurrences « supprimées » in the form; the others changed from the agenda).
+ * Fields of a new sub-routine inherited from its parent, until one is given a value or emptied: those of the form, and
+ * its exceptions (its own ones, none at first, add to them: its occurrences « supprimées » in the form, the others
+ * changed from the agenda).
  */
-const NEW_SUB_ROUTINE_FIELDS: RoutineInheritableField[] = FORM_FIELDS;
+const NEW_SUB_ROUTINE_FIELDS: RoutineInheritableField[] = [...FORM_FIELDS, 'MOVES'];
 
 /**
  * Values of the inherited fields among values of the form (those of a parent).
@@ -278,7 +278,8 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
           beneficiaryIds: parent?.beneficiaryIds ?? [],
           beneficiaryRelationIds: parent?.beneficiaryRelationIds ?? [],
           opensOn: null,
-          moves: parent ? deletedOf(parent) : [],
+          // Its own exceptions: none yet (those of its parent are inherited).
+          moves: [],
           // A new sub-routine inherits from its parent: its values shown greyed (also sent; the API
           // computes its occurrences from its parent's while it inherits them).
           ...(parent && pickParent(routineFormValues(parent))),

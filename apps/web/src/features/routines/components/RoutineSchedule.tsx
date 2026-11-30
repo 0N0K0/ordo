@@ -1,4 +1,4 @@
-import { exceptionsOfKind, normalizedExceptions, routineHasHours, withExceptions, type Reminder, type RoutineException } from '@ordo/shared';
+import { exceptionKey, exceptionsOfKind, normalizedExceptions, routineHasHours, withExceptions, type Reminder, type RoutineException } from '@ordo/shared';
 import { InheritedField, type InheritedFieldState } from '../../../components/inheritance/InheritedField';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { AddItemButton } from '../../../components/actions/AddItemButton';
@@ -27,9 +27,9 @@ import {
 import { useState, type ReactNode } from 'react';
 import { RepetitionEditor, type RepetitionModeValue, type RepetitionTimes } from '../../../components/recurrence/RepetitionEditor';
 import { RepetitionField, RepetitionModal } from '../../../components/recurrence/RepetitionField';
-import { ExceptionsList } from '../../../components/recurrence/ExceptionsList';
-import { casesDayAdding, ruleDayAdding } from '../../../components/recurrence/exceptions';
-import { useRoutineMoveEntries } from '../hooks/use-routine-exceptions';
+import { ExceptionsList, type ExceptionsAdd } from '../../../components/recurrence/ExceptionsList';
+import { casesDayAdding, inheritedExceptionLine, ruleDayAdding } from '../../../components/recurrence/exceptions';
+import { useParentRoutineLink, useRoutineMoveEntries } from '../hooks/use-routine-exceptions';
 import { parisToday } from '../../../lib/dates';
 import { EventLocation } from '../../geo/components/EventLocation';
 import { addressOf } from '../../geo/lib/location';
@@ -38,7 +38,7 @@ import { OpensOnInput } from './OpensOnInput';
 import { opensText } from '../lib/opens-format';
 import { SlotConditionBuilder } from '../../calendar/components/SlotConditionBuilder';
 import { describeSlotCondition } from '../../calendar/lib/slot-condition-text';
-import { DAILY, deletedLines, deletedOf, describeMoments, movesOf, routineExceptionLines, routineRepetitionLines, ruleOf } from '../lib/routine-format';
+import { DAILY, deletedLines, deletedOf, describeMoments, inheritedDeletedOf, isInheritedException, movesOf, occurrenceBoundByParent, routineExceptionLines, routineRepetitionLines, ruleOf } from '../lib/routine-format';
 import type { Routine } from '../api';
 import { RoutineRemindersField } from '../../../components/inputs/ItemReminders';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
@@ -278,10 +278,19 @@ function RoutineRepetitionEditor({
   // Its occurrences « supprimées », apart from its rules: read with them to pick a day of theirs, each one restored alone.
   const deleted = deletedLines(draft.moves).map((line) => ({
     ...line,
-    onRestore: () => setDraft({ ...draft, moves: draft.moves.filter((exception) => exception.date !== line.day || (exception.to ?? null) !== (line.to ?? null)) }),
+    onRestore: () => setDraft({ ...draft, moves: draft.moves.filter((exception) => exceptionKey(exception) !== exceptionKey({ date: line.day, to: line.to })) }),
   }));
+  // Those it takes from its parent: shown read only, never written on it.
+  const inheritedDeleted = routine ? inheritedDeletedOf(routine) : [];
+  const parent = useParentRoutineLink(routine);
+  // Occurrences « supprimées » of its parent bind it: changed from its parent only.
+  const inheritedLines = deletedLines(inheritedDeleted).map((line) => ({ ...inheritedExceptionLine(line), ...(parent && { parent }) }));
   // Its days as its exceptions count them (those « annulées » take no place in a number of times either).
-  const withDeleted = (rule: Recurrence | null) => rule && withExceptions(rule, [...(routine ? movesOf(routine) : []), ...draft.moves]);
+  const withDeleted = (rule: Recurrence | null) => rule && withExceptions(rule, [...(routine ? movesOf(routine) : []), ...inheritedDeleted, ...draft.moves]);
+  // A day an exception of its parent binds is never picked: only its parent changes it.
+  const unbound = (add: ExceptionsAdd): ExceptionsAdd => (routine ? { ...add, isDay: (day) => add.isDay(day) && !occurrenceBoundByParent(routine, day) } : add);
+  // A day added is one of its own (those it inherits stay its parent's).
+  const ownDeleted = (rules: readonly (Recurrence | null | undefined)[]) => deletedExceptions(rules).filter((exception) => !isInheritedException(inheritedDeleted, exception));
   return (
     <Stack gap="md">
       {withStart && <DateField label="Première fois" required value={draft.startDate || null} onChange={(date) => date && setDraft({ ...draft, startDate: date })} />}
@@ -316,16 +325,16 @@ function RoutineRepetitionEditor({
       {withExceptionsList && (
         <LabeledField label="Exceptions">
           <ExceptionsList
-            entries={[...moveEntries, ...deleted]}
-            add={
+            entries={[...moveEntries, ...deleted, ...inheritedLines]}
+            add={unbound(
               draft.mode === 'CASES'
                 ? casesDayAdding(
                     editedCases(draft).map((item) => ({ ...item, rule: withDeleted(item.rule) })),
                     start,
-                    (cases) => setDraft({ ...draft, moves: deletedExceptions(cases.map((item) => item.rule)) }),
+                    (cases) => setDraft({ ...draft, moves: ownDeleted(cases.map((item) => item.rule)) }),
                   )
-                : ruleDayAdding(withDeleted(draft.recurrence)!, start, (recurrence) => setDraft({ ...draft, moves: deletedExceptions([recurrence]) }))
-            }
+                : ruleDayAdding(withDeleted(draft.recurrence)!, start, (recurrence) => setDraft({ ...draft, moves: ownDeleted([recurrence]) })),
+            )}
           />
         </LabeledField>
       )}

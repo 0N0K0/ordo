@@ -1,4 +1,4 @@
-import { TASK_INHERITED_COLUMNS, marksInherited, taskNumbered, type TaskInheritableField } from '@ordo/shared';
+import { TASK_INHERITED_COLUMNS, coveredBy, isOwnException, marksInherited, readTaskHours, taskNumbered, type ScheduleException, type TaskHours, type TaskInheritableField } from '@ordo/shared';
 import { inheritedRow, originOf } from '../../../components/inheritance/inheritance';
 import type { InheritableFieldOption } from '../../../components/inheritance/InheritanceForm';
 import type { InheritedFieldState } from '../../../components/inheritance/InheritedField';
@@ -84,4 +84,44 @@ export function taskFieldState(task: TaskFieldsFragment, field: TaskInheritableF
 export function taskParentName(task: { parentId: string | null }, taskById: ReadonlyMap<string, { number: number | null; label: string }>): string {
   const parent = task.parentId ? taskById.get(task.parentId) : undefined;
   return parent ? `« ${taskNumbered(parent)} »` : 'la tâche parente';
+}
+
+/**
+ * Exceptions of the « Horaires » a sub-task takes from its parent (it inherits them, `HOURS`): those its parent goes by
+ * (they win over its own, `withOwnExceptions`); its parent not loaded, those it goes by (`hours`) that are not its own
+ * (`ownHours`, `isOwnException`). None when it does not inherit them. Shown read only.
+ * @param {TaskFieldsFragment} task Task (as it goes, `taskRow`).
+ * @param {ReadonlyMap<string, TaskFieldsFragment>} taskById Tasks by id (as they go).
+ * @returns {ScheduleException[] | undefined} Exceptions inherited; none: it does not inherit its « Horaires ».
+ */
+export function inheritedHoursExceptions(task: TaskFieldsFragment, taskById: ReadonlyMap<string, TaskFieldsFragment>): ScheduleException[] | undefined {
+  if (!marksInherited(task, 'HOURS')) return undefined;
+  const parent = taskById.get(task.parentId!);
+  if (parent) return readTaskHours(parent.hours).exceptions;
+  const own = readTaskHours(task.ownHours).exceptions;
+  return readTaskHours(task.hours).exceptions.filter((exception) => !isOwnException(own, exception));
+}
+
+/**
+ * Exceptions of « Horaires » that are not inherited ones (`inheritedHoursExceptions`): those no inherited one covers
+ * (those of its parent win over its own on their days).
+ * @param {readonly ScheduleException[]} exceptions Exceptions (as edited).
+ * @param {readonly ScheduleException[]} inherited Those it inherits.
+ * @returns {ScheduleException[]} Its own exceptions.
+ */
+export function ownHoursExceptions(exceptions: readonly ScheduleException[], inherited: readonly ScheduleException[]): ScheduleException[] {
+  return exceptions.filter((exception) => !coveredBy(inherited, exception));
+}
+
+/**
+ * Change of a task saving its « Horaires » edited in its panel: whole (they become its own); a sub-task that inherits
+ * them and keeps their cases saves its own exceptions only, and keeps inheriting them (its own add to its parent's).
+ * @param {TaskFieldsFragment} task Task (as it goes, `taskRow`).
+ * @param {TaskHours} hours « Horaires » edited.
+ * @param {readonly ScheduleException[] | undefined} inherited Exceptions it inherits (`inheritedHoursExceptions`); none: it does not.
+ * @returns {Pick<TaskInputValues, 'hours' | 'inherit'>} Change.
+ */
+export function taskHoursChange(task: TaskFieldsFragment, hours: TaskHours, inherited: readonly ScheduleException[] | undefined): Pick<TaskInputValues, 'hours' | 'inherit'> {
+  if (!inherited || JSON.stringify(hours.cases) !== JSON.stringify(readTaskHours(task.hours).cases)) return { hours };
+  return { hours: { cases: [], exceptions: ownHoursExceptions(hours.exceptions, inherited) }, inherit: ['HOURS'] };
 }

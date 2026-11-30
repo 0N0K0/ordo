@@ -1,4 +1,4 @@
-import { scheduleExceptionEnd, withScheduleDay, withSkippedOccurrences, type ScheduleException, type ScheduleHours } from '@ordo/shared';
+import { exceptionEnd, withScheduleDay, withSkippedOccurrences, type ScheduleException, type ScheduleHours } from '@ordo/shared';
 import { casesDayAdding } from '../../../components/recurrence/exceptions';
 import type { ExceptionsAdd } from '../../../components/recurrence/ExceptionsList';
 
@@ -18,7 +18,7 @@ export function hoursDayAdding(hours: ScheduleHours, start: string, onChange: (e
   const ofCases = casesDayAdding(hours.cases.map((item) => withSkippedOccurrences(item, hours.exceptions)), start, () => undefined, minDate);
   return {
     ...ofCases,
-    isDay: (day) => ofCases.isDay(day) && !hours.exceptions.some((exception) => exception.date <= day && day <= scheduleExceptionEnd(exception)),
+    isDay: (day) => ofCases.isDay(day) && !hours.exceptions.some((exception) => exception.date <= day && day <= exceptionEnd(exception)),
     onAdd: (day) => {
       const exceptions = withScheduleDay(hours.exceptions, day);
       onChange(exceptions, exceptions.find((exception) => exception.date === day && !exception.to)!);

@@ -386,7 +386,7 @@ builder.prismaObject('Routine', {
     cases: t.field({ type: 'JSON', description: 'Cases (days and times of the day), as read, their rules their rhythm alone (their exceptions are in moves); empty: its repetition.', resolve: (routine) => occurrences.storedCaseRhythms(routine) }),
     moves: t.field({
       type: 'JSON',
-      description: 'Exceptions: ' + '[{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.',
+      description: 'Its own exceptions (inheriting its parent\'s, MOVES: those it adds to them, effective.moves those it goes by): ' + '[{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own, taking no place in a number of times; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.',
       select: { moves: true },
       resolve: (routine) => occurrences.storedMoves(routine.moves),
     }),
@@ -439,7 +439,7 @@ const CategoryInput = builder.inputType('RoutineCategoryInput', {
 
 /** Description of the exceptions given with a routine. */
 const ROUTINE_MOVES_INPUT =
-  'Its exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).';
+  'Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent\'s, MOVES, adds them to its parent\'s and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).';
 
 const RoutineInputType = builder.inputType('RoutineInput', {
   fields: (t) => ({

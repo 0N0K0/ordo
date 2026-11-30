@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { addDays, DAY_MS, formatDay, isoWeek, isoWeekday, isoWeekHasParity, isoWeeksInYear, isoYear, monthOfYear, parseDay, WEEK_PARITIES, weekdayOfDate, yearOfDay, type WeekParity } from './days';
 import { daySchema } from './times';
 import {
-  cancelledDays,
+  notTakingPlaceDays,
   exceptionDays,
   legacyRuleChangeSchema,
   mappedExceptions,
@@ -562,7 +562,7 @@ export function occurrenceDates(rule: Recurrence, start: string, from: string, t
   const first = parseDay(start);
   const last = rule.until && rule.until < to ? rule.until : to;
   const exceptions = skippedDays(rule);
-  const cancelled = cancelledDays(rule);
+  const cancelled = notTakingPlaceDays(rule);
   // Past its last one that takes place, a series still shows its cancelled ones: up to the last of them.
   const lastCancelled = [...cancelled].reduce((latest, day) => (day > latest && matches(rule, first, parseDay(day)) ? day : latest), '');
   const result: string[] = [];
@@ -606,7 +606,7 @@ export function lastCountedOccurrence(rule: Recurrence, start: string): string |
  * @returns {string | undefined} Last occurrence taking place, none when it has none.
  */
 export function lastOccurrenceTakingPlace(rule: Recurrence, start: string): string | undefined {
-  const cancelled = cancelledDays(rule);
+  const cancelled = notTakingPlaceDays(rule);
   return occurrenceDates(rule, start, start, addDays(start, 36_600)).filter((day) => !cancelled.has(day)).at(-1);
 }
 
@@ -960,7 +960,7 @@ export function seriesHolding<S extends MovedSeries>(series: readonly S[], day: 
  */
 export function occurrencesBefore(rule: Recurrence, start: string, date: string): number {
   if (date <= start) return 0;
-  const cancelled = cancelledDays(rule);
+  const cancelled = notTakingPlaceDays(rule);
   return occurrenceDates({ ...rule, count: null }, start, start, addDays(date, -1)).filter((day) => !cancelled.has(day)).length;
 }
 

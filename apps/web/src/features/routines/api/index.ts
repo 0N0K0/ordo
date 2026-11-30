@@ -4,7 +4,7 @@ import { untilNextParisDay } from '../../../lib/dates';
 import { ancestorsOf, momentsDone, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type RoutineInheritableField } from '@ordo/shared';
 import { ownedFields } from '../../../components/inheritance/inheritance';
 import { routineRow } from '../lib/routine-inheritance';
-import { movesOf } from '../lib/routine-format';
+import { withOwnDeleted } from '../lib/routine-format';
 import type { Reminder, RoutineBulkChanges, RoutineException } from '@ordo/shared';
 import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
 import {
@@ -779,8 +779,8 @@ export function useRoutineMutations() {
           // Its values given are its own at once; inherited again or emptied, the refresh tells their values.
           ...ownedFields(routine, routineFieldsGiven(input)),
           ...(Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'inherit' && key !== 'clear' && key !== 'restoredMoves' && key !== 'moves')) as Partial<Routine>),
-          // Its occurrences « supprimées » given, its other exceptions kept (as the API saves them).
-          ...(input.moves && { moves: [...movesOf(routine), ...input.moves], effective: { ...routine.effective, moves: [...movesOf(routine), ...input.moves] } }),
+          // Its own occurrences « supprimées » given, its other exceptions kept (as the API saves them).
+          ...(input.moves && withOwnDeleted(routine, input.moves)),
           reminders: input.reminders ? readReminderOutputs(input.reminders) : routine.reminders,
         })),
       [tasksQueryKey],

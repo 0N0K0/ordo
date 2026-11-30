@@ -4238,7 +4238,7 @@ type Routine {
   moments: JSON!
 
   """
-  Exceptions: [{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.
+  Its own exceptions (inheriting its parent's, MOVES: those it adds to them, effective.moves those it goes by): [{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own, taking no place in a number of times; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.
   """
   moves: JSON!
 
@@ -4519,7 +4519,7 @@ input RoutineInput {
   moments: JSON
 
   """
-  Its exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
+  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
   """
   moves: JSON
 
@@ -4663,7 +4663,7 @@ input RoutinePatch {
   moments: JSON
 
   """
-  Its exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
+  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
   """
   moves: JSON
 
@@ -5682,7 +5682,7 @@ type Task {
   githubUrl: String
 
   """
-  « Horaires »: days and hours it can be done (`taskHoursSchema`): { cases, exceptions }, cases shaped as those of a schedule and their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); no case: any time. With a slot condition, doable only when both allow it.
+  « Horaires »: days and hours it can be done (`taskHoursSchema`): { cases, exceptions }, cases shaped as those of a schedule and their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); no case: any time. With a slot condition, doable only when both allow it. Its own: a sub-task inheriting them (HOURS) keeps here its own exceptions only ({ cases: [], exceptions }), which add to those of its parent (effective.hours: those it goes by).
   """
   hours: JSON!
   id: ID!
@@ -5917,7 +5917,7 @@ input TaskInput {
   endDate: Date
 
   """
-  « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused.
+  « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused. Given with inherit: [HOURS], the sub-task keeps inheriting them and saves its own exceptions only (they add to those of its parent).
   """
   hours: JSON
 
@@ -6090,7 +6090,7 @@ input TaskUpdateInput {
   endDate: Date
 
   """
-  « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused.
+  « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused. Given with inherit: [HOURS], the sub-task keeps inheriting them and saves its own exceptions only (they add to those of its parent).
   """
   hours: JSON
 

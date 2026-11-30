@@ -1,4 +1,5 @@
-import { emptyInheritedFields, inheritanceChain, inheritedFieldsGiven, marksInherited, resolveInheritance, type FieldOrigin, type InheritedColumns, type InheritingItem } from '../core/inheritance';
+import { emptyInheritedFields, inheritanceChain, inheritedFieldsGiven, marksInherited, resolveInheritance, type CombinedFields, type FieldOrigin, type InheritedColumns, type InheritingItem } from '../core/inheritance';
+import { datedExceptions, withOwnExceptions } from '../dates/rule-exceptions';
 
 /**
  * Fields a sub-routine inherits from its parent: project, assignees, beneficiaries (people and
@@ -76,6 +77,14 @@ export const ROUTINE_INHERITED_COLUMNS: InheritedColumns<InheritingRoutine, Rout
 };
 
 /**
+ * Exceptions of a sub-routine that inherits them (`MOVES`): those of its parent (up the chain) plus its own, its own
+ * winning on a day both have one (`withOwnExceptions`); its own ones stay in its `moves`.
+ */
+export const ROUTINE_COMBINED_FIELDS: CombinedFields<InheritingRoutine, RoutineInheritableField> = {
+  MOVES: (inherited, own) => ({ moves: withOwnExceptions(datedExceptions(inherited.moves), datedExceptions(own.moves)) }),
+};
+
+/**
  * Fields its occurrences are computed from: its « quand » and its slot condition (which keeps the occurrences its
  * moments are allowed on).
  */
@@ -113,7 +122,7 @@ export function inheritsTiming(routine: TimedRoutine): routine is TimedRoutine &
  */
 export function effectiveRoutineTiming<T extends TimedRoutine>(routine: T, byId: ReadonlyMap<string, InheritingRoutine>): T {
   if (!inheritsTiming(routine)) return routine;
-  const { effective } = resolveInheritance(routine as unknown as InheritingRoutine, byId, ROUTINE_TIMING_COLUMNS);
+  const { effective } = resolveInheritance(routine as unknown as InheritingRoutine, byId, ROUTINE_TIMING_COLUMNS, ROUTINE_COMBINED_FIELDS);
   return effective as unknown as T;
 }
 
@@ -147,7 +156,7 @@ export interface EffectiveRoutine<T extends InheritingRoutine> {
  * @returns {EffectiveRoutine<T>} Effective routine.
  */
 export function effectiveRoutine<T extends InheritingRoutine>(routine: T, byId: ReadonlyMap<string, T>): EffectiveRoutine<T> {
-  const { effective, origins } = resolveInheritance(routine, byId, ROUTINE_INHERITED_COLUMNS as InheritedColumns<T, RoutineInheritableField>);
+  const { effective, origins } = resolveInheritance(routine, byId, ROUTINE_INHERITED_COLUMNS as InheritedColumns<T, RoutineInheritableField>, ROUTINE_COMBINED_FIELDS as CombinedFields<T, RoutineInheritableField>);
   return { routine: effective, origins };
 }
 
@@ -166,8 +175,9 @@ export const ROUTINE_FIELD_INPUTS: Record<RoutineInheritableField, readonly stri
   RECURRENCE: ['recurrence'],
   CASES: ['cases', 'recurrence'],
   MOMENTS: ['moments', 'fromTime', 'dueTime'],
-  // Its occurrences « supprimées » given (the exceptions of its repetition, « Supprimer » « Cette occurrence »).
-  MOVES: ['moves'],
+  // Its own exceptions given while it inherits its parent's add to them (`ROUTINE_COMBINED_FIELDS`): they never make
+  // them its own.
+  MOVES: [],
 };
 
 /**

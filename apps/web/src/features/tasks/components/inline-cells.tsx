@@ -39,6 +39,7 @@ import { taskHoursLines } from '../lib/task-hours-text';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
 import { tasksLabel } from '../lib/bulk-label';
 import { TaskHoursModal } from './TaskHoursField';
+import { inheritedHoursExceptions, taskHoursChange } from '../lib/task-inheritance';
 
 /**
  * Accessible label of a cell field, mentioning the bulk edit.
@@ -463,11 +464,12 @@ export function TaskLocationCell({ task }: { task: Task }) {
 /**
  * « Horaires » cell of a task: its hours in words, a case a line (none: « N’importe quand »); a click opens their settings in the
  * repetition modal, applied on « Appliquer » to it, or to every task selected (each takes these hours whole).
- * @param {{ task: Task }} props Component props.
+ * @param {{ task: Task, context: TaskContext }} props Component props.
  * @returns {JSX.Element} Cell.
  */
-export function TaskHoursCell({ task }: { task: Task }) {
+export function TaskHoursCell({ task, context }: { task: Task; context: TaskContext }) {
   const { apply, count } = useCellEdit(task, 'hours');
+  const link = useTaskLink();
   const [opened, setOpened] = useState(false);
   const hours = readTaskHours(task.hours);
   const anytime = (
@@ -501,16 +503,19 @@ export function TaskHoursCell({ task }: { task: Task }) {
         <span onClick={stopClick}>
         <TaskHoursModal
           value={hours}
+          inherited={inheritedHoursExceptions(task, context.taskById)}
+          onOpenParent={task.parentId ? () => link.open(task.parentId!) : undefined}
           title={`Horaires de « ${taskName(task)} »`}
           onClose={() => setOpened(false)}
           header={
             count > 1 && (
               <Text size="sm" c="dimmed">
-                S’applique à {tasksLabel(count)} : chacune prend ces horaires entiers.
+                S’applique à {tasksLabel(count)} : chacune prend ces horaires entiers (une sous-tâche qui en hérite et a les mêmes cas garde l’héritage, avec ces exceptions en plus de celles de sa parente).
               </Text>
             )
           }
-          onApply={(value) => apply({ hours: value })}
+          // As in its panel: a sub-task inheriting them that keeps their cases saves its own exceptions only.
+          onApply={(value) => apply((row) => taskHoursChange(row, value, inheritedHoursExceptions(row, context.taskById)))}
         />
         </span>
       )}

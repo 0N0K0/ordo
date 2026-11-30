@@ -17,14 +17,17 @@ export function assertHoursApart(hours: unknown): void {
  * « Horaires » of a task as Prisma stores them, from those sent (validated: `taskHoursSchema`): their rules of their
  * rhythm alone (one with exceptions in it is refused: `RULE_WITH_EXCEPTIONS_REFUSAL`), within the limits of their
  * durations (one saved before that breaks them stays), their exceptions kept as those of a créneau
- * (`storedTaskHours`); null: none (any time); undefined: unchanged.
+ * (`storedTaskHours`); null: none (any time); undefined: unchanged. A sub-task that inherits them (`HOURS`) keeps
+ * only its own exceptions (they add to its parent's), its cases those of its parent.
  * @param {TaskHours | null | undefined} hours « Horaires » sent.
  * @param {unknown} current « Horaires » stored (JSON), none for a new task.
+ * @param {boolean} [inherited] It inherits them. Optional. Default = false.
  * @returns {ReturnType<typeof toJson> | undefined} Data.
  */
-export function taskHoursData(hours: TaskHours | null | undefined, current: unknown): ReturnType<typeof toJson> | undefined {
+export function taskHoursData(hours: TaskHours | null | undefined, current: unknown, inherited = false): ReturnType<typeof toJson> | undefined {
   if (hours === undefined) return undefined;
   if (!hours) return toJson(noTaskHours());
+  if (inherited) return toJson({ cases: [], exceptions: hours.exceptions });
   assertRhythmsOnly(hours.cases.map((item) => item.rule));
   const broken = newScheduleLimitBreak(hours.cases, readTaskHours(current).cases);
   if (broken) throw fieldError('hours', broken.message);

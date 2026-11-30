@@ -6,7 +6,7 @@ import {
   type ScheduleTimes,
   DURATION_UNITS,
   scheduleException,
-  scheduleExceptionEnd,
+  exceptionEnd,
   scheduleExceptionsError,
   hoursLimits,
   hoursOverDaysKept,
@@ -169,7 +169,7 @@ function exceptionKeyOf(keys: ExceptionKeys, exception: ScheduleException, repla
  * @param {ScheduleException} exception Exception.
  * @returns {boolean} A day deleted alone.
  */
-const isDeletedDay = (exception: ScheduleException): boolean => exception.kind === 'NONE' && scheduleExceptionEnd(exception) === exception.date && !exception.label;
+const isDeletedDay = (exception: ScheduleException): boolean => exception.kind === 'NONE' && exceptionEnd(exception) === exception.date && !exception.label;
 
 /**
  * Every repetition setting of a schedule, in the common modal: its cases (rule, length, hours), then its exceptions
@@ -217,7 +217,7 @@ function ScheduleRepetitionEditor({ draft, setDraft }: { draft: ScheduleRepetiti
         body: plain ? undefined : (
           <>
             <Group gap={6} wrap="nowrap" align="flex-end">
-              <PeriodField label="Période" size="xs" w={280} required error={error} value={[exception.date, scheduleExceptionEnd(exception)]}
+              <PeriodField label="Période" size="xs" w={280} required error={error} value={[exception.date, exceptionEnd(exception)]}
                 onChange={([from, to]) => {
                   if (!from || !to) return;
                   if (editing?.index !== index) setEditing({ index, day: exception.date });

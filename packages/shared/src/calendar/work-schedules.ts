@@ -7,7 +7,7 @@ import { END_AFTER_START, endsAfter, requiredText, shortTextSchema, UserError } 
 import { addDays, daysBetween, monthOfDay, weekdayOfDate, yearOfDay } from '../dates/days';
 import { hasOccurrenceAfter, hasOccurrenceBefore, lastOccurrenceTakingPlace, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, spanEnd, type Duration, type Recurrence } from '../dates/recurrence';
 import { caseFrom, caseSpanOn, caseSpans, caseUntil, periodCase, repetitionCaseSchema, storedRepetitionCaseSchema, type RepetitionCase } from '../dates/repetition';
-import { MAX_RULE_EXCEPTIONS, ruleExceptions, ruleExceptionSchema, skippedDays, skippedExceptions, withExceptions, withoutExceptions, shiftedException, type RuleExceptionKind } from '../dates/rule-exceptions';
+import { byExceptionDays, exceptionEnd, MAX_RULE_EXCEPTIONS, ruleExceptions, ruleExceptionSchema, skippedDays, skippedExceptions, withExceptions, withoutExceptions, shiftedException, type RuleExceptionKind } from '../dates/rule-exceptions';
 import { colorSchema } from '../core/workspace';
 import { timeOfDaySchema, daySchema } from '../dates/times';
 import { monthIndex, ordinal, shiftMonth } from '../dates/months';
@@ -384,22 +384,6 @@ const scheduleExceptionSchema = scheduleExceptionFields
 export type ScheduleException = z.infer<typeof scheduleExceptionSchema>;
 
 /**
- * Last day of an exception of a schedule: that of its period, else its day.
- * @param {Pick<ScheduleException, 'date' | 'to'>} exception Exception.
- * @returns {string} Day, included.
- */
-export const scheduleExceptionEnd = (exception: Pick<ScheduleException, 'date' | 'to'>): string => (exception.to && exception.to > exception.date ? exception.to : exception.date);
-
-/**
- * Order of the exceptions of a schedule: by their day, then their last day.
- * @param {Pick<ScheduleException, 'date' | 'to'>} a Exception.
- * @param {Pick<ScheduleException, 'date' | 'to'>} b Other one.
- * @returns {number} Order.
- */
-const byScheduleExceptionDay = (a: Pick<ScheduleException, 'date' | 'to'>, b: Pick<ScheduleException, 'date' | 'to'>): number =>
-  a.date.localeCompare(b.date) || scheduleExceptionEnd(a).localeCompare(scheduleExceptionEnd(b));
-
-/**
  * Exception of a schedule over a period: « modifiée » with the hours given (its cases), else « supprimée »; a period of
  * one day is that day; a day « modifiée » may take place on another day (`startDate`: its hours there, none on its own).
  * @param {{ date: string, to?: string | null, startDate?: string | null, label?: string, cases?: readonly ScheduleCase[] }} period Period, day it moves to, reason and hours.
@@ -434,7 +418,7 @@ const PERIOD_TAKEN = 'Cette période a déjà une exception.';
 export function scheduleExceptionsError(exceptions: readonly Pick<ScheduleException, 'date' | 'to'>[]): { index: number; message: string } | null {
   const seen = new Set<string>();
   for (const [index, exception] of exceptions.entries()) {
-    const end = scheduleExceptionEnd(exception);
+    const end = exceptionEnd(exception);
     const key = `${exception.date}/${end}`;
     if (seen.has(key)) return { index, message: end === exception.date ? DAY_TAKEN : PERIOD_TAKEN };
     seen.add(key);
@@ -666,8 +650,8 @@ function caseOn(item: ScheduleCase, periodStart: string, date: string): boolean 
 export function scheduleExceptionOn(exceptions: readonly ScheduleException[], date: string): ScheduleException | null {
   return (
     exceptions
-      .filter((item) => item.date <= date && date <= scheduleExceptionEnd(item))
-      .sort((a, b) => b.date.localeCompare(a.date) || scheduleExceptionEnd(a).localeCompare(scheduleExceptionEnd(b)))[0] ?? null
+      .filter((item) => item.date <= date && date <= exceptionEnd(item))
+      .sort((a, b) => b.date.localeCompare(a.date) || exceptionEnd(a).localeCompare(exceptionEnd(b)))[0] ?? null
   );
 }
 
@@ -706,11 +690,11 @@ function deletedDaysOf(exceptions: readonly ScheduleException[]): ReadonlySet<st
   const known = deletedCache.get(exceptions);
   if (known) return known;
   // In the order a day follows them: the one started last, then the shorter; the first one met wins.
-  const ordered = [...exceptions].sort((a, b) => b.date.localeCompare(a.date) || scheduleExceptionEnd(a).localeCompare(scheduleExceptionEnd(b)));
+  const ordered = [...exceptions].sort((a, b) => b.date.localeCompare(a.date) || exceptionEnd(a).localeCompare(exceptionEnd(b)));
   const seen = new Set<string>();
   const days = new Set<string>();
   for (const exception of ordered) {
-    for (let day = exception.date; day <= scheduleExceptionEnd(exception) && days.size < MAX_RULE_EXCEPTIONS; day = addDays(day, 1)) {
+    for (let day = exception.date; day <= exceptionEnd(exception) && days.size < MAX_RULE_EXCEPTIONS; day = addDays(day, 1)) {
       if (seen.has(day)) continue;
       seen.add(day);
       if (exception.kind === 'NONE') days.add(day);
@@ -748,12 +732,12 @@ export function withSkippedOccurrences(item: ScheduleCase, exceptions: readonly 
   const deleted = deletedDaysOf(exceptions);
   const moved = exceptions.filter((exception) => exception.kind === 'MOVED');
   const inForce = (day: string) =>
-    owner ? owner.date <= day && day <= scheduleExceptionEnd(owner) : !moved.some((exception) => exception.date <= day && day <= scheduleExceptionEnd(exception));
+    owner ? owner.date <= day && day <= exceptionEnd(owner) : !moved.some((exception) => exception.date <= day && day <= exceptionEnd(exception));
   const covered = (day: string) => deleted.has(day) && inForce(day);
   const duration = rule.duration ?? ONE_DAY;
   const skipped: string[] = [];
   for (const exception of none) {
-    for (let day = exception.date; day <= scheduleExceptionEnd(exception) && skipped.length < MAX_RULE_EXCEPTIONS; day = addDays(day, 1)) {
+    for (let day = exception.date; day <= exceptionEnd(exception) && skipped.length < MAX_RULE_EXCEPTIONS; day = addDays(day, 1)) {
       const end = spanEnd(duration, day);
       let whole = covered(day);
       for (let other = addDays(day, 1); other <= end && whole; other = addDays(other, 1)) whole = covered(other);
@@ -865,7 +849,7 @@ export function prunedScheduleExceptions(schedule: WorkScheduleRule): ScheduleEx
   });
   const candidate = (exception: ScheduleException) => exception.kind === 'NONE' && !exception.to && !exception.label;
   const candidates = exceptions.filter(candidate);
-  if (!candidates.length) return [...exceptions].sort(byScheduleExceptionDay);
+  if (!candidates.length) return [...exceptions].sort(byExceptionDays);
   // One reading over their days, every one of them taken away, the numbers of times turned into the end they have
   // with all of them (`countedUntil`): the occurrences before a day are the same without that day alone, and that day
   // takes place then only if the series reaches past it; so a slot starting there in that reading is one without that
@@ -887,7 +871,7 @@ export function prunedScheduleExceptions(schedule: WorkScheduleRule): ScheduleEx
   );
   return exceptions
     .filter((exception) => !candidate(exception) || starting.has(exception.date))
-    .sort(byScheduleExceptionDay);
+    .sort(byExceptionDays);
 }
 
 /** First day the rhythm of cases out of any schedule (the « Horaires » of a task) counts from when they have no « Début »: a Monday. */
@@ -1102,7 +1086,7 @@ export function readScheduleExceptions(value: unknown): ScheduleException[] {
       // of its own all unreadable: no slot those days rather than the general ones.
       return [scheduleException({ ...period, cases: kind === 'NONE' ? [] : readScheduleCases(stored ?? [], period.date) })];
     })
-    .sort(byScheduleExceptionDay);
+    .sort(byExceptionDays);
 }
 
 /** Former format of a schedule (slots per weekday every n weeks, pauses), read to convert it. */
@@ -1376,7 +1360,7 @@ export function withScheduleDay(exceptions: readonly ScheduleException[], date: 
   const own = exceptions.find((item) => item.date === date && !item.to);
   // Its own occurrence moved to another day is never lost: restored first.
   if (own?.startDate) throw new UserError(movedAwayRefusal(own));
-  return [...exceptions.filter((item) => item !== own), scheduleException({ date, label: own?.label, cases, startDate })].sort(byScheduleExceptionDay);
+  return [...exceptions.filter((item) => item !== own), scheduleException({ date, label: own?.label, cases, startDate })].sort(byExceptionDays);
 }
 
 /**
@@ -1550,7 +1534,7 @@ function shiftedSchedule(schedule: WorkScheduleRule, days: number, chosen: Recur
     cases: shiftedPeriodCases(read(schedule.cases, null), schedule.startDate, schedule.endDate, days, chosen).map(rhythmCase),
     exceptions: schedule.exceptions.map((exception) => ({
       ...shiftedException(exception, days),
-      cases: shiftedPeriodCases(read(exception.cases, exception), exception.date, scheduleExceptionEnd(exception), days, chosen).map(rhythmCase),
+      cases: shiftedPeriodCases(read(exception.cases, exception), exception.date, exceptionEnd(exception), days, chosen).map(rhythmCase),
     })),
   };
 }
@@ -1613,7 +1597,7 @@ export function changedScheduleSlot(schedule: WorkScheduleRule, slot: ScheduleSl
     const own = landed.findIndex((other) => other.date === given.date && sameHours(other, given));
     if (landed.length - (own >= 0 ? 1 : 0) > 0)
       throw new UserError(`Le ${dayText(kept.date)} a d’autres horaires : l’occurrence déplacée du ${dayText(holder.date)} ne peut pas y suivre la série. Rétablissez-la d’abord.`);
-    return { ...next, exceptions: [...next.exceptions, kept].sort(byScheduleExceptionDay) };
+    return { ...next, exceptions: [...next.exceptions, kept].sort(byExceptionDays) };
   }
   // « Cette occurrence » from the slot of its series on its own day (a panel opened on its series): the occurrence moved.
   if (scope === 'THIS' && !slot.movedFrom) {
@@ -1789,12 +1773,12 @@ export function scheduleFollowingOffered(schedule: WorkScheduleRule, slot: Sched
   const item = cases[caseIndex];
   if (!item?.rule) return false;
   // Within its period: its rule ends with it at the latest.
-  const end = exception ? scheduleExceptionEnd(exception) : schedule.endDate;
+  const end = exception ? exceptionEnd(exception) : schedule.endDate;
   const rule = end !== null && (item.rule.until === null || item.rule.until > end) ? { ...item.rule, until: end } : item.rule;
   const start = item.start ?? from;
   // Out of an exception period, the days its periods cover are not shown: never « before ».
   const covered = new Set<string>();
   if (!exception)
-    for (const period of schedule.exceptions) for (let day = period.date; day <= scheduleExceptionEnd(period) && day < slot.date; day = addDays(day, 1)) covered.add(day);
+    for (const period of schedule.exceptions) for (let day = period.date; day <= exceptionEnd(period) && day < slot.date; day = addDays(day, 1)) covered.add(day);
   return hasOccurrenceBefore(rule, start, slot.date, covered, from) && hasOccurrenceAfter(rule, start, slot.date);
 }

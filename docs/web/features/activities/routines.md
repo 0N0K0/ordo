@@ -221,7 +221,8 @@ Classes `table` (taille de police), `row` (survol, lignes `data-done` / `data-ar
 
 | Export | Rôle |
 | ------ | ---- |
-| `useRoutineMoveEntries(routine, draft?)` | Exceptions d’une routine qui sont des déplacements (`movesOf`), pour `ExceptionsList` : chacune rétablie par « Rétablir » (`removeMove` : l’occurrence revient à son jour et ses horaires), aussitôt (`RoutineMoveForm`), ou dans le brouillon de la modale (`draft` : `DraftRestoredMoves`, `restored` et `onRestore` ; cachée dans la modale, retirée avec l’enregistrement de la répétition, gardée à « Annuler » ; `RoutineRepetitionEditor`). |
+| `useParentRoutineLink(routine)` | Lien d’une sous-routine vers sa parente chargée : « Modifier dans la routine parente » (`parentExceptionAction`), son libellé, l’ouverture de son panneau (`openRoutineForm`) ; sur les exceptions de la parente qui la lient. |
+| `useRoutineMoveEntries(routine, draft?)` | Exceptions d’une routine qui sont des déplacements (`movesOf`), pour `ExceptionsList` : celles de sa parente (elle en hérite) en lecture seule, « (exception héritée) » (`inheritedExceptionLine`) ; chacune des siennes rétablie par « Rétablir » (`removeMove` : l’occurrence revient à son jour et ses horaires), aussitôt (`RoutineMoveForm`), ou dans le brouillon de la modale (`draft` : `DraftRestoredMoves`, `restored` et `onRestore` ; cachée dans la modale, retirée avec l’enregistrement de la répétition, gardée à « Annuler » ; `RoutineRepetitionEditor`). |
 | `DraftRestoredMoves` (interface) | `restored` (jours de la règle des déplacements rétablis), `onRestore(from)`. |
 
 ### `hooks/use-routine-move.ts`
@@ -244,7 +245,7 @@ Interne : `MovedTimes`.
 
 | Export | Rôle |
 | ------ | ---- |
-| `useRoutineOccurrenceMenu()` | `(routine, occurrence?) => { primary, items }` (`occurrence` `null` : aucune ce jour-là, pas de report) : actions d’une routine pour une de ses occurrences, les mêmes dans sa ligne du tableau et dans une liste d’un jour (pour `RowActions`) : « Modifier » (`openRoutineForm`, sur l’occurrence donnée : `occurrenceDate`), puis dans le menu « Ajouter une sous-routine » (`addSubRoutineEntry`), « Reporter au lendemain » (`usePostponeRoutine`) « Reporter, changer l’horaire ou annuler… » (`openRoutineMove` sur cette occurrence) et « Annuler » (`occurrenceEntry`, `useCancelOccurrence`) tant qu’elle peut bouger (ni annulée, ni archivée, aucun moment fait ; sans occurrence : `movableOccurrence`), « Dupliquer », « Héritage… » (une sous-routine), « Transformer en tâche » (`useConvertActivity`), une occurrence donnée annulée : « Rétablir » ; « Archiver » / « Restaurer », « Supprimer la routine » (`useRoutineRowsActions`), puis « Lancer » ses temps morts (`useCountdownMenuEntries`, `routineCountdownItem` de cette occurrence). Archivée : « Restaurer », « Supprimer la routine ». Sans occurrence : l’occurrence en cours (la suivante une fois cochée). Utilisé par `RoutinesPanel` et les lignes de « Ma journée » (`MyDayRowView`, avec `RowActions`). |
+| `useRoutineOccurrenceMenu()` | `(routine, occurrence?) => { primary, items }` (`occurrence` `null` : aucune ce jour-là, pas de report ; une occurrence liée par une exception de la parente, `occurrenceBoundByParent` : « Modifier dans la routine parente » à la place de ses changements) : actions d’une routine pour une de ses occurrences, les mêmes dans sa ligne du tableau et dans une liste d’un jour (pour `RowActions`) : « Modifier » (`openRoutineForm`, sur l’occurrence donnée : `occurrenceDate`), puis dans le menu « Ajouter une sous-routine » (`addSubRoutineEntry`), « Reporter au lendemain » (`usePostponeRoutine`) « Reporter, changer l’horaire ou annuler… » (`openRoutineMove` sur cette occurrence) et « Annuler » (`occurrenceEntry`, `useCancelOccurrence`) tant qu’elle peut bouger (ni annulée, ni archivée, aucun moment fait ; sans occurrence : `movableOccurrence`), « Dupliquer », « Héritage… » (une sous-routine), « Transformer en tâche » (`useConvertActivity`), une occurrence donnée annulée : « Rétablir » ; « Archiver » / « Restaurer », « Supprimer la routine » (`useRoutineRowsActions`), puis « Lancer » ses temps morts (`useCountdownMenuEntries`, `routineCountdownItem` de cette occurrence). Archivée : « Restaurer », « Supprimer la routine ». Sans occurrence : l’occurrence en cours (la suivante une fois cochée). Utilisé par `RoutinesPanel` et les lignes de « Ma journée » (`MyDayRowView`, avec `RowActions`). |
 | `RoutineMenuOccurrence` (type) | Ce que le menu lit d’une occurrence : `date`, `dueDate`, `cancelled`, `archived`, `slots`. |
 | `RoutineRowMenu` (interface) | `{ primary, items }` : action principale et entrées du menu. |
 
@@ -279,7 +280,7 @@ Interne : `movable(occurrence)`.
 
 `routineFollowingOffered(routine, day)` : « Celle-ci et les suivantes » proposé pour une occurrence d’une routine (sa règle effective, ou l’un de ses cas, lus avec ses exceptions, en a une avant, depuis la première fois, et une après : `anyOccurrenceBefore`, `anyOccurrenceAfter` ; jamais sur la première ni la dernière).
 
-`skippedRepetition(routine, day)` : exceptions d’une routine avec une occurrence supprimée de plus le jour de sa règle (« Supprimer » « Cette occurrence » dans l’agenda ; pour sa règle, ou pour chaque cas qui tombe ce jour-là) : ses occurrences supprimées (`deletedOf`, celles qu’elle suit comprises) dans `moves`, à envoyer par `patch` (elles deviennent les siennes).
+`skippedRepetition(routine, day)` : exceptions d’une routine avec une occurrence supprimée de plus le jour de sa règle (« Supprimer » « Cette occurrence » dans l’agenda ; pour sa règle, ou pour chaque cas qui tombe ce jour-là) : ses occurrences supprimées propres (`deletedOf`) dans `moves`, à envoyer par `patch` (héritant des exceptions de sa parente, elles s’y ajoutent).
 
 ### `lib/same-day.tsx`
 
@@ -299,7 +300,7 @@ Héritage des sous-routines à l’écran (règles : [Héritage](../../../busine
 
 | Export | Rôle |
 | --- | --- |
-| `routineRow(routine)` | Routine telle que les écrans la lisent : chaque champ hérité avec la valeur suivie (`inheritedRow` sur `ROUTINE_INHERITED_COLUMNS`), ses horaires ceux de son premier moment. Ses occurrences sont celles que l’API calcule, sur le même « quand » suivi. |
+| `routineRow(routine)` | Routine telle que les écrans la lisent : chaque champ hérité avec la valeur suivie (`inheritedRow` sur `ROUTINE_INHERITED_COLUMNS`), sauf ses exceptions : `moves` garde les siennes (elles s’ajoutent à celles qu’elle hérite ; celles qu’elle suit : `routineExceptionsOf`) ; ses horaires ceux de son premier moment. Ses occurrences sont celles que l’API calcule, sur le même « quand » suivi. |
 | `ROUTINE_FIELD_LABELS` | Nom de chaque champ hérité. |
 | `ROUTINE_INHERITANCE_OPTIONS` | Champs de « Héritage… » : tous les champs hérités (projet, catégories, priorité, assignés, bénéficiaires, lieu, créneaux, « Ouverture », première fois, répétition, cas, moments, exceptions) ; « Vider » sauf pour la première fois et la répétition. |
 | `ROUTINE_REPETITION_FIELDS` | Champs de « Répétition et moments » du panneau, hérités et rétablis ensemble : répétition, cas, moments, « Ouverture », condition (la première fois à part). |
@@ -328,13 +329,18 @@ Héritage des sous-routines à l’écran (règles : [Héritage](../../../busine
 | `doneAtText(doneAt)`                                   | « faite le 5 nov. à 08:12 » : quand un moment a été fait. Utilisé par `RoutineTickButton` et `RoutineOccurrenceForm` (agenda). |
 | `doneAtParts(doneAt)`                                  | Jour et heure de Paris où un moment a été fait (`RoutineDoneAt`), ce que « Faite le » montre pour en changer l'heure. Utilisé par `RoutineTickButton` et `RoutineTickPanel`. |
 | `describeRoutineCase(item, start)`                     | Cas en clair.                                                                                                                                                                             |
-| `routineExceptionsOf(routine)` | Exceptions qu'elle suit, de toute sorte, à la forme commune (`effective.moves` : celles de la routine dont elle hérite, aucune vidées exprès), comme ses occurrences. |
+| `routineExceptionsOf(routine)` | Exceptions qu'elle suit, de toute sorte, à la forme commune (`effective.moves` : celles de sa parente plus les siennes quand elle en hérite, aucune vidées exprès), comme ses occurrences. |
+| `ownRoutineExceptionsOf(routine)` | Ses exceptions propres (`moves`) : celles qu’elle écrit ; héritant de celles de sa parente, celles qu’elle y ajoute. |
+| `inheritedRoutineExceptionsOf(routine)`, `inheritedDeletedOf(routine)` | Exceptions qu’elle prend de sa parente (elle en hérite, `MOVES`) : celles qu’elle suit qui ne sont pas les siennes (`isOwnException`) ; ses occurrences supprimées parmi elles. Montrées en lecture seule. |
+| `occurrenceBoundByParent(routine, day)` | L’occurrence d’un jour de sa règle suit une exception de sa parente qui la lie (`boundByParent`) : ses actions de changement remplacées par l’ouverture de la parente. |
+| `isInheritedException(inherited, exception)` | Une exception est l’une de celles qu’elle hérite (même jour, ou même période). |
+| `withOwnDeleted(routine, deleted)` | Ses occurrences supprimées propres remplacées (ses autres exceptions propres gardées), et celles qu’elle suit avec (`withOwnExceptions` quand elle hérite) : mise à jour du cache de `patch`. |
 | `movesOf(routine)`                                     | Ses occurrences annulées et modifiées (`routineExceptionsOf`, `occurrenceChanges`) ; lues par la liste « Exceptions », `moveTo` et « Annuler » d'un déplacement ou d'une fusion. |
-| `deletedOf(routine)` | Ses occurrences supprimées (`routineExceptionsOf`, sorte `NONE`) : la valeur `moves` du formulaire et de la répétition. |
+| `deletedOf(routine)` | Ses occurrences supprimées propres (`ownRoutineExceptionsOf`, sorte `NONE`) : la valeur `moves` du formulaire et de la répétition (celles qu’elle hérite à part, `inheritedDeletedOf`). |
 | `deletedLines(deleted)` | Occurrences supprimées en lignes d’exceptions (`skippedLines` : un jour, ou une période). |
 | `routineMoveKind(move)`                               | Ce qu’une exception fait de l’occurrence : « annulée », « autres horaires », « fusionnée avec celle du … », « reportée au … » / « avancée au … » (« , autres horaires », « , à part de celle du jour »). |
 | `routineMoveLine(move)`                               | Exception en ligne (`ExceptionLine`, `exceptionText`). |
-| `routineExceptionLines(routine, deleted)`               | Exceptions d’une routine en mots : ses déplacements (`movesOf`) et ses occurrences supprimées (`deletedLines`). Utilisé par `RoutineRepetition`. |
+| `routineExceptionLines(routine, deleted)`               | Exceptions d’une routine en mots : ses déplacements (`movesOf`), ses occurrences supprimées propres (`deletedLines`) et celles qu’elle hérite ; celles de sa parente suivies de « (exception héritée) ». Utilisé par `RoutineRepetition`. |
 | `momentText(moment)`                                  | Un moment en clair depuis `momentSpan` : « 07:30–08:00 », « 22:00–06:00 le lendemain », « dans la journée » sans heure. |
 | `describeMoments(moments, offered?)`                  | Moments en clair : « 07:30–08:00, 12:00–14:00 (facultatif) » ; avec les jours où les occurrences peuvent tomber (`momentWeekdaysOffered`), ceux de chaque moment devant lui, comme les horaires d'un créneau : « mer. : 09:00–12:00 ; sam., dim. : 14:00–17:00 ». |
 | `routineRepetitionLines(value, names)`                | Répétition en lignes : un cas par ligne (`describeRoutineCase`), ou la règle, ses moments (donnés) et sa condition ; rien sans règle. Utilisé par `RepetitionText` et `RoutineRepetition`. |
