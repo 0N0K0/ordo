@@ -1,7 +1,7 @@
 import { ArrowsClockwiseIcon } from '@phosphor-icons/react';
 import { useEffect } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
-import { notifyInfo } from '../lib/notify';
+import { notifyInfo, RELOAD_ACTION } from '../lib/notify';
 
 const NOTIFICATION_ID = 'app-update';
 /** A deployed version is looked for this often while the app stays open. */
@@ -15,7 +15,6 @@ const CHECK_MS = 60 * 60_000;
 export function UpdatePrompt() {
   const {
     needRefresh: [needRefresh],
-    updateServiceWorker,
   } = useRegisterSW({
     /**
      * Looks for a new version regularly (the app may stay open for days).
@@ -35,9 +34,9 @@ export function UpdatePrompt() {
       icon: <ArrowsClockwiseIcon />,
       title: 'Nouvelle version d’Ordo',
       lines: ['Rechargez pour l’utiliser.'],
-      actions: [{ label: 'Recharger', icon: <ArrowsClockwiseIcon aria-hidden />, onClick: () => void updateServiceWorker(true) }],
+      actions: [RELOAD_ACTION],
     });
-  }, [needRefresh, updateServiceWorker]);
+  }, [needRefresh]);
 
   return null;
 }

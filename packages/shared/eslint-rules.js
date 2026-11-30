@@ -121,6 +121,11 @@ export const RECURRENCE_RULES = [
     selector: "ObjectExpression:has(> Property[key.name='rule']):has(> Property[key.name='times']):has(> Property[key.name=/^(since|until|anchor)$/])",
     message: 'Un cas a un seul « Début » (start), sa fin dans sa règle : un cas de l’ancienne forme (période, anchor) se lit avec periodCase, se coupe avec caseFrom / caseUntil (@ordo/shared).',
   },
+  {
+    // plannedSlots([{ id: '', …, cases, exceptions: [] }]): cases out of any schedule read without their exceptions.
+    selector: "CallExpression[callee.name='plannedSlots'] > ArrayExpression > ObjectExpression:has(> Property[key.name='cases'])",
+    message: 'Des cas hors de tout créneau (les « Horaires » d’une tâche) se lisent avec leurs exceptions : hoursSlotsOn(hours, date), ownHoursSchedule(hours) (@ordo/shared).',
+  },
 ];
 
 export const SHARED_SYNTAX_RULES = [

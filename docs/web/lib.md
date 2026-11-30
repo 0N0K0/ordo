@@ -4,11 +4,21 @@ Fonctions et hooks transverses de l'application web : client GraphQL, mutations,
 
 ## Données
 
+### `api-fetch.ts`
+
+- `apiFetch(path, init?)` : toute requête de l'app à l'API (`/api/…`) : cookie de session, et la version de la page dans l'en-tête `x-ordo-version` (`PAGE_VERSION_HEADER`, la constante `__ORDO_VERSION__` que `vite.config.ts` donne à chaque build). L'API refuse les écritures d'une page d'une autre version (`STALE_PAGE`, voir [Erreurs](../business-rules/cross-cutting/errors.md#page-dune-ancienne-version)). Appelé par `graphql-client.ts`, `download.ts` et `features/accounting/lib/document-pdf.tsx`.
+
+Garde eslint : `fetch` direct interdit (`no-restricted-globals`, et `window.fetch`, `globalThis.fetch`, `self.fetch` par `no-restricted-properties`), sauf dans `apiFetch`.
+
+### `reload-app.ts`
+
+- `reloadApp()` : recharge la page sur la version déployée. L'app installée sert ses pages depuis le cache du service worker : une nouvelle version est cherchée (`registration.update()`), et s'il y en a une, elle prend la main d'abord (message `SKIP_WAITING`, la page se recharge une fois qu'elle est active, même si elle ne contrôlait pas la page) ; sinon un simple rechargement. Le « Recharger » des toasts (`RELOAD_ACTION`).
+
 ### `graphql-client.ts`
 
 - `pinWorkspace(id)` : épingle les requêtes de cet onglet à un espace (en-tête `x-ordo-workspace`) ; `null` : suivre le cookie. Le cookie est partagé entre onglets, l'épinglage garde chaque onglet dans son espace. Appelé par `features/workspaces`.
 - `GraphQLRequestError` (classe) : erreur de l'API, avec `code` (défaut `INTERNAL_SERVER_ERROR`), `fields` (messages par champ, lus par `showFormError`) et `extensions` (les autres, par exemple `lost` de `CONFIRMATION_REQUIRED`).
-- `execute(document, variables?)` : lance une opération GraphQL typée (générée par codegen) sur `/api/graphql`, cookie de session compris, dans l'espace de l'onglet. Des `File` dans les variables envoient une requête multipart (spécification GraphQL multipart, fonctions internes `extractFiles`, `buildBody`).
+- `execute(document, variables?)` : lance une opération GraphQL typée (générée par codegen) sur `/api/graphql` (`apiFetch` : cookie de session et version de la page), dans l'espace de l'onglet. Des `File` dans les variables envoient une requête multipart (spécification GraphQL multipart, fonctions internes `extractFiles`, `buildBody`).
 - `executeIn(workspace, document, variables?)` : la même dans un autre espace (notifications d'un autre espace : mails, agenda).
 - `onResponseExtensions(listener)` : suit les `extensions` de toute réponse de l’API qui en a (les automatisations des tâches qu’un changement a appliquées, lues par `TaskAutomationToasts`) ; renvoie de quoi arrêter.
 - Erreurs : serveur injoignable → « Le serveur est injoignable. » (code `NETWORK_ERROR`) ; première erreur GraphQL relancée ; réponse vide ou en erreur → « Une erreur inattendue est survenue. ». Fonction interne `request`.
@@ -93,15 +103,17 @@ Toasts (en haut à droite, `Notifications` de `main.tsx`) : une erreur reste jus
 - `closeToast(id)` : ferme un toast (une sonnerie arrêtée dans un autre onglet).
 - `notifySuccess(message)` : succès (4 s).
 - `notifyWarning(title, message)` : avertissement (8 s).
-- `notifyError(message, actions?)` : erreur, titre « Erreur », persistante ; avec ses actions (`NotifyAction`, ex. « Réessayer »), chacune fermant le toast d'abord.
+- `notifyError(message, actions?, toastId?)` : erreur, titre « Erreur », persistante ; avec ses actions (`NotifyAction`, ex. « Réessayer »), chacune fermant le toast d'abord ; avec `toastId`, un toast de cet id déjà affiché reste seul.
+- `RELOAD_ACTION` : action « Recharger » (`reloadApp`), du toast de nouvelle version (`UpdatePrompt`) et de celui d'une page d'une ancienne version.
 - `onMutationError(error)` : le gestionnaire de tout `onError` (→ `notifyFailure`).
 - `ON_ERROR` : `{ onError: onMutationError }`, options d'une mutation sans toast de succès.
 - `toastCallbacks(message)` : `onSuccess` (toast) et `onError` d'une mutation sans formulaire ; `message` peut être fait du résultat de la mutation : `{ info }` pour un toast d'information quand rien n'a été fait mais que c'est à dire (« Ce chrono était déjà arrêté. »), `null` pour ne pas afficher de toast.
-- `notifyFailure(error, fallback?, actions?)` : échec d'une action quelconque en toast d'erreur : son message, ou « Une erreur inattendue est survenue. » ; une session expirée (`UNAUTHENTICATED`) reste silencieuse (retour à la connexion), une action refusée à sa confirmation (`ActionDeclined`) aussi.
+- `notifyFailure(error, fallback?, actions?)` : échec d'une action quelconque en toast d'erreur : son message, ou « Une erreur inattendue est survenue. » ; une session expirée (`UNAUTHENTICATED`) reste silencieuse (retour à la connexion), une action refusée à sa confirmation (`ActionDeclined`) aussi. Une écriture refusée parce que la page date d'avant une mise à jour (`STALE_PAGE`) : un seul toast d'erreur, persistant, quel que soit le nombre d'écritures refusées (id fixe `ordo-stale-page`), « Cette page date d’avant une mise à jour : rechargez-la. » avec `RELOAD_ACTION`.
 - `ActionDeclined` (classe) : erreur d'une action que l'utilisateur a refusée à sa confirmation (« Action annulée. ») ; elle s'arrête sans toast. Lancée par `withLossConfirmation`.
 - `notifyWithUndo(message, onUndo)` : succès avec bouton « Annuler » (8 s).
-- `notifyProgress(message)` → `ProgressToast` `{ success, error, failure }` : toast avec roue d’attente, sans bouton de fermeture, pendant une action longue (« Envoi sur GitHub… »), changé sur place en toast de succès ou d’erreur (`failure` : règles de `notifyFailure`, fermé quand l’échec est silencieux) ; écarté entre-temps (glissé), l’issue est montrée dans un nouveau toast.
-- Internes : `toastBody` (lignes de texte et boutons `tertiary`), `successToast`, `errorToast` (les toasts de succès et d’erreur, partagés avec `notifyProgress`), `failureMessage` (message d’un échec, `null` quand il est silencieux).
+- `formFailureMessage(error, fallback?)` : message d'un échec d'écriture à montrer dans son formulaire (sous son champ), ou `null` quand il est dit ailleurs : une écriture refusée parce que la page date d'avant une mise à jour (`STALE_PAGE`) va dans son toast avec « Recharger ». Garde eslint : `setError(error.message)` à la main refusé (réglages GitHub).
+- `notifyProgress(message)` → `ProgressToast` `{ success, error, failure }` : toast avec roue d’attente, sans bouton de fermeture, pendant une action longue (« Envoi sur GitHub… »), changé sur place en toast de succès ou d’erreur (`failure` : règles de `notifyFailure`, fermé quand l’échec est silencieux ou que la page date d'avant une mise à jour, dit par son propre toast) ; écarté entre-temps (glissé), l’issue est montrée dans un nouveau toast.
+- Internes : `toastBody` (lignes de texte et boutons `tertiary`), `successToast`, `errorToast` (les toasts de succès et d’erreur, partagés avec `notifyProgress`), `failureMessage` (message d’un échec, `null` quand il est silencieux), `notifiedStalePage` (le toast d’un `STALE_PAGE`, `STALE_PAGE_TOAST`).
 
 eslint interdit `notifications.show` / `update` hors de ce fichier, `notifySuccess` seul dans un `onSuccess`, `{ onError: onMutationError }` écrit à la main, et `notifyError(error.message)`.
 
@@ -212,7 +224,7 @@ La banque de sonneries, générées en Web Audio, sans fichier (une brique commu
 
 - `download(content, filename)` : enregistre un fichier dans le navigateur (blob, ou data URL convertie en blob).
 - `fileName` : réexport de `@ordo/shared`, nom de fichier nettoyé (eslint impose `fileName(titre, extension)`).
-- `fetchDownload(url, filename, fallback)` : télécharge un fichier servi par l'API (archive, relevé) ; erreur de l'API (JSON `error` ou texte) relancée.
+- `fetchDownload(url, filename, fallback)` : télécharge un fichier servi par l'API (archive, relevé) ; erreur de l'API relancée en `GraphQLRequestError` (message et code du JSON `{ error, code }`, ou le texte), lue par `notifyFailure` comme une erreur GraphQL. Interne : `failure(response, fallback)`.
 - `postExport(path, body, filename, fallback?)` : télécharge un export construit par l'API à partir de ce qui est envoyé (PDF d'un tableau, de graphiques, de l'agenda) ; défaut « Le PDF n'a pas pu être créé. ».
 - `PdfTableRow` (interface) et `postTablePdf(table)` : PDF d'un tableau (`/api/exports/table.pdf`) : titre, sous-titre, colonnes, lignes (groupes et lignes indentés), alignements.
 - `downloadCsv(lines, title)` : CSV pour tableurs français : points-virgules, virgules décimales, UTF-8 avec BOM, textes entre guillemets.

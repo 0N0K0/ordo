@@ -1,7 +1,7 @@
-import { dayOfMonthOf, exceptionsOfKind, occurrenceDates, RULE_EXCEPTION_WORDS, withoutException, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException } from '@ordo/shared';
+import { dayOfMonthOf, exceptionsOfKind, occurrenceDates, RULE_EXCEPTION_WORDS, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException } from '@ordo/shared';
 import * as fmt from '../../lib/format';
 import { monthOfDay, yearOfDay } from '../../lib/dates';
-import type { ExceptionEntry, ExceptionsAdd } from './ExceptionsList';
+import type { ExceptionsAdd } from './ExceptionsList';
 
 /** Kind of an occurrence deleted (« supprimée »): it does not take place, nor shows. */
 export const SKIPPED_KIND = RULE_EXCEPTION_WORDS.NONE;
@@ -99,25 +99,6 @@ export const ruleExceptionLines = (rule: Recurrence | null | undefined): Excepti
  * @returns {Recurrence} Rule.
  */
 export const withSkipped = (rule: Recurrence, day: string): Recurrence => withSkippedDays(rule, [day]);
-
-/**
- * « Rien » exceptions of the rules of cases, each restored in the cases given back (a schedule, the « Horaires » of a
- * task, an exception period of a schedule).
- * @template T
- * @param {readonly RepetitionCase<T>[]} cases Cases.
- * @param {(cases: RepetitionCase<T>[]) => void} onChange Change of the cases.
- * @param {string} [prefix] Start of their keys. Optional. Default = « case ».
- * @returns {ExceptionEntry[]} Exceptions.
- */
-export function casesSkippedEntries<T>(cases: readonly RepetitionCase<T>[], onChange: (cases: RepetitionCase<T>[]) => void, prefix = 'case'): ExceptionEntry[] {
-  return skippedLines(
-    cases.map((item) => item.rule),
-    prefix,
-  ).map(({ rule, ...line }) => ({
-    ...line,
-    onRestore: () => onChange(cases.map((item, index) => (index === rule && item.rule ? { ...item, rule: withoutException(item.rule, line.day, line.to) } : item))),
-  }));
-}
 
 /**
  * Whether a day is one of a rule counted from its first day.

@@ -1,4 +1,5 @@
 import type { TypedDocumentString } from '../graphql/graphql';
+import { apiFetch } from './api-fetch';
 
 const ENDPOINT = '/api/graphql';
 
@@ -136,9 +137,8 @@ async function request<TResult>(workspace: string | null, query: string, variabl
   const { body, headers } = buildBody(query, variables);
   let response: Response;
   try {
-    response = await fetch(ENDPOINT, {
+    response = await apiFetch(ENDPOINT, {
       method: 'POST',
-      credentials: 'same-origin',
       headers: { ...headers, accept: 'application/json', ...(workspace ? { 'x-ordo-workspace': workspace } : {}) },
       body,
     });

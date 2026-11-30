@@ -110,9 +110,9 @@ Interne : `LabelDocuments` (documents CRUD par type de libellé), `useTasksMutat
 
 ### `components/TaskHoursField.tsx`
 
-- `TaskHoursField({ value, onChange, readOnly? })` : « Horaires » d'une tâche, dans « Nouvelle tâche » et le panneau : `RepetitionField` (résumé `taskHoursLines`, « N’importe quand » sans horaires, `valid` = `taskHoursSchema`), la fenêtre étant l’éditeur des cas d’un créneau (`ScheduleCases`, `newScheduleCase`) ; synthèse des occurrences supprimées de leurs règles sous le résumé (`exceptions` : interne `hoursExceptionLines`), rétablies dans la fenêtre (« Exceptions », `ExceptionsList`, `casesSkippedEntries`).
+- `TaskHoursField({ value, onChange, readOnly? })` : « Horaires » d'une tâche (`TaskHours` : `{ cases, exceptions }`), dans « Nouvelle tâche » et le panneau : `RepetitionField` (résumé `taskHoursLines`, « N’importe quand » sans horaires, `valid` = `taskHoursSchema`), la fenêtre étant l’éditeur des cas d’un créneau (`ScheduleCases`, `newScheduleCase`) ; synthèse de leurs occurrences supprimées sous le résumé, dans les mots des exceptions d’un créneau (`scheduleExceptionLines` : « Le 8 nov. 2026 : supprimée », « Vacances du 1 au 10 août 2026 : supprimées »), rétablies dans la fenêtre (« Exceptions », `ExceptionsList`, interne `hoursExceptionEntries` : `scheduleExceptionText`, « Rétablir » retire l’exception).
 - `TaskHoursModal({ value, title, onClose, onApply, header? })` : la même fenêtre hors du panneau (cellule « Horaires » du tableau) : `RepetitionModal` sur un brouillon partant des horaires à l’ouverture (montée à l’ouverture), « Appliquer » désactivé tant que `taskHoursSchema` refuse ; `header` : à quoi elle s’applique.
-- Internes `HOURS_CASE_START` (« Début » requis des cas qui le demandent : `hoursCaseNeedsStart`, `HOURS_START_REQUIRED`), `validHours`, `TaskHoursEditor({ draft, setDraft, start })` : `ScheduleCases` (`caseStart`), première erreur de `taskHoursSchema` hors « Début » manquant (montré sous son champ) (`Input.Error`), « Retirer les horaires » ; « Supprimer une occurrence » un jour d’un des cas, sur tous les cas de ce jour (`casesDayAdding`) ; sans horaires : « Aucun horaire : la tâche est faisable à n’importe quelle heure. » et « Ajouter des horaires ».
+- Internes `HOURS_CASE_START` (« Début » requis des cas qui le demandent : `hoursCaseNeedsStart`, `HOURS_START_REQUIRED`), `validHours`, `hoursExceptionEntries`, `TaskHoursEditor({ draft, setDraft, start })` : `ScheduleCases` (`caseStart`), première erreur de `taskHoursSchema` hors « Début » manquant (montré sous son champ) (`Input.Error`), « Retirer les horaires » (`noTaskHours`) ; « Supprimer une occurrence » un jour d’un des cas qu’aucune exception ne couvre, pour tous les cas de ce jour, écrit comme pour un créneau (`hoursDayAdding` de `features/calendar/lib/schedule-exceptions.ts`, depuis `OWN_CASES_START`, proposé depuis aujourd’hui : `withScheduleDay`) ; sans horaires : « Aucun horaire : la tâche est faisable à n’importe quelle heure. » et « Ajouter des horaires ».
 
 ### `components/TaskLocation.tsx`
 
@@ -255,6 +255,8 @@ Internes : `NEW_LABEL_TITLES`, `useLabelCreator(kind)` (ouvre le formulaire du l
 
 - `EffortInput(props: NumberInputProps)` : champ « Effort » (≥ 0, deux décimales, virgule française). Utilisé par le formulaire et le panneau.
 
+La « Durée » d'une tâche, dans le groupe « Charge » du panneau, est le champ commun `DurationInput` (heures, minutes ; voir [Champs](../../components/inputs.md#durationinput)), enregistrée en le quittant avec le libellé et l'effort (`taskPanelFormSchema`).
+
 ### `components/MilestonesPanel.tsx`
 
 - `MilestonesPanel({ projectId })` : jalons d’un projet (paramètres du projet) : ordre (`SegmentedControl`, `useMilestoneOrder`), glisser-déposer en ordre manuel (`SortableArea`), archivés (`useArchivedToggle`), cartes `PlanCard`, création / modification / suppression.
@@ -375,7 +377,7 @@ Internes : `TaskColumnExtras`, `STATUS_CATEGORY_COLORS` (À faire gris, En cours
 
 ### `lib/task-hours-text.ts`
 
-- `taskHoursLines(hours, start)` : « Horaires » d’une tâche en mots, une ligne par cas (`describeScheduleCase`). Utilisé par `TaskHoursField`, `TaskHoursCell`.
+- `taskHoursLines(hours, start)` : « Horaires » d’une tâche en mots, une ligne par cas (`describeScheduleCase` ; leurs exceptions, à part, sous le résumé du champ seulement). Utilisé par `TaskHoursField`, `TaskHoursCell`.
 - `taskHoursText(hours, start)` : les mêmes en un texte (cas séparés par « ; »), vide sans horaires : texte, tri, filtre et export de la colonne « Horaires » (`taskCell`, `sortValue`) ; la cellule montre un cas par ligne.
 
 ### `lib/task-rows.ts`

@@ -109,6 +109,7 @@ graphql(`
     priorityId
     typeId
     effort
+    duration
     startDate
     endDate
     parentId

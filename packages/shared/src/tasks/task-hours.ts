@@ -1,6 +1,7 @@
 import { ruleCountsFromDay } from '../dates/recurrence';
 import { lastAllowedDay } from '../dates/days';
-import { casesSlotsOn, OWN_CASES_START, readScheduleCases, scheduleCasesSchema, type ScheduleCase } from '../calendar/work-schedules';
+import { z } from 'zod';
+import { hoursSlotsOn, OWN_CASES_START, ownHoursSchedule, prunedScheduleExceptions, readScheduleCases, readScheduleExceptions, scheduleCasesSchema, scheduleExceptionsSchema, type ScheduleCase, type ScheduleHours } from '../calendar/work-schedules';
 
 /** Message of a case of the « Horaires » of a task whose rhythm counts from a day not chosen. */
 export const HOURS_START_REQUIRED = 'Choisissez son début : le rythme compte depuis ce jour.';
@@ -13,42 +14,79 @@ export const HOURS_START_REQUIRED = 'Choisissez son début : le rythme compte de
  */
 export const hoursCaseNeedsStart = (item: Pick<ScheduleCase, 'rule'>): boolean => ruleCountsFromDay(item.rule);
 
+/** Refusal of an exception of the « Horaires » of a task other than occurrences « supprimées »: never in the agenda, they are not moved. */
+export const TASK_HOURS_DELETED_ONLY = 'Les horaires d’une tâche n’ont que des occurrences supprimées.';
+
 /**
  * « Horaires » of a task: when it can be done, as cases of days and hours shaped as those of a créneau (20 at most, the
  * same checks and messages: hours or « Journée entière », no overlap…), each case whose rhythm counts from a day with
- * that day chosen (`hoursCaseNeedsStart`); none: any time. Never shown in the agenda.
+ * that day chosen (`hoursCaseNeedsStart`), and their exceptions next to them in the shape of those of a créneau
+ * (`scheduleExceptionsSchema`: one per day), occurrences « supprimées » only (`TASK_HOURS_DELETED_ONLY`); no case: any
+ * time. Never shown in the agenda.
  */
-export const taskHoursSchema = scheduleCasesSchema.superRefine((cases, context) =>
-  cases.forEach((item, index) => {
-    if (hoursCaseNeedsStart(item) && !item.start) context.addIssue({ code: 'custom', path: [index, 'start'], message: HOURS_START_REQUIRED });
-  }),
-);
+export const taskHoursSchema = z.object({
+  cases: scheduleCasesSchema.superRefine((cases, context) =>
+    cases.forEach((item, index) => {
+      if (hoursCaseNeedsStart(item) && !item.start) context.addIssue({ code: 'custom', path: [index, 'start'], message: HOURS_START_REQUIRED });
+    }),
+  ),
+  exceptions: scheduleExceptionsSchema.superRefine((exceptions, context) =>
+    exceptions.forEach((exception, index) => {
+      if (exception.kind !== 'NONE') context.addIssue({ code: 'custom', path: [index, 'kind'], message: TASK_HOURS_DELETED_ONLY });
+    }),
+  ),
+});
+export type TaskHours = z.infer<typeof taskHoursSchema>;
 
 /**
- * Hours of a task stored or received (JSON), validated (invalid cases left out); none: any time.
+ * No « Horaires »: any time.
+ * @returns {TaskHours} Hours.
+ */
+export const noTaskHours = (): TaskHours => ({ cases: [], exceptions: [] });
+
+/**
+ * Hours of a task stored or received (JSON `{ cases, exceptions }`), validated one by one as those of a créneau
+ * (`readScheduleCases`, `readScheduleExceptions`: an invalid one left out); anything else: none (any time).
  * @param {unknown} value Hours.
- * @returns {ScheduleCase[]} Cases.
+ * @returns {TaskHours} Cases and exceptions.
  */
-export const readTaskHours = (value: unknown): ScheduleCase[] => readScheduleCases(value, OWN_CASES_START);
+export function readTaskHours(value: unknown): TaskHours {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return noTaskHours();
+  const { cases, exceptions } = value as { cases?: unknown; exceptions?: unknown };
+  return { cases: readScheduleCases(cases, OWN_CASES_START), exceptions: readScheduleExceptions(exceptions) };
+}
 
 /**
- * Whether the « Horaires » of a task allow a day: a slot of them that day (`casesSlotsOn`); without any, every day.
- * @param {readonly ScheduleCase[]} hours Hours (`readTaskHours`).
+ * « Horaires » of a task as stored: their cases, and their exceptions as those of a créneau keep them
+ * (`prunedScheduleExceptions`: a day « supprimée » that no longer has slots without it is dropped); no case: none at all.
+ * @param {ScheduleHours} hours Hours saved.
+ * @returns {TaskHours} Hours.
+ */
+export function storedTaskHours(hours: ScheduleHours): TaskHours {
+  if (!hours.cases.length) return noTaskHours();
+  return { cases: [...hours.cases], exceptions: prunedScheduleExceptions(ownHoursSchedule(hours)) };
+}
+
+/**
+ * Whether the « Horaires » of a task allow a day: a slot of them that day (`hoursSlotsOn`, their exceptions taken into
+ * account); without any case, every day.
+ * @param {ScheduleHours} hours Hours (`readTaskHours`).
  * @param {string} day Day (YYYY-MM-DD).
  * @returns {boolean} Allowed.
  */
-export const hoursAllowDay = (hours: readonly ScheduleCase[], day: string): boolean => !hours.length || casesSlotsOn(hours, day).length > 0;
+export const hoursAllowDay = (hours: ScheduleHours, day: string): boolean => !hours.cases.length || hoursSlotsOn(hours, day).length > 0;
 
 /**
  * Real « Échéance » of a task: the last day on or before its « Échéance » (the one it goes by) that its « Horaires »
- * allow (due on a Sunday, doable Monday to Friday: the Friday); its « Échéance » without hours; null without
- * « Échéance », or when no day within a year before it is allowed (its « Échéance » is not taken then).
+ * allow (due on a Sunday, doable Monday to Friday: the Friday; a day « supprimée »: the day before); its « Échéance »
+ * without hours; null without « Échéance », or when no day within a year before it is allowed (its « Échéance » is not
+ * taken then).
  * @param {string | null | undefined} deadline « Échéance » it goes by (YYYY-MM-DD).
  * @param {unknown} hours Its « Horaires » (stored, received, or read).
  * @returns {string | null} Day.
  */
 export function taskDueDay(deadline: string | null | undefined, hours: unknown): string | null {
   if (!deadline) return null;
-  const cases = readTaskHours(hours);
-  return cases.length ? lastAllowedDay((day) => hoursAllowDay(cases, day), deadline) : deadline;
+  const read = readTaskHours(hours);
+  return read.cases.length ? lastAllowedDay((day) => hoursAllowDay(read, day), deadline) : deadline;
 }

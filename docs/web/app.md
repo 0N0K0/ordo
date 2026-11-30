@@ -82,7 +82,7 @@ eslint interdit d'écrire ces adresses à la main (voir [Conventions](#conventio
 - `VisibilityToggleIcon.tsx` : `VisibilityToggleIcon`, œil / œil barré du champ mot de passe, à la taille `--psi-icon-size`.
 - `WeekDatesProvider.tsx` : `WeekDatesProvider`, `DatesProvider` en français dont les semaines commencent toujours le lundi (`firstDayOfWeek: 1`), quelle que soit la semaine de l'espace.
 - `NotFoundPage.tsx` : `NotFoundPage`, page 404 : `PageMessage` code « 404 », « Page introuvable », « L'adresse demandée n'existe pas ou a été déplacée. », retour à l'accueil.
-- `UpdatePrompt.tsx` : `UpdatePrompt`, enregistre le service worker (PWA, `virtual:pwa-register/react`), cherche une nouvelle version toutes les heures et, une fois téléchargée, affiche un toast d'information « Nouvelle version d'Ordo » / « Rechargez pour l'utiliser. » avec le bouton « Recharger ». Ne rend rien.
+- `UpdatePrompt.tsx` : `UpdatePrompt`, enregistre le service worker (PWA, `virtual:pwa-register/react`), cherche une nouvelle version toutes les heures et, une fois téléchargée, affiche un toast d'information « Nouvelle version d'Ordo » / « Rechargez pour l'utiliser. » avec le bouton « Recharger » (`RELOAD_ACTION`, voir [lib](lib.md#notifytsx)). Ne rend rien.
 
 ## Mise en page de la zone connectée (`layout/`)
 

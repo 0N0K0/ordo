@@ -1,7 +1,7 @@
 import { dayInMonth, dayOfMonthOf, daysInMonth } from '../dates/months';
 import { plural } from '../core/text';
 import { minutesToTime, timeToMinutes } from '../dates/times';
-import { DAY_MINUTES, timeSlotEnd, type TimeSlotEnd } from '../dates/time-slot';
+import { DAY_MINUTES, durationMinutesSchema, timeSlotEnd, type TimeSlotEnd } from '../dates/time-slot';
 import { z } from 'zod';
 import { END_AFTER_START, endAfter, markdownSchema, optionalText, requiredText, UserError } from '../core/rules';
 import { locatedFields } from '../core/geo';
@@ -50,19 +50,28 @@ export type RoutineAnchor = (typeof ROUTINE_ANCHORS)[number];
 
 const timeOfDay = timeOfDaySchema.nullable().default(null);
 
-/** One time of the day a routine is done in a case (brushing teeth in the morning, at noon, in the evening). */
+/** Refusal of the « Durée » of a moment longer than its range (`momentDurationFits`). */
+export const DURATION_OVER_RANGE = 'La durée dépasse la plage.';
+
+/**
+ * One time of the day a routine is done in a case (brushing teeth in the morning, at noon, in the evening): its range
+ * (when it can be done) and its « Durée » (how long doing it takes), apart from each other.
+ */
 export const routineSlotSchema = z
   .object({
-    /** Its start and its end time (none: any time); saved before with only one of them: 30 min from it or up to it. */
+    /** Start and end time of its range (none: any time); saved before with only one of them: 30 min from it or up to it. */
     fromTime: timeOfDay,
     dueTime: timeOfDay,
-    /** Its duration from its start, in minutes (over several days too: its end time on a later day). Optional. */
+    /** Length of its range from its start, in minutes (over several days too: its end time on a later day). Optional. */
     minutes: z.number().int().min(1, 'Durée nulle.').max(366 * 1440).nullable().optional(),
+    /** « Durée »: the time doing it takes, in minutes (1 minute to 24 hours), within its range; none: not said. Optional. */
+    duration: durationMinutesSchema.nullable().optional(),
     /** Not needed for the day to be done ("2 to 3 times a day": the third one). */
     optional: z.boolean().default(false),
   })
-  // Without a duration, the end after the start (never a zero duration).
-  .refine((slot) => Boolean(slot.minutes) || !slot.fromTime || !slot.dueTime || slot.dueTime > slot.fromTime, { path: ['dueTime'], message: END_AFTER_START });
+  // Without a length of its range, the end after the start (never a zero range).
+  .refine((slot) => Boolean(slot.minutes) || !slot.fromTime || !slot.dueTime || slot.dueTime > slot.fromTime, { path: ['dueTime'], message: END_AFTER_START })
+  .refine(momentDurationFits, { path: ['duration'], message: DURATION_OVER_RANGE });
 export type RoutineSlot = z.infer<typeof routineSlotSchema>;
 
 const monthNumber = z.number().int().min(1).max(12);
@@ -479,7 +488,7 @@ export function shiftTime(time: string, minutes: number): string {
   return minutesToTime((((timeToMinutes(time) + minutes) % 1440) + 1440) % 1440);
 }
 
-/** Minutes a moment of a routine saved with only a start or only an end lasts (the same for its display and its reminders). */
+/** Length of the range of a moment of a routine saved with only a start or only an end (the same for its display and its reminders). */
 export const ROUTINE_DEFAULT_MINUTES = 30;
 
 /**
@@ -510,11 +519,11 @@ export interface MomentSpan {
   end: TimeSlotEnd;
 }
 
-/** What a moment of a routine says of its hours: its start (« fromTime »), its end time (« dueTime ») and its duration. */
+/** What a moment of a routine says of its range: its start (« fromTime »), its end time (« dueTime ») and its length. */
 export interface MomentHours {
   fromTime: string | null;
   dueTime: string | null;
-  /** Duration from its start, in minutes (over several days too); none: from its start to its end time. Optional. */
+  /** Length of its range from its start, in minutes (over several days too); none: from its start to its end time. Optional. */
   minutes?: number | null;
 }
 
@@ -535,6 +544,17 @@ export function momentSpan(moment: MomentHours): MomentSpan | null {
 }
 
 /**
+ * Whether the « Durée » of a moment of a routine fits in its range (`momentSpan`): always without a duration or
+ * without a range (any time: its bounds, 24 hours at most, are enough).
+ * @param {MomentHours & { duration?: number | null }} moment Moment.
+ * @returns {boolean} It fits.
+ */
+export function momentDurationFits(moment: MomentHours & { duration?: number | null }): boolean {
+  const span = momentSpan(moment);
+  return !moment.duration || !span || moment.duration <= span.minutes;
+}
+
+/**
  * Moment of a routine from a span (`TimeSlotFields`): its start, its end time and its duration.
  * @param {M} moment Moment (its other fields, « Facultatif », kept).
  * @param {{ start: string, minutes: number }} span Start and duration.
@@ -548,8 +568,8 @@ export const momentFromSpan = <M extends MomentHours>(moment: M, span: { start: 
 });
 
 /**
- * Moment with other hours of a day, given from one of its occurrences (the agenda): over one day, those hours (its
- * duration saved before left out); over several days, its duration kept, its start and its end moved as much as
+ * Moment with other hours of a day, given from one of its occurrences (the agenda): over one day, those hours (the
+ * length of its range saved before left out); over several days, that length kept, its start and its end moved as much as
  * they were (a block dragged keeps its days; its end time changed alone lengthens or shortens it).
  * @param {M} moment Moment.
  * @param {{ fromTime: string | null, dueTime: string | null }} times New hours of the day (its end: on its end day).

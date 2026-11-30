@@ -1,9 +1,20 @@
+import { z } from 'zod';
 import { timeToMinutes, minutesToTime } from './times';
 import { addDays, weekdayOfDate } from './days';
 import { WEEKDAY_SHORT_LABELS } from './weeks';
 
 /** Minutes in a day. */
 export const DAY_MINUTES = 1440;
+
+/**
+ * A duration in minutes, from 1 minute to 24 hours: a dead time, a saved timer, the « Durée » of a task or of a moment
+ * of a routine (the time it takes to do it).
+ */
+export const durationMinutesSchema = z
+  .number({ error: 'Durée attendue.' })
+  .int()
+  .min(1, 'Au moins 1 minute.')
+  .max(DAY_MINUTES, '24 heures maximum.');
 
 /** End of a time slot: its time of the day and the days after its start day (0: the same day). */
 export interface TimeSlotEnd {

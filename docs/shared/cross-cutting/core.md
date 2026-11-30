@@ -178,7 +178,7 @@ Le moteur commun de l’héritage des sous-tâches et sous-routines (`effectiveT
 | `INHERIT_STATES` / `InheritState` | `INHERITED` (la valeur du parent, en direct), `OWN` (la sienne ; toujours pour un élément du premier niveau), `CLEARED` (vidé exprès, « aucun »). |
 | `INHERIT_SOURCES` / `InheritSource`, `INHERIT_SOURCE_LABELS` | D’où vient la valeur suivie : `OWN`, `PARENT`, `MILESTONE`, `PROJECT`, `SPRINT` ; les mots affichés après une valeur qui n’est pas propre (« parent », « jalon », « projet », « sprint »). |
 | `InheritingItem`, `FieldOrigin`, `InheritedColumns`, `ResolvedInheritance` | Élément qui hérite (`parentId`, `inheritedFields`), état et source d’un champ (`field`, `state`, `source`, `sourceId` : parent, jalon, projet ou sprint), colonnes de chaque champ (un lieu : texte et point). |
-| `isEmptyValue(value)` | Vide : `null`, `undefined`, texte vide, liste vide. |
+| `isEmptyValue(value)` | Vide : `null`, `undefined`, texte vide, liste vide, objet dont toutes les valeurs sont vides (les « Horaires » d’une tâche sans cas ni exception) ; un objet sans clé n’est pas vide. |
 | `marksInherited(item, field)` | La liste de l’élément marque le champ hérité, l’élément ayant un parent. Garde eslint (API, partagé, web) : pas de `….inheritedFields.includes(…)` écrit à la main. |
 | `inheritsField(item, field, byId)` | Le champ est hérité : `marksInherited` et le parent connu. |
 | `inheritanceOwner(item, field, byId)` | Élément dont la valeur est suivie : lui-même, ou en remontant les parents tant qu’ils héritent (une boucle s’arrête). |
@@ -220,6 +220,13 @@ Les pages vers lesquelles mènent les sonneries, aussi pour le serveur (lien d'u
 | --- | --- |
 | `APP_PATHS` | `home` (`/`), `tasks`, `routines`, `calendar`, `alarms`, `account` : le web en fait ses `PAGES`. |
 | `projectPath(id, tab?)`, `taskPath(task)` | Page d'un projet (sur un onglet) ; page d'une tâche (l'onglet « tasks » de son projet, sinon « Tâches », `task=<id>`). Le web les réexporte (`app/pages.ts`). |
+
+## `page-version.ts` — version de la page
+
+| Export | Rôle |
+| --- | --- |
+| `PAGE_VERSION_HEADER` | `x-ordo-version` : en-tête portant la version de la build du web d'où vient une requête (`apiFetch` du web ; `public/push-sw.js` l'écrit en clair). |
+| `STALE_PAGE_CODE` | `STALE_PAGE` : code d'erreur d'une écriture refusée parce que sa page date d'avant la version déployée (voir [Erreurs](../../business-rules/cross-cutting/errors.md#page-dune-ancienne-version)). |
 
 ## `people/` — personnes : coordonnées, dates de naissance, anniversaires
 

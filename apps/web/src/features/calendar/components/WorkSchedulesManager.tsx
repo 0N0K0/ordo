@@ -191,7 +191,7 @@ function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkSchedule
  * @param {{ schedule: { cases: unknown, startDate: string } }} props Component props.
  * @returns {JSX.Element} Lines.
  */
-function ScheduleHours({ schedule }: { schedule: { cases: unknown; startDate: string } }) {
+function ScheduleCasesLines({ schedule }: { schedule: { cases: unknown; startDate: string } }) {
   return <StackedLines size="xs" lines={readScheduleCases(schedule.cases, schedule.startDate).map((item) => describeScheduleCase(item, schedule.startDate))} />;
 }
 
@@ -333,7 +333,7 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
                     <Text size="sm">{typeLabel}</Text>
                   </Group>
                 ),
-                hours: <ScheduleHours schedule={schedule} />,
+                hours: <ScheduleCasesLines schedule={schedule} />,
               };
             }
             return {
@@ -371,7 +371,7 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
               hours: (
                 <>
                   <Stack gap={0}>
-                    <ScheduleHours schedule={schedule} />
+                    <ScheduleCasesLines schedule={schedule} />
                     {exceptions.length > 0 && (
                       <Tooltip
                         multiline

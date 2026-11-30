@@ -103,12 +103,13 @@ const STATUS_OF: Record<string, number> = {
   CONFLICT: 409,
   TOO_MANY_REQUESTS: 429,
   SERVICE_UNAVAILABLE: 503,
+  STALE_PAGE: 409,
 };
 
 /**
- * Answers a failed route: an error of a service with its message as JSON (`{ error }`), or as plain text when a page is
- * asked (a link, a preview frame), and the status of its code; any other error logged and answered 500 without detail
- * (the client shows its own message).
+ * Answers a failed route: an error of a service with its message and its code as JSON (`{ error, code }`), or its
+ * message as plain text when a page is asked (a link, a preview frame), and the status of its code; any other error
+ * logged and answered 500 without detail (the client shows its own message).
  * @param {Response} res Response.
  * @param {unknown} error Error caught.
  * @param {string} context What failed, for the log.
@@ -120,7 +121,7 @@ export function sendServiceError(res: Response, caught: unknown, context: string
   if (error instanceof GraphQLError && status) {
     res.status(status);
     if (res.req.accepts(['json', 'html']) === 'html') res.type('text/plain').send(error.message);
-    else res.json({ error: error.message });
+    else res.json({ error: error.message, code: error.extensions.code });
     return;
   }
   console.error(context, error);

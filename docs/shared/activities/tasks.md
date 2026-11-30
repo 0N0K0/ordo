@@ -10,7 +10,8 @@ Voir aussi : [Règles : tâches](../../business-rules/activities/tasks.md), [Rè
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `taskLabelSchema`                                 | Libellé de tâche : `requiredText()` (requis, 250 caractères max).                                                                                                                  |
 | `effortSchema`                                    | Effort : nombre (« Nombre attendu. »), ≥ 0 (« L’effort ne peut pas être négatif. »), ≤ 1 000 000 (« Valeur trop grande. »), facultatif.                                                         |
-| `effortFieldSchema`, `taskPanelFormSchema`         | Effort tel qu’un champ nombre le tient (`''` devient `null`, puis `effortSchema`) ; libellé et effort (`{ label, effort }`) : les textes du panneau d’une tâche, enregistrés en les quittant. |
+| `effortFieldSchema`, `taskPanelFormSchema`         | Effort tel qu’un champ nombre le tient (`''` devient `null`, puis `effortSchema`) ; libellé, effort et « Durée » (`{ label, effort, duration }`) : les champs du panneau d’une tâche enregistrés en les quittant. |
+| `taskDurationSchema`                               | « Durée » d’une tâche (le temps qu’il faut pour la faire), en minutes : `durationMinutesSchema` (1 minute à 24 heures) ou `null`, comme celle d’un moment de routine. |
 | `commentBodySchema`                               | Commentaire : `markdownTextSchema` (65 536 max) non vide (« Le commentaire est vide. »). Les textes markdown suivent `markdownSchema` de [core](../cross-cutting/core.md) (`core/rules.ts`).    |
 | `HANDLE_MAX`                                      | `39` (comme les identifiants GitHub).                                                                                                                                                           |
 | `handleSchema`                                    | Identifiant de mention `@` : `trim`, minuscules, 2 à 39 caractères, lettres, chiffres, « - » et « _ », ni « - » ni « _ » au début ou à la fin.                                                  |
@@ -38,7 +39,7 @@ Champs de `taskFormSchema` :
 | `parentId`, `milestoneId`                     | Facultatifs.                                                                                                  |
 | `beneficiaryIds`, `beneficiaryRelationIds`    | « Bénéficiaires » : contributeurs et relations pour qui est la tâche.                                         |
 | `slotCondition`                               | Condition de créneaux, celle des routines (voir [calendar](calendar.md)) ; `null` : n'importe quand.            |
-| `hours`                                       | « Horaires » : `taskHoursSchema` (voir [`task-hours.ts`](#task-hoursts--horaires-dune-tâche)), `[]` par défaut ; `TaskInput.hours` : `null` = aucun, omis = inchangé. |
+| `hours`                                       | « Horaires » : `taskHoursSchema` (voir [`task-hours.ts`](#task-hoursts--horaires-dune-tâche)), `noTaskHours()` par défaut, `null` dans le formulaire une fois vidé ; `TaskInput.hours` : `null` = aucun, omis = inchangé. |
 | `location`                                    | Lieu : texte, 250 max, vide devient `null` ; avec `locationPointFields` (son point, sans trajet). |
 | `links`                                       | Liens : `itemLinksSchema` (voir [core](../cross-cutting/core.md)), `[]` par défaut.               |
 | `reminders`                                   | Rappels : `taskRemindersSchema` (voir [dates](../cross-cutting/dates.md)), « À HH:MM » et « N jours avant, à HH:MM » seulement, `[]` par défaut. |
@@ -64,11 +65,14 @@ Champs de `taskFormSchema` :
 
 | Export | Rôle |
 | ------ | ---- |
-| `taskHoursSchema` | « Horaires » d'une tâche : les cas d'un créneau (`scheduleCasesSchema`, voir [calendar](calendar.md)), mêmes règles et messages ; en plus, un cas qui demande son début (`hoursCaseNeedsStart`) sans `start` est refusé : `HOURS_START_REQUIRED` (chemin `[index, 'start']`) ; aucun : n'importe quand. |
+| `taskHoursSchema`, `TaskHours` | « Horaires » d'une tâche, `{ cases, exceptions }` : les cas d'un créneau (`scheduleCasesSchema`, voir [calendar](calendar.md)), mêmes règles et messages, un cas qui demande son début (`hoursCaseNeedsStart`) sans `start` refusé : `HOURS_START_REQUIRED` (chemin `['cases', index, 'start']`) ; leurs exceptions à la forme de celles d’un créneau (`scheduleExceptionsSchema` : une par jour ou par période), occurrences supprimées seulement (`TASK_HOURS_DELETED_ONLY`, chemin `['exceptions', index, 'kind']`) ; aucun cas : n'importe quand. |
+| `TASK_HOURS_DELETED_ONLY` | « Les horaires d’une tâche n’ont que des occurrences supprimées. » |
+| `noTaskHours()` | Aucun horaire (`{ cases: [], exceptions: [] }`) : défaut du formulaire, horaires retirés ou vidés exprès, lecture d’une valeur illisible. |
 | `HOURS_START_REQUIRED` | « Choisissez son début : le rythme compte depuis ce jour. » |
 | `hoursCaseNeedsStart(item)` | Le cas demande-t-il son « Début » : sa règle compte depuis un jour (`ruleCountsFromDay`). |
-| `readTaskHours(value)` | Horaires stockés ou reçus (JSON) validés, cas invalides écartés (`readScheduleCases`). |
-| `hoursAllowDay(hours, day)` | Les horaires permettent un jour : un horaire ce jour-là (`casesSlotsOn`) ; sans horaires, chaque jour. Utilisé par `taskDueDay`, `taskRings`, `taskExcludedDay` (web). |
+| `readTaskHours(value)` | Horaires stockés ou reçus (JSON `{ cases, exceptions }`) validés un à un comme ceux d’un créneau (`readScheduleCases`, `readScheduleExceptions` : un invalide écarté) ; autre chose : aucun. Le seul lecteur, pour la tâche comme pour celle qui en hérite. |
+| `storedTaskHours(hours)` | Horaires tels qu’enregistrés (API, `taskHoursData`) : leurs cas, et leurs exceptions élaguées comme celles d’un créneau (`prunedScheduleExceptions` sur `ownHoursSchedule`) ; sans cas, aucun. |
+| `hoursAllowDay(hours, day)` | Les horaires permettent un jour : un horaire ce jour-là (`hoursSlotsOn`, un jour supprimé n’en a aucun) ; sans cas, chaque jour. Utilisé par `taskDueDay`, `taskRings`, `taskExcludedDay` (web). |
 | `taskDueDay(deadline, hours)` | Échéance réelle : le dernier jour, l’échéance comprise, que les horaires permettent (`lastAllowedDay`) ; sans horaires l’échéance ; null sans échéance ou sans jour permis dans l’année. Utilisé par `effectiveTask` (`dueDay`), `taskRings`, `upcomingReminders`. |
 
 Le test « faisable » est `conditionAllowsAt(condition, slotsOn, date, time, hours)` (voir [calendar](calendar.md)).

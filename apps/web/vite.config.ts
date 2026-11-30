@@ -1,11 +1,39 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+/**
+ * Version of this build, sent by its pages with every request (`x-ordo-version`): the API refuses the writes of a page
+ * of another version than the one deployed with it.
+ */
+const VERSION = new Date().toISOString();
+
+/**
+ * Writes the version of the build beside it: `version.json`, read by the API when it starts (the version deployed),
+ * and `version.js`, loaded by the service worker (the version of its own requests, push-sw.js).
+ * @returns {Plugin} Plugin.
+ */
+function versionFiles(): Plugin {
+  return {
+    name: 'ordo-version-files',
+    apply: 'build',
+    /**
+     * Adds both files to the build.
+     * @returns {void}
+     */
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: VERSION }) });
+      this.emitFile({ type: 'asset', fileName: 'version.js', source: `self.ORDO_VERSION = ${JSON.stringify(VERSION)};\n` });
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig({
+  define: { __ORDO_VERSION__: JSON.stringify(VERSION) },
   plugins: [
     react(),
+    versionFiles(),
     // Installable app: the interface is cached (it opens without network), the data never is (/api always
     // goes to the server). A new version is offered, not forced (see UpdatePrompt).
     VitePWA({
@@ -35,8 +63,9 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         // The app bundle is large (charts, calendar, editors…).
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-        // Push notifications: the handlers of `push` and `notificationclick`, a classic script of public/.
-        importScripts: ['/push-sw.js'],
+        // Push notifications: the handlers of `push` and `notificationclick`, a classic script of public/, after the
+        // version of the build its requests carry.
+        importScripts: ['/version.js', '/push-sw.js'],
       },
     }),
   ],

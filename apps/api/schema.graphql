@@ -4208,7 +4208,7 @@ type Routine {
   locationLon: Float
 
   """
-  Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, optional }]: start, end time, duration in minutes (over several days too).
+  Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional }]: their range (start, end time, its length in minutes, over several days too) and their « Durée » (`duration`: the time doing it takes, in minutes, within the range).
   """
   moments: JSON!
 
@@ -4489,7 +4489,7 @@ input RoutineInput {
   locationLon: Float
 
   """
-  Moments, [{ fromTime, dueTime, minutes, optional }]: start, end time, duration in minutes (over several days too).
+  Moments, [{ fromTime, dueTime, minutes, duration?, optional }]: their range (start, end time, its length in minutes, over several days too) and their « Durée » (`duration`: the time doing it takes, in minutes, within the range).
   """
   moments: JSON
 
@@ -5614,6 +5614,11 @@ type Task {
   """
   dueDay: Date
 
+  """
+  « Durée »: the time doing it takes, in minutes (1 minute to 24 hours); not inherited.
+  """
+  duration: Int
+
   """Values it goes by."""
   effective: TaskEffective!
 
@@ -5647,7 +5652,7 @@ type Task {
   githubUrl: String
 
   """
-  « Horaires »: days and hours it can be done, cases shaped as those of a schedule (`taskHoursSchema`); empty: any time. With a slot condition, doable only when both allow it.
+  « Horaires »: days and hours it can be done (`taskHoursSchema`): { cases, exceptions }, cases shaped as those of a schedule and their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); no case: any time. With a slot condition, doable only when both allow it.
   """
   hours: JSON!
   id: ID!
@@ -5834,7 +5839,9 @@ type TaskEffective {
   """« Échéance » it goes by."""
   deadline: Date
 
-  """« Horaires » it goes by (cases of days and hours; empty: any time)."""
+  """
+  « Horaires » it goes by: { cases, exceptions } (cases of days and hours, their occurrences « supprimées » next to them; no case: any time).
+  """
   hours: JSON!
   location: String
   locationLat: Float
@@ -5871,11 +5878,16 @@ input TaskInput {
   deadTimes: [DeadTimeInput!]
   deadline: Date
   description: String
+
+  """
+  « Durée »: the time doing it takes, in minutes, 1 to 1 440; null: none.
+  """
+  duration: Int
   effort: Float
   endDate: Date
 
   """
-  « Horaires »: cases of days and hours, as those of a schedule (20 at most, no overlapping hours); null or empty: any time.
+  « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused.
   """
   hours: JSON
 
@@ -6039,11 +6051,16 @@ input TaskUpdateInput {
   deadTimes: [DeadTimeInput!]
   deadline: Date
   description: String
+
+  """
+  « Durée »: the time doing it takes, in minutes, 1 to 1 440; null: none.
+  """
+  duration: Int
   effort: Float
   endDate: Date
 
   """
-  « Horaires »: cases of days and hours, as those of a schedule (20 at most, no overlapping hours); null or empty: any time.
+  « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused.
   """
   hours: JSON
 
