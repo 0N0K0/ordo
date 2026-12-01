@@ -1,10 +1,8 @@
-import { dayOfMonthOf, exceptionsOfKind, occurrenceDates, RULE_EXCEPTION_WORDS, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException } from '@ordo/shared';
+import { dayOfMonthOf, exceptionEnd, occurrenceDates, ruleExceptions, RULE_EXCEPTION_WORDS, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException, type RuleExceptionKind } from '@ordo/shared';
 import * as fmt from '../../lib/format';
 import { monthOfDay, yearOfDay } from '../../lib/dates';
 import type { ExceptionsAdd } from './ExceptionsList';
-
-/** Kind of an occurrence deleted (« supprimée »): it does not take place, nor shows. */
-export const SKIPPED_KIND = RULE_EXCEPTION_WORDS.NONE;
+import type { PeriodExceptionChange } from './PeriodExceptions';
 
 /** One exception of a repetition in words, the same in every summary: its day (to sort them) and its text. */
 export interface ExceptionLine {
@@ -12,19 +10,35 @@ export interface ExceptionLine {
   key: string;
   /** Day it starts (YYYY-MM-DD), to sort them. */
   day: string;
-  /** A period « supprimée »: its last day (to restore it, `withoutException`). Optional. */
+  /** A period: its last day (to restore it, `withoutException`). Optional. */
   to?: string | null;
-  /** « 3 novembre 2026 : supprimée », « Du 3 au 12 nov. 2026 : occurrences supprimées ». */
+  /** « Le 3 nov. 2026 : supprimée », « Fermeture du 1 au 10 août 2026 : supprimées » (`exceptionInWords`). */
   text: string;
 }
 
+/** What an exception is in words: its days, its kind, its reason. */
+export interface WordedException {
+  date: string;
+  to?: string | null;
+  kind: RuleExceptionKind;
+  reason?: string | null;
+}
+
 /**
- * Text of an exception on one day: « 3 novembre 2026 : supprimée », « 4 novembre 2026 : déplacée au 6 novembre 2026 ».
- * @param {string} day Day of the occurrence (YYYY-MM-DD).
- * @param {string} kind What it is (« rien », « annulée », « autres horaires »…).
+ * An exception in words, the same in every list and summary: its reason and its days (`periodInWords`), then its kind
+ * in the words of every exception (`RULE_EXCEPTION_WORDS`, in the plural over a period) and what it changes:
+ * « Le 8 nov. 2026 : supprimée », « Fermeture du 1 au 10 août 2026 : supprimées », « Le 4 nov. 2026 : modifiée
+ * (déplacée au ven. 6 nov., à 18:00) », « Formation du 3 au 5 nov. 2026 : modifiées (autres horaires) ».
+ * @param {WordedException} exception Exception.
+ * @param {readonly string[]} [details] What it changes (« autres horaires », « à 18:00 »…). Optional. Default = none.
  * @returns {string} Text.
  */
-export const exceptionText = (day: string, kind: string): string => `${fmt.capitalize(fmt.dayInWords(day))} : ${kind}`;
+export function exceptionInWords(exception: WordedException, details: readonly string[] = []): string {
+  const end = exceptionEnd(exception);
+  const period = periodInWords(exception.date, end);
+  const kind = `${RULE_EXCEPTION_WORDS[exception.kind]}${end > exception.date ? 's' : ''}${details.length ? ` (${details.join(', ')})` : ''}`;
+  return `${exception.reason ? `${exception.reason} ${period}` : fmt.capitalize(period)} : ${kind}`;
+}
 
 /**
  * Action on an exception of its parent an item follows and never changes, opening the parent: « Modifier dans la
@@ -68,49 +82,43 @@ export function periodInWords(from: string, to: string): string {
   return `du ${yearOfDay(from) === yearOfDay(to) ? fmt.dayShort(from) : fmt.day(from)} au ${fmt.day(to)}`;
 }
 
-/** Kind of a period of occurrences deleted. */
-const SKIPPED_PERIOD_KIND = 'occurrences supprimées';
-
 /**
- * « Supprimée » exceptions of rules (a rule, or the rules of cases): one line per day without its occurrence, one per
- * period (« Du 3 au 12 nov. 2026 : occurrences supprimées »).
+ * Exceptions « supprimée » of rules (a rule, or the rules of cases), in words (`exceptionInWords`): a day or a period
+ * each.
  * @param {readonly (Recurrence | null | undefined)[]} rules Rules.
  * @param {string} [prefix] Start of their keys (several groups of rules in one list). Optional. Default = « rule ».
  * @returns {(ExceptionLine & { rule: number })[]} Lines, with the index of their rule (a period: its first day).
  */
 export function skippedLines(rules: readonly (Recurrence | null | undefined)[], prefix = 'rule'): (ExceptionLine & { rule: number })[] {
   return rules.flatMap((rule, index) =>
-    exceptionsOfKind(rule, 'NONE').map(({ date, to }) => ({
-      key: `${prefix}-${index}-${date}${to ? `-${to}` : ''}`,
-      day: date,
-      to: to ?? null,
-      text: to ? `${fmt.capitalize(periodInWords(date, to))} : ${SKIPPED_PERIOD_KIND}` : exceptionText(date, SKIPPED_KIND),
-      rule: index,
-    })),
+    ruleExceptions(rule)
+      .filter((exception) => exception.kind === 'NONE')
+      .map((exception) => ({ key: `${prefix}-${index}-${exception.date}${exception.to ? `-${exception.to}` : ''}`, day: exception.date, to: exception.to ?? null, text: exceptionInWords(exception), rule: index })),
   );
 }
 
 /**
- * What an occurrence of a rule changed alone is, in the words of every exceptions summary: « annulée », « déplacée au
- * ven. 6 nov. », « à 18:00 », joined by commas.
- * @param {RuleException} change Exception « annulée » or « modifiée ».
- * @returns {string} Text.
+ * What an exception « modifiée » of a rule changes, in the words of every exceptions summary: « déplacée au ven.
+ * 6 nov. », « à 18:00 », « 120,00 € ».
+ * @param {RuleException} change Exception.
+ * @returns {string[]} Changes (none: « modifiée » alone).
  */
-export function ruleChangeKind(change: RuleException): string {
-  if (change.kind === 'CANCELLED') return RULE_EXCEPTION_WORDS.CANCELLED;
-  const kinds = [...(change.startDate && change.startDate !== change.date ? [`déplacée au ${fmt.weekday(change.startDate)}`] : []), ...(change.time ? [`à ${change.time}`] : [])];
-  return kinds.length ? kinds.join(', ') : RULE_EXCEPTION_WORDS.MOVED;
-}
+export const ruleChangeDetails = (change: RuleException): string[] =>
+  change.kind !== 'MOVED'
+    ? []
+    : [
+        ...(change.startDate && change.startDate !== change.date ? [`déplacée au ${fmt.weekday(change.startDate)}`] : []),
+        ...(change.time ? [`à ${change.time}`] : []),
+        ...(change.amount !== null && change.amount !== undefined ? [fmt.money(change.amount)] : []),
+      ];
 
 /**
- * Exceptions of a rule, in words: its « rien » days, then its occurrences cancelled or changed alone.
+ * Exceptions of a rule, in words (`exceptionInWords`): every kind, a day or a period each, with what it changes.
  * @param {Recurrence | null | undefined} rule Rule.
  * @returns {ExceptionLine[]} Lines.
  */
-export const ruleExceptionLines = (rule: Recurrence | null | undefined): ExceptionLine[] => [
-  ...skippedLines([rule]),
-  ...exceptionsOfKind(rule, 'CANCELLED', 'MOVED').map((change) => ({ key: `change-${change.date}`, day: change.date, text: exceptionText(change.date, ruleChangeKind(change)) })),
-];
+export const ruleExceptionLines = (rule: Recurrence | null | undefined): ExceptionLine[] =>
+  ruleExceptions(rule).map((exception) => ({ key: `rule-${exception.date}${exception.to ? `-${exception.to}` : ''}`, day: exception.date, to: exception.to ?? null, text: exceptionInWords(exception, ruleChangeDetails(exception)) }));
 
 /**
  * Rule with a « rien » exception more (in place of what that day had): the occurrence of that day does not take place.
@@ -183,3 +191,32 @@ export const casesDayAdding = <T>(cases: readonly RepetitionCase<T>[], start: st
   ),
   description: CASES_ADD_DESCRIPTION,
 });
+
+/**
+ * Exception of a rule once changed in its card (`PeriodExceptions`): its period, kind or reason; « supprimée » or
+ * « annulée » without what « modifiée » changes; over a period, never moved to another day.
+ * @param {RuleException} exception Exception.
+ * @param {PeriodExceptionChange} changes Changes.
+ * @returns {RuleException} Exception.
+ */
+export function changedRuleException(exception: RuleException, changes: PeriodExceptionChange): RuleException {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- set again below, when it has one.
+  const { to: _to, startDate, time, amount, ...rest } = { ...exception, ...changes };
+  const to = 'to' in changes ? changes.to : exception.to;
+  const period = Boolean(to && to > rest.date);
+  return {
+    ...rest,
+    ...(period && { to }),
+    ...(rest.kind === 'MOVED' && { ...(!period && startDate && { startDate }), ...(time && { time }), ...(amount !== null && amount !== undefined && { amount }) }),
+  };
+}
+
+/**
+ * Name of an occurrence cancelled with the reason of its exception, as the calendar shows it (struck through): « Cours
+ * de piano · Fermeture »; its name alone otherwise.
+ * @param {string} label Name of the occurrence.
+ * @param {boolean} cancelled Cancelled.
+ * @param {string | null | undefined} reason « Motif » of its exception.
+ * @returns {string} Name.
+ */
+export const cancelledTitle = (label: string, cancelled: boolean, reason: string | null | undefined): string => (cancelled && reason ? `${label} · ${reason}` : label);

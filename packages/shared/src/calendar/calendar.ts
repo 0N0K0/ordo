@@ -5,7 +5,7 @@ import { locatedFields } from '../core/geo';
 import { itemLinksSchema } from '../core/links';
 import { linkedDocumentsFields } from '../core/documents';
 import { recurrenceSchema, storedRepetition, type Recurrence } from '../dates/recurrence';
-import type { RuleException } from '../dates/rule-exceptions';
+import { ruleExceptionSchema, type RuleException, type RuleExceptionKind } from '../dates/rule-exceptions';
 import { daySchema, timeOfDaySchema, endDaySchema, startDaySchema } from '../dates/times';
 import { eventRemindersSchema } from '../dates/reminders';
 import { colorSchema } from '../core/workspace';
@@ -153,10 +153,25 @@ export function postponedRestoreRefusal(day: string): string {
   return `Supprimez d’abord le report du ${text}${text.endsWith('.') ? '' : '.'}`;
 }
 
-/** An exception of an event as its table keeps it (`CalendarEventException`): the day of its rule, and its kind. */
+/**
+ * An exception written from the list of the exceptions of a series (`EventExceptionWritten` of the API): a day or a
+ * period, its kind, its reason (« Motif », 250 characters), and « modifiée » its hours (the whole day, or a start and an
+ * end, Paris time: « Une occurrence modifiée a ses propres horaires. »).
+ */
+export const eventExceptionWrittenSchema = ruleExceptionSchema
+  .pick({ date: true, to: true, kind: true, reason: true })
+  .extend({ allDay: z.boolean().nullish(), startTime: timeOfDaySchema.nullish(), endTime: timeOfDaySchema.nullish() })
+  .refine((item) => !item.to || item.to >= item.date, { path: ['to'], message: END_AFTER_START })
+  .refine((item) => item.kind !== 'MOVED' || Boolean(item.allDay) || Boolean(item.startTime && item.endTime), { path: ['startTime'], message: 'Une occurrence modifiée a ses propres horaires.' });
+
+/** An exception of an event as its table keeps it (`CalendarEventException`): the day of its rule (or a period), its kind and its reason. */
 export interface EventExceptionRow {
-  /** Day of its rule (YYYY-MM-DD). */
+  /** Day of its rule (YYYY-MM-DD); a period: its first day. */
   date: string;
+  /** A period: its last day, included. Optional. */
+  to?: string | null;
+  /** « Motif ». Optional. */
+  reason?: string | null;
   /** Deleted alone: no occurrence that day. */
   cancelled: boolean;
   /** Cancelled: shown struck through, not taking place. */
@@ -164,13 +179,28 @@ export interface EventExceptionRow {
 }
 
 /**
+ * Kind of a row of the exceptions of an event: deleted alone « supprimée » (`cancelled`), cancelled « annulée »
+ * (`calledOff`), any other « modifiée » (it takes place).
+ * @param {{ cancelled: boolean, calledOff: boolean }} row Row.
+ * @returns {RuleExceptionKind} Kind.
+ */
+export const eventRowKind = (row: { cancelled: boolean; calledOff: boolean }): RuleExceptionKind => (row.cancelled ? 'NONE' : row.calledOff ? 'CANCELLED' : 'MOVED');
+
+/**
+ * Flags of a row of the exceptions of an event for a kind (`eventRowKind` the other way).
+ * @param {RuleExceptionKind} kind Kind.
+ * @returns {{ cancelled: boolean, calledOff: boolean }} Flags.
+ */
+export const eventRowFlags = (kind: RuleExceptionKind): { cancelled: boolean; calledOff: boolean } => ({ cancelled: kind === 'NONE', calledOff: kind === 'CANCELLED' });
+
+/**
  * Exceptions of the rule of an event from the rows of its table, the one place they live: one deleted alone
- * « supprimée », one cancelled « annulée », any other « modifiée » (it takes place).
+ * « supprimée », one cancelled « annulée », any other « modifiée » (it takes place); a day or a period, with its reason.
  * @param {readonly EventExceptionRow[]} rows Rows of its table.
  * @returns {RuleException[]} Exceptions.
  */
 export const eventRuleExceptions = (rows: readonly EventExceptionRow[]): RuleException[] =>
-  rows.map((row) => ({ date: row.date, kind: row.cancelled ? 'NONE' : row.calledOff ? 'CANCELLED' : 'MOVED' }));
+  rows.map((row) => ({ date: row.date, ...(row.to && row.to > row.date && { to: row.to }), kind: eventRowKind(row), ...(row.reason && { reason: row.reason }) }));
 
 /**
  * Rule of an event as every reader reads it: its rule as stored (its rhythm alone) with the exceptions of its table

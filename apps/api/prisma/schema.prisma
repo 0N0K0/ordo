@@ -1802,8 +1802,13 @@ model CalendarEventException {
   id           String        @id @default(cuid())
   eventId      String
   event        CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  /// Date of the occurrence in the series.
+  /// Date of the occurrence in the series (a period: its first day).
   date         DateTime      @db.Date
+  /// A period: its last day, included (none: that day only). A period never moves its days: no label, place, links,
+  /// days nor travel of its own (those of its series), only its hours (« modifiée ») or its kind.
+  to           DateTime?     @db.Date
+  /// « Motif »: why (« Fermeture »), shown with it; none: no reason.
+  reason       String?
   /// Deleted from the series (not shown).
   cancelled    Boolean       @default(false)
   /// Cancelled but kept in the calendar (struck through).

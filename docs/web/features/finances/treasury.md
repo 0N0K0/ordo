@@ -14,7 +14,8 @@ features/treasury/
     AccountsSettings.tsx      BudgetsPanel.tsx        DirectionBadge.tsx
     EntriesPanel.tsx          EntryForm.tsx           EntryLinesTable.tsx
     EntryUrl.tsx              LoansPanel.tsx          SettingsPanel.tsx
-    StatementForm.tsx         StatementImport.tsx     SupportingDocumentsSelect.tsx
+    ForecastRuleField.tsx     StatementForm.tsx       StatementImport.tsx
+    SupportingDocumentsSelect.tsx
     TeamPanel.tsx             TreasuryItemForms.tsx
     entry-cells.tsx           entry-links.tsx
   hooks/
@@ -126,7 +127,7 @@ Fonctions internes de `BudgetsPanel` : `deleteBudgets` (action « Supprimer » a
 
 | Élément                                                  | Rôle                                                                                                                                                                                                                                                                                                                            |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EntryForm({ entry?, status?, onDone })` (export) | Formulaire de mouvement ou de prévision (voir [Formulaire de mouvement](../../../features/finances/treasury.md#formulaire-de-mouvement)) : `useAppForm` + `treasuryEntrySchema`, pièces, liens, répétition (`RuleField`), règlements de documents (PRO, réel), commentaires. Envoie `entryPayload`. Nouveau : « Ajouter » ; existant : enregistré champ par champ (`useFieldSave` avec `ON_BLUR` : libellé, montant, description, lien, montants réglés ; `changeTogether` pour les champs qui vont ensemble ; le mouvement entier chaque fois, sa répartition comme le cache la tient ; mouvement du cache suivi par `useCachedItem` sur `treasuryKey` (`entriesOf`) ; archivé en lecture seule ; erreur de la répartition par `nestedErrors`). Utilisé par `TreasuryPage`. |
+| `EntryForm({ entry?, status?, onDone })` (export) | Formulaire de mouvement ou de prévision (voir [Formulaire de mouvement](../../../features/finances/treasury.md#formulaire-de-mouvement)) : `useAppForm` + `treasuryEntrySchema`, pièces, liens, répétition (`ForecastRuleField`), règlements de documents (PRO, réel), commentaires. Envoie `entryPayload`. Nouveau : « Ajouter » ; existant : enregistré champ par champ (`useFieldSave` avec `ON_BLUR` : libellé, montant, description, lien, montants réglés ; `changeTogether` pour les champs qui vont ensemble ; le mouvement entier chaque fois, sa répartition comme le cache la tient ; mouvement du cache suivi par `useCachedItem` sur `treasuryKey` (`entriesOf`) ; archivé en lecture seule ; erreur de la répartition par `nestedErrors`). Utilisé par `TreasuryPage`. |
 | `DOCUMENT_KEY`, `IMPORTED_KEY`                           | Préfixes `doc:` / `imp:` d’un document réglé dans le choix.                                                                                                                                                                                                                                                                     |
 | `settledKey(id, imported)`                               | Clé d’un document.                                                                                                                                                                                                                                                                                                              |
 | `allocationKey(allocation)`, `allocationOfKey(key)`      | Règlement ↔ clé.                                                                                                                                                                                                                                                                                                                |
@@ -174,11 +175,17 @@ Internes : `saveLines`, `saveLine` (avec `bulkSaver`, `applyDiff` pour les pièc
 - `StatementForm({ accounts, accountId, onDone })` : export du relevé PDF (période `usePeriodRange`, défaut `lastMonth`, compte facultatif) via `fetchDownload('/api/treasury/statement.pdf?…')`. Utilisé par `EntriesPanel`.
 - `StatementFormProps`.
 
+### `components/ForecastRuleField.tsx`
+
+| Export | Rôle |
+| --- | --- |
+| `ForecastRuleField({ value, onChange, start, amount, label? })` (export) | Répétition d’une prévision (`RuleField`, sans jours de semaine) : ses exceptions supprimées, annulées (aucun montant ce jour-là) ou modifiées avec un autre montant (« Montant », `AmountInput`, celui de la prévision au départ) ; sortes internes `FORECAST_EXCEPTION_KINDS`. Utilisé par `EntryForm` et `RecurrenceCell`. |
+
 ### `components/StatementImport.tsx`
 
 | Élément                                          | Rôle                                                                                                                                                                                        |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StatementImport({ accounts, onDone })` (export) | Import CSV en trois étapes (`file`, `columns`, `preview`) ; utilise `parseCsv`, `readStatement`, `statementMappingSchema`, `occurrenceDates` de `@ordo/shared`. Utilisé par `EntriesPanel`. |
+| `StatementImport({ accounts, onDone })` (export) | Import CSV en trois étapes (`file`, `columns`, `preview`) ; utilise `parseCsv`, `readStatement`, `statementMappingSchema`, `occurrenceDates` de `@ordo/shared` (une prévision : ses occurrences qui ont lieu, `notTakingPlaceDays`, chacune avec le montant de son exception modifiée, `exceptionOn`). Utilisé par `EntriesPanel`. |
 | `DUPLICATE_DAYS` (3), `FORECAST_DAYS` (7)        | Écart de jours pour un doublon et pour une prévision de même montant.                                                                                                                       |
 | `readText(file, encoding)`                       | Texte du fichier ; UTF-8 sauf caractère de remplacement, alors Windows-1252.                                                                                                                |
 | `guessMapping(text, encoding)`                   | Mapping deviné : séparateur le plus fréquent, ligne d’en-tête, colonnes par nom.                                                                                                            |
@@ -222,7 +229,7 @@ Cellules des tables de mouvements.
 | `DocumentsCell({ documents, env, label, onSave })`    | Pièces d’un mouvement ou d’une ligne : `DocumentsPicker` ([Code web : documents liés](../cross-cutting/documents.md)) parmi `env.documents`, bouton « Choisir les pièces justificatives ». |
 | `LinksCell({ links, entryId, lines, label, onSave })` | Badges des liens (délier), popover de recherche pour lier.                                                                                    |
 | `SettledCell({ entry })`                              | Badges des documents réglés (lien vers un document Ordo, cyan pour un importé).                                                               |
-| `RecurrenceCell({ entry, save })`                     | Répétition d’une prévision (`RuleField`).                                                                                                     |
+| `RecurrenceCell({ entry, save })`                     | Répétition d’une prévision (`ForecastRuleField`).                                                                                                     |
 | `DetailsToggle({ opened, count, label, onToggle })`   | Bouton discret « détails » qui déplie la répartition (`FoldHeading`).                                                                         |
 
 ### `components/entry-links.tsx`

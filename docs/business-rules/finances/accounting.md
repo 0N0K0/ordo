@@ -253,9 +253,9 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 
 `apps/api/src/services/accounting/recurring-invoices.ts`, schéma `recurringInvoiceSchema` :
 
-- planification : `label` obligatoire (250), `recurrence` (règle partagée, son rythme seul, voir [Dates](../cross-cutting/dates.md)), `exceptions` (rangées à part, `repetitionData` ; omises : celles rangées ; elles comptent pour la prochaine date d'émission et l'émission), `startDate` (premier jour), `autoFinalize`, `active` ;
+- planification : `label` obligatoire (250), `recurrence` (règle partagée, son rythme seul, voir [Dates](../cross-cutting/dates.md)), `exceptions` (rangées à part, `repetitionData`, un jour ou une période, supprimée ou annulée, avec un motif : rien n'est émis ces jours-là ; omises : celles rangées ; elles comptent pour la prochaine date d'émission et l'émission), `startDate` (premier jour), `autoFinalize`, `active` ;
 - seule une facture peut devenir récurrente (« Seule une facture peut être rendue récurrente. »), non archivée ; elle est copiée comme modèle (`TEMPLATE`), la facture elle-même ne change pas ;
-- prochaine date : première occurrence à partir du début (ou d’aujourd’hui en modification), cherchée sur environ 800 jours ; aucune : récurrente terminée (`nextDate` null) ;
+- prochaine date : première occurrence qui a lieu (une annulée n'émet rien) à partir du début (ou d’aujourd’hui en modification), cherchée sur environ 800 jours ; aucune : récurrente terminée (`nextDate` null) ;
 - modifier une récurrente archivée est refusé ; le modèle se modifie comme un brouillon (refusé si la récurrente est archivée) ;
 - suppression : le modèle est supprimé avec la récurrente (cascade) ; les factures émises sont gardées (`recurringId` mis à null) ;
 - émission (`issueDueInvoices`) : pour chaque récurrente active non archivée dont la prochaine date est passée, une facture par date due non émise (rattrapage), au plus 24 par récurrente et par passage ; la date de la facture est la date d’émission, l’échéance du modèle est décalée d’autant ; client et projet gardés même archivés ; avec `autoFinalize`, la facture est validée (un échec est journalisé, la facture reste en brouillon) ;

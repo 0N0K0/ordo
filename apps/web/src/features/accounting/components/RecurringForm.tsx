@@ -9,6 +9,9 @@ import { RuleField } from '../../../components/recurrence/RuleField';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { LabelField } from '../../../components/inputs/LabelField';
 
+/** Kinds of the exceptions of a recurring invoice: « supprimée », « annulée » (nothing issued that day). */
+const RECURRING_INVOICE_EXCEPTION_KINDS = ['NONE', 'CANCELLED'] as const;
+
 interface RecurringFormProps {
   /** Invoice made recurring (new schedule). */
   documentId?: string;
@@ -96,6 +99,7 @@ export function RecurringForm({ documentId, recurring, onDone }: RecurringFormPr
           <RuleField
             required
             weekly={false}
+            kinds={RECURRING_INVOICE_EXCEPTION_KINDS}
             value={values.recurrence}
             onChange={(recurrence) => form.setFieldValue('recurrence', recurrence)}
             start={values.startDate}

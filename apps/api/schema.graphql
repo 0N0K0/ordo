@@ -518,7 +518,9 @@ type CalendarEventException {
   """
   changed: Boolean!
 
-  """Day of its rule: the day that identifies it (YYYY-MM-DD)."""
+  """
+  Day of its rule: the day that identifies it (YYYY-MM-DD); a period: its first day.
+  """
   date: String!
   endDate: String!
   endTime: String
@@ -531,8 +533,14 @@ type CalendarEventException {
 
   """Postponed: the first day of its postponement."""
   postponedTo: String
+
+  """« Motif »; null: none."""
+  reason: String
   startDate: String!
   startTime: String
+
+  """A period: its last day, included (YYYY-MM-DD); null: that day only."""
+  to: String
 }
 
 """
@@ -546,26 +554,53 @@ input CalendarEventExceptionChange {
   endDate: Date!
   endTime: String
   label: String!
+
+  """« Motif » (empty: none); omitted: unchanged."""
+  reason: String
   startDate: Date!
   startTime: String
 }
 
 """
-Exceptions of a series restored, changed alone and deleted with a save of it, all or nothing (kept in its table, never in its rule).
+An exception written from the list of the exceptions of a series: a day or a period, its kind, its reason, and « modifiée » its hours.
+"""
+input CalendarEventExceptionWritten {
+  """« Modifiée »: the whole day."""
+  allDay: Boolean
+
+  """Its day (a period: its first day)."""
+  date: Date!
+
+  """« Modifiée »: its end (HH:MM, Paris time)."""
+  endTime: String
+  kind: RuleExceptionKind!
+
+  """« Motif » (empty: none)."""
+  reason: String
+
+  """« Modifiée »: its start (HH:MM, Paris time)."""
+  startTime: String
+
+  """A period: its last day, included."""
+  to: Date
+}
+
+"""
+Exceptions of a series restored, changed alone and written from its list with a save of it, all or nothing (kept in its table, never in its rule).
 """
 input CalendarEventExceptionsChange {
   """Occurrences changed alone (`THIS`)."""
   changed: [CalendarEventExceptionChange!]
 
   """
-  Days of the rule of the occurrences deleted alone (« supprimées »), as « Supprimer › Cette occurrence ».
-  """
-  deleted: [Date!]
-
-  """
   Days of the rule of the exceptions restored (their occurrence goes back to the series).
   """
   restored: [Date!]
+
+  """
+  Exceptions written from the list (a day or a period), each replacing the one starting on its day.
+  """
+  written: [CalendarEventExceptionWritten!]
 }
 
 """Times are Paris times; all-day events have none."""
@@ -680,6 +715,11 @@ type CalendarEventOccurrence {
   Documents of projects linked to the event (its whole series), of its project tree.
   """
   projectResourceIds: [ID!]!
+
+  """
+  « Motif » of the exception it follows (shown with it, struck through when cancelled); null: none.
+  """
+  reason: String
 
   """
   Rule of its series, its rhythm alone (its exceptions: `calendarEventExceptions`).
@@ -2330,11 +2370,12 @@ type Mutation {
   createCalendar(input: LabelColorInput!): Calendar!
   createCalendarCategory(input: CalendarCategoryInput!): CalendarCategory!
   createCalendarEvent(
-    """
-    Days of its rule whose occurrences are deleted from its creation (« supprimées », kept in its table).
-    """
-    deleted: [Date!]
     input: CalendarEventInput!
+
+    """
+    Exceptions written from its list (a day or a period), kept in its table.
+    """
+    written: [CalendarEventExceptionWritten!]
   ): ID!
   createCatalogItem(input: CatalogItemInput!): ID!
   createClient(input: ClientInput!): Client!
@@ -2735,9 +2776,9 @@ type Mutation {
     input: RoutinePatch!
 
     """
-    Days of the rule of exceptions (moves, cancels) restored with the save (`removeRoutineMove`), all or nothing: a refusal or a failure restores none and saves nothing.
+    Keys of exceptions (moves, cancels) restored with the save (`removeRoutineMove`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
     """
-    restoredMoves: [Date!]
+    restoredMoves: [String!]
   ): RemovedLinksResult!
 
   """
@@ -2768,6 +2809,11 @@ type Mutation {
     comments: [CommentSnapshotInput!]
     from: Date!
     id: ID!
+
+    """
+    Last day of a period removed whole (from the list of its exceptions); omitted: the exception of that day (a day of a period stands apart from it).
+    """
+    to: Date
 
     """
     Undo of a cancel or a merge: the occurrence comes back with the exception it had before (moved, kept apart, other times).
@@ -3221,9 +3267,9 @@ type Mutation {
     input: RoutineInput!
 
     """
-    Days of the rule of exceptions (moves, cancels) restored with the save (`removeRoutineMove`), all or nothing: a refusal or a failure restores none and saves nothing.
+    Keys of exceptions (moves, cancels) restored with the save (`removeRoutineMove`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
     """
-    restoredMoves: [Date!]
+    restoredMoves: [String!]
 
     """
     Undo: archived values and hourless « avant » reminders given back are accepted, links out of the tree it moves back to are dropped; every other check is made.
@@ -4519,7 +4565,7 @@ input RoutineInput {
   moments: JSON
 
   """
-  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
+  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
   """
   moves: JSON
 
@@ -4594,6 +4640,11 @@ type RoutineOccurrence {
 
   """Day of the rule it was moved from (an exception)."""
   movedFrom: Date
+
+  """
+  « Motif » of the exception it follows (cancelled: shown with it, struck through); null: none.
+  """
+  reason: String
   routineId: ID!
 
   """
@@ -4663,7 +4714,7 @@ input RoutinePatch {
   moments: JSON
 
   """
-  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
+  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
   """
   moves: JSON
 
@@ -4802,6 +4853,13 @@ input RoutineSlotTick {
 
   """Time of the day (index)."""
   slot: Int!
+}
+
+"""« supprimée » (NONE), « annulée » (CANCELLED), « modifiée » (MOVED)."""
+enum RuleExceptionKind {
+  CANCELLED
+  MOVED
+  NONE
 }
 
 input SaveMailDraftInput {
@@ -6849,7 +6907,7 @@ type WorkSchedule {
   ephemeris: Boolean!
 
   """
-  Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }.
+  Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), reason?, cases }.
   """
   exceptions: JSON!
   id: ID!
@@ -6883,7 +6941,7 @@ input WorkScheduleInput {
   ephemeris: Boolean
 
   """
-  Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }.
+  Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), reason?, cases }.
   """
   exceptions: JSON!
   label: String!

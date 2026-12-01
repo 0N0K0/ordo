@@ -9,6 +9,7 @@ import type {
   CalendarEventOccurrenceFieldsFragment,
   CalendarEventExceptionChange,
   CalendarEventExceptionsChange,
+  CalendarEventExceptionWritten,
   CalendarEventExceptionsQuery,
   CalendarEventScope,
   CalendarEventsQuery,
@@ -76,6 +77,7 @@ graphql(`
       shownDate
     }
     calledOff
+    reason
     postponedFrom {
       eventId
       date
@@ -115,6 +117,8 @@ const EventExceptionsDocument = graphql(`
   query CalendarEventExceptions($id: ID!) {
     calendarEventExceptions(id: $id) {
       date
+      to
+      reason
       cancelled
       calledOff
       postponedTo
@@ -485,8 +489,8 @@ const MoveCalendarCategoryDocument = graphql(`
 `);
 
 const CreateCalendarEventDocument = graphql(`
-  mutation CreateCalendarEvent($input: CalendarEventInput!, $deleted: [Date!]) {
-    createCalendarEvent(input: $input, deleted: $deleted)
+  mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!]) {
+    createCalendarEvent(input: $input, written: $written)
   }
 `);
 
@@ -552,11 +556,14 @@ export function useCalendarEvents(range: { from: string; to: string } | null, in
 /** An occurrence of a series deleted, cancelled or changed alone. */
 export type EventException = CalendarEventExceptionsQuery['calendarEventExceptions'][number];
 
-/** Exceptions of a series restored (days of their rule), changed alone and deleted (days of their rule), saved with it. */
+/** Exceptions of a series restored (days of their rule), changed alone and written from its list, saved with it. */
 export type EventExceptionsChange = CalendarEventExceptionsChange;
 
 /** An occurrence of a series changed alone from the list of its exceptions: its label, days and hours. */
 export type EventExceptionChange = CalendarEventExceptionChange;
+
+/** An exception written from the list of the exceptions of a series: a day or a period, its kind, reason and hours. */
+export type EventExceptionWritten = CalendarEventExceptionWritten;
 
 /**
  * Occurrences of a recurring event deleted, cancelled or changed alone, by day; reloaded with the calendar.
@@ -690,7 +697,9 @@ export function useCalendarCategoryMutations() {
 export function useCalendarEventMutations() {
   return {
     // With its occurrences deleted from its creation (`deleted`, days of its rule), kept apart from its rule.
-    create: useCalendarMutation(async ({ input, deleted = [] }: { input: CalendarEventInput; deleted?: readonly string[] }) => (await execute(CreateCalendarEventDocument, { input, deleted: [...deleted] })).createCalendarEvent),
+    create: useCalendarMutation(
+      async ({ input, written = [] }: { input: CalendarEventInput; written?: readonly EventExceptionWritten[] }) => (await execute(CreateCalendarEventDocument, { input, written: [...written] })).createCalendarEvent,
+    ),
     // A series on the last day of the month moved to another day: its new rule is asked first (`withMovedRuleChoice`);
     // gives the event saved and that rule (none: not asked).
     update: useCalendarMutation(

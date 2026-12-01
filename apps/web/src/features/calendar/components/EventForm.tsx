@@ -1,3 +1,4 @@
+import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { relationNoun } from '../../../components/people/people-options';
 import { LinksField } from '../../../components/inputs/LinksField';
 import { countOf, plural } from '../../../lib/text';
@@ -7,7 +8,7 @@ import { itemSelectProps } from '../../../components/items/item-look';
 
 import { Anchor, Badge, Fieldset, Select, Text } from '@mantine/core';
 import { formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, ruleApart, ruleExceptions, seriesOn, sharePeople, shiftedDates, shiftedSeries, shiftTime, storedRecurrence, withExceptions, withoutExceptions } from '@ordo/shared';
-import { ArrowArcRightIcon, CalendarXIcon } from '@phosphor-icons/react';
+import { ArrowArcRightIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { parisInstant, parisToday } from '../../../lib/dates';
@@ -280,7 +281,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   const handleSubmit = form.onSubmit((values) => {
     // Its occurrences deleted in the exceptions modal: kept apart from its rule, with its creation.
     const { [EXCEPTIONS_FIELD]: given, ...input } = values;
-    create.mutate({ input, deleted: (given as EventExceptionsChange | null | undefined)?.deleted ?? [] }, formCallbacks(form, 'Évènement créé.', onDone));
+    create.mutate({ input, written: (given as EventExceptionsChange | null | undefined)?.written ?? [] }, formCallbacks(form, 'Évènement créé.', onDone));
   });
 
   // The timer of « Temps passé »: its project and its linked tasks, on this occurrence.
@@ -343,11 +344,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
         )}
         mentions={
           <>
-            {occurrence?.calledOff && (
-              <Badge color="gray" variant="light" leftSection={<CalendarXIcon aria-hidden />}>
-                Annulé
-              </Badge>
-            )}
+            {occurrence?.calledOff && <CancelledBadge reason={occurrence.reason} />}
             {occurrence && occurrence.postponedTo.length > 0 && (
               <Badge color="gray" variant="light" leftSection={<ArrowArcRightIcon aria-hidden />}>
                 Reporté
@@ -539,8 +536,8 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                   form.setValues({ ...timing, routineLinks: withDays(values, timing.startDate, timing.endDate).routineLinks, ...(seriesFields && { recurrence: values.recurrence }) })
                 }
                 onExceptions={(change) => form.setValues({ [EXCEPTIONS_FIELD]: change })}
-                // A new event: its occurrences deleted, created with it.
-                deleted={occurrence ? undefined : ((values[EXCEPTIONS_FIELD] as EventExceptionsChange | null | undefined)?.deleted ?? undefined)}
+                // A new event: its exceptions written, created with it.
+                pending={occurrence ? undefined : ((values[EXCEPTIONS_FIELD] as EventExceptionsChange | null | undefined)?.written ?? undefined)}
                 onCommit={(always) => commit(always ? [...TIMING, EXCEPTIONS_FIELD] : TIMING, always)}
               />
               <AvailabilityHint allDay={values.allDay} startDate={values.startDate} startTime={values.startTime ?? null} endDate={values.endDate} endTime={values.endTime ?? null} />

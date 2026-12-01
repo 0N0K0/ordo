@@ -442,7 +442,7 @@ const CategoryInput = builder.inputType('RoutineCategoryInput', {
 
 /** Description of the exceptions given with a routine. */
 const ROUTINE_MOVES_INPUT =
-  'Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent\'s, MOVES, adds them to its parent\'s and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).';
+  'Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent\'s, MOVES, adds them to its parent\'s and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).';
 
 const RoutineInputType = builder.inputType('RoutineInput', {
   fields: (t) => ({
@@ -507,7 +507,7 @@ const repetitionChangeFields = (t: InputFields) => ({
 
 /** Description of the exceptions restored with a save of a routine. */
 const RESTORED_MOVES_DESCRIPTION =
-  'Days of the rule of exceptions (moves, cancels) restored with the save (`removeRoutineMove`), all or nothing: a refusal or a failure restores none and saves nothing.';
+  'Keys of exceptions (moves, cancels) restored with the save (`removeRoutineMove`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.';
 
 const RoutinePatch = builder.inputType('RoutinePatch', {
   description: 'Changes of a routine (omitted fields unchanged).',
@@ -631,6 +631,8 @@ interface OccurrenceState {
   movedFrom: string | null;
   /** Cancelled (an exception without a day): shown struck through. */
   cancelled: boolean;
+  /** « Motif » of the exception it follows; null: none. */
+  reason: string | null;
   /** Of an archived routine: an occurrence before its archiving, read only. */
   archived: boolean;
   slots: SlotState[];
@@ -661,6 +663,7 @@ const RoutineOccurrenceRef = builder.objectRef<OccurrenceState>('RoutineOccurren
     shownDate: t.field({ type: 'Date', description: 'Day it shows on: its due day once past, today while it runs, its first day before.', resolve: (occurrence) => parseDay(occurrence.shownDate) }),
     movedFrom: t.field({ type: 'Date', nullable: true, description: 'Day of the rule it was moved from (an exception).', resolve: (occurrence) => parseOptionalDay(occurrence.movedFrom) }),
     cancelled: t.exposeBoolean('cancelled', { description: 'Cancelled (an exception without a day): shown struck through, read only, given back by removing its exception.' }),
+    reason: t.exposeString('reason', { nullable: true, description: '« Motif » of the exception it follows (cancelled: shown with it, struck through); null: none.' }),
     archived: t.exposeBoolean('archived', { description: 'Of an archived routine (an occurrence due before the day it was archived): read only.' }),
     slots: t.field({ type: [RoutineSlotRef], resolve: (occurrence) => occurrence.slots }),
   }),
@@ -756,7 +759,7 @@ builder.queryFields((t) => ({
         // A group (sub-routines not archived) is never ticked: its ticks of before are not read.
         const checks = occurrences.hasSubRoutines(routine.id, context) ? [] : [...routine.checks, ...more.filter((check) => check.routineId === routine.id)];
         return spans.map((span) => {
-          const { start, end, due = end, date, cancelled = false } = span;
+          const { start, end, due = end, date, cancelled = false, reason = null } = span;
           const ruleDay = movedFrom(moves, date);
           // Its last day with a window and the instant it is late from: the end of its last window allowed.
           const started = timing ? performance.now() : 0;
@@ -777,6 +780,7 @@ builder.queryFields((t) => ({
             shownDate: routines.shownDay({ start, end: due }, today),
             movedFrom: ruleDay !== end ? ruleDay : null,
             cancelled,
+            reason,
             archived: routine.archivedAt !== null,
             slots: dayTickedSlots(routine, date, ticks, context, listDay),
           };
@@ -855,7 +859,7 @@ builder.mutationFields((t) => ({
       input: t.arg({ type: RoutineInputType, required: true }),
       restoring: t.arg.boolean({ description: 'Undo: archived values and hourless « avant » reminders given back are accepted, links out of the tree it moves back to are dropped; every other check is made.' }),
       confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
-      restoredMoves: t.arg({ type: ['Date'], description: RESTORED_MOVES_DESCRIPTION }),
+      restoredMoves: t.arg({ type: ['String'], description: RESTORED_MOVES_DESCRIPTION }),
     },
     resolve: (_root, { id, input, restoring, confirmLoss, restoredMoves }) =>
       // An undo puts back what was there: nothing asked.
@@ -870,7 +874,7 @@ builder.mutationFields((t) => ({
       id: t.arg.id({ required: true }),
       input: t.arg({ type: RoutinePatch, required: true }),
       confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
-      restoredMoves: t.arg({ type: ['Date'], description: RESTORED_MOVES_DESCRIPTION }),
+      restoredMoves: t.arg({ type: ['String'], description: RESTORED_MOVES_DESCRIPTION }),
     },
     resolve: async (_root, { id, input, confirmLoss, restoredMoves }) => {
       const changes: Partial<RoutineInput> = {};
@@ -1024,8 +1028,9 @@ builder.mutationFields((t) => ({
       from: t.arg({ type: 'Date', required: true }),
       comments: t.arg({ type: [CommentSnapshotInput], description: 'Comments deleted with the occurrence, given back on it.' }),
       undo: t.arg.boolean({ description: 'Undo of a cancel or a merge: the occurrence comes back with the exception it had before (moved, kept apart, other times).' }),
+      to: t.arg({ type: 'Date', description: 'Last day of a period removed whole (from the list of its exceptions); omitted: the exception of that day (a day of a period stands apart from it).' }),
     },
-    resolve: (_root, { id, from, comments, undo }) => done(routines.removeRoutineMove(id, from, comments ?? [], undo ?? false)),
+    resolve: (_root, { id, from, comments, undo, to }) => done(routines.removeRoutineMove(id, from, comments ?? [], undo ?? false, to ?? null)),
   }),
   setRoutineDone: t.field({
     type: 'Date',

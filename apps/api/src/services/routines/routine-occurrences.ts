@@ -21,7 +21,7 @@ import {
   routineExceptionSchema,
   casesWithExceptions,
   exceptionDay,
-  occurrenceChanges,
+  changesByDay,
   withExceptions,
   withoutExceptions,
   routineOpenDate,
@@ -336,6 +336,8 @@ export interface RoutineOccurrenceSpan extends RoutineSpan {
   date: string;
   /** Cancelled (an exception without a day): shown struck through. */
   cancelled?: boolean;
+  /** « Motif » of the exception it follows (cancelled or with other times), shown with it. */
+  reason?: string | null;
 }
 
 /**
@@ -584,19 +586,30 @@ export function ruleSpans(routine: RoutineTiming, from: string, to: string, sche
 }
 
 /**
+ * Whether an exception of a day of a routine still applies: its day is one of its rule (or of its cases), doable there
+ * or not (`liveMoves`).
+ * @param {RoutineTiming} routine Routine (its « quand » as it goes).
+ * @param {ScheduleContext} schedules Schedules.
+ * @param {RoutineException} move Exception of a day.
+ * @returns {boolean} It applies.
+ */
+export const isLiveMove = (routine: RoutineTiming, schedules: ScheduleContext, move: RoutineException): boolean =>
+  ruleSpans(routine, move.date, move.date, schedules, true).some((span) => span.end === move.date);
+
+/**
  * Exceptions of a routine that still apply: those whose day is one of its rule (or of its cases), doable there or not
  * (an occurrence moved away keeps its exception when its day of origin no longer has a moment: a slot removed). An
  * exception left by a change of the rule (its day no longer due) is ignored: it neither removes nor adds an
- * occurrence; the writes read them alike (and keep the ignored ones as they are).
+ * occurrence; the writes read them alike (and keep the ignored ones as they are). A period « annulée » or « modifiée »
+ * is read day by day (`changesByDay`).
  * @param {RoutineTiming} routine Routine (its « quand » as it goes).
  * @param {ScheduleContext} schedules Schedules.
- * @returns {RoutineException[]} Exceptions changing an occurrence alone (« annulée », « modifiée ») that apply.
+ * @returns {RoutineException[]} Exceptions changing an occurrence alone (« annulée », « modifiée ») that apply, one per day.
  */
 export function liveMoves(routine: RoutineTiming, schedules: ScheduleContext): RoutineException[] {
-  return remember(routine, schedules, 'liveMoves', () =>
-    occurrenceChanges(storedMoves(routine.moves)).filter((move) => ruleSpans(routine, move.date, move.date, schedules, true).some((span) => span.end === move.date)),
-  );
+  return remember(routine, schedules, 'liveMoves', () => changesByDay(storedMoves(routine.moves)).filter((move) => isLiveMove(routine, schedules, move)));
 }
+
 
 /**
  * Occurrences of a routine overlapping a period (both days included), by due day: those of its rule, cases or
@@ -638,8 +651,8 @@ export function occurrenceSpansBetween(
     // Moved: its new day, with the end of its windows on the days after.
     const to = exceptionDay(move);
     const reached = to && reach ? occurrenceLastDay(occurrenceMoments(routine, move.date), to) : to;
-    if (to && reached && reached >= from && to <= last) spans.set(key, { start: to, end: to, last: reached, date: key });
-    else if (!to && withCancelled && span) spans.set(move.date, { ...span, cancelled: true });
+    if (to && reached && reached >= from && to <= last) spans.set(key, { start: to, end: to, last: reached, date: key, reason: move.reason ?? null });
+    else if (!to && withCancelled && span) spans.set(move.date, { ...span, cancelled: true, reason: move.reason ?? null });
   }
   // Archived: those started (opened) before the day it was archived stay, even due after it.
   return [...spans.values()]

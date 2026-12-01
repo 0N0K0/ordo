@@ -122,7 +122,7 @@ export function useScheduleColumns(ephemeris: boolean): ScheduleColumns {
       label: 'Horaires',
       size: 320,
       text: ({ schedule, exceptions }) =>
-        [...readScheduleCases(schedule.cases, schedule.startDate).map((item) => describeScheduleCase(item, schedule.startDate)), ...exceptions.map((exception) => exception.label)]
+        [...readScheduleCases(schedule.cases, schedule.startDate).map((item) => describeScheduleCase(item, schedule.startDate)), ...exceptions.flatMap((exception) => (exception.reason ? [exception.reason] : []))]
           .filter(Boolean)
           .join(' ; '),
     },

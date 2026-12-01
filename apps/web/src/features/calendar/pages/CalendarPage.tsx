@@ -1,3 +1,4 @@
+import { cancelledTitle } from '../../../components/recurrence/exceptions';
 import { FoldButton } from '../../../components/actions/FoldButton';
 import { useSettingsTab } from '../../../components/tabs/use-settings-tab';
 import { LabeledField } from '../../../components/inputs/LabeledField';
@@ -223,7 +224,7 @@ export function CalendarPage() {
       const color = category?.color ?? (occurrence.projectId ? context.projectById.get(occurrence.projectId)?.color : null) ?? ofCalendar;
       result.push({
         id: occurrence.key,
-        title: occurrence.label,
+        title: cancelledTitle(occurrence.label, occurrence.calledOff, occurrence.reason),
         ...occurrenceSpan(occurrence),
         backgroundColor: color,
         borderColor: striped ? ofCalendar : color,
@@ -492,7 +493,7 @@ export function CalendarPage() {
               : null,
             event: {
               id: key,
-              title: `${routine.label}${slot.optional ? ' (facultatif)' : ''}`,
+              title: cancelledTitle(`${routine.label}${slot.optional ? ' (facultatif)' : ''}`, occurrence.cancelled, occurrence.reason),
               allDay: !timed,
               start: on,
               end: addDays(on, 1),

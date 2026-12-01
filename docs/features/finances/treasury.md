@@ -137,7 +137,7 @@ Utilisées par le prévisionnel et les mouvements (`entryFieldColumns`) :
 | « Projet »                  | masquée        | Celui du mouvement ou de ses lignes.                                                                                                 |
 | « Pièces justificatives »   | masquée        | Badges des documents (ouverts au clic) ; bouton de choix.                                                                            |
 | « Mouvements liés »         | masquée        | Badges des liens (rouge : sortie, vert : entrée), croix pour délier, recherche pour lier.                                            |
-| « Répétition »              | (prévisionnel) | Règle de répétition d’une prévision, modifiable.                                                                                     |
+| « Répétition »              | (prévisionnel) | Règle de répétition d’une prévision, modifiable, avec ses exceptions (un jour ou une période, supprimée, annulée : rien d’attendu ce jour-là, ou modifiée avec un autre « Montant » ; un « Motif » facultatif). |
 
 En masse, une modification qui ne convient pas à un mouvement (décomposé, ou de l’autre sens pour une catégorie ou un moyen de paiement) le laisse tel quel.
 

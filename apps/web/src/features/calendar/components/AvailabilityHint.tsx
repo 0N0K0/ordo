@@ -35,7 +35,7 @@ function workingHoursWarning(rules: readonly WorkScheduleRule[], date: string, s
   const reason = rules
     .filter((schedule) => !working.has(schedule.id))
     .map((schedule) => scheduleExceptionOn(schedule.exceptions, date))
-    .find((exception) => exception?.label)?.label;
+    .find((exception) => exception?.reason)?.reason;
   const told = reason ? ` : ${reason}` : '';
   if (slots.length) return `En dehors de vos créneaux de travail ce jour-là (${slots.map((slot) => `${slot.start}–${slot.end}`).join(', ')})${told}.`;
   // A day « supprimée »: no slot that day; none planned otherwise.

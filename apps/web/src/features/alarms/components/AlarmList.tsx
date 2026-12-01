@@ -111,7 +111,7 @@ export function AlarmList({ alarms, context, adding = false, onAdded, showTarget
                   <Group gap={4} wrap="nowrap">
                     <Text size="xs" c="dimmed" td={shown.cancelled ? 'line-through' : undefined}>
                       Prochaine : {fmt.dateTimeShort(shown.at)}
-                      {shown.cancelled ? ' (annulée)' : ''}
+                      {shown.cancelled ? ` (annulée${shown.reason ? ` · ${shown.reason}` : ''})` : ''}
                     </Text>
                     {menu.length > 0 && <ActionsMenu about={`l’occurrence du ${fmt.dayLong(shown.date)} de « ${alarm.label} »`} items={menu} size="sm" />}
                   </Group>

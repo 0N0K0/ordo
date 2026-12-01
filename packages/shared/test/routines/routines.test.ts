@@ -75,10 +75,13 @@ describe('routineExceptionSchema: the common shape of the exceptions, with what 
     expect(routineExceptionSchema.parse({ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-25', apart: true }).apart).toBe(true);
   });
 
-  it('an occurrence « annulée », « supprimée », and a period of them « supprimées » only', () => {
+  it('an occurrence « annulée », « supprimée », and a period of them « supprimées », « annulées » or with other times, never moved', () => {
     expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'CANCELLED', previous: { kind: 'MOVED', times: null } }).success).toBe(true);
     expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'NONE', to: '2026-11-30' }).success).toBe(true);
-    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'CANCELLED', to: '2026-11-30' }).success).toBe(false);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'CANCELLED', to: '2026-11-30', reason: 'Vacances' }).success).toBe(true);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', to: '2026-11-30', times: [{ fromTime: '10:00', dueTime: '11:00' }] }).success).toBe(true);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', to: '2026-11-30', startDate: '2026-12-02', times: null }).success).toBe(false);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'CANCELLED', to: '2026-11-30', previous: { kind: 'MOVED', times: null } }).success).toBe(false);
   });
 
   it('refuses a « modifiée » on the same day with the same times', () => {

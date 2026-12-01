@@ -32,7 +32,7 @@ import { projectOptions } from '../../projects/lib/tree';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { AmountInput } from '../../../components/inputs/AmountInput';
-import { RuleField } from '../../../components/recurrence/RuleField';
+import { ForecastRuleField } from './ForecastRuleField';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { Comments } from '../../comments/components/Comments';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -358,7 +358,7 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
 
             {forecast && (
               <>
-                <RuleField weekly={false} value={values.recurrence} onChange={(rule) => form.setFieldValue('recurrence', rule)} start={values.date} />
+                <ForecastRuleField value={values.recurrence} onChange={(rule) => form.setFieldValue('recurrence', rule)} start={values.date} amount={values.amount} />
               </>
             )}
 

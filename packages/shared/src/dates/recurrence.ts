@@ -587,6 +587,20 @@ export function occurrenceDates(rule: Recurrence, start: string, from: string, t
 }
 
 /**
+ * Dates on which a rule occurs and takes place between two dates (included): its occurrences without those
+ * « annulées » (`notTakingPlaceDays`): what a forecast expects, what a recurring invoice issues.
+ * @param {Recurrence} rule Rule.
+ * @param {string} start First date.
+ * @param {string} from Range start.
+ * @param {string} to Range end, included.
+ * @returns {string[]} Dates, in order.
+ */
+export function takingPlaceDates(rule: Recurrence, start: string, from: string, to: string): string[] {
+  const cancelled = notTakingPlaceDays(rule);
+  return occurrenceDates(rule, start, from, to).filter((day) => !cancelled.has(day));
+}
+
+/**
  * Last occurrence of a rule limited to a number of occurrences, as it counts them (its exceptions not counted; its
  * cancelled ones after its last one that takes place, still shown, included): the day its series ends, to keep the
  * same occurrences once the rule changes (its count turned into an end).

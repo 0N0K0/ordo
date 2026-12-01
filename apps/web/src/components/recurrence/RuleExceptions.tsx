@@ -1,14 +1,19 @@
 import type { ReactNode } from 'react';
-import { exceptionsOfKind, withException, withoutException, type Recurrence, type RuleException } from '@ordo/shared';
-import { ExceptionsList, type ExceptionEntry } from './ExceptionsList';
-import { ruleDayAdding, ruleExceptionLines } from './exceptions';
+import { exceptionOn, ruleExceptions, withExceptions, type Recurrence, type RuleException, type RuleExceptionKind } from '@ordo/shared';
+import type { ExceptionEntry } from './ExceptionsList';
+import { changedRuleException, exceptionInWords, ruleChangeDetails, ruleDayAdding } from './exceptions';
+import { PeriodExceptions } from './PeriodExceptions';
+
+/** Kinds an exception of a rule may take by default: every one. */
+const ALL_KINDS: readonly RuleExceptionKind[] = ['NONE', 'CANCELLED', 'MOVED'];
 
 /**
- * Exceptions of a single rule to change, in a repetition modal (event, alarm, treasury, invoicing): its « rien » days
- * and its occurrences cancelled or changed alone, each restored, a moved one changed in its card
- * (`changeBody`); a « rien » one added on a day of the rule; the other exceptions of the item (an event's occurrences
- * cancelled or changed alone) among them, their days not offered to delete (one is changed in its card).
- * @param {{ rule: Recurrence, onChange: (rule: Recurrence) => void, start: string, others?: readonly ExceptionEntry[], changeBody?: (change: RuleException, onChange: (change: RuleException) => void) => ReactNode }} props Rule edited, its change, its first day, other exceptions (optional), fields of an occurrence changed alone (optional: none, only restored).
+ * Exceptions of a single rule to change, in a repetition modal (event, alarm, treasury, invoicing): every exception of
+ * the rule (`PeriodExceptions`: a day or a period, its kind among those offered, its reason, what a « modifiée » one
+ * changes in its card: `changeFields`), each restored; « Ajouter une exception » over a period, « Supprimer une
+ * occurrence » a day of the rule; the other exceptions of the item (an event's occurrences cancelled or changed alone)
+ * among them, their days taken.
+ * @param {{ rule: Recurrence, onChange: (rule: Recurrence) => void, start: string, others?: readonly ExceptionEntry[], kinds?: readonly RuleExceptionKind[], changeFields?: (change: RuleException, onChange: (change: RuleException) => void) => ReactNode }} props Rule edited, its change, its first day, other exceptions (optional), kinds offered (optional: all), fields of what a « modifiée » one changes (optional).
  * @returns {JSX.Element} List.
  */
 export function RuleExceptions({
@@ -16,23 +21,31 @@ export function RuleExceptions({
   onChange,
   start,
   others = [],
-  changeBody,
+  kinds = ALL_KINDS,
+  changeFields,
 }: {
   rule: Recurrence;
   onChange: (rule: Recurrence) => void;
   start: string;
   others?: readonly ExceptionEntry[];
-  changeBody?: (change: RuleException, onChange: (change: RuleException) => void) => ReactNode;
+  kinds?: readonly RuleExceptionKind[];
+  changeFields?: (change: RuleException, onChange: (change: RuleException) => void) => ReactNode;
 }) {
   // A day already among the other exceptions (an occurrence cancelled or modified) is not offered to delete.
-  const taken = new Set(others.map((entry) => entry.day));
+  const taken = others.map((entry) => ({ date: entry.day, to: entry.to }));
   const adding = ruleDayAdding(rule, start, onChange);
-  const changes = new Map(exceptionsOfKind(rule, 'CANCELLED', 'MOVED').map((change) => [`change-${change.date}`, change]));
-  const own = ruleExceptionLines(rule).map((line): ExceptionEntry => {
-    const change = changes.get(line.key);
-    const onRestore = () => onChange(withoutException(rule, line.day, line.to));
-    if (!change) return { ...line, onRestore };
-    return { ...line, onRestore, body: change.kind === 'CANCELLED' || !changeBody ? undefined : changeBody(change, (next) => onChange(withException(rule, next))) };
-  });
-  return <ExceptionsList entries={[...others, ...own]} add={{ ...adding, isDay: (day) => !taken.has(day) && adding.isDay(day) }} />;
+  return (
+    <PeriodExceptions
+      exceptions={ruleExceptions(rule)}
+      onChange={(exceptions) => onChange(withExceptions(rule, exceptions))}
+      text={(exception) => exceptionInWords(exception, ruleChangeDetails(exception))}
+      kinds={kinds}
+      changed={changedRuleException}
+      changeFields={changeFields}
+      others={others}
+      taken={taken}
+      onePerDays
+      add={{ ...adding, isDay: (day) => !taken.some((item) => item.date <= day && day <= (item.to ?? item.date)) && !exceptionOn(rule, day) && adding.isDay(day) }}
+    />
+  );
 }

@@ -4,7 +4,7 @@ import { untilNextParisDay } from '../../../lib/dates';
 import { ancestorsOf, momentsDone, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type RoutineInheritableField } from '@ordo/shared';
 import { ownedFields } from '../../../components/inheritance/inheritance';
 import { routineRow } from '../lib/routine-inheritance';
-import { withOwnDeleted } from '../lib/routine-format';
+import { withOwnListed } from '../lib/routine-format';
 import type { Reminder, RoutineBulkChanges, RoutineException } from '@ordo/shared';
 import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
 import {
@@ -210,7 +210,7 @@ const CreateRoutineDocument = graphql(`
 `);
 
 const UpdateRoutineDocument = graphql(`
-  mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredMoves: [Date!]) {
+  mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredMoves: [String!]) {
     updateRoutine(id: $id, input: $input, restoring: $restoring, confirmLoss: $confirmLoss, restoredMoves: $restoredMoves) {
       removedLinks
     }
@@ -218,7 +218,7 @@ const UpdateRoutineDocument = graphql(`
 `);
 
 const PatchRoutineDocument = graphql(`
-  mutation PatchRoutine($id: ID!, $input: RoutinePatch!, $confirmLoss: Boolean, $restoredMoves: [Date!]) {
+  mutation PatchRoutine($id: ID!, $input: RoutinePatch!, $confirmLoss: Boolean, $restoredMoves: [String!]) {
     patchRoutine(id: $id, input: $input, confirmLoss: $confirmLoss, restoredMoves: $restoredMoves) {
       removedLinks
     }
@@ -310,8 +310,8 @@ const DeleteRoutineOccurrenceDocument = graphql(`
 `);
 
 const RemoveRoutineMoveDocument = graphql(`
-  mutation RemoveRoutineMove($id: ID!, $from: Date!, $comments: [CommentSnapshotInput!], $undo: Boolean) {
-    removeRoutineMove(id: $id, from: $from, comments: $comments, undo: $undo)
+  mutation RemoveRoutineMove($id: ID!, $from: Date!, $comments: [CommentSnapshotInput!], $undo: Boolean, $to: Date) {
+    removeRoutineMove(id: $id, from: $from, comments: $comments, undo: $undo, to: $to)
   }
 `);
 
@@ -331,6 +331,7 @@ const RoutineOccurrencesDocument = graphql(`
       shownDate
       movedFrom
       cancelled
+      reason
       archived
       slots {
         index
@@ -782,7 +783,7 @@ export function useRoutineMutations() {
           ...ownedFields(routine, routineFieldsGiven(input)),
           ...(Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'inherit' && key !== 'clear' && key !== 'restoredMoves' && key !== 'moves')) as Partial<Routine>),
           // Its own occurrences « supprimées » given, its other exceptions kept (as the API saves them).
-          ...(input.moves && withOwnDeleted(routine, input.moves)),
+          ...(input.moves && withOwnListed(routine, input.moves)),
           reminders: input.reminders ? readReminderOutputs(input.reminders) : routine.reminders,
         })),
       [tasksQueryKey],
@@ -819,7 +820,7 @@ export function useRoutineMutations() {
       async (variables: { id: string; date: string; scope: CalendarEventScope }) => (await execute(DeleteRoutineOccurrenceDocument, variables as never)).deleteRoutineOccurrence,
     ),
     removeMove: useRoutineMutation(
-      async (variables: { id: string; from: string; comments?: CommentSnapshot[]; undo?: boolean }) => (await execute(RemoveRoutineMoveDocument, variables as never)).removeRoutineMove,
+      async (variables: { id: string; from: string; comments?: CommentSnapshot[]; undo?: boolean; to?: string | null }) => (await execute(RemoveRoutineMoveDocument, variables as never)).removeRoutineMove,
     ),
     bulkUpdate: useRoutineMutation(
       async (variables: { ids: string[]; changes: RoutineBulkChanges }) =>

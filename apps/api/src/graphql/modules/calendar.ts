@@ -1,6 +1,6 @@
 import { linkedDocumentsInputFields } from '../document-fields';
 import { done } from '../errors';
-import { EVENT_SCOPES, readReminders } from '@ordo/shared';
+import { EVENT_SCOPES, readReminders, RULE_EXCEPTION_KINDS } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as categories from '../../services/calendar/calendar-categories';
 import * as calendars from '../../services/calendar/calendars';
@@ -135,7 +135,9 @@ const EventRoutineLinkRef = builder.objectRef<{ routineId: string; date: string;
 const EventExceptionRef = builder.objectRef<events.EventException>('CalendarEventException').implement({
   description: 'An occurrence of a series deleted, cancelled or changed alone.',
   fields: (t) => ({
-    date: t.exposeString('date', { description: 'Day of its rule: the day that identifies it (YYYY-MM-DD).' }),
+    date: t.exposeString('date', { description: 'Day of its rule: the day that identifies it (YYYY-MM-DD); a period: its first day.' }),
+    to: t.exposeString('to', { nullable: true, description: 'A period: its last day, included (YYYY-MM-DD); null: that day only.' }),
+    reason: t.exposeString('reason', { nullable: true, description: '« Motif »; null: none.' }),
     cancelled: t.exposeBoolean('cancelled', { description: 'Deleted alone: nothing that day.' }),
     calledOff: t.exposeBoolean('calledOff', { description: 'Cancelled, kept struck through.' }),
     postponedTo: t.exposeString('postponedTo', { nullable: true, description: 'Postponed: the first day of its postponement.' }),
@@ -163,17 +165,33 @@ const EventExceptionChangeInput = builder.inputType('CalendarEventExceptionChang
   description: 'An occurrence of a series changed alone from the list of its exceptions: its label, days and hours.',
   fields: (t) => ({
     date: t.field({ type: 'Date', required: true, description: 'Day of its rule.' }),
+    reason: t.string({ description: '« Motif » (empty: none); omitted: unchanged.' }),
     label: t.string({ required: true }),
     ...dayInputFields(t),
   }),
 });
 
+const RuleExceptionKindEnum = builder.enumType('RuleExceptionKind', { values: RULE_EXCEPTION_KINDS, description: '« supprimée » (NONE), « annulée » (CANCELLED), « modifiée » (MOVED).' });
+
+const EventExceptionWrittenInput = builder.inputType('CalendarEventExceptionWritten', {
+  description: 'An exception written from the list of the exceptions of a series: a day or a period, its kind, its reason, and « modifiée » its hours.',
+  fields: (t) => ({
+    date: t.field({ type: 'Date', required: true, description: 'Its day (a period: its first day).' }),
+    to: t.field({ type: 'Date', description: 'A period: its last day, included.' }),
+    kind: t.field({ type: RuleExceptionKindEnum, required: true }),
+    reason: t.string({ description: '« Motif » (empty: none).' }),
+    allDay: t.boolean({ description: '« Modifiée »: the whole day.' }),
+    startTime: t.string({ description: '« Modifiée »: its start (HH:MM, Paris time).' }),
+    endTime: t.string({ description: '« Modifiée »: its end (HH:MM, Paris time).' }),
+  }),
+});
+
 const EventExceptionsInput = builder.inputType('CalendarEventExceptionsChange', {
-  description: 'Exceptions of a series restored, changed alone and deleted with a save of it, all or nothing (kept in its table, never in its rule).',
+  description: 'Exceptions of a series restored, changed alone and written from its list with a save of it, all or nothing (kept in its table, never in its rule).',
   fields: (t) => ({
     restored: t.field({ type: ['Date'], description: 'Days of the rule of the exceptions restored (their occurrence goes back to the series).' }),
     changed: t.field({ type: [EventExceptionChangeInput], description: 'Occurrences changed alone (`THIS`).' }),
-    deleted: t.field({ type: ['Date'], description: 'Days of the rule of the occurrences deleted alone (« supprimées »), as « Supprimer › Cette occurrence ».' }),
+    written: t.field({ type: [EventExceptionWrittenInput], description: 'Exceptions written from the list (a day or a period), each replacing the one starting on its day.' }),
   }),
 });
 
@@ -204,6 +222,7 @@ const EventOccurrence = builder.objectRef<events.EventOccurrence>('CalendarEvent
     savedCountdownIds: t.exposeIDList('savedCountdownIds', { description: 'Saved timers launched from the event (its whole series).' }),
     routineLinks: t.field({ type: [EventRoutineLinkRef], description: 'Routines of a day of the occurrence it is about.', resolve: (occurrence) => occurrence.routineLinks }),
     calledOff: t.exposeBoolean('calledOff', { description: 'Cancelled, kept in the calendar.' }),
+    reason: t.exposeString('reason', { nullable: true, description: '« Motif » of the exception it follows (shown with it, struck through when cancelled); null: none.' }),
     postponedFrom: t.field({ type: PostponedFrom, nullable: true, resolve: (occurrence) => occurrence.postponedFrom }),
     postponedTo: t.field({ type: [PostponedTo], resolve: (occurrence) => occurrence.postponedTo }),
     trackedSeconds: t.exposeInt('trackedSeconds', { description: 'Time tracked on the occurrence.' }),
@@ -233,7 +252,7 @@ export const WorkScheduleRef = builder.prismaObject('WorkSchedule', {
     startDate: t.expose('startDate', { type: 'Date' }),
     endDate: t.expose('endDate', { type: 'Date', nullable: true }),
     cases: t.field({ type: 'JSON', description: 'Cases (shared schedule case shape).', resolve: (schedule) => schedules.scheduleRule(schedule).cases }),
-    exceptions: t.field({ type: 'JSON', description: 'Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }.', resolve: (schedule) => schedules.scheduleRule(schedule).exceptions }),
+    exceptions: t.field({ type: 'JSON', description: 'Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), reason?, cases }.', resolve: (schedule) => schedules.scheduleRule(schedule).exceptions }),
     typeId: t.exposeID('typeId', { nullable: true, description: 'Kind of time it plans; none: working hours (or, an éphéméride, no kind).' }),
     ephemeris: t.exposeBoolean('ephemeris', { description: 'An éphéméride, not a créneau (that of its kind when it has one).' }),
     unavailable: t.exposeBoolean('unavailable', { description: '« Indisponible » in this workspace: nothing is scheduled during its slots (that of its kind when it has one).' }),
@@ -375,7 +394,7 @@ const WorkScheduleInput = builder.inputType('WorkScheduleInput', {
     startDate: t.field({ type: 'Date', required: true }),
     endDate: t.field({ type: 'Date' }),
     cases: t.field({ type: 'JSON', required: true, description: 'Cases (shared schedule case shape).' }),
-    exceptions: t.field({ type: 'JSON', required: true, description: 'Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), label, cases }.' }),
+    exceptions: t.field({ type: 'JSON', required: true, description: 'Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), reason?, cases }.' }),
     typeId: t.id({ description: 'Kind of time it plans; none: working hours (or, an éphéméride, no kind).' }),
     ephemeris: t.boolean({ description: 'Without kind: an éphéméride, not a créneau (with one: that of its kind).' }),
     unavailable: t.boolean({ description: 'Without kind: « Indisponible », nothing is scheduled during its slots (with one: that of its kind).' }),
@@ -610,9 +629,9 @@ builder.mutationFields((t) => ({
   createCalendarEvent: t.id({
     args: {
       input: t.arg({ type: CalendarEventInput, required: true }),
-      deleted: t.arg({ type: ['Date'], description: 'Days of its rule whose occurrences are deleted from its creation (« supprimées », kept in its table).' }),
+      written: t.arg({ type: [EventExceptionWrittenInput], description: 'Exceptions written from its list (a day or a period), kept in its table.' }),
     },
-    resolve: async (_root, { input, deleted }) => (await events.createCalendarEvent(eventInput(input), deleted ?? [])).id,
+    resolve: async (_root, { input, written }) => (await events.createCalendarEvent(eventInput(input), written ?? [])).id,
   }),
   updateCalendarEvent: t.id({
     description: 'Changes an event; for a recurring one, the occurrence, it and the following ones, or the whole series.',
@@ -630,7 +649,7 @@ builder.mutationFields((t) => ({
         await events.updateCalendarEvent(id, eventInput(input), scope, occurrenceDate, confirmLoss ?? false, chosenRule(movedRule), {
           restored: exceptions?.restored ?? [],
           changed: (exceptions?.changed ?? []).map((change) => ({ ...change, startTime: change.startTime ?? null, endTime: change.endTime ?? null })),
-          deleted: exceptions?.deleted ?? [],
+          written: exceptions?.written ?? [],
         })
       ).id,
   }),

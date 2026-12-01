@@ -26,7 +26,7 @@ import {
   type Span,
 } from '../dates/recurrence';
 import { caseSpans, caseUntil } from '../dates/repetition';
-import { mappedExceptions, MAX_RULE_CHANGES, MAX_RULE_EXCEPTIONS, refineExceptionLimits, ruleExceptions, ruleExceptionSchema, skippedDays, withExceptions, withSkippedDays, type RuleException } from '../dates/rule-exceptions';
+import { mappedExceptions, MAX_RULE_CHANGES, MAX_RULE_EXCEPTIONS, MOVED_DAY_ONLY, perDayExceptions, refineExceptionLimits, refineExceptionShapes, ruleExceptions, ruleExceptionSchema, skippedDays, withDayApart, withExceptions, withSkippedDays, type RuleException } from '../dates/rule-exceptions';
 import { lengthLimits, limitsError, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
 import { timeOfDaySchema, daySchema, startDaySchema } from '../dates/times';
 import { parisInstant, remindersSchema } from '../dates/reminders';
@@ -318,7 +318,8 @@ const previousExceptionSchema = z.object({
 
 /**
  * Exception of a routine, in the common shape of the exceptions (`ruleExceptionSchema`: its day of the rule `date`, its
- * kind, a period `to` for occurrences « supprimées »), with what a routine adds: an occurrence « supprimée » (`NONE`:
+ * kind, its reason, a period `to`: occurrences « supprimées », « annulées » or « modifiées » with other times, never
+ * moved to another day), with what a routine adds: an occurrence « supprimée » (`NONE`:
  * not taking place, not shown), « annulée » (`CANCELLED`: not taking place, shown struck through on the day of its rule)
  * or « modifiée » (`MOVED`: moved to another day, `startDate`, postponed or brought forward, and / or its times of the day
  * changed, `times`). Moved onto a day that has its own occurrence, both may be kept apart (`apart`): the moved one then
@@ -337,7 +338,7 @@ export const routineExceptionSchema = ruleExceptionSchema
     previous: previousExceptionSchema.optional(),
   })
   .refine((exception) => exception.kind !== 'MOVED' || Boolean(exception.startDate && exception.startDate !== exception.date) || exception.times !== null, 'Choisissez un autre jour ou d’autres horaires.')
-  .refine((exception) => !exception.to || exception.kind === 'NONE', { path: ['to'], message: 'Seules des occurrences supprimées couvrent une période.' });
+  .refine((exception) => !exception.to || exception.to <= exception.date || !(exception.startDate || exception.apart || exception.merged || exception.previous), { path: ['to'], message: MOVED_DAY_ONLY });
 export type RoutineException = z.infer<typeof routineExceptionSchema>;
 
 /**
@@ -349,12 +350,30 @@ export type RoutineException = z.infer<typeof routineExceptionSchema>;
 export const exceptionDay = (exception: RoutineException): string | null => (exception.kind === 'MOVED' ? (exception.startDate ?? exception.date) : null);
 
 /**
- * Exceptions of a routine that change an occurrence alone (« annulée », « modifiée »): what its moves, cancels, merges
- * and their undos read and write (the occurrences « supprimées » are read with its rule, `storedRepetition`).
+ * Exceptions of a routine that change an occurrence (« annulée », « modifiée »), as stored (a period whole): what its
+ * moves, cancels, merges and their undos write (the occurrences « supprimées » are read with its rule,
+ * `storedRepetition`).
  * @param {readonly RoutineException[]} exceptions Exceptions.
  * @returns {RoutineException[]} Exceptions.
  */
 export const occurrenceChanges = (exceptions: readonly RoutineException[]): RoutineException[] => exceptions.filter((exception) => exception.kind !== 'NONE');
+
+/**
+ * Whether an exception « annulée » or « modifiée » of a routine is one the list of its exceptions writes: a day or a
+ * period, cancelled or with other times, never moved to another day, merged nor kept apart (those are written by their
+ * own actions on an occurrence).
+ * @param {RoutineException} exception Exception.
+ * @returns {boolean} Written from the list.
+ */
+export const writtenFromList = (exception: RoutineException): boolean => !exception.startDate && !exception.apart && !exception.merged && !exception.previous;
+
+/**
+ * Exceptions of a routine that change an occurrence, day by day (`perDayExceptions`: a period « annulée » or
+ * « modifiée » as one per day): what reads the occurrence of a day (its times, cancelled or not, moved or not).
+ * @param {readonly RoutineException[]} exceptions Exceptions.
+ * @returns {RoutineException[]} Exceptions, one per day.
+ */
+export const changesByDay = (exceptions: readonly RoutineException[]): RoutineException[] => perDayExceptions(occurrenceChanges(exceptions));
 
 /**
  * Exception a cancel or a merge keeps to give back when it is undone (`previous`): the one the occurrence had before
@@ -404,12 +423,15 @@ export type RoutineMoveJoin = 'OWN' | 'APART' | 'MERGED';
 
 /**
  * Exceptions of a routine as sent (`moves`): the common limits (`refineExceptionLimits`: 5000 in all, 500 « annulée »
- * or « modifiée »).
+ * or « modifiée ») and shape (`refineExceptionShapes`: one per day).
  */
 export const routineExceptionsSchema = z
   .array(routineExceptionSchema)
   .max(MAX_RULE_EXCEPTIONS + MAX_RULE_CHANGES)
-  .superRefine((entries, context) => refineExceptionLimits(entries, context, []));
+  .superRefine((entries, context) => {
+    refineExceptionLimits(entries, context, []);
+    refineExceptionShapes(entries, context);
+  });
 
 /** Routine fields, as saved. */
 export const routineSchema = z
@@ -1292,15 +1314,18 @@ export function dayTakenByMoves(moves: readonly RoutineException[], from: string
 
 /**
  * Exceptions once an occurrence is moved, cancelled (no new day), merged into the occurrence of its new day or its times
- * changed: changing a moved one again changes its exception (back to its own day with its own times: no exception).
- * @param {readonly RoutineException[]} moves Exceptions.
+ * changed: changing a moved one again changes its exception (back to its own day with its own times: no exception); a
+ * day of a period stands apart from it first (`withDayApart`).
+ * @param {readonly RoutineException[]} given Exceptions.
  * @param {string} date Occurrence (the day that identifies it).
  * @param {string | null} to New day (null: cancelled).
  * @param {RoutineMoveTimes} [times] Changed times. Optional. Default = those already changed.
  * @param {RoutineMoveJoin} [join] How it is identified on its new day (`RoutineMoveJoin`). Optional. Default = as it was.
  * @returns {RoutineException[]} Exceptions.
  */
-export function withMove(moves: readonly RoutineException[], date: string, to: string | null, times?: RoutineMoveTimes, join?: RoutineMoveJoin): RoutineException[] {
+export function withMove(given: readonly RoutineException[], date: string, to: string | null, times?: RoutineMoveTimes, join?: RoutineMoveJoin): RoutineException[] {
+  // A day of a period stands apart from it: its own exception changes.
+  const moves = withDayApart(given, movedFrom(given, date));
   const from = movedFrom(moves, date);
   const current = moves.find((move) => move.date === from);
   const others = moves.filter((move) => move.date !== from);

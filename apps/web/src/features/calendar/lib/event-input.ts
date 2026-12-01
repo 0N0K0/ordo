@@ -4,6 +4,7 @@ import {
   addDays,
   type CalendarEventInput,
   daysBetween,
+  eventRowFlags,
   eventRuleExceptions,
   type EventExceptionRow,
   minutesToTime,
@@ -204,7 +205,7 @@ export function newEventDefaults(calendars: readonly { id: string; archived?: bo
 
 /**
  * Rule of a series read with the exceptions of its table (`eventRuleExceptions`) as they are once those sent with a
- * save are applied (restored ones left out, deleted ones « supprimées »): what the API moves or cuts on that save.
+ * save are applied (restored ones left out, written ones replacing the one starting on their day): what the API moves or cuts on that save, and what the list of its exceptions offers.
  * @param {Recurrence} rule Rule (its rhythm).
  * @param {readonly EventExceptionRow[]} rows Exceptions of its table, before the save.
  * @param {EventExceptionsChange | null} change Exceptions sent with the save (none: none).
@@ -212,6 +213,7 @@ export function newEventDefaults(calendars: readonly { id: string; archived?: bo
  */
 export function withTableExceptions(rule: Recurrence, rows: readonly EventExceptionRow[], change: EventExceptionsChange | null): Recurrence {
   const restored = new Set(change?.restored ?? []);
-  const deleted = (change?.deleted ?? []).filter((date) => !restored.has(date)).map((date): EventExceptionRow => ({ date, cancelled: true, calledOff: false }));
-  return withExceptions(rule, eventRuleExceptions([...rows.filter((row) => !restored.has(row.date)), ...deleted]));
+  const written = (change?.written ?? []).map((item): EventExceptionRow => ({ date: item.date, to: item.to, reason: item.reason, ...eventRowFlags(item.kind) }));
+  const replaced = new Set(written.map((row) => row.date));
+  return withExceptions(rule, eventRuleExceptions([...rows.filter((row) => !restored.has(row.date) && !replaced.has(row.date)), ...written]));
 }

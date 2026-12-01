@@ -1,3 +1,4 @@
+import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { useRef } from 'react';
 import { formatDuration, readDeadTimes, readReminders, type DeadTime, type Reminder, type RoutineException } from '@ordo/shared';
 import { countOf, removedLinksNote } from '../../../lib/text';
@@ -39,7 +40,7 @@ import { addSubRoutineEntry, openRoutineForm } from '../lib/open-routine-form';
 import { AssigneesSelect, LabelSelect, ProjectSelect } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useRoutineMutations, useRoutinesData, type Routine } from '../api';
-import { blockedRoutineIds, DAILY, deletedOf, linkableRoutine, panelOccurrence, routineTreeOptions, ruleOf } from '../lib/routine-format';
+import { blockedRoutineIds, cancelledOn, DAILY, linkableRoutine, listedOf, panelOccurrence, routineTreeOptions, ruleOf } from '../lib/routine-format';
 import * as fmt from '../../../lib/format';
 import { RoutinePlace, RoutineReminders, RoutineRepetition } from './RoutineSchedule';
 import { treeSelectProps } from '../../../components/tree/tree-select';
@@ -181,7 +182,7 @@ function routineFormValues(routine: Routine): RoutineFormValues {
     beneficiaryIds: routine.beneficiaryIds,
     beneficiaryRelationIds: routine.beneficiaryRelationIds,
     opensOn: readOpens(routine.opensOn),
-    moves: deletedOf(routine),
+    moves: listedOf(routine),
     inheritedFields: routine.inheritedFields as RoutineInheritableField[],
   };
 }
@@ -456,7 +457,12 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
             </InheritedField>
           )
         }
-        mentions={readOnly && <ArchivedBadge feminine />}
+        mentions={
+          <>
+            {routine && cancelledOn(routine, occurrenceDate) && <CancelledBadge feminine reason={cancelledOn(routine, occurrenceDate)?.reason} />}
+            {readOnly && <ArchivedBadge feminine />}
+          </>
+        }
         saving={current && !readOnly ? saving : undefined}
         main={
           <>

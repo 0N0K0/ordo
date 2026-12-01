@@ -265,8 +265,11 @@ export function eventLines(event: ExportedEvent, stamp: Date): string[] {
   // DTSTART as an occurrence even off the rule.
   const start = rule ? firstRuleDate(rule, seriesStart) : seriesStart;
   const uid = `${event.id}@ordo`;
-  // An exception whose day is no longer an occurrence of the rule (deleted alone: an EXDATE; the rule changed since) is left out.
-  const current = rule ? event.exceptions.filter((change) => occurrenceDates(rule, seriesStart, formatDay(change.date), formatDay(change.date)).length > 0) : [];
+  // Each day of an exception that is an occurrence of the rule (deleted alone: an EXDATE; the rule changed since: left
+  // out), a period one per day.
+  const current = rule
+    ? event.exceptions.flatMap((change) => occurrenceDates(rule, seriesStart, formatDay(change.date), formatDay(change.to ?? change.date)).map((date) => ({ change, date })))
+    : [];
 
   /**
    * Fields of an occurrence (the series, or one changed on its own).
@@ -329,9 +332,8 @@ export function eventLines(event: ExportedEvent, stamp: Date): string[] {
   // Occurrences changed on their own: the same event at its original date (RECURRENCE-ID), as the app shows them.
   const changed = rule
     ? current
-        .filter((change) => !change.cancelled)
-        .flatMap((change) => {
-          const date = formatDay(change.date);
+        .filter(({ change }) => !change.cancelled)
+        .flatMap(({ change, date }) => {
           const occurrence = toOccurrence(event, date, change);
           return [
             'BEGIN:VEVENT',
