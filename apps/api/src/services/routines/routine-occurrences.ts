@@ -313,6 +313,8 @@ export interface RoutineDaySlot extends RoutineSlot {
   endDays?: number | null;
   /** Time it ends then (HH:MM; null: midnight). Optional. Default = null. */
   endTime?: string | null;
+  /** Start of its block placed by hand in the calendar (HH:MM, its exception); none: chained. Optional. */
+  at?: string;
 }
 
 /** Occurrence of a routine: from its first day to its due (last) day. */

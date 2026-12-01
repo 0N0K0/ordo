@@ -185,6 +185,18 @@ export const onMutationError = (error: Error): void => notifyFailure(error);
 export const ON_ERROR: { onError: (error: Error) => void } = { onError: onMutationError };
 
 /**
+ * Error handler of a change shown before it is saved (a drag in the calendar): told, then put back in place.
+ * @param {() => void} [revert] Puts it back. Optional.
+ * @returns {(error: Error) => void} Handler.
+ */
+export const revertOnError =
+  (revert?: () => void) =>
+  (error: Error): void => {
+    onMutationError(error);
+    revert?.();
+  };
+
+/**
  * Callbacks of a mutation without form: a toast once done, its error in an error toast.
  * @param {string | ((result: T) => string | { info: string } | null)} message Success message (« Alarme supprimée. »), or made from what the mutation returned: `{ info }` when nothing was done but it is worth telling (an information toast: « Ce chrono était déjà arrêté. »), null when nothing is to tell (no toast).
  * @returns {{ onSuccess: (result: T) => void, onError: (error: Error) => void }} Callbacks.

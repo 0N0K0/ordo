@@ -69,6 +69,10 @@ interface SlotState {
   endDays?: number | null;
   /** Time it ends then (HH:MM; null: midnight). Optional. */
   endTime?: string | null;
+  /** « Durée » of its moment (minutes); none: not said. Optional. */
+  duration?: number | null;
+  /** Start of its block placed by hand in the calendar (HH:MM); none: chained. Optional. */
+  at?: string;
 }
 
 /**
@@ -133,6 +137,8 @@ const RoutineSlotRef = builder.objectRef<SlotState>('RoutineSlot').implement({
     possible: t.exposeBoolean('possible', { description: 'Possible on some day of its occurrence (its days, its condition); false: it does not count (never required, never late, never reminded), whatever day its windows are read for.' }),
     endDays: t.int({ nullable: true, description: 'Its window starting that day running past midnight (a night « 22:00–06:00 »): days after that day it ends on (1); null: it ends that day.', resolve: (slot) => slot.endDays ?? null }),
     endTime: t.string({ nullable: true, description: 'Time its window running past midnight ends at (HH:MM, with endDays; null: midnight).', resolve: (slot) => slot.endTime ?? null }),
+    duration: t.int({ nullable: true, description: '« Durée » of its moment: the minutes doing it takes (its block in the calendar); null: not said.', resolve: (slot) => slot.duration ?? null }),
+    at: t.string({ nullable: true, description: 'Start of its block placed by hand in its range in the calendar (HH:MM, its exception: this occurrence only); null: chained with the others.', resolve: (slot) => slot.at ?? null }),
   }),
 });
 
@@ -979,7 +985,7 @@ builder.mutationFields((t) => ({
   moveRoutineOccurrence: t.field({
     type: 'Date',
     description:
-      'Moves an occurrence (date: the day that identifies it) to another day (postponed or brought forward) and / or other times ([{ fromTime, dueTime } | null] by time of the day, null: those of its rule; none: those it had); back to its own day and times, the exception is removed. Returns the day that identifies it now (its new day, or the day of its rule when kept apart).',
+      'Moves an occurrence (date: the day that identifies it) to another day (postponed or brought forward) and / or other times ([{ fromTime, dueTime, at? } | null] by time of the day, at: the start of its block placed by hand in the calendar; null: those of its rule; none: those it had); back to its own day and times, the exception is removed. Returns the day that identifies it now (its new day, or the day of its rule when kept apart).',
     args: {
       id: t.arg.id({ required: true }),
       date: t.arg({ type: 'Date', required: true }),
@@ -1002,13 +1008,14 @@ builder.mutationFields((t) => ({
       slot: t.arg.int({ required: true }),
       fromTime: t.arg.string(),
       dueTime: t.arg.string(),
+      at: t.arg.string({ description: 'THIS only: start of its block placed by hand in its range (HH:MM), the range kept; none: chained with the others.' }),
       confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
       sameDay: t.arg({ type: SameDayChoiceEnum, description: SAME_DAY_DESCRIPTION }),
       movedRule: t.arg({ type: 'JSON', description: MOVED_RULE_DESCRIPTION }),
     },
-    resolve: async (_root, { id, date, scope, to, slot, fromTime, dueTime, confirmLoss, sameDay, movedRule }) =>
+    resolve: async (_root, { id, date, scope, to, slot, fromTime, dueTime, at, confirmLoss, sameDay, movedRule }) =>
       parseDay(
-        await routines.changeRoutineOccurrence(id, date, scope, to, slot, { fromTime: fromTime ?? null, dueTime: dueTime ?? null }, confirmLoss ?? false, sameDay ?? undefined, chosenRule(movedRule)),
+        await routines.changeRoutineOccurrence(id, date, scope, to, slot, { fromTime: fromTime ?? null, dueTime: dueTime ?? null, at: at ?? null }, confirmLoss ?? false, sameDay ?? undefined, chosenRule(movedRule)),
       ),
   }),
   deleteRoutineOccurrence: t.field({

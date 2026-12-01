@@ -1,5 +1,6 @@
 import {
   addDays,
+  timeOfDaySchema,
   inheritedExceptionRefusal,
   newOnBoundDays,
   ownExceptionsBeside,
@@ -2028,7 +2029,7 @@ export async function moveRoutineOccurrence(id: string, date: string, to: string
     for (const item of parsed ?? []) if (item) parseInput(routineSlotSchema, { ...item, optional: false });
     changed = slots.map((slot, index) => {
       const value = parsed?.[index] ?? null;
-      return value && (value.fromTime !== slot.fromTime || value.dueTime !== slot.dueTime) ? value : null;
+      return value && (value.fromTime !== slot.fromTime || value.dueTime !== slot.dueTime || value.at) ? value : null;
     });
   }
   // Checked from the day it is on now.
@@ -2341,7 +2342,8 @@ export function rhythmChanges(changes: Partial<RoutineInput>, kept: readonly Rou
  * @param {RoutineScope} scope Occurrences changed.
  * @param {string} to New day.
  * @param {number} slot Time of the day changed (index).
- * @param {{ fromTime: string | null, dueTime: string | null }} times Its new times.
+ * @param {{ fromTime: string | null, dueTime: string | null, at?: string | null }} times Its new times; with `at` (this
+ * occurrence only, read with `THIS` alone): the start of its block placed by hand in its range (HH:MM).
  * @param {boolean} [confirmLoss] Other occurrences made to disappear, with comments, confirmed. Optional.
  * @param {SameDayChoice} [sameDay] This occurrence alone onto a day that has its own: both kept apart, or merged
  * (unanswered: CONFIRMATION_REQUIRED, nothing changes; `sameDayJoin`). Optional.
@@ -2356,7 +2358,7 @@ export async function changeRoutineOccurrence(
   scope: RoutineScope,
   to: string,
   slot: number,
-  times: { fromTime: string | null; dueTime: string | null },
+  times: { fromTime: string | null; dueTime: string | null; at?: string | null },
   confirmLoss?: boolean,
   sameDay?: SameDayChoice,
   movedRule: Recurrence | null = null,
@@ -2368,7 +2370,7 @@ export async function changeRoutineOccurrence(
   const routine = occurrenceTiming(found, schedules);
   const start = formatDay(routine.startDate);
   const parsedTo = parseInput(daySchema(), to);
-  const window = parseInput(routineSlotSchema, { ...times, optional: false });
+  const window = parseInput(routineSlotSchema, { fromTime: times.fromTime, dueTime: times.dueTime, optional: false });
   if (parsedTo < start) throw fieldError('to', 'La routine n’a pas encore commencé ce jour-là.');
   const { live: moves, dead } = writeMoves(routine, schedules, [date, parsedTo]);
   assertDesignated(routine, schedules, moves, date);
@@ -2384,8 +2386,9 @@ export async function changeRoutineOccurrence(
     const current = moves.find((move) => move.date === origin)?.times ?? null;
     const slots = base.length ? base : [{ fromTime: null, dueTime: null, optional: false }];
     const changed = slots.map((item, index) => {
-      const value = index === slot ? { fromTime: window.fromTime, dueTime: window.dueTime } : (current?.[index] ?? null);
-      return value && (value.fromTime !== item.fromTime || value.dueTime !== item.dueTime) ? value : null;
+      // The start of its block placed by hand stays with its range (which stays as it is).
+      const value = index === slot ? { fromTime: window.fromTime, dueTime: window.dueTime, ...(times.at && { at: parseInput(timeOfDaySchema, times.at) }) } : (current?.[index] ?? null);
+      return value && (value.fromTime !== item.fromTime || value.dueTime !== item.dueTime || value.at) ? value : null;
     });
     // Onto a day that has its own occurrence: both kept apart, or merged, as answered.
     const next = withMove(moves, date, parsedTo, changed, sameDayJoin(routine, schedules, moves, date, parsedTo, sameDay));

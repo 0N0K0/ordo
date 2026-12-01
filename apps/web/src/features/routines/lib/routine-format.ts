@@ -366,17 +366,28 @@ export const isInheritedException = (inherited: readonly RoutineException[], exc
   inherited.some((item) => exceptionKey(item) === exceptionKey(exception));
 
 /**
- * What an exception « modifiée » of a routine changes: « autres horaires », « fusionnée avec celle du ven. 13 nov. »,
- * « reportée au ven. 13 nov. », « autres horaires », « à part de celle du jour »; none « annulée ».
+ * What the times of an exception change: « autres horaires » (its ranges), and « bloc à 10:00 » for each block placed by
+ * hand in its range in the calendar (`at`, its range kept).
+ * @param {RoutineException['times']} times Times of the exception.
+ * @returns {string[]} Changes.
+ */
+const timesDetails = (times: RoutineException['times']): string[] => {
+  const changed = (times ?? []).filter((item) => item !== null);
+  return [...(changed.some((item) => !item.at) ? ['autres horaires'] : []), ...changed.flatMap((item) => (item.at ? [`bloc à ${item.at}`] : []))];
+};
+
+/**
+ * What an exception « modifiée » of a routine changes: « autres horaires », « bloc à 10:00 », « fusionnée avec celle du
+ * ven. 13 nov. », « reportée au ven. 13 nov. », « à part de celle du jour »; none « annulée ».
  * @param {RoutineException} move Exception (« annulée » or « modifiée »).
  * @returns {string[]} Changes.
  */
 export function routineMoveDetails(move: RoutineException): string[] {
   const to = exceptionDay(move);
   if (to === null) return [];
-  if (to === move.date) return ['autres horaires'];
+  if (to === move.date) return timesDetails(move.times);
   if (move.merged) return [`fusionnée avec celle du ${fmt.weekday(to)}`];
-  return [`${to > move.date ? 'reportée' : 'avancée'} au ${fmt.weekday(to)}`, ...(move.times ? ['autres horaires'] : []), ...(move.apart ? ['à part de celle du jour'] : [])];
+  return [`${to > move.date ? 'reportée' : 'avancée'} au ${fmt.weekday(to)}`, ...timesDetails(move.times), ...(move.apart ? ['à part de celle du jour'] : [])];
 }
 
 /**

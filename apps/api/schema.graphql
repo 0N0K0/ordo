@@ -2366,6 +2366,11 @@ type Mutation {
   """
   changeRoutineOccurrence(
     """
+    THIS only: start of its block placed by hand in its range (HH:MM), the range kept; none: chained with the others.
+    """
+    at: String
+
+    """
     Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked).
     """
     confirmLoss: Boolean
@@ -2771,7 +2776,7 @@ type Mutation {
   moveRoutineCategory(id: ID!, index: Int, parentId: ID): Boolean!
 
   """
-  Moves an occurrence (date: the day that identifies it) to another day (postponed or brought forward) and / or other times ([{ fromTime, dueTime } | null] by time of the day, null: those of its rule; none: those it had); back to its own day and times, the exception is removed. Returns the day that identifies it now (its new day, or the day of its rule when kept apart).
+  Moves an occurrence (date: the day that identifies it) to another day (postponed or brought forward) and / or other times ([{ fromTime, dueTime, at? } | null] by time of the day, at: the start of its block placed by hand in the calendar; null: those of its rule; none: those it had); back to its own day and times, the exception is removed. Returns the day that identifies it now (its new day, or the day of its rule when kept apart).
   """
   moveRoutineOccurrence(
     date: Date!
@@ -4863,11 +4868,20 @@ enum RoutineSameDayChoice {
 
 """Time of the day of an occurrence of a routine."""
 type RoutineSlot {
+  """
+  Start of its block placed by hand in its range in the calendar (HH:MM, its exception: this occurrence only); null: chained with the others.
+  """
+  at: String
   done: Boolean!
 
   """When it was done (its tick); null: not ticked."""
   doneAt: DateTime
   dueTime: String
+
+  """
+  « Durée » of its moment: the minutes doing it takes (its block in the calendar); null: not said.
+  """
+  duration: Int
 
   """
   Its window starting that day running past midnight (a night « 22:00–06:00 »): days after that day it ends on (1); null: it ends that day.

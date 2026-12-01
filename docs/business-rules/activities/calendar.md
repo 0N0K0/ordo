@@ -157,7 +157,7 @@ Commentaires sur `EVENT`, par occurrence — voir [Commentaires](../cross-cuttin
 
 Source : `packages/shared/src/calendar/event-busy.ts`.
 
-- `blockingEvent` : un évènement empêche une tâche ou une routine d’être faite à un moment s’il est « Occupé(e) » (`busy`), s’il n’est pas annulé, s’il a lieu à ce moment (journée entière : tout le jour), s’il a un contributeur commun avec ses assignés (un évènement sans contributeur et un élément sans assigné comptent comme « Moi »), et s’il ne porte pas sur cette tâche, ni sur cette routine ce jour-là (l’occurrence qui s’y affiche : `shownDate` du lien).
+- `blockingEvent` (sur `keepsBusy`, la même règle pour les blocs de l’agenda, `dayBlocks`) : un évènement empêche une tâche ou une routine d’être faite à un moment s’il est « Occupé(e) » (`busy`), s’il n’est pas annulé, s’il a lieu à ce moment (journée entière : tout le jour), s’il a un contributeur commun avec ses assignés (un évènement sans contributeur et un élément sans assigné comptent comme « Moi »), et s’il ne porte pas sur cette tâche, ni sur cette routine ce jour-là (l’occurrence qui s’y affiche : `shownDate` du lien).
 - Un évènement pas « Occupé(e) » ne bloque rien : tâches et routines restent faisables pendant (« Ma journée », agenda, tâches faisables maintenant), et les rappels de routines n’attendent pas sa fin. Son lieu ne compte pas.
 - `busyUntil` : fin de l’occupation, la fin de l’évènement, ou minuit après le dernier jour pour une journée entière (dans un fuseau, Paris par défaut : le report d’un rappel de routine, `nextAllowedMoment`).
 - `sharePeople` : règle de personne commune (voir plus haut).

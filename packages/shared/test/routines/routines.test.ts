@@ -39,6 +39,7 @@ import {
   shiftTime,
   withMove,
   withMovedTimes,
+  routineMoveTimesSchema,
   type RoutineCase,
   type RoutineException,
 } from '../../src/routines/routines';
@@ -551,6 +552,10 @@ describe('withMovedTimes', () => {
     ];
     expect(withMovedTimes(slots, [null, { fromTime: '21:00', dueTime: '22:00' }])).toEqual([slots[0], { fromTime: '21:00', dueTime: '22:00', optional: true }]);
     expect(withMovedTimes(slots, null)).toEqual(slots);
+    // A block placed by hand in its range: its start kept with its range.
+    expect(withMovedTimes(slots, [{ fromTime: '08:00', dueTime: '09:00', at: '08:20' }, null])[0]).toMatchObject({ fromTime: '08:00', dueTime: '09:00', at: '08:20' });
+    expect(routineMoveTimesSchema.parse([{ fromTime: '08:00', dueTime: '09:00', at: '08:20' }])).toEqual([{ fromTime: '08:00', dueTime: '09:00', at: '08:20' }]);
+    expect(routineMoveTimesSchema.safeParse([{ fromTime: '08:00', dueTime: '09:00', at: '8h' }]).success).toBe(false);
   });
 });
 

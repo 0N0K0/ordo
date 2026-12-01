@@ -297,9 +297,12 @@ export function readRoutineCases(value: unknown, start: string): RoutineCase[] {
  */
 export const MAX_MERGED_ROWS = 1000;
 
-/** Times of the day of an occurrence changed by an exception (by index; null: those of its rule). */
+/**
+ * Times of the day of an occurrence changed by an exception (by index; null: those of its rule): the range of each
+ * moment, and the start of its block placed by hand in it in the calendar (`at`, HH:MM; none: chained with the others).
+ */
 export const routineMoveTimesSchema = z
-  .array(z.object({ fromTime: timeOfDay, dueTime: timeOfDay }).nullable())
+  .array(z.object({ fromTime: timeOfDay, dueTime: timeOfDay, at: timeOfDaySchema.optional() }).nullable())
   .max(10)
   .nullable()
   .default(null);

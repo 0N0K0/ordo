@@ -101,6 +101,8 @@ const RoutinesDataDocument = graphql(`
         possible
         endDays
         endTime
+        duration
+        at
       }
       windowFrom
       windowTo
@@ -278,6 +280,7 @@ const ChangeRoutineOccurrenceDocument = graphql(`
     $slot: Int!
     $fromTime: String
     $dueTime: String
+    $at: String
     $confirmLoss: Boolean
     $sameDay: RoutineSameDayChoice
     $movedRule: JSON
@@ -290,6 +293,7 @@ const ChangeRoutineOccurrenceDocument = graphql(`
       slot: $slot
       fromTime: $fromTime
       dueTime: $dueTime
+      at: $at
       confirmLoss: $confirmLoss
       sameDay: $sameDay
       movedRule: $movedRule
@@ -344,6 +348,8 @@ const RoutineOccurrencesDocument = graphql(`
         possible
         endDays
         endTime
+        duration
+        at
       }
     }
   }
@@ -809,7 +815,7 @@ export function useRoutineMutations() {
     }),
     // A rule on the last day of the month moved to another day: its new rule is asked first (`withMovedRuleChoice`).
     changeOccurrence: useRoutineMutation(
-      async (variables: { id: string; date: string; scope: CalendarEventScope; to: string; slot: number; fromTime: string | null; dueTime: string | null }) =>
+      async (variables: { id: string; date: string; scope: CalendarEventScope; to: string; slot: number; fromTime: string | null; dueTime: string | null; at?: string | null }) =>
         withMovedRuleChoice((movedRule) =>
           withLossConfirmation(async (confirmLoss) =>
             withSameDayChoice(async (sameDay) => (await execute(ChangeRoutineOccurrenceDocument, { ...variables, confirmLoss, sameDay, movedRule } as never)).changeRoutineOccurrence),
