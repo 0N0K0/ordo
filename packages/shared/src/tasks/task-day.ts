@@ -79,26 +79,27 @@ export function taskPlacement({ startDate, endDate, dueDay: deadline, closed = f
 }
 
 /**
- * First day a task is to be done from: its « Début » when after its « Ouverture » (the one it goes by), or without
- * « Ouverture » (the day one chose to do it, or began it), else its « Ouverture »; null: neither. Before it, the task
- * is neither shown as to do nor doable.
+ * First day a task is to be done from: begun (its « Début » past or today), its « Début », even before its « Ouverture »;
+ * else the later of its « Ouverture » (the one it goes by) and a « Début » to come (the day one chose to do it); null:
+ * neither. Before it, the task is neither shown as to do, nor doable, nor reminded.
  * @param {{ effectiveMinDate: string | null, startDate: string | null }} task Task: its « Ouverture » and its « Début » (YYYY-MM-DD).
+ * @param {string} today Today in Paris (YYYY-MM-DD).
  * @returns {string | null} Day (YYYY-MM-DD); null: none.
  */
-export function taskOpensOn({ effectiveMinDate, startDate }: { effectiveMinDate: string | null; startDate: string | null }): string | null {
-  return startDate && (!effectiveMinDate || startDate > effectiveMinDate) ? startDate : effectiveMinDate;
+export function taskOpensOn({ effectiveMinDate, startDate }: { effectiveMinDate: string | null; startDate: string | null }, today: string): string | null {
+  return startDate && (startDate <= today || !effectiveMinDate || startDate > effectiveMinDate) ? startDate : effectiveMinDate;
 }
 
 /**
- * Whether a task is to be done by a day: the first day it is to be done (`taskOpensOn`) is not after it (none: always).
- * « Faisable maintenant » reads it on today in Paris (`NOT_OPEN` otherwise).
+ * Whether a task is to be done today: its first day to do (`taskOpensOn`) is not after today (none: always).
+ * « Faisable maintenant » reads it in Paris (`NOT_OPEN` otherwise).
  * @param {{ effectiveMinDate: string | null, startDate: string | null }} task Task: its « Ouverture » and its « Début » (YYYY-MM-DD).
- * @param {string} day Day (YYYY-MM-DD).
- * @returns {boolean} To be done by that day.
+ * @param {string} today Today in Paris (YYYY-MM-DD).
+ * @returns {boolean} To be done today.
  */
-export function isTaskOpenOn(task: { effectiveMinDate: string | null; startDate: string | null }, day: string): boolean {
-  const first = taskOpensOn(task);
-  return first === null || first <= day;
+export function isTaskOpenOn(task: { effectiveMinDate: string | null; startDate: string | null }, today: string): boolean {
+  const first = taskOpensOn(task, today);
+  return first === null || first <= today;
 }
 
 /** Days after today a task may take its day up to: past them, no day and no alert. */
@@ -114,9 +115,9 @@ export interface TaskDaySpan {
 
 /**
  * Days a task may be done on, from today up to `TASK_DAYS_AHEAD` days after it: from the first day it is to be done
- * (`taskOpensOn`: its « Début » when after its « Ouverture », else its « Ouverture »; today once past) to its real
- * « Échéance » (`dueDay`); without either, or with one after its real « Échéance », the day of its real « Échéance »
- * alone; late (`isTaskOverdue`), today alone; a first day without « Échéance », from it to the last day ahead, with no
+ * (`taskOpensOn`; today once past) to its real « Échéance » (`dueDay`); a « Début » to come after its real « Échéance »,
+ * that « Début » alone (the day one chose to do it, late or not); without first day, or with an « Ouverture » after its
+ * real « Échéance », the day of its real « Échéance » alone; late (`isTaskOverdue`), today alone; a first day without « Échéance », from it to the last day ahead, with no
  * alert. None for a closed (done or cancelled), finished (a « Fin ») or archived task, one with no date, or one whose
  * days all fall after the last day ahead; days past it are left out, with no alert.
  * @param {{ effectiveMinDate: string | null, startDate: string | null, endDate: string | null, dueDay: string | null, closed?: boolean, archived?: boolean }} task Task: its dates (YYYY-MM-DD), closed, archived.
@@ -128,10 +129,12 @@ export function taskDaySpan(
   today: string,
 ): TaskDaySpan | null {
   const { dueDay, endDate, closed = false, archived = false } = task;
-  const first = taskOpensOn(task);
+  const first = taskOpensOn(task, today);
   if (closed || archived || endDate || (!dueDay && !first)) return null;
-  if (isTaskOverdue({ dueDay, closed }, today)) return { from: today, to: today, due: true };
   const last = addDays(today, TASK_DAYS_AHEAD);
+  // A « Début » to come with its first day after its « Échéance »: that day alone, late or not.
+  if (dueDay && first && task.startDate !== null && task.startDate >= today && first > dueDay) return first > last ? null : { from: first, to: first, due: true };
+  if (isTaskOverdue({ dueDay, closed }, today)) return { from: today, to: today, due: true };
   const opening = first && (!dueDay || first <= dueDay) ? (first < today ? today : first) : dueDay!;
   if (opening > last) return null;
   return dueDay && dueDay <= last ? { from: opening, to: dueDay, due: true } : { from: opening, to: last, due: false };
@@ -161,10 +164,11 @@ export interface DayTask extends TaskDates {
 
 /**
  * Why a task shows on a day of « Ma journée » (`TASK_DAY_REASONS`, in that order; none: it does not show). An open
- * task: late (`isTaskOverdue`) when the day is today; due when its real « Échéance » (`dueDay`) is that day; in
+ * task: late (`isTaskOverdue`) when the day is today; due when its real « Échéance » (`dueDay`) is that day, but before
+ * a « Début » to come (`taskOpensOn`); in
  * progress when its status is of the category « En cours », today, or a past day when one of its times (`entryMeets`)
- * ran that day in Paris (never a day to come), or when begun (a « Début » without « Fin »), every day from its first day
- * to do (`taskOpensOn`: its « Début », or its « Ouverture » when later) to the end of its span in the calendar
+ * ran that day in Paris (never a day to come; it wins over a « Début » to come), or when begun (a « Début » without « Fin »), every day from its first day
+ * to do (`taskOpensOn`: begun, its « Début »; to come, it or its « Ouverture » when later) to the end of its span in the calendar
  * (`taskPlacement`: its real « Échéance », or today when later), but that first day when still to come; to do, not
  * finished (no « Fin »): with a « Début », on its first day to do when still to come (the day one chose to do it; never
  * between its « Ouverture » and it); without, from its « Ouverture » (the one it goes by) to its real
@@ -186,12 +190,14 @@ export function taskDayReasons(task: DayTask, day: string, today: string, now: n
   const [from, to] = [parisInstant(day).getTime(), parisInstant(addDays(day, 1)).getTime()];
   // With a « Début » and no « Fin » (a span up to its « Échéance » or today): from its first day to do (`taskOpensOn`),
   // to do on it when still to come (the day one chose to do it), then in progress.
-  const first = span?.kind === 'open' ? taskOpensOn(task) : null;
+  const first = span?.kind === 'open' ? taskOpensOn(task, today) : null;
   const chosenDay = first !== null && first > today && first === day;
   const begun = first !== null && first <= day && day <= span!.end && !chosenDay;
+  // Before a « Début » to come: not shown (but late today).
+  const waiting = first !== null && first > today && day < first;
   const reasons: Record<Exclude<TaskDayReason, 'done' | 'cancelled'>, boolean> = {
     late: day === today && isTaskOverdue(task, today),
-    due: task.dueDay === day,
+    due: task.dueDay === day && !waiting,
     inProgress: begun || (task.statusCategory === 'IN_PROGRESS' && (day === today || (day < today && (task.times ?? []).some((time) => entryMeets(time, from, to, now))))),
     todo: task.startDate === null ? task.endDate === null && task.effectiveMinDate !== null && taskRemindsOn({ minDate: task.effectiveMinDate, deadline: task.dueDay }, day) : chosenDay,
   };

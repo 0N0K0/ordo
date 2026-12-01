@@ -138,7 +138,7 @@ describe('« Horaires » inherited: their exceptions with them', () => {
 
   it('a reminder « À HH:MM » does not ring on a day deleted', () => {
     const rings = taskRings(
-      [{ id: 't', label: 'Tâche', closed: false, archived: false, effectiveMinDate: '2026-11-26', effectiveDeadline: '2026-11-30', hours: parentHours, reminders: [{ before: null, at: '08:00' }] }],
+      [{ id: 't', label: 'Tâche', closed: false, archived: false, startDate: null, effectiveMinDate: '2026-11-26', effectiveDeadline: '2026-11-30', hours: parentHours, reminders: [{ before: null, at: '08:00' }] }],
       new Date('2026-11-26T06:00:00Z'),
       4,
     );

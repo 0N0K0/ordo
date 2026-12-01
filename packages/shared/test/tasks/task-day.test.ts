@@ -46,11 +46,15 @@ describe('taskPlacement', () => {
 
 describe('taskOpensOn: first day a task is to be done', () => {
   it('its « Début » when after its « Ouverture » or without one, else its « Ouverture »', () => {
-    expect(taskOpensOn({ effectiveMinDate: '2026-11-23', startDate: '2026-11-28' })).toBe('2026-11-28');
-    expect(taskOpensOn({ effectiveMinDate: null, startDate: '2026-11-28' })).toBe('2026-11-28');
-    expect(taskOpensOn({ effectiveMinDate: '2026-11-23', startDate: '2026-11-20' })).toBe('2026-11-23');
-    expect(taskOpensOn({ effectiveMinDate: '2026-11-23', startDate: null })).toBe('2026-11-23');
-    expect(taskOpensOn({ effectiveMinDate: null, startDate: null })).toBeNull();
+    // To come: the later of the two.
+    expect(taskOpensOn({ effectiveMinDate: '2026-11-23', startDate: '2026-11-28' }, '2026-11-22')).toBe('2026-11-28');
+    expect(taskOpensOn({ effectiveMinDate: null, startDate: '2026-11-28' }, '2026-11-22')).toBe('2026-11-28');
+    expect(taskOpensOn({ effectiveMinDate: '2026-11-30', startDate: '2026-11-28' }, '2026-11-22')).toBe('2026-11-30');
+    // Begun (past or today), even before its « Ouverture »: its « Début ».
+    expect(taskOpensOn({ effectiveMinDate: '2026-11-23', startDate: '2026-11-20' }, TODAY)).toBe('2026-11-20');
+    expect(taskOpensOn({ effectiveMinDate: '2026-11-30', startDate: TODAY }, TODAY)).toBe(TODAY);
+    expect(taskOpensOn({ effectiveMinDate: '2026-11-23', startDate: null }, TODAY)).toBe('2026-11-23');
+    expect(taskOpensOn({ effectiveMinDate: null, startDate: null }, TODAY)).toBeNull();
   });
 
   it('« Faisable maintenant »: not before a « Début » to come, nor before its « Ouverture »', () => {
@@ -60,6 +64,8 @@ describe('taskOpensOn: first day a task is to be done', () => {
     expect(isTaskOpenOn({ ...tree, startDate: null }, '2026-11-25')).toBe(true);
     expect(isTaskOpenOn({ ...tree, startDate: null }, '2026-11-22')).toBe(false);
     expect(isTaskOpenOn({ effectiveMinDate: null, startDate: null }, '2026-11-22')).toBe(true);
+    // Begun before its « Ouverture »: doable.
+    expect(isTaskOpenOn({ effectiveMinDate: '2026-11-30', startDate: '2026-11-24' }, TODAY)).toBe(true);
   });
 });
 
@@ -120,17 +126,36 @@ describe('taskDayReasons: why a task shows on a day of « Ma journée »', () =>
     expect(taskDayReasons(begun, TODAY, TODAY)).toEqual(['inProgress']);
     expect(taskDayReasons(begun, '2026-11-30', TODAY)).toEqual(['due', 'inProgress']);
     expect(taskDayReasons(begun, '2026-12-01', TODAY)).toEqual([]);
-    // A « Début » before its « Ouverture »: from its « Ouverture », as « Faisable maintenant » and its block.
+    // A « Début » to come before its « Ouverture »: from its « Ouverture », as « Faisable maintenant » and its block.
     const early = task({ effectiveMinDate: '2026-11-30', startDate: '2026-11-28', dueDay: '2026-12-05' });
     expect(taskDayReasons(early, '2026-11-28', TODAY)).toEqual([]);
     expect(taskDayReasons(early, '2026-11-30', TODAY)).toEqual(['todo']);
     expect(taskDayReasons(early, '2026-12-01', TODAY)).toEqual(['inProgress']);
+    // Begun before its « Ouverture »: in progress from its « Début ».
+    const begunEarly = task({ effectiveMinDate: '2026-11-30', startDate: '2026-11-22', dueDay: '2026-12-05' });
+    expect(taskDayReasons(begunEarly, '2026-11-21', TODAY)).toEqual([]);
+    expect(taskDayReasons(begunEarly, '2026-11-22', TODAY)).toEqual(['inProgress']);
+    expect(taskDayReasons(begunEarly, TODAY, TODAY)).toEqual(['inProgress']);
     // Begun today: in progress today.
     expect(taskDayReasons(task({ startDate: TODAY, dueDay: '2026-11-30' }), TODAY, TODAY)).toEqual(['inProgress']);
     // Without « Échéance »: up to today.
     const goesOn = task({ startDate: '2026-11-10' });
     expect(taskDayReasons(goesOn, TODAY, TODAY)).toEqual(['inProgress']);
     expect(taskDayReasons(goesOn, '2026-11-26', TODAY)).toEqual([]);
+  });
+
+  it('a « Début » to come after its « Échéance »: not on its « Échéance », late today, to do on its « Début »', () => {
+    const after = task({ effectiveMinDate: '2026-11-20', startDate: '2026-11-28', dueDay: '2026-11-24' });
+    expect(taskDayReasons(after, '2026-11-24', TODAY)).toEqual([]);
+    expect(taskDayReasons(after, TODAY, TODAY)).toEqual(['late']);
+    expect(taskDayReasons(after, '2026-11-28', TODAY)).toEqual(['todo']);
+    // Not yet late: nothing on its « Échéance » either.
+    expect(taskDayReasons(after, '2026-11-24', '2026-11-22')).toEqual([]);
+  });
+
+  it('the status « En cours » wins over a « Début » to come: today; on its « Début », shown too', () => {
+    expect(taskDayReasons(task({ statusCategory: 'IN_PROGRESS', startDate: '2026-12-02', dueDay: '2026-12-10' }), '2026-12-02', TODAY)).toEqual(['todo']);
+    expect(taskDayReasons(task({ statusCategory: 'IN_PROGRESS', effectiveMinDate: '2026-11-20', startDate: '2026-11-28', dueDay: '2026-12-05' }), TODAY, TODAY)).toEqual(['inProgress']);
   });
 
   it('late past its « Échéance », not finished in time', () => {
@@ -201,8 +226,17 @@ describe('taskDaySpan: days a task may take its day on', () => {
     expect(taskDaySpan({ ...tree, effectiveMinDate: null }, '2026-11-22')).toEqual({ from: '2026-11-28', to: '2026-12-24', due: true });
     // Begun: from today.
     expect(taskDaySpan(tree, '2026-11-30')).toEqual({ from: '2026-11-30', to: '2026-12-24', due: true });
-    // A « Début » before its « Ouverture »: from its « Ouverture ».
+    // A « Début » to come before its « Ouverture »: from its « Ouverture ».
     expect(taskDaySpan({ ...tree, startDate: '2026-11-20' }, '2026-11-18')).toEqual({ from: '2026-11-23', to: '2026-12-24', due: true });
+    // Begun before its « Ouverture »: from today.
+    expect(taskDaySpan({ ...tree, startDate: '2026-11-20' }, '2026-11-21')).toEqual({ from: '2026-11-21', to: '2026-12-24', due: true });
+    // A « Début » to come after its « Échéance »: that day alone, late or not.
+    expect(taskDaySpan({ ...tree, startDate: '2026-12-26' }, '2026-11-22')).toEqual({ from: '2026-12-26', to: '2026-12-26', due: true });
+    expect(taskDaySpan({ ...tree, startDate: '2026-12-26' }, '2026-12-25')).toEqual({ from: '2026-12-26', to: '2026-12-26', due: true });
+    // Its first day an « Ouverture » after a « Début » to come, both after its « Échéance »: that first day.
+    expect(taskDaySpan({ ...tree, effectiveMinDate: '2026-12-28', startDate: '2026-12-26' }, '2026-11-22')).toEqual({ from: '2026-12-28', to: '2026-12-28', due: true });
+    // Its « Début » come, late: today.
+    expect(taskDaySpan({ ...tree, startDate: '2026-12-26' }, '2026-12-27')).toEqual({ from: '2026-12-27', to: '2026-12-27', due: true });
     // Finished (a « Fin »): none.
     expect(taskDaySpan({ ...tree, endDate: '2026-11-29' }, '2026-11-22')).toBeNull();
   });

@@ -280,6 +280,7 @@ export function TaskCreateForm({ context, defaults, onDone }: TaskCreateFormProp
         <TaskRemindersField
           value={form.values.reminders ?? []}
           minDate={form.values.minDate}
+          startDate={form.values.startDate}
           deadline={form.values.deadline}
           onChange={(reminders) => form.setFieldValue('reminders', reminders)}
           error={form.errors.reminders as string | undefined}

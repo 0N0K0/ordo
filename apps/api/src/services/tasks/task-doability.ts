@@ -15,8 +15,8 @@ export interface TaskDoability {
 
 /**
  * Open tasks of the current workspace and whether they can be done now: the first day they are to be done
- * (`isTaskOpenOn`: their « Début » when after their « Ouverture » as they go, `effectiveTask`, else that « Ouverture »)
- * is not after today in Paris, their « Horaires » and their condition on calendar schedules (their
+ * (`isTaskOpenOn`, `taskOpensOn`: begun, their « Début »; else the later of their « Ouverture » as they go,
+ * `effectiveTask`, and a « Début » to come) is not after today in Paris, their « Horaires » and their condition on calendar schedules (their
  * own or inherited; none: any time) both allow the current moment in Paris, no slot « Indisponible » of the workspace
  * holds it, and no event keeps their assignees (their own or inherited; none:
  * « Moi ») busy, but one about the task; else the first of these that fails, in this order.

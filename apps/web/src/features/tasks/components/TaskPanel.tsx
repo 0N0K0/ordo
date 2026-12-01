@@ -447,7 +447,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
               </InheritedField>
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.alarms} collapsible defaultExpanded={false} summary={summaries.alarms}>
-              <TaskRemindersField value={task.reminders} minDate={task.effectiveMinDate} deadline={task.effectiveDeadline} noDueDay={Boolean(task.effectiveDeadline) && !task.dueDay} disabled={locked} onChange={(reminders) => save({ reminders })} />
+              <TaskRemindersField value={task.reminders} minDate={task.effectiveMinDate} startDate={task.startDate} deadline={task.effectiveDeadline} noDueDay={Boolean(task.effectiveDeadline) && !task.dueDay} disabled={locked} onChange={(reminders) => save({ reminders })} />
               <SavedCountdownsField target="TASK" id={task.id} value={task.savedCountdownIds} invalidate={[tasksQueryKey]} readOnly={locked} />
             </PanelGroup>
             <PanelGroup>
