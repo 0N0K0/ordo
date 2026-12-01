@@ -15,7 +15,7 @@ import { useConvertActivity } from './use-convert-activity';
 import { usePostponeRoutine } from './use-routine-move';
 
 /** Occurrence a menu acts on: the day that identifies it, its due day, and whether it can still be moved. */
-export type RoutineMenuOccurrence = Pick<RoutineOccurrence, 'date' | 'dueDate' | 'cancelled' | 'archived' | 'slots'> & Partial<Pick<RoutineOccurrence, 'movedFrom'>>;
+export type RoutineMenuOccurrence = Pick<RoutineOccurrence, 'date' | 'dueDate' | 'cancelled' | 'archived' | 'slots'> & Partial<Pick<RoutineOccurrence, 'movedFrom' | 'reason'>>;
 
 /** Actions of a routine row: its main one (an icon) and those of its « … » menu. */
 export interface RoutineRowMenu {

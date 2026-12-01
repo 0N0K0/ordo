@@ -237,8 +237,10 @@ Pour vérifier une sauvegarde sans risque, la restaurer dans une base vide cré�
 cPanel → « Tâches Cron », pour la production :
 
 ```text
-*/5 * * * * curl -fsS https://<nom-de-domaine>/ > /dev/null
+*/5 * * * * curl -fsS https://<nom-de-domaine>/api/health > /dev/null
 ```
+
+`/api/health` passe par Node (la page d'accueil, servie par Apache depuis `apps/web/dist`, ne réveille pas l'app) et garde une connexion à la base ouverte : il répond `{"ok":true}` quand la base répond, une erreur 503 sinon (la tâche cron échoue alors, `curl -f`). Sans session ni espace. Les connexions inactives à la base restent ouvertes 5 minutes (`IDLE_CONNECTION_MS`, `apps/api/src/db.ts`) : un enregistrement après une pause n'en rouvre pas une.
 
 Les sonneries hors de l'app (notifications push) partent de cette app éveillée : sans la tâche cron, une alarme poussée peut attendre la prochaine visite (au plus 6 heures de rattrapage).
 

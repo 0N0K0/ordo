@@ -39,6 +39,7 @@ import {
   shiftTime,
   withMove,
   withMovedTimes,
+  routineMoveTimesSchema,
   type RoutineCase,
   type RoutineException,
 } from '../../src/routines/routines';
@@ -75,10 +76,13 @@ describe('routineExceptionSchema: the common shape of the exceptions, with what 
     expect(routineExceptionSchema.parse({ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-25', apart: true }).apart).toBe(true);
   });
 
-  it('an occurrence « annulée », « supprimée », and a period of them « supprimées » only', () => {
+  it('an occurrence « annulée », « supprimée », and a period of them « supprimées », « annulées » or with other times, never moved', () => {
     expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'CANCELLED', previous: { kind: 'MOVED', times: null } }).success).toBe(true);
     expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'NONE', to: '2026-11-30' }).success).toBe(true);
-    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'CANCELLED', to: '2026-11-30' }).success).toBe(false);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'CANCELLED', to: '2026-11-30', reason: 'Vacances' }).success).toBe(true);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', to: '2026-11-30', times: [{ fromTime: '10:00', dueTime: '11:00' }] }).success).toBe(true);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', to: '2026-11-30', startDate: '2026-12-02', times: null }).success).toBe(false);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'CANCELLED', to: '2026-11-30', previous: { kind: 'MOVED', times: null } }).success).toBe(false);
   });
 
   it('refuses a « modifiée » on the same day with the same times', () => {
@@ -548,6 +552,10 @@ describe('withMovedTimes', () => {
     ];
     expect(withMovedTimes(slots, [null, { fromTime: '21:00', dueTime: '22:00' }])).toEqual([slots[0], { fromTime: '21:00', dueTime: '22:00', optional: true }]);
     expect(withMovedTimes(slots, null)).toEqual(slots);
+    // A block placed by hand in its range: its start kept with its range.
+    expect(withMovedTimes(slots, [{ fromTime: '08:00', dueTime: '09:00', at: '08:20' }, null])[0]).toMatchObject({ fromTime: '08:00', dueTime: '09:00', at: '08:20' });
+    expect(routineMoveTimesSchema.parse([{ fromTime: '08:00', dueTime: '09:00', at: '08:20' }])).toEqual([{ fromTime: '08:00', dueTime: '09:00', at: '08:20' }]);
+    expect(routineMoveTimesSchema.safeParse([{ fromTime: '08:00', dueTime: '09:00', at: '8h' }]).success).toBe(false);
   });
 });
 

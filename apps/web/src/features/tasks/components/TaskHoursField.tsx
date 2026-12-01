@@ -7,13 +7,17 @@ import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { parisToday } from '../../../lib/dates';
 import { ScheduleCases } from '../../calendar/components/ScheduleRepetition';
-import { hoursDayAdding } from '../../calendar/lib/schedule-exceptions';
+import { changedScheduleException, hoursDayAdding } from '../../calendar/lib/schedule-exceptions';
 import { newScheduleCase, scheduleCasesApplicable, scheduleExceptionLines, scheduleExceptionText } from '../../calendar/lib/schedule-text';
 import { taskHoursLines } from '../lib/task-hours-text';
-import { ExceptionsList, type ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
+import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
+import { PeriodExceptions } from '../../../components/recurrence/PeriodExceptions';
 import { inheritedExceptionLine, parentExceptionAction } from '../../../components/recurrence/exceptions';
 import { ownHoursExceptions } from '../lib/task-inheritance';
 import { LabeledField } from '../../../components/inputs/LabeledField';
+
+/** Kinds of the exceptions of the « Horaires » of a task: « supprimée » only (they have no occurrences). */
+const TASK_HOURS_EXCEPTION_KINDS = ['NONE'] as const;
 
 /** « Début » required of each case whose rhythm counts from a day (its error shown under it). */
 const HOURS_CASE_START = { needed: hoursCaseNeedsStart, message: HOURS_START_REQUIRED };
@@ -38,30 +42,10 @@ const inheritedHoursLines = (inherited: readonly ScheduleException[], onOpenPare
   }));
 
 /**
- * Exceptions of the « Horaires » of a task in the list of the modal: each day or period « supprimée » in the words of
- * those of a créneau (`scheduleExceptionText`), its own restored by « Rétablir »; those of its parent (it inherits
- * them) read only, « (exception héritée) ».
- * @param {TaskHours} draft Hours edited.
- * @param {(hours: TaskHours) => void} setDraft Their change.
- * @param {readonly ScheduleException[]} inherited Exceptions of its parent it inherits (none: it does not).
- * @param {() => void} [onOpenParent] Opens its parent. Optional.
- * @returns {ExceptionEntry[]} Exceptions.
- */
-const hoursExceptionEntries = (draft: TaskHours, setDraft: (hours: TaskHours) => void, inherited: readonly ScheduleException[], onOpenParent?: () => void): ExceptionEntry[] => [
-  ...ownHoursExceptions(draft.exceptions, inherited).map((exception) => ({
-    key: exceptionKey(exception),
-    day: exception.date,
-    text: scheduleExceptionText(exception),
-    onRestore: () => setDraft({ ...draft, exceptions: draft.exceptions.filter((other) => other !== exception) }),
-  })),
-  ...inheritedHoursLines(inherited, onOpenParent),
-];
-
-/**
  * Settings of the « Horaires » of a task in the repetition modal: the cases of a créneau (days, hours), its first
- * error (the messages of a créneau), its occurrences « supprimées » (each restored, a day of a case added as those of a
- * créneau: `hoursDayAdding`; those of its parent shown read only when it inherits them), « Retirer les horaires »;
- * none: « Ajouter des horaires ».
+ * error (the messages of a créneau), its occurrences « supprimées » (`PeriodExceptions`: a day or a period, with its
+ * reason, each restored, a day of a case added as those of a créneau: `hoursDayAdding`; those of its parent shown read
+ * only when it inherits them, their days taken), « Retirer les horaires »; none: « Ajouter des horaires ».
  * @param {{ draft: TaskHours, setDraft: (hours: TaskHours) => void, start: string, inherited?: readonly ScheduleException[], onOpenParent?: () => void }} props Hours edited, their change, the day new cases start from, exceptions of its parent it inherits, opening its parent. Optional `inherited` (default = none), `onOpenParent`.
  * @returns {JSX.Element} Settings.
  */
@@ -87,6 +71,8 @@ function TaskHoursEditor({
         <AddItemButton onClick={() => setDraft({ cases: [newScheduleCase(start)], exceptions: [] })}>Ajouter des horaires</AddItemButton>
       </Stack>
     );
+  // Its own exceptions (those of its parent shown apart, read only).
+  const own = ownHoursExceptions(draft.exceptions, inherited);
   // A missing « Début » shows under its field.
   const issue = taskHoursSchema.safeParse(draft).error?.issues.find((item) => item.message !== HOURS_START_REQUIRED)?.message;
   return (
@@ -94,7 +80,16 @@ function TaskHoursEditor({
       <ScheduleCases cases={draft.cases} onChange={(cases) => setDraft({ ...draft, cases })} start={start} caseStart={HOURS_CASE_START} />
       {issue && <Input.Error>{issue}</Input.Error>}
       <LabeledField label="Exceptions">
-        <ExceptionsList entries={hoursExceptionEntries(draft, setDraft, inherited, onOpenParent)} add={hoursDayAdding(draft, OWN_CASES_START, (exceptions) => setDraft({ ...draft, exceptions }), start)} />
+        <PeriodExceptions
+          exceptions={own}
+          onChange={(exceptions) => setDraft({ ...draft, exceptions: [...draft.exceptions.filter((exception) => !own.includes(exception)), ...exceptions] })}
+          text={scheduleExceptionText}
+          kinds={TASK_HOURS_EXCEPTION_KINDS}
+          changed={changedScheduleException}
+          others={inheritedHoursLines(inherited, onOpenParent)}
+          taken={inherited}
+          add={hoursDayAdding(draft, OWN_CASES_START, (exceptions) => setDraft({ ...draft, exceptions }), start)}
+        />
       </LabeledField>
       <Group>
         <ActionButton priority="tertiary" danger icon={<TrashIcon aria-hidden />} onClick={() => setDraft(noTaskHours())}>

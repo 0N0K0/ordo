@@ -4,10 +4,12 @@ import {
   daysBetween,
   fitName,
   formatDay,
-  occurrenceDates,
+  changedAmountOn,
+  takingPlaceDates,
   parseDay,
   parseOptionalDay,
   splitAmounts,
+  toCents,
   sumOf,
   type TreasuryAccountInput,
   treasuryAccountSchema,
@@ -545,15 +547,17 @@ export async function treasuryProjection(today: string, from: string, until: str
   for (const entry of upcoming) {
     const start = formatDay(entry.date);
     const rule = storedRepetition(entry.recurrence, entry.exceptions);
-    const dates = entry.status === 'FORECAST' && rule ? occurrenceDates(rule, start, today, until) : start <= until ? [start] : [];
+    // A forecast's occurrences that take place (« annulée »: none), each with its own amount when « modifiée ».
+    const dates = entry.status === 'FORECAST' && rule ? takingPlaceDates(rule, start, today, until) : start <= until ? [start] : [];
     for (const date of dates) {
+      const changed = entry.status === 'FORECAST' ? changedAmountOn(rule, date) : null;
       items.push({
         ...base,
         date: expected(date),
         dueDate: date,
         label: entry.label,
         payerName: entry.client?.name ?? entry.counterparty?.name ?? null,
-        amount: decimalCents(entry.amount),
+        amount: changed !== null ? toCents(changed) : decimalCents(entry.amount),
         kind: entry.status,
         overdue: date < today,
         entryId: entry.id,
@@ -621,7 +625,8 @@ export async function treasuryProjection(today: string, from: string, until: str
     const rule = storedRepetition(schedule.recurrence, schedule.exceptions);
     if (!rule || !schedule.nextDate) continue;
     const delay = schedule.template.dueDate ? daysBetween(formatDay(schedule.template.issueDate), formatDay(schedule.template.dueDate)) : 0;
-    for (const date of occurrenceDates(rule, formatDay(schedule.startDate), formatDay(schedule.nextDate), until)) {
+    // An issue « annulée » issues nothing.
+    for (const date of takingPlaceDates(rule, formatDay(schedule.startDate), formatDay(schedule.nextDate), until)) {
       const paidOn = addDays(date, delay);
       if (paidOn > until) continue;
       items.push({

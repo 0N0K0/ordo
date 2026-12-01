@@ -7,7 +7,13 @@
 - **Éditeur d’un texte selon sa taille :** un texte imprimé ou affiché en markdown se saisit dans l’éditeur markdown ; l’introduction et la conclusion d’un document comptable et la description d’un projet ou d’un produit du catalogue sont pourtant saisies dans une zone de texte simple. Voir [Nommage](business-rules/cross-cutting/naming.md). _A aligner avec le reste_
 - **Date de péremption d’un produit :** la description GraphQL de `ShoppingProduct.expiresAt` dit qu’une fois la date passée le produit est marqué manquant ; aucun code ni tâche de fond ne le fait. Voir [Règles des achats](business-rules/supplies/shopping.md). _il faut enlever la doc, un produit périmé n'est pas forcément manquant_
 
+- **Heure d’un bloc de routine (`at`) :** l’API ne vérifie que son format (HH:MM), pas qu’elle tombe dans la plage du moment ; seul l’agenda ne l’envoie que pour un bloc posé dans sa plage. `moveRoutineOccurrence` la reçoit aussi dans ses horaires sans la contrôler davantage.
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version).
+
+## Routines changées ensemble
+
+- **Relations entre routines d'une même sélection :** « Relative à » ajouté en masse à une sélection qui contient aussi la routine ajoutée (`addRelatedIds = [B, X]` sur A et B) : chaque routine part de ses relations lues avant toute écriture ; B, écrite après A, réécrit les siennes sans la paire A–B que A vient de poser (`saveRelations`). Voir [Routines](business-rules/activities/routines.md).
+- **Projet changé et sous-routines qui en héritent :** une routine mise dans une autre arborescence de projets perd ses liens (« Dépend de », « Relative à ») avec ses propres sous-routines qui héritent du projet, alors que celles-ci la suivent dans la nouvelle arborescence (`followInheritedProject`) : elles ne sont pas comptées comme déplacées avec elle (`movedWith`). Voir [Routines](business-rules/activities/routines.md#héritage).
 
 ## Formulaires de données hors de la disposition commune
 
@@ -21,7 +27,7 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 ## Exceptions des évènements
 
 - **Prévision réalisée :** son occurrence est une occurrence supprimée de sa règle, le mouvement réalisé un mouvement à part : rien ne relie les deux (la sorte « réalisée le… » viendra avec les écrans des prévisions).
-- **Sans tests :** l'API et le web n'ont pas encore de tests ; l'aller-retour des exceptions (rétablir, modifier, avec commentaires, temps et liens de routines) n'est vérifié que par relecture.
+- **Sans tests :** l'aller-retour des exceptions des évènements (rétablir, modifier, avec commentaires, temps et liens de routines) n'a pas de test (il passe par la base) : il n'est vérifié que par relecture.
 
 ## Début des cas
 
@@ -41,6 +47,10 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 - **Lignes qui ne sont plus des jours de la règle :** les exceptions des autres éléments qui ne sont plus des jours de leur règle sont retirées à l'enregistrement (`prunedExceptions`) ; celles d'un évènement restent dans sa table, seulement plus lues (ni montrées, ni comptées, ni exportées) : un jour qui redevient un jour de la règle retrouve son exception. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
 
+## Horaires des évènements par jours
+
+- **Routine rattachée le lendemain d'une nuit :** une ligne des « Horaires » peut finir le lendemain (le jeudi 22:00–01:00 finit le vendredi), mais une routine rattachée doit l'être un jour de l'évènement tel que ses premières heures le donnent (`parseEvent` : « Une routine rattachée doit l’être un jour de l’évènement. ») : une routine du vendredi rattachée à l'occurrence de nuit du jeudi est refusée quand les premières heures finissent le jour même.
+
 ## Exceptions encore dans la règle
 
 - **Période en mots des semaines types :** le texte « du … au … » des semaines types (`packages/shared/src/calendar/typical-weeks.ts`, document « Semaines types ») n'utilise pas encore `periodInWords` : la brique est côté web, le document est écrit côté partagé ; il garde « du 3 nov. 2026 au 12 nov. 2026 ».
@@ -50,9 +60,11 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Comportements à confirmer
 
-- **Changer les heures d'un créneau d'un jour de plage, « Toutes » :** sur un cas « mer. et ven. » 14:00–17:00 sans jours par plage, passer le créneau du vendredi à 15:00–18:00 avec « Toutes » (`changedScheduleSlot`, portée `ALL`) donne une plage « mer. » 14:00–17:00 et une plage « mer., ven. » 15:00–18:00 : le mercredi a deux horaires qui se chevauchent, sans refus. Voir [Dates](business-rules/cross-cutting/dates.md#plages-par-jours). _à confirmer_
+- **Nuits enchaînées :** les blocs d’une période sont placés depuis sa veille seulement ; une nuit de l’avant-veille qui décalerait le bloc de nuit de la veille n’est pas vue (« Ma journée », vue jour, premier jour de la semaine), la charge du jour peut alors différer de celle d’une semaine qui contient ces jours. Cas rare.
+- **Sans tests :** `dayBlockItems` (web : éléments à placer en blocs, clés, jour de l’échéance, routines parentes, occurrences annulées ou archivées) n’est vérifié que par relecture.
+- **Horaires qui se chevauchent après un changement depuis l'agenda :** le refus « Des horaires se chevauchent. » de « Celle-ci et les suivantes » et « Toutes » (`changedScheduleSlot`, `moreOverlaps`) n'est fait que par l'app, sur environ deux mois depuis le créneau changé ; l'API (`updateWorkSchedule`) ne refuse que des plages d'un même cas qui se chevauchent. Un chevauchement entre deux cas qui n'apparaît qu'au-delà (un cas annuel) n'est pas vu. Voir [Agenda](business-rules/activities/calendar.md). _règle tenue par l'interface seule_
 
-- **Déplacer un horaire sur un jour qui en a déjà un, « Toutes » :** sur un créneau à un seul cas « lundi et mercredi » sans exception, déplacer l’horaire d’un lundi au mercredi avec « Toutes » (`changedScheduleSlot`, portée `ALL`) donne deux cas « le mercredi » aux mêmes heures : deux fois le même horaire chaque mercredi, sans refus. Déjà le cas avant la forme commune des exceptions des créneaux. Voir [Agenda](business-rules/activities/calendar.md#changement-des-horaires-dun-jour-depuis-lagenda-changedscheduleslot). _à confirmer_
+- **Exceptions qui se chevauchent enregistrées avant la règle d'une exception par jour :** un jour dans une période (un jour supprimé seul depuis l'agenda dans une période de congés d'un créneau, par exemple) se lit comme avant (le jour suit sa propre exception), mais l'élément est refusé à son prochain enregistrement (« Le … a déjà une exception : changez-la ou choisissez d’autres jours. ») tant que l'une des deux n'est pas changée ; la migration `20261201120000_exception_reasons_and_event_periods` ne les coupe pas, sa requête de contrôle les compte. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions). _à décider : les couper par une migration, ou les laisser corriger à la main_
 
 - **Libellé fixe** : celui de `WorkSchedulesManager` est dans une ligne avec « Type » (`sticky={false}`), donc pas fixe au défilement. La garde eslint ne voit que le texte « Libellé » (pas « Nom » ni un libellé calculé). L'« Objet » d'un document comptable (`DocumentEditor`, `ImportedDocumentForm`) reste un `TextInput`, hors de la garde.
 

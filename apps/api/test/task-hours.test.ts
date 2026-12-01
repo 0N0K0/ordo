@@ -19,7 +19,7 @@ describe('« Horaires » of a task written', () => {
   it('stored with their exceptions as those of a créneau: a day no longer one of the cases dropped; none: no hours', () => {
     expect(taskHoursData({ cases: [MONDAYS], exceptions: withScheduleDay(withScheduleDay([], '2026-11-09'), '2026-11-10') }, null)).toEqual({
       cases: [MONDAYS],
-      exceptions: [{ date: '2026-11-09', kind: 'NONE', label: '', cases: [] }],
+      exceptions: [{ date: '2026-11-09', kind: 'NONE', cases: [] }],
     });
     expect(taskHoursData(null, null)).toEqual(noTaskHours());
     expect(taskHoursData({ cases: [], exceptions: withScheduleDay([], '2026-11-09') }, null)).toEqual(noTaskHours());

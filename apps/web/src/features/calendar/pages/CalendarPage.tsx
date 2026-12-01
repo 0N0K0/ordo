@@ -1,3 +1,4 @@
+import { cancelledTitle } from '../../../components/recurrence/exceptions';
 import { FoldButton } from '../../../components/actions/FoldButton';
 import { useSettingsTab } from '../../../components/tabs/use-settings-tab';
 import { LabeledField } from '../../../components/inputs/LabeledField';
@@ -18,13 +19,35 @@ import FullCalendar from '@fullcalendar/react';
 import timeGridPlugin from '@fullcalendar/timegrid';
 import { parisCalendarOptions } from '../lib/paris-calendar';
 import { Group, Paper, SegmentedControl, Stack, Switch, Text } from '@mantine/core';
-import { addDays, calendarViewConfig, DAY_MINUTES, daysBetween, type CalendarDisplay, type CalendarViewConfig, entrySeconds, formatDuration, mapById, occurrenceKey, plannedSlots, routineGroupIds, ROUTINE_DEFAULT_MINUTES, type ScheduleSlotTime, shiftTime, slotWords, timeToMinutes, weekLength, taskPlacement, type TaskSpanKind } from '@ordo/shared';
+import {
+  addDays,
+  calendarViewConfig,
+  DAY_MINUTES,
+  daysBetween,
+  type CalendarDisplay,
+  type CalendarViewConfig,
+  type DayBlock,
+  type DayInterval,
+  entrySeconds,
+  formatDuration,
+  mapById,
+  partInterval,
+  occurrenceKey,
+  plannedSlots,
+  routineGroupIds,
+  type ScheduleSlotTime,
+  shiftTime,
+  slotWords,
+  timeToMinutes,
+  weekLength,
+  type TaskSpanKind,
+} from '@ordo/shared';
 import { CalendarDotsIcon, CalendarPlusIcon, CalendarStarIcon, ClockIcon, FilePdfIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import { parisMidnight, parisToday, parisParts } from '../../../lib/dates';
-import { notifyError, notifyWarning, onMutationError } from '../../../lib/notify';
+import { notifyError, notifyWarning, revertOnError } from '../../../lib/notify';
 import { useSlotRules } from '../hooks/use-slot-rules';
 import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
 import { useUpdateTask } from '../../tasks/api';
@@ -55,8 +78,9 @@ import { newEventDefaults, scopedInput } from '../lib/event-input';
 import { birthdayEvents, followingOffered, isArchivedOccurrence, occurrenceSpan, scheduleSources, type ShownSlots, slotEvents, slotInstant, slotLook } from '../lib/calendar-events';
 import { usePersonOpener } from '../hooks/use-person-opener';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
-import { placeRoutineBlocks, type RoutineBlock } from '../lib/routine-layout';
-import { manualOrder } from '../../routines/lib/routine-format';
+import { calendarMinute, daysWithin, overflowWords, routineBlockKey, routineMomentDays, taskBlockKey, taskDatesMoved, taskSpans, type TaskShownSpan } from '../lib/day-block-items';
+import { useDayBlocks } from '../hooks/use-day-blocks';
+import { DayLoadAlert } from '../components/DayLoadAlert';
 import { SubscribedEvent } from '../components/SubscribedEvent';
 import { useEventForm } from '../hooks/use-event-form';
 import { CalendarCategoriesManager } from '../components/CalendarCategoriesManager';
@@ -75,6 +99,8 @@ import { CalendarDisplayChoices } from '../components/CalendarDisplayChoices';
 import { archivedIds, unarchived } from '../../../lib/archive';
 import { calendarChoices, scheduleChoices } from '../lib/layer-label';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
+import { YesNoIcon } from '../../../components/data-table/cells/YesNoIcon';
+import { WARNING_YES_ICONS } from '../../../components/data-table/table/data-table';
 import { taggedKey } from '../../../lib/tagged-key';
 import { ViewTabs, type ViewWords } from '../../../components/data-table/views/ViewTabs';
 import { useCalendarViews } from '../hooks/use-calendar-views';
@@ -98,6 +124,9 @@ const LOADING_VIEW = calendarViewConfig();
 
 /** Nothing loaded yet (a stable empty list). */
 const NONE: never[] = [];
+
+/** No block yet (while they load). */
+const NO_BLOCKS = new Map<string, DayBlock>();
 
 /** Words of the deletion of a view of the calendar. */
 const CALENDAR_VIEW_WORDS: ViewWords = { config: 'affichage, filtres', untouched: 'Les évènements, tâches, routines, temps, créneaux et éphémérides ne sont pas modifiés.' };
@@ -176,6 +205,8 @@ export function CalendarPage() {
   const showRoutines = config.routines;
   const { data: routinesData } = useRoutinesData();
   const routineOccurrences = useRoutineOccurrences(range, showRoutines);
+  // Blocks of the routines and tasks of « Moi » and the load of each day (the alert of an overloaded day).
+  const dayBlocksData = useDayBlocks(range);
   // Slots of the schedules and routines changed in the calendar (an exception, the following ones, or all).
   const edits = useCalendarEdits();
   // Slots of the schedules (créneaux and éphémérides) of the workspace shown as events, to move, stretch, change or delete.
@@ -223,16 +254,19 @@ export function CalendarPage() {
       const color = category?.color ?? (occurrence.projectId ? context.projectById.get(occurrence.projectId)?.color : null) ?? ofCalendar;
       result.push({
         id: occurrence.key,
-        title: occurrence.label,
+        title: cancelledTitle(occurrence.label, occurrence.calledOff, occurrence.reason),
         ...occurrenceSpan(occurrence),
         backgroundColor: color,
         borderColor: striped ? ofCalendar : color,
+        // Not « Occupé(e) »: its outline alone, in its color, nobody kept busy.
+        ...(!occurrence.busy && { backgroundColor: 'transparent', borderColor: color, textColor: 'var(--mantine-color-text)' }),
         // Archived: read only, faded.
         ...(archived && { editable: false }),
         extendedProps: { kind: 'event', occurrence },
         classNames: [
           ...(striped ? [classes.calendarStripe] : []),
           ...(occurrence.occurrenceDate ? [classes.recurring] : []),
+          ...(occurrence.busy ? [] : [classes.free]),
           ...(occurrence.calledOff ? [classes.closed] : []),
           ...(archived ? [classes.archived] : []),
         ],
@@ -377,60 +411,30 @@ export function CalendarPage() {
     }
     // Birthdays of the people: read-only all-day events opening the person, hidden with the créneaux and éphémérides.
     if (range && birthdays && config.schedules) result.push(...birthdayEvents(birthdays, birthdayLook, range.from, range.to));
+    // Blocks of the days (week and day) for « Moi »: routines and tasks with a « Durée » or a range, one after the other
+    // in their range (`useDayBlocks`, whatever is shown); the others as before (their window, or the all-day row).
+    const blocksShown = view !== 'dayGridMonth' && range !== null;
+    const blocks = dayBlocksData?.blocks ?? NO_BLOCKS;
+    // Tasks shown, with what places them (their span, their latest acceptable date): an event each, or a block a day.
+    type TaskShown = { task: (typeof context.tasks)[number]; label: string; color: string; spans: TaskShownSpan[] };
+    const tasksShown: TaskShown[] = [];
     if (config.tasks) {
       const today = parisToday();
       for (const task of context.tasks) {
         if (task.archived || !kept.task(task.id)) continue;
-        // Its dates, from start to end or to today; its latest acceptable date apart, today when late.
-        const { span, deadline, overdue } = taskPlacement(task, today);
         const color = (task.projectId ? context.projectById.get(task.projectId)?.color : null) ?? 'var(--mantine-color-gray-6)';
         // Its number is only unique in its project: its full path (a task of no project: its title alone).
-        const label = context.taskLabel(task);
-        const look = {
-          allDay: true,
-          backgroundColor: 'transparent',
-          borderColor: color,
-          textColor: 'var(--mantine-color-text)',
-          classNames: [classes.task, ...(task.closed ? [classes.closed] : [])],
-        };
-        if (span) {
-          result.push({
-            ...look,
-            id: taggedKey('task', task.id),
-            title: label,
-            start: span.start,
-            end: addDays(span.end, 1),
-            // Up to a date the task does not hold (today, its latest date): moving it moves its start only.
-            durationEditable: span.kind === 'dates',
-            // Late and carried by its span (up to today): in the lateness colour.
-            ...(overdue && !deadline ? { borderColor: LATE_BORDER } : {}),
-            extendedProps: { kind: 'task', task, part: span.kind },
-          });
-        }
-        if (deadline) {
-          result.push({
-            ...look,
-            id: taggedKey('task-deadline', task.id),
-            title: label,
-            start: deadline,
-            end: addDays(deadline, 1),
-            durationEditable: false,
-            borderColor: overdue ? LATE_BORDER : color,
-            classNames: [...look.classNames, classes.deadline],
-            extendedProps: { kind: 'task', task, part: 'deadline' },
-          });
-        }
+        tasksShown.push({ task, label: context.taskLabel(task), color, spans: taskSpans(task, today) });
       }
     }
+    // Routines: each time of the day of an occurrence, on each day its window runs to, and its block.
+    type RoutinePart = { blockKey: string | null; first: boolean; day: string; range: DayInterval | null; interval: DayInterval | null; travelBefore: number; travelAfter: number; event: EventInput };
+    const routineParts: RoutinePart[] = [];
     if (showRoutines) {
       const routineById = mapById(routinesData?.routines ?? []);
       const routineCategory = mapById(routinesData?.routineCategories ?? []);
-      // Manual order of the routines: those of a same window follow it.
-      const order = manualOrder(routinesData?.routines ?? []);
       // A parent routine (a group of sub-routines not archived) is never done itself: only its sub-routines show.
       const parents = routineGroupIds(routinesData?.routines ?? []);
-      type RoutineEvent = { block: RoutineBlock | null; event: EventInput };
-      const events: RoutineEvent[] = [];
       for (const occurrence of routineOccurrences.data ?? []) {
         const routine = routineById.get(occurrence.routineId);
         // An archived routine: its occurrences before its archiving, with the archived items.
@@ -439,125 +443,156 @@ export function CalendarPage() {
         const locked = occurrence.cancelled || occurrence.archived;
         const category = routine.categoryIds.map((id) => routineCategory.get(id)).find((item) => item?.color);
         const color = category?.color ?? (routine.projectId ? context.projectById.get(routine.projectId)?.color : null) ?? 'var(--mantine-color-gray-6)';
-        const slots = occurrence.slots.length ? occurrence.slots : [{ index: 0, fromTime: null, dueTime: null, optional: false, done: false, doneAt: null, windows: [], endDays: null, endTime: null }];
+        const slots = occurrence.slots.length
+          ? occurrence.slots
+          : [{ index: 0, fromTime: null, dueTime: null, optional: false, done: false, doneAt: null, windows: [], endDays: null, endTime: null, duration: null, at: null }];
         // Shown on its due day once past, today while it runs, its first day before.
         const day = occurrence.shownDate;
-        // Each time of the day: its first window starting that day (free time cut by slots: the first part); one running
-        // past midnight (a night « 22:00–06:00 », `endDays`) until midnight, then the end of its window on each day
-        // after (`part` 1, 2…), not dragged; the way there before its start, the way back after its end.
-        const parts = slots.flatMap((slot) => {
-          const windows = Array.isArray(slot.windows) ? (slot.windows as { fromTime: string | null; dueTime: string | null; carried?: boolean }[]) : [];
-          const own = windows.find((window) => !window.carried) ?? windows[0] ?? { fromTime: slot.fromTime, dueTime: slot.dueTime };
-          // Its end on the days after, kept to the windows they allow (its last day, the end of its last window allowed).
-          const limit = parisParts(occurrence.lateFrom);
-          const after = own.dueTime === null ? Math.min(slot.endDays ?? 0, Math.max(0, daysBetween(day, occurrence.lastDate))) : 0;
-          const endOn = (on: string, end: string | null) => (limit.date === on && limit.time !== '00:00' && (end === null || limit.time < end) ? limit.time : end);
-          // Going on past midnight: its window that day from its start (00:00 at the latest).
-          const first = after ? { fromTime: own.fromTime ?? '00:00', dueTime: null } : own;
-          return [
-            { slot, on: day, window: first, part: 0, last: after === 0, whole: after > 0 },
-            ...Array.from({ length: after }, (_, index) => ({
-              slot,
-              on: addDays(day, index + 1),
-              window: { fromTime: '00:00', dueTime: endOn(addDays(day, index + 1), index + 1 === after && after === slot.endDays ? (slot.endTime ?? null) : null) },
-              part: index + 1,
-              last: index + 1 === after,
-              whole: true,
-            })),
-          ];
-        });
-        for (const { slot, on, window, part, last, whole } of parts) {
-          const timed = window.fromTime !== null || window.dueTime !== null;
-          const key = `routine:${routine.id}:${occurrence.date}:${slot.index}${part ? `:${part}` : ''}`;
-          // A part of a window over several days: its whole window that day (to midnight too).
-          const minutes = window.fromTime && (window.dueTime || whole) ? (window.dueTime ? timeToMinutes(window.dueTime) : DAY_MINUTES) - timeToMinutes(window.fromTime) : ROUTINE_DEFAULT_MINUTES;
-          events.push({
-            block: timed
-              ? {
-                  key,
-                  routineId: routine.id,
-                  day: on,
-                  assigneeIds: routine.assigneeIds,
-                  fromTime: window.fromTime,
-                  dueTime: window.dueTime,
-                  // Its window that day (30 min from a start without an end).
-                  minutes,
-                  position: order.get(routine.id) ?? routine.position,
-                  requiredIds: routine.requiredIds,
-                  travelBefore: part === 0 ? routine.travelBefore : 0,
-                  // On or out of calendar schedules: its travel stays within the hours they allow.
-                  travelWithin: Boolean(routine.slotCondition) || ((routine.cases as { condition?: unknown }[] | null) ?? []).some((item) => Boolean(item.condition)),
-                  travelAfter: last ? routine.travelAfter : 0,
-                }
-              : null,
-            event: {
-              id: key,
-              title: `${routine.label}${slot.optional ? ' (facultatif)' : ''}`,
-              allDay: !timed,
-              start: on,
-              end: addDays(on, 1),
-              backgroundColor: 'transparent',
-              borderColor: color,
-              textColor: 'var(--mantine-color-text)',
-              classNames: [
-                classes.task,
-                classes.routine,
-                ...(slot.done || occurrence.cancelled ? [classes.closed] : []),
-                ...(occurrence.movedFrom ? [classes.moved] : []),
-                ...(occurrence.archived ? [classes.archived] : []),
-              ],
-              // Dragged to another day or hour: asks which occurrences change (its window moves by as much). Its
-              // length is the time it takes, not its window: not stretched.
-              startEditable: part === 0 && !locked && !occurrence.slots.some((item) => item.done),
-              durationEditable: false,
-              extendedProps: {
-                kind: 'routine',
-                occurrence: {
-                  routine,
-                  date: occurrence.date,
-                  dueDate: occurrence.dueDate,
-                  ruleDueDate: occurrence.ruleDueDate,
-                  shownDate: day,
-                  slot: { index: slot.index, fromTime: slot.fromTime, dueTime: slot.dueTime },
-                  cancelled: occurrence.cancelled,
-                  archived: occurrence.archived,
-                } satisfies RoutineOccurrenceRef,
-                movedFrom: occurrence.movedFrom || null,
+        for (const slot of slots) {
+          // Its days (a night: until midnight, then the end of its window on each day after, not dragged), its range
+          // from its first day, and its block in it.
+          const { parts, range: momentWindow } = routineMomentDays(occurrence, slot);
+          const key = routineBlockKey(routine.id, occurrence.date, slot.index);
+          const blockKey = blocksShown ? key : null;
+          for (const { on, window, part, last, whole } of parts) {
+            const interval = partInterval(window, whole);
+            routineParts.push({
+              blockKey,
+              first: part === 0,
+              day: on,
+              range: momentWindow,
+              interval,
+              travelBefore: part === 0 ? routine.travelBefore : 0,
+              travelAfter: last ? routine.travelAfter : 0,
+              event: {
+                id: `${key}${part ? `:${part}` : ''}`,
+                title: cancelledTitle(`${routine.label}${slot.optional ? ' (facultatif)' : ''}`, occurrence.cancelled, occurrence.reason),
+                allDay: interval === null,
+                start: interval ? calendarMinute(on, interval.start) : on,
+                end: interval ? calendarMinute(on, interval.end) : addDays(on, 1),
+                backgroundColor: 'transparent',
+                borderColor: color,
+                textColor: 'var(--mantine-color-text)',
+                classNames: [
+                  classes.task,
+                  classes.routine,
+                  ...(slot.done || occurrence.cancelled ? [classes.closed] : []),
+                  ...(occurrence.movedFrom ? [classes.moved] : []),
+                  ...(occurrence.archived ? [classes.archived] : []),
+                ],
+                // Dragged to another day or hour: asks which occurrences change (its window moves by as much); its block
+                // dragged within its range: its start, for this occurrence only. Its length is the time it takes, not
+                // its window: not stretched.
+                startEditable: part === 0 && !locked && !occurrence.slots.some((other) => other.done),
+                durationEditable: false,
+                extendedProps: {
+                  kind: 'routine',
+                  occurrence: {
+                    routine,
+                    date: occurrence.date,
+                    dueDate: occurrence.dueDate,
+                    ruleDueDate: occurrence.ruleDueDate,
+                    shownDate: day,
+                    slot: { index: slot.index, fromTime: slot.fromTime, dueTime: slot.dueTime },
+                    cancelled: occurrence.cancelled,
+                    archived: occurrence.archived,
+                  } satisfies RoutineOccurrenceRef,
+                  movedFrom: occurrence.movedFrom || null,
+                },
               },
-            },
-          });
+            });
+          }
         }
       }
-      // As long as the time they take, within their window: each person one thing at a time (their ways included), those waited for first, then the manual order.
-      const places = placeRoutineBlocks(events.flatMap(({ block }) => (block ? [block] : [])));
-      for (const { block, event } of events) {
-        const place = block ? places.get(block.key) : undefined;
-        if (!place || !block) {
-          result.push(event);
+    }
+    for (const { task, label, color, spans } of tasksShown) {
+      const look = {
+        backgroundColor: 'transparent',
+        borderColor: color,
+        textColor: 'var(--mantine-color-text)',
+        classNames: [classes.task, ...(task.closed ? [classes.closed] : [])],
+      };
+      for (const { start, end, part, late } of spans) {
+        const id = part === 'deadline' ? taggedKey('task-deadline', task.id) : taggedKey('task', task.id);
+        const borderColor = late ? LATE_BORDER : color;
+        const classNames = [...look.classNames, ...(part === 'deadline' ? [classes.deadline] : [])];
+        // The day of its latest acceptable date within its span: that block alone.
+        const dueOn = part === 'deadline' ? null : spans.find((other) => other.part === 'deadline')?.start;
+        const dayBlocksOf = blocksShown ? daysWithin(start, end, range).filter((day) => day !== dueOn).map((day) => ({ day, block: blocks.get(taskBlockKey(task.id, day, part)) })) : [];
+        if (!dayBlocksOf.some(({ block }) => block)) {
+          result.push({
+            ...look,
+            id,
+            title: label,
+            allDay: true,
+            start,
+            end: addDays(end, 1),
+            // Up to a date the task does not hold (today, its latest date): moving it moves its start only.
+            durationEditable: part === 'dates',
+            // Late: in the lateness colour.
+            borderColor,
+            classNames,
+            extendedProps: { kind: 'task', task, part },
+          });
           continue;
         }
-        result.push({ ...event, start: `${block.day}T${place.start}:00`, end: `${block.day}T${place.end}:00` });
-        // Travel there and back, in the week and the day: hatched blocks against it, as those of the events, opening it.
-        if (view === 'dayGridMonth') continue;
-        const legs = [
-          { key: 'before', minutes: block.travelBefore, from: place.leave, to: place.start, title: 'Trajet aller' },
-          { key: 'after', minutes: block.travelAfter, from: place.end, to: place.back, title: 'Trajet retour' },
-        ];
-        for (const leg of legs) {
-          if (leg.minutes <= 0) continue;
+        // A block on each day it has one (its place comes from the chaining: moved to another day only), that day in
+        // the all-day row otherwise.
+        for (const { day, block } of dayBlocksOf)
           result.push({
-            id: `${block.key}:travel-${leg.key}`,
-            title: `${leg.title} · ${formatDuration(leg.minutes * 60)}`,
-            start: `${block.day}T${leg.from}:00`,
-            end: `${block.day}T${leg.to}:00`,
-            editable: false,
-            backgroundColor: 'transparent',
-            borderColor: event.borderColor,
-            textColor: 'var(--mantine-color-dimmed)',
-            extendedProps: { kind: 'routineTravel', occurrence: event.extendedProps?.occurrence, movedFrom: event.extendedProps?.movedFrom },
-            classNames: [classes.travel],
+            ...look,
+            id: `${id}:${day}`,
+            title: label,
+            borderColor,
+            classNames,
+            durationEditable: false,
+            ...(block
+              ? { allDay: false, start: calendarMinute(day, block.start), end: calendarMinute(day, block.end) }
+              : { allDay: true, start: day, end: addDays(day, 1) }),
+            extendedProps: { kind: 'task', task, part, blockDay: day, ...(block?.overflow && block.range && { overflow: overflowWords(block.range) }) },
           });
-        }
+      }
+    }
+
+    for (const part of routineParts) {
+      const block = part.blockKey ? blocks.get(part.blockKey) : undefined;
+      // Its block draws it whole (past midnight too): the days after of its window are left out.
+      if (block && !part.first) continue;
+      const { event } = part;
+      const at = block ? { start: block.start, end: block.end, leave: block.leave, back: block.back } : part.interval && { ...part.interval, leave: part.interval.start - part.travelBefore, back: part.interval.end + part.travelAfter };
+      if (!at) {
+        result.push(event);
+        continue;
+      }
+      result.push({
+        ...event,
+        start: calendarMinute(part.day, at.start),
+        end: calendarMinute(part.day, at.end),
+        extendedProps: {
+          ...event.extendedProps,
+          ...(block && { blockDay: part.day, range: part.range, ...(block.overflow && block.range && { overflow: overflowWords(block.range) }) }),
+        },
+      });
+      // Travel there and back, in the week and the day: hatched blocks against it, as those of the events, opening it.
+      if (view === 'dayGridMonth') continue;
+      const legs = [
+        { key: 'before', minutes: at.start - at.leave, from: at.leave, to: at.start, title: 'Trajet aller' },
+        { key: 'after', minutes: at.back - at.end, from: at.end, to: at.back, title: 'Trajet retour' },
+      ];
+      for (const leg of legs) {
+        if (leg.minutes <= 0) continue;
+        result.push({
+          id: `${event.id}:travel-${leg.key}`,
+          title: `${leg.title} · ${formatDuration(leg.minutes * 60)}`,
+          start: calendarMinute(part.day, leg.from),
+          end: calendarMinute(part.day, leg.to),
+          editable: false,
+          backgroundColor: 'transparent',
+          borderColor: event.borderColor,
+          textColor: 'var(--mantine-color-dimmed)',
+          extendedProps: { kind: 'routineTravel', occurrence: event.extendedProps?.occurrence, movedFrom: event.extendedProps?.movedFrom },
+          classNames: [classes.travel],
+        });
       }
     }
     return result;
@@ -588,6 +623,7 @@ export function CalendarPage() {
     showTimers,
     timeEntries.data,
     minute,
+    dayBlocksData,
   ]);
 
   /**
@@ -621,6 +657,16 @@ export function CalendarPage() {
     if (event.extendedProps.kind === 'routine') {
       const occurrence: RoutineOccurrenceRef = event.extendedProps.occurrence;
       const { fromTime, dueTime } = occurrence.slot;
+      // Kept on its day: its due day by its rule (never its real one: that would move it).
+      const kept = occurrence.ruleDueDate ?? occurrence.dueDate;
+      // Its block dropped within its range (a night: past midnight too): its start for this occurrence only, its range kept.
+      const blockRange = event.extendedProps.range as DayInterval | null | undefined;
+      const blockDay = event.extendedProps.blockDay as string | undefined;
+      const dropped = blockDay ? daysBetween(blockDay, startParts.date) * DAY_MINUTES + timeToMinutes(startParts.time) : -1;
+      if (!allDay && blockRange && blockDay && blockRange.start <= dropped && dropped < blockRange.end && dropped < blockRange.start + DAY_MINUTES) {
+        edits.placeRoutineBlock(occurrence, kept, startParts.time, revert);
+        return;
+      }
       let times: { fromTime: string | null; dueTime: string | null };
       if (allDay) times = { fromTime: null, dueTime: null };
       else if (info.oldEvent.allDay) times = { fromTime: startParts.time, dueTime: endParts.date === startParts.date ? endParts.time : null };
@@ -637,11 +683,12 @@ export function CalendarPage() {
         }
         times = { fromTime: from === null ? null : shiftTime('00:00', from), dueTime: due === null ? null : shiftTime('00:00', due) };
       }
-      // Dropped on another day than the one it is shown on: that day becomes its due day (as for a task's « Échéance »).
-      // Kept on its day: its due day by its rule (never its real one: that would move it).
-      const kept = occurrence.ruleDueDate ?? occurrence.dueDate;
-      const to = startParts.date === (occurrence.shownDate ?? occurrence.dueDate) ? kept : startParts.date;
-      if (to === kept && times.fromTime === fromTime && times.dueTime === dueTime) return;
+      // Dropped on another day: the day it is shown on moved by as many days becomes its due day (as for a task's
+      // « Échéance »; a block of a night shown after midnight counts from its day too).
+      const shown = occurrence.shownDate ?? occurrence.dueDate;
+      const target = addDays(shown, daysBetween(parisParts((info.oldEvent.start ?? event.start)!).date, startParts.date));
+      const to = target === shown ? kept : target;
+      if (to === kept && times.fromTime === fromTime && times.dueTime === dueTime) return revert();
       void edits.changeRoutine(occurrence, to, times, revert, (event.extendedProps.movedFrom as string | null | undefined) ?? null);
       return;
     }
@@ -649,6 +696,13 @@ export function CalendarPage() {
     if (event.extendedProps.kind === 'task') {
       const task = event.extendedProps.task;
       const part: TaskSpanKind | 'deadline' = event.extendedProps.part;
+      // A block (or a day of one): its place that day comes from the chaining; to another day, its dates move by as much.
+      const blockDay = event.extendedProps.blockDay as string | undefined;
+      if (blockDay) {
+        if (startParts.date === blockDay) return revert();
+        updateTask.mutate({ id: task.id, input: taskDatesMoved(task, part, blockDay, startParts.date) }, { onError: revertOnError(revert) });
+        return;
+      }
       // Its latest acceptable date, a span up to a date it does not hold (its start only), or its dates.
       const input =
         part === 'deadline'
@@ -660,7 +714,7 @@ export function CalendarPage() {
             : task.startDate
               ? { startDate: startParts.date, endDate: endParts.date }
               : { endDate: endParts.date };
-      updateTask.mutate({ id: task.id, input }, { onError: (error) => (onMutationError(error), revert()) });
+      updateTask.mutate({ id: task.id, input }, { onError: revertOnError(revert) });
       return;
     }
 
@@ -688,7 +742,7 @@ export function CalendarPage() {
           endTime: allDay ? null : endParts.time,
         }),
       },
-      { onSuccess: () => warning && notifyWarning('Évènement enregistré', warning), onError: (error) => (onMutationError(error), revert()) },
+      { onSuccess: () => warning && notifyWarning('Évènement enregistré', warning), onError: revertOnError(revert) },
     );
   };
 
@@ -837,6 +891,42 @@ export function CalendarPage() {
               info.el.style.setProperty('--slot-columns', String(count));
             }
           }}
+          // The block of a task keeps its place in its day (the chaining gives it): dragged to another day only.
+          eventAllow={(span, moving) => !(moving?.extendedProps.kind === 'task' && moving.extendedProps.blockDay && parisParts(span.start).date === moving.extendedProps.blockDay)}
+          // A block past the end of its range: the warning triangle before its title, named.
+          eventContent={(info) =>
+            typeof info.event.extendedProps.overflow === 'string' ? (
+              <div className={classes.overflow}>
+                <YesNoIcon value labels={{ yes: info.event.extendedProps.overflow, no: '' }} icons={WARNING_YES_ICONS} size={14} />
+                <span>
+                  {info.timeText} {info.event.title}
+                </span>
+              </div>
+            ) : (
+              true
+            )
+          }
+          // An overloaded day: its alert in its head (week, day: its words beside it in the day), by its number (month).
+          dayHeaderContent={(info) =>
+            view === 'dayGridMonth' ? (
+              true
+            ) : (
+              <span className={classes.dayHead}>
+                {info.text}
+                <DayLoadAlert load={dayBlocksData?.loads.get(parisParts(info.date).date)} withWords={view === 'timeGridDay'} />
+              </span>
+            )
+          }
+          dayCellContent={(info) =>
+            view === 'dayGridMonth' ? (
+              <span className={classes.dayHead}>
+                <DayLoadAlert load={dayBlocksData?.loads.get(parisParts(info.date).date)} />
+                {info.dayNumberText}
+              </span>
+            ) : (
+              true
+            )
+          }
           initialView={view}
           // Hours by 30 minutes, or by 5 (labelled each hour either way); a drag moves by as much.
           slotDuration={config.fineSlots ? '00:05:00' : '00:30:00'}

@@ -5,7 +5,7 @@ import { formCallbacks } from '../../../lib/form';
 import { Badge, Checkbox, FileInput, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { countOf, normalize, plural } from '../../../lib/text';
 import { itemSelectProps } from '../../../components/items/item-look';
-import { addDays, daysBetween, occurrenceDates, parseCsv, readStatement, storedRepetition, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
+import { addDays, changedAmountOn, daysBetween, takingPlaceDates, parseCsv, readStatement, storedRepetition, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
 import { FileCsvIcon, ArrowLeftIcon, ArrowRightIcon, EyeIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
 import { useForecastEntries, useImportStatement, useTreasuryEntries, type TreasuryAccount } from '../api';
@@ -147,8 +147,9 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
       .flatMap((entry) => {
         const rule = storedRepetition(entry.recurrence, entry.exceptions);
         const start = entry.date;
-        const dates = rule && range ? occurrenceDates(rule, start, addDays(range.from, -FORECAST_DAYS), addDays(range.to, FORECAST_DAYS)) : [start];
-        return dates.map((occurrence) => ({ id: entry.id, occurrence, label: entry.label, amount: entry.amount }));
+        // Its occurrences that take place, each with its own amount when « modifiée ».
+        const dates = rule && range ? takingPlaceDates(rule, start, addDays(range.from, -FORECAST_DAYS), addDays(range.to, FORECAST_DAYS)) : [start];
+        return dates.map((occurrence) => ({ id: entry.id, occurrence, label: entry.label, amount: changedAmountOn(rule, occurrence) ?? entry.amount }));
       });
     return rows.map((row, key) => {
       const twin = actual.find((entry) => !used.has(entry.id) && Math.abs(entry.amount - row.amount) < 0.005 && Math.abs(daysBetween(entry.date, row.date)) <= DUPLICATE_DAYS);

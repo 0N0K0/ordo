@@ -3,7 +3,7 @@ import {
   daysBetween,
   formatDay,
   formatOptionalDay,
-  occurrenceDates,
+  takingPlaceDates,
   parseDay,
   parseOptionalDay,
   type Recurrence,
@@ -27,7 +27,7 @@ import { findOrNotFound } from '../core/lookup';
 export type RecurringSettings = z.input<typeof settingsSchema>;
 
 /**
- * First issue date of a schedule on or after a date.
+ * First issue date of a schedule on or after a date: an occurrence that takes place (one « annulée » issues nothing).
  * @param {Recurrence} rule Rule.
  * @param {string} start First date of the schedule.
  * @param {string} from Date.
@@ -35,7 +35,7 @@ export type RecurringSettings = z.input<typeof settingsSchema>;
  */
 function nextIssueDate(rule: Recurrence, start: string, from: string): string | null {
   // Looks a little over two years ahead (yearly schedules included).
-  return occurrenceDates(rule, start, from < start ? start : from, addDays(from < start ? start : from, 800))[0] ?? null;
+  return takingPlaceDates(rule, start, from < start ? start : from, addDays(from < start ? start : from, 800))[0] ?? null;
 }
 
 /**

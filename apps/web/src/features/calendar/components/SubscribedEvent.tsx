@@ -1,3 +1,4 @@
+import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { Badge, ColorSwatch, Group, Stack, Text } from '@mantine/core';
 import { ArrowSquareOutIcon } from '@phosphor-icons/react';
 import { switchWorkspace } from '../../workspaces/lib/switch';
@@ -42,11 +43,7 @@ export function SubscribedEvent({ occurrence, subscription, onClose }: Subscribe
         <Badge size="xs" variant="light" color="gray">
           Lecture seule
         </Badge>
-        {occurrence.calledOff && (
-          <Badge size="xs" variant="light" color="red">
-            Annulé
-          </Badge>
-        )}
+        {occurrence.calledOff && <CancelledBadge size="xs" reason={occurrence.reason} />}
       </Group>
       <Text size="sm">{when(occurrence)}</Text>
       {occurrence.location && <Text size="sm">{occurrence.location}</Text>}

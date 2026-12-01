@@ -19,6 +19,7 @@ import { libraryRouter } from './routes/library';
 import { iconsRouter } from './routes/icons';
 import { mailRouter } from './routes/mail';
 import { sessionRequired } from './routes/http';
+import { prisma } from './db';
 import { treasuryRouter } from './routes/treasury';
 import { deployedPageVersion, pageVersionPlugin, pageVersionRequired } from './page-version';
 import { CSP_DIRECTIVES } from './security-headers';
@@ -75,6 +76,23 @@ function serveWeb(): void {
   });
 }
 
+/**
+ * Answers « ok » once the database answers (a connection kept open), 503 otherwise: what the cron task keeping the app
+ * awake calls, through Node (the host serves the web pages without it).
+ * @param {express.Request} _req Request.
+ * @param {express.Response} res Response.
+ * @returns {Promise<void>}
+ */
+async function health(_req: express.Request, res: express.Response): Promise<void> {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true });
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+}
+
 /** Heaviest file an upload may carry (the documents of the library: 25 MB); each service then applies its own limit. */
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 /** Most files one upload may carry. */
@@ -113,6 +131,9 @@ app.use(helmet({ contentSecurityPolicy: isProd ? { directives: CSP_DIRECTIVES } 
 app.use(compression());
 // A write of the routes from a page built before the version deployed is refused (GraphQL: pageVersionPlugin).
 app.use('/api', pageVersionRequired(pageVersion, yoga.graphqlEndpoint));
+// The app kept awake by the host's cron task (« Garder l'app éveillée »): its API answers, with a connection to the
+// database open; no session, no workspace.
+app.get('/api/health', health);
 // Every request works in one workspace: its data only.
 app.use(workspaceMiddleware);
 app.use('/api/icons', iconsRouter);

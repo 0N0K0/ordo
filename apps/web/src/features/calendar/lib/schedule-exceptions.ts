@@ -1,4 +1,6 @@
-import { exceptionEnd, withScheduleDay, withSkippedOccurrences, type ScheduleException, type ScheduleHours } from '@ordo/shared';
+import { exceptionEnd, scheduleException, withScheduleDay, withSkippedOccurrences, type ScheduleException, type ScheduleHours } from '@ordo/shared';
+import type { PeriodExceptionChange } from '../../../components/recurrence/PeriodExceptions';
+import { newScheduleCase } from './schedule-text';
 import { casesDayAdding } from '../../../components/recurrence/exceptions';
 import type { ExceptionsAdd } from '../../../components/recurrence/ExceptionsList';
 
@@ -24,4 +26,17 @@ export function hoursDayAdding(hours: ScheduleHours, start: string, onChange: (e
       onChange(exceptions, exceptions.find((exception) => exception.date === day && !exception.to)!);
     },
   };
+}
+
+/**
+ * Exception of a schedule once changed in its card (`PeriodExceptions`): « supprimée » without hours, « modifiée » with
+ * its own cases (a new case from its first day when it had none).
+ * @param {ScheduleException} exception Exception.
+ * @param {PeriodExceptionChange} changes Its period, kind or reason.
+ * @returns {ScheduleException} Exception.
+ */
+export function changedScheduleException(exception: ScheduleException, changes: PeriodExceptionChange): ScheduleException {
+  const date = changes.date ?? exception.date;
+  const kind = changes.kind ?? exception.kind;
+  return scheduleException({ ...exception, ...changes, cases: kind === 'NONE' ? [] : exception.cases.length ? exception.cases : [newScheduleCase(date)] });
 }

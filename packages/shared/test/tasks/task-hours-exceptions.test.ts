@@ -46,9 +46,9 @@ describe('« Horaires » of a task: exceptions next to their cases, as those of 
   });
 
   it('a period deleted: none of its occurrences, not counted; kept on save', () => {
-    const hours = ownHours([THREE_MONDAYS], [scheduleException({ date: '2026-11-08', to: '2026-11-15', label: 'Vacances' })]);
+    const hours = ownHours([THREE_MONDAYS], [scheduleException({ date: '2026-11-08', to: '2026-11-15', reason: 'Vacances' })]);
     expect(slotDays(hours, '2026-11-01', '2026-12-31')).toEqual(['2026-11-02', '2026-11-16', '2026-11-23']);
-    expect(saved(hours).exceptions).toEqual([{ date: '2026-11-08', to: '2026-11-15', kind: 'NONE', label: 'Vacances', cases: [] }]);
+    expect(saved(hours).exceptions).toEqual([{ date: '2026-11-08', to: '2026-11-15', kind: 'NONE', reason: 'Vacances', cases: [] }]);
   });
 
   it('hours over the night (22:00–02:00): a day deleted takes away their end the next day', () => {
@@ -61,10 +61,10 @@ describe('« Horaires » of a task: exceptions next to their cases, as those of 
   });
 
   it('a period ending on its own day is read as that day; a second exception on a day is refused', () => {
-    const read = readTaskHours({ cases: [THREE_MONDAYS], exceptions: [{ date: '2026-11-09', to: '2026-11-09', kind: 'NONE', label: '', cases: [] }] });
-    expect(read.exceptions).toEqual([{ date: '2026-11-09', kind: 'NONE', label: '', cases: [] }]);
-    const twice = ownHours([THREE_MONDAYS], [...read.exceptions, { date: '2026-11-09', to: '2026-11-09', kind: 'NONE', label: '', cases: [] }]);
-    expect(taskHoursSchema.safeParse(twice).error?.issues[0]).toMatchObject({ message: 'Ce jour a déjà une exception.', path: ['exceptions', 1, 'date'] });
+    const read = readTaskHours({ cases: [THREE_MONDAYS], exceptions: [{ date: '2026-11-09', to: '2026-11-09', kind: 'NONE', cases: [] }] });
+    expect(read.exceptions).toEqual([{ date: '2026-11-09', kind: 'NONE', cases: [] }]);
+    const twice = ownHours([THREE_MONDAYS], [...read.exceptions, { date: '2026-11-09', to: '2026-11-09', kind: 'NONE', cases: [] }]);
+    expect(taskHoursSchema.safeParse(twice).error?.issues[0]).toMatchObject({ message: 'Le 9 nov. 2026 a déjà une exception : changez-la ou choisissez d’autres jours.', path: ['exceptions', 1, 'date'] });
   });
 
   it('occurrences « supprimées » only: an occurrence « modifiée » is refused', () => {
@@ -117,11 +117,11 @@ describe('« Horaires » inherited: their exceptions with them', () => {
   });
 
   it('the same days in both: those of its parent win (a period of its own cut around them, one exception a day)', () => {
-    const parent = task('parent', { hours: ownHours([scheduleCase({ weekdays: [1, 2, 3, 4, 5] })], [{ date: '2026-11-25', kind: 'NONE', label: 'Fermé', cases: [] }]) });
-    const child = task('child', { parentId: 'parent', inheritedFields: ['HOURS'], hours: { cases: [], exceptions: [{ date: '2026-11-23', to: '2026-11-27', kind: 'NONE', cases: [], label: 'Congés' }] } });
+    const parent = task('parent', { hours: ownHours([scheduleCase({ weekdays: [1, 2, 3, 4, 5] })], [{ date: '2026-11-25', kind: 'NONE', reason: 'Fermé', cases: [] }]) });
+    const child = task('child', { parentId: 'parent', inheritedFields: ['HOURS'], hours: { cases: [], exceptions: [{ date: '2026-11-23', to: '2026-11-27', kind: 'NONE', cases: [], reason: 'Congés' }] } });
     const context = { tasks: new Map([['parent', parent], ['child', child]]), milestones: new Map(), projects: new Map(), sprints: new Map() } as never;
     const read = readTaskHours(effectiveTask(child, context).hours);
-    expect(read.exceptions.map((item) => [item.date, item.to ?? null, item.label])).toEqual([
+    expect(read.exceptions.map((item) => [item.date, item.to ?? null, item.reason])).toEqual([
       ['2026-11-23', '2026-11-24', 'Congés'],
       ['2026-11-25', null, 'Fermé'],
       ['2026-11-26', '2026-11-27', 'Congés'],

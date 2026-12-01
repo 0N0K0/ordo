@@ -19,6 +19,8 @@ import {
   parseDay,
   parseOptionalDay,
   type Recurrence,
+  type RuleException,
+  type RuleExceptionKind,
   RuleChoiceRequired,
   shiftedDates,
   withoutExceptions,
@@ -26,7 +28,13 @@ import {
   lastOccurrenceTakingPlace,
   rulePattern,
   skippedDays,
+  exceptionDays,
+  exceptionOverlapError,
   eventRepetition,
+  eventRowFlags,
+  eventExceptionWrittenSchema,
+  MAX_RULE_EXCEPTIONS,
+  shortTextSchema,
   ruleApart,
   ruleEndedBefore,
   ruleExceptions,
@@ -51,6 +59,12 @@ import {
   lastShownOccurrence,
   firstShownOccurrence as firstShownDay,
   newLimitBreak,
+  lineEndDays,
+  eventHoursKept,
+  eventHoursOn,
+  readWeekdayHours,
+  shiftedWeekdayHours,
+  type WeekdayHours,
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
 import { PARIS } from '../../today';
@@ -59,6 +73,7 @@ import { Prisma, type CalendarEvent, type CalendarEventException } from '../../g
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { copiedEventSheetLinks } from '../shopping/sheets';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
+import { z } from 'zod';
 import { runInWorkspace } from '../../workspace-context';
 import { listSubscriptions, resolveCalendarId } from './calendars';
 import { assertProjectContributors, followProject } from '../projects/contributors';
@@ -107,6 +122,11 @@ export interface EventOccurrence {
   recurrence: StoredRhythm | null;
   /** First date of the series. */
   seriesStartDate: string;
+  /**
+   * Hours of its series as its input gives them: its first hours (those of the days no other line chooses; null all
+   * day) and its other hours by weekday (« Horaires »); its own hours are `startTime` and `endTime`.
+   */
+  seriesHours: { startTime: string | null; endTime: string | null; weekdayHours: WeekdayHours[] };
   reminders: Reminder[];
   /** Travel time to the event and back from it, in minutes. */
   travelBefore: number;
@@ -114,6 +134,8 @@ export interface EventOccurrence {
   projectId: string | null;
   /** Calendar of the event (of its series). */
   calendarId: string;
+  /** « Occupé(e) » (its whole series): keeps its contributors busy; false: it blocks nothing. */
+  busy: boolean;
   /** The event (its series) is archived: hidden by default, read only. */
   archived: boolean;
   contributorIds: string[];
@@ -134,6 +156,8 @@ export interface EventOccurrence {
   routineLinks: { routineId: string; date: string; shownDate: string }[];
   /** Cancelled but kept in the calendar. */
   calledOff: boolean;
+  /** « Motif » of the exception it follows (« Fermeture »), shown with it (struck through when cancelled); null: none. */
+  reason: string | null;
   /** Event (and occurrence) this one postpones. */
   postponedFrom: { eventId: string; date: string | null; label: string } | null;
   /** Events postponing this occurrence. */
@@ -150,8 +174,12 @@ export interface EventOccurrence {
 
 /** An occurrence of a series deleted, cancelled or changed alone (`CalendarEventException`), as its exceptions list it. */
 export interface EventException {
-  /** Day of its rule: the day that identifies it (its comments, times, checklist). */
+  /** Day of its rule: the day that identifies it (its comments, times, checklist); a period: its first day. */
   date: string;
+  /** A period: its last day, included; null: that day only. */
+  to: string | null;
+  /** « Motif »; null: none. */
+  reason: string | null;
   /** Deleted alone: nothing that day. */
   cancelled: boolean;
   /** Cancelled, kept struck through. */
@@ -219,10 +247,22 @@ export const occurrenceInclude = {
 } as const;
 
 /** What of the rows of its table (`CalendarEventException`) the rule of an event is read with (`eventRule`). */
-const EXCEPTION_ROW_SELECT = { date: true, cancelled: true, calledOff: true } as const;
+const EXCEPTION_ROW_SELECT = { date: true, to: true, reason: true, cancelled: true, calledOff: true } as const;
 
 /** A row of the table of the exceptions of an event, as its rule is read with it. */
-type ExceptionRow = { date: Date; cancelled: boolean; calledOff: boolean };
+type ExceptionRow = { date: Date; to: Date | null; reason: string | null; cancelled: boolean; calledOff: boolean };
+
+/**
+ * Row of the exceptions of an event a day of its rule follows: that of the day, else a period covering it (one
+ * exception per day).
+ * @template R
+ * @param {readonly R[]} rows Rows of its table.
+ * @param {string} date Day of its rule.
+ * @returns {R | undefined} Row.
+ */
+export function exceptionRowOn<R extends { date: Date; to: Date | null }>(rows: readonly R[], date: string): R | undefined {
+  return rows.find((row) => formatDay(row.date) === date && !row.to) ?? rows.find((row) => row.to !== null && formatDay(row.date) <= date && date <= formatDay(row.to));
+}
 
 /**
  * A rule of an event as it is stored: its rhythm alone, its exceptions kept in its table.
@@ -665,17 +705,78 @@ function eventData(event: Awaited<ReturnType<typeof parseEvent>>) {
     links: event.links,
     allDay: event.allDay,
     startDate: parseDay(event.startDate),
-    startTime: event.startTime,
-    endDate: parseDay(event.endDate),
-    endTime: event.endTime,
+    ...hoursData(event, event.recurrence, event.startDate),
     recurrence: event.recurrence ? storedRhythm(event.recurrence) : undefined,
     reminders: toJson(normalizedReminders(event.reminders)),
     travelBefore: event.travelBefore,
     travelAfter: event.travelAfter,
     projectId: event.projectId,
     calendarId: event.calendarId,
+    busy: event.busy,
   };
 }
+
+/**
+ * Hours of validated event fields on a rule, moved by some days (`hoursData`).
+ * @param {Awaited<ReturnType<typeof parseEvent>>} event Fields.
+ * @param {Recurrence | null} rule Rule of the series written (moved already).
+ * @param {number} shift Days the series moves by.
+ * @returns {{ startTime: string | null, endTime: string | null, endDays: number, weekdayHours: WeekdayHours[] }} Hours, and the days from its start to its end.
+ */
+const keptHours = (event: Awaited<ReturnType<typeof parseEvent>>, rule: Recurrence | null, shift: number) =>
+  eventHoursKept({ ...event, recurrence: rule, weekdayHours: shiftedWeekdayHours(event.weekdayHours, shift) });
+
+/**
+ * Prisma data of the hours and last day of validated event fields on a rule, from a first day, moved by some days (a
+ * series moved or cut: its other hours by weekday turn with its rule, `shiftedWeekdayHours`), kept to the weekdays of
+ * that rule (`eventHoursKept`: a day no longer repeated leaves its line, a line without a day goes; none left: null; a
+ * line become its first hours gives its last day, the next one for a night).
+ * @param {Awaited<ReturnType<typeof parseEvent>>} event Fields.
+ * @param {Recurrence | null} rule Rule of the series written (moved already).
+ * @param {string} start First day of the series written.
+ * @param {number} [shift=0] Days the series moves by. Optional. Default = 0.
+ * @returns {{ endDate: Date, startTime: string | null, endTime: string | null, weekdayHours: Prisma.InputJsonValue | typeof Prisma.DbNull }} Data.
+ */
+function hoursData(event: Awaited<ReturnType<typeof parseEvent>>, rule: Recurrence | null, start: string, shift = 0) {
+  const kept = keptHours(event, rule, shift);
+  return { endDate: parseDay(addDays(start, kept.endDays)), startTime: kept.startTime, endTime: kept.endTime, weekdayHours: kept.weekdayHours.length ? toJson(kept.weekdayHours) : Prisma.DbNull };
+}
+
+/** Other hours by weekday of an event once read (each occurrence of it reads them). */
+const weekdayHoursOfEvent = new WeakMap<object, WeekdayHours[]>();
+
+/**
+ * Hours of a stored event: its first hours and its other hours by weekday (`readWeekdayHours`, read once per event).
+ * @param {CalendarEvent} event Event.
+ * @returns {{ allDay: boolean, startTime: string | null, endTime: string | null, weekdayHours: WeekdayHours[] }} Hours.
+ */
+function storedHours(event: CalendarEvent): { allDay: boolean; startTime: string | null; endTime: string | null; weekdayHours: WeekdayHours[] } {
+  let weekdayHours = weekdayHoursOfEvent.get(event);
+  if (!weekdayHours) weekdayHoursOfEvent.set(event, (weekdayHours = readWeekdayHours(event.weekdayHours)));
+  return { allDay: event.allDay, startTime: event.startTime, endTime: event.endTime, weekdayHours };
+}
+
+/**
+ * Start and end hours of a series on a day of its rule (the line of its weekday, else its first hours).
+ * @param {CalendarEvent} event Event.
+ * @param {string} date Day of its rule.
+ * @returns {{ startTime: string | null, endTime: string | null }} Hours.
+ */
+function seriesTimesOn(event: CalendarEvent, date: string): { startTime: string | null; endTime: string | null } {
+  const { startTime, endTime } = eventHoursOn(storedHours(event), date);
+  return { startTime, endTime };
+}
+
+/**
+ * Days from the start of an occurrence with hours of its own (« modifiée », no last day of its own) to its end: on a
+ * series of a day or a night, the next day for a night (its end not after its start, `lineEndDays`), else the same
+ * day; on a longer one, those of its series.
+ * @param {{ startTime: string | null, endTime: string | null }} hours Its hours.
+ * @param {number} seriesSpan Days of its series that day.
+ * @returns {number} Days.
+ */
+const ownHoursSpan = (hours: { startTime: string | null; endTime: string | null }, seriesSpan: number): number =>
+  seriesSpan <= 1 && hours.startTime && hours.endTime ? lineEndDays({ startTime: hours.startTime, endTime: hours.endTime }) : seriesSpan;
 
 /**
  * Loads an event with the rows of its exceptions (its rule is read with them, `eventRule`), or throws NOT_FOUND.
@@ -687,19 +788,19 @@ function findEvent(id: string): Promise<CalendarEvent & { exceptions: ExceptionR
 }
 
 /**
- * Creates an event, with its occurrences « supprimées » chosen in the list of its exceptions (days of its rule, kept
- * in its table: `deleteEventOccurrences`). A rule sent with exceptions in it (a page opened before they were kept
+ * Creates an event, with the exceptions written in its list (a day or a period, kept in its table:
+ * `writeEventExceptions`). A rule sent with exceptions in it (a page opened before they were kept
  * apart) is refused (`assertRhythmsOnly`).
  * @param {CalendarEventInput} input Event.
- * @param {readonly string[]} [deleted] Occurrences deleted from its creation (days of its rule). Optional. Default = none.
+ * @param {readonly EventExceptionWritten[]} [written] Exceptions written from its list (`writeEventExceptions`). Optional. Default = none.
  * @returns {Promise<CalendarEvent>} Event.
  */
-export async function createCalendarEvent(input: CalendarEventInput, deleted: readonly string[] = []): Promise<CalendarEvent> {
+export async function createCalendarEvent(input: CalendarEventInput, written: readonly EventExceptionWritten[] = []): Promise<CalendarEvent> {
   const event = await parseEvent(input);
   return inTransaction(async () => {
     const created = await prisma.calendarEvent.create({ data: { ...eventData(event), ...eventRelations(event) } });
     await saveRoutineLinks(created.id, event.routineLinks, null);
-    if (event.recurrence && deleted.length) await deleteEventOccurrences(created.id, deleted);
+    if (event.recurrence && written.length) await writeEventExceptions(created.id, written);
     return created;
   });
 }
@@ -719,7 +820,7 @@ export function eventRule(event: { recurrence: unknown; exceptions?: readonly Ex
   if (known !== undefined) return known;
   const rule = eventRepetition(
     event.recurrence,
-    (event.exceptions ?? []).map((row) => ({ date: formatDay(row.date), cancelled: row.cancelled, calledOff: row.calledOff })),
+    (event.exceptions ?? []).map((row) => ({ date: formatDay(row.date), to: formatOptionalDay(row.to), reason: row.reason, cancelled: row.cancelled, calledOff: row.calledOff })),
   );
   eventRules.set(event, rule);
   return rule;
@@ -791,6 +892,135 @@ async function endSeriesBefore(event: CalendarEvent, rule: Recurrence, date: str
   const ended = ruleEndedBefore(rule, formatDay(event.startDate), date) ?? { ...rule, count: null, until: addDays(date, -1) };
   await tx.calendarEvent.update({ where: { id: event.id }, data: { recurrence: storedRhythm(ended) } });
   await tx.calendarEventException.deleteMany({ where: { eventId: event.id, date: { gte: parseDay(date) } } });
+  // A period reaching it ends the day before.
+  await periodsEndedBefore(tx, event.id, date);
+}
+
+/**
+ * Periods of the exceptions of an event ending the day before a day when they reach it (one day left: that day).
+ * @param {Prisma.TransactionClient} tx Transaction.
+ * @param {string} eventId Event.
+ * @param {string} date First day cut away.
+ * @returns {Promise<void>}
+ */
+async function periodsEndedBefore(tx: Prisma.TransactionClient, eventId: string, date: string): Promise<void> {
+  const reaching = await tx.calendarEventException.findMany({ where: { eventId, date: { lt: parseDay(date) }, to: { gte: parseDay(date) } }, select: { id: true, date: true } });
+  for (const row of reaching) {
+    const last = addDays(date, -1);
+    await tx.calendarEventException.update({ where: { id: row.id }, data: { to: parseOptionalDay(last > formatDay(row.date) ? last : null) } });
+  }
+}
+
+/**
+ * Event with a day of a period of its exceptions standing apart from it (`withDayApart`): the period cut into what is
+ * before, that day alone (its kind, reason and hours, with the other fields of its series that day, as a change of an
+ * occurrence alone writes them) and what is after. What a change of one occurrence within a period starts from: one
+ * exception per day, that day's own. Loaded again when cut.
+ * @param {EventWithRelations} event Event (its rows loaded).
+ * @param {string} date Day.
+ * @returns {Promise<EventWithRelations>} Event, its rows as they are now.
+ */
+async function withDayApartRow(event: EventWithRelations, date: string): Promise<EventWithRelations> {
+  const row = event.exceptions.find((item) => item.to && formatDay(item.date) <= date && date <= formatDay(item.to));
+  if (!row?.to) return event;
+  const from = formatDay(row.date);
+  const to = formatDay(row.to);
+  const day = toOccurrence(event, date, row);
+  const { id: _id, date: _date, to: _to, ...kind } = row;
+  const piece = (first: string, last: string) => ({ ...kind, links: kind.links ?? Prisma.DbNull, date: parseDay(first), to: parseOptionalDay(last > first ? last : null) });
+  await prisma.$transaction(async (tx) => {
+    if (from < date) await tx.calendarEventException.update({ where: { id: row.id }, data: { to: parseOptionalDay(addDays(date, -1) > from ? addDays(date, -1) : null) } });
+    else await tx.calendarEventException.delete({ where: { id: row.id } });
+    await tx.calendarEventException.create({
+      data: {
+        eventId: event.id,
+        date: parseDay(date),
+        reason: row.reason,
+        cancelled: row.cancelled,
+        calledOff: row.calledOff,
+        ...(!row.cancelled && {
+          label: day.label,
+          description: day.description,
+          location: day.location,
+          locationLat: day.locationLat,
+          locationLon: day.locationLon,
+          links: toJson(day.links),
+          allDay: day.allDay,
+          startDate: parseDay(day.startDate),
+          startTime: day.startTime,
+          endDate: parseDay(day.endDate),
+          endTime: day.endTime,
+          travelBefore: day.travelBefore,
+          travelAfter: day.travelAfter,
+        }),
+      },
+    });
+    if (date < to) await tx.calendarEventException.create({ data: piece(addDays(date, 1), to) });
+  });
+  return findEventWithRelations(event.id);
+}
+
+/**
+ * Writes exceptions given from the list of the exceptions of a series (`EventExceptionWritten`), each on its day or its
+ * period, replacing the one starting there: « supprimée » (`cancelled`), « annulée » (`calledOff`) or « modifiée »
+ * with other hours; a day with the other fields of its series that day, a period with none (they stay its series').
+ * Refused when two exceptions would share a day (`exceptionOverlapError`), or a « modifiée » one has no hours. Their
+ * occurrences gone take their comments, times, checklists and routine links (`leavingOccurrences`), to confirm with
+ * the save.
+ * @param {string} id Event.
+ * @param {readonly EventExceptionWritten[]} written Exceptions.
+ * @returns {Promise<OccurrenceLoss>} What they take.
+ */
+async function writeEventExceptions(id: string, written: readonly EventExceptionWritten[]): Promise<OccurrenceLoss> {
+  const loaded = await findEventWithRelations(id);
+  await assertEventWritable(loaded);
+  const rule = eventRule(loaded);
+  if (!rule) throw clientError('BAD_USER_INPUT', 'Un évènement qui ne se répète pas n’a pas d’exceptions.');
+  const given = parseInput(z.array(eventExceptionWrittenSchema).max(MAX_RULE_EXCEPTIONS), written).map((item) => ({ ...item, to: item.to && item.to > item.date ? item.to : null, reason: item.reason || null }));
+  const replaced = new Set(given.map((item) => item.date));
+  const kept = loaded.exceptions.filter((row) => !replaced.has(formatDay(row.date)));
+  const overlap = exceptionOverlapError([...kept.map((row) => ({ date: formatDay(row.date), to: formatOptionalDay(row.to) })), ...given]);
+  if (overlap) throw clientError('BAD_USER_INPUT', overlap.message);
+  const after = withExceptions(rule, [
+    ...ruleExceptions(rule).filter((exception) => !replaced.has(exception.date)),
+    ...given.map((item): RuleException => ({ date: item.date, ...(item.to && { to: item.to }), kind: item.kind })),
+  ]);
+  const leaving = await leavingOccurrences(loaded, after);
+  await prisma.$transaction(async (tx) => {
+    await leaving.settle(tx);
+    for (const item of given) {
+      const series = toOccurrence(loaded, item.date, undefined);
+      const hours = item.kind === 'MOVED' ? { allDay: Boolean(item.allDay), startTime: item.allDay ? null : (item.startTime ?? null), endTime: item.allDay ? null : (item.endTime ?? null) } : {};
+      // A day « modifiée » with hours of its own: its last day told by them (a night: the next day).
+      const ownEnd = item.kind === 'MOVED' && !item.allDay ? { endDate: parseDay(addDays(series.startDate, ownHoursSpan(hours as { startTime: string | null; endTime: string | null }, daysBetween(series.startDate, series.endDate)))) } : {};
+      const data = {
+        to: parseOptionalDay(item.to),
+        reason: item.reason,
+        ...eventRowFlags(item.kind),
+        ...(item.to
+          ? { label: null, description: null, location: null, locationLat: null, locationLon: null, links: Prisma.DbNull, startDate: null, endDate: null, travelBefore: null, travelAfter: null, allDay: null, startTime: null, endTime: null, ...hours }
+          : {
+              label: series.label,
+              description: series.description,
+              location: series.location,
+              locationLat: series.locationLat,
+              locationLon: series.locationLon,
+              links: toJson(series.links),
+              allDay: series.allDay,
+              startDate: parseDay(series.startDate),
+              startTime: series.startTime,
+              endDate: parseDay(series.endDate),
+              endTime: series.endTime,
+              travelBefore: series.travelBefore,
+              travelAfter: series.travelAfter,
+              ...hours,
+              ...ownEnd,
+            }),
+      };
+      await tx.calendarEventException.upsert({ where: { eventId_date: { eventId: id, date: parseDay(item.date) } }, create: { eventId: id, date: parseDay(item.date), ...data }, update: data });
+    }
+  });
+  return leaving.loss;
 }
 
 /**
@@ -805,8 +1035,8 @@ async function endSeriesBefore(event: CalendarEvent, rule: Recurrence, date: str
  * @param {Recurrence | null} [movedRule] New rule of a series on the last day of the month moved to another day (FOLLOWING,
  * ALL), chosen by the user; none there: refused with the rule proposed (`RULE_CHOICE_REQUIRED`). Optional.
  * @param {EventExceptionsChange} [exceptions] Exceptions of the series restored (`restoreEventException`), changed
- * alone (`changeEventException`) and deleted (`deleteEventOccurrences`) with the save, first, in the same transaction:
- * all or nothing. Optional.
+ * alone (`changeEventException`) and written from its list (`writeEventExceptions`) with the save, first, in the same
+ * transaction: all or nothing. Optional.
  * @returns {Promise<CalendarEvent>} Updated (or new, after a split) event.
  */
 export async function updateCalendarEvent(
@@ -823,12 +1053,11 @@ export async function updateCalendarEvent(
   return inTransaction(async () => {
     const losses: OccurrenceLoss[] = [];
     if (exceptions) {
-      const { restored, changed, deleted } = exceptions;
+      const { restored, changed, written } = exceptions;
       for (const date of restored) losses.push(await restoreEventException(id, date));
-      // One restored is not changed nor deleted too.
+      // One restored is not changed too.
       for (const change of changed.filter((item) => !restored.includes(item.date))) await changeEventException(id, change);
-      const gone = deleted.filter((date) => !restored.includes(date));
-      if (gone.length) losses.push(await deleteEventOccurrences(id, gone));
+      if (written.length) losses.push(await writeEventExceptions(id, written));
     }
     let saved: CalendarEvent;
     try {
@@ -841,34 +1070,6 @@ export async function updateCalendarEvent(
     assertLossConfirmed(losses, confirmLoss);
     return saved;
   });
-}
-
-/**
- * Deletes occurrences of a series alone, as « Supprimer › Cette occurrence » does (their day of the rule kept in its
- * table, `cancelled`): their times leave them (those left with nothing attached deleted, billed ones kept), their
- * comments, checklists and routine links go. A day that is not one of its rule (its rule or its first day changed
- * meanwhile) is left out, as any exception no longer a day of its rule.
- * @param {string} id Event.
- * @param {readonly string[]} given Days of its rule.
- * @returns {Promise<OccurrenceLoss>} What they took, to confirm with the save they come with.
- */
-async function deleteEventOccurrences(id: string, given: readonly string[]): Promise<OccurrenceLoss> {
-  const loaded = await findEventWithRelations(id);
-  await assertEventWritable(loaded);
-  const rule = eventRule(loaded);
-  const start = formatDay(loaded.startDate);
-  const days = rule ? given.filter((day) => isRuleDay(rule, start, day)) : [];
-  if (!days.length) return { times: 0, comments: 0, checklists: 0, links: 0 };
-  const set = new Set(days);
-  const lost = await lostOccurrences('eventId', id, (day) => set.has(day));
-  const links = await Promise.all(days.map((on) => goneRoutineLinks(loaded, { on })));
-  const linkIds = [...new Set(links.flatMap((where) => (where.id as { in: string[] }).in))];
-  await prisma.$transaction(async (tx) => {
-    await lost.settle(tx);
-    if (linkIds.length) await tx.calendarEventRoutine.deleteMany({ where: { id: { in: linkIds } } });
-    for (const day of days) await markDeleted(tx, id, day);
-  });
-  return { times: lost.times, comments: lost.comments, checklists: lost.checklists, links: linkIds.length };
 }
 
 /**
@@ -939,9 +1140,11 @@ async function savedCalendarEvent(
 /** Fields of a recurring event that are those of its whole series: one occurrence alone (`THIS`) does not change them. */
 const SERIES_FIELDS = [
   'recurrence',
+  'weekdayHours',
   'reminders',
   'projectId',
   'calendarId',
+  'busy',
   'contributorIds',
   'relationIds',
   'beneficiaryIds',
@@ -1029,9 +1232,11 @@ async function updateEventFields(
 
   if (scope === 'THIS') {
     assertSeriesFieldsKept({ ...fields, calendarId: input.calendarId ?? null }, seriesInput(loaded, occurrence.date));
+    // A day of a period stands apart from it first: its own exception changes.
+    loaded = await withDayApartRow(loaded, occurrence.date);
     // One deleted alone comes back first, as « Rétablir » gives it back (its checks; a count: the last one that
     // leaves), then is changed as it is back in its series.
-    if (loaded.exceptions.some((row) => row.cancelled && formatDay(row.date) === occurrence.date)) {
+    if (exceptionRowOn(loaded.exceptions, occurrence.date)?.cancelled) {
       assertLossConfirmed([await restoreEventException(id, occurrence.date)], confirmLoss);
       loaded = await findEventWithRelations(id);
     }
@@ -1098,7 +1303,7 @@ async function updateEventFields(
         // The other series are new events; the occurrences edited alone, comments, times and routine links follow
         // their occurrence into its series (moved, the fields changed applied).
         const others = series.filter((item) => item !== own);
-        const created = await createSeries(tx, event, fields, others, span);
+        const created = await createSeries(tx, event, fields, others, shift);
         const targets = [{ ...own, to: id }, ...others.map((item, index) => ({ ...item, to: created[index].id }))];
         await followSeries(tx, loaded, fields, { from: seriesStart, shift, targets, span });
       } else {
@@ -1111,7 +1316,7 @@ async function updateEventFields(
         data: {
           ...eventData(fields),
           startDate: parseDay(startDate),
-          endDate: parseDay(addDays(startDate, span)),
+          ...hoursData(fields, own?.rule ?? null, startDate, shift),
           recurrence: own?.rule ? storedRhythm(own.rule) : Prisma.DbNull,
           ...relations,
         },
@@ -1137,7 +1342,7 @@ async function updateEventFields(
     await settle(tx);
     if (!own) {
       // No longer repeating: the occurrence edited is the new event.
-      const [split] = await createSeries(tx, event, fields, [{ rule: null, start: fields.startDate }], span);
+      const [split] = await createSeries(tx, event, fields, [{ rule: null, start: fields.startDate }], shift);
       await endSeriesBefore(event, occurrence.rule, occurrence.date, tx);
       await remapOccurrenceRows('eventId', id, movedOccurrence(occurrence.date, shift, false), { to: split.id, client: tx });
       await moveRoutineLinks(tx, loaded, occurrence.date, shift, split.id);
@@ -1145,7 +1350,7 @@ async function updateEventFields(
     }
     // Its following occurrences edited alone, comments, times and routine links go to the new series of their
     // occurrence, moved as the occurrence was; then the old one ends before the cut.
-    const created = await createSeries(tx, event, fields, series, span);
+    const created = await createSeries(tx, event, fields, series, shift);
     const targets = series.map((item, index) => ({ ...item, to: created[index].id }));
     const ownTarget = targets[series.indexOf(own)];
     await followSeries(tx, loaded, fields, { from: occurrence.date, shift, targets: [ownTarget, ...targets.filter((target) => target !== ownTarget)], span });
@@ -1183,7 +1388,7 @@ interface SeriesTarget extends MovedSeries {
  * @param {CalendarEvent} event Event before the change.
  * @param {Awaited<ReturnType<typeof parseEvent>>} fields Its fields once changed.
  * @param {readonly { rule: Recurrence | null, start: string }[]} series Series (no rule: a one-off event).
- * @param {number} span Days from the first day of an occurrence to its last.
+ * @param {number} shift Days the occurrences move by (the other hours by weekday turn with their rule).
  * @returns {Promise<CalendarEvent[]>} Events created, in the order of the series.
  */
 async function createSeries(
@@ -1191,7 +1396,7 @@ async function createSeries(
   event: CalendarEvent,
   fields: Awaited<ReturnType<typeof parseEvent>>,
   series: readonly { rule: Recurrence | null; start: string }[],
-  span: number,
+  shift: number,
 ): Promise<CalendarEvent[]> {
   const created: CalendarEvent[] = [];
   for (const item of series) {
@@ -1200,7 +1405,7 @@ async function createSeries(
         data: {
           ...eventData(fields),
           startDate: parseDay(item.start),
-          endDate: parseDay(addDays(item.start, span)),
+          ...hoursData(fields, item.rule, item.start, shift),
           recurrence: item.rule ? storedRhythm(item.rule) : undefined,
           // A cancelled series stays so.
           calledOff: event.calledOff,
@@ -1288,14 +1493,15 @@ async function editedOccurrenceDays(eventId: string, date: string, newDays: Occu
 }
 
 /** Fields of an occurrence edited alone that a change of its series gives it too, when the series' value changes. */
-const EXCEPTION_FIELDS = ['label', 'description', 'location', 'locationLat', 'locationLon', 'links', 'allDay', 'startTime', 'endTime', 'travelBefore', 'travelAfter'] as const;
+const EXCEPTION_FIELDS = ['label', 'description', 'location', 'locationLat', 'locationLon', 'links', 'allDay', 'travelBefore', 'travelAfter'] as const;
 
 /**
  * The occurrences of a series edited alone (its exceptions) follow a change of the series: moved to the new series of
  * a cut and / or shifted by as many days as the series, each into the series that has it once moved, a deleted one
  * staying deleted, a called off one called off, its postponements still pointing at it; the fields the change gives the
- * series another value take that value, the others stay theirs. One that no series has once moved goes (its comments
- * and times went with it).
+ * series another value take that value, the others stay theirs; its start and end hours, those its series has on its
+ * day (`eventHoursOn`: the line of its weekday, if any), compared before and after. One that no series has once moved
+ * goes (its comments and times went with it).
  * @param {Prisma.TransactionClient} tx Transaction.
  * @param {CalendarEvent} event Series before the change.
  * @param {Awaited<ReturnType<typeof parseEvent>>} fields Its fields once changed.
@@ -1310,27 +1516,42 @@ async function carryExceptions(
   change: { from: string; shift: number; targets: SeriesTarget[] },
 ): Promise<void> {
   const since = { gte: parseDay(change.from) };
+  // A period reaching it from before: its part from then on goes with the change.
+  const reaching = await tx.calendarEventException.findMany({ where: { eventId: event.id, date: { lt: parseDay(change.from) }, to: { gte: parseDay(change.from) } } });
+  await periodsEndedBefore(tx, event.id, change.from);
+  for (const row of reaching) {
+    const { id: _id, ...rest } = row;
+    await tx.calendarEventException.create({ data: { ...rest, links: rest.links ?? Prisma.DbNull, date: parseDay(change.from), to: formatDay(row.to!) > change.from ? row.to : null } });
+  }
   const exceptions = await tx.calendarEventException.findMany({ where: { eventId: event.id, date: since }, orderBy: { date: change.shift > 0 ? 'desc' : 'asc' } });
   // The days of each series, once (one deleted alone stays deleted there).
-  const last = exceptions.reduce((latest, row) => (formatDay(row.date) > latest ? formatDay(row.date) : latest), change.from);
+  const last = exceptions.reduce((latest, row) => (formatDay(row.to ?? row.date) > latest ? formatDay(row.to ?? row.date) : latest), change.from);
   const days = new Map(change.targets.map((item) => [item, ruleDays(item.rule, item.start, addDays(last, change.shift))]));
   const comparable = (field: (typeof EXCEPTION_FIELDS)[number], value: unknown) => JSON.stringify(field === 'links' ? readLinks(value as Prisma.JsonValue) : (value ?? null));
   const changed = Object.fromEntries(EXCEPTION_FIELDS.filter((field) => comparable(field, event[field]) !== comparable(field, fields[field])).map((field) => [field, field === 'links' ? toJson(fields.links) : fields[field]]));
-  // Its length changed: theirs too.
-  const span = daysBetween(fields.startDate, fields.endDate);
-  const spanChanged = span !== daysBetween(formatDay(event.startDate), formatDay(event.endDate));
+  // Its length that day changed (the series', or the line of its weekday: a night): theirs too.
+  const oldSpan = daysBetween(formatDay(event.startDate), formatDay(event.endDate));
   for (const exception of exceptions) {
     const date = addDays(formatDay(exception.date), change.shift);
-    const target = change.targets.find((item) => days.get(item)!(date));
+    const to = exception.to && addDays(formatDay(exception.to), change.shift);
+    // A period: the series that has one of its days.
+    const target = change.targets.find((item) => exceptionDays({ date, to, kind: 'NONE' }).some((day) => days.get(item)!(day)));
     if (!target) {
       await tx.calendarEventException.delete({ where: { id: exception.id } });
       continue;
     }
+    // Its hours in its series that day, before and after: those changed are given to it.
+    const before = eventHoursOn(storedHours(event), formatDay(exception.date));
+    const kept = keptHours(fields, target.rule, change.shift);
+    const after = eventHoursOn({ allDay: fields.allDay, ...kept }, date);
+    const span = after.endDays ?? kept.endDays;
+    const spanChanged = span !== (before.endDays ?? oldSpan);
+    const hours = { ...(before.startTime !== after.startTime && { startTime: after.startTime }), ...(before.endTime !== after.endTime && { endTime: after.endTime }) };
     const startDate = exception.startDate ? addDays(formatDay(exception.startDate), change.shift) : null;
     const endDate = spanChanged && startDate ? addDays(startDate, span) : exception.endDate ? addDays(formatDay(exception.endDate), change.shift) : null;
     await tx.calendarEventException.update({
       where: { id: exception.id },
-      data: { eventId: target.to, date: parseDay(date), startDate: startDate && parseDay(startDate), endDate: endDate && parseDay(endDate), ...changed },
+      data: { eventId: target.to, date: parseDay(date), to: to && parseDay(to), startDate: startDate && parseDay(startDate), endDate: endDate && parseDay(endDate), ...changed, ...hours },
     });
   }
   // Its postponements still come from it.
@@ -1402,7 +1623,9 @@ export async function deleteCalendarEvent(id: string, scope: EventScope, occurre
   const gone = await goneOccurrences(id, scope, occurrenceDate);
   await placeLegacyEventComments([id]);
   // The routine links of the occurrences deleted, by their identity (a whole event: in cascade).
-  const goneLinks = gone.on || gone.from ? await goneRoutineLinks(await findEventWithRelations(id), gone.on ? { on: gone.on } : { from: gone.from! }) : null;
+  const loaded = gone.on || gone.from ? await findEventWithRelations(id) : null;
+  const goneLinks = loaded ? await goneRoutineLinks(loaded, gone.on ? { on: gone.on } : { from: gone.from! }) : null;
+  if (loaded && gone.on && occurrence) await withDayApartRow(loaded, occurrence.date);
   // Together: their times, comments and routine links go only with the occurrences.
   await prisma.$transaction(async (tx) => {
     await releaseSubjectTime({ events: [gone] }, tx);
@@ -1414,6 +1637,7 @@ export async function deleteCalendarEvent(id: string, scope: EventScope, occurre
       return;
     }
     if (gone.on) {
+      // A day of a period stands apart from it first (`withDayApartRow`).
       await markDeleted(tx, id, occurrence.date);
       return;
     }
@@ -1422,22 +1646,54 @@ export async function deleteCalendarEvent(id: string, scope: EventScope, occurre
 }
 
 /**
+ * A row of a period as one of its days reads it: its kind, reason and hours (« modifiée »), the other fields those of
+ * its series (a period never has a label, place, links, days nor travel of its own).
+ * @param {CalendarEvent} event Event.
+ * @param {CalendarEventException} row Row of a period.
+ * @returns {CalendarEventException} Row of a day.
+ */
+const periodDay = (event: CalendarEvent, row: CalendarEventException, date: string): CalendarEventException => ({
+  ...row,
+  label: null,
+  description: event.description,
+  location: event.location,
+  locationLat: event.locationLat,
+  locationLon: event.locationLon,
+  links: null,
+  startDate: null,
+  endDate: null,
+  travelBefore: null,
+  travelAfter: null,
+  // Its own hours (« modifiée »), else those of its series.
+  ...(row.allDay === null && { allDay: event.allDay, ...seriesTimesOn(event, date) }),
+});
+
+/**
  * Occurrence of an event on a date, with its own changes: the same in the app and in its exports (ICS).
  * @param {EventWithRelations} event Event.
  * @param {string | null} date Occurrence date (null for a one-off event).
- * @param {CalendarEventException | undefined} change Own changes.
+ * @param {CalendarEventException | undefined} given Own changes (`exceptionRowOn`: that of its day, or of a period covering it).
  * @returns {EventOccurrence} Occurrence.
  */
-export function toOccurrence(event: EventWithRelations, date: string | null, change: CalendarEventException | undefined): EventOccurrence {
+export function toOccurrence(event: EventWithRelations, date: string | null, given: CalendarEventException | undefined): EventOccurrence {
+  // A period changes its kind and hours only: the rest is its series'.
+  const change = given?.to && date ? periodDay(event, given, date) : given;
   const seriesStart = formatDay(event.startDate);
   const span = daysBetween(seriesStart, formatDay(event.endDate));
   const allDay = change?.allDay ?? event.allDay;
   const startDate = change?.startDate ? formatDay(change.startDate) : (date ?? seriesStart);
   // Its length: that of the rule (weeks, months, up to a week or a month of the year), else that of the event.
   const duration = date ? storedRecurrence(event.recurrence)?.duration : null;
-  const endDate = change?.endDate ? formatDay(change.endDate) : duration && duration.unit !== 'DAYS' ? spanEnd(duration, startDate) : addDays(startDate, span);
-  const startTime = allDay ? null : change ? change.startTime : event.startTime;
-  const endTime = allDay ? null : change ? change.endTime : event.endTime;
+  const hours = storedHours(event);
+  // Its series' hours that day: those of the line of its weekday, if any (a night ends the next day).
+  const own = date ? eventHoursOn(hours, date) : { ...hours, endDays: null };
+  // Its days those of its series that day (no hours of its own): the length of the line of its weekday; a period with
+  // hours of its own, a night the next day.
+  const seriesSpan = (date ? own.endDays : null) ?? span;
+  const daySpan = !given ? seriesSpan : given.to ? (given.allDay === null ? seriesSpan : given.allDay ? span : ownHoursSpan(given, seriesSpan)) : span;
+  const endDate = change?.endDate ? formatDay(change.endDate) : duration && duration.unit !== 'DAYS' ? spanEnd(duration, startDate) : addDays(startDate, daySpan);
+  const startTime = allDay ? null : change ? change.startTime : own.startTime;
+  const endTime = allDay ? null : change ? change.endTime : own.endTime;
   const instant = (day: string, time: string | null) => (time ? zonedInstant(day, time, PARIS) : parseDay(day));
   return {
     key: date ? occurrenceKey(event.id, date) : event.id,
@@ -1459,16 +1715,19 @@ export function toOccurrence(event: EventWithRelations, date: string | null, cha
     end: allDay ? parseDay(addDays(endDate, 1)) : instant(endDate, endTime),
     recurrence: eventRhythm(event),
     seriesStartDate: seriesStart,
+    seriesHours: { startTime: hours.startTime, endTime: hours.endTime, weekdayHours: hours.weekdayHours },
     reminders: readReminders(event.reminders),
     travelBefore: change?.travelBefore ?? event.travelBefore,
     travelAfter: change?.travelAfter ?? event.travelAfter,
     projectId: event.projectId,
     calendarId: event.calendarId,
     archived: event.archivedAt !== null,
+    busy: event.busy,
     ...relationIdsOf(event),
     savedCountdownIds: event.savedCountdowns.map((saved) => saved.id),
     routineLinks: linksWithin(event.routineLinks, startDate, endDate),
     calledOff: event.calledOff || (change?.calledOff ?? false),
+    reason: change?.reason ?? null,
     postponedFrom: event.postponedFromId ? { eventId: event.postponedFromId, date: formatOptionalDay(event.postponedFromDate), label: event.postponedFrom?.label ?? '' } : null,
     postponedTo: event.postponements
       .filter((postponement) => formatOptionalDay(postponement.postponedFromDate) === date)
@@ -1533,19 +1792,23 @@ function eventExceptions(event: EventWithRelations): EventException[] {
   const rule = eventRule(event);
   const start = formatDay(event.startDate);
   // A day of it: an occurrence, or one deleted alone (`ruleDays`, once for all).
-  const last = event.exceptions.reduce((latest, row) => (formatDay(row.date) > latest ? formatDay(row.date) : latest), start);
+  const last = event.exceptions.reduce((latest, row) => (formatDay(row.to ?? row.date) > latest ? formatDay(row.to ?? row.date) : latest), start);
   const isDay = rule && ruleDays(rule, start, last);
+  // A period while it covers a day of the rule.
+  const holds = (from: string, to: string | null) => exceptionDays({ date: from, to, kind: 'NONE' }).some((day) => isDay!(day));
   return rule && isDay
     ? event.exceptions
-        .map((change) => ({ change, date: formatDay(change.date) }))
-        .filter(({ date }) => isDay(date))
+        .map((change) => ({ change, date: formatDay(change.date), to: formatOptionalDay(change.to) }))
+        .filter(({ date, to }) => holds(date, to))
         .sort((a, b) => a.date.localeCompare(b.date))
-        .map(({ change, date }): EventException => {
+        .map(({ change, date, to }): EventException => {
           const own = toOccurrence(event, date, change);
           const series = toOccurrence(event, date, undefined);
           const postponement = own.postponedTo[0];
           return {
             date,
+            to,
+            reason: change.reason,
             cancelled: change.cancelled,
             calledOff: change.calledOff,
             postponedTo: postponement ? postponement.startDate : null,
@@ -1588,6 +1851,8 @@ function assertNotPostponed(event: EventWithRelations, date: string | null): voi
 export interface EventExceptionChange {
   /** Day of its rule. */
   date: string;
+  /** « Motif »; none: unchanged. Optional. */
+  reason?: string | null;
   label: string;
   allDay: boolean;
   startDate: string;
@@ -1603,7 +1868,22 @@ export interface EventExceptionChange {
 export interface EventExceptionsChange {
   restored: readonly string[];
   changed: readonly EventExceptionChange[];
-  deleted: readonly string[];
+  /** Exceptions written from the list (a day or a period). */
+  written: readonly EventExceptionWritten[];
+}
+
+/**
+ * An exception written from the list of the exceptions of a series: a day or a period (`to`), « supprimée »,
+ * « annulée » or « modifiée » (other hours: the whole day, or its start and end, Paris time), with its reason.
+ */
+export interface EventExceptionWritten {
+  date: string;
+  to?: string | null;
+  kind: RuleExceptionKind;
+  reason?: string | null;
+  allDay?: boolean | null;
+  startTime?: string | null;
+  endTime?: string | null;
 }
 
 /**
@@ -1617,7 +1897,7 @@ async function changeEventException(id: string, change: EventExceptionChange): P
   const loaded = await findEventWithRelations(id);
   if (!occurrenceOf(loaded, change.date)) throw notFound('Exception');
   // Deleted alone (nothing that day) or postponed: not changed from here.
-  if (loaded.exceptions.some((item) => formatDay(item.date) === change.date && item.cancelled)) throw notFound('Exception');
+  if (exceptionRowOn(loaded.exceptions, change.date)?.cancelled) throw notFound('Exception');
   assertNotPostponed(loaded, change.date);
   const shown = shownOccurrence(loaded, change.date);
   const shift = daysBetween(shown.startDate, change.startDate);
@@ -1639,6 +1919,7 @@ async function changeEventException(id: string, change: EventExceptionChange): P
     'THIS',
     change.date,
   );
+  if (change.reason !== undefined) await prisma.calendarEventException.updateMany({ where: { eventId: id, date: parseDay(change.date), to: null }, data: { reason: parseInput(shortTextSchema.nullable(), change.reason) || null } });
 }
 
 /**
@@ -1655,8 +1936,12 @@ async function changeEventException(id: string, change: EventExceptionChange): P
  * @returns {Promise<OccurrenceLoss>} What it takes.
  */
 async function restoreEventException(id: string, occurrenceDate: string): Promise<OccurrenceLoss> {
-  const loaded = await findEventWithRelations(id);
-  await assertEventWritable(loaded);
+  const found = await findEventWithRelations(id);
+  await assertEventWritable(found);
+  // A period is restored whole from its first day (a day of its rule or not); another day of it stands apart from it first.
+  const period = exceptionRowOn(found.exceptions, occurrenceDate);
+  if (period?.to && formatDay(period.date) === occurrenceDate) return restoredPeriod(found, period);
+  const loaded = period?.to ? await withDayApartRow(found, occurrenceDate) : found;
   const occurrence = occurrenceOf(loaded, occurrenceDate);
   const change = occurrence && loaded.exceptions.find((item) => formatDay(item.date) === occurrence.date);
   if (!occurrence || !change) throw notFound('Exception');
@@ -1671,7 +1956,7 @@ async function restoreEventException(id: string, occurrenceDate: string): Promis
   const resolved = shift === 0 ? within.map(({ routineId, date }) => ({ routineId, date })) : await resolveRoutineLinks(within);
   // Each once by `routineId|date`: two going to the same occurrence of a routine make one, the other is lost.
   const links = [...new Map(resolved.map((link) => [occurrenceKey(link.routineId, link.date), link])).values()];
-  const leaving = await leavingOccurrences(loaded, withoutException(occurrence.rule, occurrence.date));
+  const leaving = await leavingOccurrences(loaded, withoutException(occurrence.rule, occurrence.date, formatOptionalDay(change.to)));
   await prisma.$transaction(async (tx) => {
     await leaving.settle(tx);
     await tx.calendarEventException.delete({ where: { id: change.id } });
@@ -1680,6 +1965,25 @@ async function restoreEventException(id: string, occurrenceDate: string): Promis
     await tx.calendarEventRoutine.createMany({ data: links.map((link) => ({ eventId: id, routineId: link.routineId, date: parseDay(link.date) })), skipDuplicates: true });
   });
   return { ...leaving.loss, links: leaving.loss.links + own.length - links.length };
+}
+
+/**
+ * Removes a period of the exceptions of a series (« Rétablir » from the list): its occurrences go back to their series;
+ * given back, deleted or cancelled ones take places of its number of times (`leavingOccurrences`, to confirm with the
+ * save). A period changes neither days nor routine links: nothing else follows.
+ * @param {EventWithRelations} event Event (its rows loaded).
+ * @param {CalendarEventException} period Row of the period.
+ * @returns {Promise<OccurrenceLoss>} What it takes.
+ */
+async function restoredPeriod(event: EventWithRelations, period: CalendarEventException): Promise<OccurrenceLoss> {
+  const rule = eventRule(event);
+  if (!rule) throw notFound('Exception');
+  const leaving = await leavingOccurrences(event, withoutException(rule, formatDay(period.date), formatOptionalDay(period.to)));
+  await prisma.$transaction(async (tx) => {
+    await leaving.settle(tx);
+    await tx.calendarEventException.delete({ where: { id: period.id } });
+  });
+  return leaving.loss;
 }
 
 /**
@@ -1698,7 +2002,7 @@ function seriesFieldsOf(occurrence: EventOccurrence): EventSeriesFields {
  * @returns {EventOccurrence} Occurrence.
  */
 function shownOccurrence(event: EventWithRelations, date: string): EventOccurrence {
-  return toOccurrence(event, date, event.exceptions.find((change) => formatDay(change.date) === date));
+  return toOccurrence(event, date, exceptionRowOn(event.exceptions, date));
 }
 
 /**
@@ -1714,7 +2018,6 @@ function seriesOccurrences(event: EventWithRelations, from: string, to: string):
   const rule = eventRule(event);
   // Archived: its occurrences started before the day it was archived stay (archived), none starting on or after it.
   const archived = archivedOn(event);
-  const changes = new Map(event.exceptions.map((change) => [formatDay(change.date), change]));
   const span = daysBetween(formatDay(event.startDate), formatDay(event.endDate));
   // Moved occurrences may come from a little outside the period.
   const longest = Math.max(span, rule?.duration ? maxSpanDays(rule.duration) : 0);
@@ -1728,7 +2031,7 @@ function seriesOccurrences(event: EventWithRelations, from: string, to: string):
     : [];
   const dates = [...near, ...far];
   for (const date of dates) {
-    const change = date ? changes.get(date) : undefined;
+    const change = date ? exceptionRowOn(event.exceptions, date) : undefined;
     if (change?.cancelled) continue;
     const occurrence = toOccurrence(event, date, change);
     if (archived && occurrence.startDate >= archived) continue;
@@ -1803,12 +2106,14 @@ function seriesInput(event: EventWithRelations, date: string): CalendarEventInpu
     startTime: event.startTime,
     endDate: addDays(date, span),
     endTime: event.endTime,
+    weekdayHours: readWeekdayHours(event.weekdayHours),
     recurrence: eventRhythm(event),
     reminders: readReminders(event.reminders),
     travelBefore: event.travelBefore,
     travelAfter: event.travelAfter,
     projectId: event.projectId,
     calendarId: event.calendarId,
+    busy: event.busy,
     ...relationIdsOf(event),
     routineLinks: linksWithin(event.routineLinks, date, addDays(date, span)),
   };
@@ -1850,7 +2155,9 @@ export async function setEventCalledOff(id: string, scope: EventScope, occurrenc
   }
   if (scope === 'THIS') {
     if (!calledOff) assertNotPostponed(event, occurrence.date);
-    const existing = event.exceptions.find((change) => formatDay(change.date) === occurrence.date);
+    // A day of a period stands apart from it first: its own exception changes.
+    const apart = await withDayApartRow(event, occurrence.date);
+    const existing = apart.exceptions.find((change) => formatDay(change.date) === occurrence.date && !change.to);
     // A restored occurrence of a cancelled series stays cancelled with it: only its own flag changes.
     if (existing) {
       // Given back (taking place again): the last one of a count may leave the series.
@@ -1906,7 +2213,8 @@ export async function postponeCalendarEvent(id: string, occurrenceDate: string |
   await assertEventWritable(event);
   await placeLegacyEventComments([id]);
   const occurrence = occurrenceOf(event, occurrenceDate);
-  const fields = await parseEvent({ ...input, recurrence: null }, ...(await eventKept(id)));
+  // A one-off event: its hours as given, no « Horaires ».
+  const fields = await parseEvent({ ...input, recurrence: null, weekdayHours: [] }, ...(await eventKept(id)));
   const created = await prisma.calendarEvent.create({
     data: {
       ...eventData(fields),

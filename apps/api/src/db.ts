@@ -160,8 +160,11 @@ function scopeArgs(model: string, operation: string, args: Data): Data {
   return out;
 }
 
+/** How long an idle connection to the database stays open (5 minutes; reopening one costs each save after a pause). */
+const IDLE_CONNECTION_MS = 5 * 60_000;
+
 const base = new PrismaClient({
-  adapter: new PrismaPg({ connectionString: env.DATABASE_URL }),
+  adapter: new PrismaPg({ connectionString: env.DATABASE_URL, idleTimeoutMillis: IDLE_CONNECTION_MS }),
 });
 
 /** Transaction the current work runs in (`inTransaction`): every query of `prisma` goes through it. */

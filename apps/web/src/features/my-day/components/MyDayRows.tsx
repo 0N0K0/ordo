@@ -1,3 +1,4 @@
+import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { Badge, Group, Stack, Text, UnstyledButton } from '@mantine/core';
 import { windowText, type MyDayRow as Row } from '@ordo/shared';
 import { CakeIcon, SparkleIcon } from '@phosphor-icons/react';
@@ -179,6 +180,7 @@ function RoutineRow({ row, item, today, day }: RowContext & { row: Row<MyDayEntr
       }
       details={
         <>
+          {item.cancelled && <CancelledBadge feminine reason={occurrence.reason} />}
           {item.late && (
             <Badge color={LATE_COLOR} variant="light">
               Depuis {fmt.weekday(occurrence.dueDate)}
@@ -257,11 +259,7 @@ function EventRow({ row, item, context }: RowContext & { row: Row<MyDayEntry>; i
               {end}
             </Text>
           )}
-          {occurrence.calledOff && (
-            <Badge color="gray" variant="light">
-              Annulé
-            </Badge>
-          )}
+          {occurrence.calledOff && <CancelledBadge reason={occurrence.reason} />}
         </>
       }
       actions={

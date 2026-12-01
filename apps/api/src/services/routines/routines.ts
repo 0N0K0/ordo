@@ -1,5 +1,6 @@
 import {
   addDays,
+  timeOfDaySchema,
   inheritedExceptionRefusal,
   newOnBoundDays,
   ownExceptionsBeside,
@@ -17,6 +18,11 @@ import {
   mapById,
   exceptionLimitErrors,
   occurrenceChanges,
+  exceptionEnd,
+  exceptionKey,
+  exceptionOverlapError,
+  withDayApart,
+  writtenFromList,
   normalizedExceptions,
   ruleApart,
   ruleExceptions,
@@ -115,12 +121,12 @@ import { assertConditionSchedules, hasUnavailableSlots, type ScheduleChange, typ
 import type { PeopleChangeSettler } from '../calendar/birthdays';
 import { assertProjectContributors, followProject } from '../projects/contributors';
 import { PARIS, parisToday } from '../../today';
-import { assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
+import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
 import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, refuseArchived, findActive } from '../core/archive';
 import { connectIds, orderedPair } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
-import { loadProjectRootOf, outsideMovedTree } from '../projects/project-tree';
+import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
 import { toJson } from '../core/json';
 import { readLinks } from '../core/links';
@@ -130,6 +136,7 @@ import { assertLossConfirmed, deleteGoneOccurrenceRows, lostOccurrences, occurre
 import {
   constrains,
   occurrenceSlots,
+  isLiveMove,
   liveMoves,
   loadScheduleContext,
   LOOK_DAYS,
@@ -159,6 +166,7 @@ import {
   LATEST_CHECKS,
   withinWindows,
   momentEndOn,
+  sameRoutineTiming,
 } from './routine-occurrences';
 import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, loadRoutineInheritance, assertNotBoundByParent, ownMovesData, parentExceptions, syncInheritedRoutineProjects, type StoredInheritingRoutine } from './routine-inheritance';
 import { assertRhythmsOnly } from '../core/repetition';
@@ -710,16 +718,58 @@ function repetitionLimitOf(routine: Pick<RoutineTiming, 'recurrence' | 'schedule
 /** Refusal of a reminder « avant » of a routine without any hour. */
 const HOURLESS_REMINDERS = 'Sans heure « dès » ni « jusqu’à » (ni créneau), une routine n’a que des rappels à une heure : le jour J ou quelques jours avant.';
 
+/** What the checks of a routine read of the whole workspace, loaded once for routines saved together. */
+interface RoutineLoads {
+  /** Every routine, with its parent, project and the routines it requires. */
+  all: RoutineLinksRow[];
+  /** Root project of each project. */
+  rootOf: ProjectRootOf;
+  /** Every routine as its inheritance reads it (`loadRoutineInheritance`). */
+  inheritance: Map<string, StoredInheritingRoutine>;
+}
+
+/** A routine with its parent, project and the routines it requires (parent and dependency loops, project trees). */
+interface RoutineLinksRow {
+  id: string;
+  parentId: string | null;
+  projectId: string | null;
+  requires: { requiredId: string }[];
+}
+
+/**
+ * Every routine with its parent, project and the routines it requires.
+ * @returns {Promise<RoutineLinksRow[]>} Routines.
+ */
+const loadRoutineLinks = (): Promise<RoutineLinksRow[]> => prisma.routine.findMany({ select: { id: true, parentId: true, projectId: true, requires: { select: { requiredId: true } } } });
+
+/**
+ * Loads what the checks of routines saved together read of the whole workspace, at once (`RoutineLoads`).
+ * @returns {Promise<RoutineLoads>} Loads.
+ */
+async function loadRoutineChecks(): Promise<RoutineLoads> {
+  const [all, rootOf, inheritance] = await Promise.all([loadRoutineLinks(), loadProjectRootOf(), loadRoutineInheritance()]);
+  return { all, rootOf, inheritance };
+}
+
+/** Links of a routine as stored, to write only those a save changes. */
+type StoredRoutineLinks = Pick<
+  ReturnType<typeof routineSchema.parse>,
+  'categoryIds' | 'assigneeIds' | 'beneficiaryIds' | 'beneficiaryRelationIds' | 'requiredIds' | 'relatedIds' | 'libraryDocumentIds' | 'projectResourceIds'
+>;
+
 /**
  * Validates a routine and what it points to: category, priority, type, parent (not itself nor one of its
- * sub-routines), project, assignees, required routines (no cycle) and related ones (both in its project tree).
+ * sub-routines), project, assignees, required routines (no cycle) and related ones (both in its project tree). Its
+ * independent checks run at once (`allChecked`); what they read of the whole workspace is loaded once (given by
+ * routines saved together, `loads`).
  * @param {RoutineInput} input Routine.
  * @param {string} [id] Routine edited. Optional.
- * @param {RoutineSaveOptions} [options] Undo, routines moved along, routine copied. Optional.
- * @returns {Promise<ReturnType<typeof routineSchema.parse> & { droppedLinks: number }>} Routine, with the links it loses
- * moving to another project tree.
+ * @param {RoutineSaveOptions & { loads?: RoutineLoads }} [options] Undo, routines moved along, routine copied, loads. Optional.
+ * @returns {Promise<ReturnType<typeof routineSchema.parse> & { droppedLinks: number, inheritance: Map<string, StoredInheritingRoutine> | null, rootOf: ProjectRootOf, all: RoutineLinksRow[], stored: StoredRoutineLinks | null }>}
+ * Routine, with the links it loses moving to another project tree, the routines its inheritance was read from (none
+ * when it inherits nothing of its « quand »), the root projects, the routines of the workspace, and its links as stored.
  */
-async function parseRoutine(input: RoutineInput, id?: string, { restoring = false, movedWith = [], copyOf = null, loopsChecked = false }: RoutineSaveOptions = {}) {
+async function parseRoutine(input: RoutineInput, id?: string, { restoring = false, movedWith = [], copyOf = null, loopsChecked = false, loads }: RoutineSaveOptions & { loads?: RoutineLoads } = {}) {
   const data = parseInput(routineSchema, input);
   // A page opened before the exceptions were kept apart sends them in its rules: refused rather than lost.
   assertRhythmsOnly([data.recurrence, ...data.cases.map((item) => item.recurrence)]);
@@ -729,37 +779,40 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   data.categoryIds = [...new Set(data.categoryIds)];
   data.requiredIds = [...new Set(data.requiredIds)];
   data.relatedIds = [...new Set(data.relatedIds)];
-  await assertAllExist(prisma.routineCategory, data.categoryIds, 'Catégorie', { field: 'categoryIds' });
   // The former schedules (sent by former clients) become its condition; its cases have theirs.
   if (!data.slotCondition) data.slotCondition = storedCondition({ slotCondition: null, scheduleIds: data.scheduleIds, excludedScheduleIds: data.excludedScheduleIds });
-  // Archived categories and schedules: no longer chosen, those already there stay.
-  const current = id
-    ? await prisma.routine.findUnique({
-        where: { id },
-        select: {
-          categories: { select: { id: true } },
-          slotCondition: true,
-          cases: true,
-          startDate: true,
-          recurrence: true,
-          opensOn: true,
-          scheduleIds: true,
-          excludedScheduleIds: true,
-          parentId: true,
-          projectId: true,
-          priorityId: true,
-          typeId: true,
-          assignees: { select: { id: true } },
-          beneficiaries: { select: { id: true } },
-          beneficiaryRelations: { select: { id: true } },
-          requires: { select: { requiredId: true } },
-          reminders: true,
-          inheritedFields: true,
-          projectResources: { select: { id: true } },
-          ...RELATIONS,
-        },
-      })
-    : null;
+  // The routine as it is, the routines of the workspace and its project trees: read at once.
+  const [current, all, rootOf] = await Promise.all([
+    id
+      ? prisma.routine.findUnique({
+          where: { id },
+          select: {
+            categories: { select: { id: true } },
+            slotCondition: true,
+            cases: true,
+            startDate: true,
+            recurrence: true,
+            opensOn: true,
+            scheduleIds: true,
+            excludedScheduleIds: true,
+            parentId: true,
+            projectId: true,
+            priorityId: true,
+            typeId: true,
+            assignees: { select: { id: true } },
+            beneficiaries: { select: { id: true } },
+            beneficiaryRelations: { select: { id: true } },
+            requires: { select: { requiredId: true } },
+            reminders: true,
+            inheritedFields: true,
+            ...LINKED_DOCUMENTS_SELECT,
+            ...RELATIONS,
+          },
+        })
+      : null,
+    loads?.all ?? loadRoutineLinks(),
+    loads?.rootOf ?? loadProjectRootOf(),
+  ]);
   // Fields it inherits: those given, else those it had; none without parent. Its project inherited is
   // stored too: that of its parent.
   // A copy under the same parent inherits what its routine inherits (every field copied).
@@ -768,11 +821,16 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   const inheritedFields = data.parentId ? (data.inheritedFields ?? (kept as RoutineInheritableField[])) : [];
   data.inheritedFields = inheritedFields;
   const inherits = (field: RoutineInheritableField) => inheritedFields.includes(field);
-  if (data.parentId && inherits('PROJECT')) data.projectId = (await orNotFound(prisma.routine.findUnique({ where: { id: data.parentId }, select: { projectId: true } }), 'Routine parente', 'parentId')).projectId;
+  if (data.parentId && inherits('PROJECT')) {
+    const parentId = data.parentId;
+    const parent = all.find((routine) => routine.id === parentId);
+    if (!parent) throw notFound('Routine parente', 'parentId');
+    data.projectId = parent.projectId;
+  }
   // Its « quand » and its condition checked as they go: those it inherits are those of the routine it goes by, before
   // the change as after it.
   const routines =
-    inheritsTiming({ id: id ?? UNSAVED_ID, parentId: data.parentId, inheritedFields }) || (id && current && inheritsTiming({ id, ...current })) ? await loadRoutineInheritance() : null;
+    inheritsTiming({ id: id ?? UNSAVED_ID, parentId: data.parentId, inheritedFields }) || (id && current && inheritsTiming({ id, ...current })) ? (loads?.inheritance ?? (await loadRoutineInheritance())) : null;
   const next = routines ? effectiveRoutineTiming(timingFromInput(data, id), routines) : timingFromInput(data, id);
   const stored = id ? routines?.get(id) : undefined;
   const wasTiming = stored && routines ? effectiveRoutineTiming(stored, routines) : null;
@@ -788,7 +846,6 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   if (limit && (!was || !repetitionLimitOf(was))) throw fieldError(limit.field, limit.message);
   // Undo: everything counts as kept.
   const keptCategoryIds = restoring ? data.categoryIds : (current?.categories.map((category) => category.id) ?? []);
-  await assertNoneArchived('routineCategory', data.categoryIds, { keep: keptCategoryIds, field: 'categoryIds' });
   // Only the conditions it sets itself: one it inherits is its parent's, already checked there (restoring the inheritance
   // of a condition that cites an archived créneau chooses nothing).
   const ownConditions = conditionsOf({
@@ -796,7 +853,34 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
     ...(inherits('SLOT_CONDITION') && { slotCondition: null, scheduleIds: [], excludedScheduleIds: [] }),
     ...(inherits('CASES') && { cases: [] }),
   });
-  await assertConditionSchedules(ownConditions, restoring || (was ? conditionsOf(was) : []));
+  // Of a project: its contributors only (those already assigned stay).
+  const assigned = current?.assignees.map((assignee) => assignee.id) ?? [];
+  const keptRequiredIds = restoring ? data.requiredIds : (current?.requires.map((dependency) => dependency.requiredId) ?? []);
+  const keptRelatedIds = restoring ? data.relatedIds : current ? relatedOf(current) : [];
+  // Each check reads what it points to on its own: all at once, the refusal of the first one in this order.
+  await allChecked(
+    [
+      assertAllExist(prisma.routineCategory, data.categoryIds, 'Catégorie', { field: 'categoryIds' }),
+      assertNoneArchived('routineCategory', data.categoryIds, { keep: keptCategoryIds, field: 'categoryIds' }),
+      assertConditionSchedules(ownConditions, restoring || (was ? conditionsOf(was) : [])),
+      assertActive(prisma.project, data.projectId, 'Projet', { keep: restoring ? data.projectId : current?.projectId, field: 'projectId', missingField: 'projectId' }),
+      // Priority and type (the lists of the tasks): an archived one is no longer given, the one it has stays;
+      // inherited, the priority is its parent's (its own, unused, is not checked).
+      !inherits('PRIORITY') && assertActive(prisma.taskPriority, data.priorityId, 'Priorité', { keep: restoring ? data.priorityId : current?.priorityId, field: 'priorityId', missingField: 'priorityId' }),
+      assertActive(prisma.taskType, data.typeId, 'Type', { keep: restoring ? data.typeId : current?.typeId, field: 'typeId', missingField: 'typeId' }),
+      assertAllExist(prisma.contributor, data.assigneeIds, 'Assigné', { field: 'assigneeIds' }),
+      // Archived beneficiaries, parent and required routines: no longer chosen, those already there stay.
+      assertBeneficiaries(
+        { contributorIds: data.beneficiaryIds, relationIds: data.beneficiaryRelationIds },
+        { keep: restoring ? 'all' : { contributorIds: current?.beneficiaries.map((beneficiary) => beneficiary.id), relationIds: current?.beneficiaryRelations.map((relation) => relation.id) } },
+      ),
+      !restoring && assertNotArchived('routine', data.parentId, { keep: current?.parentId, field: 'parentId' }),
+      assertNoneArchived('routine', data.requiredIds, { keep: keptRequiredIds, field: 'requiredIds' }),
+      assertNoneArchived('routine', data.relatedIds, { keep: keptRelatedIds, field: 'relatedIds' }),
+      // Inherited, they are its parent's (its own, unused, are not checked).
+      !inherits('ASSIGNEES') && assertProjectContributors(data.projectId ?? null, data.assigneeIds, assigned, 'assigneeIds', restoring),
+    ].filter((check): check is Promise<void> => check !== false),
+  );
   // A window alone (former clients, imports): its single moment.
   if (!data.moments.length && !data.cases.length && (data.fromTime || data.dueTime)) data.moments = [{ fromTime: data.fromTime, dueTime: data.dueTime, optional: false }];
   // With cases, their days, times and conditions; else its rule, moments and condition. The former fields are dropped.
@@ -809,28 +893,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
     fromTime: data.moments[0]?.fromTime ?? null,
     dueTime: data.moments[0]?.dueTime ?? null,
   });
-  await assertActive(prisma.project, data.projectId, 'Projet', { keep: restoring ? data.projectId : current?.projectId, field: 'projectId', missingField: 'projectId' });
-  // Priority and type (the lists of the tasks): an archived one is no longer given, the one it has stays; inherited, the
-  // priority is its parent's (its own, unused, is not checked).
-  if (!inherits('PRIORITY')) await assertActive(prisma.taskPriority, data.priorityId, 'Priorité', { keep: restoring ? data.priorityId : current?.priorityId, field: 'priorityId', missingField: 'priorityId' });
-  await assertActive(prisma.taskType, data.typeId, 'Type', { keep: restoring ? data.typeId : current?.typeId, field: 'typeId', missingField: 'typeId' });
-  await assertAllExist(prisma.contributor, data.assigneeIds, 'Assigné', { field: 'assigneeIds' });
-  // Archived beneficiaries, parent and required routines: no longer chosen, those already there stay.
-  await assertBeneficiaries(
-    { contributorIds: data.beneficiaryIds, relationIds: data.beneficiaryRelationIds },
-    { keep: restoring ? 'all' : { contributorIds: current?.beneficiaries.map((beneficiary) => beneficiary.id), relationIds: current?.beneficiaryRelations.map((relation) => relation.id) } },
-  );
-  if (!restoring) await assertNotArchived('routine', data.parentId, { keep: current?.parentId, field: 'parentId' });
-  const keptRequiredIds = restoring ? data.requiredIds : (current?.requires.map((dependency) => dependency.requiredId) ?? []);
-  await assertNoneArchived('routine', data.requiredIds, { keep: keptRequiredIds, field: 'requiredIds' });
-  const keptRelatedIds = restoring ? data.relatedIds : current ? relatedOf(current) : [];
-  await assertNoneArchived('routine', data.relatedIds, { keep: keptRelatedIds, field: 'relatedIds' });
-  // Of a project: its contributors only (those already assigned stay).
-  const assigned = current?.assignees.map((assignee) => assignee.id) ?? [];
-  // Inherited, they are its parent's (its own, unused, are not checked).
-  if (!inherits('ASSIGNEES')) await assertProjectContributors(data.projectId ?? null, data.assigneeIds, assigned, 'assigneeIds', restoring);
 
-  const all = await prisma.routine.findMany({ select: { id: true, parentId: true, projectId: true, requires: { select: { requiredId: true } } } });
   const known = new Set(all.map((routine) => routine.id));
   if (data.parentId) {
     if (!known.has(data.parentId)) throw notFound('Routine parente', 'parentId');
@@ -848,7 +911,6 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   if (data.relatedIds.some((relatedId) => !known.has(relatedId))) throw notFound('Routine', 'relatedIds');
   if (id && data.relatedIds.includes(id)) throw fieldError('relatedIds', 'Une routine ne peut pas être liée à elle-même.');
   // Links inside its project tree (none: with the routines of no project), those moved along counted in it.
-  const rootOf = await loadProjectRootOf();
   const outsideSet = outsideMovedTree(rootOf, all, movedWith, data.projectId ?? null);
   const outside = (other: string) => outsideSet.has(other);
   // A copy leaves out the former links of its routine out of its tree, as a routine moved loses its own.
@@ -874,8 +936,17 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   const resources = data.projectResourceIds.length;
   const keptResourceIds = source?.projectResourceIds ?? treeKept(data.projectResourceIds, current?.projectResources.map((resource) => resource.id) ?? []);
   data.projectResourceIds = (await checkLinkedDocuments(data, { projectId: data.projectId ?? null, previous: keptResourceIds, moved, rootOf })) ?? [];
+  const storedLinks: StoredRoutineLinks | null = current && {
+    categoryIds: current.categories.map((category) => category.id),
+    assigneeIds: assigned,
+    beneficiaryIds: current.beneficiaries.map((beneficiary) => beneficiary.id),
+    beneficiaryRelationIds: current.beneficiaryRelations.map((relation) => relation.id),
+    requiredIds: current.requires.map((dependency) => dependency.requiredId),
+    relatedIds: relatedOf(current),
+    ...linkedDocumentIds(current),
+  };
   // Links dropped as it moves to another tree (told to the user, as for a task transferred).
-  return { ...data, droppedLinks: linked - data.requiredIds.length - data.relatedIds.length + resources - data.projectResourceIds.length };
+  return { ...data, droppedLinks: linked - data.requiredIds.length - data.relatedIds.length + resources - data.projectResourceIds.length, inheritance: routines, rootOf, all, stored: storedLinks };
 }
 
 /**
@@ -1076,81 +1147,174 @@ function deletedStillDays(data: ReturnType<typeof routineSchema.parse>, deleted:
  * add to them): its occurrences « supprimées » given replace those it had (none given: kept), and those no longer days
  * of its rule or cases are dropped (`deletedStillDays`; not while it inherits its first time, repetition or cases: its
  * own values may be former ones); its occurrences « annulées » and « modifiées » are those it had (made its own from
- * its parent's: those it went by), written by their own actions only, except an undo (`restoring`) giving them back as
- * they were, and « Vider » emptying them all.
+ * its parent's: those it went by), with those written from the list of its exceptions (`writtenFromList`: a day or a
+ * period cancelled or with other times, with its reason) replacing those of the same day or period; the others are
+ * written by their own actions, except an undo (`restoring`) giving them back as they were, and « Vider » emptying
+ * them all.
  * @param {Routine | null} current Routine now (none: a new one, a copy: its occurrences « supprimées » given).
  * @param {ReturnType<typeof routineSchema.parse>} data Routine as saved.
- * @param {Pick<RoutineSaveOptions, 'restoring' | 'clear'>} [options] Undo, fields emptied. Optional.
+ * @param {Pick<RoutineSaveOptions, 'restoring' | 'clear'> & { inheritance?: ReadonlyMap<string, StoredInheritingRoutine> | null }} [options] Undo, fields emptied, routines already loaded for the change. Optional.
  * @returns {Promise<RoutineException[]>} Its own exceptions to save.
  */
-async function savedExceptions(current: Routine | null, data: ReturnType<typeof routineSchema.parse>, options: Pick<RoutineSaveOptions, 'restoring' | 'clear'> = {}): Promise<RoutineException[]> {
+async function savedExceptions(
+  current: Routine | null,
+  data: ReturnType<typeof routineSchema.parse>,
+  options: Pick<RoutineSaveOptions, 'restoring' | 'clear'> & { inheritance?: ReadonlyMap<string, StoredInheritingRoutine> | null } = {},
+): Promise<RoutineException[]> {
   const inherits = (field: RoutineInheritableField) => marksInherited({ parentId: data.parentId, inheritedFields: data.inheritedFields ?? [] }, field);
   if (options.clear?.includes('MOVES')) return [];
   // Made its own now: those it went by (its parent's with its own: its own ones given are among them); else its own ones.
   const madeOwn = Boolean(current && !inherits('MOVES') && marksInherited(current, 'MOVES'));
-  const wentBy = madeOwn ? effectiveRoutineOf(await loadRoutineInheritance(), current!.id)?.routine.moves : current?.moves;
+  const byId = madeOwn || inherits('MOVES') ? (options.inheritance ?? (await loadRoutineInheritance())) : undefined;
+  const wentBy = madeOwn ? effectiveRoutineOf(byId!, current!.id)?.routine.moves : current?.moves;
   const before = storedMoves(wentBy ?? []);
   const given = madeOwn && !options.restoring ? undefined : data.moves;
-  const parent = inherits('MOVES') ? await parentExceptions({ parentId: data.parentId ?? null, inheritedFields: data.inheritedFields ?? [] }) : null;
+  const parent = inherits('MOVES') ? await parentExceptions({ parentId: data.parentId ?? null, inheritedFields: data.inheritedFields ?? [] }, byId) : null;
+  // Written from the list of its exceptions: its occurrences « annulées » or « modifiées » (other times) of a day or a
+  // period, never moved, merged nor kept apart (those are written by their own actions).
+  const listed = given && !options.restoring ? occurrenceChanges(given).filter(writtenFromList) : [];
   // Inheriting those of its parent: one of its own given anew on a day an exception of its parent binds is refused.
-  if (current && given && parent && !options.restoring && newOnBoundDays(parent.moves, before, given.filter((exception) => exception.kind === 'NONE'))) {
+  if (current && given && parent && !options.restoring && newOnBoundDays(parent.moves, before, [...given.filter((exception) => exception.kind === 'NONE'), ...listed])) {
     throw clientError('BAD_USER_INPUT', inheritedExceptionRefusal('routine', parent.label));
   }
-  const changes = occurrenceChanges(given && options.restoring ? given : before);
+  // Those given replace those of the same day or period written so; the others stay (removed by `restoredMoves`).
+  const replaced = new Set(listed.map(exceptionKey));
   const deleted = (given ?? before).filter((exception) => exception.kind === 'NONE');
+  // A day « supprimée » takes the place of what that day had (a day of a period standing apart from it).
+  const deletedDays = deleted.filter((exception) => exceptionEnd(exception) === exception.date).map((exception) => exception.date);
+  const changes = deletedDays.reduce<RoutineException[]>(
+    (list, day) => withDayApart(list, day).filter((exception) => exception.date !== day || exceptionEnd(exception) > day),
+    given && options.restoring ? occurrenceChanges(given) : [...occurrenceChanges(before).filter((exception) => !(writtenFromList(exception) && replaced.has(exceptionKey(exception)))), ...listed],
+  );
   const kept = inherits('START_DATE') || inherits('RECURRENCE') || inherits('CASES') ? deleted : deletedStillDays(data, deleted, changes);
   const own = [...changes, ...kept].sort((a, b) => a.date.localeCompare(b.date));
+  // One exception per day, those written by its actions included.
+  const overlap = exceptionOverlapError(own);
+  if (overlap) throw clientError('BAD_USER_INPUT', overlap.message);
   // Inheriting them again: those it had that copy its parent's, or sit on days its parent binds, go (they would never
   // be read, or win over its parent's hours of a day for good).
   const inheritedAgain = Boolean(current && parent && !options.restoring && !marksInherited(current, 'MOVES'));
   return inheritedAgain ? ownExceptionsBeside(parent!.moves, own) : own;
 }
 
+/** A routine checked for a save (`checkedRoutine`): its data and its own exceptions once saved. */
+interface CheckedRoutine {
+  current: Routine;
+  data: Awaited<ReturnType<typeof parseRoutine>>;
+  moves: RoutineException[];
+}
+
 /**
- * Checks and saves the changes of a routine (`updateRoutine`).
+ * Checks the changes of a routine (`parseRoutine`) and computes its own exceptions once saved (`savedExceptions`), the
+ * routines its inheritance reads loaded once for both.
  * @param {Routine} current Routine as it is (made top-level: its inheritance already made its own).
  * @param {RoutineInput} input Routine.
- * @param {Omit<RoutineSaveOptions, 'copyOf'>} options Save options.
+ * @param {Omit<RoutineSaveOptions, 'copyOf'> & { loads?: RoutineLoads }} options Save options, loads of routines saved together.
+ * @returns {Promise<CheckedRoutine>} Routine checked.
+ */
+async function checkedRoutine(current: Routine, input: RoutineInput, options: Omit<RoutineSaveOptions, 'copyOf'> & { loads?: RoutineLoads }): Promise<CheckedRoutine> {
+  const data = await parseRoutine(input, current.id, options);
+  const moves = await savedExceptions(current, data, { ...options, inheritance: data.inheritance ?? options.loads?.inheritance });
+  return { current, data, moves };
+}
+
+/**
+ * Timing of a checked routine once saved, when the change touches its occurrences (`sameRoutineTiming`); none when it
+ * leaves them as they are (a label, people, categories, links): nothing of its occurrences, nor of those of its
+ * sub-routines, to check.
+ * @param {CheckedRoutine} checked Routine checked.
+ * @returns {Routine | null} Timing once saved, or none.
+ */
+function changedTiming({ current, data, moves }: CheckedRoutine): Routine | null {
+  const next = timingOf(current, data, moves);
+  return sameRoutineTiming(current, next) ? null : next;
+}
+
+/**
+ * Whether a list of ids changes (in any order).
+ * @param {readonly string[]} before Ids stored.
+ * @param {readonly string[]} after Ids given.
+ * @returns {boolean} Changed.
+ */
+const idsChanged = (before: readonly string[], after: readonly string[]): boolean => {
+  const was = new Set(before);
+  const now = new Set(after);
+  return was.size !== now.size || [...now].some((id) => !was.has(id));
+};
+
+/**
+ * Writes a checked routine: its fields, its own exceptions, and only the links that change (each list rewritten is a
+ * deletion and an insertion in the base); then the assignees follow it into a new project, and its sub-routines
+ * inheriting its project follow it.
+ * @param {CheckedRoutine} checked Routine checked.
+ * @param {Pick<RoutineSaveOptions, 'movedWith'>} options Routines moved along.
  * @returns {Promise<number>} Links removed because they left its project tree.
  */
-async function savedRoutine(current: Routine, input: RoutineInput, options: Omit<RoutineSaveOptions, 'copyOf'>): Promise<number> {
+async function writtenRoutine({ current, data, moves }: CheckedRoutine, options: Pick<RoutineSaveOptions, 'movedWith'>): Promise<number> {
   const { id } = current;
-  const data = await parseRoutine(input, id, options);
-  const moves = await savedExceptions(current, data, options);
-  // Its occurrences and those of the sub-routines going by its « quand »: asked once for them all; their comments are
-  // deleted once it is saved.
-  const losses = options.confirmLoss !== undefined ? (await occurrenceChange([timingOf(current, data, moves)])).losses : [];
-  assertLossConfirmed(losses, options.confirmLoss);
-  const outside = await outsideTree(id, current.projectId, data.projectId ?? null, options.movedWith);
+  const stored = data.stored;
+  /**
+   * Whether a list of links of the routine changes (every one for a routine not loaded).
+   * @param {keyof StoredRoutineLinks} key List.
+   * @returns {boolean} Changed.
+   */
+  const changed = (key: keyof StoredRoutineLinks) => !stored || idsChanged(stored[key], data[key]);
+  /**
+   * Prisma write of a list of links, when it changes.
+   * @param {keyof StoredRoutineLinks} key List.
+   * @returns {{ set: { id: string }[] } | undefined} Write.
+   */
+  const linksSet = (key: keyof StoredRoutineLinks) => (changed(key) ? { set: connectIds(data[key]) } : undefined);
+  const outside = outsideTree(data.rootOf, data.all, id, current.projectId, data.projectId ?? null, options.movedWith);
   const waiting = await prisma.$transaction(async (tx) => {
-    await tx.routineDependency.deleteMany({ where: { routineId: id } });
-    if (data.requiredIds.length) await tx.routineDependency.createMany({ data: data.requiredIds.map((requiredId) => ({ routineId: id, requiredId })) });
+    if (changed('requiredIds')) {
+      await tx.routineDependency.deleteMany({ where: { routineId: id } });
+      if (data.requiredIds.length) await tx.routineDependency.createMany({ data: data.requiredIds.map((requiredId) => ({ routineId: id, requiredId })) });
+    }
     // Those waiting for it out of its new tree no longer do.
     const dropped = outside.length ? (await tx.routineDependency.deleteMany({ where: { requiredId: id, routineId: { in: outside } } })).count : 0;
-    await saveRelations(tx, id, data.relatedIds);
+    if (changed('relatedIds')) await saveRelations(tx, id, data.relatedIds);
     await tx.routine.update({
       where: { id },
       data: {
         ...scalars(data),
         // Its own exceptions (`savedExceptions`).
         moves: toJson(moves),
-        assignees: { set: connectIds(data.assigneeIds) },
-        beneficiaries: { set: connectIds(data.beneficiaryIds) },
-        beneficiaryRelations: { set: connectIds(data.beneficiaryRelationIds) },
-        categories: { set: connectIds(data.categoryIds) },
-        libraryDocuments: { set: connectIds(data.libraryDocumentIds) },
-        projectResources: { set: connectIds(data.projectResourceIds) },
+        assignees: linksSet('assigneeIds'),
+        beneficiaries: linksSet('beneficiaryIds'),
+        beneficiaryRelations: linksSet('beneficiaryRelationIds'),
+        categories: linksSet('categoryIds'),
+        libraryDocuments: linksSet('libraryDocumentIds'),
+        projectResources: linksSet('projectResourceIds'),
       },
     });
     return dropped;
   });
-  for (const lost of losses) await lost.settle();
   // A new project: the assignees follow the routine into it (its sub-routines keep theirs); inherited, they are its
   // parent's, attached with it.
   if (!marksInherited({ parentId: data.parentId, inheritedFields: data.inheritedFields ?? [] }, 'ASSIGNEES')) await followProject(current.projectId, data.projectId ?? null, data.assigneeIds);
   // Its sub-routines inheriting the project follow it, as it does.
   const followed = current.projectId !== (data.projectId ?? null) ? await followInheritedProject(id, options.movedWith ?? []) : 0;
   return data.droppedLinks + waiting + followed;
+}
+
+/**
+ * Checks and saves the changes of a routine (`updateRoutine`). Its occurrences and those of the sub-routines going by
+ * its « quand » are checked only when the change touches them (`changedTiming`): asked once for them all, their
+ * comments deleted once it is saved.
+ * @param {Routine} current Routine as it is (made top-level: its inheritance already made its own).
+ * @param {RoutineInput} input Routine.
+ * @param {Omit<RoutineSaveOptions, 'copyOf'>} options Save options.
+ * @returns {Promise<number>} Links removed because they left its project tree.
+ */
+async function savedRoutine(current: Routine, input: RoutineInput, options: Omit<RoutineSaveOptions, 'copyOf'>): Promise<number> {
+  const checked = await checkedRoutine(current, input, options);
+  const next = options.confirmLoss !== undefined ? changedTiming(checked) : null;
+  const losses = next ? (await occurrenceChange([next])).losses : [];
+  assertLossConfirmed(losses, options.confirmLoss);
+  const removed = await writtenRoutine(checked, options);
+  for (const lost of losses) await lost.settle();
+  return removed;
 }
 
 /**
@@ -1367,16 +1531,16 @@ async function routinesLosing(change: ScheduleChange, concerned: (condition: Slo
 
 /**
  * Routines out of the project tree a routine moves to (none when its tree does not change), those moved along aside.
+ * @param {ProjectRootOf} rootOf Root project of each project.
+ * @param {readonly { id: string, projectId: string | null }[]} others Routines of the workspace.
  * @param {string} id Routine.
  * @param {string | null} from Its project now.
  * @param {string | null} to Its new project.
  * @param {readonly string[]} [movedWith] Routines moved to it along with it. Optional. Default = none.
- * @returns {Promise<string[]>} Ids.
+ * @returns {string[]} Ids.
  */
-async function outsideTree(id: string, from: string | null, to: string | null, movedWith: readonly string[] = []): Promise<string[]> {
-  const rootOf = await loadProjectRootOf();
+function outsideTree(rootOf: ProjectRootOf, others: readonly { id: string; projectId: string | null }[], id: string, from: string | null, to: string | null, movedWith: readonly string[] = []): string[] {
   if (rootOf(from) === rootOf(to)) return [];
-  const others = await prisma.routine.findMany({ select: { id: true, projectId: true } });
   return [...outsideMovedTree(rootOf, others, [id, ...movedWith], to)];
 }
 
@@ -1391,19 +1555,24 @@ export const ROUTINE_LINKS = {
   ...LINKED_DOCUMENTS_SELECT,
 } as const;
 
+/** A routine with its links, as its input reads it (`ROUTINE_LINKS`). */
+type RoutineWithLinks = Prisma.RoutineGetPayload<{ include: typeof ROUTINE_LINKS }>;
+
 /**
  * Current form of a routine as an input.
  * @param {string} id Routine id.
  * @returns {Promise<RoutineInput>} Input.
  */
 async function inputOf(id: string): Promise<RoutineInput> {
-  const routine = await orNotFound(
-    prisma.routine.findUnique({
-      where: { id },
-      include: ROUTINE_LINKS,
-    }),
-    'Routine',
-  );
+  return storedInput(await orNotFound(prisma.routine.findUnique({ where: { id }, include: ROUTINE_LINKS }), 'Routine'));
+}
+
+/**
+ * Form of a routine loaded with its links as an input (`inputOf`; several routines read at once).
+ * @param {RoutineWithLinks} routine Routine.
+ * @returns {RoutineInput} Input.
+ */
+function storedInput(routine: RoutineWithLinks): RoutineInput {
   return {
     label: routine.label,
     description: routine.description,
@@ -1491,7 +1660,9 @@ export async function momentOf(id: string): Promise<RoutineSlot> {
  * @returns {Promise<number>} Links removed because they left its project tree.
  */
 export async function patchRoutine(id: string, changes: Partial<RoutineInput>, options: Pick<RoutineSaveOptions, 'confirmLoss'> & RoutineInheritanceChange = {}): Promise<number> {
-  return updateRoutine(id, patchedInput(await inputOf(id), changes, options), options);
+  const input = patchedInput(await inputOf(id), changes, options);
+  // Emptied on purpose: a sub-routine only (its exceptions with them).
+  return updateRoutine(id, input, { confirmLoss: options.confirmLoss, clear: input.parentId ? options.clear : undefined });
 }
 
 /**
@@ -1503,9 +1674,14 @@ export async function patchRoutine(id: string, changes: Partial<RoutineInput>, o
  */
 export function patchedInput(current: RoutineInput, changes: Partial<RoutineInput>, { inherit, clear }: RoutineInheritanceChange = {}): RoutineInput {
   // A repetition of its own: it no longer follows cases (its own ones may be former values while it inherited them).
-  const patched = { ...current, ...(changes.recurrence !== undefined && changes.cases === undefined && { cases: [] }), ...changes, ...clearedRoutineInput(clear) };
+  const changed = { ...current, ...(changes.recurrence !== undefined && changes.cases === undefined && { cases: [] }), ...changes };
+  const hasParent = Boolean(changed.parentId);
+  // Emptied on purpose: a sub-routine only (a routine without parent is left as it is); refused for any routine on a
+  // field never emptied.
+  const cleared = clearedRoutineInput(clear);
+  const patched = { ...changed, ...(hasParent && cleared) };
   // A field given a value or emptied is its own; those set to inherit again are inherited.
-  const inheritedFields = changedRoutineInheritance(current.inheritedFields ?? [], { inherit, clear, input: changes, hasParent: Boolean(patched.parentId) });
+  const inheritedFields = changedRoutineInheritance(current.inheritedFields ?? [], { inherit, clear, input: changes, hasParent });
   return withMomentsInOpening({ ...patched, inheritedFields });
 }
 
@@ -1537,7 +1713,63 @@ export type RoutineBulkChanges = Omit<SharedBulkChanges, 'recurrence' | 'cases' 
   Partial<Record<'recurrence' | 'cases' | 'moments' | 'slotCondition' | 'opensOn', unknown>>;
 
 /**
- * Applies the same changes to several routines; every routine is checked before any is saved.
+ * Input of one routine of a selection changed at once (`bulkUpdateRoutines`): the same changes given to each; lists
+ * inherited added to and removed from those it goes by, now its own; never depending on or related to itself. The
+ * fields made inherited again (« Rétablir l'héritage ») or emptied on purpose (« Vider ») apply to a sub-routine only:
+ * a routine without parent (once the change made) is left as it is for them.
+ * @param {RoutineInput} current Its current form as an input (`storedInput`).
+ * @param {{ categoryIds: readonly string[], assigneeIds: readonly string[] } | undefined} goesBy Its lists as it goes (`effectiveRoutine`).
+ * @param {RoutineBulkChanges} changes Changes.
+ * @param {string} id Routine.
+ * @returns {RoutineInput} Input.
+ */
+export function bulkRoutineInput(current: RoutineInput, goesBy: { categoryIds: readonly string[]; assigneeIds: readonly string[] } | undefined, changes: RoutineBulkChanges, id: string): RoutineInput {
+  const hasParent = Boolean(changes.parentId !== undefined ? changes.parentId : current.parentId);
+  // Refused for any routine (a first time or a repetition never emptied), even one left as it is.
+  const cleared = clearedRoutineInput(changes.clearFields);
+  const input: RoutineInput = {
+    ...current,
+    categoryIds: changedList([...(goesBy?.categoryIds ?? current.categoryIds)], changes.addCategoryIds, changes.removeCategoryIds),
+    assigneeIds: changedList([...(goesBy?.assigneeIds ?? current.assigneeIds)], changes.addAssigneeIds, changes.removeAssigneeIds),
+    // A routine never depends on itself, even when the selection does.
+    requiredIds: changedList(current.requiredIds, changes.addRequiredIds, changes.removeRequiredIds).filter((requiredId) => requiredId !== id),
+    // Nor is it related to itself.
+    relatedIds: changedList(current.relatedIds, changes.addRelatedIds, changes.removeRelatedIds).filter((relatedId) => relatedId !== id),
+    ...routineBulkValues(changes),
+    // Put under another parent (or none): its inheritance follows, as for one routine (`updateRoutine`).
+    ...(changes.parentId !== undefined && { parentId: changes.parentId }),
+    // A repetition of its own: it no longer follows its cases.
+    ...(changes.recurrence !== undefined && { cases: [] }),
+    // Times of its own: a single moment.
+    ...((changes.fromTime !== undefined || changes.dueTime !== undefined) && {
+      moments: [
+        {
+          fromTime: changes.fromTime !== undefined ? changes.fromTime : (current.fromTime ?? null),
+          dueTime: changes.dueTime !== undefined ? changes.dueTime : (current.dueTime ?? null),
+          optional: false,
+        },
+      ],
+    }),
+    ...(changes.fromTime !== undefined && { fromTime: changes.fromTime }),
+    ...(changes.dueTime !== undefined && { dueTime: changes.dueTime }),
+    ...(changes.startDate !== undefined && { startDate: changes.startDate }),
+    ...(changes.recurrence !== undefined && { recurrence: changes.recurrence as RoutineInput['recurrence'] }),
+    ...(changes.cases !== undefined && { cases: changes.cases as RoutineInput['cases'] }),
+    ...(changes.moments !== undefined && { moments: changes.moments as RoutineInput['moments'] }),
+    ...(changes.slotCondition !== undefined && { slotCondition: changes.slotCondition as RoutineInput['slotCondition'] }),
+    ...(changes.opensOn !== undefined && { opensOn: changes.opensOn as RoutineInput['opensOn'] }),
+    ...(hasParent && cleared),
+    inheritedFields: changedRoutineInheritance(current.inheritedFields ?? [], { inherit: changes.inheritFields, clear: changes.clearFields, input: changes, hasParent }),
+  };
+  return withMomentsInOpening(input);
+}
+
+/**
+ * Applies the same changes to several routines (`bulkRoutineInput`); every routine is checked before any is saved.
+ * The routines, what their checks read of the workspace (their inheritance, project trees, links) are read once for
+ * all of them, their checks run at once, and their occurrences (with those of the sub-routines going by them) are
+ * checked once, only for those whose « quand » changes. Put under another parent (or none), each is then saved as one
+ * routine (`updateRoutine`: its inheritance made its own first).
  * @param {string[]} ids Routine ids.
  * @param {RoutineBulkChanges} changes Changes.
  * @param {boolean} [confirmLoss] Occurrences made to disappear, with comments, confirmed (`RoutineSaveOptions`). Optional.
@@ -1546,74 +1778,80 @@ export type RoutineBulkChanges = Omit<SharedBulkChanges, 'recurrence' | 'cases' 
 export async function bulkUpdateRoutines(ids: string[], changes: RoutineBulkChanges, confirmLoss?: boolean): Promise<number> {
   // Archived ones are read only: nothing changed when the selection has one.
   await assertNoneArchived('routine', ids);
-  const inheritance = await loadRoutineInheritance();
-  const inputs = await Promise.all(
-    [...new Set(ids)].map(async (id) => {
-      const current = await inputOf(id);
-      // Lists inherited: added to and removed from those it goes by, now its own.
-      const goesBy = effectiveRoutineOf(inheritance, id)?.routine;
-      const input: RoutineInput = {
-        ...current,
-        categoryIds: changedList(goesBy?.categoryIds ?? current.categoryIds, changes.addCategoryIds, changes.removeCategoryIds),
-        assigneeIds: changedList(goesBy?.assigneeIds ?? current.assigneeIds, changes.addAssigneeIds, changes.removeAssigneeIds),
-        // A routine never depends on itself, even when the selection does.
-        requiredIds: changedList(current.requiredIds, changes.addRequiredIds, changes.removeRequiredIds).filter((requiredId) => requiredId !== id),
-        // Nor is it related to itself.
-        relatedIds: changedList(current.relatedIds, changes.addRelatedIds, changes.removeRelatedIds).filter((relatedId) => relatedId !== id),
-        ...routineBulkValues(changes),
-        // Put under another parent (or none): its inheritance follows, as for one routine (`updateRoutine`).
-        ...(changes.parentId !== undefined && { parentId: changes.parentId }),
-        // A repetition of its own: it no longer follows its cases.
-        ...(changes.recurrence !== undefined && { cases: [] }),
-        // Times of its own: a single moment.
-        ...((changes.fromTime !== undefined || changes.dueTime !== undefined) && {
-          moments: [
-            {
-              fromTime: changes.fromTime !== undefined ? changes.fromTime : (current.fromTime ?? null),
-              dueTime: changes.dueTime !== undefined ? changes.dueTime : (current.dueTime ?? null),
-              optional: false,
-            },
-          ],
-        }),
-        ...(changes.fromTime !== undefined && { fromTime: changes.fromTime }),
-        ...(changes.dueTime !== undefined && { dueTime: changes.dueTime }),
-        ...(changes.startDate !== undefined && { startDate: changes.startDate }),
-        ...(changes.recurrence !== undefined && { recurrence: changes.recurrence as RoutineInput['recurrence'] }),
-        ...(changes.cases !== undefined && { cases: changes.cases as RoutineInput['cases'] }),
-        ...(changes.moments !== undefined && { moments: changes.moments as RoutineInput['moments'] }),
-        ...(changes.slotCondition !== undefined && { slotCondition: changes.slotCondition as RoutineInput['slotCondition'] }),
-        ...(changes.opensOn !== undefined && { opensOn: changes.opensOn as RoutineInput['opensOn'] }),
-        ...clearedRoutineInput(changes.clearFields),
-        inheritedFields: changedRoutineInheritance(current.inheritedFields ?? [], {
-          inherit: changes.inheritFields,
-          clear: changes.clearFields,
-          input: changes,
-          hasParent: Boolean(changes.parentId !== undefined ? changes.parentId : current.parentId),
-        }),
-      };
-      return { id, input: withMomentsInOpening(input) };
-    }),
-  );
+  const unique = [...new Set(ids)];
+  const [loads, rows] = await Promise.all([loadRoutineChecks(), prisma.routine.findMany({ where: { id: { in: unique } }, include: ROUTINE_LINKS })]);
+  const byId = mapById(rows);
+  const inputs = unique.map((id) => {
+    const row = byId.get(id);
+    if (!row) throw notFound('Routine');
+    return { row, input: bulkRoutineInput(storedInput(row), effectiveRoutineOf(loads.inheritance, id)?.routine, changes, id) };
+  });
   // A new project for all: they move together, the links between them stay (as a transfer of tasks).
-  const movedWith = changes.projectId !== undefined ? inputs.map(({ id }) => id) : [];
+  const movedWith = changes.projectId !== undefined ? unique : [];
+  // « Vider » on a sub-routine only (`bulkRoutineInput`): its exceptions emptied with it.
+  const clearOf = (input: RoutineInput) => (input.parentId ? changes.clearFields : undefined);
+  // Put under another parent or in another project (its sub-routines inheriting the project follow it, their links
+  // with the others with them), or a selection holding a routine and one of its sub-routines (what one inherits depends
+  // on the other as it is written): each saved in turn, its routine read again as the routines before it left it.
+  if (changes.parentId !== undefined || changes.projectId !== undefined || nestsRoutines(unique, new Map(loads.all.map((routine) => [routine.id, routine.parentId])))) {
+    return routinesOneByOne(inputs, { movedWith, loads, clearOf }, confirmLoss);
+  }
+  // Loops checked below, against the final state of the whole selection.
+  const checked = await allChecked(inputs.map(({ row, input }) => checkedRoutine(row, input, { movedWith, loopsChecked: true, loads, clear: clearOf(input) })));
+  // No loop once the whole selection is saved (each routine with the dependencies the others will have).
+  await assertNoDependencyLoop(new Map(checked.map((item) => [item.current.id, item.data.requiredIds])));
+  // Asked once for the whole selection and the sub-routines going by them, before any is saved.
+  const nexts = confirmLoss !== undefined ? checked.flatMap((item) => changedTiming(item) ?? []) : [];
+  const losses = nexts.length ? (await occurrenceChange(nexts)).losses : [];
+  assertLossConfirmed(losses, confirmLoss);
+  let removed = 0;
+  for (const item of checked) removed += await writtenRoutine(item, { movedWith });
+  for (const lost of losses) await lost.settle();
+  return removed;
+}
+
+/**
+ * Whether a selection holds a routine and one of its sub-routines (at any depth).
+ * @param {readonly string[]} ids Routines selected.
+ * @param {ReadonlyMap<string, string | null>} parentOf Parent of each routine of the workspace.
+ * @returns {boolean} Nested.
+ */
+export function nestsRoutines(ids: readonly string[], parentOf: ReadonlyMap<string, string | null>): boolean {
+  return ids.some((id) => ids.some((other) => other !== id && isUnderOrSelf(parentOf, id, other)));
+}
+
+/**
+ * Saves routines of a selection one by one, each as one routine (`updateRoutine`: read again as the routines saved
+ * before it left it; made top-level, what it inherited becomes its own first), once all are checked as they will be
+ * saved and the occurrences they make disappear confirmed for them all: a selection put under another parent (or
+ * none), or holding a routine and one of its sub-routines.
+ * @param {{ row: Routine, input: RoutineInput }[]} inputs Routines and their inputs.
+ * @param {{ movedWith: readonly string[], loads: RoutineLoads, clearOf: (input: RoutineInput) => RoutineInheritableField[] | null | undefined }} options Routines moved along, loads, fields emptied of each.
+ * @param {boolean} [confirmLoss] Occurrences made to disappear, with comments, confirmed. Optional.
+ * @returns {Promise<number>} Links removed because they left the project tree of their routine.
+ */
+async function routinesOneByOne(
+  inputs: { row: Routine; input: RoutineInput }[],
+  { movedWith, loads, clearOf }: { movedWith: readonly string[]; loads: RoutineLoads; clearOf: (input: RoutineInput) => RoutineInheritableField[] | null | undefined },
+  confirmLoss?: boolean,
+): Promise<number> {
   const nexts: Routine[] = [];
   const required = new Map<string, readonly string[]>();
-  for (const { id, input } of inputs) {
-    // Checked as it will be saved: put under another parent or none, its inheritance changes first (`updateRoutine`).
-    const current = await findRoutine(id);
-    const ready = (await reparentedInput(current, input)).input;
+  for (const { row, input } of inputs) {
+    // Checked as it will be saved: its inheritance changes first (`updateRoutine`).
+    const ready = (await reparentedInput(row, input)).input;
     // Loops checked below, against the final state of the whole selection.
-    const data = await parseRoutine(ready, id, { movedWith, loopsChecked: true });
-    required.set(id, data.requiredIds);
+    const data = await parseRoutine(ready, row.id, { movedWith, loopsChecked: true, loads });
+    required.set(row.id, data.requiredIds);
     if (confirmLoss === undefined) continue;
-    nexts.push(timingOf(current, data));
+    nexts.push(timingOf(row, data));
   }
   // No loop once the whole selection is saved (each routine with the dependencies the others will have).
   await assertNoDependencyLoop(required);
   // Asked once for the whole selection and the sub-routines going by them, before any is saved.
   if (nexts.length) assertLossConfirmed((await occurrenceChange(nexts)).losses, confirmLoss);
   let removed = 0;
-  for (const { id, input } of inputs) removed += await updateRoutine(id, input, { movedWith, loopsChecked: true, clear: changes.clearFields, ...(confirmLoss !== undefined && { confirmLoss: true }) });
+  for (const { row, input } of inputs) removed += await updateRoutine(row.id, input, { movedWith, loopsChecked: true, clear: clearOf(input), ...(confirmLoss !== undefined && { confirmLoss: true }) });
   return removed;
 }
 
@@ -1860,16 +2098,19 @@ interface WriteMoves {
 
 /**
  * Exceptions of a routine for a write: it reads and changes those that apply only (one left by a change of the rule
- * is neither changed nor taken for the occurrence of its day), and keeps the others as they are.
+ * is neither changed nor taken for the occurrence of its day), and keeps the others as they are; the days written
+ * stand apart from their periods first (`withDayApart`), a period « annulée » or « modifiée » applying whole.
  * @param {RoutineTiming} routine Routine (its « quand » as it goes).
  * @param {ScheduleContext} schedules Schedules.
+ * @param {readonly string[]} [days] Days written (an occurrence changed, the day it goes to). Optional. Default = none.
  * @returns {WriteMoves} Exceptions.
  */
-function writeMoves(routine: RoutineTiming, schedules: ScheduleContext): WriteMoves {
-  const live = liveMoves(routine, schedules);
-  const days = new Set(live.map((move) => move.date));
+function writeMoves(routine: RoutineTiming, schedules: ScheduleContext, days: readonly string[] = []): WriteMoves {
+  const stored = days.reduce<RoutineException[]>((list, day) => withDayApart(list, day), storedMoves(routine.moves));
+  const live = occurrenceChanges(stored).filter((move) => exceptionEnd(move) > move.date || isLiveMove(routine, schedules, move));
+  const kept = new Set(live);
   // Its occurrences « supprimées » and the exceptions ignored are kept as they are.
-  return { live, dead: storedMoves(routine.moves).filter((move) => move.kind === 'NONE' || !days.has(move.date)) };
+  return { live, dead: stored.filter((move) => !kept.has(move)) };
 }
 
 /**
@@ -1991,7 +2232,7 @@ export async function moveRoutineOccurrence(id: string, date: string, to: string
   const schedules = await loadScheduleContext();
   // Its « quand » as it goes: its exceptions, inherited, are the base of its own from then on.
   const routine = occurrenceTiming(found, schedules);
-  const { live: stored, dead } = writeMoves(routine, schedules);
+  const { live: stored, dead } = writeMoves(routine, schedules, [date, to]);
   assertDesignated(routine, schedules, stored, date);
   // One following an exception of its parent: only its parent changes it.
   await assertNotBoundByParent(found, movedFrom(stored, date));
@@ -2004,7 +2245,7 @@ export async function moveRoutineOccurrence(id: string, date: string, to: string
     for (const item of parsed ?? []) if (item) parseInput(routineSlotSchema, { ...item, optional: false });
     changed = slots.map((slot, index) => {
       const value = parsed?.[index] ?? null;
-      return value && (value.fromTime !== slot.fromTime || value.dueTime !== slot.dueTime) ? value : null;
+      return value && (value.fromTime !== slot.fromTime || value.dueTime !== slot.dueTime || value.at) ? value : null;
     });
   }
   // Checked from the day it is on now.
@@ -2122,17 +2363,19 @@ function restoredMove(routine: RoutineTiming, schedules: ScheduleContext, moves:
  * @param {string} from Day of the rule the occurrence was moved from.
  * @param {readonly CommentSnapshot[]} [comments] Comments deleted with the occurrence, given back on it. Optional. Default = none.
  * @param {boolean} [undo] Undo of a cancel or a merge: its former exception given back. Optional. Default = removed.
+ * @param {string | null} [to] Last day of a period removed whole (from the list of its exceptions). Optional. Default =
+ * the exception of that day (a day of a period stands apart from it first).
  * @returns {Promise<void>}
  */
-export async function removeRoutineMove(id: string, from: string, comments: readonly CommentSnapshot[] = [], undo = false): Promise<void> {
+export async function removeRoutineMove(id: string, from: string, comments: readonly CommentSnapshot[] = [], undo = false, to: string | null = null): Promise<void> {
   const found = await findRoutine(id);
   refuseArchived(found);
   await placeLegacyRoutineComments([id]);
   const schedules = await loadScheduleContext();
   // Its exceptions as it goes (its parent's, inherited): those left are its own.
   const routine = occurrenceTiming(found, schedules);
-  const { live: moves, dead } = writeMoves(routine, schedules);
-  const move = moves.find((item) => item.date === from);
+  const { live: moves, dead } = writeMoves(routine, schedules, to ? [] : [from]);
+  const move = moves.find((item) => item.date === from && (item.to ?? null) === to);
   if (!move) {
     // An exception ignored (left by a change of the rule) goes alone: an occurrence « supprimée » that day stays.
     const ignored = (item: RoutineException) => item.date === from && item.kind !== 'NONE';
@@ -2162,14 +2405,18 @@ export async function removeRoutineMove(id: string, from: string, comments: read
  * nothing (`inTransaction`): a refusal (a loss not confirmed, a move that cannot be restored) or a failure restores
  * none of them and saves nothing.
  * @param {string} id Routine id.
- * @param {readonly string[]} froms Days of the rule of the exceptions restored (none: the change only).
+ * @param {readonly string[]} froms Keys of the exceptions restored (`exceptionKey`: a day of the rule, or a period « first/last »; none: the change only).
  * @param {() => Promise<T>} save The change (`updateRoutine`, `patchRoutine`).
  * @returns {Promise<T>} What the change gives.
  */
 export function withRestoredMoves<T>(id: string, froms: readonly string[], save: () => Promise<T>): Promise<T> {
   if (!froms.length) return save();
   return inTransaction(async () => {
-    for (const from of froms) await removeRoutineMove(id, from);
+    // A period by its key (`exceptionKey`: « first/last »), removed whole.
+    for (const key of froms) {
+      const [from, to] = key.split('/');
+      await removeRoutineMove(id, parseInput(daySchema(), from), [], false, to ? parseInput(daySchema(), to) : null);
+    }
     return save();
   });
 }
@@ -2311,7 +2558,8 @@ export function rhythmChanges(changes: Partial<RoutineInput>, kept: readonly Rou
  * @param {RoutineScope} scope Occurrences changed.
  * @param {string} to New day.
  * @param {number} slot Time of the day changed (index).
- * @param {{ fromTime: string | null, dueTime: string | null }} times Its new times.
+ * @param {{ fromTime: string | null, dueTime: string | null, at?: string | null }} times Its new times; with `at` (this
+ * occurrence only, read with `THIS` alone): the start of its block placed by hand in its range (HH:MM).
  * @param {boolean} [confirmLoss] Other occurrences made to disappear, with comments, confirmed. Optional.
  * @param {SameDayChoice} [sameDay] This occurrence alone onto a day that has its own: both kept apart, or merged
  * (unanswered: CONFIRMATION_REQUIRED, nothing changes; `sameDayJoin`). Optional.
@@ -2326,7 +2574,7 @@ export async function changeRoutineOccurrence(
   scope: RoutineScope,
   to: string,
   slot: number,
-  times: { fromTime: string | null; dueTime: string | null },
+  times: { fromTime: string | null; dueTime: string | null; at?: string | null },
   confirmLoss?: boolean,
   sameDay?: SameDayChoice,
   movedRule: Recurrence | null = null,
@@ -2338,9 +2586,9 @@ export async function changeRoutineOccurrence(
   const routine = occurrenceTiming(found, schedules);
   const start = formatDay(routine.startDate);
   const parsedTo = parseInput(daySchema(), to);
-  const window = parseInput(routineSlotSchema, { ...times, optional: false });
+  const window = parseInput(routineSlotSchema, { fromTime: times.fromTime, dueTime: times.dueTime, optional: false });
   if (parsedTo < start) throw fieldError('to', 'La routine n’a pas encore commencé ce jour-là.');
-  const { live: moves, dead } = writeMoves(routine, schedules);
+  const { live: moves, dead } = writeMoves(routine, schedules, [date, parsedTo]);
   assertDesignated(routine, schedules, moves, date);
   const origin = movedFrom(moves, date);
   // One following an exception of its parent: only its parent changes it.
@@ -2354,8 +2602,9 @@ export async function changeRoutineOccurrence(
     const current = moves.find((move) => move.date === origin)?.times ?? null;
     const slots = base.length ? base : [{ fromTime: null, dueTime: null, optional: false }];
     const changed = slots.map((item, index) => {
-      const value = index === slot ? { fromTime: window.fromTime, dueTime: window.dueTime } : (current?.[index] ?? null);
-      return value && (value.fromTime !== item.fromTime || value.dueTime !== item.dueTime) ? value : null;
+      // The start of its block placed by hand stays with its range (which stays as it is).
+      const value = index === slot ? { fromTime: window.fromTime, dueTime: window.dueTime, ...(times.at && { at: parseInput(timeOfDaySchema, times.at) }) } : (current?.[index] ?? null);
+      return value && (value.fromTime !== item.fromTime || value.dueTime !== item.dueTime || value.at) ? value : null;
     });
     // Onto a day that has its own occurrence: both kept apart, or merged, as answered.
     const next = withMove(moves, date, parsedTo, changed, sameDayJoin(routine, schedules, moves, date, parsedTo, sameDay));
@@ -2530,7 +2779,7 @@ export async function deleteRoutineOccurrence(id: string, date: string, scope: '
   const schedules = await loadScheduleContext();
   // Its « quand » as it goes (its parent's, inherited): what the deletion starts from, its own from then on.
   const routine = occurrenceTiming(found, schedules);
-  const { live: moves, dead } = writeMoves(routine, schedules);
+  const { live: moves, dead } = writeMoves(routine, schedules, [date]);
   assertDesignated(routine, schedules, moves, date);
   // One following an exception of its parent: only its parent changes it.
   await assertNotBoundByParent(found, movedFrom(moves, date));

@@ -43,6 +43,10 @@ Rien d'archivé n'est dans la page, et elle n'a pas d'« Afficher les archivés 
 
 Chaque ligne a son bouton d'état (une tâche : faite / à faire ; un moment de routine : « Faite le » ; aucun pour un évènement, qui s'annule ou se reporte par son menu), son chrono (un évènement prend son projet et ses tâches liées), son nom qui ouvre son panneau, et son menu (celui de la tâche, de l'occurrence de la routine ou de l'occurrence de l'évènement). Le menu d'une occurrence d'un évènement répété l'annule ou la rétablit seule, sans demander la portée (« Supprimer » la demande) ; une occurrence de routine s'annule par « Reporter, changer l'horaire ou annuler… ». Les réglages ci-dessous filtrent ces éléments avant le placement.
 
+## Surcharge du jour
+
+Le temps occupé du jour affiché et sa surcharge sont ceux de l’agenda (voir [Temps occupé et surcharge d’un jour](calendar.md#temps-occupé-et-surcharge-dun-jour-dayload)), quels que soient les réglages et les filtres de la page : une tâche compte selon les jours où l’agenda lui donne un bloc, pas selon les raisons qui la mettent dans la page.
+
 ## Ajouter un élément du jour
 
 « Ajouter » crée, dans le panneau latéral, par les formulaires de création habituels, un élément prérempli avec le jour affiché, quel qu’il soit : aujourd’hui, un jour à venir, et aussi un jour passé :

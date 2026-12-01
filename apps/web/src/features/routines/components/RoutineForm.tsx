@@ -1,3 +1,4 @@
+import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { useRef } from 'react';
 import { formatDuration, readDeadTimes, readReminders, type DeadTime, type Reminder, type RoutineException } from '@ordo/shared';
 import { countOf, removedLinksNote } from '../../../lib/text';
@@ -39,7 +40,7 @@ import { addSubRoutineEntry, openRoutineForm } from '../lib/open-routine-form';
 import { AssigneesSelect, LabelSelect, ProjectSelect } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useRoutineMutations, useRoutinesData, type Routine } from '../api';
-import { blockedRoutineIds, DAILY, deletedOf, linkableRoutine, panelOccurrence, routineTreeOptions, ruleOf } from '../lib/routine-format';
+import { blockedRoutineIds, cancelledOn, DAILY, linkableRoutine, listedOf, panelOccurrence, routineTreeOptions, ruleOf } from '../lib/routine-format';
 import * as fmt from '../../../lib/format';
 import { RoutinePlace, RoutineReminders, RoutineRepetition } from './RoutineSchedule';
 import { treeSelectProps } from '../../../components/tree/tree-select';
@@ -126,6 +127,9 @@ const FORM_COLUMNS: Partial<Record<RoutineInheritableField, readonly (keyof Rout
   OPENS_ON: ['opensOn'],
 };
 
+/** Empty values of the keys of the form holding no text (an id, a time, a point: none), as « Vider » leaves them. */
+const EMPTIED: Partial<RoutineFormValues> = { projectId: null, priorityId: null, fromTime: null, dueTime: null, locationLat: null, locationLon: null, opensOn: null, slotCondition: null };
+
 /** Fields of the form showing an inherited field. */
 const FORM_FIELDS = Object.keys(FORM_COLUMNS) as RoutineInheritableField[];
 
@@ -181,7 +185,7 @@ function routineFormValues(routine: Routine): RoutineFormValues {
     beneficiaryIds: routine.beneficiaryIds,
     beneficiaryRelationIds: routine.beneficiaryRelationIds,
     opensOn: readOpens(routine.opensOn),
-    moves: deletedOf(routine),
+    moves: listedOf(routine),
     inheritedFields: routine.inheritedFields as RoutineInheritableField[],
   };
 }
@@ -307,7 +311,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
    * @returns {FormInheritance<RoutineFormValues, RoutineInheritableField>} Inheritance.
    */
   const inheritanceOf = (values: RoutineFormValues, apply: (patch: Partial<RoutineFormValues>, list: RoutineInheritableField[]) => void = () => undefined) =>
-    formInheritance({ values, columns: FORM_COLUMNS, parent: parentValuesOf(values.parentId), list: values.inheritedFields, apply, required: ROUTINE_REQUIRED_FIELDS });
+    formInheritance({ values, columns: FORM_COLUMNS, parent: parentValuesOf(values.parentId), list: values.inheritedFields, apply, required: ROUTINE_REQUIRED_FIELDS, empty: EMPTIED });
   /**
    * Input of the API from values of the form, with the fields still inherited.
    * @param {RoutineFormValues} values Values.
@@ -331,9 +335,11 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
       if (removedLinks > 0) notifySuccess(`Routine déplacée.${removedLinksNote(removedLinks)}`);
     },
   });
-  // Its fields greyed while inherited, « Vider » / « Rétablir l'héritage » saved at once in its panel.
+  // Its fields greyed while inherited, « Vider » / « Rétablir l'héritage » saved at once in its panel: the values and
+  // the list put in the form together, then saved in one save (the form saved field by field would save the list
+  // first, with the values it had).
   const inheritance = inheritanceOf(form.values, (patch, list) => {
-    form.setValues({ ...patch, inheritedFields: list });
+    base.setValues({ ...patch, inheritedFields: list });
     commit([...(Object.keys(patch) as (keyof RoutineFormValues & string)[]), 'inheritedFields']);
   });
   const parentName = routineParentName(form.values, new Map(routines.map((item) => [item.id, item])));
@@ -456,7 +462,12 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
             </InheritedField>
           )
         }
-        mentions={readOnly && <ArchivedBadge feminine />}
+        mentions={
+          <>
+            {routine && cancelledOn(routine, occurrenceDate) && <CancelledBadge feminine reason={cancelledOn(routine, occurrenceDate)?.reason} />}
+            {readOnly && <ArchivedBadge feminine />}
+          </>
+        }
         saving={current && !readOnly ? saving : undefined}
         main={
           <>

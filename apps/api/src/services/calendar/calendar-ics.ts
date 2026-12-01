@@ -1,4 +1,4 @@
-import { addDays, dayOfMonthOf, daysBetween, fileName, formatDay, lastOccurrenceTakingPlace, minutesBeforeMoment, readReminders, reminderAnchorOf, occurrenceDates, type ItemLink, type Recurrence, rhythmInterval, ruleValues, rulePattern, skippedDays, weekdayOfDate, zonedInstant } from '@ordo/shared';
+import { addDays, dayOfMonthOf, daysBetween, eventHoursOffered, fileName, firstHoursDays, formatDay, lineEndDays, readWeekdayHours, lastOccurrenceTakingPlace, minutesBeforeMoment, readReminders, reminderAnchorOf, occurrenceDates, type ItemLink, type Recurrence, rhythmInterval, ruleValues, rulePattern, skippedDays, weekdayOfDate, zonedInstant } from '@ordo/shared';
 import { prisma } from '../../db';
 import { orNotFound } from '../../graphql/errors';
 import { eventRule, occurrenceInclude, toOccurrence, type EventWithRelations } from './calendar-events';
@@ -252,8 +252,24 @@ function alarms(stored: unknown, summary: string, { startTime, endTime }: { star
 export type ExportedEvent = Omit<EventWithRelations, 'categories'> & { categories: { id: string; label: string }[] };
 
 /**
+ * Weekdays and hours of each VEVENT of a series: one for its first hours (the days no other line chooses), one per
+ * line of other hours by weekday (« Horaires »); a single one, on every day of its rule, without them.
+ * @param {ExportedEvent} event Event.
+ * @returns {{ weekdays: number[] | null, startTime: string | null, endTime: string | null, endDays: number }[]} Groups (`weekdays` null: every day of its rule; `endDays`: days from the start of an occurrence to its end, 1 for a night of a line).
+ */
+function hoursGroups(event: ExportedEvent): { weekdays: number[] | null; startTime: string | null; endTime: string | null; endDays: number }[] {
+  const lines = readWeekdayHours(event.weekdayHours);
+  const first = { startTime: event.startTime, endTime: event.endTime, endDays: daysBetween(formatDay(event.startDate), formatDay(event.endDate)) };
+  const offered = eventHoursOffered({ ...event, startDate: formatDay(event.startDate), endDate: formatDay(event.endDate), recurrence: eventRule(event) });
+  if (!offered || !lines.length) return [{ weekdays: null, ...first }];
+  return [{ weekdays: firstHoursDays(offered, lines), ...first }, ...lines.map((line) => ({ ...line, endDays: lineEndDays(line) }))];
+}
+
+/**
  * VEVENT blocks of an event: the series (with its repetition and the dates that do not occur) and its occurrences
- * changed on their own.
+ * changed on their own. A series with other hours by weekday (« Horaires ») is one VEVENT per line of hours, each on
+ * its weekdays (`BYDAY`), its UID `<id>@ordo` for the first one, `<id>-2@ordo`… for the next ones, its occurrences not
+ * taking place and changed on their own in the VEVENT of their weekday; the end of the series is the same for all.
  * @param {ExportedEvent} event Event.
  * @param {Date} stamp Time of the export.
  * @returns {string[]} Content lines.
@@ -264,9 +280,11 @@ export function eventLines(event: ExportedEvent, stamp: Date): string[] {
   // The series starts on its first occurrence (a day of its rule, in a week of the right parity): readers count the
   // DTSTART as an occurrence even off the rule.
   const start = rule ? firstRuleDate(rule, seriesStart) : seriesStart;
-  const uid = `${event.id}@ordo`;
-  // An exception whose day is no longer an occurrence of the rule (deleted alone: an EXDATE; the rule changed since) is left out.
-  const current = rule ? event.exceptions.filter((change) => occurrenceDates(rule, seriesStart, formatDay(change.date), formatDay(change.date)).length > 0) : [];
+  // Each day of an exception that is an occurrence of the rule (deleted alone: an EXDATE; the rule changed since: left
+  // out), a period one per day.
+  const current = rule
+    ? event.exceptions.flatMap((change) => occurrenceDates(rule, seriesStart, formatDay(change.date), formatDay(change.to ?? change.date)).map((date) => ({ change, date })))
+    : [];
 
   /**
    * Fields of an occurrence (the series, or one changed on its own).
@@ -295,57 +313,69 @@ export function eventLines(event: ExportedEvent, stamp: Date): string[] {
     // All-day: the end date is exclusive.
     fields.allDay ? moment('DTEND', addDays(fields.endDate, 1), null) : moment('DTEND', fields.endDate, fields.endTime),
     ...(fields.calledOff ? ['STATUS:CANCELLED'] : ['STATUS:CONFIRMED']),
+    // « Occupé(e) » of the whole series: shown as busy time, or free time, by the calendar apps.
+    event.busy ? 'TRANSP:OPAQUE' : 'TRANSP:TRANSPARENT',
   ];
 
-  const series = [
-    'BEGIN:VEVENT',
-    `UID:${uid}`,
-    `DTSTAMP:${icsStamp(stamp)}`,
-    `LAST-MODIFIED:${icsStamp(event.updatedAt)}`,
-    ...body({
-      label: event.label,
-      links: readLinks(event.links),
-      description: event.description,
-      location: event.location,
-      allDay: event.allDay,
-      startDate: start,
-      startTime: event.startTime,
-      endDate: addDays(formatDay(event.endDate), daysBetween(seriesStart, start)),
-      endTime: event.endTime,
-      calledOff: event.calledOff,
-    }),
-    ...(event.categories.length ? [`CATEGORIES:${event.categories.map((category) => text(category.label)).join(',')}`] : []),
-  ];
-  if (rule) {
-    const time = event.allDay ? null : event.startTime;
-    series.push(...rrule(rule, start, time));
-    const { extra, missing } = parityDates(rule, start, rule.until);
-    for (const date of missing) series.push(moment('RDATE', date, time));
-    const excluded = excludedDates(rule, start, extra);
-    for (const date of excluded) series.push(moment('EXDATE', date, time));
-  }
-  series.push(...travel(event.allDay ? 0 : event.travelBefore), ...alarms(event.reminders, event.label, event.allDay ? { startTime: null, endTime: null } : event), 'END:VEVENT');
+  // Dates the iCalendar rule has more or less (even or odd weeks), and those not taking place, for the whole series.
+  const { extra, missing } = rule ? parityDates(rule, start, rule.until) : { extra: [], missing: [] };
+  const excluded = rule ? excludedDates(rule, start, extra) : [];
+  // A number of occurrences: its last one, the end of every VEVENT of its lines.
+  const until = rule && rule.count !== null ? (occurrenceDates(rule, start, start, addDays(start, 366 * 100)).at(-1) ?? start) : (rule?.until ?? null);
 
-  // Occurrences changed on their own: the same event at its original date (RECURRENCE-ID), as the app shows them.
-  const changed = rule
-    ? current
-        .filter((change) => !change.cancelled)
-        .flatMap((change) => {
-          const date = formatDay(change.date);
-          const occurrence = toOccurrence(event, date, change);
-          return [
-            'BEGIN:VEVENT',
-            `UID:${uid}`,
-            `DTSTAMP:${icsStamp(stamp)}`,
-            moment('RECURRENCE-ID', date, event.allDay ? null : event.startTime),
-            ...body(occurrence),
-            ...travel(occurrence.allDay ? 0 : occurrence.travelBefore),
-            ...alarms(event.reminders, occurrence.label, occurrence.allDay ? { startTime: null, endTime: null } : occurrence),
-            'END:VEVENT',
-          ];
-        })
-    : [];
-  return [...series, ...changed];
+  return hoursGroups(event).flatMap((group, index) => {
+    const uid = index === 0 ? `${event.id}@ordo` : `${event.id}-${index + 1}@ordo`;
+    const mine = (date: string) => !group.weekdays || group.weekdays.includes(weekdayOfDate(date));
+    // A line of hours: the rule on its weekdays alone, up to the end of the series.
+    const own = rule && group.weekdays ? { ...rule, weekdays: group.weekdays, count: null, until } : rule;
+    const first = own && group.weekdays ? firstRuleDate(own, start) : start;
+    // A line without occurrence (its weekdays all after the end): no VEVENT.
+    if (own && group.weekdays && (!mine(first) || (until && first > until))) return [];
+    const series = [
+      'BEGIN:VEVENT',
+      `UID:${uid}`,
+      `DTSTAMP:${icsStamp(stamp)}`,
+      `LAST-MODIFIED:${icsStamp(event.updatedAt)}`,
+      ...body({
+        label: event.label,
+        links: readLinks(event.links),
+        description: event.description,
+        location: event.location,
+        allDay: event.allDay,
+        startDate: first,
+        startTime: group.startTime,
+        endDate: addDays(first, group.endDays),
+        endTime: group.endTime,
+        calledOff: event.calledOff,
+      }),
+      ...(event.categories.length ? [`CATEGORIES:${event.categories.map((category) => text(category.label)).join(',')}`] : []),
+    ];
+    const time = event.allDay ? null : group.startTime;
+    if (own) {
+      series.push(...rrule(own, first, time));
+      for (const date of missing.filter(mine)) series.push(moment('RDATE', date, time));
+      for (const date of excluded.filter((date) => mine(date) && date >= first)) series.push(moment('EXDATE', date, time));
+    }
+    series.push(...travel(event.allDay ? 0 : event.travelBefore), ...alarms(event.reminders, event.label, event.allDay ? { startTime: null, endTime: null } : group), 'END:VEVENT');
+
+    // Occurrences changed on their own: the same event at its original date (RECURRENCE-ID), as the app shows them.
+    const changed = current
+      .filter(({ change, date }) => !change.cancelled && mine(date))
+      .flatMap(({ change, date }) => {
+        const occurrence = toOccurrence(event, date, change);
+        return [
+          'BEGIN:VEVENT',
+          `UID:${uid}`,
+          `DTSTAMP:${icsStamp(stamp)}`,
+          moment('RECURRENCE-ID', date, time),
+          ...body(occurrence),
+          ...travel(occurrence.allDay ? 0 : occurrence.travelBefore),
+          ...alarms(event.reminders, occurrence.label, occurrence.allDay ? { startTime: null, endTime: null } : occurrence),
+          'END:VEVENT',
+        ];
+      });
+    return [...series, ...changed];
+  });
 }
 
 /**

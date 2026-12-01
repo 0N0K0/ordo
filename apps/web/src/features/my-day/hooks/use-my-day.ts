@@ -15,6 +15,7 @@ import {
   routineGroupStatesOn,
   routineSlotInGroupOn,
   taskDayReasons,
+  type DayLoad,
   type MyDayItem,
   type MyDayLayout,
   type MyDaySettings,
@@ -29,6 +30,7 @@ import { parisMidnight, parisParts, parisToday } from '../../../lib/dates';
 import { useNow } from '../../../lib/use-now';
 import { useBirthdays, useCalendarCategories, useCalendarEvents, useCalendars, useScheduleSources, type EventOccurrence, type PersonBirthday } from '../../calendar/api';
 import { useCalendarFilters, type CalendarFilterSection } from '../../calendar/hooks/use-calendar-filters';
+import { useDayBlocks } from '../../calendar/hooks/use-day-blocks';
 import { useSlotRules } from '../../calendar/hooks/use-slot-rules';
 import { scheduleSources } from '../../calendar/lib/calendar-events';
 import { useRoutineOccurrences, useRoutinesData, type Routine, type RoutineOccurrence } from '../../routines/api';
@@ -117,6 +119,8 @@ export interface MyDay {
   /** Sections of « Filtrer », one per kind of items the settings show (`useCalendarFilters`). */
   filterSections: CalendarFilterSection[];
   context: TaskContext | null;
+  /** Busy time of the day for « Moi » and how overloaded it is, as in the agenda (`useDayBlocks`); null while loading. */
+  load: DayLoad | null;
   /** Today in Paris. */
   today: string;
   loading: boolean;
@@ -170,7 +174,8 @@ function routineWindows(slot: RoutineSlot): TimeWindow[] | null {
  *   days), éphémérides and birthdays of the day;
  * - the slots of the hours: the créneaux of the workspace and of the kinds of other workspaces it subscribes to,
  *   neither archived nor left out by the settings.
- * Linked tasks and routines go under their event.
+ * Linked tasks and routines go under their event. With it, the busy time of the day for « Moi » (`useDayBlocks`, whatever
+ * the settings show).
  * @param {string} day Day shown (YYYY-MM-DD).
  * @returns {MyDay} Day.
  */
@@ -189,6 +194,8 @@ export function useMyDay(day: string): MyDay {
   const { data: categories } = useCalendarCategories();
   const { perso } = useActiveWorkspace();
   const { slotsOn } = useSlotRules();
+  // Busy time of the day, the same as the head of the day in the agenda.
+  const dayBlocks = useDayBlocks({ from: day, to: day });
   // Times of that day, for the tasks « en cours » a past day (today, their status is enough).
   const entries = useTimeEntriesSince(parisMidnight(day), past, parisMidnight(addDays(day, 1)));
 
@@ -348,5 +355,5 @@ export function useMyDay(day: string): MyDay {
     return myDayRows<MyDayEntry, MyDayHourSlot>(items, { day, now: new Date(now), slots });
   }, [loading, context, schedules, foreign, types, defaultKind, events.data, settings, kept, birthdays, routinesData.data, occurrences.data, entries.data, slotsOn, day, today, past, now]);
 
-  return { layout, settings, settingsReady, changeSettings, filterSections, context: context ?? null, today, loading: loading && !error, error };
+  return { layout, settings, settingsReady, changeSettings, filterSections, context: context ?? null, load: dayBlocks?.loads.get(day) ?? null, today, loading: loading && !error, error };
 }

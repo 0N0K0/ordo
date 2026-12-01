@@ -1721,6 +1721,9 @@ model CalendarEvent {
   /// Last day, included.
   endDate              DateTime                 @db.Date
   endTime              String?
+  /// Other hours on some weekdays of a weekly series on a single day (« Horaires »): [{ weekdays, startTime, endTime }],
+  /// a weekday on one line at most; `startTime` / `endTime` are those of the days no line chooses. Null: every day.
+  weekdayHours         Json?
   /// Repetition (see the shared recurrence rule), null for a one-off event.
   recurrence           Json?
   /// Reminders, 10 at most: [{ before: minutes (24 hours at most), at: null }] before the start, or [{ before: null,
@@ -1744,6 +1747,8 @@ model CalendarEvent {
   exceptions           CalendarEventException[]
   /// Cancelled but kept in the calendar (struck through); can be restored.
   calledOff            Boolean                  @default(false)
+  /// « Occupé(e) »: keeps its contributors (none: « Moi ») busy (the whole series); false: it blocks nothing.
+  busy                 Boolean                  @default(true)
   /// Postponement of another event (its occurrence `postponedFromDate` for a recurring one).
   postponedFromId      String?
   postponedFrom        CalendarEvent?           @relation("EventPostponement", fields: [postponedFromId], references: [id], onDelete: SetNull)
@@ -1802,8 +1807,13 @@ model CalendarEventException {
   id           String        @id @default(cuid())
   eventId      String
   event        CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  /// Date of the occurrence in the series.
+  /// Date of the occurrence in the series (a period: its first day).
   date         DateTime      @db.Date
+  /// A period: its last day, included (none: that day only). A period never moves its days: no label, place, links,
+  /// days nor travel of its own (those of its series), only its hours (« modifiée ») or its kind.
+  to           DateTime?     @db.Date
+  /// « Motif »: why (« Fermeture »), shown with it; none: no reason.
+  reason       String?
   /// Deleted from the series (not shown).
   cancelled    Boolean       @default(false)
   /// Cancelled but kept in the calendar (struck through).

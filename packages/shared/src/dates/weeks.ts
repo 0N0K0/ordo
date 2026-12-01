@@ -4,6 +4,12 @@ import { addDays, weekdayOfDate } from './days';
 /** Day of the week, 1 (Monday) to 7 (Sunday). */
 const weekdaySchema = z.number().int().min(1).max(7);
 
+/** Message of a weekday chosen twice: in the days of a moment, or on two lines of hours of an event. */
+export const WEEKDAY_TWICE = 'Un jour est choisi deux fois.';
+
+/** Message of weekdays to choose with none chosen: a weekly case of a schedule, a line of hours of an event. */
+export const NO_WEEKDAY_CHOSEN = 'Choisissez au moins un jour.';
+
 /**
  * Weekdays a moment of a routine starts on (`onWeekdays`, the shape of the days of the hours of a case), 1 (Monday)
  * to 7, each once (none: every day).
@@ -11,7 +17,7 @@ const weekdaySchema = z.number().int().min(1).max(7);
 export const chosenWeekdaysSchema = z
   .array(weekdaySchema)
   .max(7)
-  .refine((days) => new Set(days).size === days.length, 'Un jour est choisi deux fois.');
+  .refine((days) => new Set(days).size === days.length, WEEKDAY_TWICE);
 
 /**
  * Whether a day is one of the days chosen, the one test of the days a moment of a routine or the hours of a case start
