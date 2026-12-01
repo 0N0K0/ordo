@@ -221,7 +221,7 @@ function chainOrder(items: readonly DayBlockItem[]): DayBlockItem[] {
  * count) and the blocks placed by hand, the travel of a routine around it. Those placed by hand first, at their start;
  * then in order (`chainOrder`): those another one waits for first, each after the end of those it waits for (their way
  * back included); those with a « Durée » at the earliest point of their range they fit in; those without « Durée »
- * share equally what their range (its first window) has left, 5 minutes each at least; a task without range at the
+ * share equally what their range (the first of its windows with 5 free minutes, else its first one) has left, 5 minutes each at least; a task without range at the
  * earliest free point of the day out of the slots « Indisponible ». A block that does not fit in its range goes after
  * what is in it, past its end (`overflow`); a task without range that fits nowhere has no block. Items without
  * « Durée » nor range, those of others, and those with no window that day have none.
@@ -355,6 +355,18 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
     }
     return Math.max(longest, window.end - at);
   };
+  /**
+   * Range of an item without « Durée »: the first of its windows with 5 free minutes at least (a full morning leaves
+   * its afternoon), else its first one.
+   * @param {DayBlockItem} item Item (with windows).
+   * @returns {DayInterval} Range.
+   */
+  const rangeOf = (item: DayBlockItem): DayInterval => {
+    const busy = busyFor(item);
+    return item.windows!.find((window) => freeMinutes(window, busy) >= MIN_BLOCK_MINUTES) ?? item.windows![0];
+  };
+  // Range chosen for each item sharing it, kept once its share is set.
+  const chosen = new Map<string, DayInterval>();
   const order = chainOrder(counted.filter((item) => item.at == null));
   for (const item of order) {
     const busy = busyFor(item);
@@ -372,12 +384,13 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
     let windows = item.windows;
     let length = item.duration;
     if (!length) {
-      // Its range: its first window, shared with those without « Durée » in it.
-      const range = item.windows[0];
+      // Its range: its first window with free time left, shared with those without « Durée » in it.
+      const range = chosen.get(item.key) ?? rangeOf(item);
       const key = rangeKey(range);
       if (!shares.has(key)) {
-        const sharing = order.filter((other) => !other.duration && other.windows?.[0] && rangeKey(other.windows[0]) === key && !blocks.has(other.key)).length;
-        shares.set(key, Math.max(MIN_BLOCK_MINUTES, Math.floor(freeMinutes(range, busy) / Math.max(1, sharing))));
+        const sharing = order.filter((other) => !other.duration && other.windows?.length && !blocks.has(other.key) && rangeKey(chosen.get(other.key) ?? rangeOf(other)) === key);
+        for (const other of sharing) chosen.set(other.key, range);
+        shares.set(key, Math.max(MIN_BLOCK_MINUTES, Math.floor(freeMinutes(range, busy) / Math.max(1, sharing.length))));
       }
       windows = [range];
       length = shares.get(key)!;

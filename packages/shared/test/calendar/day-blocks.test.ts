@@ -137,6 +137,14 @@ describe('dayBlocks', () => {
     expect(placed([item('r', { kind: 'routine', windows: MORNING })])).toEqual({ r: '09:00–12:00' });
   });
 
+  it('without « Durée », its range is the first of its windows with 5 free minutes: a full morning leaves the afternoon', () => {
+    const windows = [range('09:00', '12:00'), range('14:00', '17:00')];
+    const events = [event('09:00', '11:58')];
+    expect(placed([item('t1', { windows }), item('t2', { windows, position: 1 })], { events })).toEqual({ t1: '14:00–15:30', t2: '15:30–17:00' });
+    // 5 free minutes in the morning: it stays there.
+    expect(placed([item('t', { windows })], { events: [event('09:00', '11:55')] })).toEqual({ t: '11:55–12:00' });
+  });
+
   it('a block past its range stays after the others, flagged', () => {
     expect(placed([item('a', { duration: 150, windows: MORNING }), item('b', { duration: 60, windows: MORNING, position: 1 })])).toEqual({ a: '09:00–11:30', b: '11:30–12:30 !' });
   });
