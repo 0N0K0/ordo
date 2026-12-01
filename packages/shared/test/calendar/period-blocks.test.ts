@@ -49,17 +49,36 @@ describe('periodBlocks: a task placed once', () => {
     expect(place([task('retard', [DAY], { duration: 30 })]).taskDays.get('retard')).toBe(DAY);
   });
 
-  it('is an alert when none of its days up to its « Échéance » has time, never otherwise', () => {
+  it('is an alert when none of its days up to its « Échéance » has time, never otherwise; put on its « Échéance » all the same, counted', () => {
     const full = [event('08:00', '20:00')];
-    const result = place([task('trop', [DAY], { duration: 120, windows: [range('09:00', '10:00')] }), task('ouverte', [DAY], { duration: 120, windows: [range('09:00', '10:00')] }, false)], full);
+    const windows = [range('09:00', '10:00')];
+    const result = place([task('trop', [DAY], { duration: 120, windows }), task('ouverte', [DAY], { duration: 120, windows }, false)], full);
     expect(result.unplaced).toEqual(new Set(['trop']));
-    expect(result.taskDays.size).toBe(0);
-    expect(result.byDay.get(DAY)?.has('trop')).toBeFalsy();
+    expect(result.taskDays).toEqual(new Map([['trop', DAY]]));
+    expect(result.byDay.get(DAY)?.get('trop')).toMatchObject({ overflow: true, end: 20 * 60 + 120 });
+    expect(result.byDay.get(DAY)?.has('ouverte')).toBeFalsy();
+    expect(dayLoad(result.byDay.get(DAY)!.values(), { day: DAY, meId: ME, events: full, slotsOn: CONTEXT.slotsOn }).busy).toBe(12 * 60 + 120);
   });
 
-  it('a task without range fitting nowhere in the day: no block, an alert', () => {
+  it('with days before its « Échéance », put on its last day only', () => {
+    const windows = [range('09:00', '10:00')];
+    const result = place([task('trop', [DAY, D2], { duration: 120, windows })]);
+    expect(result.taskDays.get('trop')).toBe(D2);
+    expect(result.byDay.get(DAY)?.has('trop')).toBeFalsy();
+    expect(result.byDay.get(D2)?.get('trop')?.overflow).toBe(true);
+  });
+
+  it('put after the tasks having time that day, which keep their place', () => {
+    const windows = [range('09:00', '17:00')];
+    const result = place([task('a', [DAY], { duration: 120, windows, priority: 5 }), task('b', [DAY], { duration: 600, windows, priority: 0 })]);
+    expect(result.unplaced).toEqual(new Set(['b']));
+    expect(result.byDay.get(DAY)?.get('a')).toMatchObject({ start: 540, end: 660, overflow: false });
+    expect(result.byDay.get(DAY)?.get('b')).toMatchObject({ start: 660, overflow: true });
+  });
+
+  it('a task without range fitting nowhere in the day: at the first free moment, after everything, past the free time, an alert', () => {
     const result = place([task('longue', [DAY], { duration: 600 })], [event('08:00', '20:00')]);
-    expect(result.byDay.get(DAY)?.has('longue')).toBeFalsy();
+    expect(result.byDay.get(DAY)?.get('longue')).toMatchObject({ start: 20 * 60, end: 30 * 60, overflow: true });
     expect(result.unplaced).toEqual(new Set(['longue']));
   });
 
@@ -95,6 +114,29 @@ describe('periodBlocks: a task placed once', () => {
   });
 });
 
+describe('periodBlocks: now', () => {
+  const NOW = { day: DAY, minute: 18 * 60 };
+
+  it('today, only the time from now on is free: a task of 3 h at 18:00 does not fit thanks to the morning', () => {
+    const result = periodBlocks([], { ...CONTEXT, events: [], now: NOW }, [task('rapport', [DAY, D2], { duration: 180, windows: [range('08:00', '20:00')] })]);
+    expect(result.taskDays.get('rapport')).toBe(D2);
+  });
+
+  it('a task fitting from now on stays today, shown chained from midnight', () => {
+    const result = periodBlocks([], { ...CONTEXT, events: [], now: NOW }, [task('rapport', [DAY, D2], { duration: 60 })]);
+    expect(result.taskDays.get('rapport')).toBe(DAY);
+    expect(result.byDay.get(DAY)?.get('rapport')).toMatchObject({ start: 0, end: 60, overflow: false });
+  });
+
+  it('a late task with no time left today is put today all the same, an alert, counted', () => {
+    const result = periodBlocks([], { ...CONTEXT, events: [], now: { day: DAY, minute: 23 * 60 } }, [task('retard', [DAY], { duration: 120, windows: [range('09:00', '12:00')] })]);
+    expect(result.unplaced).toEqual(new Set(['retard']));
+    expect(result.taskDays.get('retard')).toBe(DAY);
+    expect(result.byDay.get(DAY)?.get('retard')?.overflow).toBe(true);
+    expect(dayLoad(result.byDay.get(DAY)!.values(), { day: DAY, meId: ME, events: [], slotsOn: CONTEXT.slotsOn }).busy).toBe(120);
+  });
+});
+
 describe('periodBlocks: around the days', () => {
   it('a night of the day before running past midnight is skipped by the task of the day after', () => {
     const result = place([task('matin', [DAY], { duration: 30 })], [], [{ day: addDays(DAY, -1), item: item('nuit', { kind: 'routine', duration: 120, at: 23 * 60 }) }]);
@@ -104,7 +146,7 @@ describe('periodBlocks: around the days', () => {
   it('a task left out of a day gives its share back to those without « Durée » there', () => {
     const windows = [range('09:00', '10:00')];
     const result = place([task('appel', [DAY], { windows }), task('long', [DAY, D2], { duration: 120, windows, priority: 0 })]);
-    expect(result.taskDays.get('long')).toBeUndefined();
+    expect(result.unplaced.has('long')).toBe(true);
     expect(result.byDay.get(DAY)?.get('appel')).toMatchObject({ start: 540, end: 600 });
   });
 });

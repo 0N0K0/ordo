@@ -35,11 +35,13 @@ export function calendarMinute(day: string, minutes: number): string {
 }
 
 /**
- * Words of a block past the end of its range: « Dépasse la plage de 09:00–12:00 ».
- * @param {DayInterval} range Range.
+ * Words of a block past the end of its range: « Dépasse la plage de 09:00–12:00 »; of a task without range past the
+ * free time of the day: « Dépasse le temps libre du jour ».
+ * @param {DayInterval | null} range Range; null: none.
  * @returns {string} Words.
  */
-export const overflowWords = (range: DayInterval): string => `Dépasse la plage de ${minutesToTime(range.start % DAY_MINUTES)}–${minutesToTime(range.end % DAY_MINUTES)}`;
+export const overflowWords = (range: DayInterval | null): string =>
+  range ? `Dépasse la plage de ${minutesToTime(range.start % DAY_MINUTES)}–${minutesToTime(range.end % DAY_MINUTES)}` : 'Dépasse le temps libre du jour';
 
 /**
  * Dates of a task once its block goes to another day (it is done that day): that day becomes its « Ouverture », and its

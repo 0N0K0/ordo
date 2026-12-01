@@ -109,8 +109,9 @@ describe('dayBlocks', () => {
       r: '07:00–07:30',
       t: '07:30–08:30',
     });
-    // No room at all that day: no block.
-    expect(placed([item('t', { duration: 60 })], { rules: [daily('sleep', [['00:00', '23:59']], { unavailable: true })] })).toEqual({});
+    // No room at all that day: past the free time all the same (a routine: no block).
+    expect(placed([item('t', { duration: 60 })], { rules: [daily('sleep', [['00:00', '23:59']], { unavailable: true })] })).toEqual({ t: '00:00–01:00 !' });
+    expect(placed([item('r', { kind: 'routine', duration: 60 })], { rules: [daily('sleep', [['00:00', '23:59']], { unavailable: true })] })).toEqual({});
   });
 
   it('a block placed by hand before its range (its range changed since) is flagged', () => {

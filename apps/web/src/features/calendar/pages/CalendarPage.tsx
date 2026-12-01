@@ -514,7 +514,8 @@ export function CalendarPage() {
         classNames: [classes.task, ...(task.closed ? [classes.closed] : [])],
       };
       // Its block (week, day), on its day when shown: the task drawn by it alone; else in the all-day row (its span, its « Échéance »)
-      // (with no day having time for it up to its « Échéance »: the alert before its title).
+      // (with no day having time for it up to its « Échéance »: the alert before its title, on its block too).
+      const dayAlert = dayBlocksData?.alerts.has(task.id) ?? false;
       const blockDay = blocksShown ? dayBlocksData?.taskDays.get(task.id) : undefined;
       const block = blockDay && range && blockDay >= range.from && blockDay <= range.to ? blocks.get(taskBlockKey(task.id)) : undefined;
       if (blockDay && block) {
@@ -527,11 +528,10 @@ export function CalendarPage() {
           end: calendarMinute(blockDay, block.end),
           borderColor: spans.some((span) => span.late) ? LATE_BORDER : color,
           durationEditable: false,
-          extendedProps: { kind: 'task', task, blockDay },
+          extendedProps: { kind: 'task', task, blockDay, dayAlert, ...(block.overflow && { overflow: overflowWords(block.range) }) },
         });
         continue;
       }
-      const dayAlert = dayBlocksData?.alerts.has(task.id) ?? false;
       for (const { start, end, part, late } of spans) {
         result.push({
           ...look,
@@ -896,14 +896,14 @@ export function CalendarPage() {
             return day !== moving.extendedProps.blockDay && day >= parisToday();
           }}
           // A block past the end of its range, a task with no day having time for it: the warning triangle before its
-          // title, named.
+          // title, named (both on the block of such a task put past its range).
           eventContent={(info) => {
             const { overflow, dayAlert } = info.event.extendedProps as { overflow?: unknown; dayAlert?: unknown };
-            const warning = typeof overflow === 'string' ? <YesNoIcon value labels={{ yes: overflow, no: '' }} icons={WARNING_YES_ICONS} size={14} /> : dayAlert ? <TaskDayAlert size={14} /> : null;
-            if (!warning) return true;
+            if (typeof overflow !== 'string' && !dayAlert) return true;
             return (
               <div className={classes.overflow}>
-                {warning}
+                {typeof overflow === 'string' && <YesNoIcon value labels={{ yes: overflow, no: '' }} icons={WARNING_YES_ICONS} size={14} />}
+                {Boolean(dayAlert) && <TaskDayAlert size={14} />}
                 <span>
                   {info.timeText} {info.event.title}
                 </span>

@@ -45,7 +45,7 @@ Chaque ligne a son bouton d'état (une tâche : faite / à faire ; un moment de 
 
 ## Surcharge du jour
 
-Le temps occupé du jour affiché et sa surcharge sont ceux de l’agenda (voir [Temps occupé et surcharge d’un jour](calendar.md#temps-occupé-et-surcharge-dun-jour-dayload)), quels que soient les réglages et les filtres de la page : une tâche compte le jour de son bloc seulement (son jour, voir [Agenda › Jour d’une tâche](../../features/activities/calendar.md#ce-que-lagenda-affiche)), pas selon les raisons qui la mettent dans la page. Une tâche sans aucun jour qui ait assez de temps jusqu’à son échéance porte le triangle orange « Planning à réorganiser pour pouvoir réaliser la tâche dans le temps imparti » à côté de son retard.
+Le temps occupé du jour affiché et sa surcharge sont ceux de l’agenda (voir [Temps occupé et surcharge d’un jour](calendar.md#temps-occupé-et-surcharge-dun-jour-dayload)), quels que soient les réglages et les filtres de la page : une tâche compte le jour de son bloc seulement (son jour, voir [Agenda › Jour d’une tâche](../../features/activities/calendar.md#ce-que-lagenda-affiche)), pas selon les raisons qui la mettent dans la page. Une tâche sans aucun jour qui ait assez de temps jusqu’à son échéance porte le triangle orange « Planning à réorganiser pour pouvoir réaliser la tâche dans le temps imparti » à côté de son retard, et compte le jour de son échéance (aujourd’hui en retard), où elle est posée en dépassement.
 
 ## Ajouter un élément du jour
 

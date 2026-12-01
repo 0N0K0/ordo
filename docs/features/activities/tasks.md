@@ -268,7 +268,7 @@ Règles : [Personnes](../../business-rules/cross-cutting/people.md).
 - **Archivée** : lecture seule partout, cachée sauf « Afficher les archivées ».
 - **Bloquée** : cadenas rouge, « Bloquée : dépend d’au moins une tâche encore ouverte ».
 - **En retard** : « Échéance » en couleur de retard (tableau, panneau, accueil, agenda).
-- **Planning à réorganiser** : aucun jour jusqu’à son échéance n’a assez de temps pour elle (voir [Agenda › Jour d’une tâche](calendar.md#ce-que-lagenda-affiche)) : triangle orange « Planning à réorganiser pour pouvoir réaliser la tâche dans le temps imparti », après l’icône d’état dans la ligne du tableau, sous « Ouverture et échéance » dans le panneau, à côté du retard dans « Ma journée », avant le titre de son élément dans la ligne journée entière de l’agenda.
+- **Planning à réorganiser** : aucun jour jusqu’à son échéance n’a assez de temps pour elle (son bloc est posé quand même le jour de son échéance, en dépassement) (voir [Agenda › Jour d’une tâche](calendar.md#ce-que-lagenda-affiche)) : triangle orange « Planning à réorganiser pour pouvoir réaliser la tâche dans le temps imparti », après l’icône d’état dans la ligne du tableau, sous « Ouverture et échéance » dans le panneau, à côté du retard dans « Ma journée », avant le titre de son élément dans l’agenda (son bloc posé en dépassement en semaine et jour, avec le triangle de dépassement ; la ligne journée entière ailleurs).
 - **Sans projet** : pas de numéro (nommée « « Libellé » » dans les messages), ni jalon, ni sprint, ni GitHub.
 
 ## Espace PRO / PERSO
