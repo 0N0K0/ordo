@@ -69,9 +69,9 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
   const recurringOccurrence = occurrence.occurrenceDate !== null;
   const target = options.target ?? { eventId: occurrence.eventId, occurrenceDate: occurrence.occurrenceDate, scope: recurringOccurrence ? 'THIS' : 'ALL' };
   const fields = options.fields ?? (target.scope === 'THIS' ? occurrenceInput(occurrence) : seriesInput(occurrence));
-  // Postponed or duplicated alone, a day of its series keeps the hours of that day (« Horaires »); one occurrence
-  // alone, its own.
-  const dayFields: CalendarEventInput = target.scope === 'THIS' ? fields : { ...fields, ...eventHoursOn(fields, fields.startDate) };
+  // Postponed or duplicated alone (a one-off event, without « Horaires »), a day of its series keeps the hours of that
+  // day; one occurrence alone, its own.
+  const dayFields: CalendarEventInput = { ...fields, ...(target.scope === 'THIS' ? {} : eventHoursOn(fields, fields.startDate)), weekdayHours: [] };
   const readOnly = options.readOnly ?? (occurrence.archived || calendarArchived);
   const savedCountdownIds = options.savedCountdownIds ?? occurrence.savedCountdownIds ?? [];
   // Nothing to do once done, by default.

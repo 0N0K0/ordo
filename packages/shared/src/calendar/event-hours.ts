@@ -83,7 +83,8 @@ export function eventHoursOn(event: EventHours, date: string): { startTime: stri
  * line left without a day by them removed (a line not choosing any day yet stays: the input refuses it); its first
  * hours left without a day (each weekday chosen on another line), the first other line choosing some becomes them.
  * None offered any more (a single weekday left, another frequency, no repetition, several days): no other line, its
- * hours those of its remaining weekday (the single one of a weekly rule, else that of its first day; `eventHoursOn`).
+ * hours those of its remaining weekday (the single one of a weekly rule, else that of its `startDate`, the day of the
+ * occurrence edited; `eventHoursOn`).
  * Never refused.
  * @param {EventHours & EventHoursFrame} event Event.
  * @returns {{ startTime: string | null, endTime: string | null, weekdayHours: WeekdayHours[] }} Hours.

@@ -2184,7 +2184,8 @@ export async function postponeCalendarEvent(id: string, occurrenceDate: string |
   await assertEventWritable(event);
   await placeLegacyEventComments([id]);
   const occurrence = occurrenceOf(event, occurrenceDate);
-  const fields = await parseEvent({ ...input, recurrence: null }, ...(await eventKept(id)));
+  // A one-off event: its hours as given, no « Horaires ».
+  const fields = await parseEvent({ ...input, recurrence: null, weekdayHours: [] }, ...(await eventKept(id)));
   const created = await prisma.calendarEvent.create({
     data: {
       ...eventData(fields),
