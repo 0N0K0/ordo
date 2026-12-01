@@ -61,6 +61,8 @@ interface SlotState {
   doneAt: Date | null;
   /** Windows it can be done in that day (several where slots cut it). */
   windows: { fromTime: string | null; dueTime: string | null }[];
+  /** Possible on some day of its occurrence (`momentPossible` over the occurrence, before its windows are read for a day). */
+  possible: boolean;
   /** Rank of the moment of its rule (or of its case) it comes from. */
   moment: number;
   /** Its window starting that day running past midnight: days after that day it ends on; null: that day. Optional. */
@@ -78,7 +80,7 @@ interface SlotState {
  * @returns {SlotState[]} Times of the day.
  */
 const tickedSlots = (routine: occurrences.RoutineTiming, date: string | null, ticks: Map<number, Date | null>, context: occurrences.ScheduleContext): SlotState[] =>
-  routines.slotsOf(routine, date, context).map((slot, index) => ({ index, ...slot, done: ticks.has(index), doneAt: ticks.get(index) ?? null }));
+  routines.slotsOf(routine, date, context).map((slot, index) => ({ index, ...slot, possible: momentPossible(slot), done: ticks.has(index), doneAt: ticks.get(index) ?? null }));
 
 /**
  * Times of the day of an occurrence of a routine, each with its tick, as a day shows them (`slotsOnDay`: kept to the
@@ -128,6 +130,7 @@ const RoutineSlotRef = builder.objectRef<SlotState>('RoutineSlot').implement({
     done: t.exposeBoolean('done'),
     doneAt: t.expose('doneAt', { type: 'DateTime', nullable: true, description: 'When it was done (its tick); null: not ticked.' }),
     windows: t.field({ type: 'JSON', description: 'Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).', resolve: (slot) => slot.windows }),
+    possible: t.exposeBoolean('possible', { description: 'Possible on some day of its occurrence (its days, its condition); false: it does not count (never required, never late, never reminded), whatever day its windows are read for.' }),
     endDays: t.int({ nullable: true, description: 'Its window starting that day running past midnight (a night « 22:00–06:00 »): days after that day it ends on (1); null: it ends that day.', resolve: (slot) => slot.endDays ?? null }),
     endTime: t.string({ nullable: true, description: 'Time its window running past midnight ends at (HH:MM, with endDays; null: midnight).', resolve: (slot) => slot.endTime ?? null }),
   }),

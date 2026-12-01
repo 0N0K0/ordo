@@ -98,6 +98,7 @@ const RoutinesDataDocument = graphql(`
         done
         doneAt
         windows
+        possible
         endDays
         endTime
       }
@@ -339,6 +340,7 @@ const RoutineOccurrencesDocument = graphql(`
         done
         doneAt
         windows
+        possible
         endDays
         endTime
       }

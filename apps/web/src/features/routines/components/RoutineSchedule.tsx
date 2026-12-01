@@ -159,12 +159,22 @@ function MomentsEditor({
 }
 
 /**
+ * « Ouverture » kept while it fits the frequency of its rule (dropped when the repetition changed).
+ * @param {RoutineOpens | null} opens « Ouverture ».
+ * @param {Recurrence | null} rule Rule.
+ * @returns {RoutineOpens | null} « Ouverture ».
+ */
+const fittingOpens = (opens: RoutineOpens | null, rule: Recurrence | null) => (opens && rule && opensFits(opens, rule.frequency) ? opens : null);
+
+/**
  * Moments and condition of the rule or cases of a routine, for the common repetition editor: committed (a panel saved
  * field by field) once chosen, an hour or a number once left, a condition at once.
  * @param {Map<string, string>} names Names of the calendar schedules.
  * @returns {RepetitionTimes<RoutineTimes>} Times.
  */
 const routineTimes = (names: Map<string, string>): RepetitionTimes<RoutineTimes> => ({
+  // The days of its moments kept to those its occurrences can fall on, once a field is left (none left: every day).
+  settled: (times, rule) => ({ ...times, moments: momentsInOpening(times.moments, rule, fittingOpens(times.opens, rule)) }),
   render: (times, onChange, index, rule, onCommit) => (
     <Stack gap="sm">
       <OpensOnInput frequency={rule?.frequency ?? 'DAILY'} value={times.opens} onChange={(opens) => onChange({ ...times, opens })} onCommit={onCommit} />
@@ -201,16 +211,8 @@ function editedCases(value: RoutineRepetitionValue): RepetitionCase<RoutineTimes
 }
 
 /**
- * « Ouverture » kept while it fits the frequency of its rule (dropped when the repetition changed).
- * @param {RoutineOpens | null} opens « Ouverture ».
- * @param {Recurrence | null} rule Rule.
- * @returns {RoutineOpens | null} « Ouverture ».
- */
-const fittingOpens = (opens: RoutineOpens | null, rule: Recurrence | null) => (opens && rule && opensFits(opens, rule.frequency) ? opens : null);
-
-/**
- * Repetition with the cases of the common editor: each « Ouverture » kept while it fits its rule, the days of each
- * moment kept to those its occurrences can fall on (`momentsInOpening`).
+ * Repetition with the cases of the common editor: each « Ouverture » kept while it fits its rule (the days of the
+ * moments are kept to their occurrences once a field is left: `settled` of `routineTimes`).
  * @param {RoutineRepetitionValue} value Repetition.
  * @param {RepetitionCase<RoutineTimes>[]} cases Cases edited.
  * @returns {RoutineRepetitionValue} Repetition.
@@ -222,7 +224,7 @@ function withEditedCases(value: RoutineRepetitionValue, cases: RepetitionCase<Ro
       cases: cases.map((item) => ({
         from: item.start,
         recurrence: item.rule ?? DAILY,
-        slots: momentsInOpening(item.times.moments, item.rule, fittingOpens(item.times.opens, item.rule)),
+        slots: item.times.moments,
         condition: item.times.condition,
         opens: fittingOpens(item.times.opens, item.rule),
       })),
@@ -232,7 +234,7 @@ function withEditedCases(value: RoutineRepetitionValue, cases: RepetitionCase<Ro
   return {
     ...value,
     recurrence,
-    moments: momentsInOpening(cases[0]?.times.moments ?? value.moments, recurrence, opensOn),
+    moments: cases[0]?.times.moments ?? value.moments,
     slotCondition: cases[0]?.times.condition ?? null,
     opensOn,
   };
@@ -378,16 +380,17 @@ const validRepetition = (draft: RoutineRepetitionValue) =>
 
 /**
  * Repetition as saved from the one edited: the cases in cases, else the rule with its moments, condition and
- * « Ouverture ».
+ * « Ouverture »; the days of the moments kept to those their occurrences can fall on (`momentsInOpening`), as on
+ * leaving a field (a click that leaves no field focused, then « Appliquer »).
  * @param {RoutineRepetitionValue} value Repetition edited.
  * @returns {RoutineRepetition} Repetition.
  */
 const appliedRepetition = (value: RoutineRepetitionValue): RoutineRepetition => ({
   startDate: value.startDate,
   recurrence: value.recurrence,
-  cases: value.mode === 'CASES' ? value.cases : [],
+  cases: value.mode === 'CASES' ? value.cases.map((item) => ({ ...item, slots: momentsInOpening(item.slots, item.recurrence, fittingOpens(item.opens, item.recurrence)) })) : [],
   slotCondition: value.mode === 'CASES' ? null : value.slotCondition,
-  moments: value.mode === 'CASES' ? [] : value.moments,
+  moments: value.mode === 'CASES' ? [] : momentsInOpening(value.moments, value.recurrence, value.opensOn),
   opensOn: value.mode === 'CASES' ? null : value.opensOn,
   moves: value.moves,
 });

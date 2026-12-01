@@ -91,6 +91,13 @@ export const RECURRENCE_RULES = [
     message: 'Occurrence d’une routine faite : momentsDone(slots, ticked) (@ordo/shared), un moment possible aucun jour de l’occurrence ne compte pas.',
   },
   {
+    // moment.onWeekdays.includes(weekday), range.onDays?.includes(place): the days chosen tested by hand (only a
+    // call on the field itself is seen, not on a variable holding it).
+    selector: "CallExpression[callee.property.name='includes'][callee.object.property.name=/^(onWeekdays|onDays)$/]",
+    message:
+      'Jours choisis d’un moment ou d’une plage horaire : chosenDayFalls / momentStartDays / rangeOn / rangeChosenDays (@ordo/shared) ; aucun jour choisi, chaque jour ; aucun des jours choisis dans l’occurrence, impossible dans celle-ci.',
+  },
+  {
     selector: "ObjectExpression:has(> SpreadElement):has(> Property[key.name='exceptions'][value.elements.length=0]):has(> Property[key.name='count'][value.raw='null'])",
     message: 'Motif d’une règle (sans fin, nombre de fois ni exceptions) : rulePattern(rule) (@ordo/shared).',
   },

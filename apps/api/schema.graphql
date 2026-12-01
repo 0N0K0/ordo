@@ -4783,6 +4783,11 @@ type RoutineSlot {
   optional: Boolean!
 
   """
+  Possible on some day of its occurrence (its days, its condition); false: it does not count (never required, never late, never reminded), whatever day its windows are read for.
+  """
+  possible: Boolean!
+
+  """
   Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).
   """
   windows: JSON!

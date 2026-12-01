@@ -72,7 +72,7 @@ Champs de `taskFormSchema` :
 | `HOURS_START_REQUIRED` | « Choisissez son début : le rythme compte depuis ce jour. » |
 | `hoursCaseNeedsStart(item)` | Le cas demande-t-il son « Début » : sa règle compte depuis un jour (`ruleCountsFromDay`). |
 | `readTaskHours(value)` | Horaires stockés ou reçus (JSON `{ cases, exceptions }`) validés un à un comme ceux d’un créneau (`readScheduleCases`, `readScheduleExceptions` : un invalide écarté) ; autre chose : aucun. Le seul lecteur, pour la tâche comme pour celle qui en hérite. |
-| `storedTaskHours(hours)` | Horaires tels qu’enregistrés (API, `taskHoursData`) : leurs cas, et leurs exceptions élaguées comme celles d’un créneau (`prunedScheduleExceptions` sur `ownHoursSchedule`) ; sans cas, aucun. |
+| `storedTaskHours(hours)` | Horaires tels qu’enregistrés (API, `taskHoursData`) : leurs cas, les jours de leurs plages gardés à ceux que leur règle propose (`rangeDaysInRule`), et leurs exceptions élaguées comme celles d’un créneau (`prunedScheduleExceptions` sur `ownHoursSchedule`) ; sans cas, aucun. |
 | `hoursAllowDay(hours, day)` | Les horaires permettent un jour : un horaire ce jour-là (`hoursSlotsOn`, un jour supprimé n’en a aucun) ; sans cas, chaque jour. Utilisé par `taskDueDay`, `taskRings`, `taskExcludedDay` (web). |
 | `taskDueDay(deadline, hours)` | Échéance réelle : le dernier jour, l’échéance comprise, que les horaires permettent (`lastAllowedDay`) ; sans horaires l’échéance ; null sans échéance ou sans jour permis dans l’année. Utilisé par `effectiveTask` (`dueDay`), `taskRings`, `upcomingReminders`. |
 

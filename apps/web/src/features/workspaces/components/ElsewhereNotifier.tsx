@@ -98,6 +98,7 @@ const ElsewhereRemindersDocument = graphql(`
         done
         doneAt
         windows
+        possible
         endDays
         endTime
       }

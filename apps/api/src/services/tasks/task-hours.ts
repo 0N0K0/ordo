@@ -1,5 +1,5 @@
-import { newScheduleLimitBreak, noTaskHours, readTaskHours, storedTaskHours, type TaskHours } from '@ordo/shared';
-import { clientError, fieldError } from '../../graphql/errors';
+import { newScheduleLimitBreak, noTaskHours, readTaskHours, storedTaskHours, taskHoursSchema, type TaskHours } from '@ordo/shared';
+import { clientError, fieldError, parseInput } from '../../graphql/errors';
 import { toJson } from '../core/json';
 import { assertRhythmsOnly, RULE_WITH_EXCEPTIONS_REFUSAL } from '../core/repetition';
 
@@ -16,8 +16,8 @@ export function assertHoursApart(hours: unknown): void {
 /**
  * « Horaires » of a task as Prisma stores them, from those sent (validated: `taskHoursSchema`): their rules of their
  * rhythm alone (one with exceptions in it is refused: `RULE_WITH_EXCEPTIONS_REFUSAL`), within the limits of their
- * durations (one saved before that breaks them stays), their exceptions kept as those of a créneau
- * (`storedTaskHours`); null: none (any time); undefined: unchanged. A sub-task that inherits them (`HOURS`) keeps
+ * durations (one saved before that breaks them stays), the days of their hours kept to those their rule offers and
+ * their exceptions kept as those of a créneau (`storedTaskHours`); null: none (any time); undefined: unchanged. A sub-task that inherits them (`HOURS`) keeps
  * only its own exceptions (they add to its parent's), its cases those of its parent.
  * @param {TaskHours | null | undefined} hours « Horaires » sent.
  * @param {unknown} current « Horaires » stored (JSON), none for a new task.
@@ -29,7 +29,9 @@ export function taskHoursData(hours: TaskHours | null | undefined, current: unkn
   if (!hours) return toJson(noTaskHours());
   if (inherited) return toJson({ cases: [], exceptions: hours.exceptions });
   assertRhythmsOnly(hours.cases.map((item) => item.rule));
-  const broken = newScheduleLimitBreak(hours.cases, readTaskHours(current).cases);
+  // Checked again once the days of their hours are kept to those their rule offers (hours that come to overlap).
+  const stored = parseInput(taskHoursSchema, storedTaskHours(hours));
+  const broken = newScheduleLimitBreak(stored.cases, readTaskHours(current).cases);
   if (broken) throw fieldError('hours', broken.message);
-  return toJson(storedTaskHours(hours));
+  return toJson(stored);
 }

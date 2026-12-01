@@ -142,6 +142,11 @@ export interface RoutineTickSlot {
    * listed nor counted that day, still to do for its occurrence to be done). Optional. Default = allowed.
    */
   windows?: unknown;
+  /**
+   * Possible on some day of its occurrence (`momentPossible` over the occurrence: its days, its condition); false: it
+   * does not count, never required (its `windows` then read for a day). Optional. Default = possible.
+   */
+  possible?: boolean;
 }
 
 /**
@@ -182,12 +187,13 @@ export function momentsDone(slots: readonly { optional: boolean; windows?: unkno
 }
 
 /**
- * Required times of the day of an occurrence (none: nothing to do).
+ * Required times of the day of an occurrence (none: nothing to do): neither optional nor impossible in the occurrence
+ * (`possible` false: possible on no day of it, it does not count).
  * @param {readonly RoutineTickSlot[]} slots Times of the day of the occurrence.
  * @returns {RoutineTickSlot[]} Required times of the day.
  */
 function requiredSlots(slots: readonly RoutineTickSlot[]): RoutineTickSlot[] {
-  return slots.filter((slot) => !slot.optional);
+  return slots.filter((slot) => !slot.optional && slot.possible !== false);
 }
 
 /**
@@ -198,7 +204,8 @@ function requiredSlots(slots: readonly RoutineTickSlot[]): RoutineTickSlot[] {
 const tickDay = (slot: RoutineTickSlot): string | null => (slot.doneAt ? dayIn(new Date(slot.doneAt)) : null);
 
 /**
- * Day (in Paris) an occurrence was done: the day of the last of its required times of the day ticked, once all are;
+ * Day (in Paris) an occurrence was done: the day of the last of its required times of the day ticked, once all are
+ * (`requiredSlots`: those possible in the occurrence);
  * ticked before its first day (« Ouverture »), its first day.
  * @param {Pick<RoutineTickOccurrence, 'startDate' | 'slots'>} occurrence Occurrence, with its ticks.
  * @returns {string | null} Day (YYYY-MM-DD); null: not done, or without any required time of the day.
@@ -311,7 +318,8 @@ function gather(moments: Map<number, RoutineGroupMoment>, moment: RoutineGroupMo
  * - a group is present on a day when at least one of its sub-routines counts, or has an optional moment listed that
  *   day (`routineSlotListedOn`; it then goes under it, without counting) (absent from the map otherwise);
  * - a sub-routine is done when every required moment of each of its occurrences counting that day is ticked, that day
- *   or before (a moment ticked later: not done that day), optional moments aside; a group when all those that count
+ *   or before (a moment ticked later: not done that day), optional moments aside, and those possible on no day of the
+ *   occurrence (`possible` false: they do not count); a group when all those that count
  *   are (progress: done / counted);
  * - moment M of a group is done when moment M of every sub-routine that counts and has M as a required moment is.
  * @param {readonly RoutineGroupMember[]} routines Routines of the workspace.

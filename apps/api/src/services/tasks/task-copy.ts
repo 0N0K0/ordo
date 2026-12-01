@@ -1,7 +1,17 @@
-import { readDeadTimes, readReminders, readTaskHours } from '@ordo/shared';
+import { rangeDaysInRule, readDeadTimes, readReminders, readTaskHours, taskHoursSchema, type TaskHours } from '@ordo/shared';
+import { parseInput } from '../../graphql/errors';
 import { Prisma, type Task } from '../../generated/prisma/client';
 import { toJson } from '../core/json';
 import { readLinks } from '../core/links';
+
+/**
+ * « Horaires » of a copy: those of its task, the days of their hours kept to those their rule offers
+ * (`rangeDaysInRule`: none left, every day), checked again (hours that come to overlap: refused); its exceptions as
+ * they are (a sub-task inheriting them keeps only its own).
+ * @param {TaskHours} hours « Horaires » of the task copied.
+ * @returns {TaskHours} « Horaires ».
+ */
+const copiedHours = (hours: TaskHours): TaskHours => parseInput(taskHoursSchema, { ...hours, cases: hours.cases.map(rangeDaysInRule) });
 
 /** Columns of a task its copy takes as they are (its label, parent, position and links to other rows aside). */
 type CopiedColumns = Pick<
@@ -53,6 +63,6 @@ export function copiedTaskValues(task: CopiedColumns) {
     reminders: toJson(readReminders(task.reminders)),
     deadTimes: toJson(readDeadTimes(task.deadTimes)),
     slotCondition: task.slotCondition === null ? Prisma.DbNull : toJson(task.slotCondition),
-    hours: toJson(readTaskHours(task.hours)),
+    hours: toJson(copiedHours(readTaskHours(task.hours))),
   };
 }

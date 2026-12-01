@@ -35,7 +35,7 @@ import { conditionConstrains, slotConditionSchema, type SlotCondition, type Time
 import { optionalColorSchema } from '../core/workspace';
 import { formatNumber } from '../core/numbers';
 import { ROUTINE_INHERITABLE_FIELDS, type RoutineInheritableField } from './routine-inheritance';
-import { chosenWeekdaysSchema, ISO_WEEKDAYS } from '../dates/weeks';
+import { chosenDayFalls, chosenWeekdaysSchema, ISO_WEEKDAYS } from '../dates/weeks';
 
 /** Category of routines, in a tree. */
 export const routineCategorySchema = z.object({
@@ -842,8 +842,7 @@ export function routineStateAt(current: string | null | undefined, lateFrom: Dat
 export function momentStartDays(moment: MomentHours, open: string, due: string): string[] {
   const days: string[] = [];
   for (let day = open; day <= due; day = addDays(day, 1)) days.push(day);
-  const chosen = moment.onWeekdays;
-  return chosen?.length ? days.filter((day) => chosen.includes(weekdayOfDate(day))) : days;
+  return days.filter((day) => chosenDayFalls(moment.onWeekdays, weekdayOfDate(day)));
 }
 
 /**

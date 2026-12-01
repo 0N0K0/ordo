@@ -1,4 +1,4 @@
-import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, rangeChosenDays, rangeDayLabel, rangeDaysKind, withRuleValues, type Recurrence, type ScheduleCase, type ScheduleException, type ScheduleTimes, exceptionEnd, RULE_EXCEPTION_WORDS } from '@ordo/shared';
+import { spanText, scheduleCaseLimitError, DEFAULT_RECURRENCE, lastsWeeksOrMonths, rangeShownDays, rangeDayLabel, rangeDaysKind, withRuleValues, type Recurrence, type ScheduleCase, type ScheduleException, type ScheduleTimes, exceptionEnd, RULE_EXCEPTION_WORDS } from '@ordo/shared';
 import { periodInWords, ruleChangeKind, type ExceptionLine } from '../../../components/recurrence/exceptions';
 import { describeCase } from '../../../components/recurrence/describe-recurrence';
 import * as fmt from '../../../lib/format';
@@ -25,7 +25,8 @@ export const unavailableWarning = (names: readonly string[]): string | null =>
 
 /**
  * Hours of a case in words: "journée entière", "09:00–12:30, 14:00–18:00", "22:00–06:00 le lendemain"; those choosing
- * their days with them: "lun., mar. : 09:00–17:00 ; ven. : 09:00–12:00".
+ * their days with them, as the editor shows them (`rangeShownDays`; hours none of whose days fall left out): "lun., mar. :
+ * 09:00–17:00 ; ven. : 09:00–12:00".
  * @param {ScheduleTimes} times Hours.
  * @param {Recurrence | null} [rule] Rule of the case (how the days of its hours are read). Optional. Default = none.
  * @returns {string} Text.
@@ -33,8 +34,12 @@ export const unavailableWarning = (names: readonly string[]): string | null =>
 export const describeScheduleTimes = (times: ScheduleTimes, rule: Recurrence | null = null) => {
   if (times.allDay) return 'journée entière';
   const kind = rangeDaysKind(rule);
+  // The days shown by the editor (`rangeShownDays`); hours none of whose days fall are not told.
   // eslint-disable-next-line no-restricted-syntax -- their words, with the day of their end.
-  const parts = times.ranges.map((range) => ({ days: rangeChosenDays(range, rule), span: spanText(range.start, range.end, range.days ?? 0) }));
+  const parts = times.ranges.flatMap((range) => {
+    const days = rangeShownDays(range, rule);
+    return days?.length === 0 ? [] : [{ days, span: spanText(range.start, range.end, range.days ?? 0) }];
+  });
   return parts.map(({ days, span }) => (days ? `${days.map((day) => rangeDayLabel(kind, day)).join(', ')} : ${span}` : span)).join(parts.some((part) => part.days) ? ' ; ' : ', ');
 };
 
