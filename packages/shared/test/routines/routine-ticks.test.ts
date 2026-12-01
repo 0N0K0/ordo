@@ -230,6 +230,18 @@ describe('routineGroupStatesOn', () => {
     expect(routineGroupStatesOn(tree, occurrences, DAY).get('p')).toMatchObject({ counted: 3, done: 1, complete: false });
   });
 
+  it('a moment impossible in the occurrence (none of its days in it) is neither required nor missing', () => {
+    const window = { startDate: '2026-11-23', dueDate: '2026-11-27' };
+    // Moment 0 ticked, moment 1 possible on no day of the occurrence: done.
+    const occurrences = [occurrence('a', [slot(0, true), slot(1, false, { windows: [], possible: false })], window)];
+    expect(routineGroupStatesOn(tree, occurrences, DAY).get('p')).toMatchObject({ counted: 1, done: 1, complete: true, moments: [{ index: 0, done: true }] });
+    expect(routineDoneDay(occurrences[0])).toBe(DAY);
+    // Moment 1 possible another day of the occurrence (no window that day only): still required.
+    const later = [occurrence('a', [slot(0, true), slot(1, false, { windows: [], possible: true })], window)];
+    expect(routineGroupStatesOn(tree, later, DAY).get('p')).toMatchObject({ counted: 1, done: 0, complete: false });
+    expect(routineDoneDay(later[0])).toBeNull();
+  });
+
   it('a sub-routine with optional moments only does not count, but makes its parent present (without progress)', () => {
     expect(routineGroupStatesOn(tree, [occurrence('a', [slot(0, false, { optional: true })])], DAY).get('p')).toEqual({ counted: 0, done: 0, complete: false, moments: [] });
     // All its optional moments ticked that day: done (at the bottom).

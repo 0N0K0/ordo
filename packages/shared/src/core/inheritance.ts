@@ -139,24 +139,36 @@ export interface ResolvedInheritance<T, F extends string> {
 }
 
 /**
+ * Fields an item inherits together with values of its own (the exceptions of a routine, those of the « Horaires » of a
+ * task): for each, the columns it goes by from those inherited and its own row.
+ */
+export type CombinedFields<T, F extends string> = Partial<Record<F, (inherited: Partial<T>, own: T) => Partial<T>>>;
+
+/**
  * Effective fields of an item: each inherited field from its parent, live, up the chain (cycle-safe);
- * its own value otherwise. The only computation of the inheritance of the tasks and routines (`effectiveTask`,
- * `effectiveRoutine`), for the API and the app.
+ * its own value otherwise. A field combined (`combined`) takes, down the chain from the item whose own value it goes by,
+ * the values of each item combined with those above it. The only computation of the inheritance of the tasks and
+ * routines (`effectiveTask`, `effectiveRoutine`), for the API and the app.
  * @param {T} item Item.
  * @param {ReadonlyMap<string, T>} byId Items by id (its ancestors among them).
  * @param {InheritedColumns<T, F>} columns Columns of each inherited field.
+ * @param {CombinedFields<T, F>} [combined] Fields inherited together with own values. Optional. Default = none.
  * @returns {ResolvedInheritance<T, F>} Item as it goes, and the origin of each field.
  */
-export function resolveInheritance<T extends InheritingItem, F extends string>(item: T, byId: ReadonlyMap<string, T>, columns: InheritedColumns<T, F>): ResolvedInheritance<T, F> {
+export function resolveInheritance<T extends InheritingItem, F extends string>(item: T, byId: ReadonlyMap<string, T>, columns: InheritedColumns<T, F>, combined: CombinedFields<T, F> = {}): ResolvedInheritance<T, F> {
   const effective = { ...item };
   const origins: FieldOrigin<F>[] = [];
   for (const field of Object.keys(columns) as F[]) {
     const keys = columns[field];
-    const owner = inheritanceOwner(item, field, byId);
-    for (const key of keys) effective[key] = owner[key];
-    const empty = (of: T) => keys.every((key) => isEmptyValue(of[key]));
+    const chain = inheritanceChain(item, field, byId);
+    const owner = chain.at(-1)!;
+    let values: Partial<T> = Object.fromEntries(keys.map((key) => [key, owner[key]])) as Partial<T>;
+    const combine = combined[field];
+    if (combine) for (const below of chain.slice(0, -1).reverse()) values = combine(values, below);
+    for (const key of keys) effective[key] = values[key] as T[keyof T];
+    const empty = (of: Partial<T>) => keys.every((key) => isEmptyValue(of[key]));
     const state = inheritState(item, field, empty(item), byId);
-    const source: InheritSource | null = empty(owner) ? null : state === 'INHERITED' ? 'PARENT' : 'OWN';
+    const source: InheritSource | null = empty(values) ? null : state === 'INHERITED' ? 'PARENT' : 'OWN';
     origins.push({ field, state, source, sourceId: state === 'INHERITED' ? item.parentId! : null });
   }
   return { effective, origins };

@@ -41,6 +41,17 @@ export const ruleExceptionSchema = z.object({
 });
 export type RuleException = z.infer<typeof ruleExceptionSchema>;
 
+/** An exception as the merge of inherited and own ones reads it: its day, or its period. */
+export type DatedException = { date: string; to?: string | null };
+
+/**
+ * Key of an exception among those of an item: its day, or its period (a period of one day is that day). The one key
+ * telling an exception of an item from another (its own ones from those it inherits).
+ * @param {DatedException} exception Exception.
+ * @returns {string} Key.
+ */
+export const exceptionKey = (exception: DatedException): string => (exception.to && exception.to > exception.date ? `${exception.date}/${exception.to}` : exception.date);
+
 /**
  * Days an exception covers: its day, or every day of its period (`to`, « supprimée »), a hundred years at most.
  * @param {RuleException} exception Exception.
@@ -116,7 +127,7 @@ export function normalizedExceptions(stored: readonly (StoredRuleException | Rul
   for (const entry of entries) {
     // A period apart from an exception of the day it starts on; a period of one day or less is that day.
     const period = Boolean(entry.to && entry.to > entry.date);
-    const key = period ? `${entry.date}/${entry.to}` : entry.date;
+    const key = exceptionKey(entry);
     const known = byDay.get(key);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: no period.
     const { to, ...day } = entry;
@@ -135,9 +146,22 @@ export function normalizedExceptions(stored: readonly (StoredRuleException | Rul
  * @returns {void}
  */
 export function refineExceptionLimits(entries: readonly (StoredRuleException | RuleException)[], context: z.RefinementCtx, path: (string | number)[], former = 0): void {
+  for (const message of exceptionLimitErrors(entries, former)) context.addIssue({ code: 'custom', path, message });
+}
+
+/**
+ * What the limits of the exceptions refuse (`MAX_RULE_EXCEPTIONS` in all, `MAX_RULE_CHANGES` « annulée » or
+ * « modifiée » counted apart): « 500 occurrences modifiées au plus. », « 5000 exceptions au plus. ».
+ * @param {readonly (StoredRuleException | RuleException)[]} entries Exceptions.
+ * @param {number} [former] Former changes of an alarm, counted among the changes. Optional. Default = 0.
+ * @returns {string[]} Messages (none: within the limits).
+ */
+export function exceptionLimitErrors(entries: readonly (StoredRuleException | RuleException)[], former = 0): string[] {
   const changes = entries.filter((entry) => typeof entry !== 'string' && entry.kind !== 'NONE').length + former;
-  if (changes > MAX_RULE_CHANGES) context.addIssue({ code: 'custom', path, message: `${MAX_RULE_CHANGES} occurrences modifiées au plus.` });
-  if (entries.length - changes + former > MAX_RULE_EXCEPTIONS) context.addIssue({ code: 'custom', path, message: `${MAX_RULE_EXCEPTIONS} exceptions au plus.` });
+  return [
+    ...(changes > MAX_RULE_CHANGES ? [`${MAX_RULE_CHANGES} occurrences modifiées au plus.`] : []),
+    ...(entries.length - changes + former > MAX_RULE_EXCEPTIONS ? [`${MAX_RULE_EXCEPTIONS} exceptions au plus.`] : []),
+  ];
 }
 
 /**
@@ -219,22 +243,237 @@ export function skippedDays(rule: WithExceptions | null | undefined): ReadonlySe
   return days;
 }
 
-/** Days « annulée » read once per list. */
-const cancelledCache = new WeakMap<object, ReadonlySet<string>>();
+/** Days not taking place read once per list. */
+const notTakingPlaceCache = new WeakMap<object, ReadonlySet<string>>();
 
 /**
- * Days « annulée » of a rule: shown, struck through, but not taking place, so not taking one of its number of times.
+ * Whether an exception keeps its occurrence shown on the day of its rule while it does not take place there on its
+ * own: « annulée », or merged into another occurrence (`merged`, a routine: it goes into that one).
+ * @param {RuleException & { merged?: boolean }} exception Exception.
+ * @returns {boolean} Not taking place on its own.
+ */
+const takesNoPlace = (exception: RuleException & { merged?: boolean }): boolean => exception.kind === 'CANCELLED' || (exception.kind === 'MOVED' && exception.merged === true);
+
+/**
+ * Days of a rule whose occurrence does not take place on its own: « annulée » (shown, struck through), or merged into
+ * another occurrence (`merged`): neither takes one of its number of times, the series goes on as much.
  * @param {WithExceptions | null | undefined} rule Rule.
  * @returns {ReadonlySet<string>} Days.
  */
-export function cancelledDays(rule: WithExceptions | null | undefined): ReadonlySet<string> {
+export function notTakingPlaceDays(rule: WithExceptions | null | undefined): ReadonlySet<string> {
   const stored = rule?.exceptions ?? [];
   if (!stored.length && !rule?.changed?.length) return new Set();
-  const known = rule?.changed?.length ? undefined : cancelledCache.get(stored);
+  const known = rule?.changed?.length ? undefined : notTakingPlaceCache.get(stored);
   if (known) return known;
-  const days = new Set(exceptionsOfKind(rule, 'CANCELLED').map((exception) => exception.date));
-  if (!rule?.changed?.length) cancelledCache.set(stored, days);
+  const days = new Set(ruleExceptions(rule).filter(takesNoPlace).map((exception) => exception.date));
+  if (!rule?.changed?.length) notTakingPlaceCache.set(stored, days);
   return days;
+}
+
+/**
+ * Exceptions stored (JSON) as the merge of inherited and own ones reads them, unread otherwise: those with a day (each
+ * is read later by the reader of its domain, an unreadable one left out there).
+ * @param {unknown} value JSON value.
+ * @returns {DatedException[]} Exceptions.
+ */
+export const datedExceptions = (value: unknown): DatedException[] =>
+  Array.isArray(value) ? value.filter((entry): entry is DatedException => Boolean(entry) && typeof entry === 'object' && typeof (entry as { date?: unknown }).date === 'string') : [];
+
+/**
+ * Last day an exception covers: that of its period, else its day.
+ * @param {DatedException} exception Exception.
+ * @returns {string} Day, included.
+ */
+export const exceptionEnd = (exception: DatedException): string => (exception.to && exception.to > exception.date ? exception.to : exception.date);
+
+/**
+ * Inherited exception without the days an item's own ones cover: none left, the same, or its period cut around them
+ * (each piece a period, or a day when one day long).
+ * @template T
+ * @param {T} exception Inherited exception.
+ * @param {readonly DatedException[]} own Own exceptions, by their first day.
+ * @returns {T[]} What is left of it.
+ */
+function uncoveredPieces<T extends DatedException>(exception: T, own: readonly DatedException[]): T[] {
+  const end = exceptionEnd(exception);
+  const overlapping = own.filter((item) => item.date <= end && exceptionEnd(item) >= exception.date);
+  if (!overlapping.length) return [exception];
+  const pieces: T[] = [];
+  /**
+   * Piece of the inherited exception from one day to another.
+   * @param {string} from First day.
+   * @param {string} to Last day.
+   * @returns {T} Piece.
+   */
+  const piece = (from: string, to: string): T => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: a piece of one day is that day.
+    const { to: _period, ...day } = exception;
+    return (to > from ? { ...exception, date: from, to } : { ...day, date: from }) as T;
+  };
+  let cursor = exception.date;
+  for (const item of overlapping) {
+    if (item.date > cursor) pieces.push(piece(cursor, addDays(item.date, -1)));
+    const after = addDays(exceptionEnd(item), 1);
+    if (after > cursor) cursor = after;
+  }
+  if (cursor <= end) pieces.push(piece(cursor, end));
+  return pieces;
+}
+
+/**
+ * Whether an exception of a parent binds the items inheriting it: it takes the occurrence away from its day
+ * (« supprimée », « annulée », « modifiée » to another day). One changing only its time, its amount or its hours
+ * (« modifiée » on its own day) gives way on that day to one of the item's own.
+ * @param {DatedException & { kind?: string, startDate?: string | null }} exception Exception.
+ * @returns {boolean} Binding.
+ */
+export const bindsHeirs = (exception: DatedException & { kind?: string; startDate?: string | null }): boolean =>
+  exception.kind !== 'MOVED' || Boolean(exception.startDate && exception.startDate !== exception.date);
+
+/**
+ * Order of exceptions: by their day, then their last day (every list of exceptions of an item or a schedule).
+ * @param {DatedException} a Exception.
+ * @param {DatedException} b Other one.
+ * @returns {number} Order.
+ */
+export const byExceptionDays = (a: DatedException, b: DatedException): number => a.date.localeCompare(b.date) || exceptionEnd(a).localeCompare(exceptionEnd(b));
+
+/**
+ * Exceptions of an item that inherits those of its parent and has its own: the parent's (those it goes by, up the
+ * chain) plus its own. On a day both have one, the parent's wins when it binds it (`bindsHeirs`: « supprimée »,
+ * « annulée », moved to another day; a period of its own cut around it): the item never changes those; one of the
+ * parent's changing only the time of its day gives way to the item's own that day. The one merge of inherited and own
+ * exceptions (routines that inherit their exceptions, the « Horaires » of a sub-task).
+ * @template T
+ * @param {readonly T[]} inherited Exceptions inherited.
+ * @param {readonly T[]} own Its own exceptions.
+ * @returns {T[]} Exceptions it goes by, in order of their day (the inherited list itself without own ones).
+ */
+export function withOwnExceptions<T extends DatedException>(inherited: readonly T[], own: readonly T[]): T[] {
+  if (!own.length) return inherited as T[];
+  const binding = inherited.filter(bindsHeirs).sort(byExceptionDays);
+  const mine = own.flatMap((exception) => uncoveredPieces(exception, binding)).sort(byExceptionDays);
+  const yielding = inherited.filter((exception) => !bindsHeirs(exception)).flatMap((exception) => uncoveredPieces(exception, mine));
+  return [...binding, ...mine, ...yielding].sort(byExceptionDays);
+}
+
+/**
+ * Value as JSON with its keys in order, a value left out the same as none (`null`): two exceptions with the same
+ * values compare equal whatever order their keys were written in.
+ * @param {unknown} value Value.
+ * @returns {string} Text.
+ */
+const orderedJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).filter(([, entry]) => entry !== undefined && entry !== null).sort(([a], [b]) => a.localeCompare(b))) : item,
+  );
+
+/**
+ * Whether two exceptions share a day (their days or periods overlap).
+ * @param {DatedException} a Exception.
+ * @param {DatedException} b Other one.
+ * @returns {boolean} They overlap.
+ */
+const overlapping = (a: DatedException, b: DatedException): boolean => a.date <= exceptionEnd(b) && b.date <= exceptionEnd(a);
+
+/**
+ * Whether an exception an item goes by is one of its own, or a piece of one (cut around a day of its parent): one of
+ * its own with the same values covers it. Those it goes by that are not are its parent's.
+ * @param {readonly DatedException[]} own Its own exceptions.
+ * @param {DatedException} exception Exception it goes by.
+ * @returns {boolean} Its own.
+ */
+export const isOwnException = (own: readonly DatedException[], exception: DatedException): boolean =>
+  own.some((item) => item.date <= exception.date && exceptionEnd(exception) <= exceptionEnd(item) && orderedJson({ ...item, date: null, to: null }) === orderedJson({ ...exception, date: null, to: null }));
+
+/**
+ * Own exceptions of an item that inherits those of its parent, on the days the binding ones of its parent leave free
+ * (`bindsHeirs`: a period of its own cut around them), those equal to one of its parent left out: what a change of its whole rhythm keeps of its own ones
+ * (« cette occurrence et les suivantes », « toutes »), never touching those of its parent.
+ * @template T
+ * @param {readonly T[]} inherited Exceptions of its parent.
+ * @param {readonly T[]} own Exceptions it would have.
+ * @returns {T[]} Its own exceptions.
+ */
+export function ownExceptionsBeside<T extends DatedException>(inherited: readonly T[], own: readonly T[]): T[] {
+  const binding = inherited.filter(bindsHeirs).sort(byExceptionDays);
+  return own.filter((exception) => !inherited.some((item) => orderedJson(item) === orderedJson(exception))).flatMap((exception) => uncoveredPieces(exception, binding));
+}
+
+/**
+ * Whether an exception of a parent binding its heirs (`bindsHeirs`) covers a day: the occurrence of that day of an
+ * heir follows it, only the parent changes it.
+ * @param {readonly DatedException[]} inherited Exceptions of the parent.
+ * @param {string} day Day of the rule.
+ * @returns {boolean} Bound.
+ */
+export const boundByParent = (inherited: readonly DatedException[], day: string): boolean => inherited.some((item) => bindsHeirs(item) && item.date <= day && day <= exceptionEnd(item));
+
+/**
+ * Whether exceptions given as its own by an item inheriting those of its parent put a new one (not among those it had,
+ * `known`) on a day an exception of its parent binds (`boundByParent`): refused, only its parent changes those days.
+ * @param {readonly DatedException[]} inherited Exceptions of its parent.
+ * @param {readonly DatedException[]} known Its own exceptions before.
+ * @param {readonly (DatedException & { kind?: string })[]} given Its own exceptions given.
+ * @returns {boolean} One put on a bound day.
+ */
+export function newOnBoundDays(inherited: readonly DatedException[], known: readonly DatedException[], given: readonly DatedException[]): boolean {
+  const had = new Set(known.map(exceptionKey));
+  return given.some((exception) => !had.has(exceptionKey(exception)) && inherited.some((item) => bindsHeirs(item) && overlapping(item, exception)));
+}
+
+/**
+ * Whether one of some exceptions covers all the days of an exception (its day, or its period).
+ * @param {readonly DatedException[]} list Exceptions.
+ * @param {DatedException} exception Exception.
+ * @returns {boolean} Covered.
+ */
+export const coveredBy = (list: readonly DatedException[], exception: DatedException): boolean =>
+  list.some((item) => item.date <= exception.date && exceptionEnd(exception) <= exceptionEnd(item));
+
+/**
+ * Refusal of a change an item inheriting the exceptions of its parent makes to one of them: « Cette occurrence suit une
+ * exception de la routine parente « Rituel du coucher » : changez-la depuis la routine parente. ».
+ * @param {'routine' | 'tâche'} item What the parent is.
+ * @param {string} label Its label.
+ * @returns {string} Message.
+ */
+export const inheritedExceptionRefusal = (item: 'routine' | 'tâche', label: string): string =>
+  `Cette occurrence suit une exception de la ${item} parente « ${label} » : changez-la depuis la ${item} parente.`;
+
+/**
+ * Own exceptions of an item that inherits those of its parent (`inherited`), once those it goes by are `after` (a write
+ * reads and changes those it goes by): its own ones kept as long as what shows of them is unchanged (a period of its
+ * own cut around a day of its parent stays whole), each one added or changed its own (one changing only the time of a
+ * day of its parent replaces it that day; one of its own removed there gives it back). None (null) when the change
+ * touches an exception of its parent that binds it (`bindsHeirs`: removed, changed, or one written on its days), or
+ * removes one of its parent changing only the hours of a day without one of its own there: only its parent changes
+ * them.
+ * @template T
+ * @param {readonly T[]} inherited Exceptions of its parent (as its parent goes by them).
+ * @param {readonly T[]} after Exceptions it goes by once changed.
+ * @param {readonly T[]} [own] Its own exceptions before the change. Optional. Default = none.
+ * @returns {T[] | null} Its own exceptions; null: an exception of its parent touched.
+ */
+export function ownExceptionsAfter<T extends DatedException>(inherited: readonly T[], after: readonly T[], own: readonly T[] = []): T[] | null {
+  const now = new Map(after.map((exception) => [exceptionKey(exception), exception]));
+  const same = (a: DatedException | undefined, b: DatedException) => a !== undefined && orderedJson(a) === orderedJson(b);
+  const shownAsIs = (exception: DatedException) => same(now.get(exceptionKey(exception)), exception);
+  const binding = inherited.filter(bindsHeirs).sort(byExceptionDays);
+  const yielding = inherited.filter((exception) => !bindsHeirs(exception));
+  if (!binding.every(shownAsIs)) return null;
+  // Its own ones whose pieces shown are all still there, unchanged.
+  const kept = own.filter((exception) => uncoveredPieces(exception, binding).every(shownAsIs));
+  const keptPieces = kept.flatMap((exception) => uncoveredPieces(exception, binding));
+  const shown = new Set([...binding, ...keptPieces].map(exceptionKey));
+  const added = after.filter((exception) => !shown.has(exceptionKey(exception)) && !yielding.some((item) => same(item, exception)));
+  if (added.some((exception) => binding.some((item) => overlapping(item, exception)))) return null;
+  const mine = [...keptPieces, ...added];
+  // One changing only the hours of a day of its parent: shown, replaced by one of its own, or back once its own there
+  // is removed.
+  const covered = (item: T) => mine.some((exception) => overlapping(exception, item)) || own.some((exception) => overlapping(exception, item));
+  if (!yielding.every((item) => shownAsIs(item) || covered(item))) return null;
+  return [...kept, ...added].sort(byExceptionDays);
 }
 
 /**

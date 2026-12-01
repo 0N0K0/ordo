@@ -341,7 +341,7 @@ builder.prismaObject('Task', {
     }),
     hours: t.field({
       type: 'JSON',
-      description: '« Horaires »: days and hours it can be done (`taskHoursSchema`): { cases, exceptions }, cases shaped as those of a schedule and their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); no case: any time. With a slot condition, doable only when both allow it.',
+      description: '« Horaires »: days and hours it can be done (`taskHoursSchema`): { cases, exceptions }, cases shaped as those of a schedule and their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); no case: any time. With a slot condition, doable only when both allow it. Its own: a sub-task inheriting them (HOURS) keeps here its own exceptions only ({ cases: [], exceptions }), which add to those of its parent (effective.hours: those it goes by).',
       resolve: (task) => readTaskHours(task.hours),
     }),
     location: t.exposeString('location', { nullable: true, description: 'Where it is done (free text); no travel time: a task has no hours.' }),
@@ -429,7 +429,7 @@ const taskFields = (t: InputFields) => ({
   milestoneId: t.id(),
   sprintIds: t.idList(),
   slotCondition: t.field({ type: 'JSON', description: 'On or out of calendar schedules, or on the free time, in groups (and / or); null: any time.' }),
-  hours: t.field({ type: 'JSON', description: '« Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused.' }),
+  hours: t.field({ type: 'JSON', description: '« Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused. Given with inherit: [HOURS], the sub-task keeps inheriting them and saves its own exceptions only (they add to those of its parent).' }),
   ...locationInputFields(t, 'Null: none (its point too).'),
   links: t.field({ type: [ItemLinkInput], description: '20 at most, http or https; null: none.' }),
   ...linkedDocumentsInputFields(t, 'omitted: unchanged'),

@@ -15,15 +15,16 @@ const BULK_KEYS: Partial<Record<TaskInheritableField, readonly (keyof BulkChange
 };
 
 /**
- * Change of a task giving back an inherited field as it was: inherited again, emptied again, or its own
- * value; its own project comes back by a transfer (`useBulkUndo().inheritance`).
+ * Change of a task giving back an inherited field as it was: inherited again (its « Horaires » with their own
+ * exceptions, which add to those of its parent), emptied again, or its own value; its own project comes back by a
+ * transfer (`useBulkUndo().inheritance`).
  * @param {Task} task Task before the change.
  * @param {TaskInheritableField} field Field.
  * @returns {Omit<TaskInputValues, 'projectId'>} Change.
  */
 function restoredField(task: Task, field: TaskInheritableField): Omit<TaskInputValues, 'projectId'> {
   const state = originOf(task, field)?.state;
-  if (state === 'INHERITED') return { inherit: [field] };
+  if (state === 'INHERITED') return field === 'HOURS' ? { inherit: [field], hours: readTaskHours(task.ownHours) } : { inherit: [field] };
   if (state === 'CLEARED') return { clear: [field] };
   switch (field) {
     case 'PROJECT':

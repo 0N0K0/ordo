@@ -1,6 +1,6 @@
 import { openFormPanel } from '../../../components/panels/panels';
 import { changedScheduleSlot, movedScheduleSeries, scheduleFollowingOffered, slotWords, UserError, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
-import { notifyError, notifyFailure, onMutationError, toastCallbacks } from '../../../lib/notify';
+import { notifyFailure, onMutationError, toastCallbacks } from '../../../lib/notify';
 import { useRoutineMutations, type Routine } from '../../routines/api';
 import * as fmt from '../../../lib/format';
 import { ruleScheduleInput, useWorkScheduleMutations, type CalendarEventScope } from '../api';
@@ -9,7 +9,7 @@ import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-ru
 import { fetchLostOnDelete } from '../../time/api';
 import { scopeLostNote } from '../../time/lib/lost-on-delete';
 import { RoutineOccurrenceForm, SlotEditForm } from '../components/CalendarEditForms';
-import { INHERITED_SKIP_REFUSAL, routineFollowingOffered, skippedRepetition } from '../../routines/lib/skipped-repetition';
+import { routineFollowingOffered, skippedRepetition } from '../../routines/lib/skipped-repetition';
 import { useRoutineRowsActions } from '../../routines/components/RoutineBulkBar';
 import { useDeleteSchedules } from './use-delete-schedules';
 import { runAction } from '../../../components/data-table/selection/selection-actions';
@@ -119,7 +119,7 @@ export function useCalendarEdits() {
   };
 
   /**
-   * Deletes an occurrence of a routine, asking which ones: this one (a « rien » exception on the day of its rule, on
+   * Deletes an occurrence of a routine, asking which ones: this one (an occurrence « supprimée » on the day of its rule, on
    * every case that has that day: its comments, checklist and links go, once confirmed), it and the following ones
    * (the repetition stops before it, the previous ones untouched; not offered on its first nor its last one), or all
    * of them; all delete the routine itself (its usual confirmation: its
@@ -136,9 +136,7 @@ export function useCalendarEdits() {
     const scope = await askScope({ action: 'delete', title: 'Supprimer une occurrence de routine', allowFollowing: following, note: FOLLOWING && scopeLostNote({ FOLLOWING }) });
     if (!scope) return;
     if (scope === 'THIS') {
-      const input = skippedRepetition(routine, ruleDay);
-      if (!input) return notifyError(INHERITED_SKIP_REFUSAL);
-      patch.mutate({ id: routine.id, input }, toastCallbacks(`Occurrence du ${fmt.dayLong(dueDate)} supprimée.`));
+      patch.mutate({ id: routine.id, input: skippedRepetition(routine, ruleDay) }, toastCallbacks(`Occurrence du ${fmt.dayLong(dueDate)} supprimée.`));
       return;
     }
     // All of them, or from its first one: the routine itself (as « Supprimer la routine »).

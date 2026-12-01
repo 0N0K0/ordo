@@ -14,6 +14,15 @@ export const chosenWeekdaysSchema = z
   .refine((days) => new Set(days).size === days.length, 'Un jour est choisi deux fois.');
 
 /**
+ * Whether a day is one of the days chosen, the one test of the days a moment of a routine or the hours of a case start
+ * on: none chosen, every day; some chosen, only those (none of them falling in an occurrence: not possible in it).
+ * @param {readonly number[] | null | undefined} chosen Days chosen (weekdays, or places in an occurrence); none: every day.
+ * @param {number} day Day (its weekday, or its place in the occurrence).
+ * @returns {boolean} It is one of them.
+ */
+export const chosenDayFalls = (chosen: readonly number[] | null | undefined, day: number): boolean => !chosen?.length || chosen.includes(day);
+
+/**
  * Week of a workspace: the day it starts on and the day it ends on, both included. From Monday to Sunday by default;
  * the same day twice (Wednesday to Wednesday) makes weeks of 8 days, overlapping on that day; a shorter span (Monday
  * to Friday) leaves days out of any week.

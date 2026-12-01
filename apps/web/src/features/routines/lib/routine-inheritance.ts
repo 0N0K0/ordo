@@ -46,7 +46,7 @@ export const ROUTINE_INHERITANCE_OPTIONS: InheritableFieldOption<RoutineInherita
 export const ROUTINE_REPETITION_FIELDS: readonly RoutineInheritableField[] = [...ROUTINE_WHEN_FIELDS.filter((field) => field !== 'MOVES' && field !== 'START_DATE'), 'SLOT_CONDITION'];
 
 /** Fields of the form « Répétition et moments » changes in the panel (its first time apart), saved together. */
-export const ROUTINE_REPETITION_KEYS = ['recurrence', 'cases', 'slotCondition', 'moments', 'opensOn'] as const;
+export const ROUTINE_REPETITION_KEYS = ['recurrence', 'cases', 'slotCondition', 'moments', 'opensOn', 'moves'] as const;
 
 /** Inherited field shown by each column of the routine table. */
 export const ROUTINE_CELL_FIELDS: Partial<Record<string, RoutineInheritableField>> = {
@@ -65,14 +65,20 @@ export const ROUTINE_CELL_FIELDS: Partial<Record<string, RoutineInheritableField
 };
 
 /**
- * Routine as the screens read it: each inherited field takes the value it goes by (`effective`),
+ * Columns of the inherited fields a row of a routine shows as it goes: all but its exceptions, whose own ones stay in
+ * its `moves` (they add to those it inherits; those it goes by: `routineExceptionsOf`).
+ */
+const ROW_COLUMNS = Object.fromEntries(Object.entries(ROUTINE_INHERITED_COLUMNS).filter(([field]) => field !== 'MOVES')) as Partial<Record<string, readonly (keyof RoutineRow)[]>>;
+
+/**
+ * Routine as the screens read it: each inherited field but its exceptions takes the value it goes by (`effective`),
  * its window that of its first moment, so its cells, panel, filters, sorts, groups and exports show what it follows.
  * Its occurrences (state, due dates, ticks, agenda) are those the API computes from the same « quand ».
  * @param {RoutineRow} routine Routine as the API gives it.
  * @returns {RoutineRow} Routine.
  */
 export function routineRow(routine: RoutineRow): RoutineRow {
-  const row = inheritedRow(routine, ROUTINE_INHERITED_COLUMNS as Partial<Record<string, readonly (keyof RoutineRow)[]>>);
+  const row = inheritedRow(routine, ROW_COLUMNS);
   if (!marksInherited(routine, 'MOMENTS')) return row;
   // eslint-disable-next-line no-restricted-syntax -- routineRow itself: the moments it goes by.
   const first = (routine.effective.moments as RoutineSlot[] | null)?.[0];

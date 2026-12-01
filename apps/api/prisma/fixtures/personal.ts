@@ -428,7 +428,9 @@ export async function seedPersonal({
   const chores = await routine('Ménage', rule({ weekdays: [6] }), { categoryIds: [homeCategory], assigneeIds: meId ? [meId, alex.id] : [alex.id] });
   await routine('Aspirateur', rule({ weekdays: [6] }), { parentId: chores.id, categoryIds: [homeCategory] });
   await routine('Changer les draps', rule({ interval: 2, weekdays: [6] }), { parentId: chores.id, categoryIds: [homeCategory] });
-  await routine('Arroser le jardin', rule({ frequency: 'DAILY', exceptions: skippedExceptions(Array.from({ length: 15 }, (_, index) => day(30 + index))) }), {
+  await routine('Arroser le jardin', rule({ frequency: 'DAILY' }), {
+    // Holidays: its occurrences « supprimées », next to its rule.
+    moves: Array.from({ length: 15 }, (_, index) => ({ date: day(30 + index), kind: 'NONE' as const, times: null })),
     categoryIds: [homeCategory],
     fromTime: '19:00',
     dueTime: '21:00',

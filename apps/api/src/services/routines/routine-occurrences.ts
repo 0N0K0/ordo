@@ -17,8 +17,13 @@ import {
   routineCaseOn,
   readRoutineCases,
   routineCaseSpans,
-  type RoutineMove,
-  routineMoveSchema,
+  type RoutineException,
+  routineExceptionSchema,
+  casesWithExceptions,
+  exceptionDay,
+  occurrenceChanges,
+  withExceptions,
+  withoutExceptions,
   routineOpenDate,
   type RoutineSlot,
   routineSlotSchema,
@@ -28,6 +33,7 @@ import {
   type TimeWindow,
   windowsAllowed,
   momentDayWindows,
+  movedMoments,
   occurrenceLastDay,
   momentReach,
   momentWindowEnd,
@@ -138,8 +144,8 @@ export async function loadScheduleContext(change?: ScheduleChange): Promise<Sche
 async function loadApartTicks(routines: ReadonlyMap<string, StoredInheritingRoutine>): Promise<Map<string, RoutineTick[]>> {
   const wanted = [...routines.values()].flatMap((routine) =>
     storedMoves(effectiveRoutineTiming(routine, routines).moves)
-      .filter((move) => move.apart && move.to)
-      .map((move) => ({ routineId: routine.id, date: parseDay(move.from) })),
+      .filter((move) => move.apart && exceptionDay(move))
+      .map((move) => ({ routineId: routine.id, date: parseDay(move.date) })),
   );
   if (!wanted.length) return new Map();
   const ticks = await prisma.routineCheck.findMany({ where: { OR: wanted }, select: { routineId: true, date: true, slot: true, doneAt: true } });
@@ -211,17 +217,48 @@ export function storedCondition(routine: Pick<RoutineTiming, 'slotCondition' | '
 }
 
 /**
- * Rule of a routine: its own; every day for one following schedules saved before conditions (their slots were its
- * days).
+ * Rule of a routine as stored, its rhythm alone (anything of an exception left in it is not read): its own; every day
+ * for one following schedules saved before conditions (their slots were its days). What its input holds.
  * @param {Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition'>} routine Routine.
  * @returns {Recurrence | null} Rule.
  */
-export function storedRule(routine: Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition'>): Recurrence | null {
+export function storedRhythm(routine: Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition'>): Recurrence | null {
   // A routine has no duration of its own: its moments say when it is possible (one saved before is left out).
   const stored = storedRecurrence(routine.recurrence);
-  const rule = stored && { ...stored, duration: null };
+  const rule = stored && { ...withoutExceptions(stored), duration: null };
   if (routine.scheduleIds.length && routine.slotCondition === null && rule) return { ...rule, frequency: 'DAILY', interval: 1, weekdays: [], weekParity: null, parityInterval: null, weekdayParity: null, duration: null };
   return rule;
+}
+
+/** Exceptions of a routine read once per stored list (its rule and cases are read many times by the scans). */
+const exceptionsRead = new WeakMap<object, RoutineException[]>();
+
+/**
+ * Exceptions of a routine as its rule and its cases are read with them (`storedRule`, `storedCases`): those of
+ * `storedMoves`, the one reader of its column, read once per stored list.
+ * @param {Pick<RoutineTiming, 'moves'>} routine Routine.
+ * @returns {RoutineException[]} Exceptions.
+ */
+function ruleExceptionsOf(routine: Pick<RoutineTiming, 'moves'>): RoutineException[] {
+  const stored = routine.moves;
+  if (!stored || typeof stored !== 'object') return storedMoves(stored);
+  const known = exceptionsRead.get(stored);
+  if (known) return known;
+  const read = storedMoves(stored);
+  exceptionsRead.set(stored, read);
+  return read;
+}
+
+/**
+ * Rule of a routine read with its exceptions (`storedRepetition`: its rhythm, `storedRhythm`, with the exceptions of
+ * its `moves`): its occurrences « supprimées » left out, those « annulées » shown but taking no place in a number of
+ * times. What every reader of its occurrences gets.
+ * @param {Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition' | 'moves'>} routine Routine.
+ * @returns {Recurrence | null} Rule.
+ */
+export function storedRule(routine: Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition' | 'moves'>): Recurrence | null {
+  const rule = storedRhythm(routine);
+  return rule && withExceptions(rule, ruleExceptionsOf(routine));
 }
 
 /**
@@ -302,12 +339,20 @@ export interface RoutineOccurrenceSpan extends RoutineSpan {
 }
 
 /**
- * Stored cases of a routine as read (`readRoutineCases`: a former last day of a case in the end of its rule).
+ * Stored cases of a routine as read (`readRoutineCases`: a former last day of a case in the end of its rule), their
+ * rules their rhythm alone: what its input holds.
  * @param {Pick<RoutineTiming, 'cases' | 'startDate'>} routine Routine.
  * @returns {RoutineCase[]} Cases.
  */
-export const storedCases = (routine: Pick<RoutineTiming, 'cases' | 'startDate'>): RoutineCase[] =>
-  readRoutineCases(routine.cases, formatDay(routine.startDate)).map((item) => ({ ...item, recurrence: { ...item.recurrence, duration: null } }));
+export const storedCaseRhythms = (routine: Pick<RoutineTiming, 'cases' | 'startDate'>): RoutineCase[] =>
+  readRoutineCases(routine.cases, formatDay(routine.startDate)).map((item) => ({ ...item, recurrence: { ...withoutExceptions(item.recurrence), duration: null } }));
+
+/**
+ * Cases of a routine read with its exceptions (`casesWithExceptions`): what every reader of its occurrences gets.
+ * @param {Pick<RoutineTiming, 'cases' | 'startDate' | 'moves'>} routine Routine.
+ * @returns {RoutineCase[]} Cases.
+ */
+export const storedCases = (routine: Pick<RoutineTiming, 'cases' | 'startDate' | 'moves'>): RoutineCase[] => casesWithExceptions(storedCaseRhythms(routine), ruleExceptionsOf(routine));
 
 /**
  * Times of the day of a routine following its rule: its moments, else its former window.
@@ -321,13 +366,16 @@ export function storedMoments(routine: RoutineTiming): RoutineSlot[] {
 }
 
 /**
- * Stored exceptions of a routine (invalid ones left out).
+ * Stored exceptions of a routine (`moves`), every kind, read one by one: an unreadable one is left out, the others kept.
  * @param {unknown} value Stored JSON.
- * @returns {RoutineMove[]} Occurrences moved.
+ * @returns {RoutineException[]} Exceptions, by day of the rule.
  */
-export function storedMoves(value: unknown): RoutineMove[] {
-  const parsed = z.array(routineMoveSchema).safeParse(value);
-  return parsed.success ? parsed.data : [];
+export function storedMoves(value: unknown): RoutineException[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    const parsed = routineExceptionSchema.safeParse(entry);
+    return parsed.success ? [parsed.data] : [];
+  });
 }
 
 /**
@@ -356,7 +404,8 @@ export function routineReach(routine: RoutineTiming): number {
  * Every moment of the rule (or of the case) of an occurrence of a routine, in order, with the windows of a day it can
  * be done in: those its moment makes possible that day (`momentDayWindows`: each window of the moment starting on a day
  * of the occurrence, from its « Ouverture », in full, also on the days after its due day it reaches; an occurrence moved,
- * `on`: the windows starting on its new day alone), kept to the hours its condition on calendar schedules allows that
+ * `on`: the windows starting on its new day alone, for the moments possible on its days of origin whatever their
+ * weekdays, `movedMoments`), kept to the hours its condition on calendar schedules allows that
  * day, out of the slots « Indisponible » (several windows where slots cut it; none: not that day).
  * @param {RoutineTiming} routine Routine.
  * @param {string} due Due day of the occurrence by its rule (its case).
@@ -378,16 +427,22 @@ export function momentWindows(routine: RoutineTiming, due: string, day: string, 
   const opened = routineOpenDate(due, opens, frequency);
   const open = opened < start ? (start < due ? start : due) : opened;
   // Moved: its new day alone (with the end of its windows on the days after). Else from its first day to its due day,
-  // also on the days after it its windows reach; another day (a former move): that day alone.
-  const [first, last] = on ? [on, on] : day >= open && day <= occurrenceLastDay(base, due) ? [open, due] : [day, day];
+  // also on the days after it its windows reach; another day (one of its ticks was done on): that day alone.
+  const inside = day >= open && day <= occurrenceLastDay(base, due);
+  const [first, last] = on ? [on, on] : inside ? [open, due] : [day, day];
+  // Moved: the moments possible on its days of origin, whatever their weekdays (`movedMoments`).
+  const moments = on ? movedMoments(base, open, due) : base;
   // Kept to the hours allowed, each part marked as the end of a window started the day before when it is; `starts`:
   // one of its windows starts that day (merged with those of the days before or not).
   const starts: [string, string] | null = day >= first && day <= last ? [first, last] : null;
-  return base.map((moment) => ({
-    moment,
-    starts,
-    windows: momentDayWindows(moment, first, last, day).flatMap((window) => windowsAllowed(window, allowed).map((part): MomentWindow => (window.carried ? { ...part, carried: true } : part))),
-  }));
+  return base.map((stored, index) => {
+    const moment = moments[index];
+    return {
+      moment: moment ?? stored,
+      starts,
+      windows: moment ? momentDayWindows(moment, first, last, day).flatMap((window) => windowsAllowed(window, allowed).map((part): MomentWindow => (window.carried ? { ...part, carried: true } : part))) : [],
+    };
+  });
 }
 
 /**
@@ -535,10 +590,12 @@ export function ruleSpans(routine: RoutineTiming, from: string, to: string, sche
  * occurrence; the writes read them alike (and keep the ignored ones as they are).
  * @param {RoutineTiming} routine Routine (its « quand » as it goes).
  * @param {ScheduleContext} schedules Schedules.
- * @returns {RoutineMove[]} Exceptions applied.
+ * @returns {RoutineException[]} Exceptions changing an occurrence alone (« annulée », « modifiée ») that apply.
  */
-export function liveMoves(routine: RoutineTiming, schedules: ScheduleContext): RoutineMove[] {
-  return remember(routine, schedules, 'liveMoves', () => storedMoves(routine.moves).filter((move) => ruleSpans(routine, move.from, move.from, schedules, true).some((span) => span.end === move.from)));
+export function liveMoves(routine: RoutineTiming, schedules: ScheduleContext): RoutineException[] {
+  return remember(routine, schedules, 'liveMoves', () =>
+    occurrenceChanges(storedMoves(routine.moves)).filter((move) => ruleSpans(routine, move.date, move.date, schedules, true).some((span) => span.end === move.date)),
+  );
 }
 
 /**
@@ -572,16 +629,17 @@ export function occurrenceSpansBetween(
   const rule = new Map<string, RoutineOccurrenceSpan>(ruleSpans(routine, addDays(from, -reach), last, schedules).map((span) => [span.end, { ...span, date: span.end }]));
   const spans = new Map(rule);
   const moves = liveMoves(routine, schedules);
-  for (const move of moves) spans.delete(move.from);
+  for (const move of moves) spans.delete(move.date);
   for (const move of moves) {
     // Merged into the occurrence of its new day: that one stays as it is.
     if (move.merged) continue;
     const key = moveKey(move);
-    const span = rule.get(move.from);
+    const span = rule.get(move.date);
     // Moved: its new day, with the end of its windows on the days after.
-    const reached = move.to && reach ? occurrenceLastDay(occurrenceMoments(routine, move.from), move.to) : move.to;
-    if (move.to && reached && reached >= from && move.to <= last) spans.set(key, { start: move.to, end: move.to, last: reached, date: key });
-    else if (!move.to && withCancelled && span) spans.set(move.from, { ...span, cancelled: true });
+    const to = exceptionDay(move);
+    const reached = to && reach ? occurrenceLastDay(occurrenceMoments(routine, move.date), to) : to;
+    if (to && reached && reached >= from && to <= last) spans.set(key, { start: to, end: to, last: reached, date: key });
+    else if (!to && withCancelled && span) spans.set(move.date, { ...span, cancelled: true });
   }
   // Archived: those started (opened) before the day it was archived stay, even due after it.
   return [...spans.values()]

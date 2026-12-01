@@ -7,6 +7,7 @@ import {
   momentDaysMisfit,
   momentsInOpening,
   momentStartDays,
+  movedMoments,
   momentWeekdaysOffered,
   routineCaseSchema,
   routineSchema,
@@ -129,7 +130,23 @@ describe('« Faire les courses » once a week: Wednesday 09:00–12:00, or Satur
     expect(momentDayWindows(B, OPEN, DUE, DUE)).toEqual([{ fromTime: '14:00', dueTime: '17:00' }]);
   });
 
-  it('an occurrence of a single day (moved) has only the moments on its weekday', () => {
+  it('an occurrence of a single day (moved) has each of its moments that day', () => {
+    const [a, b] = movedMoments([A, B], OPEN, DUE);
+    expect(momentDayWindows(a!, '2026-12-03', '2026-12-03', '2026-12-03')).toEqual([{ fromTime: '09:00', dueTime: '12:00' }]);
+    expect(momentDayWindows(b!, '2026-12-03', '2026-12-03', '2026-12-03')).toEqual([{ fromTime: '14:00', dueTime: '17:00' }]);
+  });
+
+  it('moved, only the moments possible on its days of origin; none possible there: all of them', () => {
+    const saturdayOnly = { ...B, onWeekdays: [6] };
+    // Due on Sunday without « Ouverture »: Saturday is not one of its days, A (Wednesday) neither.
+    expect(movedMoments([A, saturdayOnly], DUE, DUE)).toEqual([
+      { ...A, onWeekdays: undefined },
+      { ...saturdayOnly, onWeekdays: undefined },
+    ]);
+    expect(movedMoments([A, { ...B, onWeekdays: [7] }], DUE, DUE)).toEqual([null, { ...B, onWeekdays: undefined }]);
+  });
+
+  it('an occurrence of a single day of its rule has only the moments on its weekday', () => {
     expect(momentDayWindows(A, '2026-12-03', '2026-12-03', '2026-12-03')).toEqual([]);
     expect(momentDayWindows(B, '2026-12-05', '2026-12-05', '2026-12-05')).toEqual([{ fromTime: '14:00', dueTime: '17:00' }]);
     expect(momentStartDays(A, '2026-12-03', '2026-12-03')).toEqual([]);

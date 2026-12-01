@@ -14,7 +14,6 @@ import {
   earlierCases,
   lastTicked,
   MAX_MERGED_ROWS,
-  MAX_ROUTINE_MOVES,
   moveKey,
   movedFrom,
   movedOccurrences,
@@ -28,7 +27,9 @@ import {
   routineCaseOn,
   routineCaseSchema,
   routineHasHours,
-  routineMoveSchema,
+  routineExceptionSchema,
+  routineExceptionsSchema,
+  exceptionDay,
   routineOccurrences,
   routineOpenDate,
   routineSchedule,
@@ -39,7 +40,7 @@ import {
   withMove,
   withMovedTimes,
   type RoutineCase,
-  type RoutineMove,
+  type RoutineException,
 } from '../../src/routines/routines';
 import { occurrenceDates, type Recurrence } from '../../src/dates/recurrence';
 import { addDays, weekdayOfDate } from '../../src/dates/days';
@@ -47,99 +48,113 @@ import { rule } from '../rules';
 
 /**
  * Exception as saved (fields the schema adds by default left out).
- * @param {Partial<RoutineMove>} fields Fields.
- * @returns {RoutineMove} Exception.
+ * @param {Partial<RoutineException>} fields Fields (default: « modifiée »).
+ * @returns {RoutineException} Exception.
  */
-const move = (fields: Partial<RoutineMove> & { from: string }): RoutineMove => ({ to: null, times: null, ...fields });
+const move = (fields: Partial<RoutineException> & { date: string }): RoutineException => ({ kind: 'MOVED', times: null, ...fields });
 
-describe('routineMoveSchema', () => {
+describe('routineExceptionSchema: the common shape of the exceptions, with what a routine adds', () => {
   it('reads a move kept apart, a merge with the rows it brought, and the exception kept before', () => {
-    const parsed = routineMoveSchema.parse({
-      from: '2026-11-23',
-      to: '2026-11-25',
+    const parsed = routineExceptionSchema.parse({
+      date: '2026-11-23',
+      kind: 'MOVED',
+      startDate: '2026-11-25',
       merged: true,
       mergedRows: ['comment:1', 'checklist:2'],
-      previous: { to: '2026-11-24', times: [{ fromTime: '08:00', dueTime: null }], apart: true },
+      previous: { kind: 'MOVED', startDate: '2026-11-24', times: [{ fromTime: '08:00', dueTime: null }], apart: true },
     });
     expect(parsed).toEqual({
-      from: '2026-11-23',
-      to: '2026-11-25',
+      date: '2026-11-23',
+      kind: 'MOVED',
+      startDate: '2026-11-25',
       times: null,
       merged: true,
       mergedRows: ['comment:1', 'checklist:2'],
-      previous: { to: '2026-11-24', times: [{ fromTime: '08:00', dueTime: null }], apart: true },
+      previous: { kind: 'MOVED', startDate: '2026-11-24', times: [{ fromTime: '08:00', dueTime: null }], apart: true },
     });
-    expect(routineMoveSchema.parse({ from: '2026-11-23', to: '2026-11-25', apart: true }).apart).toBe(true);
+    expect(routineExceptionSchema.parse({ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-25', apart: true }).apart).toBe(true);
   });
 
-  it('a cancel is a move without a new day; its previous exception may be a cancel of nothing (to null)', () => {
-    expect(routineMoveSchema.safeParse({ from: '2026-11-23', to: null, previous: { to: null } }).success).toBe(true);
+  it('an occurrence « annulée », « supprimée », and a period of them « supprimées » only', () => {
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'CANCELLED', previous: { kind: 'MOVED', times: null } }).success).toBe(true);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'NONE', to: '2026-11-30' }).success).toBe(true);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'CANCELLED', to: '2026-11-30' }).success).toBe(false);
   });
 
-  it('refuses the same day with the same times', () => {
-    expect(routineMoveSchema.safeParse({ from: '2026-11-23', to: '2026-11-23' }).error?.issues[0].message).toBe('Choisissez un autre jour ou d’autres horaires.');
-    expect(routineMoveSchema.safeParse({ from: '2026-11-23', to: '2026-11-23', times: [{ fromTime: '09:00', dueTime: null }] }).success).toBe(true);
+  it('refuses a « modifiée » on the same day with the same times', () => {
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED' }).error?.issues[0].message).toBe('Choisissez un autre jour ou d’autres horaires.');
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-23' }).success).toBe(false);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', times: [{ fromTime: '09:00', dueTime: null }] }).success).toBe(true);
   });
 
   it('1 000 merged rows at most, 10 changed times at most', () => {
     expect(MAX_MERGED_ROWS).toBe(1000);
-    expect(routineMoveSchema.safeParse({ from: '2026-11-23', to: '2026-11-25', merged: true, mergedRows: Array(MAX_MERGED_ROWS).fill('r') }).success).toBe(true);
-    expect(routineMoveSchema.safeParse({ from: '2026-11-23', to: '2026-11-25', merged: true, mergedRows: Array(MAX_MERGED_ROWS + 1).fill('r') }).success).toBe(false);
-    expect(routineMoveSchema.safeParse({ from: '2026-11-23', to: '2026-11-23', times: Array(11).fill(null) }).success).toBe(false);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-25', merged: true, mergedRows: Array(MAX_MERGED_ROWS).fill('r') }).success).toBe(true);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-25', merged: true, mergedRows: Array(MAX_MERGED_ROWS + 1).fill('r') }).success).toBe(false);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', times: Array(11).fill(null) }).success).toBe(false);
   });
 
-  it('500 exceptions at most per routine', () => {
-    expect(MAX_ROUTINE_MOVES).toBe(500);
+  it('the common limits: 500 occurrences « annulées » or « modifiées », 5000 exceptions', () => {
+    const cancelled = Array.from({ length: 501 }, (_, index) => ({ date: addDays('2026-01-01', index), kind: 'CANCELLED' }));
+    expect(routineExceptionsSchema.safeParse(cancelled).error?.issues[0].message).toBe('500 occurrences modifiées au plus.');
+    expect(routineExceptionsSchema.safeParse(cancelled.slice(1)).success).toBe(true);
+  });
+
+  it('the day an occurrence takes place on: its new day, its own, none « annulée » or « supprimée »', () => {
+    expect(exceptionDay(move({ date: '2026-11-23', startDate: '2026-11-25' }))).toBe('2026-11-25');
+    expect(exceptionDay(move({ date: '2026-11-23', times: [{ fromTime: '09:00', dueTime: null }] }))).toBe('2026-11-23');
+    expect(exceptionDay(move({ date: '2026-11-23', kind: 'CANCELLED' }))).toBeNull();
+    expect(exceptionDay(move({ date: '2026-11-23', kind: 'NONE' }))).toBeNull();
   });
 });
 
 describe('previousMove: what a cancel or a merge keeps to give back', () => {
-  const moved = move({ from: '2026-11-23', to: '2026-11-24', times: [{ fromTime: '08:00', dueTime: null }], apart: true });
-  const cancel = move({ from: '2026-11-23', to: null });
-  const merge = move({ from: '2026-11-23', to: '2026-11-25', merged: true });
+  const moved = move({ date: '2026-11-23', startDate: '2026-11-24', times: [{ fromTime: '08:00', dueTime: null }], apart: true });
+  const cancel = move({ date: '2026-11-23', kind: 'CANCELLED' });
+  const merge = move({ date: '2026-11-23', startDate: '2026-11-25', merged: true });
 
   it('the exception the occurrence had before (moved, other times, kept apart)', () => {
-    expect(previousMove(moved, cancel)).toEqual({ to: '2026-11-24', times: [{ fromTime: '08:00', dueTime: null }], apart: true });
-    expect(previousMove(move({ from: '2026-11-23', to: '2026-11-24' }), merge)).toEqual({ to: '2026-11-24', times: null });
+    expect(previousMove(moved, cancel)).toEqual({ kind: 'MOVED', startDate: '2026-11-24', times: [{ fromTime: '08:00', dueTime: null }], apart: true });
+    expect(previousMove(move({ date: '2026-11-23', startDate: '2026-11-24' }), merge)).toEqual({ kind: 'MOVED', startDate: '2026-11-24', times: null });
   });
 
   it('nothing without an exception before, nor for a plain move', () => {
     expect(previousMove(undefined, cancel)).toBeUndefined();
-    expect(previousMove(moved, move({ from: '2026-11-23', to: '2026-11-26' }))).toBeUndefined();
+    expect(previousMove(moved, move({ date: '2026-11-23', startDate: '2026-11-26' }))).toBeUndefined();
   });
 
   it('cancelled again, or merged again: the one kept before the first', () => {
-    const first = { to: '2026-11-24', times: null };
+    const first = { kind: 'MOVED' as const, startDate: '2026-11-24', times: null };
     expect(previousMove({ ...cancel, previous: first }, cancel)).toBe(first);
-    expect(previousMove({ ...merge, previous: first }, { ...merge, to: '2026-11-26' })).toBe(first);
+    expect(previousMove({ ...merge, previous: first }, { ...merge, startDate: '2026-11-26' })).toBe(first);
   });
 
   it('merged before, then cancelled: none', () => {
-    expect(previousMove({ ...merge, previous: { to: '2026-11-24', times: null } }, cancel)).toBeUndefined();
+    expect(previousMove({ ...merge, previous: { kind: 'MOVED', startDate: '2026-11-24', times: null } }, cancel)).toBeUndefined();
   });
 
   it('cancelled before, then merged: the cancel', () => {
-    expect(previousMove(cancel, merge)).toEqual({ to: null, times: null });
+    expect(previousMove(cancel, merge)).toEqual({ kind: 'CANCELLED', times: null });
   });
 });
 
 describe('identity of a moved occurrence', () => {
   it('moveKey: its new day; kept apart or cancelled, the day of its rule', () => {
-    expect(moveKey(move({ from: '2026-11-23', to: '2026-11-25' }))).toBe('2026-11-25');
-    expect(moveKey(move({ from: '2026-11-23', to: '2026-11-25', apart: true }))).toBe('2026-11-23');
-    expect(moveKey(move({ from: '2026-11-23', to: null }))).toBe('2026-11-23');
+    expect(moveKey(move({ date: '2026-11-23', startDate: '2026-11-25' }))).toBe('2026-11-25');
+    expect(moveKey(move({ date: '2026-11-23', startDate: '2026-11-25', apart: true }))).toBe('2026-11-23');
+    expect(moveKey(move({ date: '2026-11-23', kind: 'CANCELLED' }))).toBe('2026-11-23');
   });
 
   it('occurrenceDueDay: kept apart, the day it went to', () => {
-    const moves = [move({ from: '2026-11-23', to: '2026-11-25', apart: true })];
+    const moves = [move({ date: '2026-11-23', startDate: '2026-11-25', apart: true })];
     expect(occurrenceDueDay(moves, '2026-11-23')).toBe('2026-11-25');
     expect(occurrenceDueDay(moves, '2026-11-25')).toBe('2026-11-25');
   });
 
   it('movedFrom: the day of its rule; an occurrence others were merged into stays that of its day', () => {
-    expect(movedFrom([move({ from: '2026-11-23', to: '2026-11-25' })], '2026-11-25')).toBe('2026-11-23');
-    expect(movedFrom([move({ from: '2026-11-23', to: '2026-11-25', merged: true })], '2026-11-25')).toBe('2026-11-25');
-    expect(movedFrom([move({ from: '2026-11-23', to: '2026-11-25', apart: true })], '2026-11-23')).toBe('2026-11-23');
+    expect(movedFrom([move({ date: '2026-11-23', startDate: '2026-11-25' })], '2026-11-25')).toBe('2026-11-23');
+    expect(movedFrom([move({ date: '2026-11-23', startDate: '2026-11-25', merged: true })], '2026-11-25')).toBe('2026-11-25');
+    expect(movedFrom([move({ date: '2026-11-23', startDate: '2026-11-25', apart: true })], '2026-11-23')).toBe('2026-11-23');
   });
 });
 
@@ -150,30 +165,30 @@ describe('occurrenceByMoves: the occurrence a day designates, by the exceptions'
 
   it('no exception about it: up to the rule', () => {
     expect(occurrenceByMoves([], MON)).toBeNull();
-    expect(occurrenceByMoves([move({ from: MON, to: WED })], TUE)).toBeNull();
+    expect(occurrenceByMoves([move({ date: MON, startDate: WED })], TUE)).toBeNull();
   });
 
   it('moved there: designated by its new day, no longer by the day of its rule', () => {
-    const moves = [move({ from: MON, to: WED })];
+    const moves = [move({ date: MON, startDate: WED })];
     expect(occurrenceByMoves(moves, WED)).toBe(true);
     expect(occurrenceByMoves(moves, MON)).toBe(false);
   });
 
   it('kept apart, cancelled or its times changed: still designated by the day of its rule', () => {
-    expect(occurrenceByMoves([move({ from: MON, to: WED, apart: true })], MON)).toBe(true);
-    expect(occurrenceByMoves([move({ from: MON, to: null })], MON)).toBe(true);
-    expect(occurrenceByMoves([move({ from: MON, to: MON, times: [{ fromTime: '08:00', dueTime: null }] })], MON)).toBe(true);
+    expect(occurrenceByMoves([move({ date: MON, startDate: WED, apart: true })], MON)).toBe(true);
+    expect(occurrenceByMoves([move({ date: MON, kind: 'CANCELLED' })], MON)).toBe(true);
+    expect(occurrenceByMoves([move({ date: MON, times: [{ fromTime: '08:00', dueTime: null }] })], MON)).toBe(true);
   });
 
   it('merged into another occurrence: its day designates none (a stale tab), the one it went into stays up to the rule', () => {
-    const moves = [move({ from: MON, to: TUE, merged: true, mergedRows: ['r'] })];
+    const moves = [move({ date: MON, startDate: TUE, merged: true, mergedRows: ['r'] })];
     expect(occurrenceByMoves(moves, MON)).toBe(false);
     expect(occurrenceByMoves(moves, TUE)).toBeNull();
   });
 
   it('a day its own occurrence left but another one moved onto: that other one', () => {
-    expect(occurrenceByMoves([move({ from: MON, to: WED }), move({ from: TUE, to: MON })], MON)).toBe(true);
-    expect(occurrenceByMoves([move({ from: MON, to: TUE, merged: true }), move({ from: WED, to: MON })], MON)).toBe(true);
+    expect(occurrenceByMoves([move({ date: MON, startDate: WED }), move({ date: TUE, startDate: MON })], MON)).toBe(true);
+    expect(occurrenceByMoves([move({ date: MON, startDate: TUE, merged: true }), move({ date: WED, startDate: MON })], MON)).toBe(true);
   });
 });
 
@@ -185,15 +200,15 @@ describe('designatesOccurrence: a day given for a write', () => {
   it('the exceptions decide when they are about it, else the rule', () => {
     expect(designatesOccurrence([], MON, ruleDay)).toBe(true);
     expect(designatesOccurrence([], WED, ruleDay)).toBe(false);
-    expect(designatesOccurrence([move({ from: MON, to: WED })], WED, ruleDay)).toBe(true);
-    expect(designatesOccurrence([move({ from: MON, to: WED })], MON, ruleDay)).toBe(false);
-    expect(designatesOccurrence([move({ from: MON, to: WED, merged: true })], MON, ruleDay)).toBe(false);
-    expect(designatesOccurrence([move({ from: MON, to: null })], MON, ruleDay)).toBe(true);
+    expect(designatesOccurrence([move({ date: MON, startDate: WED })], WED, ruleDay)).toBe(true);
+    expect(designatesOccurrence([move({ date: MON, startDate: WED })], MON, ruleDay)).toBe(false);
+    expect(designatesOccurrence([move({ date: MON, startDate: WED, merged: true })], MON, ruleDay)).toBe(false);
+    expect(designatesOccurrence([move({ date: MON, kind: 'CANCELLED' })], MON, ruleDay)).toBe(true);
   });
 
   it('the rule is not asked when an exception is about the day', () => {
     let asked = false;
-    designatesOccurrence([move({ from: MON, to: WED })], WED, () => (asked = true));
+    designatesOccurrence([move({ date: MON, startDate: WED })], WED, () => (asked = true));
     expect(asked).toBe(false);
   });
 });
@@ -460,68 +475,68 @@ describe('dayTakenByMoves: whether a day identifies another occurrence, by the e
   const THU = '2026-11-26';
 
   it('another one moved there, kept apart or cancelled from it: taken', () => {
-    expect(dayTakenByMoves([move({ from: TUE, to: MON })], WED, MON)).toBe(true);
-    expect(dayTakenByMoves([move({ from: MON, to: TUE, apart: true })], WED, MON)).toBe(true);
-    expect(dayTakenByMoves([move({ from: MON, to: null })], WED, MON)).toBe(true);
+    expect(dayTakenByMoves([move({ date: TUE, startDate: MON })], WED, MON)).toBe(true);
+    expect(dayTakenByMoves([move({ date: MON, startDate: TUE, apart: true })], WED, MON)).toBe(true);
+    expect(dayTakenByMoves([move({ date: MON, kind: 'CANCELLED' })], WED, MON)).toBe(true);
   });
 
   it('its own exception does not take its day', () => {
-    expect(dayTakenByMoves([move({ from: MON, to: TUE, apart: true })], MON, MON)).toBe(false);
+    expect(dayTakenByMoves([move({ date: MON, startDate: TUE, apart: true })], MON, MON)).toBe(false);
   });
 
   it('the day of its own rule: free unless another one is identified by it', () => {
     expect(dayTakenByMoves([], MON, MON)).toBe(false);
-    expect(dayTakenByMoves([move({ from: TUE, to: MON })], MON, MON)).toBe(true);
+    expect(dayTakenByMoves([move({ date: TUE, startDate: MON })], MON, MON)).toBe(true);
   });
 
   it('the occurrence of the rule there moved elsewhere: free', () => {
-    expect(dayTakenByMoves([move({ from: MON, to: THU })], WED, MON)).toBe(false);
+    expect(dayTakenByMoves([move({ date: MON, startDate: THU })], WED, MON)).toBe(false);
   });
 
   it('the occurrence of the rule there merged into another one: taken until the merge is undone (rows of its own may have stayed there)', () => {
-    const moves = [move({ from: MON, to: TUE, merged: true, mergedRows: [] })];
+    const moves = [move({ date: MON, startDate: TUE, merged: true, mergedRows: [] })];
     expect(dayTakenByMoves(moves, WED, MON)).toBe(true);
     expect(mergedAway(moves, MON)).toBe(true);
     expect(mergedAway(moves, TUE)).toBe(false);
   });
 
   it('its own merge does not take the day of its rule (undoing it brings it back there)', () => {
-    expect(dayTakenByMoves([move({ from: MON, to: TUE, merged: true })], MON, MON)).toBe(false);
+    expect(dayTakenByMoves([move({ date: MON, startDate: TUE, merged: true })], MON, MON)).toBe(false);
   });
 
   it('a merged one does not take the day it went into: up to the rule there', () => {
-    expect(dayTakenByMoves([move({ from: MON, to: TUE, merged: true })], WED, TUE)).toBeNull();
+    expect(dayTakenByMoves([move({ date: MON, startDate: TUE, merged: true })], WED, TUE)).toBeNull();
   });
 
   it('no exception about the day: up to the rule', () => {
     expect(dayTakenByMoves([], WED, MON)).toBeNull();
-    expect(dayTakenByMoves([move({ from: THU, to: WED })], THU, MON)).toBeNull();
+    expect(dayTakenByMoves([move({ date: THU, startDate: WED })], THU, MON)).toBeNull();
   });
 });
 
 describe('withMove', () => {
   it('moving again changes its exception; back to its day with its times removes it', () => {
     const moves = withMove([], '2026-11-23', '2026-11-25');
-    expect(moves).toEqual([{ from: '2026-11-23', to: '2026-11-25', times: null }]);
-    expect(withMove(moves, '2026-11-25', '2026-11-26')).toEqual([{ from: '2026-11-23', to: '2026-11-26', times: null }]);
+    expect(moves).toEqual([{ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-25', times: null }]);
+    expect(withMove(moves, '2026-11-25', '2026-11-26')).toEqual([{ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-26', times: null }]);
     expect(withMove(moves, '2026-11-25', '2026-11-23')).toEqual([]);
   });
 
   it('only times that differ are kept; other times on its day make an exception', () => {
     expect(withMove([], '2026-11-23', '2026-11-23', [null, null])).toEqual([]);
-    expect(withMove([], '2026-11-23', '2026-11-23', [{ fromTime: '07:00', dueTime: null }])).toEqual([{ from: '2026-11-23', to: '2026-11-23', times: [{ fromTime: '07:00', dueTime: null }] }]);
+    expect(withMove([], '2026-11-23', '2026-11-23', [{ fromTime: '07:00', dueTime: null }])).toEqual([{ date: '2026-11-23', kind: 'MOVED', times: [{ fromTime: '07:00', dueTime: null }] }]);
   });
 
   it('kept apart or merged as asked, as it was otherwise; a cancel or a merge keeps no times', () => {
     const apart = withMove([], '2026-11-23', '2026-11-25', [{ fromTime: '07:00', dueTime: null }], 'APART');
-    expect(apart).toEqual([{ from: '2026-11-23', to: '2026-11-25', times: [{ fromTime: '07:00', dueTime: null }], apart: true }]);
+    expect(apart).toEqual([{ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-25', times: [{ fromTime: '07:00', dueTime: null }], apart: true }]);
     expect(withMove(apart, '2026-11-23', '2026-11-26')[0].apart).toBe(true);
-    expect(withMove(apart, '2026-11-23', '2026-11-26', undefined, 'MERGED')).toEqual([{ from: '2026-11-23', to: '2026-11-26', times: null, merged: true }]);
-    expect(withMove(apart, '2026-11-23', null)).toEqual([{ from: '2026-11-23', to: null, times: null }]);
+    expect(withMove(apart, '2026-11-23', '2026-11-26', undefined, 'MERGED')).toEqual([{ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-26', times: null, merged: true }]);
+    expect(withMove(apart, '2026-11-23', null)).toEqual([{ date: '2026-11-23', kind: 'CANCELLED', times: null }]);
   });
 
   it('exceptions stay in the order of their days', () => {
-    expect(withMove([move({ from: '2026-11-30', to: '2026-12-01' })], '2026-11-23', '2026-11-24').map((item) => item.from)).toEqual(['2026-11-23', '2026-11-30']);
+    expect(withMove([move({ date: '2026-11-30', startDate: '2026-12-01' })], '2026-11-23', '2026-11-24').map((item) => item.date)).toEqual(['2026-11-23', '2026-11-30']);
   });
 });
 
@@ -594,28 +609,28 @@ describe('movedOccurrences: with exceptions', () => {
   const compute = (today: string) => routineOccurrences(weekly, '2026-11-02', today);
 
   it('a moved occurrence occurs on the day it went to', () => {
-    const moves = [move({ from: '2026-11-30', to: '2026-11-27' })];
+    const moves = [move({ date: '2026-11-30', startDate: '2026-11-27' })];
     expect(movedOccurrences(compute, moves, '2026-11-25')).toEqual({ current: '2026-11-23', next: '2026-11-27' });
     expect(movedOccurrences(compute, moves, '2026-11-28')).toEqual({ current: '2026-11-27', next: '2026-12-07' });
   });
 
   it('the latest one postponed: nothing due until the day it goes to (the previous ones do not come back)', () => {
-    const moves = [move({ from: '2026-11-23', to: '2026-11-26' })];
+    const moves = [move({ date: '2026-11-23', startDate: '2026-11-26' })];
     expect(movedOccurrences(compute, moves, '2026-11-24')).toEqual({ current: null, next: '2026-11-26' });
   });
 
   it('a cancelled one is skipped', () => {
-    expect(movedOccurrences(compute, [move({ from: '2026-11-30', to: null })], '2026-11-25').next).toBe('2026-12-07');
+    expect(movedOccurrences(compute, [move({ date: '2026-11-30', kind: 'CANCELLED' })], '2026-11-25').next).toBe('2026-12-07');
   });
 
   it('two due the same day (one kept apart): both by the days that identify them, the first by default', () => {
-    const moves = [move({ from: '2026-11-23', to: '2026-11-30', apart: true })];
+    const moves = [move({ date: '2026-11-23', startDate: '2026-11-30', apart: true })];
     expect(movedOccurrences(compute, moves, '2026-11-30')).toEqual({ current: '2026-11-23', next: '2026-12-07' });
     expect(movedOccurrences(compute, moves, '2026-11-30', (dates) => dates[dates.length - 1]).current).toBe('2026-11-30');
   });
 
   it('a merged one is no occurrence of its own', () => {
-    const moves = [move({ from: '2026-11-23', to: '2026-11-30', merged: true })];
+    const moves = [move({ date: '2026-11-23', startDate: '2026-11-30', merged: true })];
     expect(movedOccurrences(compute, moves, '2026-11-30')).toEqual({ current: '2026-11-30', next: '2026-12-07' });
   });
 });

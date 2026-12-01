@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { formatDuration, readDeadTimes, readReminders, type DeadTime, type Reminder } from '@ordo/shared';
+import { formatDuration, readDeadTimes, readReminders, type DeadTime, type Reminder, type RoutineException } from '@ordo/shared';
 import { countOf, removedLinksNote } from '../../../lib/text';
 import { summaryLabels } from '../../../components/actions/fold-summary';
 import { reminderLabel } from '../../../components/inputs/reminder-presets';
@@ -39,7 +39,7 @@ import { addSubRoutineEntry, openRoutineForm } from '../lib/open-routine-form';
 import { AssigneesSelect, LabelSelect, ProjectSelect } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useRoutineMutations, useRoutinesData, type Routine } from '../api';
-import { blockedRoutineIds, DAILY, linkableRoutine, panelOccurrence, routineTreeOptions, ruleOf } from '../lib/routine-format';
+import { blockedRoutineIds, DAILY, deletedOf, linkableRoutine, panelOccurrence, routineTreeOptions, ruleOf } from '../lib/routine-format';
 import * as fmt from '../../../lib/format';
 import { RoutinePlace, RoutineReminders, RoutineRepetition } from './RoutineSchedule';
 import { treeSelectProps } from '../../../components/tree/tree-select';
@@ -99,13 +99,18 @@ interface RoutineFormValues extends Record<string, unknown> {
   requiredIds: string[];
   relatedIds: string[];
   opensOn: RoutineOpens | null;
+  /** Its own occurrences « supprimées » (exceptions `NONE`), edited with its repetition; its other exceptions apart. */
+  moves: RoutineException[];
   beneficiaryIds: string[];
   beneficiaryRelationIds: string[];
   /** Fields it takes from its parent. */
   inheritedFields: RoutineInheritableField[];
 }
 
-/** Keys of the form showing each inherited field of a sub-routine (its exceptions are not in the form). */
+/**
+ * Keys of the form showing each inherited field of a sub-routine. Its exceptions are not among them: its own ones
+ * (`moves`, its occurrences « supprimées » edited with its repetition) add to those it inherits, never replaced by them.
+ */
 const FORM_COLUMNS: Partial<Record<RoutineInheritableField, readonly (keyof RoutineFormValues & string)[]>> = {
   PROJECT: ['projectId'],
   CATEGORIES: ['categoryIds'],
@@ -126,7 +131,8 @@ const FORM_FIELDS = Object.keys(FORM_COLUMNS) as RoutineInheritableField[];
 
 /**
  * Fields of a new sub-routine inherited from its parent, until one is given a value or emptied: those of the form, and
- * its exceptions (not in the form: changed from the agenda, « Vider » in « Héritage… »).
+ * its exceptions (its own ones, none at first, add to them: its occurrences « supprimées » in the form, the others
+ * changed from the agenda).
  */
 const NEW_SUB_ROUTINE_FIELDS: RoutineInheritableField[] = [...FORM_FIELDS, 'MOVES'];
 
@@ -175,6 +181,7 @@ function routineFormValues(routine: Routine): RoutineFormValues {
     beneficiaryIds: routine.beneficiaryIds,
     beneficiaryRelationIds: routine.beneficiaryRelationIds,
     opensOn: readOpens(routine.opensOn),
+    moves: deletedOf(routine),
     inheritedFields: routine.inheritedFields as RoutineInheritableField[],
   };
 }
@@ -271,6 +278,8 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
           beneficiaryIds: parent?.beneficiaryIds ?? [],
           beneficiaryRelationIds: parent?.beneficiaryRelationIds ?? [],
           opensOn: null,
+          // Its own exceptions: none yet (those of its parent are inherited).
+          moves: [],
           // A new sub-routine inherits from its parent: its values shown greyed (also sent; the API
           // computes its occurrences from its parent's while it inherits them).
           ...(parent && pickParent(routineFormValues(parent))),

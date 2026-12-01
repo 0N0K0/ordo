@@ -1,7 +1,7 @@
 import { ruleCountsFromDay } from '../dates/recurrence';
 import { lastAllowedDay } from '../dates/days';
 import { z } from 'zod';
-import { hoursSlotsOn, OWN_CASES_START, ownHoursSchedule, prunedScheduleExceptions, readScheduleCases, readScheduleExceptions, scheduleCasesSchema, scheduleExceptionsSchema, type ScheduleCase, type ScheduleHours } from '../calendar/work-schedules';
+import { hoursSlotsOn, OWN_CASES_START, ownHoursSchedule, prunedScheduleExceptions, rangeDaysInRule, readScheduleCases, readScheduleExceptions, scheduleCasesSchema, scheduleExceptionsSchema, type ScheduleCase, type ScheduleHours } from '../calendar/work-schedules';
 
 /** Message of a case of the « Horaires » of a task whose rhythm counts from a day not chosen. */
 export const HOURS_START_REQUIRED = 'Choisissez son début : le rythme compte depuis ce jour.';
@@ -57,14 +57,16 @@ export function readTaskHours(value: unknown): TaskHours {
 }
 
 /**
- * « Horaires » of a task as stored: their cases, and their exceptions as those of a créneau keep them
+ * « Horaires » of a task as stored: their cases, the days of their hours kept to those their rule offers
+ * (`rangeDaysInRule`: none left, every day), and their exceptions as those of a créneau keep them
  * (`prunedScheduleExceptions`: a day « supprimée » that no longer has slots without it is dropped); no case: none at all.
  * @param {ScheduleHours} hours Hours saved.
  * @returns {TaskHours} Hours.
  */
 export function storedTaskHours(hours: ScheduleHours): TaskHours {
   if (!hours.cases.length) return noTaskHours();
-  return { cases: [...hours.cases], exceptions: prunedScheduleExceptions(ownHoursSchedule(hours)) };
+  const cases = hours.cases.map(rangeDaysInRule);
+  return { cases, exceptions: prunedScheduleExceptions(ownHoursSchedule({ ...hours, cases })) };
 }
 
 /**

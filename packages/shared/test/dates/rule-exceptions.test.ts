@@ -15,7 +15,7 @@ import {
   storedRepetition,
   type Recurrence,
 } from '../../src/dates/recurrence';
-import { exceptionOn, exceptionsOfKind, itemExceptionsSchema, ruleExceptions, storedExceptions, skippedDays, withException, withExceptions, withoutException, withSkippedDays } from '../../src/dates/rule-exceptions';
+import { bindsHeirs, boundByParent, newOnBoundDays, isOwnException, ownExceptionsBeside, exceptionOn, exceptionsOfKind, itemExceptionsSchema, notTakingPlaceDays, ownExceptionsAfter, ruleExceptions, storedExceptions, skippedDays, withException, withExceptions, withOwnExceptions, withoutException, withSkippedDays } from '../../src/dates/rule-exceptions';
 
 /** A rule as an older version stored it: plain days, and the changes of an alarm apart. */
 const OLD = { ...DEFAULT_RECURRENCE, frequency: 'DAILY', exceptions: ['2026-11-25'], changed: [{ date: '2026-11-24', cancelled: true }, { date: '2026-11-26', time: '18:00' }] };
@@ -173,5 +173,140 @@ describe('exceptions kept apart from the rule, with the item', () => {
   it('refuses a period that is not « supprimée », or that ends before it starts', () => {
     expect(itemExceptionsSchema.safeParse([{ date: '2026-11-03', to: '2026-11-05', kind: 'CANCELLED' }]).success).toBe(false);
     expect(itemExceptionsSchema.safeParse([{ date: '2026-11-03', to: '2026-11-01', kind: 'NONE' }]).success).toBe(false);
+  });
+});
+
+/** An exception as the merge of inherited and own ones reads it. */
+type Dated = { date: string; to?: string | null; kind: string; startDate?: string };
+
+describe('exceptions inherited plus own ones (`withOwnExceptions`): those of the parent binding it win', () => {
+  const cancelled5: Dated = { date: '2026-11-05', kind: 'CANCELLED' };
+  const moved5: Dated = { date: '2026-11-05', kind: 'MOVED', startDate: '2026-11-06' };
+  const none5: Dated = { date: '2026-11-05', kind: 'NONE' };
+  const hours5 = { date: '2026-11-05', kind: 'MOVED', times: [{ fromTime: '10:00', dueTime: '11:00' }] } as Dated;
+
+  it('none of its own: the inherited list itself', () => {
+    const inherited = [cancelled5];
+    expect(withOwnExceptions(inherited, [])).toBe(inherited);
+  });
+
+  it('the same day in both: the parent wins when it takes the occurrence away from its day', () => {
+    expect(withOwnExceptions([cancelled5], [moved5])).toEqual([cancelled5]);
+    expect(withOwnExceptions([moved5], [none5])).toEqual([moved5]);
+    expect(withOwnExceptions([none5], [cancelled5])).toEqual([none5]);
+  });
+
+  it('a parent changing only the hours of the day: its own wins that day', () => {
+    expect(withOwnExceptions([hours5], [cancelled5])).toEqual([cancelled5]);
+    const own = { ...hours5, times: [{ fromTime: '12:00', dueTime: '13:00' }] } as Dated;
+    expect(withOwnExceptions([hours5], [own])).toEqual([own]);
+    expect(withOwnExceptions([hours5], [{ date: '2026-11-06', kind: 'NONE' }])).toEqual([hours5, { date: '2026-11-06', kind: 'NONE' }]);
+  });
+
+  it('other days: both, in order of their day', () => {
+    const other: Dated = { date: '2026-11-03', kind: 'NONE' };
+    expect(withOwnExceptions([cancelled5], [other])).toEqual([other, cancelled5]);
+  });
+
+  it('a period of its own is cut around a day of its parent', () => {
+    const period: Dated = { date: '2026-11-01', to: '2026-11-10', kind: 'NONE' };
+    expect(withOwnExceptions([moved5], [period])).toEqual([{ date: '2026-11-01', to: '2026-11-04', kind: 'NONE' }, moved5, { date: '2026-11-06', to: '2026-11-10', kind: 'NONE' }]);
+    expect(withOwnExceptions<Dated>([{ date: '2026-11-04', to: '2026-11-06', kind: 'NONE' }], [{ ...period, to: '2026-11-05' }])).toEqual([
+      { date: '2026-11-01', to: '2026-11-03', kind: 'NONE' },
+      { date: '2026-11-04', to: '2026-11-06', kind: 'NONE' },
+    ]);
+  });
+
+  it('binding: « supprimée », « annulée », moved to another day; not one changing only its hours', () => {
+    expect([none5, cancelled5, moved5, hours5].map(bindsHeirs)).toEqual([true, true, true, false]);
+  });
+});
+
+describe('own exceptions once those it goes by change (`ownExceptionsAfter`)', () => {
+  const inherited: Dated = { date: '2026-11-05', kind: 'MOVED', startDate: '2026-11-06' };
+  const own: Dated = { date: '2026-11-12', kind: 'NONE' };
+
+  it('one added on a day its parent leaves free becomes its own; those of its parent stay', () => {
+    expect(ownExceptionsAfter([inherited], [inherited, own])).toEqual([own]);
+  });
+
+  it('one of its parent binding it touched: refused (null): changed, removed, or one written on its day', () => {
+    expect(ownExceptionsAfter([inherited], [{ date: '2026-11-05', kind: 'CANCELLED' }, own])).toBeNull();
+    expect(ownExceptionsAfter([inherited], [own])).toBeNull();
+    const period: Dated = { date: '2026-11-01', to: '2026-11-10', kind: 'NONE' };
+    expect(ownExceptionsAfter([period], [{ date: '2026-11-01', to: '2026-11-04', kind: 'NONE' }])).toBeNull();
+  });
+
+  it('whatever the order of its keys or a value left out, the one of its parent unchanged', () => {
+    expect(ownExceptionsAfter([inherited], [{ startDate: '2026-11-06', kind: 'MOVED', date: '2026-11-05', to: null }])).toEqual([]);
+  });
+
+  it('one of its own removed is no longer; a period of its own cut around a day of its parent stays whole', () => {
+    expect(ownExceptionsAfter([inherited], [inherited], [own])).toEqual([]);
+    const period: Dated = { date: '2026-11-01', to: '2026-11-10', kind: 'NONE' };
+    expect(ownExceptionsAfter([inherited], withOwnExceptions([inherited], [period]), [period])).toEqual([period]);
+  });
+
+  it('a parent changing only the hours of a day: its own replaces it that day; removed alone, refused', () => {
+    const hours5 = { date: '2026-11-05', kind: 'MOVED', times: [{ fromTime: '10:00', dueTime: '11:00' }] } as Dated;
+    const cancelled: Dated = { date: '2026-11-05', kind: 'CANCELLED' };
+    expect(ownExceptionsAfter([hours5], [cancelled])).toEqual([cancelled]);
+    expect(ownExceptionsAfter([hours5], [])).toBeNull();
+    expect(ownExceptionsAfter([hours5], [hours5], [cancelled])).toEqual([]);
+    // Its own one there removed (the write goes back to the rule): its parent's hours apply again.
+    expect(ownExceptionsAfter([hours5], [], [cancelled])).toEqual([]);
+  });
+
+  it('a new one of its own on a day its parent binds: refused; one it had, or on a free day, passes', () => {
+    const period: Dated = { date: '2026-11-01', to: '2026-11-10', kind: 'NONE' };
+    const own7: Dated = { date: '2026-11-07', kind: 'NONE' };
+    expect(newOnBoundDays([period], [], [own7])).toBe(true);
+    expect(newOnBoundDays([period], [own7], [own7])).toBe(false);
+    expect(newOnBoundDays([period], [], [{ date: '2026-11-12', kind: 'NONE' } as Dated])).toBe(false);
+  });
+});
+
+describe('a change of the whole rhythm of an heir, and its occurrences bound by its parent', () => {
+  const period: Dated = { date: '2026-11-01', to: '2026-11-10', kind: 'NONE' };
+  const hours12 = { date: '2026-11-12', kind: 'MOVED', times: [{ fromTime: '10:00', dueTime: '11:00' }] } as Dated;
+
+  it('« celle-ci et les suivantes », « toutes » keep its own ones on the days its parent leaves free, never its parent', () => {
+    const own: Dated[] = [{ date: '2026-11-05', kind: 'CANCELLED' }, { date: '2026-11-12', kind: 'CANCELLED' }, { date: '2026-11-20', kind: 'NONE' }, period];
+    expect(ownExceptionsBeside([period, hours12], own)).toEqual([{ date: '2026-11-12', kind: 'CANCELLED' }, { date: '2026-11-20', kind: 'NONE' }]);
+    const ownPeriod: Dated = { date: '2026-11-03', to: '2026-11-08', kind: 'NONE', startDate: undefined };
+    expect(ownExceptionsBeside([{ date: '2026-11-05', kind: 'CANCELLED' } as Dated], [ownPeriod])).toEqual([
+      { date: '2026-11-03', to: '2026-11-04', kind: 'NONE', startDate: undefined },
+      { date: '2026-11-06', to: '2026-11-08', kind: 'NONE', startDate: undefined },
+    ]);
+  });
+
+  it('a day bound: covered by one of its parent taking it away (a period too); not by one changing only its hours', () => {
+    expect(boundByParent([period, hours12], '2026-11-07')).toBe(true);
+    expect(boundByParent([period, hours12], '2026-11-12')).toBe(false);
+    expect(boundByParent([period, hours12], '2026-11-11')).toBe(false);
+  });
+
+  it('its own ones among those it goes by: one of its own, or a piece of one, with the same values', () => {
+    const own: Dated = { date: '2026-11-03', to: '2026-11-08', kind: 'NONE' };
+    expect(isOwnException([own], { date: '2026-11-03', to: '2026-11-04', kind: 'NONE' } as Dated)).toBe(true);
+    expect(isOwnException([own], { date: '2026-11-05', kind: 'CANCELLED' } as Dated)).toBe(false);
+  });
+});
+
+describe('occurrences not taking place on their own (`notTakingPlaceDays`)', () => {
+  it('« annulée » and merged into another occurrence; neither « modifiée » nor « supprimée »', () => {
+    const rule = withExceptions({ ...DEFAULT_RECURRENCE, frequency: 'DAILY' } as Recurrence, [
+      { date: '2026-11-03', kind: 'CANCELLED' },
+      { date: '2026-11-04', kind: 'MOVED', startDate: '2026-11-05', merged: true } as never,
+      { date: '2026-11-06', kind: 'MOVED', startDate: '2026-11-07' },
+      { date: '2026-11-08', kind: 'NONE' },
+    ]);
+    expect([...notTakingPlaceDays(rule)].sort()).toEqual(['2026-11-03', '2026-11-04']);
+  });
+
+  it('« N fois »: one merged takes no place, the series goes on as much', () => {
+    const rule = withExceptions({ ...DEFAULT_RECURRENCE, weekdays: [1], count: 3 } as Recurrence, [{ date: '2026-11-09', kind: 'MOVED', startDate: '2026-11-16', merged: true } as never]);
+    expect(lastOccurrenceTakingPlace(rule, '2026-11-02')).toBe('2026-11-23');
+    expect(occurrencesBefore(rule, '2026-11-02', '2026-11-17')).toBe(2);
   });
 });

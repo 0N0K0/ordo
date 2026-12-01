@@ -6,13 +6,14 @@ import {
   type ScheduleTimes,
   DURATION_UNITS,
   scheduleException,
-  scheduleExceptionEnd,
+  exceptionEnd,
   scheduleExceptionsError,
   hoursLimits,
   hoursOverDaysKept,
   lastsWeeksOrMonths,
   nextRange,
-  rangeChosenDays,
+  rangeDaysInRule,
+  rangeShownDays,
   rangeDayChoices,
   rangeDayLabel,
   rangeOf,
@@ -88,7 +89,7 @@ function ScheduleTimesFields({ value, onChange, index, rule }: { value: Schedule
               {choices && (
                 <DayChips
                   days={choices.days}
-                  value={(rangeChosenDays(range, rule) ?? []).filter((day) => choices.days.includes(day))}
+                  value={[...(rangeShownDays(range, rule) ?? [])]}
                   onChange={(days) => setRange(position, { ...range, [choices.kind === 'DAYS' ? 'onDays' : 'onWeekdays']: days.length ? days : undefined })}
                   label={(day) => rangeDayLabel(choices.kind, day)}
                 />
@@ -116,11 +117,13 @@ const SCHEDULE_TIMES: RepetitionTimes<ScheduleTimes> = {
   // Hours instead of the whole day: its days in its hours, the rule back to a single day.
   ruleWith: (times, rule, before) => (before.allDay && !times.allDay && rule?.duration && !lastsWeeksOrMonths(rule.duration) ? { ...rule, duration: null } : rule),
   limits: (times, rule) => hoursLimits(times, rule),
+  // The days of its hours kept to those its rule offers, once a field is left (none left: every day).
+  settled: (times, rule) => rangeDaysInRule({ start: null, rule, times }).times,
 };
 
 /**
  * Cases of a period (the schedule's, an exception's, or the « Horaires » of a task): one rule, or several cases each
- * with its « Début », and their hours.
+ * with its « Début », and their hours, keeping the days their rule offers once a field is left (`rangeDaysInRule`).
  * @param {{ cases: ScheduleCase[], onChange: (cases: ScheduleCase[]) => void, start: string, caseStart?: CaseStart<ScheduleTimes> }} props Cases, their change, first day of their period, the day their rhythm counts from asked of the cases that need one (`RepetitionEditor`). Optional `caseStart`.
  * @returns {JSX.Element} Editor.
  */
@@ -169,7 +172,7 @@ function exceptionKeyOf(keys: ExceptionKeys, exception: ScheduleException, repla
  * @param {ScheduleException} exception Exception.
  * @returns {boolean} A day deleted alone.
  */
-const isDeletedDay = (exception: ScheduleException): boolean => exception.kind === 'NONE' && scheduleExceptionEnd(exception) === exception.date && !exception.label;
+const isDeletedDay = (exception: ScheduleException): boolean => exception.kind === 'NONE' && exceptionEnd(exception) === exception.date && !exception.label;
 
 /**
  * Every repetition setting of a schedule, in the common modal: its cases (rule, length, hours), then its exceptions
@@ -217,7 +220,7 @@ function ScheduleRepetitionEditor({ draft, setDraft }: { draft: ScheduleRepetiti
         body: plain ? undefined : (
           <>
             <Group gap={6} wrap="nowrap" align="flex-end">
-              <PeriodField label="Période" size="xs" w={280} required error={error} value={[exception.date, scheduleExceptionEnd(exception)]}
+              <PeriodField label="Période" size="xs" w={280} required error={error} value={[exception.date, exceptionEnd(exception)]}
                 onChange={([from, to]) => {
                   if (!from || !to) return;
                   if (editing?.index !== index) setEditing({ index, day: exception.date });
