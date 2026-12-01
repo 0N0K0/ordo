@@ -7,6 +7,7 @@ import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
 import { LateBadge } from '../../../components/feedback/LateBadge';
+import { TaskDayAlert } from '../../tasks/components/TaskDayAlert';
 import { RoutineGroupProgress } from '../../../components/feedback/RoutineGroupProgress';
 import * as fmt from '../../../lib/format';
 import { EventTimerToggle } from '../../calendar/components/EventTimerToggle';
@@ -110,7 +111,7 @@ function OtherWindows({ row }: { row: Row<MyDayEntry> }) {
 }
 
 /**
- * Row of a task: its state button, its name (its panel), late, its chrono and its menu.
+ * Row of a task: its state button, its name (its panel), late, with no day having time for it, its chrono and its menu.
  * @param {RowContext & { row: Row<MyDayEntry>, item: MyDayTask }} props Component props.
  * @returns {JSX.Element} Row.
  */
@@ -127,6 +128,7 @@ function TaskRow({ row, item, context, today }: RowContext & { row: Row<MyDayEnt
       details={
         <>
           {item.late && task.dueDay && <LateBadge due={task.dueDay} today={today} />}
+          {item.dayAlert && <TaskDayAlert />}
           <OtherWindows row={row} />
         </>
       }

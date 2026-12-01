@@ -54,6 +54,7 @@ const task = (
   closed: fields.closed ?? false,
   archived: false,
   effectiveMinDate: fields.minDate ?? null,
+  startDate: null,
   effectiveDeadline: fields.deadline ?? null,
   reminders: fields.reminders,
 });
@@ -349,7 +350,7 @@ describe('reminders of a task with « Horaires »', () => {
    */
   const rings = ({ minDate, deadline }: { minDate: string | null; deadline: string }, hours: unknown) =>
     Object.fromEntries(
-      taskRings([{ id: 't', label: 'Tâche', closed: false, archived: false, effectiveMinDate: minDate, effectiveDeadline: deadline, hours, reminders }], NOW, 4).map((ring) => [ring.key, ring.at.toISOString()]),
+      taskRings([{ id: 't', label: 'Tâche', closed: false, archived: false, startDate: null, effectiveMinDate: minDate, effectiveDeadline: deadline, hours, reminders }], NOW, 4).map((ring) => [ring.key, ring.at.toISOString()]),
     );
   /**
    * Keys of the rings of the task over the next days.
@@ -357,9 +358,25 @@ describe('reminders of a task with « Horaires »', () => {
    * @returns {string[]} Keys.
    */
   const keys = (hours: unknown) =>
-    taskRings([{ id: 't', label: 'Tâche', closed: false, archived: false, effectiveMinDate: '2026-11-26', effectiveDeadline: '2026-11-30', hours, reminders }], NOW, 4)
+    taskRings([{ id: 't', label: 'Tâche', closed: false, archived: false, startDate: null, effectiveMinDate: '2026-11-26', effectiveDeadline: '2026-11-30', hours, reminders }], NOW, 4)
       .map((ring) => ring.key)
       .sort();
+
+  it('no « À HH:MM » before a « Début » to come, then every day from it; begun before its « Ouverture »: from its « Début »', () => {
+    // Today Thursday 26: open from the 23rd, « Début » on the 28th, due on the 30th.
+    const tree = (startDate: string | null, minDate = '2026-11-23') =>
+      taskRings([{ id: 't', label: 'Tâche', closed: false, archived: false, startDate, effectiveMinDate: minDate, effectiveDeadline: '2026-11-30', reminders: [{ before: null, at: '08:00' }] }], NOW, 4)
+        .map((ring) => ring.key)
+        .sort();
+    expect(tree('2026-11-28')).toEqual(['task:t:2026-11-28:at:08:00', 'task:t:2026-11-29:at:08:00', 'task:t:2026-11-30:at:08:00']);
+    expect(tree(null)).toEqual(['task:t:2026-11-25:at:08:00', 'task:t:2026-11-26:at:08:00', 'task:t:2026-11-27:at:08:00', 'task:t:2026-11-28:at:08:00', 'task:t:2026-11-29:at:08:00', 'task:t:2026-11-30:at:08:00']);
+    // Begun today, open later: from today.
+    expect(tree('2026-11-26', '2026-11-28')).toEqual(['task:t:2026-11-26:at:08:00', 'task:t:2026-11-27:at:08:00', 'task:t:2026-11-28:at:08:00', 'task:t:2026-11-29:at:08:00', 'task:t:2026-11-30:at:08:00']);
+    // A « Début » to come after its « Échéance »: no « À HH:MM », its « N jours avant » kept.
+    const after = taskRings([{ id: 't', label: 'Tâche', closed: false, archived: false, startDate: '2026-12-02', effectiveMinDate: '2026-11-23', effectiveDeadline: '2026-11-28', reminders: [{ before: null, at: '08:00' }, { before: null, at: '09:00', days: 1 }] }], NOW, 4).map((ring) => ring.key);
+    expect(after).toEqual(['task:t:2026-11-28:days:1:09:00']);
+    expect(tree('2026-11-25', '2026-11-28')).toEqual(['task:t:2026-11-25:at:08:00', 'task:t:2026-11-26:at:08:00', 'task:t:2026-11-27:at:08:00', 'task:t:2026-11-28:at:08:00', 'task:t:2026-11-29:at:08:00', 'task:t:2026-11-30:at:08:00']);
+  });
 
   it('« À HH:MM » only on the days its hours allow; « N jours avant » from its « Échéance », moved back off an excluded day', () => {
     expect(keys(weekdays)).toEqual(['task:t:2026-11-26:at:08:00', 'task:t:2026-11-27:at:08:00', 'task:t:2026-11-30:at:08:00', 'task:t:2026-11-30:days:1:09:00']);

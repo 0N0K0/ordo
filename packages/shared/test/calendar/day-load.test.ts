@@ -117,7 +117,7 @@ describe('dayLoad', () => {
 
 describe('periodBlocks', () => {
   it('places each day in order, a night past midnight skipped by the day after', () => {
-    const blocks = periodBlocks(
+    const { byDay: blocks } = periodBlocks(
       [
         { day: '2026-11-22', item: item('nuit', { kind: 'routine', duration: 120, at: 23 * 60 }) },
         { day: DAY, item: item('matin', { duration: 30 }) },

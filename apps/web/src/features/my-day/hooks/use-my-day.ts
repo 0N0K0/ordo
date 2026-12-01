@@ -54,6 +54,8 @@ export interface MyDayEvent extends MyDayItem {
 export interface MyDayTask extends MyDayItem {
   kind: 'task';
   task: Task;
+  /** None of its days up to its « Échéance » has time for it (`useDayBlocks`, `alerts`). */
+  dayAlert: boolean;
 }
 
 /** A time of the day of an occurrence of a routine. */
@@ -194,8 +196,9 @@ export function useMyDay(day: string): MyDay {
   const { data: categories } = useCalendarCategories();
   const { perso } = useActiveWorkspace();
   const { slotsOn } = useSlotRules();
-  // Busy time of the day, the same as the head of the day in the agenda.
+  // Busy time of the day, the same as the head of the day in the agenda; the tasks with no day having time for them.
   const dayBlocks = useDayBlocks({ from: day, to: day });
+  const taskAlerts = dayBlocks?.alerts;
   // Times of that day, for the tasks « en cours » a past day (today, their status is enough).
   const entries = useTimeEntriesSince(parisMidnight(day), past, parisMidnight(addDays(day, 1)));
 
@@ -346,6 +349,7 @@ export function useMyDay(day: string): MyDay {
         task,
         windows: itemWindowsOn(readSlotCondition(task.slotCondition), slotsOn, day, readTaskHours(task.hours)),
         late: reasons.includes('late'),
+        dayAlert: taskAlerts?.has(task.id) ?? false,
         done,
         doneAt: done ? parisTime(task.closedAt) : null,
         cancelled,
@@ -353,7 +357,7 @@ export function useMyDay(day: string): MyDay {
       });
     }
     return myDayRows<MyDayEntry, MyDayHourSlot>(items, { day, now: new Date(now), slots });
-  }, [loading, context, schedules, foreign, types, defaultKind, events.data, settings, kept, birthdays, routinesData.data, occurrences.data, entries.data, slotsOn, day, today, past, now]);
+  }, [loading, context, schedules, foreign, types, defaultKind, events.data, settings, kept, birthdays, routinesData.data, occurrences.data, entries.data, slotsOn, day, today, past, now, taskAlerts]);
 
   return { layout, settings, settingsReady, changeSettings, filterSections, context: context ?? null, load: dayBlocks?.loads.get(day) ?? null, today, loading: loading && !error, error };
 }

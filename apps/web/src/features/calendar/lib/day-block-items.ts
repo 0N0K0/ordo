@@ -7,14 +7,17 @@ import {
   momentRange,
   placedMinute,
   routineGroupIds,
+  taskDaySpan,
   taskPlacement,
   taskRange,
   type DayBlockItem,
   type DayInterval,
   type MomentPart,
+  type PeriodTask,
   type SlotsOn,
   type TaskSpanKind,
 } from '@ordo/shared';
+import { taggedKey } from '../../../lib/tagged-key';
 import { parisParts } from '../../../lib/dates';
 import type { Routine, RoutineOccurrence } from '../../routines/api';
 import { manualOrder } from '../../routines/lib/routine-format';
@@ -32,33 +35,25 @@ export function calendarMinute(day: string, minutes: number): string {
 }
 
 /**
- * Words of a block past the end of its range: « Dépasse la plage de 09:00–12:00 ».
- * @param {DayInterval} range Range.
+ * Words of a block past the end of its range: « Dépasse la plage de 09:00–12:00 »; of a task without range past the
+ * free time of the day: « Dépasse le temps libre du jour ».
+ * @param {DayInterval | null} range Range; null: none.
  * @returns {string} Words.
  */
-export const overflowWords = (range: DayInterval): string => `Dépasse la plage de ${minutesToTime(range.start % DAY_MINUTES)}–${minutesToTime(range.end % DAY_MINUTES)}`;
+export const overflowWords = (range: DayInterval | null): string =>
+  range ? `Dépasse la plage de ${minutesToTime(range.start % DAY_MINUTES)}–${minutesToTime(range.end % DAY_MINUTES)}` : 'Dépasse le temps libre du jour';
 
 /**
- * Dates of a task once the block of one of its days goes to another day: by as many days (its start and its end; its
- * start only when it goes on up to a date it does not hold), or its latest acceptable date on that day.
- * @param {{ startDate: string | null, endDate: string | null }} task Task.
- * @param {TaskSpanKind | 'deadline'} part What placed the block: its span, or its latest acceptable date.
- * @param {string} from Day of the block.
- * @param {string} to Day it goes to.
- * @returns {{ startDate?: string, endDate?: string, deadline?: string }} Dates changed.
+ * Dates of a task once its block goes to another day (it is done that day): that day becomes its « Ouverture », and its
+ * « Échéance » too when after its real one (`dueDay`; a task without « Échéance » keeps none); only the dates changed.
+ * @param {{ minDate: string | null, deadline: string | null, dueDay: string | null }} task Task: its own dates, its real « Échéance ».
+ * @param {string} to Day its block goes to.
+ * @returns {{ minDate?: string, deadline?: string }} Dates changed.
  */
-export function taskDatesMoved(task: { startDate: string | null; endDate: string | null }, part: TaskSpanKind | 'deadline', from: string, to: string): { startDate?: string; endDate?: string; deadline?: string } {
-  if (part === 'deadline') return { deadline: to };
-  /**
-   * A date moved by as many days as the block.
-   * @param {string} date Date.
-   * @returns {string} Date.
-   */
-  const shift = (date: string) => addDays(date, daysBetween(from, to));
-  if (task.startDate && (part === 'open' || !task.endDate)) return { startDate: shift(task.startDate) };
-  if (task.startDate && task.endDate) return { startDate: shift(task.startDate), endDate: shift(task.endDate) };
-  return task.endDate ? { endDate: shift(task.endDate) } : {};
-}
+export const taskDayMoved = (task: { minDate: string | null; deadline: string | null; dueDay: string | null }, to: string): { minDate?: string; deadline?: string } => ({
+  ...(task.minDate !== to && { minDate: to }),
+  ...(task.dueDay && to > task.dueDay && task.deadline !== to && { deadline: to }),
+});
 
 /**
  * Days of a span within the period shown.
@@ -85,8 +80,8 @@ export interface TaskShownSpan {
 }
 
 /**
- * Days a task shows on in the agenda (`taskPlacement`): its span (from start to end, or to today), then its latest
- * acceptable date apart (today when late).
+ * Days a task shows on in the agenda (`taskPlacement`): its span (finished: from start to end; begun or to begin: from
+ * its start to its real « Échéance », or to today), then its latest acceptable date apart (today when late).
  * @param {Task} task Task.
  * @param {string} today Today (YYYY-MM-DD).
  * @returns {TaskShownSpan[]} Spans.
@@ -100,13 +95,11 @@ export function taskSpans(task: Task, today: string): TaskShownSpan[] {
 }
 
 /**
- * Key of the block of a task on a day.
+ * Key of the block of a task (it has one at most).
  * @param {string} taskId Task.
- * @param {string} day Day.
- * @param {TaskSpanPart} part What places it that day.
  * @returns {string} Key.
  */
-export const taskBlockKey = (taskId: string, day: string, part: TaskSpanPart): string => `task:${taskId}:${day}:${part === 'deadline' ? part : 'span'}`;
+export const taskBlockKey = (taskId: string): string => taggedKey('task', taskId);
 
 /**
  * Key of the block of a moment of an occurrence of a routine.
@@ -163,7 +156,7 @@ export function routineMomentDays(occurrence: Pick<RoutineOccurrence, 'shownDate
   return { parts, range: momentRange(parts) };
 }
 
-/** What the routines and tasks of a period to place as blocks are read from. */
+/** What the routines and tasks to place as blocks are read from. */
 export interface DayBlockSources {
   tasks: readonly Task[];
   routines: readonly Routine[];
@@ -171,22 +164,22 @@ export interface DayBlockSources {
   /** Priorities, in their order (common to routines and tasks). */
   priorities: readonly { id: string }[];
   slotsOn: SlotsOn;
-  /** Today (YYYY-MM-DD): a late task shows today. */
+  /** Today (YYYY-MM-DD): a task takes its day from it on. */
   today: string;
 }
 
 /**
- * Routines and tasks of the days of a period to place as blocks (`dayBlocks`), whatever the agenda shows (its filters,
- * its kinds of items): each moment of an occurrence neither cancelled nor archived of a routine that is not a parent,
- * with a « Durée » or a range (its window from its first day, its start placed by hand); each open task not archived
- * with a « Durée » or a range (`taskRange`), on each day it shows on (`taskSpans`; its latest acceptable date within its
- * span: that block alone).
+ * Routines and tasks to place as blocks (`periodBlocks`), whatever the agenda shows (its filters, its kinds of items):
+ * each moment of an occurrence neither cancelled nor archived of a routine that is not a parent, with a « Durée » or a
+ * range (its window from its first day, its start placed by hand), on its day; each task with its days (`taskDaySpan`:
+ * open, not finished, not archived, from its « Ouverture », or its « Début » when after it, to its real « Échéance »), those where it has a « Durée » or a range
+ * (`taskRange`; a day its range leaves no window is left out), placed once on the first with time for it.
  * @param {DayBlockSources} sources Tasks, routines, occurrences, priorities, slots, today.
- * @param {{ from: string, to: string }} period Period.
- * @returns {{ day: string, item: DayBlockItem }[]} Items, each on its day.
+ * @returns {{ entries: { day: string, item: DayBlockItem }[], tasks: PeriodTask[] }} Routines on their day, tasks with their days.
  */
-export function dayBlockItems({ tasks, routines, occurrences, priorities, slotsOn, today }: DayBlockSources, period: { from: string; to: string }): { day: string; item: DayBlockItem }[] {
-  const result: { day: string; item: DayBlockItem }[] = [];
+export function dayBlockItems({ tasks, routines, occurrences, priorities, slotsOn, today }: DayBlockSources): { entries: { day: string; item: DayBlockItem }[]; tasks: PeriodTask[] } {
+  const entries: { day: string; item: DayBlockItem }[] = [];
+  const placed: PeriodTask[] = [];
   const priorityRank = new Map(priorities.map((priority, index) => [priority.id, index]));
   /**
    * Rank of a priority in the list of the priorities.
@@ -195,29 +188,29 @@ export function dayBlockItems({ tasks, routines, occurrences, priorities, slotsO
    */
   const rankOf = (id: string | null | undefined) => (id ? (priorityRank.get(id) ?? null) : null);
   for (const task of tasks) {
-    if (task.archived || task.closed) continue;
-    const spans = taskSpans(task, today);
-    const dueOn = spans.find((span) => span.part === 'deadline')?.start;
-    for (const { start, end, part } of spans)
-      for (const day of daysWithin(start, end, period)) {
-        if (part !== 'deadline' && dueOn === day) continue;
-        const windows = taskRange(task, slotsOn, day);
-        if (!task.duration && !windows) continue;
-        result.push({
-          day,
-          item: {
-            key: taskBlockKey(task.id, day, part),
-            kind: 'task',
-            itemId: task.id,
-            assigneeIds: task.assigneeIds,
-            duration: task.duration ?? null,
-            windows,
-            priority: rankOf(task.priorityId),
-            position: task.position,
-            after: task.blockedByIds,
-          },
-        });
-      }
+    const span = taskDaySpan(task, today);
+    if (!span) continue;
+    const days: PeriodTask['days'][number][] = [];
+    for (let day = span.from; day <= span.to; day = addDays(day, 1)) {
+      const windows = taskRange(task, slotsOn, day);
+      if ((task.duration || windows) && windows?.length !== 0) days.push({ day, windows });
+    }
+    if (!days.length) continue;
+    placed.push({
+      due: span.due,
+      days,
+      item: {
+        key: taskBlockKey(task.id),
+        kind: 'task',
+        itemId: task.id,
+        assigneeIds: task.assigneeIds,
+        duration: task.duration ?? null,
+        windows: null,
+        priority: rankOf(task.priorityId),
+        position: task.position,
+        after: task.blockedByIds,
+      },
+    });
   }
   const routineById = new Map(routines.map((routine) => [routine.id, routine]));
   const order = manualOrder(routines);
@@ -230,7 +223,7 @@ export function dayBlockItems({ tasks, routines, occurrences, priorities, slotsO
     for (const slot of occurrence.slots) {
       const { range } = routineMomentDays(occurrence, slot);
       if (!slot.duration && !range) continue;
-      result.push({
+      entries.push({
         day: occurrence.shownDate,
         item: {
           key: routineBlockKey(routine.id, occurrence.date, slot.index),
@@ -250,5 +243,5 @@ export function dayBlockItems({ tasks, routines, occurrences, priorities, slotsO
       });
     }
   }
-  return result;
+  return { entries, tasks: placed };
 }

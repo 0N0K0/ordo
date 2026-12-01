@@ -122,7 +122,7 @@ async function dueReminders(workspace: Workspace, several: boolean, now: Date, u
   const withReminders = { NOT: { reminders: { equals: [] } } };
   const [occurrences, tasks, inheritance, context, projects, routineRows, schedules, people] = await Promise.all([
     eventOccurrences(from, to, undefined, true),
-    prisma.task.findMany({ where: { closedAt: null, archivedAt: null, ...withReminders }, select: { id: true, number: true, label: true, projectId: true, reminders: true } }),
+    prisma.task.findMany({ where: { closedAt: null, archivedAt: null, ...withReminders }, select: { id: true, number: true, label: true, projectId: true, startDate: true, reminders: true } }),
     loadTaskInheritance(),
     // The schedules of the routines, with the routines whose « quand » and people their sub-routines inherit.
     loadScheduleContext(),
@@ -137,11 +137,11 @@ async function dueReminders(workspace: Workspace, several: boolean, now: Date, u
   const calendar = calendarRingPage(label);
   const projectOf = (id: string) => projects.find((project) => project.id === id);
 
-  // Tasks: the « Ouverture », « Échéance » and « Horaires » they go by (their own, their parent's, their milestone's, project's or
+  // Tasks: their « Début », the « Ouverture », « Échéance » and « Horaires » they go by (their own, their parent's, their milestone's, project's or
   // sprint's: `effectiveTask`); their link is their page.
   const reminded = tasks.map((task) => {
     const dates = effectiveTaskOf(inheritance, task.id);
-    return { ...task, closed: false, archived: false, effectiveMinDate: dates?.minDate ?? null, effectiveDeadline: dates?.deadline ?? null, hours: dates?.hours ?? null, reminders: readReminders(task.reminders) };
+    return { ...task, startDate: formatOptionalDay(task.startDate), closed: false, archived: false, effectiveMinDate: dates?.minDate ?? null, effectiveDeadline: dates?.deadline ?? null, hours: dates?.hours ?? null, reminders: readReminders(task.reminders) };
   });
   // Routines: the occurrences their reminders ring for, the times of the day of their current one (the line).
   const routines = routineRows.map((routine) => {
