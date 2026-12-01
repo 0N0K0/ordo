@@ -10,6 +10,11 @@
 - **Heure d’un bloc de routine (`at`) :** l’API ne vérifie que son format (HH:MM), pas qu’elle tombe dans la plage du moment ; seul l’agenda ne l’envoie que pour un bloc posé dans sa plage. `moveRoutineOccurrence` la reçoit aussi dans ses horaires sans la contrôler davantage.
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version).
 
+## Routines changées ensemble
+
+- **Relations entre routines d'une même sélection :** « Relative à » ajouté en masse à une sélection qui contient aussi la routine ajoutée (`addRelatedIds = [B, X]` sur A et B) : chaque routine part de ses relations lues avant toute écriture ; B, écrite après A, réécrit les siennes sans la paire A–B que A vient de poser (`saveRelations`). Voir [Routines](business-rules/activities/routines.md).
+- **Projet changé et sous-routines qui en héritent :** une routine mise dans une autre arborescence de projets perd ses liens (« Dépend de », « Relative à ») avec ses propres sous-routines qui héritent du projet, alors que celles-ci la suivent dans la nouvelle arborescence (`followInheritedProject`) : elles ne sont pas comptées comme déplacées avec elle (`movedWith`). Voir [Routines](business-rules/activities/routines.md#héritage).
+
 ## Formulaires de données hors de la disposition commune
 
 Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu principal, côté en groupes titrés), voir [Application web](web/app.md#formulaires-et-modales). Aujourd'hui seuls les panneaux d'une tâche, d'une routine et d'un évènement la suivent. Ne la suivent pas encore, par domaine (à reprendre avec chaque chantier) :
@@ -22,7 +27,7 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 ## Exceptions des évènements
 
 - **Prévision réalisée :** son occurrence est une occurrence supprimée de sa règle, le mouvement réalisé un mouvement à part : rien ne relie les deux (la sorte « réalisée le… » viendra avec les écrans des prévisions).
-- **Sans tests :** l'API et le web n'ont pas encore de tests ; l'aller-retour des exceptions (rétablir, modifier, avec commentaires, temps et liens de routines) n'est vérifié que par relecture.
+- **Sans tests :** l'aller-retour des exceptions des évènements (rétablir, modifier, avec commentaires, temps et liens de routines) n'a pas de test (il passe par la base) : il n'est vérifié que par relecture.
 
 ## Début des cas
 

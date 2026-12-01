@@ -219,6 +219,7 @@ Source : `apps/api/src/services/calendar/work-schedules.ts`, schémas dans `pack
 - Refus, dans les mots du créneau ou de l’éphéméride (`slotWords`) : fin avant début (« La fin doit suivre le début. »), jour hors de la période (« Ce jour est en dehors de la période du créneau. » / « Ce jour est en dehors de la période de l’éphéméride. »), horaire introuvable (« Horaires introuvables ce jour-là. » ; la tranche d'un créneau est celle qui commence ce jour-là), suppression des derniers horaires (« Ce sont les derniers horaires du créneau : supprimez le créneau lui-même. » / « Ce sont les derniers horaires de l’éphéméride : supprimez l’éphéméride elle-même. »).
 - « Celle-ci et les suivantes » et « Toutes » qui donnent à des jours plus d’horaires qui se chevauchent qu’avant (sur environ deux mois depuis le créneau, `moreOverlaps`) sont refusés : « Des horaires se chevauchent. » ; par exemple un créneau « lundi et mercredi » dont le lundi est glissé au mercredi, ou un cas « mer. et ven. » dont les heures du vendredi changent, le mercredi gardant les anciennes.
 - Le résultat (période, cas et exceptions) est enregistré par `updateWorkSchedule` (mêmes validations, même confirmation des occurrences de routines perdues).
+- Un changement d'un créneau qui laisse ses créneaux tels qu'ils sont (son libellé, ses rappels) ne regarde aucune routine et ne demande rien : ni période, ni cas, ni exceptions, ni type, ni nature, ni « Indisponible » ne changent (`keepsScheduleSlots`, voir [Routines](routines.md)).
 
 ## Types de créneaux
 

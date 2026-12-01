@@ -127,6 +127,9 @@ const FORM_COLUMNS: Partial<Record<RoutineInheritableField, readonly (keyof Rout
   OPENS_ON: ['opensOn'],
 };
 
+/** Empty values of the keys of the form holding no text (an id, a time, a point: none), as « Vider » leaves them. */
+const EMPTIED: Partial<RoutineFormValues> = { projectId: null, priorityId: null, fromTime: null, dueTime: null, locationLat: null, locationLon: null, opensOn: null, slotCondition: null };
+
 /** Fields of the form showing an inherited field. */
 const FORM_FIELDS = Object.keys(FORM_COLUMNS) as RoutineInheritableField[];
 
@@ -308,7 +311,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
    * @returns {FormInheritance<RoutineFormValues, RoutineInheritableField>} Inheritance.
    */
   const inheritanceOf = (values: RoutineFormValues, apply: (patch: Partial<RoutineFormValues>, list: RoutineInheritableField[]) => void = () => undefined) =>
-    formInheritance({ values, columns: FORM_COLUMNS, parent: parentValuesOf(values.parentId), list: values.inheritedFields, apply, required: ROUTINE_REQUIRED_FIELDS });
+    formInheritance({ values, columns: FORM_COLUMNS, parent: parentValuesOf(values.parentId), list: values.inheritedFields, apply, required: ROUTINE_REQUIRED_FIELDS, empty: EMPTIED });
   /**
    * Input of the API from values of the form, with the fields still inherited.
    * @param {RoutineFormValues} values Values.
@@ -332,9 +335,11 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
       if (removedLinks > 0) notifySuccess(`Routine déplacée.${removedLinksNote(removedLinks)}`);
     },
   });
-  // Its fields greyed while inherited, « Vider » / « Rétablir l'héritage » saved at once in its panel.
+  // Its fields greyed while inherited, « Vider » / « Rétablir l'héritage » saved at once in its panel: the values and
+  // the list put in the form together, then saved in one save (the form saved field by field would save the list
+  // first, with the values it had).
   const inheritance = inheritanceOf(form.values, (patch, list) => {
-    form.setValues({ ...patch, inheritedFields: list });
+    base.setValues({ ...patch, inheritedFields: list });
     commit([...(Object.keys(patch) as (keyof RoutineFormValues & string)[]), 'inheritedFields']);
   });
   const parentName = routineParentName(form.values, new Map(routines.map((item) => [item.id, item])));

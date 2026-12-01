@@ -43,6 +43,7 @@ L'extension `fields` porte un message par chemin de champ (`« label »`, `« li
 - `fieldError(field, message, fieldMessage?)` : `BAD_USER_INPUT` attaché à un champ (message sous le champ éventuellement plus court).
 - `notFound(what, field?)` : « X introuvable. » ; avec `field`, en `BAD_USER_INPUT` sous ce champ (valeur choisie dans un formulaire qui n'existe plus), sinon `NOT_FOUND`.
 - `orNotFound(query, what, field?)` : résultat d'une requête ou `notFound`.
+- `allChecked(checks)` (`apps/api/src/services/core/lookup.ts`) : vérifications indépendantes d'un enregistrement lancées ensemble (une attente pour toutes, au lieu d'une chacune) ; le refus renvoyé est celui de la première dans l'ordre donné, comme si elles avaient tourné l'une après l'autre (utilisé par la vérification d'une routine).
 - `rethrowUnique(error, message, field = 'label')` : une violation d'unicité Prisma (`P2002`, détectée par `isUniqueConflict`) devient `CONFLICT` avec le message sur le champ ; toute autre erreur est relancée.
 
 ## Messages

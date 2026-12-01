@@ -38,7 +38,10 @@ import {
   momentReach,
   momentWindowEnd,
   type MomentWindow,
+  marksInherited,
+  ROUTINE_TIMING_FIELDS,
 } from '@ordo/shared';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { Prisma, type Routine } from '../../generated/prisma/client';
@@ -381,6 +384,39 @@ export function storedMoves(value: unknown): RoutineException[] {
     return parsed.success ? [parsed.data] : [];
   });
 }
+
+/**
+ * What the occurrences of a routine are computed from, as its readers read it (its first time, rule and exceptions,
+ * cases, moments, condition, « Ouverture »), with its parent and the fields of its « quand » it inherits: two routines
+ * reading the same have the same occurrences, whatever the order of the keys of their stored JSON.
+ * @param {RoutineTiming} routine Routine.
+ * @returns {object} Timing, as plain data.
+ */
+function timingRead(routine: RoutineTiming): object {
+  const read = {
+    startDate: formatDay(routine.startDate),
+    rule: storedRule(routine),
+    cases: storedCases(routine),
+    moments: storedMoments(routine),
+    condition: storedCondition(routine),
+    opens: readOpens(routine.opensOn ?? null),
+    moves: storedMoves(routine.moves),
+    parentId: routine.parentId ?? null,
+    inherited: ROUTINE_TIMING_FIELDS.filter((field) => marksInherited({ parentId: routine.parentId ?? null, inheritedFields: routine.inheritedFields ?? [] }, field)),
+  };
+  // Keys left undefined are not stored: dropped as JSON drops them.
+  return JSON.parse(JSON.stringify(read)) as object;
+}
+
+/**
+ * Whether a change leaves the occurrences of a routine as they are: same first time, repetition, exceptions, cases,
+ * moments, condition and « Ouverture », same parent and same fields of its « quand » inherited (a label, people,
+ * categories or links changed). Its occurrences, and those of the sub-routines going by it, then need no new check.
+ * @param {RoutineTiming} before Routine as stored.
+ * @param {RoutineTiming} after Routine as it will be saved (`timingOf`).
+ * @returns {boolean} Same occurrences.
+ */
+export const sameRoutineTiming = (before: RoutineTiming, after: RoutineTiming): boolean => isDeepStrictEqual(timingRead(before), timingRead(after));
 
 /**
  * Moments of the rule (or of the case) of an occurrence of a routine.
