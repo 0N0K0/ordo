@@ -228,12 +228,15 @@ export function CalendarPage() {
         ...occurrenceSpan(occurrence),
         backgroundColor: color,
         borderColor: striped ? ofCalendar : color,
+        // Not « Occupé(e) »: its outline alone, in its color, nobody kept busy.
+        ...(!occurrence.busy && { backgroundColor: 'transparent', borderColor: color, textColor: 'var(--mantine-color-text)' }),
         // Archived: read only, faded.
         ...(archived && { editable: false }),
         extendedProps: { kind: 'event', occurrence },
         classNames: [
           ...(striped ? [classes.calendarStripe] : []),
           ...(occurrence.occurrenceDate ? [classes.recurring] : []),
+          ...(occurrence.busy ? [] : [classes.free]),
           ...(occurrence.calledOff ? [classes.closed] : []),
           ...(archived ? [classes.archived] : []),
         ],

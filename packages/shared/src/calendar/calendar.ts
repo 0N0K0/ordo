@@ -33,6 +33,8 @@ export const calendarEventInputSchema = z
     projectId: z.string().nullable(),
     /** Calendar of the event; the first one of the workspace when omitted. */
     calendarId: z.string().nullish(),
+    /** « Occupé(e) » (its whole series): keeps its contributors busy; false: it blocks nothing. */
+    busy: z.boolean().default(true),
     contributorIds: z.array(z.string()).max(200),
     /** Relations without contributor taking part. */
     relationIds: z.array(z.string()).max(200).default([]),

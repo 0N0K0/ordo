@@ -6,7 +6,7 @@ import { notifySuccess } from '../../../lib/notify';
 
 import { itemSelectProps } from '../../../components/items/item-look';
 
-import { Anchor, Badge, Fieldset, Select, Text } from '@mantine/core';
+import { Anchor, Badge, Fieldset, Select, Switch, Text } from '@mantine/core';
 import { formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, ruleApart, ruleExceptions, seriesOn, sharePeople, shiftedDates, shiftedSeries, shiftTime, storedRecurrence, withExceptions, withoutExceptions } from '@ordo/shared';
 import { ArrowArcRightIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
@@ -160,6 +160,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
         travelAfter: 0,
         projectId: null,
         calendarId: null,
+        busy: true,
         contributorIds: [],
         relationIds: [],
         beneficiaryIds: [],
@@ -399,12 +400,12 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
             )}
             {seriesFields && (
               <Text size="xs" c="dimmed">
-                Cette occurrence seulement : sa répétition, son calendrier, son projet, ses personnes, ses catégories, ses tâches, ses documents et ses rappels sont ceux de la série.
+                Cette occurrence seulement : sa répétition, son calendrier, son projet, ses personnes, « Occupé(e) », ses catégories, ses tâches, ses documents et ses rappels sont ceux de la série.
               </Text>
             )}
             {recurring && !seriesFields && (
               <Text size="xs" c="dimmed">
-                Projet, assignés, catégories, tâches, documents et rappels s’appliquent à toute la série.
+                Projet, assignés, « Occupé(e) », catégories, tâches, documents et rappels s’appliquent à toute la série.
               </Text>
             )}
           </>
@@ -507,6 +508,11 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                     contributors={context.assignableFor([values.projectId ?? null], values.contributorIds)}
                     value={{ beneficiaryIds: values.contributorIds, beneficiaryRelationIds: values.relationIds ?? [] }}
                     onChange={({ beneficiaryIds, beneficiaryRelationIds }) => form.setValues({ contributorIds: beneficiaryIds, relationIds: beneficiaryRelationIds })}
+                  />
+                  <Switch
+                    label="Occupé(e)"
+                    description={values.busy === false ? 'Ses assignés restent libres : tâches et routines faisables pendant l’évènement (une livraison à attendre chez soi).' : 'Ses assignés ne font rien d’autre pendant l’évènement.'}
+                    {...form.getInputProps('busy', { type: 'checkbox' })}
                   />
                   <BeneficiariesSelect
                     description="Pour qui est l’évènement (l’anniversaire de votre fils) : ni forcément présents, ni contributeurs."

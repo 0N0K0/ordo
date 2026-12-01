@@ -64,6 +64,7 @@ const event = (exceptions: CalendarEventException[], fields: Partial<EventWithRe
     projectId: null,
     calendarId: 'cal',
     calledOff: false,
+    busy: true,
     archivedAt: null,
     postponedFromId: null,
     postponedFromDate: null,
@@ -196,6 +197,14 @@ describe('exceptions of an event, in its table only', () => {
     expect(lines.filter((line) => line === 'STATUS:CANCELLED')).toHaveLength(1);
     // 5 that take place: up to Monday 14 December.
     expect(lines.find((line) => line.startsWith('RRULE:'))).toContain('UNTIL=20261214T225900Z');
+  });
+
+  it('iCalendar: « Occupé(e) » as TRANSP, on the series and on its occurrences changed alone', () => {
+    const changed = [exception('2026-11-16', { calledOff: true, startDate: parseDay('2026-11-16'), startTime: '10:00', endDate: parseDay('2026-11-16'), endTime: '11:00' })];
+    expect(eventLines(event(changed), new Date('2026-11-01T00:00:00Z')).filter((line) => line === 'TRANSP:OPAQUE')).toHaveLength(2);
+    const free = eventLines(event(changed, { busy: false }), new Date('2026-11-01T00:00:00Z'));
+    expect(free.filter((line) => line === 'TRANSP:TRANSPARENT')).toHaveLength(2);
+    expect(free).not.toContain('TRANSP:OPAQUE');
   });
 
   it('iCalendar: a cancelled one after the last that takes place is shown, the days between left out', () => {

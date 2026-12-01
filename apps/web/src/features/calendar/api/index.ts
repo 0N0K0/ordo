@@ -61,6 +61,7 @@ graphql(`
     travelAfter
     projectId
     calendarId
+    busy
     archived
     contributorIds
     relationIds

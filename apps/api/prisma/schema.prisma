@@ -1744,6 +1744,8 @@ model CalendarEvent {
   exceptions           CalendarEventException[]
   /// Cancelled but kept in the calendar (struck through); can be restored.
   calledOff            Boolean                  @default(false)
+  /// « Occupé(e) »: keeps its contributors (none: « Moi ») busy (the whole series); false: it blocks nothing.
+  busy                 Boolean                  @default(true)
   /// Postponement of another event (its occurrence `postponedFromDate` for a recurring one).
   postponedFromId      String?
   postponedFrom        CalendarEvent?           @relation("EventPostponement", fields: [postponedFromId], references: [id], onDelete: SetNull)

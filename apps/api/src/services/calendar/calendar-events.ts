@@ -123,6 +123,8 @@ export interface EventOccurrence {
   projectId: string | null;
   /** Calendar of the event (of its series). */
   calendarId: string;
+  /** « Occupé(e) » (its whole series): keeps its contributors busy; false: it blocks nothing. */
+  busy: boolean;
   /** The event (its series) is archived: hidden by default, read only. */
   archived: boolean;
   contributorIds: string[];
@@ -701,6 +703,7 @@ function eventData(event: Awaited<ReturnType<typeof parseEvent>>) {
     travelAfter: event.travelAfter,
     projectId: event.projectId,
     calendarId: event.calendarId,
+    busy: event.busy,
   };
 }
 
@@ -1066,6 +1069,7 @@ const SERIES_FIELDS = [
   'reminders',
   'projectId',
   'calendarId',
+  'busy',
   'contributorIds',
   'relationIds',
   'beneficiaryIds',
@@ -1628,6 +1632,7 @@ export function toOccurrence(event: EventWithRelations, date: string | null, giv
     projectId: event.projectId,
     calendarId: event.calendarId,
     archived: event.archivedAt !== null,
+    busy: event.busy,
     ...relationIdsOf(event),
     savedCountdownIds: event.savedCountdowns.map((saved) => saved.id),
     routineLinks: linksWithin(event.routineLinks, startDate, endDate),
@@ -2017,6 +2022,7 @@ function seriesInput(event: EventWithRelations, date: string): CalendarEventInpu
     travelAfter: event.travelAfter,
     projectId: event.projectId,
     calendarId: event.calendarId,
+    busy: event.busy,
     ...relationIdsOf(event),
     routineLinks: linksWithin(event.routineLinks, date, addDays(date, span)),
   };

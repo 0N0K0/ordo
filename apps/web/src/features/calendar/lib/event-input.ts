@@ -65,6 +65,7 @@ export function occurrenceInput(occurrence: EventOccurrence): CalendarEventInput
     travelAfter: occurrence.travelAfter,
     projectId: occurrence.projectId,
     calendarId: occurrence.calendarId,
+    busy: occurrence.busy,
     contributorIds: occurrence.contributorIds,
     relationIds: occurrence.relationIds,
     beneficiaryIds: occurrence.beneficiaryIds,

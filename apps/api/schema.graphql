@@ -613,6 +613,11 @@ input CalendarEventInput {
   """Relations the event is for; none: none."""
   beneficiaryRelationIds: [ID!]
 
+  """
+  « Occupé(e) » (the whole series): keeps its contributors busy; false: it blocks nothing; true when omitted.
+  """
+  busy: Boolean
+
   """Calendar; the first one of the workspace when omitted."""
   calendarId: ID
   categoryIds: [ID!]!
@@ -675,6 +680,11 @@ type CalendarEventOccurrence {
 
   """« Bénéficiaires »: relations the event is for."""
   beneficiaryRelationIds: [ID!]!
+
+  """
+  « Occupé(e) » (its whole series): keeps its contributors busy; false: it blocks nothing.
+  """
+  busy: Boolean!
   calendarId: ID!
 
   """Cancelled, kept in the calendar."""

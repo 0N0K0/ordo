@@ -298,6 +298,8 @@ export function eventLines(event: ExportedEvent, stamp: Date): string[] {
     // All-day: the end date is exclusive.
     fields.allDay ? moment('DTEND', addDays(fields.endDate, 1), null) : moment('DTEND', fields.endDate, fields.endTime),
     ...(fields.calledOff ? ['STATUS:CANCELLED'] : ['STATUS:CONFIRMED']),
+    // « Occupé(e) » of the whole series: shown as busy time, or free time, by the calendar apps.
+    event.busy ? 'TRANSP:OPAQUE' : 'TRANSP:TRANSPARENT',
   ];
 
   const series = [

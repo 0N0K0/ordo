@@ -22,6 +22,8 @@ export interface BusyEvent {
   /** Routines it is about: the day that identifies each occurrence, and the day it shows on (another one when moved and kept apart). */
   routineLinks?: readonly { routineId: string; date: string; shownDate?: string }[];
   calledOff: boolean;
+  /** « Occupé(e) »; false: it keeps nobody busy (a delivery to wait for at home, tasks doable meanwhile). */
+  busy: boolean;
 }
 
 /** What is done by someone: its assignees (none: « Moi »), and the task it is, if any. */
@@ -42,7 +44,7 @@ export interface BusyItem {
 const peopleOf = (ids: readonly string[], meId: string | null) => (ids.length ? [...ids] : meId ? [meId] : []);
 
 /**
- * Event that keeps a task or a routine from being done at a moment: not called off, at that moment (an all-day one
+ * Event that keeps a task or a routine from being done at a moment: « Occupé(e) », not called off, at that moment (an all-day one
  * the whole day), with one of its contributors (an event without any, and an item without assignee, count as
  * « Moi »), and not about that task, nor about that routine that day.
  * @param {readonly BusyEvent[]} events Event occurrences around the moment.
@@ -57,6 +59,7 @@ export function blockingEvent(events: readonly BusyEvent[], item: BusyItem, meId
   if (people.size === 0) return undefined;
   return events.find(
     (event) =>
+      event.busy &&
       !event.calledOff &&
       !(item.taskId && event.taskIds.includes(item.taskId)) &&
       !(item.routineId && event.routineLinks?.some((link) => link.routineId === item.routineId && (link.shownDate ?? link.date) === day)) &&

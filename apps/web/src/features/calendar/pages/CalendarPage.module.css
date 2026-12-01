@@ -134,6 +134,12 @@
     filter: grayscale(0.6);
   }
 
+  /* Event not « Occupé(e) »: its outline alone, in the colors set with it. */
+  .free {
+    /* Bordures */
+    border-width: 2px !important;
+  }
+
   /* Several calendars: a stripe of the calendar color on the left. */
   .calendarStripe {
     /* Bordures */
