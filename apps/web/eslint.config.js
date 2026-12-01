@@ -607,6 +607,12 @@ const RESTRICTED_SYNTAX = [
     selector: "ObjectExpression > SpreadElement > CallExpression[callee.name='occurrenceInput']",
     message: 'Utiliser scopedInput(occurrence, scope, change) ou withDays(input, start, end) (features/calendar/lib/event-input) : champs de la série et liens de routines déplacés avec les jours.',
   },
+  // Stable keys of the items of a list edited in place: one hook (useItemKeys), never their position nor a WeakMap of
+  // its own.
+  {
+    selector: "NewExpression[callee.name='WeakMap']",
+    message: 'Utiliser useItemKeys() (lib/use-item-keys) : clés stables des éléments d’une liste modifiée sur place.',
+  },
   // Tab of a page: unknown tabs fall back (usePageTab).
   {
     selector: "CallExpression[callee.property.name='get'][arguments.0.value='tab']",

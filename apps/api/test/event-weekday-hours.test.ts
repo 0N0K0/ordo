@@ -183,4 +183,42 @@ describe('hours of an event by weekday', () => {
     expect(lines.filter((line) => line === 'BEGIN:VEVENT')).toHaveLength(1);
     expect(lines).toContain('UID:ev@ordo');
   });
+
+  it('a night on a line: its occurrences end the next day, reminders from the end and busy time follow', () => {
+    const night = course([], { weekdayHours: [{ weekdays: [4], startTime: '22:00', endTime: '01:00' }], reminders: [{ before: 10, at: null, anchor: 'end' }] } as Partial<EventWithRelations>);
+    const shown = occurrences(night);
+    expect(shown.slice(0, 2).map((item) => [item.startDate, item.startTime, item.endDate, item.endTime])).toEqual([
+      ['2026-11-02', '18:00', '2026-11-02', '19:00'],
+      ['2026-11-05', '22:00', '2026-11-06', '01:00'],
+    ]);
+    expect(shown[1].end.toISOString()).toBe('2026-11-06T00:00:00.000Z');
+    // 10 min before its end, Friday 00:50 Paris.
+    expect(eventRings(shown).find((ring) => ring.occurrence.startDate === '2026-11-05')?.at.toISOString()).toBe('2026-11-05T23:50:00.000Z');
+    const busy = shown.map((item) => ({ ...item, contributorIds: [], taskIds: [] }));
+    expect(blockingEvent(busy, { assigneeIds: [] }, 'me', new Date('2026-11-05T23:30:00Z'), '2026-11-06')?.label).toBe('Cours');
+  });
+
+  it('iCalendar: the VEVENT of a night line ends the next day', () => {
+    const night = course([], { weekdayHours: [{ weekdays: [4], startTime: '22:00', endTime: '01:00' }] } as Partial<EventWithRelations>);
+    const [monday, thursday] = eventLines(night, new Date('2026-11-01T00:00:00Z')).join('\n').split('BEGIN:VEVENT').slice(1);
+    expect(monday).toContain('DTEND;TZID=Europe/Paris:20261102T190000');
+    expect(thursday).toContain('DTSTART;TZID=Europe/Paris:20261105T220000');
+    expect(thursday).toContain('DTEND;TZID=Europe/Paris:20261106T010000');
+  });
+
+  it('a period « modifiée » with night hours of its own ends the next day; with day hours, the same day', () => {
+    const shown = occurrences(
+      course([
+        exception('2026-11-09', { to: parseDay('2026-11-12'), allDay: false, startTime: '23:00', endTime: '00:30' }),
+        exception('2026-11-16', { to: parseDay('2026-11-19'), allDay: false, startTime: '08:00', endTime: '09:00' }),
+      ]),
+    );
+    expect(shown.slice(2, 6).map((item) => [item.startDate, item.startTime, item.endDate, item.endTime])).toEqual([
+      ['2026-11-09', '23:00', '2026-11-10', '00:30'],
+      ['2026-11-12', '23:00', '2026-11-13', '00:30'],
+      ['2026-11-16', '08:00', '2026-11-16', '09:00'],
+      ['2026-11-19', '08:00', '2026-11-19', '09:00'],
+    ]);
+  });
 });
+

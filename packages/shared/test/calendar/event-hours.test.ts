@@ -9,6 +9,9 @@ import {
   shiftedSeries,
   shiftedWeekdayHours,
   withHoursOn,
+  weekdayHoursOverlaps,
+  weekdayHoursOverlapWarning,
+  lineEndDays,
   type CalendarEventInput,
   type Recurrence,
   type WeekdayHours,
@@ -58,10 +61,10 @@ const input = (weekdayHours: WeekdayHours[]): CalendarEventInput => ({
 describe('hours of an event by weekday', () => {
   it('each occurrence takes the hours of the line of its weekday, else the first ones (Monday / Thursday)', () => {
     const event = course([THURSDAY]);
-    expect(eventHoursOn(event, '2026-11-02')).toEqual({ startTime: '18:00', endTime: '19:00' });
-    expect(eventHoursOn(event, '2026-11-05')).toEqual({ startTime: '19:00', endTime: '20:30' });
-    expect(eventHoursOn(event, '2026-11-12')).toEqual({ startTime: '19:00', endTime: '20:30' });
-    expect(eventHoursOn({ ...event, allDay: true }, '2026-11-05')).toEqual({ startTime: null, endTime: null });
+    expect(eventHoursOn(event, '2026-11-02')).toMatchObject({ startTime: '18:00', endTime: '19:00' });
+    expect(eventHoursOn(event, '2026-11-05')).toMatchObject({ startTime: '19:00', endTime: '20:30' });
+    expect(eventHoursOn(event, '2026-11-12')).toMatchObject({ startTime: '19:00', endTime: '20:30' });
+    expect(eventHoursOn({ ...event, allDay: true }, '2026-11-05')).toMatchObject({ startTime: null, endTime: null });
   });
 
   it('offered for a weekly series on two weekdays at least, with hours, on a single day; every n weeks too', () => {
@@ -70,7 +73,9 @@ describe('hours of an event by weekday', () => {
     expect(eventHoursOffered(course([], { recurrence: { ...MON_THU, weekdays: [1] } }))).toBeNull();
     expect(eventHoursOffered(course([], { recurrence: { ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' } }))).toBeNull();
     expect(eventHoursOffered(course([], { allDay: true }))).toBeNull();
-    expect(eventHoursOffered(course([], { endDate: '2026-11-03' }))).toBeNull();
+    // Ending the next day (a night): offered; later: not.
+    expect(eventHoursOffered(course([], { endDate: '2026-11-03' }))).toEqual([1, 4]);
+    expect(eventHoursOffered(course([], { endDate: '2026-11-04' }))).toBeNull();
     expect(eventHoursOffered(course([], { recurrence: null }))).toBeNull();
   });
 
@@ -82,23 +87,24 @@ describe('hours of an event by weekday', () => {
     const result = calendarEventInputSchema.safeParse(input([THURSDAY, { weekdays: [4], startTime: '08:00', endTime: '09:00' }]));
     expect(result.success).toBe(false);
     expect(result.error?.issues.map((issue) => [issue.path.join('.'), issue.message])).toEqual([['weekdayHours.1.weekdays', 'Un jour est choisi deux fois.']]);
-    expect(calendarEventInputSchema.safeParse(input([{ weekdays: [4], startTime: '20:00', endTime: '19:00' }])).error?.issues[0].message).toBe('La fin doit suivre le début.');
+    // An end before the start: a night, never refused.
+    expect(calendarEventInputSchema.safeParse(input([{ weekdays: [4], startTime: '22:00', endTime: '01:00' }])).success).toBe(true);
     expect(calendarEventInputSchema.safeParse(input([THURSDAY])).success).toBe(true);
   });
 
   it('a weekday no longer repeated leaves its line on saving, a line without a day goes; never refused', () => {
     const lines = [{ weekdays: [2, 4], startTime: '08:00', endTime: '09:00' }, { weekdays: [5], startTime: '10:00', endTime: '11:00' }];
     const kept = eventHoursKept(course(lines, { recurrence: { ...MON_THU, weekdays: [1, 2] } }));
-    expect(kept).toEqual({ startTime: '18:00', endTime: '19:00', weekdayHours: [{ weekdays: [2], startTime: '08:00', endTime: '09:00' }] });
+    expect(kept).toMatchObject({ startTime: '18:00', endTime: '19:00', weekdayHours: [{ weekdays: [2], startTime: '08:00', endTime: '09:00' }] });
     // No longer on several weekdays: no other line, the hours of the weekday left (Monday removed: Thursday keeps its own).
-    expect(eventHoursKept(course([THURSDAY], { recurrence: { ...MON_THU, weekdays: [4] } }))).toEqual({ startTime: '19:00', endTime: '20:30', weekdayHours: [] });
-    expect(eventHoursKept(course([THURSDAY], { recurrence: { ...MON_THU, weekdays: [1] } }))).toEqual({ startTime: '18:00', endTime: '19:00', weekdayHours: [] });
+    expect(eventHoursKept(course([THURSDAY], { recurrence: { ...MON_THU, weekdays: [4] } }))).toMatchObject({ startTime: '19:00', endTime: '20:30', weekdayHours: [] });
+    expect(eventHoursKept(course([THURSDAY], { recurrence: { ...MON_THU, weekdays: [1] } }))).toMatchObject({ startTime: '18:00', endTime: '19:00', weekdayHours: [] });
     // No longer repeated, from a Thursday (its first day): the Thursday hours.
-    expect(eventHoursKept({ ...course([THURSDAY], { recurrence: null }), startDate: '2026-11-05', endDate: '2026-11-05' })).toEqual({ startTime: '19:00', endTime: '20:30', weekdayHours: [] });
+    expect(eventHoursKept({ ...course([THURSDAY], { recurrence: null }), startDate: '2026-11-05', endDate: '2026-11-05' })).toMatchObject({ startTime: '19:00', endTime: '20:30', weekdayHours: [] });
     // All day: none.
-    expect(eventHoursKept({ ...course([THURSDAY], { allDay: true }), startTime: null, endTime: null })).toEqual({ startTime: null, endTime: null, weekdayHours: [] });
+    expect(eventHoursKept({ ...course([THURSDAY], { allDay: true }), startTime: null, endTime: null })).toMatchObject({ startTime: null, endTime: null, weekdayHours: [] });
     // Each weekday chosen on another line: the first one of them becomes the first hours.
-    expect(eventHoursKept(course([{ weekdays: [1, 4], startTime: '19:00', endTime: '20:30' }]))).toEqual({ startTime: '19:00', endTime: '20:30', weekdayHours: [] });
+    expect(eventHoursKept(course([{ weekdays: [1, 4], startTime: '19:00', endTime: '20:30' }]))).toMatchObject({ startTime: '19:00', endTime: '20:30', weekdayHours: [] });
     // A line added, no day chosen yet: kept (the input asks for one).
     expect(eventHoursKept(course([{ weekdays: [], startTime: '08:00', endTime: '09:00' }])).weekdayHours).toHaveLength(1);
   });
@@ -112,7 +118,7 @@ describe('hours of an event by weekday', () => {
     // Dragged a day later with « Toutes »: Tuesday / Friday, the Friday line at the Thursday hours.
     const [moved] = shiftedSeries(MON_THU, '2026-11-02', 1);
     expect(moved.rule?.weekdays).toEqual([2, 5]);
-    expect(eventHoursKept({ ...course([]), startDate: '2026-11-03', endDate: '2026-11-03', recurrence: moved.rule, weekdayHours: shiftedWeekdayHours([THURSDAY], 1) })).toEqual({
+    expect(eventHoursKept({ ...course([]), startDate: '2026-11-03', endDate: '2026-11-03', recurrence: moved.rule, weekdayHours: shiftedWeekdayHours([THURSDAY], 1) })).toMatchObject({
       startTime: '18:00',
       endTime: '19:00',
       weekdayHours: [{ ...THURSDAY, weekdays: [5] }],
@@ -123,5 +129,38 @@ describe('hours of an event by weekday', () => {
     const event = course([THURSDAY]);
     expect(withHoursOn(event, '2026-11-05', { startTime: '20:00', endTime: '21:00' })).toMatchObject({ startTime: '18:00', endTime: '19:00', weekdayHours: [{ weekdays: [4], startTime: '20:00', endTime: '21:00' }] });
     expect(withHoursOn(event, '2026-11-02', { startTime: '17:00', endTime: '18:00' })).toMatchObject({ startTime: '17:00', endTime: '18:00', weekdayHours: [THURSDAY] });
+  });
+
+  it('a night on a line: its end the next day; a line become the first hours gives its last day', () => {
+    const night = { weekdays: [4], startTime: '22:00', endTime: '01:00' };
+    expect(lineEndDays(night)).toBe(1);
+    expect(lineEndDays(THURSDAY)).toBe(0);
+    expect(eventHoursOn(course([night]), '2026-11-05')).toEqual({ startTime: '22:00', endTime: '01:00', endDays: 1 });
+    expect(eventHoursOn(course([night]), '2026-11-02')).toEqual({ startTime: '18:00', endTime: '19:00', endDays: null });
+    // Monday removed: the Thursday night becomes the event's hours, ending the next day.
+    expect(eventHoursKept(course([night], { recurrence: { ...MON_THU, weekdays: [4] } }))).toEqual({ startTime: '22:00', endTime: '01:00', endDays: 1, weekdayHours: [] });
+    expect(eventHoursKept(course([night])).endDays).toBe(0);
+  });
+
+  it('hours past midnight on a day of a line (dragged with its series): only that line becomes a night', () => {
+    const moved = withHoursOn(course([THURSDAY]), '2026-11-05', { startTime: '23:00', endTime: '00:30' });
+    expect(moved).toMatchObject({ startTime: '18:00', endTime: '19:00', endDate: '2026-11-02', weekdayHours: [{ weekdays: [4], startTime: '23:00', endTime: '00:30' }] });
+  });
+
+  it('overlapping hours from a day to the next are told, never refused', () => {
+    const lines = [
+      { weekdays: [4], startTime: '22:00', endTime: '01:00' },
+      { weekdays: [5], startTime: '00:30', endTime: '02:00' },
+    ];
+    const event = course(lines, { recurrence: { ...MON_THU, weekdays: [1, 4, 5] } });
+    const overlaps = weekdayHoursOverlaps(event);
+    expect(weekdayHoursOverlapWarning(overlaps)).toBe('Des horaires se chevauchent : le jeudi 22:00–01:00 et le vendredi 00:30–02:00.');
+    expect(calendarEventInputSchema.safeParse({ ...input(lines), recurrence: event.recurrence }).success).toBe(true);
+    // Friday from 01:00: none.
+    expect(weekdayHoursOverlaps(course([lines[0], { ...lines[1], startTime: '01:00' }], { recurrence: event.recurrence }))).toEqual([]);
+    // Sunday night to Monday: every week only.
+    const sunday = { weekdays: [7], startTime: '23:00', endTime: '19:00' };
+    expect(weekdayHoursOverlaps(course([sunday], { recurrence: { ...MON_THU, weekdays: [1, 7] } }))).toHaveLength(1);
+    expect(weekdayHoursOverlaps(course([sunday], { recurrence: { ...MON_THU, weekdays: [1, 7], interval: 2 } }))).toEqual([]);
   });
 });

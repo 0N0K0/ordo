@@ -6,6 +6,7 @@ import {
   daysBetween,
   eventHoursOn,
   eventRowFlags,
+  weekdayLineAt,
   eventRuleExceptions,
   type EventExceptionRow,
   minutesToTime,
@@ -170,8 +171,10 @@ export function scopedInput(occurrence: EventOccurrence, scope: CalendarEventSco
   const { startDate, endDate, startTime, endTime, ...rest } = change;
   // The day of its rule: the hours of its weekday in its series are those changed (a one-off event, its own).
   const ruleDay = scope === 'THIS' ? null : occurrence.occurrenceDate;
+  const span = daysBetween(base.startDate, base.endDate);
   /**
-   * Input with the hours given, on its weekday in its series.
+   * Input with the hours given, on its weekday in its series: the line of « Horaires » of that weekday takes them (a
+   * night when its end is not after its start), the days of the series keeping their length.
    * @param {CalendarEventInput} input Input.
    * @param {{ startTime?: string | null, endTime?: string | null }} hours Hours given (none: unchanged).
    * @returns {CalendarEventInput} Input.
@@ -181,13 +184,15 @@ export function scopedInput(occurrence: EventOccurrence, scope: CalendarEventSco
     // One not given stays as it is that day.
     const now = ruleDay ? eventHoursOn(input, ruleDay) : input;
     const given = { startTime: hours.startTime === undefined ? now.startTime : hours.startTime, endTime: hours.endTime === undefined ? now.endTime : hours.endTime };
-    return ruleDay && !input.allDay ? withHoursOn(input, ruleDay, given) : { ...input, ...given };
+    if (!ruleDay || input.allDay) return { ...input, ...given };
+    const timed = withHoursOn(input, ruleDay, given);
+    return weekdayLineAt(input, ruleDay) >= 0 ? withDays(timed, timed.startDate, addDays(timed.startDate, span)) : timed;
   };
-  const dayHours = ruleDay ? eventHoursOn(base, ruleDay) : base;
+  const dayHours = ruleDay ? eventHoursOn(base, ruleDay) : { ...base, endDays: null };
   const timed = startTime && endTime && occurrence.startTime && occurrence.endTime && dayHours.startTime && dayHours.endTime;
   if (scope !== 'THIS' && occurrence.series && timed && !change.allDay) {
     const start = movedBy(base.startDate, dayHours.startTime!, minutesBetween(occurrence.startDate, occurrence.startTime!, startDate ?? occurrence.startDate, startTime));
-    const end = movedBy(base.endDate, dayHours.endTime!, minutesBetween(occurrence.endDate, occurrence.endTime!, endDate ?? occurrence.endDate, endTime));
+    const end = movedBy(addDays(base.startDate, dayHours.endDays ?? span), dayHours.endTime!, minutesBetween(occurrence.endDate, occurrence.endTime!, endDate ?? occurrence.endDate, endTime));
     return timedAs({ ...withDays(base, start.date, end.date < start.date ? start.date : end.date), ...rest }, { startTime: start.time, endTime: end.time });
   }
   if (startDate === undefined && endDate === undefined) return timedAs({ ...base, ...rest }, { startTime, endTime });

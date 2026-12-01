@@ -28,7 +28,7 @@ export const calendarEventInputSchema = z
     endDate: endDaySchema,
     endTime: timeOfDaySchema.nullable(),
     /**
-     * Other hours on some weekdays (« Horaires »), a weekly series on a single day only (`eventHoursOffered`): its first
+     * Other hours on some weekdays (« Horaires »), a weekly series ending the same day or the next one only (`eventHoursOffered`): its first
      * hours (`startTime`, `endTime`) are those of the days no line chooses; a weekday on one line at most. Kept to the
      * weekdays of its rule on saving (`eventHoursKept`); none: its hours every day.
      */
@@ -68,10 +68,6 @@ export const calendarEventInputSchema = z
     const end = `${event.endDate} ${event.allDay ? '' : (event.endTime ?? '')}`;
     // With hours, never a zero duration: the end strictly after the start.
     if (!endsAfter(start, end, !event.allDay)) context.addIssue({ code: 'custom', path: ['endDate'], message: END_AFTER_START });
-    // Each line on its day: its end after its start.
-    event.weekdayHours.forEach((line, index) => {
-      if (!endsAfter(line.startTime, line.endTime, true)) context.addIssue({ code: 'custom', path: ['weekdayHours', index, 'endTime'], message: END_AFTER_START });
-    });
     const twice = weekdayTwiceAt(event.weekdayHours);
     if (twice >= 0) context.addIssue({ code: 'custom', path: ['weekdayHours', twice, 'weekdays'], message: WEEKDAY_TWICE });
     if (event.recurrence?.until && event.recurrence.until < event.startDate) {

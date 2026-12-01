@@ -1,4 +1,5 @@
 import { Group, SegmentedControl, Stack } from '@mantine/core';
+import { useItemKeys } from '../../lib/use-item-keys';
 import { addDays, exceptionEnd, exceptionOverlapError, exceptionTakenRefusal, type DatedException, type RuleExceptionKind } from '@ordo/shared';
 import { useState, type ReactNode } from 'react';
 import { AddItemButton } from '../actions/AddItemButton';
@@ -55,27 +56,6 @@ interface PeriodExceptionsProps<E extends PeriodException> {
   onePerDays?: boolean;
 }
 
-/** Keys given to the exceptions in the list, one per exception object (`keyOf`). */
-interface ExceptionKeys {
-  ids: WeakMap<object, string>;
-  next: number;
-}
-
-/**
- * Key of an exception in the list: given once to its object, kept when it is replaced by its change (`replaced`), so
- * that a card keeps its place and its fold whatever its days become or the others do.
- * @param {ExceptionKeys} keys Keys given so far.
- * @param {object} exception Exception.
- * @param {object} [replaced] Exception it replaces. Optional.
- * @returns {string} Key.
- */
-function keyOf(keys: ExceptionKeys, exception: object, replaced?: object): string {
-  const known = keys.ids.get(exception) ?? (replaced && keys.ids.get(replaced));
-  const key = known ?? `exception-${(keys.next += 1)}`;
-  keys.ids.set(exception, key);
-  return key;
-}
-
 /** Days looked at for the first day of a new exception (a year). */
 const FREE_DAY_SCAN = 366;
 
@@ -126,7 +106,8 @@ export function PeriodExceptions<E extends PeriodException>({ exceptions, onChan
   // changed since (a new object) has its settings.
   const [deletedDays] = useState<ReadonlySet<object>>(() => new Set(exceptions.filter(isDeletedDay)));
   const [addedDays, setAddedDays] = useState<ReadonlySet<string>>(new Set());
-  const [keys] = useState<ExceptionKeys>(() => ({ ids: new WeakMap(), next: 0 }));
+  // Each card keeps its key, passed to the exception replacing it (`useItemKeys`).
+  const { keyOf } = useItemKeys<E>();
   const overlap = exceptionOverlapError([...taken, ...exceptions]);
   const refused = overlap && overlap.index >= taken.length ? { index: overlap.index - taken.length, message: overlap.message } : null;
   /**
@@ -137,11 +118,11 @@ export function PeriodExceptions<E extends PeriodException>({ exceptions, onChan
    */
   const replace = (index: number, next: E) => {
     // The change keeps the key of the exception it replaces.
-    keyOf(keys, next, exceptions[index]);
+    keyOf(next, exceptions[index]);
     onChange(exceptions.map((other, position) => (position === index ? next : other)));
   };
   const entries: ExceptionEntry[] = exceptions.map((exception, index) => {
-    const key = keyOf(keys, exception);
+    const key = keyOf(exception);
     // Still the exact days of another one (that one restored or changed since: gone).
     const pending = twin?.key === key && exceptions.some((other, position) => position !== index && other.date === twin.from && exceptionEnd(other) === twin.to) ? twin : null;
     const error = pending ? exceptionTakenRefusal(pending.from) : refused?.index === index ? refused.message : undefined;

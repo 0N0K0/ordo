@@ -3,7 +3,7 @@ import { DateField } from '../../../components/inputs/DateField';
 import { TimeSlotFields } from '../../../components/inputs/TimeSlotFields';
 import { LabelField } from '../../../components/inputs/LabelField';
 import { useEffect, useRef } from 'react';
-import { addDays, DAY_MINUTES, eventHoursOffered, eventHoursOn, eventRowKind, daysBetween, type WeekdayHours, exceptionOn, exceptionOverlapError, postponedRestoreRefusal, spanEnd, timeToMinutes, type Recurrence, DURATION_UNITS } from '@ordo/shared';
+import { addDays, DAY_MINUTES, eventHoursOffered, eventHoursOn, lineEndDays, weekdayHoursOverlaps, weekdayHoursOverlapWarning, weekdayLineAt, eventRowKind, daysBetween, type WeekdayHours, exceptionOn, exceptionOverlapError, postponedRestoreRefusal, spanEnd, timeToMinutes, type Recurrence, DURATION_UNITS } from '@ordo/shared';
 import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
 import { RuleEditor } from '../../../components/recurrence/RepetitionEditor';
 import { PeriodField } from '../../../components/inputs/PeriodField';
@@ -51,7 +51,7 @@ const eventMinutes = (value: EventDaysValue) =>
  * its exceptions: each change given with whether the length of the days changed. With hours: its day and its time slot
  * (`TimeSlotFields`: start, duration, end and its day); the whole day: its period of days.
  * The time slot gives its changes without committing them (`commit` false), and commits once a field is left (`onCommit`).
- * @param {{ value: EventDaysValue, onChange: (changes: Partial<EventDaysValue>, length: boolean, commit?: boolean) => void, onCommit?: () => void, error?: string, size?: 'xs' }} props Days, their change (committed unless `commit` is false), commit once a field of the time slot is left (optional), error (optional), smaller fields (optional).
+ * @param {{ value: EventDaysValue, onChange: (changes: Partial<EventDaysValue>, length: boolean, commit?: boolean) => void, onCommit?: () => void, error?: string, size?: 'xs', maxMinutes?: number }} props Days, their change (committed unless `commit` is false), commit once a field of the time slot is left (optional), error (optional), smaller fields (optional), longest time slot (optional: none).
  * @returns {JSX.Element} Fields.
  */
 function EventDays({
@@ -60,12 +60,14 @@ function EventDays({
   onCommit,
   error,
   size,
+  maxMinutes,
 }: {
   value: EventDaysValue;
   onChange: (changes: Partial<EventDaysValue>, length: boolean, commit?: boolean) => void;
   onCommit?: () => void;
   error?: string;
   size?: 'xs';
+  maxMinutes?: number;
 }) {
   return (
     <Stack gap="sm">
@@ -106,6 +108,7 @@ function EventDays({
             />
             <TimeSlotFields
               name="évènement"
+              maxMinutes={maxMinutes}
               value={{ start: value.startTime ?? '09:00', minutes: eventMinutes(value) }}
               onChange={(slot) => {
                 const endDate = addDays(value.startDate, slot.end.days);
@@ -330,11 +333,34 @@ export function EventRepetition({
     set(changes);
     onCommit?.();
   };
+  const offered = ruleLocked ? null : eventHoursOffered(value);
+  const span = daysBetween(value.startDate, value.endDate);
+  // A day of a line of its « Horaires » (as dragging it): its day and hours are those of the line of its weekday.
+  const lineAt = offered && !value.allDay ? weekdayLineAt(value, value.startDate) : -1;
+  const line = lineAt >= 0 ? value.weekdayHours[lineAt] : null;
+  const shown = line ? { ...value, startTime: line.startTime, endTime: line.endTime, endDate: addDays(value.startDate, lineEndDays(line)) } : value;
+  /**
+   * Changes of its day and hours, a day of a line: its hours go to the line (a night when the end is not after the
+   * start), its days keep the length of the event; the whole day, the event's own.
+   * @param {Partial<EventDaysValue>} changes Changes.
+   * @returns {Partial<EventTiming>} Changes of the event.
+   */
+  const ofDay = (changes: Partial<EventDaysValue>): Partial<EventTiming> => {
+    if (!line || changes.allDay !== undefined) return changes;
+    const { startTime, endTime, ...rest } = changes;
+    const lines = startTime && endTime ? value.weekdayHours.map((item, index) => (index === lineAt ? { ...item, startTime, endTime } : item)) : value.weekdayHours;
+    // The end of the line is told by its hours: the days of the event keep their length.
+    return { ...rest, endDate: addDays(rest.startDate ?? value.startDate, span), weekdayHours: lines };
+  };
   const days = (
     <EventDays
-      value={value}
+      value={shown}
       error={error}
-      onChange={(changes, length, commit = true) => {
+      // With « Horaires », each line 24 hours at most (a night ends the next day).
+      maxMinutes={offered && value.weekdayHours.length ? DAY_MINUTES : undefined}
+      onChange={(dayChanges, dayLength, commit = true) => {
+        const changes = ofDay(dayChanges);
+        const length = dayLength && !line;
         // Hours of its own, or other days of its own: the length of the rule follows them.
         const next = { ...changes, ...(value.recurrence && (changes.allDay === false || (length && value.recurrence.duration)) ? { recurrence: { ...value.recurrence, duration: null } } : {}) };
         // The time slot commits once a field is left (a number typed is not saved at each digit).
@@ -346,7 +372,6 @@ export function EventRepetition({
   );
   if (ruleLocked) return days;
   const rule = value.recurrence;
-  const offered = eventHoursOffered(value);
   return (
     <Stack gap="sm">
       {days}
@@ -364,7 +389,9 @@ export function EventRepetition({
       {offered && value.startTime && value.endTime && (
         <EventWeekdayHours
           days={offered}
-          first={{ startTime: value.startTime, endTime: value.endTime }}
+          first={{ startTime: value.startTime, endTime: value.endTime, minutes: eventMinutes(value) }}
+          onFirstChange={(slot) => set({ startTime: slot.start, endTime: slot.end.time, endDate: addDays(value.startDate, slot.end.days) })}
+          warning={weekdayHoursOverlapWarning(weekdayHoursOverlaps(value))}
           value={value.weekdayHours}
           onChange={(weekdayHours) => set({ weekdayHours })}
           onChoose={(weekdayHours) => choose({ weekdayHours })}

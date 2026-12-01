@@ -7,7 +7,7 @@ import { notifySuccess } from '../../../lib/notify';
 import { itemSelectProps } from '../../../components/items/item-look';
 
 import { Anchor, Badge, Fieldset, Select, Switch, Text } from '@mantine/core';
-import { eventHoursKept, eventHoursOn, formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, ruleApart, ruleExceptions, seriesOn, sharePeople, shiftedDates, shiftedSeries, shiftedWeekdayHours, shiftTime, storedRecurrence, withExceptions, withoutExceptions } from '@ordo/shared';
+import { addDays, eventHoursKept, eventHoursOn, formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, ruleApart, ruleExceptions, seriesOn, sharePeople, shiftedDates, shiftedSeries, shiftedWeekdayHours, shiftTime, storedRecurrence, withExceptions, withoutExceptions } from '@ordo/shared';
 import { ArrowArcRightIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { useRef, useState, type ReactNode } from 'react';
@@ -77,6 +77,17 @@ interface EventFormProps {
 
 /** Days, hours and repetition of an event: saved together, once chosen or left (`EventRepetition`'s `onCommit`). */
 const TIMING = ['allDay', 'startDate', 'startTime', 'endDate', 'endTime', 'weekdayHours', 'recurrence'] as const;
+
+/**
+ * Hours and last day of an event as saved (`eventHoursKept`: its « Horaires » kept to the weekdays of its rule; a line
+ * become its first hours gives its last day).
+ * @param {Parameters<typeof eventHoursKept>[0]} event Event.
+ * @returns {Pick<CalendarEventInput, 'startTime' | 'endTime' | 'endDate' | 'weekdayHours'>} Fields.
+ */
+function keptTiming(event: Parameters<typeof eventHoursKept>[0]): Pick<CalendarEventInput, 'startTime' | 'endTime' | 'endDate' | 'weekdayHours'> {
+  const { endDays, ...hours } = eventHoursKept(event);
+  return { ...hours, endDate: addDays(event.startDate, endDays) };
+}
 
 /** Value of the form holding the exceptions restored, changed or deleted in the exceptions modal, saved with the repetition. */
 const EXCEPTIONS_FIELD = 'pendingExceptions';
@@ -217,8 +228,8 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
           const savedRule = saved && withoutExceptions(saved.rule);
           if (savedRule && rule && JSON.stringify(ruleApart(savedRule).recurrence) !== JSON.stringify(ruleApart(rule).recurrence)) form.setFieldValue('recurrence', savedRule);
           // Its other hours by weekday turned with its rule, kept to its weekdays (as the API saved them).
-          const hours = eventHoursKept({ ...input, recurrence: savedRule ?? null, weekdayHours: shiftedWeekdayHours(input.weekdayHours, shift) });
-          if (JSON.stringify(hours.weekdayHours) !== JSON.stringify(input.weekdayHours ?? []) || hours.startTime !== input.startTime || hours.endTime !== input.endTime) form.setValues(hours);
+          const hours = keptTiming({ ...input, recurrence: savedRule ?? null, weekdayHours: shiftedWeekdayHours(input.weekdayHours, shift) });
+          if (JSON.stringify(hours.weekdayHours) !== JSON.stringify(input.weekdayHours ?? []) || hours.startTime !== input.startTime || hours.endTime !== input.endTime || hours.endDate !== input.endDate) form.setValues(hours);
           saveTarget.current = {
             eventId,
             occurrenceDate: input.recurrence ? input.startDate : null,
@@ -241,7 +252,9 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   const seriesFields = target.scope === 'THIS' && target.occurrenceDate !== null;
   // Its hours on the day shown: its own for one occurrence alone; else those of the line of its weekday (« Horaires »),
   // else its first ones.
-  const dayHours = seriesFields ? { startTime: values.startTime ?? null, endTime: values.endTime ?? null } : eventHoursOn(values, values.startDate);
+  const dayHours = seriesFields ? { startTime: values.startTime ?? null, endTime: values.endTime ?? null, endDays: null } : eventHoursOn(values, values.startDate);
+  // Its last day that day (a night of a line: the next one).
+  const dayEnd = dayHours.endDays === null ? values.endDate : addDays(values.startDate, dayHours.endDays);
   const { perso } = useActiveWorkspace();
   // Routines due on the days of the event (an occurrence each, as the agenda shows them: one moved there and kept apart
   // too, told by the day it comes from), with someone in common with it; those chosen stay.
@@ -558,11 +571,11 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                 onCommit={(always) => {
                   // Its other hours by weekday kept to the weekdays of its rule once a field is left or a choice made (never
                   // while typing); one occurrence alone sends those of its series as they are.
-                  if (!seriesFields) form.setValues(eventHoursKept(form.getValues()));
+                  if (!seriesFields) form.setValues(keptTiming(form.getValues()));
                   commit(always ? [...TIMING, EXCEPTIONS_FIELD] : TIMING, always);
                 }}
               />
-              <AvailabilityHint allDay={values.allDay} startDate={values.startDate} startTime={dayHours.startTime} endDate={values.endDate} endTime={dayHours.endTime} />
+              <AvailabilityHint allDay={values.allDay} startDate={values.startDate} startTime={dayHours.startTime} endDate={dayEnd} endTime={dayHours.endTime} />
               {occurrence && (
                 <TrackedTime
                   seconds={occurrence.trackedSeconds}

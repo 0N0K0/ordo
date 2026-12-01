@@ -1,4 +1,4 @@
-import { eventHoursOn, postponedRestoreRefusal, type CalendarEventInput } from '@ordo/shared';
+import { addDays, daysBetween, eventHoursOn, postponedRestoreRefusal, type CalendarEventInput } from '@ordo/shared';
 import { followingOffered } from '../lib/calendar-events';
 import { notifyError } from '../../../lib/notify';
 import { ArrowArcRightIcon } from '@phosphor-icons/react';
@@ -71,7 +71,11 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
   const fields = options.fields ?? (target.scope === 'THIS' ? occurrenceInput(occurrence) : seriesInput(occurrence));
   // Postponed or duplicated alone (a one-off event, without « Horaires »), a day of its series keeps the hours of that
   // day; one occurrence alone, its own.
-  const dayFields: CalendarEventInput = { ...fields, ...(target.scope === 'THIS' ? {} : eventHoursOn(fields, fields.startDate)), weekdayHours: [] };
+  const { endDays, ...dayHours } = eventHoursOn(fields, fields.startDate);
+  const dayFields: CalendarEventInput =
+    target.scope === 'THIS'
+      ? { ...fields, weekdayHours: [] }
+      : { ...fields, ...dayHours, endDate: addDays(fields.startDate, endDays ?? daysBetween(fields.startDate, fields.endDate)), weekdayHours: [] };
   const readOnly = options.readOnly ?? (occurrence.archived || calendarArchived);
   const savedCountdownIds = options.savedCountdownIds ?? occurrence.savedCountdownIds ?? [];
   // Nothing to do once done, by default.

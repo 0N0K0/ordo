@@ -1,4 +1,4 @@
-import { addDays, dayOfMonthOf, daysBetween, eventHoursOffered, fileName, firstHoursDays, formatDay, readWeekdayHours, lastOccurrenceTakingPlace, minutesBeforeMoment, readReminders, reminderAnchorOf, occurrenceDates, type ItemLink, type Recurrence, rhythmInterval, ruleValues, rulePattern, skippedDays, weekdayOfDate, zonedInstant } from '@ordo/shared';
+import { addDays, dayOfMonthOf, daysBetween, eventHoursOffered, fileName, firstHoursDays, formatDay, lineEndDays, readWeekdayHours, lastOccurrenceTakingPlace, minutesBeforeMoment, readReminders, reminderAnchorOf, occurrenceDates, type ItemLink, type Recurrence, rhythmInterval, ruleValues, rulePattern, skippedDays, weekdayOfDate, zonedInstant } from '@ordo/shared';
 import { prisma } from '../../db';
 import { orNotFound } from '../../graphql/errors';
 import { eventRule, occurrenceInclude, toOccurrence, type EventWithRelations } from './calendar-events';
@@ -255,13 +255,14 @@ export type ExportedEvent = Omit<EventWithRelations, 'categories'> & { categorie
  * Weekdays and hours of each VEVENT of a series: one for its first hours (the days no other line chooses), one per
  * line of other hours by weekday (« Horaires »); a single one, on every day of its rule, without them.
  * @param {ExportedEvent} event Event.
- * @returns {{ weekdays: number[] | null, startTime: string | null, endTime: string | null }[]} Groups (`weekdays` null: every day of its rule).
+ * @returns {{ weekdays: number[] | null, startTime: string | null, endTime: string | null, endDays: number }[]} Groups (`weekdays` null: every day of its rule; `endDays`: days from the start of an occurrence to its end, 1 for a night of a line).
  */
-function hoursGroups(event: ExportedEvent): { weekdays: number[] | null; startTime: string | null; endTime: string | null }[] {
+function hoursGroups(event: ExportedEvent): { weekdays: number[] | null; startTime: string | null; endTime: string | null; endDays: number }[] {
   const lines = readWeekdayHours(event.weekdayHours);
+  const first = { startTime: event.startTime, endTime: event.endTime, endDays: daysBetween(formatDay(event.startDate), formatDay(event.endDate)) };
   const offered = eventHoursOffered({ ...event, startDate: formatDay(event.startDate), endDate: formatDay(event.endDate), recurrence: eventRule(event) });
-  if (!offered || !lines.length) return [{ weekdays: null, startTime: event.startTime, endTime: event.endTime }];
-  return [{ weekdays: firstHoursDays(offered, lines), startTime: event.startTime, endTime: event.endTime }, ...lines];
+  if (!offered || !lines.length) return [{ weekdays: null, ...first }];
+  return [{ weekdays: firstHoursDays(offered, lines), ...first }, ...lines.map((line) => ({ ...line, endDays: lineEndDays(line) }))];
 }
 
 /**
@@ -343,7 +344,7 @@ export function eventLines(event: ExportedEvent, stamp: Date): string[] {
         allDay: event.allDay,
         startDate: first,
         startTime: group.startTime,
-        endDate: addDays(formatDay(event.endDate), daysBetween(seriesStart, first)),
+        endDate: addDays(first, group.endDays),
         endTime: group.endTime,
         calledOff: event.calledOff,
       }),
