@@ -73,6 +73,39 @@ export function taskPlacement({ startDate, endDate, dueDay: deadline, closed = f
   return { span, deadline: deadline && deadline !== span?.end ? deadline : null, overdue };
 }
 
+/** Days after today a task may take its day up to: past them, no day and no alert. */
+export const TASK_DAYS_AHEAD = 60;
+
+/** Days a task may take its day on (YYYY-MM-DD, both included), and whether the last one is its « Échéance ». */
+export interface TaskDaySpan {
+  from: string;
+  to: string;
+  /** Its last day is its real « Échéance »: none of its days with time for it is an alert. */
+  due: boolean;
+}
+
+/**
+ * Days a task may be done on, from today up to `TASK_DAYS_AHEAD` days after it: from its « Ouverture » (the one it goes
+ * by; today once past) to its real « Échéance » (`dueDay`); without « Ouverture », or with one after its real
+ * « Échéance », the day of its real « Échéance » alone; late (`isTaskOverdue`), today alone; an « Ouverture » without
+ * « Échéance », from it to the last day ahead, with no alert. None for a closed (done or cancelled) or archived task,
+ * one with neither date, or one whose days all fall after the last day ahead; days past it are left out, with no alert.
+ * @param {{ effectiveMinDate: string | null, dueDay: string | null, closed?: boolean, archived?: boolean }} task Task: its dates (YYYY-MM-DD), closed, archived.
+ * @param {string} today Today in Paris (YYYY-MM-DD).
+ * @returns {TaskDaySpan | null} Its days; null: none.
+ */
+export function taskDaySpan(
+  { effectiveMinDate, dueDay, closed = false, archived = false }: { effectiveMinDate: string | null; dueDay: string | null; closed?: boolean; archived?: boolean },
+  today: string,
+): TaskDaySpan | null {
+  if (closed || archived || (!dueDay && !effectiveMinDate)) return null;
+  if (isTaskOverdue({ dueDay, closed }, today)) return { from: today, to: today, due: true };
+  const last = addDays(today, TASK_DAYS_AHEAD);
+  const opening = effectiveMinDate && (!dueDay || effectiveMinDate <= dueDay) ? (effectiveMinDate < today ? today : effectiveMinDate) : dueDay!;
+  if (opening > last) return null;
+  return dueDay && dueDay <= last ? { from: opening, to: dueDay, due: true } : { from: opening, to: last, due: false };
+}
+
 /**
  * Why a task shows on a day of « Ma journée », in the order they are told: late (today only), its « Échéance » is that
  * day, its status is « en cours », its dates (« Début » – « Fin ») place it that day, its period « Ouverture » –

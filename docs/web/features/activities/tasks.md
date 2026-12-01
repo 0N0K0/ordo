@@ -81,7 +81,7 @@ Interne : `LabelDocuments` (documents CRUD par type de libellé), `useTasksMutat
   - Vues (`useTableViews`, `tableKey: 'tasks'`) avec les premières vues `TASK_VIEWS` (« En cours », « Mes tâches », « Toutes ») qui partent des colonnes par défaut du tableau `tasks` dans l’espace (lues par `useTableViews`).
   - Options de vue `events` et `eventPeriod` : lignes d’évènements (`useCalendarEvents`) mêlées aux tâches.
   - `handleMove` (interne) : glisser-déposer → `moveTask`, ou `bulkUpdateTasks` vers un autre groupe (statut, priorité, type, jalon, assigné, étiquette, sprint).
-  - `cells` (interne) : cellules d’une tâche (cellules de `inline-cells`, `extra-cells`) ou d’un évènement (`event-cells`).
+  - `cells` (interne) : cellules d’une tâche (cellules de `inline-cells`, `extra-cells`) ou d’un évènement (`event-cells`) ; avant le libellé d’une tâche, `TaskStateIcon`, puis `TaskDayAlert` quand elle est dans les `alerts` de `useDayBlocks(null)` (aucun jour avec assez de temps jusqu’à son échéance).
   - Menu de ligne (`RowActions`), ligne d’ajout (`AddTaskRow` avec `groupDefaults`), actions de sélection (`useTaskSelectionActions`).
 - Constantes internes : `EVENT_PERIOD_LABELS` (libellés des périodes), `TASK_VIEWS`.
 
@@ -89,7 +89,7 @@ Interne : `LabelDocuments` (documents CRUD par type de libellé), `useTasksMutat
 
 ### `components/TaskPanel.tsx`
 
-- `TaskPanel()` : panneau latéral (`SidePanel`) de la tâche de l’URL (`?task=`), par-dessus toute page ; squelette pendant le chargement, `DetailNotFound` si introuvable. Monté par `app/layout/AppLayout.tsx`.
+- `TaskPanel()` : panneau latéral (`SidePanel`) de la tâche de l’URL (`?task=`), par-dessus toute page ; squelette pendant le chargement, `DetailNotFound` si introuvable. Monté par `app/layout/AppLayout.tsx`. Sous « Ouverture et échéance », après « En retard. », `TaskDayAlert withWords` quand la tâche est dans les `alerts` de `useDayBlocks(null)`.
 - Internes :
   - `TaskDetail({ task, context })` : disposition commune `DetailLayout` ([Panneaux](../../components/panels.md#detaillayouttsx)). « Relations » et les groupes de droite réductibles (`PanelGroup collapsible`) : « Relations » réduit, à droite tous réduits sauf « Classement » ; résumés internes `summaries` (« Ressources » : liens, documents, listes d’achats de la tâche et fiches, par `useShoppingLists` et `useSheetLinks`, les requêtes de `TaskShopping` et `SheetsSection`, chargées une fois) ; « Charge » développé quand l’effort est en erreur. En-tête (`status`, comme le panneau d’une routine) : `TaskDoneButton` seul (fermer / rouvrir, toast avec « Annuler » comme la sélection ; désactivé si archivée ; pas de `TaskStateIcon`), numéro ; « Libellé » (enregistré en le quittant), menu `useTaskActions` (`ActionsMenu`) ; projet (→ transfert avec confirmation), badges GitHub (`TaskGithubBadge`, [Code web : GitHub](../cross-cutting/github.md)) / archivée, `SaveStatus` (`updateTask`, transfert ou texte en cours). Colonne principale : `TaskDescription`, groupe « Relations » (tâche parente, sous-tâches avec avancement et « Ajouter une sous-tâche », « Dépend de », « Bloque », « Relative à » : `LinkList`, fonction interne `linkList`), « Commentaires » (`TaskComments`). Colonne de droite (`PanelGroup`, titres `PANEL_GROUPS`) : « Classement » (statut, priorité, type, étiquettes), « Parties prenantes » (assignés, bénéficiaires), « Charge » (effort, `TrackedTime`), « Périodes » (jalon, sprints, dates, ouverture et échéance, temps morts `DeadTimesField` / `taskCountdownItem`, créneaux `SlotConditionBuilder`, `TaskHoursField`), « Alarmes » (`TaskRemindersField` de [Composants de saisie](../../components/inputs.md#itemreminderstsx), `SavedCountdownsField` `TASK`), le lieu seul (`TaskLocation`), « Ressources » (`TaskLinks`, `DocumentsField` de [Code web : documents liés](../cross-cutting/documents.md) sur `inProjectTree` du projet de la tâche, enregistré par `save`, `TaskShopping`, `SheetsSection`). Changer de projet hors de l’arborescence demande confirmation quand la tâche a des liens (`hasTreeLinks`) ou des sous-tâches. Chaque champ est enregistré dès qu’il change ; le libellé et l’effort en les quittant (`useFieldSave` sur `taskPanelFormSchema`, enregistrés aussi à la fermeture du panneau ; Entrée dans le libellé aussi). Tâche archivée : `readOnly` de `DetailLayout` (tout désactivé sauf le menu).
   - `LinkList({ label, tasks, candidates, context, onAdd, onRemove })` : liste « Bloque » / « Dépend de » / « Relative à » avec « Retirer » et « Ajouter une tâche » (`TaskSelect`).
@@ -215,6 +215,10 @@ Petits composants communs des tâches :
 | `TaskStateIcon({ closed, cancelled?, blocked? })`                                  | Icône ouverte (cercle vert), terminée (coche violette), annulée (cercle barré gris), bloquée (cadenas rouge), avec info-bulle. | partout                       |
 
 Internes : `NEW_LABEL_TITLES`, `useLabelCreator(kind)` (ouvre le formulaire du libellé tapé via `itemCreator`).
+
+### `components/TaskDayAlert.tsx`
+
+- `TaskDayAlert({ withWords?, size? })` : alerte d’une tâche dont aucun jour jusqu’à son échéance n’a assez de temps (`useDayBlocks`, `alerts` ; règle dans [Agenda › Jour d’une tâche](../../../features/activities/calendar.md#ce-que-lagenda-affiche)) : triangle orange (`YesNoIcon`, `WARNING_YES_ICONS`) nommé « Planning à réorganiser pour pouvoir réaliser la tâche dans le temps imparti » (`TASK_DAY_ALERT`, infobulle et nom accessible) ; `withWords` : les mots à côté (`AlertWords`). La seule brique de ce badge : ligne du tableau (`TaskBoard`), panneau (`TaskPanel`), « Ma journée » (`MyDayRowView`), agenda (`CalendarPage`, élément de la ligne journée entière).
 
 ### `components/TaskDoneButton.tsx`
 

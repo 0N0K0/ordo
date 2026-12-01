@@ -477,24 +477,78 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
   return blocks;
 }
 
+/** A task to place once in a period: on the first of its days with time for it. */
+export interface PeriodTask {
+  /** The task as an item (its key, `itemId`: the task); its windows are those of each of its days. */
+  item: DayBlockItem;
+  /** Days it may go to, in order, each with its range that day (`taskRange`). */
+  days: readonly { day: string; windows: readonly DayInterval[] | null }[];
+  /** Its last day is its « Échéance »: none of its days with time for it is an alert. */
+  due: boolean;
+}
+
+/** Blocks of the days of a period, the day of each task placed, and the tasks with no day having time for them. */
+export interface PeriodBlocks {
+  /** Blocks of each day with items, by key. */
+  byDay: Map<string, Map<string, DayBlock>>;
+  /** Day of the block of each task placed, by task (`itemId`). */
+  taskDays: Map<string, string>;
+  /** Tasks of « Moi » none of whose days up to their « Échéance » has time for them (`itemId`). */
+  unplaced: Set<string>;
+}
+
 /**
  * Blocks of the days of a period, day by day in order (`dayBlocks`): a block of a day running past its midnight (a
- * night) is skipped by the blocks of the day after (`carried`).
- * @param {readonly { day: string, item: DayBlockItem }[]} entries Routines and tasks, each on its day.
+ * night) is skipped by the blocks of the day after (`carried`). Each task of « Moi » (`tasks`) gets one block only, on
+ * the first of its days where it has time: there, in the order of the chaining (`chainOrder`), it keeps a block of
+ * `dayBlocks` within its range (without range: a block at all), else it is left out of that day and tried the day
+ * after; once placed, it is not tried again. A task whose days run to its « Échéance » with none having time for it is
+ * `unplaced` (an alert); the tasks of others are neither placed nor alerts. A task waits for those blocking it on the same
+ * day only. Each day reads the events from the day before to the day after the
+ * end of its longest range only.
+ * @param {readonly { day: string, item: DayBlockItem }[]} entries Routines (and items fixed on a day), each on its day.
  * @param {Omit<DayBlocksContext, 'day' | 'carried'>} context « Moi », events, slots.
- * @returns {Map<string, Map<string, DayBlock>>} Blocks of each day with items, by key.
+ * @param {readonly PeriodTask[]} [tasks] Tasks to place once, each with its days. Optional. Default = none.
+ * @returns {PeriodBlocks} Blocks by day, day of each task, tasks with no day.
  */
-export function periodBlocks(entries: readonly { day: string; item: DayBlockItem }[], context: Omit<DayBlocksContext, 'day' | 'carried'>): Map<string, Map<string, DayBlock>> {
+export function periodBlocks(
+  entries: readonly { day: string; item: DayBlockItem }[],
+  context: Omit<DayBlocksContext, 'day' | 'carried'>,
+  tasks: readonly PeriodTask[] = [],
+): PeriodBlocks {
   const byDay = groupBy(entries, (entry) => entry.day);
+  const mine = tasks.filter((task) => isMine(task.item, context.meId) && task.days.length);
+  const tryOn = new Map<string, DayBlockItem[]>();
+  for (const task of mine)
+    for (const { day, windows } of task.days) {
+      const list = tryOn.get(day) ?? [];
+      list.push({ ...task.item, windows });
+      tryOn.set(day, list);
+    }
   const result = new Map<string, Map<string, DayBlock>>();
+  const taskDays = new Map<string, string>();
   let carried: { day: string; intervals: DayInterval[] } = { day: '', intervals: [] };
-  for (const [day, items] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
-    const placed = dayBlocks(
-      items.map((entry) => entry.item),
-      { ...context, day, carried: carried.day === addDays(day, -1) ? carried.intervals : [] },
-    );
-    result.set(day, placed);
+  for (const day of [...new Set([...byDay.keys(), ...tryOn.keys()])].sort()) {
+    const fixed = (byDay.get(day) ?? []).map((entry) => entry.item);
+    let trying = (tryOn.get(day) ?? []).filter((item) => !taskDays.has(item.itemId));
+    // The events around the day only: from the day before (its travel) to the day after the end of the longest range
+    // (a night, a window over several days).
+    const reach = Math.max(DAY_MINUTES, ...[...fixed, ...trying].flatMap((item) => item.windows ?? []).map((window) => window.end));
+    const [before, after] = [addDays(day, -1), addDays(day, Math.ceil(reach / DAY_MINUTES))];
+    const events = context.events.filter((event) => event.startDate <= after && event.endDate >= before);
+    const dayContext = { ...context, events, day, carried: carried.day === addDays(day, -1) ? carried.intervals : [] };
+    let placed = dayBlocks([...fixed, ...trying], dayContext);
+    for (;;) {
+      // The first task in the chaining without a block within its range: left out, the others placed again.
+      const failing = chainOrder(trying).find((item) => !placed.get(item.key) || placed.get(item.key)!.overflow);
+      if (!failing) break;
+      trying = trying.filter((item) => item !== failing);
+      placed = dayBlocks([...fixed, ...trying], dayContext);
+    }
+    for (const item of trying) taskDays.set(item.itemId, day);
+    if (placed.size || fixed.length) result.set(day, placed);
     carried = { day, intervals: [...placed.values()].filter((block) => block.back > DAY_MINUTES).map((block) => ({ start: block.leave - DAY_MINUTES, end: block.back - DAY_MINUTES })) };
   }
-  return result;
+  const unplaced = new Set(mine.filter((task) => task.due && !taskDays.has(task.item.itemId)).map((task) => task.item.itemId));
+  return { byDay: result, taskDays, unplaced };
 }

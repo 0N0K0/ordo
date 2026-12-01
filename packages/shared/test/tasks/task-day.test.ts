@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isTaskOverdue, taskDayReasons, taskPlacement, type DayTask } from '../../src/tasks/task-day';
+import { isTaskOverdue, taskDayReasons, taskDaySpan, taskPlacement, type DayTask } from '../../src/tasks/task-day';
 
 const TODAY = '2026-11-25';
 
@@ -85,5 +85,39 @@ describe('taskDayReasons: why a task shows on a day of « Ma journée »', () =>
     expect(taskDayReasons(closedAt('2026-10-24T22:00:00Z'), '2026-10-25', '2026-10-26')).toEqual(['done']);
     expect(taskDayReasons(closedAt('2026-10-25T22:59:00Z'), '2026-10-25', '2026-10-26')).toEqual(['done']);
     expect(taskDayReasons(closedAt('2026-10-25T23:00:00Z'), '2026-10-26', '2026-10-26')).toEqual(['done']);
+  });
+});
+
+describe('taskDaySpan: days a task may take its day on', () => {
+  const TODAY = '2026-09-17';
+
+  it('runs from its « Ouverture » (today once past) to its real « Échéance »', () => {
+    expect(taskDaySpan({ effectiveMinDate: '2026-09-15', dueDay: '2026-09-19' }, TODAY)).toEqual({ from: TODAY, to: '2026-09-19', due: true });
+    expect(taskDaySpan({ effectiveMinDate: '2026-09-18', dueDay: '2026-09-19' }, TODAY)).toEqual({ from: '2026-09-18', to: '2026-09-19', due: true });
+  });
+
+  it('without « Ouverture » (or one after its « Échéance »): the day of its « Échéance » only', () => {
+    expect(taskDaySpan({ effectiveMinDate: null, dueDay: '2026-09-19' }, TODAY)).toEqual({ from: '2026-09-19', to: '2026-09-19', due: true });
+    expect(taskDaySpan({ effectiveMinDate: '2026-09-20', dueDay: '2026-09-19' }, TODAY)).toEqual({ from: '2026-09-19', to: '2026-09-19', due: true });
+  });
+
+  it('late: today only', () => {
+    expect(taskDaySpan({ effectiveMinDate: '2026-09-01', dueDay: '2026-09-10' }, TODAY)).toEqual({ from: TODAY, to: TODAY, due: true });
+  });
+
+  it('an « Ouverture » without « Échéance »: up to the last day ahead, with no alert; neither date: none', () => {
+    expect(taskDaySpan({ effectiveMinDate: '2026-09-20', dueDay: null }, TODAY)).toEqual({ from: '2026-09-20', to: '2026-11-16', due: false });
+    expect(taskDaySpan({ effectiveMinDate: null, dueDay: null }, TODAY)).toBeNull();
+  });
+
+  it('past the days ahead: cut, with no alert; all after them: none', () => {
+    expect(taskDaySpan({ effectiveMinDate: null, dueDay: '2026-12-01' }, TODAY)).toBeNull();
+    expect(taskDaySpan({ effectiveMinDate: '2026-11-10', dueDay: '2026-12-01' }, TODAY)).toEqual({ from: '2026-11-10', to: '2026-11-16', due: false });
+  });
+
+  it('closed (done or cancelled) or archived: none', () => {
+    expect(taskDaySpan({ effectiveMinDate: null, dueDay: '2026-09-19', closed: true }, TODAY)).toBeNull();
+    expect(taskDaySpan({ effectiveMinDate: null, dueDay: '2026-09-10', closed: true }, TODAY)).toBeNull();
+    expect(taskDaySpan({ effectiveMinDate: null, dueDay: '2026-09-19', archived: true }, TODAY)).toBeNull();
   });
 });

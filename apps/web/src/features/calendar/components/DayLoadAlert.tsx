@@ -1,6 +1,6 @@
 import type { DayLoad } from '@ordo/shared';
-import { Group, Text } from '@mantine/core';
 import { WarningCircleIcon } from '@phosphor-icons/react';
+import { AlertWords } from '../../../components/feedback/AlertWords';
 import { FEEDBACK_COLORS } from '../../../components/feedback/feedback-colors';
 import { YesNoIcon } from '../../../components/data-table/cells/YesNoIcon';
 import { WARNING_YES_ICONS, type YesNoIcons } from '../../../components/data-table/table/data-table';
@@ -27,12 +27,5 @@ export function DayLoadAlert({ load, withWords = false, size = 14 }: { load: Day
   const words = dayLoadWords(load) ?? '';
   const icon = <YesNoIcon value labels={{ yes: words, no: '' }} icons={LOAD_ICONS[load.level]} size={size} decorative={withWords} />;
   if (!withWords) return icon;
-  return (
-    <Group gap={4} wrap="nowrap">
-      {icon}
-      <Text size="sm" c={`${FEEDBACK_COLORS[load.level]}.7`}>
-        {words}
-      </Text>
-    </Group>
-  );
+  return <AlertWords icon={icon} words={words} color={FEEDBACK_COLORS[load.level]} />;
 }
