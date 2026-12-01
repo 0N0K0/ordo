@@ -107,3 +107,20 @@ export function placedWithoutClash(moves: readonly { before: string; after: stri
     return true;
   });
 }
+
+/**
+ * Items of several lists in one, each key once (an item found in several lists: kept from the first one).
+ * @param {readonly (readonly T[] | undefined)[]} lists Lists, in order of preference (none: skipped).
+ * @param {(item: T) => string} keyOf Key of an item.
+ * @returns {T[]} Items, in order.
+ */
+export function uniqueByKey<T>(lists: readonly (readonly T[] | undefined)[], keyOf: (item: T) => string): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const item of lists.flatMap((list) => list ?? []))
+    if (!seen.has(keyOf(item))) {
+      seen.add(keyOf(item));
+      result.push(item);
+    }
+  return result;
+}

@@ -11,8 +11,9 @@ interface ItemRemindersProps {
 }
 
 interface TaskRemindersFieldProps extends ItemRemindersProps {
-  /** « Ouverture » and « Échéance » of the task (YYYY-MM-DD). */
+  /** « Ouverture », « Début » and « Échéance » of the task (YYYY-MM-DD). */
   minDate: string | null | undefined;
+  startDate: string | null | undefined;
   deadline: string | null | undefined;
   /** Its « Horaires » allow no day before its « Échéance » (no real one): nothing rings, the field disabled. Optional. */
   noDueDay?: boolean;
@@ -23,13 +24,14 @@ export const NO_DUE_DAY_REMINDERS = 'Aucun jour possible selon ses horaires : ri
 
 /**
  * « Rappels » of a task (its creation form, its panel, the panel of its reminders): times of the day, rung every day
- * from its « Ouverture » to its « Échéance » (the « Échéance » day only without « Ouverture »), or once some days
+ * it is to do, from its « Ouverture » or its « Début » (`taskOpensOn`) to its « Échéance » (the « Échéance » day only
+ * without either), or once some days
  * before its « Échéance » (« N jours avant, à HH:MM »); disabled without « Échéance », or without a real one
  * (`noDueDay`: `NO_DUE_DAY_REMINDERS`).
  * @param {TaskRemindersFieldProps} props Component props.
  * @returns {JSX.Element} Field.
  */
-export function TaskRemindersField({ value, minDate, deadline, noDueDay = false, onChange, error, disabled = false }: TaskRemindersFieldProps) {
+export function TaskRemindersField({ value, minDate, startDate, deadline, noDueDay = false, onChange, error, disabled = false }: TaskRemindersFieldProps) {
   return (
     <RemindersSelect
       kinds={DAY_REMINDER_KINDS}
@@ -41,8 +43,8 @@ export function TaskRemindersField({ value, minDate, deadline, noDueDay = false,
           ? 'Donnez-lui une échéance pour recevoir des rappels.'
           : noDueDay
             ? NO_DUE_DAY_REMINDERS
-            : minDate
-            ? 'Chaque jour de l’ouverture à l’échéance, à ces heures ; ou quelques jours avant l’échéance.'
+            : minDate || startDate
+            ? 'Chaque jour où elle est à faire, de l’ouverture ou du début à l’échéance, à ces heures ; ou quelques jours avant l’échéance.'
             : 'Le jour de l’échéance, à ces heures ; ou quelques jours avant.'
       }
       disabled={disabled || !deadline || noDueDay}

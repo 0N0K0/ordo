@@ -78,8 +78,9 @@ import { newEventDefaults, scopedInput } from '../lib/event-input';
 import { birthdayEvents, followingOffered, isArchivedOccurrence, occurrenceSpan, scheduleSources, type ShownSlots, slotEvents, slotInstant, slotLook } from '../lib/calendar-events';
 import { usePersonOpener } from '../hooks/use-person-opener';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
-import { calendarMinute, daysWithin, overflowWords, routineBlockKey, routineMomentDays, taskBlockKey, taskDatesMoved, taskSpans, type TaskShownSpan } from '../lib/day-block-items';
+import { calendarMinute, overflowWords, routineBlockKey, routineMomentDays, taskBlockKey, taskDayMoved, taskSpans, type TaskShownSpan } from '../lib/day-block-items';
 import { useDayBlocks } from '../hooks/use-day-blocks';
+import { TaskDayAlert } from '../../tasks/components/TaskDayAlert';
 import { DayLoadAlert } from '../components/DayLoadAlert';
 import { SubscribedEvent } from '../components/SubscribedEvent';
 import { useEventForm } from '../hooks/use-event-form';
@@ -512,45 +513,40 @@ export function CalendarPage() {
         textColor: 'var(--mantine-color-text)',
         classNames: [classes.task, ...(task.closed ? [classes.closed] : [])],
       };
+      // Its block (week, day), on its day when shown: the task drawn by it alone; else in the all-day row (its span, its « Échéance »)
+      // (with no day having time for it up to its « Échéance »: the alert before its title, on its block too).
+      const dayAlert = dayBlocksData?.alerts.has(task.id) ?? false;
+      const blockDay = blocksShown ? dayBlocksData?.taskDays.get(task.id) : undefined;
+      const block = blockDay && range && blockDay >= range.from && blockDay <= range.to ? blocks.get(taskBlockKey(task.id)) : undefined;
+      if (blockDay && block) {
+        result.push({
+          ...look,
+          id: taggedKey('task', task.id),
+          title: label,
+          allDay: false,
+          start: calendarMinute(blockDay, block.start),
+          end: calendarMinute(blockDay, block.end),
+          borderColor: spans.some((span) => span.late) ? LATE_BORDER : color,
+          durationEditable: false,
+          extendedProps: { kind: 'task', task, blockDay, dayAlert, ...(block.overflow && { overflow: overflowWords(block.range) }) },
+        });
+        continue;
+      }
       for (const { start, end, part, late } of spans) {
-        const id = part === 'deadline' ? taggedKey('task-deadline', task.id) : taggedKey('task', task.id);
-        const borderColor = late ? LATE_BORDER : color;
-        const classNames = [...look.classNames, ...(part === 'deadline' ? [classes.deadline] : [])];
-        // The day of its latest acceptable date within its span: that block alone.
-        const dueOn = part === 'deadline' ? null : spans.find((other) => other.part === 'deadline')?.start;
-        const dayBlocksOf = blocksShown ? daysWithin(start, end, range).filter((day) => day !== dueOn).map((day) => ({ day, block: blocks.get(taskBlockKey(task.id, day, part)) })) : [];
-        if (!dayBlocksOf.some(({ block }) => block)) {
-          result.push({
-            ...look,
-            id,
-            title: label,
-            allDay: true,
-            start,
-            end: addDays(end, 1),
-            // Up to a date the task does not hold (today, its latest date): moving it moves its start only.
-            durationEditable: part === 'dates',
-            // Late: in the lateness colour.
-            borderColor,
-            classNames,
-            extendedProps: { kind: 'task', task, part },
-          });
-          continue;
-        }
-        // A block on each day it has one (its place comes from the chaining: moved to another day only), that day in
-        // the all-day row otherwise.
-        for (const { day, block } of dayBlocksOf)
-          result.push({
-            ...look,
-            id: `${id}:${day}`,
-            title: label,
-            borderColor,
-            classNames,
-            durationEditable: false,
-            ...(block
-              ? { allDay: false, start: calendarMinute(day, block.start), end: calendarMinute(day, block.end) }
-              : { allDay: true, start: day, end: addDays(day, 1) }),
-            extendedProps: { kind: 'task', task, part, blockDay: day, ...(block?.overflow && block.range && { overflow: overflowWords(block.range) }) },
-          });
+        result.push({
+          ...look,
+          id: part === 'deadline' ? taggedKey('task-deadline', task.id) : taggedKey('task', task.id),
+          title: label,
+          allDay: true,
+          start,
+          end: addDays(end, 1),
+          // Up to a date the task does not hold (today, its latest date): moving it moves its start only.
+          durationEditable: part === 'dates',
+          // Late: in the lateness colour.
+          borderColor: late ? LATE_BORDER : color,
+          classNames: [...look.classNames, ...(part === 'deadline' ? [classes.deadline] : [])],
+          extendedProps: { kind: 'task', task, part, dayAlert },
+        });
       }
     }
 
@@ -696,11 +692,13 @@ export function CalendarPage() {
     if (event.extendedProps.kind === 'task') {
       const task = event.extendedProps.task;
       const part: TaskSpanKind | 'deadline' = event.extendedProps.part;
-      // A block (or a day of one): its place that day comes from the chaining; to another day, its dates move by as much.
+      // Its block: its place that day comes from the chaining; to another day, done that day (`taskDayMoved`).
       const blockDay = event.extendedProps.blockDay as string | undefined;
       if (blockDay) {
         if (startParts.date === blockDay) return revert();
-        updateTask.mutate({ id: task.id, input: taskDatesMoved(task, part, blockDay, startParts.date) }, { onError: revertOnError(revert) });
+        const input = taskDayMoved(task, startParts.date);
+        if (!Object.keys(input).length) return revert();
+        updateTask.mutate({ id: task.id, input }, { onError: revertOnError(revert) });
         return;
       }
       // Its latest acceptable date, a span up to a date it does not hold (its start only), or its dates.
@@ -891,21 +889,27 @@ export function CalendarPage() {
               info.el.style.setProperty('--slot-columns', String(count));
             }
           }}
-          // The block of a task keeps its place in its day (the chaining gives it): dragged to another day only.
-          eventAllow={(span, moving) => !(moving?.extendedProps.kind === 'task' && moving.extendedProps.blockDay && parisParts(span.start).date === moving.extendedProps.blockDay)}
-          // A block past the end of its range: the warning triangle before its title, named.
-          eventContent={(info) =>
-            typeof info.event.extendedProps.overflow === 'string' ? (
+          // The block of a task keeps its place in its day (the chaining gives it): dragged to another day only, from today on.
+          eventAllow={(span, moving) => {
+            if (!(moving?.extendedProps.kind === 'task' && moving.extendedProps.blockDay)) return true;
+            const day = parisParts(span.start).date;
+            return day !== moving.extendedProps.blockDay && day >= parisToday();
+          }}
+          // A block past the end of its range, a task with no day having time for it: the warning triangle before its
+          // title, named (both on the block of such a task put past its range).
+          eventContent={(info) => {
+            const { overflow, dayAlert } = info.event.extendedProps as { overflow?: unknown; dayAlert?: unknown };
+            if (typeof overflow !== 'string' && !dayAlert) return true;
+            return (
               <div className={classes.overflow}>
-                <YesNoIcon value labels={{ yes: info.event.extendedProps.overflow, no: '' }} icons={WARNING_YES_ICONS} size={14} />
+                {typeof overflow === 'string' && <YesNoIcon value labels={{ yes: overflow, no: '' }} icons={WARNING_YES_ICONS} size={14} />}
+                {Boolean(dayAlert) && <TaskDayAlert size={14} />}
                 <span>
                   {info.timeText} {info.event.title}
                 </span>
               </div>
-            ) : (
-              true
-            )
-          }
+            );
+          }}
           // An overloaded day: its alert in its head (week, day: its words beside it in the day), by its number (month).
           dayHeaderContent={(info) =>
             view === 'dayGridMonth' ? (

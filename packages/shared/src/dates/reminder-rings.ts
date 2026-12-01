@@ -6,9 +6,10 @@ import { parseTaggedKey, taggedKey } from '../core/tagged-key';
 import { subtreeOf, type TreeItem } from '../core/tree';
 import { routineSlotSpan, windowText } from '../routines/routines';
 import { taskNumbered } from '../tasks/tasks';
+import { taskOpensOn } from '../tasks/task-day';
 import { hoursAllowDay, readTaskHours, taskDueDay } from '../tasks/task-hours';
 import { entrySeconds, previousOccurrence, type AlarmType } from '../tasks/time';
-import { addDays } from './days';
+import { addDays, dayIn } from './days';
 import { dayText, weekdayText } from './format';
 import { spanText } from './time-slot';
 import {
@@ -120,6 +121,8 @@ export interface RemindedTask {
   closed: boolean;
   archived: boolean;
   effectiveMinDate?: string | null;
+  /** « Début »: begun, or a day to come chosen to do it (`taskOpensOn`); null: none. */
+  startDate: string | null;
   effectiveDeadline?: string | null;
   /** « Horaires » it goes by (`readTaskHours`; none: any day). Optional. */
   hours?: unknown;
@@ -130,8 +133,9 @@ export interface RemindedTask {
 
 /**
  * Reminders of the open tasks (not closed nor archived), on the days their « Horaires » allow (`itemWindowsOn`: a day
- * without any window is excluded; `taskReminders`): at their times of the day, every day allowed from their
- * « Ouverture » to their « Échéance » (without « Ouverture »: the « Échéance », or the last day allowed before it; none
+ * without any window is excluded; `taskReminders`): at their times of the day, every day allowed from their first day
+ * to do (`taskOpensOn`: their « Ouverture », their « Début » when begun or when to come after it; none before a « Début »
+ * to come, nor when it falls after their « Échéance ») to their « Échéance » (without either: the « Échéance », or the last day allowed before it; none
  * without « Échéance »), or once some days before their « Échéance » (or the last day allowed before it), moved back
  * off an excluded day; those they go by. The ring tells the « Échéance ».
  * @template {RemindedTask} T
@@ -145,7 +149,11 @@ export function taskRings<T extends RemindedTask>(tasks: readonly T[], now: Date
     if (task.closed || task.archived || !task.reminders.length) return [];
     const hours = readTaskHours(task.hours);
     const dueDay = task.dueDay !== undefined ? task.dueDay : taskDueDay(task.effectiveDeadline, hours);
-    const days = { minDate: task.effectiveMinDate, deadline: task.effectiveDeadline, dueDay, reminders: task.reminders, hoursAllow: (day: string) => hoursAllowDay(hours, day) };
+    const today = dayIn(now);
+    const minDate = taskOpensOn({ effectiveMinDate: task.effectiveMinDate ?? null, startDate: task.startDate }, today);
+    // A « Début » to come with its first day to do after its « Échéance »: no day to do up to it, no « À HH:MM ».
+    const waiting = task.startDate !== null && task.startDate >= today && minDate !== null && Boolean(task.effectiveDeadline) && minDate > task.effectiveDeadline!;
+    const days = { minDate, deadline: task.effectiveDeadline, dueDay, reminders: waiting ? task.reminders.filter((reminder) => reminder.days) : task.reminders, hoursAllow: (day: string) => hoursAllowDay(hours, day) };
     const lines = shownLines([dueDay && `Échéance : ${dayText(dueDay)}`]);
     return taskReminders(taggedKey('task', task.id), days, now, ahead).map((reminder) => ({ ...reminder, title: task.label, lines, task }));
   });

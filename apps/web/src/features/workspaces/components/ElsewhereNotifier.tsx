@@ -54,6 +54,7 @@ const ElsewhereRemindersDocument = graphql(`
       projectId
       closed
       archived
+      startDate
       effectiveMinDate
       effectiveDeadline
       effective {

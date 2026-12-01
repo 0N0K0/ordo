@@ -29,7 +29,7 @@ export type TaskWaitReason = (typeof TASK_WAIT_REASONS)[number];
 
 /** Short mention of each reason a task cannot be done now. */
 export const TASK_WAIT_REASON_LABELS: Record<TaskWaitReason, string> = {
-  NOT_OPEN: 'pas encore ouverte',
+  NOT_OPEN: 'pas encore à faire',
   OUTSIDE_HOURS: 'hors de ses horaires',
   OUTSIDE_SLOTS: 'hors de ses créneaux',
   UNAVAILABLE: 'indisponible',
