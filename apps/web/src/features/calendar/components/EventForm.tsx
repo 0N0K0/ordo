@@ -7,12 +7,12 @@ import { notifySuccess } from '../../../lib/notify';
 import { itemSelectProps } from '../../../components/items/item-look';
 
 import { Anchor, Badge, Fieldset, Select, Switch, Text } from '@mantine/core';
-import { formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, ruleApart, ruleExceptions, seriesOn, sharePeople, shiftedDates, shiftedSeries, shiftTime, storedRecurrence, withExceptions, withoutExceptions } from '@ordo/shared';
+import { eventHoursKept, eventHoursOn, formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, ruleApart, ruleExceptions, seriesOn, sharePeople, shiftedDates, shiftedSeries, shiftedWeekdayHours, shiftTime, storedRecurrence, withExceptions, withoutExceptions } from '@ordo/shared';
 import { ArrowArcRightIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { parisInstant, parisToday } from '../../../lib/dates';
-import { useAppForm, useFieldSave, formCallbacks, hasFieldError } from '../../../lib/form';
+import { useAppForm, useFieldSave, formCallbacks, hasFieldError, nestedErrors } from '../../../lib/form';
 import { ProjectSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { calendarQueryKey, fetchEventExceptions, useCalendarCategories, useCalendarEventMutations, useCalendars, type EventOccurrence, type CalendarEventScope, type EventExceptionsChange } from '../api';
@@ -76,7 +76,7 @@ interface EventFormProps {
 }
 
 /** Days, hours and repetition of an event: saved together, once chosen or left (`EventRepetition`'s `onCommit`). */
-const TIMING = ['allDay', 'startDate', 'startTime', 'endDate', 'endTime', 'recurrence'] as const;
+const TIMING = ['allDay', 'startDate', 'startTime', 'endDate', 'endTime', 'weekdayHours', 'recurrence'] as const;
 
 /** Value of the form holding the exceptions restored, changed or deleted in the exceptions modal, saved with the repetition. */
 const EXCEPTIONS_FIELD = 'pendingExceptions';
@@ -216,6 +216,9 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
           const saved = series && seriesOn(series, input.startDate);
           const savedRule = saved && withoutExceptions(saved.rule);
           if (savedRule && rule && JSON.stringify(ruleApart(savedRule).recurrence) !== JSON.stringify(ruleApart(rule).recurrence)) form.setFieldValue('recurrence', savedRule);
+          // Its other hours by weekday turned with its rule, kept to its weekdays (as the API saved them).
+          const hours = eventHoursKept({ ...input, recurrence: savedRule ?? null, weekdayHours: shiftedWeekdayHours(input.weekdayHours, shift) });
+          if (JSON.stringify(hours.weekdayHours) !== JSON.stringify(input.weekdayHours ?? []) || hours.startTime !== input.startTime || hours.endTime !== input.endTime) form.setValues(hours);
           saveTarget.current = {
             eventId,
             occurrenceDate: input.recurrence ? input.startDate : null,
@@ -236,6 +239,9 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   const place = useFormLocation(values, (change) => form.setValues(change), commit);
   // One occurrence edited alone: the fields of the series stay as they are (the API keeps them).
   const seriesFields = target.scope === 'THIS' && target.occurrenceDate !== null;
+  // Its hours on the day shown: its own for one occurrence alone; else those of the line of its weekday (« Horaires »),
+  // else its first ones.
+  const dayHours = seriesFields ? { startTime: values.startTime ?? null, endTime: values.endTime ?? null } : eventHoursOn(values, values.startDate);
   const { perso } = useActiveWorkspace();
   // Routines due on the days of the event (an occurrence each, as the agenda shows them: one moved there and kept apart
   // too, told by the day it comes from), with someone in common with it; those chosen stay.
@@ -248,7 +254,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   // Its day by its rule (or the day it was moved to): another than the one that identifies it once moved.
   const ruleDays = new Map((routineDays ?? []).map((item) => [routineLinkKey(item), item.ruleDueDate]));
   // An occurrence due before the event (the end of a night) only while its window still runs at the event's start.
-  const eventStart = values.startDate ? parisInstant(values.startDate, !values.allDay && values.startTime ? values.startTime : '00:00') : null;
+  const eventStart = values.startDate ? parisInstant(values.startDate, !values.allDay && dayHours.startTime ? dayHours.startTime : '00:00') : null;
   const overlaps = (item: { dueDate: string; lateFrom: string }) => !values.startDate || item.dueDate >= values.startDate || (eventStart !== null && new Date(item.lateFrom) > eventStart);
   const routineOptions = [
     ...new Map([...unarchived(routineDays ?? []).filter((item) => !item.cancelled && overlaps(item)).map((item) => ({ routineId: item.routineId, date: item.date })), ...(values.routineLinks ?? [])].map((link) => [routineLinkKey(link), link])).values(),
@@ -289,8 +295,8 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   const timer = eventTimerInput(context, values, target);
   // When to leave and when back, an event with hours (told once an outward travel is given).
   const leave =
-    !values.allDay && values.startTime
-      ? `Partir à ${shiftTime(values.startTime, -(values.travelBefore ?? 0)).replace(':', ' h ')}${(values.travelAfter ?? 0) > 0 && values.endTime ? ` · retour vers ${shiftTime(values.endTime, values.travelAfter ?? 0).replace(':', ' h ')}` : ''}`
+    !values.allDay && dayHours.startTime
+      ? `Partir à ${shiftTime(dayHours.startTime, -(values.travelBefore ?? 0)).replace(':', ' h ')}${(values.travelAfter ?? 0) > 0 && dayHours.endTime ? ` · retour vers ${shiftTime(dayHours.endTime, values.travelAfter ?? 0).replace(':', ' h ')}` : ''}`
       : null;
 
   /**
@@ -316,7 +322,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
     ranking: [...summaryLabels(calendars, [values.calendarId ?? defaultCalendarId]), ...summaryLabels(categories ?? [], values.categoryIds)],
     people: values.contributorIds.length + (values.relationIds?.length ?? 0) + (values.beneficiaryIds?.length ?? 0) + (values.beneficiaryRelationIds?.length ?? 0),
     dates: [
-      values.startDate && `${fmt.day(values.startDate)}${!values.allDay && values.startTime ? ` ${values.startTime}` : ''}`,
+      values.startDate && `${fmt.day(values.startDate)}${!values.allDay && dayHours.startTime ? ` ${dayHours.startTime}` : ''}`,
       values.recurrence ? 'Répété' : null,
       occurrence && occurrence.trackedSeconds > 0 && formatDuration(occurrence.trackedSeconds),
     ],
@@ -522,18 +528,23 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                 </>,
               )}
             </PanelGroup>
-            <PanelGroup title={PANEL_GROUPS.dates} collapsible defaultExpanded={false} summary={summaries.dates} invalid={hasFieldError(form.errors, ['startDate', 'endDate', 'startTime', 'endTime', 'recurrence', 'allDay'])}>
+            <PanelGroup title={PANEL_GROUPS.dates} collapsible defaultExpanded={false} summary={summaries.dates} invalid={hasFieldError(form.errors, ['startDate', 'endDate', 'startTime', 'endTime', 'weekdayHours', 'recurrence', 'allDay'])}>
               <EventRepetition
                 eventId={occurrence ? target.eventId : null}
                 ruleStart={ruleStart}
                 ruleLocked={seriesFields}
                 error={(form.errors.startDate ?? form.errors.endDate ?? form.errors.startTime ?? form.errors.endTime ?? form.errors.recurrence) as string | undefined}
+                hoursError={(index) => {
+                  const errors = nestedErrors(form.errors, `weekdayHours.${index}`);
+                  return errors.weekdays ?? errors.endTime ?? errors.startTime;
+                }}
                 value={{
                   allDay: values.allDay,
                   startDate: values.startDate,
                   startTime: values.startTime ?? null,
                   endDate: values.endDate,
                   endTime: values.endTime ?? null,
+                  weekdayHours: values.weekdayHours ?? [],
                   recurrence: (values.recurrence as Recurrence | null | undefined) ?? null,
                 }}
                 // One occurrence alone keeps the rule of its series.
@@ -544,9 +555,14 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                 onExceptions={(change) => form.setValues({ [EXCEPTIONS_FIELD]: change })}
                 // A new event: its exceptions written, created with it.
                 pending={occurrence ? undefined : ((values[EXCEPTIONS_FIELD] as EventExceptionsChange | null | undefined)?.written ?? undefined)}
-                onCommit={(always) => commit(always ? [...TIMING, EXCEPTIONS_FIELD] : TIMING, always)}
+                onCommit={(always) => {
+                  // Its other hours by weekday kept to the weekdays of its rule once a field is left or a choice made (never
+                  // while typing); one occurrence alone sends those of its series as they are.
+                  if (!seriesFields) form.setValues(eventHoursKept(form.getValues()));
+                  commit(always ? [...TIMING, EXCEPTIONS_FIELD] : TIMING, always);
+                }}
               />
-              <AvailabilityHint allDay={values.allDay} startDate={values.startDate} startTime={values.startTime ?? null} endDate={values.endDate} endTime={values.endTime ?? null} />
+              <AvailabilityHint allDay={values.allDay} startDate={values.startDate} startTime={dayHours.startTime} endDate={values.endDate} endTime={dayHours.endTime} />
               {occurrence && (
                 <TrackedTime
                   seconds={occurrence.trackedSeconds}

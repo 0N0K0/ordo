@@ -4,6 +4,7 @@ import {
   addDays,
   type CalendarEventInput,
   daysBetween,
+  eventHoursOn,
   eventRowFlags,
   eventRuleExceptions,
   type EventExceptionRow,
@@ -15,6 +16,7 @@ import {
   storedRecurrence,
   timeToMinutes,
   withExceptions,
+  withHoursOn,
 } from '@ordo/shared';
 import type { CalendarEventScope, EventExceptionsChange, EventOccurrence } from '../api';
 
@@ -42,7 +44,8 @@ export function routineLinkOf(key: string): RoutineLink {
 }
 
 /**
- * Fields of an occurrence, as the input of a change.
+ * Fields of an occurrence, as the input of a change: its own days and hours, the other hours by weekday of its series
+ * (a field of the series).
  * @param {EventOccurrence} occurrence Occurrence.
  * @returns {CalendarEventInput} Input.
  */
@@ -59,6 +62,7 @@ export function occurrenceInput(occurrence: EventOccurrence): CalendarEventInput
     startTime: occurrence.startTime,
     endDate: occurrence.endDate,
     endTime: occurrence.endTime,
+    weekdayHours: occurrence.seriesHours.weekdayHours,
     recurrence: storedRecurrence(occurrence.recurrence),
     reminders: occurrence.reminders,
     travelBefore: occurrence.travelBefore,
@@ -80,18 +84,21 @@ export function occurrenceInput(occurrence: EventOccurrence): CalendarEventInput
 }
 
 /**
- * Fields of an occurrence as « Toutes les occurrences » and « Celle-ci et les suivantes » edit them: an occurrence
- * changed on its own gives those of its series on its date (never its own label, place, hours or day), its routine
- * links moved with it to its day in the series; another one, its own.
+ * Fields of an occurrence as « Toutes les occurrences » and « Celle-ci et les suivantes » edit them: the hours of its
+ * series (`seriesHours`: its first hours and its other hours by weekday); an occurrence changed on its own gives those
+ * of its series on its date (never its own label, place, hours or day), its routine links moved with it to its day in
+ * the series; another one, its own.
  * @param {EventOccurrence} occurrence Occurrence.
  * @returns {CalendarEventInput} Input.
  */
 export function seriesInput(occurrence: EventOccurrence): CalendarEventInput {
   const own = occurrenceInput(occurrence);
+  const hours = { startTime: occurrence.seriesHours.startTime, endTime: occurrence.seriesHours.endTime };
   const { series } = occurrence;
-  if (!series) return own;
+  if (!series) return { ...own, ...hours };
   const fields: CalendarEventInput = {
     ...own,
+    ...hours,
     label: series.label,
     description: series.description ?? '',
     location: series.location ?? '',
@@ -99,8 +106,6 @@ export function seriesInput(occurrence: EventOccurrence): CalendarEventInput {
     locationLon: series.locationLon ?? null,
     links: linkInputs(series.links),
     allDay: series.allDay,
-    startTime: series.startTime,
-    endTime: series.endTime,
     travelBefore: series.travelBefore,
     travelAfter: series.travelAfter,
   };
@@ -151,8 +156,10 @@ function movedBy(day: string, time: string, minutes: number): { date: string; ti
 /**
  * Input of a change of an occurrence for the occurrences asked: itself (`THIS`, its own fields), or with its series
  * (`seriesInput`); new days given are those of the occurrence as shown, the series moving by as many days from its
- * day in it, its routine links with it (`withDays`). An occurrence changed on its own, dragged or resized with its
- * series, moves the series by its own move only: the series keeps its hours, moved by as many minutes.
+ * day in it, its routine links with it (`withDays`). New hours go to the hours of its weekday in its series
+ * (`withHoursOn`: the line of other hours choosing it, else its first hours). An occurrence changed on its own,
+ * dragged or resized with its series, moves the series by its own move only: the series keeps its hours that day,
+ * moved by as many minutes.
  * @param {EventOccurrence} occurrence Occurrence edited.
  * @param {CalendarEventScope} scope Occurrences changed.
  * @param {Partial<CalendarEventInput>} [change] Fields changed. Optional. Default = none.
@@ -160,18 +167,34 @@ function movedBy(day: string, time: string, minutes: number): { date: string; ti
  */
 export function scopedInput(occurrence: EventOccurrence, scope: CalendarEventScope, change: Partial<CalendarEventInput> = {}): CalendarEventInput {
   const base = scope === 'THIS' ? occurrenceInput(occurrence) : seriesInput(occurrence);
-  const { startDate, endDate, ...rest } = change;
-  const timed = change.startTime && change.endTime && occurrence.startTime && occurrence.endTime && base.startTime && base.endTime;
+  const { startDate, endDate, startTime, endTime, ...rest } = change;
+  // The day of its rule: the hours of its weekday in its series are those changed (a one-off event, its own).
+  const ruleDay = scope === 'THIS' ? null : occurrence.occurrenceDate;
+  /**
+   * Input with the hours given, on its weekday in its series.
+   * @param {CalendarEventInput} input Input.
+   * @param {{ startTime?: string | null, endTime?: string | null }} hours Hours given (none: unchanged).
+   * @returns {CalendarEventInput} Input.
+   */
+  const timedAs = (input: CalendarEventInput, hours: { startTime?: string | null; endTime?: string | null }): CalendarEventInput => {
+    if (hours.startTime === undefined && hours.endTime === undefined) return input;
+    // One not given stays as it is that day.
+    const now = ruleDay ? eventHoursOn(input, ruleDay) : input;
+    const given = { startTime: hours.startTime === undefined ? now.startTime : hours.startTime, endTime: hours.endTime === undefined ? now.endTime : hours.endTime };
+    return ruleDay && !input.allDay ? withHoursOn(input, ruleDay, given) : { ...input, ...given };
+  };
+  const dayHours = ruleDay ? eventHoursOn(base, ruleDay) : base;
+  const timed = startTime && endTime && occurrence.startTime && occurrence.endTime && dayHours.startTime && dayHours.endTime;
   if (scope !== 'THIS' && occurrence.series && timed && !change.allDay) {
-    const start = movedBy(base.startDate, base.startTime!, minutesBetween(occurrence.startDate, occurrence.startTime!, startDate ?? occurrence.startDate, change.startTime!));
-    const end = movedBy(base.endDate, base.endTime!, minutesBetween(occurrence.endDate, occurrence.endTime!, endDate ?? occurrence.endDate, change.endTime!));
-    return { ...withDays(base, start.date, end.date < start.date ? start.date : end.date), ...rest, startTime: start.time, endTime: end.time };
+    const start = movedBy(base.startDate, dayHours.startTime!, minutesBetween(occurrence.startDate, occurrence.startTime!, startDate ?? occurrence.startDate, startTime));
+    const end = movedBy(base.endDate, dayHours.endTime!, minutesBetween(occurrence.endDate, occurrence.endTime!, endDate ?? occurrence.endDate, endTime));
+    return timedAs({ ...withDays(base, start.date, end.date < start.date ? start.date : end.date), ...rest }, { startTime: start.time, endTime: end.time });
   }
-  if (startDate === undefined && endDate === undefined) return { ...base, ...rest };
+  if (startDate === undefined && endDate === undefined) return timedAs({ ...base, ...rest }, { startTime, endTime });
   const start = startDate ?? occurrence.startDate;
   const firstDay = addDays(base.startDate, daysBetween(occurrence.startDate, start));
   const lastDay = addDays(firstDay, Math.max(0, daysBetween(start, endDate ?? occurrence.endDate)));
-  return { ...withDays(base, firstDay, lastDay), ...rest };
+  return timedAs({ ...withDays(base, firstDay, lastDay), ...rest }, { startTime, endTime });
 }
 
 /** Days and times of a new event: all day without a start time. */

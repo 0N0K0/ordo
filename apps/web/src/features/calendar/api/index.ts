@@ -54,6 +54,15 @@ graphql(`
     end
     recurrence
     seriesStartDate
+    seriesHours {
+      startTime
+      endTime
+      weekdayHours {
+        weekdays
+        startTime
+        endTime
+      }
+    }
     reminders {
       ...ReminderFields
     }
@@ -105,9 +114,7 @@ graphql(`
       }
       allDay
       startDate
-      startTime
       endDate
-      endTime
       travelBefore
       travelAfter
     }

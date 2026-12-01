@@ -33,7 +33,8 @@ Champs de `calendarEventInputSchema` :
 | `links`                                                     | `itemLinksSchema` (voir [core](../cross-cutting/core.md)) : 20 au plus (« 20 liens maximum. ») ; chacun `url` http(s) (« Lien invalide (http ou https). ») et `label` (250 max).                                            |
 | `allDay`                                                    | Journée entière.                                                                                                                                                |
 | `startDate`, `endDate`                                      | Requis (« La date de début est requise. », « La date de fin est requise. »).                                                                                    |
-| `startTime`, `endTime`                                      | `HH:MM` ; requis si l'événement n'est pas « journée entière » (« L’heure de début est requise. », « L’heure de fin est requise. »).                             |
+| `startTime`, `endTime`                                      | `HH:MM` ; requis si l'événement n'est pas « journée entière » (« L’heure de début est requise. », « L’heure de fin est requise. »). Avec des « Horaires » : celles des jours qu’aucune ligne ne choisit. |
+| `weekdayHours`                                              | « Horaires » : `[{ weekdays, startTime, endTime }]` (`weekdayHoursSchema`), 7 au plus, aucun par défaut ; chaque ligne au moins un jour (« Choisissez au moins un jour. »), sa fin après son début le même jour (« La fin doit suivre le début. ») ; un jour sur une seule ligne (« Un jour est choisi deux fois. », `WEEKDAY_TWICE`, sur la ligne qui le reprend). Gardés à l’enregistrement par `eventHoursKept`. |
 | `recurrence`                                                | Règle de répétition (voir [dates](../cross-cutting/dates.md)) ; sa fin doit suivre le début de l'événement (« La fin de la répétition doit suivre le début. »). |
 | `reminders`                                                 | `eventRemindersSchema` : `{ before }` minutes avant le début (ou la fin), 0 à 1 440 (24 heures), `{ at }` heure du premier (ou dernier) jour, `{ at, days }` N jours avant ; `openEnd` / `dueStart` refusés (routines seulement) ; 10 au plus. |
 | `locationLat`, `locationLon`, `travelBefore`, `travelAfter` | `locatedFields` (voir [core](../cross-cutting/core.md)) : point du lieu et temps de trajet aller / retour.                                                      |
@@ -49,6 +50,23 @@ Champs de `calendarEventInputSchema` :
 
 La fin (jour + heure, ou jour seul en journée entière) doit suivre le début : « La fin doit suivre le début. » sur `endDate`.
 
+
+## `event-hours.ts` — « Horaires » d’un évènement
+
+D’autres heures certains jours de la semaine, dans une seule série : la première ligne est `startTime` / `endTime` de l’évènement (les jours qu’aucune autre ne choisit), les autres sont `weekdayHours`. Voir [Règles : calendrier](../../business-rules/activities/calendar.md#validation-des-champs). Tests : `test/calendar/event-hours.test.ts` (et `apps/api/test/event-weekday-hours.test.ts`).
+
+| Export | Rôle |
+| ------ | ---- |
+| `weekdayHoursSchema` / `WeekdayHours` | Une ligne : `weekdays` (`chosenWeekdaysSchema`, au moins un : « Choisissez au moins un jour. », `NO_WEEKDAY_CHOSEN`), `startTime`, `endTime`. |
+| `EventHours`, `EventHoursFrame` | Heures d’un évènement (`allDay`, `startTime`, `endTime`, `weekdayHours?`) et ce qui dit s’il a droit aux « Horaires » (`allDay`, `startDate`, `endDate`, `recurrence`). |
+| `readWeekdayHours(stored)` | Lignes enregistrées (JSON) ; toute autre forme : aucune. API (`toOccurrence`, iCalendar, `seriesInput`). |
+| `eventHoursOffered(event)` | Jours de la semaine proposés : à heures, d’un seul jour, répété chaque semaine (toutes les n semaines, semaines paires / impaires) sur au moins 2 jours, ces jours ; sinon `null`. Web (`EventRepetition`), API (iCalendar) et `eventHoursKept`. |
+| `firstHoursDays(offered, lines)` | Jours de la première ligne : ceux proposés qu’aucune autre ne choisit. Web (`EventWeekdayHours`), API (iCalendar). |
+| `eventHoursOn(event, date)` | Heures d’une occurrence le jour de sa règle : la ligne de son jour de la semaine, sinon les premières ; aucune en journée entière. API (`toOccurrence`, `carryExceptions`), web (panneau, `scopedInput`, exceptions écrites). |
+| `eventHoursKept(event)` | Heures telles qu’enregistrées, jamais refusées : les jours des lignes gardés à ceux proposés (aucun proposé : aucune ligne), une ligne restée sans jour retirée (une ligne sans jour encore choisi reste : l’entrée la refuse) ; la première ligne restée sans jour prend les heures de la première autre ligne qui en a ; plus rien de proposé (un seul jour, une autre fréquence, plus de répétition, plusieurs jours) : aucune ligne, les heures du jour restant (le seul d’une règle hebdomadaire, sinon celui du premier jour). API (`hoursData`), web (`EventForm`). |
+| `shiftedWeekdayHours(lines, shift)` | Lignes d’une série décalée de quelques jours : chaque jour de la semaine tourné d’autant, comme sa règle. API (`hoursData`), web (`EventForm`). |
+| `withHoursOn(event, date, hours)` | Heures changées un jour de sa règle : la ligne de son jour de la semaine les prend, sinon les premières heures. Web (`scopedInput` : glisser avec la série). |
+| `weekdayTwiceAt(lines)` | Ligne qui reprend un jour d’une ligne d’avant (`WEEKDAY_TWICE`), sinon -1. `calendarEventInputSchema`. |
 
 ## `event-busy.ts` — occupation par les événements
 

@@ -118,6 +118,33 @@ const ownFields = (t: PothosSchemaTypes.ObjectFieldBuilder<BuilderTypes, events.
     travelAfter: t.exposeInt('travelAfter', { description: TRAVEL_DESCRIPTIONS.after }),
 });
 
+const WeekdayHoursRef = builder.objectRef<events.EventOccurrence['seriesHours']['weekdayHours'][number]>('EventWeekdayHours').implement({
+  description: 'Other hours of an event on some weekdays (« Horaires »).',
+  fields: (t) => ({
+    weekdays: t.exposeIntList('weekdays', { description: '1 (Monday) to 7 (Sunday).' }),
+    startTime: t.exposeString('startTime'),
+    endTime: t.exposeString('endTime'),
+  }),
+});
+
+const EventSeriesHoursRef = builder.objectRef<events.EventOccurrence['seriesHours']>('EventSeriesHours').implement({
+  description: 'Hours of the series of an occurrence as its input gives them.',
+  fields: (t) => ({
+    startTime: t.exposeString('startTime', { nullable: true, description: 'First hours: those of the days no other line chooses (null: all day).' }),
+    endTime: t.exposeString('endTime', { nullable: true }),
+    weekdayHours: t.field({ type: [WeekdayHoursRef], description: 'Other hours on some weekdays; none: its first hours every day.', resolve: (hours) => hours.weekdayHours }),
+  }),
+});
+
+const WeekdayHoursInput = builder.inputType('EventWeekdayHoursInput', {
+  description: 'Other hours of an event on some weekdays (« Horaires »).',
+  fields: (t) => ({
+    weekdays: t.intList({ required: true, description: '1 (Monday) to 7 (Sunday), each on one line at most.' }),
+    startTime: t.string({ required: true }),
+    endTime: t.string({ required: true }),
+  }),
+});
+
 const EventSeriesFields = builder.objectRef<events.EventSeriesFields>('CalendarEventSeriesFields').implement({
   description: 'Fields of an occurrence changed on its own as its series has them on its date.',
   fields: (t) => ownFields(t),
@@ -208,6 +235,7 @@ const EventOccurrence = builder.objectRef<events.EventOccurrence>('CalendarEvent
     end: t.expose('end', { type: 'DateTime' }),
     recurrence: t.field({ type: 'JSON', nullable: true, description: 'Rule of its series, its rhythm alone (its exceptions: `calendarEventExceptions`).', resolve: (occurrence) => occurrence.recurrence }),
     seriesStartDate: t.exposeString('seriesStartDate'),
+    seriesHours: t.field({ type: EventSeriesHoursRef, description: 'Hours of its series as its input gives them (its own: startTime, endTime).', resolve: (occurrence) => occurrence.seriesHours }),
     reminders: t.field({ type: [ReminderRef], description: 'Minutes before its start or its end (all day: Paris midnight of its first day, or after its last day), a time of its first (or last) day, or that time 1 to 30 days before.', resolve: (occurrence) => occurrence.reminders }),
     projectId: t.exposeID('projectId', { nullable: true }),
     calendarId: t.exposeID('calendarId'),
@@ -428,6 +456,7 @@ const CalendarEventInput = builder.inputType('CalendarEventInput', {
     ...locationInputFields(t),
     links: t.field({ type: [ItemLinkInput], required: true }),
     ...dayInputFields(t),
+    weekdayHours: t.field({ type: [WeekdayHoursInput], description: 'Other hours on some weekdays of a weekly series on a single day (« Horaires »); none when omitted: its hours every day.' }),
     recurrence: t.field({ type: 'JSON' }),
     reminders: t.field({ type: [ReminderInput], required: true, description: 'Minutes before its start or its end (24 hours at most), a time of its first (or last) day, or that time 1 to 30 days before; each with its ringtone or none; 10 at most.' }),
     ...travelInputFields(t, 'none: 0'),
@@ -460,6 +489,7 @@ const eventInput = (input: typeof CalendarEventInput.$inferInput) => ({
   ...locatedInput(input),
   startTime: input.startTime ?? null,
   endTime: input.endTime ?? null,
+  weekdayHours: input.weekdayHours ?? [],
   recurrence: unchecked(input.recurrence ?? null),
   projectId: input.projectId ?? null,
   calendarId: input.calendarId ?? null,

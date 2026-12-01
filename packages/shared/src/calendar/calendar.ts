@@ -10,6 +10,8 @@ import { daySchema, timeOfDaySchema, endDaySchema, startDaySchema } from '../dat
 import { eventRemindersSchema } from '../dates/reminders';
 import { colorSchema } from '../core/workspace';
 import { weekdayText } from '../dates/format';
+import { weekdayHoursSchema, weekdayTwiceAt } from './event-hours';
+import { WEEKDAY_TWICE } from '../dates/weeks';
 
 /** Calendar event fields. Times are Paris times (every event is in Paris time); all-day events have none. */
 export const calendarEventInputSchema = z
@@ -25,6 +27,12 @@ export const calendarEventInputSchema = z
     startTime: timeOfDaySchema.nullable(),
     endDate: endDaySchema,
     endTime: timeOfDaySchema.nullable(),
+    /**
+     * Other hours on some weekdays (« Horaires »), a weekly series on a single day only (`eventHoursOffered`): its first
+     * hours (`startTime`, `endTime`) are those of the days no line chooses; a weekday on one line at most. Kept to the
+     * weekdays of its rule on saving (`eventHoursKept`); none: its hours every day.
+     */
+    weekdayHours: z.array(weekdayHoursSchema).max(7).default([]),
     recurrence: recurrenceSchema.nullable(),
     /** Minutes before its start or its end (24 hours at most), a time of its first (or last) day, or that time 1 to 30 days before; each with its ringtone or none; 10 at most. */
     reminders: eventRemindersSchema,
@@ -60,6 +68,12 @@ export const calendarEventInputSchema = z
     const end = `${event.endDate} ${event.allDay ? '' : (event.endTime ?? '')}`;
     // With hours, never a zero duration: the end strictly after the start.
     if (!endsAfter(start, end, !event.allDay)) context.addIssue({ code: 'custom', path: ['endDate'], message: END_AFTER_START });
+    // Each line on its day: its end after its start.
+    event.weekdayHours.forEach((line, index) => {
+      if (!endsAfter(line.startTime, line.endTime, true)) context.addIssue({ code: 'custom', path: ['weekdayHours', index, 'endTime'], message: END_AFTER_START });
+    });
+    const twice = weekdayTwiceAt(event.weekdayHours);
+    if (twice >= 0) context.addIssue({ code: 'custom', path: ['weekdayHours', twice, 'weekdays'], message: WEEKDAY_TWICE });
     if (event.recurrence?.until && event.recurrence.until < event.startDate) {
       context.addIssue({ code: 'custom', path: ['recurrence'], message: 'La fin de la répétition doit suivre le début.' });
     }

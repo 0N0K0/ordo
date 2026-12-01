@@ -1721,6 +1721,9 @@ model CalendarEvent {
   /// Last day, included.
   endDate              DateTime                 @db.Date
   endTime              String?
+  /// Other hours on some weekdays of a weekly series on a single day (« Horaires »): [{ weekdays, startTime, endTime }],
+  /// a weekday on one line at most; `startTime` / `endTime` are those of the days no line chooses. Null: every day.
+  weekdayHours         Json?
   /// Repetition (see the shared recurrence rule), null for a one-off event.
   recurrence           Json?
   /// Reminders, 10 at most: [{ before: minutes (24 hours at most), at: null }] before the start, or [{ before: null,

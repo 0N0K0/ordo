@@ -282,6 +282,8 @@ export type CalendarEventInput = {
   travelAfter?: number | null | undefined;
   /** Travel time there, in minutes; none: 0. */
   travelBefore?: number | null | undefined;
+  /** Other hours on some weekdays of a weekly series on a single day (« Horaires »); none when omitted: its hours every day. */
+  weekdayHours?: Array<EventWeekdayHoursInput> | null | undefined;
 };
 
 /** Scope of a change to a recurring event. */
@@ -518,6 +520,14 @@ export type EventRoutineLinkInput = {
   routineId: string | number;
   /** Moved with the event: the day it shows on now (YYYY-MM-DD); the occurrence of that routine shown that day is linked, none there: the link is dropped. */
   shownDate?: string | null | undefined;
+};
+
+/** Other hours of an event on some weekdays (« Horaires »). */
+export type EventWeekdayHoursInput = {
+  endTime: string;
+  startTime: string;
+  /** 1 (Monday) to 7 (Sunday), each on one line at most. */
+  weekdays: Array<number>;
 };
 
 export type GeoPointInput = {
@@ -2437,7 +2447,7 @@ export type CancelEmailChangeMutationVariables = Exact<{ [key: string]: never; }
 
 export type CancelEmailChangeMutation = { cancelEmailChange: { id: string, username: string, email: string, pendingEmail: string | null, contributorId: string | null, ringSettings: { ringMinutes: number, loop: boolean, repeatMinutes: number, ringtone: string, outside: boolean } } };
 
-export type CalendarEventOccurrenceFieldsFragment = { key: string, eventId: string, occurrenceDate: string | null, modified: boolean, label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, start: string, end: string, recurrence: unknown, seriesStartDate: string, travelBefore: number, travelAfter: number, projectId: string | null, calendarId: string, busy: boolean, archived: boolean, contributorIds: Array<string>, relationIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, taskIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, savedCountdownIds: Array<string>, calledOff: boolean, reason: string | null, trackedSeconds: number, lastShownDate: string | null, firstShownDate: string | null, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, routineLinks: Array<{ routineId: string, date: string, shownDate: string }>, postponedFrom: { eventId: string, date: string | null, label: string } | null, postponedTo: Array<{ eventId: string, label: string, startDate: string, startTime: string | null }>, series: { label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, travelBefore: number, travelAfter: number, links: Array<{ url: string, label: string }> } | null };
+export type CalendarEventOccurrenceFieldsFragment = { key: string, eventId: string, occurrenceDate: string | null, modified: boolean, label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, start: string, end: string, recurrence: unknown, seriesStartDate: string, travelBefore: number, travelAfter: number, projectId: string | null, calendarId: string, busy: boolean, archived: boolean, contributorIds: Array<string>, relationIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, taskIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, savedCountdownIds: Array<string>, calledOff: boolean, reason: string | null, trackedSeconds: number, lastShownDate: string | null, firstShownDate: string | null, links: Array<{ url: string, label: string }>, seriesHours: { startTime: string | null, endTime: string | null, weekdayHours: Array<{ weekdays: Array<number>, startTime: string, endTime: string }> }, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, routineLinks: Array<{ routineId: string, date: string, shownDate: string }>, postponedFrom: { eventId: string, date: string | null, label: string } | null, postponedTo: Array<{ eventId: string, label: string, startDate: string, startTime: string | null }>, series: { label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, endDate: string, travelBefore: number, travelAfter: number, links: Array<{ url: string, label: string }> } | null };
 
 export type CalendarEventExceptionsQueryVariables = Exact<{
   id: string | number;
@@ -2614,7 +2624,7 @@ export type CalendarEventsQueryVariables = Exact<{
 }>;
 
 
-export type CalendarEventsQuery = { calendarEvents: Array<{ key: string, eventId: string, occurrenceDate: string | null, modified: boolean, label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, start: string, end: string, recurrence: unknown, seriesStartDate: string, travelBefore: number, travelAfter: number, projectId: string | null, calendarId: string, busy: boolean, archived: boolean, contributorIds: Array<string>, relationIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, taskIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, savedCountdownIds: Array<string>, calledOff: boolean, reason: string | null, trackedSeconds: number, lastShownDate: string | null, firstShownDate: string | null, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, routineLinks: Array<{ routineId: string, date: string, shownDate: string }>, postponedFrom: { eventId: string, date: string | null, label: string } | null, postponedTo: Array<{ eventId: string, label: string, startDate: string, startTime: string | null }>, series: { label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, travelBefore: number, travelAfter: number, links: Array<{ url: string, label: string }> } | null }>, calendars: Array<{ id: string, archived: boolean }> };
+export type CalendarEventsQuery = { calendarEvents: Array<{ key: string, eventId: string, occurrenceDate: string | null, modified: boolean, label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, start: string, end: string, recurrence: unknown, seriesStartDate: string, travelBefore: number, travelAfter: number, projectId: string | null, calendarId: string, busy: boolean, archived: boolean, contributorIds: Array<string>, relationIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, taskIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, savedCountdownIds: Array<string>, calledOff: boolean, reason: string | null, trackedSeconds: number, lastShownDate: string | null, firstShownDate: string | null, links: Array<{ url: string, label: string }>, seriesHours: { startTime: string | null, endTime: string | null, weekdayHours: Array<{ weekdays: Array<number>, startTime: string, endTime: string }> }, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, routineLinks: Array<{ routineId: string, date: string, shownDate: string }>, postponedFrom: { eventId: string, date: string | null, label: string } | null, postponedTo: Array<{ eventId: string, label: string, startDate: string, startTime: string | null }>, series: { label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, endDate: string, travelBefore: number, travelAfter: number, links: Array<{ url: string, label: string }> } | null }>, calendars: Array<{ id: string, archived: boolean }> };
 
 export type CalendarsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -2632,7 +2642,7 @@ export type SubscribedCalendarEventsQueryVariables = Exact<{
 }>;
 
 
-export type SubscribedCalendarEventsQuery = { subscribedCalendarEvents: Array<{ key: string, eventId: string, occurrenceDate: string | null, modified: boolean, label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, start: string, end: string, recurrence: unknown, seriesStartDate: string, travelBefore: number, travelAfter: number, projectId: string | null, calendarId: string, busy: boolean, archived: boolean, contributorIds: Array<string>, relationIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, taskIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, savedCountdownIds: Array<string>, calledOff: boolean, reason: string | null, trackedSeconds: number, lastShownDate: string | null, firstShownDate: string | null, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, routineLinks: Array<{ routineId: string, date: string, shownDate: string }>, postponedFrom: { eventId: string, date: string | null, label: string } | null, postponedTo: Array<{ eventId: string, label: string, startDate: string, startTime: string | null }>, series: { label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, travelBefore: number, travelAfter: number, links: Array<{ url: string, label: string }> } | null }> };
+export type SubscribedCalendarEventsQuery = { subscribedCalendarEvents: Array<{ key: string, eventId: string, occurrenceDate: string | null, modified: boolean, label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, start: string, end: string, recurrence: unknown, seriesStartDate: string, travelBefore: number, travelAfter: number, projectId: string | null, calendarId: string, busy: boolean, archived: boolean, contributorIds: Array<string>, relationIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, taskIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, savedCountdownIds: Array<string>, calledOff: boolean, reason: string | null, trackedSeconds: number, lastShownDate: string | null, firstShownDate: string | null, links: Array<{ url: string, label: string }>, seriesHours: { startTime: string | null, endTime: string | null, weekdayHours: Array<{ weekdays: Array<number>, startTime: string, endTime: string }> }, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, routineLinks: Array<{ routineId: string, date: string, shownDate: string }>, postponedFrom: { eventId: string, date: string | null, label: string } | null, postponedTo: Array<{ eventId: string, label: string, startDate: string, startTime: string | null }>, series: { label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, endDate: string, travelBefore: number, travelAfter: number, links: Array<{ url: string, label: string }> } | null }> };
 
 export type CreateCalendarMutationVariables = Exact<{
   input: LabelColorInput;
@@ -5686,6 +5696,15 @@ export const CalendarEventOccurrenceFieldsFragmentDoc = new TypedDocumentString(
   end
   recurrence
   seriesStartDate
+  seriesHours {
+    startTime
+    endTime
+    weekdayHours {
+      weekdays
+      startTime
+      endTime
+    }
+  }
   reminders {
     ...ReminderFields
   }
@@ -5737,9 +5756,7 @@ export const CalendarEventOccurrenceFieldsFragmentDoc = new TypedDocumentString(
     }
     allDay
     startDate
-    startTime
     endDate
-    endTime
     travelBefore
     travelAfter
   }
@@ -7678,6 +7695,15 @@ fragment CalendarEventOccurrenceFields on CalendarEventOccurrence {
   end
   recurrence
   seriesStartDate
+  seriesHours {
+    startTime
+    endTime
+    weekdayHours {
+      weekdays
+      startTime
+      endTime
+    }
+  }
   reminders {
     ...ReminderFields
   }
@@ -7729,9 +7755,7 @@ fragment CalendarEventOccurrenceFields on CalendarEventOccurrence {
     }
     allDay
     startDate
-    startTime
     endDate
-    endTime
     travelBefore
     travelAfter
   }
@@ -7811,6 +7835,15 @@ fragment CalendarEventOccurrenceFields on CalendarEventOccurrence {
   end
   recurrence
   seriesStartDate
+  seriesHours {
+    startTime
+    endTime
+    weekdayHours {
+      weekdays
+      startTime
+      endTime
+    }
+  }
   reminders {
     ...ReminderFields
   }
@@ -7862,9 +7895,7 @@ fragment CalendarEventOccurrenceFields on CalendarEventOccurrence {
     }
     allDay
     startDate
-    startTime
     endDate
-    endTime
     travelBefore
     travelAfter
   }

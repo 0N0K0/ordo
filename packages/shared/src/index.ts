@@ -21,6 +21,7 @@ export * from './dates/recurrence';
 export * from './dates/rule-exceptions';
 export * from './dates/repetition';
 export * from './calendar/calendar';
+export * from './calendar/event-hours';
 export * from './accounting/accounting';
 export * from './accounting/accounting-documents';
 export * from './accounting/treasury';

@@ -666,6 +666,11 @@ input CalendarEventInput {
 
   """Travel time there, in minutes; none: 0."""
   travelBefore: Int
+
+  """
+  Other hours on some weekdays of a weekly series on a single day (« Horaires »); none when omitted: its hours every day.
+  """
+  weekdayHours: [EventWeekdayHoursInput!]
 }
 
 """One occurrence of an event in a period."""
@@ -754,6 +759,11 @@ type CalendarEventOccurrence {
   Changed on its own: its fields as its series has them on its date (what « Toutes les occurrences » and « Celle-ci et les suivantes » edit); else null.
   """
   series: CalendarEventSeriesFields
+
+  """
+  Hours of its series as its input gives them (its own: startTime, endTime).
+  """
+  seriesHours: EventSeriesHours!
   seriesStartDate: String!
   start: DateTime!
   startDate: String!
@@ -1466,6 +1476,35 @@ input EventRoutineLinkInput {
   Moved with the event: the day it shows on now (YYYY-MM-DD); the occurrence of that routine shown that day is linked, none there: the link is dropped.
   """
   shownDate: String
+}
+
+"""Hours of the series of an occurrence as its input gives them."""
+type EventSeriesHours {
+  endTime: String
+
+  """First hours: those of the days no other line chooses (null: all day)."""
+  startTime: String
+
+  """Other hours on some weekdays; none: its first hours every day."""
+  weekdayHours: [EventWeekdayHours!]!
+}
+
+"""Other hours of an event on some weekdays (« Horaires »)."""
+type EventWeekdayHours {
+  endTime: String!
+  startTime: String!
+
+  """1 (Monday) to 7 (Sunday)."""
+  weekdays: [Int!]!
+}
+
+"""Other hours of an event on some weekdays (« Horaires »)."""
+input EventWeekdayHoursInput {
+  endTime: String!
+  startTime: String!
+
+  """1 (Monday) to 7 (Sunday), each on one line at most."""
+  weekdays: [Int!]!
 }
 
 """

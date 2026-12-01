@@ -1,4 +1,4 @@
-import { postponedRestoreRefusal, type CalendarEventInput } from '@ordo/shared';
+import { eventHoursOn, postponedRestoreRefusal, type CalendarEventInput } from '@ordo/shared';
 import { followingOffered } from '../lib/calendar-events';
 import { notifyError } from '../../../lib/notify';
 import { ArrowArcRightIcon } from '@phosphor-icons/react';
@@ -69,6 +69,9 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
   const recurringOccurrence = occurrence.occurrenceDate !== null;
   const target = options.target ?? { eventId: occurrence.eventId, occurrenceDate: occurrence.occurrenceDate, scope: recurringOccurrence ? 'THIS' : 'ALL' };
   const fields = options.fields ?? (target.scope === 'THIS' ? occurrenceInput(occurrence) : seriesInput(occurrence));
+  // Postponed or duplicated alone, a day of its series keeps the hours of that day (« Horaires »); one occurrence
+  // alone, its own.
+  const dayFields: CalendarEventInput = target.scope === 'THIS' ? fields : { ...fields, ...eventHoursOn(fields, fields.startDate) };
   const readOnly = options.readOnly ?? (occurrence.archived || calendarArchived);
   const savedCountdownIds = options.savedCountdownIds ?? occurrence.savedCountdownIds ?? [];
   // Nothing to do once done, by default.
@@ -82,7 +85,7 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
    */
   const openPostpone = () =>
     openFormPanel('Reporter l’évènement', (close) => (
-      <PostponePanel fields={fields} occurrence={{ ...occurrence, eventId: target.eventId, occurrenceDate: target.occurrenceDate }} onCancel={close} onDone={() => (close(), onDone())} />
+      <PostponePanel fields={dayFields} occurrence={{ ...occurrence, eventId: target.eventId, occurrenceDate: target.occurrenceDate }} onCancel={close} onDone={() => (close(), onDone())} />
     ));
 
   /**
@@ -136,7 +139,7 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
     !readOnly &&
       onDuplicated &&
       rowMenuEntry(
-        duplicateRowsAction([{ ...fields, label: copyName(fields.label), recurrence: recurring ? null : (fields.recurrence ?? null) }], {
+        duplicateRowsAction([{ ...dayFields, label: copyName(fields.label), recurrence: recurring ? null : (fields.recurrence ?? null) }], {
           duplicate: async (copy: CalendarEventInput) => {
             const id = await create.mutateAsync({ input: copy });
             // The copy launches the same saved timers.

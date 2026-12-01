@@ -6,6 +6,7 @@ Référence de l’application : ce qu’elle permet de faire, les règles qu’
 - [Déploiement](deployment.md) : hébergement, environnements, mise en production.
 - [Redondances du code](code-redundancies.md) : ce qui reste en double ou contourne une brique commune dans le code.
 - [Écarts relevés](discrepancies.md) : bugs, incohérences et points à confirmer relevés en écrivant cette documentation.
+- [Fonctionnalités prévues](planned-features.md) : ce que l’application doit pouvoir faire et ne fait pas encore, avec ce qu’il faut changer.
 
 Chaque page dit la règle telle qu’elle est : ni lettre de décision, ni lot, ni date, ni historique. `npm run lint` (à la racine) le vérifie par `scripts/check-docs.mjs`, qui refuse aussi un lien relatif ou une ancre qui ne mène nulle part ; la règle des références au plan est celle du code (`PLAN_REFERENCE` de `packages/shared/eslint-rules.js`).
 

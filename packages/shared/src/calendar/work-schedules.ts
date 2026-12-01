@@ -11,7 +11,7 @@ import { byExceptionDays, exceptionEnd, exceptionTakenRefusal, MAX_RULE_EXCEPTIO
 import { colorSchema } from '../core/workspace';
 import { timeOfDaySchema, daySchema } from '../dates/times';
 import { monthIndex, ordinal, shiftMonth } from '../dates/months';
-import { chosenDayFalls, ISO_WEEKDAYS, WEEKDAY_SHORT_LABELS } from '../dates/weeks';
+import { chosenDayFalls, ISO_WEEKDAYS, NO_WEEKDAY_CHOSEN, WEEKDAY_SHORT_LABELS } from '../dates/weeks';
 import { startRemindersSchema } from '../dates/reminders';
 import { dayText, weekdayText } from '../dates/format';
 
@@ -356,7 +356,7 @@ const scheduleCaseSchema = z
     if (!endsAfter(item.since, item.until)) context.addIssue({ code: 'custom', path: ['until'], message: END_AFTER_START });
     if (item.pattern !== 'YEARLY' && (item.monthlyMode === 'WEEK' || item.monthlyMode === 'MONTH'))
       context.addIssue({ code: 'custom', path: ['monthlyMode'], message: 'Semaine ou mois : chaque année seulement.' });
-    if (item.pattern === 'WEEKLY' && !item.weekdays.length) context.addIssue({ code: 'custom', path: ['weekdays'], message: 'Choisissez au moins un jour.' });
+    if (item.pattern === 'WEEKLY' && !item.weekdays.length) context.addIssue({ code: 'custom', path: ['weekdays'], message: NO_WEEKDAY_CHOSEN });
     refineScheduleTimes(item, context, []);
   });
 /** Case of a schedule in its former form (pattern, every…), read and converted (see `scheduleCaseRepetition`). */
@@ -376,7 +376,7 @@ export type ScheduleTimes = z.infer<typeof scheduleTimesSchema>;
  * @returns {void}
  */
 function refineScheduleCase(item: { rule: Recurrence | null; times: ScheduleTimes }, context: z.RefinementCtx): void {
-  if (item.rule?.frequency === 'WEEKLY' && !item.rule.weekdays.length) context.addIssue({ code: 'custom', path: ['rule', 'weekdays'], message: 'Choisissez au moins un jour.' });
+  if (item.rule?.frequency === 'WEEKLY' && !item.rule.weekdays.length) context.addIssue({ code: 'custom', path: ['rule', 'weekdays'], message: NO_WEEKDAY_CHOSEN });
   refineScheduleTimes(item.times, context, ['times'], item.rule);
 }
 

@@ -3,7 +3,7 @@ import { DateField } from '../../../components/inputs/DateField';
 import { TimeSlotFields } from '../../../components/inputs/TimeSlotFields';
 import { LabelField } from '../../../components/inputs/LabelField';
 import { useEffect, useRef } from 'react';
-import { addDays, DAY_MINUTES, eventRowKind, daysBetween, exceptionOn, exceptionOverlapError, postponedRestoreRefusal, spanEnd, timeToMinutes, type Recurrence, DURATION_UNITS } from '@ordo/shared';
+import { addDays, DAY_MINUTES, eventHoursOffered, eventHoursOn, eventRowKind, daysBetween, type WeekdayHours, exceptionOn, exceptionOverlapError, postponedRestoreRefusal, spanEnd, timeToMinutes, type Recurrence, DURATION_UNITS } from '@ordo/shared';
 import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
 import { RuleEditor } from '../../../components/recurrence/RepetitionEditor';
 import { PeriodField } from '../../../components/inputs/PeriodField';
@@ -15,6 +15,7 @@ import { useEventExceptions, type EventException, type EventExceptionChange, typ
 import { withTableExceptions } from '../lib/event-input';
 import { eventExceptionLines } from '../lib/event-exceptions';
 import { exceptionInWords, ruleDayAdding } from '../../../components/recurrence/exceptions';
+import { EventWeekdayHours } from './EventWeekdayHours';
 
 /** When an event takes place, and how it repeats. */
 interface EventTiming {
@@ -23,6 +24,8 @@ interface EventTiming {
   startTime: string | null;
   endDate: string;
   endTime: string | null;
+  /** Other hours on some weekdays (« Horaires »). */
+  weekdayHours: WeekdayHours[];
   recurrence: Recurrence | null;
 }
 
@@ -148,23 +151,27 @@ const writtenOf = (exception: EventException): EventExceptionWritten => ({
   endTime: exception.endTime,
 });
 
+/** Days and hours of a series: its first hours and its other hours by weekday (« Horaires »). */
+type SeriesDays = EventDaysValue & { weekdayHours?: readonly WeekdayHours[] };
+
 /**
  * An exception written from the list once changed in its card: its period, kind or reason; « modifiée », its hours
- * (those of the series at first).
+ * (those of the series on its first day at first, `eventHoursOn`).
  * @param {EventExceptionWritten} exception Exception.
  * @param {PeriodExceptionChange} changes Changes.
- * @param {EventDaysValue} series Days and hours of the series.
+ * @param {SeriesDays} series Days and hours of the series.
  * @returns {EventExceptionWritten} Exception.
  */
-function changedWritten(exception: EventExceptionWritten, changes: PeriodExceptionChange, series: EventDaysValue): EventExceptionWritten {
+function changedWritten(exception: EventExceptionWritten, changes: PeriodExceptionChange, series: SeriesDays): EventExceptionWritten {
   const next = { ...exception, ...changes };
   const moved = next.kind === 'MOVED';
+  const hours = eventHoursOn(series, next.date);
   return {
     ...next,
     to: next.to && next.to > next.date ? next.to : null,
     allDay: moved ? (exception.allDay ?? series.allDay) : null,
-    startTime: moved ? (exception.startTime ?? series.startTime) : null,
-    endTime: moved ? (exception.endTime ?? series.endTime) : null,
+    startTime: moved ? (exception.startTime ?? hours.startTime) : null,
+    endTime: moved ? (exception.endTime ?? hours.endTime) : null,
   };
 }
 
@@ -198,10 +205,10 @@ function WrittenHours({ value, onChange }: { value: EventExceptionWritten; onCha
  * occurrence » a day of its rule read with its exceptions: `withTableExceptions`), in the common list
  * (`PeriodExceptions`: « supprimée », « annulée », « modifiée » with other hours, a reason); all saved on « Appliquer »,
  * with the repetition, all or nothing. A postponed one is not restored (`postponedRestoreRefusal`).
- * @param {{ eventId: string | null, draft: ExceptionsDraft, setDraft: (draft: ExceptionsDraft) => void, start: string, series: EventDaysValue }} props Event (none: a new one), draft, its change, first day of the series, days and hours of the series.
+ * @param {{ eventId: string | null, draft: ExceptionsDraft, setDraft: (draft: ExceptionsDraft) => void, start: string, series: SeriesDays }} props Event (none: a new one), draft, its change, first day of the series, days and hours of the series.
  * @returns {JSX.Element} List.
  */
-function EventExceptions({ eventId, draft, setDraft, start, series }: { eventId: string | null; draft: ExceptionsDraft; setDraft: (draft: ExceptionsDraft) => void; start: string; series: EventDaysValue }) {
+function EventExceptions({ eventId, draft, setDraft, start, series }: { eventId: string | null; draft: ExceptionsDraft; setDraft: (draft: ExceptionsDraft) => void; start: string; series: SeriesDays }) {
   const { data: exceptions } = useEventExceptions(eventId);
   // Days of the table edited in their cards; its periods (and those written here) in the common list.
   const days = (exceptions ?? []).filter((exception) => !exception.to && !draft.restored.includes(exception.date) && !draft.written.some((item) => item.date === exception.date));
@@ -272,9 +279,11 @@ function EventExceptions({ eventId, draft, setDraft, start, series }: { eventId:
  * their modal, on « Appliquer » (refused while two share a day): given to `onExceptions`, saved with the repetition,
  * all or nothing). Each change is given at once
  * (`onChange`); `onCommit` follows a choice at once (a frequency, a weekday, the period…) and a number once it is left
- * (the interval, the count…): the event panel saves then. With `ruleLocked` (one occurrence of a series edited alone),
- * only its days and hours: the rule is the one of the series.
- * @param {{ value: EventTiming, onChange: (value: EventTiming) => void, onCommit?: () => void, ruleStart: string, error?: string, ruleLocked?: boolean, eventId?: string | null, onExceptions?: (change: EventExceptionsChange) => void, pending?: readonly EventExceptionWritten[] }} props Timing, its change, its commit (`always`: saved even unchanged), first day of the series, error, rule not editable, event saved (its exceptions), exceptions restored, changed and written to send with the save of the repetition, exceptions written not saved yet (a new event, created with them). Optional.
+ * (the interval, the count…): the event panel saves then. A weekly event on several weekdays, with hours, on a single
+ * day (`eventHoursOffered`), has its « Horaires » after its rule (`EventWeekdayHours`: other hours on some weekdays).
+ * With `ruleLocked` (one occurrence of a series edited alone), only its days and hours: the rule is the one of the
+ * series.
+ * @param {{ value: EventTiming, onChange: (value: EventTiming) => void, onCommit?: () => void, ruleStart: string, error?: string, hoursError?: (index: number) => string | undefined, ruleLocked?: boolean, eventId?: string | null, onExceptions?: (change: EventExceptionsChange) => void, pending?: readonly EventExceptionWritten[] }} props Timing, its change, its commit (`always`: saved even unchanged), first day of the series, error, error of a line of its « Horaires », rule not editable, event saved (its exceptions), exceptions restored, changed and written to send with the save of the repetition, exceptions written not saved yet (a new event, created with them). Optional.
  * @returns {JSX.Element} Fields.
  */
 export function EventRepetition({
@@ -283,6 +292,7 @@ export function EventRepetition({
   onCommit,
   ruleStart,
   error,
+  hoursError,
   ruleLocked = false,
   eventId = null,
   onExceptions,
@@ -293,6 +303,7 @@ export function EventRepetition({
   onCommit?: (always?: boolean) => void;
   ruleStart: string;
   error?: string;
+  hoursError?: (index: number) => string | undefined;
   ruleLocked?: boolean;
   eventId?: string | null;
   onExceptions?: (change: EventExceptionsChange) => void;
@@ -335,6 +346,7 @@ export function EventRepetition({
   );
   if (ruleLocked) return days;
   const rule = value.recurrence;
+  const offered = eventHoursOffered(value);
   return (
     <Stack gap="sm">
       {days}
@@ -349,6 +361,17 @@ export function EventRepetition({
         start={ruleStart}
         durations={value.allDay && rule ? DURATION_UNITS : undefined}
       />
+      {offered && value.startTime && value.endTime && (
+        <EventWeekdayHours
+          days={offered}
+          first={{ startTime: value.startTime, endTime: value.endTime }}
+          value={value.weekdayHours}
+          onChange={(weekdayHours) => set({ weekdayHours })}
+          onChoose={(weekdayHours) => choose({ weekdayHours })}
+          onCommit={onCommit}
+          errorOf={hoursError}
+        />
+      )}
       {rule && (
         <ExceptionsSummary
           lines={[
