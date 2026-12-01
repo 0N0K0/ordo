@@ -80,8 +80,8 @@ export interface TaskShownSpan {
 }
 
 /**
- * Days a task shows on in the agenda (`taskPlacement`): its span (from start to end, or to today), then its latest
- * acceptable date apart (today when late).
+ * Days a task shows on in the agenda (`taskPlacement`): its span (finished: from start to end; begun or to begin: from
+ * its start to its real « Échéance », or to today), then its latest acceptable date apart (today when late).
  * @param {Task} task Task.
  * @param {string} today Today (YYYY-MM-DD).
  * @returns {TaskShownSpan[]} Spans.
@@ -172,7 +172,7 @@ export interface DayBlockSources {
  * Routines and tasks to place as blocks (`periodBlocks`), whatever the agenda shows (its filters, its kinds of items):
  * each moment of an occurrence neither cancelled nor archived of a routine that is not a parent, with a « Durée » or a
  * range (its window from its first day, its start placed by hand), on its day; each task with its days (`taskDaySpan`:
- * open, not archived, from its « Ouverture » to its real « Échéance »), those where it has a « Durée » or a range
+ * open, not finished, not archived, from its « Ouverture », or its « Début » when after it, to its real « Échéance »), those where it has a « Durée » or a range
  * (`taskRange`; a day its range leaves no window is left out), placed once on the first with time for it.
  * @param {DayBlockSources} sources Tasks, routines, occurrences, priorities, slots, today.
  * @returns {{ entries: { day: string, item: DayBlockItem }[], tasks: PeriodTask[] }} Routines on their day, tasks with their days.

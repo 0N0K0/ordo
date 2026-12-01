@@ -1,4 +1,4 @@
-import { addDays, blockingEvent, conditionBlockAt, parisParts, readSlotCondition, readTaskHours, type ConditionBlock, type EffectiveTask, type TaskWaitReason } from '@ordo/shared';
+import { addDays, blockingEvent, conditionBlockAt, formatOptionalDay, isTaskOpenOn, parisParts, readSlotCondition, readTaskHours, type ConditionBlock, type EffectiveTask, type TaskWaitReason } from '@ordo/shared';
 import { prisma } from '../../db';
 import { eventOccurrences } from '../calendar/calendar-events';
 import { loadSlotsOn } from '../calendar/slot-conditions';
@@ -14,8 +14,9 @@ export interface TaskDoability {
 }
 
 /**
- * Open tasks of the current workspace and whether they can be done now: their « Ouverture » (as they go:
- * `effectiveTask`) is not after today in Paris, their « Horaires » and their condition on calendar schedules (their
+ * Open tasks of the current workspace and whether they can be done now: the first day they are to be done
+ * (`isTaskOpenOn`: their « Début » when after their « Ouverture » as they go, `effectiveTask`, else that « Ouverture »)
+ * is not after today in Paris, their « Horaires » and their condition on calendar schedules (their
  * own or inherited; none: any time) both allow the current moment in Paris, no slot « Indisponible » of the workspace
  * holds it, and no event keeps their assignees (their own or inherited; none:
  * « Moi ») busy, but one about the task; else the first of these that fails, in this order.
@@ -26,12 +27,13 @@ export async function taskDoability(meId: string | null): Promise<TaskDoability[
   const at = new Date();
   const now = parisParts(at);
   const [open, inheritance, events] = await Promise.all([
-    prisma.task.findMany({ where: { closedAt: null, archivedAt: null }, select: { id: true } }),
+    prisma.task.findMany({ where: { closedAt: null, archivedAt: null }, select: { id: true, startDate: true } }),
     loadTaskInheritance(),
     // Archived events (and those of archived calendars) keep nobody busy.
     eventOccurrences(addDays(now.date, -1), now.date, undefined, true),
   ]);
   const tasks = open.map((task) => effectiveTaskOf(inheritance, task.id)).filter((task) => task !== null);
+  const startDates = new Map(open.map((task) => [task.id, formatOptionalDay(task.startDate)]));
   const conditions = new Map(tasks.map((task) => [task.id, readSlotCondition(task.slotCondition)]));
   const slotsOn = await loadSlotsOn([...conditions.values()]);
   /**
@@ -40,8 +42,8 @@ export async function taskDoability(meId: string | null): Promise<TaskDoability[
    * @returns {TaskWaitReason | null} Reason.
    */
   const reasonOf = (task: EffectiveTask): TaskWaitReason | null => {
-    // Not to be done before its « Ouverture ».
-    if ((task.minDate ?? now.date) > now.date) return 'NOT_OPEN';
+    // Not to be done before its « Ouverture », nor before a « Début » to come (the day one chose to do it).
+    if (!isTaskOpenOn({ effectiveMinDate: task.minDate, startDate: startDates.get(task.id) ?? null }, now.date)) return 'NOT_OPEN';
     const block = conditionBlockAt(conditions.get(task.id), slotsOn, now.date, now.time, readTaskHours(task.hours));
     if (block) return WAIT_REASON_OF_BLOCK[block];
     return blockingEvent(events, { assigneeIds: [...task.assigneeIds], taskId: task.id }, meId, at, now.date) ? 'ASSIGNEE_BUSY' : null;
