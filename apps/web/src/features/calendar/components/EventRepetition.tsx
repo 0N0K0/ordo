@@ -51,7 +51,7 @@ const eventMinutes = (value: EventDaysValue) =>
  * its exceptions: each change given with whether the length of the days changed. With hours: its day and its time slot
  * (`TimeSlotFields`: start, duration, end and its day); the whole day: its period of days.
  * The time slot gives its changes without committing them (`commit` false), and commits once a field is left (`onCommit`).
- * @param {{ value: EventDaysValue, onChange: (changes: Partial<EventDaysValue>, length: boolean, commit?: boolean) => void, onCommit?: () => void, error?: string, size?: 'xs', maxMinutes?: number }} props Days, their change (committed unless `commit` is false), commit once a field of the time slot is left (optional), error (optional), smaller fields (optional), longest time slot (optional: none).
+ * @param {{ value: EventDaysValue, onChange: (changes: Partial<EventDaysValue>, length: boolean, commit?: boolean) => void, onCommit?: () => void, error?: string, size?: 'xs', maxMinutes?: number, hoursElsewhere?: boolean }} props Days, their change (committed unless `commit` is false), commit once a field of the time slot is left (optional), error (optional), smaller fields (optional), longest time slot (optional: none), hours read only, edited in « Horaires » (optional: false).
  * @returns {JSX.Element} Fields.
  */
 function EventDays({
@@ -61,6 +61,7 @@ function EventDays({
   error,
   size,
   maxMinutes,
+  hoursElsewhere = false,
 }: {
   value: EventDaysValue;
   onChange: (changes: Partial<EventDaysValue>, length: boolean, commit?: boolean) => void;
@@ -68,6 +69,7 @@ function EventDays({
   error?: string;
   size?: 'xs';
   maxMinutes?: number;
+  hoursElsewhere?: boolean;
 }) {
   return (
     <Stack gap="sm">
@@ -106,16 +108,22 @@ function EventDays({
               // Another day keeps its length: the end moves as much.
               onChange={(startDate) => startDate && onChange({ startDate, endDate: addDays(startDate, daysBetween(value.startDate, value.endDate)) }, false)}
             />
-            <TimeSlotFields
-              name="évènement"
-              maxMinutes={maxMinutes}
-              value={{ start: value.startTime ?? '09:00', minutes: eventMinutes(value) }}
-              onChange={(slot) => {
-                const endDate = addDays(value.startDate, slot.end.days);
-                onChange({ startTime: slot.start, endTime: slot.end.time, endDate }, endDate !== value.endDate, false);
-              }}
-              onCommit={onCommit}
-            />
+            {hoursElsewhere ? (
+              <Text size="sm" mt={24}>
+                {value.startTime}–{value.endTime} · à modifier dans « Horaires »
+              </Text>
+            ) : (
+              <TimeSlotFields
+                name="évènement"
+                maxMinutes={maxMinutes}
+                value={{ start: value.startTime ?? '09:00', minutes: eventMinutes(value) }}
+                onChange={(slot) => {
+                  const endDate = addDays(value.startDate, slot.end.days);
+                  onChange({ startTime: slot.start, endTime: slot.end.time, endDate }, endDate !== value.endDate, false);
+                }}
+                onCommit={onCommit}
+              />
+            )}
           </Group>
           {error && <Input.Error>{error}</Input.Error>}
         </Stack>
@@ -358,6 +366,8 @@ export function EventRepetition({
       error={error}
       // With « Horaires », each line 24 hours at most (a night ends the next day).
       maxMinutes={offered && value.weekdayHours.length ? DAY_MINUTES : undefined}
+      // A day of the first hours: they are edited in « Horaires » only (one place).
+      hoursElsewhere={Boolean(offered) && !value.allDay && value.weekdayHours.length > 0 && !line}
       onChange={(dayChanges, dayLength, commit = true) => {
         const changes = ofDay(dayChanges);
         const length = dayLength && !line;

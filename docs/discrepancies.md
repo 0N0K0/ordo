@@ -41,6 +41,10 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 - **Lignes qui ne sont plus des jours de la règle :** les exceptions des autres éléments qui ne sont plus des jours de leur règle sont retirées à l'enregistrement (`prunedExceptions`) ; celles d'un évènement restent dans sa table, seulement plus lues (ni montrées, ni comptées, ni exportées) : un jour qui redevient un jour de la règle retrouve son exception. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
 
+## Horaires des évènements par jours
+
+- **Routine rattachée le lendemain d'une nuit :** une ligne des « Horaires » peut finir le lendemain (le jeudi 22:00–01:00 finit le vendredi), mais une routine rattachée doit l'être un jour de l'évènement tel que ses premières heures le donnent (`parseEvent` : « Une routine rattachée doit l’être un jour de l’évènement. ») : une routine du vendredi rattachée à l'occurrence de nuit du jeudi est refusée quand les premières heures finissent le jour même.
+
 ## Exceptions encore dans la règle
 
 - **Période en mots des semaines types :** le texte « du … au … » des semaines types (`packages/shared/src/calendar/typical-weeks.ts`, document « Semaines types ») n'utilise pas encore `periodInWords` : la brique est côté web, le document est écrit côté partagé ; il garde « du 3 nov. 2026 au 12 nov. 2026 ».

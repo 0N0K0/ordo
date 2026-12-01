@@ -3,6 +3,7 @@ import { unarchived } from '../../../lib/archive';
 import {
   addDays,
   type CalendarEventInput,
+  DAY_MINUTES,
   daysBetween,
   eventHoursOn,
   eventRowFlags,
@@ -155,12 +156,28 @@ function movedBy(day: string, time: string, minutes: number): { date: string; ti
 }
 
 /**
+ * Change of the days and hours of an occurrence held to 24 hours at most from its start (the most a line of
+ * « Horaires » takes: a night ends the next day): a longer one ends 24 hours after its start, never refused.
+ * @param {EventOccurrence} occurrence Occurrence.
+ * @param {Partial<CalendarEventInput>} change Fields changed.
+ * @returns {Partial<CalendarEventInput>} Change.
+ */
+function withinDay(occurrence: EventOccurrence, change: Partial<CalendarEventInput>): Partial<CalendarEventInput> {
+  const { startTime, endTime } = change;
+  if (!startTime || !endTime) return change;
+  const startDate = change.startDate ?? occurrence.startDate;
+  if (minutesBetween(startDate, startTime, change.endDate ?? occurrence.endDate, endTime) <= DAY_MINUTES) return change;
+  const end = movedBy(startDate, startTime, DAY_MINUTES);
+  return { ...change, endDate: end.date, endTime: end.time };
+}
+
+/**
  * Input of a change of an occurrence for the occurrences asked: itself (`THIS`, its own fields), or with its series
  * (`seriesInput`); new days given are those of the occurrence as shown, the series moving by as many days from its
  * day in it, its routine links with it (`withDays`). New hours go to the hours of its weekday in its series
  * (`withHoursOn`: the line of other hours choosing it, else its first hours). An occurrence changed on its own,
  * dragged or resized with its series, moves the series by its own move only: the series keeps its hours that day,
- * moved by as many minutes.
+ * moved by as many minutes. With « Horaires », a change with its series lasts 24 hours at most (`withinDay`).
  * @param {EventOccurrence} occurrence Occurrence edited.
  * @param {CalendarEventScope} scope Occurrences changed.
  * @param {Partial<CalendarEventInput>} [change] Fields changed. Optional. Default = none.
@@ -168,7 +185,8 @@ function movedBy(day: string, time: string, minutes: number): { date: string; ti
  */
 export function scopedInput(occurrence: EventOccurrence, scope: CalendarEventScope, change: Partial<CalendarEventInput> = {}): CalendarEventInput {
   const base = scope === 'THIS' ? occurrenceInput(occurrence) : seriesInput(occurrence);
-  const { startDate, endDate, startTime, endTime, ...rest } = change;
+  const lined = scope !== 'THIS' && !base.allDay && !change.allDay && (base.weekdayHours?.length ?? 0) > 0;
+  const { startDate, endDate, startTime, endTime, ...rest } = lined ? withinDay(occurrence, change) : change;
   // The day of its rule: the hours of its weekday in its series are those changed (a one-off event, its own).
   const ruleDay = scope === 'THIS' ? null : occurrence.occurrenceDate;
   const span = daysBetween(base.startDate, base.endDate);
