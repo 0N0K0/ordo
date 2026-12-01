@@ -162,6 +162,16 @@ Source : `packages/shared/src/calendar/event-busy.ts`.
 - `busyUntil` : fin de l’occupation, la fin de l’évènement, ou minuit après le dernier jour pour une journée entière (dans un fuseau, Paris par défaut : le report d’un rappel de routine, `nextAllowedMoment`).
 - `sharePeople` : règle de personne commune (voir plus haut).
 
+### Temps occupé et surcharge d’un jour (`dayLoad`)
+
+Source : `packages/shared/src/calendar/day-load.ts`. Calculé pour « Moi », le même dans l’en-tête des jours de l’agenda et dans « Ma journée », quels que soient les filtres et ce que la vue affiche ; les blocs sont placés depuis la veille (sa nuit qui passe minuit), les évènements lus jusqu’au lendemain (un trajet aller avant minuit).
+
+- **Temps occupé** d’un jour : la somme
+  - des évènements « Occupé(e) » où je suis ou sans personne (`keepsBusy`) : ni annulés, ni pas « Occupé(e) » (une occurrence supprimée n’existe pas), pour leur part de ce jour (un évènement sur plusieurs jours compte chaque jour ce qu’il en tient ; une journée entière : tout le jour), trajets aller et retour compris (coupés à minuit ; une journée entière n’en a pas) ; deux évènements qui se chevauchent comptent tous les deux (on ne peut assister aux deux) ; un évènement pendant un créneau « Indisponible » compte aussi ;
+  - des blocs des routines et des tâches de ce jour (`dayBlocks`, voir [Agenda › Blocs et enchaînement](../../features/activities/calendar.md#ce-que-lagenda-affiche)) : un élément avec « Durée » compte sa durée, un élément sans « Durée » avec une plage le temps libre qu’il y prend (5 min au moins), un élément sans « Durée » ni plage (toute la journée) ne compte pas, ni ceux d’autres personnes ; chacun avec ses trajets, en entier le jour où il est placé (une nuit qui passe minuit compte le soir où elle commence ; le lendemain, ses blocs passent après elle). Une tâche compte chaque jour où l’agenda lui donne un bloc. Sans « Moi » dans l’espace, aucun évènement ne compte, les éléments sans assigné comptent.
+- **Heures disponibles** : 24 h moins les créneaux « Indisponible » de ce jour-là (le sommeil, par exemple ; `availableMinutes`).
+- **Surcharge** : un temps occupé au-delà des heures disponibles est un avertissement (orange, triangle) : « Surchargé : 17 h 30 occupées pour 16 h 00 disponibles » ; au-delà de 24 h, une erreur (rouge) : « Impossible : 26 h 00 occupées, plus que les 24 h du jour ».
+
 ## Créneaux (horaires prévus)
 
 Source : `apps/api/src/services/calendar/work-schedules.ts`, schémas dans `packages/shared/src/calendar/work-schedules.ts`.

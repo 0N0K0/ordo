@@ -54,6 +54,7 @@ export * from './dates/countdowns';
 export * from './dates/months';
 export * from './calendar/event-busy';
 export * from './calendar/day-blocks';
+export * from './calendar/day-load';
 export * from './calendar/calendar-views';
 export * from './calendar/slot-display';
 export * from './calendar/typical-weeks';

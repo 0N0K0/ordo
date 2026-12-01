@@ -1,3 +1,4 @@
+import { groupBy } from '../core/collections';
 import { addDays, daysBetween, dayIn, PARIS_ZONE, timeIn } from '../dates/days';
 import { minutesToTime, timeToMinutes } from '../dates/times';
 import { DAY_MINUTES } from '../dates/time-slot';
@@ -165,6 +166,26 @@ export function taskRange(task: { slotCondition?: unknown; hours?: unknown }, sl
 const minutesFrom = (day: string, instant: Date): number => daysBetween(day, dayIn(instant, PARIS_ZONE)) * DAY_MINUTES + timeToMinutes(timeIn(instant, PARIS_ZONE));
 
 /**
+ * Interval of an event occurrence from the midnight of a day, in minutes (an all-day one from the midnight of its first
+ * day to the one after its last day; before that day: negative, after it: past 1440).
+ * @param {BusyEvent} event Event occurrence.
+ * @param {string} day Day (YYYY-MM-DD, Paris).
+ * @returns {DayInterval} Interval.
+ */
+export const eventInterval = (event: BusyEvent, day: string): DayInterval =>
+  event.allDay
+    ? { start: daysBetween(day, event.startDate) * DAY_MINUTES, end: (daysBetween(day, event.endDate) + 1) * DAY_MINUTES }
+    : { start: minutesFrom(day, new Date(event.start)), end: minutesFrom(day, new Date(event.end)) };
+
+/**
+ * Windows of a day out of its slots « Indisponible », in minutes (the whole day without any).
+ * @param {SlotsOn} slotsOn Slots of the schedules on a day.
+ * @param {string} day Day (YYYY-MM-DD).
+ * @returns {DayInterval[]} Windows, in order.
+ */
+export const freeWindows = (slotsOn: SlotsOn, day: string): DayInterval[] => (itemWindowsOn(null, slotsOn, day) ?? [{ fromTime: null, dueTime: null }]).map(windowMinutes);
+
+/**
  * Place of a block in the day as a date and a time (minutes past midnight on the days after).
  * @param {string} day Day (YYYY-MM-DD).
  * @param {number} minutes Minutes from its midnight.
@@ -235,7 +256,7 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
   const taken: DayInterval[] = [...carried];
   const counted = items.filter((item) => isMine(item, meId) && (item.duration || item.windows) && item.windows?.length !== 0);
   // Out of the slots « Indisponible »: where a task without range may go.
-  const free = (itemWindowsOn(null, slotsOn, day) ?? [{ fromTime: null, dueTime: null }]).map(windowMinutes);
+  const free = freeWindows(slotsOn, day);
   /**
    * Events keeping me busy while doing an item (one about it does not), as intervals of the day.
    * @param {DayBlockItem} item Item.
@@ -244,11 +265,7 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
   const busyFor = (item: DayBlockItem): DayInterval[] =>
     events
       .filter((event) => keepsBusy(event, { assigneeIds: [], ...(item.kind === 'task' ? { taskId: item.itemId } : { routineId: item.itemId }) }, meId, day))
-      .map((event) =>
-        event.allDay
-          ? { start: daysBetween(day, event.startDate) * DAY_MINUTES, end: (daysBetween(day, event.endDate) + 1) * DAY_MINUTES }
-          : { start: minutesFrom(day, new Date(event.start)), end: minutesFrom(day, new Date(event.end)) },
-      );
+      .map((event) => eventInterval(event, day));
   /**
    * Places a block: busy from its way there to its way back.
    * @param {DayBlockItem} item Item.
@@ -409,4 +426,26 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
     put(item, earliest(item, busy, range, length, notBefore, false) ?? Math.max(range.start, notBefore), length, range);
   }
   return blocks;
+}
+
+/**
+ * Blocks of the days of a period, day by day in order (`dayBlocks`): a block of a day running past its midnight (a
+ * night) is skipped by the blocks of the day after (`carried`).
+ * @param {readonly { day: string, item: DayBlockItem }[]} entries Routines and tasks, each on its day.
+ * @param {Omit<DayBlocksContext, 'day' | 'carried'>} context « Moi », events, slots.
+ * @returns {Map<string, Map<string, DayBlock>>} Blocks of each day with items, by key.
+ */
+export function periodBlocks(entries: readonly { day: string; item: DayBlockItem }[], context: Omit<DayBlocksContext, 'day' | 'carried'>): Map<string, Map<string, DayBlock>> {
+  const byDay = groupBy(entries, (entry) => entry.day);
+  const result = new Map<string, Map<string, DayBlock>>();
+  let carried: { day: string; intervals: DayInterval[] } = { day: '', intervals: [] };
+  for (const [day, items] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
+    const placed = dayBlocks(
+      items.map((entry) => entry.item),
+      { ...context, day, carried: carried.day === addDays(day, -1) ? carried.intervals : [] },
+    );
+    result.set(day, placed);
+    carried = { day, intervals: [...placed.values()].filter((block) => block.back > DAY_MINUTES).map((block) => ({ start: block.leave - DAY_MINUTES, end: block.back - DAY_MINUTES })) };
+  }
+  return result;
 }

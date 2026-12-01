@@ -309,3 +309,13 @@
   border-style: dashed;
   cursor: grab;
 }
+
+/* Head of a day with the alert of an overloaded day beside its name. */
+.dayHead {
+  /* Agencement */
+  display: inline-flex;
+  align-items: center;
+
+  /* Espacement */
+  gap: 4px;
+}

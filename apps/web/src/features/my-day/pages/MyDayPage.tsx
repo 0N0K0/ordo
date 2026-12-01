@@ -17,6 +17,7 @@ import { ListSkeleton } from "../../../components/feedback/Skeletons";
 import { Caption } from "../../../components/page/Caption";
 import { DayNav } from "../../../components/page/DayNav";
 import { PageHeader } from "../../../components/page/PageHeader";
+import { DayLoadAlert } from "../../calendar/components/DayLoadAlert";
 import { SettingsSection } from "../../../components/settings/SettingsSection";
 import { parisToday } from "../../../lib/dates";
 import { unarchived } from "../../../lib/archive";
@@ -248,6 +249,7 @@ export function MyDayPage() {
     changeSettings,
     filterSections,
     context,
+    load,
     today,
     loading,
     error,
@@ -286,6 +288,8 @@ export function MyDayPage() {
               }
             />
           )}
+          {/* An overloaded day: its alert after the day and the filters, taking no room from the list. */}
+          <DayLoadAlert load={load} withWords />
         </Group>
         <MyDayAdd addDay={addDay} context={context} />
       </Group>

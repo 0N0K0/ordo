@@ -89,7 +89,7 @@ Internes : `BusyItem` (`assigneeIds`, `taskId?`, `routineId?`), `peopleOf` (list
 
 ## `day-blocks.ts` — blocs d’un jour et enchaînement
 
-Place les routines et les tâches d’un jour comme des blocs de leur durée, les uns après les autres dans leur plage (l’agenda, semaine et jour ; à réutiliser pour le temps occupé d’un jour et le jour d’une tâche). Règles : voir [Agenda](../../features/activities/calendar.md).
+Place les routines et les tâches d’un jour comme des blocs de leur durée, les uns après les autres dans leur plage (l’agenda, semaine et jour ; le temps occupé d’un jour, `day-load.ts` ; à réutiliser pour le jour d’une tâche). Règles : voir [Agenda](../../features/activities/calendar.md).
 
 | Export | Rôle |
 | ------ | ---- |
@@ -104,6 +104,21 @@ Place les routines et les tâches d’un jour comme des blocs de leur durée, le
 | `placedMinute(at, range)` | Minute du bloc placé à la main (`at`, HH:MM) depuis le minuit du premier jour de sa plage : avant le début d’une plage qui passe minuit, le lendemain (01:00 dans « 22:00–06:00 » : 1500). Utilisé par `CalendarPage`. |
 | `windowMinutes(window)` | Intervalle en minutes d’une fenêtre (`TimeWindow`, sans début : minuit ; sans fin : le minuit d’après). |
 | `dayMinute(day, minutes)` | Jour et heure d’une minute d’un jour (après minuit : le lendemain). Utilisé par `calendarMinute` (web). |
+| `eventInterval(event, day)` | Intervalle d’une occurrence d’évènement depuis le minuit d’un jour, en minutes (journée entière : du minuit de son premier jour à celui d’après son dernier jour). Utilisé par `dayBlocks`, `dayLoad`. |
+| `freeWindows(slotsOn, day)` | Fenêtres d’un jour hors de ses créneaux « Indisponible », en minutes (tout le jour sans aucun). Utilisé par `dayBlocks`, `availableMinutes`. |
+| `periodBlocks(entries, context)` | Blocs des jours d’une période, jour par jour dans l’ordre (`dayBlocks`) : un bloc qui passe minuit est sauté par les blocs du lendemain (`carried`) ; par jour, puis par clé. Testé (`test/calendar/day-load.test.ts`). Utilisé par `useDayBlocks` (web). |
+
+## `day-load.ts` — temps occupé et surcharge d’un jour
+
+Règles : [Temps occupé et surcharge d’un jour](../../business-rules/activities/calendar.md#temps-occupé-et-surcharge-dun-jour-dayload). Testé (`test/calendar/day-load.test.ts`).
+
+| Export | Rôle |
+| ------ | ---- |
+| `LoadEvent` | `BusyEvent` avec ses trajets (`travelBefore?`, `travelAfter?`, en minutes). |
+| `DayLoadLevel`, `DayLoad` | Surcharge : `warning` (au-delà des heures disponibles), `error` (au-delà de 24 h) ; charge d’un jour : `busy` (minutes occupées), `available` (minutes disponibles), `level` (null : pas surchargé). |
+| `DayLoadContext` | `day`, `meId`, `events` (`LoadEvent`), `slotsOn`. |
+| `availableMinutes(slotsOn, day)` | Minutes d’un jour hors de ses créneaux « Indisponible » (`freeWindows`) ; 1440 sans aucun. |
+| `dayLoad(blocks, context)` | Temps occupé d’un jour pour « Moi » : les évènements « Occupé(e) » qui m’occupent (`keepsBusy`), leur part du jour (`eventInterval`), trajets compris (coupés à minuit ; aucun pour une journée entière), additionnés même quand ils se chevauchent ; sans « Moi » (`meId` nul), aucun ; plus les blocs du jour (`dayBlocks`), chacun du départ au retour, en entier ; heures disponibles ; surcharge. Utilisé par `useDayBlocks` (web). |
 
 ## `calendar-views.ts` — vues enregistrées de l’agenda
 
