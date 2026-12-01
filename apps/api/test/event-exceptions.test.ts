@@ -2,7 +2,7 @@ import { calendarEventInputSchema, DEFAULT_RECURRENCE, eventRings, occurrenceDat
 import { describe, expect, it } from 'vitest';
 import type { CalendarEventException } from '../src/generated/prisma/client';
 import { RULE_WITH_EXCEPTIONS_REFUSAL, assertRhythmsOnly } from '../src/services/core/repetition';
-import { eventRule, toOccurrence, type EventWithRelations } from '../src/services/calendar/calendar-events';
+import { eventRule, exceptionRowOn, toOccurrence, type EventWithRelations } from '../src/services/calendar/calendar-events';
 import { eventLines, type ExportedEvent } from '../src/services/calendar/calendar-ics';
 
 /**
@@ -15,6 +15,8 @@ const exception = (date: string, fields: Partial<CalendarEventException>): Calen
   id: `x-${date}`,
   eventId: 'ev',
   date: parseDay(date),
+  to: null,
+  reason: null,
   cancelled: false,
   calledOff: false,
   label: null,
@@ -62,6 +64,7 @@ const event = (exceptions: CalendarEventException[], fields: Partial<EventWithRe
     projectId: null,
     calendarId: 'cal',
     calledOff: false,
+    busy: true,
     archivedAt: null,
     postponedFromId: null,
     postponedFromDate: null,
@@ -92,8 +95,42 @@ const event = (exceptions: CalendarEventException[], fields: Partial<EventWithRe
  */
 const occurrences = (item: ExportedEvent) => {
   const rule = eventRule(item)!;
-  return occurrenceDates(rule, '2026-11-02', '2026-11-02', '2027-01-31').map((date) => toOccurrence(item, date, item.exceptions.find((row) => row.date.getTime() === parseDay(date).getTime())));
+  return occurrenceDates(rule, '2026-11-02', '2026-11-02', '2027-01-31').map((date) => toOccurrence(item, date, exceptionRowOn(item.exceptions, date)));
 };
+
+describe('exceptions of an event over a period, with a reason', () => {
+  it('a period « annulée »: each of its days shown struck through with its reason, taking no place in « 5 fois »', () => {
+    const shown = occurrences(event([exception('2026-11-09', { to: parseDay('2026-11-16'), calledOff: true, reason: 'Fermeture' })]));
+    expect(shown.map((item) => [item.startDate, item.startTime, item.calledOff, item.reason])).toEqual([
+      ['2026-11-02', '10:00', false, null],
+      ['2026-11-09', '10:00', true, 'Fermeture'],
+      ['2026-11-16', '10:00', true, 'Fermeture'],
+      ['2026-11-23', '10:00', false, null],
+      ['2026-11-30', '10:00', false, null],
+      ['2026-12-07', '10:00', false, null],
+      ['2026-12-14', '10:00', false, null],
+    ]);
+  });
+
+  it('a period « modifiée »: its hours on each of its days, the other fields those of the series; a period « supprimée »: none of them', () => {
+    const later = occurrences(event([exception('2026-11-09', { to: parseDay('2026-11-16'), allDay: false, startTime: '14:00', endTime: '15:00', reason: 'Travaux' })], { description: 'Salle B' }));
+    expect(later.slice(0, 3).map((item) => [item.startDate, item.startTime, item.endTime, item.label, item.description, item.reason])).toEqual([
+      ['2026-11-02', '10:00', '11:00', 'Atelier', 'Salle B', null],
+      ['2026-11-09', '14:00', '15:00', 'Atelier', 'Salle B', 'Travaux'],
+      ['2026-11-16', '14:00', '15:00', 'Atelier', 'Salle B', 'Travaux'],
+    ]);
+    const deleted = occurrences(event([exception('2026-11-09', { to: parseDay('2026-11-16'), cancelled: true })]));
+    expect(deleted.map((item) => item.startDate)).toEqual(['2026-11-02', '2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14']);
+  });
+
+  it('iCalendar: EXDATE for each day of a period « supprimée », RECURRENCE-ID for each day of one « annulée »', () => {
+    const deleted = eventLines(event([exception('2026-11-09', { to: parseDay('2026-11-16'), cancelled: true })]), new Date('2026-11-01T00:00:00Z'));
+    expect(deleted.filter((line) => line.startsWith('EXDATE'))).toHaveLength(2);
+    const cancelled = eventLines(event([exception('2026-11-09', { to: parseDay('2026-11-16'), calledOff: true })]), new Date('2026-11-01T00:00:00Z'));
+    expect(cancelled.filter((line) => line.startsWith('RECURRENCE-ID'))).toHaveLength(2);
+    expect(cancelled.filter((line) => line === 'STATUS:CANCELLED')).toHaveLength(2);
+  });
+});
 
 describe('exceptions of an event, in its table only', () => {
   it('« 5 fois »: one deleted or cancelled takes no place, the series goes on; the rule given is its rhythm alone', () => {
@@ -160,6 +197,14 @@ describe('exceptions of an event, in its table only', () => {
     expect(lines.filter((line) => line === 'STATUS:CANCELLED')).toHaveLength(1);
     // 5 that take place: up to Monday 14 December.
     expect(lines.find((line) => line.startsWith('RRULE:'))).toContain('UNTIL=20261214T225900Z');
+  });
+
+  it('iCalendar: « Occupé(e) » as TRANSP, on the series and on its occurrences changed alone', () => {
+    const changed = [exception('2026-11-16', { calledOff: true, startDate: parseDay('2026-11-16'), startTime: '10:00', endDate: parseDay('2026-11-16'), endTime: '11:00' })];
+    expect(eventLines(event(changed), new Date('2026-11-01T00:00:00Z')).filter((line) => line === 'TRANSP:OPAQUE')).toHaveLength(2);
+    const free = eventLines(event(changed, { busy: false }), new Date('2026-11-01T00:00:00Z'));
+    expect(free.filter((line) => line === 'TRANSP:TRANSPARENT')).toHaveLength(2);
+    expect(free).not.toContain('TRANSP:OPAQUE');
   });
 
   it('iCalendar: a cancelled one after the last that takes place is shown, the days between left out', () => {

@@ -1,4 +1,4 @@
-import { alarmRule, exceptionOn, followingScopeOffered, mappedExceptions, ruleEndedBefore, withException, withoutException, type AlarmOccurrence, type Recurrence } from '@ordo/shared';
+import { alarmRule, dayExceptionOn, followingScopeOffered, mappedExceptions, ruleEndedBefore, withException, withoutException, type AlarmOccurrence, type Recurrence } from '@ordo/shared';
 import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { askScope } from '../../../components/recurrence/ask-scope';
@@ -41,8 +41,8 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
     const rule = alarmRule(alarm);
     if (!rule || !alarm.startDate) return [];
     const { date } = occurrence;
-    // Its change alone, if any (cancelled, another day or time).
-    const found = exceptionOn(rule, date);
+    // Its change alone, if any (cancelled, another day or time; that of a period read as that day's).
+    const found = dayExceptionOn(rule, date);
     const own = found && found.kind !== 'NONE' ? found : undefined;
     const day = fmt.dayLong(date);
     /**
@@ -69,7 +69,7 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
       if (scope === 'ALL') return onEditAll(alarm);
       if (scope !== 'THIS') return;
       openAlarmExceptions({
-        rule: own ? rule : withException(rule, { date, kind: 'MOVED' }),
+        rule: withException(rule, own ?? { date, kind: 'MOVED' }),
         start: alarm.startDate!,
         time: alarm.time ?? '09:00',
         onApply: (next) => save(alarm, next, `Occurrence du ${day} modifiée.`, rule),

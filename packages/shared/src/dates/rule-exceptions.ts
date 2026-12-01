@@ -1,6 +1,8 @@
 /* eslint-disable no-restricted-syntax -- the one reader and writer of the exceptions of a rule. */
 import { z } from 'zod';
+import { shortTextSchema } from '../core/rules';
 import { addDays } from './days';
+import { dayText } from './format';
 import { daySchema, timeOfDaySchema } from './times';
 
 /**
@@ -24,15 +26,18 @@ export const MAX_RULE_CHANGES = 500;
 const MAX_PERIOD_DAYS = 36_600;
 
 /**
- * An exception, by the day of the rule it is (`date`), with its kind and, « modifiée », what it changes; « supprimée »
- * may cover a period instead (`to`: every occurrence from `date` to `to`, both included: holidays).
+ * An exception, by the day of the rule it is (`date`), with its kind, its reason (« Fermeture ») and, « modifiée », what
+ * it changes; it may cover a period instead (`to`: every occurrence from `date` to `to`, both included: holidays), of
+ * any kind, never moved to another day (`startDate`: an occurrence « modifiée » of a day only).
  */
 export const ruleExceptionSchema = z.object({
   date: daySchema(),
-  /** « Supprimée » over a period: its last day, included (none: that day only). */
+  /** Over a period: its last day, included (none: that day only). */
   to: daySchema().nullish(),
   kind: z.enum(RULE_EXCEPTION_KINDS),
-  /** « Modifiée »: day it takes place instead (none: its own). */
+  /** « Motif »: why (« Fermeture », « Congés »), shown with it; none: no reason. */
+  reason: shortTextSchema.nullish(),
+  /** « Modifiée » of a day: day it takes place instead (none: its own). */
   startDate: daySchema().nullish(),
   /** « Modifiée »: time it takes place instead, HH:MM (none: that of its item). */
   time: timeOfDaySchema.nullish(),
@@ -40,6 +45,17 @@ export const ruleExceptionSchema = z.object({
   amount: z.number().finite().nullish(),
 });
 export type RuleException = z.infer<typeof ruleExceptionSchema>;
+
+/** Refusal of a period, or an occurrence « supprimée » or « annulée », moved to another day. */
+export const MOVED_DAY_ONLY = 'Seule une occurrence modifiée d’un jour se déplace à un autre jour.';
+
+/**
+ * Refusal of an exception on a day that already has one (one exception per day): « Le 5 août 2026 a déjà une exception :
+ * changez-la ou choisissez d’autres jours. ».
+ * @param {string} day First day both cover.
+ * @returns {string} Message.
+ */
+export const exceptionTakenRefusal = (day: string): string => `Le ${dayText(day)} a déjà une exception : changez-la ou choisissez d’autres jours.`;
 
 /** An exception as the merge of inherited and own ones reads it: its day, or its period. */
 export type DatedException = { date: string; to?: string | null };
@@ -51,6 +67,13 @@ export type DatedException = { date: string; to?: string | null };
  * @returns {string} Key.
  */
 export const exceptionKey = (exception: DatedException): string => (exception.to && exception.to > exception.date ? `${exception.date}/${exception.to}` : exception.date);
+
+/**
+ * Last day an exception covers: that of its period, else its day.
+ * @param {DatedException} exception Exception.
+ * @returns {string} Day, included.
+ */
+export const exceptionEnd = (exception: DatedException): string => (exception.to && exception.to > exception.date ? exception.to : exception.date);
 
 /**
  * Days an exception covers: its day, or every day of its period (`to`, « supprimée »), a hundred years at most.
@@ -108,7 +131,7 @@ interface WithExceptions {
 
 /**
  * Exceptions of a rule in their stored order, plain days read as « rien » and the former changes of an alarm
- * (`changed`) read as « annulée » or « modifiée »; one per day: a « rien » wins, else the first one.
+ * (`changed`) read as « annulée » or « modifiée »; one per day (or period): a « rien » wins, else the first one.
  * @param {readonly (StoredRuleException | RuleException)[]} stored Exceptions as stored.
  * @param {readonly LegacyRuleChange[]} [changed] Former changes of an alarm. Optional. Default = none.
  * @returns {RuleException[]} Exceptions, one per day, in order of their day.
@@ -131,7 +154,8 @@ export function normalizedExceptions(stored: readonly (StoredRuleException | Rul
     const known = byDay.get(key);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: no period.
     const { to, ...day } = entry;
-    if (!known || (entry.kind === 'NONE' && known.kind !== 'NONE')) byDay.set(key, period ? entry : day);
+    // An exception already in its shape stays the same object (a list edited keeps its cards).
+    if (!known || (entry.kind === 'NONE' && known.kind !== 'NONE')) byDay.set(key, period || !('to' in entry) ? entry : day);
   }
   return [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date) || (a.to ?? a.date).localeCompare(b.to ?? b.date));
 }
@@ -165,19 +189,56 @@ export function exceptionLimitErrors(entries: readonly (StoredRuleException | Ru
 }
 
 /**
+ * Whether two exceptions share a day (their days or periods overlap).
+ * @param {DatedException} a Exception.
+ * @param {DatedException} b Other one.
+ * @returns {boolean} They overlap.
+ */
+const overlapping = (a: DatedException, b: DatedException): boolean => a.date <= exceptionEnd(b) && b.date <= exceptionEnd(a);
+
+/**
+ * First exception sharing a day with one before it (one exception per day: a day, or a period, never on the days of
+ * another), with its refusal on the first day both cover (`exceptionTakenRefusal`): checked on save and shown in the
+ * list of exceptions under it.
+ * @param {readonly DatedException[]} exceptions Exceptions, in the order they are given.
+ * @returns {{ index: number, message: string } | null} Exception refused and its refusal, none.
+ */
+export function exceptionOverlapError(exceptions: readonly DatedException[]): { index: number; message: string } | null {
+  for (const [index, exception] of exceptions.entries()) {
+    const taken = exceptions.slice(0, index).filter((other) => overlapping(other, exception));
+    // The first day shared with one of them.
+    if (taken.length) return { index, message: exceptionTakenRefusal(taken.map((other) => (other.date > exception.date ? other.date : exception.date)).sort()[0]) };
+  }
+  return null;
+}
+
+/**
+ * Refuses exceptions out of their one shape: a period ending before it starts (« La fin doit suivre le début. »), one
+ * moved to another day over a period or without being « modifiée » (`MOVED_DAY_ONLY`), one on a day that already has
+ * one (`exceptionTakenRefusal`, under the day of the second one).
+ * @param {readonly (DatedException & { kind: string, startDate?: string | null })[]} entries Exceptions.
+ * @param {z.RefinementCtx} context Refinement.
+ * @returns {void}
+ */
+export function refineExceptionShapes(entries: readonly (DatedException & { kind: string; startDate?: string | null })[], context: z.RefinementCtx): void {
+  entries.forEach((entry, index) => {
+    if (entry.to && entry.to < entry.date) context.addIssue({ code: 'custom', path: [index, 'to'], message: 'La fin doit suivre le début.' });
+    if (entry.startDate && (entry.kind !== 'MOVED' || exceptionEnd(entry) > entry.date)) context.addIssue({ code: 'custom', path: [index, 'startDate'], message: MOVED_DAY_ONLY });
+  });
+  const taken = exceptionOverlapError(entries);
+  if (taken) context.addIssue({ code: 'custom', path: [taken.index, 'date'], message: taken.message });
+}
+
+/**
  * Exceptions of an item, kept with it next to its rule (an alarm, a forecast, a recurring invoice: their own
- * `exceptions`), never in the rule: the one shape they are stored and sent in. A period is « supprimée » only.
+ * `exceptions`), never in the rule: the one shape they are stored and sent in (`refineExceptionShapes`).
  */
 export const itemExceptionsSchema = z
   .array(ruleExceptionSchema)
   .max(MAX_RULE_EXCEPTIONS + MAX_RULE_CHANGES)
   .superRefine((entries, context) => {
     refineExceptionLimits(entries, context, []);
-    entries.forEach((entry, index) => {
-      if (!entry.to) return;
-      if (entry.kind !== 'NONE') context.addIssue({ code: 'custom', path: [index, 'to'], message: 'Seules des occurrences supprimées couvrent une période.' });
-      else if (entry.to < entry.date) context.addIssue({ code: 'custom', path: [index, 'to'], message: 'La fin doit suivre le début.' });
-    });
+    refineExceptionShapes(entries, context);
   });
 
 /**
@@ -190,7 +251,8 @@ export function storedExceptions(value: unknown): RuleException[] {
   if (!Array.isArray(value)) return [];
   return normalizedExceptions(value.flatMap((entry) => {
     const parsed = ruleExceptionSchema.safeParse(entry);
-    return parsed.success && (!parsed.data.to || parsed.data.kind === 'NONE') ? [parsed.data] : [];
+    // Never moved to another day over a period.
+    return parsed.success && !(parsed.data.startDate && exceptionEnd(parsed.data) > parsed.data.date) ? [parsed.data] : [];
   }));
 }
 
@@ -255,8 +317,9 @@ const notTakingPlaceCache = new WeakMap<object, ReadonlySet<string>>();
 const takesNoPlace = (exception: RuleException & { merged?: boolean }): boolean => exception.kind === 'CANCELLED' || (exception.kind === 'MOVED' && exception.merged === true);
 
 /**
- * Days of a rule whose occurrence does not take place on its own: « annulée » (shown, struck through), or merged into
- * another occurrence (`merged`): neither takes one of its number of times, the series goes on as much.
+ * Days of a rule whose occurrence does not take place on its own: « annulée » (shown, struck through; every day of a
+ * period), or merged into another occurrence (`merged`): neither takes one of its number of times, the series goes on
+ * as much.
  * @param {WithExceptions | null | undefined} rule Rule.
  * @returns {ReadonlySet<string>} Days.
  */
@@ -265,7 +328,7 @@ export function notTakingPlaceDays(rule: WithExceptions | null | undefined): Rea
   if (!stored.length && !rule?.changed?.length) return new Set();
   const known = rule?.changed?.length ? undefined : notTakingPlaceCache.get(stored);
   if (known) return known;
-  const days = new Set(ruleExceptions(rule).filter(takesNoPlace).map((exception) => exception.date));
+  const days = new Set(ruleExceptions(rule).filter(takesNoPlace).flatMap(exceptionDays));
   if (!rule?.changed?.length) notTakingPlaceCache.set(stored, days);
   return days;
 }
@@ -279,12 +342,6 @@ export function notTakingPlaceDays(rule: WithExceptions | null | undefined): Rea
 export const datedExceptions = (value: unknown): DatedException[] =>
   Array.isArray(value) ? value.filter((entry): entry is DatedException => Boolean(entry) && typeof entry === 'object' && typeof (entry as { date?: unknown }).date === 'string') : [];
 
-/**
- * Last day an exception covers: that of its period, else its day.
- * @param {DatedException} exception Exception.
- * @returns {string} Day, included.
- */
-export const exceptionEnd = (exception: DatedException): string => (exception.to && exception.to > exception.date ? exception.to : exception.date);
 
 /**
  * Inherited exception without the days an item's own ones cover: none left, the same, or its period cut around them
@@ -368,13 +425,6 @@ const orderedJson = (value: unknown): string =>
     item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).filter(([, entry]) => entry !== undefined && entry !== null).sort(([a], [b]) => a.localeCompare(b))) : item,
   );
 
-/**
- * Whether two exceptions share a day (their days or periods overlap).
- * @param {DatedException} a Exception.
- * @param {DatedException} b Other one.
- * @returns {boolean} They overlap.
- */
-const overlapping = (a: DatedException, b: DatedException): boolean => a.date <= exceptionEnd(b) && b.date <= exceptionEnd(a);
 
 /**
  * Whether an exception an item goes by is one of its own, or a piece of one (cut around a day of its parent): one of
@@ -486,6 +536,33 @@ export const exceptionOn = (rule: WithExceptions | null | undefined, day: string
   ruleExceptions(rule).find((exception) => exception.date === day && !exception.to) ?? ruleExceptions(rule).find((exception) => covers(exception, day));
 
 /**
+ * Exception of a rule as it applies on a day: that of the day, or that of a period covering it read as that day's
+ * (`to` left out): what a change of that occurrence alone starts from (`withException` stands it apart from its period).
+ * @param {WithExceptions | null | undefined} rule Rule.
+ * @param {string} day Day of the rule.
+ * @returns {RuleException | undefined} Exception.
+ */
+export function dayExceptionOn(rule: WithExceptions | null | undefined, day: string): RuleException | undefined {
+  const found = exceptionOn(rule, day);
+  if (!found?.to) return found;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: that day alone.
+  const { to, ...alone } = found;
+  return { ...alone, date: day };
+}
+
+/**
+ * Amount an occurrence « modifiée » of a rule takes instead of that of its item (a forecast), its own or that of a
+ * period covering it; none: that of its item.
+ * @param {WithExceptions | null | undefined} rule Rule.
+ * @param {string} day Day of the rule.
+ * @returns {number | null} Amount.
+ */
+export function changedAmountOn(rule: WithExceptions | null | undefined, day: string): number | null {
+  const found = exceptionOn(rule, day);
+  return found?.kind === 'MOVED' && found.amount !== null && found.amount !== undefined ? found.amount : null;
+}
+
+/**
  * « Rien » exceptions on some days.
  * @param {readonly string[]} days Days.
  * @returns {RuleException[]} Exceptions.
@@ -514,34 +591,81 @@ export function withExceptions<T extends WithExceptions>(rule: T, exceptions: re
 const isExceptionOf = (exception: RuleException, day: string, to: string | null = null): boolean => exception.date === day && (exception.to ?? null) === to;
 
 /**
- * Rule with an exception set on its day, or its period (replacing the one there).
+ * Exceptions with a day of a period standing apart: the period covering it cut into what is before, that day alone
+ * (with the period's kind, reason and change) and what is after; the others as they are. What a change of one
+ * occurrence within a period (from the calendar, « Ma journée ») starts from: one exception per day, that day's own.
+ * @template T
+ * @param {readonly T[]} exceptions Exceptions.
+ * @param {string} day Day.
+ * @param {(piece: T, period: T) => T} [piece] Each piece once cut, from its period (a schedule's cases keep counting from
+ * the period's first day). Optional. Default = as cut.
+ * @returns {T[]} Exceptions, in the same order (a period cut: its pieces in its place).
+ */
+export function withDayApart<T extends DatedException>(exceptions: readonly T[], day: string, piece: (piece: T, period: T) => T = (item) => item): T[] {
+  return exceptions.flatMap((exception) => {
+    if (!(exception.to && exception.to > exception.date && exception.date <= day && day <= exception.to)) return [exception];
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: that day alone.
+    const { to, ...alone } = exception;
+    return [...uncoveredPieces(exception, [{ date: day }]), { ...alone, date: day } as T].sort(byExceptionDays).map((item) => (item.date === exception.date ? item : piece(item, exception)));
+  });
+}
+
+/**
+ * Exceptions read day by day: each period of occurrences « annulées » or « modifiées » as one exception per day (its
+ * kind, reason and change, without `to`); days and periods « supprimées » as they are. What reads the occurrence of
+ * a day among those changed alone (a routine's moves).
+ * @template T
+ * @param {readonly T[]} exceptions Exceptions.
+ * @returns {T[]} Exceptions, in order of their day.
+ */
+export function perDayExceptions<T extends DatedException & { kind: string }>(exceptions: readonly T[]): T[] {
+  if (!exceptions.some((exception) => exception.kind !== 'NONE' && exceptionEnd(exception) > exception.date)) return [...exceptions];
+  return exceptions
+    .flatMap((exception) => {
+      if (exception.kind === 'NONE' || exceptionEnd(exception) === exception.date) return [exception];
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: one per day.
+      const { to, ...alone } = exception;
+      return exceptionDays(exception as unknown as RuleException).map((date) => ({ ...alone, date }) as T);
+    })
+    .sort(byExceptionDays);
+}
+
+/**
+ * Rule with an exception set on its day, or its period, replacing the one there; a day within a period of another one
+ * stands apart from it first (`withDayApart`), the rest of the period kept.
  * @param {T} rule Rule.
  * @param {RuleException} exception Exception.
  * @returns {T} Rule.
  */
-export const withException = <T extends WithExceptions>(rule: T, exception: RuleException): T =>
-  withExceptions(rule, [...ruleExceptions(rule).filter((other) => !isExceptionOf(other, exception.date, exception.to ?? null)), exception]);
+export const withException = <T extends WithExceptions>(rule: T, exception: RuleException): T => {
+  const others = exception.to && exception.to > exception.date ? ruleExceptions(rule) : withDayApart(ruleExceptions(rule), exception.date);
+  return withExceptions(rule, [...others.filter((other) => !isExceptionOf(other, exception.date, exception.to ?? null)), exception]);
+};
 
 /**
- * Rule with « supprimée » on some days (replacing what those days had; a period stays).
+ * Rule with « supprimée » on some days, replacing what those days had (a day of a period of another kind stands apart
+ * from it; one within a period « supprimée » already is).
  * @param {T} rule Rule.
  * @param {readonly string[]} days Days.
  * @returns {T} Rule.
  */
 export const withSkippedDays = <T extends WithExceptions>(rule: T, days: readonly string[]): T => {
-  const set = new Set(days);
-  return withExceptions(rule, [...ruleExceptions(rule).filter((other) => Boolean(other.to) || !set.has(other.date)), ...skippedExceptions(days)]);
+  const added = days.filter((day) => !(exceptionOn(rule, day)?.kind === 'NONE' && exceptionOn(rule, day)?.to));
+  const set = new Set(added);
+  const apart = added.reduce<RuleException[]>((list, day) => withDayApart(list, day), [...ruleExceptions(rule)]);
+  return withExceptions(rule, [...apart.filter((other) => Boolean(other.to) || !set.has(other.date)), ...skippedExceptions(added)]);
 };
 
 /**
- * Rule without its exception on a day, or without a period (its occurrences back as the rule gives them).
+ * Rule without its exception on a day, or without a period (its occurrences back as the rule gives them); a day within
+ * a period stands apart from it first (`withDayApart`), the rest of the period kept.
  * @param {T} rule Rule.
  * @param {string} day Day (a period: its first day).
  * @param {string | null} [to] Last day of the period removed. Optional. Default = none: the exception of the day.
  * @returns {T} Rule.
  */
 export const withoutException = <T extends WithExceptions>(rule: T, day: string, to: string | null = null): T =>
-  withExceptions(rule, ruleExceptions(rule).filter((other) => !isExceptionOf(other, day, to)));
+  withExceptions(rule, (to ? ruleExceptions(rule) : withDayApart(ruleExceptions(rule), day)).filter((other) => !isExceptionOf(other, day, to)));
 
 /**
  * Rule without its exceptions of some kinds (all of them by default).

@@ -101,6 +101,8 @@ const ElsewhereRemindersDocument = graphql(`
         possible
         endDays
         endTime
+        duration
+        at
       }
     }
     workSchedules {

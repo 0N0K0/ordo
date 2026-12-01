@@ -1,3 +1,4 @@
+import { exceptionOverlapError } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import {
   hoursSlotsOn,
@@ -9,7 +10,6 @@ import {
   prunedScheduleExceptions,
   readScheduleExceptions,
   scheduleException,
-  scheduleExceptionsError,
   scheduleFollowingOffered,
   slotOnceChanged,
   movedScheduleSeries,
@@ -91,8 +91,8 @@ describe('plannedSlots', () => {
   it('an exception replaces the general cases on its days; without cases it is a pause', () => {
     const rule = schedule([scheduleCase({ frequency: 'DAILY' })], {
       exceptions: [
-        { date: '2026-11-03', to: '2026-11-04', kind: 'NONE' as const, label: 'Congés', cases: [] },
-        { date: '2026-11-05', kind: 'MOVED' as const, label: '', cases: [scheduleCase({ frequency: 'DAILY' }, { times: { allDay: false, ranges: [{ start: '14:00', end: '15:00' }] } })] },
+        { date: '2026-11-03', to: '2026-11-04', kind: 'NONE' as const, reason: 'Congés', cases: [] },
+        { date: '2026-11-05', kind: 'MOVED' as const, cases: [scheduleCase({ frequency: 'DAILY' }, { times: { allDay: false, ranges: [{ start: '14:00', end: '15:00' }] } })] },
       ],
     });
     expect(plannedSlots([rule], '2026-11-02', '2026-11-06').map((item) => `${item.date} ${item.start}`)).toEqual(['2026-11-02 09:00', '2026-11-05 14:00', '2026-11-06 09:00']);
@@ -102,9 +102,9 @@ describe('plannedSlots', () => {
     const own = (start: string) => [scheduleCase({ frequency: 'DAILY' }, { times: { allDay: false, ranges: [{ start, end: '23:00' }] } })];
     const rule = schedule([], {
       exceptions: [
-        { date: '2026-11-02', to: '2026-11-30', kind: 'MOVED' as const, label: '', cases: own('10:00') },
-        { date: '2026-11-10', to: '2026-11-20', kind: 'MOVED' as const, label: '', cases: own('11:00') },
-        { date: '2026-11-10', kind: 'MOVED' as const, label: '', cases: own('12:00') },
+        { date: '2026-11-02', to: '2026-11-30', kind: 'MOVED' as const, cases: own('10:00') },
+        { date: '2026-11-10', to: '2026-11-20', kind: 'MOVED' as const, cases: own('11:00') },
+        { date: '2026-11-10', kind: 'MOVED' as const, cases: own('12:00') },
       ],
     });
     expect(plannedSlots([rule], '2026-11-09', '2026-11-11').map((item) => item.start)).toEqual(['10:00', '12:00', '11:00']);
@@ -170,7 +170,7 @@ describe('stored schedules', () => {
       pauses: [{ from: '2026-11-10', to: '2026-11-12' }],
     });
     expect(legacy.cases.map((item) => item.rule?.weekdays)).toEqual([[1, 3], [5]]);
-    expect(legacy.exceptions).toEqual([{ date: '2026-11-10', to: '2026-11-12', kind: 'NONE' as const, label: '', cases: [] }]);
+    expect(legacy.exceptions).toEqual([{ date: '2026-11-10', to: '2026-11-12', kind: 'NONE' as const, cases: [] }]);
   });
 });
 
@@ -255,7 +255,7 @@ describe('changedScheduleSlot', () => {
 
     it('ALL, Mon + Fri every 2 weeks, +3 days: two cases, the same days moved, none lost', () => {
       const days = { allDay: true, ranges: [] };
-      const period = schedule([scheduleCase({ weekdays: [1, 5], interval: 2 }, { times: days })], { ephemeris: true, endDate: '2026-12-31', exceptions: [{ date: '2026-11-16', kind: 'NONE' as const, label: '', cases: [] }] });
+      const period = schedule([scheduleCase({ weekdays: [1, 5], interval: 2 }, { times: days })], { ephemeris: true, endDate: '2026-12-31', exceptions: [{ date: '2026-11-16', kind: 'NONE' as const, cases: [] }] });
       const whole = (date: string) => ({ date, start: '00:00', end: '24:00', allDay: true });
       const changed = changedScheduleSlot(period, whole('2026-11-02'), whole('2026-11-05'), 'ALL');
       expect(changed.cases.map((item) => item.rule?.weekdays)).toEqual([[4], [1]]);
@@ -274,7 +274,7 @@ describe('changedScheduleSlot', () => {
       // 10 cases make 20: accepted.
       expect(changedScheduleSlot(period(10), whole('2026-11-02'), whole('2026-11-05'), 'ALL').cases).toHaveLength(20);
       // The same in an exception of the period.
-      const exception = { date: '2026-11-09', to: '2026-11-22', kind: 'MOVED' as const, label: '', cases: cases(11) };
+      const exception = { date: '2026-11-09', to: '2026-11-22', kind: 'MOVED' as const, cases: cases(11) };
       expect(() => changedScheduleSlot({ ...period(1), exceptions: [exception] }, whole('2026-11-02'), whole('2026-11-05'), 'ALL')).toThrow(SPLIT_CASES_REFUSAL);
       // Moved by whole weeks, nothing splits: 20 cases stay 20.
       const full = schedule(cases(20), { ephemeris: true, endDate: '2026-12-31' });
@@ -328,7 +328,7 @@ describe('exceptions of a schedule, in the common shape', () => {
     const rule = schedule([scheduleCase({ frequency: 'DAILY' })]);
     const fromCalendar = changedScheduleSlot(rule, { date: '2026-11-04', start: '09:00', end: '12:00', allDay: false }, null, 'THIS').exceptions;
     expect(fromCalendar).toEqual(withScheduleDay([], '2026-11-04'));
-    expect(fromCalendar).toEqual([{ date: '2026-11-04', kind: 'NONE' as const, label: '', cases: [] }]);
+    expect(fromCalendar).toEqual([{ date: '2026-11-04', kind: 'NONE' as const, cases: [] }]);
     expect(slotDays({ ...rule, exceptions: fromCalendar }, '2026-11-02', '2026-11-06')).toEqual(['2026-11-02', '2026-11-03', '2026-11-05', '2026-11-06']);
   });
 
@@ -338,7 +338,7 @@ describe('exceptions of a schedule, in the common shape', () => {
     const [exception] = changedScheduleSlot(rule, morning, null, 'THIS').exceptions;
     expect([exception.kind, exception.cases.length]).toEqual(['MOVED', 1]);
     const afternoon = { ...morning, start: '14:00', end: '15:00' };
-    expect(changedScheduleSlot({ ...rule, exceptions: [exception] }, afternoon, null, 'THIS').exceptions).toEqual([{ date: '2026-11-04', kind: 'NONE' as const, label: '', cases: [] }]);
+    expect(changedScheduleSlot({ ...rule, exceptions: [exception] }, afternoon, null, 'THIS').exceptions).toEqual([{ date: '2026-11-04', kind: 'NONE' as const, cases: [] }]);
   });
 
   it('occurrences wholly « supprimées » take no place in a number of times', () => {
@@ -367,7 +367,7 @@ describe('exceptions of a schedule, in the common shape', () => {
 
   it('drops a day « supprimée » without slot left, keeps periods and reasons', () => {
     const rule = schedule([scheduleCase({ weekdays: [1] })], {
-      exceptions: [scheduleException({ date: '2026-11-04' }), scheduleException({ date: '2026-11-09' }), scheduleException({ date: '2026-11-11', label: 'Férié' }), scheduleException({ date: '2026-11-12', to: '2026-11-13' })],
+      exceptions: [scheduleException({ date: '2026-11-04' }), scheduleException({ date: '2026-11-09' }), scheduleException({ date: '2026-11-11', reason: 'Férié' }), scheduleException({ date: '2026-11-12', to: '2026-11-13' })],
     });
     expect(prunedScheduleExceptions(rule).map((item) => item.date)).toEqual(['2026-11-09', '2026-11-11', '2026-11-12']);
     // A number of times lengthened by a day deleted: each day is checked alone, both kept.
@@ -375,8 +375,8 @@ describe('exceptions of a schedule, in the common shape', () => {
     expect(slotDays(counted, '2026-11-01', '2026-11-10')).toEqual(['2026-11-02', '2026-11-04', '2026-11-06']);
     expect(prunedScheduleExceptions(counted).map((item) => item.date)).toEqual(['2026-11-03', '2026-11-05']);
     // A period of one day is written as that day.
-    expect(prunedScheduleExceptions(schedule([scheduleCase({ weekdays: [1] })], { exceptions: [{ date: '2026-11-09', to: '2026-11-09', kind: 'NONE', label: 'x', cases: [] }] }))).toEqual([
-      { date: '2026-11-09', kind: 'NONE', label: 'x', cases: [] },
+    expect(prunedScheduleExceptions(schedule([scheduleCase({ weekdays: [1] })], { exceptions: [{ date: '2026-11-09', to: '2026-11-09', kind: 'NONE', reason: 'x', cases: [] }] }))).toEqual([
+      { date: '2026-11-09', kind: 'NONE', reason: 'x', cases: [] },
     ]);
     // Hours over the night: two days deleted in a row both kept.
     const night = schedule([scheduleCase({ frequency: 'DAILY' }, { times: { allDay: false, ranges: [{ start: '22:00', end: '02:00', days: 1 }] } })], {
@@ -388,36 +388,37 @@ describe('exceptions of a schedule, in the common shape', () => {
   it('a day « modifiée » within a period « supprimée » takes place: no place lost in the number of times', () => {
     const own = scheduleCase({ frequency: 'DAILY', count: 1 }, { times: { allDay: false, ranges: [{ start: '14:00', end: '15:00' }] } });
     const rule = schedule([scheduleCase({ frequency: 'DAILY' })], {
-      exceptions: [scheduleException({ date: '2026-11-01', to: '2026-11-30', label: 'Congés' }), scheduleException({ date: '2026-11-10', cases: [own] })],
+      exceptions: [scheduleException({ date: '2026-11-01', to: '2026-11-30', reason: 'Congés' }), scheduleException({ date: '2026-11-10', cases: [own] })],
     });
     expect(plannedSlots([rule], '2026-11-01', '2026-11-30').map((item) => `${item.date} ${item.start}`)).toEqual(['2026-11-10 14:00']);
   });
 
   it('refuses two exceptions on the same days', () => {
-    expect(scheduleExceptionsError([{ date: '2026-11-03' }, { date: '2026-11-03', to: '2026-11-05' }])).toBeNull();
-    expect(scheduleExceptionsError([{ date: '2026-11-03' }, { date: '2026-11-03', to: '2026-11-03' }])).toEqual({ index: 1, message: 'Ce jour a déjà une exception.' });
-    expect(scheduleExceptionsError([{ date: '2026-11-03', to: '2026-11-05' }, { date: '2026-11-04' }, { date: '2026-11-03', to: '2026-11-05' }])).toEqual({ index: 2, message: 'Cette période a déjà une exception.' });
+    const taken = (day: string) => `Le ${day} a déjà une exception : changez-la ou choisissez d’autres jours.`;
+    expect(exceptionOverlapError([{ date: '2026-11-03' }, { date: '2026-11-04', to: '2026-11-05' }])).toBeNull();
+    expect(exceptionOverlapError([{ date: '2026-11-03' }, { date: '2026-11-03', to: '2026-11-05' }])).toEqual({ index: 1, message: taken('3 nov. 2026') });
+    expect(exceptionOverlapError([{ date: '2026-11-03', to: '2026-11-05' }, { date: '2026-11-04' }])).toEqual({ index: 1, message: taken('4 nov. 2026') });
     const base = { label: 'Travail', startDate: '2026-11-02', endDate: null, cases: [scheduleCase({ weekdays: [1] })] };
-    const parsed = workScheduleSchema.safeParse({ ...base, exceptions: [{ date: '2026-11-03', kind: 'NONE' }, { date: '2026-11-03', kind: 'NONE', label: 'Congés' }] });
-    expect(parsed.error?.issues.map((issue) => [issue.path.join('.'), issue.message])).toEqual([['exceptions.1.date', 'Ce jour a déjà une exception.']]);
+    const parsed = workScheduleSchema.safeParse({ ...base, exceptions: [{ date: '2026-11-03', kind: 'NONE' }, { date: '2026-11-03', kind: 'NONE', reason: 'Congés' }] });
+    expect(parsed.error?.issues.map((issue) => [issue.path.join('.'), issue.message])).toEqual([['exceptions.1.date', taken('3 nov. 2026')]]);
   });
 
   it('reads the common shape only, one by one, in order of their day (a « modifiée » without readable hours: « supprimée »)', () => {
     expect(
       readScheduleExceptions([
-        { date: '2026-11-10', to: '2026-11-12', kind: 'NONE' as const, label: 'Congés' },
+        { date: '2026-11-10', to: '2026-11-12', kind: 'NONE' as const, reason: 'Congés' },
         { from: '2026-11-01', to: '2026-11-02', label: '', cases: [] },
-        { date: '2026-11-05', kind: 'MOVED' as const, label: '', cases: [] },
-        { date: '2026-11-03', kind: 'NONE' as const, label: '' },
-        { date: '2026-11-20', to: '2026-11-20', kind: 'NONE' as const, label: '' },
+        { date: '2026-11-05', kind: 'MOVED' as const, cases: [] },
+        { date: '2026-11-03', kind: 'NONE' as const },
+        { date: '2026-11-20', to: '2026-11-20', kind: 'NONE' as const },
       ]),
     ).toEqual([
-      { date: '2026-11-03', kind: 'NONE' as const, label: '', cases: [] },
+      { date: '2026-11-03', kind: 'NONE' as const, cases: [] },
       // Hours of its own unreadable: no slot.
-      { date: '2026-11-05', kind: 'NONE', label: '', cases: [] },
-      { date: '2026-11-10', to: '2026-11-12', kind: 'NONE' as const, label: 'Congés', cases: [] },
+      { date: '2026-11-05', kind: 'NONE', cases: [] },
+      { date: '2026-11-10', to: '2026-11-12', kind: 'NONE' as const, reason: 'Congés', cases: [] },
       // A period of one day: that day.
-      { date: '2026-11-20', kind: 'NONE', label: '', cases: [] },
+      { date: '2026-11-20', kind: 'NONE', cases: [] },
     ]);
   });
 
@@ -434,7 +435,7 @@ describe('days « supprimée » a number of times leaves out', () => {
     const own = scheduleCase({ frequency: 'DAILY' }, { times: { allDay: false, ranges: [{ start: '14:00', end: '15:00' }] } });
     // A period « supprimée » from the 3rd to the 6th, a day « modifiée » the 4th within it, a day « supprimée » the 5th.
     const rule = schedule([counted], {
-      exceptions: [scheduleException({ date: '2026-11-03', to: '2026-11-06', label: 'Congés' }), scheduleException({ date: '2026-11-04', cases: [own] }), scheduleException({ date: '2026-11-05' })],
+      exceptions: [scheduleException({ date: '2026-11-03', to: '2026-11-06', reason: 'Congés' }), scheduleException({ date: '2026-11-04', cases: [own] }), scheduleException({ date: '2026-11-05' })],
     });
     // The 4th « modifiée » takes place (its own hours) and takes one of the 4 times; the 3rd, 5th, 6th take none: 2, 4, then 7, 8.
     expect(plannedSlots([rule], '2026-11-01', '2026-11-12').map((item) => `${item.date} ${item.start}`)).toEqual(['2026-11-02 09:00', '2026-11-04 14:00', '2026-11-07 09:00', '2026-11-08 09:00']);
@@ -448,7 +449,7 @@ describe('an occurrence moved to another day', () => {
 
   it('is one occurrence « modifiée » held by its own day: it keeps its place in the number of times', () => {
     const moved = changedScheduleSlot(daily, slot('2026-11-03'), slot('2026-11-05', '10:00'), 'THIS');
-    expect(moved.exceptions).toEqual([{ date: '2026-11-03', kind: 'MOVED', startDate: '2026-11-05', label: '', cases: [expect.objectContaining({ start: null })] }]);
+    expect(moved.exceptions).toEqual([{ date: '2026-11-03', kind: 'MOVED', startDate: '2026-11-05', cases: [expect.objectContaining({ start: null })] }]);
     expect(shown({ ...daily, ...moved })).toEqual(['2026-11-02 09:00', '2026-11-04 09:00', '2026-11-05 10:00']);
   });
 
@@ -483,7 +484,7 @@ describe('an occurrence moved to another day', () => {
     expect(saved.movedFrom).toBe('2026-11-03');
     expect(current.exceptions.map((item) => [item.date, item.startDate])).toEqual([['2026-11-03', '2026-11-06']]);
     current = { ...current, ...changedScheduleSlot(current, saved, null, 'THIS') };
-    expect(current.exceptions).toEqual([{ date: '2026-11-03', kind: 'NONE', label: '', cases: [] }]);
+    expect(current.exceptions).toEqual([{ date: '2026-11-03', kind: 'NONE', cases: [] }]);
     // Back on its own day: no longer moved.
     const moved = { ...daily, ...changedScheduleSlot(daily, slot('2026-11-03'), slot('2026-11-05'), 'THIS') };
     const back = slot('2026-11-03', '10:00');
@@ -533,7 +534,7 @@ describe('an occurrence moved to another day', () => {
   it('« Cette occurrence » from the slot of its series deletes the occurrence moved', () => {
     const moved = { ...daily, ...changedScheduleSlot(daily, slot('2026-11-03'), slot('2026-11-05', '10:00'), 'THIS') };
     const series = movedScheduleSeries(moved, { ...slot('2026-11-05', '10:00'), movedFrom: '2026-11-03' })!.series;
-    expect(changedScheduleSlot(moved, series, null, 'THIS').exceptions).toEqual([{ date: '2026-11-03', kind: 'NONE', label: '', cases: [] }]);
+    expect(changedScheduleSlot(moved, series, null, 'THIS').exceptions).toEqual([{ date: '2026-11-03', kind: 'NONE', cases: [] }]);
   });
 
   it('moved again, or deleted, from the day it went to', () => {
@@ -542,7 +543,7 @@ describe('an occurrence moved to another day', () => {
     expect(again.exceptions.map((item) => [item.date, item.startDate])).toEqual([['2026-11-03', '2026-11-06']]);
     expect(shown(again)).toEqual(['2026-11-02 09:00', '2026-11-04 09:00', '2026-11-06 10:00']);
     const deleted = { ...moved, ...changedScheduleSlot(moved, { ...slot('2026-11-05', '10:00'), movedFrom: '2026-11-03' }, null, 'THIS') };
-    expect(deleted.exceptions).toEqual([{ date: '2026-11-03', kind: 'NONE', label: '', cases: [] }]);
+    expect(deleted.exceptions).toEqual([{ date: '2026-11-03', kind: 'NONE', cases: [] }]);
     // Deleted, it takes no place: the series goes on to the 5th.
     expect(shown(deleted)).toEqual(['2026-11-02 09:00', '2026-11-04 09:00', '2026-11-05 09:00']);
   });

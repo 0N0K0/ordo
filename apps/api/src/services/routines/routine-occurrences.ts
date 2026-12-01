@@ -21,7 +21,7 @@ import {
   routineExceptionSchema,
   casesWithExceptions,
   exceptionDay,
-  occurrenceChanges,
+  changesByDay,
   withExceptions,
   withoutExceptions,
   routineOpenDate,
@@ -38,7 +38,10 @@ import {
   momentReach,
   momentWindowEnd,
   type MomentWindow,
+  marksInherited,
+  ROUTINE_TIMING_FIELDS,
 } from '@ordo/shared';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { Prisma, type Routine } from '../../generated/prisma/client';
@@ -313,6 +316,8 @@ export interface RoutineDaySlot extends RoutineSlot {
   endDays?: number | null;
   /** Time it ends then (HH:MM; null: midnight). Optional. Default = null. */
   endTime?: string | null;
+  /** Start of its block placed by hand in the calendar (HH:MM, its exception); none: chained. Optional. */
+  at?: string;
 }
 
 /** Occurrence of a routine: from its first day to its due (last) day. */
@@ -336,6 +341,8 @@ export interface RoutineOccurrenceSpan extends RoutineSpan {
   date: string;
   /** Cancelled (an exception without a day): shown struck through. */
   cancelled?: boolean;
+  /** « Motif » of the exception it follows (cancelled or with other times), shown with it. */
+  reason?: string | null;
 }
 
 /**
@@ -377,6 +384,39 @@ export function storedMoves(value: unknown): RoutineException[] {
     return parsed.success ? [parsed.data] : [];
   });
 }
+
+/**
+ * What the occurrences of a routine are computed from, as its readers read it (its first time, rule and exceptions,
+ * cases, moments, condition, « Ouverture »), with its parent and the fields of its « quand » it inherits: two routines
+ * reading the same have the same occurrences, whatever the order of the keys of their stored JSON.
+ * @param {RoutineTiming} routine Routine.
+ * @returns {object} Timing, as plain data.
+ */
+function timingRead(routine: RoutineTiming): object {
+  const read = {
+    startDate: formatDay(routine.startDate),
+    rule: storedRule(routine),
+    cases: storedCases(routine),
+    moments: storedMoments(routine),
+    condition: storedCondition(routine),
+    opens: readOpens(routine.opensOn ?? null),
+    moves: storedMoves(routine.moves),
+    parentId: routine.parentId ?? null,
+    inherited: ROUTINE_TIMING_FIELDS.filter((field) => marksInherited({ parentId: routine.parentId ?? null, inheritedFields: routine.inheritedFields ?? [] }, field)),
+  };
+  // Keys left undefined are not stored: dropped as JSON drops them.
+  return JSON.parse(JSON.stringify(read)) as object;
+}
+
+/**
+ * Whether a change leaves the occurrences of a routine as they are: same first time, repetition, exceptions, cases,
+ * moments, condition and « Ouverture », same parent and same fields of its « quand » inherited (a label, people,
+ * categories or links changed). Its occurrences, and those of the sub-routines going by it, then need no new check.
+ * @param {RoutineTiming} before Routine as stored.
+ * @param {RoutineTiming} after Routine as it will be saved (`timingOf`).
+ * @returns {boolean} Same occurrences.
+ */
+export const sameRoutineTiming = (before: RoutineTiming, after: RoutineTiming): boolean => isDeepStrictEqual(timingRead(before), timingRead(after));
 
 /**
  * Moments of the rule (or of the case) of an occurrence of a routine.
@@ -584,19 +624,30 @@ export function ruleSpans(routine: RoutineTiming, from: string, to: string, sche
 }
 
 /**
+ * Whether an exception of a day of a routine still applies: its day is one of its rule (or of its cases), doable there
+ * or not (`liveMoves`).
+ * @param {RoutineTiming} routine Routine (its « quand » as it goes).
+ * @param {ScheduleContext} schedules Schedules.
+ * @param {RoutineException} move Exception of a day.
+ * @returns {boolean} It applies.
+ */
+export const isLiveMove = (routine: RoutineTiming, schedules: ScheduleContext, move: RoutineException): boolean =>
+  ruleSpans(routine, move.date, move.date, schedules, true).some((span) => span.end === move.date);
+
+/**
  * Exceptions of a routine that still apply: those whose day is one of its rule (or of its cases), doable there or not
  * (an occurrence moved away keeps its exception when its day of origin no longer has a moment: a slot removed). An
  * exception left by a change of the rule (its day no longer due) is ignored: it neither removes nor adds an
- * occurrence; the writes read them alike (and keep the ignored ones as they are).
+ * occurrence; the writes read them alike (and keep the ignored ones as they are). A period « annulée » or « modifiée »
+ * is read day by day (`changesByDay`).
  * @param {RoutineTiming} routine Routine (its « quand » as it goes).
  * @param {ScheduleContext} schedules Schedules.
- * @returns {RoutineException[]} Exceptions changing an occurrence alone (« annulée », « modifiée ») that apply.
+ * @returns {RoutineException[]} Exceptions changing an occurrence alone (« annulée », « modifiée ») that apply, one per day.
  */
 export function liveMoves(routine: RoutineTiming, schedules: ScheduleContext): RoutineException[] {
-  return remember(routine, schedules, 'liveMoves', () =>
-    occurrenceChanges(storedMoves(routine.moves)).filter((move) => ruleSpans(routine, move.date, move.date, schedules, true).some((span) => span.end === move.date)),
-  );
+  return remember(routine, schedules, 'liveMoves', () => changesByDay(storedMoves(routine.moves)).filter((move) => isLiveMove(routine, schedules, move)));
 }
+
 
 /**
  * Occurrences of a routine overlapping a period (both days included), by due day: those of its rule, cases or
@@ -638,8 +689,8 @@ export function occurrenceSpansBetween(
     // Moved: its new day, with the end of its windows on the days after.
     const to = exceptionDay(move);
     const reached = to && reach ? occurrenceLastDay(occurrenceMoments(routine, move.date), to) : to;
-    if (to && reached && reached >= from && to <= last) spans.set(key, { start: to, end: to, last: reached, date: key });
-    else if (!to && withCancelled && span) spans.set(move.date, { ...span, cancelled: true });
+    if (to && reached && reached >= from && to <= last) spans.set(key, { start: to, end: to, last: reached, date: key, reason: move.reason ?? null });
+    else if (!to && withCancelled && span) spans.set(move.date, { ...span, cancelled: true, reason: move.reason ?? null });
   }
   // Archived: those started (opened) before the day it was archived stay, even due after it.
   return [...spans.values()]

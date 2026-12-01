@@ -1,6 +1,6 @@
 import { openFormPanel } from '../../../components/panels/panels';
 import { changedScheduleSlot, movedScheduleSeries, scheduleFollowingOffered, slotWords, UserError, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
-import { notifyFailure, onMutationError, toastCallbacks } from '../../../lib/notify';
+import { notifyFailure, revertOnError, toastCallbacks } from '../../../lib/notify';
 import { useRoutineMutations, type Routine } from '../../routines/api';
 import * as fmt from '../../../lib/format';
 import { ruleScheduleInput, useWorkScheduleMutations, type CalendarEventScope } from '../api';
@@ -39,6 +39,14 @@ export interface RoutineOccurrenceRef {
   /** Of an archived routine, before its archiving: read only. Optional. Default = false. */
   archived?: boolean;
 }
+
+/**
+ * Toast of an exception added to a routine from the calendar (this occurrence only).
+ * @param {{ label: string }} routine Routine.
+ * @param {string} day Day of the occurrence.
+ * @returns {string} Text.
+ */
+const exceptionAdded = (routine: { label: string }, day: string): string => `Exception ajoutée : « ${routine.label} » le ${fmt.dayLong(day)}, la règle ne change pas.`;
 
 /**
  * Changes of the slots of the schedules and of the occurrences of the routines from the calendar, as those of the
@@ -85,10 +93,7 @@ export function useCalendarEdits() {
       { id: schedule.id, input: ruleScheduleInput(schedule, next) },
       {
         ...toastCallbacks(scope === 'THIS' ? `Exception ajoutée ${words.to} pour ce jour.` : change ? words.changed : `Horaires retirés ${words.of}.`),
-        onError: (error) => {
-          onMutationError(error);
-          revert?.();
-        },
+        onError: revertOnError(revert),
       },
     );
   };
@@ -109,11 +114,28 @@ export function useCalendarEdits() {
     changeOccurrence.mutate(
       { id: routine.id, date, scope, to, slot: slot.index, ...times },
       {
-        ...toastCallbacks(scope === 'THIS' ? `Exception ajoutée : « ${routine.label} » le ${fmt.dayLong(to)}, la règle ne change pas.` : `« ${routine.label} » modifiée.`),
-        onError: (error) => {
-          onMutationError(error);
-          revert?.();
-        },
+        ...toastCallbacks(scope === 'THIS' ? exceptionAdded(routine, to) : `« ${routine.label} » modifiée.`),
+        onError: revertOnError(revert),
+      },
+    );
+  };
+
+  /**
+   * Places by hand the block of one time of the day of an occurrence of a routine within its range: this occurrence
+   * only (its exception), its range and its day kept; nothing to choose.
+   * @param {RoutineOccurrenceRef} occurrence Occurrence.
+   * @param {string} to Its day kept (its due day by its rule).
+   * @param {string} at Start of its block (HH:MM).
+   * @param {() => void} [revert] Puts it back in the calendar (failed). Optional.
+   * @returns {void}
+   */
+  const placeRoutineBlock = (occurrence: RoutineOccurrenceRef, to: string, at: string, revert?: () => void) => {
+    const { routine, date, slot } = occurrence;
+    changeOccurrence.mutate(
+      { id: routine.id, date, scope: 'THIS', to, slot: slot.index, fromTime: slot.fromTime, dueTime: slot.dueTime, at },
+      {
+        ...toastCallbacks(exceptionAdded(routine, to)),
+        onError: revertOnError(revert),
       },
     );
   };
@@ -214,5 +236,5 @@ export function useCalendarEdits() {
     ));
   };
 
-  return { changeSlot, changeRoutine, openSlot, openRoutine };
+  return { changeSlot, changeRoutine, placeRoutineBlock, openSlot, openRoutine };
 }

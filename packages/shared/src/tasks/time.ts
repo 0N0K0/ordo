@@ -313,6 +313,8 @@ export interface AlarmOccurrence {
   cancelled: boolean;
   /** Changed alone: another day or another time. */
   changed: boolean;
+  /** « Motif » of the exception it follows (shown with it when cancelled); null: none. */
+  reason: string | null;
 }
 
 /**
@@ -327,7 +329,7 @@ function alarmOccurrenceOn(schedule: AlarmSchedule & { time: string }, rule: Rec
   const change = exceptionOn(rule, date);
   const own = change && change.kind !== 'NONE' ? change : undefined;
   const at = zonedInstant(own?.startDate ?? date, own?.time ?? schedule.time, PARIS_ZONE);
-  return { date, at, cancelled: own?.kind === 'CANCELLED', changed: Boolean(own?.kind === 'MOVED' && (own.startDate || own.time)) };
+  return { date, at, cancelled: own?.kind === 'CANCELLED', changed: Boolean(own?.kind === 'MOVED' && (own.startDate || own.time)), reason: own?.reason ?? null };
 }
 
 /**

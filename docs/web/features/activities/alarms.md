@@ -106,7 +106,7 @@ Rappels des éphémérides et des anniversaires.
 
 ### `hooks/use-alarm-occurrence-menu.tsx`
 
-- `useAlarmOccurrenceMenu(onDeleteAll, onEditAll)` : `(alarm, occurrence) => RowMenuEntry[]` : menu d’une occurrence d’une alarme répétée : « Modifier » (`askScope` sans « Celle-ci et les suivantes » : « Cette occurrence » ouvre `openAlarmExceptions` avec un changement de ce jour ajouté, « Toutes » `onEditAll`), puis (`occurrenceEntry`) « Annuler » (`withChange` `cancelled`, son déplacement gardé) ou « Rétablir » (`withoutChange`, ou son déplacement seul gardé), « Supprimer » avec la portée commune (`askScope`, « Supprimer une occurrence d’alarme », « Celle-ci et les suivantes » seulement entre la première et la dernière, `followingScopeOffered`) : « Cette occurrence » (`withSkipped`), « Celle-ci et les suivantes » (`ruleEndedBefore`, sans les occurrences d’avant déplacées à ce jour ou après ; aucune avant : toute l’alarme), « Toutes » (`onDeleteAll`, sa confirmation) ; chaque changement de la règle enregistré (`toAlarmInput`) avec un toast « Annuler » qui remet la règle d’avant. Une alarme sans répétition : aucun. Utilisé par `AlarmList`.
+- `useAlarmOccurrenceMenu(onDeleteAll, onEditAll)` : `(alarm, occurrence) => RowMenuEntry[]` : menu d’une occurrence d’une alarme répétée : « Modifier » (`askScope` sans « Celle-ci et les suivantes » : « Cette occurrence » ouvre `openAlarmExceptions` avec un changement de ce jour ajouté (celui d’une période qui le couvre mis à part d’elle, `dayExceptionOn`, `withException`), « Toutes » `onEditAll`), puis (`occurrenceEntry`) « Annuler » (`withChange` `cancelled`, son déplacement gardé) ou « Rétablir » (`withoutChange`, ou son déplacement seul gardé), « Supprimer » avec la portée commune (`askScope`, « Supprimer une occurrence d’alarme », « Celle-ci et les suivantes » seulement entre la première et la dernière, `followingScopeOffered`) : « Cette occurrence » (`withSkipped`), « Celle-ci et les suivantes » (`ruleEndedBefore`, sans les occurrences d’avant déplacées à ce jour ou après ; aucune avant : toute l’alarme), « Toutes » (`onDeleteAll`, sa confirmation) ; chaque changement de la règle enregistré (`toAlarmInput`) avec un toast « Annuler » qui remet la règle d’avant. Une alarme sans répétition : aucun. Utilisé par `AlarmList`.
 
 ### `hooks/use-upcoming-reminders.ts`
 
@@ -138,7 +138,7 @@ Rappels des éphémérides et des anniversaires.
 
 ### `lib/open-alarm-exceptions.tsx`
 
-- `openAlarmExceptions({ rule, start, time, onApply })` : la modale des exceptions d’une alarme (`openRepetitionModal`, « Exceptions de la répétition », `RuleExceptions` : une occurrence modifiée changée dans sa carte, `DateTimeField` « Date et heure », interne `changeFields`) ; à « Appliquer », sans les changements qui ne changent rien (interne `withoutEmptyChanges`). Utilisé par `AlarmForm` et `useAlarmOccurrenceMenu`.
+- `openAlarmExceptions({ rule, start, time, onApply })` : la modale des exceptions d’une alarme (`openRepetitionModal`, « Exceptions de la répétition », `RuleExceptions` : un jour ou une période, supprimée, annulée ou modifiée, avec son motif ; une modifiée changée dans sa carte, interne `changeFields` : un jour `DateTimeField` « Date et heure », une période `TimePicker` « Heure » seule) ; « Appliquer » refusé tant que deux exceptions partagent un jour (`exceptionOverlapError`) ; à l’application, sans les changements qui ne changent rien (interne `withoutEmptyChanges`). Utilisé par `AlarmForm` et `useAlarmOccurrenceMenu`.
 
 ### `lib/alarm-input.ts`
 

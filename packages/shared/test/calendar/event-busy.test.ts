@@ -22,6 +22,7 @@ const event = (fields: Partial<BusyEvent> = {}): BusyEvent => ({
   contributorIds: [],
   taskIds: [],
   calledOff: false,
+  busy: true,
   ...fields,
 });
 const at = (iso: string) => new Date(iso);
@@ -45,6 +46,11 @@ describe('blockingEvent', () => {
     expect(blockingEvent([event({ routineLinks: [{ routineId: 'r', date: DAY }] })], { assigneeIds: [], routineId: 'r' }, ME, moment, DAY)).toBeUndefined();
     expect(blockingEvent([event({ routineLinks: [{ routineId: 'r', date: '2026-11-22' }] })], { assigneeIds: [], routineId: 'r' }, ME, moment, DAY)).toBeDefined();
     expect(blockingEvent([event({ routineLinks: [{ routineId: 'r', date: '2026-11-22', shownDate: DAY }] })], { assigneeIds: [], routineId: 'r' }, ME, moment, DAY)).toBeUndefined();
+  });
+
+  it('an event not « Occupé(e) » blocks nothing', () => {
+    expect(blockingEvent([event({ busy: false })], { assigneeIds: [] }, ME, at('2026-11-23T09:30:00Z'), DAY)).toBeUndefined();
+    expect(blockingEvent([event({ busy: false, allDay: true })], { assigneeIds: [] }, ME, at('2026-11-23T15:00:00Z'), DAY)).toBeUndefined();
   });
 
   it('an all-day event blocks its whole Paris days', () => {
@@ -84,6 +90,10 @@ describe('nextAllowedMoment', () => {
     expect(nextAllowedMoment({ assigneeIds: [] }, at('2026-11-23T07:00:00Z'), { ...context, nextInSlots })?.toISOString()).toBe('2026-11-24T09:00:00.000Z');
     const shortContext = { ...context, events: [event()], nextInSlots };
     expect(nextAllowedMoment({ assigneeIds: [] }, at('2026-11-23T07:00:00Z'), shortContext)?.toISOString()).toBe('2026-11-23T10:00:00.000Z');
+  });
+
+  it('an event not « Occupé(e) » is not waited for', () => {
+    expect(nextAllowedMoment({ assigneeIds: [] }, at('2026-11-23T09:15:00Z'), { ...context, events: [event({ busy: false })] })?.toISOString()).toBe('2026-11-23T09:15:00.000Z');
   });
 
   it('none within 14 days: null', () => {

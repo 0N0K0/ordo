@@ -92,11 +92,15 @@ export function clearedRoutineInput(fields: readonly RoutineInheritableField[] |
  * Exceptions of the parent of a routine that inherits them (`MOVES`), as its parent goes by them, and its label; none
  * when it does not inherit them.
  * @param {{ parentId: string | null, inheritedFields: readonly string[] }} routine Routine.
+ * @param {ReadonlyMap<string, StoredInheritingRoutine>} [byId] Routines already loaded for the same change. Optional. Default = loaded here.
  * @returns {Promise<{ label: string, moves: RoutineException[] } | null>} Exceptions of its parent.
  */
-export async function parentExceptions(routine: { parentId: string | null; inheritedFields: readonly string[] }): Promise<{ label: string; moves: RoutineException[] } | null> {
+export async function parentExceptions(
+  routine: { parentId: string | null; inheritedFields: readonly string[] },
+  byId?: ReadonlyMap<string, StoredInheritingRoutine>,
+): Promise<{ label: string; moves: RoutineException[] } | null> {
   if (!marksInherited(routine, 'MOVES')) return null;
-  const parent = effectiveRoutineOf(await loadRoutineInheritance(), routine.parentId!);
+  const parent = effectiveRoutineOf(byId ?? (await loadRoutineInheritance()), routine.parentId!);
   return parent ? { label: parent.routine.label, moves: storedMoves(parent.routine.moves) } : null;
 }
 

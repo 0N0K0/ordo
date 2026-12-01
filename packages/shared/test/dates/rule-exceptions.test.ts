@@ -15,7 +15,7 @@ import {
   storedRepetition,
   type Recurrence,
 } from '../../src/dates/recurrence';
-import { bindsHeirs, boundByParent, newOnBoundDays, isOwnException, ownExceptionsBeside, exceptionOn, exceptionsOfKind, itemExceptionsSchema, notTakingPlaceDays, ownExceptionsAfter, ruleExceptions, storedExceptions, skippedDays, withException, withExceptions, withOwnExceptions, withoutException, withSkippedDays } from '../../src/dates/rule-exceptions';
+import { bindsHeirs, boundByParent, dayExceptionOn, exceptionOverlapError, ruleExceptionSchema, newOnBoundDays, isOwnException, ownExceptionsBeside, exceptionOn, exceptionsOfKind, itemExceptionsSchema, notTakingPlaceDays, ownExceptionsAfter, ruleExceptions, storedExceptions, skippedDays, withException, withExceptions, withOwnExceptions, withoutException, withSkippedDays } from '../../src/dates/rule-exceptions';
 
 /** A rule as an older version stored it: plain days, and the changes of an alarm apart. */
 const OLD = { ...DEFAULT_RECURRENCE, frequency: 'DAILY', exceptions: ['2026-11-25'], changed: [{ date: '2026-11-24', cancelled: true }, { date: '2026-11-26', time: '18:00' }] };
@@ -154,25 +154,50 @@ describe('exceptions kept apart from the rule, with the item', () => {
     expect(exceptions).toEqual([{ date: '2026-11-09', kind: 'CANCELLED' }]);
     expect(storedRepetition(recurrence, exceptions)).toEqual(withExceptions(storedRecurrence(recurrence)!, exceptions));
   });
-  it('a day of a period with an exception of its own follows it; a period and that day are restored apart', () => {
-    const exceptions = [
-      { date: '2026-11-02', to: '2026-11-12', kind: 'NONE' as const },
-      { date: '2026-11-02', kind: 'CANCELLED' as const },
-      { date: '2026-11-09', kind: 'MOVED' as const, time: '18:00' },
-    ];
-    const rule = storedRepetition({ ...DEFAULT_RECURRENCE, weekdays: [1] }, exceptions)!;
-    expect(occurrenceDates(rule, '2026-11-02', '2026-11-02', '2026-11-16')).toEqual(['2026-11-02', '2026-11-09', '2026-11-16']);
-    expect(withoutException(rule, '2026-11-02').exceptions).toEqual([exceptions[0], exceptions[2]]);
-    expect(withoutException(rule, '2026-11-02', '2026-11-12').exceptions).toEqual([exceptions[1], exceptions[2]]);
-    expect(withSkippedDays(rule, ['2026-11-02']).exceptions).toEqual([{ date: '2026-11-02', kind: 'NONE' }, exceptions[0], exceptions[2]]);
+  it('a day of a period stands apart from it to be changed or restored alone; the period is restored whole from its key', () => {
+    const period = { date: '2026-11-02', to: '2026-11-16', kind: 'CANCELLED' as const, reason: 'Fermeture' };
+    const rule = storedRepetition({ ...DEFAULT_RECURRENCE, weekdays: [1] }, [period])!;
+    expect(dayExceptionOn(rule, '2026-11-09')).toEqual({ date: '2026-11-09', kind: 'CANCELLED', reason: 'Fermeture' });
+    // Restored alone: the rest of the period kept, with its reason.
+    expect(withoutException(rule, '2026-11-09').exceptions).toEqual([
+      { ...period, to: '2026-11-08' },
+      { ...period, date: '2026-11-10' },
+    ]);
+    expect(withoutException(rule, '2026-11-02', '2026-11-16').exceptions).toEqual([]);
+    // « Supprimée » alone, or another time that day: that day its own, the period around it.
+    expect(withSkippedDays(rule, ['2026-11-09']).exceptions).toEqual([{ ...period, to: '2026-11-08' }, { date: '2026-11-09', kind: 'NONE' }, { ...period, date: '2026-11-10' }]);
+    expect(withException(rule, { date: '2026-11-16', kind: 'MOVED', time: '18:00' }).exceptions).toEqual([{ ...period, to: '2026-11-15' }, { date: '2026-11-16', kind: 'MOVED', time: '18:00' }]);
+    // Within a period « supprimée », a day « supprimée » already is.
+    const holidays = storedRepetition({ ...DEFAULT_RECURRENCE, weekdays: [1] }, [{ date: '2026-11-02', to: '2026-11-16', kind: 'NONE' }])!;
+    expect(withSkippedDays(holidays, ['2026-11-09']).exceptions).toEqual(holidays.exceptions);
   });
   it('reads the exceptions of an item one by one: an unreadable one is left out, the others kept', () => {
-    expect(storedExceptions([{ date: '2026-11-03', kind: 'NONE' }, { date: 'nope', kind: 'NONE' }, { date: '2026-11-04', to: '2026-11-06', kind: 'MOVED' }])).toEqual([{ date: '2026-11-03', kind: 'NONE' }]);
+    expect(
+      storedExceptions([
+        { date: '2026-11-03', kind: 'NONE' },
+        { date: 'nope', kind: 'NONE' },
+        { date: '2026-11-04', to: '2026-11-06', kind: 'MOVED', time: '18:00', reason: 'Inventaire' },
+        { date: '2026-11-10', to: '2026-11-12', kind: 'MOVED', startDate: '2026-11-20' },
+      ]),
+    ).toEqual([
+      { date: '2026-11-03', kind: 'NONE' },
+      { date: '2026-11-04', to: '2026-11-06', kind: 'MOVED', time: '18:00', reason: 'Inventaire' },
+    ]);
     expect(storedExceptions(null)).toEqual([]);
   });
-  it('refuses a period that is not « supprimée », or that ends before it starts', () => {
-    expect(itemExceptionsSchema.safeParse([{ date: '2026-11-03', to: '2026-11-05', kind: 'CANCELLED' }]).success).toBe(false);
+  it('a period « supprimée », « annulée » or « modifiée », never moved to another day nor ending before it starts; one exception per day', () => {
+    expect(itemExceptionsSchema.safeParse([{ date: '2026-11-03', to: '2026-11-05', kind: 'CANCELLED', reason: 'Fermeture' }]).success).toBe(true);
+    expect(itemExceptionsSchema.safeParse([{ date: '2026-11-03', to: '2026-11-05', kind: 'MOVED', amount: 120 }]).success).toBe(true);
+    expect(itemExceptionsSchema.safeParse([{ date: '2026-11-03', to: '2026-11-05', kind: 'MOVED', startDate: '2026-11-10' }]).success).toBe(false);
     expect(itemExceptionsSchema.safeParse([{ date: '2026-11-03', to: '2026-11-01', kind: 'NONE' }]).success).toBe(false);
+    const overlap = itemExceptionsSchema.safeParse([{ date: '2026-08-01', to: '2026-08-10', kind: 'NONE' }, { date: '2026-08-05', kind: 'CANCELLED' }]);
+    expect(overlap.error?.issues.map((issue) => [issue.path.join('.'), issue.message])).toEqual([['1.date', 'Le 5 août 2026 a déjà une exception : changez-la ou choisissez d’autres jours.']]);
+    expect(exceptionOverlapError([{ date: '2026-08-01', to: '2026-08-10' }, { date: '2026-08-11', to: '2026-08-12' }])).toBeNull();
+    expect(exceptionOverlapError([{ date: '2026-08-05' }, { date: '2026-08-01', to: '2026-08-10' }])?.message).toBe('Le 5 août 2026 a déjà une exception : changez-la ou choisissez d’autres jours.');
+  });
+  it('a reason (« Motif »), 250 characters at most, on a day or a period', () => {
+    expect(ruleExceptionSchema.safeParse({ date: '2026-11-03', kind: 'NONE', reason: 'Férié' }).success).toBe(true);
+    expect(ruleExceptionSchema.safeParse({ date: '2026-11-03', kind: 'NONE', reason: 'x'.repeat(251) }).success).toBe(false);
   });
 });
 

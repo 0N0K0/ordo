@@ -1,17 +1,19 @@
-import { anyOccurrenceAfter, anyOccurrenceBefore, storedRepetition, withExceptions, type RoutineCase } from '@ordo/shared';
+import { anyOccurrenceAfter, anyOccurrenceBefore, storedRepetition, withDayApart, withExceptions, type RoutineCase } from '@ordo/shared';
 import type { Routine, RoutinePatchValues } from '../api';
-import { deletedOf, routineExceptionsOf } from './routine-format';
+import { listedOf, routineExceptionsOf } from './routine-format';
 
 /**
  * Exceptions of a routine with an occurrence « supprimée » more (« Supprimer » « Cette occurrence »), on the day of its
- * rule (with cases: for every case that falls there): its own occurrences « supprimées » as sent (`moves`, in the
- * common shape; inheriting its parent's, they add to them); its other exceptions stay.
+ * rule (with cases: for every case that falls there), in place of what that day had (a day of a period standing apart
+ * from it): its own exceptions of its list as sent (`moves`, `listedOf`, in the common shape; inheriting its parent's,
+ * they add to them); its other exceptions stay (that day's own taken away by the API).
  * @param {Routine} routine Routine.
  * @param {string} day Day of the rule of the occurrence.
  * @returns {RoutinePatchValues} Change to save (`patch`).
  */
 export function skippedRepetition(routine: Routine, day: string): RoutinePatchValues {
-  return { moves: [...deletedOf(routine).filter((exception) => exception.to || exception.date !== day), { date: day, kind: 'NONE', times: null }] };
+  // A day of a period stands apart from it: its own exception is « supprimée ».
+  return { moves: [...withDayApart(listedOf(routine), day).filter((exception) => exception.to || exception.date !== day), { date: day, kind: 'NONE', times: null }] };
 }
 
 /**

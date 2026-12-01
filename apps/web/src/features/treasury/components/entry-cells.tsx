@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { EditableSelect } from '../../../components/data-table/cells/EditableCells';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
-import { RuleField } from '../../../components/recurrence/RuleField';
+import { ForecastRuleField } from './ForecastRuleField';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { EntryLinkSelect, LinkBadge } from './entry-links';
@@ -119,7 +119,7 @@ export function SettledCell({ entry }: { entry: AnyEntry }) {
  * @returns {JSX.Element} Cell.
  */
 export function RecurrenceCell({ entry, save }: { entry: AnyEntry; save: EntrySave }) {
-  return <RuleField label="" weekly={false} value={storedRepetition(entry.recurrence, entry.exceptions)} start={entry.date} onChange={(recurrence) => save(entry, { recurrence })} />;
+  return <ForecastRuleField label="" value={storedRepetition(entry.recurrence, entry.exceptions)} start={entry.date} amount={entry.amount} onChange={(recurrence) => save(entry, { recurrence })} />;
 }
 
 /**

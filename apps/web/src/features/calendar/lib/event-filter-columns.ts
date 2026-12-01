@@ -30,7 +30,7 @@ const eventOf = (row: TaskTableRow): EventOccurrence | null => (row.kind === 'ev
 
 /**
  * Fields the events of the calendar are filtered by: the columns of the task table an event fills (the same filters as
- * there), then those of the events alone: calendar, categories, linked tasks, state, all day, recurring.
+ * there), then those of the events alone: calendar, categories, linked tasks, state, all day, « Occupé(e) », recurring.
  * @param {readonly DataColumn<TaskTableRow>[]} taskColumns Columns of the task table.
  * @param {TaskContext} context Task context (the tasks offered).
  * @param {readonly Calendar[]} calendars Calendars of the workspace.
@@ -80,6 +80,7 @@ export function eventFilterColumns(
       },
     }),
     booleanColumn<TaskTableRow>({ id: 'allDay', label: 'Journée entière', size: 110, groupLabels: { yes: 'Journée entière', no: 'À heures' }, value: (row) => eventOf(row)?.allDay ?? null }),
+    booleanColumn<TaskTableRow>({ id: 'busy', label: 'Occupé(e)', size: 110, groupLabels: { yes: 'Occupé(e)', no: 'Libre' }, value: (row) => eventOf(row)?.busy ?? null }),
     booleanColumn<TaskTableRow>({ id: 'recurring', label: 'Récurrent', size: 110, groupLabels: { yes: 'Récurrent', no: 'Ponctuel' }, value: (row) => Boolean(eventOf(row)?.recurrence) }),
   ];
 }

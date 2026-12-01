@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   birthdayLookSchema,
   DEFAULT_SCHEDULE_KIND_LABEL,
@@ -85,6 +86,34 @@ function savedSchedule(input: WorkScheduleInput) {
   const schedule = parseInput(workScheduleSchema, input);
   return parseInput(workScheduleSchema, { ...schedule, cases: schedule.cases.map(rangeDaysInRule), exceptions: schedule.exceptions.map((exception) => ({ ...exception, cases: exception.cases.map(rangeDaysInRule) })) });
 }
+
+/**
+ * What the slots of a schedule are read from (its period, cases and exceptions, kind, nature, « Indisponible »), as
+ * plain data: its label and reminders left out.
+ * @param {WorkScheduleRule} rule Rule.
+ * @returns {object} Slots read.
+ */
+const slotsRead = ({ startDate, endDate, cases, exceptions, typeId, ephemeris, unavailable }: WorkScheduleRule): object =>
+  // Keys left undefined are not stored: dropped as JSON drops them.
+  JSON.parse(JSON.stringify({ startDate, endDate, cases, exceptions, typeId: typeId ?? null, ephemeris: Boolean(ephemeris), unavailable: Boolean(unavailable) })) as object;
+
+/**
+ * Whether a change of a schedule leaves its slots as they are (its label or its reminders changed): the occurrences of
+ * the routines following schedules then stay as they are, whatever the order of the keys of its stored JSON.
+ * @param {WorkScheduleRule} before Rule as stored (`scheduleRule`).
+ * @param {WorkScheduleRule} after Rule once saved.
+ * @returns {boolean} Same slots.
+ */
+export const sameScheduleSlots = (before: WorkScheduleRule, after: WorkScheduleRule): boolean => isDeepStrictEqual(slotsRead(before), slotsRead(after));
+
+/**
+ * Whether the data a change of a schedule writes leave its slots as they are (`sameScheduleSlots`), both read as a
+ * stored schedule is read (`scheduleRule`: its cases and exceptions as saved, pruned, in their stored form).
+ * @param {WorkSchedule} current Schedule as stored.
+ * @param {object} data Data written (`scheduleData`).
+ * @returns {boolean} Same slots.
+ */
+export const keepsScheduleSlots = (current: WorkSchedule, data: object): boolean => sameScheduleSlots(scheduleRule(current), scheduleRule({ ...current, ...data } as WorkSchedule));
 
 /**
  * Rule a schedule would have once saved with an input (checked as on saving), to compare the occurrences of the
@@ -184,14 +213,14 @@ export async function createWorkSchedule(input: WorkScheduleInput, settle: Sched
 export async function updateWorkSchedule(id: string, input: WorkScheduleInput, settle: ScheduleChangeSettler = NO_SETTLER): Promise<WorkSchedule> {
   const current = await findActive(prisma.workSchedule, id, 'Créneau de travail');
   const data = await scheduleData(input, current.typeId, current);
-  // Its kind kept: archived as it is; another one: not archived (checked).
-  const after = await settle((own) =>
-    own.map((rule) => {
-      if (rule.id !== id) return rule;
-      const next = scheduleRuleOf(id, input, data);
-      return { ...next, kindArchived: Boolean(rule.kindArchived && rule.typeId === next.typeId) };
-    }),
-  );
+  const next = scheduleRuleOf(id, input, data);
+  // Its slots unchanged (its label, its reminders): the occurrences of the routines stay as they are, nothing to check.
+  const after = keepsScheduleSlots(current, data)
+    ? NOTHING_AFTER
+    : await settle((own) =>
+        // Its kind kept: archived as it is; another one: not archived (checked).
+        own.map((rule) => (rule.id === id ? { ...next, kindArchived: Boolean(rule.kindArchived && rule.typeId === next.typeId) } : rule)),
+      );
   const updated = await prisma.workSchedule.update({ where: { id }, data });
   await after();
   return updated;

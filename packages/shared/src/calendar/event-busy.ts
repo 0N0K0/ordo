@@ -22,6 +22,8 @@ export interface BusyEvent {
   /** Routines it is about: the day that identifies each occurrence, and the day it shows on (another one when moved and kept apart). */
   routineLinks?: readonly { routineId: string; date: string; shownDate?: string }[];
   calledOff: boolean;
+  /** « Occupé(e) »; false: it keeps nobody busy (a delivery to wait for at home, tasks doable meanwhile). */
+  busy: boolean;
 }
 
 /** What is done by someone: its assignees (none: « Moi »), and the task it is, if any. */
@@ -42,9 +44,31 @@ export interface BusyItem {
 const peopleOf = (ids: readonly string[], meId: string | null) => (ids.length ? [...ids] : meId ? [meId] : []);
 
 /**
- * Event that keeps a task or a routine from being done at a moment: not called off, at that moment (an all-day one
- * the whole day), with one of its contributors (an event without any, and an item without assignee, count as
- * « Moi »), and not about that task, nor about that routine that day.
+ * Whether an event keeps the people of a task or a routine busy on a day, whatever its hours: « Occupé(e) », not called
+ * off, with one of its contributors (an event without any, and an item without assignee, count as « Moi »), and not
+ * about that task, nor about that routine that day. The one rule of who an event keeps busy (`blockingEvent`, the
+ * blocks of a day: `dayBlocks`).
+ * @param {BusyEvent} event Event occurrence.
+ * @param {BusyItem} item Task or routine.
+ * @param {string | null} meId « Moi ».
+ * @param {string} day Day (YYYY-MM-DD, Paris).
+ * @returns {boolean} It keeps them busy.
+ */
+export function keepsBusy(event: BusyEvent, item: BusyItem, meId: string | null, day: string): boolean {
+  const people = new Set(peopleOf(item.assigneeIds, meId));
+  return (
+    people.size > 0 &&
+    event.busy &&
+    !event.calledOff &&
+    !(item.taskId && event.taskIds.includes(item.taskId)) &&
+    !(item.routineId && event.routineLinks?.some((link) => link.routineId === item.routineId && (link.shownDate ?? link.date) === day)) &&
+    peopleOf(event.contributorIds, meId).some((id) => people.has(id))
+  );
+}
+
+/**
+ * Event that keeps a task or a routine from being done at a moment: one that keeps its people busy that day
+ * (`keepsBusy`), at that moment (an all-day one the whole day).
  * @param {readonly BusyEvent[]} events Event occurrences around the moment.
  * @param {BusyItem} item Task or routine.
  * @param {string | null} meId « Moi ».
@@ -53,14 +77,9 @@ const peopleOf = (ids: readonly string[], meId: string | null) => (ids.length ? 
  * @returns {BusyEvent | undefined} Event, if any.
  */
 export function blockingEvent(events: readonly BusyEvent[], item: BusyItem, meId: string | null, at: Date, day: string): BusyEvent | undefined {
-  const people = new Set(peopleOf(item.assigneeIds, meId));
-  if (people.size === 0) return undefined;
   return events.find(
     (event) =>
-      !event.calledOff &&
-      !(item.taskId && event.taskIds.includes(item.taskId)) &&
-      !(item.routineId && event.routineLinks?.some((link) => link.routineId === item.routineId && (link.shownDate ?? link.date) === day)) &&
-      peopleOf(event.contributorIds, meId).some((id) => people.has(id)) &&
+      keepsBusy(event, item, meId, day) &&
       (event.allDay ? event.startDate <= day && day <= event.endDate : new Date(event.start).getTime() <= at.getTime() && at.getTime() < new Date(event.end).getTime()),
   );
 }

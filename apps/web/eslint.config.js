@@ -378,6 +378,16 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser occurrenceEntry (menu « … ») ou OccurrenceButton de components/actions/occurrence-entries : « Annuler », « Rétablir », « Supprimer », les mêmes mots partout.',
   },
   {
+    // « Motif » of an exception written by hand: one field, the same everywhere.
+    selector: "JSXOpeningElement[name.name='TextInput'] > JSXAttribute[name.name='label'][value.value='Motif']",
+    message: 'Utiliser ReasonField (components/recurrence) : le « Motif » d’une exception, le même champ partout.',
+  },
+  {
+    // « Annulé » badge of an occurrence written by hand: one badge, with the reason of its exception.
+    selector: "JSXElement[openingElement.name.name='Badge'] > JSXText[value=/^\\s*Annulée?\\s*$/]",
+    message: 'Utiliser CancelledBadge (components/feedback) : « Annulé » / « Annulée » avec le motif de son exception, le même partout.',
+  },
+  {
     // A bound of a picker from the browser's clock: its day and time are read in the zone of the browser.
     selector: "JSXAttribute[name.name=/^(minDate|maxDate)$/] > JSXExpressionContainer > :matches(NewExpression[callee.name='Date'], CallExpression[callee.object.name='Date'][callee.property.name='now'])",
     message: 'Borne d’un sélecteur : parisToday() (lib/dates) pour un jour, minInstant de DateTimeField (components/inputs) pour un moment, lus à l’heure de Paris.',
@@ -596,6 +606,12 @@ const RESTRICTED_SYNTAX = [
   {
     selector: "ObjectExpression > SpreadElement > CallExpression[callee.name='occurrenceInput']",
     message: 'Utiliser scopedInput(occurrence, scope, change) ou withDays(input, start, end) (features/calendar/lib/event-input) : champs de la série et liens de routines déplacés avec les jours.',
+  },
+  // Stable keys of the items of a list edited in place: one hook (useItemKeys), never their position nor a WeakMap of
+  // its own.
+  {
+    selector: "NewExpression[callee.name='WeakMap']",
+    message: 'Utiliser useItemKeys() (lib/use-item-keys) : clés stables des éléments d’une liste modifiée sur place.',
   },
   // Tab of a page: unknown tabs fall back (usePageTab).
   {

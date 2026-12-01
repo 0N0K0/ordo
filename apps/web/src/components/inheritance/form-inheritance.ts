@@ -15,6 +15,11 @@ export interface FormInheritanceOptions<V, F extends string> {
   apply: (patch: Partial<V>, list: F[]) => void;
   /** Fields that cannot be emptied (« Vider » not offered). Optional. */
   required?: readonly F[];
+  /**
+   * Empty value of the keys that hold no text when emptied (an id, a time: null, never an empty text). Optional.
+   * Default = by the kind of their value now (a list: [], a text: '', else null).
+   */
+  empty?: Partial<V>;
 }
 
 /** Inheritance of the fields of a form: what each shows, the list to send, a new parent taken. */
@@ -58,14 +63,23 @@ const emptyOf = (value: unknown) => (Array.isArray(value) ? [] : typeof value ==
  * @param {FormInheritanceOptions<V, F>} options Values, keys of each field, parent's values, list, how to change them.
  * @returns {FormInheritance<V, F>} Inheritance of the form.
  */
-export function formInheritance<V extends Record<string, unknown>, F extends string>({ values, columns, parent, list, apply, required = [] }: FormInheritanceOptions<V, F>): FormInheritance<V, F> {
+export function formInheritance<V extends Record<string, unknown>, F extends string>({ values, columns, parent, list, apply, required = [], empty = {} }: FormInheritanceOptions<V, F>): FormInheritance<V, F> {
   const fields = Object.keys(columns) as F[];
   // Fields of the list the form does not show: neither shown nor edited, they stay as listed.
   const unshown = (of: readonly F[]) => of.filter((field) => !(field in columns));
   const keysOf = (field: F) => columns[field] ?? [];
   const holdsParent = (field: F, of: V) => parent !== null && keysOf(field).every((key) => same(of[key], parent[key]));
   const inherits = (field: F, of: V) => list.includes(field) && holdsParent(field, of);
-  const parentPatch = (picked: readonly F[]) => Object.fromEntries(picked.flatMap((field) => keysOf(field).map((key) => [key, parent?.[key] ?? emptyOf(values[key])]))) as Partial<V>;
+  const emptyKey = (key: keyof V & string) => (key in empty ? empty[key] : emptyOf(values[key]));
+  /**
+   * Values of some fields taken from a parent: its own (an empty one, null, too), the key it does not give emptied.
+   * @param {Partial<V>} from Values of the parent.
+   * @param {readonly F[]} picked Fields.
+   * @returns {Partial<V>} Values.
+   */
+  const takenFrom = (from: Partial<V>, picked: readonly F[]) =>
+    Object.fromEntries(picked.flatMap((field) => keysOf(field).map((key) => [key, from[key] !== undefined ? from[key] : emptyKey(key)]))) as Partial<V>;
+  const parentPatch = (picked: readonly F[]) => takenFrom(parent ?? {}, picked);
   const without = (removed: readonly F[]) => [...fields.filter((field) => list.includes(field) && !removed.includes(field)), ...unshown(list)];
   /**
    * State of a field.
@@ -80,7 +94,7 @@ export function formInheritance<V extends Record<string, unknown>, F extends str
         ? { origin: null }
         : {
             origin: { state: stateOf(field) },
-            onClear: required.includes(field) ? undefined : () => apply(Object.fromEntries(keysOf(field).map((key) => [key, emptyOf(values[key])])) as Partial<V>, without([field])),
+            onClear: required.includes(field) ? undefined : () => apply(Object.fromEntries(keysOf(field).map((key) => [key, emptyKey(key)])) as Partial<V>, without([field])),
             onInherit: () => inherit([field]),
           },
     group: (picked, labels) => {
@@ -96,8 +110,7 @@ export function formInheritance<V extends Record<string, unknown>, F extends str
     inheritedFields: (of) => [...fields.filter((field) => inherits(field, of)), ...unshown(list)],
     adopt: (next, picked = fields) => {
       if (!next) return apply({}, []);
-      const patch = Object.fromEntries(picked.flatMap((field) => keysOf(field).map((key) => [key, next[key] ?? emptyOf(values[key])]))) as Partial<V>;
-      apply(patch, [...fields.filter((field) => picked.includes(field)), ...unshown(picked)]);
+      apply(takenFrom(next, picked), [...fields.filter((field) => picked.includes(field)), ...unshown(picked)]);
     },
   };
 }

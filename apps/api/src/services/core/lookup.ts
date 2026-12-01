@@ -76,3 +76,16 @@ export async function deleteOrNotFound(model: DeleteByIdDelegate, id: string, wh
   const { count } = await model.deleteMany({ where: { id } });
   if (!count) throw notFound(what);
 }
+
+/**
+ * Runs independent checks of a save at once (each one reads the base: one wait for them all instead of one each),
+ * then gives the refusal of the first one in the order given, as if they had run one after the other.
+ * @param {readonly Promise<T>[]} checks Checks, in the order their refusals win.
+ * @returns {Promise<T[]>} What each check gives, in the same order.
+ */
+export async function allChecked<T>(checks: readonly Promise<T>[]): Promise<T[]> {
+  const results = await Promise.allSettled(checks);
+  const refused = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+  if (refused) throw refused.reason;
+  return results.map((result) => (result as PromiseFulfilledResult<T>).value);
+}
