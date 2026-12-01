@@ -27,6 +27,26 @@ export interface ExceptionLine {
 export const exceptionText = (day: string, kind: string): string => `${fmt.capitalize(fmt.dayInWords(day))} : ${kind}`;
 
 /**
+ * Action on an exception of its parent an item follows and never changes, opening the parent: « Modifier dans la
+ * routine parente », « Modifier dans la tâche parente ».
+ * @param {'routine' | 'tâche'} item What the parent is.
+ * @returns {string} Label.
+ */
+export const parentExceptionAction = (item: 'routine' | 'tâche'): string => `Modifier dans la ${item} parente`;
+
+/** Words after an exception an item takes from its parent (a sub-routine, a sub-task): shown, never changed there. */
+export const INHERITED_EXCEPTION_WORDS = 'exception héritée';
+
+/**
+ * An exception an item takes from its parent as a line of its list: read only (no « Rétablir »), its text followed by
+ * « (exception héritée) », its key apart from its own ones.
+ * @template E
+ * @param {E} line Line.
+ * @returns {E} Line of an inherited exception.
+ */
+export const inheritedExceptionLine = <E extends ExceptionLine>(line: E): E => ({ ...line, key: `inherited-${line.key}`, text: `${line.text} (${INHERITED_EXCEPTION_WORDS})` });
+
+/**
  * Exceptions sorted by their day.
  * @template E
  * @param {readonly E[]} lines Exceptions.

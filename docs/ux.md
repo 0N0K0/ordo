@@ -179,6 +179,7 @@ Règles :
 - Un squelette est le reflet du contenu qui va s’afficher : même disposition, mêmes hauteurs. Un tableau montre des colonnes, les blocs de l’en-tête alignés sur ceux des lignes, des barres de texte à la hauteur d’une ligne de texte ; rien qui ressemble à une icône, un avatar ou un bouton quand le contenu n’en a pas.
 - Un clic donne un retour immédiat (mise à jour optimiste, annulée en cas d’échec avec un toast d’erreur) ; les longues listes restent fluides ; la page n’est jamais rechargée en entier.
 - Les formulaires se valident en quittant un champ, puis à chaque changement après une erreur ; jamais à l’ouverture.
+- Une saisie n’est jamais modifiée pendant la frappe, nulle part : une valeur normalisée, retirée, arrondie ou complétée l’est en quittant le champ, ou à l’enregistrement (les jours d’une plage horaire ou d’un moment que la règle ne propose plus sont retirés en quittant un champ du cas, et par l’API à l’enregistrement).
 - Les notifications sont en haut à droite : une erreur reste jusqu’à sa fermeture, les autres se ferment seules. Exception : le toast d’une sonnerie reste jusqu’à « Arrêter », sans bouton de fermeture.
 - Dans un filtre, une valeur tapée s’enregistre en quittant le champ ou par Entrée ; un choix s’enregistre aussitôt.
 - Les animations sont sobres : elles guident l’attention, ne décorent pas.

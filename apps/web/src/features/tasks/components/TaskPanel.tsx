@@ -64,7 +64,7 @@ import { TaskDoneButton } from './TaskDoneButton';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
 import { InheritedField } from '../../../components/inheritance/InheritedField';
-import { taskFieldState, taskParentName } from '../lib/task-inheritance';
+import { inheritedHoursExceptions, taskFieldState, taskHoursChange, taskParentName } from '../lib/task-inheritance';
 
 interface LinkListProps {
   label: string;
@@ -185,6 +185,9 @@ function TaskDetail({ task, context }: TaskDetailProps) {
   const inheritedBound = (field: TaskInheritableField) => ({ ...taskFieldState(task, field, save), from: taskParentName(task, context.taskById) });
 
   const parent = task.parentId ? context.taskById.get(task.parentId) : undefined;
+  // Inheriting its « Horaires »: the exceptions of its parent, shown read only (its own add to them).
+  const inheritedHours = inheritedHoursExceptions(task, context.taskById);
+  const taskLink = useTaskLink();
   const subtasks = context.childrenOf(task.id);
   const doneSubtasks = subtasks.filter((subtask) => context.isClosed(subtask)).length;
   const excluded = subtreeOf(context.tasks, task.id);
@@ -430,7 +433,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
                 <SlotConditionBuilder item="task" value={readSlotCondition(task.slotCondition)} onChange={(slotCondition) => save({ slotCondition })} />
               </InheritedField>
               <InheritedField {...inherited('HOURS')}>
-                <TaskHoursField value={readTaskHours(task.hours)} onChange={(hours) => save({ hours })} readOnly={locked} />
+                <TaskHoursField value={readTaskHours(task.hours)} inherited={inheritedHours} onOpenParent={parent ? () => taskLink.open(parent.id) : undefined} onChange={(hours) => save(taskHoursChange(task, hours, inheritedHours))} readOnly={locked} />
               </InheritedField>
             </PanelGroup>
             <PanelGroup title={PANEL_GROUPS.alarms} collapsible defaultExpanded={false} summary={summaries.alarms}>

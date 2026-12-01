@@ -1,5 +1,6 @@
 import { taskDueDay } from './task-hours';
-import { emptyInheritedFields, inheritedFieldsGiven, inheritsField, resolveInheritance, inheritState, type FieldOrigin, type InheritSource, type InheritedColumns } from '../core/inheritance';
+import { emptyInheritedFields, inheritedFieldsGiven, inheritsField, resolveInheritance, inheritState, type CombinedFields, type FieldOrigin, type InheritSource, type InheritedColumns } from '../core/inheritance';
+import { datedExceptions, withOwnExceptions, type DatedException } from '../dates/rule-exceptions';
 
 /**
  * Fields a sub-task inherits from its parent: project, assignees, beneficiaries (people and relations),
@@ -72,6 +73,31 @@ export const TASK_INHERITED_COLUMNS: InheritedColumns<InheritingTask, Exclude<Ta
   LOCATION: ['location', 'locationLat', 'locationLon'],
   PRIORITY: ['priorityId'],
   MILESTONE: ['milestoneId'],
+};
+
+/**
+ * « Horaires » of a task as stored (JSON `{ cases, exceptions }`), unread (read by `readTaskHours`): its object, and
+ * its exceptions with a day (`datedExceptions`).
+ * @param {unknown} value JSON value.
+ * @returns {{ hours: Record<string, unknown>, exceptions: DatedException[] }} Hours.
+ */
+function hoursEntries(value: unknown): { hours: Record<string, unknown>; exceptions: DatedException[] } {
+  const hours = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  return { hours, exceptions: datedExceptions(hours.exceptions) };
+}
+
+/**
+ * « Horaires » of a sub-task that inherits them (`HOURS`): the cases of its parent (up the chain), with the exceptions
+ * of its parent plus its own, its own winning on a day both have one (`withOwnExceptions`); its own exceptions stay in
+ * its `hours`, its own cases unused while it inherits them.
+ */
+export const TASK_COMBINED_FIELDS: CombinedFields<InheritingTask, TaskInheritableField> = {
+  HOURS: (inherited, own) => {
+    const mine = hoursEntries(own.hours).exceptions;
+    if (!mine.length) return { hours: inherited.hours };
+    const parent = hoursEntries(inherited.hours);
+    return { hours: { cases: [], ...parent.hours, exceptions: withOwnExceptions(parent.exceptions, mine) } };
+  },
 };
 
 /** A date a task goes by, and where it comes from. */
@@ -158,7 +184,7 @@ function effectiveTaskDate(field: 'MIN_DATE' | 'DEADLINE', task: InheritingTask,
     const inherited = effectiveTaskDate(field, parent, context, seen);
     if (inherited.value) return { value: inherited.value, source: 'PARENT', sourceId: parent.id };
   }
-  return fallbackDate(field, resolveInheritance(task, context.tasks, TASK_INHERITED_COLUMNS).effective, context);
+  return fallbackDate(field, resolveInheritance(task, context.tasks, TASK_INHERITED_COLUMNS, TASK_COMBINED_FIELDS).effective, context);
 }
 
 /**
@@ -170,7 +196,7 @@ function effectiveTaskDate(field: 'MIN_DATE' | 'DEADLINE', task: InheritingTask,
  * @returns {EffectiveTask} Effective task.
  */
 export function effectiveTask(task: InheritingTask, context: TaskInheritanceContext): EffectiveTask {
-  const { effective, origins } = resolveInheritance(task, context.tasks, TASK_INHERITED_COLUMNS);
+  const { effective, origins } = resolveInheritance(task, context.tasks, TASK_INHERITED_COLUMNS, TASK_COMBINED_FIELDS);
   const dates = (['MIN_DATE', 'DEADLINE'] as const).map((field) => {
     const dated = effectiveTaskDate(field, task, context);
     const own = field === 'MIN_DATE' ? task.minDate : task.deadline;

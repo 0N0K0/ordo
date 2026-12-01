@@ -1,5 +1,5 @@
 import { Badge, Group, Text, Tooltip } from '@mantine/core';
-import { entrySeconds, formatClock, formatDuration, routineSchema } from '@ordo/shared';
+import { entrySeconds, exceptionDay, formatClock, formatDuration, routineSchema } from '@ordo/shared';
 import { ArrowBendUpRightIcon } from '@phosphor-icons/react';
 import { parisToday, parisParts } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
@@ -79,11 +79,12 @@ export function StateCell({ routine, doable }: { routine: Routine; doable: boole
   const next = routine.nextDueDate ? `Prochaine fois : ${fmt.weekday(routine.nextDueDate)}` : 'Plus d’occurrence à venir';
   // The occurrence shown comes from another day (an exception).
   const moved = moveTo(routine, state === 'upcoming' ? routine.nextDate : routine.currentDate);
-  const label = moved ? `${next} · ${moved.to > moved.from ? 'reportée' : 'avancée'} (prévue le ${fmt.weekday(moved.from)})` : next;
+  const later = moved && (exceptionDay(moved) ?? moved.date) > moved.date;
+  const label = moved ? `${next} · ${later ? 'reportée' : 'avancée'} (prévue le ${fmt.weekday(moved.date)})` : next;
   return (
     <Tooltip label={label}>
       <span className={classes.nowrap}>
-        {moved && <ArrowBendUpRightIcon aria-label={moved.to > moved.from ? 'Reportée' : 'Avancée'} style={{ verticalAlign: 'middle', marginRight: 4 }} />}
+        {moved && <ArrowBendUpRightIcon aria-label={later ? 'Reportée' : 'Avancée'} style={{ verticalAlign: 'middle', marginRight: 4 }} />}
         {state === 'done' && (
           <Badge variant="light" color="green">
             Fait

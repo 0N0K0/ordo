@@ -4152,7 +4152,7 @@ type Routine {
   beneficiaryRelationIds: [ID!]!
 
   """
-  Cases (days and times of the day), as read (former pauses turned into exceptions); empty: its repetition.
+  Cases (days and times of the day), as read, their rules their rhythm alone (their exceptions are in moves); empty: its repetition.
   """
   cases: JSON!
 
@@ -4233,12 +4233,12 @@ type Routine {
   locationLon: Float
 
   """
-  Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within each occurrence when the occurrences can fall on several weekdays (`onWeekdays`, 1 Monday to 7; none: every day; none of them in an occurrence: not possible in it).
+  Moments following its rule or its schedules, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within each occurrence when the occurrences can fall on several weekdays (`onWeekdays`, 1 Monday to 7; none: every day; none of them in an occurrence: not possible in it, except an occurrence moved, which keeps the moments possible on its day of origin).
   """
   moments: JSON!
 
   """
-  Exceptions: occurrences moved to another day, deleted (to null) or with other times, [{ from, to, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), by day of the rule; apart: moved onto a day that has its own and kept apart (identified by from); merged: merged into the occurrence of that day (no longer one of its own; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before, given back when that is undone.
+  Its own exceptions (inheriting its parent's, MOVES: those it adds to them, effective.moves those it goes by): [{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own, taking no place in a number of times; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.
   """
   moves: JSON!
 
@@ -4274,7 +4274,7 @@ type Routine {
   projectResourceIds: [ID!]!
 
   """
-  Rule of its repetition (every day for one saved following calendar schedules).
+  Rule of its repetition, its rhythm alone (every day for one saved following calendar schedules); its exceptions are in moves.
   """
   recurrence: JSON!
 
@@ -4514,12 +4514,12 @@ input RoutineInput {
   locationLon: Float
 
   """
-  Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within each occurrence when the occurrences can fall on several weekdays (`onWeekdays`, 1 Monday to 7; none: every day; none of them in an occurrence: not possible in it).
+  Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within each occurrence when the occurrences can fall on several weekdays (`onWeekdays`, 1 Monday to 7; none: every day; none of them in an occurrence: not possible in it, except an occurrence moved, which keeps the moments possible on its day of origin).
   """
   moments: JSON
 
   """
-  Its exceptions, [{ from, to, times }] (an undo gives them back). Omitted: kept; not taken by a new routine.
+  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
   """
   moves: JSON
 
@@ -4662,6 +4662,11 @@ input RoutinePatch {
   """Times of the day following its rule."""
   moments: JSON
 
+  """
+  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
+  """
+  moves: JSON
+
   """« Ouverture »: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none."""
   opensOn: JSON
 
@@ -4776,6 +4781,11 @@ type RoutineSlot {
   fromTime: String
   index: Int!
   optional: Boolean!
+
+  """
+  Possible on some day of its occurrence (its days, its condition); false: it does not count (never required, never late, never reminded), whatever day its windows are read for.
+  """
+  possible: Boolean!
 
   """
   Windows it can be done in that day, [{ fromTime, dueTime, carried? }] (several where slots cut it; carried: the end of a window started a day before; none: its condition allows none that day, in the occurrences of a single day with doneInPeriod).
@@ -5677,7 +5687,7 @@ type Task {
   githubUrl: String
 
   """
-  « Horaires »: days and hours it can be done (`taskHoursSchema`): { cases, exceptions }, cases shaped as those of a schedule and their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); no case: any time. With a slot condition, doable only when both allow it.
+  « Horaires »: days and hours it can be done (`taskHoursSchema`): { cases, exceptions }, cases shaped as those of a schedule and their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); no case: any time. With a slot condition, doable only when both allow it. Its own: a sub-task inheriting them (HOURS) keeps here its own exceptions only ({ cases: [], exceptions }), which add to those of its parent (effective.hours: those it goes by).
   """
   hours: JSON!
   id: ID!
@@ -5912,7 +5922,7 @@ input TaskInput {
   endDate: Date
 
   """
-  « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused.
+  « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused. Given with inherit: [HOURS], the sub-task keeps inheriting them and saves its own exceptions only (they add to those of its parent).
   """
   hours: JSON
 
@@ -6085,7 +6095,7 @@ input TaskUpdateInput {
   endDate: Date
 
   """
-  « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused.
+  « Horaires »: { cases, exceptions }, cases of days and hours as those of a schedule (20 at most, no overlapping hours), their exceptions as those of a schedule (occurrences « supprimées » only, one per day or per period); null or no case: any time. A list of cases (a page opened before an update) is refused. Given with inherit: [HOURS], the sub-task keeps inheriting them and saves its own exceptions only (they add to those of its parent).
   """
   hours: JSON
 

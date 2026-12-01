@@ -2,12 +2,13 @@ import { ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react';
 import { OccurrenceButton } from '../../../components/actions/OccurrenceButton';
 import { Fieldset, Group, Stack, Text, Switch } from '@mantine/core';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
-import { changedScheduleSlot, routineSlotSchema, scheduleSlotTimeSchema, slotOnceChanged, slotWords, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
+import { changedScheduleSlot, inheritedExceptionRefusal, routineSlotSchema, scheduleSlotTimeSchema, slotOnceChanged, slotWords, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
 import { useEffect, useRef } from 'react';
 import { openRoutineForm } from '../../routines/lib/open-routine-form';
 import { OccurrenceOpening } from '../../routines/components/OccurrenceOpening';
 import { RoutineTickButton } from '../../routines/components/RoutineTick';
-import { doneAtText, windowText } from '../../routines/lib/routine-format';
+import { doneAtText, occurrenceBoundByParent, windowText } from '../../routines/lib/routine-format';
+import { parentExceptionAction } from '../../../components/recurrence/exceptions';
 import { ROUTINE_DONE_STATES } from '../../routines/lib/routine-columns';
 import { useToday } from '../../../lib/use-now';
 import * as fmt from '../../../lib/format';
@@ -202,6 +203,8 @@ export function RoutineOccurrenceForm({
   const { data: routines } = useRoutinesData();
   const cachedRoutine = routines?.routines.find((routine) => routine.id === occurrence.routine.id);
   const archived = occurrence.archived || Boolean(cachedRoutine?.archived);
+  // Following an exception of its parent: changed from its parent only (read only here, the parent opened instead).
+  const boundParent = occurrenceBoundByParent(cachedRoutine ?? occurrence.routine, ruleDay) ? routines?.routines.find((item) => item.id === occurrence.routine.parentId) : undefined;
   // Ticked from its first day (« Ouverture »).
   const opened = (current?.startDate ?? occurrence.dueDate) <= useToday();
   const base = useAppForm<OccurrenceValues>({
@@ -211,7 +214,7 @@ export function RoutineOccurrenceForm({
   const reading = scope === null;
   const { form, saving } = useFieldSave(base, {
     save:
-      occurrence.cancelled || archived || scope === null
+      occurrence.cancelled || archived || boundParent || scope === null
         ? null
         : async (_changes, values) => {
             day.current = await changeOccurrence.mutateAsync({
@@ -244,6 +247,28 @@ export function RoutineOccurrenceForm({
       Ouvrir la routine
     </ActionButton>
   );
+  if (boundParent && !archived) {
+    return (
+      <Stack gap="md">
+        <Text size="sm">{inheritedExceptionRefusal('routine', boundParent.label)}</Text>
+        <Group justify="space-between" gap="sm">
+          <ActionButton
+            priority="tertiary"
+            icon={<ArrowSquareOutIcon aria-hidden />}
+            onClick={() => {
+              onClose();
+              openRoutineForm({ routine: boundParent });
+            }}
+          >
+            {parentExceptionAction('routine')}
+          </ActionButton>
+          <ActionButton priority="secondary" icon={<XIcon aria-hidden />} onClick={onClose}>
+            Fermer
+          </ActionButton>
+        </Group>
+      </Stack>
+    );
+  }
   if (occurrence.cancelled || archived) {
     return (
       <Stack gap="md">

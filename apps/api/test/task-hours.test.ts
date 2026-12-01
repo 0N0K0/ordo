@@ -25,4 +25,23 @@ describe('« Horaires » of a task written', () => {
     expect(taskHoursData({ cases: [], exceptions: withScheduleDay([], '2026-11-09') }, null)).toEqual(noTaskHours());
     expect(taskHoursData(undefined, null)).toBeUndefined();
   });
+
+  it('the days of their ranges kept to those their rule offers: none left, every day', () => {
+    const stale: ScheduleCase = { ...MONDAYS, times: { allDay: false, ranges: [{ start: '09:00', end: '12:00', onWeekdays: [3] }] } };
+    expect(taskHoursData({ cases: [stale], exceptions: [] }, null)).toEqual({ cases: [MONDAYS], exceptions: [] });
+  });
+
+  it('hours that come to overlap once every day are refused (« Des horaires se chevauchent. »)', () => {
+    const apart: ScheduleCase = {
+      ...MONDAYS,
+      times: {
+        allDay: false,
+        ranges: [
+          { start: '09:00', end: '12:00', onWeekdays: [1] },
+          { start: '10:00', end: '11:00', onWeekdays: [2] },
+        ],
+      },
+    };
+    expect(() => taskHoursData({ cases: [apart], exceptions: [] }, null)).toThrow('Certains champs sont invalides.');
+  });
 });

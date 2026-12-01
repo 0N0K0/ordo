@@ -123,7 +123,7 @@ export function RoutineMoveForm({ routineId, date: firstDate, onDone }: { routin
             <OccurrenceOpening routine={routine} occurrence={occurrence}>
               <Select
                 label="Occurrence"
-                description={moved ? `Déjà déplacée depuis le ${fmt.dayLong(moved.from)}.` : 'Ne change que celle-ci : c’est une exception, la règle ne change pas.'}
+                description={moved ? `Déjà déplacée depuis le ${fmt.dayLong(moved.date)}.` : 'Ne change que celle-ci : c’est une exception, la règle ne change pas.'}
                 data={options}
                 value={date}
                 onChange={choose}

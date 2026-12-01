@@ -15,6 +15,7 @@ import {
   scheduleSubscriptionLookSchema,
   scheduleTypeSchema,
   workScheduleSchema,
+  rangeDaysInRule,
   type BirthdayLookInput,
   type DefaultScheduleKindInput,
   type ScheduleDisplay,
@@ -74,6 +75,18 @@ export function scheduleRule(schedule: WorkSchedule & { type?: { archivedAt: Dat
 }
 
 /**
+ * Schedule sent, checked (`workScheduleSchema`), the days of the hours of its cases (and of those of its exceptions)
+ * kept to those their rule offers (`rangeDaysInRule`: none left, every day), never refused, then checked again as it
+ * is saved (hours that come to overlap once every day: « Des horaires se chevauchent. »).
+ * @param {WorkScheduleInput} input Schedule.
+ * @returns {ReturnType<typeof parseInput<typeof workScheduleSchema>>} Schedule.
+ */
+function savedSchedule(input: WorkScheduleInput) {
+  const schedule = parseInput(workScheduleSchema, input);
+  return parseInput(workScheduleSchema, { ...schedule, cases: schedule.cases.map(rangeDaysInRule), exceptions: schedule.exceptions.map((exception) => ({ ...exception, cases: exception.cases.map(rangeDaysInRule) })) });
+}
+
+/**
  * Rule a schedule would have once saved with an input (checked as on saving), to compare the occurrences of the
  * routines before and after a change of it.
  * @param {string} id Schedule (any id for a new one).
@@ -82,7 +95,7 @@ export function scheduleRule(schedule: WorkSchedule & { type?: { archivedAt: Dat
  * @returns {WorkScheduleRule} Rule.
  */
 function scheduleRuleOf(id: string, input: WorkScheduleInput, { ephemeris, unavailable }: { ephemeris: boolean; unavailable: boolean }): WorkScheduleRule {
-  const schedule = parseInput(workScheduleSchema, input);
+  const schedule = savedSchedule(input);
   return {
     id,
     label: schedule.label,
@@ -109,7 +122,7 @@ function scheduleRuleOf(id: string, input: WorkScheduleInput, { ephemeris, unava
 async function scheduleData(input: WorkScheduleInput, currentTypeId: string | null = null, current: WorkSchedule | null = null) {
   // A page opened before the exceptions took their common shape sends periods (`from`): refused rather than lost.
   if ((input.exceptions as readonly object[] | undefined)?.some((item) => item && typeof item === 'object' && 'from' in item)) throw clientError('BAD_USER_INPUT', RULE_WITH_EXCEPTIONS_REFUSAL);
-  const schedule = parseInput(workScheduleSchema, input);
+  const schedule = savedSchedule(input);
   assertRhythmsOnly([...schedule.cases, ...schedule.exceptions.flatMap((item) => item.cases)].map((item) => item.rule));
   const was = current && scheduleRule(current);
   const before = was ? [...was.cases, ...was.exceptions.flatMap((item) => item.cases)] : [];

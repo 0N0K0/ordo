@@ -58,6 +58,7 @@ Champs de `taskFormSchema` :
 | `effectiveTask(task, context)` / `EffectiveTask` | Tâche telle qu'elle va : chaque champ hérité pris du parent (en direct, en remontant la chaîne, sans boucle), ses dates aussi de son jalon, de son projet ou de son premier sprint (voir [Dates suivies](../../business-rules/activities/tasks.md#dates-suivies)), et l'origine de chaque champ (`origins`). Seul calcul de l'héritage d'une tâche : l'API le lit pour tout comportement et le donne à l'app ; `dueDay` : son échéance réelle (`taskDueDay` de son « Échéance » avec ses horaires suivis). |
 | `taskFieldOrigin(task, field)` | Origine d'un champ d'une tâche effective. |
 | `TASK_INHERITED_COLUMNS` | Colonnes de chaque champ hérité, dates à part (un lieu : texte et point) ; lues par `effectiveTask` et par le web (`taskRow`). |
+| `TASK_COMBINED_FIELDS` | « Horaires » d’une sous-tâche qui en hérite (`HOURS`) : les cas de sa parente (en remontant la chaîne), ses exceptions plus les siennes, celles de la parente gagnant le même jour (`withOwnExceptions`) ; ses exceptions propres restent dans son `hours`. Lu par `effectiveTask`. |
 | `TASK_FIELD_INPUTS`, `taskFieldsGiven(input)` | Clés d’une entrée (une tâche, une modification, plusieurs) qui donnent une valeur propre à chaque champ hérité, et les champs qu’une entrée rend propres : l’API les rend propres, le web l’affiche aussitôt. |
 | `emptyTaskFields(task)` | Champs d’une tâche sans valeur propre (dates comprises) : ceux qu’elle hérite une fois rangée sous un parent après coup. |
 
@@ -71,7 +72,7 @@ Champs de `taskFormSchema` :
 | `HOURS_START_REQUIRED` | « Choisissez son début : le rythme compte depuis ce jour. » |
 | `hoursCaseNeedsStart(item)` | Le cas demande-t-il son « Début » : sa règle compte depuis un jour (`ruleCountsFromDay`). |
 | `readTaskHours(value)` | Horaires stockés ou reçus (JSON `{ cases, exceptions }`) validés un à un comme ceux d’un créneau (`readScheduleCases`, `readScheduleExceptions` : un invalide écarté) ; autre chose : aucun. Le seul lecteur, pour la tâche comme pour celle qui en hérite. |
-| `storedTaskHours(hours)` | Horaires tels qu’enregistrés (API, `taskHoursData`) : leurs cas, et leurs exceptions élaguées comme celles d’un créneau (`prunedScheduleExceptions` sur `ownHoursSchedule`) ; sans cas, aucun. |
+| `storedTaskHours(hours)` | Horaires tels qu’enregistrés (API, `taskHoursData`) : leurs cas, les jours de leurs plages gardés à ceux que leur règle propose (`rangeDaysInRule`), et leurs exceptions élaguées comme celles d’un créneau (`prunedScheduleExceptions` sur `ownHoursSchedule`) ; sans cas, aucun. |
 | `hoursAllowDay(hours, day)` | Les horaires permettent un jour : un horaire ce jour-là (`hoursSlotsOn`, un jour supprimé n’en a aucun) ; sans cas, chaque jour. Utilisé par `taskDueDay`, `taskRings`, `taskExcludedDay` (web). |
 | `taskDueDay(deadline, hours)` | Échéance réelle : le dernier jour, l’échéance comprise, que les horaires permettent (`lastAllowedDay`) ; sans horaires l’échéance ; null sans échéance ou sans jour permis dans l’année. Utilisé par `effectiveTask` (`dueDay`), `taskRings`, `upcomingReminders`. |
 

@@ -105,6 +105,37 @@ describe('« Horaires » inherited: their exceptions with them', () => {
     expect(taskDueDay('2026-11-29', effective.hours)).toBe('2026-11-26');
   });
 
+  it('a sub-task inheriting them sees the exceptions of its parent plus its own; its cases stay those of its parent', () => {
+    const parent = task('parent', { hours: parentHours });
+    const child = task('child', { parentId: 'parent', inheritedFields: ['HOURS'], deadline: '2026-11-29', hours: { cases: [], exceptions: withScheduleDay([], '2026-11-26') } });
+    const context = { tasks: new Map([['parent', parent], ['child', child]]), milestones: new Map(), projects: new Map(), sprints: new Map() } as never;
+    const effective = effectiveTask(child, context);
+    const hours = readTaskHours(effective.hours);
+    expect(hours.cases).toEqual(readTaskHours(parentHours).cases);
+    expect(hours.exceptions.map((item) => item.date)).toEqual(['2026-11-26', '2026-11-27']);
+    expect(effective.dueDay).toBe('2026-11-25');
+  });
+
+  it('the same days in both: those of its parent win (a period of its own cut around them, one exception a day)', () => {
+    const parent = task('parent', { hours: ownHours([scheduleCase({ weekdays: [1, 2, 3, 4, 5] })], [{ date: '2026-11-25', kind: 'NONE', label: 'Fermé', cases: [] }]) });
+    const child = task('child', { parentId: 'parent', inheritedFields: ['HOURS'], hours: { cases: [], exceptions: [{ date: '2026-11-23', to: '2026-11-27', kind: 'NONE', cases: [], label: 'Congés' }] } });
+    const context = { tasks: new Map([['parent', parent], ['child', child]]), milestones: new Map(), projects: new Map(), sprints: new Map() } as never;
+    const read = readTaskHours(effectiveTask(child, context).hours);
+    expect(read.exceptions.map((item) => [item.date, item.to ?? null, item.label])).toEqual([
+      ['2026-11-23', '2026-11-24', 'Congés'],
+      ['2026-11-25', null, 'Fermé'],
+      ['2026-11-26', '2026-11-27', 'Congés'],
+    ]);
+    expect(taskHoursSchema.shape.exceptions.safeParse(read.exceptions).success).toBe(true);
+  });
+
+  it('a sub-task not inheriting them has its own only', () => {
+    const parent = task('parent', { hours: parentHours });
+    const child = task('child', { parentId: 'parent', inheritedFields: [], hours: ownHours([scheduleCase({ weekdays: [1, 2, 3, 4, 5] })], withScheduleDay([], '2026-11-26')) });
+    const context = { tasks: new Map([['parent', parent], ['child', child]]), milestones: new Map(), projects: new Map(), sprints: new Map() } as never;
+    expect(readTaskHours(effectiveTask(child, context).hours).exceptions.map((item) => item.date)).toEqual(['2026-11-26']);
+  });
+
   it('a reminder « À HH:MM » does not ring on a day deleted', () => {
     const rings = taskRings(
       [{ id: 't', label: 'Tâche', closed: false, archived: false, effectiveMinDate: '2026-11-26', effectiveDeadline: '2026-11-30', hours: parentHours, reminders: [{ before: null, at: '08:00' }] }],

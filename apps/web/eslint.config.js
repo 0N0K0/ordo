@@ -358,6 +358,11 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser ExceptionsSummary (synthèse sous la répétition) ou ExceptionsList (modale) de components/recurrence : les exceptions s’affichent partout de la même façon.',
   },
   {
+    // The days of hours read as stored to show them: those their rule no longer offers would show.
+    selector: "CallExpression[callee.name='rangeChosenDays']",
+    message: 'Utiliser rangeShownDays (@ordo/shared) : les jours d’une plage tels que l’éditeur et le résumé les montrent (ceux que la règle propose ; aucun qui tombe : plage impossible).',
+  },
+  {
     // Weekdays to tick written by hand in JSX (a chip per weekday): one brick for the days to tick.
     selector: "JSXExpressionContainer > CallExpression[callee.property.name='map'][callee.object.name='WEEKDAY_SHORT_LABELS']",
     message: 'Utiliser DayChips (components/inputs) : les jours à cocher, partout de la même façon (jours d’une règle, jours d’une plage horaire).',

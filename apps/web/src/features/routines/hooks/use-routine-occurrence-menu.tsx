@@ -1,4 +1,4 @@
-import { ArrowBendUpRightIcon, CalendarDotsIcon, PencilSimpleIcon } from '@phosphor-icons/react';
+import { ArrowBendUpRightIcon, ArrowSquareOutIcon, CalendarDotsIcon, PencilSimpleIcon } from '@phosphor-icons/react';
 import type { RowAction, RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { useCountdownMenuEntries } from '../../countdowns/hooks/use-saved-countdowns';
@@ -7,7 +7,8 @@ import { useRoutineRowsActions } from '../components/RoutineBulkBar';
 import { addSubRoutineEntry, openRoutineForm } from '../lib/open-routine-form';
 import { openRoutineMove } from '../lib/open-routine-move';
 import { routineCountdownItem } from '../lib/routine-countdowns';
-import { dueDayOf, movableOccurrence, moveTo } from '../lib/routine-format';
+import { dueDayOf, movableOccurrence, moveTo, occurrenceBoundByParent } from '../lib/routine-format';
+import { parentExceptionAction } from '../../../components/recurrence/exceptions';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { useCancelOccurrence } from './use-cancel-occurrence';
 import { useConvertActivity } from './use-convert-activity';
@@ -37,7 +38,8 @@ const movable = (occurrence: RoutineMenuOccurrence): boolean => !occurrence.canc
  * tâche », « Archiver » / « Restaurer », « Supprimer la routine », then « Lancer » its dead times for that occurrence. An
  * archived routine: « Restaurer » and « Supprimer » only. Without an occurrence, its
  * current one (the next one once ticked), as the routines table; `null`: none that day (a parent routine in a list of a
- * day without an occurrence of its own then), nothing to move.
+ * day without an occurrence of its own then), nothing to move. An occurrence of a sub-routine following an exception
+ * of its parent (`occurrenceBoundByParent`): « Modifier dans la routine parente » instead of its changes.
  * @returns {(routine: Routine, occurrence?: RoutineMenuOccurrence | null) => RoutineRowMenu} Actions of a routine.
  */
 export function useRoutineOccurrenceMenu() {
@@ -54,17 +56,21 @@ export function useRoutineOccurrenceMenu() {
     const canMove = occurrence === null ? false : occurrence ? movable(occurrence) : Boolean(movableOccurrence(routine));
     const date = occurrence?.date ?? null;
     // The occurrence « Annuler » / « Rétablir » act on: the one given, else the one that can be moved.
-    const target = occurrence ?? (canMove ? { date: movableOccurrence(routine)!, dueDate: dueDayOf(routine, movableOccurrence(routine)!), movedFrom: moveTo(routine, movableOccurrence(routine))?.from ?? null } : null);
+    const target = occurrence ?? (canMove ? { date: movableOccurrence(routine)!, dueDate: dueDayOf(routine, movableOccurrence(routine)!), movedFrom: moveTo(routine, movableOccurrence(routine))?.date ?? null } : null);
     const acted = target && { routineId: routine.id, date: target.date, dueDate: target.dueDate, movedFrom: target.movedFrom ?? null };
+    // Following an exception of its parent: changed from its parent only, opened instead.
+    const parent = target && occurrenceBoundByParent(routine, target.movedFrom ?? target.date) ? routines.find((item) => item.id === routine.parentId) : undefined;
+    const changes = !readOnly && !parent;
     return {
       primary: !readOnly && { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openRoutineForm(occurrence ? { routine, occurrenceDate: occurrence.date } : { routine }) },
       items: [
         !readOnly && addSubRoutineEntry(routine),
-        !readOnly && canMove && 'divider',
-        !readOnly && canMove && { label: 'Reporter au lendemain', icon: <ArrowBendUpRightIcon aria-hidden />, onClick: () => postpone(routine, occurrence ?? undefined) },
-        !readOnly && canMove && { label: 'Reporter, changer l’horaire ou annuler…', icon: <CalendarDotsIcon aria-hidden />, onClick: () => openRoutineMove(routine, date) },
-        !readOnly && canMove && acted && occurrenceEntry('cancel', () => cancelOccurrence.cancel(acted)),
-        !readOnly && occurrence?.cancelled && acted && occurrenceEntry('restore', () => cancelOccurrence.restore(acted)),
+        !readOnly && (canMove || parent) && 'divider',
+        changes && canMove && { label: 'Reporter au lendemain', icon: <ArrowBendUpRightIcon aria-hidden />, onClick: () => postpone(routine, occurrence ?? undefined) },
+        changes && canMove && { label: 'Reporter, changer l’horaire ou annuler…', icon: <CalendarDotsIcon aria-hidden />, onClick: () => openRoutineMove(routine, date) },
+        changes && canMove && acted && occurrenceEntry('cancel', () => cancelOccurrence.cancel(acted)),
+        changes && occurrence?.cancelled && acted && occurrenceEntry('restore', () => cancelOccurrence.restore(acted)),
+        !readOnly && parent && { label: parentExceptionAction('routine'), icon: <ArrowSquareOutIcon aria-hidden />, onClick: () => openRoutineForm({ routine: parent }) },
         'divider',
         !readOnly && rowMenuEntry(rowActions.duplicate),
         // A sub-routine: its fields inherited again or emptied on purpose.

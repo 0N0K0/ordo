@@ -2,7 +2,7 @@ import { AddItemButton } from '../actions/AddItemButton';
 import { Group, SegmentedControl, Stack, Text } from '@mantine/core';
 import { DEFAULT_RECURRENCE, ONE_DAY, withRuleValues, type Duration, type DurationUnit, type RepetitionLimits, type Recurrence, type RepetitionCase } from '@ordo/shared';
 
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CaseCard } from './CaseCard';
 import { describeCase } from './describe-recurrence';
 import { DurationFields } from './DurationFields';
@@ -31,6 +31,11 @@ export interface RepetitionTimes<T> {
   durationUnits?: (times: T, rule: Recurrence | null) => readonly DurationUnit[];
   /** Rule once its times changed (from `before`; a duration given up for hours of their own). Optional. */
   ruleWith?: (times: T, rule: Recurrence | null, before: T) => Recurrence | null;
+  /**
+   * Times kept to their rule (the days it no longer offers removed), once a field of their case is left: never while
+   * typing. Optional. Default = as they are.
+   */
+  settled?: (times: T, rule: Recurrence | null) => T;
 }
 
 /** Another way to repeat than a rule or cases (a routine following calendar schedules). */
@@ -94,7 +99,7 @@ export interface CaseStart<T> {
 
 /**
  * Case settings: its « Début » (cases only, or when required), its rule with its « Fin », how long each occurrence
- * lasts and its times.
+ * lasts and its times; `onLeave` once one of its fields is left.
  * @param {object} props Component props.
  * @returns {JSX.Element} Settings.
  */
@@ -105,6 +110,7 @@ function CaseFields<T>({
   index,
   withStart,
   props,
+  onLeave,
 }: {
   item: RepetitionCase<T>;
   onChange: (changes: Partial<RepetitionCase<T>>) => void;
@@ -112,6 +118,7 @@ function CaseFields<T>({
   index: number;
   withStart: boolean;
   props: RepetitionEditorProps<T>;
+  onLeave: () => void;
 }) {
   const required = props.caseStart?.needed(item) ?? false;
   // Its error once the field is left (validated on blur, then on every change).
@@ -169,7 +176,7 @@ function CaseFields<T>({
   const timesFields = props.times?.render(item.times, (times) => onChange({ times, rule: props.times?.ruleWith ? props.times.ruleWith(times, item.rule, item.times) : item.rule }), index, item.rule, props.onCommit);
   if (props.endFirst)
     return (
-      <Stack gap="sm">
+      <Stack gap="sm" onBlur={onLeave}>
         <Group gap="sm" align="flex-start" wrap="wrap">
           {startField}
           {rule('end')}
@@ -180,7 +187,7 @@ function CaseFields<T>({
       </Stack>
     );
   return (
-    <Stack gap="sm">
+    <Stack gap="sm" onBlur={onLeave}>
       {startField}
       {rule('all')}
       {durationFields}
@@ -193,7 +200,7 @@ function CaseFields<T>({
  * Every setting of a repetition: its mode (one rule, cases, or another), then the rule, the length of each occurrence
  * and the times of each case (and the « Début » of each one with cases), as what repeats allows. Each change is given at
  * once (`onChange`); `onCommit` follows a choice at once (a case added, removed or moved too), and a number once it is
- * left.
+ * left; once a field of a case is left, its times are kept to its rule (`times.settled`).
  * @template T
  * @param {RepetitionEditorProps<T>} props Component props.
  * @returns {JSX.Element} Editor.
@@ -230,6 +237,28 @@ export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
    * @returns {void}
    */
   const update = (index: number, changes: Partial<RepetitionCase<T>>) => give(cases.map((item, other) => (other === index ? { ...item, ...changes } : item)));
+  // Read once a field is left, after the change that field gives on leaving it.
+  const latest = useRef({ cases, give });
+  useLayoutEffect(() => {
+    latest.current = { cases, give };
+  });
+  /**
+   * Once a field of a case is left: its times kept to its rule (`times.settled`), given when they change, never while
+   * typing.
+   * @param {number} index Its index.
+   * @returns {void}
+   */
+  const settle = (index: number) => {
+    if (!times?.settled) return;
+    setTimeout(() => {
+      const { cases: now, give: latestGive } = latest.current;
+      const item = now[index];
+      const next = item && times.settled!(item.times, item.rule);
+      if (!item || JSON.stringify(next) === JSON.stringify(item.times)) return;
+      latestGive(now.map((other, position) => (position === index ? { ...other, times: next as T } : other)));
+      onCommit?.();
+    });
+  };
   /**
    * New case, every week from the first day.
    * @returns {RepetitionCase<T>} Case.
@@ -259,7 +288,7 @@ export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
         />
       )}
       {custom?.render()}
-      {mode === 'RULE' && cases[0] && <CaseFields item={cases[0]} onChange={(changes) => update(0, changes)} start={start} index={0} withStart={false} props={props} />}
+      {mode === 'RULE' && cases[0] && <CaseFields item={cases[0]} onChange={(changes) => update(0, changes)} start={start} index={0} withStart={false} props={props} onLeave={() => settle(0)} />}
       {mode === 'CASES' && (
         <Stack gap="xs">
           <SortableArea ids={keys.list} layout="list" onMove={handleMove}>
@@ -283,7 +312,7 @@ export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
                     : undefined
                 }
               >
-                <CaseFields item={item} onChange={(changes) => update(index, changes)} start={start} index={index} withStart props={props} />
+                <CaseFields item={item} onChange={(changes) => update(index, changes)} start={start} index={index} withStart props={props} onLeave={() => settle(index)} />
               </CaseCard>
             ))}
           </SortableArea>
