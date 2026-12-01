@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dayBlocks, periodBlocks, type DayBlockItem } from '../../src/calendar/day-blocks';
-import { availableMinutes, dayLoad, type LoadEvent } from '../../src/calendar/day-load';
+import { availableMinutes, dayLoad } from '../../src/calendar/day-load';
+import type { DayEvent } from '../../src/calendar/day-blocks';
 import { scheduleSlotsOn } from '../../src/calendar/slot-conditions';
 import type { WorkScheduleRule } from '../../src/calendar/work-schedules';
 import { DAY, ME, daily, event, item, range } from './day-items';
@@ -8,10 +9,10 @@ import { DAY, ME, daily, event, item, range } from './day-items';
 /**
  * Load of DAY for « Moi » from its items, events and schedules, as the agenda reads it.
  * @param {DayBlockItem[]} items Routines and tasks of the day.
- * @param {{ events?: LoadEvent[], rules?: WorkScheduleRule[] }} [context] Events and schedules. Optional.
+ * @param {{ events?: DayEvent[], rules?: WorkScheduleRule[] }} [context] Events and schedules. Optional.
  * @returns {import('../../src/calendar/day-load').DayLoad} Load.
  */
-const load = (items: DayBlockItem[], { events = [], rules = [] }: { events?: LoadEvent[]; rules?: WorkScheduleRule[] } = {}) => {
+const load = (items: DayBlockItem[], { events = [], rules = [] }: { events?: DayEvent[]; rules?: WorkScheduleRule[] } = {}) => {
   const context = { day: DAY, meId: ME, events, slotsOn: scheduleSlotsOn(rules) };
   return dayLoad(dayBlocks(items, context).values(), context);
 };
@@ -59,7 +60,7 @@ describe('dayLoad', () => {
 
   it('counts of an event over several days its part of the day only, an all-day one the whole day', () => {
     // From the day before at 22:00 to 02:00 (Paris): 2 hours that day.
-    const night: LoadEvent = { ...event('00:00', '02:00'), startDate: '2026-11-22', start: '2026-11-22T21:00:00.000Z' };
+    const night: DayEvent = { ...event('00:00', '02:00'), startDate: '2026-11-22', start: '2026-11-22T21:00:00.000Z' };
     expect(load([], { events: [night] }).busy).toBe(120);
     expect(load([], { events: [{ ...event('09:00', '10:00'), allDay: true, startDate: '2026-11-22', endDate: '2026-11-24' }] }).busy).toBe(1440);
   });
@@ -83,6 +84,21 @@ describe('dayLoad', () => {
     expect(availableMinutes(scheduleSlotsOn([]), DAY)).toBe(1440);
     expect(availableMinutes(scheduleSlotsOn([SLEEP]), DAY)).toBe(16 * 60);
     expect(load([], { rules: [SLEEP] }).available).toBe(16 * 60);
+  });
+
+  it('an all-day event « Occupé(e) » counts at most the hours available: a day off fills the day, it does not overload it alone', () => {
+    const dayOff = { ...event('09:00', '10:00'), allDay: true };
+    expect(load([], { events: [dayOff], rules: [SLEEP] })).toMatchObject({ busy: 16 * 60, level: null });
+    // Anything more that day overloads it.
+    expect(load([], { events: [dayOff, event('10:00', '10:30')], rules: [SLEEP] }).level).toBe('warning');
+  });
+
+  it('a block during an event about its item counts once: only its part out of the event', () => {
+    // « Atelier rapport » 09:00–11:00 about the task « Rapport » of 2 hours, placed during it: 2 hours, not 4.
+    const workshop = event('09:00', '11:00', { taskIds: ['rapport'] });
+    expect(load([item('rapport', { duration: 120, windows: [range('09:00', '12:00')] })], { events: [workshop] }).busy).toBe(120);
+    // Placed from 10:00: 1 hour during it, 1 hour after it.
+    expect(load([item('rapport', { duration: 120, windows: [range('10:00', '13:00')] })], { events: [workshop] }).busy).toBe(120 + 60);
   });
 
   it('warns past the hours available, and errs past 24 hours', () => {

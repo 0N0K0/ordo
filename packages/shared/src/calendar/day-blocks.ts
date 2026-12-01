@@ -62,6 +62,15 @@ export interface DayBlock {
   range: DayInterval | null;
   /** It goes past the end of its range (placed after the others all the same). */
   overflow: boolean;
+  /** Minutes of the block during the events « Occupé(e) » about its item (done during them: counted once). */
+  withinEvents: number;
+}
+
+/** Event occurrence around the blocks of a day: being busy, and its travel (a timed event). */
+export interface DayEvent extends BusyEvent {
+  /** Minutes to go there and to come back. Optional. Default = 0. */
+  travelBefore?: number;
+  travelAfter?: number;
 }
 
 /** What the blocks of a day are placed around. */
@@ -70,8 +79,8 @@ export interface DayBlocksContext {
   day: string;
   /** « Moi »: the blocks are those of the items assigned to me or to nobody. */
   meId: string | null;
-  /** Event occurrences around the day: those « Occupé(e) » keeping me busy are skipped (`keepsBusy`). */
-  events: readonly BusyEvent[];
+  /** Event occurrences around the day: those « Occupé(e) » keeping me busy are skipped, with their travel (`keepsBusy`, `eventSpan`). */
+  events: readonly DayEvent[];
   /** Slots of the schedules on a day: a task without range never goes on a slot « Indisponible ». */
   slotsOn: SlotsOn;
   /** Blocks of the day before running past its midnight (a night), from this day's midnight: skipped too. Optional. Default = none. */
@@ -178,6 +187,35 @@ export const eventInterval = (event: BusyEvent, day: string): DayInterval =>
     : { start: minutesFrom(day, new Date(event.start)), end: minutesFrom(day, new Date(event.end)) };
 
 /**
+ * Interval of an event within a day with its travel around it (a timed one; an all-day one has none).
+ * @param {DayEvent} event Event occurrence.
+ * @param {string} day Day (YYYY-MM-DD, Paris).
+ * @returns {DayInterval} Interval.
+ */
+export const eventSpan = (event: DayEvent, day: string): DayInterval => {
+  const { start, end } = eventInterval(event, day);
+  return event.allDay ? { start, end } : { start: start - (event.travelBefore ?? 0), end: end + (event.travelAfter ?? 0) };
+};
+
+/**
+ * Minutes of an interval within others (merged: each minute once).
+ * @param {DayInterval} interval Interval.
+ * @param {readonly DayInterval[]} others Intervals.
+ * @returns {number} Minutes.
+ */
+const minutesWithin = (interval: DayInterval, others: readonly DayInterval[]): number => {
+  let minutes = 0;
+  let at = interval.start;
+  for (const other of [...others].sort((a, b) => a.start - b.start)) {
+    const from = Math.max(at, other.start);
+    const to = Math.min(interval.end, other.end);
+    if (to > from) minutes += to - from;
+    at = Math.max(at, to);
+  }
+  return minutes;
+};
+
+/**
  * Windows of a day out of its slots « Indisponible », in minutes (the whole day without any).
  * @param {SlotsOn} slotsOn Slots of the schedules on a day.
  * @param {string} day Day (YYYY-MM-DD).
@@ -258,14 +296,24 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
   // Out of the slots « Indisponible »: where a task without range may go.
   const free = freeWindows(slotsOn, day);
   /**
-   * Events keeping me busy while doing an item (one about it does not), as intervals of the day.
+   * The item as an event keeps it busy or not (one about it does not).
+   * @param {DayBlockItem} item Item.
+   * @returns {import('./event-busy').BusyItem} Item.
+   */
+  const busyItem = (item: DayBlockItem) => ({ assigneeIds: [], ...(item.kind === 'task' ? { taskId: item.itemId } : { routineId: item.itemId }) });
+  /**
+   * Events keeping me busy while doing an item (one about it does not), as intervals of the day with their travel.
    * @param {DayBlockItem} item Item.
    * @returns {DayInterval[]} Intervals.
    */
-  const busyFor = (item: DayBlockItem): DayInterval[] =>
-    events
-      .filter((event) => keepsBusy(event, { assigneeIds: [], ...(item.kind === 'task' ? { taskId: item.itemId } : { routineId: item.itemId }) }, meId, day))
-      .map((event) => eventInterval(event, day));
+  const busyFor = (item: DayBlockItem): DayInterval[] => events.filter((event) => keepsBusy(event, busyItem(item), meId, day)).map((event) => eventSpan(event, day));
+  /**
+   * Events « Occupé(e) » about an item (it is done during them), as intervals of the day.
+   * @param {DayBlockItem} item Item.
+   * @returns {DayInterval[]} Intervals.
+   */
+  const aboutIt = (item: DayBlockItem): DayInterval[] =>
+    events.filter((event) => keepsBusy(event, { assigneeIds: [] }, meId, day) && !keepsBusy(event, busyItem(item), meId, day)).map((event) => eventInterval(event, day));
   /**
    * Places a block: busy from its way there to its way back.
    * @param {DayBlockItem} item Item.
@@ -282,6 +330,7 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
       back: start + length + (item.travelAfter ?? 0),
       range,
       overflow: range !== null && (start < range.start || start + length + (item.travelWithin ? (item.travelAfter ?? 0) : 0) > range.end),
+      withinEvents: minutesWithin({ start, end: start + length }, aboutIt(item)),
     };
     taken.push({ start: block.leave, end: block.back });
     blocks.set(item.key, block);

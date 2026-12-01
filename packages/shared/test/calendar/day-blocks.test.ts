@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayBlocks, dayMinute, momentRange, partInterval, placedMinute, taskRange, type DayBlockItem } from '../../src/calendar/day-blocks';
-import type { BusyEvent } from '../../src/calendar/event-busy';
+import { dayBlocks, dayMinute, momentRange, partInterval, placedMinute, taskRange, type DayBlockItem, type DayEvent } from '../../src/calendar/day-blocks';
 import { scheduleSlotsOn } from '../../src/calendar/slot-conditions';
 import type { WorkScheduleRule } from '../../src/calendar/work-schedules';
 import { minutesToTime, timeToMinutes } from '../../src/dates/times';
@@ -10,10 +9,10 @@ import { ownHours, scheduleCase } from './schedules';
 /**
  * Blocks of the day as « HH:MM–HH:MM » by key (a triangle « ! » after one past its range).
  * @param {DayBlockItem[]} items Items.
- * @param {{ events?: BusyEvent[], rules?: WorkScheduleRule[] }} [context] Events and schedules. Optional.
+ * @param {{ events?: DayEvent[], rules?: WorkScheduleRule[] }} [context] Events and schedules. Optional.
  * @returns {Record<string, string>} Blocks.
  */
-const placed = (items: DayBlockItem[], { events = [], rules = [] }: { events?: BusyEvent[]; rules?: WorkScheduleRule[] } = {}) =>
+const placed = (items: DayBlockItem[], { events = [], rules = [] }: { events?: DayEvent[]; rules?: WorkScheduleRule[] } = {}) =>
   Object.fromEntries(
     [...dayBlocks(items, { day: DAY, meId: ME, events, slotsOn: scheduleSlotsOn(rules) })].map(([key, block]) => [
       key,
@@ -86,6 +85,10 @@ describe('dayBlocks', () => {
 
   it('a block past its range stays after the others, flagged', () => {
     expect(placed([item('a', { duration: 150, windows: MORNING }), item('b', { duration: 60, windows: MORNING, position: 1 })])).toEqual({ a: '09:00–11:30', b: '11:30–12:30 !' });
+  });
+
+  it('the travel of an event « Occupé(e) » is skipped too', () => {
+    expect(placed([item('a', { duration: 30, windows: MORNING })], { events: [{ ...event('09:30', '10:00'), travelBefore: 30, travelAfter: 15 }] })).toEqual({ a: '10:15–10:45' });
   });
 
   it('events « Occupé(e) » of mine are skipped, the others are not', () => {
