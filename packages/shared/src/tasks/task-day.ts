@@ -167,7 +167,7 @@ export interface DayTask extends TaskDates {
  * task: late (`isTaskOverdue`) when the day is today; due when its real « Échéance » (`dueDay`) is that day, but before
  * a « Début » to come (`taskOpensOn`); in
  * progress when its status is of the category « En cours », today, or a past day when one of its times (`entryMeets`)
- * ran that day in Paris (never a day to come; it wins over a « Début » to come), or when begun (a « Début » without « Fin »), every day from its first day
+ * ran that day in Paris (never a day to come; not today before a « Début » to come: not doable now), or when begun (a « Début » without « Fin »), every day from its first day
  * to do (`taskOpensOn`: begun, its « Début »; to come, it or its « Ouverture » when later) to the end of its span in the calendar
  * (`taskPlacement`: its real « Échéance », or today when later), but that first day when still to come; to do, not
  * finished (no « Fin »): with a « Début », on its first day to do when still to come (the day one chose to do it; never
@@ -198,7 +198,7 @@ export function taskDayReasons(task: DayTask, day: string, today: string, now: n
   const reasons: Record<Exclude<TaskDayReason, 'done' | 'cancelled'>, boolean> = {
     late: day === today && isTaskOverdue(task, today),
     due: task.dueDay === day && !waiting,
-    inProgress: begun || (task.statusCategory === 'IN_PROGRESS' && (day === today || (day < today && (task.times ?? []).some((time) => entryMeets(time, from, to, now))))),
+    inProgress: begun || (task.statusCategory === 'IN_PROGRESS' && ((day === today && !waiting) || (day < today && (task.times ?? []).some((time) => entryMeets(time, from, to, now))))),
     todo: task.startDate === null ? task.endDate === null && task.effectiveMinDate !== null && taskRemindsOn({ minDate: task.effectiveMinDate, deadline: task.dueDay }, day) : chosenDay,
   };
   return TASK_DAY_REASONS.filter((reason): reason is keyof typeof reasons => reason in reasons && reasons[reason as keyof typeof reasons]);

@@ -153,9 +153,9 @@ describe('taskDayReasons: why a task shows on a day of « Ma journée »', () =>
     expect(taskDayReasons(after, '2026-11-24', '2026-11-22')).toEqual([]);
   });
 
-  it('the status « En cours » wins over a « Début » to come: today; on its « Début », shown too', () => {
+  it('the status « En cours » does not show it before a « Début » to come (not doable now): on its « Début » alone', () => {
     expect(taskDayReasons(task({ statusCategory: 'IN_PROGRESS', startDate: '2026-12-02', dueDay: '2026-12-10' }), '2026-12-02', TODAY)).toEqual(['todo']);
-    expect(taskDayReasons(task({ statusCategory: 'IN_PROGRESS', effectiveMinDate: '2026-11-20', startDate: '2026-11-28', dueDay: '2026-12-05' }), TODAY, TODAY)).toEqual(['inProgress']);
+    expect(taskDayReasons(task({ statusCategory: 'IN_PROGRESS', effectiveMinDate: '2026-11-20', startDate: '2026-11-28', dueDay: '2026-12-05' }), TODAY, TODAY)).toEqual([]);
   });
 
   it('late past its « Échéance », not finished in time', () => {
