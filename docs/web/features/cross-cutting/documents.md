@@ -29,7 +29,7 @@ Garde eslint : `taggedKey` / `taggedIds` avec `'lib'` ou `'res'` hors de ce fich
 | Export                        | Rôle                                                                                                                                         | Utilisé par                         |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `documentCount(item)`         | Nombre de documents liés (bibliothèque et projet).                                                                                           | `documentsColumn`                   |
-| `documentsColumn(documents)`  | Colonne « Documents » d’un tableau, masquée par défaut : nombre de documents de la ligne, triée et filtrée comme un nombre, non groupable. | `task-columns`, `routine-columns`   |
+| `documentsColumn(documents)`  | Colonne « Documents » d’un tableau, masquée par défaut : nombre de documents de la ligne (vide sans document, `fmt.count`), triée et filtrée comme un nombre, non groupable. | `task-columns`, `routine-columns`   |
 
 ## `components/`
 

@@ -108,20 +108,6 @@
     border-left-style: dashed !important;
   }
 
-  /* Block past the end of its range: the warning triangle before its time and its title. */
-  .overflow {
-    /* Agencement */
-    display: flex;
-    align-items: flex-start;
-
-    /* Espacement */
-    gap: var(--mantine-spacing-xs);
-    padding: 0 1px;
-
-    /* Typographie */
-    color: var(--mantine-color-text);
-  }
-
   /* Occurrence of a routine moved from another day (an exception): in italics. */
   .moved {
     /* Typographie */

@@ -1,0 +1,27 @@
+@layer app {
+  /* Block of the agenda: never taller than its time; the lines that do not fit are clipped. */
+  .root {
+    /* Dimension */
+    height: 100%;
+
+    /* Effets */
+    overflow: hidden;
+  }
+
+  /* Its time and label, after the warning triangles of a block past its range or of a task with no day. */
+  .head {
+    /* Agencement */
+    display: flex;
+    align-items: flex-start;
+
+    /* Espacement */
+    gap: var(--mantine-spacing-xs);
+    padding: 0 1px;
+  }
+
+  /* The fields chosen by the view, one under the other. */
+  .lines {
+    /* Espacement */
+    padding: 0 1px;
+  }
+}

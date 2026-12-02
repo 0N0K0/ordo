@@ -1,5 +1,6 @@
 import {
   addDays,
+  CALENDAR_BLOCK_LINES_MAX,
   CALENDAR_PDF_KINDS,
   calendarLegend,
   type CalendarLegendEntry,
@@ -32,11 +33,14 @@ import { PDF_TABLE, PDF_TEXT, type PdfDoc, PRINTED_LABEL_MAX, reportHeadingSchem
 /** Local date and time, "YYYY-MM-DDTHH:MM". */
 const localDateTime = z.string().regex(LOCAL_DATE_TIME_PATTERN);
 
+/** Longest line of a block the app may send (cut to `PRINTED_LABEL_MAX` when printed). */
+const PRINTED_LINE_SENT_MAX = 10_000;
+
 /** Most lanes of thin lines, or columns of backgrounds, on a day. */
 const MAX_LANES = 100;
 
 /** An item of a view of the calendar as the PDF draws it (the app sends it so). */
-const calendarPdfItemSchema = z.object({
+export const calendarPdfItemSchema = z.object({
   label: z.string().max(PRINTED_LABEL_MAX),
   kind: z.enum(CALENDAR_PDF_KINDS),
   allDay: z.boolean(),
@@ -56,7 +60,29 @@ const calendarPdfItemSchema = z.object({
   lane: z.number().int().min(0).max(MAX_LANES).default(0),
   column: z.number().int().min(0).max(MAX_LANES).default(0),
   columns: z.number().int().min(1).max(MAX_LANES).default(1),
+  /** Fields chosen by the view, a line each under the label of a block at hours (week, day); cut when too long. */
+  lines: z
+    .array(
+      z
+        .string()
+        .max(PRINTED_LINE_SENT_MAX)
+        .transform((line) => line.slice(0, PRINTED_LABEL_MAX)),
+    )
+    .max(CALENDAR_BLOCK_LINES_MAX)
+    .default([]),
 });
+
+/**
+ * Text of a block at hours (week, day): its label, its hours when it is tall enough, then the lines of the fields
+ * chosen by the view, a line each; the block clips what does not fit.
+ * @param {Pick<CalendarPdfItem, 'label' | 'start' | 'end' | 'lines'>} item Item.
+ * @param {number} height Height of its block (pt).
+ * @returns {string} Text.
+ */
+export function blockText(item: Pick<CalendarPdfItem, 'label' | 'start' | 'end' | 'lines'>, height: number): string {
+  const time = `${item.start.slice(11)}–${item.end.slice(11)}`;
+  return [item.label, ...(height > 16 ? [time] : []), ...item.lines].join('\n');
+}
 
 /** Most items of a view, or of a typical week. */
 const MAX_ITEMS = 5000;
@@ -426,8 +452,7 @@ function drawTimeGrid(
         doc.save();
         doc.opacity(itemOpacity(item));
         const text = paintItem(doc, item, { x, y: top, width: width - 1, height }, outlined);
-        const time = `${item.start.slice(11)}–${item.end.slice(11)}`;
-        clippedText(doc, `${item.label}${height > 16 ? `\n${time}` : ''}`, {
+        clippedText(doc, blockText(item, height), {
           x: x + 4,
           y: top + 1.5,
           width: width - 7,

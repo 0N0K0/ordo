@@ -1,8 +1,8 @@
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
-import { withArchived, type DataColumn } from '../../../components/data-table/table/data-table';
+import { multiValues, withArchived, type DataColumn } from '../../../components/data-table/table/data-table';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
 import { itemChoices } from '../../../components/items/item-look';
-import { categoryOptions } from '../../../components/tree/category-tree';
+import { categoryOptions, categoryPaths } from '../../../components/tree/category-tree';
 import { EVENT_STATES, eventState } from '../../tasks/lib/event-format';
 import { eventRowKey, type TaskTableRow } from '../../tasks/lib/task-columns';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
@@ -31,6 +31,7 @@ const eventOf = (row: TaskTableRow): EventOccurrence | null => (row.kind === 'ev
 /**
  * Fields the events of the calendar are filtered by: the columns of the task table an event fills (the same filters as
  * there), then those of the events alone: calendar, categories, linked tasks, state, all day, « Occupé(e) », recurring.
+ * Each has a text (its categories and linked tasks one under the other), read by the blocks of the events too.
  * @param {readonly DataColumn<TaskTableRow>[]} taskColumns Columns of the task table.
  * @param {TaskContext} context Task context (the tasks offered).
  * @param {readonly Calendar[]} calendars Calendars of the workspace.
@@ -46,6 +47,7 @@ export function eventFilterColumns(
   now: number,
 ): DataColumn<TaskTableRow>[] {
   const shared = EVENT_TASK_COLUMNS.flatMap((id) => taskColumns.filter((column) => column.id === id));
+  const categoryLabel = categoryPaths(categories);
   return [
     ...shared,
     {
@@ -60,12 +62,19 @@ export function eventFilterColumns(
       id: 'categories',
       label: 'Catégories',
       size: 180,
+      ...multiValues((row) => (eventOf(row)?.categoryIds ?? []).map((id) => categoryLabel.get(id) ?? '').filter(Boolean)),
       filter: { kind: 'choices', value: (row) => eventOf(row)?.categoryIds ?? [], options: withArchived(categoryOptions(categories), categories) },
     },
     {
       id: 'tasks',
       label: 'Tâches',
       size: 200,
+      ...multiValues((row) =>
+        (eventOf(row)?.taskIds ?? []).flatMap((id) => {
+          const task = context.taskById.get(id);
+          return task ? [context.taskLabel(task)] : [];
+        }),
+      ),
       filter: { kind: 'choices', value: (row) => eventOf(row)?.taskIds ?? [], options: context.taskOptions(context.tasks) },
     },
     stateColumn<TaskTableRow, keyof typeof EVENT_STATES>({
