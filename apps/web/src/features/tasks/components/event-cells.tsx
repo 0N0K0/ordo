@@ -8,7 +8,7 @@ import { useNow } from '../../../lib/use-now';
 
 import { notifySuccess, ON_ERROR } from '../../../lib/notify';
 import { countOf } from '../../../lib/text';
-import { applyDiff, bulkTargets, useBulkTable } from '../../../components/data-table/selection/bulk-edit';
+import { bulkTargets, useBulkTable } from '../../../components/data-table/selection/bulk-edit';
 import { eventRowKey, type TaskTableRow } from '../lib/task-columns';
 import type { CalendarEventInput as EventFields, TaskColumn } from '@ordo/shared';
 import { askScope } from '../../../components/recurrence/ask-scope';
@@ -21,8 +21,11 @@ import { EVENT_STATES, eventState } from '../lib/event-format';
 
 import { itemCellLabel, stoppedCellField } from '../../../components/data-table/cells/cell-field';
 import * as fmt from '../../../lib/format';
-import { AssigneesCell } from './context-cells';
 import { BeneficiariesCell } from '../../beneficiaries/components/BeneficiariesSelect';
+import type { Beneficiaries } from '../../beneficiaries/hooks/use-beneficiaries';
+import { relationChoices } from '../../beneficiaries/lib/relation-choices';
+import { useTreasurySettings } from '../../treasury/api';
+import { AssigneesCell } from './context-cells';
 import { beneficiariesDiff } from '../../beneficiaries/lib/beneficiaries-diff';
 import { LocationText } from '../../geo/components/LocationText';
 
@@ -138,20 +141,38 @@ function useEventSave(event: EventOccurrence, column: TaskColumn, series = false
 }
 
 /**
- * People of an event, like the assignees of a task: a multi-select (several in one go), saved when its list closes.
+ * « Assignés » of an event: the cell of the assignees of the tasks (their avatars), its contributors (those of its
+ * project) and the relations assigned to it (their initials) among its choices; saved when its list closes, as one
+ * field (contributors and relations), each event of a selection changed by the difference (`beneficiariesDiff`).
  * @param {{ event: EventOccurrence, context: TaskContext }} props Occurrence and task context.
  * @returns {JSX.Element} Cell.
  */
 export function EventPeopleCell({ event, context }: { event: EventOccurrence; context: TaskContext }) {
   const save = useEventSave(event, 'assignees', true);
   const label = useEventCellLabel(event, 'assignees', 'Personnes');
+  const { data: treasury } = useTreasurySettings();
+  const relations = treasury?.treasuryRelations ?? [];
+  const offered = relationChoices(relations);
+  const names = new Map(relations.map((relation) => [relation.id, relation.name]));
+  /**
+   * Assignees of an event in the shape of beneficiaries (contributors, relations).
+   * @param {EventOccurrence} item Occurrence.
+   * @returns {Beneficiaries} Assignees.
+   */
+  const assignees = (item: EventOccurrence): Beneficiaries => ({ beneficiaryIds: item.contributorIds, beneficiaryRelationIds: item.relationIds });
   return (
     <AssigneesCell
       value={event.contributorIds}
-      projectId={event.projectId}
+      projectId={event.projectId ?? null}
       context={context}
       label={label}
-      onSave={(contributorIds) => void save((target) => ({ contributorIds: applyDiff(target.contributorIds, event.contributorIds, contributorIds) }))}
+      relations={{ ids: event.relationIds, offered, names }}
+      onSave={(contributorIds, _changes, relationIds) =>
+        void save((target) => {
+          const { beneficiaryIds, beneficiaryRelationIds } = beneficiariesDiff(assignees(target), assignees(event), { beneficiaryIds: contributorIds, beneficiaryRelationIds: relationIds });
+          return { contributorIds: beneficiaryIds, relationIds: beneficiaryRelationIds };
+        })
+      }
     />
   );
 }

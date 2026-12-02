@@ -23,7 +23,7 @@ Règles appliquées par l’API : [Règles métier — Commentaires](../../busin
 
 Le titre par défaut du fil est « Commentaires » (`Comments`, propriété `title`).
 
-Une routine et un évènement récurrent ont des commentaires **par occurrence** : le panneau montre ceux de l’occurrence qu’il ouvre. Pour un évènement, l’occurrence cliquée ; pour une routine ouverte depuis l’agenda (« Ouvrir la routine »), l’occurrence cliquée ; sinon l’occurrence en cours, à défaut la suivante, à défaut la première. Un évènement unique a une seule occurrence.
+Une routine et un évènement récurrent ont des commentaires **par occurrence** : le panneau montre ceux de l’occurrence qu’il ouvre. Pour un évènement, l’occurrence cliquée ; pour une routine ouverte depuis l’agenda (« Ouvrir la routine »), l’occurrence cliquée ; sinon l’occurrence en cours, à défaut la suivante, à défaut la première. Un évènement unique a une seule occurrence. L’aperçu d’un évènement, d’une occurrence de routine ou d’une tâche dans l’agenda montre leurs commentaires en lecture seule (ceux de l’occurrence cliquée) ; on les écrit dans le panneau (« Modifier »).
 
 ## Le fil de commentaires
 

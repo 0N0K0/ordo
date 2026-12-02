@@ -69,6 +69,10 @@ Interne : `ItemChange`, `saveItem(item, change)` (coche par `setChecked`, sinon 
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SheetsSection({ owner, occurrenceDate?, label })` | Section « Fiches » (`SheetLinksField`) et bouton « Liste à cocher » ouvrant `ChecklistPanel` dans le panneau latéral. Utilisé par `features/routines/components/RoutineForm.tsx`, `features/calendar/components/EventForm.tsx`, `features/tasks/components/TaskPanel.tsx`. |
 
+### `components/SheetLinksList.tsx`
+
+`SheetLinksList({ links })` : fiches d’une routine, d’un évènement ou d’une tâche en lecture : chacune un lien vers sa fiche (`sheetPath`, libellés de `useSheets`), suivie de « × 2 » quand elle sert plusieurs fois ; une fiche introuvable laissée de côté. Utilisé par l’aperçu de l’agenda (`usePreviewResources`).
+
 ### `components/SheetLinksField.tsx`
 
 | Export                       | Rôle                                                                                                                                                                                           |

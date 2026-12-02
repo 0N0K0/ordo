@@ -44,7 +44,7 @@ import {
 } from '@ordo/shared';
 import { CalendarDotsIcon, CalendarPlusIcon, CalendarStarIcon, ClockIcon, FilePdfIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
 import { parisMidnight, parisToday, parisParts } from '../../../lib/dates';
 import { notifyError, notifyWarning, revertOnError } from '../../../lib/notify';
@@ -52,7 +52,6 @@ import { useSlotRules } from '../hooks/use-slot-rules';
 import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
 import { useUpdateTask } from '../../tasks/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
-import { useTaskLink } from '../../tasks/hooks/use-task-link';
 import { useTimeEntriesSince } from '../../time/api';
 import { useNow } from '../../../lib/use-now';
 import { useTimeEntryDialogs } from '../../time/hooks/use-time-dialogs';
@@ -80,10 +79,15 @@ import { usePersonOpener } from '../hooks/use-person-opener';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { calendarMinute, overflowWords, routineBlockKey, routineMomentDays, taskBlockKey, taskDayMoved, taskSpans, type TaskShownSpan } from '../lib/day-block-items';
 import { useDayBlocks } from '../hooks/use-day-blocks';
-import { TaskDayAlert } from '../../tasks/components/TaskDayAlert';
+import { CalendarBlock } from '../components/CalendarBlock';
+import { CalendarBlockFields } from '../components/CalendarBlockFields';
+import { blockLineReaders, blockLinesProps, itemLines } from '../lib/block-fields';
+import { eventRow } from '../lib/event-filter-columns';
+import { taskRow } from '../../tasks/lib/task-columns';
 import { DayLoadAlert } from '../components/DayLoadAlert';
-import { SubscribedEvent } from '../components/SubscribedEvent';
 import { useEventForm } from '../hooks/use-event-form';
+import { useItemPreview } from '../hooks/use-item-preview';
+import { previewTarget } from '../lib/item-preview';
 import { CalendarCategoriesManager } from '../components/CalendarCategoriesManager';
 import { CalendarsManager } from '../components/CalendarsManager';
 import { CalendarsIcsButton } from '../components/CalendarsIcsButton';
@@ -100,8 +104,6 @@ import { CalendarDisplayChoices } from '../components/CalendarDisplayChoices';
 import { archivedIds, unarchived } from '../../../lib/archive';
 import { calendarChoices, scheduleChoices } from '../lib/layer-label';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
-import { YesNoIcon } from '../../../components/data-table/cells/YesNoIcon';
-import { WARNING_YES_ICONS } from '../../../components/data-table/table/data-table';
 import { taggedKey } from '../../../lib/tagged-key';
 import { ViewTabs, type ViewWords } from '../../../components/data-table/views/ViewTabs';
 import { useCalendarViews } from '../hooks/use-calendar-views';
@@ -187,8 +189,6 @@ export function CalendarPage() {
   const slotRules = useSlotRules();
   const updateTask = useUpdateTask();
   const openEvent = useEventForm(context);
-  const navigate = useNavigate();
-  const taskLink = useTaskLink();
   const { schedules, types: scheduleTypes, defaultKind, foreign: foreignSchedules } = useScheduleSources();
   const { data: birthdays } = useBirthdays();
   const { data: birthdayLook } = useBirthdayLook();
@@ -228,7 +228,7 @@ export function CalendarPage() {
 
   const categoryById = useMemo(() => mapById(categories ?? []), [categories]);
   // Filters of the view, by kind of items of the workspace (those of other workspaces are not filtered).
-  const { sections: filterSections, kept } = useCalendarFilters(config, {
+  const { sections: filterSections, kept, columns: filterColumns } = useCalendarFilters(config, {
     context: context ?? null,
     events: events.data ?? NONE,
     routines: routinesData?.routines ?? NONE,
@@ -239,9 +239,22 @@ export function CalendarPage() {
     categories: categories ?? NONE,
     perso,
   });
+  // Fields the blocks of the view show under their time and label, read from the columns of « Filtrer » (those of a
+  // kind with no field chosen left out: the blocks are not drawn again each time they change).
+  const blockFields = config.blockFields;
+  const eventColumns = blockFields.events.length ? filterColumns.events : NONE;
+  const routineColumns = blockFields.routines.length ? filterColumns.routines : NONE;
+  const taskColumns = blockFields.tasks.length ? filterColumns.tasks : NONE;
+  // A click on an event, a routine or a task opens its read preview; « Modifier » opens its panel.
+  const openPreview = useItemPreview(context ?? null, filterColumns, { openEvent, openRoutine: edits.openRoutine });
+  const blockLines = useMemo(
+    () => blockLineReaders(blockFields, { events: eventColumns, routines: routineColumns, tasks: taskColumns }),
+    [blockFields, eventColumns, routineColumns, taskColumns],
+  );
 
   const items = useMemo<EventInput[]>(() => {
     if (!context) return [];
+    const month = view === 'dayGridMonth';
     const result: EventInput[] = [];
     const calendarColor = new Map(ownCalendars.map((calendar) => [calendar.id, calendar.color]));
     // Several calendars: each event shows the color of its own on its left.
@@ -263,7 +276,7 @@ export function CalendarPage() {
         ...(!occurrence.busy && { backgroundColor: 'transparent', borderColor: color, textColor: 'var(--mantine-color-text)' }),
         // Archived: read only, faded.
         ...(archived && { editable: false }),
-        extendedProps: { kind: 'event', occurrence },
+        extendedProps: { kind: 'event', occurrence, ...blockLinesProps(() => blockLines.events(eventRow(occurrence)), { month, allDay: occurrence.allDay }) },
         classNames: [
           ...(striped ? [classes.calendarStripe] : []),
           ...(occurrence.occurrenceDate ? [classes.recurring] : []),
@@ -273,7 +286,7 @@ export function CalendarPage() {
         ],
       });
       // Travel to the event and back, in the week and the day: hatched blocks in its color, against it, opening it.
-      if (!occurrence.allDay && view !== 'dayGridMonth') {
+      if (!occurrence.allDay && !month) {
         const start = new Date(occurrence.start).getTime();
         const end = new Date(occurrence.end).getTime();
         const legs = [
@@ -408,13 +421,13 @@ export function CalendarPage() {
         if (!config.schedules || (archived && !showArchived) || config.hiddenScheduleIds.includes(rule.id) || !kept.schedule(schedule.id)) continue;
         shown.push({ ...source, slots: plannedSlots([rule], range.from, range.to) });
       }
-      result.push(...slotEvents(shown, view === 'dayGridMonth'));
+      result.push(...slotEvents(shown, month));
     }
     // Birthdays of the people: read-only all-day events opening the person, hidden with the créneaux and éphémérides.
     if (range && birthdays && config.schedules) result.push(...birthdayEvents(birthdays, birthdayLook, range.from, range.to));
     // Blocks of the days (week and day) for « Moi »: routines and tasks with a « Durée » or a range, one after the other
     // in their range (`useDayBlocks`, whatever is shown); the others as before (their window, or the all-day row).
-    const blocksShown = view !== 'dayGridMonth' && range !== null;
+    const blocksShown = !month && range !== null;
     const blocks = dayBlocksData?.blocks ?? NO_BLOCKS;
     // Tasks shown, with what places them (their span, their latest acceptable date): an event each, or a block a day.
     type TaskShown = { task: (typeof context.tasks)[number]; label: string; color: string; spans: TaskShownSpan[] };
@@ -429,7 +442,17 @@ export function CalendarPage() {
       }
     }
     // Routines: each time of the day of an occurrence, on each day its window runs to, and its block.
-    type RoutinePart = { blockKey: string | null; first: boolean; day: string; range: DayInterval | null; interval: DayInterval | null; travelBefore: number; travelAfter: number; event: EventInput };
+    type RoutinePart = {
+      blockKey: string | null;
+      first: boolean;
+      day: string;
+      range: DayInterval | null;
+      interval: DayInterval | null;
+      travelBefore: number;
+      travelAfter: number;
+      event: EventInput;
+      lines: () => string[];
+    };
     const routineParts: RoutinePart[] = [];
     if (showRoutines) {
       const routineById = mapById(routinesData?.routines ?? []);
@@ -465,6 +488,7 @@ export function CalendarPage() {
               interval,
               travelBefore: part === 0 ? routine.travelBefore : 0,
               travelAfter: last ? routine.travelAfter : 0,
+              lines: () => blockLines.routines(routine),
               event: {
                 id: `${key}${part ? `:${part}` : ''}`,
                 title: cancelledTitle(`${routine.label}${slot.optional ? ' (facultatif)' : ''}`, occurrence.cancelled, occurrence.reason),
@@ -496,6 +520,7 @@ export function CalendarPage() {
                     shownDate: day,
                     slot: { index: slot.index, fromTime: slot.fromTime, dueTime: slot.dueTime },
                     cancelled: occurrence.cancelled,
+                    reason: occurrence.reason,
                     archived: occurrence.archived,
                   } satisfies RoutineOccurrenceRef,
                   movedFrom: occurrence.movedFrom || null,
@@ -528,7 +553,14 @@ export function CalendarPage() {
           end: calendarMinute(blockDay, block.end),
           borderColor: spans.some((span) => span.late) ? LATE_BORDER : color,
           durationEditable: false,
-          extendedProps: { kind: 'task', task, blockDay, dayAlert, ...(block.overflow && { overflow: overflowWords(block.range) }) },
+          extendedProps: {
+            kind: 'task',
+            task,
+            blockDay,
+            dayAlert,
+            ...(block.overflow && { overflow: overflowWords(block.range) }),
+            ...blockLinesProps(() => blockLines.tasks(taskRow(task)), { month, allDay: false }),
+          },
         });
         continue;
       }
@@ -567,10 +599,11 @@ export function CalendarPage() {
         extendedProps: {
           ...event.extendedProps,
           ...(block && { blockDay: part.day, range: part.range, ...(block.overflow && block.range && { overflow: overflowWords(block.range) }) }),
+          ...blockLinesProps(part.lines, { month, allDay: Boolean(event.allDay) }),
         },
       });
       // Travel there and back, in the week and the day: hatched blocks against it, as those of the events, opening it.
-      if (view === 'dayGridMonth') continue;
+      if (month) continue;
       const legs = [
         { key: 'before', minutes: at.start - at.leave, from: at.leave, to: at.start, title: 'Trajet aller' },
         { key: 'after', minutes: at.back - at.end, from: at.end, to: at.back, title: 'Trajet retour' },
@@ -620,6 +653,7 @@ export function CalendarPage() {
     timeEntries.data,
     minute,
     dayBlocksData,
+    blockLines,
   ]);
 
   /**
@@ -841,6 +875,7 @@ export function CalendarPage() {
                     onChange={(event) => change({ fineSlots: event.currentTarget.checked })}
                   />
                 </LabeledField>
+                <CalendarBlockFields value={config.blockFields} columns={filterColumns} hidden={{ routines: !config.routines, tasks: !config.tasks }} onChange={(blockFields) => change({ blockFields })} />
               </SettingsSection>
               <SettingsSection title="Exporter">
                 <Group gap="sm" wrap="wrap">
@@ -896,19 +931,12 @@ export function CalendarPage() {
             return day !== moving.extendedProps.blockDay && day >= parisToday();
           }}
           // A block past the end of its range, a task with no day having time for it: the warning triangle before its
-          // title, named (both on the block of such a task put past its range).
+          // title, named (both on the block of such a task put past its range); the fields chosen by the view under it.
           eventContent={(info) => {
-            const { overflow, dayAlert } = info.event.extendedProps as { overflow?: unknown; dayAlert?: unknown };
-            if (typeof overflow !== 'string' && !dayAlert) return true;
-            return (
-              <div className={classes.overflow}>
-                {typeof overflow === 'string' && <YesNoIcon value labels={{ yes: overflow, no: '' }} icons={WARNING_YES_ICONS} size={14} />}
-                {Boolean(dayAlert) && <TaskDayAlert size={14} />}
-                <span>
-                  {info.timeText} {info.event.title}
-                </span>
-              </div>
-            );
+            const { overflow, dayAlert, lines } = info.event.extendedProps as { overflow?: unknown; dayAlert?: unknown; lines?: unknown };
+            const shown = itemLines(lines);
+            if (typeof overflow !== 'string' && !dayAlert && !shown.length) return true;
+            return <CalendarBlock timeText={info.timeText} title={info.event.title} overflow={typeof overflow === 'string' ? overflow : null} dayAlert={Boolean(dayAlert)} lines={shown} />;
           }}
           // An overloaded day: its alert in its head (week, day: its words beside it in the day), by its number (month).
           dayHeaderContent={(info) =>
@@ -984,20 +1012,16 @@ export function CalendarPage() {
           }}
           eventClick={(info: EventClickArg) => {
             info.jsEvent.preventDefault();
+            const { extendedProps } = info.event;
+            // An event (its travel too), an occurrence of a routine, a task, an event of another workspace: its preview.
+            const target = previewTarget(extendedProps);
+            if (target) return openPreview(target);
             // A bar of planned slots opens nothing.
-            if (info.event.extendedProps.kind === 'slot') return;
+            if (extendedProps.kind === 'slot') return;
             // A birthday opens its person.
-            if (info.event.extendedProps.kind === 'birthday') return openPerson(info.event.extendedProps.birthday);
-            if (info.event.extendedProps.kind === 'editSlot') edits.openSlot(info.event.extendedProps.schedule, info.event.extendedProps.label, info.event.extendedProps.slot);
-            else if (info.event.extendedProps.kind === 'task') navigate(taskLink.to(info.event.extendedProps.task.id));
-            else if (info.event.extendedProps.kind === 'routine' || info.event.extendedProps.kind === 'routineTravel')
-              edits.openRoutine(info.event.extendedProps.occurrence, info.event.extendedProps.movedFrom);
-            else if (info.event.extendedProps.kind === 'time') openTimeEntry(info.event.extendedProps.entry);
-            else if (info.event.extendedProps.kind === 'subscribed')
-              openFormPanel(info.event.extendedProps.occurrence.label, (close) => (
-                <SubscribedEvent occurrence={info.event.extendedProps.occurrence} subscription={info.event.extendedProps.subscription} onClose={close} />
-              ));
-            else openEvent({ occurrence: info.event.extendedProps.occurrence });
+            if (extendedProps.kind === 'birthday') return openPerson(extendedProps.birthday);
+            if (extendedProps.kind === 'editSlot') edits.openSlot(extendedProps.schedule, extendedProps.label, extendedProps.slot);
+            else if (extendedProps.kind === 'time') openTimeEntry(extendedProps.entry);
           }}
           eventDrop={(info) => void handleChange(info)}
           eventResize={(info) => void handleChange(info)}

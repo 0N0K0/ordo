@@ -388,6 +388,16 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser CancelledBadge (components/feedback) : « Annulé » / « Annulée » avec le motif de son exception, le même partout.',
   },
   {
+    // « Reporté » badge of a postponed event written by hand: one badge.
+    selector: "JSXElement[openingElement.name.name='Badge'] > JSXText[value=/^\\s*Reportée?\\s*$/]",
+    message: 'Utiliser PostponedBadge (components/feedback) : « Reporté », le même partout.',
+  },
+  {
+    // Reminders of an item listed in words by hand: the « Alarmes » of a panel and of a preview in the same words.
+    selector: "CallExpression[callee.property.name='map'] :matches(CallExpression[callee.name='reminderLabel'], Identifier[name='reminderLabel'])",
+    message: 'Utiliser alarmWords ou alarmSummary (components/inputs/reminder-presets) : les « Alarmes » d’un élément dans les mêmes mots partout.',
+  },
+  {
     // A bound of a picker from the browser's clock: its day and time are read in the zone of the browser.
     selector: "JSXAttribute[name.name=/^(minDate|maxDate)$/] > JSXExpressionContainer > :matches(NewExpression[callee.name='Date'], CallExpression[callee.object.name='Date'][callee.property.name='now'])",
     message: 'Borne d’un sélecteur : parisToday() (lib/dates) pour un jour, minInstant de DateTimeField (components/inputs) pour un moment, lus à l’heure de Paris.',

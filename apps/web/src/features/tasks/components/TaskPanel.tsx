@@ -13,7 +13,7 @@ import { taskPanelFormSchema, readSlotCondition, readTaskHours, subtreeOf, type 
 import * as fmt from '../../../lib/format';
 import { countOf } from '../../../lib/text';
 import { summaryLabels } from '../../../components/actions/fold-summary';
-import { reminderLabel } from '../../../components/inputs/reminder-presets';
+import { alarmSummary } from '../../../components/inputs/reminder-presets';
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react';
 import { TaskGithubBadge } from '../../github/components/TaskGithubBadge';
 import { useState } from 'react';
@@ -58,8 +58,6 @@ import { tasksQueryKey } from '../../../lib/query-keys';
 import { inheritedDateHint } from '../lib/inherited-dates';
 import { NO_TASK_DUE_DAY, TASK_DUE_SHIFT_REASON, taskExcludedDay } from '../lib/task-due';
 import { RealDueDate } from '../../../components/feedback/RealDueDate';
-import { TaskDayAlert } from './TaskDayAlert';
-import { useDayBlocks } from '../../calendar/hooks/use-day-blocks';
 import { TaskDueNotice } from './TaskDueNotice';
 import { DetailNotFound } from '../../../components/feedback/DetailNotFound';
 import { TaskDoneButton } from './TaskDoneButton';
@@ -158,7 +156,6 @@ function TaskDetail({ task, context }: TaskDetailProps) {
   const saveNow = (input: Omit<TaskInputValues, 'projectId'>) => updateTask.mutateAsync({ id: task.id, input });
   const overdue = isTaskOverdue(task, parisToday());
   // No day having time for it up to its « Échéance »: the alert under its dates.
-  const dayAlert = useDayBlocks(null)?.alerts.has(task.id) ?? false;
   // The label, the effort and the « Durée »: saved on leaving them, also when the panel closes while they are typed.
   const texts: { label: string; effort: number | ''; duration: number | null } = { label: task.label, effort: task.effort ?? '', duration: task.duration ?? null };
   const textBase = useAppForm<typeof texts>({ initialValues: texts, schema: taskPanelFormSchema });
@@ -227,7 +224,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
       task.projectResourceIds.length +
       taskShoppingLists(shoppingLists ?? [], task.id).length +
       (sheetLinks?.length ?? 0),
-    alarms: [...task.reminders.map((reminder) => reminderLabel(reminder, { day: '' })), task.savedCountdownIds.length > 0 && countOf(task.savedCountdownIds.length, 'minuteur')],
+    alarms: alarmSummary(task.reminders, 'item', task.savedCountdownIds.length),
   };
 
   /**
@@ -420,12 +417,6 @@ function TaskDetail({ task, context }: TaskDetailProps) {
                         {' '}
                         En retard.
                       </Text>
-                    )}
-                    {dayAlert && (
-                      <>
-                        {' '}
-                        <TaskDayAlert withWords />
-                      </>
                     )}
                     <TaskDueNotice task={task} />
                   </>

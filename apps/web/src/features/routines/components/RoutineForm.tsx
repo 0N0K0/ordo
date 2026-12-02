@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { formatDuration, readDeadTimes, readReminders, type DeadTime, type Reminder, type RoutineException } from '@ordo/shared';
 import { countOf, removedLinksNote } from '../../../lib/text';
 import { summaryLabels } from '../../../components/actions/fold-summary';
-import { reminderLabel } from '../../../components/inputs/reminder-presets';
+import { alarmSummary } from '../../../components/inputs/reminder-presets';
 import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
 import { Group, Select } from '@mantine/core';
 import {
@@ -427,7 +427,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
     ],
     place: [values.location],
     resources: values.links.length + values.libraryDocumentIds.length + values.projectResourceIds.length + (routine ? (sheetLinks?.length ?? 0) : 0),
-    alarms: [...values.reminders.map((reminder) => reminderLabel(reminder, { target: 'routine' })), current && current.savedCountdownIds.length > 0 && countOf(current.savedCountdownIds.length, 'minuteur')],
+    alarms: alarmSummary(values.reminders, 'routine', current?.savedCountdownIds.length ?? 0),
   };
   // The fields of its « quand » and its place, with the inheritance of a sub-routine.
   const scheduleProps = { values: form.values, errors: form.errors, onChange: (changes: Partial<RoutineFormValues>) => form.setValues(changes), onCommit: commit };

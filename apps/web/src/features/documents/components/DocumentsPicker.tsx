@@ -1,14 +1,12 @@
-import { Group, Popover, Tooltip } from '@mantine/core';
+import { Group, Popover } from '@mantine/core';
 import type { LinkedDocumentIds } from '@ordo/shared';
 import { PencilSimpleIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { handleFileClick } from '../../files/lib/open-file';
 import { IconAction } from '../../../components/actions/IconAction';
-import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
-import { FileBadge } from '../../../components/items/FileBadge';
 import { documentIdsOfKeys, documentKey, type DocumentGroup } from '../lib/document-keys';
 import type { LinkedDocument } from '../api';
+import { DocumentBadges } from './DocumentBadges';
 
 interface DocumentsPickerProps {
   /** Documents linked, shown as badges. */
@@ -42,20 +40,7 @@ export function DocumentsPicker({ documents, options, label, action = 'Choisir l
   const data = missing.length ? [...options, { group: 'Choisis', items: missing.map((document) => ({ value: documentKey(document), label: document.label })) }] : [...options];
   return (
     <Group gap={4} wrap="nowrap" align="flex-start">
-      <StackedValues>
-        {documents.map((document) => (
-          <Tooltip key={documentKey(document)} label={document.source === 'LIBRARY' ? `Bibliothèque · ${document.place}` : `Projet ${document.place}`}>
-            <FileBadge
-              filename={document.label}
-              href={document.url}
-              external
-              // A file of the app (PDF, image) opens in its viewer.
-              onClick={(event) => document.kind === 'FILE' && handleFileClick(event, { url: document.url, filename: document.label })}
-              onRemove={removable && !readOnly ? () => onSave(documentIdsOfKeys(keys.filter((key) => key !== documentKey(document)))) : undefined}
-            />
-          </Tooltip>
-        ))}
-      </StackedValues>
+      <DocumentBadges documents={documents} onRemove={removable && !readOnly ? (document) => onSave(documentIdsOfKeys(keys.filter((key) => key !== documentKey(document)))) : undefined} />
       {!readOnly && (
         <Popover opened={opened} onChange={setOpened} position="bottom-start" withinPortal shadow="md" width={360} trapFocus>
           <Popover.Target>

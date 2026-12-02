@@ -165,11 +165,15 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/TaskShopping.tsx`
 
-- `TaskShopping({ task })` : section « Achats » du panneau d'une tâche : ses listes non archivées (lien, progression, total), « Nouvelle liste » (avec la tâche), « Rattacher une liste existante » (listes ouvertes non rattachées). Rien de modifiable pour une tâche archivée. Utilisé par `features/tasks/components/TaskPanel.tsx`.
+- `TaskShopping({ task })` : section « Achats » du panneau d'une tâche : ses listes non archivées (`ShoppingListLinks`), « Nouvelle liste » (avec la tâche), « Rattacher une liste existante » (listes ouvertes non rattachées). Rien de modifiable pour une tâche archivée. Utilisé par `features/tasks/components/TaskPanel.tsx`.
+
+### `components/ShoppingListLinks.tsx`
+
+- `ShoppingListLinks({ lists })` : listes d'achats d'un élément en lecture : chacune un lien vers sa liste, sa progression (`ShoppingProgressBadge`) et son total (`shoppingTotal`). Utilisé par `TaskShopping` et l'aperçu de l'agenda (`usePreviewResources`).
 
 ### `components/ShoppingProgressBadge.tsx`
 
-- `ShoppingProgressBadge({ items })` : badge « achetés/requis » (`ProgressBadge`, gris, montré même à « 0/0 » ; infobulle « 3 achetées sur 5 requises » ; `shoppingProgress`), vert quand tout est acheté. Utilisé par `ShoppingPage` et `TaskShopping`.
+- `ShoppingProgressBadge({ items })` : badge « achetés/requis » (`ProgressBadge`, gris, montré même à « 0/0 » ; infobulle « 3 achetées sur 5 requises » ; `shoppingProgress`), vert quand tout est acheté. Utilisé par `ShoppingPage` et `ShoppingListLinks`.
 
 ### `components/Shopping.module.css`
 

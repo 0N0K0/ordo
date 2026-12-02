@@ -24,11 +24,19 @@ Les valeurs des selects de personnes sont des clés `contributor:<id>` / `relati
 | `beneficiaryKeys(value)`           | Valeurs du select (`contributor:<id>`, `relation:<id>`).                                                                                                                                                                                                                                                                     | `task-columns`, `routine-columns`                        |
 | `beneficiariesOf(keys)`            | Bénéficiaires depuis des valeurs du select.                                                                                                                                                                                                                                                                                  | `BeneficiariesSelect`                                    |
 | `useBeneficiaries(chosen?, offered?)` | `{ options, renderOption, names, choices }` : options groupées (`usePeopleOptions`) — contributeurs du contexte des tâches (ou ceux de `offered` : ceux d’un projet) non archivés, relations de la trésorerie (`useTreasurySettings`) non archivées et sans contributeur, les choisis toujours gardés ; `renderOption` : leur dessin, celui des assignés (`personOptionRenderer`) : un contributeur avec son avatar et son identifiant, une relation avec ses initiales ; `names(value)` ; `choices` des filtres de colonne (tous, archivés signalés). | `BeneficiariesSelect`, `RoutinesPage`, `shopping-format` |
-| `beneficiaryNames(value, context)` | Noms hors composant (tri, export, recherche) : contributeurs du contexte (« Prénom (moi) » via `personName`), relations lues dans le cache (`treasurySettingsKey`).                                                                                                                                                          | `task-rows`, `tasks/lib/export`                          |
+| `beneficiaryNames(value, context)` | Noms hors composant (tri, export, recherche) : contributeurs du contexte (« Prénom (moi) » via `personName`), relations lues dans le cache (`treasurySettingsKey`).                                                                                                                                                          | `task-rows`, `tasks/lib/export` (dont les assignés d’un évènement, `eventAssigneeNames`) |
+
+`useRelationChoices()` : choix des relations du filtre « Assignés » là où des évènements sont filtrés (`relationChoices` sur `useTreasurySettings`). Utilisé par `useTaskColumns` et `useCalendarFilters`.
 
 Interne : `namesOf(value, contributorName, relationName)` (contributeurs d’abord, inconnus ignorés).
 
 ## `lib/`
+
+### `lib/relation-choices.ts`
+
+- `relationChoices(relations)` : choix des relations dans un filtre de colonne de personnes (bénéficiaires, assignés d’un évènement) : celles sans contributeur, par leur clé « r:<id> », archivées signalées. Utilisé par `useBeneficiaries` (`choices`), `useRelationChoices` et `EventPeopleCell`.
+- `withRelationChoices(columns, choices, { offered })` : relations du filtre « Assignés » du tableau des tâches : proposées là où des évènements sont filtrés (`offered` : le tableau des tâches qui liste des évènements, la section « Évènements » de l’agenda) ; ailleurs (règles d’automatisation, graphiques, section « Tâches » de l’agenda, accueil…) gardées seulement pour nommer une valeur déjà choisie dans un filtre enregistré, jamais proposées (comme une valeur archivée) ; celles déjà là remplacées. Utilisé par `useTaskColumns` et `useCalendarFilters`.
+- `eventAssigneeKeys(contributors, relationIds)` : valeurs du filtre « Assignés » d’un évènement : ses contributeurs (« Moi » ajouté par l’appelant), puis ses relations par leur clé, comme les bénéficiaires. Utilisé par `taskColumns` (filtre et groupes « Assignés »).
 
 ### `lib/beneficiaries-diff.ts`
 

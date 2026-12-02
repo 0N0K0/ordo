@@ -34,16 +34,17 @@ export function StackedToggle({ hidden, expanded, onToggle, className, keepFocus
 
 /**
  * Several values of a cell, one under the other: up to 5; beyond, 4 and « X de plus », unfolded or folded again.
- * @param {{ children: ReactNode, gap?: number, wrap?: (values: ReactNode) => ReactNode }} props Values (each child is one), the gap between them (optional,
- * default = 2), and what holds the values shown, « X de plus » kept out of it (the button opening the editor of the cell…). Optional.
+ * @param {{ children: ReactNode, gap?: number, wrap?: (values: ReactNode) => ReactNode, fold?: boolean }} props Values (each child is one), the gap between them (optional,
+ * default = 2), what holds the values shown, « X de plus » kept out of it (the button opening the editor of the cell…; optional),
+ * and whether they fold beyond 5 (optional, default = true; false: all shown, a box too small for them clips them).
  * @returns {JSX.Element | null} Values.
  */
-export function StackedValues({ children, gap = 2, wrap }: { children: ReactNode; gap?: number; wrap?: (values: ReactNode) => ReactNode }) {
+export function StackedValues({ children, gap = 2, wrap, fold = true }: { children: ReactNode; gap?: number; wrap?: (values: ReactNode) => ReactNode; fold?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const values = Children.toArray(children);
   if (!values.length) return null;
-  const shown = stackedCount(values.length, expanded);
-  const toggle = values.length > MAX_STACKED && <StackedToggle hidden={values.length - shown} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />;
+  const shown = fold ? stackedCount(values.length, expanded) : values.length;
+  const toggle = fold && values.length > MAX_STACKED && <StackedToggle hidden={values.length - shown} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />;
   const list = values.slice(0, shown);
   return (
     <Stack gap={gap} align="flex-start" style={{ minWidth: 0 }}>
@@ -70,18 +71,22 @@ interface StackedLinesProps {
   empty?: ReactNode;
   /** What holds the lines shown (the button opening the editor of the cell…), « X de plus » kept out of it. Optional. */
   wrap?: (values: ReactNode) => ReactNode;
+  /** Folded beyond 5. Optional. Default = true; false: all shown (the lines of a block of the agenda, clipped by it). */
+  fold?: boolean;
+  /** Space between the lines. Optional. Default = 2. */
+  gap?: number;
 }
 
 /**
  * Several texts of a cell (cases of a repetition, names, zones of a place…), a line each, one under the other: cut
- * when too long (whole on hover), folded beyond 5 (`StackedValues`).
+ * when too long (whole on hover), folded beyond 5 unless asked otherwise (`StackedValues`).
  * @param {StackedLinesProps} props Component props.
  * @returns {JSX.Element | null} Lines.
  */
-export function StackedLines({ lines, size = 'sm', c, empty = null, wrap }: StackedLinesProps) {
+export function StackedLines({ lines, size = 'sm', c, empty = null, wrap, fold = true, gap }: StackedLinesProps) {
   if (!lines.length) return <>{wrap ? wrap(empty) : empty}</>;
   return (
-    <StackedValues wrap={wrap}>
+    <StackedValues wrap={wrap} fold={fold} gap={gap}>
       {lines.map((line, index) => (
         <Text key={index} component="div" size={size} c={c} truncate title={line} maw="100%">
           {line}

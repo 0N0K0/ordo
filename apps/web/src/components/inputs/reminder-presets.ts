@@ -72,3 +72,32 @@ export function reminderLabel(reminder: ReminderValue, { day = REMINDER_DAY, tar
   const duration = minutes % 60 === 0 ? `${minutes / 60} h` : formatDuration(minutes * 60);
   return `${duration} avant${words ? ` ${words.moment}` : ''}`;
 }
+
+/**
+ * « Alarmes » of a task, a routine or an event in words, the same in the summary of the group of its panel and in its
+ * read preview: its reminders (`reminderLabel`; a task: without day) and the number of saved timers it launches
+ * (« 2 minuteurs », none without).
+ * @param {readonly ReminderValue[]} reminders Reminders.
+ * @param {ReminderTarget} target What they count from (`item`: a task).
+ * @param {number} countdowns Saved timers it launches.
+ * @returns {{ reminders: string[], countdowns: string | null }} Words of its reminders, and of its timers.
+ */
+export function alarmWords(reminders: readonly ReminderValue[], target: ReminderTarget, countdowns: number): { reminders: string[]; countdowns: string | null } {
+  return {
+    // eslint-disable-next-line no-restricted-syntax -- alarmWords itself.
+    reminders: reminders.map((reminder) => reminderLabel(reminder, target === 'item' ? { day: '' } : { target })),
+    countdowns: countdowns > 0 ? countOf(countdowns, 'minuteur') : null,
+  };
+}
+
+/**
+ * Summary of the « Alarmes » group of a panel (`alarmWords`): its reminders, then its timers.
+ * @param {readonly ReminderValue[]} reminders Reminders.
+ * @param {ReminderTarget} target What they count from (`item`: a task).
+ * @param {number} countdowns Saved timers it launches.
+ * @returns {string[]} Values.
+ */
+export function alarmSummary(reminders: readonly ReminderValue[], target: ReminderTarget, countdowns: number): string[] {
+  const words = alarmWords(reminders, target, countdowns);
+  return words.countdowns ? [...words.reminders, words.countdowns] : words.reminders;
+}

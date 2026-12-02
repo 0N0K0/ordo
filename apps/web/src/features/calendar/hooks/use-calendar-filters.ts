@@ -1,5 +1,7 @@
 import { emptyTableFilter, slotSchedules, type CalendarFilterKind, type CalendarViewConfig, type TableFilterGroup } from '@ordo/shared';
 import { useMemo } from 'react';
+import { useRelationChoices } from '../../beneficiaries/hooks/use-beneficiaries';
+import { withRelationChoices } from '../../beneficiaries/lib/relation-choices';
 import type { DataColumn } from '../../../components/data-table/table/data-table';
 import { filterRows, tableFilterFields } from '../../../components/data-table/table/table-engine';
 import type { FilterFields } from '../../../components/filters/FilterBuilder';
@@ -13,6 +15,7 @@ import { filterUses, matchTasks } from '../../tasks/lib/task-columns';
 import type { TimeEntry } from '../../time/api';
 import { useTimeColumns } from '../../time/hooks/use-time-columns';
 import type { Calendar, CalendarCategory, EventOccurrence, WorkSchedule } from '../api';
+import type { BlockFieldColumns } from '../lib/block-fields';
 import { eventFilterColumns, eventRow } from '../lib/event-filter-columns';
 import { EPHEMERIDES_TITLE, schedulesTitle } from '../lib/schedule-text';
 import { scheduleRows, useScheduleColumns } from './use-schedule-columns';
@@ -45,7 +48,7 @@ export interface CalendarKept {
  * What the filters read of the settings of a page: the kinds of items it shows and the filter of each (a view of the
  * agenda, or the settings of « Ma journée », which shows no chronos).
  */
-export type CalendarFilterConfig = Pick<CalendarViewConfig, 'tasks' | 'routines' | 'schedules' | 'timers' | 'filters'>;
+export type CalendarFilterConfig = Pick<CalendarViewConfig, 'tasks' | 'routines' | 'schedules' | 'timers' | 'filters'> & Partial<Pick<CalendarViewConfig, 'blockFields'>>;
 
 /** Items of the workspace the calendar filters (those of other workspaces are not filtered). */
 interface CalendarItems {
@@ -93,20 +96,25 @@ const keeps =
  * filtered.
  * @param {CalendarFilterConfig} config Kinds shown and their filters (a view, or the settings of « Ma journée »).
  * @param {CalendarItems} items Items of the workspace.
- * @returns {{ sections: CalendarFilterSection[], kept: CalendarKept }} Sections of the editor, items kept.
+ * The columns of the events, routines and tasks are returned too: the blocks of the agenda show their fields.
+ * @returns {{ sections: CalendarFilterSection[], kept: CalendarKept, columns: BlockFieldColumns }} Sections of the editor, items kept, columns of the events, routines and tasks.
  */
-export function useCalendarFilters(config: CalendarFilterConfig, items: CalendarItems): { sections: CalendarFilterSection[]; kept: CalendarKept } {
+export function useCalendarFilters(config: CalendarFilterConfig, items: CalendarItems): { sections: CalendarFilterSection[]; kept: CalendarKept; columns: BlockFieldColumns } {
   const { context, events, routines, routineCategories, entries, schedules, calendars, categories, perso } = items;
   const today = parisToday();
   const { filters } = config;
-  const taskColumns = useTaskColumns(context, today, { doable: config.tasks && filterUses(filters.tasks, 'doableNow') });
+  // What some columns need is asked only while a filter or a block uses them.
+  const blockFields = config.blockFields;
+  const taskColumns = useTaskColumns(context, today, { doable: config.tasks && (filterUses(filters.tasks, 'doableNow') || Boolean(blockFields?.tasks.includes('doableNow'))) });
   const { columns: routineColumns } = useRoutineColumns(routines, routineCategories, today);
   const timeColumns = useTimeColumns(entries, context);
   const { columns: slotColumns } = useScheduleColumns(false);
   const { columns: ephemerisColumns } = useScheduleColumns(true);
-  // The « État » of the events (to come, ongoing, past) read again each minute while a filter uses it.
-  const now = useNow(filterUses(filters.events, 'state'), 60_000);
-  const eventColumns = useMemo(() => (context ? eventFilterColumns(taskColumns, context, calendars, categories, now) : []), [taskColumns, context, calendars, categories, now]);
+  // The « État » of the events (to come, ongoing, past) read again each minute while a filter or a block uses it.
+  const now = useNow(filterUses(filters.events, 'state') || Boolean(blockFields?.events.includes('state')), 60_000);
+  // The events, assigned to relations too: offered by their « Assignés » filter (not by that of the tasks).
+  const relations = useRelationChoices();
+  const eventColumns = useMemo(() => (context ? eventFilterColumns(withRelationChoices(taskColumns, relations, { offered: true }), context, calendars, categories, now) : []), [taskColumns, relations, context, calendars, categories, now]);
 
   const sections = useMemo(() => {
     const all: (Omit<CalendarFilterSection, 'fields' | 'filter'> & { columns: readonly DataColumn<never>[]; shown: boolean; empty: string })[] = [
@@ -160,5 +168,6 @@ export function useCalendarFilters(config: CalendarFilterConfig, items: Calendar
     };
   }, [schedules, today, slotColumns, ephemerisColumns, filters, context, taskColumns, events, eventColumns, routines, routineColumns, entries, timeColumns]);
 
-  return { sections, kept };
+  const columns = useMemo(() => ({ events: eventColumns, routines: routineColumns, tasks: taskColumns }), [eventColumns, routineColumns, taskColumns]);
+  return { sections, kept, columns };
 }

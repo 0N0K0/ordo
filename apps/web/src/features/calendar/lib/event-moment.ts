@@ -23,3 +23,13 @@ export function eventMomentText({ allDay, startDate, endDate, startTime, endTime
   if (allDay) return oneDay ? `${fmt.capitalize(day(startDate))}, journée entière` : `Du ${day(startDate)} au ${day(endDate)}`;
   return oneDay ? `${fmt.capitalize(day(startDate))}, ${startTime ?? ''} – ${endTime ?? ''}` : `Du ${day(startDate)} ${startTime ?? ''} au ${day(endDate)} ${endTime ?? ''}`;
 }
+
+/**
+ * When an occurrence of an event takes place, in words (`eventMomentText`), its hours read in Paris.
+ * @param {{ allDay: boolean, startDate: string, endDate: string, start: string, end: string }} occurrence Occurrence.
+ * @returns {string} Day(s) and hours.
+ */
+export function occurrenceMomentText(occurrence: { allDay: boolean; startDate: string; endDate: string; start: string; end: string }): string {
+  const times = occurrence.allDay ? { startTime: null, endTime: null } : { startTime: fmt.time(new Date(occurrence.start)), endTime: fmt.time(new Date(occurrence.end)) };
+  return eventMomentText({ allDay: occurrence.allDay, startDate: occurrence.startDate, endDate: occurrence.endDate, ...times });
+}

@@ -1,0 +1,44 @@
+import { StackedLines } from '../../../components/data-table/cells/StackedValues';
+import { YesNoIcon } from '../../../components/data-table/cells/YesNoIcon';
+import { WARNING_YES_ICONS } from '../../../components/data-table/table/data-table';
+import { TaskDayAlert } from '../../tasks/components/TaskDayAlert';
+import classes from './CalendarBlock.module.css';
+
+interface CalendarBlockProps {
+  /** Time of the item, as the agenda writes it. */
+  timeText: string;
+  /** Label of the item. */
+  title: string;
+  /** Words of a block past the end of its range (« Dépasse la plage de 09:00–12:00 »); null: within it. */
+  overflow: string | null;
+  /** A task with no day having time for it. */
+  dayAlert: boolean;
+  /** Fields chosen by the view, a line each (none: the time and the label alone). */
+  lines: readonly string[];
+}
+
+/**
+ * Content of an item of the agenda drawn by the page: the warning triangles (a block past the end of its range, a task
+ * with no day having time for it, named) before its time and label, then the fields chosen by the view one under the
+ * other (`StackedLines`, never folded); a block too short clips its lines, it never grows.
+ * @param {CalendarBlockProps} props Component props.
+ * @returns {JSX.Element} Content.
+ */
+export function CalendarBlock({ timeText, title, overflow, dayAlert, lines }: CalendarBlockProps) {
+  return (
+    <div className={classes.root}>
+      <div className={classes.head}>
+        {overflow !== null && <YesNoIcon value labels={{ yes: overflow, no: '' }} icons={WARNING_YES_ICONS} size={14} />}
+        {dayAlert && <TaskDayAlert size={14} />}
+        <span>
+          {timeText} {title}
+        </span>
+      </div>
+      {lines.length > 0 && (
+        <div className={classes.lines}>
+          <StackedLines lines={lines} size="xs" c="inherit" fold={false} gap={0} />
+        </div>
+      )}
+    </div>
+  );
+}

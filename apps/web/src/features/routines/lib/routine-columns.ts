@@ -208,7 +208,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       size: 160,
       bulk: true,
       sortValue: (routine) => routine.assigneeIds.map((id) => contributorName.get(id) ?? '').sort()[0] ?? null,
-      text: (routine) => routine.assigneeIds.map((id) => contributorName.get(id) ?? '').join(', '),
+      ...multiValues((routine) => routine.assigneeIds.map((id) => contributorName.get(id) ?? '').filter(Boolean)),
       filter: {
         kind: 'choices',
         value: (routine) => routine.assigneeIds,
@@ -223,11 +223,11 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       label: 'Bénéficiaires',
       size: 160,
       bulk: true,
-      text: (routine) =>
+      ...multiValues((routine) =>
         beneficiaryKeys(routine)
           .map((key) => beneficiaryName.get(key) ?? '')
-          .filter(Boolean)
-          .join(', '),
+          .filter(Boolean),
+      ),
       filter: { kind: 'choices', value: beneficiaryKeys, options: env.beneficiaries ?? [] },
     },
     {
@@ -236,7 +236,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       size: 180,
       bulk: true,
       sortValue: (routine) => (routine.categoryIds.length ? Math.min(...routine.categoryIds.map((id) => categoryRank.get(id) ?? LAST_RANK)) : null),
-      text: (routine) => routine.categoryIds.map((id) => categoryLabel.get(id) ?? '').join(', '),
+      ...multiValues((routine) => routine.categoryIds.map((id) => categoryLabel.get(id) ?? '').filter(Boolean)),
       filter: { kind: 'choices', value: (routine) => routine.categoryIds, options: withArchived(categoryOptions(categories), categories) },
       groupTree: categories.map((category) => ({ key: category.id, label: category.label, color: category.color, parentKey: category.parentId })),
     },
@@ -248,7 +248,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       label: 'Dépend de',
       size: 180,
       bulk: true,
-      text: (routine) => titles(routine.requiredIds).join(', '),
+      ...multiValues((routine) => titles(routine.requiredIds)),
       filter: { kind: 'choices', value: (routine) => routine.requiredIds, options: routineOptions },
     },
     {
@@ -257,7 +257,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       size: 180,
       hiddenByDefault: true,
       bulk: true,
-      text: (routine) => titles(routine.relatedIds).join(', '),
+      ...multiValues((routine) => titles(routine.relatedIds)),
       filter: { kind: 'choices', value: (routine) => routine.relatedIds, options: routineOptions },
     },
     {
@@ -266,7 +266,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       size: 180,
       hiddenByDefault: true,
       bulk: true,
-      text: (routine) => titles(blockers(routine)).join(', '),
+      ...multiValues((routine) => titles(blockers(routine))),
       filter: { kind: 'choices', value: blockers, options: routineOptions },
     },
     {
@@ -284,7 +284,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       size: 220,
       hiddenByDefault: true,
       groupable: false,
-      text: (routine) => titles(routines.filter((other) => other.parentId === routine.id).map((other) => other.id)).join(', '),
+      ...multiValues((routine) => titles(routines.filter((other) => other.parentId === routine.id).map((other) => other.id))),
     },
     {
       id: 'project',

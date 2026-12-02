@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+import type { ColumnChoice } from '../../../components/data-table/table/data-table';
 import { idsOfKind, peopleKeys, personKey } from '../../../components/people/people-keys';
 import { personName, usePeopleOptions } from '../../../components/people/people-options';
 import { unarchived } from '../../../lib/archive';
@@ -6,6 +8,7 @@ import { treasurySettingsKey, useTreasurySettings, type TreasurySettings } from 
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import type { Contributor } from '../../tasks/api';
 import { personOptionRenderer } from '../../../components/people/person-option';
+import { relationChoices } from '../lib/relation-choices';
 
 /** « Bénéficiaires » of a task, a routine or an event: contributors and relations (people out of the team). */
 export interface Beneficiaries {
@@ -73,7 +76,7 @@ export function useBeneficiaries(chosen: Beneficiaries = { beneficiaryIds: [], b
   // Column filters: archived ones keep their labels, offered only while in the filter.
   const choices = [
     ...contributors.map((contributor) => ({ value: personKey('contributor', contributor.id), label: contributorName.get(contributor.id)!, archived: contributor.archived })),
-    ...relations.filter((relation) => !relation.contributorId).map((relation) => ({ value: personKey('relation', relation.id), label: relation.name, archived: relation.archived })),
+    ...relationChoices(relations),
   ];
   // Contributors by the value of their option, for their avatar and handle.
   const renderOption = personOptionRenderer(new Map(contributors.map((contributor) => [personKey('contributor', contributor.id), contributor])));
@@ -91,4 +94,14 @@ export function beneficiaryNames(value: Beneficiaries, context: { contributorByI
   const relations = queryClient.getQueryData<TreasurySettings>(treasurySettingsKey)?.treasuryRelations ?? [];
   const contributorName = new Map([...(context?.contributorById ?? new Map<string, { name: string; isMe: boolean }>())].map(([id, contributor]) => [id, personName(contributor)]));
   return namesOf(value, contributorName, new Map(relations.map((relation) => [relation.id, relation.name])));
+}
+
+/**
+ * Relations offered in the « Assignés » filter where events are filtered (`relationChoices`), from the treasury settings.
+ * @returns {ColumnChoice[]} Choices.
+ */
+export function useRelationChoices(): ColumnChoice[] {
+  const { data } = useTreasurySettings();
+  const relations = data?.treasuryRelations;
+  return useMemo(() => relationChoices(relations ?? []), [relations]);
 }
