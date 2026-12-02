@@ -24,8 +24,6 @@ import { useBulkTaskMutations, useMoveTask, useTasksData, type BulkChanges, type
 import { eventRowKey, viewUses, isArchivedTaskRow, taskTableRows, type TaskTableRow } from '../lib/task-columns';
 import { useTaskColumns } from '../hooks/use-task-columns';
 import { TaskStateIcon } from './task-ui';
-import { TaskDayAlert } from './TaskDayAlert';
-import { useDayBlocks } from '../../calendar/hooks/use-day-blocks';
 import { useTaskActions } from '../hooks/use-task-actions';
 import { taskName, useTaskContext } from '../hooks/use-task-context';
 import { TASK_PARAM, useTaskLink } from '../hooks/use-task-link';
@@ -124,8 +122,6 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
   const { update: bulkUpdate } = useBulkTaskMutations();
   const selectionActions = useTaskSelectionActions(context);
   const alarmCounts = useTaskAlarmCounts();
-  // The tasks with no day having time for them up to their « Échéance »: their alert beside their state.
-  const dayBlocks = useDayBlocks(null);
   const { data: shoppingLists } = useShoppingLists();
   const [openId] = useSearchParam(TASK_PARAM);
   const today = parisToday();
@@ -157,7 +153,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
     'EVENT',
     eventRows.map((row) => (row.kind === 'event' ? row.event.key : '')),
   );
-  const columns = useTaskColumns(context, today, { doable: viewUses(views.config, 'doableNow'), eventComments });
+  const columns = useTaskColumns(context, today, { doable: viewUses(views.config, 'doableNow'), eventComments, events: showEvents });
   const rows = useMemo(() => (showEvents ? [...tasks, ...eventRows] : tasks), [showEvents, tasks, eventRows]);
   const view = useDataView({
     tableKey: 'tasks',
@@ -224,7 +220,6 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
           prefix={
             <>
               <TaskStateIcon closed={task.closed} cancelled={task.cancelled} blocked={context.isBlocked(task)} />
-              {dayBlocks?.alerts.has(task.id) && <TaskDayAlert />}
               {task.githubLinked && (
                 <Tooltip label={task.githubNumber ? `Synchronisée avec l’issue GitHub #${task.githubNumber}` : 'Synchronisée avec un brouillon GitHub'}>
                   <GithubLogoIcon aria-label="GitHub" className={classes.recurring} />

@@ -1,6 +1,7 @@
 import { commentTotal } from '../../comments/lib/comment-column';
 import { itemChoices } from '../../../components/items/item-look';
 import { beneficiaryKeys } from '../../beneficiaries/hooks/use-beneficiaries';
+import { eventAssigneeKeys } from '../../beneficiaries/lib/relation-choices';
 import { personKey } from '../../../components/people/people-keys';
 import {
   DEFAULT_HIDDEN_COLUMNS,
@@ -34,7 +35,7 @@ import type { EventOccurrence } from '../../calendar/api';
 import type { Task } from '../api';
 import { type TaskContext, taskNumber } from '../hooks/use-task-context';
 import { BULK_EDITABLE_COLUMNS, COLUMN_LABELS, COLUMN_SIZES, LOCKED_COLUMNS } from './columns-meta';
-import { eventCell, taskCell } from './export';
+import { eventCell, eventValues, isMultiColumn, taskCell, taskValues } from './export';
 import { eventSortValue, sortValue } from './task-rows';
 import { parisDay } from '../../../lib/dates';
 import { unarchived } from '../../../lib/archive';
@@ -89,12 +90,19 @@ const STATUS_CATEGORY_BADGES: ColumnState<TaskStatusCategory>[] = TASK_STATUS_CA
 const CLOSE_REASON_BADGES: ColumnState<TaskCloseReason>[] = TASK_CLOSE_REASONS.map((id) => ({ id, label: TASK_CLOSE_REASON_LABELS[id], color: id === 'COMPLETED' ? FEEDBACK_COLORS.success : 'gray' }));
 
 /**
+ * Row of a task in the task table.
+ * @param {Task} task Task.
+ * @returns {TaskTableRow} Row.
+ */
+export const taskRow = (task: Task): Extract<TaskTableRow, { kind: 'task' }> => ({ kind: 'task', key: task.id, task });
+
+/**
  * Rows of the task table made of tasks, in their manual order (then by number), as the table lists them.
  * @param {readonly Task[]} tasks Tasks.
  * @returns {TaskTableRow[]} Rows.
  */
 export function taskTableRows(tasks: readonly Task[]): TaskTableRow[] {
-  return [...tasks].sort((a, b) => a.position - b.position || (a.number ?? 0) - (b.number ?? 0)).map((task): TaskTableRow => ({ kind: 'task', key: task.id, task }));
+  return [...tasks].sort((a, b) => a.position - b.position || (a.number ?? 0) - (b.number ?? 0)).map(taskRow);
 }
 
 /**
@@ -119,7 +127,7 @@ export function matchTasks(
   { filter, search = '', includeArchived = false }: { filter: FilterGroupOf<string>; search?: string; includeArchived?: boolean },
   today: string,
 ): Task[] {
-  const rows = (includeArchived ? tasks : unarchived(tasks)).map((task): TaskTableRow => ({ kind: 'task', key: task.id, task }));
+  const rows = (includeArchived ? tasks : unarchived(tasks)).map(taskRow);
   return filterRows(rows, columns, { search, filter }, today).flatMap((row) => (row.kind === 'task' ? [row.task] : []));
 }
 
@@ -236,7 +244,12 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
           options: itemChoices(context.types),
         };
       case 'assignees':
-        return { kind: 'choices', value: (row) => withMe(row.kind === 'task' ? row.task.assigneeIds : row.event.contributorIds), options: people };
+        // An event: its contributors, and the relations assigned to it (« r:<id> », as the beneficiaries).
+        return {
+          kind: 'choices',
+          value: (row) => (row.kind === 'task' ? withMe(row.task.assigneeIds) : eventAssigneeKeys(withMe(row.event.contributorIds), row.event.relationIds)),
+          options: people,
+        };
       case 'tags':
         return {
           kind: 'choices',
@@ -316,7 +329,8 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
       const projectId = row.kind === 'task' ? row.task.projectId : row.event.projectId;
       return projectId ? [projectId] : [];
     },
-    assignees: (row) => (row.kind === 'task' ? row.task.assigneeIds : row.event.contributorIds),
+    // An event: its relations too (« r:<id> », named by the choices of the filter).
+    assignees: (row) => (row.kind === 'task' ? row.task.assigneeIds : eventAssigneeKeys(row.event.contributorIds, row.event.relationIds)),
     sprint: (row) => (row.kind === 'task' ? row.task.sprintIds : []),
   };
   const columns: DataColumn<TaskTableRow>[] = TASK_COLUMNS.map((id) => ({
@@ -334,6 +348,8 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
       return typeof value === 'number' || typeof value === 'string' ? value : null;
     },
     text: (row) => (row.kind === 'task' ? taskCell(row.task, id, context) : eventCell(row.event, id, context, commentsOf(row))),
+    // Several values (people, tags, sprints, linked tasks): one under the other where the table draws no cell of its own.
+    values: isMultiColumn(id) ? (row: TaskTableRow) => (row.kind === 'task' ? taskValues(row.task, id, context) : eventValues(row.event, id, context)) : undefined,
     filter: filterOf(id),
     formatTotal: id === 'trackedTime' ? (seconds) => formatDuration(Math.round(seconds)) : undefined,
     groupable: ['slots', 'hours', 'timer', 'subtasks', 'progress', 'alarms', 'shopping', 'comments'].includes(id) ? false : undefined,

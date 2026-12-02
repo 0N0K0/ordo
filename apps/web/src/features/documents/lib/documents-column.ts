@@ -1,5 +1,6 @@
 import type { LinkedDocumentIds } from '@ordo/shared';
 import type { DataColumn } from '../../../components/data-table/table/data-table';
+import * as fmt from '../../../lib/format';
 
 /**
  * Number of documents linked to an item (of the library and of projects).
@@ -32,7 +33,8 @@ export function documentsColumn<R>(documents: (row: R) => LinkedDocumentIds | nu
     hiddenByDefault: true,
     groupable: false,
     sortValue: count,
-    text: (row) => String(count(row) ?? ''),
+    // None: empty, as every count.
+    text: (row) => fmt.count(count(row) ?? 0),
     filter: { kind: 'number', value: count },
   };
 }

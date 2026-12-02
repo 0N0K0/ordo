@@ -6,17 +6,14 @@ import { changedScheduleSlot, inheritedExceptionRefusal, routineSlotSchema, sche
 import { useEffect, useRef } from 'react';
 import { openRoutineForm } from '../../routines/lib/open-routine-form';
 import { OccurrenceOpening } from '../../routines/components/OccurrenceOpening';
-import { RoutineTickButton } from '../../routines/components/RoutineTick';
-import { doneAtText, occurrenceBoundByParent, windowText } from '../../routines/lib/routine-format';
+import { RoutineOccurrenceTick } from './RoutineOccurrenceTick';
+import { useCachedOccurrence } from '../hooks/use-cached-occurrence';
+import { occurrenceBoundByParent } from '../../routines/lib/routine-format';
 import { parentExceptionAction } from '../../../components/recurrence/exceptions';
-import { ROUTINE_DONE_STATES } from '../../routines/lib/routine-columns';
-import { useToday } from '../../../lib/use-now';
-import * as fmt from '../../../lib/format';
 import type { RoutineOccurrenceRef } from '../hooks/calendar-edits';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { useAppForm, useFieldSave } from '../../../lib/form';
-import { routinesKey, useRoutineMutations, useRoutinesData, type RoutineOccurrence } from '../../routines/api';
-import { useCachedItem } from '../../../lib/mutation';
+import { useRoutineMutations } from '../../routines/api';
 import { ruleScheduleInput, useScheduleTypes, useWorkScheduleMutations, useWorkSchedules, type CalendarEventScope } from '../api';
 import { useScheduleConversion } from '../hooks/use-schedule-conversion';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
@@ -162,7 +159,7 @@ interface OccurrenceValues extends Record<string, unknown> {
  * saved as soon as it changes for the occurrences chosen when the panel opened (`scope`: this one, an
  * exception; it and the following ones; all; null: none chosen, read only); « Annuler » (struck through, kept) or
  * « Supprimer » it (this one, or it and the following ones); or opening the routine.
- * Its time of the day is ticked there too (`RoutineTickButton`: « Faite le », its time changed, unticked), from its
+ * Its time of the day is ticked there too (`RoutineOccurrenceTick`: « Faite le », its time changed, unticked), from its
  * first day. The occurrence of the cache is followed (moved or changed elsewhere). A cancelled occurrence is only given back
  * (« Rétablir »); one of an archived routine is read only, also when the routine is archived elsewhere while the panel
  * is open.
@@ -192,21 +189,12 @@ export function RoutineOccurrenceForm({
   const day = useRef(occurrence.date);
   // Its day in the rule: the occurrence of the cache is the one of that day, wherever it is now.
   const ruleDay = movedFrom ?? occurrence.date;
-  const current = useCachedItem(
-    [...routinesKey, 'occurrences'],
-    (items: RoutineOccurrence[]) => items,
-    (item: RoutineOccurrence) => item.routineId === occurrence.routine.id && (item.movedFrom || item.date) === ruleDay,
-  );
-  const currentSlot = current?.slots.find((slot) => slot.index === occurrence.slot.index);
   // Its routine as the cache holds it: archived elsewhere while open, it turns read only (a coming occurrence leaves the
   // cache of the occurrences then, the opened copy would stay editable).
-  const { data: routines } = useRoutinesData();
-  const cachedRoutine = routines?.routines.find((routine) => routine.id === occurrence.routine.id);
+  const { current, currentSlot, cachedRoutine, routines } = useCachedOccurrence(occurrence, movedFrom);
   const archived = occurrence.archived || Boolean(cachedRoutine?.archived);
   // Following an exception of its parent: changed from its parent only (read only here, the parent opened instead).
   const boundParent = occurrenceBoundByParent(cachedRoutine ?? occurrence.routine, ruleDay) ? routines?.routines.find((item) => item.id === occurrence.routine.parentId) : undefined;
-  // Ticked from its first day (« Ouverture »).
-  const opened = (current?.startDate ?? occurrence.dueDate) <= useToday();
   const base = useAppForm<OccurrenceValues>({
     initialValues: { date: occurrence.dueDate, fromTime: occurrence.slot.fromTime, dueTime: occurrence.slot.dueTime, optional: false },
     schema: routineSlotSchema,
@@ -315,20 +303,7 @@ export function RoutineOccurrenceForm({
         </Stack>
       </Fieldset>
       {/* Ticked (or its time changed, or unticked) here too, whatever the scope chosen: not a change of the occurrence. */}
-      <Group gap="xs" wrap="nowrap">
-        <RoutineTickButton
-          tick={{ id: occurrence.routine.id, date: current?.date ?? occurrence.date, slot: occurrence.slot.index }}
-          label={(current?.slots.length ?? 1) > 1 ? `${occurrence.routine.label}, ${windowText(occurrence.slot) || `fois ${occurrence.slot.index + 1}`}` : occurrence.routine.label}
-          hint={opened ? ROUTINE_DONE_STATES.toggleLabels.yes : 'Pas encore ouverte'}
-          done={Boolean(currentSlot?.done)}
-          doneAt={currentSlot?.doneAt ?? null}
-          optional={currentSlot?.optional}
-          // Its tick is read from the occurrence of the cache: none there (being reloaded), nothing to tick from.
-          disabled={!opened || !currentSlot || Boolean(cachedRoutine?.hasSubRoutines)}
-          target={{ dueDate: current?.dueDate ?? occurrence.dueDate, fromTime: currentSlot?.fromTime ?? occurrence.slot.fromTime, dueTime: currentSlot?.dueTime ?? occurrence.slot.dueTime }}
-        />
-        <Text size="sm">{currentSlot?.doneAt ? fmt.capitalize(doneAtText(currentSlot.doneAt)) : opened ? 'À faire' : 'Pas encore ouverte'}</Text>
-      </Group>
+      <RoutineOccurrenceTick occurrence={occurrence} movedFrom={movedFrom} />
       {reading ? (
         <Group justify="space-between" gap="sm">
           {openRoutine}

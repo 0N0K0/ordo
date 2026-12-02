@@ -76,6 +76,7 @@ Mots des rappels, les mêmes dans l'éditeur et là où ils sont dits :
 - `REMINDER_DAYS_TIME` : 09:00, l'heure d'une ligne « jours avant » ajoutée.
 - `REMINDER_DAY` : « le jour J ».
 - `reminderLabel(reminder, { day?, target? })` : « Au début », « 15 min avant », « 2 h avant », « À 08:00 le jour J » (`day` vide : « À 08:00 »), « 3 jours avant, à 08:00 » ; évènement : « À la fin », « 15 min avant la fin », « À 18:00, le dernier jour », « 3 jours avant le premier jour, à 09:00 » ; routine : « Au début de l’ouverture », « 15 min avant la fin de l’échéance », « À 18:00, le jour de l’échéance », « 3 jours avant l’ouverture, à 09:00 ». Utilisé par « Sonneries » de `RemindersSelect`.
+- `alarmWords(reminders, target, countdowns)` : les « Alarmes » d’une tâche (`item` : sans jour), d’une routine ou d’un évènement en mots, les mêmes dans le résumé du groupe de son panneau et dans son aperçu : `{ reminders, countdowns }` (ses rappels par `reminderLabel`, « 2 minuteurs » ou `null`). `alarmSummary(reminders, target, countdowns)` : le résumé du groupe (ses rappels puis ses minuteurs). Utilisés par `TaskPanel`, `RoutineForm`, `EventForm` (résumés) et `item-preview.ts` (agenda). Garde eslint : une liste de `reminderLabel` écrite à la main (`.map`) est refusée.
 
 ### `ContactListField`
 

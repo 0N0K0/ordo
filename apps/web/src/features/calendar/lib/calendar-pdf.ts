@@ -2,6 +2,7 @@ import { addDays, type CalendarPdfKind, DEFAULT_LABEL_COLOR, type SlotPattern, t
 import { parisDay, parisParts } from '../../../lib/dates';
 import type { EventInput } from '@fullcalendar/core';
 import { fileName, postExport } from '../../../lib/download';
+import { itemLines } from './block-fields';
 
 /** Look in the PDF of each kind of item of the agenda (`extendedProps.kind`); the backgrounds apart. */
 const PDF_KIND: Record<string, CalendarPdfKind> = {
@@ -82,6 +83,8 @@ interface PdfItem {
   lane: number;
   column: number;
   columns: number;
+  /** Fields chosen by the view, a line each under the label of a block at hours (week, day); none elsewhere. */
+  lines: string[];
 }
 
 /**
@@ -171,7 +174,8 @@ function parisDateTime(value: EventInput['start']): string {
  * narrowed to a lane is a thin line), dates in Paris, all-day ends included, colors resolved (filled looks: their
  * background, the others: their border); the créneaux, éphémérides and birthdays as they print (`SlotPrint`: color,
  * pattern, opacity, name in the legend), with the lane of their line or their column among the backgrounds; the other
- * archived items (events, their travel, routines) faded and grayed as on screen.
+ * archived items (events, their travel, routines) faded and grayed as on screen; the lines of a block (the fields
+ * chosen by the view) as on screen.
  * @param {EventInput[]} items Items shown (filters applied).
  * @param {{ closed: string, archived: string }} classNames Classes of the struck through items (cancelled events, done
  * tasks) and of the archived ones.
@@ -181,7 +185,7 @@ export function pdfItems(items: readonly EventInput[], classNames: { closed: str
   const opacities = printOpacities();
   return items.flatMap((item): PdfItem[] => {
     if (!item.start) return [];
-    const props = (item.extendedProps ?? {}) as { kind?: unknown; print?: SlotPrint; slotLane?: unknown; slotColumn?: unknown; slotColumns?: unknown };
+    const props = (item.extendedProps ?? {}) as { kind?: unknown; print?: SlotPrint; slotLane?: unknown; slotColumn?: unknown; slotColumns?: unknown; lines?: unknown };
     const lined = typeof props.slotLane === 'number';
     const kind: CalendarPdfKind = item.display === 'background' ? (lined ? 'line' : 'background') : (PDF_KIND[String(props.kind)] ?? 'event');
     const filled = kind === 'event' || kind === 'slot' || kind === 'background' || kind === 'line';
@@ -203,6 +207,7 @@ export function pdfItems(items: readonly EventInput[], classNames: { closed: str
       lane: wholeNumber(props.slotLane, 0),
       column: wholeNumber(props.slotColumn, 0),
       columns: wholeNumber(props.slotColumns, 1),
+      lines: itemLines(props.lines),
     };
     if (item.allDay) {
       const start = parisDay(item.start as Date | string | number);

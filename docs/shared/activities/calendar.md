@@ -128,8 +128,10 @@ Règles : [Temps occupé et surcharge d’un jour](../../business-rules/activiti
 | `CALENDAR_VIEW_KEY` | `calendar` : `tableKey` des vues de la page Agenda (vues `TABLE`). Utilisé par le web (`useCalendarViews`) et l’API (`task-views.ts`, qui valide leur configuration par `calendarViewConfigSchema`). |
 | `CALENDAR_DISPLAYS`, `CalendarDisplay` | Affichage d’une vue : `MONTH`, `WEEK` (semaine de l’espace), `DAY`. |
 | `CALENDAR_FILTER_KINDS`, `CalendarFilterKind` | Sortes d’éléments filtrées, chacune par son propre filtre : `events`, `tasks`, `routines`, `timers`, `slots`, `ephemerides`. |
-| `calendarViewConfigSchema` / `CalendarViewConfig` | Configuration d’une vue : `display` (défaut `WEEK`), `tasks` (vrai), `routines` (vrai), `schedules` (créneaux, éphémérides et anniversaires ; vrai), `timers` (faux), `includeArchived` (faux), `fineSlots` (faux), `hiddenCalendarIds` et `hiddenScheduleIds` (500 au plus), `filters` (un `tableFilterSchema` par sorte). Un champ invalide retombe sur son défaut (`catch`). Repris, réduit, par les réglages de « Ma journée » (`myDaySettingsSchema`). |
+| `calendarViewConfigSchema` / `CalendarViewConfig` | Configuration d’une vue : `display` (défaut `WEEK`), `tasks` (vrai), `routines` (vrai), `schedules` (créneaux, éphémérides et anniversaires ; vrai), `timers` (faux), `includeArchived` (faux), `fineSlots` (faux), `hiddenCalendarIds` et `hiddenScheduleIds` (500 au plus), `filters` (un `tableFilterSchema` par sorte), `blockFields` (champs des encarts de la semaine et du jour : une liste d’ids de colonnes par sorte de `CALENDAR_BLOCK_KINDS`, 100 au plus, vides par défaut). Un champ invalide retombe sur son défaut (`catch`). Repris, réduit, par les réglages de « Ma journée » (`myDaySettingsSchema`). |
 | `calendarViewConfig(config?)` | Configuration lue (les valeurs par défaut si elle ne valide pas). |
+| `CALENDAR_BLOCK_KINDS` / `CalendarBlockKind` | `events`, `routines`, `tasks` : sortes dont l’encart (semaine, jour) peut montrer des champs (`blockFields`). Utilisé par le web (`lib/block-fields.ts`, `CalendarBlockFields`). |
+| `CALENDAR_BLOCK_LINES_MAX` | 20 : lignes au plus sous l’heure et le libellé d’un encart, à l’écran (`blockLineReader`) et dans le PDF (schéma des éléments, `calendar-pdf.ts`). |
 
 Interne : `HIDDEN_MAX`, `hiddenIdsSchema`, `kindFilterSchema`, `calendarFiltersSchema`.
 

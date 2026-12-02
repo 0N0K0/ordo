@@ -10,6 +10,7 @@ import {
   type Recurrence,
   recurrenceSchema,
   type RoutineCase,
+  readSlotCondition,
   type RoutineException,
   type RuleException,
   exceptionDay,
@@ -249,6 +250,17 @@ export function routineRepetitionLines(
   if (value.cases.length) return value.cases.map((item) => describeRoutineCase(item, value.startDate));
   if (!value.recurrence) return [];
   return [[describeRecurrence(value.recurrence, value.startDate), value.moments && describeMoments(value.moments, momentWeekdaysOffered(value.recurrence, value.opensOn ?? null)), describeSlotCondition(value.slotCondition, names)].filter(Boolean).join(' · ')];
+}
+
+/**
+ * Repetition of a routine in words, the same under its title in the table and in its read preview: its rule (with its
+ * condition on calendar schedules), or its cases one under the other (`routineRepetitionLines`).
+ * @param {Routine} routine Routine.
+ * @param {Map<string, string>} names Names of the calendar schedules.
+ * @returns {string[]} Lines.
+ */
+export function routineRepetitionWords(routine: Routine, names: Map<string, string>): string[] {
+  return routineRepetitionLines({ startDate: routine.startDate, cases: routine.cases as RoutineCase[], recurrence: ruleOf(routine), slotCondition: readSlotCondition(routine.slotCondition) }, names);
 }
 
 /**

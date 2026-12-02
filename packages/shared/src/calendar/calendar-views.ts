@@ -16,6 +16,19 @@ export type CalendarDisplay = (typeof CALENDAR_DISPLAYS)[number];
 export const CALENDAR_FILTER_KINDS = ['events', 'tasks', 'routines', 'timers', 'slots', 'ephemerides'] as const;
 export type CalendarFilterKind = (typeof CALENDAR_FILTER_KINDS)[number];
 
+/**
+ * Kinds of items whose block (week, day) can show more than its time and label: the events of the workspace, the
+ * routines and the tasks, each with the fields chosen among the columns of its table.
+ */
+export const CALENDAR_BLOCK_KINDS = ['events', 'routines', 'tasks'] as const;
+export type CalendarBlockKind = (typeof CALENDAR_BLOCK_KINDS)[number];
+
+/** Most lines a block shows under its time and label, on screen and in the PDF (internal bound). */
+export const CALENDAR_BLOCK_LINES_MAX = 20;
+
+/** Most fields chosen for the blocks of a kind (internal bound). */
+const BLOCK_FIELDS_MAX = 100;
+
 /** Most calendars or schedules a view hides (internal bound). */
 const HIDDEN_MAX = 500;
 
@@ -25,13 +38,19 @@ const hiddenIdsSchema = z.array(z.string().min(1).max(TABLE_KEY_MAX)).max(HIDDEN
 /** Filter of a kind of items: an invalid one is read as no filter. */
 const kindFilterSchema = tableFilterSchema.catch(() => emptyTableFilter()).default(() => emptyTableFilter());
 
+/** Fields a block of a kind shows (ids of the columns of its table), in no particular order. */
+const blockFieldIdsSchema = z.array(z.string().min(1).max(TABLE_KEY_MAX)).max(BLOCK_FIELDS_MAX).catch([]).default([]);
+
+/** Fields the blocks show, by kind of items: none by default (the time and the label only). */
+const blockFieldsSchema = z.object(Object.fromEntries(CALENDAR_BLOCK_KINDS.map((kind) => [kind, blockFieldIdsSchema])) as Record<CalendarBlockKind, typeof blockFieldIdsSchema>);
+
 /** Filters of a view of the calendar, by kind of items. */
 const calendarFiltersSchema = z.object(Object.fromEntries(CALENDAR_FILTER_KINDS.map((kind) => [kind, kindFilterSchema])) as Record<CalendarFilterKind, typeof kindFilterSchema>);
 
 /**
  * Configuration of a view of the calendar: its display (month, week or day, hours by 5 minutes), what it shows (the
  * tasks, the routines, the créneaux and éphémérides, the tracked times, the archived items, the calendars and schedules
- * left out) and the filter of each kind of items.
+ * left out), the filter of each kind of items and the fields shown in the blocks of the events, routines and tasks.
  */
 export const calendarViewConfigSchema = z.object({
   display: z.enum(CALENDAR_DISPLAYS).catch('WEEK').default('WEEK'),
@@ -53,6 +72,8 @@ export const calendarViewConfigSchema = z.object({
   hiddenScheduleIds: hiddenIdsSchema,
   /** Filter of each kind of items of the workspace (those of other workspaces are not filtered). */
   filters: calendarFiltersSchema.catch(() => calendarFiltersSchema.parse({})).default(() => calendarFiltersSchema.parse({})),
+  /** Fields shown in the blocks of the week and the day under their time and label, by kind of items (none by default). */
+  blockFields: blockFieldsSchema.catch(() => blockFieldsSchema.parse({})).default(() => blockFieldsSchema.parse({})),
 });
 export type CalendarViewConfig = z.infer<typeof calendarViewConfigSchema>;
 

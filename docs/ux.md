@@ -48,7 +48,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 - Un formulaire très simple se modifie sur place, dans sa carte ou sa ligne : alarmes, minuteurs, catégories et autres listes de réglages.
 - Une modale ne sert qu’à confirmer, sauf :
   - le sous-formulaire d’un champ ouvert depuis le panneau (répétition, exceptions, horaires) ;
-  - l’aperçu d’un élément en lecture (un évènement de l’agenda), avec « Modifier » qui ferme la modale et ouvre le panneau.
+  - l’aperçu d’un élément en lecture (un évènement, une occurrence de routine, une tâche de l’agenda), avec « Modifier » qui ferme la modale et ouvre le panneau.
 - Les boutons d’une modale sont dans son pied, toujours visible.
 
 ## Annuler plutôt que confirmer
@@ -108,7 +108,8 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
   - en lecture, un petit carré : vert avec une coche pour oui, rouge avec une croix pour non ;
   - une valeur qui ne s’applique pas ne montre rien ;
   - une valeur d’avertissement (en retard, bloqué, manquant…) montre un triangle orange avec un point d’exclamation, son contraire une coche verte, ou bleue quand il est neutre ;
-  - chaque valeur a un nom propre à sa colonne (« En retard » / « Dans le délai »), qui sert de nom accessible et de nom de groupe.
+  - chaque valeur a un nom propre à sa colonne (« En retard » / « Dans le délai »), qui sert de nom accessible et de nom de groupe ;
+  - « Occupé(e) » / « Libre » d’un évènement : un carré coché orange pour « Occupé(e) » (ses assignés ne font rien d’autre), vert pour « Libre », partout (filtres, aperçu).
 - Un oui / non modifiable dans un tableau ou une liste est un bouton d’état rond, jamais un interrupteur : un clic bascule, son nom est l’état actuel, son infobulle dit ce que fait le clic. Les interrupteurs restent aux formulaires et aux réglages ; activer ou couper un élément lui-même (une alarme, un abonnement) garde son interrupteur.
 - Un favori est toujours une étoile : vide, ou pleine et jaune.
 - Un export (PDF, CSV, iCalendar) contient ce qu’on voit : les filtres, colonnes et réglages d’affichage de la vue ; un export de données garde les mots des oui / non, un document imprimé peut ne montrer que les oui.
