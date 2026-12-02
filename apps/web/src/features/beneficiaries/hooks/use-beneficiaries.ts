@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+import type { ColumnChoice } from '../../../components/data-table/table/data-table';
 import { idsOfKind, peopleKeys, personKey } from '../../../components/people/people-keys';
 import { personName, usePeopleOptions } from '../../../components/people/people-options';
 import { unarchived } from '../../../lib/archive';
@@ -92,4 +94,14 @@ export function beneficiaryNames(value: Beneficiaries, context: { contributorByI
   const relations = queryClient.getQueryData<TreasurySettings>(treasurySettingsKey)?.treasuryRelations ?? [];
   const contributorName = new Map([...(context?.contributorById ?? new Map<string, { name: string; isMe: boolean }>())].map(([id, contributor]) => [id, personName(contributor)]));
   return namesOf(value, contributorName, new Map(relations.map((relation) => [relation.id, relation.name])));
+}
+
+/**
+ * Relations offered in the « Assignés » filter where events are filtered (`relationChoices`), from the treasury settings.
+ * @returns {ColumnChoice[]} Choices.
+ */
+export function useRelationChoices(): ColumnChoice[] {
+  const { data } = useTreasurySettings();
+  const relations = data?.treasuryRelations;
+  return useMemo(() => relationChoices(relations ?? []), [relations]);
 }

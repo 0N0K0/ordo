@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { booleanColumn } from '../src/components/data-table/table/boolean-column';
 import type { DataColumn } from '../src/components/data-table/table/data-table';
 import { commentsShown, previewLine, shownPreviewGroups, withLines } from '../src/components/dialogs/item-preview';
@@ -8,7 +8,11 @@ import type { Task } from '../src/features/tasks/api';
 import type { TaskTableRow } from '../src/features/tasks/lib/task-columns';
 import type { CalendarSubscription, EventOccurrence } from '../src/features/calendar/api';
 import type { RoutineOccurrenceRef } from '../src/features/calendar/hooks/calendar-edits';
-import { BUSY_PREVIEW_ICONS, columnPreviewLines, eventPreviewGroups, previewTarget, routineCancelReason, routinePreviewGroups, subscribedPreviewGroups, taskPreviewGroups } from '../src/features/calendar/lib/item-preview';
+import { BUSY_ICONS, eventFilterColumns } from '../src/features/calendar/lib/event-filter-columns';
+import { columnPreviewLines, eventPreviewGroups, previewTarget, routineCancelReason, routinePreviewGroups, subscribedPreviewGroups, taskPreviewGroups } from '../src/features/calendar/lib/item-preview';
+
+// The columns of the events come with the people options, which read the workspace of the page (its address): not needed here.
+vi.mock('../src/features/workspaces/api', () => ({ useActiveWorkspace: () => ({}) }));
 
 /**
  * A column of a test table, read from a field of the item of its row.
@@ -39,7 +43,7 @@ const COLUMNS: DataColumn<TaskTableRow>[] = [
   column('location', 'Lieu', (row) => String(itemOf(row).location ?? '')),
   column('calendar', 'Calendrier', (row) => String(itemOf(row).calendarLabel ?? ''), 'choice'),
   column('status', 'Statut', (row) => String(itemOf(row).statusLabel ?? ''), 'choice'),
-  booleanColumn<TaskTableRow>({ id: 'busy', label: 'Occupé(e)', size: 100, groupLabels: { yes: 'Occupé(e)', no: 'Libre' }, value: (row) => (itemOf(row).busy as boolean | null | undefined) ?? null }),
+  booleanColumn<TaskTableRow>({ id: 'busy', label: 'Occupé(e)', size: 100, groupLabels: { yes: 'Occupé(e)', no: 'Libre' }, icons: BUSY_ICONS, value: (row) => (itemOf(row).busy as boolean | null | undefined) ?? null }),
 ];
 
 /** An occurrence of an event, with what the test columns read. */
@@ -109,18 +113,22 @@ describe('columnPreviewLines: values of the columns of the table of the item', (
   it('tells a yes / no by its read icon and the name of its value, without the name of the field', () => {
     const [busy] = columnPreviewLines(COLUMNS, row, ['busy']);
     expect(busy).toMatchObject({ label: null, values: ['Occupé(e)'], yesNo: { value: true, labels: { yes: 'Occupé(e)', no: 'Libre' } } });
-    // The icons of its column, unless others are given for it.
-    expect(busy.yesNo?.icons).toBeUndefined();
+    // The icons of its column.
+    expect(busy.yesNo?.icons).toBe(BUSY_ICONS);
     const free: TaskTableRow = { kind: 'event', key: 'e1', event: { ...EVENT, busy: false } };
-    const [line] = columnPreviewLines(COLUMNS, free, ['busy'], { busy: BUSY_PREVIEW_ICONS });
-    expect(line).toMatchObject({ values: ['Libre'], yesNo: { value: false, icons: BUSY_PREVIEW_ICONS } });
+    expect(columnPreviewLines(COLUMNS, free, ['busy'])[0]).toMatchObject({ values: ['Libre'], yesNo: { value: false, icons: BUSY_ICONS } });
   });
 
-  it('shows « Occupé(e) » as an orange square and « Libre » as a green one', () => {
-    expect(BUSY_PREVIEW_ICONS.no).toBe('check');
-    expect(BUSY_PREVIEW_ICONS.check).toBeUndefined();
-    expect(BUSY_PREVIEW_ICONS.yes).toMatchObject({ tone: 'warning' });
-    expect((BUSY_PREVIEW_ICONS.yes as { outline?: boolean }).outline).toBeFalsy();
+  it('shows « Occupé(e) » as an orange checked square and « Libre » as a green one, in its column itself', () => {
+    expect(BUSY_ICONS.no).toBe('check');
+    expect(BUSY_ICONS.check).toBeUndefined();
+    expect(BUSY_ICONS.yes).toMatchObject({ tone: 'warning' });
+    expect((BUSY_ICONS.yes as { outline?: boolean }).outline).toBeFalsy();
+    // The column the agenda filters events by (its « Filtrer » section, the blocks, the preview) carries them.
+    const context = { tasks: [], taskOptions: () => [], taskById: new Map() } as never;
+    const busy = eventFilterColumns([], context, [], [], 0).find((column) => column.id === 'busy');
+    expect(busy?.yesNoIcons).toBe(BUSY_ICONS);
+    expect(busy?.groupLabels).toEqual({ yes: 'Occupé(e)', no: 'Libre' });
   });
 
   it('leaves out an empty value, a yes / no without value and a column not found', () => {
@@ -171,7 +179,7 @@ describe('eventPreviewGroups: an event of the workspace', () => {
       [null, ['Occupé(e)']],
     ]);
     // « Occupé(e) » with its orange square.
-    expect(groups.find((group) => group.title === 'Parties prenantes')?.lines[1].yesNo).toEqual({ value: true, labels: { yes: 'Occupé(e)', no: 'Libre' }, icons: BUSY_PREVIEW_ICONS });
+    expect(groups.find((group) => group.title === 'Parties prenantes')?.lines[1].yesNo).toEqual({ value: true, labels: { yes: 'Occupé(e)', no: 'Libre' }, icons: BUSY_ICONS });
     expect(linesOf(groups, 'Lieu')).toEqual([
       ['Lieu', ['Salle 2']],
       ['Trajet aller', ['20 min']],

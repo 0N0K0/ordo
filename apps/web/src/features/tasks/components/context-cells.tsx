@@ -6,6 +6,8 @@ import { treeSelectProps } from '../../../components/tree/tree-select';
 import type { TaskContext } from '../hooks/use-task-context';
 import { listDiff } from '../../../components/data-table/selection/bulk-edit';
 import { personOptionRenderer } from '../../../components/people/person-option';
+import { idsOfKind, parsePersonKey, personKey } from '../../../components/people/people-keys';
+import type { ColumnChoice } from '../../../components/data-table/table/data-table';
 
 interface AssigneesCellProps {
   /** Assignees of the row. */
@@ -18,33 +20,62 @@ interface AssigneesCellProps {
   label: string;
   readOnly?: boolean;
   /**
-   * Saves the assignees chosen, with those added and removed (a selection gets the same additions and removals).
+   * Relations an event can be assigned too (people out of the team or household): those of the row, and those offered
+   * (`relationChoices`: without contributor; the archived ones offered only when chosen). Optional. Default = none (a task).
+   */
+  relations?: { ids: readonly string[]; offered: readonly ColumnChoice[]; names: ReadonlyMap<string, string> };
+  /**
+   * Saves the assignees chosen, with those added and removed (a selection gets the same additions and removals), and the
+   * relations chosen (with `relations`).
    * @param {string[]} assigneeIds Assignees chosen.
    * @param {{ added: string[], removed: string[] }} changes Assignees added and removed.
+   * @param {string[]} relationIds Relations chosen (none without `relations`).
    * @returns {void}
    */
-  onSave: (assigneeIds: string[], changes: { added: string[]; removed: string[] }) => void;
+  onSave: (assigneeIds: string[], changes: { added: string[]; removed: string[] }, relationIds: string[]) => void;
 }
 
 /**
- * Assignees cell (tasks, routines): the assignees one under the other with their avatar; a click opens the
- * multi-select of the contributors of the project (the current assignees stay offered).
+ * Assignees cell (tasks, routines, events): the assignees one under the other with their avatar; a click opens the
+ * multi-select of the contributors of the project (the current assignees stay offered), and of the relations for an
+ * event (`relations`, with their initials).
  * @param {AssigneesCellProps} props Component props.
  * @returns {JSX.Element} Cell.
  */
-export function AssigneesCell({ value, projectId, projectIds, context, label, readOnly = false, onSave }: AssigneesCellProps) {
+export function AssigneesCell({ value, projectId, projectIds, context, label, readOnly = false, relations, onSave }: AssigneesCellProps) {
+  // Relations of an event, by their people key (« r:<id> »), after its contributors.
+  const relationKeys = (relations?.ids ?? []).map((id) => personKey('relation', id));
+  const chosen = [...value, ...relationKeys];
+  // The archived ones offered only when chosen; one chosen that is not offered (linked to a contributor since) stays.
+  const offered = unarchived(relations?.offered ?? [], relationKeys, (choice) => choice.value).map(({ value: key, label: name }) => ({ value: key, label: name }));
+  const kept = (relations?.ids ?? []).flatMap((id) => {
+    const key = personKey('relation', id);
+    const name = relations?.names.get(id);
+    return name && !offered.some((option) => option.value === key) ? [{ value: key, label: name }] : [];
+  });
+  const relationOptions = [...offered, ...kept];
   return (
     <EditableMultiSelect
       label={label}
       readOnly={readOnly}
-      value={value}
-      items={value.flatMap((id) => {
-        const contributor = context.contributorById.get(id);
-        return contributor ? [{ id, label: context.contributorName(contributor), icon: <PersonAvatar name={contributor.name} avatarUrl={contributor.avatarUrl} /> }] : [];
-      })}
-      data={context.assignableFor(projectIds ?? [projectId], value).map((contributor) => ({ value: contributor.id, label: context.contributorName(contributor) }))}
+      value={chosen}
+      items={[
+        ...value.flatMap((id) => {
+          const contributor = context.contributorById.get(id);
+          return contributor ? [{ id, label: context.contributorName(contributor), icon: <PersonAvatar name={contributor.name} avatarUrl={contributor.avatarUrl} /> }] : [];
+        }),
+        // A relation: its initials.
+        ...(relations?.ids ?? []).flatMap((id) => {
+          const name = relations?.names.get(id);
+          return name ? [{ id: personKey('relation', id), label: name, icon: <PersonAvatar name={name} /> }] : [];
+        }),
+      ]}
+      data={[...context.assignableFor(projectIds ?? [projectId], value).map((contributor) => ({ value: contributor.id, label: context.contributorName(contributor) })), ...relationOptions]}
       renderOption={personOptionRenderer(context.contributorById, { handle: false })}
-      onSave={(assigneeIds) => onSave(assigneeIds, listDiff(value, assigneeIds))}
+      onSave={(keys) => {
+        const assigneeIds = keys.filter((key) => parsePersonKey(key)?.kind !== 'relation');
+        onSave(assigneeIds, listDiff(value, assigneeIds), idsOfKind(keys, 'relation'));
+      }}
     />
   );
 }

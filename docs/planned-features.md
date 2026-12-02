@@ -45,3 +45,35 @@ Le jour seul ne dit plus de quelle séance il s’agit. Tout ce qui est rangé p
 7. **L’iCalendar** : il y a déjà une entrée par horaire. Le `RECURRENCE-ID` d’une séance modifiée la vise par sa date et son heure.
 
 Les données réelles (commentaires, temps) passent par la migration : c’est là qu’est le risque.
+
+## Agenda : le lieu d’un évènement pas « Occupé(e) »
+
+### Besoin
+
+Un évènement pas « Occupé(e) » laisse faire autre chose pendant, mais à un endroit précis. Exemple : une livraison entre 09:00 et 12:00, « je dois être chez moi ». Pendant ce temps, seules les tâches et routines faisables à cet endroit devraient y être placées, et une routine ailleurs devrait compter son trajet depuis ce lieu.
+
+### Ce qui existe
+
+Un évènement pas « Occupé(e) » ne bloque rien : tâches et routines restent faisables pendant (« Ma journée », blocs de l’agenda, « Faisable maintenant »), et il ne compte pas dans le temps occupé. Son lieu ne compte pas. Les trajets d’une routine ou d’un évènement sont des durées saisies (aller, retour), sans lien avec le lieu de ce qui les entoure. Voir [Règles de l’agenda](business-rules/activities/calendar.md).
+
+### Ce qu’il faut changer
+
+1. **Savoir où se fait une tâche ou une routine** : son « Lieu », ou aucun (faisable partout).
+2. **Pendant un évènement pas « Occupé(e) » qui a un lieu** : seuls les éléments sans lieu ou du même lieu y sont placés (`dayBlocks`) et y sont faisables (`blockingEvent`) ; les autres attendent sa fin, comme pour un évènement « Occupé(e) ».
+3. **Les trajets** : un élément d’un autre lieu juste avant ou après compte un trajet depuis ou vers ce lieu ; reste à décider s’il est saisi ou calculé.
+
+## Agenda : vue par personne
+
+### Besoin
+
+Voir la journée de quelqu’un d’autre que « Moi » : ses blocs, son temps occupé et sa surcharge. Exemple : un responsable regarde si Paul peut prendre une tâche de deux heures jeudi.
+
+### Ce qui existe
+
+Les blocs des routines et des tâches, le temps occupé et l’alerte de surcharge d’un jour sont calculés pour « Moi » seulement : les éléments qui me sont assignés ou sans assigné, les évènements « Occupé(e) » où je suis ou sans personne (`keepsBusy`). Voir [Temps occupé et surcharge d’un jour](business-rules/activities/calendar.md#temps-occupé-et-surcharge-dun-jour-dayload).
+
+### Ce qu’il faut changer
+
+1. **Choisir la personne** dans la vue de l’agenda (réglage de la vue), « Moi » par défaut.
+2. **Calculer pour elle** : `dayBlocks` et `dayLoad` prennent déjà la personne (`meId`) ; la passer depuis la vue.
+3. **Ses créneaux « Indisponible »** et ses heures disponibles : aujourd’hui ceux de l’espace ; dire s’ils valent pour chacun ou par personne.

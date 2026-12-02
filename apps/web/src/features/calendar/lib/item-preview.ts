@@ -1,6 +1,5 @@
 import { formatDuration, readReminders, storedRecurrence, windowText, type ItemLink } from '@ordo/shared';
-import { CheckSquareIcon } from '@phosphor-icons/react';
-import type { DataColumn, YesNoIcons } from '../../../components/data-table/table/data-table';
+import type { DataColumn } from '../../../components/data-table/table/data-table';
 import { previewLine, type PreviewGroup, type PreviewLine } from '../../../components/dialogs/item-preview';
 import { alarmWords, type ReminderTarget } from '../../../components/inputs/reminder-presets';
 import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
@@ -47,29 +46,22 @@ export function previewTarget(props: Record<string, unknown>): PreviewTarget | n
 }
 
 /**
- * Icons of « Occupé(e) » / « Libre » in the preview of an event: an orange square for « Occupé(e) » (its assignees do
- * nothing else), a green square for « Libre ».
- */
-export const BUSY_PREVIEW_ICONS: YesNoIcons = { yes: { icon: CheckSquareIcon, tone: 'warning' }, no: 'check' };
-
-/**
  * Lines of columns of the table of an item, in the order given: each with its values as its table writes them; a yes /
- * no by its square read icon and the name of its value, without the name of its field (the icons of its column, or
- * those given for it in `icons`); an empty value, or a column not found, has none.
+ * no by its square read icon (those of its column) and the name of its value, without the name of its field; an empty
+ * value, or a column not found, has none.
  * @param {readonly DataColumn<R>[]} columns Columns of its table.
  * @param {R} row Row of the item.
  * @param {readonly string[]} ids Columns shown.
- * @param {Readonly<Record<string, YesNoIcons>>} [icons] Icons of yes / no columns, by id, instead of theirs. Optional.
  * @returns {PreviewLine[]} Lines.
  */
-export function columnPreviewLines<R>(columns: readonly DataColumn<R>[], row: R, ids: readonly string[], icons: Readonly<Record<string, YesNoIcons>> = {}): PreviewLine[] {
+export function columnPreviewLines<R>(columns: readonly DataColumn<R>[], row: R, ids: readonly string[]): PreviewLine[] {
   return ids.flatMap((id): PreviewLine[] => {
     const column = columns.find((item) => item.id === id);
     if (!column) return [];
     const values = columnValues(column, row);
     if (!values.length) return [];
     const yesNo = yesNoValue(column, row);
-    if (yesNo !== undefined) return yesNo === null ? [] : [{ label: null, values: [yesNo.name], yesNo: { value: yesNo.value, labels: column.groupLabels, icons: icons[id] ?? column.yesNoIcons } }];
+    if (yesNo !== undefined) return yesNo === null ? [] : [{ label: null, values: [yesNo.name], yesNo: { value: yesNo.value, labels: column.groupLabels, icons: column.yesNoIcons } }];
     return [{ label: column.label, values }];
   });
 }
@@ -115,7 +107,7 @@ const linksLine = (links: readonly ItemLink[]): PreviewLine => ({ label: 'Liens'
  */
 export function eventPreviewGroups(row: Extract<TaskTableRow, { kind: 'event' }>, columns: BlockFieldColumns['events'], routineLabel: (id: string) => string | undefined): PreviewGroup[] {
   const occurrence = row.event;
-  const lines = (ids: readonly string[]) => columnPreviewLines<TaskTableRow>(columns, row, ids, { busy: BUSY_PREVIEW_ICONS });
+  const lines = (ids: readonly string[]) => columnPreviewLines<TaskTableRow>(columns, row, ids);
   const rule = storedRecurrence(occurrence.recurrence);
   return [
     {

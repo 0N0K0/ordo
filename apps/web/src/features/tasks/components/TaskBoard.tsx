@@ -157,7 +157,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
     'EVENT',
     eventRows.map((row) => (row.kind === 'event' ? row.event.key : '')),
   );
-  const columns = useTaskColumns(context, today, { doable: viewUses(views.config, 'doableNow'), eventComments });
+  const columns = useTaskColumns(context, today, { doable: viewUses(views.config, 'doableNow'), eventComments, events: showEvents });
   const rows = useMemo(() => (showEvents ? [...tasks, ...eventRows] : tasks), [showEvents, tasks, eventRows]);
   const view = useDataView({
     tableKey: 'tasks',

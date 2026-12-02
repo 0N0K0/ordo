@@ -1,5 +1,6 @@
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
-import { multiValues, withArchived, type DataColumn } from '../../../components/data-table/table/data-table';
+import { CheckSquareIcon } from '@phosphor-icons/react';
+import { multiValues, withArchived, type DataColumn, type YesNoIcons } from '../../../components/data-table/table/data-table';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
 import { itemChoices } from '../../../components/items/item-look';
 import { categoryOptions, categoryPaths } from '../../../components/tree/category-tree';
@@ -10,6 +11,12 @@ import type { Calendar, CalendarCategory, EventOccurrence } from '../api';
 
 /** Columns of the task table an event fills, filtered as there (label, project, people, place, dates, time, documents). */
 const EVENT_TASK_COLUMNS = ['label', 'project', 'assignees', 'beneficiaries', 'location', 'startDate', 'endDate', 'trackedTime', 'description', 'documents'];
+
+/**
+ * Icons of « Occupé(e) » / « Libre », everywhere the value shows (the filter, the preview of an event): an orange checked
+ * square for « Occupé(e) » (its assignees do nothing else), a green one for « Libre ».
+ */
+export const BUSY_ICONS: YesNoIcons = { yes: { icon: CheckSquareIcon, tone: 'warning' }, no: 'check' };
 
 /** States of an event (to come, ongoing, past, cancelled, postponed), with their badges. */
 const EVENT_STATE_BADGES = Object.entries(EVENT_STATES).map(([id, look]) => ({ id, ...look })) as ColumnState<keyof typeof EVENT_STATES>[];
@@ -89,7 +96,7 @@ export function eventFilterColumns(
       },
     }),
     booleanColumn<TaskTableRow>({ id: 'allDay', label: 'Journée entière', size: 110, groupLabels: { yes: 'Journée entière', no: 'À heures' }, value: (row) => eventOf(row)?.allDay ?? null }),
-    booleanColumn<TaskTableRow>({ id: 'busy', label: 'Occupé(e)', size: 110, groupLabels: { yes: 'Occupé(e)', no: 'Libre' }, value: (row) => eventOf(row)?.busy ?? null }),
+    booleanColumn<TaskTableRow>({ id: 'busy', label: 'Occupé(e)', size: 110, groupLabels: { yes: 'Occupé(e)', no: 'Libre' }, icons: BUSY_ICONS, value: (row) => eventOf(row)?.busy ?? null }),
     booleanColumn<TaskTableRow>({ id: 'recurring', label: 'Récurrent', size: 110, groupLabels: { yes: 'Récurrent', no: 'Ponctuel' }, value: (row) => Boolean(eventOf(row)?.recurrence) }),
   ];
 }

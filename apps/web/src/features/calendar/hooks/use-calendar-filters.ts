@@ -1,5 +1,7 @@
 import { emptyTableFilter, slotSchedules, type CalendarFilterKind, type CalendarViewConfig, type TableFilterGroup } from '@ordo/shared';
 import { useMemo } from 'react';
+import { useRelationChoices } from '../../beneficiaries/hooks/use-beneficiaries';
+import { withRelationChoices } from '../../beneficiaries/lib/relation-choices';
 import type { DataColumn } from '../../../components/data-table/table/data-table';
 import { filterRows, tableFilterFields } from '../../../components/data-table/table/table-engine';
 import type { FilterFields } from '../../../components/filters/FilterBuilder';
@@ -110,7 +112,9 @@ export function useCalendarFilters(config: CalendarFilterConfig, items: Calendar
   const { columns: ephemerisColumns } = useScheduleColumns(true);
   // The « État » of the events (to come, ongoing, past) read again each minute while a filter or a block uses it.
   const now = useNow(filterUses(filters.events, 'state') || Boolean(blockFields?.events.includes('state')), 60_000);
-  const eventColumns = useMemo(() => (context ? eventFilterColumns(taskColumns, context, calendars, categories, now) : []), [taskColumns, context, calendars, categories, now]);
+  // The events, assigned to relations too: offered by their « Assignés » filter (not by that of the tasks).
+  const relations = useRelationChoices();
+  const eventColumns = useMemo(() => (context ? eventFilterColumns(withRelationChoices(taskColumns, relations), context, calendars, categories, now) : []), [taskColumns, relations, context, calendars, categories, now]);
 
   const sections = useMemo(() => {
     const all: (Omit<CalendarFilterSection, 'fields' | 'filter'> & { columns: readonly DataColumn<never>[]; shown: boolean; empty: string })[] = [

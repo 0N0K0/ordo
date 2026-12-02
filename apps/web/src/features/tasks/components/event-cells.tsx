@@ -23,6 +23,9 @@ import { itemCellLabel, stoppedCellField } from '../../../components/data-table/
 import * as fmt from '../../../lib/format';
 import { BeneficiariesCell } from '../../beneficiaries/components/BeneficiariesSelect';
 import type { Beneficiaries } from '../../beneficiaries/hooks/use-beneficiaries';
+import { relationChoices } from '../../beneficiaries/lib/relation-choices';
+import { useTreasurySettings } from '../../treasury/api';
+import { AssigneesCell } from './context-cells';
 import { beneficiariesDiff } from '../../beneficiaries/lib/beneficiaries-diff';
 import { LocationText } from '../../geo/components/LocationText';
 
@@ -138,14 +141,19 @@ function useEventSave(event: EventOccurrence, column: TaskColumn, series = false
 }
 
 /**
- * « Assignés » of an event, as in its form: its contributors (those of its project) and the relations assigned to it, in
- * one multi-select (several in one go), saved when its list closes, each event of a selection changed by the difference.
+ * « Assignés » of an event: the cell of the assignees of the tasks (their avatars), its contributors (those of its
+ * project) and the relations assigned to it (their initials) among its choices; saved when its list closes, as one
+ * field (contributors and relations), each event of a selection changed by the difference (`beneficiariesDiff`).
  * @param {{ event: EventOccurrence, context: TaskContext }} props Occurrence and task context.
  * @returns {JSX.Element} Cell.
  */
 export function EventPeopleCell({ event, context }: { event: EventOccurrence; context: TaskContext }) {
   const save = useEventSave(event, 'assignees', true);
   const label = useEventCellLabel(event, 'assignees', 'Personnes');
+  const { data: treasury } = useTreasurySettings();
+  const relations = treasury?.treasuryRelations ?? [];
+  const offered = relationChoices(relations);
+  const names = new Map(relations.map((relation) => [relation.id, relation.name]));
   /**
    * Assignees of an event in the shape of beneficiaries (contributors, relations).
    * @param {EventOccurrence} item Occurrence.
@@ -153,13 +161,15 @@ export function EventPeopleCell({ event, context }: { event: EventOccurrence; co
    */
   const assignees = (item: EventOccurrence): Beneficiaries => ({ beneficiaryIds: item.contributorIds, beneficiaryRelationIds: item.relationIds });
   return (
-    <BeneficiariesCell
-      value={assignees(event)}
+    <AssigneesCell
+      value={event.contributorIds}
+      projectId={event.projectId ?? null}
+      context={context}
       label={label}
-      contributors={context.assignableFor([event.projectId ?? null], event.contributorIds)}
-      onSave={(chosen) =>
+      relations={{ ids: event.relationIds, offered, names }}
+      onSave={(contributorIds, _changes, relationIds) =>
         void save((target) => {
-          const { beneficiaryIds, beneficiaryRelationIds } = beneficiariesDiff(assignees(target), assignees(event), chosen);
+          const { beneficiaryIds, beneficiaryRelationIds } = beneficiariesDiff(assignees(target), assignees(event), { beneficiaryIds: contributorIds, beneficiaryRelationIds: relationIds });
           return { contributorIds: beneficiaryIds, relationIds: beneficiaryRelationIds };
         })
       }

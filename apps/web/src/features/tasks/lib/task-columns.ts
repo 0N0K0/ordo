@@ -75,8 +75,6 @@ interface TaskColumnExtras {
   slotSchedules?: ColumnChoice[];
   /** Comments by occurrence of the events listed (their key). */
   eventComments?: ReadonlyMap<string, number>;
-  /** Relations an event can be assigned (`relationChoices`): choices of the « Assignés » filter. */
-  relationChoices?: ColumnChoice[];
 }
 
 /**
@@ -250,7 +248,7 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
         return {
           kind: 'choices',
           value: (row) => (row.kind === 'task' ? withMe(row.task.assigneeIds) : eventAssigneeKeys(withMe(row.event.contributorIds), row.event.relationIds)),
-          options: [...people, ...(extras.relationChoices ?? [])],
+          options: people,
         };
       case 'tags':
         return {

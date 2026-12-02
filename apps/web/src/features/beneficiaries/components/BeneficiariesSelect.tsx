@@ -47,24 +47,11 @@ export function BeneficiariesSelect({ value, onChange, label = BENEFICIARIES_LAB
 }
 
 /**
- * « Bénéficiaires » cell of a table (also « Assignés » of an event: contributors and relations): chosen in place, saved
- * once the list closes.
- * @param {{ value: Beneficiaries, label: string, contributors?: readonly Contributor[], readOnly?: boolean, onSave: (value: Beneficiaries) => void }} props Component props: the contributors offered (those of a project; optional, default = all of them).
+ * « Bénéficiaires » cell of a table: chosen in place, saved once the list closes.
+ * @param {{ value: Beneficiaries, label: string, readOnly?: boolean, onSave: (value: Beneficiaries) => void }} props Component props.
  * @returns {JSX.Element} Cell.
  */
-export function BeneficiariesCell({
-  value,
-  label,
-  contributors,
-  readOnly = false,
-  onSave,
-}: {
-  value: Beneficiaries;
-  label: string;
-  contributors?: readonly Contributor[];
-  readOnly?: boolean;
-  onSave: (value: Beneficiaries) => void;
-}) {
-  const { options, renderOption } = useBeneficiaries(value, contributors);
+export function BeneficiariesCell({ value, label, readOnly = false, onSave }: { value: Beneficiaries; label: string; readOnly?: boolean; onSave: (value: Beneficiaries) => void }) {
+  const { options, renderOption } = useBeneficiaries(value);
   return <EditableMultiSelect label={label} value={beneficiaryKeys(value)} data={options} renderOption={renderOption} readOnly={readOnly} onSave={(next) => onSave(beneficiariesOf(next))} />;
 }

@@ -1,3 +1,4 @@
+import type { ColumnChoice, DataColumn } from '../../../components/data-table/table/data-table';
 import { personKey } from '../../../components/people/people-keys';
 
 /**
@@ -17,3 +18,18 @@ export const relationChoices = (relations: readonly { id: string; name: string; 
  * @returns {string[]} Values.
  */
 export const eventAssigneeKeys = (contributors: readonly string[], relationIds: readonly string[]): string[] => [...contributors, ...relationIds.map((id) => personKey('relation', id))];
+
+/**
+ * Columns of the task table where events are filtered (the task table listing events, the « Évènements » section of the
+ * agenda): the relations offered too in the « Assignés » filter (an event can be assigned to them, a task never).
+ * @param {readonly DataColumn<R>[]} columns Columns.
+ * @param {readonly ColumnChoice[]} choices Relations offered (`relationChoices`).
+ * @returns {DataColumn<R>[]} Columns.
+ */
+export function withRelationChoices<R>(columns: readonly DataColumn<R>[], choices: readonly ColumnChoice[]): DataColumn<R>[] {
+  return columns.map((column) => {
+    const { filter } = column;
+    if (column.id !== 'assignees' || !choices.length || !filter || filter.kind !== 'choices') return column;
+    return { ...column, filter: { ...filter, options: [...filter.options, ...choices] } };
+  });
+}
