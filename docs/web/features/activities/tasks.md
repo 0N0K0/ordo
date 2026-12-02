@@ -81,7 +81,7 @@ Interne : `LabelDocuments` (documents CRUD par type de libellé), `useTasksMutat
   - Vues (`useTableViews`, `tableKey: 'tasks'`) avec les premières vues `TASK_VIEWS` (« En cours », « Mes tâches », « Toutes ») qui partent des colonnes par défaut du tableau `tasks` dans l’espace (lues par `useTableViews`).
   - Options de vue `events` et `eventPeriod` : lignes d’évènements (`useCalendarEvents`) mêlées aux tâches.
   - `handleMove` (interne) : glisser-déposer → `moveTask`, ou `bulkUpdateTasks` vers un autre groupe (statut, priorité, type, jalon, assigné, étiquette, sprint).
-  - `cells` (interne) : cellules d’une tâche (cellules de `inline-cells`, `extra-cells`) ou d’un évènement (`event-cells`) ; avant le libellé d’une tâche, `TaskStateIcon`, puis `TaskDayAlert` quand elle est dans les `alerts` de `useDayBlocks(null)` (aucun jour avec assez de temps jusqu’à son échéance).
+  - `cells` (interne) : cellules d’une tâche (cellules de `inline-cells`, `extra-cells`) ou d’un évènement (`event-cells`) ; avant le libellé d’une tâche, `TaskStateIcon`.
   - Menu de ligne (`RowActions`), ligne d’ajout (`AddTaskRow` avec `groupDefaults`), actions de sélection (`useTaskSelectionActions`).
 - Constantes internes : `EVENT_PERIOD_LABELS` (libellés des périodes), `TASK_VIEWS`.
 
@@ -218,7 +218,7 @@ Internes : `NEW_LABEL_TITLES`, `useLabelCreator(kind)` (ouvre le formulaire du l
 
 ### `components/TaskDayAlert.tsx`
 
-- `TaskDayAlert({ withWords?, size? })` : alerte d’une tâche dont aucun jour jusqu’à son échéance n’a assez de temps (`useDayBlocks`, `alerts` ; règle dans [Agenda › Jour d’une tâche](../../../features/activities/calendar.md#ce-que-lagenda-affiche)) : triangle orange (`YesNoIcon`, `WARNING_YES_ICONS`) nommé « Planning à réorganiser pour pouvoir réaliser la tâche dans le temps imparti » (`TASK_DAY_ALERT`, infobulle et nom accessible) ; `withWords` : les mots à côté (`AlertWords`). La seule brique de ce badge : ligne du tableau (`TaskBoard`), panneau (`TaskPanel`), « Ma journée » (`MyDayRowView`), agenda (`CalendarPage`, élément de la ligne journée entière).
+- `TaskDayAlert({ withWords?, size? })` : alerte d’une tâche dont aucun jour jusqu’à son échéance n’a assez de temps (`useDayBlocks`, `alerts` ; règle dans [Agenda › Jour d’une tâche](../../../features/activities/calendar.md#ce-que-lagenda-affiche)) : triangle orange (`YesNoIcon`, `WARNING_YES_ICONS`) nommé « Planning à réorganiser pour pouvoir réaliser la tâche dans le temps imparti » (`TASK_DAY_ALERT`, infobulle et nom accessible) ; `withWords` : les mots à côté (`AlertWords`). La seule brique de ce badge : « Ma journée » (`MyDayRowView`), agenda (`CalendarPage`, élément de la ligne journée entière).
 
 ### `components/TaskDoneButton.tsx`
 
