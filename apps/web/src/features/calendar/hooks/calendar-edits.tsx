@@ -36,6 +36,8 @@ export interface RoutineOccurrenceRef {
   slot: RoutineSlotTimes;
   /** Cancelled (shown struck through): only given back. Optional. Default = false. */
   cancelled?: boolean;
+  /** « Motif » of its exception, cancelled. Optional. Default = none. */
+  reason?: string | null;
   /** Of an archived routine, before its archiving: read only. Optional. Default = false. */
   archived?: boolean;
 }

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { booleanColumn } from '../src/components/data-table/table/boolean-column';
 import type { DataColumn } from '../src/components/data-table/table/data-table';
-import { previewLine, shownPreviewGroups } from '../src/components/dialogs/item-preview';
+import { commentsShown, previewLine, shownPreviewGroups, withLines } from '../src/components/dialogs/item-preview';
 import { PANEL_GROUPS } from '../src/components/panels/panel-groups';
 import type { Routine } from '../src/features/routines/api';
 import type { Task } from '../src/features/tasks/api';
 import type { TaskTableRow } from '../src/features/tasks/lib/task-columns';
 import type { CalendarSubscription, EventOccurrence } from '../src/features/calendar/api';
 import type { RoutineOccurrenceRef } from '../src/features/calendar/hooks/calendar-edits';
-import { columnPreviewLines, eventPreviewGroups, previewTarget, routinePreviewGroups, subscribedPreviewGroups, taskPreviewGroups } from '../src/features/calendar/lib/item-preview';
+import { BUSY_PREVIEW_ICONS, columnPreviewLines, eventPreviewGroups, previewTarget, routineCancelReason, routinePreviewGroups, subscribedPreviewGroups, taskPreviewGroups } from '../src/features/calendar/lib/item-preview';
 
 /**
  * A column of a test table, read from a field of the item of its row.
@@ -106,10 +106,21 @@ describe('columnPreviewLines: values of the columns of the table of the item', (
     ]);
   });
 
-  it('tells a yes / no by the name of its value, without the name of the field', () => {
-    expect(columnPreviewLines(COLUMNS, row, ['busy'])).toEqual([{ label: null, values: ['Occupé(e)'] }]);
+  it('tells a yes / no by its read icon and the name of its value, without the name of the field', () => {
+    const [busy] = columnPreviewLines(COLUMNS, row, ['busy']);
+    expect(busy).toMatchObject({ label: null, values: ['Occupé(e)'], yesNo: { value: true, labels: { yes: 'Occupé(e)', no: 'Libre' } } });
+    // The icons of its column, unless others are given for it.
+    expect(busy.yesNo?.icons).toBeUndefined();
     const free: TaskTableRow = { kind: 'event', key: 'e1', event: { ...EVENT, busy: false } };
-    expect(columnPreviewLines(COLUMNS, free, ['busy'])).toEqual([{ label: null, values: ['Libre'] }]);
+    const [line] = columnPreviewLines(COLUMNS, free, ['busy'], { busy: BUSY_PREVIEW_ICONS });
+    expect(line).toMatchObject({ values: ['Libre'], yesNo: { value: false, icons: BUSY_PREVIEW_ICONS } });
+  });
+
+  it('shows « Occupé(e) » as an orange square and « Libre » as a green one', () => {
+    expect(BUSY_PREVIEW_ICONS.no).toBe('check');
+    expect(BUSY_PREVIEW_ICONS.check).toBeUndefined();
+    expect(BUSY_PREVIEW_ICONS.yes).toMatchObject({ tone: 'warning' });
+    expect((BUSY_PREVIEW_ICONS.yes as { outline?: boolean }).outline).toBeFalsy();
   });
 
   it('leaves out an empty value, a yes / no without value and a column not found', () => {
@@ -159,6 +170,8 @@ describe('eventPreviewGroups: an event of the workspace', () => {
       ['Assignés', ['Alice', 'Bob']],
       [null, ['Occupé(e)']],
     ]);
+    // « Occupé(e) » with its orange square.
+    expect(groups.find((group) => group.title === 'Parties prenantes')?.lines[1].yesNo).toEqual({ value: true, labels: { yes: 'Occupé(e)', no: 'Libre' }, icons: BUSY_PREVIEW_ICONS });
     expect(linesOf(groups, 'Lieu')).toEqual([
       ['Lieu', ['Salle 2']],
       ['Trajet aller', ['20 min']],
@@ -195,7 +208,7 @@ describe('routinePreviewGroups and taskPreviewGroups: the groups of their forms'
     const routine = { id: 'r1', label: 'Café', reminders: [], savedCountdownIds: [], links: [], location: 'Cuisine' } as unknown as Routine;
     const columns: DataColumn<Routine>[] = [{ id: 'location', label: 'Lieu', size: 100, text: (item) => item.location ?? '' }];
     const occurrence = { routine, date: '2026-11-03', dueDate: '2026-11-03', slot: { index: 0, fromTime: '07:00', dueTime: '08:00' } } as RoutineOccurrenceRef;
-    const groups = shownPreviewGroups(routinePreviewGroups(occurrence, columns, true));
+    const groups = shownPreviewGroups(routinePreviewGroups(occurrence, columns, { optional: true }));
     expect(linesOf(groups, null)).toEqual([[null, ['Mardi 3 novembre 2026, 07:00–08:00 (facultatif)']]]);
     expect(groups.map((group) => group.title)).toEqual([null, 'Lieu']);
   });
@@ -206,5 +219,49 @@ describe('routinePreviewGroups and taskPreviewGroups: the groups of their forms'
     expect(groups.map((group) => group.title)).toEqual([null, 'Classement', 'Charge']);
     expect(linesOf(groups, 'Classement')).toEqual([['Statut', ['À faire']]]);
     expect(linesOf(groups, 'Charge')).toEqual([['Durée', ['1 h 30']]]);
+  });
+});
+
+describe('routinePreviewGroups: the repetition of the routine in words', () => {
+  it('writes its repetition, a line each, in « Planification »', () => {
+    const routine = { id: 'r1', label: 'Café', reminders: [], savedCountdownIds: [], links: [] } as unknown as Routine;
+    const occurrence = { routine, date: '2026-11-03', dueDate: '2026-11-03', slot: { index: 0, fromTime: null, dueTime: null } } as RoutineOccurrenceRef;
+    const groups = shownPreviewGroups(routinePreviewGroups(occurrence, [], { repetition: ['Tous les jours · avant 08:00'] }));
+    expect(linesOf(groups, PANEL_GROUPS.planning)).toEqual([['Répétition', ['Tous les jours · avant 08:00']]]);
+  });
+});
+
+describe('withLines: what reading components draw, in their group', () => {
+  it('adds lines at the end of the group, the group when missing, nothing without line', () => {
+    const groups = [{ title: 'Ressources', lines: [previewLine('Liens', ['a'])] }];
+    const content = { label: 'Fiches', values: [], content: 'fiches' };
+    expect(withLines(groups, 'Ressources', [content])[0].lines).toHaveLength(2);
+    expect(withLines([], 'Ressources', [content])).toEqual([{ title: 'Ressources', lines: [content] }]);
+    expect(withLines(groups, 'Ressources', [])).toEqual(groups);
+    // A line drawn by a component is kept.
+    expect(shownPreviewGroups([{ title: 'Ressources', lines: [content] }])).toHaveLength(1);
+  });
+});
+
+describe('commentsShown: no comment, no section', () => {
+  it('shows the comments only when there are some', () => {
+    expect(commentsShown(undefined)).toBe(false);
+    expect(commentsShown([])).toBe(false);
+    expect(commentsShown([{ id: 'c1' }])).toBe(true);
+  });
+});
+
+describe('routineCancelReason: the reason of a cancelled occurrence of a routine', () => {
+  const occurrence = { routine: { id: 'r1' }, date: '2026-11-03', dueDate: '2026-11-03', slot: { index: 0, fromTime: null, dueTime: null }, cancelled: true, reason: 'Fermeture' } as unknown as RoutineOccurrenceRef;
+
+  it('reads it from the occurrence of the cache, else from the occurrence clicked', () => {
+    expect(routineCancelReason(occurrence)).toBe('Fermeture');
+    expect(routineCancelReason(occurrence, { cancelled: true, reason: 'Grève' })).toBe('Grève');
+    expect(routineCancelReason(occurrence, { cancelled: true, reason: null })).toBeNull();
+  });
+
+  it('has none when the occurrence is not cancelled (given back since)', () => {
+    expect(routineCancelReason(occurrence, { cancelled: false, reason: 'Fermeture' })).toBeNull();
+    expect(routineCancelReason({ ...occurrence, cancelled: false })).toBeNull();
   });
 });

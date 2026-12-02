@@ -83,10 +83,22 @@ export function columnValues<R>(column: DataColumn<R>, row: R): string[] {
  * @returns {string | null | undefined} Name of its value.
  */
 export function yesNoName<R>(column: DataColumn<R>, row: R): string | null | undefined {
+  const yesNo = yesNoValue(column, row);
+  return yesNo && yesNo.name;
+}
+
+/**
+ * Value of a yes / no column for a row, with its name (`yesNoName`): null when it has none; undefined for a column that
+ * is not a named yes / no.
+ * @param {DataColumn<R>} column Column.
+ * @param {R} row Row.
+ * @returns {{ value: boolean, name: string } | null | undefined} Value and its name.
+ */
+export function yesNoValue<R>(column: DataColumn<R>, row: R): { value: boolean; name: string } | null | undefined {
   const { filter } = column;
   if (!filter || filter.kind !== 'boolean' || !column.groupLabels) return undefined;
   const yes = filter.value(row);
-  return yes === null ? null : yes ? column.groupLabels.yes : column.groupLabels.no;
+  return yes === null ? null : { value: yes, name: yes ? column.groupLabels.yes : column.groupLabels.no };
 }
 
 /**

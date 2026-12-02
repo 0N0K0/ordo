@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { ItemPreview } from '../../../components/dialogs/ItemPreview';
+import { commentsShown, withLines } from '../../../components/dialogs/item-preview';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { PostponedBadge } from '../../../components/feedback/PostponedBadge';
@@ -12,19 +13,24 @@ import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { calendarPath } from '../../../app/pages';
 import * as fmt from '../../../lib/format';
 import { archivedIds } from '../../../lib/archive';
+import { useComments } from '../../comments/api';
 import { Comments } from '../../comments/components/Comments';
 import { useRoutinesData } from '../../routines/api';
+import { routineRepetitionWords } from '../../routines/lib/routine-format';
+import { useTaskComments } from '../../tasks/api';
 import { TaskComments } from '../../tasks/components/TaskComments';
 import { TaskDoneButton } from '../../tasks/components/TaskDoneButton';
 import { taskNumber, useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
 import { switchWorkspace } from '../../workspaces/lib/switch';
 import { useCalendars } from '../api';
 import { useCachedOccurrence } from '../hooks/use-cached-occurrence';
+import { usePreviewResources } from '../hooks/use-preview-resources';
+import { useSlotChoices } from '../hooks/use-slot-sources';
 import type { BlockFieldColumns } from '../lib/block-fields';
 import { isArchivedOccurrence } from '../lib/calendar-events';
 import { eventRow } from '../lib/event-filter-columns';
 import { taskRow } from '../../tasks/lib/task-columns';
-import { eventPreviewGroups, routinePreviewGroups, subscribedPreviewGroups, taskPreviewGroups, type PreviewTarget } from '../lib/item-preview';
+import { eventPreviewGroups, routineCancelReason, routinePreviewGroups, subscribedPreviewGroups, taskPreviewGroups, type PreviewTarget } from '../lib/item-preview';
 import { RoutineOccurrenceTick } from './RoutineOccurrenceTick';
 
 interface CalendarItemPreviewProps {
@@ -54,7 +60,7 @@ function EditActions({ onEdit, onClose }: { onEdit: () => void; onClose: () => v
 
 /**
  * Read preview of an occurrence of an event of the workspace: « Annulé », « Reporté », « Archivé », its lines grouped as
- * its form, its description, its comments (read only), « Modifier ».
+ * its form (its documents, sheets as links), its description, its comments when it has some (read only), « Modifier ».
  * @param {{ target: Extract<PreviewTarget, { kind: 'event' }>, columns: BlockFieldColumns, context: TaskContext | null, actions: ReactNode }} props Event, columns, task context, footer.
  * @returns {JSX.Element} Preview.
  */
@@ -64,16 +70,23 @@ function EventPreview({ target, columns, context, actions }: { target: Extract<P
   const { data: routines } = useRoutinesData();
   const archived = isArchivedOccurrence(occurrence, archivedIds(calendars?.calendars ?? []));
   const routineLabel = (id: string) => routines?.routines.find((routine) => routine.id === id)?.label;
+  const resources = usePreviewResources({ documents: occurrence, sheets: { eventId: occurrence.eventId } });
+  const { data: comments } = useComments('EVENT', occurrence.eventId, occurrence.occurrenceDate ?? null);
   return (
     <ItemPreview
       badges={[occurrence.calledOff && <CancelledBadge reason={occurrence.reason} />, occurrence.postponedTo.length > 0 && <PostponedBadge />, archived && <ArchivedBadge />]}
-      groups={eventPreviewGroups(eventRow(occurrence), columns.events, routineLabel)}
+      groups={withLines(eventPreviewGroups(eventRow(occurrence), columns.events, routineLabel), PANEL_GROUPS.resources, resources)}
       description={occurrence.description}
       targets={context?.targetsFor(occurrence.projectId ?? null) ?? NO_TARGETS}
-      comments={{
-        title: commentsTitle(occurrence.occurrenceDate ?? null),
-        thread: <Comments target="EVENT" id={occurrence.eventId} occurrenceDate={occurrence.occurrenceDate ?? null} projectId={occurrence.projectId ?? null} title={null} readOnly />,
-      }}
+      // No comment: no section.
+      comments={
+        commentsShown(comments)
+          ? {
+              title: commentsTitle(occurrence.occurrenceDate ?? null),
+              thread: <Comments target="EVENT" id={occurrence.eventId} occurrenceDate={occurrence.occurrenceDate ?? null} projectId={occurrence.projectId ?? null} title={null} readOnly />,
+            }
+          : undefined
+      }
       actions={actions}
     />
   );
@@ -81,27 +94,33 @@ function EventPreview({ target, columns, context, actions }: { target: Extract<P
 
 /**
  * Read preview of an occurrence of a routine: its state button (« Faite le », its time changed, unticked; not on a
- * cancelled occurrence nor one of an archived routine), « Annulée », « Archivée », its lines grouped as the routine
- * form, its description, the comments of the occurrence (read only), « Modifier ».
+ * cancelled occurrence nor one of an archived routine), « Annulée » with its reason, « Archivée », its lines grouped as
+ * the routine form (its repetition in words, its documents and sheets), its description, the comments of the occurrence
+ * when it has some (read only), « Modifier ».
  * @param {{ target: Extract<PreviewTarget, { kind: 'routine' }>, columns: BlockFieldColumns, context: TaskContext | null, actions: ReactNode }} props Occurrence, columns, task context, footer.
  * @returns {JSX.Element} Preview.
  */
 function RoutinePreview({ target, columns, context, actions }: { target: Extract<PreviewTarget, { kind: 'routine' }>; columns: BlockFieldColumns; context: TaskContext | null; actions: ReactNode }) {
   const { occurrence, movedFrom } = target;
-  const { currentSlot, cachedRoutine } = useCachedOccurrence(occurrence, movedFrom);
+  const { current, currentSlot, cachedRoutine } = useCachedOccurrence(occurrence, movedFrom);
   const routine = cachedRoutine ?? occurrence.routine;
   const archived = Boolean(occurrence.archived) || routine.archived;
+  const { names } = useSlotChoices();
+  const resources = usePreviewResources({ documents: routine, sheets: { routineId: routine.id } });
+  const { data: comments } = useComments('ROUTINE', routine.id, occurrence.date);
   return (
     <ItemPreview
       status={!occurrence.cancelled && !archived && <RoutineOccurrenceTick occurrence={occurrence} movedFrom={movedFrom} />}
-      badges={[occurrence.cancelled && <CancelledBadge feminine />, archived && <ArchivedBadge feminine />]}
-      groups={routinePreviewGroups({ ...occurrence, routine }, columns.routines, Boolean(currentSlot?.optional))}
+      badges={[occurrence.cancelled && <CancelledBadge feminine reason={routineCancelReason(occurrence, current)} />, archived && <ArchivedBadge feminine />]}
+      groups={withLines(routinePreviewGroups({ ...occurrence, routine }, columns.routines, { optional: Boolean(currentSlot?.optional), repetition: routineRepetitionWords(routine, names) }), PANEL_GROUPS.resources, resources)}
       description={routine.description}
       targets={context?.targetsFor(routine.projectId ?? null) ?? NO_TARGETS}
-      comments={{
-        title: commentsTitle(occurrence.date),
-        thread: <Comments target="ROUTINE" id={routine.id} occurrenceDate={occurrence.date} projectId={routine.projectId ?? null} title={null} readOnly />,
-      }}
+      // No comment: no section.
+      comments={
+        commentsShown(comments)
+          ? { title: commentsTitle(occurrence.date), thread: <Comments target="ROUTINE" id={routine.id} occurrenceDate={occurrence.date} projectId={routine.projectId ?? null} title={null} readOnly /> }
+          : undefined
+      }
       actions={actions}
     />
   );
@@ -109,13 +128,15 @@ function RoutinePreview({ target, columns, context, actions }: { target: Extract
 
 /**
  * Read preview of a task, read from the tasks loaded (its state changed here shows at once): its state button (closed
- * as done or reopened, as in its rows), its number, « Archivée », its lines grouped as its panel, its description, its
- * comments (read only), « Modifier ».
+ * as done or reopened, as in its rows), its number, « Archivée », its lines grouped as its panel (its documents, sheets and
+ * shopping lists), its description, its comments when it has some (read only), « Modifier ».
  * @param {{ target: Extract<PreviewTarget, { kind: 'task' }>, columns: BlockFieldColumns, context: TaskContext | null, actions: ReactNode }} props Task, columns, task context, footer.
  * @returns {JSX.Element} Preview.
  */
 function TaskPreview({ target, columns, context, actions }: { target: Extract<PreviewTarget, { kind: 'task' }>; columns: BlockFieldColumns; context: TaskContext | null; actions: ReactNode }) {
   const task = context?.taskById.get(target.task.id) ?? target.task;
+  const resources = usePreviewResources({ documents: task, sheets: { taskId: task.id }, taskId: task.id });
+  const { data: comments } = useTaskComments(task.id);
   return (
     <ItemPreview
       status={
@@ -127,10 +148,11 @@ function TaskPreview({ target, columns, context, actions }: { target: Extract<Pr
         </Group>
       }
       badges={[task.archived && <ArchivedBadge feminine />]}
-      groups={taskPreviewGroups(taskRow(task), columns.tasks)}
+      groups={withLines(taskPreviewGroups(taskRow(task), columns.tasks), PANEL_GROUPS.resources, resources)}
       description={task.description}
       targets={context?.targetsFor(task.projectId ?? null) ?? NO_TARGETS}
-      comments={context ? { title: PANEL_GROUPS.comments, thread: <TaskComments task={task} context={context} readOnly /> } : undefined}
+      // No comment: no section.
+      comments={context && commentsShown(comments) ? { title: PANEL_GROUPS.comments, thread: <TaskComments task={task} context={context} readOnly /> } : undefined}
       actions={actions}
     />
   );

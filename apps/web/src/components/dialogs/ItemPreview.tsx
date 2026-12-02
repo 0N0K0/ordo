@@ -1,5 +1,6 @@
 import { Group, Stack, Text } from '@mantine/core';
 import { Fragment, type ReactNode } from 'react';
+import { YesNoIcon } from '../data-table/cells/YesNoIcon';
 import { ItemLinks } from '../items/ItemLinks';
 import { MarkdownView } from '../markdown/MarkdownView';
 import type { ReferenceTargets } from '../markdown/remark-references';
@@ -41,12 +42,20 @@ function PreviewLines({ lines }: { lines: readonly PreviewLine[] }) {
           )}
           <dd className={`${classes.values} ${line.label ? '' : classes.whole}`}>
             <Stack gap={2}>
-              {line.values.map((value, position) => (
-                <Text key={`${value}-${position}`} size="sm">
-                  {value}
-                </Text>
-              ))}
+              {line.values.map((value, position) =>
+                line.yesNo ? (
+                  <Group key={`${value}-${position}`} gap={6} wrap="nowrap">
+                    <YesNoIcon value={line.yesNo.value} labels={line.yesNo.labels} icons={line.yesNo.icons} size={16} decorative />
+                    <Text size="sm">{value}</Text>
+                  </Group>
+                ) : (
+                  <Text key={`${value}-${position}`} size="sm">
+                    {value}
+                  </Text>
+                ),
+              )}
               {line.links && <ItemLinks links={line.links} />}
+              {line.content}
             </Stack>
           </dd>
         </div>

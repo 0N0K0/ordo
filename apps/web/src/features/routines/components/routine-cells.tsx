@@ -2,7 +2,7 @@ import { useSlotChoices } from '../../calendar/hooks/use-slot-sources';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { Box, Text, UnstyledButton } from '@mantine/core';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
-import { mapById, readSlotCondition, type RoutineCase, routineSchema } from '@ordo/shared';
+import { mapById, routineSchema } from '@ordo/shared';
 import { useState, type ReactNode } from 'react';
 
 import { categoryOptions, categoryTree } from '../../../components/tree/category-tree';
@@ -13,7 +13,7 @@ import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useRoutinesData, type Routine, type RoutineCategory } from '../api';
 import { routineCellLabel, routinesLabel, useRoutineCellEdit } from '../lib/routine-cell-edit';
 import { listDiff } from '../../../components/data-table/selection/bulk-edit';
-import { linkableRoutine, routinePath, routineRepetitionLines, ruleOf, waitingFor } from '../lib/routine-format';
+import { linkableRoutine, routinePath, routineRepetitionWords, waitingFor } from '../lib/routine-format';
 import { openRoutineForm } from '../lib/open-routine-form';
 import { RoutineRepetitionModal } from './RoutineSchedule';
 import { treeSelectProps } from '../../../components/tree/tree-select';
@@ -187,10 +187,7 @@ export function ProjectCell({ routine, readOnly = false, context }: CellProps & 
  */
 export function RepetitionText({ routine }: { routine: Routine }) {
   const { names } = useSlotChoices();
-  const lines = routineRepetitionLines(
-    { startDate: routine.startDate, cases: routine.cases as RoutineCase[], recurrence: ruleOf(routine), slotCondition: readSlotCondition(routine.slotCondition) },
-    names,
-  );
+  const lines = routineRepetitionWords(routine, names);
   return (
     <Box px={6} style={{ minWidth: 0 }}>
       <StackedLines lines={lines} size="xs" c="dimmed" />

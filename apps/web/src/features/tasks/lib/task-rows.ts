@@ -10,6 +10,7 @@ import type { Task } from '../api';
 import type { TaskContext } from '../hooks/use-task-context';
 import { beneficiaryNames } from '../../beneficiaries/hooks/use-beneficiaries';
 import { collator } from '../../../lib/text';
+import { eventAssigneeNames } from './export';
 
 type SortValue = string | number | null;
 
@@ -123,10 +124,8 @@ export function eventSortValue(event: EventOccurrence, column: TaskSortKey, cont
       return event.label;
     case 'project':
       return event.projectId ? context.projectLabel(event.projectId) : null;
-    case 'assignees': {
-      const names = event.contributorIds.map((id) => context.contributorById.get(id)?.name ?? '').sort(collator.compare);
-      return names[0] ?? null;
-    }
+    case 'assignees':
+      return eventAssigneeNames(event, context).sort(collator.compare)[0] ?? null;
     case 'startDate':
       return `${event.startDate} ${event.startTime ?? ''}`.trim();
     case 'endDate':

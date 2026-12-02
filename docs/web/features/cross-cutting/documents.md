@@ -35,8 +35,18 @@ Garde eslint : `taggedKey` / `taggedIds` avec `'lib'` ou `'res'` hors de ce fich
 
 ### `components/DocumentsPicker.tsx`
 
-`DocumentsPicker({ documents, options, label, action?, removable?, readOnly?, onSave })` : documents liés, les mêmes partout : badges `FileBadge` (infobulle « Bibliothèque · dossier » ou « Projet X »), ouverts d’un clic (un fichier de l’application dans la visionneuse, `handleFileClick`, un lien dans un nouvel onglet), retirés par leur croix avec `removable` ; crayon (`action`, « Choisir les documents » par défaut) ouvrant un `BatchMultiSelect` groupé dans une bulle ; les documents liés absents des options restent proposés (groupe « Choisis »). Utilisé par `DocumentsField` et `DocumentsCell` (trésorerie, « Choisir les pièces justificatives »).
+`DocumentsPicker({ documents, options, label, action?, removable?, readOnly?, onSave })` : documents liés, les mêmes partout : leurs badges (`DocumentBadges`), retirés par leur croix avec `removable` ; crayon (`action`, « Choisir les documents » par défaut) ouvrant un `BatchMultiSelect` groupé dans une bulle ; les documents liés absents des options restent proposés (groupe « Choisis »). Utilisé par `DocumentsField` et `DocumentsCell` (trésorerie, « Choisir les pièces justificatives »).
+
+### `components/DocumentBadges.tsx`
+
+`DocumentBadges({ documents, onRemove? })` : badges des documents liés à un élément, l’un sous l’autre (`StackedValues`) : `FileBadge` (infobulle « Bibliothèque · dossier » ou « Projet X »), ouverts d’un clic (un fichier de l’application dans la visionneuse, `handleFileClick`, un lien dans un nouvel onglet), retirés par leur croix avec `onRemove`. Utilisé par `DocumentsPicker` et l’aperçu de l’agenda (`usePreviewResources`).
 
 ### `components/DocumentsField.tsx`
 
-`DocumentsField({ value, projectId, inTree, readOnly?, description?, error?, onChange })` : champ « Documents » du groupe « Ressources » des panneaux d’une tâche, d’une routine et d’un évènement (`LabeledField`) : les documents de `value` résolus par `useDocumentOptions`, « Aucun document. » sinon, `DocumentsPicker` amovible ; proposés : la bibliothèque et les documents des projets de l’arborescence (`inTree`, `inProjectTree` des tâches), groupés par `documentGroups` (le projet de l’élément d’abord). Chaque changement passe par `onChange` (enregistré tout de suite). Utilisé par `TaskPanel` (`save`), `RoutineForm` et `EventForm` (`form.setValues`, `useFieldSave` ; sur « Cette occurrence », en lecture seule).
+`DocumentsField({ value, projectId, inTree, readOnly?, description?, error?, onChange })` : champ « Documents » du groupe « Ressources » des panneaux d’une tâche, d’une routine et d’un évènement (`LabeledField`) : les documents de `value` résolus par `useLinkedDocuments`, « Aucun document. » sinon, `DocumentsPicker` amovible ; proposés : la bibliothèque et les documents des projets de l’arborescence (`inTree`, `inProjectTree` des tâches), groupés par `documentGroups` (le projet de l’élément d’abord). Chaque changement passe par `onChange` (enregistré tout de suite). Utilisé par `TaskPanel` (`save`), `RoutineForm` et `EventForm` (`form.setValues`, `useFieldSave` ; sur « Cette occurrence », en lecture seule).
+
+## `hooks/`
+
+### `hooks/use-linked-documents.ts`
+
+`useLinkedDocuments(value)` : `{ documents, options }` : les documents liés lus dans leurs options (`useDocumentOptions`, ceux qu’on ne trouve pas laissés de côté), et toutes les options. Utilisé par `DocumentsField` et l’aperçu de l’agenda (`usePreviewResources`).

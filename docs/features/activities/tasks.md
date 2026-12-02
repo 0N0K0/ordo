@@ -141,7 +141,7 @@ Une sous-tâche hérite de son parent le projet, les assignés, les bénéficiai
 
 ### Évènements dans le tableau
 
-Avec « Afficher les évènements », les évènements de la période (du projet et de ses sous-projets sur un projet) s’ajoutent comme lignes : titre (et lieu, repris dans la colonne « Lieu »), projet, personnes, bénéficiaires, état (« À venir », « En cours », « Passée », « Annulé », « Reporté »), temps passé, début et fin, commentaires. Ils ne se glissent pas et ne sont pas sélectionnables comme des tâches ; leurs personnes, bénéficiaires et dates se modifient dans leurs cellules (sur la série pour un évènement récurrent). Voir [Agenda](calendar.md).
+Avec « Afficher les évènements », les évènements de la période (du projet et de ses sous-projets sur un projet) s’ajoutent comme lignes : titre (et lieu, repris dans la colonne « Lieu »), projet, personnes (« Assignés » : ses contributeurs puis les relations qui lui sont assignées, filtrées comme les bénéficiaires), bénéficiaires, état (« À venir », « En cours », « Passée », « Annulé », « Reporté »), temps passé, début et fin, commentaires. Ils ne se glissent pas et ne sont pas sélectionnables comme des tâches ; leurs personnes, bénéficiaires et dates se modifient dans leurs cellules (sur la série pour un évènement récurrent). Voir [Agenda](calendar.md).
 
 ## Formulaire « Nouvelle tâche »
 

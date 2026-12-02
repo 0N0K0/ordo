@@ -6,6 +6,7 @@ import { treasurySettingsKey, useTreasurySettings, type TreasurySettings } from 
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import type { Contributor } from '../../tasks/api';
 import { personOptionRenderer } from '../../../components/people/person-option';
+import { relationChoices } from '../lib/relation-choices';
 
 /** « Bénéficiaires » of a task, a routine or an event: contributors and relations (people out of the team). */
 export interface Beneficiaries {
@@ -73,7 +74,7 @@ export function useBeneficiaries(chosen: Beneficiaries = { beneficiaryIds: [], b
   // Column filters: archived ones keep their labels, offered only while in the filter.
   const choices = [
     ...contributors.map((contributor) => ({ value: personKey('contributor', contributor.id), label: contributorName.get(contributor.id)!, archived: contributor.archived })),
-    ...relations.filter((relation) => !relation.contributorId).map((relation) => ({ value: personKey('relation', relation.id), label: relation.name, archived: relation.archived })),
+    ...relationChoices(relations),
   ];
   // Contributors by the value of their option, for their avatar and handle.
   const renderOption = personOptionRenderer(new Map(contributors.map((contributor) => [personKey('contributor', contributor.id), contributor])));

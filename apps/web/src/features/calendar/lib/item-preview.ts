@@ -1,5 +1,6 @@
 import { formatDuration, readReminders, storedRecurrence, windowText, type ItemLink } from '@ordo/shared';
-import type { DataColumn } from '../../../components/data-table/table/data-table';
+import { CheckSquareIcon } from '@phosphor-icons/react';
+import type { DataColumn, YesNoIcons } from '../../../components/data-table/table/data-table';
 import { previewLine, type PreviewGroup, type PreviewLine } from '../../../components/dialogs/item-preview';
 import { alarmWords, type ReminderTarget } from '../../../components/inputs/reminder-presets';
 import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
@@ -10,7 +11,7 @@ import type { Task } from '../../tasks/api';
 import type { TaskTableRow } from '../../tasks/lib/task-columns';
 import type { CalendarSubscription, EventOccurrence } from '../api';
 import type { RoutineOccurrenceRef } from '../hooks/calendar-edits';
-import { columnValues, yesNoName, type BlockFieldColumns } from './block-fields';
+import { columnValues, yesNoValue, type BlockFieldColumns } from './block-fields';
 import { occurrenceMomentText } from './event-moment';
 import { inWorkspace } from './layer-label';
 
@@ -46,21 +47,29 @@ export function previewTarget(props: Record<string, unknown>): PreviewTarget | n
 }
 
 /**
- * Lines of columns of the table of an item, in the order given: each with its values as its table writes them (a yes /
- * no by the name of its value, without its name); an empty value, or a column not found, has none.
+ * Icons of « Occupé(e) » / « Libre » in the preview of an event: an orange square for « Occupé(e) » (its assignees do
+ * nothing else), a green square for « Libre ».
+ */
+export const BUSY_PREVIEW_ICONS: YesNoIcons = { yes: { icon: CheckSquareIcon, tone: 'warning' }, no: 'check' };
+
+/**
+ * Lines of columns of the table of an item, in the order given: each with its values as its table writes them; a yes /
+ * no by its square read icon and the name of its value, without the name of its field (the icons of its column, or
+ * those given for it in `icons`); an empty value, or a column not found, has none.
  * @param {readonly DataColumn<R>[]} columns Columns of its table.
  * @param {R} row Row of the item.
  * @param {readonly string[]} ids Columns shown.
+ * @param {Readonly<Record<string, YesNoIcons>>} [icons] Icons of yes / no columns, by id, instead of theirs. Optional.
  * @returns {PreviewLine[]} Lines.
  */
-export function columnPreviewLines<R>(columns: readonly DataColumn<R>[], row: R, ids: readonly string[]): PreviewLine[] {
+export function columnPreviewLines<R>(columns: readonly DataColumn<R>[], row: R, ids: readonly string[], icons: Readonly<Record<string, YesNoIcons>> = {}): PreviewLine[] {
   return ids.flatMap((id): PreviewLine[] => {
     const column = columns.find((item) => item.id === id);
     if (!column) return [];
     const values = columnValues(column, row);
     if (!values.length) return [];
-    const yesNo = yesNoName(column, row);
-    if (yesNo !== undefined) return yesNo === null ? [] : [{ label: null, values: [yesNo] }];
+    const yesNo = yesNoValue(column, row);
+    if (yesNo !== undefined) return yesNo === null ? [] : [{ label: null, values: [yesNo.name], yesNo: { value: yesNo.value, labels: column.groupLabels, icons: icons[id] ?? column.yesNoIcons } }];
     return [{ label: column.label, values }];
   });
 }
@@ -106,7 +115,7 @@ const linksLine = (links: readonly ItemLink[]): PreviewLine => ({ label: 'Liens'
  */
 export function eventPreviewGroups(row: Extract<TaskTableRow, { kind: 'event' }>, columns: BlockFieldColumns['events'], routineLabel: (id: string) => string | undefined): PreviewGroup[] {
   const occurrence = row.event;
-  const lines = (ids: readonly string[]) => columnPreviewLines<TaskTableRow>(columns, row, ids);
+  const lines = (ids: readonly string[]) => columnPreviewLines<TaskTableRow>(columns, row, ids, { busy: BUSY_PREVIEW_ICONS });
   const rule = storedRecurrence(occurrence.recurrence);
   return [
     {
@@ -128,7 +137,7 @@ export function eventPreviewGroups(row: Extract<TaskTableRow, { kind: 'event' }>
     { title: PANEL_GROUPS.dates, lines: [previewLine('Répétition', [rule && fmt.capitalize(describeRecurrence(rule, occurrence.seriesStartDate ?? occurrence.startDate))]), ...lines(['trackedTime'])] },
     { title: PANEL_GROUPS.place, lines: [...lines(['location']), ...travelLines(occurrence)] },
     { title: PANEL_GROUPS.alarms, lines: alarmLines(occurrence.reminders, 'event', occurrence.savedCountdownIds.length) },
-    { title: PANEL_GROUPS.resources, lines: [linksLine(occurrence.links), ...lines(['documents'])] },
+    { title: PANEL_GROUPS.resources, lines: [linksLine(occurrence.links)] },
   ];
 }
 
@@ -166,10 +175,10 @@ export function routineMomentText(occurrence: RoutineOccurrenceRef, optional = f
  * table.
  * @param {RoutineOccurrenceRef} occurrence Occurrence.
  * @param {BlockFieldColumns['routines']} columns Columns of the routines.
- * @param {boolean} [optional] Optional time of the day. Optional. Default = false.
+ * @param {{ optional?: boolean, repetition?: readonly string[] }} [options] Optional time of the day (default = false), and its repetition in words (`routineRepetitionWords`, a line each; default = none). Optional.
  * @returns {PreviewGroup[]} Groups.
  */
-export function routinePreviewGroups(occurrence: RoutineOccurrenceRef, columns: BlockFieldColumns['routines'], optional = false): PreviewGroup[] {
+export function routinePreviewGroups(occurrence: RoutineOccurrenceRef, columns: BlockFieldColumns['routines'], { optional = false, repetition = [] }: { optional?: boolean; repetition?: readonly string[] } = {}): PreviewGroup[] {
   const { routine } = occurrence;
   const lines = (ids: readonly string[]) => columnPreviewLines<Routine>(columns, routine, ids);
   return [
@@ -177,10 +186,10 @@ export function routinePreviewGroups(occurrence: RoutineOccurrenceRef, columns: 
     { title: PANEL_GROUPS.relations, lines: lines(['parent', 'subRoutines', 'requires', 'blocks', 'related']) },
     { title: PANEL_GROUPS.ranking, lines: lines(['categories', 'priority', 'type']) },
     { title: PANEL_GROUPS.people, lines: lines(['assignees', 'beneficiaries']) },
-    { title: PANEL_GROUPS.planning, lines: lines(['repetition', 'startDate', 'opensOn', 'slots', 'trackedTime']) },
+    { title: PANEL_GROUPS.planning, lines: [previewLine('Répétition', repetition), ...lines(['startDate', 'opensOn', 'slots', 'trackedTime'])] },
     { title: PANEL_GROUPS.place, lines: lines(['location', 'travelBefore', 'travelAfter']) },
     { title: PANEL_GROUPS.alarms, lines: alarmLines(routine.reminders, 'routine', routine.savedCountdownIds.length) },
-    { title: PANEL_GROUPS.resources, lines: [linksLine(routine.links), ...lines(['documents'])] },
+    { title: PANEL_GROUPS.resources, lines: [linksLine(routine.links)] },
   ];
 }
 
@@ -204,6 +213,18 @@ export function taskPreviewGroups(row: Extract<TaskTableRow, { kind: 'task' }>, 
     { title: PANEL_GROUPS.periods, lines: lines(['milestone', 'sprint', 'startDate', 'endDate', 'minDate', 'deadline', 'slots', 'hours']) },
     { title: PANEL_GROUPS.alarms, lines: alarmLines(task.reminders, 'item', task.savedCountdownIds.length) },
     { title: PANEL_GROUPS.place, lines: lines(['location']) },
-    { title: PANEL_GROUPS.resources, lines: [linksLine(task.links), ...lines(['documents'])] },
+    { title: PANEL_GROUPS.resources, lines: [linksLine(task.links)] },
   ];
+}
+
+/**
+ * Reason of a cancelled occurrence of a routine (its « Motif »), shown in its « Annulée » badge: that of the occurrence
+ * as the cache holds it now, else that of the occurrence clicked; none when it is not cancelled.
+ * @param {RoutineOccurrenceRef} occurrence Occurrence clicked.
+ * @param {{ cancelled: boolean, reason?: string | null } | undefined} current The occurrence of the cache. Optional.
+ * @returns {string | null} Reason.
+ */
+export function routineCancelReason(occurrence: RoutineOccurrenceRef, current?: { cancelled: boolean; reason?: string | null }): string | null {
+  if (!(current?.cancelled ?? occurrence.cancelled)) return null;
+  return (current ? current.reason : occurrence.reason) || null;
 }

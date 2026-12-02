@@ -520,6 +520,7 @@ export function CalendarPage() {
                     shownDate: day,
                     slot: { index: slot.index, fromTime: slot.fromTime, dueTime: slot.dueTime },
                     cancelled: occurrence.cancelled,
+                    reason: occurrence.reason,
                     archived: occurrence.archived,
                   } satisfies RoutineOccurrenceRef,
                   movedFrom: occurrence.movedFrom || null,

@@ -1,6 +1,7 @@
 import { commentTotal } from '../../comments/lib/comment-column';
 import { itemChoices } from '../../../components/items/item-look';
 import { beneficiaryKeys } from '../../beneficiaries/hooks/use-beneficiaries';
+import { eventAssigneeKeys } from '../../beneficiaries/lib/relation-choices';
 import { personKey } from '../../../components/people/people-keys';
 import {
   DEFAULT_HIDDEN_COLUMNS,
@@ -74,6 +75,8 @@ interface TaskColumnExtras {
   slotSchedules?: ColumnChoice[];
   /** Comments by occurrence of the events listed (their key). */
   eventComments?: ReadonlyMap<string, number>;
+  /** Relations an event can be assigned (`relationChoices`): choices of the « Assignés » filter. */
+  relationChoices?: ColumnChoice[];
 }
 
 /**
@@ -243,7 +246,12 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
           options: itemChoices(context.types),
         };
       case 'assignees':
-        return { kind: 'choices', value: (row) => withMe(row.kind === 'task' ? row.task.assigneeIds : row.event.contributorIds), options: people };
+        // An event: its contributors, and the relations assigned to it (« r:<id> », as the beneficiaries).
+        return {
+          kind: 'choices',
+          value: (row) => (row.kind === 'task' ? withMe(row.task.assigneeIds) : eventAssigneeKeys(withMe(row.event.contributorIds), row.event.relationIds)),
+          options: [...people, ...(extras.relationChoices ?? [])],
+        };
       case 'tags':
         return {
           kind: 'choices',
@@ -323,7 +331,8 @@ export function taskColumns(context: TaskContext, today: string, extras: TaskCol
       const projectId = row.kind === 'task' ? row.task.projectId : row.event.projectId;
       return projectId ? [projectId] : [];
     },
-    assignees: (row) => (row.kind === 'task' ? row.task.assigneeIds : row.event.contributorIds),
+    // An event: its relations too (« r:<id> », named by the choices of the filter).
+    assignees: (row) => (row.kind === 'task' ? row.task.assigneeIds : eventAssigneeKeys(row.event.contributorIds, row.event.relationIds)),
     sprint: (row) => (row.kind === 'task' ? row.task.sprintIds : []),
   };
   const columns: DataColumn<TaskTableRow>[] = TASK_COLUMNS.map((id) => ({

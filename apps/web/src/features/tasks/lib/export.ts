@@ -74,6 +74,15 @@ export function taskValues(task: Task, column: TaskMultiColumn, context: TaskCon
 }
 
 /**
+ * Names of the assignees of an event: its contributors, then the relations assigned to it (named as beneficiaries are).
+ * @param {EventOccurrence} event Occurrence.
+ * @param {TaskContext} context Task context.
+ * @returns {string[]} Names.
+ */
+export const eventAssigneeNames = (event: EventOccurrence, context: TaskContext): string[] =>
+  beneficiaryNames({ beneficiaryIds: event.contributorIds, beneficiaryRelationIds: event.relationIds }, context);
+
+/**
  * Values of a cell of an event holding several (its people; none elsewhere).
  * @param {EventOccurrence} event Occurrence.
  * @param {TaskMultiColumn} column Column.
@@ -82,7 +91,7 @@ export function taskValues(task: Task, column: TaskMultiColumn, context: TaskCon
  */
 export function eventValues(event: EventOccurrence, column: TaskMultiColumn, context: TaskContext): string[] {
   if (column === 'beneficiaries') return beneficiaryNames(event, context);
-  if (column === 'assignees') return contributorNames(event.contributorIds, context);
+  if (column === 'assignees') return eventAssigneeNames(event, context);
   return [];
 }
 

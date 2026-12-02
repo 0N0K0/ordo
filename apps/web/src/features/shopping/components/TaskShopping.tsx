@@ -1,19 +1,15 @@
 import { SubSection } from '../../../components/page/SubSection';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { EmptyState } from '../../../components/feedback/EmptyState';
-import { Anchor, Group, Select, Text } from '@mantine/core';
+import { Select } from '@mantine/core';
 import { PlusIcon } from '@phosphor-icons/react';
-import { Link } from 'react-router';
 import { toastCallbacks } from '../../../lib/notify';
 import type { Task } from '../../tasks/api';
 import { useShoppingLists, useShoppingMutations } from '../api';
-import { shoppingTotal } from '../lib/export';
+import { ShoppingListLinks } from './ShoppingListLinks';
 import { openNewList } from '../lib/open-new-list';
 
-import * as fmt from '../../../lib/format';
-import { shoppingListPath } from '../../../app/pages';
 import { unarchived } from '../../../lib/archive';
-import { ShoppingProgressBadge } from './ShoppingProgressBadge';
 import { taskShoppingLists } from '../lib/shopping-format';
 
 /**
@@ -44,22 +40,7 @@ export function TaskShopping({ task }: { task: Task }) {
       {own.length === 0 ? (
         <EmptyState compact message="Aucune liste d’achats." />
       ) : (
-        own.map((list) => {
-          const total = shoppingTotal(list.items);
-          return (
-            <Group key={list.id} gap="xs" wrap="nowrap">
-              <Anchor component={Link} to={shoppingListPath(list.id)} size="sm" truncate style={{ flex: 1 }}>
-                {list.label}
-              </Anchor>
-              <ShoppingProgressBadge items={list.items} />
-              {total > 0 && (
-                <Text size="xs" c="dimmed" ff="monospace">
-                  {fmt.money(total)}
-                </Text>
-              )}
-            </Group>
-          );
-        })
+        <ShoppingListLinks lists={own} />
       )}
       {!task.archived && free.length > 0 && (
         <Select
