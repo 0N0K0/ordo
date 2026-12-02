@@ -1,7 +1,7 @@
 import { treasuryKey, treasurySettingsKey } from '../../../lib/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { useQuery } from '@tanstack/react-query';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
 import type { TreasuryCategoryInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryPaymentMethodInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type {
@@ -15,7 +15,7 @@ import type {
 } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
 import { accountingQueryKey } from '../../accounting/api';
-import { tasksQueryKey } from '../../tasks/api';
+import { tasksQueryKey, writeContributor } from '../../tasks/api';
 import { projectTreeQueryKey } from '../../projects/api';
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS } from '../../calendar/api';
 import { withLossConfirmation } from '../../time/lib/confirm-loss';
@@ -563,7 +563,7 @@ const RemoveMember = graphql(`
 const UpdateMember = graphql(`
   mutation UpdateTreasuryMember($contributorId: ID!, $input: TreasuryMemberDetailsInput!, $confirmLoss: Boolean) {
     updateTreasuryMember(contributorId: $contributorId, input: $input, confirmLoss: $confirmLoss) {
-      id
+      ...ContributorFields
     }
   }
 `);
@@ -604,10 +604,15 @@ export function useTreasuryTeamMutations() {
       async (contributorId: string) => withLossConfirmation(async (confirmLoss) => (await execute(RemoveMember, { contributorId, confirmLoss })).removeTreasuryMember),
       people,
     ),
+    // Written from the answer (its contributor): its addresses and phones touch nothing else; its birthday, what follows it.
     updateMember: useInvalidatingMutation(
       async (variables: { contributorId: string; input: Partial<PersonDetailsValues> }) =>
         withLossConfirmation(async (confirmLoss) => (await execute(UpdateMember, { ...variables, confirmLoss })).updateTreasuryMember),
-      people,
+      {
+        invalidate: ({ input }) => touchedKeys(input, { emails: [], phones: [] }, people.invalidate),
+        holds: [tasksQueryKey],
+        written: (queryClient, contributor) => writeContributor(queryClient, contributor),
+      },
     ),
     saveRelation: useInvalidatingMutation(
       async (variables: { id: string | null; input: { name: string; note: string | null; contributorId: string | null } & PersonDetailsValues }) =>

@@ -10,6 +10,11 @@ import { INHERITANCE_RULES, PARIS_TIME_RULES, planReferencesConfig, RECURRENCE_R
 const D22_PANELS =
   '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|RoutineOccurrenceForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|PeriodForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|SlotEditForm|LinkForm)$/';
 
+// Detail panels whose saves send only the fields changed (a patch): their `save` never takes the values of the whole
+// item. The others still send the whole item, until their API takes a patch.
+const PATCH_PANELS =
+  '/^(TaskDetail|TaskDescriptionEditor|TaskLinksEditor|MilestoneForm|ContributorForm|ClientForm|ProjectForm|TimeEntryForm|RecurringForm|MemberForm|SignatureForm)$/';
+
 // Imports banned everywhere: Mantine pieces wrapped by a shared brick.
 const RESTRICTED_PATHS = [
   {
@@ -307,6 +312,24 @@ const RESTRICTED_SYNTAX = [
   {
     selector: `FunctionDeclaration[id.name=${D22_PANELS}] JSXOpeningElement[name.name='ColorField'] > JSXSpreadAttribute > CallExpression[callee.property.name='getInputProps']`,
     message: 'Utiliser commitProps(champ) de useFieldSave (lib/form) : couleur choisie enregistrée aussitôt, tapée en la quittant.',
+  },
+  // A panel saved field by field sends the fields changed only: its `save` takes the changes, never the whole values.
+  {
+    selector: ['', ' > ConditionalExpression']
+      .flatMap((branch) =>
+        ['ArrowFunctionExpression', 'FunctionExpression'].map(
+          (fn) => `FunctionDeclaration[id.name=${PATCH_PANELS}] CallExpression[callee.name='useFieldSave'] Property[key.name='save']${branch} > ${fn}[params.length>1]`,
+        ),
+      )
+      .join(', '),
+    message: 'Panneau enregistré champ par champ : save(changes) n’envoie que les champs changés (un patch), jamais l’élément entier (2e paramètre `values`).',
+  },
+  // One item of a list changed by its id: patchedById / replacedById (lib/sets), the same everywhere.
+  {
+    selector: ['', ' > BlockStatement > ReturnStatement']
+      .flatMap((body) => ['left', 'right'].map((side) => `CallExpression[callee.property.name='map'] > ArrowFunctionExpression${body} > ConditionalExpression > BinaryExpression.test[operator='==='][${side}.property.name='id']`))
+      .join(', '),
+    message: 'Utiliser patchedById(liste, id, changement) ou replacedById(liste, élément) (lib/sets).',
   },
   // A field of a detail panel saved on leaving it by hand, from its DOM value: useFieldSave (getInputProps, fieldProps),
   // which also saves it when the panel closes while it is typed.

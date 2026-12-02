@@ -2,6 +2,7 @@ import { treasuryKey } from '../../treasury/api';
 import type { QueryClient } from '@tanstack/react-query';
 import { reorderSettingsItems } from '../../../components/settings/settings-api';
 import { moveToIndex, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchedById } from '../../../lib/sets';
 import type { ShoppingCategoryInput, ShoppingItemInput, ShoppingProductInput, ShoppingStoreInput } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { moveInTree } from '../../../components/tree/category-tree';
@@ -387,7 +388,7 @@ function useOptimisticMutation<V, R>(fn: (variables: V) => Promise<R>, patch: (q
  */
 function patchItem(queryClient: QueryClient, id: string, change: (item: ShoppingItem) => ShoppingItem): void {
   queryClient.setQueriesData<ShoppingList[]>({ queryKey: [...shoppingKey, 'lists'] }, (lists) =>
-    lists?.map((list) => ({ ...list, items: list.items.map((item) => (item.id === id ? change(item) : item)) })),
+    lists?.map((list) => ({ ...list, items: patchedById(list.items, id, change) })),
   );
 }
 

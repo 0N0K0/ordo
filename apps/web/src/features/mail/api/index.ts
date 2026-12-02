@@ -1,5 +1,6 @@
 import { keepPreviousData, useIsFetching, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
+import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import type { LinkedMailFieldsFragment, MailDraftQuery, SaveMailDraftInput, MailAccountFieldsFragment, MailAccountInput, MailViewFieldsFragment, SendMailInput } from '../../../graphql/graphql';
 import type { MailSearchCriteria, MailSearchInput, MailSearchSortBy } from '@ordo/shared';
@@ -210,7 +211,7 @@ const UpdateMailAccountDocument = graphql(`
 const SetMailSignatureDocument = graphql(`
   mutation SetMailSignature($id: ID!, $signature: String!) {
     setMailSignature(id: $id, signature: $signature) {
-      id
+      ...MailAccountFields
     }
   }
 `);
@@ -550,6 +551,9 @@ async function fetchScheduled() {
 
 export const mailQueryKey = ['mail'] as const;
 
+/** Key of the mail accounts. */
+const mailAccountsKey = [...mailQueryKey, 'accounts'];
+
 /**
  * Search folders.
  * @returns {UseQueryResult} Query state.
@@ -611,7 +615,7 @@ export function useScheduledMails() {
  */
 export function useMailAccounts() {
   return useQuery({
-    queryKey: [...mailQueryKey, 'accounts'],
+    queryKey: mailAccountsKey,
     queryFn: async () => (await execute(MailAccountsDocument)).mailAccounts,
   });
 }
@@ -750,7 +754,12 @@ export function useMailAccountMutations() {
     }),
     create: useMailMutation(async (input: MailAccountInput) => (await execute(CreateMailAccountDocument, { input })).createMailAccount),
     update: useMailMutation(async (variables: { id: string; input: MailAccountInput }) => (await execute(UpdateMailAccountDocument, variables)).updateMailAccount),
-    setSignature: useMailMutation(async (variables: { id: string; signature: string }) => (await execute(SetMailSignatureDocument, variables)).setMailSignature),
+    // Its signature touches only its account: written from the answer, nothing reloaded.
+    setSignature: useInvalidatingMutation(async (variables: { id: string; signature: string }) => (await execute(SetMailSignatureDocument, variables)).setMailSignature, {
+      invalidate: [],
+      holds: [mailAccountsKey],
+      written: (queryClient, account) => patchQuery<MailAccount[]>(queryClient, mailAccountsKey, (list) => replacedById(list, account)),
+    }),
     remove: useMailMutation(async (id: string) => (await execute(DeleteMailAccountDocument, { id })).deleteMailAccount),
     move: useMailMutation(async (variables: { id: string; index: number }) => (await execute(MoveMailAccountDocument, variables)).moveMailAccount),
   };

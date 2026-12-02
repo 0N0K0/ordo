@@ -42,6 +42,8 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 
 - Un formulaire s’ouvre dans le panneau latéral, enregistré champ par champ.
 - Enregistrement automatique : chaque champ s’enregistre en le quittant, sans bouton « Enregistrer » ; fermer le panneau ou changer de page ne perd rien.
+- Seul le champ changé est envoyé, jamais l’élément entier ; l’élément enregistré s’affiche tel que le serveur le rend, et seul ce que le champ change ailleurs est rechargé (un libellé ne recharge rien d’autre).
+- Des champs qui ne valent qu’ensemble (plusieurs, ou tous : la connexion d’une boîte mail, la date et les heures d’une occurrence) ont un bouton « Enregistrer » qui les envoie ensemble ; un tel groupe n’est jamais envoyé à chaque modification de l’un d’eux.
 - L’état de l’enregistrement se voit : en haut du panneau, assez grand (1rem), « Enregistrement… » clignote pendant l’enregistrement, « Enregistré » passe en vert quelques secondes. Un panneau fermé avant la fin de son enregistrement laisse une notification qui dit quand c’est enregistré, ou l’erreur.
 - Ce qui change ailleurs (un autre onglet, une autre personne) apparaît sans recharger ; un champ en cours de saisie n’est jamais écrasé.
 - Une valeur héritée d’un parent est grisée, avec « Hérité de … » et « Rétablir l’héritage », partout de la même façon.

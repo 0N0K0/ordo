@@ -25,3 +25,26 @@ export function toggledInList<T>(list: readonly T[], value: T, on: boolean = !li
   // eslint-disable-next-line no-restricted-syntax -- toggledInList itself.
   return on ? [...list, value] : list.filter((item) => item !== value);
 }
+
+/**
+ * List with the item of an id changed (an optimistic change, an item saved); unchanged when it is not in it.
+ * @param {readonly T[]} list Items.
+ * @param {T['id']} id Id of the item changed.
+ * @param {(item: T) => T} change Its change.
+ * @returns {T[]} New list.
+ */
+export function patchedById<T extends { id: unknown }>(list: readonly T[], id: T['id'], change: (item: T) => T): T[] {
+  // eslint-disable-next-line no-restricted-syntax -- patchedById itself.
+  return list.map((item) => (item.id === id ? change(item) : item));
+}
+
+/**
+ * List with an item replaced by the one of the same id (an item saved, as the answer gives it); unchanged when it is
+ * not in it.
+ * @param {readonly T[]} list Items.
+ * @param {T} item Item saved.
+ * @returns {T[]} New list.
+ */
+export function replacedById<T extends { id: unknown }>(list: readonly T[], item: T): T[] {
+  return patchedById(list, item.id, () => item);
+}
