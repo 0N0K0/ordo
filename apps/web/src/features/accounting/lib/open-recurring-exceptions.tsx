@@ -39,5 +39,5 @@ const changeFields = (change: RuleException, onChange: (change: RuleException) =
  * @returns {() => void} Closes it.
  */
 export function openRecurringExceptions({ rule, start, onApply, opened }: { rule: Recurrence; start: string; onApply: (rule: Recurrence) => void; opened?: string }): () => void {
-  return openRuleExceptions({ rule, start, onApply, opened, kinds: RECURRING_INVOICE_EXCEPTION_KINDS, changeFields });
+  return openRuleExceptions({ rule, start, onApply, opened, kinds: RECURRING_INVOICE_EXCEPTION_KINDS, changeFields, movedOnDayOnly: true });
 }

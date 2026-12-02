@@ -341,7 +341,7 @@ Utilisés par `ClientBillingSection` et `openContactForm`.
 
 ### `hooks/use-recurring-occurrence-menu.tsx`
 
-- `useRecurringOccurrenceMenu()` : `(recurring, date) => { primary, items }` : actions d’une occurrence d’une facture récurrente (une ligne du prévisionnel, `date` : son jour de la règle, `occurrenceDate`) : « Modifier la planification » (principale, `openRecurringForm`) ; menu « Modifier la date » et « Annuler » (cette occurrence seule : son exception, modifiée ou annulée, ouverte dans la modale des exceptions, sa carte développée, `openRecurringExceptions` avec `opened` ; toasts « Occurrence du … modifiée. », « Occurrence du … annulée. »), « Ouvrir le modèle », « Supprimer » (`askOccurrenceDeletion`, « Toutes » : `useDeleteRecurringInvoices`). Chaque changement n’envoie que sa répétition (`ruleApart`). Utilisé par `TreasuryPage`.
+- `useRecurringOccurrenceMenu()` : `(recurring, date) => { primary, items }` : actions d’une occurrence d’une facture récurrente (une ligne du prévisionnel, `date` : son jour de la règle, `occurrenceDate`) : « Modifier la planification » (principale, `openRecurringForm`) ; menu « Modifier la date » et « Annuler » (cette occurrence seule : son exception, modifiée ou annulée, ouverte dans la modale des exceptions, sa carte développée, `openRecurringExceptions` avec `opened` ; toasts « Occurrence du … modifiée. », « Occurrence du … annulée. », avec « Annuler » qui remet la répétition d’avant, `undoableRepetitionSave`), « Ouvrir le modèle », « Supprimer » (`askOccurrenceDeletion`, « Toutes » : `useDeleteRecurringInvoices`). Chaque changement n’envoie que sa répétition (`ruleApart`). Utilisé par `TreasuryPage`.
 
 ## lib
 
@@ -409,7 +409,7 @@ Colonnes des tableaux de la facturation qui ne dépendent pas des données, lues
 
 ### `lib/open-recurring-exceptions.tsx`
 
-- `openRecurringExceptions({ rule, start, onApply, opened? })` : la modale des exceptions d’une facture récurrente (`openRuleExceptions`) : supprimées, annulées (aucune facture émise) ou modifiées (sa facture émise un autre jour : « Facture le », `DateField` à partir d’aujourd’hui ; une période ne change pas de jour : sa carte le dit) ; ouverte depuis une occurrence (`opened`), sa carte développée. Internes `RECURRING_INVOICE_EXCEPTION_KINDS`, `changeFields`. Utilisé par `RecurringForm` et `useRecurringOccurrenceMenu`.
+- `openRecurringExceptions({ rule, start, onApply, opened? })` : la modale des exceptions d’une facture récurrente (`openRuleExceptions`) : supprimées, annulées (aucune facture émise) ou modifiées (sa facture émise un autre jour : « Facture le », `DateField` à partir d’aujourd’hui ; « modifiée » sur un seul jour, jamais proposée sur une période, `movedOnDayOnly` ; une période déjà modifiée se montre, sa carte dit qu’elle ne change pas de jour, et change de sorte) ; ouverte depuis une occurrence (`opened`), sa carte développée. Internes `RECURRING_INVOICE_EXCEPTION_KINDS`, `changeFields`. Utilisé par `RecurringForm` et `useRecurringOccurrenceMenu`.
 
 ### `lib/sent-dialog.tsx`
 

@@ -193,6 +193,20 @@ export const casesDayAdding = <T>(cases: readonly RepetitionCase<T>[], start: st
 });
 
 /**
+ * Kinds offered in the card of an exception: those of the item; with « modifiée » on a single day only (a recurring
+ * invoice: another issue date), a period is not offered « modifiée », unless it is so already (shown, to be changed to
+ * another kind).
+ * @param {readonly RuleExceptionKind[]} kinds Kinds of the item.
+ * @param {{ date: string, to?: string | null, kind: RuleExceptionKind }} exception Exception of the card.
+ * @param {boolean} movedOnDayOnly « Modifiée » on a single day only.
+ * @returns {readonly RuleExceptionKind[]} Kinds offered.
+ */
+export function cardKinds(kinds: readonly RuleExceptionKind[], exception: { date: string; to?: string | null; kind: RuleExceptionKind }, movedOnDayOnly: boolean): readonly RuleExceptionKind[] {
+  if (!movedOnDayOnly || exceptionEnd(exception) === exception.date) return kinds;
+  return kinds.filter((kind) => kind !== 'MOVED' || exception.kind === 'MOVED');
+}
+
+/**
  * Exception of a rule once changed in its card (`PeriodExceptions`): its period, kind or reason; « supprimée » or
  * « annulée » without what « modifiée » changes; over a period, never moved to another day.
  * @param {RuleException} exception Exception.

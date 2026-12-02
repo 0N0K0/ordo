@@ -1,11 +1,11 @@
 import { CalendarDotsIcon, FileTextIcon, PencilSimpleIcon } from '@phosphor-icons/react';
-import { dayExceptionOn, ruleApart, storedRepetition, withException, type Recurrence, type RuleExceptionKind } from '@ordo/shared';
+import { dayExceptionOn, ruleApart, storedRepetition, withException, type RuleExceptionKind } from '@ordo/shared';
 import type { RowAction, RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { askOccurrenceDeletion } from '../../../components/recurrence/ask-occurrence-deletion';
 import { runAction } from '../../../components/data-table/selection/selection-actions';
 import { documentPath } from '../../../app/pages';
-import { toastCallbacks } from '../../../lib/notify';
+import { undoableRepetitionSave } from '../../../components/recurrence/undoable-save';
 import * as fmt from '../../../lib/format';
 import { useRecurringMutations, type RecurringInvoice } from '../api/documents';
 import { useDeleteRecurringInvoices } from './use-delete-recurring-invoices';
@@ -18,7 +18,7 @@ import { openRecurringForm } from '../lib/recurring-form';
  * day, its card « Facture le » in the exceptions modal), « Annuler » (this occurrence only: nothing issued nor
  * expected, its card in the same modal, with its « Motif »), « Ouvrir le modèle », « Supprimer » asking which ones
  * (`askOccurrenceDeletion`: this one, it and the following ones, or all of them: the recurring invoice itself, its usual
- * confirmation). Each change sends its repetition only, with the toasts of every occurrence.
+ * confirmation). Each change sends its repetition only, with the toasts of every occurrence and their « Annuler » (`undoableRepetitionSave`).
  * @returns {(recurring: RecurringInvoice, date: string) => { primary: RowAction | null, items: RowMenuEntry[] }} Actions of the occurrence of a day of its rule.
  */
 export function useRecurringOccurrenceMenu(): (recurring: RecurringInvoice, date: string) => { primary: RowAction | null; items: RowMenuEntry[] } {
@@ -30,13 +30,8 @@ export function useRecurringOccurrenceMenu(): (recurring: RecurringInvoice, date
     if (!rule || recurring.archived) return { primary: null, items: [] };
     const start = recurring.startDate;
     const day = fmt.dayLong(date);
-    /**
-     * Saves another repetition of the recurring invoice (its rule and its exceptions only), then tells it.
-     * @param {Recurrence} next Repetition.
-     * @param {string} done Toast.
-     * @returns {void}
-     */
-    const save = (next: Recurrence, done: string) => update.mutate({ id: recurring.id, input: ruleApart(next) }, toastCallbacks(done));
+    // Its rule and its exceptions only, told with « Annuler » back to the repetition it had.
+    const save = undoableRepetitionSave((next, callbacks) => update.mutate({ id: recurring.id, input: ruleApart(next) }, callbacks), rule);
     // Its exception, if any (another issue date; that of a period read as that day's).
     const found = dayExceptionOn(rule, date);
     const own = found && found.kind !== 'NONE' ? found : undefined;

@@ -7,6 +7,7 @@ import { PeriodField } from '../inputs/PeriodField';
 import { parisToday } from '../../lib/dates';
 import { ExceptionsList, type ExceptionEntry, type ExceptionsAdd } from './ExceptionsList';
 import { ReasonField } from './ReasonField';
+import { cardKinds } from './exceptions';
 
 /** What every exception changed in the list has: its day or period, its kind, its reason, the day it moves to. */
 export interface PeriodException {
@@ -54,6 +55,8 @@ interface PeriodExceptionsProps<E extends PeriodException> {
    * stay in the field with their refusal, not written. Optional. Default = written, refused as any overlap.
    */
   onePerDays?: boolean;
+  /** « Modifiée » offered on a single day only, never on a period (`cardKinds`: a recurring invoice). Optional. Default = false. */
+  movedOnDayOnly?: boolean;
 }
 
 /** Days looked at for the first day of a new exception (a year). */
@@ -83,7 +86,8 @@ const isDeletedDay = (exception: PeriodException): boolean => exception.kind ===
 
 /**
  * Exceptions of a repetition to change, the same for every repetition (`ExceptionsList`): each one a day or a period
- * (« Période »), « supprimée », « annulée » or « modifiée » (the kinds offered) with what it changes (`changeFields`),
+ * (« Période »), « supprimée », « annulée » or « modifiée » (the kinds offered, `cardKinds`: with `movedOnDayOnly`, no
+ * « modifiée » on a period) with what it changes (`changeFields`),
  * and its reason (« Motif », 250 characters); « Ajouter une exception » adds one over a period, « Supprimer une
  * occurrence » a day « supprimée » (`add`), each restored. A day deleted alone without reason (when the list opened,
  * or added by « Supprimer une occurrence ») has no settings; an exception moved to another day keeps its day (no
@@ -96,7 +100,7 @@ const isDeletedDay = (exception: PeriodException): boolean => exception.kind ===
  * @param {PeriodExceptionsProps<E>} props Component props.
  * @returns {JSX.Element} List.
  */
-export function PeriodExceptions<E extends PeriodException>({ exceptions, onChange, text, kinds, changed, changeFields, onRestore, others = [], taken = [], add, header, onePerDays = false }: PeriodExceptionsProps<E>) {
+export function PeriodExceptions<E extends PeriodException>({ exceptions, onChange, text, kinds, changed, changeFields, onRestore, others = [], taken = [], add, header, onePerDays = false, movedOnDayOnly = false }: PeriodExceptionsProps<E>) {
   // The period whose start is being edited keeps its place in the list until the field is left.
   const [editing, setEditing] = useState<{ key: string; day: string } | null>(null);
   // Days chosen for an exception that are exactly those of another one: kept in its field with the refusal, not
@@ -128,6 +132,7 @@ export function PeriodExceptions<E extends PeriodException>({ exceptions, onChan
     const error = pending ? exceptionTakenRefusal(pending.from) : refused?.index === index ? refused.message : undefined;
     const moved = Boolean(exception.startDate);
     const several = exceptionEnd(exception) > exception.date;
+    const offered = cardKinds(kinds, exception, movedOnDayOnly);
     // A refusal shows the settings of its exception, where it is said.
     const plain = isDeletedDay(exception) && (deletedDays.has(exception) || addedDays.has(exception.date)) && !error;
     return {
@@ -164,12 +169,12 @@ export function PeriodExceptions<E extends PeriodException>({ exceptions, onChan
             )}
             <ReasonField value={exception.reason} onChange={(reason) => replace(index, changed(exception, { reason }))} />
           </Group>
-          {!moved && kinds.length > 1 && (
+          {!moved && offered.length > 1 && (
             <SegmentedControl
               size="xs"
               aria-label="Sorte d’exception"
               value={exception.kind}
-              data={kinds.map((kind) => ({ value: kind, label: KIND_CHOICES[kind][several ? 1 : 0] }))}
+              data={offered.map((kind) => ({ value: kind, label: KIND_CHOICES[kind][several ? 1 : 0] }))}
               onChange={(kind) => replace(index, changed(exception, { kind: kind as RuleExceptionKind }))}
               style={{ alignSelf: 'flex-start' }}
             />

@@ -10,6 +10,8 @@ export interface RuleExceptionsOptions {
   kinds?: readonly RuleExceptionKind[];
   /** Fields of what an exception « modifiée » changes (its day and time, its amount, its issue date…). Optional. */
   changeFields?: (change: RuleException, onChange: (change: RuleException) => void) => ReactNode;
+  /** « Modifiée » offered on a single day only, never on a period (a recurring invoice: another issue date). Optional. Default = false. */
+  movedOnDayOnly?: boolean;
 }
 
 /**
@@ -30,13 +32,13 @@ const withoutEmptyChanges = (rule: Recurrence): Recurrence =>
  * @param {RuleExceptionsOptions & { rule: Recurrence, start: string, onApply: (rule: Recurrence) => void, opened?: string }} options Rule, its first day, applying, day of the occurrence it is opened on (optional), kinds and fields of a « modifiée » one.
  * @returns {() => void} Closes it.
  */
-export function openRuleExceptions({ rule, start, onApply, opened, kinds, changeFields }: RuleExceptionsOptions & { rule: Recurrence; start: string; onApply: (rule: Recurrence) => void; opened?: string }): () => void {
+export function openRuleExceptions({ rule, start, onApply, opened, kinds, changeFields, movedOnDayOnly }: RuleExceptionsOptions & { rule: Recurrence; start: string; onApply: (rule: Recurrence) => void; opened?: string }): () => void {
   return openRepetitionModal<Recurrence>({
     title: 'Exceptions de la répétition',
     value: rule,
     editor: (draft, setDraft) => (
       <OpenedExceptionContext.Provider value={opened ?? null}>
-        <RuleExceptions rule={draft} onChange={setDraft} start={start} kinds={kinds} changeFields={changeFields} />
+        <RuleExceptions rule={draft} onChange={setDraft} start={start} kinds={kinds} changeFields={changeFields} movedOnDayOnly={movedOnDayOnly} />
       </OpenedExceptionContext.Provider>
     ),
     valid: (draft) => !exceptionOverlapError(ruleExceptions(draft)),

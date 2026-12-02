@@ -13,7 +13,7 @@ const ALL_KINDS: readonly RuleExceptionKind[] = ['NONE', 'CANCELLED', 'MOVED'];
  * changes in its card: `changeFields`), each restored; « Ajouter une exception » over a period, « Supprimer une
  * occurrence » a day of the rule; the other exceptions of the item (an event's occurrences cancelled or changed alone)
  * among them, their days taken.
- * @param {{ rule: Recurrence, onChange: (rule: Recurrence) => void, start: string, others?: readonly ExceptionEntry[], kinds?: readonly RuleExceptionKind[], changeFields?: (change: RuleException, onChange: (change: RuleException) => void) => ReactNode }} props Rule edited, its change, its first day, other exceptions (optional), kinds offered (optional: all), fields of what a « modifiée » one changes (optional).
+ * @param {{ rule: Recurrence, onChange: (rule: Recurrence) => void, start: string, others?: readonly ExceptionEntry[], kinds?: readonly RuleExceptionKind[], changeFields?: (change: RuleException, onChange: (change: RuleException) => void) => ReactNode, movedOnDayOnly?: boolean }} props Rule edited, its change, its first day, other exceptions (optional), kinds offered (optional: all), fields of what a « modifiée » one changes (optional), « modifiée » on a single day only (optional: also on a period).
  * @returns {JSX.Element} List.
  */
 export function RuleExceptions({
@@ -23,6 +23,7 @@ export function RuleExceptions({
   others = [],
   kinds = ALL_KINDS,
   changeFields,
+  movedOnDayOnly = false,
 }: {
   rule: Recurrence;
   onChange: (rule: Recurrence) => void;
@@ -30,6 +31,7 @@ export function RuleExceptions({
   others?: readonly ExceptionEntry[];
   kinds?: readonly RuleExceptionKind[];
   changeFields?: (change: RuleException, onChange: (change: RuleException) => void) => ReactNode;
+  movedOnDayOnly?: boolean;
 }) {
   // A day already among the other exceptions (an occurrence cancelled or modified) is not offered to delete.
   const taken = others.map((entry) => ({ date: entry.day, to: entry.to }));
@@ -45,6 +47,7 @@ export function RuleExceptions({
       others={others}
       taken={taken}
       onePerDays
+      movedOnDayOnly={movedOnDayOnly}
       add={{ ...adding, isDay: (day) => !taken.some((item) => item.date <= day && day <= (item.to ?? item.date)) && !exceptionOn(rule, day) && adding.isDay(day) }}
     />
   );

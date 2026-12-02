@@ -3,7 +3,7 @@ import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { askScope } from '../../../components/recurrence/ask-scope';
 import { askOccurrenceDeletion } from '../../../components/recurrence/ask-occurrence-deletion';
-import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../lib/notify';
+import { undoableRepetitionSave } from '../../../components/recurrence/undoable-save';
 import * as fmt from '../../../lib/format';
 import { useAlarmMutations, type Alarm } from '../api';
 import { toAlarmInput } from '../lib/alarm-input';
@@ -25,18 +25,16 @@ import { PencilSimpleIcon } from '@phosphor-icons/react';
 export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEditAll: (alarm: Alarm) => void): (alarm: Alarm, occurrence: AlarmOccurrence) => RowMenuEntry[] {
   const { update } = useAlarmMutations();
   /**
-   * Saves another repetition of an alarm.
+   * Saves another repetition of an alarm, its toast with « Annuler » back to the repetition it had
+   * (`undoableRepetitionSave`).
    * @param {Alarm} alarm Alarm.
    * @param {Recurrence} recurrence Repetition.
-   * @param {string} done Toast, with « Annuler » back to the repetition it had.
+   * @param {string} done Toast.
    * @param {Recurrence} before Repetition it had.
    * @returns {void}
    */
   const save = (alarm: Alarm, recurrence: Recurrence, done: string, before: Recurrence) =>
-    update.mutate(
-      { id: alarm.id, input: toAlarmInput(alarm, { recurrence }) },
-      { onError: onMutationError, onSuccess: () => notifyWithUndo(done, () => update.mutate({ id: alarm.id, input: toAlarmInput(alarm, { recurrence: before }) }, ON_ERROR)) },
-    );
+    undoableRepetitionSave((rule, callbacks) => update.mutate({ id: alarm.id, input: toAlarmInput(alarm, { recurrence: rule }) }, callbacks), before)(recurrence, done);
   return (alarm, occurrence) => {
     const rule = alarmRule(alarm);
     if (!rule || !alarm.startDate) return [];

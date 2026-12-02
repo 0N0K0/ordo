@@ -1,6 +1,7 @@
 import { storedRepetition } from '@ordo/shared';
 import { deleteItemsAction, rowLabel, runAction } from '../../../components/data-table/selection/selection-actions';
 import { askOccurrenceDeletion } from '../../../components/recurrence/ask-occurrence-deletion';
+import { undoableRepetitionSave } from '../../../components/recurrence/undoable-save';
 import { useEntryCellSave } from '../lib/entry-values';
 import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
 import { useTreasuryMutations, type ForecastEntry, type TreasuryEntry } from '../api';
@@ -50,7 +51,8 @@ export function useDeleteEntries() {
 
 /**
  * « Supprimer » from an occurrence of a forecast: a repeated one asks which occurrences (`askOccurrenceDeletion`): this
- * one, it and the following ones, or all of them (the forecast itself, its usual confirmation). A forecast that does
+ * one, it and the following ones (a toast with « Annuler », `undoableRepetitionSave`), or all of them (the forecast
+ * itself, its usual confirmation). A forecast that does
  * not repeat, or archived, is deleted as one.
  * @returns {(entry: ForecastEntry, day: string) => Promise<void>} Deletion from the occurrence of a day.
  */
@@ -68,7 +70,7 @@ export function useDeleteForecastOccurrence(): (entry: ForecastEntry, day: strin
       date: day,
       title: 'Supprimer une prévision répétée',
       label: entry.label,
-      save: (recurrence, done) => save(entry, { recurrence }, done),
+      save: undoableRepetitionSave((recurrence, callbacks) => save(entry, { recurrence }, callbacks), rule),
       removeAll: () => void remove(),
     });
   };
