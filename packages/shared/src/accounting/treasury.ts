@@ -6,8 +6,8 @@ import { linkedDocumentIdsSchema, linkedDocumentsFields } from '../core/document
 import { END_AFTER_START, endsAfter, markdownSchema, optionalPlainText, optionalText, personNameSchema, requiredText } from '../core/rules';
 import { monthFromIndex, monthIndex } from '../dates/months';
 import { printedDay } from '../dates/days';
-import { recurrenceSchema } from '../dates/recurrence';
-import { itemExceptionsSchema } from '../dates/rule-exceptions';
+import { recurrenceSchema, takingPlaceDates, type Recurrence } from '../dates/recurrence';
+import { changedAmountOn, itemExceptionsSchema } from '../dates/rule-exceptions';
 import { daySchema, isRealDay } from '../dates/times';
 import { colorSchema, optionalColorSchema } from '../core/workspace';
 import { twoDigits } from '../core/numbers';
@@ -242,6 +242,62 @@ export function budgetMonths(budget: { month: string; repeatEvery: number | null
   let current = start + Math.max(0, Math.ceil((monthIndex(from) - start) / budget.repeatEvery)) * budget.repeatEvery;
   for (; current <= last; current += budget.repeatEvery) months.push(monthFromIndex(current));
   return months;
+}
+
+/** An occurrence of a repeated forecast still expected: the day of its rule, and its other amount when « modifiée ». */
+export interface ExpectedOccurrence {
+  /** Day of the rule (the one its exception, or the actual entry realizing it, is written on). */
+  date: string;
+  /** Amount of its exception « modifiée » (`changedAmountOn`); none: the forecast's own. */
+  amount: number | null;
+}
+
+/**
+ * Occurrences of a repeated forecast still expected between two days (included): those taking place
+ * (`takingPlaceDates`: neither « supprimées » nor « annulées »), but those an actual entry realizes (they took place:
+ * they count in « N fois », the series does not lengthen; they are no longer expected), each with its other amount
+ * when « modifiée ». Read by `forecastOccurrences`.
+ * @param {Recurrence} rule Rule of the forecast, read with its exceptions (`storedRepetition`).
+ * @param {string} start First day of the forecast.
+ * @param {string} from First day.
+ * @param {string} to Last day, included.
+ * @param {readonly string[]} realized Days of the rule realized by actual entries (`realizedDate` of each).
+ * @returns {ExpectedOccurrence[]} Occurrences, in order.
+ */
+export function expectedOccurrences(rule: Recurrence, start: string, from: string, to: string, realized: readonly string[]): ExpectedOccurrence[] {
+  const done = new Set(realized);
+  // eslint-disable-next-line no-restricted-syntax -- the brick the rule points to.
+  return takingPlaceDates(rule, start, from, to)
+    .filter((date) => !done.has(date))
+    .map((date) => ({ date, amount: changedAmountOn(rule, date) }));
+}
+
+/** A forecast as `forecastOccurrences` reads it. */
+export interface OccurringForecast {
+  /** First day. */
+  date: string;
+  /** Its amount (signed, euros). */
+  amount: number;
+  /** Its rule read with its exceptions (`storedRepetition`); none: a simple forecast. */
+  rule: Recurrence | null;
+  /** Days of the rule realized by actual entries (`realizedDate` of each). */
+  realized: readonly string[];
+}
+
+/**
+ * Occurrences of a forecast expected between two days (included), each with its amount: a repeated one, its
+ * occurrences still expected (`expectedOccurrences`: neither « annulées » nor realized by an actual entry, each with
+ * its other amount when « modifiée »); a simple one, its date when it is at most the last day and, unless `overdue`, at
+ * least the first. What the projection, the budgets and the import of a statement expect of a forecast.
+ * @param {OccurringForecast} forecast Forecast.
+ * @param {string} from First day.
+ * @param {string} to Last day, included.
+ * @param {boolean} [overdue] A simple forecast dated before the first day is still expected. Optional. Default = false.
+ * @returns {{ date: string, amount: number }[]} Occurrences, in order.
+ */
+export function forecastOccurrences(forecast: OccurringForecast, from: string, to: string, overdue = false): { date: string; amount: number }[] {
+  if (!forecast.rule) return forecast.date <= to && (overdue || forecast.date >= from) ? [{ date: forecast.date, amount: forecast.amount }] : [];
+  return expectedOccurrences(forecast.rule, forecast.date, from, to, forecast.realized).map((occurrence) => ({ date: occurrence.date, amount: occurrence.amount ?? forecast.amount }));
 }
 
 /** Statuses of a treasury entry: done or expected. */

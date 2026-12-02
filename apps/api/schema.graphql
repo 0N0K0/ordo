@@ -4090,6 +4090,9 @@ type Query {
   """Entries between two dates (included), latest first."""
   treasuryEntries(accountId: ID, from: Date!, to: Date!): [TreasuryEntry!]!
 
+  """One entry (an actual entry or a forecast), to open it from a link."""
+  treasuryEntry(id: ID!): TreasuryEntry
+
   """Entries whose label contains a text (to link entries), latest first."""
   treasuryEntrySearch(limit: Int, text: String!): [TreasuryEntry!]!
 
@@ -6659,6 +6662,21 @@ type TreasuryEntry {
   payerName: String
   projectId: ID
 
+  """
+  Forecast: the actual entries realizing its occurrences, by the day of the rule realized.
+  """
+  realizations: [TreasuryRealization!]!
+
+  """
+  Actual entry: day of the rule of the occurrence of its forecast it realizes.
+  """
+  realizedDate: Date
+
+  """
+  Actual entry: the repeated forecast whose occurrence it realizes (null: none, or the forecast deleted).
+  """
+  realizedForecast: TreasuryLinkedEntry
+
   """Forecast: its repetition, its rhythm alone."""
   recurrence: JSON
   status: TreasuryEntryStatus!
@@ -6875,6 +6893,20 @@ type TreasuryProjectionItem {
   overdue: Boolean!
   payerName: String
   recurringInvoiceId: ID
+}
+
+"""
+Actual entry realizing an occurrence of a repeated forecast: that occurrence took place, it is no longer expected.
+"""
+type TreasuryRealization {
+  """Execution date of the actual entry."""
+  date: Date!
+
+  """Actual entry."""
+  id: ID!
+
+  """Day of the rule of the occurrence realized."""
+  occurrence: Date!
 }
 
 """

@@ -45,7 +45,7 @@ export function useRoutineMoveEntries(routine: Routine | undefined, draft?: Draf
   return movesOf(routine)
     .filter((move) => !draft?.restored.includes(exceptionKey(move)))
     .flatMap((move) => {
-      if (isInheritedException(inherited, move)) return [{ ...inheritedExceptionLine(routineMoveLine(move)), ...(bindsHeirs(move) && parent && { parent }) }];
+      if (isInheritedException(inherited, move)) return [{ ...inheritedExceptionLine(routineMoveLine(move)), ...(bindsHeirs(move) && parent && { opens: parent }) }];
       // Its own ones of its list: edited in the list of the repetition modal.
       if (draft && writtenFromList(move)) return [];
       return [

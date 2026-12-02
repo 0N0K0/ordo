@@ -4,8 +4,11 @@ import {
   daysBetween,
   fitName,
   formatDay,
-  changedAmountOn,
-  takingPlaceDates,
+  exceptionOn,
+  exceptionTakenRefusal,
+  expectedOccurrences,
+  forecastOccurrences,
+  type OccurringForecast,
   parseDay,
   parseOptionalDay,
   splitAmounts,
@@ -15,9 +18,11 @@ import {
   treasuryAccountSchema,
   type TreasuryEntryInput,
   treasuryEntrySchema,
+  type Recurrence,
+  type RuleException,
   ruleExceptions,
   storedRepetition,
-  withSkippedDays,
+  withoutException,
 } from '@ordo/shared';
 import { prisma } from '../../db';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
@@ -198,6 +203,17 @@ const ENTRY_REFS = {
   lines: { select: { categoryId: true, contextId: true, relationId: true, projectId: true } },
   allocations: { select: { documentId: true, importedDocumentId: true } },
 } as const;
+
+/** What is read of the actual entries realizing a forecast: the days of its rule they realize. */
+export const REALIZED_DAYS = { select: { realizedDate: true } } as const;
+
+/**
+ * Days of the rule of a forecast realized by actual entries.
+ * @param {{ realizations: readonly { realizedDate: Date | null }[] }} forecast Forecast, with its realizations (`REALIZED_DAYS`).
+ * @returns {string[]} Days.
+ */
+const realizedDays = (forecast: { realizations: readonly { realizedDate: Date | null }[] }): string[] =>
+  forecast.realizations.flatMap((entry) => (entry.realizedDate ? [formatDay(entry.realizedDate)] : []));
 
 /**
  * Fields of a line row (relations apart).
@@ -391,15 +407,24 @@ export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEn
  * @returns {Promise<TreasuryEntry>} Entry.
  */
 export async function updateEntry(id: string, input: TreasuryEntryInput): Promise<TreasuryEntry> {
-  const previous = await orNotFound(prisma.treasuryEntry.findUnique({ where: { id }, select: { ...ENTRY_REFS, archivedAt: true, exceptions: true } }), 'Mouvement');
+  const previous = await orNotFound(
+    prisma.treasuryEntry.findUnique({ where: { id }, select: { ...ENTRY_REFS, archivedAt: true, exceptions: true, realizations: REALIZED_DAYS } }),
+    'Mouvement',
+  );
   refuseArchived(previous);
   const entry = await parseEntry(input, id, previous);
   if (entry.linkedEntryIds.includes(id)) throw fieldError('linkedEntryIds', 'Un mouvement ne peut pas être lié à lui-même.', 'Retirez ce mouvement de ses liens.');
+  // Still a repeated forecast: a day an actual entry realizes takes no exception.
+  const rule = entry.status === 'FORECAST' ? storedRepetition(entry.recurrence, entry.exceptions ?? previous.exceptions) : null;
+  const taken = rule ? realizedDays(previous).find((day) => exceptionOn(rule, day)) : undefined;
+  if (taken) throw fieldError('exceptions', exceptionTakenRefusal(taken));
   const updated = await prisma.$transaction(async (tx) => {
     const saved = await tx.treasuryEntry.update({
       where: { id },
       data: {
         ...entryData(entry, previous.exceptions),
+        // Only an actual entry realizes an occurrence of a forecast.
+        ...(entry.status === 'ACTUAL' ? {} : { realizedForecastId: null, realizedDate: null }),
         ...documentsData(entry, 'set'),
         allocations: { deleteMany: {}, create: allocationsData(entry) },
         // A link is kept once, from this side.
@@ -410,6 +435,8 @@ export async function updateEntry(id: string, input: TreasuryEntryInput): Promis
       },
     });
     await saveLines(tx, id, entry.lines);
+    // No longer a repeated forecast: the actual entries that realized its occurrences realize nothing.
+    if (previous.realizations.length && !rule) await tx.treasuryEntry.updateMany({ where: { realizedForecastId: id }, data: { realizedForecastId: null, realizedDate: null } });
     return saved;
   });
   await syncPaymentStatus([...previous.allocations.map((allocation) => allocation.documentId), ...entry.allocations.map((allocation) => allocation.documentId)]);
@@ -427,11 +454,43 @@ export async function deleteEntry(id: string): Promise<void> {
   await syncPaymentStatus(previous.allocations.map((allocation) => allocation.documentId));
 }
 
+/** Refusal of realizing an occurrence of a repeated forecast that is not expected. */
+export const NOT_EXPECTED = 'Cette occurrence n’est pas attendue.';
+
+/** What realizing an occurrence of a forecast does to the forecast, and the link the actual entry keeps. */
+export interface Realization {
+  /** A simple forecast is deleted. */
+  deleted: boolean;
+  /** Exceptions of a repeated forecast once the one of the occurrence realized is gone; none: unchanged. */
+  exceptions: readonly RuleException[] | null;
+  /** Forecast and day of the rule the actual entry realizes; none for a simple forecast (deleted). */
+  link: { realizedForecastId: string; realizedDate: Date } | null;
+}
+
 /**
- * Turns a forecast (or one date of a repeated forecast) into an actual entry: the forecast is removed, or the
- * date becomes an exception of its repetition.
+ * What realizing an occurrence of a forecast does: a simple forecast is deleted; a repeated one stays, its occurrence
+ * realized kept by the actual entry (`realizedForecastId`, `realizedDate`), never among its exceptions: it takes place
+ * (counted in « N fois ») and is no longer expected. An exception that day had (« modifiée »…, or that day of a
+ * period, cut apart) goes: the actual entry replaces the occurrence.
+ * @param {string} forecastId Forecast.
+ * @param {Recurrence | null} rule Its rule read with its exceptions (none: a simple forecast).
+ * @param {string} occurrence Day of the rule realized.
+ * @returns {Realization} Realization.
+ */
+export function realizationOf(forecastId: string, rule: Recurrence | null, occurrence: string): Realization {
+  if (!rule) return { deleted: true, exceptions: null, link: null };
+  return {
+    deleted: false,
+    exceptions: exceptionOn(rule, occurrence) ? ruleExceptions(withoutException(rule, occurrence)) : null,
+    link: { realizedForecastId: forecastId, realizedDate: parseDay(occurrence) },
+  };
+}
+
+/**
+ * Turns a forecast (or one occurrence of a repeated forecast) into an actual entry: a simple forecast is removed, an
+ * occurrence of a repeated one is realized by the actual entry (`realizationOf`).
  * @param {string} id Forecast entry id.
- * @param {string} occurrence Expected date realized (repeated forecasts).
+ * @param {string} occurrence Day of the rule realized (repeated forecasts).
  * @param {object} actual Actual date and amount.
  * @param {string} actual.date Date.
  * @param {number} actual.amount Signed amount.
@@ -440,11 +499,16 @@ export async function deleteEntry(id: string): Promise<void> {
 export async function realizeForecast(id: string, occurrence: string, actual: { date: string; amount: number }): Promise<TreasuryEntry> {
   const forecast = await prisma.treasuryEntry.findUnique({
     where: { id },
-    include: { lines: { orderBy: BY_POSITION, include: { libraryDocuments: { select: { id: true } }, projectResources: { select: { id: true } } } } },
+    include: {
+      lines: { orderBy: BY_POSITION, include: { libraryDocuments: { select: { id: true } }, projectResources: { select: { id: true } } } },
+      realizations: REALIZED_DAYS,
+    },
   });
   if (!forecast || forecast.status !== 'FORECAST') throw notFound('Prévision');
   refuseArchived(forecast);
   const rule = storedRepetition(forecast.recurrence, forecast.exceptions);
+  // Only an occurrence still expected is realized (neither « supprimée », « annulée » nor realized already).
+  if (rule && !expectedOccurrences(rule, formatDay(forecast.date), occurrence, occurrence, realizedDays(forecast)).length) throw fieldError('occurrence', NOT_EXPECTED);
   const entry = await parseEntry(
     {
       accountId: forecast.accountId,
@@ -485,14 +549,32 @@ export async function realizeForecast(id: string, occurrence: string, actual: { 
     // Its own items stay valid, archived or not.
     { ...forecast, allocations: [] },
   );
+  const done = realizationOf(id, rule, occurrence);
   return prisma.$transaction(async (tx) => {
-    if (rule) {
-      // The occurrence realized: one « supprimée » among the exceptions of the forecast.
-      await tx.treasuryEntry.update({ where: { id }, data: { exceptions: toJson(ruleExceptions(withSkippedDays(rule, [occurrence]))) } });
-    } else await tx.treasuryEntry.delete({ where: { id } });
-    return tx.treasuryEntry.create({ data: { ...entryData(entry), lines: { create: linesData(entry.lines) } } });
+    if (done.deleted) await tx.treasuryEntry.delete({ where: { id } });
+    else if (done.exceptions) await tx.treasuryEntry.update({ where: { id }, data: { exceptions: toJson(done.exceptions) } });
+    return tx.treasuryEntry.create({ data: { ...entryData(entry), ...done.link, lines: { create: linesData(entry.lines) } } });
   });
 }
+
+/**
+ * A stored forecast as `forecastOccurrences` (@ordo/shared) reads it: its first day, amount, rule read with its
+ * exceptions, and the days its actual entries realize.
+ * @param {{ date: Date, amount: Prisma.Decimal, recurrence: unknown, exceptions: unknown, realizations: readonly { realizedDate: Date | null }[] }} forecast Forecast, with its realizations (`REALIZED_DAYS`).
+ * @returns {OccurringForecast} Forecast.
+ */
+export const occurringForecast = (forecast: {
+  date: Date;
+  amount: Prisma.Decimal;
+  recurrence: unknown;
+  exceptions: unknown;
+  realizations: readonly { realizedDate: Date | null }[];
+}): OccurringForecast => ({
+  date: formatDay(forecast.date),
+  amount: fromDecimal(forecast.amount),
+  rule: storedRepetition(forecast.recurrence, forecast.exceptions),
+  realized: realizedDays(forecast),
+});
 
 /** Expected movement of the forecast. */
 export interface ProjectionItem {
@@ -545,22 +627,19 @@ export async function treasuryProjection(today: string, from: string, until: str
   // Actual entries dated after today, and forecasts.
   const upcoming = await prisma.treasuryEntry.findMany({
     where: { accountId: { in: accountIds }, OR: [{ status: 'FORECAST' }, { status: 'ACTUAL', date: { gt: parseDay(today), lte: parseDay(until) } }] },
-    include: { client: { select: { name: true } }, counterparty: { select: { name: true } } },
+    include: { client: { select: { name: true } }, counterparty: { select: { name: true } }, realizations: REALIZED_DAYS },
   });
   for (const entry of upcoming) {
-    const start = formatDay(entry.date);
-    const rule = storedRepetition(entry.recurrence, entry.exceptions);
-    // A forecast's occurrences that take place (« annulée »: none), each with its own amount when « modifiée ».
-    const dates = entry.status === 'FORECAST' && rule ? takingPlaceDates(rule, start, today, until) : start <= until ? [start] : [];
-    for (const date of dates) {
-      const changed = entry.status === 'FORECAST' ? changedAmountOn(rule, date) : null;
+    // A forecast's occurrences still expected (from today; a simple one overdue too); an actual entry on its date.
+    const dates = entry.status === 'FORECAST' ? forecastOccurrences(occurringForecast(entry), today, until, true) : [{ date: formatDay(entry.date), amount: fromDecimal(entry.amount) }];
+    for (const { date, amount } of dates) {
       items.push({
         ...base,
         date: expected(date),
         dueDate: date,
         label: entry.label,
         payerName: entry.client?.name ?? entry.counterparty?.name ?? null,
-        amount: changed !== null ? toCents(changed) : decimalCents(entry.amount),
+        amount: toCents(amount),
         kind: entry.status,
         overdue: date < today,
         entryId: entry.id,

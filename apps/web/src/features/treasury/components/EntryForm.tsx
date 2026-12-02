@@ -34,6 +34,8 @@ import * as fmt from '../../../lib/format';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
 import { openForecastExceptions } from '../lib/open-forecast-exceptions';
+import { realizedLines } from '../lib/realizations';
+import { RealizedForecastLink } from './entry-cells';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { Comments } from '../../comments/components/Comments';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -138,6 +140,8 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
   const cached = useCachedItem(treasuryKey, entriesOf, (item: TreasuryEntry | ForecastEntry) => item.id === entry?.id);
   const current = entry && (cached ?? entry);
   const readOnly = Boolean(current?.archived);
+  // Occurrences of a forecast realized by actual entries: among its exceptions, read only.
+  const realized = current ? realizedLines(current) : [];
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
     save: entry ? (_changes, input) => updateEntry.mutateAsync({ id: entry.id, input: entryPayload(input) }) : null,
     schema: treasuryEntrySchema,
@@ -365,10 +369,13 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
                   onChange={(rule) => form.setFieldValue('recurrence', rule)}
                   onCommit={() => commit(['recurrence'])}
                   start={values.date}
-                  openExceptions={(rule, onApply) => openForecastExceptions({ rule, start: values.date, amount: values.amount, onApply })}
+                  others={realized}
+                  openExceptions={(rule, onApply) => openForecastExceptions({ rule, start: values.date, amount: values.amount, realized, onApply })}
                 />
               </>
             )}
+            {/* The occurrence of a forecast it realizes: read only (undone by deleting it). */}
+            {!forecast && current && <RealizedForecastLink entry={current} />}
 
             {!forecast && !perso && (
               <>

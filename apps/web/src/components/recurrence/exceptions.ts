@@ -14,6 +14,12 @@ export interface ExceptionLine {
   to?: string | null;
   /** « Le 3 nov. 2026 : supprimée », « Fermeture du 1 au 10 août 2026 : supprimées » (`exceptionInWords`). */
   text: string;
+  /**
+   * Changed elsewhere, never here (an exception of its parent the item follows, an occurrence of a forecast realized by
+   * an actual entry): its action opening that place (« Modifier dans la routine parente », « Ouvrir le mouvement »),
+   * instead of « Rétablir » in the list, its text a link in the summary. Optional.
+   */
+  opens?: { label: string; onOpen: () => void };
 }
 
 /** What an exception is in words: its days, its kind, its reason. */

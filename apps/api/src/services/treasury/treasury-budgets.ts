@@ -1,18 +1,17 @@
 import {
   budgetMonths,
   formatDay,
+  forecastOccurrences,
   joinedKey,
   lastDayOfMonth,
   monthOfDate,
   monthOfDay,
-  occurrenceDates,
   parseDay,
   parseOptionalDay,
   contextPlanner,
   splitAmounts,
   type TreasuryBudgetInput,
   treasuryBudgetSchema,
-  storedRepetition,
 } from '@ordo/shared';
 import { prisma } from '../../db';
 import { invoiceCategories } from '../accounting/company';
@@ -21,7 +20,7 @@ import type { TreasuryBudget } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
 import { assertContextsActive } from './treasury-contexts';
 import { contextEphemerides } from './treasury-team';
-import { treasuryProjection } from './treasury';
+import { occurringForecast, REALIZED_DAYS, treasuryProjection } from './treasury';
 import { assertExists, deleteOrNotFound } from '../core/lookup';
 import { assertActive, findActive } from '../core/archive';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -178,18 +177,17 @@ export async function budgetReport(from: string, to: string, meId: string | null
         { status: 'FORECAST', date: { lte: last } },
       ],
     },
-    select: { status: true, date: true, amount: true, categoryId: true, recurrence: true, exceptions: true, lines: { orderBy: BY_POSITION } },
+    select: { status: true, date: true, amount: true, categoryId: true, recurrence: true, exceptions: true, realizations: REALIZED_DAYS, lines: { orderBy: BY_POSITION } },
   });
   for (const entry of entries) {
-    const start = formatDay(entry.date);
-    const rule = entry.status === 'FORECAST' ? storedRepetition(entry.recurrence, entry.exceptions) : null;
-    // Out of the range, an actual entry only counts by its lines of their own day (the check of `add`).
-    const days = rule ? occurrenceDates(rule, start, `${from}-01`, lastDayOfMonth(to)) : entry.status === 'ACTUAL' || start >= `${from}-01` ? [start] : [];
-    const total = fromDecimal(entry.amount);
+    // A forecast: its occurrences still expected in the range (neither « annulées » nor realized, each at its own
+    // amount when « modifiée »). Out of the range, an actual entry only counts by its lines of their own day (the
+    // check of `add`).
+    const days = entry.status === 'FORECAST' ? forecastOccurrences(occurringForecast(entry), `${from}-01`, lastDayOfMonth(to)) : [{ date: formatDay(entry.date), amount: fromDecimal(entry.amount) }];
     const lines = entry.lines.map((line) => ({ ...line, value: fromDecimal(line.value) }));
-    const { amounts, remainder } = splitAmounts(total, lines);
     const kind = entry.status === 'ACTUAL' ? 'actual' : 'forecast';
-    for (const day of days) {
+    for (const { date: day, amount: total } of days) {
+      const { amounts, remainder } = splitAmounts(total, lines);
       // A line of its own day (a purchase paid by a deferred debit card) counts that day.
       // A loan is no spending: out of the budgets.
       lines.forEach(

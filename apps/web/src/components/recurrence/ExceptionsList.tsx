@@ -17,11 +17,6 @@ export interface ExceptionEntry extends ExceptionLine {
   onRestore?: () => void;
   /** Its removal running. Optional. */
   restoring?: boolean;
-  /**
-   * An exception of its parent the item follows and never changes (`openParent` of `exceptions.ts`): « Modifier dans
-   * la routine parente » opening the parent instead of « Rétablir ». Optional.
-   */
-  parent?: { label: string; onOpen: () => void };
 }
 
 /** Adding a « rien » exception on a day of the rule: only such days can be picked. */
@@ -94,9 +89,9 @@ export function ExceptionsList({ entries, add, footer, emptyText = 'Aucune excep
           opened={isOpen(entry.key)}
           onToggle={() => toggle(entry.key)}
           actions={
-            entry.parent ? (
-              <ActionButton priority="tertiary" icon={<ArrowSquareOutIcon aria-hidden />} onClick={entry.parent.onOpen}>
-                {entry.parent.label}
+            entry.opens ? (
+              <ActionButton priority="tertiary" icon={<ArrowSquareOutIcon aria-hidden />} onClick={entry.opens.onOpen}>
+                {entry.opens.label}
               </ActionButton>
             ) : (
               entry.onRestore && (

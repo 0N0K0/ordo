@@ -26,7 +26,6 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Exceptions des évènements
 
-- **Prévision réalisée :** son occurrence est une occurrence supprimée de sa règle, le mouvement réalisé un mouvement à part : rien ne relie les deux (la sorte « réalisée le… » viendra avec les écrans des prévisions).
 - **Sans tests :** l'aller-retour des exceptions des évènements (rétablir, modifier, avec commentaires, temps et liens de routines) n'a pas de test (il passe par la base) : il n'est vérifié que par relecture.
 
 ## Début des cas
@@ -60,6 +59,8 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Comportements à confirmer
 
+- **Import d’un relevé interrompu :** chaque opération est enregistrée à part (une transaction par prévision réalisée) ; une opération refusée en cours d’import (« Cette occurrence n’est pas attendue. » : aperçu périmé, occurrence réalisée entre-temps ailleurs) arrête l’import, les opérations d’avant restant importées : réimporter le relevé les créerait en double.
+- **Occurrence réalisée d’une prévision dont la règle change :** les jours réalisés (`realizedDate`) ne suivent pas un changement de la règle (premier jour, rythme, « Celle-ci et les suivantes ») : un jour réalisé qui n’est plus un jour de la règle reste montré « réalisée » dans les exceptions et n’ôte rien des occurrences attendues, tandis que la nouvelle occurrence proche est attendue. Élaguer ou recaler ces liens reste à décider.
 - **Panneaux qui envoient l’élément entier :** une prévision (`EntryForm`) et une alarme (`AlarmForm`) s’enregistrent champ par champ mais envoient chaque fois l’élément entier, et non le seul champ changé (comme le fait la facture récurrente). Voir [Trésorerie](features/finances/treasury.md#formulaire-de-mouvement) et [Alarmes](features/activities/alarms.md).
 - **Nuits enchaînées :** les blocs d’une période sont placés depuis sa veille seulement ; une nuit de l’avant-veille qui décalerait le bloc de nuit de la veille n’est pas vue (« Ma journée », vue jour, premier jour de la semaine), la charge du jour peut alors différer de celle d’une semaine qui contient ces jours. Cas rare.
 - **Sans tests :** `dayBlockItems` (web : éléments à placer en blocs, clés, jours des tâches et leur plage, routines parentes, occurrences annulées ou archivées), `useDayBlocks` (deux lectures fusionnées) n’est vérifié que par relecture.

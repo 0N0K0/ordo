@@ -16,14 +16,15 @@ features/treasury/
     EntryUrl.tsx              LoansPanel.tsx          SettingsPanel.tsx
     StatementForm.tsx         StatementImport.tsx
     SupportingDocumentsSelect.tsx
-    TeamPanel.tsx             TreasuryItemForms.tsx
+    TeamPanel.tsx             TreasuryEntryPanel.tsx  TreasuryItemForms.tsx
     entry-cells.tsx           entry-links.tsx
   hooks/
     use-delete-entries.ts     use-link-candidates.ts  use-settings-items.tsx
   lib/
     categories.ts             direction.ts            entry-columns.tsx
     entry-env.ts              entry-values.ts         lines.ts
-    open-forecast-exceptions.tsx
+    open-forecast-exceptions.tsx                      open-treasury-entry.tsx
+    realizations.ts
 ```
 
 ## api
@@ -60,6 +61,7 @@ Constantes et fonctions :
 | `treasurySettingsQuery`                                   | Requête des paramètres (`queryKey`, `queryFn`), aussi chargée à la demande (`ensureQueryData` : une relation ouverte depuis son anniversaire). | `useTreasurySettings`, `usePersonOpener` (agenda). |
 | `useTreasurySettings()`                                   | Paramètres complets.                                                                                                                                                                                                                                                                                                                                                          | Presque tous les composants ; agenda, contributeurs, achats, bénéficiaires, tableaux de bord. |
 | `useTreasuryEntrySearch(text)`                            | Recherche par libellé (au moins 2 caractères, 20 résultats).                                                                                                                                                                                                                                                                                                                  | `useLinkCandidates`, `features/shopping/components/ListActions.tsx`.                          |
+| `useTreasuryEntry(id)`                                    | Un mouvement (réel ou prévu, `treasuryEntry`), ouvert depuis un lien ; `null` s’il n’existe plus. Clé sous `treasuryKey` : rechargé après chaque mutation. | `TreasuryEntryPanel`. |
 | `useForecastEntries()`                                    | Prévisions et mouvements réels futurs.                                                                                                                                                                                                                                                                                                                                        | Page, `StatementImport`.                                                                      |
 | `useTreasuryProjection({ today, from, until }, enabled?)` | Prévisionnel.                                                                                                                                                                                                                                                                                                                                                                 | Page, accueil, tableaux de bord.                                                              |
 | `useTreasuryMutations()`                                  | Mutations : `setInvoiceCategories`, `createAccount`, `updateAccount`, `deleteAccount`, `createEntry`, `updateEntry`, `deleteEntry`, `createCategory`, `updateCategory`, `moveCategory`, `deleteCategory`, `createMethod`, `updateMethod`, `deleteMethod`, `createCounterparty`, `updateCounterparty`, `deleteCounterparty`, `realize`. Chacune invalide `accountingQueryKey`. | Partout dans la feature.                                                                      |
@@ -128,7 +130,7 @@ Fonctions internes de `BudgetsPanel` : `deleteBudgets` (action « Supprimer » a
 
 | Élément                                                  | Rôle                                                                                                                                                                                                                                                                                                                            |
 | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EntryForm({ entry?, status?, onDone })` (export) | Formulaire de mouvement ou de prévision (voir [Formulaire de mouvement](../../../features/finances/treasury.md#formulaire-de-mouvement)) : `useAppForm` + `treasuryEntrySchema`, pièces, liens, répétition (`RuleRepetition` sans jours de semaine, ses exceptions par `openForecastExceptions`, enregistrée une fois un choix fait, un nombre quitté ou les exceptions appliquées : `recurrence` dans `ON_BLUR`), règlements de documents (PRO, réel), commentaires. Envoie `entryPayload`. Nouveau : « Ajouter » ; existant : enregistré champ par champ (`useFieldSave` avec `ON_BLUR` : libellé, montant, description, lien, montants réglés, répétition ; `changeTogether` pour les champs qui vont ensemble ; le mouvement entier chaque fois, sa répartition comme le cache la tient ; mouvement du cache suivi par `useCachedItem` sur `treasuryKey` (`entriesOf`) ; archivé en lecture seule ; erreur de la répartition par `nestedErrors`). Utilisé par `TreasuryPage`. |
+| `EntryForm({ entry?, status?, onDone })` (export) | Formulaire de mouvement ou de prévision (voir [Formulaire de mouvement](../../../features/finances/treasury.md#formulaire-de-mouvement)) : `useAppForm` + `treasuryEntrySchema`, pièces, liens, répétition (`RuleRepetition` sans jours de semaine, ses occurrences réalisées parmi ses exceptions en lecture seule : `realizedLines`, ses exceptions par `openForecastExceptions`, enregistrée une fois un choix fait, un nombre quitté ou les exceptions appliquées : `recurrence` dans `ON_BLUR`), la prévision dont un réel réalise une occurrence (`RealizedForecastLink`, lecture seule), règlements de documents (PRO, réel), commentaires. Envoie `entryPayload`. Nouveau : « Ajouter » ; existant : enregistré champ par champ (`useFieldSave` avec `ON_BLUR` : libellé, montant, description, lien, montants réglés, répétition ; `changeTogether` pour les champs qui vont ensemble ; le mouvement entier chaque fois, sa répartition comme le cache la tient ; mouvement du cache suivi par `useCachedItem` sur `treasuryKey` (`entriesOf`) ; archivé en lecture seule ; erreur de la répartition par `nestedErrors`). Utilisé par `TreasuryPage` et `TreasuryEntryPanel`. |
 | `DOCUMENT_KEY`, `IMPORTED_KEY`                           | Préfixes `doc:` / `imp:` d’un document réglé dans le choix.                                                                                                                                                                                                                                                                     |
 | `settledKey(id, imported)`                               | Clé d’un document.                                                                                                                                                                                                                                                                                                              |
 | `allocationKey(allocation)`, `allocationOfKey(key)`      | Règlement ↔ clé.                                                                                                                                                                                                                                                                                                                |
@@ -180,7 +182,7 @@ Internes : `saveLines`, `saveLine` (avec `bulkSaver`, `applyDiff` pour les pièc
 
 | Élément                                          | Rôle                                                                                                                                                                                        |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StatementImport({ accounts, onDone })` (export) | Import CSV en trois étapes (`file`, `columns`, `preview`) ; utilise `parseCsv`, `readStatement`, `statementMappingSchema`, `occurrenceDates` de `@ordo/shared` (une prévision : ses occurrences qui ont lieu, `notTakingPlaceDays`, chacune avec le montant de son exception modifiée, `exceptionOn`). Utilisé par `EntriesPanel`. |
+| `StatementImport({ accounts, onDone })` (export) | Import CSV en trois étapes (`file`, `columns`, `preview`) ; utilise `parseCsv`, `readStatement`, `statementMappingSchema`, `forecastOccurrences` de `@ordo/shared` (une prévision : ses occurrences encore attendues près du relevé, ni annulées ni réalisées (`realizations`), chacune avec le montant de son exception modifiée), `realizesText` pour « Réalise la prévision « … » du … ». Utilisé par `EntriesPanel`. |
 | `DUPLICATE_DAYS` (3), `FORECAST_DAYS` (7)        | Écart de jours pour un doublon et pour une prévision de même montant.                                                                                                                       |
 | `readText(file, encoding)`                       | Texte du fichier ; UTF-8 sauf caractère de remplacement, alors Windows-1252.                                                                                                                |
 | `guessMapping(text, encoding)`                   | Mapping deviné : séparateur le plus fréquent, ligne d’en-tête, colonnes par nom.                                                                                                            |
@@ -224,7 +226,8 @@ Cellules des tables de mouvements.
 | `DocumentsCell({ documents, env, label, onSave })`    | Pièces d’un mouvement ou d’une ligne : `DocumentsPicker` ([Code web : documents liés](../cross-cutting/documents.md)) parmi `env.documents`, bouton « Choisir les pièces justificatives ». |
 | `LinksCell({ links, entryId, lines, label, onSave })` | Badges des liens (délier), popover de recherche pour lier.                                                                                    |
 | `SettledCell({ entry })`                              | Badges des documents réglés (lien vers un document Ordo, cyan pour un importé).                                                               |
-| `RecurrenceCell({ entry, save })`                     | Répétition d’une prévision (`RepetitionField`) : sa règle en mots, changée dans sa modale (« Modifier » : `RuleEditor` sans jours de semaine), la synthèse de ses exceptions dessous, dont « Modifier les exceptions » ouvre la même modale que son formulaire (`onEditExceptions` : `openForecastExceptions`). |
+| `RealizedForecastLink({ entry })`                     | La prévision dont un mouvement réel réalise une occurrence, en lecture seule : « Réalise la prévision « Loyer » du 5 nov. 2026 » (`realizedForecastText`), bouton discret (`ActionButton` tertiaire, infobulle « Ouvrir la prévision ») qui l’ouvre (`openTreasuryEntry`) ; rien sinon. Formulaire de mouvement et colonne « Prévision réalisée » d’`EntriesPanel`. |
+| `RecurrenceCell({ entry, save })`                     | Répétition d’une prévision (`RepetitionField`) : sa règle en mots, changée dans sa modale (« Modifier » : `RuleEditor` sans jours de semaine), la synthèse de ses exceptions dessous avec ses occurrences réalisées (`realizedLines`), dont « Modifier les exceptions » ouvre la même modale que son formulaire (`onEditExceptions` : `openForecastExceptions` avec `realized`). |
 | `DetailsToggle({ opened, count, label, onToggle })`   | Bouton discret « détails » qui déplie la répartition (`FoldHeading`).                                                                         |
 
 ### `components/entry-links.tsx`
@@ -310,7 +313,7 @@ Colonnes des tableaux de la trésorerie, lues par leur tableau et par `TreasuryC
 | --- | --- |
 | `ForecastRow` | Ligne du prévisionnel : `{ item, index }`. |
 | `forecastColumns(entryOf, env)` | Colonnes du prévisionnel : « Mois », « Date d’exécution », « Libellé », « Origine » (`stateColumn` ; internes `FORECAST_ORIGINS`, origines dans leur ordre avec libellé et couleur, « Importé » par `IMPORTED_LOOK` de la facturation, et `forecastOrigin`, « Prévision » pour une origine inconnue), « En retard », colonnes partagées (avec « Répétition »), « Montant ». `TreasuryPage`. |
-| `entryColumns(env)` | Colonnes des mouvements : « Mois », « Date d’exécution », « Libellé », colonnes partagées, « Documents réglés », « Montant ». |
+| `entryColumns(env)` | Colonnes des mouvements : « Mois », « Date d’exécution », « Libellé », colonnes partagées, « Documents réglés », « Prévision réalisée » (masquée par défaut, `realizedForecastText`, filtre booléen), « Montant ». |
 | `entryTableColumns(env, comments)` | `entryColumns` et les commentaires des mouvements. `EntriesPanel`. |
 | `LineRow` | Ligne de la répartition : rang, valeurs, montant signé, pièces. |
 | `whomKey(line)` | Clé du bénéficiaire (`m:`, `r:` ou « Moi », `ME_KEY`). |
@@ -351,7 +354,23 @@ Internes : `PayerSource`, `DocumentSource`.
 
 ### `lib/open-forecast-exceptions.tsx`
 
-- `openForecastExceptions({ rule, start, amount, onApply })` : la modale des exceptions d’une prévision répétée (`openRuleExceptions`) : supprimées, annulées (rien d’attendu ce jour-là) ou modifiées avec un autre « Montant » (`AmountInput`, celui de la prévision au départ ; laissé tel quel, rien ne change : l’exception est retirée en l’appliquant). Constante interne `FORECAST_EXCEPTION_KINDS`. Utilisé par `EntryForm` et `RecurrenceCell`.
+- `openForecastExceptions({ rule, start, amount, realized?, onApply })` : la modale des exceptions d’une prévision répétée (`openRuleExceptions`) : supprimées, annulées (rien d’attendu ce jour-là) ou modifiées avec un autre « Montant » (`AmountInput`, celui de la prévision au départ ; laissé tel quel, rien ne change : l’exception est retirée en l’appliquant) ; ses occurrences réalisées (`realized`, `realizedLines`) parmi elles (`others`), en lecture seule, leur jour pris. Constante interne `FORECAST_EXCEPTION_KINDS`. Utilisé par `EntryForm` et `RecurrenceCell`.
+
+### `lib/open-treasury-entry.tsx`
+
+- `openTreasuryEntry(id)` : ouvre un mouvement connu par son id dans le panneau latéral (« Modifier le mouvement », `lg`, `TreasuryEntryPanel`) : le mouvement réel d’une occurrence réalisée, ou la prévision qu’il réalise. Utilisé par `realizedLines` et `RealizedForecastLink`.
+
+### `lib/realizations.ts`
+
+| Export | Rôle |
+| --- | --- |
+| `realizedLines(entry)` | Occurrences d’une prévision réalisées par des mouvements réels (`realizations`), en lignes de ses exceptions (`ExceptionLine`) : « Le 5 nov. 2026 : réalisée (mouvement du 6 nov. 2026) » (`periodInWords`), lecture seule, `opens` « Ouvrir le mouvement » (`openTreasuryEntry`). `EntryForm`, `RecurrenceCell`. |
+| `realizesText(label, day)` | « Réalise la prévision « Loyer » du 5 nov. 2026 », le même partout. `realizedForecastText`, `StatementImport`. |
+| `realizedForecastText(entry)` | `realizesText` de la prévision qu’un mouvement réel réalise, `null` sans prévision réalisée. `RealizedForecastLink`, colonne « Prévision réalisée ». |
+
+### `components/TreasuryEntryPanel.tsx`
+
+- `TreasuryEntryPanel({ id, onDone })` : contenu du panneau d’un mouvement ouvert depuis un lien : `useTreasuryEntry`, `DetailSkeleton` pendant le chargement, `EmptyState` « Ce mouvement n’existe plus. » s’il a été supprimé, `ErrorAlert` « Le mouvement n’a pas pu être chargé. » si le chargement échoue, sinon `EntryForm`. Utilisé par `openTreasuryEntry`.
 
 ### `lib/lines.ts`
 

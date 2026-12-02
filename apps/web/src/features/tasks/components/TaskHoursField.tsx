@@ -38,7 +38,7 @@ const validHours = (draft: TaskHours) => taskHoursSchema.safeParse(draft).succes
 const inheritedHoursLines = (inherited: readonly ScheduleException[], onOpenParent?: () => void): ExceptionEntry[] =>
   inherited.map((exception) => ({
     ...inheritedExceptionLine({ key: exceptionKey(exception), day: exception.date, text: scheduleExceptionText(exception) }),
-    ...(onOpenParent && { parent: { label: parentExceptionAction('tâche'), onOpen: onOpenParent } }),
+    ...(onOpenParent && { opens: { label: parentExceptionAction('tâche'), onOpen: onOpenParent } }),
   }));
 
 /**
