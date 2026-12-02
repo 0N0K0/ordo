@@ -114,7 +114,7 @@ export function useCalendarFilters(config: CalendarFilterConfig, items: Calendar
   const now = useNow(filterUses(filters.events, 'state') || Boolean(blockFields?.events.includes('state')), 60_000);
   // The events, assigned to relations too: offered by their « Assignés » filter (not by that of the tasks).
   const relations = useRelationChoices();
-  const eventColumns = useMemo(() => (context ? eventFilterColumns(withRelationChoices(taskColumns, relations), context, calendars, categories, now) : []), [taskColumns, relations, context, calendars, categories, now]);
+  const eventColumns = useMemo(() => (context ? eventFilterColumns(withRelationChoices(taskColumns, relations, { offered: true }), context, calendars, categories, now) : []), [taskColumns, relations, context, calendars, categories, now]);
 
   const sections = useMemo(() => {
     const all: (Omit<CalendarFilterSection, 'fields' | 'filter'> & { columns: readonly DataColumn<never>[]; shown: boolean; empty: string })[] = [

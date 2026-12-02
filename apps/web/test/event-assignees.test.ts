@@ -33,7 +33,7 @@ describe('withRelationChoices: relations offered only where events are filtered'
     { id: 'beneficiaries', label: 'Bénéficiaires', size: 100, filter: { kind: 'choices', value: () => [], options: people } },
     booleanColumn<{ id: string }>({ id: 'busy', label: 'Occupé(e)', size: 100, groupLabels: { yes: 'Occupé(e)', no: 'Libre' }, value: () => true }),
   ];
-  const choices = [{ value: 'r:r1', label: 'Paul' }];
+  const choices = [{ value: 'r:r1', label: 'Paul', archived: false }];
   /**
    * Choices of the filter of a column.
    * @param {DataColumn<{ id: string }>} column Column.
@@ -41,15 +41,21 @@ describe('withRelationChoices: relations offered only where events are filtered'
    */
   const optionsOf = (column: DataColumn<{ id: string }>) => (column.filter && column.filter.kind === 'choices' ? column.filter.options : null);
 
-  it('adds the relations to the choices of « Assignés » alone', () => {
-    const [assignees, beneficiaries, busy] = withRelationChoices(columns, choices);
+  it('offers the relations in « Assignés » alone where events are filtered', () => {
+    const [assignees, beneficiaries, busy] = withRelationChoices(columns, choices, { offered: true });
     expect(optionsOf(assignees)).toEqual([...people, ...choices]);
     expect(beneficiaries).toBe(columns[1]);
     expect(busy).toBe(columns[2]);
   });
 
-  it('leaves the columns of the tasks alone (no relation given, or not called)', () => {
-    expect(withRelationChoices(columns, [])).toEqual(columns);
+  it('elsewhere only names a relation already chosen in a saved filter: never offered, as an archived value', () => {
+    const [assignees] = withRelationChoices(columns, choices, { offered: false });
+    expect(optionsOf(assignees)).toEqual([...people, { value: 'r:r1', label: 'Paul', archived: true }]);
+  });
+
+  it('replaces the relations already there (named, then offered: one choice each)', () => {
+    const named = withRelationChoices(columns, choices, { offered: false });
+    expect(optionsOf(withRelationChoices(named, choices, { offered: true })[0])).toEqual([...people, ...choices]);
     expect(optionsOf(columns[0])).toEqual(people);
   });
 });

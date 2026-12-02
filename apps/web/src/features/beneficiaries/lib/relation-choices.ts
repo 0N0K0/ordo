@@ -1,5 +1,5 @@
 import type { ColumnChoice, DataColumn } from '../../../components/data-table/table/data-table';
-import { personKey } from '../../../components/people/people-keys';
+import { parsePersonKey, personKey } from '../../../components/people/people-keys';
 
 /**
  * Choices of the relations in a column filter of people (beneficiaries, assignees of an event): those without
@@ -20,16 +20,21 @@ export const relationChoices = (relations: readonly { id: string; name: string; 
 export const eventAssigneeKeys = (contributors: readonly string[], relationIds: readonly string[]): string[] => [...contributors, ...relationIds.map((id) => personKey('relation', id))];
 
 /**
- * Columns of the task table where events are filtered (the task table listing events, the « Évènements » section of the
- * agenda): the relations offered too in the « Assignés » filter (an event can be assigned to them, a task never).
+ * Relations in the « Assignés » filter of the task table: offered where events are filtered (the task table listing
+ * events, the « Évènements » section of the agenda: an event can be assigned to them, a task never); elsewhere kept only
+ * to name a value already chosen in a saved filter, never offered (as an archived value), so it stays readable and
+ * removable. The relations already there are replaced.
  * @param {readonly DataColumn<R>[]} columns Columns.
- * @param {readonly ColumnChoice[]} choices Relations offered (`relationChoices`).
+ * @param {readonly ColumnChoice[]} choices Relations (`relationChoices`).
+ * @param {{ offered: boolean }} where Whether events are filtered there (the relations offered).
  * @returns {DataColumn<R>[]} Columns.
  */
-export function withRelationChoices<R>(columns: readonly DataColumn<R>[], choices: readonly ColumnChoice[]): DataColumn<R>[] {
+export function withRelationChoices<R>(columns: readonly DataColumn<R>[], choices: readonly ColumnChoice[], { offered }: { offered: boolean }): DataColumn<R>[] {
   return columns.map((column) => {
     const { filter } = column;
-    if (column.id !== 'assignees' || !choices.length || !filter || filter.kind !== 'choices') return column;
-    return { ...column, filter: { ...filter, options: [...filter.options, ...choices] } };
+    if (column.id !== 'assignees' || !filter || filter.kind !== 'choices') return column;
+    const own = filter.options.filter((option) => parsePersonKey(option.value)?.kind !== 'relation');
+    const relations = offered ? choices : choices.map((choice) => ({ ...choice, archived: true }));
+    return { ...column, filter: { ...filter, options: [...own, ...relations] } };
   });
 }

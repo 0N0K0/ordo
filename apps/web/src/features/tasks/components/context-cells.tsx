@@ -7,6 +7,7 @@ import type { TaskContext } from '../hooks/use-task-context';
 import { listDiff } from '../../../components/data-table/selection/bulk-edit';
 import { personOptionRenderer } from '../../../components/people/person-option';
 import { idsOfKind, parsePersonKey, personKey } from '../../../components/people/people-keys';
+import { usePeopleOptions } from '../../../components/people/people-options';
 import type { ColumnChoice } from '../../../components/data-table/table/data-table';
 
 interface AssigneesCellProps {
@@ -54,6 +55,8 @@ export function AssigneesCell({ value, projectId, projectIds, context, label, re
     return name && !offered.some((option) => option.value === key) ? [{ value: key, label: name }] : [];
   });
   const relationOptions = [...offered, ...kept];
+  const contributorOptions = context.assignableFor(projectIds ?? [projectId], value).map((contributor) => ({ value: contributor.id, label: context.contributorName(contributor) }));
+  const buildOptions = usePeopleOptions();
   return (
     <EditableMultiSelect
       label={label}
@@ -70,7 +73,8 @@ export function AssigneesCell({ value, projectId, projectIds, context, label, re
           return name ? [{ id: personKey('relation', id), label: name, icon: <PersonAvatar name={name} /> }] : [];
         }),
       ]}
-      data={[...context.assignableFor(projectIds ?? [projectId], value).map((contributor) => ({ value: contributor.id, label: context.contributorName(contributor) })), ...relationOptions]}
+      // With relations (an event): grouped as in the form of the event, « Contributeurs » then « Relations » / « Proches ».
+      data={relations ? buildOptions(contributorOptions, relationOptions) : contributorOptions}
       renderOption={personOptionRenderer(context.contributorById, { handle: false })}
       onSave={(keys) => {
         const assigneeIds = keys.filter((key) => parsePersonKey(key)?.kind !== 'relation');

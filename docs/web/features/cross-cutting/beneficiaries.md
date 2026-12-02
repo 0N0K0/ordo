@@ -35,7 +35,7 @@ Interne : `namesOf(value, contributorName, relationName)` (contributeurs d’abo
 ### `lib/relation-choices.ts`
 
 - `relationChoices(relations)` : choix des relations dans un filtre de colonne de personnes (bénéficiaires, assignés d’un évènement) : celles sans contributeur, par leur clé « r:<id> », archivées signalées. Utilisé par `useBeneficiaries` (`choices`), `useRelationChoices` et `EventPeopleCell`.
-- `withRelationChoices(columns, choices)` : colonnes où des évènements sont filtrés (le tableau des tâches qui liste des évènements, la section « Évènements » de l’agenda) : les relations ajoutées aux choix du filtre « Assignés » (jamais là où seules des tâches sont filtrées : règles d’automatisation, graphiques, section « Tâches » de l’agenda). Utilisé par `useTaskColumns` (`events`) et `useCalendarFilters`.
+- `withRelationChoices(columns, choices, { offered })` : relations du filtre « Assignés » du tableau des tâches : proposées là où des évènements sont filtrés (`offered` : le tableau des tâches qui liste des évènements, la section « Évènements » de l’agenda) ; ailleurs (règles d’automatisation, graphiques, section « Tâches » de l’agenda, accueil…) gardées seulement pour nommer une valeur déjà choisie dans un filtre enregistré, jamais proposées (comme une valeur archivée) ; celles déjà là remplacées. Utilisé par `useTaskColumns` et `useCalendarFilters`.
 - `eventAssigneeKeys(contributors, relationIds)` : valeurs du filtre « Assignés » d’un évènement : ses contributeurs (« Moi » ajouté par l’appelant), puis ses relations par leur clé, comme les bénéficiaires. Utilisé par `taskColumns` (filtre et groupes « Assignés »).
 
 ### `lib/beneficiaries-diff.ts`
