@@ -1,6 +1,6 @@
 # Code web de la facturation
 
-Tous les fichiers de `apps/web/src/features/accounting/` (api, pages, components, lib) et ce qu’ils exportent, avec leur rôle et leurs principaux utilisateurs. Les écrans sont décrits dans [Facturation](../../../features/finances/accounting.md), les règles de l’API dans [Règles métier de la facturation](../../../business-rules/finances/accounting.md). Le dossier n’a pas de sous-dossier `hooks`.
+Tous les fichiers de `apps/web/src/features/accounting/` (api, pages, components, lib) et ce qu’ils exportent, avec leur rôle et leurs principaux utilisateurs. Les écrans sont décrits dans [Facturation](../../../features/finances/accounting.md), les règles de l’API dans [Règles métier de la facturation](../../../business-rules/finances/accounting.md).
 
 ## Utilisateurs hors du dossier
 
@@ -15,6 +15,7 @@ Tous les fichiers de `apps/web/src/features/accounting/` (api, pages, components
 | `features/home/**`                                              | `useAccountingDocuments`, `useImportedDocuments`, `useOverdueInvoices`, types `AccountingDocumentSummary`, `ImportedDocument`. |
 | `features/dashboards/**`                                        | `useAccountingDocuments`, `useImportedDocuments`, `useDocumentStatuses`, `DOCUMENT_TYPE_LABELS`, types.                        |
 | `features/time/components/TimeLog.tsx`                          | `DRAFT_NAME`.                                                                                                                  |
+| `features/treasury/pages/TreasuryPage.tsx`                      | `useRecurringInvoices`, `useRecurringOccurrenceMenu` (actions d’une occurrence d’une facture récurrente dans le prévisionnel). |
 
 ## api
 
@@ -49,16 +50,16 @@ Documents d’Ordo, récurrentes, documents importés et ressources de projet. F
 | `RecurringInvoice` (type)                               | Facture récurrente avec son modèle.                                                                                                                                                                              |
 | `ProjectResource` (type)                                | Fichier ou lien d’un projet.                                                                                                                                                                                     |
 | `ImportedDocument`, `ImportedDocumentInput` (types)     | Document importé.                                                                                                                                                                                                |
-| `RecurringSettings` (interface)                         | `label`, `recurrence`, `startDate`, `autoFinalize`, `active`.                                                                                                                                                    |
+| `RecurringSettings` (interface), `RecurringChanges` (type)  | `label`, `recurrence`, `exceptions`, `startDate`, `autoFinalize`, `active` ; `RecurringChanges` : ceux changés seulement (`update`, input `RecurringInvoiceChanges`). |
 | `useLatestDocumentDate(type, documentId, enabled?)`     | Date du dernier document du type (borne de la date d’un brouillon). `DocumentEditor`.                                                                                                                            |
 | `useDeductibleDeposits(clientId, documentId, enabled?)` | Acomptes du client restant à déduire ; inactif sans client. `DeductDepositMenu`.                                                                                                                                 |
 | `useAccountingDocuments(filter?, enabled?)`             | Documents (hors modèles), filtrés par `clientId` ou `projectId`.                                                                                                                                                 |
 | `useAccountingDocument(id)`                             | Un document. `DocumentEditor`.                                                                                                                                                                                   |
 | `fetchNewDocumentDefaults(variables)`                   | Valeurs par défaut d’un nouveau document (requête `newDocumentDefaults`). `NewDocumentForm`.                                                                                                                     |
-| `useRecurringInvoices()`                                | Factures récurrentes. `RecurringList`, `DocumentEditor`.                                                                                                                                                         |
+| `useRecurringInvoices()`                                | Factures récurrentes. `RecurringList`, `DocumentEditor`, `TreasuryPage`.                                                                                                                                                         |
 | `useProjectResources(projectId)`                        | Ressources d’un projet. `ProjectResourcesPanel`.                                                                                                                                                                 |
 | `useDocumentMutations()`                                | `create`, `update` (invalide aussi `timeQueryKey`), `remove` (ne recharge pas le document supprimé), `finalize`, `createFrom`, `createDeposit`, `duplicate`, `addAttachments`, `removeAttachment`, `setProject`. |
-| `useRecurringMutations()`                               | `create`, `update`, `remove`.                                                                                                                                                                                    |
+| `useRecurringMutations()`                               | `create`, `update` (les champs changés seulement), `remove`.                                                                                                                                                                                    |
 | `useProjectResourceMutations()`                         | `addLink`, `addFiles`, `update`, `remove`, `move`.                                                                                                                                                               |
 | `useImportedDocument(id)`                               | Un document importé (null s’il est introuvable). `ImportedDocumentPage`.                                                                                                                                         |
 | `useImportedDocuments(filter?, enabled?)`               | Documents importés, filtrés par client ou projet.                                                                                                                                                                |
@@ -93,7 +94,7 @@ Statuts, factures à relancer et suivi. Documents `DocumentStatuses`, `OverdueIn
 | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AccountingPage` (export)                                     | Page `/accounting` : en-tête avec « Nouveau document » (`newDocumentMenu`), onglets (`PageTabs`, `usePageTab`) par type, « À envoyer », « À relancer », « Récurrentes », « Catalogue » ; paramètres (`PageSettings`, `SettingsTabs` via `useSettingsTab`) « Export ZIP », « Suivi », « Ma société ». Convertit l’ancien paramètre `settingsTab`, redirige l’ancien onglet `tracking`. Calcule les documents « À envoyer » et les années proposées au ZIP. |
 | `SETTINGS_TABS`, `PAGE_TABS`, `ACCOUNTING_MOVED_TABS`         | Onglets des paramètres (`zip`, `statuses`, `company`, `columns` en dernier : `AccountingColumnDefaults`), tous les onglets (ceux par type : `DOCUMENT_TABS`), anciens onglets déplacés.                                                                                                                                                                                                                                                                                                                                                                     |
-| `RecurringList`                                               | Tableau des récurrentes : libellé et état modifiables en place et en lot (`bulkSaver` ; l’état par `ChipChoiceCell` sur `RECURRING_STATES`), archivage, suppression (`deleteItemsAction`), « Modifier la planification », « Ouvrir le modèle ».                                                                                                                                                                                                                                                                |
+| `RecurringList`                                               | Tableau des récurrentes : libellé et état modifiables en place et en lot (`bulkSaver` ; l’état par `ChipChoiceCell` sur `RECURRING_STATES`), archivage, suppression (`useDeleteRecurringInvoices`), chaque cellule n’envoie que son champ, « Modifier la planification », « Ouvrir le modèle ».                                                                                                                                                                                                                                                                |
 
 ### `pages/DocumentPage.tsx`
 
@@ -233,7 +234,7 @@ Les deux sont utilisés par `DocumentsTable`.
 
 | Élément                                                     | Rôle                                                                                                                                                                     |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `RecurringForm({ documentId, recurring, onDone })` (export) | Planification : libellé, première facture, répétition (`RuleField` sans hebdomadaire ; ses exceptions supprimées ou annulées, rien d’émis ces jours-là, interne `RECURRING_INVOICE_EXCEPTION_KINDS`), validation automatique, active ; nouvelle : « Créer » ; existante : enregistrée champ par champ (`useFieldSave`, libellé en le quittant, `SaveStatus`, récurrente du cache `useRecurringInvoices` suivie, archivée en lecture seule). Ouvert par `openRecurringForm`. |
+| `RecurringForm({ documentId, recurring, onDone })` (export) | Planification : libellé, première facture, répétition (`RuleRepetition` sans hebdomadaire ni « Ne se répète pas » ; ses exceptions par `openRecurringExceptions`), validation automatique, active ; nouvelle : « Créer » ; existante : enregistrée champ par champ, chaque fois le champ changé seulement (sa répétition avec ses exceptions, `ruleApart`) (`useFieldSave`, libellé en le quittant, répétition une fois un choix fait, un nombre quitté ou les exceptions appliquées, `SaveStatus`, récurrente du cache `useRecurringInvoices` suivie, archivée en lecture seule). Ouvert par `openRecurringForm`. |
 | `recurringValues(recurring?)`                               | Valeurs du formulaire (aussi `saved`). |
 | `FORM_SCHEMA`                                               | `recurringInvoiceSchema` avec une répétition obligatoire (« Choisissez une répétition. »).                                                                               |
 
@@ -334,6 +335,14 @@ Utilisés par `ClientBillingSection` et `openContactForm`.
 - `trackingText(row)` : statut en texte (« Brouillon » pour un brouillon). Aussi lu par `DocumentsTable`.
 - Interne : `documentColumns({ rows, projectLabels, projects })`.
 
+### `hooks/use-delete-recurring-invoices.ts`
+
+- `useDeleteRecurringInvoices()` : `(rows, clear?) => SelectionAction` : « Supprimer » de factures récurrentes (`deleteItemsAction`), la même confirmation sur une ligne, une sélection et depuis une occurrence du prévisionnel (« Toutes les occurrences ») : « … et son modèle seront supprimés définitivement ; les factures déjà émises sont conservées. ». Utilisé par `RecurringList` et `useRecurringOccurrenceMenu`.
+
+### `hooks/use-recurring-occurrence-menu.tsx`
+
+- `useRecurringOccurrenceMenu()` : `(recurring, date) => { primary, items }` : actions d’une occurrence d’une facture récurrente (une ligne du prévisionnel, `date` : son jour de la règle, `occurrenceDate`) : « Modifier la planification » (principale, `openRecurringForm`) ; menu « Modifier la date » et « Annuler » (cette occurrence seule : son exception, modifiée ou annulée, ouverte dans la modale des exceptions, sa carte développée, `openRecurringExceptions` avec `opened` ; toasts « Occurrence du … modifiée. », « Occurrence du … annulée. », avec « Annuler » qui remet la répétition d’avant, `undoableRepetitionSave`), « Ouvrir le modèle », « Supprimer » (`askOccurrenceDeletion`, « Toutes » : `useDeleteRecurringInvoices`). Chaque changement n’envoie que sa répétition (`ruleApart`). Utilisé par `TreasuryPage`.
+
 ## lib
 
 ### `lib/labels.ts`
@@ -397,6 +406,10 @@ Colonnes des tableaux de la facturation qui ne dépendent pas des données, lues
 | Export                       | Rôle                                                                               |
 | ---------------------------- | ---------------------------------------------------------------------------------- |
 | `openRecurringForm(options)` | Ouvre `RecurringForm` (« Rendre la facture récurrente » / « Facture récurrente »). |
+
+### `lib/open-recurring-exceptions.tsx`
+
+- `openRecurringExceptions({ rule, start, onApply, opened? })` : la modale des exceptions d’une facture récurrente (`openRuleExceptions`) : supprimées, annulées (aucune facture émise) ou modifiées (sa facture émise un autre jour : « Facture le », `DateField` à partir d’aujourd’hui ; « modifiée » sur un seul jour, jamais proposée sur une période, `movedOnDayOnly` ; une période déjà modifiée se montre, sa carte dit qu’elle ne change pas de jour, et change de sorte) ; ouverte depuis une occurrence (`opened`), sa carte développée. Internes `RECURRING_INVOICE_EXCEPTION_KINDS`, `changeFields`. Utilisé par `RecurringForm` et `useRecurringOccurrenceMenu`.
 
 ### `lib/sent-dialog.tsx`
 

@@ -11,10 +11,8 @@ import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { timeTasks } from '../../time/lib/time-tasks';
 import { legacyFields, type AlarmTiming } from '../lib/alarm-labels';
 import { alarmRepetitionInput } from '../lib/alarm-input';
-import { RuleEditor } from '../../../components/recurrence/RepetitionEditor';
-import { ExceptionsSummary } from '../../../components/recurrence/ExceptionsSummary';
+import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
 import { openAlarmExceptions } from '../lib/open-alarm-exceptions';
-import { ruleExceptionLines } from '../../../components/recurrence/exceptions';
 import { useAlarmMutations, useAlarms, type Alarm, type AlarmInput } from '../api';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { optionalNumberProps } from '../../../components/inputs/number-format';
@@ -110,7 +108,7 @@ const ON_BLUR = ['label', 'note', 'minutes', ...TIMING] as const;
 /**
  * Date, time and repetition of an alarm, right in its form (no modal): its date and time (« À partir du » once it
  * repeats), its rule, then its exceptions (`ExceptionsSummary`: its « rien » days and its occurrences cancelled or
- * changed alone, changed in their modal and saved on « Appliquer »). Each change is given at once (`onChange`);
+ * changed alone, changed in their modal and saved on « Appliquer »: `RuleRepetition`). Each change is given at once (`onChange`);
  * `onCommit` follows a choice at once and a number once it is left: the panel of an alarm saves then.
  * @param {{ value: AlarmTiming, onChange: (value: AlarmTiming) => void, onCommit: () => void, error?: string }} props Timing, its change, its commit, error (optional).
  * @returns {JSX.Element} Fields.
@@ -132,24 +130,13 @@ function AlarmTimingFields({ value, onChange, onCommit, error }: { value: AlarmT
           onCommit();
         }}
       />
-      <RuleEditor rule={rule} onChange={(recurrence) => onChange({ ...value, recurrence })} onCommit={onCommit} start={start} />
-      {rule && (
-        <ExceptionsSummary
-          lines={ruleExceptionLines(rule)}
-          showEmpty
-          onEdit={() =>
-            openAlarmExceptions({
-              rule,
-              start,
-              time: value.time ?? '09:00',
-              onApply: (recurrence) => {
-                onChange({ ...value, recurrence });
-                onCommit();
-              },
-            })
-          }
-        />
-      )}
+      <RuleRepetition
+        rule={rule}
+        onChange={(recurrence) => onChange({ ...value, recurrence })}
+        onCommit={onCommit}
+        start={start}
+        openExceptions={(current, onApply) => openAlarmExceptions({ rule: current, start, time: value.time ?? '09:00', onApply })}
+      />
     </Stack>
   );
 }

@@ -1,5 +1,5 @@
 import { Group, Stack, Text } from '@mantine/core';
-import { PencilSimpleIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, PencilSimpleIcon } from '@phosphor-icons/react';
 import { ActionButton } from '../actions/ActionButton';
 import { LabeledField } from '../inputs/LabeledField';
 import type { ExceptionLine } from './exceptions';
@@ -16,7 +16,8 @@ interface ExceptionsSummaryProps {
 
 /**
  * Exceptions of a repetition, under it, the same everywhere: 5 of them, or 4 and « + X exceptions » unfolding the
- * others in place (`useFoldedExceptions`); a button opening their modal.
+ * others in place (`useFoldedExceptions`), one changed elsewhere a button opening that place (`opens`); a button opening
+ * their modal.
  * @param {ExceptionsSummaryProps} props Component props.
  * @returns {JSX.Element | null} Summary, nothing without exceptions (unless `showEmpty`).
  */
@@ -27,11 +28,18 @@ export function ExceptionsSummary({ lines, onEdit, showEmpty = false }: Exceptio
     <LabeledField label="Exceptions">
       <Group justify="space-between" gap="sm" wrap="nowrap" align="flex-start">
         <Stack gap={2} style={{ minWidth: 0 }}>
-          {shown.map((line) => (
-            <Text key={line.key} size="sm">
-              {line.text}
-            </Text>
-          ))}
+          {shown.map((line) =>
+            // Changed elsewhere: its text opens that place.
+            line.opens ? (
+              <ActionButton key={line.key} priority="tertiary" icon={<ArrowSquareOutIcon aria-hidden />} hint={line.opens.label} style={{ alignSelf: 'flex-start' }} onClick={line.opens.onOpen}>
+                {line.text}
+              </ActionButton>
+            ) : (
+              <Text key={line.key} size="sm">
+                {line.text}
+              </Text>
+            ),
+          )}
           {!sorted.length && (
             <Text size="sm" c="dimmed">
               Aucune exception

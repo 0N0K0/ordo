@@ -67,6 +67,8 @@ import { FormActions } from '../../../components/dialogs/FormActions';
 import { SignedAmount, SignedAmountCell } from '../../../components/money/SignedAmount';
 import { useDeleteEntries, useDeleteForecastOccurrence } from '../hooks/use-delete-entries';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
+import { useRecurringInvoices } from '../../accounting/api/documents';
+import { useRecurringOccurrenceMenu } from '../../accounting/hooks/use-recurring-occurrence-menu';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
 
 /** No account yet. */
@@ -95,7 +97,7 @@ function RealizeForm({ item, onDone }: { item: ProjectionItem; onDone: () => voi
         loading={realize.isPending}
         disabled={!date || amount <= 0}
         onSubmit={() =>
-          date && item.entryId && realize.mutate({ id: item.entryId, occurrence: item.dueDate, date, amount: item.amount < 0 ? -amount : amount }, formCallbacks(null, 'Mouvement enregistré.', onDone))
+          date && item.entryId && realize.mutate({ id: item.entryId, occurrence: item.occurrenceDate!, date, amount: item.amount < 0 ? -amount : amount }, formCallbacks(null, 'Mouvement enregistré.', onDone))
         }
       />
     </Stack>
@@ -143,6 +145,10 @@ export function TreasuryPage() {
   const { data: forecasts } = useForecastEntries();
   const deleteEntries = useDeleteEntries();
   const deleteForecastOccurrence = useDeleteForecastOccurrence();
+  // Recurring invoices, whose occurrences have their actions in the forecast.
+  const { data: recurringInvoices } = useRecurringInvoices();
+  const recurringById = mapById(recurringInvoices ?? []);
+  const recurringOccurrenceMenu = useRecurringOccurrenceMenu();
   const setArchived = useSetArchived('TREASURY_ENTRY', [treasuryKey]);
   const saveEntry = useEntryCellSave();
 
@@ -503,6 +509,12 @@ export function TreasuryPage() {
             }}
             actions={(row) => {
               const { item } = row;
+              // An occurrence of a recurring invoice: its own actions.
+              const recurring = item.recurringInvoiceId ? recurringById.get(item.recurringInvoiceId) : undefined;
+              if (recurring && item.occurrenceDate) {
+                const { primary, items } = recurringOccurrenceMenu(recurring, item.occurrenceDate);
+                return <RowActions name={item.label} primary={primary} items={items} />;
+              }
               const entry = item.entryId ? forecastById.get(item.entryId) : undefined;
               if (!entry || (item.kind !== 'ACTUAL' && item.kind !== 'FORECAST')) return null;
               // An actual entry is one dated after today; a forecast is realized.
@@ -527,7 +539,7 @@ export function TreasuryPage() {
                       !unfolded.has(forecastKey(row)) && { label: 'Répartir', icon: <ArrowsSplitIcon aria-hidden />, onClick: () => unfold(forecastKey(row)) },
                     archiveItem,
                     // A forecast: from this occurrence (this one, it and the following ones, all).
-                    forecast ? occurrenceEntry('delete', () => void deleteForecastOccurrence(entry, item.dueDate)) : rowMenuEntry(deleteEntries.movements([entry])),
+                    forecast ? occurrenceEntry('delete', () => void deleteForecastOccurrence(entry, item.occurrenceDate!)) : rowMenuEntry(deleteEntries.movements([entry])),
                   ]}
                 />
               );

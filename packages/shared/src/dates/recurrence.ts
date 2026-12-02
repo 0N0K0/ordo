@@ -5,6 +5,7 @@ import { daySchema } from './times';
 import {
   notTakingPlaceDays,
   exceptionDays,
+  exceptionOn,
   legacyRuleChangeSchema,
   mappedExceptions,
   MAX_RULE_CHANGES,
@@ -588,7 +589,7 @@ export function occurrenceDates(rule: Recurrence, start: string, from: string, t
 
 /**
  * Dates on which a rule occurs and takes place between two dates (included): its occurrences without those
- * « annulées » (`notTakingPlaceDays`): what a forecast expects, what a recurring invoice issues.
+ * « annulées » (`notTakingPlaceDays`): what a forecast expects.
  * @param {Recurrence} rule Rule.
  * @param {string} start First date.
  * @param {string} from Range start.
@@ -598,6 +599,49 @@ export function occurrenceDates(rule: Recurrence, start: string, from: string, t
 export function takingPlaceDates(rule: Recurrence, start: string, from: string, to: string): string[] {
   const cancelled = notTakingPlaceDays(rule);
   return occurrenceDates(rule, start, from, to).filter((day) => !cancelled.has(day));
+}
+
+/** An occurrence of a rule where it is placed: the day of its rule (what identifies it) and the day it falls on. */
+export interface PlacedOccurrence {
+  /** Day of its rule (the day of its exception). */
+  date: string;
+  /** Day it falls on: its own, or the one it was changed to alone (`startDate` of its exception). */
+  day: string;
+}
+
+/**
+ * Day an occurrence of a rule falls on: the one its exception « modifiée » (or « annulée » after being moved) gives,
+ * else its own.
+ * @param {Recurrence} rule Rule.
+ * @param {string} date Day of the rule.
+ * @returns {string} Day.
+ */
+const placedDay = (rule: Recurrence, date: string): string => {
+  const own = exceptionOn(rule, date);
+  return own && own.kind !== 'NONE' && own.startDate ? own.startDate : date;
+};
+
+/**
+ * Occurrences of a rule falling within some days (both included), by the day they fall on: the days of the rule there
+ * not moved out, and those of days of the rule elsewhere moved alone to one of them; « annulées » included (an alarm
+ * shows them), « supprimées » not. In the order of the days they fall on, then of their rule.
+ * @param {Recurrence} rule Rule.
+ * @param {string} start First date.
+ * @param {string} from First day.
+ * @param {string} to Last day, included.
+ * @returns {PlacedOccurrence[]} Occurrences.
+ */
+export function placedOccurrences(rule: Recurrence, start: string, from: string, to: string): PlacedOccurrence[] {
+  const own = occurrenceDates(rule, start, from < start ? start : from, to);
+  const ownDays = new Set(own);
+  // Moved alone onto one of these days, from a day of its rule elsewhere.
+  const movedIn = ruleExceptions(rule).filter(
+    (change) => change.kind !== 'NONE' && change.startDate && change.startDate >= from && change.startDate <= to && !ownDays.has(change.date) && change.date >= start && occurrenceDates(rule, start, change.date, change.date).length > 0,
+  );
+  return [...own, ...movedIn.map((change) => change.date)]
+    .map((date) => ({ date, day: placedDay(rule, date) }))
+    .filter((occurrence) => occurrence.day >= from && occurrence.day <= to)
+    .sort((a, b) => a.day.localeCompare(b.day) || a.date.localeCompare(b.date));
 }
 
 /**
@@ -1092,6 +1136,28 @@ export function ruleEndedBefore(rule: Recurrence, start: string, date: string): 
   if (rule.count !== null && before >= 1) return { ...kept, count: before };
   const last = addDays(date, -1);
   return { ...kept, count: null, until: rule.until && rule.until < last ? rule.until : last };
+}
+
+/**
+ * Rule of an item whose occurrences can be moved alone to another day (an alarm, a recurring invoice) cut before one
+ * of them (« Celle-ci et les suivantes »): its series ends before it (`ruleEndedBefore`), and an earlier occurrence moved
+ * to that day or after goes with the following ones: it becomes « supprimée », and the series then ends the day before
+ * (its count would otherwise take one more occurrence after the cut).
+ * @param {Recurrence} rule Rule.
+ * @param {string} start First date.
+ * @param {string} date First day of the rule left out.
+ * @returns {Recurrence | null} Rule, none when it has no occurrence before that date.
+ */
+export function ruleCutBefore(rule: Recurrence, start: string, date: string): Recurrence | null {
+  const cut = ruleEndedBefore(rule, start, date);
+  if (!cut) return null;
+  const movedAfter = (change: RuleException) => change.kind !== 'NONE' && Boolean(change.startDate) && change.startDate! >= date;
+  if (!ruleExceptions(cut).some(movedAfter)) return cut;
+  const ended = mappedExceptions(cut, (change) => (movedAfter(change) ? { date: change.date, kind: 'NONE', reason: change.reason } : change));
+  const last = addDays(date, -1);
+  const kept = { ...ended, count: null, until: ended.until && ended.until < last ? ended.until : last };
+  // Every occurrence before it moved after it: nothing left.
+  return occurrenceDates(kept, start, start, last).length ? kept : null;
 }
 
 /**

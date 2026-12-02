@@ -343,7 +343,7 @@ function RoutineRepetitionEditor({
   const inheritedDeleted = routine ? inheritedDeletedOf(routine) : [];
   const parent = useParentRoutineLink(routine);
   // Occurrences « supprimées » of its parent bind it: changed from its parent only.
-  const inheritedLines = deletedLines(inheritedDeleted).map((line) => ({ ...inheritedExceptionLine(line), ...(parent && { parent }) }));
+  const inheritedLines = deletedLines(inheritedDeleted).map((line) => ({ ...inheritedExceptionLine(line), ...(parent && { opens: parent }) }));
   // Its days as its exceptions count them (those « annulées » take no place in a number of times either): those of its
   // list as edited, its other ones as saved.
   const inherited = routine ? inheritedRoutineExceptionsOf(routine) : [];

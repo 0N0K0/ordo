@@ -20,7 +20,7 @@ import { archiveEntry, useSetArchived, unarchived } from '../../../lib/archive';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 
 import { treasuryKey, useTreasuryEntries, type ForecastEntry, type TreasuryAccount, type TreasuryEntry } from '../api';
-import { DetailsToggle, SettledCell } from './entry-cells';
+import { DetailsToggle, RealizedForecastLink, SettledCell } from './entry-cells';
 import { useEntryEnv } from '../lib/entry-env';
 import { entryFieldCells } from '../lib/entry-columns';
 import { EntryLinesTable } from './EntryLinesTable';
@@ -169,6 +169,7 @@ export function EntriesPanel({ accounts, onEdit, onDuplicate }: EntriesPanelProp
                   </Group>
                 ),
                 settled: <SettledCell entry={entry} />,
+                realized: <RealizedForecastLink entry={entry} />,
               }
             : {
                 ...entryFieldCells(
@@ -186,6 +187,7 @@ export function EntriesPanel({ accounts, onEdit, onDuplicate }: EntriesPanelProp
                   </Group>
                 ),
                 settled: <SettledCell entry={entry} />,
+                realized: <RealizedForecastLink entry={entry} />,
                 amount: <SignedAmountCell value={entry.amount} label={cellLabelOf('amount', entry, 'Montant')} onSave={(change) => bulk('amount')(entry, change)} />,
               }
         }

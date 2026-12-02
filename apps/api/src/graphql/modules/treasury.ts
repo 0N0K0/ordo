@@ -281,6 +281,22 @@ const LinkedEntryRef = builder.objectRef<LinkedEntry>('TreasuryLinkedEntry').imp
 
 const linkedSelect = { select: { id: true, date: true, label: true, amount: true, status: true } } as const;
 
+/** Actual entry realizing an occurrence of a repeated forecast. */
+interface Realization {
+  id: string;
+  date: Date;
+  realizedDate: Date;
+}
+
+const RealizationRef = builder.objectRef<Realization>('TreasuryRealization').implement({
+  description: 'Actual entry realizing an occurrence of a repeated forecast: that occurrence took place, it is no longer expected.',
+  fields: (t) => ({
+    id: t.exposeID('id', { description: 'Actual entry.' }),
+    date: t.expose('date', { type: 'Date', description: 'Execution date of the actual entry.' }),
+    occurrence: t.field({ type: 'Date', description: 'Day of the rule of the occurrence realized.', resolve: (entry) => entry.realizedDate }),
+  }),
+});
+
 /** Line of another entry linked to a line or a whole entry. */
 interface LinkedLine {
   id: string;
@@ -391,6 +407,20 @@ builder.prismaObject('TreasuryEntry', {
     url: t.exposeString('url', { nullable: true, description: 'Page about it on the internet (an online order…).' }),
     recurrence: t.field({ type: 'JSON', nullable: true, description: 'Forecast: its repetition, its rhythm alone.', resolve: (entry) => entry.recurrence }),
     exceptions: t.field({ type: 'JSON', description: 'Forecast: exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].', resolve: (entry) => entry.exceptions }),
+    realizedForecast: t.field({
+      type: LinkedEntryRef,
+      nullable: true,
+      description: 'Actual entry: the repeated forecast whose occurrence it realizes (null: none, or the forecast deleted).',
+      select: { realizedForecast: linkedSelect },
+      resolve: (entry) => (entry.realizedForecast ? { ...entry.realizedForecast, amount: fromDecimal(entry.realizedForecast.amount) } : null),
+    }),
+    realizedDate: t.expose('realizedDate', { type: 'Date', nullable: true, description: 'Actual entry: day of the rule of the occurrence of its forecast it realizes.' }),
+    realizations: t.field({
+      type: [RealizationRef],
+      description: 'Forecast: the actual entries realizing its occurrences, by the day of the rule realized.',
+      select: { realizations: { select: { id: true, date: true, realizedDate: true }, orderBy: { realizedDate: 'asc' } } },
+      resolve: (entry) => entry.realizations.flatMap((realization) => (realization.realizedDate ? [{ ...realization, realizedDate: realization.realizedDate }] : [])),
+    }),
     allocations: t.relation('allocations'),
     lines: t.relation('lines', { description: 'Split of the amount; what the lines leave is "not split".', query: { orderBy: BY_POSITION } }),
     documents: t.field({
@@ -558,6 +588,7 @@ const ProjectionItem = builder.objectRef<treasury.ProjectionItem>('TreasuryProje
     documentId: t.exposeID('documentId', { nullable: true }),
     importedDocumentId: t.exposeID('importedDocumentId', { nullable: true }),
     recurringInvoiceId: t.exposeID('recurringInvoiceId', { nullable: true }),
+    occurrenceDate: t.exposeString('occurrenceDate', { nullable: true, description: 'Day of the rule of an occurrence of a forecast or a recurring invoice (what its exception is written on), YYYY-MM-DD.' }),
     accountId: t.exposeID('accountId', { nullable: true }),
     archived: t.exposeBoolean('archived', { description: 'Its entry or document is archived (it still counts in the balances).' }),
   }),
@@ -807,6 +838,13 @@ builder.queryFields((t) => ({
         where: { date: { gte: parseDay(from), lte: parseDay(to) }, ...(accountId ? { accountId } : {}) },
         orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
       }),
+  }),
+  treasuryEntry: t.prismaField({
+    type: 'TreasuryEntry',
+    nullable: true,
+    description: 'One entry (an actual entry or a forecast), to open it from a link.',
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (query, _root, { id }) => prisma.treasuryEntry.findUnique({ ...query, where: { id } }),
   }),
   treasuryCategories: t.prismaField({
     type: ['TreasuryCategory'],

@@ -1,16 +1,14 @@
-import { Fieldset, Stack, Switch } from '@mantine/core';
+import { Fieldset, Input, Stack, Switch } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import { DEFAULT_RECURRENCE, recurrenceSchema, recurringInvoiceSchema, ruleApart, storedRepetition, type Recurrence } from '@ordo/shared';
 import { parisToday } from '../../../lib/dates';
 import { formCallbacks, useAppForm, useFieldSave } from '../../../lib/form';
 import { useRecurringInvoices, useRecurringMutations, type RecurringInvoice } from '../api/documents';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
-import { RuleField } from '../../../components/recurrence/RuleField';
+import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
+import { openRecurringExceptions } from '../lib/open-recurring-exceptions';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { LabelField } from '../../../components/inputs/LabelField';
-
-/** Kinds of the exceptions of a recurring invoice: « supprimée », « annulée » (nothing issued that day). */
-const RECURRING_INVOICE_EXCEPTION_KINDS = ['NONE', 'CANCELLED'] as const;
 
 interface RecurringFormProps {
   /** Invoice made recurring (new schedule). */
@@ -67,17 +65,19 @@ export function RecurringForm({ documentId, recurring, onDone }: RecurringFormPr
   });
   const current = recurring && (schedules?.find((item) => item.id === recurring.id) ?? recurring);
   const readOnly = Boolean(current?.archived);
-  const { form, saving } = useFieldSave(base, {
+  const { form, saving, commit } = useFieldSave(base, {
+    // The fields changed only, its repetition with its exceptions (kept apart).
     save: recurring
-      ? (_changes, { recurrence, ...fields }) =>
+      ? ({ recurrence, ...changes }) =>
           update.mutateAsync({
             id: recurring.id,
-            input: { ...fields, ...ruleApart(recurrence!) },
+            input: { ...changes, ...(recurrence ? ruleApart(recurrence) : {}) },
           })
       : null,
     schema: FORM_SCHEMA,
     saved: current && recurringValues(current),
-    onBlur: ['label'],
+    // Its repetition once a choice is made or a number left (`onCommit`), its exceptions once applied.
+    onBlur: ['label', 'recurrence'],
     readOnly,
   });
   const { values } = form;
@@ -96,15 +96,16 @@ export function RecurringForm({ documentId, recurring, onDone }: RecurringFormPr
           {recurring && !readOnly && <SaveStatus saving={saving} />}
           <LabelField data-autofocus={recurring ? undefined : true} placeholder="Maintenance mensuelle…" {...form.getInputProps('label')} />
           <DateField label="Première facture le" required {...form.getInputProps('startDate')} />
-          <RuleField
-            required
+          <RuleRepetition
             weekly={false}
-            kinds={RECURRING_INVOICE_EXCEPTION_KINDS}
-            value={values.recurrence}
+            allowNone={false}
+            rule={values.recurrence}
             onChange={(recurrence) => form.setFieldValue('recurrence', recurrence)}
+            onCommit={() => commit(['recurrence'])}
             start={values.startDate}
-            error={form.errors.recurrence as string | undefined}
+            openExceptions={(rule, onApply) => openRecurringExceptions({ rule, start: values.startDate, onApply })}
           />
+          {form.errors.recurrence && <Input.Error>{form.errors.recurrence}</Input.Error>}
           <Switch
             label="Valider automatiquement"
             description="Les factures sont numérotées dès leur création ; sinon, elles sont créées en brouillon à vérifier."

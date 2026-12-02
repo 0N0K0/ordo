@@ -414,10 +414,17 @@ export const recurringInvoiceSchema = z.object({
   label: requiredText(),
   /** Its repetition, its rhythm alone. */
   recurrence: recurrenceSchema,
-  /** Exceptions of its repetition, kept with it (never in its rule); omitted: those it has. */
+  /**
+   * Exceptions of its repetition, kept with it (never in its rule): « supprimée », « annulée » (nothing issued that day)
+   * or « modifiée » (issued on another day, `startDate`); omitted: those it has.
+   */
   exceptions: itemExceptionsSchema.optional(),
   startDate: startDaySchema,
   autoFinalize: z.boolean(),
   active: z.boolean(),
 });
 export type RecurringInvoiceInput = z.input<typeof recurringInvoiceSchema>;
+
+/** Change of a recurring invoice saved field by field: only the fields changed (its repetition with its exceptions). */
+export const recurringInvoiceChangesSchema = recurringInvoiceSchema.partial();
+export type RecurringInvoiceChanges = z.input<typeof recurringInvoiceChangesSchema>;

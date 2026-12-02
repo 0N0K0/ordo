@@ -2647,59 +2647,66 @@ model TreasuryCounterparty {
 
 /// Money in (positive) or out (negative) of an account, actual or expected.
 model TreasuryEntry {
-  id               String                 @id @default(cuid())
-  accountId        String
-  account          TreasuryAccount        @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  status           TreasuryEntryStatus    @default(ACTUAL)
+  id                 String                 @id @default(cuid())
+  accountId          String
+  account            TreasuryAccount        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  status             TreasuryEntryStatus    @default(ACTUAL)
   /// Execution date: the one the balance, the charts and the periods follow.
-  date             DateTime               @db.Date
+  date               DateTime               @db.Date
   /// Value date given by the bank, for information; the execution date when not given.
-  valueDate        DateTime               @db.Date
-  label            String
+  valueDate          DateTime               @db.Date
+  label              String
   /// Signed amount: positive for money in.
-  amount           Decimal                @db.Decimal(14, 4)
-  categoryId       String?
-  category         TreasuryCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  methodId         String?
-  method           TreasuryPaymentMethod? @relation(fields: [methodId], references: [id], onDelete: SetNull)
+  amount             Decimal                @db.Decimal(14, 4)
+  categoryId         String?
+  category           TreasuryCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  methodId           String?
+  method             TreasuryPaymentMethod? @relation(fields: [methodId], references: [id], onDelete: SetNull)
   /// Payer or payee: a client, or another counterparty.
-  clientId         String?
-  client           Client?                @relation(fields: [clientId], references: [id], onDelete: SetNull)
-  counterpartyId   String?
-  counterparty     TreasuryCounterparty?  @relation(fields: [counterpartyId], references: [id], onDelete: SetNull)
-  projectId        String?
-  project          Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  note             String?
+  clientId           String?
+  client             Client?                @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  counterpartyId     String?
+  counterparty       TreasuryCounterparty?  @relation(fields: [counterpartyId], references: [id], onDelete: SetNull)
+  projectId          String?
+  project            Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  note               String?
   /// Page about it on the internet (an online order…).
-  url              String?
+  url                String?
   /// Forecast only: repetition from `date` (shared recurrence rule, its rhythm alone).
-  recurrence       Json?
-  /// Forecast only: exceptions of its repetition (never in the rule), [{ date, to?, kind }]; an occurrence realized
-  /// becomes one « supprimée ».
-  exceptions       Json                   @default("[]")
+  recurrence         Json?
+  /// Forecast only: exceptions of its repetition (never in the rule), [{ date, to?, kind }]; its occurrences realized
+  /// are not among them (see `realizations`).
+  exceptions         Json                   @default("[]")
+  /// Actual entry only: the repeated forecast whose occurrence it realizes (null: none, or the forecast deleted).
+  realizedForecastId String?
+  realizedForecast   TreasuryEntry?         @relation("TreasuryRealizations", fields: [realizedForecastId], references: [id], onDelete: SetNull)
+  /// Actual entry only: day of the rule of the occurrence it realizes (with `realizedForecastId`).
+  realizedDate       DateTime?              @db.Date
+  /// Forecast only: the actual entries realizing its occurrences (those occurrences take place, no longer expected).
+  realizations       TreasuryEntry[]        @relation("TreasuryRealizations")
   /// Archived: hidden by default and read only until restored.
-  archivedAt       DateTime?
-  createdAt        DateTime               @default(now())
-  updatedAt        DateTime               @updatedAt
-  allocations      TreasuryAllocation[]
+  archivedAt         DateTime?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  allocations        TreasuryAllocation[]
   /// Split of the amount (by member, category, context); what the lines leave is "not split".
-  lines            TreasuryEntryLine[]
+  lines              TreasuryEntryLine[]
   /// Lines of other entries linked to this whole entry (it has no lines of its own).
-  linkedByLines    TreasuryEntryLine[]    @relation("TreasuryLineEntryLinks")
+  linkedByLines      TreasuryEntryLine[]    @relation("TreasuryLineEntryLinks")
   /// Linked entries, both ways (a link is stored once, from either side): linked money in and out of the same
   /// period offset each other in the charts of money in and out.
-  links            TreasuryEntry[]        @relation("TreasuryEntryLinks")
-  linkedBy         TreasuryEntry[]        @relation("TreasuryEntryLinks")
+  links              TreasuryEntry[]        @relation("TreasuryEntryLinks")
+  linkedBy           TreasuryEntry[]        @relation("TreasuryEntryLinks")
   /// Supporting documents: of the library, or of a project.
-  libraryDocuments LibraryDocument[]      @relation("TreasuryEntryLibraryDocuments")
-  projectResources ProjectResource[]      @relation("TreasuryEntryProjectResources")
+  libraryDocuments   LibraryDocument[]      @relation("TreasuryEntryLibraryDocuments")
+  projectResources   ProjectResource[]      @relation("TreasuryEntryProjectResources")
   /// Shopping lists it pays (attaching one added its split).
-  shoppingLists    ShoppingList[]
+  shoppingLists      ShoppingList[]
   /// Comments (markdown).
-  comments         Comment[]
+  comments           Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId      String                 @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace        Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId        String                 @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace          Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([accountId, date])
   @@index([status, date])
@@ -2707,6 +2714,7 @@ model TreasuryEntry {
   @@index([methodId])
   @@index([clientId])
   @@index([counterpartyId])
+  @@index([realizedForecastId])
   @@index([workspaceId])
 }
 

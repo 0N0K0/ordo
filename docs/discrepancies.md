@@ -26,7 +26,6 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Exceptions des évènements
 
-- **Prévision réalisée :** son occurrence est une occurrence supprimée de sa règle, le mouvement réalisé un mouvement à part : rien ne relie les deux (la sorte « réalisée le… » viendra avec les écrans des prévisions).
 - **Sans tests :** l'aller-retour des exceptions des évènements (rétablir, modifier, avec commentaires, temps et liens de routines) n'a pas de test (il passe par la base) : il n'est vérifié que par relecture.
 
 ## Début des cas
@@ -60,6 +59,8 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Comportements à confirmer
 
+- **Import d’un relevé interrompu :** chaque opération est enregistrée à part (une transaction par prévision réalisée) ; une opération refusée en cours d’import (« Cette occurrence n’est pas attendue. » : aperçu périmé, occurrence réalisée entre-temps ailleurs) arrête l’import, les opérations d’avant restant importées : réimporter le relevé les créerait en double.
+- **Panneaux qui envoient l’élément entier :** une prévision (`EntryForm`) et une alarme (`AlarmForm`) s’enregistrent champ par champ mais envoient chaque fois l’élément entier, et non le seul champ changé (comme le fait la facture récurrente). Voir [Trésorerie](features/finances/treasury.md#formulaire-de-mouvement) et [Alarmes](features/activities/alarms.md).
 - **Nuits enchaînées :** les blocs d’une période sont placés depuis sa veille seulement ; une nuit de l’avant-veille qui décalerait le bloc de nuit de la veille n’est pas vue (« Ma journée », vue jour, premier jour de la semaine), la charge du jour peut alors différer de celle d’une semaine qui contient ces jours. Cas rare.
 - **Sans tests :** `dayBlockItems` (web : éléments à placer en blocs, clés, jours des tâches et leur plage, routines parentes, occurrences annulées ou archivées), `useDayBlocks` (deux lectures fusionnées) n’est vérifié que par relecture.
 - **Horaires qui se chevauchent après un changement depuis l'agenda :** le refus « Des horaires se chevauchent. » de « Celle-ci et les suivantes » et « Toutes » (`changedScheduleSlot`, `moreOverlaps`) n'est fait que par l'app, sur environ deux mois depuis le créneau changé ; l'API (`updateWorkSchedule`) ne refuse que des plages d'un même cas qui se chevauchent. Un chevauchement entre deux cas qui n'apparaît qu'au-delà (un cas annuel) n'est pas vu. Voir [Agenda](business-rules/activities/calendar.md). _règle tenue par l'interface seule_

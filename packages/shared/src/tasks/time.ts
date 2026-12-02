@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, markdownSchema, markdownTextSchema, optionalPlainText, requiredText } from '../core/rules';
-import { DEFAULT_RECURRENCE, lastCountedOccurrence, occurrenceDates, recurrenceSchema, storedRepetition, zonedInstant, type Recurrence } from '../dates/recurrence';
+import { DEFAULT_RECURRENCE, lastCountedOccurrence, placedOccurrences, recurrenceSchema, storedRepetition, zonedInstant, type Recurrence } from '../dates/recurrence';
 import { dateSchema } from '../core/workspace';
 import { daySchema, timeOfDaySchema } from '../dates/times';
 import { addDays, dayIn, PARIS_ZONE } from '../dates/days';
@@ -289,20 +289,6 @@ export function alarmRule(schedule: AlarmSchedule): Recurrence | null {
   };
 }
 
-/**
- * Whether a day is a day of the schedule: a day of its rule from its first day (that day only without a rule), before
- * its changes alone.
- * @param {Recurrence | null} rule Rule.
- * @param {string} start First day.
- * @param {string} day Day.
- * @returns {boolean} A day of it.
- */
-function isScheduleDay(rule: Recurrence | null, start: string, day: string): boolean {
-  if (day < start) return false;
-  if (!rule) return day === start;
-  return occurrenceDates(rule, start, day, day).length > 0;
-}
-
 /** An occurrence of an alarm: the day of its rule it is, when it rings, and whether it is cancelled or changed alone. */
 export interface AlarmOccurrence {
   /** Day of its rule (what identifies it, and its exception). */
@@ -345,15 +331,10 @@ export function alarmOccurrencesBetween(schedule: AlarmSchedule, from: string, t
   if (!startDate || !time) return [];
   const rule = alarmRule(schedule);
   const timed = { ...schedule, time };
-  const days = rule ? occurrenceDates(rule, startDate, from > startDate ? from : startDate, to) : from <= startDate && startDate <= to ? [startDate] : [];
-  // Changed alone onto one of these days, from a day of its rule elsewhere.
-  const movedIn = exceptionsOfKind(rule, 'CANCELLED', 'MOVED').filter((change) => change.startDate && change.startDate >= from && change.startDate <= to && !days.includes(change.date) && isScheduleDay(rule, startDate, change.date));
-  return [...days, ...movedIn.map((change) => change.date)]
+  // The days of its rule there and those changed alone to a day there (`placedOccurrences`).
+  const dates = rule ? placedOccurrences(rule, startDate, from, to).map((occurrence) => occurrence.date) : from <= startDate && startDate <= to ? [startDate] : [];
+  return dates
     .map((date) => alarmOccurrenceOn(timed, rule, date))
-    .filter((occurrence) => {
-      const day = dayIn(occurrence.at, PARIS_ZONE);
-      return day >= from && day <= to;
-    })
     .sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 

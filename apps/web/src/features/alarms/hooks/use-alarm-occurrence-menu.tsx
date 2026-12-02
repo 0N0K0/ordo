@@ -1,9 +1,9 @@
-import { alarmRule, dayExceptionOn, followingScopeOffered, mappedExceptions, ruleEndedBefore, withException, withoutException, type AlarmOccurrence, type Recurrence } from '@ordo/shared';
+import { alarmRule, dayExceptionOn, withException, withoutException, type AlarmOccurrence, type Recurrence } from '@ordo/shared';
 import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { askScope } from '../../../components/recurrence/ask-scope';
-import { withSkipped } from '../../../components/recurrence/exceptions';
-import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../lib/notify';
+import { askOccurrenceDeletion } from '../../../components/recurrence/ask-occurrence-deletion';
+import { undoableRepetitionSave } from '../../../components/recurrence/undoable-save';
 import * as fmt from '../../../lib/format';
 import { useAlarmMutations, type Alarm } from '../api';
 import { toAlarmInput } from '../lib/alarm-input';
@@ -25,18 +25,16 @@ import { PencilSimpleIcon } from '@phosphor-icons/react';
 export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEditAll: (alarm: Alarm) => void): (alarm: Alarm, occurrence: AlarmOccurrence) => RowMenuEntry[] {
   const { update } = useAlarmMutations();
   /**
-   * Saves another repetition of an alarm.
+   * Saves another repetition of an alarm, its toast with « Annuler » back to the repetition it had
+   * (`undoableRepetitionSave`).
    * @param {Alarm} alarm Alarm.
    * @param {Recurrence} recurrence Repetition.
-   * @param {string} done Toast, with « Annuler » back to the repetition it had.
+   * @param {string} done Toast.
    * @param {Recurrence} before Repetition it had.
    * @returns {void}
    */
   const save = (alarm: Alarm, recurrence: Recurrence, done: string, before: Recurrence) =>
-    update.mutate(
-      { id: alarm.id, input: toAlarmInput(alarm, { recurrence }) },
-      { onError: onMutationError, onSuccess: () => notifyWithUndo(done, () => update.mutate({ id: alarm.id, input: toAlarmInput(alarm, { recurrence: before }) }, ON_ERROR)) },
-    );
+    undoableRepetitionSave((rule, callbacks) => update.mutate({ id: alarm.id, input: toAlarmInput(alarm, { recurrence: rule }) }, callbacks), before)(recurrence, done);
   return (alarm, occurrence) => {
     const rule = alarmRule(alarm);
     if (!rule || !alarm.startDate) return [];
@@ -46,19 +44,19 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
     const own = found && found.kind !== 'NONE' ? found : undefined;
     const day = fmt.dayLong(date);
     /**
-     * Deletes this occurrence, it and the following ones, or the alarm, as answered.
+     * Deletes this occurrence, it and the following ones, or the alarm, as answered (`askOccurrenceDeletion`).
      * @returns {Promise<void>} Done.
      */
-    const remove = async () => {
-      const scope = await askScope({ action: 'delete', title: 'Supprimer une occurrence d’alarme', allowFollowing: followingScopeOffered(rule, alarm.startDate!, date) });
-      if (!scope) return;
-      if (scope === 'THIS') return save(alarm, withSkipped(rule, date), `Occurrence du ${day} supprimée.`, rule);
-      const cut = scope === 'FOLLOWING' ? ruleEndedBefore(rule, alarm.startDate!, date) : null;
-      if (!cut) return onDeleteAll(alarm);
-      // An earlier one moved to that day or after goes with the following ones.
-      const ended = mappedExceptions(cut, (change) => (change.kind !== 'NONE' && change.startDate && change.startDate >= date ? null : change));
-      save(alarm, ended, `« ${alarm.label} » s’arrête avant le ${day}.`, rule);
-    };
+    const remove = () =>
+      askOccurrenceDeletion({
+        rule,
+        start: alarm.startDate!,
+        date,
+        title: 'Supprimer une occurrence d’alarme',
+        label: alarm.label,
+        save: (recurrence, done) => save(alarm, recurrence, done, rule),
+        removeAll: () => onDeleteAll(alarm),
+      });
     /**
      * Changes this occurrence alone (another day or time: its card in the exceptions modal), or all of them (the alarm
      * itself, `onEditAll`), as answered.
@@ -71,6 +69,7 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
       openAlarmExceptions({
         rule: withException(rule, own ?? { date, kind: 'MOVED' }),
         start: alarm.startDate!,
+        opened: date,
         time: alarm.time ?? '09:00',
         onApply: (next) => save(alarm, next, `Occurrence du ${day} modifiée.`, rule),
       });

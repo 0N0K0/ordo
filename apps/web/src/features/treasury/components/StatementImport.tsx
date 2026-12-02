@@ -5,9 +5,10 @@ import { formCallbacks } from '../../../lib/form';
 import { Badge, Checkbox, FileInput, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { countOf, normalize, plural } from '../../../lib/text';
 import { itemSelectProps } from '../../../components/items/item-look';
-import { addDays, changedAmountOn, daysBetween, takingPlaceDates, parseCsv, readStatement, storedRepetition, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
+import { addDays, daysBetween, forecastOccurrences, parseCsv, readStatement, storedRepetition, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
 import { FileCsvIcon, ArrowLeftIcon, ArrowRightIcon, EyeIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
+import { realizesText } from '../lib/realizations';
 import { useForecastEntries, useImportStatement, useTreasuryEntries, type TreasuryAccount } from '../api';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import * as fmt from '../../../lib/format';
@@ -145,11 +146,10 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
     const expected = (forecasts.data ?? [])
       .filter((entry) => entry.status === 'FORECAST' && entry.accountId === accountId)
       .flatMap((entry) => {
-        const rule = storedRepetition(entry.recurrence, entry.exceptions);
-        const start = entry.date;
-        // Its occurrences that take place, each with its own amount when « modifiée ».
-        const dates = rule && range ? takingPlaceDates(rule, start, addDays(range.from, -FORECAST_DAYS), addDays(range.to, FORECAST_DAYS)) : [start];
-        return dates.map((occurrence) => ({ id: entry.id, occurrence, label: entry.label, amount: changedAmountOn(rule, occurrence) ?? entry.amount }));
+        const forecast = { date: entry.date, amount: entry.amount, rule: storedRepetition(entry.recurrence, entry.exceptions), realized: entry.realizations.map((realization) => realization.occurrence) };
+        // Its occurrences still expected near the statement (neither « annulées » nor realized), each at its own amount.
+        const dates = range ? forecastOccurrences(forecast, addDays(range.from, -FORECAST_DAYS), addDays(range.to, FORECAST_DAYS)) : [];
+        return dates.map((occurrence) => ({ id: entry.id, occurrence: occurrence.date, label: entry.label, amount: occurrence.amount }));
       });
     return rows.map((row, key) => {
       const twin = actual.find((entry) => !used.has(entry.id) && Math.abs(entry.amount - row.amount) < 0.005 && Math.abs(daysBetween(entry.date, row.date)) <= DUPLICATE_DAYS);
@@ -411,7 +411,7 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
                 <Checkbox
                   size="xs"
                   mt={4}
-                  label={`Réalise la prévision « ${row.forecast.label} » du ${fmt.day(row.forecast.occurrence)}`}
+                  label={realizesText(row.forecast.label, row.forecast.occurrence)}
                   checked={!notRealized.has(row.key)}
                   onChange={() => setNotRealized((current) => toggledIn(current, row.key))}
                 />
