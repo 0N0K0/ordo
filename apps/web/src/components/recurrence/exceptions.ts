@@ -14,6 +14,12 @@ export interface ExceptionLine {
   to?: string | null;
   /** « Le 3 nov. 2026 : supprimée », « Fermeture du 1 au 10 août 2026 : supprimées » (`exceptionInWords`). */
   text: string;
+  /**
+   * Changed elsewhere, never here (an exception of its parent the item follows, an occurrence of a forecast realized by
+   * an actual entry): its action opening that place (« Modifier dans la routine parente », « Ouvrir le mouvement »),
+   * instead of « Rétablir » in the list, its text a link in the summary. Optional.
+   */
+  opens?: { label: string; onOpen: () => void };
 }
 
 /** What an exception is in words: its days, its kind, its reason. */
@@ -135,7 +141,7 @@ export const withSkipped = (rule: Recurrence, day: string): Recurrence => withSk
  * @param {string} day Day.
  * @returns {boolean} One of its days.
  */
-const isRuleDay = (rule: Recurrence | null | undefined, start: string, day: string): boolean => Boolean(rule) && occurrenceDates(rule!, start, day, day).length > 0;
+export const isRuleDay = (rule: Recurrence | null | undefined, start: string, day: string): boolean => Boolean(rule) && occurrenceDates(rule!, start, day, day).length > 0;
 
 /**
  * Rules with a « rien » exception on a day, given to every rule that has that day (several cases on one day: nothing
@@ -191,6 +197,20 @@ export const casesDayAdding = <T>(cases: readonly RepetitionCase<T>[], start: st
   ),
   description: CASES_ADD_DESCRIPTION,
 });
+
+/**
+ * Kinds offered in the card of an exception: those of the item; with « modifiée » on a single day only (a recurring
+ * invoice: another issue date), a period is not offered « modifiée », unless it is so already (shown, to be changed to
+ * another kind).
+ * @param {readonly RuleExceptionKind[]} kinds Kinds of the item.
+ * @param {{ date: string, to?: string | null, kind: RuleExceptionKind }} exception Exception of the card.
+ * @param {boolean} movedOnDayOnly « Modifiée » on a single day only.
+ * @returns {readonly RuleExceptionKind[]} Kinds offered.
+ */
+export function cardKinds(kinds: readonly RuleExceptionKind[], exception: { date: string; to?: string | null; kind: RuleExceptionKind }, movedOnDayOnly: boolean): readonly RuleExceptionKind[] {
+  if (!movedOnDayOnly || exceptionEnd(exception) === exception.date) return kinds;
+  return kinds.filter((kind) => kind !== 'MOVED' || exception.kind === 'MOVED');
+}
 
 /**
  * Exception of a rule once changed in its card (`PeriodExceptions`): its period, kind or reason; « supprimée » or

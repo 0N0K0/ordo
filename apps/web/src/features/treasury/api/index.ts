@@ -78,6 +78,16 @@ graphql(`
     url
     recurrence
     exceptions
+    realizedForecast {
+      id
+      label
+    }
+    realizedDate
+    realizations {
+      id
+      date
+      occurrence
+    }
     lines {
       id
       label
@@ -157,6 +167,14 @@ const EntriesDocument = graphql(`
   }
 `);
 
+const EntryDocument = graphql(`
+  query TreasuryEntry($id: ID!) {
+    treasuryEntry(id: $id) {
+      ...TreasuryEntryFields
+    }
+  }
+`);
+
 const ForecastEntriesDocument = graphql(`
   query ForecastEntries {
     forecastEntries {
@@ -186,6 +204,7 @@ const ProjectionDocument = graphql(`
         documentId
         importedDocumentId
         recurringInvoiceId
+        occurrenceDate
         accountId
         archived
       }
@@ -452,6 +471,15 @@ export function useTreasuryEntrySearch(text: string) {
     queryKey: [...treasuryKey, 'search', trimmed],
     queryFn: async () => (await execute(EntrySearchDocument, { text: trimmed })).treasuryEntrySearch,
   });
+}
+
+/**
+ * One entry, an actual entry or a forecast (opened from a link).
+ * @param {string} id Entry.
+ * @returns {UseQueryResult} Query state.
+ */
+export function useTreasuryEntry(id: string) {
+  return useQuery({ queryKey: [...treasuryKey, 'entry', id], queryFn: async () => (await execute(EntryDocument, { id })).treasuryEntry });
 }
 
 /**

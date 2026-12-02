@@ -155,7 +155,7 @@ Règles « quand … alors … » d'un espace (voir [Règles métier — Automat
 | `previousOccurrence(schedule, moment, lookBackDays = 2)` | Dernière sonnerie à ou avant un moment, en remontant au plus quelques jours, à l’heure de Paris (l’app et le serveur) ; annulées écartées, modifiées à leur jour et leur heure. |
 | `nextAlarmOccurrence(schedule, moment, withCancelled = false)`, `nextOccurrence(schedule, moment)` | Prochaine occurrence après un moment (ou son instant seul), sur environ deux ans (800 jours, semaine par semaine), à l’heure de Paris ; annulées écartées (sauf `withCancelled`) ; `null` si terminée. |
 
-Internes : `AlarmSchedule`, `isScheduleDay` (un jour de la règle depuis son premier jour), `alarmOccurrenceOn` (l’occurrence d’un jour de la règle avec son exception).
+Internes : `AlarmSchedule`, `alarmOccurrenceOn` (l’occurrence d’un jour de la règle avec son exception).
 
 ## `github.ts` — lien avec un tableau GitHub
 

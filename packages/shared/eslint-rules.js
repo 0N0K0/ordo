@@ -130,6 +130,12 @@ export const RECURRENCE_RULES = [
     message: 'Une alarme, une prévision ou une facture récurrente garde ses exceptions à part : lire sa répétition par storedRepetition(item.recurrence, item.exceptions), l’écrire par repetitionApart / ruleApart (@ordo/shared) ou repetitionData (API).',
   },
   {
+    // takingPlaceDates(rule, start, from, to): the occurrences of a forecast with those an actual entry realizes.
+    selector: "CallExpression[callee.name='takingPlaceDates']",
+    message:
+      'Occurrences attendues d’une prévision : forecastOccurrences(forecast, from, to) (@ordo/shared ; API : occurringForecast) : sans les annulées ni celles réalisées par un mouvement réel, chacune avec son montant modifié.',
+  },
+  {
     selector: "ObjectExpression:has(> Property[key.name='rule']):has(> Property[key.name='times']):has(> Property[key.name=/^(since|until|anchor)$/])",
     message: 'Un cas a un seul « Début » (start), sa fin dans sa règle : un cas de l’ancienne forme (période, anchor) se lit avec periodCase, se coupe avec caseFrom / caseUntil (@ordo/shared).',
   },

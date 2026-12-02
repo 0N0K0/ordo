@@ -30,6 +30,8 @@ interface RepetitionFieldProps<V> {
   emptyText?: string;
   /** Its exceptions in words, summed up under it (`ExceptionsSummary`), changed in the same modal. Optional. */
   exceptions?: (value: V) => ExceptionLine[];
+  /** Opens its exceptions in a modal of their own (`openRuleExceptions`) rather than in its modal. Optional. */
+  onEditExceptions?: () => void;
 }
 
 /**
@@ -40,7 +42,7 @@ interface RepetitionFieldProps<V> {
  * @param {RepetitionFieldProps<V>} props Component props.
  * @returns {JSX.Element} Field.
  */
-export function RepetitionField<V>({ value, onChange, describe, editor, valid, label = 'Répétition', description, error, required, editable = true, emptyText = 'Ne se répète pas', exceptions }: RepetitionFieldProps<V>) {
+export function RepetitionField<V>({ value, onChange, describe, editor, valid, label = 'Répétition', description, error, required, editable = true, emptyText = 'Ne se répète pas', exceptions, onEditExceptions }: RepetitionFieldProps<V>) {
   const [opened, setOpened] = useState(false);
   // Opened by « Modifier les exceptions »: scrolled to them.
   const [focused, setFocused] = useState(false);
@@ -86,7 +88,7 @@ export function RepetitionField<V>({ value, onChange, describe, editor, valid, l
       </Group>
       {exceptions && (
         <Stack mt="sm">
-          <ExceptionsSummary lines={exceptions(value)} onEdit={editable ? () => open(true) : undefined} />
+          <ExceptionsSummary lines={exceptions(value)} onEdit={editable ? (onEditExceptions ?? (() => open(true))) : undefined} />
         </Stack>
       )}
       <RepetitionModal opened={opened} onClose={() => setOpened(false)} title={label} draft={draft} setDraft={setDraft} editor={editor} valid={valid} onApply={onChange} exceptionsFirst={focused} />

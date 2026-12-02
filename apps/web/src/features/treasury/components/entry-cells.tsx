@@ -1,13 +1,20 @@
 import { IconAction } from '../../../components/actions/IconAction';
+import { ActionButton } from '../../../components/actions/ActionButton';
 import { Badge, Group, Popover, Stack, Text } from '@mantine/core';
-import { type LinkedDocumentIds, storedRepetition } from '@ordo/shared';
-import { LinkIcon, ReceiptIcon } from '@phosphor-icons/react';
+import { type LinkedDocumentIds, type Recurrence, storedRepetition } from '@ordo/shared';
+import { ArrowSquareOutIcon, LinkIcon, ReceiptIcon } from '@phosphor-icons/react';
 import { ellipsis } from '../../../lib/text';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { EditableSelect } from '../../../components/data-table/cells/EditableCells';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
-import { ForecastRuleField } from './ForecastRuleField';
+import { RepetitionField } from '../../../components/recurrence/RepetitionField';
+import { RuleEditor } from '../../../components/recurrence/RepetitionEditor';
+import { describeRecurrence } from '../../../components/recurrence/describe-recurrence';
+import { ruleExceptionLines } from '../../../components/recurrence/exceptions';
+import { openForecastExceptions } from '../lib/open-forecast-exceptions';
+import { openTreasuryEntry } from '../lib/open-treasury-entry';
+import { realizedForecastText, realizedLines } from '../lib/realizations';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { EntryLinkSelect, LinkBadge } from './entry-links';
@@ -114,12 +121,43 @@ export function SettledCell({ entry }: { entry: AnyEntry }) {
 }
 
 /**
- * Repetition of a forecast, changed in its modal.
+ * The forecast an actual entry realizes an occurrence of, read only: « Réalise la prévision « Loyer » du 5 nov. 2026 »,
+ * a discreet button opening the forecast (`openTreasuryEntry`); nothing when it realizes none.
+ * @param {{ entry: AnyEntry }} props Component props.
+ * @returns {JSX.Element | null} Button.
+ */
+export function RealizedForecastLink({ entry }: { entry: AnyEntry }) {
+  const text = realizedForecastText(entry);
+  if (!text || !entry.realizedForecast) return null;
+  const forecastId = entry.realizedForecast.id;
+  return (
+    <ActionButton priority="tertiary" icon={<ArrowSquareOutIcon aria-hidden />} hint="Ouvrir la prévision" onClick={() => openTreasuryEntry(forecastId)}>
+      {text}
+    </ActionButton>
+  );
+}
+
+/**
+ * Repetition of a forecast: its rule in words, changed in its modal (« Modifier »: `RuleEditor`, without weekdays), its
+ * exceptions summed up under it with its occurrences realized (`realizedLines`, read only), « Modifier les exceptions »
+ * opening the same modal as its form (`openForecastExceptions`).
  * @param {{ entry: AnyEntry, save: EntrySave }} props Component props.
  * @returns {JSX.Element} Cell.
  */
 export function RecurrenceCell({ entry, save }: { entry: AnyEntry; save: EntrySave }) {
-  return <ForecastRuleField label="" value={storedRepetition(entry.recurrence, entry.exceptions)} start={entry.date} amount={entry.amount} onChange={(recurrence) => save(entry, { recurrence })} />;
+  const rule = storedRepetition(entry.recurrence, entry.exceptions);
+  const realized = realizedLines(entry, rule, entry.date, openTreasuryEntry);
+  return (
+    <RepetitionField<Recurrence | null>
+      label=""
+      value={rule}
+      onChange={(recurrence) => save(entry, { recurrence })}
+      describe={(value) => (value ? [fmt.capitalize(describeRecurrence(value, entry.date, false))] : [])}
+      editor={(draft, setDraft) => <RuleEditor rule={draft} onChange={setDraft} start={entry.date} weekly={false} />}
+      exceptions={(value) => [...ruleExceptionLines(value), ...realized]}
+      onEditExceptions={() => rule && openForecastExceptions({ rule, start: entry.date, amount: entry.amount, realized, onApply: (recurrence) => save(entry, { recurrence }) })}
+    />
+  );
 }
 
 /**

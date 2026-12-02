@@ -16,6 +16,7 @@ import { categoryChoices } from './categories';
 import { entryFieldColumns } from './entry-columns';
 import type { AnyEntry, EntryEnv } from './entry-env';
 import type { LineValues } from './lines';
+import { realizedForecastText } from './realizations';
 
 
 /** States of « Prêt » of a line, in its column and on its state buttons: an advance (a warning) or final. */
@@ -87,8 +88,8 @@ export function forecastColumns(entryOf: (row: ForecastRow) => ForecastEntry | u
 }
 
 /**
- * Columns of the entries: month (to group), execution date, label, amount, documents settled, then the columns every
- * table of entries shares.
+ * Columns of the entries: month (to group), execution date, label, amount, documents settled, the occurrence of a
+ * forecast realized, then the columns every table of entries shares.
  * @param {EntryEnv} env Names.
  * @returns {DataColumn<TreasuryEntry>[]} Columns.
  */
@@ -114,6 +115,15 @@ export function entryColumns(env: EntryEnv): DataColumn<TreasuryEntry>[] {
       hiddenByDefault: true,
       ...multiValues((entry) => entry.allocations.map((allocation) => allocation.documentLabel)),
       filter: { kind: 'boolean', value: (entry) => entry.allocations.length > 0 },
+    },
+    {
+      id: 'realized',
+      label: 'Prévision réalisée',
+      size: 260,
+      hiddenByDefault: true,
+      sortValue: (entry) => realizedForecastText(entry),
+      text: (entry) => realizedForecastText(entry) ?? '',
+      filter: { kind: 'boolean', value: (entry) => entry.realizedForecast != null },
     },
     {
       id: 'amount',
