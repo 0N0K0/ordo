@@ -1,13 +1,17 @@
 import { IconAction } from '../../../components/actions/IconAction';
 import { Badge, Group, Popover, Stack, Text } from '@mantine/core';
-import { type LinkedDocumentIds, storedRepetition } from '@ordo/shared';
+import { type LinkedDocumentIds, type Recurrence, storedRepetition } from '@ordo/shared';
 import { LinkIcon, ReceiptIcon } from '@phosphor-icons/react';
 import { ellipsis } from '../../../lib/text';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { EditableSelect } from '../../../components/data-table/cells/EditableCells';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
-import { ForecastRuleField } from './ForecastRuleField';
+import { RepetitionField } from '../../../components/recurrence/RepetitionField';
+import { RuleEditor } from '../../../components/recurrence/RepetitionEditor';
+import { describeRecurrence } from '../../../components/recurrence/describe-recurrence';
+import { ruleExceptionLines } from '../../../components/recurrence/exceptions';
+import { openForecastExceptions } from '../lib/open-forecast-exceptions';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { EntryLinkSelect, LinkBadge } from './entry-links';
@@ -114,12 +118,25 @@ export function SettledCell({ entry }: { entry: AnyEntry }) {
 }
 
 /**
- * Repetition of a forecast, changed in its modal.
+ * Repetition of a forecast: its rule in words, changed in its modal (« Modifier »: `RuleEditor`, without weekdays), its
+ * exceptions summed up under it, « Modifier les exceptions » opening the same modal as its form
+ * (`openForecastExceptions`).
  * @param {{ entry: AnyEntry, save: EntrySave }} props Component props.
  * @returns {JSX.Element} Cell.
  */
 export function RecurrenceCell({ entry, save }: { entry: AnyEntry; save: EntrySave }) {
-  return <ForecastRuleField label="" value={storedRepetition(entry.recurrence, entry.exceptions)} start={entry.date} amount={entry.amount} onChange={(recurrence) => save(entry, { recurrence })} />;
+  const rule = storedRepetition(entry.recurrence, entry.exceptions);
+  return (
+    <RepetitionField<Recurrence | null>
+      label=""
+      value={rule}
+      onChange={(recurrence) => save(entry, { recurrence })}
+      describe={(value) => (value ? [fmt.capitalize(describeRecurrence(value, entry.date, false))] : [])}
+      editor={(draft, setDraft) => <RuleEditor rule={draft} onChange={setDraft} start={entry.date} weekly={false} />}
+      exceptions={(value) => ruleExceptionLines(value)}
+      onEditExceptions={() => rule && openForecastExceptions({ rule, start: entry.date, amount: entry.amount, onApply: (recurrence) => save(entry, { recurrence }) })}
+    />
+  );
 }
 
 /**

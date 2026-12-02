@@ -255,10 +255,22 @@ const RecurringInput = builder.inputType('RecurringInvoiceInput', {
   fields: (t) => ({
     label: t.string({ required: true }),
     recurrence: t.field({ type: 'JSON', required: true, description: 'Its repetition, its rhythm alone.' }),
-    exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.' }),
+    exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.' }),
     startDate: t.field({ type: 'Date', required: true }),
     autoFinalize: t.boolean({ required: true }),
     active: t.boolean({ required: true }),
+  }),
+});
+
+const RecurringChangesInput = builder.inputType('RecurringInvoiceChanges', {
+  description: 'Fields of a recurring invoice changed, the others kept.',
+  fields: (t) => ({
+    label: t.string(),
+    recurrence: t.field({ type: 'JSON', description: 'Its repetition, its rhythm alone.' }),
+    exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.' }),
+    startDate: t.field({ type: 'Date' }),
+    autoFinalize: t.boolean(),
+    active: t.boolean(),
   }),
 });
 
@@ -453,9 +465,12 @@ builder.mutationFields((t) => ({
     },
   }),
   updateRecurringInvoice: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: RecurringInput, required: true }) },
+    description: 'Changes the fields sent of a recurring invoice, the others kept.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: RecurringChangesInput, required: true }) },
     resolve: async (_root, { id, input }) => {
-      await recurring.updateRecurringInvoice(id, { ...input, exceptions: input.exceptions ?? undefined } as recurring.RecurringSettings, parisToday());
+      // A field sent as null is one left as it is.
+      const changes = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null && value !== undefined));
+      await recurring.updateRecurringInvoice(id, changes as recurring.RecurringChanges, parisToday());
       return done(recurring.issueDueInvoices(parisToday()));
     },
   }),

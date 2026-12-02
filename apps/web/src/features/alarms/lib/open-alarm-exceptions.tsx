@@ -1,8 +1,7 @@
 import { TimePicker } from '@mantine/dates';
-import { exceptionEnd, exceptionOverlapError, mappedExceptions, ruleExceptions, type Recurrence, type RuleException } from '@ordo/shared';
+import { exceptionEnd, type Recurrence, type RuleException } from '@ordo/shared';
 import { DateTimeField } from '../../../components/inputs/DateTimeField';
-import { openRepetitionModal } from '../../../components/recurrence/open-repetition-modal';
-import { RuleExceptions } from '../../../components/recurrence/RuleExceptions';
+import { openRuleExceptions } from '../../../components/recurrence/open-rule-exceptions';
 
 /**
  * Fields of what an occurrence « modifiée » of an alarm changes, in the exceptions modal: a day its day and its time,
@@ -26,26 +25,12 @@ const changeFields = (time: string, change: RuleException, onChange: (change: Ru
   );
 
 /**
- * Rule without its exceptions « modifiée » that change nothing (neither another day nor another time).
- * @param {Recurrence} rule Rule.
- * @returns {Recurrence} Rule.
- */
-const withoutEmptyChanges = (rule: Recurrence): Recurrence => mappedExceptions(rule, (change) => (change.kind === 'MOVED' && !change.startDate && !change.time ? null : change));
-
-/**
- * Opens the exceptions of an alarm in their modal (`openRepetitionModal`, « Exceptions de la répétition »): its days
- * and periods « supprimées », « annulées » or « modifiées » (`RuleExceptions`), each restored, a « modifiée » one
- * changed in its card (a day: its date and time; a period: its time); applied on « Appliquer » (refused while two share
- * a day), those that change nothing left out.
- * @param {{ rule: Recurrence, start: string, time: string, onApply: (rule: Recurrence) => void }} options Rule, its first day, time of the alarm, applying.
+ * Opens the exceptions of an alarm in their modal (`openRuleExceptions`): its days and periods « supprimées »,
+ * « annulées » or « modifiées », a « modifiée » one changed in its card (a day: its date and time; a period: its time).
+ * Opened from an occurrence (`opened`), its card starts unfolded.
+ * @param {{ rule: Recurrence, start: string, time: string, onApply: (rule: Recurrence) => void, opened?: string }} options Rule, its first day, time of the alarm, applying, day of the occurrence (optional).
  * @returns {() => void} Closes it.
  */
-export function openAlarmExceptions({ rule, start, time, onApply }: { rule: Recurrence; start: string; time: string; onApply: (rule: Recurrence) => void }): () => void {
-  return openRepetitionModal<Recurrence>({
-    title: 'Exceptions de la répétition',
-    value: rule,
-    editor: (draft, setDraft) => <RuleExceptions rule={draft} onChange={setDraft} start={start} changeFields={(change, set) => changeFields(time, change, set)} />,
-    valid: (draft) => !exceptionOverlapError(ruleExceptions(draft)),
-    onApply: (next) => onApply(withoutEmptyChanges(next)),
-  });
+export function openAlarmExceptions({ rule, start, time, onApply, opened }: { rule: Recurrence; start: string; time: string; onApply: (rule: Recurrence) => void; opened?: string }): () => void {
+  return openRuleExceptions({ rule, start, onApply, opened, changeFields: (change, set) => changeFields(time, change, set) });
 }

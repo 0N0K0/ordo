@@ -186,6 +186,7 @@ const ProjectionDocument = graphql(`
         documentId
         importedDocumentId
         recurringInvoiceId
+        occurrenceDate
         accountId
         archived
       }

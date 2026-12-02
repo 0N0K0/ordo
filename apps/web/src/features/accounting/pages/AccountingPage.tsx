@@ -23,7 +23,7 @@ import { ON_ERROR } from '../../../lib/notify';
 import { CatalogPanel } from '../components/CatalogPanel';
 import { OverdueInvoicesPanel } from '../components/OverdueInvoicesPanel';
 import { useOverdueInvoices } from '../api/tracking';
-import { useAccountingDocuments, useImportedDocuments, useRecurringInvoices, useRecurringMutations, type RecurringInvoice, type RecurringSettings } from '../api/documents';
+import { useAccountingDocuments, useImportedDocuments, useRecurringInvoices, useRecurringMutations, type RecurringChanges, type RecurringInvoice } from '../api/documents';
 import { DocumentsTable } from '../components/DocumentsTable';
 import { DOCUMENT_TABS, documentsTableKey, EMPTY_DOCUMENTS } from '../lib/labels';
 import { RECURRING_COLUMNS, RECURRING_STATES, repetitionText } from '../lib/accounting-columns';
@@ -32,12 +32,13 @@ import { newDocumentMenu } from '../lib/new-document';
 import { DocumentsZipForm } from '../components/DocumentsZipForm';
 import { CompanySettings } from '../components/CompanySettings';
 import { openRecurringForm } from '../lib/recurring-form';
+import { useDeleteRecurringInvoices } from '../hooks/use-delete-recurring-invoices';
 import { DocumentStatusSettings } from '../components/DocumentStatusSettings';
 import { PageTabs } from '../../../components/tabs/PageTabs';
 import { PageSettings } from '../../../app/layout/PageSettings';
 import { SettingsTabPanel, SettingsTabs } from '../../../components/tabs/SettingsTabs';
 import { useEffect } from 'react';
-import { archiveItemsAction, deleteItemsAction, rowLabel, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
+import { archiveItemsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { archiveEntry, useSetArchived, unarchived } from '../../../lib/archive';
 import { accountingQueryKey } from '../api';
@@ -61,17 +62,17 @@ const ACCOUNTING_MOVED_TABS = { tracking: { changes: { [SETTINGS_PARAM]: '1' } }
  */
 function RecurringList() {
   const { data: recurring, isPending } = useRecurringInvoices();
-  const { remove, update } = useRecurringMutations();
+  const { update } = useRecurringMutations();
+  const deleteRecurring = useDeleteRecurringInvoices();
   const setArchived = useSetArchived('RECURRING_INVOICE', [accountingQueryKey]);
 
   /**
-   * Saves fields of a recurring invoice changed in their cells.
+   * Saves the fields of a recurring invoice changed in their cells, those alone.
    * @param {RecurringInvoice} item Recurring invoice.
-   * @param {Partial<RecurringSettings>} change Change.
+   * @param {RecurringChanges} change Change.
    * @returns {void}
    */
-  const saveRecurring = (item: RecurringInvoice, change: Partial<RecurringSettings>) =>
-    update.mutate({ id: item.id, input: { label: item.label, recurrence: item.recurrence, startDate: item.startDate, autoFinalize: item.autoFinalize, active: item.active, ...change } }, ON_ERROR);
+  const saveRecurring = (item: RecurringInvoice, change: RecurringChanges) => update.mutate({ id: item.id, input: change }, ON_ERROR);
   const view = useDataView({
     tableKey: 'recurring-invoices',
     getKey: (item) => item.id,
@@ -82,26 +83,8 @@ function RecurringList() {
   });
   // An archived one is read only: left out of the changes of several rows.
   const cellLabelOf = bulkCellLabels(view, (item: RecurringInvoice) => item.label);
-  const bulk = bulkSaver(view, (item: RecurringInvoice, change: Partial<RecurringSettings>) => !item.archived && saveRecurring(item, change));
+  const bulk = bulkSaver(view, (item: RecurringInvoice, change: RecurringChanges) => !item.archived && saveRecurring(item, change));
   if (isPending) return <TableSkeleton rows={3} />;
-
-  /**
-   * « Supprimer » of recurring invoices, on a row as on a selection.
-   * @param {RecurringInvoice[]} rows Recurring invoices.
-   * @param {() => void} [clear] Clears the selection once done. Optional.
-   * @returns {SelectionAction} Action.
-   */
-  const deleteRecurring = (rows: RecurringInvoice[], clear?: () => void) =>
-    deleteItemsAction(rows, {
-      noun: 'facture récurrente',
-      many: 'factures récurrentes',
-      feminine: true,
-      the: 'la facture récurrente',
-      label: rowLabel,
-      risks: (subject, one) => `${subject} et ${one ? 'son modèle' : 'leurs modèles'} seront supprimés définitivement ; les factures déjà émises sont conservées.`,
-      remove: (item) => remove.mutateAsync(item.id),
-      clear,
-    });
 
   return (
     <DataTable

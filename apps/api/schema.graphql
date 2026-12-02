@@ -3304,7 +3304,9 @@ type Mutation {
   updateProjectCategory(id: ID!, input: LabelColorPatch!): ProjectCategory!
   updateProjectResource(id: ID!, label: String!, note: String, url: String): Boolean!
   updateProjectStatus(id: ID!, input: LabelColorPatch!): ProjectStatus!
-  updateRecurringInvoice(id: ID!, input: RecurringInvoiceInput!): Boolean!
+
+  """Changes the fields sent of a recurring invoice, the others kept."""
+  updateRecurringInvoice(id: ID!, input: RecurringInvoiceChanges!): Boolean!
 
   """Saves how alarms and reminders ring, in every workspace."""
   updateRingSettings(input: RingSettingsInput!): User!
@@ -4133,12 +4135,28 @@ type RecurringInvoice {
   templateId: ID!
 }
 
+"""Fields of a recurring invoice changed, the others kept."""
+input RecurringInvoiceChanges {
+  active: Boolean
+  autoFinalize: Boolean
+
+  """
+  Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.
+  """
+  exceptions: JSON
+  label: String
+
+  """Its repetition, its rhythm alone."""
+  recurrence: JSON
+  startDate: Date
+}
+
 input RecurringInvoiceInput {
   active: Boolean!
   autoFinalize: Boolean!
 
   """
-  Exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.
+  Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.
   """
   exceptions: JSON
   label: String!
@@ -6849,6 +6867,11 @@ type TreasuryProjectionItem {
   importedDocumentId: ID
   kind: String!
   label: String!
+
+  """
+  Day of the rule of an occurrence of a forecast or a recurring invoice (what its exception is written on), YYYY-MM-DD.
+  """
+  occurrenceDate: String
   overdue: Boolean!
   payerName: String
   recurringInvoiceId: ID

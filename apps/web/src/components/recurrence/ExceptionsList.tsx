@@ -2,7 +2,7 @@ import { Stack, Text } from '@mantine/core';
 import { ArrowCounterClockwiseIcon, ArrowSquareOutIcon } from '@phosphor-icons/react';
 import { ActionButton } from '../actions/ActionButton';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ExceptionsFocusContext } from './exceptions-focus';
+import { ExceptionsFocusContext, OpenedExceptionContext } from './exceptions-focus';
 import { IconAction } from '../actions/IconAction';
 import { DateField } from '../inputs/DateField';
 import type { ExceptionLine } from './exceptions';
@@ -45,7 +45,8 @@ interface ExceptionsListProps {
 
 /**
  * Exceptions of a repetition to change, the same in every modal: one card each, sorted by day, 5 of them or 4 and
- * « + X exceptions » (`useFoldedExceptions`), all folded at first, those added since unfolded (`FoldCard`; those with
+ * « + X exceptions » (`useFoldedExceptions`), all folded at first (but that of the day an action of an occurrence
+ * opened it on, `OpenedExceptionContext`), those added since unfolded (`FoldCard`; those with
  * settings unfold), each removable (« Rétablir » : its occurrence comes back); a « rien » exception added on a day of
  * the rule. In a modal opened by « Modifier les exceptions » (`ExceptionsFocusContext`), it scrolls into view.
  * @param {ExceptionsListProps} props Component props.
@@ -54,7 +55,9 @@ interface ExceptionsListProps {
 export function ExceptionsList({ entries, add, footer, emptyText = 'Aucune exception.' }: ExceptionsListProps) {
   // Folded or unfolded by hand; otherwise those there at the opening folded, those added since unfolded.
   const [toggled, setToggled] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const [initial] = useState(() => new Set(entries.map((entry) => entry.key)));
+  // The exception an action of an occurrence opened the modal on starts unfolded.
+  const openedDay = useContext(OpenedExceptionContext);
+  const [initial] = useState(() => new Set(entries.filter((entry) => entry.day !== openedDay).map((entry) => entry.key)));
   const { shown, more } = useFoldedExceptions(entries);
   // Opened by « Modifier les exceptions »: the list scrolls into view once the modal shows it.
   const focused = useContext(ExceptionsFocusContext);

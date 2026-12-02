@@ -1,8 +1,8 @@
-import { alarmRule, dayExceptionOn, followingScopeOffered, mappedExceptions, ruleEndedBefore, withException, withoutException, type AlarmOccurrence, type Recurrence } from '@ordo/shared';
+import { alarmRule, dayExceptionOn, withException, withoutException, type AlarmOccurrence, type Recurrence } from '@ordo/shared';
 import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { askScope } from '../../../components/recurrence/ask-scope';
-import { withSkipped } from '../../../components/recurrence/exceptions';
+import { askOccurrenceDeletion } from '../../../components/recurrence/ask-occurrence-deletion';
 import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../lib/notify';
 import * as fmt from '../../../lib/format';
 import { useAlarmMutations, type Alarm } from '../api';
@@ -46,19 +46,19 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
     const own = found && found.kind !== 'NONE' ? found : undefined;
     const day = fmt.dayLong(date);
     /**
-     * Deletes this occurrence, it and the following ones, or the alarm, as answered.
+     * Deletes this occurrence, it and the following ones, or the alarm, as answered (`askOccurrenceDeletion`).
      * @returns {Promise<void>} Done.
      */
-    const remove = async () => {
-      const scope = await askScope({ action: 'delete', title: 'Supprimer une occurrence d’alarme', allowFollowing: followingScopeOffered(rule, alarm.startDate!, date) });
-      if (!scope) return;
-      if (scope === 'THIS') return save(alarm, withSkipped(rule, date), `Occurrence du ${day} supprimée.`, rule);
-      const cut = scope === 'FOLLOWING' ? ruleEndedBefore(rule, alarm.startDate!, date) : null;
-      if (!cut) return onDeleteAll(alarm);
-      // An earlier one moved to that day or after goes with the following ones.
-      const ended = mappedExceptions(cut, (change) => (change.kind !== 'NONE' && change.startDate && change.startDate >= date ? null : change));
-      save(alarm, ended, `« ${alarm.label} » s’arrête avant le ${day}.`, rule);
-    };
+    const remove = () =>
+      askOccurrenceDeletion({
+        rule,
+        start: alarm.startDate!,
+        date,
+        title: 'Supprimer une occurrence d’alarme',
+        label: alarm.label,
+        save: (recurrence, done) => save(alarm, recurrence, done, rule),
+        removeAll: () => onDeleteAll(alarm),
+      });
     /**
      * Changes this occurrence alone (another day or time: its card in the exceptions modal), or all of them (the alarm
      * itself, `onEditAll`), as answered.
@@ -71,6 +71,7 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
       openAlarmExceptions({
         rule: withException(rule, own ?? { date, kind: 'MOVED' }),
         start: alarm.startDate!,
+        opened: date,
         time: alarm.time ?? '09:00',
         onApply: (next) => save(alarm, next, `Occurrence du ${day} modifiée.`, rule),
       });

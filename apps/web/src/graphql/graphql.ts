@@ -763,10 +763,22 @@ export type PushSubscriptionInput = {
   p256dh: string;
 };
 
+/** Fields of a recurring invoice changed, the others kept. */
+export type RecurringInvoiceChanges = {
+  active?: boolean | null | undefined;
+  autoFinalize?: boolean | null | undefined;
+  /** Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has. */
+  exceptions?: unknown;
+  label?: string | null | undefined;
+  /** Its repetition, its rhythm alone. */
+  recurrence?: unknown;
+  startDate?: string | null | undefined;
+};
+
 export type RecurringInvoiceInput = {
   active: boolean;
   autoFinalize: boolean;
-  /** Exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has. */
+  /** Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has. */
   exceptions?: unknown;
   label: string;
   /** Its repetition, its rhythm alone. */
@@ -1954,7 +1966,7 @@ export type CreateRecurringInvoiceMutation = { createRecurringInvoice: string };
 
 export type UpdateRecurringInvoiceMutationVariables = Exact<{
   id: string | number;
-  input: RecurringInvoiceInput;
+  input: RecurringInvoiceChanges;
 }>;
 
 
@@ -5034,7 +5046,7 @@ export type TreasuryProjectionQueryVariables = Exact<{
 }>;
 
 
-export type TreasuryProjectionQuery = { treasuryProjection: { balance: number, series: Array<{ date: string, balance: number, forecast: boolean }>, items: Array<{ date: string, dueDate: string, label: string, payerName: string | null, amount: number, kind: string, overdue: boolean, entryId: string | null, documentId: string | null, importedDocumentId: string | null, recurringInvoiceId: string | null, accountId: string | null, archived: boolean }> } };
+export type TreasuryProjectionQuery = { treasuryProjection: { balance: number, series: Array<{ date: string, balance: number, forecast: boolean }>, items: Array<{ date: string, dueDate: string, label: string, payerName: string | null, amount: number, kind: string, overdue: boolean, entryId: string | null, documentId: string | null, importedDocumentId: string | null, recurringInvoiceId: string | null, occurrenceDate: string | null, accountId: string | null, archived: boolean }> } };
 
 export type TreasurySettingsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -6706,7 +6718,7 @@ export const CreateRecurringInvoiceDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateRecurringInvoiceMutation, CreateRecurringInvoiceMutationVariables>;
 export const UpdateRecurringInvoiceDocument = new TypedDocumentString(`
-    mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceInput!) {
+    mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceChanges!) {
   updateRecurringInvoice(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateRecurringInvoiceMutation, UpdateRecurringInvoiceMutationVariables>;
@@ -11549,6 +11561,7 @@ export const TreasuryProjectionDocument = new TypedDocumentString(`
       documentId
       importedDocumentId
       recurringInvoiceId
+      occurrenceDate
       accountId
       archived
     }

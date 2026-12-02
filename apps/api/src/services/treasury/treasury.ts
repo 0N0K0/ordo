@@ -24,6 +24,7 @@ import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { Prisma, type TreasuryAccount, type TreasuryEntry } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { documentBalances, importedBalances, syncPaymentStatus } from '../accounting/document-tracking';
+import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
 import { assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
 import { assertNotArchived, assertActive, refuseArchived } from '../core/archive';
@@ -510,6 +511,8 @@ export interface ProjectionItem {
   documentId: string | null;
   importedDocumentId: string | null;
   recurringInvoiceId: string | null;
+  /** Day of the rule of an occurrence of a forecast or a recurring invoice (what its exception is written on). */
+  occurrenceDate: string | null;
   accountId: string | null;
   /** Its entry or document is archived: it still counts (real money), its row is hidden unless asked. */
   archived: boolean;
@@ -537,7 +540,7 @@ export async function treasuryProjection(today: string, from: string, until: str
   const accountIds = accounts.map((account) => account.id);
   const expected = (date: string) => (date < today ? today : date);
   const items: ProjectionItem[] = [];
-  const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, accountId: null, archived: false };
+  const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, occurrenceDate: null, accountId: null, archived: false };
 
   // Actual entries dated after today, and forecasts.
   const upcoming = await prisma.treasuryEntry.findMany({
@@ -561,6 +564,7 @@ export async function treasuryProjection(today: string, from: string, until: str
         kind: entry.status,
         overdue: date < today,
         entryId: entry.id,
+        occurrenceDate: entry.status === 'FORECAST' ? date : null,
         accountId: entry.accountId,
         archived: entry.archivedAt !== null,
       });
@@ -625,10 +629,8 @@ export async function treasuryProjection(today: string, from: string, until: str
     const rule = storedRepetition(schedule.recurrence, schedule.exceptions);
     if (!rule || !schedule.nextDate) continue;
     const delay = schedule.template.dueDate ? daysBetween(formatDay(schedule.template.issueDate), formatDay(schedule.template.dueDate)) : 0;
-    // An issue « annulée » issues nothing.
-    for (const date of takingPlaceDates(rule, formatDay(schedule.startDate), formatDay(schedule.nextDate), until)) {
-      const paidOn = addDays(date, delay);
-      if (paidOn > until) continue;
+    // An issue « annulée » issues nothing; one « modifiée » is issued on its other day.
+    for (const { date: occurrenceDate, paidOn } of recurringPayments(rule, formatDay(schedule.startDate), formatDay(schedule.nextDate), until, delay)) {
       items.push({
         ...base,
         date: expected(paidOn),
@@ -639,6 +641,7 @@ export async function treasuryProjection(today: string, from: string, until: str
         kind: 'RECURRING_INVOICE',
         overdue: false,
         recurringInvoiceId: schedule.id,
+        occurrenceDate,
       });
     }
   }

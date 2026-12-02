@@ -32,7 +32,8 @@ import { projectOptions } from '../../projects/lib/tree';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { AmountInput } from '../../../components/inputs/AmountInput';
-import { ForecastRuleField } from './ForecastRuleField';
+import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
+import { openForecastExceptions } from '../lib/open-forecast-exceptions';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { Comments } from '../../comments/components/Comments';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -90,8 +91,8 @@ interface LinkedSummary {
  */
 const entryLink = (entry: LinkedSummary): LineLink => ({ kind: 'entry', id: entry.id, entryLabel: entry.label, date: entry.date, label: null, amount: entry.amount });
 
-/** Fields of an entry saved on leaving them, in its panel: texts and amounts. */
-const ON_BLUR = ['label', 'amount', 'note', 'url', 'allocations'] as const;
+/** Fields of an entry saved on leaving them, in its panel: texts and amounts; its repetition once a choice is made or a number left (`onCommit`). */
+const ON_BLUR = ['label', 'amount', 'note', 'url', 'allocations', 'recurrence'] as const;
 
 /**
  * Entries of the data of a treasury query (the lists of entries and forecasts).
@@ -358,7 +359,14 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
 
             {forecast && (
               <>
-                <ForecastRuleField value={values.recurrence} onChange={(rule) => form.setFieldValue('recurrence', rule)} start={values.date} amount={values.amount} />
+                <RuleRepetition
+                  weekly={false}
+                  rule={values.recurrence}
+                  onChange={(rule) => form.setFieldValue('recurrence', rule)}
+                  onCommit={() => commit(['recurrence'])}
+                  start={values.date}
+                  openExceptions={(rule, onApply) => openForecastExceptions({ rule, start: values.date, amount: values.amount, onApply })}
+                />
               </>
             )}
 

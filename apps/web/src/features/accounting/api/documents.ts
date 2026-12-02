@@ -293,7 +293,7 @@ const CreateRecurring = graphql(`
   }
 `);
 const UpdateRecurring = graphql(`
-  mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceInput!) {
+  mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceChanges!) {
     updateRecurringInvoice(id: $id, input: $input)
   }
 `);
@@ -453,14 +453,17 @@ export interface RecurringSettings {
   active: boolean;
 }
 
+/** Fields of a recurring invoice changed, saved alone (its repetition with its exceptions). */
+export type RecurringChanges = Partial<RecurringSettings>;
+
 /**
- * Recurring invoices edition.
+ * Recurring invoices edition: creation, change of the fields sent only, deletion.
  * @returns {object} Mutations.
  */
 export function useRecurringMutations() {
   return {
     create: useAccountingMutation(async (variables: { documentId: string; input: RecurringSettings }) => (await execute(CreateRecurring, variables)).createRecurringInvoice),
-    update: useAccountingMutation(async (variables: { id: string; input: RecurringSettings }) => (await execute(UpdateRecurring, variables)).updateRecurringInvoice),
+    update: useAccountingMutation(async (variables: { id: string; input: RecurringChanges }) => (await execute(UpdateRecurring, variables)).updateRecurringInvoice),
     remove: useAccountingMutation(async (id: string) => (await execute(DeleteRecurring, { id })).deleteRecurringInvoice),
   };
 }

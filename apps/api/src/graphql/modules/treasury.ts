@@ -558,6 +558,7 @@ const ProjectionItem = builder.objectRef<treasury.ProjectionItem>('TreasuryProje
     documentId: t.exposeID('documentId', { nullable: true }),
     importedDocumentId: t.exposeID('importedDocumentId', { nullable: true }),
     recurringInvoiceId: t.exposeID('recurringInvoiceId', { nullable: true }),
+    occurrenceDate: t.exposeString('occurrenceDate', { nullable: true, description: 'Day of the rule of an occurrence of a forecast or a recurring invoice (what its exception is written on), YYYY-MM-DD.' }),
     accountId: t.exposeID('accountId', { nullable: true }),
     archived: t.exposeBoolean('archived', { description: 'Its entry or document is archived (it still counts in the balances).' }),
   }),
