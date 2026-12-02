@@ -1,0 +1,37 @@
+@layer app {
+  /* Name of the field on the left, its values on the right, one line of the grid each. */
+  .lines {
+    /* Agencement */
+    display: grid;
+    grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+
+    /* Espacement */
+    gap: var(--mantine-spacing-xs) var(--mantine-spacing-md);
+    margin: 0;
+  }
+
+  /* A field: its name and its values, placed in the grid of the lines. */
+  .line {
+    /* Agencement */
+    display: contents;
+  }
+
+  /* Values without a name (a yes / no told by its value, the day of the item): across the two columns. */
+  .whole {
+    /* Agencement */
+    grid-column: 1 / -1;
+  }
+
+  .label {
+    /* Espacement */
+    margin: 0;
+  }
+
+  .values {
+    /* Espacement */
+    margin: 0;
+
+    /* Dimension */
+    min-width: 0;
+  }
+}

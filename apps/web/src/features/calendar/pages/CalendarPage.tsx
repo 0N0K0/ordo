@@ -44,7 +44,7 @@ import {
 } from '@ordo/shared';
 import { CalendarDotsIcon, CalendarPlusIcon, CalendarStarIcon, ClockIcon, FilePdfIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
 import { parisMidnight, parisToday, parisParts } from '../../../lib/dates';
 import { notifyError, notifyWarning, revertOnError } from '../../../lib/notify';
@@ -52,7 +52,6 @@ import { useSlotRules } from '../hooks/use-slot-rules';
 import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
 import { useUpdateTask } from '../../tasks/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
-import { useTaskLink } from '../../tasks/hooks/use-task-link';
 import { useTimeEntriesSince } from '../../time/api';
 import { useNow } from '../../../lib/use-now';
 import { useTimeEntryDialogs } from '../../time/hooks/use-time-dialogs';
@@ -86,8 +85,9 @@ import { blockLineReaders, blockLinesProps, itemLines } from '../lib/block-field
 import { eventRow } from '../lib/event-filter-columns';
 import { taskRow } from '../../tasks/lib/task-columns';
 import { DayLoadAlert } from '../components/DayLoadAlert';
-import { SubscribedEvent } from '../components/SubscribedEvent';
 import { useEventForm } from '../hooks/use-event-form';
+import { useItemPreview } from '../hooks/use-item-preview';
+import { previewTarget } from '../lib/item-preview';
 import { CalendarCategoriesManager } from '../components/CalendarCategoriesManager';
 import { CalendarsManager } from '../components/CalendarsManager';
 import { CalendarsIcsButton } from '../components/CalendarsIcsButton';
@@ -189,8 +189,6 @@ export function CalendarPage() {
   const slotRules = useSlotRules();
   const updateTask = useUpdateTask();
   const openEvent = useEventForm(context);
-  const navigate = useNavigate();
-  const taskLink = useTaskLink();
   const { schedules, types: scheduleTypes, defaultKind, foreign: foreignSchedules } = useScheduleSources();
   const { data: birthdays } = useBirthdays();
   const { data: birthdayLook } = useBirthdayLook();
@@ -247,6 +245,8 @@ export function CalendarPage() {
   const eventColumns = blockFields.events.length ? filterColumns.events : NONE;
   const routineColumns = blockFields.routines.length ? filterColumns.routines : NONE;
   const taskColumns = blockFields.tasks.length ? filterColumns.tasks : NONE;
+  // A click on an event, a routine or a task opens its read preview; « Modifier » opens its panel.
+  const openPreview = useItemPreview(context ?? null, filterColumns, { openEvent, openRoutine: edits.openRoutine });
   const blockLines = useMemo(
     () => blockLineReaders(blockFields, { events: eventColumns, routines: routineColumns, tasks: taskColumns }),
     [blockFields, eventColumns, routineColumns, taskColumns],
@@ -1011,20 +1011,16 @@ export function CalendarPage() {
           }}
           eventClick={(info: EventClickArg) => {
             info.jsEvent.preventDefault();
+            const { extendedProps } = info.event;
+            // An event (its travel too), an occurrence of a routine, a task, an event of another workspace: its preview.
+            const target = previewTarget(extendedProps);
+            if (target) return openPreview(target);
             // A bar of planned slots opens nothing.
-            if (info.event.extendedProps.kind === 'slot') return;
+            if (extendedProps.kind === 'slot') return;
             // A birthday opens its person.
-            if (info.event.extendedProps.kind === 'birthday') return openPerson(info.event.extendedProps.birthday);
-            if (info.event.extendedProps.kind === 'editSlot') edits.openSlot(info.event.extendedProps.schedule, info.event.extendedProps.label, info.event.extendedProps.slot);
-            else if (info.event.extendedProps.kind === 'task') navigate(taskLink.to(info.event.extendedProps.task.id));
-            else if (info.event.extendedProps.kind === 'routine' || info.event.extendedProps.kind === 'routineTravel')
-              edits.openRoutine(info.event.extendedProps.occurrence, info.event.extendedProps.movedFrom);
-            else if (info.event.extendedProps.kind === 'time') openTimeEntry(info.event.extendedProps.entry);
-            else if (info.event.extendedProps.kind === 'subscribed')
-              openFormPanel(info.event.extendedProps.occurrence.label, (close) => (
-                <SubscribedEvent occurrence={info.event.extendedProps.occurrence} subscription={info.event.extendedProps.subscription} onClose={close} />
-              ));
-            else openEvent({ occurrence: info.event.extendedProps.occurrence });
+            if (extendedProps.kind === 'birthday') return openPerson(extendedProps.birthday);
+            if (extendedProps.kind === 'editSlot') edits.openSlot(extendedProps.schedule, extendedProps.label, extendedProps.slot);
+            else if (extendedProps.kind === 'time') openTimeEntry(extendedProps.entry);
           }}
           eventDrop={(info) => void handleChange(info)}
           eventResize={(info) => void handleChange(info)}

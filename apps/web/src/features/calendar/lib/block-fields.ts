@@ -56,14 +56,37 @@ const LINK_FIELDS: ReadonlySet<string> = new Set(['parent', 'subtasks', 'blocked
  */
 export function columnLines<R>(column: DataColumn<R>, row: R): string[] {
   const { filter } = column;
-  const values = (column.values ? column.values(row) : [column.text?.(row) ?? '']).map((value) => value.trim()).filter(Boolean);
+  const values = columnValues(column, row);
   if (!values.length) return [];
-  if (filter && filter.kind === 'boolean' && column.groupLabels) {
-    const yes = filter.value(row);
-    return yes === null ? [] : [yes ? column.groupLabels.yes : column.groupLabels.no];
-  }
+  const yesNo = yesNoName(column, row);
+  if (yesNo !== undefined) return yesNo === null ? [] : [yesNo];
   const named = filter && (filter.kind === 'choice' || filter.kind === 'choices') && !LINK_FIELDS.has(column.id);
   return named ? values : values.map((value) => `${column.label} : ${value}`);
+}
+
+/**
+ * Values of a column for a row, as its table writes them: its values one under the other (else its text), blank ones
+ * left out.
+ * @param {DataColumn<R>} column Column.
+ * @param {R} row Row.
+ * @returns {string[]} Values (none: an empty value).
+ */
+export function columnValues<R>(column: DataColumn<R>, row: R): string[] {
+  return (column.values ? column.values(row) : [column.text?.(row) ?? '']).map((value) => value.trim()).filter(Boolean);
+}
+
+/**
+ * Name of the value of a yes / no column for a row (« Occupé(e) » / « Libre », « En retard » / « Dans le délai »): null
+ * when it has none (neither yes nor no); undefined for a column that is not a named yes / no.
+ * @param {DataColumn<R>} column Column.
+ * @param {R} row Row.
+ * @returns {string | null | undefined} Name of its value.
+ */
+export function yesNoName<R>(column: DataColumn<R>, row: R): string | null | undefined {
+  const { filter } = column;
+  if (!filter || filter.kind !== 'boolean' || !column.groupLabels) return undefined;
+  const yes = filter.value(row);
+  return yes === null ? null : yes ? column.groupLabels.yes : column.groupLabels.no;
 }
 
 /**

@@ -1,0 +1,192 @@
+import { Badge, Group, Text } from '@mantine/core';
+import { ArrowSquareOutIcon, PencilSimpleIcon } from '@phosphor-icons/react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
+import { FormActions } from '../../../components/dialogs/FormActions';
+import { ItemPreview } from '../../../components/dialogs/ItemPreview';
+import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
+import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
+import { PostponedBadge } from '../../../components/feedback/PostponedBadge';
+import { NO_TARGETS } from '../../../components/markdown/remark-references';
+import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
+import { calendarPath } from '../../../app/pages';
+import * as fmt from '../../../lib/format';
+import { archivedIds } from '../../../lib/archive';
+import { Comments } from '../../comments/components/Comments';
+import { useRoutinesData } from '../../routines/api';
+import { TaskComments } from '../../tasks/components/TaskComments';
+import { TaskDoneButton } from '../../tasks/components/TaskDoneButton';
+import { taskNumber, useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
+import { switchWorkspace } from '../../workspaces/lib/switch';
+import { useCalendars } from '../api';
+import { useCachedOccurrence } from '../hooks/use-cached-occurrence';
+import type { BlockFieldColumns } from '../lib/block-fields';
+import { isArchivedOccurrence } from '../lib/calendar-events';
+import { eventRow } from '../lib/event-filter-columns';
+import { taskRow } from '../../tasks/lib/task-columns';
+import { eventPreviewGroups, routinePreviewGroups, subscribedPreviewGroups, taskPreviewGroups, type PreviewTarget } from '../lib/item-preview';
+import { RoutineOccurrenceTick } from './RoutineOccurrenceTick';
+
+interface CalendarItemPreviewProps {
+  target: PreviewTarget;
+  /** Columns of the events, routines and tasks: the values shown, as their tables write them. */
+  columns: BlockFieldColumns;
+  /** Closes the preview and opens the panel of the item (none for an event of another workspace). */
+  onEdit: () => void;
+  onClose: () => void;
+}
+
+/**
+ * Comments of an occurrence, by its day for one of a repetition (« Commentaires du 3 nov. »).
+ * @param {string | null} day Day of the occurrence; null: a one-off item.
+ * @returns {string} Title.
+ */
+const commentsTitle = (day: string | null): string => (day ? `${PANEL_GROUPS.comments} du ${fmt.day(day)}` : PANEL_GROUPS.comments);
+
+/**
+ * Footer of a preview: « Fermer », then « Modifier » (closes it and opens the panel of the item).
+ * @param {{ onEdit: () => void, onClose: () => void }} props Opening of the panel, closing.
+ * @returns {JSX.Element} Buttons.
+ */
+function EditActions({ onEdit, onClose }: { onEdit: () => void; onClose: () => void }) {
+  return <FormActions onCancel={onClose} cancelLabel="Fermer" submitLabel="Modifier" submitIcon={<PencilSimpleIcon aria-hidden />} onSubmit={onEdit} />;
+}
+
+/**
+ * Read preview of an occurrence of an event of the workspace: « Annulé », « Reporté », « Archivé », its lines grouped as
+ * its form, its description, its comments (read only), « Modifier ».
+ * @param {{ target: Extract<PreviewTarget, { kind: 'event' }>, columns: BlockFieldColumns, context: TaskContext | null, actions: ReactNode }} props Event, columns, task context, footer.
+ * @returns {JSX.Element} Preview.
+ */
+function EventPreview({ target, columns, context, actions }: { target: Extract<PreviewTarget, { kind: 'event' }>; columns: BlockFieldColumns; context: TaskContext | null; actions: ReactNode }) {
+  const { occurrence } = target;
+  const { data: calendars } = useCalendars();
+  const { data: routines } = useRoutinesData();
+  const archived = isArchivedOccurrence(occurrence, archivedIds(calendars?.calendars ?? []));
+  const routineLabel = (id: string) => routines?.routines.find((routine) => routine.id === id)?.label;
+  return (
+    <ItemPreview
+      badges={[occurrence.calledOff && <CancelledBadge reason={occurrence.reason} />, occurrence.postponedTo.length > 0 && <PostponedBadge />, archived && <ArchivedBadge />]}
+      groups={eventPreviewGroups(eventRow(occurrence), columns.events, routineLabel)}
+      description={occurrence.description}
+      targets={context?.targetsFor(occurrence.projectId ?? null) ?? NO_TARGETS}
+      comments={{
+        title: commentsTitle(occurrence.occurrenceDate ?? null),
+        thread: <Comments target="EVENT" id={occurrence.eventId} occurrenceDate={occurrence.occurrenceDate ?? null} projectId={occurrence.projectId ?? null} title={null} readOnly />,
+      }}
+      actions={actions}
+    />
+  );
+}
+
+/**
+ * Read preview of an occurrence of a routine: its state button (« Faite le », its time changed, unticked; not on a
+ * cancelled occurrence nor one of an archived routine), « Annulée », « Archivée », its lines grouped as the routine
+ * form, its description, the comments of the occurrence (read only), « Modifier ».
+ * @param {{ target: Extract<PreviewTarget, { kind: 'routine' }>, columns: BlockFieldColumns, context: TaskContext | null, actions: ReactNode }} props Occurrence, columns, task context, footer.
+ * @returns {JSX.Element} Preview.
+ */
+function RoutinePreview({ target, columns, context, actions }: { target: Extract<PreviewTarget, { kind: 'routine' }>; columns: BlockFieldColumns; context: TaskContext | null; actions: ReactNode }) {
+  const { occurrence, movedFrom } = target;
+  const { currentSlot, cachedRoutine } = useCachedOccurrence(occurrence, movedFrom);
+  const routine = cachedRoutine ?? occurrence.routine;
+  const archived = Boolean(occurrence.archived) || routine.archived;
+  return (
+    <ItemPreview
+      status={!occurrence.cancelled && !archived && <RoutineOccurrenceTick occurrence={occurrence} movedFrom={movedFrom} />}
+      badges={[occurrence.cancelled && <CancelledBadge feminine />, archived && <ArchivedBadge feminine />]}
+      groups={routinePreviewGroups({ ...occurrence, routine }, columns.routines, Boolean(currentSlot?.optional))}
+      description={routine.description}
+      targets={context?.targetsFor(routine.projectId ?? null) ?? NO_TARGETS}
+      comments={{
+        title: commentsTitle(occurrence.date),
+        thread: <Comments target="ROUTINE" id={routine.id} occurrenceDate={occurrence.date} projectId={routine.projectId ?? null} title={null} readOnly />,
+      }}
+      actions={actions}
+    />
+  );
+}
+
+/**
+ * Read preview of a task, read from the tasks loaded (its state changed here shows at once): its state button (closed
+ * as done or reopened, as in its rows), its number, « Archivée », its lines grouped as its panel, its description, its
+ * comments (read only), « Modifier ».
+ * @param {{ target: Extract<PreviewTarget, { kind: 'task' }>, columns: BlockFieldColumns, context: TaskContext | null, actions: ReactNode }} props Task, columns, task context, footer.
+ * @returns {JSX.Element} Preview.
+ */
+function TaskPreview({ target, columns, context, actions }: { target: Extract<PreviewTarget, { kind: 'task' }>; columns: BlockFieldColumns; context: TaskContext | null; actions: ReactNode }) {
+  const task = context?.taskById.get(target.task.id) ?? target.task;
+  return (
+    <ItemPreview
+      status={
+        <Group gap={6} wrap="nowrap">
+          <TaskDoneButton task={task} context={context} />
+          <Text c="dimmed" fw={600}>
+            {taskNumber(task)}
+          </Text>
+        </Group>
+      }
+      badges={[task.archived && <ArchivedBadge feminine />]}
+      groups={taskPreviewGroups(taskRow(task), columns.tasks)}
+      description={task.description}
+      targets={context?.targetsFor(task.projectId ?? null) ?? NO_TARGETS}
+      comments={context ? { title: PANEL_GROUPS.comments, thread: <TaskComments task={task} context={context} readOnly /> } : undefined}
+      actions={actions}
+    />
+  );
+}
+
+/**
+ * Read preview of an item of the calendar opened by a click (`previewTarget`): an event of the workspace, an occurrence
+ * of a routine, a task, with « Fermer » and « Modifier »; an event of a calendar of another workspace, read only
+ * (« Lecture seule », its calendar, its day and hours, place, description whose references are not followed, links),
+ * with « Fermer » and « Ouvrir dans « Espace » » (switches to that workspace on its day) instead of « Modifier ». A link
+ * followed from it (a reference of its description or of a comment) closes it.
+ * @param {CalendarItemPreviewProps} props Component props.
+ * @returns {JSX.Element} Preview.
+ */
+export function CalendarItemPreview({ target, columns, onEdit, onClose }: CalendarItemPreviewProps) {
+  const { context } = useTaskContext();
+  // A link followed from it (a reference « #12 » of its description or of a comment opens that task): it closes, so
+  // that what the link opens is not under it.
+  const { key } = useLocation();
+  const openedAt = useRef(key);
+  useEffect(() => {
+    if (key !== openedAt.current) onClose();
+  }, [key, onClose]);
+  const actions = <EditActions onEdit={onEdit} onClose={onClose} />;
+  switch (target.kind) {
+    case 'event':
+      return <EventPreview target={target} columns={columns} context={context} actions={actions} />;
+    case 'routine':
+      return <RoutinePreview target={target} columns={columns} context={context} actions={actions} />;
+    case 'task':
+      return <TaskPreview target={target} columns={columns} context={context} actions={actions} />;
+    case 'subscribed': {
+      const { occurrence, subscription } = target;
+      return (
+        <ItemPreview
+          badges={[
+            <Badge size="sm" variant="light" color="gray">
+              Lecture seule
+            </Badge>,
+            occurrence.calledOff && <CancelledBadge reason={occurrence.reason} />,
+          ]}
+          groups={subscribedPreviewGroups(occurrence, subscription)}
+          // Of another workspace: its references to tasks or projects are not followed.
+          description={occurrence.description}
+          targets={NO_TARGETS}
+          actions={
+            <FormActions
+              onCancel={onClose}
+              cancelLabel="Fermer"
+              submitIcon={<ArrowSquareOutIcon aria-hidden />}
+              submitLabel={`Ouvrir dans « ${subscription.workspace.label} »`}
+              onSubmit={() => switchWorkspace(subscription.workspace.id, calendarPath(occurrence.startDate))}
+            />
+          }
+        />
+      );
+    }
+  }
+}

@@ -93,7 +93,7 @@ const CLOSE_REASON_BADGES: ColumnState<TaskCloseReason>[] = TASK_CLOSE_REASONS.m
  * @param {Task} task Task.
  * @returns {TaskTableRow} Row.
  */
-export const taskRow = (task: Task): TaskTableRow => ({ kind: 'task', key: task.id, task });
+export const taskRow = (task: Task): Extract<TaskTableRow, { kind: 'task' }> => ({ kind: 'task', key: task.id, task });
 
 /**
  * Rows of the task table made of tasks, in their manual order (then by number), as the table lists them.

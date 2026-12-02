@@ -1,8 +1,8 @@
 # Dialogues et boutons de formulaire
 
-Briques des confirmations destructives, des boutons de bas de formulaire et du formulaire de libellé seul. Source : `apps/web/src/components/dialogs/`. Les modales elles-mêmes s'ouvrent par `openModal` et les formulaires par `openFormPanel` (voir [Panneaux](panels.md)).
+Briques des confirmations destructives, des boutons de bas de formulaire, de l'aperçu en lecture d'un élément et du formulaire de libellé seul. Source : `apps/web/src/components/dialogs/`. Les modales elles-mêmes s'ouvrent par `openModal` et les formulaires par `openFormPanel` (voir [Panneaux](panels.md)).
 
-Règle UX : un formulaire s'ouvre dans le panneau latéral ; une modale ne sert qu'aux confirmations, sauf le sous-formulaire d'un champ ouvert depuis le panneau (répétition, exceptions, horaires) (voir [Conventions](../app.md#conventions)). Dans toute modale, les boutons sont dans son pied, toujours visible : le contenu défile au-dessus.
+Règle UX : un formulaire s'ouvre dans le panneau latéral ; une modale ne sert qu'aux confirmations, sauf le sous-formulaire d'un champ ouvert depuis le panneau (répétition, exceptions, horaires) et l'aperçu en lecture d'un élément de l'agenda (`ItemPreview`, « Modifier » ferme la modale et ouvre le panneau) (voir [Conventions](../app.md#conventions)). Dans toute modale, les boutons sont dans son pied, toujours visible : le contenu défile au-dessus.
 
 ## `DialogFooter.tsx`, `in-modal.ts`
 
@@ -55,6 +55,16 @@ Boutons de tout formulaire et dialogue, en bas à droite : « Annuler » (`secon
 - `danger` : actions à gauche, à part (« Supprimer » avec `DeleteButton` d'abord).
 
 Les dialogues destructifs ont leurs propres boutons, dans l'ordre inverse (`DestructiveActions`).
+
+## `ItemPreview.tsx`, `item-preview.ts`
+
+Aperçu en lecture d'un élément, dans une modale (`openModal`) : la seule modale qui n'est ni une confirmation ni un sous-formulaire. Une valeur vide ne s'affiche pas (pas de « — ») ; un groupe sans valeur non plus.
+
+- `PreviewLine` (interface) : une ligne : `label` (nom du champ ; `null` : les valeurs le disent seules, un oui / non par le nom de sa valeur, « Occupé(e) » / « Libre », ou le jour d'un élément), `values` (l'une sous l'autre), `links` (liens de l'élément, `ItemLinks`).
+- `PreviewGroup` (interface) : `title` (titre du groupe de son formulaire, `PANEL_GROUPS` ; `null` : lignes de l'en-tête, son projet, son jour et ses heures), `lines`.
+- `previewLine(label, values)` : une ligne, ses valeurs vides retirées.
+- `shownPreviewGroups(groups)` : ce que l'aperçu montre : les lignes qui ont une valeur (ou un lien), les groupes qui ont une ligne.
+- `ItemPreview({ status?, badges?, groups, description?, targets, comments?, actions })` : le bouton d'état (`status`) et les mentions (`badges`, une liste dont les valeurs vides sont retirées : « Annulé », « Reporté », « Archivé », « Lecture seule »… ; sans l'un ni l'autre, pas de ligne), les lignes de l'en-tête, la description (`MarkdownView`, rien si elle est vide), chaque groupe titré (`PanelGroup`, non réductible : tout est visible), une ligne par champ (son nom à gauche, ses valeurs l'une sous l'autre à droite, `ItemPreview.module.css`), les commentaires sous leur titre (`comments` : `{ title, thread }`, le fil en lecture seule donné par l'appelant), puis le pied (`actions`, `FormActions` : « Fermer » puis « Modifier »). Le titre de la modale nomme l'élément. Chaque sorte d'élément donne ses lignes. Utilisé par `CalendarItemPreview` (agenda).
 
 ## `ask-choice.tsx`, `ChoiceList.tsx`
 

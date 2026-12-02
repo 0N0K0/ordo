@@ -6,9 +6,8 @@ import { notifySuccess } from '../../../lib/notify';
 
 import { itemSelectProps } from '../../../components/items/item-look';
 
-import { Anchor, Badge, Fieldset, Select, Switch, Text } from '@mantine/core';
+import { Anchor, Fieldset, Select, Switch, Text } from '@mantine/core';
 import { addDays, eventHoursKept, eventHoursOn, formatDuration, readReminders, mapById, type CalendarEventInput, calendarEventInputSchema, daysBetween, type Recurrence, cutSeries, ruleApart, ruleExceptions, seriesOn, sharePeople, shiftedDates, shiftedSeries, shiftedWeekdayHours, shiftTime, storedRecurrence, withExceptions, withoutExceptions } from '@ordo/shared';
-import { ArrowArcRightIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { parisInstant, parisToday } from '../../../lib/dates';
@@ -18,6 +17,7 @@ import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { calendarQueryKey, fetchEventExceptions, useCalendarCategories, useCalendarEventMutations, useCalendars, type EventOccurrence, type CalendarEventScope, type EventExceptionsChange } from '../api';
 import { archivedIds, unarchived, unarchivedOffered } from '../../../lib/archive';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
+import { PostponedBadge } from '../../../components/feedback/PostponedBadge';
 import { timeTaskOptions, timeTasks } from '../../time/lib/time-tasks';
 import { EventLocation } from '../../geo/components/EventLocation';
 import { addressOf } from '../../geo/lib/location';
@@ -30,7 +30,7 @@ import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { summaryLabels } from '../../../components/actions/fold-summary';
-import { reminderLabel } from '../../../components/inputs/reminder-presets';
+import { alarmSummary } from '../../../components/inputs/reminder-presets';
 import { BeneficiariesSelect } from '../../beneficiaries/components/BeneficiariesSelect';
 import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
 import { EventRepetition } from './EventRepetition';
@@ -341,7 +341,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
     ],
     place: [values.location],
     resources: (values.links?.length ?? 0) + (values.libraryDocumentIds?.length ?? 0) + (values.projectResourceIds?.length ?? 0) + (sheetOwner ? (sheetLinks?.length ?? 0) : 0),
-    alarms: [...readReminders(values.reminders).map((reminder) => reminderLabel(reminder, { target: 'event' })), savedCountdownIds.length > 0 && countOf(savedCountdownIds.length, 'minuteur')],
+    alarms: alarmSummary(readReminders(values.reminders), 'event', savedCountdownIds.length),
   };
   return (
     <form onSubmit={handleSubmit} noValidate>
@@ -366,9 +366,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
           <>
             {occurrence?.calledOff && <CancelledBadge reason={occurrence.reason} />}
             {occurrence && occurrence.postponedTo.length > 0 && (
-              <Badge color="gray" variant="light" leftSection={<ArrowArcRightIcon aria-hidden />}>
-                Reporté
-              </Badge>
+              <PostponedBadge />
             )}
             {archived && <ArchivedBadge />}
           </>

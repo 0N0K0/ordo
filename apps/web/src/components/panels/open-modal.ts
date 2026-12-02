@@ -6,8 +6,8 @@ import { InModalContext } from '../dialogs/in-modal';
 let count = 0;
 
 /**
- * Opens a modal (a confirmation, a question, a sub-form of a field: forms go in the side panel), given a function
- * closing it. Its buttons (`FormActions`, `DestructiveActions`) go to its footer, always visible (`InModalContext`).
+ * Opens a modal (a confirmation, a question, a sub-form of a field, the read preview of an item of the calendar: forms
+ * go in the side panel), given a function closing it. Its buttons (`FormActions`, `DestructiveActions`) go to its footer, always visible (`InModalContext`).
  * @param {ReactNode} title Title of the modal.
  * @param {(close: () => void) => ReactNode} render Content, given its closing.
  * @param {{ size?: MantineSize | string, onClose?: () => void }} [options] Width, and what follows its closing (by its content, Escape or a click outside). Optional.

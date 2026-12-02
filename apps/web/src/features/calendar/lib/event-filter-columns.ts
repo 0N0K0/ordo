@@ -19,7 +19,7 @@ const EVENT_STATE_BADGES = Object.entries(EVENT_STATES).map(([id, look]) => ({ i
  * @param {EventOccurrence} event Occurrence.
  * @returns {TaskTableRow} Row.
  */
-export const eventRow = (event: EventOccurrence): TaskTableRow => ({ kind: 'event', key: eventRowKey(event), event });
+export const eventRow = (event: EventOccurrence): Extract<TaskTableRow, { kind: 'event' }> => ({ kind: 'event', key: eventRowKey(event), event });
 
 /**
  * Event of a row of the task table, none for a task.

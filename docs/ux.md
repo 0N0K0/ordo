@@ -48,7 +48,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 - Un formulaire très simple se modifie sur place, dans sa carte ou sa ligne : alarmes, minuteurs, catégories et autres listes de réglages.
 - Une modale ne sert qu’à confirmer, sauf :
   - le sous-formulaire d’un champ ouvert depuis le panneau (répétition, exceptions, horaires) ;
-  - l’aperçu d’un élément en lecture (un évènement de l’agenda), avec « Modifier » qui ferme la modale et ouvre le panneau.
+  - l’aperçu d’un élément en lecture (un évènement, une occurrence de routine, une tâche de l’agenda), avec « Modifier » qui ferme la modale et ouvre le panneau.
 - Les boutons d’une modale sont dans son pied, toujours visible.
 
 ## Annuler plutôt que confirmer

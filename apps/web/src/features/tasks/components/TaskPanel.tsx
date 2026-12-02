@@ -13,7 +13,7 @@ import { taskPanelFormSchema, readSlotCondition, readTaskHours, subtreeOf, type 
 import * as fmt from '../../../lib/format';
 import { countOf } from '../../../lib/text';
 import { summaryLabels } from '../../../components/actions/fold-summary';
-import { reminderLabel } from '../../../components/inputs/reminder-presets';
+import { alarmSummary } from '../../../components/inputs/reminder-presets';
 import { ArrowsLeftRightIcon } from '@phosphor-icons/react';
 import { TaskGithubBadge } from '../../github/components/TaskGithubBadge';
 import { useState } from 'react';
@@ -227,7 +227,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
       task.projectResourceIds.length +
       taskShoppingLists(shoppingLists ?? [], task.id).length +
       (sheetLinks?.length ?? 0),
-    alarms: [...task.reminders.map((reminder) => reminderLabel(reminder, { day: '' })), task.savedCountdownIds.length > 0 && countOf(task.savedCountdownIds.length, 'minuteur')],
+    alarms: alarmSummary(task.reminders, 'item', task.savedCountdownIds.length),
   };
 
   /**

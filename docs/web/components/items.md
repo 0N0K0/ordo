@@ -28,7 +28,7 @@ Badge d'un fichier, le même partout (pièces jointes, justificatifs, fichiers d
 
 ### `ItemLinks`
 
-Liens d'un évènement, d'une tâche ou d'une routine, affichés pareil partout : leur libellé (sinon leur adresse), coupés à la largeur, ouverts dans un nouvel onglet (`EXTERNAL_LINK`) ; rien sans lien. Prop : `links`. Utilisé par `SubscribedEvent` (agenda) et `TaskLinks` (panneau d'une tâche). Imposé par eslint (un `.links.map` qui dessine des `Anchor`).
+Liens d'un évènement, d'une tâche ou d'une routine, affichés pareil partout : leur libellé (sinon leur adresse), coupés à la largeur, ouverts dans un nouvel onglet (`EXTERNAL_LINK`) ; rien sans lien. Prop : `links`. Utilisé par `ItemPreview` (aperçus de l'agenda) et `TaskLinks` (panneau d'une tâche). Imposé par eslint (un `.links.map` qui dessine des `Anchor`).
 
 ## `item-look.tsx`
 
