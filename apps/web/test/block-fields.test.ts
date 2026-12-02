@@ -46,6 +46,9 @@ describe('columnLines: lines of a field in a block', () => {
   it('writes a choice alone, its values one under the other', () => {
     expect(columnLines(column('project'), ROW)).toEqual(['Ordo']);
     expect(columnLines(column('assignees'), ROW)).toEqual(['Alice', 'Bob']);
+    // A link to other items says which link: after the name of its column.
+    const link = { ...column('assignees'), id: 'blockedBy', label: 'Dépend de' };
+    expect(columnLines(link, ROW)).toEqual(['Dépend de : Alice', 'Dépend de : Bob']);
   });
 
   it('names a yes / no by its value', () => {

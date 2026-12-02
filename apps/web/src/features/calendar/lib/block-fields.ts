@@ -40,9 +40,16 @@ export function blockFieldColumns<R>(kind: CalendarBlockKind, columns: readonly 
 }
 
 /**
+ * Columns of links to other items (« Tâche parente », « Dépend de », « Bloque », « Relative à », « Tâches » of an
+ * event…): their values say nothing of the link alone, so they go after the name of the column, like a free text.
+ */
+const LINK_FIELDS: ReadonlySet<string> = new Set(['parent', 'subtasks', 'blockedBy', 'blocking', 'blocks', 'requires', 'related', 'tasks']);
+
+/**
  * Lines of a column in a block: its values one under the other (else its text); a yes / no by the name of its value
  * (« Occupé(e) », « En retard »…); the value of a choice alone (a project, people, a state); the others (a number, a
- * date, a free text) after the name of the column (« Lieu : Salle 2 »). An empty value: no line.
+ * date, a free text, a link to other items: `LINK_FIELDS`) after the name of the column (« Lieu : Salle 2 », « Dépend
+ * de : Devis »). An empty value: no line.
  * @param {DataColumn<R>} column Column.
  * @param {R} row Row.
  * @returns {string[]} Lines.
@@ -55,7 +62,7 @@ export function columnLines<R>(column: DataColumn<R>, row: R): string[] {
     const yes = filter.value(row);
     return yes === null ? [] : [yes ? column.groupLabels.yes : column.groupLabels.no];
   }
-  const named = filter && (filter.kind === 'choice' || filter.kind === 'choices');
+  const named = filter && (filter.kind === 'choice' || filter.kind === 'choices') && !LINK_FIELDS.has(column.id);
   return named ? values : values.map((value) => `${column.label} : ${value}`);
 }
 
