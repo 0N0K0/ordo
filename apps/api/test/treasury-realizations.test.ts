@@ -30,33 +30,15 @@ const forecast = (exceptions: RuleException[] = [], realized: string[] = []): Oc
 const days = (item: OccurringForecast) => forecastOccurrences(item, START, '2026-12-31').map((occurrence) => occurrence.date);
 
 describe('realizing an occurrence of a repeated forecast', () => {
-  it('keeps the forecast, writes no exception, and links the actual entry to the forecast and the day', () => {
-    const done = realizationOf('forecast-1', storedRepetition(FIVE_MONDAYS, []), '2026-11-09');
-    expect(done.deleted).toBe(false);
-    expect(done.exceptions).toBeNull();
-    expect(done.link).toEqual({ realizedForecastId: 'forecast-1', realizedDate: parseDay('2026-11-09') });
-  });
-
-  it('drops the exception « modifiée » that day had (the actual entry replaces the occurrence), never adds one', () => {
-    const rule = storedRepetition(FIVE_MONDAYS, [
-      { date: '2026-11-09', kind: 'MOVED', amount: -120 },
-      { date: '2026-11-23', kind: 'CANCELLED' },
-    ])!;
-    const done = realizationOf('forecast-1', rule, '2026-11-09');
-    expect(done.exceptions).toEqual([{ date: '2026-11-23', kind: 'CANCELLED' }]);
-    expect(done.exceptions!.some((exception) => exception.kind === 'NONE')).toBe(false);
-  });
-
-  it('a day within a period « modifiée »: that day stands apart and goes, the rest of the period stays', () => {
-    const rule = storedRepetition(FIVE_MONDAYS, [{ date: '2026-11-09', to: '2026-11-23', kind: 'MOVED', amount: -80 }])!;
-    expect(realizationOf('forecast-1', rule, '2026-11-16').exceptions).toEqual([
-      { date: '2026-11-09', to: '2026-11-15', kind: 'MOVED', amount: -80 },
-      { date: '2026-11-17', to: '2026-11-23', kind: 'MOVED', amount: -80 },
-    ]);
+  it('keeps the forecast as it is and links the actual entry to the forecast and the day', () => {
+    expect(realizationOf('forecast-1', storedRepetition(FIVE_MONDAYS, [{ date: '2026-11-09', kind: 'MOVED', amount: -120 }]), '2026-11-09')).toEqual({
+      deleted: false,
+      link: { realizedForecastId: 'forecast-1', realizedDate: parseDay('2026-11-09') },
+    });
   });
 
   it('deletes a simple forecast: the actual entry keeps no link', () => {
-    expect(realizationOf('forecast-1', null, '2026-11-09')).toEqual({ deleted: true, exceptions: null, link: null });
+    expect(realizationOf('forecast-1', null, '2026-11-09')).toEqual({ deleted: true, link: null });
   });
 });
 
@@ -68,8 +50,19 @@ describe('occurrences of a forecast expected (projection, budgets)', () => {
     expect(occurrenceDates(storedRepetition(FIVE_MONDAYS, [])!, START, START, '2027-12-31')).toHaveLength(5);
   });
 
-  it('the actual entry deleted (no realization left): the occurrence is expected again', () => {
-    expect(days(forecast([], []))).toContain('2026-11-09');
+  it('a realized day wins over its « modifiée » exception; the actual entry deleted, it is expected again with its other amount', () => {
+    const modified: RuleException[] = [{ date: '2026-11-09', kind: 'MOVED', amount: -120 }];
+    expect(days(forecast(modified, ['2026-11-09']))).not.toContain('2026-11-09');
+    expect(forecastOccurrences(forecast(modified, []), START, '2026-12-31')).toContainEqual({ date: '2026-11-09', amount: -120 });
+  });
+
+  it('a day of a « modifiée » period realized: the rest of the period keeps its other amount', () => {
+    const occurrences = forecastOccurrences(forecast([{ date: '2026-11-09', to: '2026-11-23', kind: 'MOVED', amount: -80 }], ['2026-11-16']), START, '2026-12-31');
+    expect(occurrences.filter((occurrence) => occurrence.amount === -80).map((occurrence) => occurrence.date)).toEqual(['2026-11-09', '2026-11-23']);
+  });
+
+  it('a realized day no longer a day of the rule (the rule changed since) stops nothing', () => {
+    expect(days(forecast([], ['2026-11-10']))).toEqual(days(forecast()));
   });
 
   it('an occurrence « annulée » is out of the amounts, one « modifiée » counts for its other amount', () => {

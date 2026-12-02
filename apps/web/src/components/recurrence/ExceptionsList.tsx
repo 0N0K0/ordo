@@ -17,6 +17,11 @@ export interface ExceptionEntry extends ExceptionLine {
   onRestore?: () => void;
   /** Its removal running. Optional. */
   restoring?: boolean;
+  /**
+   * Its days stay free among other exceptions (shown beside the exception the rule already has that day, which stays):
+   * not taken. Optional. Default = false: taken.
+   */
+  dayFree?: boolean;
 }
 
 /** Adding a « rien » exception on a day of the rule: only such days can be picked. */

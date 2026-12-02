@@ -364,7 +364,8 @@ Internes : `PayerSource`, `DocumentSource`.
 
 | Export | Rôle |
 | --- | --- |
-| `realizedLines(entry)` | Occurrences d’une prévision réalisées par des mouvements réels (`realizations`), en lignes de ses exceptions (`ExceptionLine`) : « Le 5 nov. 2026 : réalisée (mouvement du 6 nov. 2026) » (`periodInWords`), lecture seule, `opens` « Ouvrir le mouvement » (`openTreasuryEntry`). `EntryForm`, `RecurrenceCell`. |
+| `realizedText(occurrence, date, inRule)` | « Le 5 nov. 2026 : réalisée (mouvement du 6 nov. 2026) » (`periodInWords`) ; hors de la règle : « … : réalisée (hors de la règle) (mouvement du 6 nov. 2026) ». |
+| `realizedLines(entry, rule, start, open)` | Occurrences d’une prévision réalisées par des mouvements réels (`realizations`), en lignes de ses exceptions (`ExceptionEntry`) : `realizedText` (hors de la règle : `isRuleDay`), lecture seule, `opens` « Ouvrir le mouvement » (`open` : `openTreasuryEntry`) ; `dayFree` quand la règle a déjà une exception ce jour-là (gardée à côté). `EntryForm`, `RecurrenceCell`. |
 | `realizesText(label, day)` | « Réalise la prévision « Loyer » du 5 nov. 2026 », le même partout. `realizedForecastText`, `StatementImport`. |
 | `realizedForecastText(entry)` | `realizesText` de la prévision qu’un mouvement réel réalise, `null` sans prévision réalisée. `RealizedForecastLink`, colonne « Prévision réalisée ». |
 

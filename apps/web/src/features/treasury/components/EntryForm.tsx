@@ -35,6 +35,7 @@ import { AmountInput } from '../../../components/inputs/AmountInput';
 import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
 import { openForecastExceptions } from '../lib/open-forecast-exceptions';
 import { realizedLines } from '../lib/realizations';
+import { openTreasuryEntry } from '../lib/open-treasury-entry';
 import { RealizedForecastLink } from './entry-cells';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { Comments } from '../../comments/components/Comments';
@@ -140,8 +141,6 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
   const cached = useCachedItem(treasuryKey, entriesOf, (item: TreasuryEntry | ForecastEntry) => item.id === entry?.id);
   const current = entry && (cached ?? entry);
   const readOnly = Boolean(current?.archived);
-  // Occurrences of a forecast realized by actual entries: among its exceptions, read only.
-  const realized = current ? realizedLines(current) : [];
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
     save: entry ? (_changes, input) => updateEntry.mutateAsync({ id: entry.id, input: entryPayload(input) }) : null,
     schema: treasuryEntrySchema,
@@ -150,6 +149,8 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
     readOnly,
   });
   const values = form.values;
+  // Occurrences of a forecast realized by actual entries: among its exceptions, read only.
+  const realized = current ? realizedLines(current, values.recurrence, values.date, openTreasuryEntry) : [];
 
   /**
    * Changes fields that go together, then saves them at once (those saved on leaving them too).

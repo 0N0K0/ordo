@@ -34,7 +34,7 @@ export function RuleExceptions({
   movedOnDayOnly?: boolean;
 }) {
   // A day already among the other exceptions (an occurrence cancelled or modified) is not offered to delete.
-  const taken = others.map((entry) => ({ date: entry.day, to: entry.to }));
+  const taken = others.filter((entry) => !entry.dayFree).map((entry) => ({ date: entry.day, to: entry.to }));
   const adding = ruleDayAdding(rule, start, onChange);
   return (
     <PeriodExceptions

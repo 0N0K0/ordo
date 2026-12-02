@@ -46,7 +46,7 @@ export function openRuleExceptions({ rule, start, onApply, opened, kinds, change
       </OpenedExceptionContext.Provider>
     ),
     // The days of the other exceptions are taken too.
-    valid: (draft) => !exceptionOverlapError([...(others ?? []).map((other) => ({ date: other.day, to: other.to })), ...ruleExceptions(draft)]),
+    valid: (draft) => !exceptionOverlapError([...(others ?? []).filter((other) => !other.dayFree).map((other) => ({ date: other.day, to: other.to })), ...ruleExceptions(draft)]),
     onApply: (next) => onApply(withoutEmptyChanges(next)),
   });
 }

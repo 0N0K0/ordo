@@ -141,7 +141,7 @@ export const withSkipped = (rule: Recurrence, day: string): Recurrence => withSk
  * @param {string} day Day.
  * @returns {boolean} One of its days.
  */
-const isRuleDay = (rule: Recurrence | null | undefined, start: string, day: string): boolean => Boolean(rule) && occurrenceDates(rule!, start, day, day).length > 0;
+export const isRuleDay = (rule: Recurrence | null | undefined, start: string, day: string): boolean => Boolean(rule) && occurrenceDates(rule!, start, day, day).length > 0;
 
 /**
  * Rules with a « rien » exception on a day, given to every rule that has that day (several cases on one day: nothing

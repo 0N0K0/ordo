@@ -146,7 +146,7 @@ export function RealizedForecastLink({ entry }: { entry: AnyEntry }) {
  */
 export function RecurrenceCell({ entry, save }: { entry: AnyEntry; save: EntrySave }) {
   const rule = storedRepetition(entry.recurrence, entry.exceptions);
-  const realized = realizedLines(entry);
+  const realized = realizedLines(entry, rule, entry.date, openTreasuryEntry);
   return (
     <RepetitionField<Recurrence | null>
       label=""
