@@ -1,8 +1,9 @@
-import { tasksQueryKey, doableTasksKey } from '../../../lib/query-keys';
+import { tasksQueryKey, doableTasksKey, birthdaysQueryKey } from '../../../lib/query-keys';
 import type { ContributorLinkValues, TaskBulkChanges, TaskCloseReason, TaskInput, TaskLinksLost, TaskWaitReason } from '@ordo/shared';
 import { accountingQueryKey } from '../../accounting/api';
-import { useQuery } from '@tanstack/react-query';
-import { moveToIndex, patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { moveToIndex, patchQuery, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { replacedById } from '../../../lib/sets';
 import { byPosition, movedTo } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type {
@@ -497,12 +498,38 @@ export function useCreateTask() {
 }
 
 /**
+ * Writes a contributor as saved in the task data (its contributors).
+ * @param {QueryClient} queryClient Query client.
+ * @param {ContributorFieldsFragment} contributor Contributor saved.
+ * @returns {void}
+ */
+export const writeContributor = (queryClient: QueryClient, contributor: ContributorFieldsFragment) =>
+  patchQuery<TasksData>(queryClient, tasksQueryKey, (data) => ({ ...data, contributors: replacedById(data.contributors, contributor) }));
+
+/** Fields of a task that touch only the task itself: saved alone, nothing is reloaded. */
+const TASK_OWN_FIELDS = { label: [], description: [], effort: [], duration: [], links: [] } as const;
+
+/**
+ * Writes a task as saved in the task data (as it goes: its inherited fields with the values it follows).
+ * @param {QueryClient} queryClient Query client.
+ * @param {TaskFieldsFragment} task Task saved.
+ * @returns {void}
+ */
+const writeTask = (queryClient: QueryClient, task: TaskFieldsFragment) => patchQuery<TasksData>(queryClient, tasksQueryKey, (data) => ({ ...data, tasks: replacedById(data.tasks, taskRow(task)) }));
+
+/**
  * Updates a task (the project changes through a transfer: a project given only makes it its own, not inherited).
  * `restoring`: undo, archived values given back accepted.
  * @returns {UseMutationResult} Mutation state.
  */
 export function useUpdateTask() {
-  return useTasksMutation(async ({ id, input, restoring }: { id: string; input: TaskInputValues; restoring?: boolean }) => (await execute(UpdateTaskDocument, { id, input, restoring })).updateTask);
+  return useInvalidatingMutation(async ({ id, input, restoring }: { id: string; input: TaskInputValues; restoring?: boolean }) => (await execute(UpdateTaskDocument, { id, input, restoring })).updateTask, {
+    // The task saved written from the answer; its texts and amounts touch nothing else (a rule applied reloads the tasks
+    // itself, `TaskAutomationToasts`), its other fields what its sub-tasks, its dates and its slots follow.
+    invalidate: ({ input }) => touchedKeys(input, TASK_OWN_FIELDS, [tasksQueryKey]),
+    holds: [tasksQueryKey],
+    written: (queryClient, task) => writeTask(queryClient, task),
+  });
 }
 
 const SetTasksClosedDocument = graphql(`
@@ -604,10 +631,16 @@ export function useContributorMutations() {
         withLossConfirmation(async (confirmLoss) => (await execute(CreateContributorDocument, { input, confirmLoss })).createContributor),
       people,
     ),
+    // Written from the answer; its name, handle and avatar reload only the members and relations (treasury) showing them,
+    // and its name the birthdays.
     update: useInvalidatingMutation(
       async (variables: { id: string; input: { name?: string; handle?: string; avatar?: File | null; removeAvatar?: boolean; projectIds?: string[]; link?: ContributorLinkValues } }) =>
         withLossConfirmation(async (confirmLoss) => (await execute(UpdateContributorDocument, { ...variables, confirmLoss })).updateContributor),
-      people,
+      {
+        invalidate: ({ input }) => touchedKeys(input, { name: [accountingQueryKey, birthdaysQueryKey], handle: [accountingQueryKey], avatar: [accountingQueryKey], removeAvatar: [accountingQueryKey] }, people.invalidate),
+        holds: [tasksQueryKey],
+        written: (queryClient, contributor) => writeContributor(queryClient, contributor),
+      },
     ),
     // Members and relations (treasury) follow: a relation loses its contributor.
     remove: useInvalidatingMutation(async (variables: { id: string }) => withLossConfirmation(async (confirmLoss) => (await execute(DeleteContributorDocument, { ...variables, confirmLoss })).deleteContributor), {
@@ -780,7 +813,7 @@ const CreateMilestoneDocument = graphql(`
 const UpdateMilestoneDocument = graphql(`
   mutation UpdateMilestone($id: ID!, $input: MilestoneUpdateInput!) {
     updateMilestone(id: $id, input: $input) {
-      id
+      ...MilestoneFields
     }
   }
 `);
@@ -810,7 +843,12 @@ interface MilestoneInputValues {
 export function useMilestoneMutations() {
   return {
     create: useTasksMutation(async (input: MilestoneInputValues & { projectId: string }) => (await execute(CreateMilestoneDocument, { input })).createMilestone),
-    update: useTasksMutation(async (variables: { id: string; input: Partial<MilestoneInputValues> }) => (await execute(UpdateMilestoneDocument, variables)).updateMilestone),
+    // Written from the answer; its due date reloads the tasks (those following it).
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<MilestoneInputValues> }) => (await execute(UpdateMilestoneDocument, variables)).updateMilestone, {
+      invalidate: ({ input }) => touchedKeys(input, { label: [], description: [] }, [tasksQueryKey]),
+      holds: [tasksQueryKey],
+      written: (queryClient, milestone) => patchQuery<TasksData>(queryClient, tasksQueryKey, (data) => ({ ...data, milestones: replacedById(data.milestones, milestone) })),
+    }),
     remove: useTasksMutation(async (variables: { id: string }) => (await execute(DeleteMilestoneDocument, variables)).deleteMilestone),
     move: useMoveMilestone(),
   };

@@ -1,6 +1,7 @@
 import { timeQueryKey } from '../../time/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { replacedById } from '../../../lib/sets';
 import type { AccountingDocumentInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type {
@@ -13,7 +14,8 @@ import type {
   RecurringInvoicesQuery,
 } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
-import { accountingQueryKey, useAccountingMutation } from './index';
+import { useAccountingMutation } from './index';
+import { accountingQueryKey, treasuryKey } from '../../../lib/query-keys';
 
 export type AccountingDocument = AccountingDocumentFieldsFragment;
 export type AccountingDocumentSummary = AccountingDocumentListFieldsFragment;
@@ -174,25 +176,34 @@ const DefaultsDocument = graphql(`
   }
 `);
 
+graphql(`
+  fragment RecurringInvoiceFields on RecurringInvoice {
+    id
+    archived
+    label
+    templateId
+    recurrence
+    exceptions
+    startDate
+    nextDate
+    autoFinalize
+    active
+    issuedCount
+    template {
+      clientName
+      totalGross
+      currency
+    }
+  }
+`);
+
+/** Key of the recurring invoices. */
+const recurringKey = [...accountingQueryKey, 'recurring'];
+
 const RecurringInvoicesDocument = graphql(`
   query RecurringInvoices {
     recurringInvoices {
-      id
-      archived
-      label
-      templateId
-      recurrence
-      exceptions
-      startDate
-      nextDate
-      autoFinalize
-      active
-      issuedCount
-      template {
-        clientName
-        totalGross
-        currency
-      }
+      ...RecurringInvoiceFields
     }
   }
 `);
@@ -294,7 +305,9 @@ const CreateRecurring = graphql(`
 `);
 const UpdateRecurring = graphql(`
   mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceChanges!) {
-    updateRecurringInvoice(id: $id, input: $input)
+    updateRecurringInvoice(id: $id, input: $input) {
+      ...RecurringInvoiceFields
+    }
   }
 `);
 const DeleteRecurring = graphql(`
@@ -395,7 +408,7 @@ export async function fetchNewDocumentDefaults(variables: { type: AccountingDocu
  * @returns {UseQueryResult} Query state.
  */
 export function useRecurringInvoices() {
-  return useQuery({ queryKey: [...accountingQueryKey, 'recurring'], queryFn: async () => (await execute(RecurringInvoicesDocument)).recurringInvoices });
+  return useQuery({ queryKey: recurringKey, queryFn: async () => (await execute(RecurringInvoicesDocument)).recurringInvoices });
 }
 
 /**
@@ -463,7 +476,13 @@ export type RecurringChanges = Partial<RecurringSettings>;
 export function useRecurringMutations() {
   return {
     create: useAccountingMutation(async (variables: { documentId: string; input: RecurringSettings }) => (await execute(CreateRecurring, variables)).createRecurringInvoice),
-    update: useAccountingMutation(async (variables: { id: string; input: RecurringChanges }) => (await execute(UpdateRecurring, variables)).updateRecurringInvoice),
+    // Written from the answer: its label touches the treasury forecast only (its forecast lines are named after it); its
+    // schedule and state, the invoices it issues.
+    update: useInvalidatingMutation(async (variables: { id: string; input: RecurringChanges }) => (await execute(UpdateRecurring, variables)).updateRecurringInvoice, {
+      invalidate: ({ input }) => touchedKeys(input, { label: [treasuryKey] }, [accountingQueryKey]),
+      holds: [recurringKey],
+      written: (queryClient, saved) => patchQuery<RecurringInvoice[]>(queryClient, recurringKey, (list) => replacedById(list, saved)),
+    }),
     remove: useAccountingMutation(async (id: string) => (await execute(DeleteRecurring, { id })).deleteRecurringInvoice),
   };
 }

@@ -3305,8 +3305,10 @@ type Mutation {
   updateProjectResource(id: ID!, label: String!, note: String, url: String): Boolean!
   updateProjectStatus(id: ID!, input: LabelColorPatch!): ProjectStatus!
 
-  """Changes the fields sent of a recurring invoice, the others kept."""
-  updateRecurringInvoice(id: ID!, input: RecurringInvoiceChanges!): Boolean!
+  """
+  Changes the fields sent of a recurring invoice, the others kept, then issues the invoices due; gives it back as saved.
+  """
+  updateRecurringInvoice(id: ID!, input: RecurringInvoiceChanges!): RecurringInvoice!
 
   """Saves how alarms and reminders ring, in every workspace."""
   updateRingSettings(input: RingSettingsInput!): User!

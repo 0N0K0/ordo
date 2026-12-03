@@ -1,0 +1,227 @@
+import { MutationObserver, QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query';
+import { describe, expect, it } from 'vitest';
+import { invalidatingMutationOptions, touchedKeys } from '../src/lib/mutation';
+import { patchedById, replacedById } from '../src/lib/sets';
+
+interface Item {
+  id: string;
+  label: string;
+  dueDate: string | null;
+}
+
+interface Items {
+  items: Item[];
+}
+
+/** Items list as the cache holds it, with what an item follows elsewhere (a list of tasks under the same root). */
+const ROOT = ['items'] as const;
+const FOLLOWING = [...ROOT, 'following'] as const;
+
+/** A page of the app: its query client, the items the server holds, the loads made and the delay of the next one. */
+interface Page {
+  queryClient: QueryClient;
+  server: Items;
+  fetches: string[];
+  /** Delay of the loads of the items list (ms): a load in flight while the item is saved. */
+  delay: { ms: number };
+  stop: () => void;
+}
+
+/**
+ * Waits some time.
+ * @param {number} ms Milliseconds.
+ * @returns {Promise<void>} Done.
+ */
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Query client with the queries a page shows (observed, so refreshed when invalidated), the data the server holds, and
+ * the loads they make.
+ * @returns {Page} Page.
+ */
+function page(): Page {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  const server: Items = { items: [{ id: 'a', label: 'Avant', dueDate: null }, { id: 'b', label: 'Autre', dueDate: null }] };
+  const fetches: string[] = [];
+  const delay = { ms: 0 };
+  /**
+   * Observes a query, its data loaded from the server.
+   * @param {QueryKey} queryKey Key.
+   * @param {() => unknown} read What the server gives (read when the load starts).
+   * @returns {() => void} End of the observer.
+   */
+  const observed = (queryKey: QueryKey, read: () => unknown) => {
+    queryClient.setQueryData(queryKey, read());
+    return new QueryObserver(queryClient, {
+      queryKey,
+      queryFn: async () => {
+        fetches.push(JSON.stringify(queryKey));
+        const data = read();
+        await wait(queryKey === ROOT ? delay.ms : 0);
+        return data;
+      },
+    }).subscribe(() => undefined);
+  };
+  const stops = [observed(ROOT, () => structuredClone(server)), observed(FOLLOWING, () => ['x'])];
+  return { queryClient, server, fetches, delay, stop: () => stops.forEach((stop) => stop()) };
+}
+
+/**
+ * Saves a patch of item « a » through a mutation of the app, its answer the item as saved (the server changed).
+ * @param {Page} on Page.
+ * @param {Partial<Item>} input Fields changed.
+ * @param {object} [options] How it is saved. Optional.
+ * @param {'patch' | 'reload'} [options.mode] Patch (answer written, keys touched only) or the former save (everything under the root reloaded). Optional. Default = patch.
+ * @param {boolean} [options.fails] The request fails. Optional. Default = false.
+ * @param {boolean} [options.optimistic] The label shown at once. Optional. Default = false.
+ * @returns {Promise<string[]>} Requests sent.
+ */
+async function save(on: Page, input: Partial<Item>, { mode = 'patch', fails = false, optimistic = false }: { mode?: 'patch' | 'reload'; fails?: boolean; optimistic?: boolean } = {}): Promise<string[]> {
+  const sent: string[] = [];
+  /**
+   * Request of the save.
+   * @param {{ input: Partial<Item> }} variables Fields changed.
+   * @returns {Promise<Item>} Item saved.
+   */
+  const mutationFn = async ({ input: changes }: { input: Partial<Item> }) => {
+    sent.push(`mutation ${JSON.stringify(changes)}`);
+    if (fails) throw new Error('Refusé.');
+    on.server.items = patchedById(on.server.items, 'a', (item) => ({ ...item, ...changes }));
+    return on.server.items[0];
+  };
+  const options =
+    mode === 'patch'
+      ? invalidatingMutationOptions(on.queryClient, mutationFn, {
+          invalidate: ({ input: changes }) => touchedKeys(changes, { label: [] }, [FOLLOWING]),
+          holds: [ROOT],
+          optimistic: optimistic ? (client, { input: changes }) => client.setQueryData<Items>(ROOT, (data) => data && { items: patchedById(data.items, 'a', (item) => ({ ...item, ...changes })) }) : undefined,
+          written: (client, item) => client.setQueryData<Items>(ROOT, (data) => data && { items: replacedById(data.items, item) }),
+        })
+      : invalidatingMutationOptions(on.queryClient, mutationFn, { invalidate: [ROOT] });
+  await new MutationObserver(on.queryClient, options).mutate({ input }).catch(() => undefined);
+  return sent;
+}
+
+describe('save of a field: its answer written in the cache, only what it touches reloaded', () => {
+  it('a label: one request, nothing reloaded, the item shown as saved', async () => {
+    const on = page();
+    expect(await save(on, { label: 'Après' })).toEqual(['mutation {"label":"Après"}']);
+    expect(on.fetches).toEqual([]);
+    expect(on.queryClient.getQueryData<Items>(ROOT)?.items).toEqual([
+      { id: 'a', label: 'Après', dueDate: null },
+      { id: 'b', label: 'Autre', dueDate: null },
+    ]);
+    on.stop();
+  });
+
+  it('a field others follow: its answer written, what follows it reloaded only', async () => {
+    const on = page();
+    await save(on, { dueDate: '2026-12-24' });
+    expect(on.fetches).toEqual([JSON.stringify(FOLLOWING)]);
+    expect(on.queryClient.getQueryData<Items>(ROOT)?.items[0].dueDate).toBe('2026-12-24');
+    on.stop();
+  });
+
+  it('the former save of a label: every query under the root reloaded', async () => {
+    const on = page();
+    await save(on, { label: 'Après' }, { mode: 'reload' });
+    expect(on.fetches.sort()).toEqual([JSON.stringify(ROOT), JSON.stringify(FOLLOWING)].sort());
+    on.stop();
+  });
+
+  it('a request that fails after a change shown at once: the data put back as it was', async () => {
+    const on = page();
+    await save(on, { label: 'Après' }, { fails: true, optimistic: true });
+    expect(on.queryClient.getQueryData<Items>(ROOT)?.items[0].label).toBe('Avant');
+    on.stop();
+  });
+
+  it('a load of the list started before the save: loaded again once saved, the item as saved shown', async () => {
+    const on = page();
+    on.delay.ms = 20;
+    // A load started elsewhere (another save, the focus back), reading the server before the save.
+    void on.queryClient.invalidateQueries({ queryKey: ROOT, exact: true });
+    await save(on, { label: 'Après' });
+    on.delay.ms = 0;
+    await wait(40);
+    expect(on.fetches.filter((key) => key === JSON.stringify(ROOT))).toHaveLength(2);
+    expect(on.queryClient.getQueryData<Items>(ROOT)?.items[0].label).toBe('Après');
+    on.stop();
+  });
+});
+
+describe('loads cancelled by a save', () => {
+  it('a load of another query of the item started before the save: loaded again, once', async () => {
+    const on = page();
+    void on.queryClient.invalidateQueries({ queryKey: FOLLOWING, exact: true });
+    await save(on, { label: 'Après' });
+    await wait(10);
+    expect(on.fetches.filter((key) => key === JSON.stringify(FOLLOWING))).toHaveLength(2);
+    expect(on.queryClient.getQueryState(FOLLOWING)?.status).toBe('success');
+    on.stop();
+  });
+
+  it('a first load (no data yet) under way during the save: it ends with its data', async () => {
+    const on = page();
+    const key = [...ROOT, 'first'];
+    const stop = new QueryObserver(on.queryClient, { queryKey: key, queryFn: async () => (await wait(10), 'data') }).subscribe(() => undefined);
+    await save(on, { label: 'Après' });
+    await wait(30);
+    expect(on.queryClient.getQueryData(key)).toBe('data');
+    stop();
+    on.stop();
+  });
+
+  it('a load the save refreshes anyway: loaded again once only', async () => {
+    const on = page();
+    on.delay.ms = 20;
+    void on.queryClient.invalidateQueries({ queryKey: ROOT, exact: true });
+    await save(on, { label: 'Après' }, { mode: 'reload' });
+    on.delay.ms = 0;
+    await wait(40);
+    expect(on.fetches.filter((key) => key === JSON.stringify(ROOT))).toHaveLength(2);
+    on.stop();
+  });
+});
+
+describe('saves of a queue', () => {
+  it('a save not sent (a newer one sends it all): its stand-in result never written, even once its options are made again', async () => {
+    const queryClient = new QueryClient();
+    // Two saves of the queue pending: the one about to run is not sent.
+    const never = () => new Promise<Item>(() => undefined);
+    for (let index = 0; index < 2; index += 1) void new MutationObserver(queryClient, { mutationFn: never, scope: { id: 'queue' } }).mutate().catch(() => undefined);
+    await wait(0);
+    const writes: Item[] = [];
+    /**
+     * Options of the save, made again at each render as `useInvalidatingMutation` does.
+     * @returns {ReturnType<typeof invalidatingMutationOptions<{ input: Partial<Item> }, Item>>} Options.
+     */
+    const options = () =>
+      invalidatingMutationOptions(queryClient, async () => ({ id: 'a', label: 'Envoyé', dueDate: null }), {
+        invalidate: [],
+        queue: { id: 'queue', superseded: () => ({ id: 'a', label: 'Remplacé', dueDate: null }) },
+        written: (_client, item) => writes.push(item),
+      });
+    const variables = { input: { label: 'Après' } };
+    const result = await options().mutationFn!(variables, undefined as never);
+    await options().onSuccess!(result, variables, { previous: [], stale: [] }, undefined as never);
+    expect(result.label).toBe('Remplacé');
+    expect(writes).toEqual([]);
+  });
+});
+
+describe('touchedKeys', () => {
+  it('a field listed touches its keys, a field not listed the others, each key once, undefined fields left out', () => {
+    expect(touchedKeys({ label: 'A' }, { label: [] }, [ROOT])).toEqual([]);
+    expect(touchedKeys({ label: 'A', dueDate: null }, { label: [] }, [ROOT])).toEqual([ROOT]);
+    expect(touchedKeys({ label: 'A', dueDate: undefined }, { label: [FOLLOWING], dueDate: [ROOT] }, [])).toEqual([FOLLOWING]);
+    expect(touchedKeys({ label: 'A', other: 1 }, { label: [ROOT] }, [ROOT])).toEqual([ROOT]);
+  });
+
+  it('replacedById and patchedById: the item of the same id replaced or changed, a list without it unchanged', () => {
+    const list = [{ id: 'a', label: 'A', dueDate: null }];
+    expect(replacedById(list, { id: 'a', label: 'B', dueDate: null })).toEqual([{ id: 'a', label: 'B', dueDate: null }]);
+    expect(replacedById(list, { id: 'z', label: 'Z', dueDate: null })).toEqual(list);
+    expect(patchedById(list, 'a', (item) => ({ ...item, label: 'C' }))).toEqual([{ id: 'a', label: 'C', dueDate: null }]);
+  });
+});

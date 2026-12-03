@@ -1839,6 +1839,8 @@ export type NewDocumentDefaultsQueryVariables = Exact<{
 
 export type NewDocumentDefaultsQuery = { newDocumentDefaults: unknown };
 
+export type RecurringInvoiceFieldsFragment = { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, autoFinalize: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } };
+
 export type RecurringInvoicesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -1970,7 +1972,7 @@ export type UpdateRecurringInvoiceMutationVariables = Exact<{
 }>;
 
 
-export type UpdateRecurringInvoiceMutation = { updateRecurringInvoice: boolean };
+export type UpdateRecurringInvoiceMutation = { updateRecurringInvoice: { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, autoFinalize: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } } };
 
 export type DeleteRecurringInvoiceMutationVariables = Exact<{
   id: string | number;
@@ -3306,7 +3308,7 @@ export type SetMailSignatureMutationVariables = Exact<{
 }>;
 
 
-export type SetMailSignatureMutation = { setMailSignature: { id: string } };
+export type SetMailSignatureMutation = { setMailSignature: { id: string, archived: boolean, label: string, email: string, displayName: string | null, imapHost: string, imapPort: number, imapSecure: boolean, imapUser: string, smtpHost: string, smtpPort: number, smtpSecure: boolean, smtpUser: string, saveSent: boolean, signature: string | null } };
 
 export type DeleteMailAccountMutationVariables = Exact<{
   id: string | number;
@@ -4899,7 +4901,7 @@ export type UpdateMilestoneMutationVariables = Exact<{
 }>;
 
 
-export type UpdateMilestoneMutation = { updateMilestone: { id: string } };
+export type UpdateMilestoneMutation = { updateMilestone: { id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number } };
 
 export type DeleteMilestoneMutationVariables = Exact<{
   id: string | number;
@@ -4995,7 +4997,7 @@ export type UpdateTimeEntryMutationVariables = Exact<{
 }>;
 
 
-export type UpdateTimeEntryMutation = { updateTimeEntry: { id: string } };
+export type UpdateTimeEntryMutation = { updateTimeEntry: { id: string, projectId: string | null, description: string | null, startedAt: string, endedAt: string | null, pausedAt: string | null, pausedSeconds: number, duration: number | null, taskIds: Array<string>, documentId: string | null, documentNumber: string | null, routines: Array<{ id: string, label: string }>, events: Array<{ eventId: string, occurrenceDate: string | null, label: string }> } };
 
 export type LostOnDeleteQueryVariables = Exact<{
   taskIds?: Array<string | number> | string | number | null | undefined;
@@ -5233,7 +5235,7 @@ export type UpdateTreasuryMemberMutationVariables = Exact<{
 }>;
 
 
-export type UpdateTreasuryMemberMutation = { updateTreasuryMember: { id: string } };
+export type UpdateTreasuryMemberMutation = { updateTreasuryMember: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
 export type SaveTreasuryRelationMutationVariables = Exact<{
   id?: string | number | null | undefined;
@@ -5564,6 +5566,26 @@ export const AccountingDocumentFieldsFragmentDoc = new TypedDocumentString(`
     url
   }
 }`, {"fragmentName":"AccountingDocumentFields"}) as unknown as TypedDocumentString<AccountingDocumentFieldsFragment, unknown>;
+export const RecurringInvoiceFieldsFragmentDoc = new TypedDocumentString(`
+    fragment RecurringInvoiceFields on RecurringInvoice {
+  id
+  archived
+  label
+  templateId
+  recurrence
+  exceptions
+  startDate
+  nextDate
+  autoFinalize
+  active
+  issuedCount
+  template {
+    clientName
+    totalGross
+    currency
+  }
+}
+    `, {"fragmentName":"RecurringInvoiceFields"}) as unknown as TypedDocumentString<RecurringInvoiceFieldsFragment, unknown>;
 export const ImportedDocumentFieldsFragmentDoc = new TypedDocumentString(`
     fragment ImportedDocumentFields on ImportedDocument {
   id
@@ -6613,25 +6635,27 @@ export const NewDocumentDefaultsDocument = new TypedDocumentString(`
 export const RecurringInvoicesDocument = new TypedDocumentString(`
     query RecurringInvoices {
   recurringInvoices {
-    id
-    archived
-    label
-    templateId
-    recurrence
-    exceptions
-    startDate
-    nextDate
-    autoFinalize
-    active
-    issuedCount
-    template {
-      clientName
-      totalGross
-      currency
-    }
+    ...RecurringInvoiceFields
   }
 }
-    `) as unknown as TypedDocumentString<RecurringInvoicesQuery, RecurringInvoicesQueryVariables>;
+    fragment RecurringInvoiceFields on RecurringInvoice {
+  id
+  archived
+  label
+  templateId
+  recurrence
+  exceptions
+  startDate
+  nextDate
+  autoFinalize
+  active
+  issuedCount
+  template {
+    clientName
+    totalGross
+    currency
+  }
+}`) as unknown as TypedDocumentString<RecurringInvoicesQuery, RecurringInvoicesQueryVariables>;
 export const ProjectResourcesDocument = new TypedDocumentString(`
     query ProjectResources($projectId: ID!) {
   projectResources(projectId: $projectId) {
@@ -6736,9 +6760,28 @@ export const CreateRecurringInvoiceDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<CreateRecurringInvoiceMutation, CreateRecurringInvoiceMutationVariables>;
 export const UpdateRecurringInvoiceDocument = new TypedDocumentString(`
     mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceChanges!) {
-  updateRecurringInvoice(id: $id, input: $input)
+  updateRecurringInvoice(id: $id, input: $input) {
+    ...RecurringInvoiceFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateRecurringInvoiceMutation, UpdateRecurringInvoiceMutationVariables>;
+    fragment RecurringInvoiceFields on RecurringInvoice {
+  id
+  archived
+  label
+  templateId
+  recurrence
+  exceptions
+  startDate
+  nextDate
+  autoFinalize
+  active
+  issuedCount
+  template {
+    clientName
+    totalGross
+    currency
+  }
+}`) as unknown as TypedDocumentString<UpdateRecurringInvoiceMutation, UpdateRecurringInvoiceMutationVariables>;
 export const DeleteRecurringInvoiceDocument = new TypedDocumentString(`
     mutation DeleteRecurringInvoice($id: ID!) {
   deleteRecurringInvoice(id: $id)
@@ -8749,10 +8792,26 @@ export const UpdateMailAccountDocument = new TypedDocumentString(`
 export const SetMailSignatureDocument = new TypedDocumentString(`
     mutation SetMailSignature($id: ID!, $signature: String!) {
   setMailSignature(id: $id, signature: $signature) {
-    id
+    ...MailAccountFields
   }
 }
-    `) as unknown as TypedDocumentString<SetMailSignatureMutation, SetMailSignatureMutationVariables>;
+    fragment MailAccountFields on MailAccount {
+  id
+  archived
+  label
+  email
+  displayName
+  imapHost
+  imapPort
+  imapSecure
+  imapUser
+  smtpHost
+  smtpPort
+  smtpSecure
+  smtpUser
+  saveSent
+  signature
+}`) as unknown as TypedDocumentString<SetMailSignatureMutation, SetMailSignatureMutationVariables>;
 export const DeleteMailAccountDocument = new TypedDocumentString(`
     mutation DeleteMailAccount($id: ID!) {
   deleteMailAccount(id: $id)
@@ -11198,10 +11257,18 @@ export const CreateMilestoneDocument = new TypedDocumentString(`
 export const UpdateMilestoneDocument = new TypedDocumentString(`
     mutation UpdateMilestone($id: ID!, $input: MilestoneUpdateInput!) {
   updateMilestone(id: $id, input: $input) {
-    id
+    ...MilestoneFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateMilestoneMutation, UpdateMilestoneMutationVariables>;
+    fragment MilestoneFields on Milestone {
+  id
+  archived
+  projectId
+  label
+  description
+  dueDate
+  position
+}`) as unknown as TypedDocumentString<UpdateMilestoneMutation, UpdateMilestoneMutationVariables>;
 export const DeleteMilestoneDocument = new TypedDocumentString(`
     mutation DeleteMilestone($id: ID!) {
   deleteMilestone(id: $id)
@@ -11323,10 +11390,31 @@ export const CreateTimeEntryDocument = new TypedDocumentString(`
 export const UpdateTimeEntryDocument = new TypedDocumentString(`
     mutation UpdateTimeEntry($id: ID!, $input: TimeEntryUpdateInput!) {
   updateTimeEntry(id: $id, input: $input) {
-    id
+    ...TimeEntryFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateTimeEntryMutation, UpdateTimeEntryMutationVariables>;
+    fragment TimeEntryFields on TimeEntry {
+  id
+  projectId
+  routines {
+    id
+    label
+  }
+  description
+  startedAt
+  endedAt
+  pausedAt
+  pausedSeconds
+  duration
+  taskIds
+  documentId
+  documentNumber
+  events {
+    eventId
+    occurrenceDate
+    label
+  }
+}`) as unknown as TypedDocumentString<UpdateTimeEntryMutation, UpdateTimeEntryMutationVariables>;
 export const LostOnDeleteDocument = new TypedDocumentString(`
     query LostOnDelete($taskIds: [ID!], $routineIds: [ID!], $withSubtree: Boolean, $eventId: ID, $scope: CalendarEventScope, $occurrenceDate: Date, $calendarId: ID, $routineOccurrence: RoutineOccurrenceGoneInput) {
   lostOnDelete(
@@ -11940,10 +12028,35 @@ export const UpdateTreasuryMemberDocument = new TypedDocumentString(`
     input: $input
     confirmLoss: $confirmLoss
   ) {
-    id
+    ...ContributorFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateTreasuryMemberMutation, UpdateTreasuryMemberMutationVariables>;
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment ContributorFields on Contributor {
+  id
+  archived
+  name
+  handle
+  avatarUrl
+  isMe
+  projectIds
+  link
+  relationId
+  contactId
+  linkName
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+}`) as unknown as TypedDocumentString<UpdateTreasuryMemberMutation, UpdateTreasuryMemberMutationVariables>;
 export const SaveTreasuryRelationDocument = new TypedDocumentString(`
     mutation SaveTreasuryRelation($id: ID, $input: TreasuryRelationInput!, $confirmLoss: Boolean) {
   saveTreasuryRelation(id: $id, input: $input, confirmLoss: $confirmLoss)

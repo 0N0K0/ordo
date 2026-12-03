@@ -464,14 +464,16 @@ builder.mutationFields((t) => ({
       return created.id;
     },
   }),
-  updateRecurringInvoice: t.boolean({
-    description: 'Changes the fields sent of a recurring invoice, the others kept.',
+  updateRecurringInvoice: t.prismaField({
+    type: 'RecurringInvoice',
+    description: 'Changes the fields sent of a recurring invoice, the others kept, then issues the invoices due; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: RecurringChangesInput, required: true }) },
-    resolve: async (_root, { id, input }) => {
+    resolve: async (query, _root, { id, input }) => {
       // A field sent as null is one left as it is.
       const changes = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null && value !== undefined));
       await recurring.updateRecurringInvoice(id, changes as recurring.RecurringChanges, parisToday());
-      return done(recurring.issueDueInvoices(parisToday()));
+      await recurring.issueDueInvoices(parisToday());
+      return prisma.recurringInvoice.findUniqueOrThrow({ ...query, where: { id } });
     },
   }),
   deleteRecurringInvoice: t.boolean({

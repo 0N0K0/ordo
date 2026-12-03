@@ -7,6 +7,7 @@ import { createElement, type ReactNode } from 'react';
 // eslint-disable-next-line no-restricted-syntax -- the one star of the favourites.
 import { StarIcon, type Icon } from '@phosphor-icons/react';
 import { StackedLines } from '../cells/StackedValues';
+import { patchedById } from '../../../lib/sets';
 
 /** Choice of a column filtered by its values. */
 export interface ColumnChoice {
@@ -467,7 +468,7 @@ export function toggleSort(sorting: readonly TableSort[], id: string, multi: boo
   const next: TableSort | null = !current ? { id, desc: false } : !current.desc ? { id, desc: true } : null;
   if (!multi) return next ? [next] : [];
   if (!current) return [...sorting, next!];
-  return next ? sorting.map((sort) => (sort.id === id ? next : sort)) : sorting.filter((sort) => sort.id !== id);
+  return next ? patchedById(sorting, id, () => next) : sorting.filter((sort) => sort.id !== id);
 }
 
 /**

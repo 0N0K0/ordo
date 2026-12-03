@@ -156,38 +156,43 @@ export function routineMomentDays(occurrence: Pick<RoutineOccurrence, 'shownDate
   return { parts, range: momentRange(parts) };
 }
 
-/** What the routines and tasks to place as blocks are read from. */
-export interface DayBlockSources {
-  tasks: readonly Task[];
-  routines: readonly Routine[];
-  occurrences: readonly RoutineOccurrence[];
-  /** Priorities, in their order (common to routines and tasks). */
-  priorities: readonly { id: string }[];
-  slotsOn: SlotsOn;
-  /** Today (YYYY-MM-DD): a task takes its day from it on. */
-  today: string;
+/**
+ * Rank of a priority in the list of the priorities (common to routines and tasks).
+ * @param {readonly { id: string }[]} priorities Priorities, in their order.
+ * @returns {(id: string | null | undefined) => number | null} Rank of a priority; null: none.
+ */
+function priorityRanks(priorities: readonly { id: string }[]): (id: string | null | undefined) => number | null {
+  const rank = new Map(priorities.map((priority, index) => [priority.id, index]));
+  return (id) => (id ? (rank.get(id) ?? null) : null);
 }
 
 /**
- * Routines and tasks to place as blocks (`periodBlocks`), whatever the agenda shows (its filters, its kinds of items):
- * each moment of an occurrence neither cancelled nor archived of a routine that is not a parent, with a « Durée » or a
- * range (its window from its first day, its start placed by hand), on its day; each task with its days (`taskDaySpan`:
- * open, not finished, not archived, from its « Ouverture », or its « Début » when after it, to its real « Échéance »), those where it has a « Durée » or a range
- * (`taskRange`; a day its range leaves no window is left out), placed once on the first with time for it.
- * @param {DayBlockSources} sources Tasks, routines, occurrences, priorities, slots, today.
- * @returns {{ entries: { day: string, item: DayBlockItem }[], tasks: PeriodTask[] }} Routines on their day, tasks with their days.
+ * Tasks looking for a day as blocks (`periodBlocks`), whatever the agenda shows (its filters, its kinds of items): each
+ * task with its days (`taskDaySpan`: open, not finished, not archived, from its « Ouverture », or its « Début » when
+ * after it, to its real « Échéance »), those where it has a « Durée » or a range (`taskRange`; a day its range leaves
+ * no window is left out), placed once on the first with time for it. A task without « Durée » nor range has none, nor
+ * one of others (assigned, not to « Moi »).
+ * @param {{ tasks: readonly Task[], priorities: readonly { id: string }[], meId: string | null, slotsOn: SlotsOn, today: string }} sources Tasks, priorities (in their order), « Moi », slots, today (a task takes its day from it on).
+ * @returns {PeriodTask[]} Tasks with their days.
  */
-export function dayBlockItems({ tasks, routines, occurrences, priorities, slotsOn, today }: DayBlockSources): { entries: { day: string; item: DayBlockItem }[]; tasks: PeriodTask[] } {
-  const entries: { day: string; item: DayBlockItem }[] = [];
+export function dayBlockTasks({
+  tasks,
+  priorities,
+  meId,
+  slotsOn,
+  today,
+}: {
+  tasks: readonly Task[];
+  priorities: readonly { id: string }[];
+  meId: string | null;
+  slotsOn: SlotsOn;
+  today: string;
+}): PeriodTask[] {
+  const rankOf = priorityRanks(priorities);
   const placed: PeriodTask[] = [];
-  const priorityRank = new Map(priorities.map((priority, index) => [priority.id, index]));
-  /**
-   * Rank of a priority in the list of the priorities.
-   * @param {string | null | undefined} id Priority.
-   * @returns {number | null} Rank; null: none.
-   */
-  const rankOf = (id: string | null | undefined) => (id ? (priorityRank.get(id) ?? null) : null);
   for (const task of tasks) {
+    // Of « Moi », or of nobody (those of others are neither placed nor alerts).
+    if (task.assigneeIds.length && !(meId && task.assigneeIds.includes(meId))) continue;
     const span = taskDaySpan(task, today);
     if (!span) continue;
     const days: PeriodTask['days'][number][] = [];
@@ -212,6 +217,43 @@ export function dayBlockItems({ tasks, routines, occurrences, priorities, slotsO
       },
     });
   }
+  return placed;
+}
+
+/**
+ * Days the tasks looking for a day read (`dayBlockTasks`): from the day before today (its night running past midnight)
+ * to the last day of these tasks; null: none.
+ * @param {readonly PeriodTask[]} tasks Tasks with their days.
+ * @param {string} today Today (YYYY-MM-DD).
+ * @returns {{ from: string, to: string } | null} Days, both included.
+ */
+export function taskDaysRange(tasks: readonly PeriodTask[], today: string): { from: string; to: string } | null {
+  let to: string | null = null;
+  for (const task of tasks) {
+    const last = task.days[task.days.length - 1].day;
+    if (to === null || last > to) to = last;
+  }
+  return to === null ? null : { from: addDays(today, -1), to };
+}
+
+/**
+ * Routines to place as blocks (`periodBlocks`), whatever the agenda shows: each moment of an occurrence neither
+ * cancelled nor archived of a routine that is not a parent, with a « Durée » or a range (its window from its first day,
+ * its start placed by hand), on its day.
+ * @param {{ routines: readonly Routine[], occurrences: readonly RoutineOccurrence[], priorities: readonly { id: string }[] }} sources Routines, occurrences, priorities (in their order).
+ * @returns {{ day: string, item: DayBlockItem }[]} Moments, each on its day.
+ */
+export function dayBlockRoutines({
+  routines,
+  occurrences,
+  priorities,
+}: {
+  routines: readonly Routine[];
+  occurrences: readonly RoutineOccurrence[];
+  priorities: readonly { id: string }[];
+}): { day: string; item: DayBlockItem }[] {
+  const rankOf = priorityRanks(priorities);
+  const entries: { day: string; item: DayBlockItem }[] = [];
   const routineById = new Map(routines.map((routine) => [routine.id, routine]));
   const order = manualOrder(routines);
   const parents = routineGroupIds(routines);
@@ -243,5 +285,5 @@ export function dayBlockItems({ tasks, routines, occurrences, priorities, slotsO
       });
     }
   }
-  return { entries, tasks: placed };
+  return entries;
 }

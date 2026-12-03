@@ -1,6 +1,7 @@
 import { runningTimersQueryKey, timeQueryKey } from '../../../lib/query-keys';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import type { TimeEntryFieldsFragment } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
@@ -102,7 +103,7 @@ const CreateTimeEntryDocument = graphql(`
 const UpdateTimeEntryDocument = graphql(`
   mutation UpdateTimeEntry($id: ID!, $input: TimeEntryUpdateInput!) {
     updateTimeEntry(id: $id, input: $input) {
-      id
+      ...TimeEntryFields
     }
   }
 `);
@@ -225,6 +226,15 @@ export const routineTimer = (running: readonly TimeEntry[] | undefined, routine:
 function useTimeMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
   return useInvalidatingMutation(mutationFn, { invalidate: [timeQueryKey, tasksQueryKey] });
 }
+
+/**
+ * Writes a time as saved in the lists of times that hold it (those of a project, of a period, the running timers).
+ * @param {QueryClient} queryClient Query client.
+ * @param {TimeEntry} entry Time saved.
+ * @returns {void}
+ */
+const writeTimeEntry = (queryClient: QueryClient, entry: TimeEntry) =>
+  queryClient.setQueriesData<TimeEntry[]>({ queryKey: timeQueryKey, predicate: (query) => Array.isArray(query.state.data) }, (list) => list && replacedById(list, entry));
 
 /** Calendar event (its occurrence for a recurring one) a time is spent on, as the API takes it. */
 export interface TimeEventLink {
@@ -351,7 +361,13 @@ export function useTimeMutations() {
     stop: useTimeMutation(async (id: string) => (await execute(StopTimerDocument, { id })).stopTimer),
     stopAll: useTimeMutation(async () => (await execute(StopAllTimersDocument)).stopAllTimers),
     create: useTimeMutation(async (input: TimeEntryValues) => (await execute(CreateTimeEntryDocument, { input })).createTimeEntry),
-    update: useTimeMutation(async (variables: { id: string; input: Partial<TimeEntryValues> }) => (await execute(UpdateTimeEntryDocument, variables)).updateTimeEntry),
+    // Written from the answer: its description touches nothing else; its start and duration the periods it is in and
+    // the time tracked on its tasks; what it is spent on, the lists of times and the tasks.
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<TimeEntryValues> }) => (await execute(UpdateTimeEntryDocument, variables)).updateTimeEntry, {
+      invalidate: ({ input }) => touchedKeys(input, { description: [] }, [timeQueryKey, tasksQueryKey]),
+      holds: [timeQueryKey],
+      written: (queryClient, entry) => writeTimeEntry(queryClient, entry),
+    }),
     remove: useTimeMutation(async (id: string) => (await execute(DeleteTimeEntryDocument, { id })).deleteTimeEntry),
   };
 }

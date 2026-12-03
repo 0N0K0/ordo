@@ -40,6 +40,8 @@ L'extension `fields` porte un message par chemin de champ (`« label »`, `« li
 
 - `parseInput(schema, input)` : valide une entrée avec un schéma zod partagé ; en cas d'échec, `BAD_USER_INPUT` « Certains champs sont invalides. » avec le premier message de chaque champ (chemins joints par « . »).
 - `parseField(field, schema, value)` : même chose pour un seul champ.
+- `checkedPatch(schema, stored, changes)` (`apps/api/src/services/core/patch.ts`) : patch d'un élément enregistré champ par champ : ses valeurs enregistrées avec les champs donnés (`undefined` : inchangé, `null` : vidé), vérifiées par le schéma de l'élément entier (`parseInput` : une règle entre champs compte, un champ seul passe par les mêmes contrôles que l'élément entier, son erreur sous lui) ; rend l'élément patché (`values`) et les valeurs des seuls champs donnés (`given`), seules écrites. Une valeur enregistrée qui ne respecte plus les règles bloque donc l'enregistrement d'un autre champ, son erreur sous elle. Utilisé par les jalons.
+- `patchGives(changes, fields)` (même fichier) : un patch donne l'un de ces champs (`null` compte comme donné, même pour une liste où il veut dire « inchangé » : la vérification est faite, sans effet) : ce qu'un enregistrement ne revérifie et ne réécrit que quand le patch le touche (liens d'une tâche relus et réécrits, projet et éléments d'un temps vérifiés et réécrits).
 - `fieldError(field, message, fieldMessage?)` : `BAD_USER_INPUT` attaché à un champ (message sous le champ éventuellement plus court).
 - `notFound(what, field?)` : « X introuvable. » ; avec `field`, en `BAD_USER_INPUT` sous ce champ (valeur choisie dans un formulaire qui n'existe plus), sinon `NOT_FOUND`.
 - `orNotFound(query, what, field?)` : résultat d'une requête ou `notFound`.

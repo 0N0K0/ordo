@@ -7,6 +7,7 @@ import { routineRow } from '../lib/routine-inheritance';
 import { withOwnListed } from '../lib/routine-format';
 import type { Reminder, RoutineBulkChanges, RoutineException } from '@ordo/shared';
 import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchedById } from '../../../lib/sets';
 import {
   readSlotCondition,
   type Recurrence,
@@ -568,7 +569,7 @@ function withSlotsDone(routine: Routine, indexes: number[], done: boolean, doneA
  */
 const patchRoutine = (data: RoutinesDataQuery, id: string, change: (routine: Routine) => Routine): RoutinesDataQuery => ({
   ...data,
-  routines: data.routines.map((routine) => (routine.id === id ? change(routine) : routine)),
+  routines: patchedById(data.routines, id, change),
 });
 
 /** Move of a routine in the global manual order (before another one, or at the end), under a new parent and in new categories when they change. */
@@ -743,7 +744,7 @@ export function useRoutineMutations() {
       // A routine given a sub-routine becomes a parent at once (no « Faite » button any more).
       (data, input) => ({
         ...data,
-        routines: [...data.routines.map((routine) => (routine.id === input.parentId ? { ...routine, hasSubRoutines: true } : routine)), draftRoutine(input, data.routines)],
+        routines: [...(input.parentId ? patchedById(data.routines, input.parentId, (routine) => ({ ...routine, hasSubRoutines: true })) : data.routines), draftRoutine(input, data.routines)],
       }),
     ),
     // A change of project attaches the assignees to it: the contributors (task data) are refreshed too.

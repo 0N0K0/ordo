@@ -1,6 +1,7 @@
 import { unarchived } from '../../../lib/archive';
 import { byPosition, subtreeOf } from '@ordo/shared';
-import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchedById, replacedById } from '../../../lib/sets';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { tasksQueryKey } from '../../tasks/api';
 import { accountingQueryKey } from '../../../lib/query-keys';
@@ -232,37 +233,35 @@ export function useProjectTree() {
 }
 
 /**
- * Mutation refreshing the workspace afterwards, with an optional optimistic update rolled back on error.
+ * Mutation refreshing the workspace afterwards, with an optional optimistic update rolled back on error; or, with
+ * `written`, the item saved written in the tree from the answer and only what its fields touch refreshed (`touches`).
  * @param {object} options Mutation options.
  * @param {(variables: TVariables) => Promise<TResult>} options.mutationFn Request.
  * @param {(workspace: ProjectTree, variables: TVariables) => ProjectTree} [options.optimistic] Immediate cache change. Optional.
  * @param {readonly QueryKey[]} [options.also] Other queries refreshed too. Optional. Default = none.
+ * @param {(variables: TVariables) => readonly QueryKey[]} [options.touches] Queries a change refreshes (`touchedKeys`), in place of the tree and `also`. Optional.
+ * @param {(workspace: ProjectTree, result: TResult) => ProjectTree} [options.written] Tree with the answer written in it. Optional.
  * @returns {UseMutationResult<TResult, Error, TVariables>} Mutation state.
  */
 function useProjectTreeMutation<TVariables, TResult>({
   mutationFn,
   optimistic,
   also = [],
+  touches,
+  written,
 }: {
   mutationFn: (variables: TVariables) => Promise<TResult>;
   optimistic?: (workspace: ProjectTree, variables: TVariables) => ProjectTree;
   also?: readonly QueryKey[];
+  touches?: (variables: TVariables) => readonly QueryKey[];
+  written?: (workspace: ProjectTree, result: TResult) => ProjectTree;
 }) {
   return useInvalidatingMutation(mutationFn, {
-    invalidate: [projectTreeQueryKey, ...also],
+    invalidate: touches ?? [projectTreeQueryKey, ...also],
+    holds: [projectTreeQueryKey],
     optimistic: optimistic && ((queryClient, variables) => patchQuery<ProjectTree>(queryClient, projectTreeQueryKey, (workspace) => optimistic(workspace, variables))),
+    written: written && ((queryClient, result) => patchQuery<ProjectTree>(queryClient, projectTreeQueryKey, (workspace) => written(workspace, result))),
   });
-}
-
-/**
- * Applies a change to one item of a list.
- * @param {T[]} items Items.
- * @param {string} id Id of the item to change.
- * @param {(item: T) => T} change Change to apply.
- * @returns {T[]} New list.
- */
-function patch<T extends { id: string }>(items: T[], id: string, change: (item: T) => T): T[] {
-  return items.map((item) => (item.id === id ? change(item) : item));
 }
 
 /**
@@ -298,17 +297,20 @@ export function useCreateClient() {
  * @returns {UseMutationResult} Mutation state.
  */
 export function useUpdateClient() {
+  // Its fields touch only itself: written from the answer, nothing reloaded.
   return useProjectTreeMutation({
     mutationFn: async (variables: { id: string; input: { name?: string; color?: string | null; icon?: File | null; removeIcon?: boolean } }) =>
       (await execute(UpdateClientDocument, variables)).updateClient,
+    touches: ({ input }) => touchedKeys(input, { name: [], color: [], icon: [], removeIcon: [] }, [projectTreeQueryKey]),
     optimistic: (workspace, { id, input }) => ({
       ...workspace,
-      clients: patch(workspace.clients, id, (client) => ({
+      clients: patchedById(workspace.clients, id, (client) => ({
         ...client,
         ...(input.name !== undefined && { name: input.name }),
         ...(input.color !== undefined && { color: input.color }),
       })),
     }),
+    written: (workspace, client) => ({ ...workspace, clients: replacedById(workspace.clients, client) }),
   });
 }
 
@@ -321,7 +323,7 @@ export function useSetClientFavorite() {
     mutationFn: async (variables: { id: string; favorite: boolean }) => (await execute(SetClientFavoriteDocument, variables)).setClientFavorite,
     optimistic: (workspace, { id, favorite }) => ({
       ...workspace,
-      clients: patch(workspace.clients, id, (client) => ({ ...client, favorite })),
+      clients: patchedById(workspace.clients, id, (client) => ({ ...client, favorite })),
     }),
   });
 }
@@ -337,7 +339,7 @@ export function useSetClientArchived() {
     also: [tasksQueryKey, accountingQueryKey],
     optimistic: (workspace, { id, archived }) => ({
       ...workspace,
-      clients: patch(workspace.clients, id, (client) => ({ ...client, archived })),
+      clients: patchedById(workspace.clients, id, (client) => ({ ...client, archived })),
       // Restoring brings back only the projects archived with the client: the refetch settles it.
       projects: archived ? workspace.projects.map((project) => (project.clientId === id ? { ...project, archived: true } : project)) : workspace.projects,
     }),
@@ -403,20 +405,36 @@ export function useCreateProject() {
   });
 }
 
+/** What each field of a project touches besides the project: its dates, the tasks following them; its parent and client, the tree (`touchedKeys`). */
+const PROJECT_TOUCHES = {
+  label: [],
+  description: [],
+  color: [],
+  icon: [],
+  removeIcon: [],
+  categoryIds: [],
+  statusId: [],
+  startDate: [tasksQueryKey],
+  endDate: [tasksQueryKey],
+} as const;
+
 /**
  * Updates a project.
  * @returns {UseMutationResult} Mutation state.
  */
 export function useUpdateProject() {
+  // Written from the answer; its dates reload the tasks (those following them), its place the tree (its sub-projects follow).
   return useProjectTreeMutation({
     mutationFn: async (variables: { id: string; input: Partial<ProjectInputValues> }) => (await execute(UpdateProjectDocument, variables)).updateProject,
+    touches: ({ input }) => touchedKeys(input, PROJECT_TOUCHES, [projectTreeQueryKey]),
     optimistic: (workspace, { id, input }) => ({
       ...workspace,
-      projects: patch(workspace.projects, id, (project) => ({
+      projects: patchedById(workspace.projects, id, (project) => ({
         ...project,
         ...(input.label !== undefined && { label: input.label }),
       })),
     }),
+    written: (workspace, project) => ({ ...workspace, projects: replacedById(workspace.projects, project) }),
   });
 }
 
@@ -429,7 +447,7 @@ export function useSetProjectFavorite() {
     mutationFn: async (variables: { id: string; favorite: boolean }) => (await execute(SetProjectFavoriteDocument, variables)).setProjectFavorite,
     optimistic: (workspace, { id, favorite }) => ({
       ...workspace,
-      projects: patch(workspace.projects, id, (project) => ({ ...project, favorite })),
+      projects: patchedById(workspace.projects, id, (project) => ({ ...project, favorite })),
     }),
   });
 }

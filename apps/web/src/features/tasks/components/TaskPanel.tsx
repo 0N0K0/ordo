@@ -58,6 +58,8 @@ import { tasksQueryKey } from '../../../lib/query-keys';
 import { inheritedDateHint } from '../lib/inherited-dates';
 import { NO_TASK_DUE_DAY, TASK_DUE_SHIFT_REASON, taskExcludedDay } from '../lib/task-due';
 import { RealDueDate } from '../../../components/feedback/RealDueDate';
+import { TaskDayAlert } from './TaskDayAlert';
+import { useTaskDayAlerts } from '../../calendar/hooks/use-day-blocks';
 import { TaskDueNotice } from './TaskDueNotice';
 import { DetailNotFound } from '../../../components/feedback/DetailNotFound';
 import { TaskDoneButton } from './TaskDoneButton';
@@ -156,6 +158,7 @@ function TaskDetail({ task, context }: TaskDetailProps) {
   const saveNow = (input: Omit<TaskInputValues, 'projectId'>) => updateTask.mutateAsync({ id: task.id, input });
   const overdue = isTaskOverdue(task, parisToday());
   // No day having time for it up to its « Échéance »: the alert under its dates.
+  const dayAlert = useTaskDayAlerts().has(task.id);
   // The label, the effort and the « Durée »: saved on leaving them, also when the panel closes while they are typed.
   const texts: { label: string; effort: number | ''; duration: number | null } = { label: task.label, effort: task.effort ?? '', duration: task.duration ?? null };
   const textBase = useAppForm<typeof texts>({ initialValues: texts, schema: taskPanelFormSchema });
@@ -417,6 +420,12 @@ function TaskDetail({ task, context }: TaskDetailProps) {
                         {' '}
                         En retard.
                       </Text>
+                    )}
+                    {dayAlert && (
+                      <>
+                        {' '}
+                        <TaskDayAlert withWords />
+                      </>
                     )}
                     <TaskDueNotice task={task} />
                   </>

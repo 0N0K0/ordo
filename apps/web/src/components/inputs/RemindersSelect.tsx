@@ -21,6 +21,7 @@ import { RemoveButton } from '../actions/RemoveButton';
 import { LabeledField } from './LabeledField';
 import { RingtoneSelect } from './RingtoneSelect';
 import { anchorWords, REMINDER_DAY, REMINDER_DAYS_TIME, reminderLabel, reminderTargetOf, type ReminderTarget } from './reminder-presets';
+import { patchedById } from '../../lib/sets';
 
 export interface RemindersSelectProps {
   label: ReactNode;
@@ -272,7 +273,7 @@ export function RemindersSelect({
    */
   const change = (id: number, patch: Partial<ReminderDraft>, send: boolean) =>
     update(
-      drafts.map((draft) => (draft.id === id ? { ...draft, ...patch } : draft)),
+      patchedById(drafts, id, (draft) => ({ ...draft, ...patch })),
       send,
     );
 
