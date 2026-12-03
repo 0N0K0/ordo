@@ -62,6 +62,25 @@ Un évènement pas « Occupé(e) » ne bloque rien : tâches et routines restent
 2. **Pendant un évènement pas « Occupé(e) » qui a un lieu** : seuls les éléments sans lieu ou du même lieu y sont placés (`dayBlocks`) et y sont faisables (`blockingEvent`) ; les autres attendent sa fin, comme pour un évènement « Occupé(e) ».
 3. **Les trajets** : un élément d’un autre lieu juste avant ou après compte un trajet depuis ou vers ce lieu ; reste à décider s’il est saisi ou calculé.
 
+## Lieux et leurs horaires d’ouverture
+
+### Besoin
+
+Une tâche ou une routine se fait parfois dans un lieu qui a ses horaires d’ouverture. Exemple : « Acheter l’anti-puce du chat », tous les 6 mois, chez le vétérinaire. Il est ouvert du lundi au vendredi de 09:00 à 12:00 et de 14:30 à 19:00, et le samedi de 09:00 à 12:00. La routine ne doit être placée et faisable que pendant ces heures, sans rien ajouter à l’agenda.
+
+### Ce qui existe
+
+- Le lieu d’un évènement est un texte libre, avec un point sur la carte (`location`, `locationLat`, `locationLon`). Il n’y a pas de liste de lieux.
+- Une routine ou une tâche peut suivre les horaires d’un créneau ou d’une éphéméride (condition de créneaux). Son moment est alors réduit aux heures permises, en plusieurs plages si besoin, et reste un seul moment. Voir [Règles des routines](business-rules/activities/routines.md#créneaux-de-lagenda-conditionwindows-windowsallowed).
+- Mais un créneau ou une éphéméride s’affiche dans l’agenda. Les horaires d’ouverture d’un commerce n’y ont pas leur place.
+
+### Ce qu’il faut changer
+
+1. **Des lieux enregistrés** : un nom, une adresse et son point, et des horaires d’ouverture dans la même forme que les horaires d’un créneau (jours, plages, exceptions comme les fermetures et les congés). Ils ne s’affichent pas dans l’agenda.
+2. **Le lieu d’une tâche ou d’une routine** : un des lieux enregistrés, ou aucun. Avec un lieu, ses horaires d’ouverture s’ajoutent à la condition de créneaux, les deux à la fois : un moment n’est permis que pendant l’ouverture.
+3. **Le lieu d’un évènement** peut devenir un lieu enregistré, en gardant le texte libre possible.
+4. Rejoint [le lieu d’un évènement pas « Occupé(e) »](#agenda--le-lieu-dun-évènement-pas--occupée-) : savoir où se fait une tâche ou une routine, c’est son lieu.
+
 ## Agenda : vue par personne
 
 ### Besoin
@@ -77,3 +96,23 @@ Les blocs des routines et des tâches, le temps occupé et l’alerte de surchar
 1. **Choisir la personne** dans la vue de l’agenda (réglage de la vue), « Moi » par défaut.
 2. **Calculer pour elle** : `dayBlocks` et `dayLoad` prennent déjà la personne (`meId`) ; la passer depuis la vue.
 3. **Ses créneaux « Indisponible »** et ses heures disponibles : aujourd’hui ceux de l’espace ; dire s’ils valent pour chacun ou par personne.
+
+## Brouillons
+
+### Besoin
+
+Préparer un élément sans qu’il compte encore : une routine en cours de réflexion, une liste d’achats pas encore prête, une prévision de trésorerie à confirmer. Exemple : une routine « Préparer le bilan » en brouillon ne s’affiche ni dans l’agenda ni dans « Ma journée », et ne sonne aucun rappel, tant qu’elle n’est pas « Active ».
+
+### Ce qui existe
+
+Seuls les documents comptables (devis, factures : un document sans numéro est un « Brouillon ») et les mails ont un brouillon. L’archivage est la notion commune la plus proche : un état de l’élément, posé sur tous les domaines par la même mutation, que ses sous-éléments suivent. Voir [Archivage](business-rules/cross-cutting/archiving.md).
+
+### Ce qu’il faut changer
+
+1. **Un état « Brouillon »** sur les tâches, routines, prévisions et budgets de trésorerie, factures récurrentes, listes d’achats et fiches. Les évènements, alarmes, projets, tableaux de bord, réglages (catégories, types, créneaux), personnes, clients, temps passés et mouvements réels de trésorerie n’en ont pas.
+2. **Un brouillon ne compte nulle part** : ni agenda, ni « Ma journée », ni « Faisable maintenant », ni rappels, ni prévisionnel, ni comptes, ni automatisations. Il s’affiche dans sa liste avec un badge « Brouillon », filtrable.
+3. **Les mêmes règles qu’un élément actif** : un brouillon est vérifié comme lui à chaque enregistrement (champs obligatoires compris).
+4. **À l’écran** : un bouton d’état « Brouillon » / « Actif » dans l’en-tête du panneau, une seule brique partout ; « Nouveau » crée l’élément actif, « Nouveau brouillon » le crée en brouillon.
+5. **Sous-éléments** : une tâche ou une routine en brouillon met ses sous-tâches et sous-routines en brouillon, comme l’archivage.
+6. **GitHub** : une tâche en brouillon est un brouillon du tableau GitHub (Projects), sans issue ; passée « Active », elle devient une issue. Le reflet reste exact.
+7. **Base** : une colonne par table concernée, migration en ajout seul, compatible PostgreSQL 9.6, lancée à la main après une requête de contrôle.
