@@ -13,6 +13,7 @@ import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived,
 import { deleteTreeItems, subtreeIds, topmostIds } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
 import { connectIds, orderedPair } from '../core/relations';
+import { patchGives } from '../core/patch';
 import { inProjectTree, loadProjectRootOf as loadRootOf, outsideMovedTree } from '../projects/project-tree';
 import { checkLinkedDocuments, outOfTree } from '../projects/linked-documents';
 import { commentBody } from '../core/comments';
@@ -405,10 +406,14 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
   // Archived schedules: no longer chosen, those already in its condition stay.
   if (input.slotCondition !== undefined) await assertConditionSchedules([readSlotCondition(input.slotCondition)], [readSlotCondition(task.slotCondition)]);
   await assertReferences(input);
-  const links = await prisma.task.findUnique({
-    where: { id },
-    select: { ...TASK_PEOPLE_LINKS, projectResources: { select: { id: true } } },
-  });
+  // Its people, tags, sprints and documents read only when the change gives one of those lists (those it keeps).
+  const relinked = patchGives(input, ['sprintIds', 'assigneeIds', 'beneficiaryIds', 'beneficiaryRelationIds', 'tagIds', 'projectResourceIds']);
+  const links = relinked
+    ? await prisma.task.findUnique({
+        where: { id },
+        select: { ...TASK_PEOPLE_LINKS, projectResources: { select: { id: true } } },
+      })
+    : null;
   const idsOf = (items: { id: string }[] | undefined) => (items ?? []).map((item) => item.id);
   await assertActiveRefs(input, {
     ...task,

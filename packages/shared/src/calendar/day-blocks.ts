@@ -265,38 +265,162 @@ function chainOrder(items: readonly DayBlockItem[]): DayBlockItem[] {
       Number(a.kind === 'task') - Number(b.kind === 'task') ||
       a.position - b.position,
   );
+  // Items still to chain, by `itemId` (the moments of a routine share it).
+  const left = new Map<string, number>();
+  for (const item of pending) left.set(item.itemId, (left.get(item.itemId) ?? 0) + 1);
+  /**
+   * An item waits for another one still to chain.
+   * @param {DayBlockItem} item Item.
+   * @returns {boolean} It waits.
+   */
+  const waits = (item: DayBlockItem) => item.after.some((id) => (left.get(id) ?? 0) - (item.itemId === id ? 1 : 0) > 0);
+  // Nobody waiting for an item to chain: the sorted order.
+  if (!pending.some(waits)) return pending;
   const result: DayBlockItem[] = [];
   while (pending.length) {
-    const index = Math.max(
-      0,
-      pending.findIndex((item) => !item.after.some((id) => pending.some((other) => other !== item && other.itemId === id))),
-    );
-    result.push(...pending.splice(index, 1));
+    const [next] = pending.splice(Math.max(0, pending.findIndex((item) => !waits(item))), 1);
+    left.set(next.itemId, left.get(next.itemId)! - 1);
+    result.push(next);
   }
   return result;
 }
 
+/** An order of the chaining items are left out of one by one, each kept in its place (skipped). */
+interface ChainList {
+  /** Items, in the order given (what their order is computed from again: the ties keep it). */
+  items: readonly DayBlockItem[];
+  /** Items, in order (`chainOrder`), those left out too. */
+  order: DayBlockItem[];
+  /** Items left out. */
+  out: Set<DayBlockItem>;
+  /** Place of each item in `order`. */
+  rank: Map<DayBlockItem, number>;
+  /** Items some item waits for (their `itemId`): leaving one of them out may change the order. */
+  waited: ReadonlySet<string>;
+}
+
 /**
- * Blocks of a day for « Moi » (the routines and tasks assigned to me or to nobody): each as long as its « Durée », one
- * after the other in its range, skipping the events « Occupé(e) » keeping me busy (`keepsBusy`; the others do not
- * count) and the blocks placed by hand, the travel of a routine around it. Those placed by hand first, at their start;
- * then in order (`chainOrder`): those another one waits for first, each after the end of those it waits for (their way
- * back included); those with a « Durée » at the earliest point of their range they fit in; those without « Durée »
- * share equally what their range (the first of its windows with 5 free minutes, else its first one) has left, 5 minutes each at least; a task without range at the
- * earliest free point of the day out of the slots « Indisponible ». A block that does not fit in its range goes after
- * what is in it, past its end (`overflow`); a task without range that fits nowhere has no block. Items without
- * « Durée » nor range, those of others, and those with no window that day have none.
+ * Order of the chaining of items, to leave them out one by one (`leaveOut`).
+ * @param {readonly DayBlockItem[]} items Items.
+ * @returns {ChainList} Order.
+ */
+function chainList(items: readonly DayBlockItem[]): ChainList {
+  const order = chainOrder(items);
+  return { items, order, out: new Set(), rank: new Map(order.map((item, index) => [item, index])), waited: new Set(items.flatMap((item) => item.after)) };
+}
+
+/**
+ * Leaves an item of an order of the chaining out: skipped in its place when nothing waits for it (the order of the
+ * others stays the same), else the others ordered again from the first place their order changes.
+ * @param {ChainList} list Order.
+ * @param {DayBlockItem} item Item (in it).
+ * @returns {number} Place from which the order changed.
+ */
+function leaveOut(list: ChainList, item: DayBlockItem): number {
+  list.out.add(item);
+  const at = list.rank.get(item)!;
+  if (!list.waited.has(item.itemId)) return at;
+  const next = chainOrder(list.items.filter((other) => !list.out.has(other)));
+  // The first place where the order without it differs (those left out before kept in their place).
+  let place = 0;
+  let kept = 0;
+  for (; place < list.order.length; place += 1) {
+    const other = list.order[place];
+    if (other === item) break;
+    if (list.out.has(other)) continue;
+    if (next[kept] !== other) break;
+    kept += 1;
+  }
+  list.order = [...list.order.slice(0, place), ...next.slice(kept)];
+  for (let index = place; index < list.order.length; index += 1) list.rank.set(list.order[index], index);
+  return place;
+}
+
+/**
+ * First index of a list of intervals sorted by start whose start is a minute or later.
+ * @param {readonly DayInterval[]} list Intervals, by start.
+ * @param {number} minute Minute.
+ * @returns {number} Index (the length when none).
+ */
+function firstFrom(list: readonly DayInterval[], minute: number): number {
+  let low = 0;
+  let high = list.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (list[middle].start < minute) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** What placing an item in the chaining changed (to undo it); nothing for an item left out. */
+interface ChainStep {
+  /** Intervals taken before it. */
+  taken: number;
+  /** Its block, the block of its key it replaced, and the block of its `itemId` it replaced (those it waits for read the last one). */
+  put?: { key: string; itemId: string; replaced: DayBlock | undefined; previous: DayBlock | undefined };
+  /** Ranges whose share it set. */
+  shares: string[];
+  /** Items whose range it chose (those sharing the range it set the share of). */
+  chosen: string[];
+}
+
+/** The blocks of a day placed item by item, in the order of the chaining; an item may be left out on the way. */
+interface DayPlacer {
+  /** Blocks placed so far, by key. */
+  blocks: Map<string, DayBlock>;
+  /**
+   * Places the items of the chaining up to an item (all of them without one), if not done yet.
+   * @param {DayBlockItem} [item] Last item to place. Optional. Default = all of them.
+   * @returns {void}
+   */
+  placeTo: (item?: DayBlockItem) => void;
+  /**
+   * Whether an item is placed in the order of the chaining (not by hand, and counted: mine, with a block to have).
+   * @param {DayBlockItem} item Item.
+   * @returns {boolean} Chained.
+   */
+  chains: (item: DayBlockItem) => boolean;
+  /**
+   * Whether an item is placed by hand (`at`): leaving it out places the day again.
+   * @param {DayBlockItem} item Item.
+   * @returns {boolean} Placed by hand.
+   */
+  fixes: (item: DayBlockItem) => boolean;
+  /**
+   * Place in the order of the chaining of an item placed in it.
+   * @param {DayBlockItem} item Item.
+   * @returns {number} Place; -1: none.
+   */
+  rank: (item: DayBlockItem) => number;
+  /**
+   * Leaves an item of the chaining out: what was placed from the first item whose place it may change is undone (the
+   * first change of the order without it, the share of its range it was counted in), to be placed again.
+   * @param {DayBlockItem} item Item (chained).
+   * @returns {number} Rank from which the items are placed again.
+   */
+  drop: (item: DayBlockItem) => number;
+}
+
+/**
+ * Blocks of a day for « Moi », item by item (see `dayBlocks`): those placed by hand at once, then those of the chaining
+ * one after the other as asked (`placeTo`), each undoable (`drop`), so that leaving an item out places again only what
+ * comes after it.
  * @param {readonly DayBlockItem[]} items Routines and tasks of the day.
  * @param {DayBlocksContext} context Day, « Moi », events, slots.
- * @returns {Map<string, DayBlock>} Blocks, by key.
+ * @returns {DayPlacer} Placer.
  */
-export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, slotsOn, carried = [] }: DayBlocksContext): Map<string, DayBlock> {
+function dayPlacer(items: readonly DayBlockItem[], { day, meId, events, slotsOn, carried = [] }: DayBlocksContext): DayPlacer {
   const blocks = new Map<string, DayBlock>();
   const placedById = new Map<string, DayBlock>();
   const taken: DayInterval[] = [...carried];
+  // The same intervals, by start (to find the earliest free start in one pass).
+  const byStart = [...carried].sort((a, b) => a.start - b.start);
   const counted = items.filter((item) => isMine(item, meId) && (item.duration || item.windows) && item.windows?.length !== 0);
   // Out of the slots « Indisponible »: where a task without range may go.
   const free = freeWindows(slotsOn, day);
+  // What the item placed now changed (none for those placed by hand).
+  let step: ChainStep | null = null;
   /**
    * The item as an event keeps it busy or not (one about it does not).
    * @param {DayBlockItem} item Item.
@@ -335,12 +459,15 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
       overflow: past || (range !== null && (start < range.start || start + length + (item.travelWithin ? (item.travelAfter ?? 0) : 0) > range.end)),
       withinEvents: minutesWithin({ start, end: start + length }, aboutIt(item)),
     };
-    taken.push({ start: block.leave, end: block.back });
+    if (step) step.put = { key: item.key, itemId: item.itemId, replaced: blocks.get(item.key), previous: placedById.get(item.itemId) };
+    const interval = { start: block.leave, end: block.back };
+    taken.push(interval);
+    byStart.splice(firstFrom(byStart, interval.start), 0, interval);
     blocks.set(item.key, block);
     placedById.set(item.itemId, block);
   };
   /**
-   * First interval in the way of a block (with its travel) at a start.
+   * First interval in the way of a block (with its travel) at a start: the events first, then what is taken.
    * @param {DayBlockItem} item Item.
    * @param {DayInterval[]} busy Events keeping me busy.
    * @param {number} start Start.
@@ -350,7 +477,31 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
   const clash = (item: DayBlockItem, busy: DayInterval[], start: number, length: number) => {
     const from = start - (item.travelBefore ?? 0);
     const to = start + length + (item.travelAfter ?? 0);
-    return [...busy, ...taken].find((interval) => interval.start < to && from < interval.end);
+    for (const list of [busy, taken]) for (const interval of list) if (interval.start < to && from < interval.end) return interval;
+    return undefined;
+  };
+  /**
+   * Earliest start of a block (with its travel) from a time on, past what is in the way, in one pass over it by start:
+   * each interval met in the way moves it past its end, up to the first one starting after it. The start skipping each
+   * interval in the way one after the other (`earliest`) is the same, as long as no interval ends before it starts.
+   * @param {DayBlockItem} item Item.
+   * @param {DayInterval[]} busy Events keeping me busy.
+   * @param {number} from Earliest start.
+   * @param {number} length Minutes.
+   * @returns {number | null} Start; null: an interval ending before it starts (skipped one after the other then).
+   */
+  const sweep = (item: DayBlockItem, busy: DayInterval[], from: number, length: number): number | null => {
+    const before = item.travelBefore ?? 0;
+    const after = item.travelAfter ?? 0;
+    const events = busy.length > 1 ? [...busy].sort((a, b) => a.start - b.start) : busy;
+    let start = from;
+    for (let event = 0, other = 0; event < events.length || other < byStart.length; ) {
+      const interval = other >= byStart.length || (event < events.length && events[event].start <= byStart[other].start) ? events[event++] : byStart[other++];
+      if (interval.end < interval.start) return null;
+      if (interval.start >= start + length + after) break;
+      if (interval.end > start - before) start = interval.end + before;
+    }
+    return start;
   };
   /**
    * Earliest start of a block in a window from a time on, past what is in the way; with `bound`, only within the window.
@@ -366,6 +517,9 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
     const within = item.travelWithin ? 1 : 0;
     const last = window.end - within * (item.travelAfter ?? 0);
     let start = Math.max(window.start + within * (item.travelBefore ?? 0), notBefore);
+    // Fewer intervals than tries: the start skipping them all, in one pass over them by start.
+    const swept = busy.length + taken.length < MAX_TRIES ? sweep(item, busy, start, length) : null;
+    if (swept !== null) return bound && swept + length > last ? null : swept;
     for (let tries = 0; tries < MAX_TRIES; tries += 1) {
       if (bound && start + length > last) return null;
       const other = clash(item, busy, start, length);
@@ -434,28 +588,34 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
     const busy = busyFor(item);
     return item.windows!.find((window) => freeMinutes(window, busy) >= MIN_BLOCK_MINUTES) ?? item.windows![0];
   };
-  // Range chosen for each item sharing it, kept once its share is set.
+  // Range chosen for each item sharing it, kept once its share is set, and the place in the order that chose it.
   const chosen = new Map<string, DayInterval>();
-  const order = chainOrder(counted.filter((item) => item.at == null));
-  for (const item of order) {
+  const chosenAt = new Map<string, number>();
+  const list = chainList(counted.filter((item) => item.at == null));
+  // What placing each item of the order changed, the first ones first.
+  const steps: ChainStep[] = [];
+  /**
+   * Places the next item of the order.
+   * @param {DayBlockItem} item Item.
+   * @returns {void}
+   */
+  const place = (item: DayBlockItem) => {
     const busy = busyFor(item);
     const notBefore = Math.max(item.from ?? 0, ...item.after.map((id) => (placedById.get(id)?.back ?? 0) + (item.travelBefore ?? 0)));
     if (item.windows === null) {
       // Anywhere free that day, out of the slots « Indisponible »; nowhere: a task at the first free moment, after
       // everything if need be, past the free time (`overflow`), a routine no block.
-      let placedFree = false;
       for (const window of free) {
         const start = earliest(item, busy, window, item.duration!, notBefore, true);
         if (start === null) continue;
         put(item, start, item.duration!, null);
-        placedFree = true;
-        break;
+        return;
       }
-      if (!placedFree && item.kind === 'task') {
+      if (item.kind === 'task') {
         const from = Math.max(free[0]?.start ?? 0, notBefore);
         put(item, earliest(item, busy, { start: from, end: DAY_MINUTES }, item.duration!, notBefore, false) ?? from, item.duration!, null, true);
       }
-      continue;
+      return;
     }
     let windows = item.windows;
     let length = item.duration;
@@ -464,9 +624,12 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
       const range = chosen.get(item.key) ?? rangeOf(item);
       const key = rangeKey(range);
       if (!shares.has(key)) {
-        const sharing = order.filter((other) => !other.duration && other.windows?.length && !blocks.has(other.key) && rangeKey(chosen.get(other.key) ?? rangeOf(other)) === key);
+        const sharing = list.order.filter((other) => !list.out.has(other) && !other.duration && other.windows?.length && !blocks.has(other.key) && rangeKey(chosen.get(other.key) ?? rangeOf(other)) === key);
         for (const other of sharing) chosen.set(other.key, range);
         shares.set(key, Math.max(MIN_BLOCK_MINUTES, Math.floor(freeMinutes(range, busy) / Math.max(1, sharing.length))));
+        step!.shares.push(key);
+        step!.chosen.push(...sharing.map((other) => other.key));
+        for (const other of sharing) chosenAt.set(other.key, steps.length);
       }
       windows = [range];
       length = shares.get(key)!;
@@ -475,16 +638,80 @@ export function dayBlocks(items: readonly DayBlockItem[], { day, meId, events, s
     // (its travel within its range left out of it).
     const travel = item.travelWithin ? (item.travelBefore ?? 0) + (item.travelAfter ?? 0) : 0;
     if (!item.duration) length = Math.min(length, Math.max(MIN_BLOCK_MINUTES, longestFree(windows[0], busy, notBefore) - travel));
-    const fits = windows.map((window) => ({ window, start: earliest(item, busy, window, length, notBefore, true) })).find((place) => place.start !== null);
+    const fits = windows.map((window) => ({ window, start: earliest(item, busy, window, length, notBefore, true) })).find((spot) => spot.start !== null);
     if (fits) {
       put(item, fits.start!, length, fits.window);
-      continue;
+      return;
     }
     // Not within its range: after what is in it, past its end.
     const range = windows[0];
     put(item, earliest(item, busy, range, length, notBefore, false) ?? Math.max(range.start, notBefore), length, range);
-  }
-  return blocks;
+  };
+  /**
+   * Undoes the items placed from a rank of the order on, the last one first.
+   * @param {number} rank First rank undone.
+   * @returns {void}
+   */
+  const undoFrom = (rank: number) => {
+    while (steps.length > rank) {
+      const undone = steps.pop()!;
+      for (const interval of taken.splice(undone.taken)) byStart.splice(byStart.indexOf(interval, firstFrom(byStart, interval.start)), 1);
+      if (undone.put) {
+        // A block of the same key placed before comes back in its place.
+        if (undone.put.replaced) blocks.set(undone.put.key, undone.put.replaced);
+        else blocks.delete(undone.put.key);
+        if (undone.put.previous) placedById.set(undone.put.itemId, undone.put.previous);
+        else placedById.delete(undone.put.itemId);
+      }
+      for (const key of undone.shares) shares.delete(key);
+      for (const key of undone.chosen) {
+        chosen.delete(key);
+        chosenAt.delete(key);
+      }
+    }
+  };
+  return {
+    blocks,
+    placeTo: (item) => {
+      const last = item ? list.rank.get(item)! : list.order.length - 1;
+      while (steps.length <= last) {
+        const next = list.order[steps.length];
+        step = { taken: taken.length, shares: [], chosen: [] };
+        if (!list.out.has(next)) place(next);
+        steps.push(step);
+        step = null;
+      }
+    },
+    chains: (item) => list.rank.has(item) && !list.out.has(item),
+    fixes: (item) => fixed.includes(item),
+    rank: (item) => list.rank.get(item) ?? -1,
+    drop: (item) => {
+      // Placed again from the first change of the order, or from the share of its range it was counted in.
+      const from = Math.min(leaveOut(list, item), chosenAt.get(item.key) ?? Infinity);
+      undoFrom(from);
+      return from;
+    },
+  };
+}
+
+/**
+ * Blocks of a day for « Moi » (the routines and tasks assigned to me or to nobody): each as long as its « Durée », one
+ * after the other in its range, skipping the events « Occupé(e) » keeping me busy (`keepsBusy`; the others do not
+ * count) and the blocks placed by hand, the travel of a routine around it. Those placed by hand first, at their start;
+ * then in order (`chainOrder`): those another one waits for first, each after the end of those it waits for (their way
+ * back included); those with a « Durée » at the earliest point of their range they fit in; those without « Durée »
+ * share equally what their range (the first of its windows with 5 free minutes, else its first one) has left, 5 minutes each at least; a task without range at the
+ * earliest free point of the day out of the slots « Indisponible ». A block that does not fit in its range goes after
+ * what is in it, past its end (`overflow`); a task without range that fits nowhere has no block. Items without
+ * « Durée » nor range, those of others, and those with no window that day have none.
+ * @param {readonly DayBlockItem[]} items Routines and tasks of the day.
+ * @param {DayBlocksContext} context Day, « Moi », events, slots.
+ * @returns {Map<string, DayBlock>} Blocks, by key.
+ */
+export function dayBlocks(items: readonly DayBlockItem[], context: DayBlocksContext): Map<string, DayBlock> {
+  const placer = dayPlacer(items, context);
+  placer.placeTo();
+  return placer.blocks;
 }
 
 /** A task to place once in a period: on the first of its days with time for it. */
@@ -514,17 +741,74 @@ export interface PeriodContext extends Omit<DayBlocksContext, 'day' | 'carried'>
 }
 
 /**
+ * Tasks of a day having time for them: in the order of the chaining (`chainOrder`), the first one without a block of
+ * `dayBlocks` within its range (without range: within the free time of the day) is left out, and so on until each one
+ * left has one. Each day is placed once: leaving a task out places again only the items its place may change (those
+ * after it in the order, those sharing the free time of its range).
+ * @param {readonly DayBlockItem[]} fixed Routines (and items fixed on the day).
+ * @param {readonly DayBlockItem[]} tasks Tasks to try that day.
+ * @param {DayBlocksContext} context Day, « Moi », events, slots, carried.
+ * @param {number} from Earliest start of the tasks (now, today).
+ * @returns {{ kept: DayBlockItem[], placed: Map<string, DayBlock> }} Tasks kept, and the blocks of the day with them.
+ */
+function dayWithTasks(fixed: readonly DayBlockItem[], tasks: readonly DayBlockItem[], context: DayBlocksContext, from: number): { kept: DayBlockItem[]; placed: Map<string, DayBlock> } {
+  // Each task as placed that day: from now on, today.
+  const placedAs = new Map(tasks.map((item) => [item, from ? { ...item, from } : item]));
+  const list = chainList(tasks);
+  /**
+   * Tasks not left out, in the order given.
+   * @returns {DayBlockItem[]} Tasks.
+   */
+  const kept = () => tasks.filter((item) => !list.out.has(item));
+  let placer = dayPlacer([...fixed, ...placedAs.values()], context);
+  // Tasks of the order already found having a block within their range, and the last place of the chaining they read.
+  let checked = 0;
+  let reach = -1;
+  for (;;) {
+    let failing: DayBlockItem | undefined;
+    for (; checked < list.order.length; checked += 1) {
+      if (list.out.has(list.order[checked])) continue;
+      const item = placedAs.get(list.order[checked])!;
+      // A task out of the chaining (placed by hand, or none of its windows that day) is known from the start.
+      if (placer.chains(item)) placer.placeTo(item);
+      const block = placer.blocks.get(item.key);
+      if (!block || block.overflow) {
+        failing = list.order[checked];
+        break;
+      }
+      reach = Math.max(reach, placer.rank(item));
+    }
+    if (!failing) break;
+    const item = placedAs.get(failing)!;
+    const changed = leaveOut(list, failing);
+    // Place from which the day is placed again (none for a task out of the chaining but placed by hand: all of it).
+    let again = Infinity;
+    if (placer.fixes(item)) {
+      placer = dayPlacer([...fixed, ...kept().map((other) => placedAs.get(other)!)], context);
+      again = 0;
+    } else if (placer.chains(item)) again = placer.drop(item);
+    // The tasks found having time stay so when their order is kept and none of them is placed again.
+    if (changed < checked || reach >= again || again === 0) {
+      checked = 0;
+      reach = -1;
+    }
+  }
+  placer.placeTo();
+  return { kept: kept(), placed: placer.blocks };
+}
+
+/**
  * Blocks of the days of a period, day by day in order (`dayBlocks`): a block of a day running past its midnight (a
  * night) is skipped by the blocks of the day after (`carried`). Each task of « Moi » (`tasks`) gets one block only, on
  * the first of its days where it has time: there, in the order of the chaining (`chainOrder`), it keeps a block of
  * `dayBlocks` within its range (without range: within the free time of the day), else it is left out of that day and
- * tried the day after; once placed, it is not tried again. Today (`now`), only the time from now on is free for it: a
+ * tried the day after (`dayWithTasks`); once placed, it is not tried again. Today (`now`), only the time from now on is free for it: a
  * task is tried there from now (`from`), its block then shown chained from midnight as the others. A task whose days
  * run to its « Échéance » with none having time for it is `unplaced` (an alert) and put all the same on its last day
  * (its « Échéance », today when late), after the tasks having time that day, past its range or the free time
  * (`overflow`, always): it counts in the busy time of that day. The tasks of others are neither placed nor alerts. A task waits for those blocking it on the same
  * day only. Each day reads the events from the day before to the day after the
- * end of its longest range only.
+ * end of its longest range only. The keys of the items of a day are unique (`DayBlockItem.key`).
  * @param {readonly { day: string, item: DayBlockItem }[]} entries Routines (and items fixed on a day), each on its day.
  * @param {PeriodContext} context « Moi », events, slots, now.
  * @param {readonly PeriodTask[]} [tasks] Tasks to place once, each with its days. Optional. Default = none.
@@ -551,7 +835,7 @@ export function periodBlocks(entries: readonly { day: string; item: DayBlockItem
   let carried: { day: string; intervals: DayInterval[] } = { day: '', intervals: [] };
   for (const day of [...new Set([...byDay.keys(), ...tryOn.keys()])].sort()) {
     const fixed = (byDay.get(day) ?? []).map((entry) => entry.item);
-    let trying = (tryOn.get(day) ?? []).filter((item) => !taskDays.has(item.itemId));
+    const trying = (tryOn.get(day) ?? []).filter((item) => !taskDays.has(item.itemId));
     // The events around the day only: from the day before (its travel) to the day after the end of the longest range
     // (a night, a window over several days).
     const reach = Math.max(DAY_MINUTES, ...[...fixed, ...trying].flatMap((item) => item.windows ?? []).map((window) => window.end));
@@ -560,28 +844,14 @@ export function periodBlocks(entries: readonly { day: string; item: DayBlockItem
     const dayContext = { ...context, events, day, carried: carried.day === addDays(day, -1) ? carried.intervals : [] };
     // Today, from now on.
     const from = now?.day === day ? now.minute : 0;
-    /**
-     * Places the day with some tasks.
-     * @param {DayBlockItem[]} chosen Tasks.
-     * @param {number} start Earliest start of the tasks.
-     * @returns {Map<string, DayBlock>} Blocks.
-     */
-    const place = (chosen: DayBlockItem[], start: number) => dayBlocks([...fixed, ...chosen.map((item) => (start ? { ...item, from: start } : item))], dayContext);
-    let placed = place(trying, from);
-    for (;;) {
-      // The first task in the chaining without a block within its range: left out, the others placed again.
-      const failing = chainOrder(trying).find((item) => !placed.get(item.key) || placed.get(item.key)!.overflow);
-      if (!failing) break;
-      trying = trying.filter((item) => item !== failing);
-      placed = place(trying, from);
-    }
+    let { kept, placed } = dayWithTasks(fixed, trying, dayContext, from);
     // Those with no day having time for them up to this one, their last: put all the same, past their range.
-    const forced = (dueOn.get(day) ?? []).filter((task) => !taskDays.has(task.item.itemId) && !trying.some((item) => item.itemId === task.item.itemId));
+    const forced = (dueOn.get(day) ?? []).filter((task) => !taskDays.has(task.item.itemId) && !kept.some((item) => item.itemId === task.item.itemId));
     // After the tasks having time that day, past their range or the free time all the same.
-    const placedFirst = trying.map((item) => item.itemId);
-    const kept = [...trying, ...forced.map((task) => ({ ...task.item, windows: task.days[task.days.length - 1].windows, after: [...task.item.after, ...placedFirst] }))];
+    const placedFirst = kept.map((item) => item.itemId);
+    kept = [...kept, ...forced.map((task) => ({ ...task.item, windows: task.days[task.days.length - 1].windows, after: [...task.item.after, ...placedFirst] }))];
     // Shown chained from midnight, as the others.
-    if (from || forced.length) placed = place(kept, 0);
+    if (from || forced.length) placed = dayBlocks([...fixed, ...kept], dayContext);
     for (const task of forced) {
       const block = placed.get(task.item.key);
       if (block) placed.set(task.item.key, { ...block, overflow: true });

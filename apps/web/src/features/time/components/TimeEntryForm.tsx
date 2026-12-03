@@ -129,6 +129,7 @@ export function TimeEntryForm({ context, entry, defaultProjectId, onDone }: Time
     (item: TimeEntry) => item.id === entry?.id,
   );
   const { form, saving, fieldProps } = useFieldSave(base, {
+    // eslint-disable-next-line no-restricted-syntax -- the fields changed only (`changedInput`); its day and start time are one field of the API (its start), read from both.
     save: entry ? (changes, values) => update.mutateAsync({ id: entry.id, input: changedInput(changes, values) }) : null,
     schema: timeEntryFormSchema,
     saved: entry && timeEntryFormValues(current ?? entry),

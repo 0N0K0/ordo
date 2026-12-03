@@ -1,4 +1,4 @@
-import { dateSchema, markdownSchema, milestoneLabelSchema, parseOptionalDay } from '@ordo/shared';
+import { dateSchema, formatOptionalDay, markdownSchema, milestoneLabelSchema, parseOptionalDay } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import type { Milestone } from '../../generated/prisma/client';
@@ -6,6 +6,7 @@ import { parseInput } from '../../graphql/errors';
 import { moveInList, nextPositionIn } from '../core/ordering';
 import { assertNotArchived, assertActive, findActive } from '../core/archive';
 import { deleteOrNotFound } from '../core/lookup';
+import { checkedPatch } from '../core/patch';
 import { automated } from './task-automation-engine';
 
 /**
@@ -63,15 +64,16 @@ export async function createMilestone(input: { projectId: string; label: string;
  * @returns {Promise<Milestone>} Updated milestone.
  */
 export const updateMilestone = automated(async function updateMilestone(id: string, input: { label?: string | null; description?: string | null; dueDate?: string | null }): Promise<Milestone> {
-  await findEditableMilestone(id);
-  const fields = parseInput(fieldsSchema, {
-    label: input.label ?? undefined,
-    description: input.description,
-    dueDate: input.dueDate,
-  });
+  const milestone = await findEditableMilestone(id);
+  // Checked as a whole milestone; only the fields given written.
+  const { given } = checkedPatch(
+    fieldsSchema.required({ label: true }),
+    { label: milestone.label, description: milestone.description, dueDate: formatOptionalDay(milestone.dueDate) },
+    { label: input.label ?? undefined, description: input.description, dueDate: input.dueDate },
+  );
   return prisma.milestone.update({
     where: { id },
-    data: { label: fields.label, description: fields.description, dueDate: parseOptionalDay(fields.dueDate) },
+    data: { label: given.label, description: given.description, dueDate: given.dueDate === undefined ? undefined : parseOptionalDay(given.dueDate) },
   });
 });
 

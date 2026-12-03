@@ -217,8 +217,10 @@ export function occurrencesOf(
       let found = around(NEAR_DAYS);
       // None close (a monthly or yearly rule, a pause…), unless the routine starts within those days: further.
       if (found.next === null || (found.current === null && start < addDays(day, -NEAR_DAYS))) found = around(LOOK_DAYS);
-      // Once the rule has ended, a past last occurrence is no longer due.
-      if (found.next === null && found.current !== null && found.current < day) found = { ...found, current: null };
+      // Once the rule has ended (no day of it after this one, doable or not), a past last occurrence is no longer due;
+      // next ones its condition leaves no moment to keep the last doable one due.
+      const ended = () => ruleSpans(routine, addDays(day, 1), addDays(day, LOOK_DAYS), schedules, true).length === 0;
+      if (found.next === null && found.current !== null && found.current < day && ended()) found = { ...found, current: null };
       return found;
     };
     // Several due the same day: the first not done yet (their ticks), else the last; to take a tick away, the one ticked last.

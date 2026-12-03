@@ -123,16 +123,21 @@ export function useSlotRules(): SlotRules {
   const { context } = useTaskContext();
   const meId = context?.meId ?? null;
 
-  return useMemo(() => {
-    // The schedules of the workspace and of the other ones, and the birthdays (as the API): the archived ones, those of
-    // archived kinds and of archived people give no moment.
+  // The schedules of the workspace and of the other ones, and the birthdays (as the API): the archived ones, those of
+  // archived kinds and of archived people give no moment. The same while they stay the same (not each minute): what is
+  // placed from them is not computed again.
+  const slotsOn = useMemo(() => {
     const foreign = sources.foreignSchedules ?? [];
     const archivedKinds = archivedIds([...(sources.types ?? []), ...(sources.foreignKinds ?? []).flatMap((kind) => (kind.typeId ? [{ id: kind.typeId, archived: kind.archived }] : []))]);
-    const slotsOn = scheduleSlotsOn(
+    return scheduleSlotsOn(
       scheduleRules(sources.schedules ?? [], archivedKinds),
       scheduleRules(foreign, archivedKinds).map((rule, index) => ({ workspaceId: foreign[index].workspaceId, rule })),
       sources.birthdays ?? [],
     );
+  }, [sources]);
+
+  return useMemo(() => {
+    const foreign = sources.foreignSchedules ?? [];
     const { names } = slotChoices(sources);
     // Schedules by their plain label (of another workspace: « Sport · Perso »).
     const labels = new Map([...(sources.schedules ?? []).map((schedule) => [schedule.id, schedule.label] as const), ...foreign.map((schedule) => [schedule.id, inWorkspace(schedule.label, schedule.workspaceLabel)] as const)]);
@@ -170,5 +175,5 @@ export function useSlotRules(): SlotRules {
       describe: (value) => fmt.capitalize(describeSlotCondition(readSlotCondition(value), names)) || null,
       slotsOn,
     };
-  }, [sources, minute, events, meId]);
+  }, [sources, slotsOn, minute, events, meId]);
 }

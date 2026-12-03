@@ -5,6 +5,7 @@ import type { Prisma, TimeEntry } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { assertNoneArchived, refuseArchived } from '../core/archive';
 import { connectIds } from '../core/relations';
+import { patchGives } from '../core/patch';
 import { modelDelegate } from '../core/delegate';
 import { automated } from './task-automation-engine';
 import { PARIS } from '../../today';
@@ -431,7 +432,9 @@ export async function updateTimeEntry(id: string, input: TimeEntryInput, wasRunn
   const subjects: TimeSubjects = { taskIds: input.taskIds ?? kept.taskIds, routineIds: input.routineIds ?? kept.routineIds, events };
   // Project and routines unchanged: a time without project stays without (it does not take the project of a routine).
   const keepProject = input.projectId === undefined && input.routineIds == null;
-  const checked = await checkedSubjects(input.projectId === undefined ? entry.projectId : input.projectId, subjects, { projectId: entry.projectId, subjects: kept, keepProject });
+  // Its project and what it is spent on checked and written again only when the change touches them.
+  const relinked = otherDay || patchGives(input, ['projectId', 'taskIds', 'routineIds', 'events']);
+  const checked = relinked ? await checkedSubjects(input.projectId === undefined ? entry.projectId : input.projectId, subjects, { projectId: entry.projectId, subjects: kept, keepProject }) : { projectId: entry.projectId, events: [] };
 
   const startedAt = input.startedAt ?? entry.startedAt;
   const seconds = duration ?? entry.duration;
@@ -442,12 +445,11 @@ export async function updateTimeEntry(id: string, input: TimeEntryInput, wasRunn
     return tx.timeEntry.update({
       where: { id },
       data: {
-        projectId: checked.projectId,
+        ...(relinked && { projectId: checked.projectId }),
         description,
-        startedAt,
-        ...(!running && seconds !== null && { duration: seconds, endedAt: new Date(startedAt.getTime() + seconds * 1000) }),
-        tasks: { set: connectIds(subjects.taskIds) },
-        routines: { set: connectIds(subjects.routineIds) },
+        ...(input.startedAt && { startedAt }),
+        ...((input.startedAt || duration !== undefined) && !running && seconds !== null && { duration: seconds, endedAt: new Date(startedAt.getTime() + seconds * 1000) }),
+        ...(relinked && { tasks: { set: connectIds(subjects.taskIds) }, routines: { set: connectIds(subjects.routineIds) } }),
         ...((input.events || otherDay) && { events: { deleteMany: {}, create: checked.events } }),
       },
     });
