@@ -186,7 +186,7 @@ graphql(`
     exceptions
     startDate
     nextDate
-    autoFinalize
+    toIssue
     active
     issuedCount
     template {
@@ -308,6 +308,11 @@ const UpdateRecurring = graphql(`
     updateRecurringInvoice(id: $id, input: $input) {
       ...RecurringInvoiceFields
     }
+  }
+`);
+const IssueRecurring = graphql(`
+  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {
+    issueRecurringInvoice(id: $id, issueDate: $issueDate)
   }
 `);
 const DeleteRecurring = graphql(`
@@ -462,7 +467,6 @@ export interface RecurringSettings {
   /** Exceptions of its repetition, kept apart; omitted: those it has. */
   exceptions?: unknown;
   startDate: string;
-  autoFinalize: boolean;
   active: boolean;
 }
 
@@ -470,7 +474,7 @@ export interface RecurringSettings {
 export type RecurringChanges = Partial<RecurringSettings>;
 
 /**
- * Recurring invoices edition: creation, change of the fields sent only, deletion.
+ * Recurring invoices edition: creation, change of the fields sent only, issue of its next invoices due (drafts), deletion.
  * @returns {object} Mutations.
  */
 export function useRecurringMutations() {
@@ -483,6 +487,7 @@ export function useRecurringMutations() {
       holds: [recurringKey],
       written: (queryClient, saved) => patchQuery<RecurringInvoice[]>(queryClient, recurringKey, (list) => replacedById(list, saved)),
     }),
+    issue: useAccountingMutation(async (variables: { id: string; issueDate: string }) => (await execute(IssueRecurring, variables)).issueRecurringInvoice),
     remove: useAccountingMutation(async (id: string) => (await execute(DeleteRecurring, { id })).deleteRecurringInvoice),
   };
 }

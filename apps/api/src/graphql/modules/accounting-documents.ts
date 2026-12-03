@@ -133,8 +133,8 @@ builder.prismaObject('RecurringInvoice', {
     recurrence: t.field({ type: 'JSON', description: 'Its repetition, its rhythm alone.', resolve: (item) => item.recurrence }),
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].', resolve: (item) => item.exceptions }),
     startDate: t.expose('startDate', { type: 'Date' }),
-    nextDate: t.expose('nextDate', { type: 'Date', nullable: true }),
-    autoFinalize: t.exposeBoolean('autoFinalize'),
+    nextDate: t.expose('nextDate', { type: 'Date', nullable: true, description: 'Next issue date (the first day whose invoices are not issued yet), null when the schedule is over.' }),
+    toIssue: t.boolean({ description: 'Invoices to issue: active, not archived, its next issue date today (Paris) or past.', resolve: (item) => recurring.hasIssueDue(item, parisToday()) }),
     active: t.exposeBoolean('active'),
     issuedCount: t.relationCount('generated'),
   }),
@@ -257,7 +257,6 @@ const RecurringInput = builder.inputType('RecurringInvoiceInput', {
     recurrence: t.field({ type: 'JSON', required: true, description: 'Its repetition, its rhythm alone.' }),
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.' }),
     startDate: t.field({ type: 'Date', required: true }),
-    autoFinalize: t.boolean({ required: true }),
     active: t.boolean({ required: true }),
   }),
 });
@@ -269,7 +268,6 @@ const RecurringChangesInput = builder.inputType('RecurringInvoiceChanges', {
     recurrence: t.field({ type: 'JSON', description: 'Its repetition, its rhythm alone.' }),
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.' }),
     startDate: t.field({ type: 'Date' }),
-    autoFinalize: t.boolean(),
     active: t.boolean(),
   }),
 });
@@ -459,20 +457,17 @@ builder.mutationFields((t) => ({
     args: { documentId: t.arg.id({ required: true }), input: t.arg({ type: RecurringInput, required: true }) },
     resolve: async (_root, { documentId, input }) => {
       const created = await recurring.createRecurringInvoice(documentId, { ...input, exceptions: input.exceptions ?? undefined } as recurring.RecurringSettings);
-      // An invoice due today is issued at once rather than at the next hourly run.
-      await recurring.issueDueInvoices(parisToday());
       return created.id;
     },
   }),
   updateRecurringInvoice: t.prismaField({
     type: 'RecurringInvoice',
-    description: 'Changes the fields sent of a recurring invoice, the others kept, then issues the invoices due; gives it back as saved.',
+    description: 'Changes the fields sent of a recurring invoice, the others kept; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: RecurringChangesInput, required: true }) },
     resolve: async (query, _root, { id, input }) => {
       // A field sent as null is one left as it is.
       const changes = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null && value !== undefined));
       await recurring.updateRecurringInvoice(id, changes as recurring.RecurringChanges, parisToday());
-      await recurring.issueDueInvoices(parisToday());
       return prisma.recurringInvoice.findUniqueOrThrow({ ...query, where: { id } });
     },
   }),
@@ -480,10 +475,10 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(recurring.deleteRecurringInvoice(id)),
   }),
-  issueDueRecurringInvoices: t.int({
-    description: 'Issues the recurring invoices due today (also done every hour).',
-    args: { today: t.arg({ type: 'Date', required: true }) },
-    resolve: (_root, args) => recurring.issueDueInvoices(args.today),
+  issueRecurringInvoice: t.idList({
+    description: 'Issues, as drafts, the invoices of the next issue date of a recurring invoice, due today (Paris) or past; gives the drafts created.',
+    args: { id: t.arg.id({ required: true }), issueDate: t.arg({ type: 'Date', required: true }) },
+    resolve: (_root, { id, issueDate }) => recurring.issueRecurringInvoice(id, issueDate, parisToday()),
   }),
   importDocument: t.id({
     args: { input: t.arg({ type: ImportedDocumentInput, required: true }), file: t.arg({ type: 'File' }) },

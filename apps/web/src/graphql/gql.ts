@@ -36,7 +36,7 @@ type Documents = {
     "\n  query AccountingDocuments($clientId: ID, $projectId: ID) {\n    accountingDocuments(clientId: $clientId, projectId: $projectId) {\n      ...AccountingDocumentListFields\n    }\n  }\n": typeof types.AccountingDocumentsDocument,
     "\n  query AccountingDocument($id: ID!) {\n    accountingDocument(id: $id) {\n      ...AccountingDocumentFields\n    }\n  }\n": typeof types.AccountingDocumentDocument,
     "\n  query NewDocumentDefaults($type: AccountingDocumentType!, $clientId: ID!, $issueDate: Date!) {\n    newDocumentDefaults(type: $type, clientId: $clientId, issueDate: $issueDate)\n  }\n": typeof types.NewDocumentDefaultsDocument,
-    "\n  fragment RecurringInvoiceFields on RecurringInvoice {\n    id\n    archived\n    label\n    templateId\n    recurrence\n    exceptions\n    startDate\n    nextDate\n    autoFinalize\n    active\n    issuedCount\n    template {\n      clientName\n      totalGross\n      currency\n    }\n  }\n": typeof types.RecurringInvoiceFieldsFragmentDoc,
+    "\n  fragment RecurringInvoiceFields on RecurringInvoice {\n    id\n    archived\n    label\n    templateId\n    recurrence\n    exceptions\n    startDate\n    nextDate\n    toIssue\n    active\n    issuedCount\n    template {\n      clientName\n      totalGross\n      currency\n    }\n  }\n": typeof types.RecurringInvoiceFieldsFragmentDoc,
     "\n  query RecurringInvoices {\n    recurringInvoices {\n      ...RecurringInvoiceFields\n    }\n  }\n": typeof types.RecurringInvoicesDocument,
     "\n  query ProjectResources($projectId: ID!) {\n    projectResources(projectId: $projectId) {\n      id\n      kind\n      label\n      note\n      url\n      size\n      createdAt\n    }\n  }\n": typeof types.ProjectResourcesDocument,
     "\n  query DeductibleDeposits($clientId: ID!, $documentId: ID) {\n    deductibleDeposits(clientId: $clientId, documentId: $documentId) {\n      id\n      number\n      issueDate\n      totalGross\n      remaining {\n        rate\n        amount\n      }\n    }\n  }\n": typeof types.DeductibleDepositsDocument,
@@ -54,6 +54,7 @@ type Documents = {
     "\n  mutation RemoveAccountingAttachment($attachmentId: ID!) {\n    removeAccountingAttachment(attachmentId: $attachmentId)\n  }\n": typeof types.RemoveAccountingAttachmentDocument,
     "\n  mutation CreateRecurringInvoice($documentId: ID!, $input: RecurringInvoiceInput!) {\n    createRecurringInvoice(documentId: $documentId, input: $input)\n  }\n": typeof types.CreateRecurringInvoiceDocument,
     "\n  mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceChanges!) {\n    updateRecurringInvoice(id: $id, input: $input) {\n      ...RecurringInvoiceFields\n    }\n  }\n": typeof types.UpdateRecurringInvoiceDocument,
+    "\n  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {\n    issueRecurringInvoice(id: $id, issueDate: $issueDate)\n  }\n": typeof types.IssueRecurringInvoiceDocument,
     "\n  mutation DeleteRecurringInvoice($id: ID!) {\n    deleteRecurringInvoice(id: $id)\n  }\n": typeof types.DeleteRecurringInvoiceDocument,
     "\n  mutation AddProjectLink($projectId: ID!, $label: String!, $url: String!, $note: String) {\n    addProjectLink(projectId: $projectId, label: $label, url: $url, note: $note)\n  }\n": typeof types.AddProjectLinkDocument,
     "\n  mutation AddProjectFiles($projectId: ID!, $files: [File!]!) {\n    addProjectFiles(projectId: $projectId, files: $files)\n  }\n": typeof types.AddProjectFilesDocument,
@@ -546,7 +547,7 @@ const documents: Documents = {
     "\n  query AccountingDocuments($clientId: ID, $projectId: ID) {\n    accountingDocuments(clientId: $clientId, projectId: $projectId) {\n      ...AccountingDocumentListFields\n    }\n  }\n": types.AccountingDocumentsDocument,
     "\n  query AccountingDocument($id: ID!) {\n    accountingDocument(id: $id) {\n      ...AccountingDocumentFields\n    }\n  }\n": types.AccountingDocumentDocument,
     "\n  query NewDocumentDefaults($type: AccountingDocumentType!, $clientId: ID!, $issueDate: Date!) {\n    newDocumentDefaults(type: $type, clientId: $clientId, issueDate: $issueDate)\n  }\n": types.NewDocumentDefaultsDocument,
-    "\n  fragment RecurringInvoiceFields on RecurringInvoice {\n    id\n    archived\n    label\n    templateId\n    recurrence\n    exceptions\n    startDate\n    nextDate\n    autoFinalize\n    active\n    issuedCount\n    template {\n      clientName\n      totalGross\n      currency\n    }\n  }\n": types.RecurringInvoiceFieldsFragmentDoc,
+    "\n  fragment RecurringInvoiceFields on RecurringInvoice {\n    id\n    archived\n    label\n    templateId\n    recurrence\n    exceptions\n    startDate\n    nextDate\n    toIssue\n    active\n    issuedCount\n    template {\n      clientName\n      totalGross\n      currency\n    }\n  }\n": types.RecurringInvoiceFieldsFragmentDoc,
     "\n  query RecurringInvoices {\n    recurringInvoices {\n      ...RecurringInvoiceFields\n    }\n  }\n": types.RecurringInvoicesDocument,
     "\n  query ProjectResources($projectId: ID!) {\n    projectResources(projectId: $projectId) {\n      id\n      kind\n      label\n      note\n      url\n      size\n      createdAt\n    }\n  }\n": types.ProjectResourcesDocument,
     "\n  query DeductibleDeposits($clientId: ID!, $documentId: ID) {\n    deductibleDeposits(clientId: $clientId, documentId: $documentId) {\n      id\n      number\n      issueDate\n      totalGross\n      remaining {\n        rate\n        amount\n      }\n    }\n  }\n": types.DeductibleDepositsDocument,
@@ -564,6 +565,7 @@ const documents: Documents = {
     "\n  mutation RemoveAccountingAttachment($attachmentId: ID!) {\n    removeAccountingAttachment(attachmentId: $attachmentId)\n  }\n": types.RemoveAccountingAttachmentDocument,
     "\n  mutation CreateRecurringInvoice($documentId: ID!, $input: RecurringInvoiceInput!) {\n    createRecurringInvoice(documentId: $documentId, input: $input)\n  }\n": types.CreateRecurringInvoiceDocument,
     "\n  mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceChanges!) {\n    updateRecurringInvoice(id: $id, input: $input) {\n      ...RecurringInvoiceFields\n    }\n  }\n": types.UpdateRecurringInvoiceDocument,
+    "\n  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {\n    issueRecurringInvoice(id: $id, issueDate: $issueDate)\n  }\n": types.IssueRecurringInvoiceDocument,
     "\n  mutation DeleteRecurringInvoice($id: ID!) {\n    deleteRecurringInvoice(id: $id)\n  }\n": types.DeleteRecurringInvoiceDocument,
     "\n  mutation AddProjectLink($projectId: ID!, $label: String!, $url: String!, $note: String) {\n    addProjectLink(projectId: $projectId, label: $label, url: $url, note: $note)\n  }\n": types.AddProjectLinkDocument,
     "\n  mutation AddProjectFiles($projectId: ID!, $files: [File!]!) {\n    addProjectFiles(projectId: $projectId, files: $files)\n  }\n": types.AddProjectFilesDocument,
@@ -1122,7 +1124,7 @@ export function graphql(source: "\n  query NewDocumentDefaults($type: Accounting
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment RecurringInvoiceFields on RecurringInvoice {\n    id\n    archived\n    label\n    templateId\n    recurrence\n    exceptions\n    startDate\n    nextDate\n    autoFinalize\n    active\n    issuedCount\n    template {\n      clientName\n      totalGross\n      currency\n    }\n  }\n"): typeof import('./graphql').RecurringInvoiceFieldsFragmentDoc;
+export function graphql(source: "\n  fragment RecurringInvoiceFields on RecurringInvoice {\n    id\n    archived\n    label\n    templateId\n    recurrence\n    exceptions\n    startDate\n    nextDate\n    toIssue\n    active\n    issuedCount\n    template {\n      clientName\n      totalGross\n      currency\n    }\n  }\n"): typeof import('./graphql').RecurringInvoiceFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -1191,6 +1193,10 @@ export function graphql(source: "\n  mutation CreateRecurringInvoice($documentId
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceChanges!) {\n    updateRecurringInvoice(id: $id, input: $input) {\n      ...RecurringInvoiceFields\n    }\n  }\n"): typeof import('./graphql').UpdateRecurringInvoiceDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {\n    issueRecurringInvoice(id: $id, issueDate: $issueDate)\n  }\n"): typeof import('./graphql').IssueRecurringInvoiceDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

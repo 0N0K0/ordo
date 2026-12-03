@@ -766,7 +766,6 @@ export type PushSubscriptionInput = {
 /** Fields of a recurring invoice changed, the others kept. */
 export type RecurringInvoiceChanges = {
   active?: boolean | null | undefined;
-  autoFinalize?: boolean | null | undefined;
   /** Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has. */
   exceptions?: unknown;
   label?: string | null | undefined;
@@ -777,7 +776,6 @@ export type RecurringInvoiceChanges = {
 
 export type RecurringInvoiceInput = {
   active: boolean;
-  autoFinalize: boolean;
   /** Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has. */
   exceptions?: unknown;
   label: string;
@@ -1839,12 +1837,12 @@ export type NewDocumentDefaultsQueryVariables = Exact<{
 
 export type NewDocumentDefaultsQuery = { newDocumentDefaults: unknown };
 
-export type RecurringInvoiceFieldsFragment = { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, autoFinalize: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } };
+export type RecurringInvoiceFieldsFragment = { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } };
 
 export type RecurringInvoicesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type RecurringInvoicesQuery = { recurringInvoices: Array<{ id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, autoFinalize: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } }> };
+export type RecurringInvoicesQuery = { recurringInvoices: Array<{ id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } }> };
 
 export type ProjectResourcesQueryVariables = Exact<{
   projectId: string | number;
@@ -1972,7 +1970,15 @@ export type UpdateRecurringInvoiceMutationVariables = Exact<{
 }>;
 
 
-export type UpdateRecurringInvoiceMutation = { updateRecurringInvoice: { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, autoFinalize: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } } };
+export type UpdateRecurringInvoiceMutation = { updateRecurringInvoice: { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } } };
+
+export type IssueRecurringInvoiceMutationVariables = Exact<{
+  id: string | number;
+  issueDate: string;
+}>;
+
+
+export type IssueRecurringInvoiceMutation = { issueRecurringInvoice: Array<string> };
 
 export type DeleteRecurringInvoiceMutationVariables = Exact<{
   id: string | number;
@@ -5576,7 +5582,7 @@ export const RecurringInvoiceFieldsFragmentDoc = new TypedDocumentString(`
   exceptions
   startDate
   nextDate
-  autoFinalize
+  toIssue
   active
   issuedCount
   template {
@@ -6647,7 +6653,7 @@ export const RecurringInvoicesDocument = new TypedDocumentString(`
   exceptions
   startDate
   nextDate
-  autoFinalize
+  toIssue
   active
   issuedCount
   template {
@@ -6773,7 +6779,7 @@ export const UpdateRecurringInvoiceDocument = new TypedDocumentString(`
   exceptions
   startDate
   nextDate
-  autoFinalize
+  toIssue
   active
   issuedCount
   template {
@@ -6782,6 +6788,11 @@ export const UpdateRecurringInvoiceDocument = new TypedDocumentString(`
     currency
   }
 }`) as unknown as TypedDocumentString<UpdateRecurringInvoiceMutation, UpdateRecurringInvoiceMutationVariables>;
+export const IssueRecurringInvoiceDocument = new TypedDocumentString(`
+    mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {
+  issueRecurringInvoice(id: $id, issueDate: $issueDate)
+}
+    `) as unknown as TypedDocumentString<IssueRecurringInvoiceMutation, IssueRecurringInvoiceMutationVariables>;
 export const DeleteRecurringInvoiceDocument = new TypedDocumentString(`
     mutation DeleteRecurringInvoice($id: ID!) {
   deleteRecurringInvoice(id: $id)

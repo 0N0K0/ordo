@@ -97,6 +97,21 @@ Les blocs des routines et des tâches, le temps occupé et l’alerte de surchar
 2. **Calculer pour elle** : `dayBlocks` et `dayLoad` prennent déjà la personne (`meId`) ; la passer depuis la vue.
 3. **Ses créneaux « Indisponible »** et ses heures disponibles : aujourd’hui ceux de l’espace ; dire s’ils valent pour chacun ou par personne.
 
+## Factures récurrentes : rappel des factures à émettre
+
+### Besoin
+
+Être prévenu qu’une facture récurrente est à émettre, sans ouvrir la facturation. Exemple : le 1er du mois, « Maintenance — Client » apparaît dans « Ma journée » et une alarme sonne, avec « Émettre » à portée de main.
+
+### Ce qui existe
+
+Aucune facture n’est émise automatiquement. Une récurrente dont la prochaine date est aujourd’hui ou passée porte le badge « À émettre » dans le tableau des récurrentes, et « Émettre » crée sa facture en brouillon. Ailleurs, seule la ligne de l’occurrence dans le prévisionnel de trésorerie propose « Émettre ». Voir [Comptabilité](business-rules/finances/accounting.md#factures-récurrentes).
+
+### Ce qu’il faut changer
+
+1. **« Ma journée »** : les récurrentes à émettre (`toIssue`) y figurent, chacune avec sa date et « Émettre ».
+2. **Une alarme** : un rappel le jour de la date d’émission, avec les sonneries des autres rappels (dans l’app et hors de l’app).
+
 ## Brouillons
 
 ### Besoin

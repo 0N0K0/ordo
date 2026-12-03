@@ -2690,8 +2690,10 @@ type Mutation {
   """
   importTreasuryStatement(accountId: ID!, mapping: JSON, rows: [TreasuryStatementRowInput!]!): JSON!
 
-  """Issues the recurring invoices due today (also done every hour)."""
-  issueDueRecurringInvoices(today: Date!): Int!
+  """
+  Issues, as drafts, the invoices of the next issue date of a recurring invoice, due today (Paris) or past; gives the drafts created.
+  """
+  issueRecurringInvoice(id: ID!, issueDate: Date!): [ID!]!
 
   """Links a mail to a project (a copy is kept in Ordo)."""
   linkMail(accountId: ID!, folder: String!, projectId: ID!, uid: Int!): LinkedMail!
@@ -3306,7 +3308,7 @@ type Mutation {
   updateProjectStatus(id: ID!, input: LabelColorPatch!): ProjectStatus!
 
   """
-  Changes the fields sent of a recurring invoice, the others kept, then issues the invoices due; gives it back as saved.
+  Changes the fields sent of a recurring invoice, the others kept; gives it back as saved.
   """
   updateRecurringInvoice(id: ID!, input: RecurringInvoiceChanges!): RecurringInvoice!
 
@@ -4122,7 +4124,6 @@ type RecurringInvoice {
 
   """Archived: hidden by default, read only."""
   archived: Boolean!
-  autoFinalize: Boolean!
 
   """
   Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].
@@ -4131,6 +4132,10 @@ type RecurringInvoice {
   id: ID!
   issuedCount: Int!
   label: String!
+
+  """
+  Next issue date (the first day whose invoices are not issued yet), null when the schedule is over.
+  """
   nextDate: Date
 
   """Its repetition, its rhythm alone."""
@@ -4138,12 +4143,16 @@ type RecurringInvoice {
   startDate: Date!
   template: AccountingDocument!
   templateId: ID!
+
+  """
+  Invoices to issue: active, not archived, its next issue date today (Paris) or past.
+  """
+  toIssue: Boolean!
 }
 
 """Fields of a recurring invoice changed, the others kept."""
 input RecurringInvoiceChanges {
   active: Boolean
-  autoFinalize: Boolean
 
   """
   Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.
@@ -4158,7 +4167,6 @@ input RecurringInvoiceChanges {
 
 input RecurringInvoiceInput {
   active: Boolean!
-  autoFinalize: Boolean!
 
   """
   Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.

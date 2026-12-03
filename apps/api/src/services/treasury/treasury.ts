@@ -689,7 +689,7 @@ export async function treasuryProjection(today: string, from: string, until: str
     items.push({ ...item, payerName, kind: 'IMPORTED', importedDocumentId: document.id });
   }
 
-  // Coming recurring invoices, paid after the same delay as their model.
+  // Invoices of recurring invoices not issued yet (those to issue of days past too), paid after the same delay as their model.
   const recurring = await prisma.recurringInvoice.findMany({
     where: { active: true, archivedAt: null, nextDate: { not: null } },
     include: { template: { include: { client: { select: { name: true } } } } },

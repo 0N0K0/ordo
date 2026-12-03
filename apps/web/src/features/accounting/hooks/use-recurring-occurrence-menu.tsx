@@ -11,10 +11,12 @@ import { useRecurringMutations, type RecurringInvoice } from '../api/documents';
 import { useDeleteRecurringInvoices } from './use-delete-recurring-invoices';
 import { openRecurringExceptions } from '../lib/open-recurring-exceptions';
 import { openRecurringForm } from '../lib/recurring-form';
+import { useIssueRecurringEntry } from './use-issue-recurring-entry';
 
 /**
  * Actions of an occurrence of a recurring invoice (a row of the forecast), the words of every occurrence: « Modifier la
- * planification » (its panel) as the main one; in its menu « Modifier la date » (this occurrence only: issued on another
+ * planification » (its panel) as the main one, or « Émettre » when it is the next one to issue (`useIssueRecurringEntry`),
+ * « Modifier la planification » then first in its menu; in its menu « Modifier la date » (this occurrence only: issued on another
  * day, its card « Facture le » in the exceptions modal), « Annuler » (this occurrence only: nothing issued nor
  * expected, its card in the same modal, with its « Motif »), « Ouvrir le modèle », « Supprimer » asking which ones
  * (`askOccurrenceDeletion`: this one, it and the following ones, or all of them: the recurring invoice itself, its usual
@@ -24,6 +26,7 @@ import { openRecurringForm } from '../lib/recurring-form';
 export function useRecurringOccurrenceMenu(): (recurring: RecurringInvoice, date: string) => { primary: RowAction | null; items: RowMenuEntry[] } {
   const { update } = useRecurringMutations();
   const deleteRecurring = useDeleteRecurringInvoices();
+  const issueEntry = useIssueRecurringEntry();
   return (recurring, date) => {
     const edit: RowAction = { label: 'Modifier la planification', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openRecurringForm({ recurring }) };
     const rule = storedRepetition(recurring.recurrence, recurring.exceptions);
@@ -45,9 +48,13 @@ export function useRecurringOccurrenceMenu(): (recurring: RecurringInvoice, date
     const openOwn = (kind: RuleExceptionKind, done: string) => {
       openRecurringExceptions({ rule: withException(rule, { ...own, date, kind, startDate: kind === 'MOVED' ? own?.startDate : null }), start, opened: date, onApply: (next) => save(next, done) });
     };
+    // « Émettre » is the main action of the occurrence to issue (issued on its own day, or on the other day of its
+    // exception « modifiée »).
+    const issue = issueEntry(recurring, own?.kind === 'MOVED' && own.startDate ? own.startDate : date);
     return {
-      primary: edit,
+      primary: issue ?? edit,
       items: [
+        issue && edit,
         { label: 'Modifier la date', icon: <CalendarDotsIcon aria-hidden />, onClick: () => openOwn('MOVED', `Occurrence du ${day} modifiée.`), disabled: update.isPending },
         occurrenceEntry('cancel', () => openOwn('CANCELLED', `Occurrence du ${day} annulée.`), update.isPending),
         { label: 'Ouvrir le modèle', icon: <FileTextIcon aria-hidden />, to: documentPath(recurring.templateId) },

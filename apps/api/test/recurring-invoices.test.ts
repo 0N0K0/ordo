@@ -85,7 +85,7 @@ describe('recurring invoices: an invoice is never issued twice', () => {
 
   it('a change of the repetition on an issue day does not issue that day again', () => {
     expect(nextIssueAfterChange(issuedToday, withThem({ date: '2027-03-01', kind: 'CANCELLED' }), START, '2027-01-01')).toBe('2027-02-01');
-    // Not issued yet today (the hourly run has not passed): still due today.
+    // Not issued yet today: still to issue today.
     expect(nextIssueAfterChange({ ...issuedToday, nextDate: '2027-01-01' }, MONTHLY, START, '2027-01-01')).toBe('2027-01-01');
   });
 
@@ -103,6 +103,16 @@ describe('recurring invoices: an invoice is never issued twice', () => {
     expect(movedIssueRefusal(movedIssued, [], START, '2027-01-01')).toBe(MOVED_ISSUE_DONE);
     expect(movedIssueRefusal(movedIssued, [{ date: '2027-02-01', kind: 'NONE' }], START, '2027-01-01')).toBe(MOVED_ISSUE_DONE);
     expect(movedIssueRefusal(movedIssued, [{ date: '2027-02-01', kind: 'MOVED', startDate: '2027-01-01' }], START, '2027-01-01')).toBeNull();
+  });
+
+  it('a change keeps the invoices still to issue of the days past, each at its date', () => {
+    // Nothing issued since 1 December: December and January stay to issue.
+    const late = { rule: MONTHLY, start: START, nextDate: '2026-12-01' };
+    expect(nextIssueAfterChange(late, withThem({ date: '2027-03-01', kind: 'CANCELLED' }), START, '2027-01-15')).toBe('2026-12-01');
+    // The one of December cancelled: January is the next to issue.
+    expect(nextIssueAfterChange(late, withThem({ date: '2026-12-01', kind: 'CANCELLED' }), START, '2027-01-15')).toBe('2027-01-01');
+    // A later first date (the 15th of each month): its days from then on, those past included.
+    expect(nextIssueAfterChange(late, MONTHLY, '2026-12-15', '2027-01-15')).toBe('2026-12-15');
   });
 
   it('a new rule giving an occurrence on a day already issued starts the next day', () => {
