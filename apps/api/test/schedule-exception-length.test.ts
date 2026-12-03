@@ -76,4 +76,13 @@ describe('an occurrence « modifiée » of one day lasting several days, for the
     expect(lost(holidays(1), holidays(7))).toEqual([]);
     expect(lost(holidays(7), holidays(1))).toEqual(['2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30']);
   });
+
+  it('the first day of an occurrence of the rule « supprimée »: the whole occurrence lost (to confirm); a later day: that day alone', () => {
+    const daily = routine({ frequency: 'DAILY' });
+    const days = Array.from({ length: 10 }, (_, index) => addDays('2027-11-29', index));
+    const lost = (exceptions: WorkScheduleRule['exceptions']) => days.filter((day) => hasOccurrence(daily, day, context(holidays(1))) && !hasOccurrence(daily, day, context({ ...holidays(1), exceptions })));
+    const none = (date: string) => scheduleException({ date });
+    expect(lost([none('2027-12-01')])).toEqual(days.slice(2, 9));
+    expect(lost([none('2027-12-03')])).toEqual(['2027-12-03']);
+  });
 });
