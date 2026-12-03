@@ -58,7 +58,7 @@ const sprintInput = (values: SprintFormValues) => ({ label: values.label, startD
 
 /**
  * Sprint form, in the side panel: a new sprint, created by its button; an existing one, saved field by field
- * (the whole sprint each time), read only once archived or in an archived project.
+ * (the fields changed only), read only once archived or in an archived project.
  * @param {SprintFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -69,7 +69,7 @@ function SprintForm({ projectId, sprint, defaults, onDone }: SprintFormProps) {
   const readOnly = Boolean(current?.archived || context?.projectById.get(projectId)?.archived);
   const base = useAppForm<SprintFormValues>({ initialValues: sprint ? sprintValues(sprint) : defaults, schema: sprintFormSchema });
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
-    save: sprint ? (_changes, values) => update.mutateAsync({ id: sprint.id, input: sprintInput(values) }) : null,
+    save: sprint ? (changes) => update.mutateAsync({ id: sprint.id, input: { ...changes, ...(changes.goal !== undefined && { goal: changes.goal || null }) } }) : null,
     schema: sprintFormSchema,
     saved: current && sprintValues(current),
     onBlur: ['label', 'goal'],
@@ -209,7 +209,7 @@ export function SprintsPanel({ projectId }: { projectId: string }) {
                 onDescription={
                   sprint.archived || project?.archived
                     ? undefined
-                    : (goal) => update.mutate({ id: sprint.id, input: { label: sprint.label, startDate: sprint.startDate, endDate: sprint.endDate, goal } }, ON_ERROR)
+                    : (goal) => update.mutate({ id: sprint.id, input: { goal } }, ON_ERROR)
                 }
               />
             </Paper>

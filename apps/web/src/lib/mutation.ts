@@ -138,6 +138,16 @@ export function useInvalidatingMutation<V, R>(mutationFn: (variables: V) => Prom
 }
 
 /**
+ * Fields of an item that touch only the item (written from the answer of its save): nothing reloaded for them
+ * (`touchedKeys`).
+ * @param {readonly F[]} fields Fields.
+ * @returns {Record<F, readonly QueryKey[]>} Each with no query.
+ */
+export function reloadingNothing<F extends string>(fields: readonly F[]): Record<F, readonly QueryKey[]> {
+  return Object.fromEntries(fields.map((field) => [field, []])) as unknown as Record<F, readonly QueryKey[]>;
+}
+
+/**
  * Queries a change of some fields of an item refreshes, its item written in the cache from the answer
  * (`useInvalidatingMutation`'s `written`): those of each field given (none: the field touches nothing but its item, a
  * label); a field not listed refreshes `others` (what the whole item touches). Each key once.

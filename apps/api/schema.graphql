@@ -269,6 +269,37 @@ input AlarmInput {
 }
 
 """
+Changes of an alarm (omitted fields unchanged; null empties the fields that may be empty).
+"""
+input AlarmPatch {
+  enabled: Boolean
+  endDate: Date
+
+  """
+  Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has.
+  """
+  exceptions: JSON
+  frequency: AlarmFrequency
+  interval: Int
+  label: String
+  minutes: Int
+  note: String
+  projectId: ID
+
+  """Repetition in the common form, its rhythm alone; null: it rings once."""
+  recurrence: JSON
+  startDate: Date
+  taskId: ID
+
+  """HH:MM, local time."""
+  time: String
+  type: AlarmType
+
+  """1 (Monday) to 7 (Sunday)."""
+  weekdays: [Int!]
+}
+
+"""
 A ring of an alarm or a reminder of the user: its toast, when it rings again, whether it was stopped (every tab and device).
 """
 type AlarmRing {
@@ -778,6 +809,54 @@ type CalendarEventOccurrence {
 
   """Travel time there, in minutes."""
   travelBefore: Int!
+}
+
+"""
+Changes of a one-off event (omitted fields unchanged); times are Paris times, all-day events have none.
+"""
+input CalendarEventPatch {
+  allDay: Boolean
+  beneficiaryIds: [ID!]
+  beneficiaryRelationIds: [ID!]
+  busy: Boolean
+  calendarId: ID
+  categoryIds: [ID!]
+  contributorIds: [ID!]
+
+  """Empty: none."""
+  description: String
+  endDate: Date
+
+  """Null: none."""
+  endTime: String
+  label: String
+  libraryDocumentIds: [ID!]
+  links: [ItemLinkInput!]
+
+  """Null: none (its point too)."""
+  location: String
+
+  """Point of the location; none: unknown."""
+  locationLat: Float
+  locationLon: Float
+
+  """Null: none."""
+  projectId: ID
+  projectResourceIds: [ID!]
+  relationIds: [ID!]
+  reminders: [ReminderInput!]
+  routineLinks: [EventRoutineLinkInput!]
+  startDate: Date
+
+  """Null: none."""
+  startTime: String
+  taskIds: [ID!]
+
+  """Travel time back, in minutes; omitted: unchanged."""
+  travelAfter: Int
+
+  """Travel time there, in minutes; omitted: unchanged."""
+  travelBefore: Int
 }
 
 """Scope of a change to a recurring event."""
@@ -2821,7 +2900,24 @@ type Mutation {
   moveWorkspace(id: ID!, index: Int!): Boolean!
 
   """
-  Changes some fields of a routine (inline edits); moved to another project tree, it loses its links out of it (told back).
+  Changes some fields of an alarm (its panel), checked as the whole alarm; its schedule starts afresh, as for any change.
+  """
+  patchAlarm(id: ID!, input: AlarmPatch!): Alarm!
+
+  """
+  Changes some fields of a one-off event (its panel, saved field by field), checked as the whole event; a recurring one is refused (changed for a scope chosen: updateCalendarEvent). Gives back its occurrence as saved.
+  """
+  patchCalendarEvent(
+    """
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked).
+    """
+    confirmLoss: Boolean
+    id: ID!
+    input: CalendarEventPatch!
+  ): [CalendarEventOccurrence!]!
+
+  """
+  Changes some fields of a routine (its panel, inline edits): only what they touch is read again, checked and written; moved to another project tree, it loses its links out of it (told back). Gives back the routine and its sub-routines as saved.
   """
   patchRoutine(
     """
@@ -2835,7 +2931,7 @@ type Mutation {
     Keys of exceptions (moves, cancels) restored with the save (`removeRoutineMove`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
     """
     restoredMoves: [String!]
-  ): RemovedLinksResult!
+  ): RoutinePatchResult!
 
   """
   Cancels an event (or one occurrence) and creates its postponement, linked to it.
@@ -3246,7 +3342,6 @@ type Mutation {
   unsubscribeCalendar(calendarId: ID!): Boolean!
   unsubscribeScheduleKind(typeId: ID, workspaceId: ID!): Boolean!
   updateAccountingDocument(id: ID!, input: AccountingDocumentInput!): ID!
-  updateAlarm(id: ID!, input: AlarmInput!): Alarm!
   updateCalendar(id: ID!, input: LabelColorInput!): Calendar!
   updateCalendarCategory(id: ID!, input: CalendarCategoryInput!): CalendarCategory!
 
@@ -3359,7 +3454,11 @@ type Mutation {
 
   """Renames a unit; the products and items in it follow."""
   updateShoppingUnit(id: ID!, input: LabelColorPatch!): ShoppingUnit!
-  updateSprint(id: ID!, input: SprintInput!): Boolean!
+
+  """
+  Changes some fields of a sprint, checked as the whole sprint; gives it back as saved.
+  """
+  updateSprint(id: ID!, input: SprintPatch!): Sprint!
   updateStockItem(id: ID!, input: StockItemInput!): Boolean!
   updateStockLocation(id: ID!, input: StockLocationInput!): Boolean!
   updateTask(
@@ -4776,6 +4875,12 @@ input RoutinePatch {
   """
   clear: [RoutineInheritableField!]
 
+  """« Temps morts », 20 at most."""
+  deadTimes: [DeadTimeInput!]
+
+  """Empty: none."""
+  description: String
+
   """HH:MM; null: no limit."""
   dueTime: String
 
@@ -4787,6 +4892,12 @@ input RoutinePatch {
   """
   inherit: [RoutineInheritableField!]
   label: String
+
+  """Documents of the library linked."""
+  libraryDocumentIds: [ID!]
+
+  """20 at most, http or https."""
+  links: [ItemLinkInput!]
 
   """Null: none (its point too)."""
   location: String
@@ -4814,6 +4925,9 @@ input RoutinePatch {
 
   """Null: none."""
   projectId: ID
+
+  """Documents of its project tree linked."""
+  projectResourceIds: [ID!]
   recurrence: JSON
   relatedIds: [ID!]
 
@@ -4835,6 +4949,17 @@ input RoutinePatch {
 
   """Null: none."""
   typeId: ID
+}
+
+"""Outcome of a patch of a routine."""
+type RoutinePatchResult {
+  """Links removed because they left the project tree."""
+  removedLinks: Int!
+
+  """
+  The routine and its sub-routines (their inherited values follow it), as saved.
+  """
+  routines: [Routine!]!
 }
 
 """Occurrence of a routine its reminders ring for (Paris time)."""
@@ -5579,6 +5704,16 @@ input SprintInput {
   goal: String
   label: String!
   startDate: Date!
+}
+
+"""Changes of a sprint (omitted fields unchanged)."""
+input SprintPatch {
+  endDate: Date
+
+  """Empty or null: none."""
+  goal: String
+  label: String
+  startDate: Date
 }
 
 """Status of a task at the end of a sprint."""

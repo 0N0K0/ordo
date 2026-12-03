@@ -16,6 +16,7 @@ import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { SubscriptionRow } from './SubscriptionRow';
 import { LostOnDeleteRisk } from '../../time/components/LostOnDeleteRisk';
 import { subscribersArchiveRisk } from '../lib/layer-label';
+import { calendarQueryKey } from '../../../lib/query-keys';
 
 /**
  * Calendars of the workspace, as every settings list: added, edited (label, color, image), reordered by drag and drop,
@@ -30,6 +31,7 @@ function OwnCalendars() {
   return (
     <SettingsList
       kind="CALENDAR"
+      shownIn={[calendarQueryKey]}
       title="Calendriers"
       description="Chaque évènement appartient à un calendrier, que l’agenda peut afficher ou masquer. D’autres espaces peuvent s’y abonner, en lecture seule."
       noun="le calendrier"

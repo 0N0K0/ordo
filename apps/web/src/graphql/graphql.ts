@@ -101,6 +101,29 @@ export type AlarmInput = {
   weekdays: Array<number>;
 };
 
+/** Changes of an alarm (omitted fields unchanged; null empties the fields that may be empty). */
+export type AlarmPatch = {
+  enabled?: boolean | null | undefined;
+  endDate?: string | null | undefined;
+  /** Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has. */
+  exceptions?: unknown;
+  frequency?: AlarmFrequency | null | undefined;
+  interval?: number | null | undefined;
+  label?: string | null | undefined;
+  minutes?: number | null | undefined;
+  note?: string | null | undefined;
+  projectId?: string | number | null | undefined;
+  /** Repetition in the common form, its rhythm alone; null: it rings once. */
+  recurrence?: unknown;
+  startDate?: string | null | undefined;
+  taskId?: string | number | null | undefined;
+  /** HH:MM, local time. */
+  time?: string | null | undefined;
+  type?: AlarmType | null | undefined;
+  /** 1 (Monday) to 7 (Sunday). */
+  weekdays?: Array<number> | null | undefined;
+};
+
 export type AlarmRingInput = {
   dueAt: string;
   key: string;
@@ -284,6 +307,44 @@ export type CalendarEventInput = {
   travelBefore?: number | null | undefined;
   /** Other hours on some weekdays of a weekly series on a single day (« Horaires »); none when omitted: its hours every day. */
   weekdayHours?: Array<EventWeekdayHoursInput> | null | undefined;
+};
+
+/** Changes of a one-off event (omitted fields unchanged); times are Paris times, all-day events have none. */
+export type CalendarEventPatch = {
+  allDay?: boolean | null | undefined;
+  beneficiaryIds?: Array<string | number> | null | undefined;
+  beneficiaryRelationIds?: Array<string | number> | null | undefined;
+  busy?: boolean | null | undefined;
+  calendarId?: string | number | null | undefined;
+  categoryIds?: Array<string | number> | null | undefined;
+  contributorIds?: Array<string | number> | null | undefined;
+  /** Empty: none. */
+  description?: string | null | undefined;
+  endDate?: string | null | undefined;
+  /** Null: none. */
+  endTime?: string | null | undefined;
+  label?: string | null | undefined;
+  libraryDocumentIds?: Array<string | number> | null | undefined;
+  links?: Array<ItemLinkInput> | null | undefined;
+  /** Null: none (its point too). */
+  location?: string | null | undefined;
+  /** Point of the location; none: unknown. */
+  locationLat?: number | null | undefined;
+  locationLon?: number | null | undefined;
+  /** Null: none. */
+  projectId?: string | number | null | undefined;
+  projectResourceIds?: Array<string | number> | null | undefined;
+  relationIds?: Array<string | number> | null | undefined;
+  reminders?: Array<ReminderInput> | null | undefined;
+  routineLinks?: Array<EventRoutineLinkInput> | null | undefined;
+  startDate?: string | null | undefined;
+  /** Null: none. */
+  startTime?: string | null | undefined;
+  taskIds?: Array<string | number> | null | undefined;
+  /** Travel time back, in minutes; omitted: unchanged. */
+  travelAfter?: number | null | undefined;
+  /** Travel time there, in minutes; omitted: unchanged. */
+  travelBefore?: number | null | undefined;
 };
 
 /** Scope of a change to a recurring event. */
@@ -936,6 +997,10 @@ export type RoutinePatch = {
   categoryIds?: Array<string | number> | null | undefined;
   /** Fields emptied on purpose (« Vider »; START_DATE and RECURRENCE refused). A field given a value becomes its own. */
   clear?: Array<RoutineInheritableField> | null | undefined;
+  /** « Temps morts », 20 at most. */
+  deadTimes?: Array<DeadTimeInput> | null | undefined;
+  /** Empty: none. */
+  description?: string | null | undefined;
   /** HH:MM; null: no limit. */
   dueTime?: string | null | undefined;
   /** HH:MM; null: no limit. */
@@ -943,6 +1008,10 @@ export type RoutinePatch = {
   /** Fields made inherited from its parent again (« Rétablir l’héritage »); a sub-routine only. */
   inherit?: Array<RoutineInheritableField> | null | undefined;
   label?: string | null | undefined;
+  /** Documents of the library linked. */
+  libraryDocumentIds?: Array<string | number> | null | undefined;
+  /** 20 at most, http or https. */
+  links?: Array<ItemLinkInput> | null | undefined;
   /** Null: none (its point too). */
   location?: string | null | undefined;
   /** Point of the location; none: unknown. */
@@ -960,6 +1029,8 @@ export type RoutinePatch = {
   priorityId?: string | number | null | undefined;
   /** Null: none. */
   projectId?: string | number | null | undefined;
+  /** Documents of its project tree linked. */
+  projectResourceIds?: Array<string | number> | null | undefined;
   recurrence?: unknown;
   relatedIds?: Array<string | number> | null | undefined;
   /** Minutes (24 hours at most) before the lowest date and time of an occurrence, or a time of its first day. */
@@ -1214,6 +1285,15 @@ export type SprintInput = {
   goal?: string | null | undefined;
   label: string;
   startDate: string;
+};
+
+/** Changes of a sprint (omitted fields unchanged). */
+export type SprintPatch = {
+  endDate?: string | null | undefined;
+  /** Empty or null: none. */
+  goal?: string | null | undefined;
+  label?: string | null | undefined;
+  startDate?: string | null | undefined;
 };
 
 export type StockCountInput = {
@@ -2340,13 +2420,13 @@ export type CreateAlarmMutationVariables = Exact<{
 
 export type CreateAlarmMutation = { createAlarm: { id: string } };
 
-export type UpdateAlarmMutationVariables = Exact<{
+export type PatchAlarmMutationVariables = Exact<{
   id: string | number;
-  input: AlarmInput;
+  input: AlarmPatch;
 }>;
 
 
-export type UpdateAlarmMutation = { updateAlarm: { id: string } };
+export type PatchAlarmMutation = { patchAlarm: { id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, frequency: AlarmFrequency, interval: number, weekdays: Array<number>, endDate: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string } };
 
 export type DeleteAlarmMutationVariables = Exact<{
   id: string | number;
@@ -2760,6 +2840,15 @@ export type DeleteCalendarEventMutationVariables = Exact<{
 
 
 export type DeleteCalendarEventMutation = { deleteCalendarEvent: boolean };
+
+export type PatchCalendarEventMutationVariables = Exact<{
+  id: string | number;
+  input: CalendarEventPatch;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type PatchCalendarEventMutation = { patchCalendarEvent: Array<{ key: string, eventId: string, occurrenceDate: string | null, modified: boolean, label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, start: string, end: string, recurrence: unknown, seriesStartDate: string, travelBefore: number, travelAfter: number, projectId: string | null, calendarId: string, busy: boolean, archived: boolean, contributorIds: Array<string>, relationIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, taskIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, savedCountdownIds: Array<string>, calledOff: boolean, reason: string | null, trackedSeconds: number, lastShownDate: string | null, firstShownDate: string | null, links: Array<{ url: string, label: string }>, seriesHours: { startTime: string | null, endTime: string | null, weekdayHours: Array<{ weekdays: Array<number>, startTime: string, endTime: string }> }, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, routineLinks: Array<{ routineId: string, date: string, shownDate: string }>, postponedFrom: { eventId: string, date: string | null, label: string } | null, postponedTo: Array<{ eventId: string, label: string, startDate: string, startTime: string | null }>, series: { label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, endDate: string, travelBefore: number, travelAfter: number, links: Array<{ url: string, label: string }> } | null }> };
 
 export type BirthdaysQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -3741,6 +3830,8 @@ export type DeleteProjectStatusMutationVariables = Exact<{
 
 export type DeleteProjectStatusMutation = { deleteProjectStatus: boolean };
 
+export type RoutineFieldsFragment = { id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, moves: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, moves: unknown } };
+
 export type RoutinesDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -3828,7 +3919,7 @@ export type PatchRoutineMutationVariables = Exact<{
 }>;
 
 
-export type PatchRoutineMutation = { patchRoutine: { removedLinks: number } };
+export type PatchRoutineMutation = { patchRoutine: { removedLinks: number, routines: Array<{ id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, moves: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, moves: unknown } }> } };
 
 export type MoveRoutineMutationVariables = Exact<{
   id: string | number;
@@ -4934,11 +5025,11 @@ export type CreateSprintMutation = { createSprint: string };
 
 export type UpdateSprintMutationVariables = Exact<{
   id: string | number;
-  input: SprintInput;
+  input: SprintPatch;
 }>;
 
 
-export type UpdateSprintMutation = { updateSprint: boolean };
+export type UpdateSprintMutation = { updateSprint: { id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string } };
 
 export type DeleteSprintMutationVariables = Exact<{
   id: string | number;
@@ -6009,6 +6100,153 @@ export const ProjectFieldsFragmentDoc = new TypedDocumentString(`
   position
   iconUrl
 }`, {"fragmentName":"ProjectFields"}) as unknown as TypedDocumentString<ProjectFieldsFragment, unknown>;
+export const DeadTimeFieldsFragmentDoc = new TypedDocumentString(`
+    fragment DeadTimeFields on DeadTime {
+  label
+  minutes
+  ringtone
+}
+    `, {"fragmentName":"DeadTimeFields"}) as unknown as TypedDocumentString<DeadTimeFieldsFragment, unknown>;
+export const FieldOriginFieldsFragmentDoc = new TypedDocumentString(`
+    fragment FieldOriginFields on FieldOrigin {
+  field
+  state
+  source
+  sourceId
+}
+    `, {"fragmentName":"FieldOriginFields"}) as unknown as TypedDocumentString<FieldOriginFieldsFragment, unknown>;
+export const RoutineFieldsFragmentDoc = new TypedDocumentString(`
+    fragment RoutineFields on Routine {
+  id
+  label
+  description
+  categoryIds
+  priorityId
+  typeId
+  parentId
+  startDate
+  recurrence
+  fromTime
+  dueTime
+  slotCondition
+  moments
+  reminders {
+    ...ReminderFields
+  }
+  deadTimes {
+    ...DeadTimeFields
+  }
+  savedCountdownIds
+  reminderOccurrences {
+    date
+    dueDate
+    day
+    firstDay
+    slots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+    openingSlots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+  }
+  cases
+  moves
+  done
+  hasSubRoutines
+  slots {
+    index
+    fromTime
+    dueTime
+    optional
+    done
+    doneAt
+    windows
+    possible
+    endDays
+    endTime
+    duration
+    at
+  }
+  windowFrom
+  windowTo
+  location
+  locationLat
+  locationLon
+  links {
+    url
+    label
+  }
+  travelBefore
+  travelAfter
+  projectId
+  position
+  archived
+  assigneeIds
+  beneficiaryIds
+  beneficiaryRelationIds
+  libraryDocumentIds
+  projectResourceIds
+  requiredIds
+  relatedIds
+  currentDate
+  currentDueDate
+  currentLateFrom
+  currentRuleDueDate
+  firstDate
+  nextDate
+  nextDueDate
+  nextRuleDueDate
+  doneDates
+  lastDoneAt
+  trackedSeconds
+  opensOn
+  inheritedFields
+  inheritance {
+    ...FieldOriginFields
+  }
+  effective {
+    projectId
+    assigneeIds
+    beneficiaryIds
+    beneficiaryRelationIds
+    categoryIds
+    priorityId
+    slotCondition
+    opensOn
+    location
+    locationLat
+    locationLon
+    startDate
+    recurrence
+    cases
+    moments
+    moves
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment DeadTimeFields on DeadTime {
+  label
+  minutes
+  ringtone
+}
+fragment FieldOriginFields on FieldOrigin {
+  field
+  state
+  source
+  sourceId
+}`, {"fragmentName":"RoutineFields"}) as unknown as TypedDocumentString<RoutineFieldsFragment, unknown>;
 export const TaskAutomationFieldsFragmentDoc = new TypedDocumentString(`
     fragment TaskAutomationFields on TaskAutomation {
   id
@@ -6082,21 +6320,6 @@ export const TaskLabelFieldsFragmentDoc = new TypedDocumentString(`
   position
 }
     `, {"fragmentName":"TaskLabelFields"}) as unknown as TypedDocumentString<TaskLabelFieldsFragment, unknown>;
-export const FieldOriginFieldsFragmentDoc = new TypedDocumentString(`
-    fragment FieldOriginFields on FieldOrigin {
-  field
-  state
-  source
-  sourceId
-}
-    `, {"fragmentName":"FieldOriginFields"}) as unknown as TypedDocumentString<FieldOriginFieldsFragment, unknown>;
-export const DeadTimeFieldsFragmentDoc = new TypedDocumentString(`
-    fragment DeadTimeFields on DeadTime {
-  label
-  minutes
-  ringtone
-}
-    `, {"fragmentName":"DeadTimeFields"}) as unknown as TypedDocumentString<DeadTimeFieldsFragment, unknown>;
 export const TaskFieldsFragmentDoc = new TypedDocumentString(`
     fragment TaskFields on Task {
   id
@@ -7292,13 +7515,32 @@ export const CreateAlarmDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<CreateAlarmMutation, CreateAlarmMutationVariables>;
-export const UpdateAlarmDocument = new TypedDocumentString(`
-    mutation UpdateAlarm($id: ID!, $input: AlarmInput!) {
-  updateAlarm(id: $id, input: $input) {
-    id
+export const PatchAlarmDocument = new TypedDocumentString(`
+    mutation PatchAlarm($id: ID!, $input: AlarmPatch!) {
+  patchAlarm(id: $id, input: $input) {
+    ...AlarmFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateAlarmMutation, UpdateAlarmMutationVariables>;
+    fragment AlarmFields on Alarm {
+  id
+  label
+  note
+  type
+  startDate
+  time
+  frequency
+  interval
+  weekdays
+  endDate
+  recurrence
+  exceptions
+  minutes
+  projectId
+  taskId
+  enabled
+  lastFiredAt
+  createdAt
+}`) as unknown as TypedDocumentString<PatchAlarmMutation, PatchAlarmMutationVariables>;
 export const DeleteAlarmDocument = new TypedDocumentString(`
     mutation DeleteAlarm($id: ID!) {
   deleteAlarm(id: $id)
@@ -8063,6 +8305,107 @@ export const DeleteCalendarEventDocument = new TypedDocumentString(`
   deleteCalendarEvent(id: $id, scope: $scope, occurrenceDate: $occurrenceDate)
 }
     `) as unknown as TypedDocumentString<DeleteCalendarEventMutation, DeleteCalendarEventMutationVariables>;
+export const PatchCalendarEventDocument = new TypedDocumentString(`
+    mutation PatchCalendarEvent($id: ID!, $input: CalendarEventPatch!, $confirmLoss: Boolean) {
+  patchCalendarEvent(id: $id, input: $input, confirmLoss: $confirmLoss) {
+    ...CalendarEventOccurrenceFields
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment CalendarEventOccurrenceFields on CalendarEventOccurrence {
+  key
+  eventId
+  occurrenceDate
+  modified
+  label
+  description
+  location
+  locationLat
+  locationLon
+  links {
+    url
+    label
+  }
+  allDay
+  startDate
+  startTime
+  endDate
+  endTime
+  start
+  end
+  recurrence
+  seriesStartDate
+  seriesHours {
+    startTime
+    endTime
+    weekdayHours {
+      weekdays
+      startTime
+      endTime
+    }
+  }
+  reminders {
+    ...ReminderFields
+  }
+  travelBefore
+  travelAfter
+  projectId
+  calendarId
+  busy
+  archived
+  contributorIds
+  relationIds
+  beneficiaryIds
+  beneficiaryRelationIds
+  categoryIds
+  taskIds
+  libraryDocumentIds
+  projectResourceIds
+  savedCountdownIds
+  routineLinks {
+    routineId
+    date
+    shownDate
+  }
+  calledOff
+  reason
+  postponedFrom {
+    eventId
+    date
+    label
+  }
+  postponedTo {
+    eventId
+    label
+    startDate
+    startTime
+  }
+  trackedSeconds
+  lastShownDate
+  firstShownDate
+  series {
+    label
+    description
+    location
+    locationLat
+    locationLon
+    links {
+      url
+      label
+    }
+    allDay
+    startDate
+    endDate
+    travelBefore
+    travelAfter
+  }
+}`) as unknown as TypedDocumentString<PatchCalendarEventMutation, PatchCalendarEventMutationVariables>;
 export const BirthdaysDocument = new TypedDocumentString(`
     query Birthdays {
   birthdays(archived: true) {
@@ -9501,117 +9844,7 @@ export const RoutinesDataDocument = new TypedDocumentString(`
     position
   }
   routines {
-    id
-    label
-    description
-    categoryIds
-    priorityId
-    typeId
-    parentId
-    startDate
-    recurrence
-    fromTime
-    dueTime
-    slotCondition
-    moments
-    reminders {
-      ...ReminderFields
-    }
-    deadTimes {
-      ...DeadTimeFields
-    }
-    savedCountdownIds
-    reminderOccurrences {
-      date
-      dueDate
-      day
-      firstDay
-      slots {
-        slot
-        fromTime
-        dueTime
-        endDays
-      }
-      openingSlots {
-        slot
-        fromTime
-        dueTime
-        endDays
-      }
-    }
-    cases
-    moves
-    done
-    hasSubRoutines
-    slots {
-      index
-      fromTime
-      dueTime
-      optional
-      done
-      doneAt
-      windows
-      possible
-      endDays
-      endTime
-      duration
-      at
-    }
-    windowFrom
-    windowTo
-    location
-    locationLat
-    locationLon
-    links {
-      url
-      label
-    }
-    travelBefore
-    travelAfter
-    projectId
-    position
-    archived
-    assigneeIds
-    beneficiaryIds
-    beneficiaryRelationIds
-    libraryDocumentIds
-    projectResourceIds
-    requiredIds
-    relatedIds
-    currentDate
-    currentDueDate
-    currentLateFrom
-    currentRuleDueDate
-    firstDate
-    nextDate
-    nextDueDate
-    nextRuleDueDate
-    doneDates
-    lastDoneAt
-    trackedSeconds
-    opensOn
-    inheritedFields
-    inheritance {
-      ...FieldOriginFields
-    }
-    effective {
-      projectId
-      assigneeIds
-      beneficiaryIds
-      beneficiaryRelationIds
-      categoryIds
-      priorityId
-      slotCondition
-      opensOn
-      location
-      locationLat
-      locationLon
-      startDate
-      recurrence
-      cases
-      moments
-      moves
-    }
+    ...RoutineFields
   }
 }
     fragment ReminderFields on Reminder {
@@ -9625,6 +9858,119 @@ fragment DeadTimeFields on DeadTime {
   label
   minutes
   ringtone
+}
+fragment RoutineFields on Routine {
+  id
+  label
+  description
+  categoryIds
+  priorityId
+  typeId
+  parentId
+  startDate
+  recurrence
+  fromTime
+  dueTime
+  slotCondition
+  moments
+  reminders {
+    ...ReminderFields
+  }
+  deadTimes {
+    ...DeadTimeFields
+  }
+  savedCountdownIds
+  reminderOccurrences {
+    date
+    dueDate
+    day
+    firstDay
+    slots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+    openingSlots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+  }
+  cases
+  moves
+  done
+  hasSubRoutines
+  slots {
+    index
+    fromTime
+    dueTime
+    optional
+    done
+    doneAt
+    windows
+    possible
+    endDays
+    endTime
+    duration
+    at
+  }
+  windowFrom
+  windowTo
+  location
+  locationLat
+  locationLon
+  links {
+    url
+    label
+  }
+  travelBefore
+  travelAfter
+  projectId
+  position
+  archived
+  assigneeIds
+  beneficiaryIds
+  beneficiaryRelationIds
+  libraryDocumentIds
+  projectResourceIds
+  requiredIds
+  relatedIds
+  currentDate
+  currentDueDate
+  currentLateFrom
+  currentRuleDueDate
+  firstDate
+  nextDate
+  nextDueDate
+  nextRuleDueDate
+  doneDates
+  lastDoneAt
+  trackedSeconds
+  opensOn
+  inheritedFields
+  inheritance {
+    ...FieldOriginFields
+  }
+  effective {
+    projectId
+    assigneeIds
+    beneficiaryIds
+    beneficiaryRelationIds
+    categoryIds
+    priorityId
+    slotCondition
+    opensOn
+    location
+    locationLat
+    locationLon
+    startDate
+    recurrence
+    cases
+    moments
+    moves
+  }
 }
 fragment FieldOriginFields on FieldOrigin {
   field
@@ -9694,9 +10040,142 @@ export const PatchRoutineDocument = new TypedDocumentString(`
     restoredMoves: $restoredMoves
   ) {
     removedLinks
+    routines {
+      ...RoutineFields
+    }
   }
 }
-    `) as unknown as TypedDocumentString<PatchRoutineMutation, PatchRoutineMutationVariables>;
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment DeadTimeFields on DeadTime {
+  label
+  minutes
+  ringtone
+}
+fragment RoutineFields on Routine {
+  id
+  label
+  description
+  categoryIds
+  priorityId
+  typeId
+  parentId
+  startDate
+  recurrence
+  fromTime
+  dueTime
+  slotCondition
+  moments
+  reminders {
+    ...ReminderFields
+  }
+  deadTimes {
+    ...DeadTimeFields
+  }
+  savedCountdownIds
+  reminderOccurrences {
+    date
+    dueDate
+    day
+    firstDay
+    slots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+    openingSlots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+  }
+  cases
+  moves
+  done
+  hasSubRoutines
+  slots {
+    index
+    fromTime
+    dueTime
+    optional
+    done
+    doneAt
+    windows
+    possible
+    endDays
+    endTime
+    duration
+    at
+  }
+  windowFrom
+  windowTo
+  location
+  locationLat
+  locationLon
+  links {
+    url
+    label
+  }
+  travelBefore
+  travelAfter
+  projectId
+  position
+  archived
+  assigneeIds
+  beneficiaryIds
+  beneficiaryRelationIds
+  libraryDocumentIds
+  projectResourceIds
+  requiredIds
+  relatedIds
+  currentDate
+  currentDueDate
+  currentLateFrom
+  currentRuleDueDate
+  firstDate
+  nextDate
+  nextDueDate
+  nextRuleDueDate
+  doneDates
+  lastDoneAt
+  trackedSeconds
+  opensOn
+  inheritedFields
+  inheritance {
+    ...FieldOriginFields
+  }
+  effective {
+    projectId
+    assigneeIds
+    beneficiaryIds
+    beneficiaryRelationIds
+    categoryIds
+    priorityId
+    slotCondition
+    opensOn
+    location
+    locationLat
+    locationLon
+    startDate
+    recurrence
+    cases
+    moments
+    moves
+  }
+}
+fragment FieldOriginFields on FieldOrigin {
+  field
+  state
+  source
+  sourceId
+}`) as unknown as TypedDocumentString<PatchRoutineMutation, PatchRoutineMutationVariables>;
 export const MoveRoutineDocument = new TypedDocumentString(`
     mutation MoveRoutine($id: ID!, $beforeId: ID, $parentId: ID, $categoryIds: [ID!], $confirmLoss: Boolean) {
   moveRoutine(
@@ -11299,10 +11778,20 @@ export const CreateSprintDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateSprintMutation, CreateSprintMutationVariables>;
 export const UpdateSprintDocument = new TypedDocumentString(`
-    mutation UpdateSprint($id: ID!, $input: SprintInput!) {
-  updateSprint(id: $id, input: $input)
+    mutation UpdateSprint($id: ID!, $input: SprintPatch!) {
+  updateSprint(id: $id, input: $input) {
+    ...SprintFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateSprintMutation, UpdateSprintMutationVariables>;
+    fragment SprintFields on Sprint {
+  id
+  archived
+  projectId
+  label
+  goal
+  startDate
+  endDate
+}`) as unknown as TypedDocumentString<UpdateSprintMutation, UpdateSprintMutationVariables>;
 export const DeleteSprintDocument = new TypedDocumentString(`
     mutation DeleteSprint($id: ID!) {
   deleteSprint(id: $id)

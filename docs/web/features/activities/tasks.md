@@ -49,7 +49,7 @@ Hooks et constantes exportés :
 | `useBulkTaskMutations()`      | `{ update, transfer, undoTransfer, archive, remove }` : `bulkUpdateTasks` (avec `restoring`), `bulkTransferTasks` (`{ removedLinks, lost }`), `undoTaskTransfer` (annulation d’un transfert, tout ou rien : `{ moves, links }`), `bulkSetTasksArchived`, `bulkDeleteTasks`. |
 | `useMilestoneMutations()`     | `{ create, update, remove, move }` ; `update` écrit le jalon rendu (`MilestoneFields`), son échéance recharge les tâches (celles qui la suivent) ; `move` (interne `useMoveMilestone`) réordonne le cache tout de suite. |
 | `writeContributor(queryClient, contributor)` | Écrit un contributeur enregistré dans les données des tâches (réponse de `update` des contributeurs et de `updateMember` de la trésorerie). |
-| `useSprintMutations()`        | `{ create, update, remove }`.                                                                                                                   |
+| `useSprintMutations()`        | `{ create, update, remove }` ; `update` envoie les champs changés seulement (`SprintPatch`) et écrit le sprint rendu dans les données des tâches, ses dates rechargeant les tâches (celles qui les suivent). |
 
 Interne : `LabelDocuments` (documents CRUD par type de libellé), `useTasksMutation`, `useMoveMilestone`, documents `*Document`.
 

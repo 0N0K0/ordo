@@ -68,6 +68,7 @@ export function BaseLists() {
         // eslint-disable-next-line no-restricted-syntax -- the base lists are the tabs of the page, not a settings list.
         <SettingsItemForm<ShoppingBaseList>
           kind="SHOPPING_BASE_LIST"
+          shownIn={[shoppingKey]}
           item={baseList}
           colorRequired={false}
           schema={schema}

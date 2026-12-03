@@ -41,6 +41,7 @@ import { AssigneesSelect, LabelSelect, ProjectSelect } from '../../tasks/compone
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useRoutineMutations, useRoutinesData, type Routine } from '../api';
 import { blockedRoutineIds, cancelledOn, DAILY, linkableRoutine, listedOf, panelOccurrence, routineTreeOptions, ruleOf } from '../lib/routine-format';
+import { routinePatch } from '../lib/routine-patch';
 import * as fmt from '../../../lib/format';
 import { RoutinePlace, RoutineReminders, RoutineRepetition } from './RoutineSchedule';
 import { treeSelectProps } from '../../../components/tree/tree-select';
@@ -238,7 +239,7 @@ export interface RoutineFormProps {
 export function RoutineForm({ routine, parent, categoryId = null, projectId = null, startDate, occurrenceDate = null, onDone }: RoutineFormProps) {
   const { data } = useRoutinesData();
   const { context } = useTaskContext();
-  const { create, update } = useRoutineMutations();
+  const { create, patch } = useRoutineMutations();
   const categoryItems = useRoutineCategoryItems();
   const convert = useConvertActivity();
   const rowActionsOf = useRoutineRowsActions();
@@ -321,9 +322,14 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
   // Moves restored in the repetition modal: sent with the save of the repetition that follows, all or nothing.
   const restoredMoves = useRef<string[]>([]);
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
-    // Only the save of the repetition takes them (another field saved before it does not).
+    // The fields changed only (`routinePatch`); the moves restored only with the save of the repetition (another field
+    // saved before it does not take them).
     save: routine
-      ? (changes, values) => update.mutateAsync({ id: routine.id, input: inputOf(values), restoredMoves: ROUTINE_REPETITION_KEYS.some((key) => key in changes) ? restoredMoves.current.splice(0) : [] })
+      ? (changes) =>
+          patch.mutateAsync({
+            id: routine.id,
+            input: { ...routinePatch(changes, current ?? routine), ...(ROUTINE_REPETITION_KEYS.some((key) => key in changes) && { restoredMoves: restoredMoves.current.splice(0) }) },
+          })
       : null,
     schema: routineSchema,
     saved: current && routineFormValues(current),

@@ -879,8 +879,10 @@ const CreateSprintDocument = graphql(`
 `);
 
 const UpdateSprintDocument = graphql(`
-  mutation UpdateSprint($id: ID!, $input: SprintInput!) {
-    updateSprint(id: $id, input: $input)
+  mutation UpdateSprint($id: ID!, $input: SprintPatch!) {
+    updateSprint(id: $id, input: $input) {
+      ...SprintFields
+    }
   }
 `);
 
@@ -904,7 +906,12 @@ interface SprintInputValues {
 export function useSprintMutations() {
   return {
     create: useTasksMutation(async (variables: { projectId: string; input: SprintInputValues }) => (await execute(CreateSprintDocument, variables)).createSprint),
-    update: useTasksMutation(async (variables: { id: string; input: SprintInputValues }) => (await execute(UpdateSprintDocument, variables)).updateSprint),
+    // Some fields: the sprint written from the answer; its dates reload the tasks (those following them).
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<SprintInputValues> }) => (await execute(UpdateSprintDocument, variables)).updateSprint, {
+      invalidate: ({ input }) => touchedKeys(input, { label: [], goal: [] }, [tasksQueryKey]),
+      holds: [tasksQueryKey],
+      written: (queryClient, sprint) => patchQuery<TasksData>(queryClient, tasksQueryKey, (data) => ({ ...data, sprints: replacedById(data.sprints, sprint) })),
+    }),
     remove: useTasksMutation(async (variables: { id: string }) => (await execute(DeleteSprintDocument, variables)).deleteSprint),
   };
 }

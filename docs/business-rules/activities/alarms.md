@@ -31,7 +31,7 @@ Supprimer la tâche supprime ses alarmes (`onDelete: Cascade`) ; la transformer 
 - `weekdays` : gardés (dédoublonnés et triés) seulement pour `frequency = WEEKLY`.
 - `recurrence` : null pour `TRACKING_DURATION` ou sans répétition ; sinon son rythme seul, ses exceptions dans `exceptions` (`repetitionData`, `apps/api/src/services/core/repetition.ts`) : celles envoyées, sinon celles rangées, retirées quand elles ne sont plus des jours de la règle ; aucune sans répétition.
 - L’interface envoie aussi les anciens champs dérivés de la répétition (`legacyFields` : fréquence, intervalle, jours, fin ; `YEARLY` envoyé comme `MONTHLY`) pour les anciens clients.
-- Modification (`updateAlarm`) : `lastFiredAt` remis à maintenant : une programmation changée repart de zéro, les occurrences déjà passées ne sonnent pas.
+- Modification (`patchAlarm`, les champs changés seulement, vérifiés comme l’alarme entière ; ses exceptions gardées sauf données) : `lastFiredAt` remis à maintenant : une programmation changée repart de zéro, les occurrences déjà passées ne sonnent pas.
 - Suppression : définitive (« Alarme » introuvable sinon).
 - Liste (`alarms`) : triée par `startDate`, `time`, `createdAt` croissants.
 

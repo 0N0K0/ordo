@@ -9,7 +9,7 @@ import { AddressInput } from './AddressInput';
 import { useLocationDraft } from '../hooks/use-location-draft';
 import { addressOf } from '../lib/location';
 import type { UseFormReturnType } from '@mantine/form';
-import { pickedAddress, usePlaceMutations, usePlaces, type Place } from '../api';
+import { pickedAddress, placesKey, usePlaceMutations, usePlaces, type Place } from '../api';
 import { LazyPlaceMap } from './LazyPlaceMap';
 import classes from './PlacesManager.module.css';
 
@@ -97,6 +97,7 @@ export function PlacesManager() {
         <div className={classes.side}>
           <SettingsList<Place, PlaceAddressValues>
             kind="PLACE"
+            shownIn={[placesKey]}
             nested
             withParent={false}
             colorRequired={false}

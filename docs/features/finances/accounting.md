@@ -320,7 +320,7 @@ Le profil s’enregistre champ par champ : chaque champ dès qu’il change (tex
 
 ## Numérotation
 
-Section « Numérotation » sous « Ma société » : pour une année (précédente, courante, suivante), le « Prochain numéro » de chaque type (Devis D, Facture F, Facture d’acompte FA, Avoir A) avec l’« Aperçu » du numéro (« F2600042 ») et « Enregistrer ». C’est le seul bouton « Enregistrer » voulu d’un réglage existant dans toute l’app (exception voulue à l’enregistrement champ par champ) : les numéros des documents doivent se suivre sans trou ni doublon, alors changer un compteur demande une validation délibérée, pas un enregistrement à chaque chiffre tapé. Le minimum est le numéro qui suit le dernier attribué. Toast « Numérotation enregistrée. ».
+Section « Numérotation » sous « Ma société » : pour une année (précédente, courante, suivante), le « Prochain numéro » de chaque type (Devis D, Facture F, Facture d’acompte FA, Avoir A) avec l’« Aperçu » du numéro (« F2600042 ») et « Enregistrer ». C’est le seul bouton « Enregistrer » voulu d’un réglage existant dans toute l’app, hors des champs qui ne valent qu’ensemble ([UX](../../ux.md#où-se-trouvent-les-formulaires)) (exception voulue à l’enregistrement champ par champ) : les numéros des documents doivent se suivre sans trou ni doublon, alors changer un compteur demande une validation délibérée, pas un enregistrement à chaque chiffre tapé. Le minimum est le numéro qui suit le dernier attribué. Toast « Numérotation enregistrée. ».
 
 ## Export ZIP
 

@@ -155,7 +155,7 @@ export interface FieldSave<Values> {
  * @param {unknown} b Value.
  * @returns {boolean} Whether they are the same.
  */
-const sameValue = (a: unknown, b: unknown): boolean => a === b || (!(a instanceof Blob) && !(b instanceof Blob) && JSON.stringify(a ?? null) === JSON.stringify(b ?? null));
+export const sameValue = (a: unknown, b: unknown): boolean => a === b || (!(a instanceof Blob) && !(b instanceof Blob) && JSON.stringify(a ?? null) === JSON.stringify(b ?? null));
 
 /**
  * Field of a path of the form: its first segment (`links.0.url` → `links`).

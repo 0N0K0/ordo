@@ -3,7 +3,7 @@ import { OccurrenceButton } from '../../../components/actions/OccurrenceButton';
 import { Fieldset, Group, Stack, Text, Switch } from '@mantine/core';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
 import { changedScheduleSlot, inheritedExceptionRefusal, routineSlotSchema, scheduleSlotTimeSchema, slotOnceChanged, slotWords, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type FormEvent } from 'react';
 import { openRoutineForm } from '../../routines/lib/open-routine-form';
 import { OccurrenceOpening } from '../../routines/components/OccurrenceOpening';
 import { RoutineOccurrenceTick } from './RoutineOccurrenceTick';
@@ -12,7 +12,8 @@ import { occurrenceBoundByParent } from '../../routines/lib/routine-format';
 import { parentExceptionAction } from '../../../components/recurrence/exceptions';
 import type { RoutineOccurrenceRef } from '../hooks/calendar-edits';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
-import { useAppForm, useFieldSave } from '../../../lib/form';
+import { formCallbacks, useAppForm, useFieldSave } from '../../../lib/form';
+import { FormActions } from '../../../components/dialogs/FormActions';
 import { useRoutineMutations } from '../../routines/api';
 import { ruleScheduleInput, useScheduleTypes, useWorkScheduleMutations, useWorkSchedules, type CalendarEventScope } from '../api';
 import { useScheduleConversion } from '../hooks/use-schedule-conversion';
@@ -155,8 +156,8 @@ interface OccurrenceValues extends Record<string, unknown> {
 }
 
 /**
- * Panel of an occurrence of a routine from the calendar: its day and the times of one of its times of the day, each
- * saved as soon as it changes for the occurrences chosen when the panel opened (`scope`: this one, an
+ * Panel of an occurrence of a routine from the calendar: its day and the times of one of its times of the day, which
+ * only make sense together: saved together by « Enregistrer » (never at each change) for the occurrences chosen when the panel opened (`scope`: this one, an
  * exception; it and the following ones; all; null: none chosen, read only); « Annuler » (struck through, kept) or
  * « Supprimer » it (this one, or it and the following ones); or opening the routine.
  * Its time of the day is ticked there too (`RoutineOccurrenceTick`: « Faite le », its time changed, unticked), from its
@@ -195,34 +196,49 @@ export function RoutineOccurrenceForm({
   const archived = occurrence.archived || Boolean(cachedRoutine?.archived);
   // Following an exception of its parent: changed from its parent only (read only here, the parent opened instead).
   const boundParent = occurrenceBoundByParent(cachedRoutine ?? occurrence.routine, ruleDay) ? routines?.routines.find((item) => item.id === occurrence.routine.parentId) : undefined;
-  const base = useAppForm<OccurrenceValues>({
+  const form = useAppForm<OccurrenceValues>({
     initialValues: { date: occurrence.dueDate, fromTime: occurrence.slot.fromTime, dueTime: occurrence.slot.dueTime, optional: false },
     schema: routineSlotSchema,
   });
   const reading = scope === null;
-  const { form, saving } = useFieldSave(base, {
-    save:
-      occurrence.cancelled || archived || boundParent || scope === null
-        ? null
-        : async (_changes, values) => {
-            day.current = await changeOccurrence.mutateAsync({
-              id: occurrence.routine.id,
-              date: day.current,
-              scope,
-              // Its day kept (its real due day shown): its due day by its rule, never a move to its real one.
-              to: values.date === (current?.dueDate ?? occurrence.dueDate) ? (current?.ruleDueDate ?? occurrence.ruleDueDate ?? values.date) : values.date,
-              slot: occurrence.slot.index,
-              fromTime: values.fromTime,
-              dueTime: values.dueTime,
-            });
-          },
-    schema: routineSlotSchema,
-    saved: current && currentSlot ? { date: current.dueDate, fromTime: currentSlot.fromTime, dueTime: currentSlot.dueTime, optional: false } : undefined,
-  });
-  // Moved elsewhere (another tab, the calendar): the next saves change it where it is now.
+  const saving = changeOccurrence.isPending;
+  // Changed elsewhere (dragged in the calendar, another tab): taken while nothing is changed here.
+  const saved = current && currentSlot ? { date: current.dueDate, fromTime: currentSlot.fromTime, dueTime: currentSlot.dueTime, optional: false } : null;
+  const savedKey = saved && JSON.stringify(saved);
+  useEffect(() => {
+    if (!saved || form.isDirty()) return;
+    form.setValues(saved);
+    form.resetDirty(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- followed by its value.
+  }, [savedKey]);
+  // Moved elsewhere (another tab, the calendar): the next save changes it where it is now.
   useEffect(() => {
     if (current && !saving) day.current = current.date;
   }, [current, saving]);
+  /**
+   * Saves its day and times together, for the occurrences chosen when the panel opened (none chosen: nothing saved).
+   * @param {OccurrenceValues} values Values.
+   * @returns {void}
+   */
+  const submit = (values: OccurrenceValues) => {
+    if (scope === null) return;
+    changeOccurrence.mutate(
+      {
+        id: occurrence.routine.id,
+        date: day.current,
+        scope,
+        // Its day kept (its real due day shown): its due day by its rule, never a move to its real one.
+        to: values.date === (current?.dueDate ?? occurrence.dueDate) ? (current?.ruleDueDate ?? occurrence.ruleDueDate ?? values.date) : values.date,
+        slot: occurrence.slot.index,
+        fromTime: values.fromTime,
+        dueTime: values.dueTime,
+      },
+      formCallbacks(form, 'Occurrence modifiée.', (date) => {
+        day.current = date;
+        form.resetDirty(values);
+      }),
+    );
+  };
   const openRoutine = (
     <ActionButton
       priority="tertiary"
@@ -278,8 +294,8 @@ export function RoutineOccurrenceForm({
     );
   }
   return (
-    <Stack gap="md">
-      {!reading && <SaveStatus saving={saving} />}
+    <form onSubmit={(event: FormEvent<HTMLFormElement>) => form.onSubmit(submit)(event)}>
+      <Stack gap="md">
       <Text size="sm" c="dimmed">
         {scope === null ? READING_NOTE : SCOPE_NOTES[scope]}
       </Text>
@@ -312,12 +328,19 @@ export function RoutineOccurrenceForm({
           </ActionButton>
         </Group>
       ) : (
-        <Group gap={4}>
-          <OccurrenceButton action="cancel" onClick={onCancel} />
-          <OccurrenceButton action="delete" onClick={onDelete} />
-          {openRoutine}
-        </Group>
+        <FormActions
+          loading={saving}
+          disabled={!form.isDirty()}
+          danger={
+            <Group gap={4}>
+              <OccurrenceButton action="cancel" onClick={onCancel} />
+              <OccurrenceButton action="delete" onClick={onDelete} />
+              {openRoutine}
+            </Group>
+          }
+        />
       )}
-    </Stack>
+      </Stack>
+    </form>
   );
 }

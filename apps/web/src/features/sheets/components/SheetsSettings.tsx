@@ -5,7 +5,7 @@ import { SettingsList } from '../../../components/settings/SettingsList';
 import { PageSettings } from '../../../app/layout/PageSettings';
 import { ShoppingCategories } from '../../shopping/components/ShoppingCategories';
 import { ShoppingUnits } from '../../shopping/components/ShoppingUnits';
-import { useSheetCategories, useSheetMutations, useSheets } from '../api';
+import { sheetsKey, useSheetCategories, useSheetMutations, useSheets } from '../api';
 import { ColumnDefaults } from '../../../components/data-table/views/ColumnDefaults';
 import { useChecklistColumns, useSheetColumns, useSheetItemColumns } from '../hooks/use-sheet-columns';
 
@@ -27,6 +27,7 @@ export function SheetsSettings() {
     <Stack gap="md">
       <SettingsList
         kind="SHEET_CATEGORY"
+        shownIn={[sheetsKey]}
         title="Catégories de fiches"
         description="Classent les fiches (recettes, valises, trousses…) : une fiche peut en avoir plusieurs."
         noun="la catégorie"
@@ -35,7 +36,7 @@ export function SheetsSettings() {
         items={sheetCategories ?? []}
         usage={sheetUsage}
         schema={labelFormSchema}
-        {...listMutations({ create: mutations.createCategory, update: mutations.updateCategory, remove: mutations.deleteCategory })}
+        {...listMutations({ create: mutations.createCategory, update: mutations.updateCategory, remove: mutations.deleteCategory }, undefined, { patch: true })}
       />
       <ShoppingCategories />
       <ShoppingUnits />

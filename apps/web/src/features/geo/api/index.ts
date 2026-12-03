@@ -10,7 +10,7 @@ import { notifyFailure } from '../../../lib/notify';
 export type Place = PlacesQuery['places'][number];
 export type AddressSuggestion = SearchAddressesQuery['searchAddresses'][number];
 
-const placesKey = ['places'] as const;
+export const placesKey = ['places'] as const;
 
 const PlacesDocument = graphql(`
   query Places {

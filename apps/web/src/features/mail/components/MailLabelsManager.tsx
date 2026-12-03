@@ -1,7 +1,7 @@
 import { labelFormSchema } from '@ordo/shared';
 import { createdId } from '../../../components/settings/settings-api';
 import { SettingsList } from '../../../components/settings/SettingsList';
-import { useMailLabelMutations, useMailLabels } from '../api';
+import { mailQueryKey, useMailLabelMutations, useMailLabels } from '../api';
 
 /**
  * Flags of mails, as every settings list: added, edited (label, color, image), deleted, reordered by drag and drop.
@@ -14,6 +14,7 @@ export function MailLabelsManager() {
   return (
     <SettingsList
       kind="MAIL_LABEL"
+      shownIn={[mailQueryKey]}
       title="Drapeaux"
       description="Les drapeaux sont posés sur les mails côté serveur (mots-clés IMAP), ou gardés dans Ordo quand le serveur ne les accepte pas."
       noun="le drapeau"

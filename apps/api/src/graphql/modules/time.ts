@@ -167,6 +167,30 @@ const AlarmInput = builder.inputType('AlarmInput', {
   }),
 });
 
+const AlarmPatch = builder.inputType('AlarmPatch', {
+  description: 'Changes of an alarm (omitted fields unchanged; null empties the fields that may be empty).',
+  fields: (t) => ({
+    label: t.string(),
+    note: t.string(),
+    type: t.field({ type: AlarmTypeEnum }),
+    startDate: t.field({ type: 'Date' }),
+    time: t.string({ description: 'HH:MM, local time.' }),
+    frequency: t.field({ type: AlarmFrequencyEnum }),
+    interval: t.int(),
+    weekdays: t.intList({ description: '1 (Monday) to 7 (Sunday).' }),
+    endDate: t.field({ type: 'Date' }),
+    recurrence: t.field({ type: 'JSON', description: 'Repetition in the common form, its rhythm alone; null: it rings once.' }),
+    exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has.' }),
+    minutes: t.int(),
+    projectId: t.id(),
+    taskId: t.id(),
+    enabled: t.boolean(),
+  }),
+});
+
+/** Fields of an alarm that are never empty: null in a patch leaves them as they are. */
+const ALARM_REQUIRED = new Set(['label', 'type', 'frequency', 'interval', 'weekdays', 'enabled', 'exceptions']);
+
 /**
  * Alarm input with omitted optional fields as null.
  * @param {typeof AlarmInput.$inferInput} input GraphQL input.
@@ -313,10 +337,12 @@ builder.mutationFields((t) => ({
     args: { input: t.arg({ type: AlarmInput, required: true }) },
     resolve: async (query, _root, { input }) => reloaded(prisma.alarm, query, alarms.createAlarm(alarmInput(input))),
   }),
-  updateAlarm: t.prismaField({
+  patchAlarm: t.prismaField({
     type: 'Alarm',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: AlarmInput, required: true }) },
-    resolve: async (query, _root, { id, input }) => reloaded(prisma.alarm, query, alarms.updateAlarm(id, alarmInput(input))),
+    description: 'Changes some fields of an alarm (its panel), checked as the whole alarm; its schedule starts afresh, as for any change.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: AlarmPatch, required: true }) },
+    resolve: async (query, _root, { id, input }) =>
+      reloaded(prisma.alarm, query, alarms.patchAlarm(id, Object.fromEntries(Object.entries(input).filter(([key, value]) => value !== undefined && !(value === null && ALARM_REQUIRED.has(key)))) as Partial<AlarmInput>)),
   }),
   markAlarmFired: t.boolean({
     description: 'Records that an alarm rang for the occurrence at `at`.',

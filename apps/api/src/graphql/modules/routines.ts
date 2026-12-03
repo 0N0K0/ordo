@@ -9,6 +9,7 @@ import { convertRoutineToTask, convertTaskToRoutine } from '../../services/routi
 import type { Context } from '../context';
 import { perRequest } from '../batch';
 import { BY_POSITION } from '../../services/core/ordering';
+import { subtreeIds } from '../../services/core/trees';
 import { RemovedLinksResult, removedLinks } from '../removed-links';
 import { builder, type InputFields } from '../builder';
 import { locatedChanges, locatedInput, locationInputFields, TRAVEL_DESCRIPTIONS, travelInputFields } from '../located-fields';
@@ -519,6 +520,11 @@ const RoutinePatch = builder.inputType('RoutinePatch', {
   description: 'Changes of a routine (omitted fields unchanged).',
   fields: (t) => ({
     label: t.string(),
+    description: t.string({ description: 'Empty: none.' }),
+    links: t.field({ type: [ItemLinkInput], description: '20 at most, http or https.' }),
+    deadTimes: t.field({ type: [DeadTimeInput], description: '« Temps morts », 20 at most.' }),
+    libraryDocumentIds: t.idList({ description: 'Documents of the library linked.' }),
+    projectResourceIds: t.idList({ description: 'Documents of its project tree linked.' }),
     categoryIds: t.idList(),
     priorityId: t.id({ description: 'Null: none.' }),
     typeId: t.id({ description: 'Null: none.' }),
@@ -536,6 +542,19 @@ const RoutinePatch = builder.inputType('RoutinePatch', {
     ...repetitionChangeFields(t),
     moves: t.field({ type: 'JSON', description: ROUTINE_MOVES_INPUT }),
     ...routineInheritanceFields(t),
+  }),
+});
+
+/** Outcome of a patch of a routine: the links it removed, and the routine with its sub-routines (those following it) as saved. */
+const RoutinePatchResult = builder.objectRef<{ removedLinks: number; ids: string[] }>('RoutinePatchResult').implement({
+  description: 'Outcome of a patch of a routine.',
+  fields: (t) => ({
+    removedLinks: t.exposeInt('removedLinks', { description: 'Links removed because they left the project tree.' }),
+    routines: t.prismaField({
+      type: ['Routine'],
+      description: 'The routine and its sub-routines (their inherited values follow it), as saved.',
+      resolve: (query, result) => prisma.routine.findMany({ ...query, where: { id: { in: result.ids } }, orderBy: BY_POSITION }),
+    }),
   }),
 });
 
@@ -874,8 +893,9 @@ builder.mutationFields((t) => ({
       ),
   }),
   patchRoutine: t.field({
-    type: RemovedLinksResult,
-    description: 'Changes some fields of a routine (inline edits); moved to another project tree, it loses its links out of it (told back).',
+    type: RoutinePatchResult,
+    description:
+      'Changes some fields of a routine (its panel, inline edits): only what they touch is read again, checked and written; moved to another project tree, it loses its links out of it (told back). Gives back the routine and its sub-routines as saved.',
     args: {
       id: t.arg.id({ required: true }),
       input: t.arg({ type: RoutinePatch, required: true }),
@@ -885,6 +905,11 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { id, input, confirmLoss, restoredMoves }) => {
       const changes: Partial<RoutineInput> = {};
       if (input.label !== undefined && input.label !== null) changes.label = input.label;
+      if (input.description !== undefined) changes.description = input.description || null;
+      if (input.links) changes.links = input.links;
+      if (input.deadTimes) changes.deadTimes = input.deadTimes;
+      if (input.libraryDocumentIds) changes.libraryDocumentIds = input.libraryDocumentIds;
+      if (input.projectResourceIds) changes.projectResourceIds = input.projectResourceIds;
       if (input.categoryIds) changes.categoryIds = input.categoryIds;
       if (input.priorityId !== undefined) changes.priorityId = idOrNull(input.priorityId);
       if (input.typeId !== undefined) changes.typeId = idOrNull(input.typeId);
@@ -914,7 +939,8 @@ builder.mutationFields((t) => ({
       if (input.moments !== undefined && input.moments !== null) changes.moments = input.moments as RoutineInput['moments'];
       if (input.slotCondition !== undefined) changes.slotCondition = (input.slotCondition ?? null) as RoutineInput['slotCondition'];
       if (input.moves !== undefined && input.moves !== null) changes.moves = input.moves as RoutineInput['moves'];
-      return removedLinks(routines.withRestoredMoves(id, restoredMoves ?? [], () => routines.patchRoutine(id, changes, { confirmLoss: confirmLoss ?? false, inherit: input.inherit, clear: input.clear })));
+      const removed = await routines.withRestoredMoves(id, restoredMoves ?? [], () => routines.patchRoutine(id, changes, { confirmLoss: confirmLoss ?? false, inherit: input.inherit, clear: input.clear }));
+      return { removedLinks: removed, ids: await subtreeIds('routine', id) };
     },
   }),
   moveRoutine: t.boolean({

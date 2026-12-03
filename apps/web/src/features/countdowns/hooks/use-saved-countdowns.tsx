@@ -8,7 +8,7 @@ import type { SettingsItemKind } from '../../../components/settings/SettingsItem
 import { unarchived } from '../../../lib/archive';
 import { toastCallbacks } from '../../../lib/notify';
 import { useWorkspaces } from '../../workspaces/api';
-import { useCountdownMutations, useSavedCountdownMutations, useSavedCountdowns, type DeadTimeOutput, type SavedCountdown } from '../api';
+import { savedCountdownsQueryKey, useCountdownMutations, useSavedCountdownMutations, useSavedCountdowns, type DeadTimeOutput, type SavedCountdown } from '../api';
 import { countdownItemInput, countdownStartedMessage, timerLabel, type CountdownItem } from '../lib/countdowns';
 import { openCountdownForm } from '../lib/open-countdown-form';
 
@@ -97,6 +97,7 @@ export function useSavedCountdownItems(): SettingsItemKind<SavedCountdown, Saved
   const { create, update } = useSavedCountdownMutations();
   return {
     kind: 'SAVED_COUNTDOWN',
+    shownIn: [savedCountdownsQueryKey],
     labelField: 'Nom',
     labelPlaceholder: 'Œufs durs, lessive, lave-vaisselle…',
     schema: savedCountdownFormSchema,
@@ -115,6 +116,6 @@ export function useSavedCountdownItems(): SettingsItemKind<SavedCountdown, Saved
       color: values.color,
       minutes: (parseDuration(values.duration) ?? 0) / 60,
       ringtone: values.ringtone,
-    })),
+    }), { patch: true }),
   };
 }

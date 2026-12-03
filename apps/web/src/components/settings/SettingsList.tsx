@@ -99,6 +99,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
   extra,
   create,
   update,
+  shownIn,
   remove,
   move,
   renderBadges,
@@ -118,7 +119,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
   confirmLoss,
   archiveRisk,
 }: SettingsListProps<C, E>) {
-  const reorder = useReorderSettingsItems();
+  const reorder = useReorderSettingsItems(shownIn);
   const setArchived = useSetArchived(kind, undefined, confirmLoss);
   const { shown, showArchived, toggle: archivedToggle } = useArchivedToggle(items);
   // The form of an item follows the list (a panel renders once): values changed elsewhere are taken.
@@ -161,6 +162,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
       extra={extra}
       create={create}
       update={update}
+      shownIn={shownIn}
       onDone={() => setEditing(null)}
     />
   );

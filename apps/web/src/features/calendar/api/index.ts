@@ -1,11 +1,12 @@
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS, birthdaysQueryKey, tasksQueryKey } from '../../../lib/query-keys';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { reloadingNothing, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
 import { graphql } from '../../../graphql';
 import { countedSchedules, reminderDayRange, readScheduleCases, readScheduleExceptions, slotSchedules, type Recurrence, type ScheduleDisplay, type ScheduleSubscriptionLook, type WorkScheduleInput, type WorkScheduleRule } from '@ordo/shared';
 import type {
   BirthdaysQuery,
   CalendarEventInput,
+  CalendarEventPatch as CalendarEventPatchInput,
   CalendarEventOccurrenceFieldsFragment,
   CalendarEventExceptionChange,
   CalendarEventExceptionsChange,
@@ -546,6 +547,50 @@ function occurrencesOf(data: CalendarEventsQuery, includeArchived = false): Even
   return unarchived(data.calendarEvents).filter((occurrence) => !archived.has(occurrence.calendarId));
 }
 
+/** Key of the lists of event occurrences of a period. */
+const eventOccurrencesKey = [...calendarQueryKey, 'events'];
+
+/** Key of the reminders to come. */
+const eventRemindersKey = [...calendarQueryKey, 'reminders'];
+
+/** Changes of a one-off event (`patchCalendarEvent`). */
+export type CalendarEventPatch = CalendarEventPatchInput;
+
+/**
+ * Fields of an event that touch only its occurrence (written from the answer, in the occurrences of the periods and
+ * the reminders to come): nothing reloaded. Its days and times reload the occurrences (it may move to another period),
+ * its reminders the reminders to come.
+ */
+const EVENT_OWN_FIELDS = reloadingNothing<keyof CalendarEventPatch>([
+    'description',
+    'links',
+    'travelBefore',
+    'travelAfter',
+    'calendarId',
+    'busy',
+    'contributorIds',
+    'relationIds',
+    'beneficiaryIds',
+    'beneficiaryRelationIds',
+    'categoryIds',
+    'taskIds',
+    'libraryDocumentIds',
+    'projectResourceIds',
+    'routineLinks',
+    'label',
+    'location',
+    'locationLat',
+    'locationLon',
+]);
+
+const PatchCalendarEventDocument = graphql(`
+  mutation PatchCalendarEvent($id: ID!, $input: CalendarEventPatch!, $confirmLoss: Boolean) {
+    patchCalendarEvent(id: $id, input: $input, confirmLoss: $confirmLoss) {
+      ...CalendarEventOccurrenceFields
+    }
+  }
+`);
+
 /**
  * Event occurrences of a period: the archived ones (and those of archived calendars) left out unless asked.
  * @param {{ from: string, to: string } | null} range Dates, included.
@@ -554,7 +599,7 @@ function occurrencesOf(data: CalendarEventsQuery, includeArchived = false): Even
  */
 export function useCalendarEvents(range: { from: string; to: string } | null, includeArchived = false) {
   return useQuery({
-    queryKey: [...calendarQueryKey, 'events', range, includeArchived],
+    queryKey: [...eventOccurrencesKey, range, includeArchived],
     queryFn: async () => occurrencesOf(await execute(CalendarEventsDocument, range!), includeArchived),
     enabled: range !== null,
     placeholderData: (previous) => previous,
@@ -614,7 +659,7 @@ export async function fetchCalendarEvents(range: { from: string; to: string }, w
  */
 export function useReminderOccurrences() {
   return useQuery({
-    queryKey: [...calendarQueryKey, 'reminders'],
+    queryKey: eventRemindersKey,
     queryFn: () => fetchCalendarEvents(reminderDayRange(new Date())),
     refetchInterval: 5 * 60_000,
   });
@@ -704,6 +749,21 @@ export function useCalendarCategoryMutations() {
  */
 export function useCalendarEventMutations() {
   return {
+    // A one-off event, some of its fields: its occurrence written from the answer, only what they touch reloaded.
+    patch: useInvalidatingMutation(
+      async ({ id, input }: { id: string; input: CalendarEventPatch }) => withLossConfirmation(async (confirmLoss) => (await execute(PatchCalendarEventDocument, { id, input, confirmLoss })).patchCalendarEvent),
+      {
+        invalidate: ({ input }) => touchedKeys(input, { ...EVENT_OWN_FIELDS, projectId: [calendarQueryKey, tasksQueryKey] }, [calendarQueryKey]),
+        holds: [eventOccurrencesKey, eventRemindersKey],
+        // In the occurrences of the periods and the reminders to come (the same list of occurrences).
+        written: (queryClient, occurrences, { id }) =>
+          [eventOccurrencesKey, eventRemindersKey].forEach((queryKey) =>
+            queryClient.setQueriesData<EventOccurrence[]>({ queryKey, predicate: (query) => Array.isArray(query.state.data) }, (list) =>
+              list?.flatMap((occurrence) => (occurrence.eventId === id ? occurrences : [occurrence])),
+            ),
+          ),
+      },
+    ),
     // With its occurrences deleted from its creation (`deleted`, days of its rule), kept apart from its rule.
     create: useCalendarMutation(
       async ({ input, written = [] }: { input: CalendarEventInput; written?: readonly EventExceptionWritten[] }) => (await execute(CreateCalendarEventDocument, { input, written: [...written] })).createCalendarEvent,

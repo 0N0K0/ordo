@@ -1,6 +1,6 @@
 import { linkedDocumentsInputFields } from '../document-fields';
 import { done } from '../errors';
-import { EVENT_SCOPES, readReminders, RULE_EXCEPTION_KINDS } from '@ordo/shared';
+import { EVENT_SCOPES, readReminders, RULE_EXCEPTION_KINDS, type CalendarEventInput as CalendarEventInputValues } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as categories from '../../services/calendar/calendar-categories';
 import * as calendars from '../../services/calendar/calendars';
@@ -9,7 +9,7 @@ import * as schedules from '../../services/calendar/work-schedules';
 import { settleScheduleChange } from '../../services/routines/routines';
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder, type BuilderTypes } from '../builder';
-import { locatedInput, locationInputFields, TRAVEL_DESCRIPTIONS, travelInputFields } from '../located-fields';
+import { locatedChanges, locatedInput, locationInputFields, TRAVEL_DESCRIPTIONS, travelInputFields } from '../located-fields';
 import { ItemLinkInput, ItemLinkRef } from '../link-fields';
 import { ReminderInput, ReminderRef } from '../reminder-fields';
 import { BIRTH_DATE_DESCRIPTION } from '../person-fields';
@@ -474,6 +474,35 @@ const CalendarEventInput = builder.inputType('CalendarEventInput', {
   }),
 });
 
+const CalendarEventPatch = builder.inputType('CalendarEventPatch', {
+  description: 'Changes of a one-off event (omitted fields unchanged); times are Paris times, all-day events have none.',
+  fields: (t) => ({
+    label: t.string(),
+    description: t.string({ description: 'Empty: none.' }),
+    ...locationInputFields(t, 'Null: none (its point too).'),
+    links: t.field({ type: [ItemLinkInput] }),
+    allDay: t.boolean(),
+    startDate: t.field({ type: 'Date' }),
+    startTime: t.string({ description: 'Null: none.' }),
+    endDate: t.field({ type: 'Date' }),
+    endTime: t.string({ description: 'Null: none.' }),
+    reminders: t.field({ type: [ReminderInput] }),
+    ...travelInputFields(t, 'omitted: unchanged'),
+    projectId: t.id({ description: 'Null: none.' }),
+    calendarId: t.id(),
+    busy: t.boolean(),
+    contributorIds: t.idList(),
+    relationIds: t.idList(),
+    beneficiaryIds: t.idList(),
+    beneficiaryRelationIds: t.idList(),
+    categoryIds: t.idList(),
+    taskIds: t.idList(),
+    libraryDocumentIds: t.idList(),
+    projectResourceIds: t.idList(),
+    routineLinks: t.field({ type: [EventRoutineLinkInput] }),
+  }),
+});
+
 const CalendarCategoryInput = builder.inputType('CalendarCategoryInput', {
   fields: (t) => ({ label: t.string({ required: true }), color: t.string({ required: true }), parentId: t.id() }),
 });
@@ -685,6 +714,25 @@ builder.mutationFields((t) => ({
           written: exceptions?.written ?? [],
         })
       ).id,
+  }),
+  patchCalendarEvent: t.field({
+    type: [EventOccurrence],
+    description: 'Changes some fields of a one-off event (its panel, saved field by field), checked as the whole event; a recurring one is refused (changed for a scope chosen: updateCalendarEvent). Gives back its occurrence as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CalendarEventPatch, required: true }), confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }) },
+    resolve: (_root, { id, input, confirmLoss }) =>
+      events.patchCalendarEvent(
+        id,
+        {
+          ...(Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined && value !== null)) as Partial<CalendarEventInputValues>),
+          ...(input.description !== undefined && { description: input.description || null }),
+          ...locatedChanges(input),
+          ...(input.startTime !== undefined && { startTime: input.startTime ?? null }),
+          ...(input.endTime !== undefined && { endTime: input.endTime ?? null }),
+          ...(input.projectId !== undefined && { projectId: input.projectId ?? null }),
+          ...(input.routineLinks && { routineLinks: input.routineLinks.map((link) => ({ routineId: link.routineId, date: link.date, ...(link.shownDate && { shownDate: link.shownDate }) })) }),
+        },
+        confirmLoss ?? false,
+      ),
   }),
   setCalendarEventCalledOff: t.boolean({
     description: 'Cancels an event, kept in the calendar struck through, or restores it; for a recurring one, the occurrence, it and the following ones, or the whole series.',

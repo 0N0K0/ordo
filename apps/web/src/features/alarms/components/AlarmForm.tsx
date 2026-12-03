@@ -10,7 +10,7 @@ import { ProjectSelect, TaskSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { timeTasks } from '../../time/lib/time-tasks';
 import { legacyFields, type AlarmTiming } from '../lib/alarm-labels';
-import { alarmRepetitionInput } from '../lib/alarm-input';
+import { alarmPatch, alarmRepetitionInput } from '../lib/alarm-input';
 import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
 import { openAlarmExceptions } from '../lib/open-alarm-exceptions';
 import { useAlarmMutations, useAlarms, type Alarm, type AlarmInput } from '../api';
@@ -149,7 +149,7 @@ function AlarmTimingFields({ value, onChange, onCommit, error }: { value: AlarmT
  * @returns {JSX.Element} Form.
  */
 export function AlarmForm({ context, alarm, defaults, onDone }: AlarmFormProps) {
-  const { create, update } = useAlarmMutations();
+  const { create, patch } = useAlarmMutations();
   const { data: alarms } = useAlarms();
   const base = useAppForm<AlarmFormValues>({
     initialValues: alarm
@@ -170,7 +170,7 @@ export function AlarmForm({ context, alarm, defaults, onDone }: AlarmFormProps) 
   });
   const current = alarm && (alarms?.find((item) => item.id === alarm.id) ?? alarm);
   const { form, saving, commit } = useFieldSave(base, {
-    save: alarm ? (_changes, values) => update.mutateAsync({ id: alarm.id, input: alarmInputOf(values) }) : null,
+    save: alarm ? (changes) => patch.mutateAsync({ id: alarm.id, input: alarmPatch(changes, current ?? alarm) }) : null,
     schema: alarmFormSchema,
     saved: current && alarmFormValues(current),
     onBlur: ON_BLUR,

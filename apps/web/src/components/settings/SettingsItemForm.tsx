@@ -2,6 +2,7 @@ import { ColorField } from '../inputs/ColorField';
 import { Fieldset, Select, Stack } from '@mantine/core';
 import type { UseFormReturnType } from '@mantine/form';
 import type { ReactNode } from 'react';
+import type { QueryKey } from '@tanstack/react-query';
 import { IconField } from '../inputs/IconField';
 import { formIconProps } from '../inputs/icon-field';
 import { useColorSwatches } from '../../lib/use-color-swatches';
@@ -67,8 +68,10 @@ export interface SettingsItemKind<C extends SettingsItem, E extends object = Rec
   extra?: SettingsItemExtra<C, E>;
   /** Saves a new item, gives its id. */
   create: (values: SettingsItemValues<E>) => Promise<string>;
-  /** Saves an item edited. */
-  update: (id: string, values: SettingsItemValues<E>) => Promise<unknown>;
+  /** Saves an item edited, given its values as saved (a list taking a patch sends only those changed: `itemMutations`; none: all). */
+  update: (id: string, values: SettingsItemValues<E>, saved?: SettingsItemValues<E>) => Promise<unknown>;
+  /** Queries showing the items of the list (selects, tables, filters…): reloaded once the look or the order of one changes. */
+  shownIn: readonly QueryKey[];
   /** Asks what archiving or restoring an item loses (the kinds of schedules: occurrences of routines). Optional. Default = never asked. */
   confirmLoss?: LossConfirmation;
   /** What archiving an item loses for good (the subscriptions of other workspaces to a calendar or a kind), read on the items reloaded first. Optional. Default = archived at once. */
@@ -129,6 +132,7 @@ export function SettingsItemForm<C extends SettingsItem, E extends object = Reco
   extra,
   create,
   update,
+  shownIn,
   onDone,
 }: SettingsItemFormProps<C, E>) {
   const swatches = useColorSwatches();
@@ -138,7 +142,7 @@ export function SettingsItemForm<C extends SettingsItem, E extends object = Reco
   const tree = openedTree && (live ?? openedTree);
   // Archived (elsewhere, the panel open): read only, as an archived item everywhere.
   const readOnly = Boolean(item?.archived);
-  const look = useSettingsItemLook();
+  const look = useSettingsItemLook(shownIn);
   const parentColor = tree && parentId ? categoryTree(tree).find((placed) => placed.category.id === parentId)?.color : null;
   /**
    * Values of the form for an item (its image neither chosen nor removed), or for a new one.
@@ -177,7 +181,9 @@ export function SettingsItemForm<C extends SettingsItem, E extends object = Reco
     save: item
       ? async (changes, values) => {
           const fields = Object.keys(changes);
-          if (fields.some((field) => field !== 'icon' && field !== 'removeIcon' && !(withColor && field === 'color'))) await update(item.id, itemValues(values));
+          // Its values as saved with the fields changed (a list wanting the whole item), and as they were: a list taking a
+          // patch sends the fields changed only.
+          if (fields.some((field) => field !== 'icon' && field !== 'removeIcon' && !(withColor && field === 'color'))) await update(item.id, itemValues(values), itemValues(valuesOf(item)));
           if (fields.some((field) => field === 'icon' || field === 'removeIcon' || (withColor && field === 'color'))) await saveLook(item.id, changes);
         }
       : null,
