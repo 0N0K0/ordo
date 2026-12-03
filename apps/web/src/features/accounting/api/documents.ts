@@ -312,7 +312,10 @@ const UpdateRecurring = graphql(`
 `);
 const IssueRecurring = graphql(`
   mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {
-    issueRecurringInvoice(id: $id, issueDate: $issueDate)
+    issueRecurringInvoice(id: $id, issueDate: $issueDate) {
+      id
+      issueDate
+    }
   }
 `);
 const DeleteRecurring = graphql(`

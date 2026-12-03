@@ -475,10 +475,15 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(recurring.deleteRecurringInvoice(id)),
   }),
-  issueRecurringInvoice: t.idList({
-    description: 'Issues, as drafts, the invoices of the next issue date of a recurring invoice, due today (Paris) or past; gives the drafts created.',
+  issueRecurringInvoice: t.prismaField({
+    type: ['AccountingDocument'],
+    description:
+      'Issues, as drafts, the invoices of the next issue date of a recurring invoice, due today (Paris) or past, dated no earlier than the latest final or imported invoice; gives the drafts created.',
     args: { id: t.arg.id({ required: true }), issueDate: t.arg({ type: 'Date', required: true }) },
-    resolve: (_root, { id, issueDate }) => recurring.issueRecurringInvoice(id, issueDate, parisToday()),
+    resolve: async (query, _root, { id, issueDate }) => {
+      const created = await recurring.issueRecurringInvoice(id, issueDate, parisToday());
+      return prisma.accountingDocument.findMany({ ...query, where: { id: { in: created } } });
+    },
   }),
   importDocument: t.id({
     args: { input: t.arg({ type: ImportedDocumentInput, required: true }), file: t.arg({ type: 'File' }) },

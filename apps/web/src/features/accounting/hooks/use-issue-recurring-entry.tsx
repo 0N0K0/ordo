@@ -2,7 +2,23 @@ import { FilePlusIcon } from '@phosphor-icons/react';
 import type { RowAction } from '../../../components/actions/ActionsMenu';
 import { toastCallbacks } from '../../../lib/notify';
 import * as fmt from '../../../lib/format';
+import { countOf } from '../../../lib/text';
 import { useRecurringMutations, type RecurringInvoice } from '../api/documents';
+
+/**
+ * Toast of an issue: « Facture du 1 nov. créée en brouillon. », « 2 factures du 1 nov. créées en brouillon. » (two
+ * occurrences issued the same day), with « , datée du 15 nov. » when the drafts are dated later than their occurrence
+ * (never before the latest final or imported invoice).
+ * @param {string} day Issue date of the occurrence.
+ * @param {{ issueDate: string }[]} created Drafts created.
+ * @returns {string} Message.
+ */
+function issuedText(day: string, created: { issueDate: string }[]): string {
+  const many = created.length > 1;
+  const dated = created[0]?.issueDate;
+  const later = dated && dated !== day ? `, ${many ? 'datées' : 'datée'} du ${fmt.dayShort(dated)}` : '';
+  return many ? `${countOf(created.length, 'facture')} du ${fmt.dayShort(day)} créées en brouillon${later}.` : `Facture du ${fmt.dayShort(day)} créée en brouillon${later}.`;
+}
 
 /**
  * « Émettre » of a recurring invoice whose invoices are to issue (`toIssue`: active, not archived, its next issue date
@@ -20,12 +36,7 @@ export function useIssueRecurringEntry(): (recurring: RecurringInvoice, issueDay
       label: 'Émettre',
       icon: <FilePlusIcon aria-hidden />,
       disabled: issue.isPending,
-      onClick: () =>
-        issue.mutate(
-          { id: recurring.id, issueDate: next },
-          // Two occurrences issued the same day: two drafts.
-          toastCallbacks((created: string[]) => (created.length > 1 ? `${created.length} factures du ${fmt.dayLong(next)} créées en brouillon.` : `Facture du ${fmt.dayLong(next)} créée en brouillon.`)),
-        ),
+      onClick: () => issue.mutate({ id: recurring.id, issueDate: next }, toastCallbacks((created: { issueDate: string }[]) => issuedText(next, created))),
     };
   };
 }

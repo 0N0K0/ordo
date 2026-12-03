@@ -1,6 +1,6 @@
 import { DEFAULT_RECURRENCE, parseDay, ruleApart } from '@ordo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { hasIssueDue, issueRecurringInvoice, NOT_NEXT_ISSUE, PAUSED_ISSUE } from '../src/services/accounting/recurring-invoices';
+import { hasIssueDue, ISSUE_DUE_FIRST, issueRecurringInvoice, NOT_NEXT_ISSUE, PAUSED_ISSUE, settleRecurringArchive, updateRecurringInvoice } from '../src/services/accounting/recurring-invoices';
 
 /** « Tous les mois le 1er » from 1 December 2026, as stored. */
 const MONTHLY = ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' });
@@ -12,6 +12,8 @@ const fake = vi.hoisted(() => ({
   deleted: [] as string[],
   /** Creations that succeed before one fails (none: no failure). */
   failAfter: null as number | null,
+  /** Date of the latest final invoice (none: no final invoice). */
+  latest: null as string | null,
   /** Next issue date another save gives the schedule while its invoice is made (none: no other save). */
   changedMeanwhile: null as Date | null,
 }));
@@ -38,6 +40,8 @@ vi.mock('../src/db', async (importOriginal) => ({
   prisma: {
     recurringInvoice: {
       findUnique: async () => fake.row,
+      findMany: async () => [fake.row],
+      update: async ({ data }: { data: Record<string, unknown> }) => (fake.row = { ...fake.row, ...data }),
       // Moved only from the day it is on: a second issue of that day finds it moved.
       updateMany: async ({ where, data }: { where: { nextDate: Date | null }; data: { nextDate: Date | null } }) => {
         if (((fake.row.nextDate as Date | null)?.getTime() ?? null) !== (where.nextDate?.getTime() ?? null)) return { count: 0 };
@@ -58,6 +62,7 @@ vi.mock('../src/services/accounting/accounting-documents', () => ({
   findDocument: async () => ({ id: 'template' }),
   // The model: issued on 10 November, due 30 days later.
   editableFields: async () => ({ issueDate: '2026-11-10', dueDate: '2026-12-10' }),
+  latestIssueDate: async () => fake.latest,
   createDocument: async (_type: string, fields: { issueDate: string; dueDate: string | null }) => {
     if (fake.changedMeanwhile) fake.row = { ...fake.row, nextDate: fake.changedMeanwhile };
     if (fake.failAfter !== null && fake.created.length >= fake.failAfter) throw new Error('Échec');
@@ -72,6 +77,7 @@ beforeEach(() => {
   fake.deleted = [];
   fake.failAfter = null;
   fake.changedMeanwhile = null;
+  fake.latest = null;
 });
 
 describe('recurring invoices: issued by hand only', () => {
@@ -90,6 +96,17 @@ describe('recurring invoices: issued by hand only', () => {
     expect(fake.created).toEqual([{ issueDate: '2026-12-01', dueDate: '2026-12-31' }]);
     // January is still to issue, at its own date.
     expect(fake.row.nextDate).toEqual(parseDay('2027-01-01'));
+  });
+
+  it('dates the draft no earlier than the latest final invoice, its due date shifted as much; the occurrence stays that of its own day', async () => {
+    fake.latest = '2026-12-20';
+    expect(await issueRecurringInvoice('recurring', '2026-12-01', '2027-01-15')).toEqual(['invoice-1']);
+    expect(fake.created).toEqual([{ issueDate: '2026-12-20', dueDate: '2027-01-19' }]);
+    expect(fake.row.nextDate).toEqual(parseDay('2027-01-01'));
+    // An earlier final invoice changes nothing.
+    fake.latest = '2026-12-15';
+    await issueRecurringInvoice('recurring', '2027-01-01', '2027-01-15');
+    expect(fake.created[1]).toEqual({ issueDate: '2027-01-01', dueDate: '2027-01-31' });
   });
 
   it('never issues a day twice, nor a day that is not its next one due', async () => {
@@ -143,7 +160,67 @@ describe('recurring invoices: issued by hand only', () => {
   it('issues two drafts when two occurrences are issued the same day', async () => {
     const twice = ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY', exceptions: [{ date: '2027-01-01', kind: 'MOVED', startDate: '2026-12-01' }] });
     fake.row = stored({ exceptions: twice.exceptions });
+    // Both dated after the latest final invoice.
+    fake.latest = '2026-12-20';
     expect(await issueRecurringInvoice('recurring', '2026-12-01', '2027-01-15')).toEqual(['invoice-1', 'invoice-2']);
+    expect(fake.created.map((invoice) => invoice.issueDate)).toEqual(['2026-12-20', '2026-12-20']);
     expect(fake.row.nextDate).toEqual(parseDay('2027-02-01'));
+  });
+});
+
+describe('recurring invoices: paused or archived with nothing to issue, starting again from today', () => {
+  it('refuses a pause or an archive while something is to issue, the whole selection', async () => {
+    await expect(updateRecurringInvoice('recurring', { active: false }, '2027-01-15')).rejects.toThrow(ISSUE_DUE_FIRST);
+    await expect(settleRecurringArchive(['recurring'], true, '2027-01-15')).rejects.toThrow(ISSUE_DUE_FIRST);
+    expect(fake.row.active).toBe(true);
+  });
+
+  it('accepts a pause or an archive with nothing to issue', async () => {
+    fake.row = stored({ nextDate: parseDay('2027-02-01') });
+    await updateRecurringInvoice('recurring', { active: false }, '2027-01-15');
+    expect(fake.row.active).toBe(false);
+    fake.row = stored({ nextDate: parseDay('2027-02-01') });
+    await expect(settleRecurringArchive(['recurring'], true, '2027-01-15')).resolves.toBeUndefined();
+  });
+
+  it('resumed after 3 dates passed, has nothing to issue for them', async () => {
+    // Paused on 15 January: February, March and April fell during the pause.
+    fake.row = stored({ active: false, nextDate: parseDay('2027-02-01') });
+    await updateRecurringInvoice('recurring', { active: true }, '2027-04-15');
+    expect(fake.row.nextDate).toEqual(parseDay('2027-05-01'));
+    expect(hasIssueDue(fake.row as Parameters<typeof hasIssueDue>[0], '2027-04-15')).toBe(false);
+  });
+
+  it('resumed before its next issue date, keeps it', async () => {
+    fake.row = stored({ active: false, nextDate: parseDay('2027-02-01') });
+    await updateRecurringInvoice('recurring', { active: true }, '2027-01-20');
+    expect(fake.row.nextDate).toEqual(parseDay('2027-02-01'));
+  });
+
+  it('a paused one is archived even with dates past (nothing to issue), and restored starts from today', async () => {
+    fake.row = stored({ active: false, nextDate: parseDay('2027-02-01') });
+    await expect(settleRecurringArchive(['recurring'], true, '2027-04-15')).resolves.toBeUndefined();
+    await settleRecurringArchive(['recurring'], false, '2027-04-15');
+    expect(fake.row.nextDate).toEqual(parseDay('2027-05-01'));
+  });
+
+  it('resumed after its rule changed during the pause, starts from today', async () => {
+    fake.row = stored({ active: false, nextDate: parseDay('2027-02-01') });
+    await updateRecurringInvoice('recurring', { startDate: '2026-12-01', exceptions: [{ date: '2027-03-01', kind: 'CANCELLED' }] }, '2027-04-15');
+    await updateRecurringInvoice('recurring', { active: true }, '2027-04-15');
+    expect(fake.row.nextDate).toEqual(parseDay('2027-05-01'));
+  });
+
+  it('resumed on a day of its rule, has that day to issue', async () => {
+    fake.row = stored({ active: false, nextDate: parseDay('2027-02-01') });
+    await updateRecurringInvoice('recurring', { active: true }, '2027-04-01');
+    expect(fake.row.nextDate).toEqual(parseDay('2027-04-01'));
+  });
+
+  it('restored after 3 dates passed, has nothing to issue for them', async () => {
+    fake.row = stored({ archivedAt: new Date(), nextDate: parseDay('2027-02-01') });
+    await settleRecurringArchive(['recurring'], false, '2027-04-15');
+    expect(fake.row.nextDate).toEqual(parseDay('2027-05-01'));
+    expect(hasIssueDue({ ...(fake.row as Parameters<typeof hasIssueDue>[0]), archivedAt: null }, '2027-04-15')).toBe(false);
   });
 });

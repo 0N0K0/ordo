@@ -2691,9 +2691,9 @@ type Mutation {
   importTreasuryStatement(accountId: ID!, mapping: JSON, rows: [TreasuryStatementRowInput!]!): JSON!
 
   """
-  Issues, as drafts, the invoices of the next issue date of a recurring invoice, due today (Paris) or past; gives the drafts created.
+  Issues, as drafts, the invoices of the next issue date of a recurring invoice, due today (Paris) or past, dated no earlier than the latest final or imported invoice; gives the drafts created.
   """
-  issueRecurringInvoice(id: ID!, issueDate: Date!): [ID!]!
+  issueRecurringInvoice(id: ID!, issueDate: Date!): [AccountingDocument!]!
 
   """Links a mail to a project (a copy is kept in Ordo)."""
   linkMail(accountId: ID!, folder: String!, projectId: ID!, uid: Int!): LinkedMail!
@@ -3000,7 +3000,7 @@ type Mutation {
   setAccountingDocumentProject(id: ID!, projectId: ID): Boolean!
 
   """
-  Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good.
+  Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today.
   """
   setArchived(
     archived: Boolean!

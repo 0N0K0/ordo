@@ -54,7 +54,7 @@ type Documents = {
     "\n  mutation RemoveAccountingAttachment($attachmentId: ID!) {\n    removeAccountingAttachment(attachmentId: $attachmentId)\n  }\n": typeof types.RemoveAccountingAttachmentDocument,
     "\n  mutation CreateRecurringInvoice($documentId: ID!, $input: RecurringInvoiceInput!) {\n    createRecurringInvoice(documentId: $documentId, input: $input)\n  }\n": typeof types.CreateRecurringInvoiceDocument,
     "\n  mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceChanges!) {\n    updateRecurringInvoice(id: $id, input: $input) {\n      ...RecurringInvoiceFields\n    }\n  }\n": typeof types.UpdateRecurringInvoiceDocument,
-    "\n  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {\n    issueRecurringInvoice(id: $id, issueDate: $issueDate)\n  }\n": typeof types.IssueRecurringInvoiceDocument,
+    "\n  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {\n    issueRecurringInvoice(id: $id, issueDate: $issueDate) {\n      id\n      issueDate\n    }\n  }\n": typeof types.IssueRecurringInvoiceDocument,
     "\n  mutation DeleteRecurringInvoice($id: ID!) {\n    deleteRecurringInvoice(id: $id)\n  }\n": typeof types.DeleteRecurringInvoiceDocument,
     "\n  mutation AddProjectLink($projectId: ID!, $label: String!, $url: String!, $note: String) {\n    addProjectLink(projectId: $projectId, label: $label, url: $url, note: $note)\n  }\n": typeof types.AddProjectLinkDocument,
     "\n  mutation AddProjectFiles($projectId: ID!, $files: [File!]!) {\n    addProjectFiles(projectId: $projectId, files: $files)\n  }\n": typeof types.AddProjectFilesDocument,
@@ -565,7 +565,7 @@ const documents: Documents = {
     "\n  mutation RemoveAccountingAttachment($attachmentId: ID!) {\n    removeAccountingAttachment(attachmentId: $attachmentId)\n  }\n": types.RemoveAccountingAttachmentDocument,
     "\n  mutation CreateRecurringInvoice($documentId: ID!, $input: RecurringInvoiceInput!) {\n    createRecurringInvoice(documentId: $documentId, input: $input)\n  }\n": types.CreateRecurringInvoiceDocument,
     "\n  mutation UpdateRecurringInvoice($id: ID!, $input: RecurringInvoiceChanges!) {\n    updateRecurringInvoice(id: $id, input: $input) {\n      ...RecurringInvoiceFields\n    }\n  }\n": types.UpdateRecurringInvoiceDocument,
-    "\n  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {\n    issueRecurringInvoice(id: $id, issueDate: $issueDate)\n  }\n": types.IssueRecurringInvoiceDocument,
+    "\n  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {\n    issueRecurringInvoice(id: $id, issueDate: $issueDate) {\n      id\n      issueDate\n    }\n  }\n": types.IssueRecurringInvoiceDocument,
     "\n  mutation DeleteRecurringInvoice($id: ID!) {\n    deleteRecurringInvoice(id: $id)\n  }\n": types.DeleteRecurringInvoiceDocument,
     "\n  mutation AddProjectLink($projectId: ID!, $label: String!, $url: String!, $note: String) {\n    addProjectLink(projectId: $projectId, label: $label, url: $url, note: $note)\n  }\n": types.AddProjectLinkDocument,
     "\n  mutation AddProjectFiles($projectId: ID!, $files: [File!]!) {\n    addProjectFiles(projectId: $projectId, files: $files)\n  }\n": types.AddProjectFilesDocument,
@@ -1196,7 +1196,7 @@ export function graphql(source: "\n  mutation UpdateRecurringInvoice($id: ID!, $
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {\n    issueRecurringInvoice(id: $id, issueDate: $issueDate)\n  }\n"): typeof import('./graphql').IssueRecurringInvoiceDocument;
+export function graphql(source: "\n  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {\n    issueRecurringInvoice(id: $id, issueDate: $issueDate) {\n      id\n      issueDate\n    }\n  }\n"): typeof import('./graphql').IssueRecurringInvoiceDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

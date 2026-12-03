@@ -1978,7 +1978,7 @@ export type IssueRecurringInvoiceMutationVariables = Exact<{
 }>;
 
 
-export type IssueRecurringInvoiceMutation = { issueRecurringInvoice: Array<string> };
+export type IssueRecurringInvoiceMutation = { issueRecurringInvoice: Array<{ id: string, issueDate: string }> };
 
 export type DeleteRecurringInvoiceMutationVariables = Exact<{
   id: string | number;
@@ -6790,7 +6790,10 @@ export const UpdateRecurringInvoiceDocument = new TypedDocumentString(`
 }`) as unknown as TypedDocumentString<UpdateRecurringInvoiceMutation, UpdateRecurringInvoiceMutationVariables>;
 export const IssueRecurringInvoiceDocument = new TypedDocumentString(`
     mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {
-  issueRecurringInvoice(id: $id, issueDate: $issueDate)
+  issueRecurringInvoice(id: $id, issueDate: $issueDate) {
+    id
+    issueDate
+  }
 }
     `) as unknown as TypedDocumentString<IssueRecurringInvoiceMutation, IssueRecurringInvoiceMutationVariables>;
 export const DeleteRecurringInvoiceDocument = new TypedDocumentString(`
