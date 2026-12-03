@@ -62,6 +62,25 @@ Un évènement pas « Occupé(e) » ne bloque rien : tâches et routines restent
 2. **Pendant un évènement pas « Occupé(e) » qui a un lieu** : seuls les éléments sans lieu ou du même lieu y sont placés (`dayBlocks`) et y sont faisables (`blockingEvent`) ; les autres attendent sa fin, comme pour un évènement « Occupé(e) ».
 3. **Les trajets** : un élément d’un autre lieu juste avant ou après compte un trajet depuis ou vers ce lieu ; reste à décider s’il est saisi ou calculé.
 
+## Lieux et leurs horaires d’ouverture
+
+### Besoin
+
+Une tâche ou une routine se fait parfois dans un lieu qui a ses horaires d’ouverture. Exemple : « Acheter l’anti-puce du chat », tous les 6 mois, chez le vétérinaire. Il est ouvert du lundi au vendredi de 09:00 à 12:00 et de 14:30 à 19:00, et le samedi de 09:00 à 12:00. La routine ne doit être placée et faisable que pendant ces heures, sans rien ajouter à l’agenda.
+
+### Ce qui existe
+
+- Le lieu d’un évènement est un texte libre, avec un point sur la carte (`location`, `locationLat`, `locationLon`). Il n’y a pas de liste de lieux.
+- Une routine ou une tâche peut suivre les horaires d’un créneau ou d’une éphéméride (condition de créneaux). Son moment est alors réduit aux heures permises, en plusieurs plages si besoin, et reste un seul moment. Voir [Règles des routines](business-rules/activities/routines.md#créneaux-de-lagenda-conditionwindows-windowsallowed).
+- Mais un créneau ou une éphéméride s’affiche dans l’agenda. Les horaires d’ouverture d’un commerce n’y ont pas leur place.
+
+### Ce qu’il faut changer
+
+1. **Des lieux enregistrés** : un nom, une adresse et son point, et des horaires d’ouverture dans la même forme que les horaires d’un créneau (jours, plages, exceptions comme les fermetures et les congés). Ils ne s’affichent pas dans l’agenda.
+2. **Le lieu d’une tâche ou d’une routine** : un des lieux enregistrés, ou aucun. Avec un lieu, ses horaires d’ouverture s’ajoutent à la condition de créneaux, les deux à la fois : un moment n’est permis que pendant l’ouverture.
+3. **Le lieu d’un évènement** peut devenir un lieu enregistré, en gardant le texte libre possible.
+4. Rejoint [le lieu d’un évènement pas « Occupé(e) »](#agenda--le-lieu-dun-évènement-pas--occupée-) : savoir où se fait une tâche ou une routine, c’est son lieu.
+
 ## Agenda : vue par personne
 
 ### Besoin
