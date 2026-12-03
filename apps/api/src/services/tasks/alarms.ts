@@ -1,6 +1,7 @@
+import { isDeepStrictEqual } from 'node:util';
 import { type AlarmInput, alarmInputSchema, formatOptionalDay, parseOptionalDay } from '@ordo/shared';
 import { prisma } from '../../db';
-import { type Alarm } from '../../generated/prisma/client';
+import { Prisma, type Alarm } from '../../generated/prisma/client';
 import { clientError, parseInput } from '../../graphql/errors';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive } from '../core/archive';
@@ -40,9 +41,12 @@ export async function createAlarm(input: AlarmInput): Promise<Alarm> {
   return prisma.alarm.create({ data: await parseAlarm(input) });
 }
 
+/** Columns of an alarm making its programming: one changed, it starts afresh (`lastFiredAt`). */
+const PROGRAMMING = ['type', 'startDate', 'time', 'frequency', 'interval', 'weekdays', 'endDate', 'recurrence', 'exceptions', 'minutes', 'enabled'] as const;
+
 /**
  * Changes some fields of an alarm (its panel, saved field by field): its fields as stored with those given (`undefined`:
- * unchanged; its exceptions kept unless given), checked as the whole alarm (`parseAlarm`); as any change, its schedule
+ * unchanged; its exceptions kept unless given), checked as the whole alarm (`parseAlarm`); its programming changed, it
  * starts afresh (`lastFiredAt`).
  * @param {string} id Alarm id.
  * @param {Partial<AlarmInput>} changes Fields given.
@@ -67,7 +71,11 @@ export async function patchAlarm(id: string, changes: Partial<AlarmInput>): Prom
     enabled: current.enabled,
   };
   const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
-  return prisma.alarm.update({ where: { id }, data: { ...(await parseAlarm({ ...stored, ...given } as AlarmInput, current)), lastFiredAt: new Date() } });
+  const data = await parseAlarm({ ...stored, ...given } as AlarmInput, current);
+  // Its programming changed (type, day, time, repetition, exceptions, minutes, turned on or off): it starts afresh, the
+  // occurrences already past do not ring; its label, description, project or task change nothing of it.
+  const reprogrammed = PROGRAMMING.some((key) => !isDeepStrictEqual(data[key] === Prisma.DbNull ? null : (data[key] ?? null), current[key] ?? null));
+  return prisma.alarm.update({ where: { id }, data: { ...data, ...(reprogrammed && { lastFiredAt: new Date() }) } });
 }
 
 /**

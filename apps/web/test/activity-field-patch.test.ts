@@ -92,6 +92,13 @@ describe('update of an item of a settings list', () => {
     expect(sent).toEqual([{ label: 'Bio' }]);
   });
 
+  it('a field put back to its value before the list is reloaded: sent, compared with the last values sent', async () => {
+    const { sent, update } = listOf(true);
+    // Sent « Bio » just before; the list still shows « Marché »: « Marché » given back goes.
+    await update('a', { label: 'Marché', color: '#123456' }, { label: 'Bio', color: '#123456' });
+    expect(sent).toEqual([{ label: 'Marché' }]);
+  });
+
   it('a list wanting the whole item: the whole item', async () => {
     const { sent, update } = listOf(false);
     await update('a', { label: 'Bio', color: '#123456' }, { label: 'Marché', color: '#123456' });

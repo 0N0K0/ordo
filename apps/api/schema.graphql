@@ -3342,8 +3342,12 @@ type Mutation {
   unsubscribeCalendar(calendarId: ID!): Boolean!
   unsubscribeScheduleKind(typeId: ID, workspaceId: ID!): Boolean!
   updateAccountingDocument(id: ID!, input: AccountingDocumentInput!): ID!
-  updateCalendar(id: ID!, input: LabelColorInput!): Calendar!
-  updateCalendarCategory(id: ID!, input: CalendarCategoryInput!): CalendarCategory!
+
+  """Changes some fields of a calendar, checked as the whole calendar."""
+  updateCalendar(id: ID!, input: LabelColorPatch!): Calendar!
+
+  """Changes some fields of a category, checked as the whole category."""
+  updateCalendarCategory(id: ID!, input: TreeItemPatch!): CalendarCategory!
 
   """
   Changes an event; for a recurring one, the occurrence, it and the following ones, or the whole series.
@@ -3431,7 +3435,9 @@ type Mutation {
     """
     restoring: Boolean
   ): RemovedLinksResult!
-  updateRoutineCategory(id: ID!, input: RoutineCategoryInput!): Boolean!
+
+  """Changes some fields of a category, checked as the whole category."""
+  updateRoutineCategory(id: ID!, input: TreeItemPatch!): Boolean!
   updateSavedCountdown(id: ID!, input: SavedCountdownPatch!): SavedCountdown!
   updateScheduleType(
     """
@@ -3439,7 +3445,7 @@ type Mutation {
     """
     confirmLoss: Boolean
     id: ID!
-    input: ScheduleTypeInput!
+    input: ScheduleTypePatch!
   ): ScheduleType!
   updateSheet(id: ID!, input: SheetInput!): Boolean!
   updateSheetCategory(id: ID!, input: LabelColorPatch!): SheetCategory!
@@ -3497,7 +3503,7 @@ type Mutation {
   updateTreasuryPaymentMethod(id: ID!, input: TreasuryPaymentMethodInput!): Boolean!
 
   """
-  Changes a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed.
+  Changes some fields of a schedule, checked as the whole schedule; a change of its slots (period, cases, exceptions, kind, « Indisponible ») makes the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed; its label or reminders change nothing of them. Gives it back as saved.
   """
   updateWorkSchedule(
     """
@@ -3505,8 +3511,8 @@ type Mutation {
     """
     confirmLoss: Boolean
     id: ID!
-    input: WorkScheduleInput!
-  ): Boolean!
+    input: WorkSchedulePatch!
+  ): WorkSchedule!
 
   """
   Renames a workspace or changes its kind (it only becomes personal without clients nor invoicing documents).
@@ -5227,6 +5233,27 @@ input ScheduleTypeInput {
   ephemeris: Boolean
   label: String!
   monthDisplay: String!
+
+  """Budget context only: « Partagé entre espaces »."""
+  sharedContext: Boolean
+
+  """
+  « Indisponible »: nothing is scheduled during the slots of its schedules (they take it).
+  """
+  unavailable: Boolean
+}
+
+"""
+Changes of a kind of time slots (omitted fields unchanged; its nature changes by a conversion only).
+"""
+input ScheduleTypePatch {
+  """Éphémérides only: « Sert de contexte au budget »."""
+  budgetContext: Boolean
+  color: String
+  dayBar: Boolean
+  dayDisplay: String
+  label: String
+  monthDisplay: String
 
   """Budget context only: « Partagé entre espaces »."""
   sharedContext: Boolean
@@ -7135,6 +7162,15 @@ input TreasuryStatementRowInput {
   occurrence: Date
 }
 
+"""
+Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent where a color may be empty, unchanged where it is required, as for the categories of the calendar).
+"""
+input TreeItemPatch {
+  color: String
+  label: String
+  parentId: ID
+}
+
 type User {
   """Contributor profile ("Moi") in the current workspace."""
   contributorId: ID
@@ -7221,6 +7257,33 @@ input WorkScheduleInput {
   """
   Without kind: « Indisponible », nothing is scheduled during its slots (with one: that of its kind).
   """
+  unavailable: Boolean
+}
+
+"""Changes of a schedule (omitted fields unchanged)."""
+input WorkSchedulePatch {
+  """Cases (shared schedule case shape)."""
+  cases: JSON
+
+  """Null: no end."""
+  endDate: Date
+
+  """
+  Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), reason?, cases }.
+  """
+  exceptions: JSON
+  label: String
+
+  """Reminders of an éphéméride, 10 at most."""
+  reminders: [ReminderInput!]
+  startDate: Date
+
+  """
+  Kind of time it plans; null: working hours (or, an éphéméride, no kind).
+  """
+  typeId: ID
+
+  """Without kind: « Indisponible » (with one: that of its kind)."""
   unavailable: Boolean
 }
 

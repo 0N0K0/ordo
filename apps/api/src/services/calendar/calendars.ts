@@ -71,14 +71,16 @@ export async function createCalendar(input: CalendarFormValues): Promise<Calenda
 }
 
 /**
- * Renames a calendar (its label unique in the workspace) or changes its color.
+ * Renames a calendar (its label unique in the workspace) or changes its color: the fields given over those it has.
  * @param {string} id Calendar.
- * @param {CalendarFormValues} input Name and color.
+ * @param {Partial<CalendarFormValues>} input Fields given.
  * @returns {Promise<Calendar>} Calendar.
  */
-export async function updateCalendar(id: string, input: CalendarFormValues): Promise<Calendar> {
-  refuseArchived(await findCalendar(id));
-  const data = parseInput(calendarFormSchema, input);
+export async function updateCalendar(id: string, input: Partial<CalendarFormValues>): Promise<Calendar> {
+  const current = await findCalendar(id);
+  refuseArchived(current);
+  // The fields given over those it has, checked as the whole calendar.
+  const data = parseInput(calendarFormSchema, { label: input.label ?? current.label, color: input.color ?? current.color });
   await assertLabelFree('calendar', data.label, { message: CALENDAR_TAKEN, exceptId: id });
   return prisma.calendar.update({ where: { id }, data });
 }

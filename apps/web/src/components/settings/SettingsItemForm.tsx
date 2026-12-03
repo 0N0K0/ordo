@@ -179,11 +179,11 @@ export function SettingsItemForm<C extends SettingsItem, E extends object = Reco
 
   const { form, saving, commit, commitProps } = useFieldSave(base, {
     save: item
-      ? async (changes, values) => {
+      ? async (changes, values, previous) => {
           const fields = Object.keys(changes);
-          // Its values as saved with the fields changed (a list wanting the whole item), and as they were: a list taking a
-          // patch sends the fields changed only.
-          if (fields.some((field) => field !== 'icon' && field !== 'removeIcon' && !(withColor && field === 'color'))) await update(item.id, itemValues(values), itemValues(valuesOf(item)));
+          // Its values as saved with the fields changed (a list wanting the whole item), and as last sent: a list taking a
+          // patch sends the fields that differ from those (one put back before the list is reloaded too).
+          if (fields.some((field) => field !== 'icon' && field !== 'removeIcon' && !(withColor && field === 'color'))) await update(item.id, itemValues(values), itemValues(previous));
           if (fields.some((field) => field === 'icon' || field === 'removeIcon' || (withColor && field === 'color'))) await saveLook(item.id, changes);
         }
       : null,

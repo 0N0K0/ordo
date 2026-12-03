@@ -97,7 +97,7 @@ Source : `effectiveRoutine` (`packages/shared/src/routines/routine-inheritance.t
 
 ## Catégories
 
-Source : `treeListService('routineCategory', …)` dans `routines.ts`, schéma `routineCategorySchema`.
+Source : `treeListService('routineCategory', …)` dans `routines.ts`, schéma `routineCategorySchema`. Une modification (`updateRoutineCategory`, `TreeItemPatch`) prend les champs changés seulement, vérifiés comme la catégorie entière (`update` des arbres de réglages : les champs donnés sur ceux qu’elle a).
 
 - Libellé requis, 250 caractères au plus ; couleur `#rrggbb` facultative ; parente facultative.
 - Créée en dernier parmi ses sœurs ; modifiée sous une autre parente, elle passe en dernier ; déplacée à un index (dernier sans index).

@@ -3,7 +3,7 @@ import { changedScheduleSlot, movedScheduleSeries, scheduleFollowingOffered, slo
 import { notifyFailure, revertOnError, toastCallbacks } from '../../../lib/notify';
 import { useRoutineMutations, type Routine } from '../../routines/api';
 import * as fmt from '../../../lib/format';
-import { ruleScheduleInput, useWorkScheduleMutations, type CalendarEventScope } from '../api';
+import { useWorkScheduleMutations, type CalendarEventScope } from '../api';
 import { askScope } from '../../../components/recurrence/ask-scope';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
 import { fetchLostOnDelete } from '../../time/api';
@@ -92,7 +92,7 @@ export function useCalendarEdits() {
       return revert?.();
     }
     update.mutate(
-      { id: schedule.id, input: ruleScheduleInput(schedule, next) },
+      { id: schedule.id, input: next },
       {
         ...toastCallbacks(scope === 'THIS' ? `Exception ajoutée ${words.to} pour ce jour.` : change ? words.changed : `Horaires retirés ${words.of}.`),
         onError: revertOnError(revert),

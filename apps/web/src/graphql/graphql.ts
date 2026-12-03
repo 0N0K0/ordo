@@ -1133,6 +1133,21 @@ export type ScheduleTypeInput = {
   unavailable?: boolean | null | undefined;
 };
 
+/** Changes of a kind of time slots (omitted fields unchanged; its nature changes by a conversion only). */
+export type ScheduleTypePatch = {
+  /** Éphémérides only: « Sert de contexte au budget ». */
+  budgetContext?: boolean | null | undefined;
+  color?: string | null | undefined;
+  dayBar?: boolean | null | undefined;
+  dayDisplay?: string | null | undefined;
+  label?: string | null | undefined;
+  monthDisplay?: string | null | undefined;
+  /** Budget context only: « Partagé entre espaces ». */
+  sharedContext?: boolean | null | undefined;
+  /** « Indisponible »: nothing is scheduled during the slots of its schedules (they take it). */
+  unavailable?: boolean | null | undefined;
+};
+
 export type SendMailInput = {
   accountId: string | number;
   attachments?: Array<File> | null | undefined;
@@ -1734,6 +1749,13 @@ export type TreasuryStatementRowInput = {
   occurrence?: string | null | undefined;
 };
 
+/** Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent where a color may be empty, unchanged where it is required, as for the categories of the calendar). */
+export type TreeItemPatch = {
+  color?: string | null | undefined;
+  label?: string | null | undefined;
+  parentId?: string | number | null | undefined;
+};
+
 /** What a saved view lists (TABLE: any other table, named by its key). */
 export type ViewKind =
   | 'ROUTINES'
@@ -1756,6 +1778,24 @@ export type WorkScheduleInput = {
   /** Kind of time it plans; none: working hours (or, an éphéméride, no kind). */
   typeId?: string | number | null | undefined;
   /** Without kind: « Indisponible », nothing is scheduled during its slots (with one: that of its kind). */
+  unavailable?: boolean | null | undefined;
+};
+
+/** Changes of a schedule (omitted fields unchanged). */
+export type WorkSchedulePatch = {
+  /** Cases (shared schedule case shape). */
+  cases?: unknown;
+  /** Null: no end. */
+  endDate?: string | null | undefined;
+  /** Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), reason?, cases }. */
+  exceptions?: unknown;
+  label?: string | null | undefined;
+  /** Reminders of an éphéméride, 10 at most. */
+  reminders?: Array<ReminderInput> | null | undefined;
+  startDate?: string | null | undefined;
+  /** Kind of time it plans; null: working hours (or, an éphéméride, no kind). */
+  typeId?: string | number | null | undefined;
+  /** Without kind: « Indisponible » (with one: that of its kind). */
   unavailable?: boolean | null | undefined;
 };
 
@@ -2556,6 +2596,8 @@ export type CalendarEventExceptionsQueryVariables = Exact<{
 
 export type CalendarEventExceptionsQuery = { calendarEventExceptions: Array<{ date: string, to: string | null, reason: string | null, cancelled: boolean, calledOff: boolean, postponedTo: string | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, otherHours: boolean, label: string, changed: boolean }> };
 
+export type WorkScheduleFieldsFragment = { id: string, archived: boolean, label: string, startDate: string, endDate: string | null, typeId: string | null, ephemeris: boolean, unavailable: boolean, cases: unknown, exceptions: unknown, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
+
 export type WorkSchedulesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -2585,7 +2627,7 @@ export type CreateScheduleTypeMutation = { createScheduleType: { id: string } };
 
 export type UpdateScheduleTypeMutationVariables = Exact<{
   id: string | number;
-  input: ScheduleTypeInput;
+  input: ScheduleTypePatch;
   confirmLoss?: boolean | null | undefined;
 }>;
 
@@ -2660,12 +2702,12 @@ export type CreateWorkScheduleMutation = { createWorkSchedule: string };
 
 export type UpdateWorkScheduleMutationVariables = Exact<{
   id: string | number;
-  input: WorkScheduleInput;
+  input: WorkSchedulePatch;
   confirmLoss?: boolean | null | undefined;
 }>;
 
 
-export type UpdateWorkScheduleMutation = { updateWorkSchedule: boolean };
+export type UpdateWorkScheduleMutation = { updateWorkSchedule: { id: string, archived: boolean, label: string, startDate: string, endDate: string | null, typeId: string | null, ephemeris: boolean, unavailable: boolean, cases: unknown, exceptions: unknown, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
 export type SetWorkScheduleEphemerisMutationVariables = Exact<{
   id: string | number;
@@ -2753,7 +2795,7 @@ export type CreateCalendarMutation = { createCalendar: { id: string } };
 
 export type UpdateCalendarMutationVariables = Exact<{
   id: string | number;
-  input: LabelColorInput;
+  input: LabelColorPatch;
 }>;
 
 
@@ -2789,7 +2831,7 @@ export type CreateCalendarCategoryMutation = { createCalendarCategory: { id: str
 
 export type UpdateCalendarCategoryMutationVariables = Exact<{
   id: string | number;
-  input: CalendarCategoryInput;
+  input: TreeItemPatch;
 }>;
 
 
@@ -3846,7 +3888,7 @@ export type CreateRoutineCategoryMutation = { createRoutineCategory: string };
 
 export type UpdateRoutineCategoryMutationVariables = Exact<{
   id: string | number;
-  input: RoutineCategoryInput;
+  input: TreeItemPatch;
 }>;
 
 
@@ -5907,6 +5949,29 @@ export const CalendarEventOccurrenceFieldsFragmentDoc = new TypedDocumentString(
   anchor
   ringtone
 }`, {"fragmentName":"CalendarEventOccurrenceFields"}) as unknown as TypedDocumentString<CalendarEventOccurrenceFieldsFragment, unknown>;
+export const WorkScheduleFieldsFragmentDoc = new TypedDocumentString(`
+    fragment WorkScheduleFields on WorkSchedule {
+  id
+  archived
+  label
+  startDate
+  endDate
+  typeId
+  ephemeris
+  unavailable
+  cases
+  exceptions
+  reminders {
+    ...ReminderFields
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}`, {"fragmentName":"WorkScheduleFields"}) as unknown as TypedDocumentString<WorkScheduleFieldsFragment, unknown>;
 export const CountdownFieldsFragmentDoc = new TypedDocumentString(`
     fragment CountdownFields on Countdown {
   id
@@ -7748,19 +7813,7 @@ export const CalendarEventExceptionsDocument = new TypedDocumentString(`
 export const WorkSchedulesDocument = new TypedDocumentString(`
     query WorkSchedules {
   workSchedules {
-    id
-    archived
-    label
-    startDate
-    endDate
-    typeId
-    ephemeris
-    unavailable
-    cases
-    exceptions
-    reminders {
-      ...ReminderFields
-    }
+    ...WorkScheduleFields
   }
   scheduleTypes {
     id
@@ -7796,6 +7849,21 @@ export const WorkSchedulesDocument = new TypedDocumentString(`
   days
   anchor
   ringtone
+}
+fragment WorkScheduleFields on WorkSchedule {
+  id
+  archived
+  label
+  startDate
+  endDate
+  typeId
+  ephemeris
+  unavailable
+  cases
+  exceptions
+  reminders {
+    ...ReminderFields
+  }
 }`) as unknown as TypedDocumentString<WorkSchedulesQuery, WorkSchedulesQueryVariables>;
 export const ForeignScheduleKindsDocument = new TypedDocumentString(`
     query ForeignScheduleKinds {
@@ -7868,7 +7936,7 @@ export const CreateScheduleTypeDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateScheduleTypeMutation, CreateScheduleTypeMutationVariables>;
 export const UpdateScheduleTypeDocument = new TypedDocumentString(`
-    mutation UpdateScheduleType($id: ID!, $input: ScheduleTypeInput!, $confirmLoss: Boolean) {
+    mutation UpdateScheduleType($id: ID!, $input: ScheduleTypePatch!, $confirmLoss: Boolean) {
   updateScheduleType(id: $id, input: $input, confirmLoss: $confirmLoss) {
     id
   }
@@ -7928,10 +7996,33 @@ export const CreateWorkScheduleDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateWorkScheduleMutation, CreateWorkScheduleMutationVariables>;
 export const UpdateWorkScheduleDocument = new TypedDocumentString(`
-    mutation UpdateWorkSchedule($id: ID!, $input: WorkScheduleInput!, $confirmLoss: Boolean) {
-  updateWorkSchedule(id: $id, input: $input, confirmLoss: $confirmLoss)
+    mutation UpdateWorkSchedule($id: ID!, $input: WorkSchedulePatch!, $confirmLoss: Boolean) {
+  updateWorkSchedule(id: $id, input: $input, confirmLoss: $confirmLoss) {
+    ...WorkScheduleFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateWorkScheduleMutation, UpdateWorkScheduleMutationVariables>;
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment WorkScheduleFields on WorkSchedule {
+  id
+  archived
+  label
+  startDate
+  endDate
+  typeId
+  ephemeris
+  unavailable
+  cases
+  exceptions
+  reminders {
+    ...ReminderFields
+  }
+}`) as unknown as TypedDocumentString<UpdateWorkScheduleMutation, UpdateWorkScheduleMutationVariables>;
 export const SetWorkScheduleEphemerisDocument = new TypedDocumentString(`
     mutation SetWorkScheduleEphemeris($id: ID!, $ephemeris: Boolean!, $confirmLoss: Boolean) {
   setWorkScheduleEphemeris(
@@ -8237,7 +8328,7 @@ export const CreateCalendarDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateCalendarMutation, CreateCalendarMutationVariables>;
 export const UpdateCalendarDocument = new TypedDocumentString(`
-    mutation UpdateCalendar($id: ID!, $input: LabelColorInput!) {
+    mutation UpdateCalendar($id: ID!, $input: LabelColorPatch!) {
   updateCalendar(id: $id, input: $input) {
     id
   }
@@ -8266,7 +8357,7 @@ export const CreateCalendarCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateCalendarCategoryMutation, CreateCalendarCategoryMutationVariables>;
 export const UpdateCalendarCategoryDocument = new TypedDocumentString(`
-    mutation UpdateCalendarCategory($id: ID!, $input: CalendarCategoryInput!) {
+    mutation UpdateCalendarCategory($id: ID!, $input: TreeItemPatch!) {
   updateCalendarCategory(id: $id, input: $input) {
     id
   }
@@ -9984,7 +10075,7 @@ export const CreateRoutineCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateRoutineCategoryMutation, CreateRoutineCategoryMutationVariables>;
 export const UpdateRoutineCategoryDocument = new TypedDocumentString(`
-    mutation UpdateRoutineCategory($id: ID!, $input: RoutineCategoryInput!) {
+    mutation UpdateRoutineCategory($id: ID!, $input: TreeItemPatch!) {
   updateRoutineCategory(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateRoutineCategoryMutation, UpdateRoutineCategoryMutationVariables>;

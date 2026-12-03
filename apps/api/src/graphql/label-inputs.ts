@@ -21,6 +21,12 @@ export const LabelColorPatch = builder.inputType('LabelColorPatch', {
   fields: (t) => ({ label: t.string(), color: t.string() }),
 });
 
+/** Changes of an item of a settings tree (a category): omitted fields unchanged. */
+export const TreeItemPatch = builder.inputType('TreeItemPatch', {
+  description: 'Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent where a color may be empty, unchanged where it is required, as for the categories of the calendar).',
+  fields: (t) => ({ label: t.string(), color: t.string(), parentId: t.id() }),
+});
+
 /** Prisma model of an item of a simple list: an id, a label, a required color, a manual position and its archive date. */
 type LabelModel = {
   [Name in keyof PrismaTypes]: PrismaTypes[Name]['Shape'] extends { id: string; label: string; color: string; position: number; archivedAt: Date | null } ? Name : never;

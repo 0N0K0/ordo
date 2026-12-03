@@ -22,7 +22,7 @@ import { linkedDocumentsInputFields } from '../document-fields';
 import { relationIds } from '../relation-fields';
 import { EventScope } from './calendar';
 import { parisToday } from '../../today';
-import { treeItemObject } from '../label-inputs';
+import { TreeItemPatch, treeItemObject } from '../label-inputs';
 import { effectiveRoutineOf, type StoredInheritingRoutine } from '../../services/routines/routine-inheritance';
 import { FieldOriginRef, RoutineInheritableFieldEnum } from '../inheritance-fields';
 import type { EffectiveRoutine, RoutineInheritableField } from '@ordo/shared';
@@ -842,8 +842,16 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { input }) => (await routines.createCategory({ label: input.label, color: input.color ?? null, parentId: idOrNull(input.parentId) })).id,
   }),
   updateRoutineCategory: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CategoryInput, required: true }) },
-    resolve: (_root, { id, input }) => done(routines.updateCategory(id, { label: input.label, color: input.color ?? null, parentId: idOrNull(input.parentId) })),
+    description: 'Changes some fields of a category, checked as the whole category.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: TreeItemPatch, required: true }) },
+    resolve: (_root, { id, input }) =>
+      done(
+        routines.updateCategory(id, {
+          label: input.label ?? undefined,
+          ...(input.color !== undefined && { color: input.color ?? null }),
+          ...(input.parentId !== undefined && { parentId: idOrNull(input.parentId) }),
+        }),
+      ),
   }),
   moveRoutineCategory: t.boolean({
     description: 'Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).',

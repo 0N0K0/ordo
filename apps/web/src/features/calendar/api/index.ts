@@ -1,12 +1,15 @@
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS, birthdaysQueryKey, tasksQueryKey } from '../../../lib/query-keys';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
-import { reloadingNothing, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, reloadingNothing, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import { countedSchedules, reminderDayRange, readScheduleCases, readScheduleExceptions, slotSchedules, type Recurrence, type ScheduleDisplay, type ScheduleSubscriptionLook, type WorkScheduleInput, type WorkScheduleRule } from '@ordo/shared';
 import type {
   BirthdaysQuery,
   CalendarEventInput,
   CalendarEventPatch as CalendarEventPatchInput,
+  WorkSchedulePatch,
+  ScheduleTypePatch,
   CalendarEventOccurrenceFieldsFragment,
   CalendarEventExceptionChange,
   CalendarEventExceptionsChange,
@@ -143,22 +146,28 @@ const EventExceptionsDocument = graphql(`
   }
 `);
 
+graphql(`
+  fragment WorkScheduleFields on WorkSchedule {
+    id
+    archived
+    label
+    startDate
+    endDate
+    typeId
+    ephemeris
+    unavailable
+    cases
+    exceptions
+    reminders {
+      ...ReminderFields
+    }
+  }
+`);
+
 const WorkSchedulesDocument = graphql(`
   query WorkSchedules {
     workSchedules {
-      id
-      archived
-      label
-      startDate
-      endDate
-      typeId
-      ephemeris
-      unavailable
-      cases
-      exceptions
-      reminders {
-        ...ReminderFields
-      }
+      ...WorkScheduleFields
     }
     scheduleTypes {
       id
@@ -265,7 +274,7 @@ const CreateScheduleTypeDocument = graphql(`
 `);
 
 const UpdateScheduleTypeDocument = graphql(`
-  mutation UpdateScheduleType($id: ID!, $input: ScheduleTypeInput!, $confirmLoss: Boolean) {
+  mutation UpdateScheduleType($id: ID!, $input: ScheduleTypePatch!, $confirmLoss: Boolean) {
     updateScheduleType(id: $id, input: $input, confirmLoss: $confirmLoss) {
       id
     }
@@ -325,8 +334,10 @@ const CreateWorkScheduleDocument = graphql(`
 `);
 
 const UpdateWorkScheduleDocument = graphql(`
-  mutation UpdateWorkSchedule($id: ID!, $input: WorkScheduleInput!, $confirmLoss: Boolean) {
-    updateWorkSchedule(id: $id, input: $input, confirmLoss: $confirmLoss)
+  mutation UpdateWorkSchedule($id: ID!, $input: WorkSchedulePatch!, $confirmLoss: Boolean) {
+    updateWorkSchedule(id: $id, input: $input, confirmLoss: $confirmLoss) {
+      ...WorkScheduleFields
+    }
   }
 `);
 
@@ -444,7 +455,7 @@ const CreateCalendarDocument = graphql(`
 `);
 
 const UpdateCalendarDocument = graphql(`
-  mutation UpdateCalendar($id: ID!, $input: LabelColorInput!) {
+  mutation UpdateCalendar($id: ID!, $input: LabelColorPatch!) {
     updateCalendar(id: $id, input: $input) {
       id
     }
@@ -478,7 +489,7 @@ const CreateCalendarCategoryDocument = graphql(`
 `);
 
 const UpdateCalendarCategoryDocument = graphql(`
-  mutation UpdateCalendarCategory($id: ID!, $input: CalendarCategoryInput!) {
+  mutation UpdateCalendarCategory($id: ID!, $input: TreeItemPatch!) {
     updateCalendarCategory(id: $id, input: $input) {
       id
     }
@@ -547,11 +558,17 @@ function occurrencesOf(data: CalendarEventsQuery, includeArchived = false): Even
   return unarchived(data.calendarEvents).filter((occurrence) => !archived.has(occurrence.calendarId));
 }
 
+/** Key of the schedules, their kinds and their looks. */
+const workSchedulesKey = [...calendarQueryKey, 'work-schedules'];
+
 /** Key of the lists of event occurrences of a period. */
 const eventOccurrencesKey = [...calendarQueryKey, 'events'];
 
 /** Key of the reminders to come. */
 const eventRemindersKey = [...calendarQueryKey, 'reminders'];
+
+/** Changes of a schedule (`updateWorkSchedule`): its nature changes by a conversion only. */
+export type { WorkSchedulePatch };
 
 /** Changes of a one-off event (`patchCalendarEvent`). */
 export type CalendarEventPatch = CalendarEventPatchInput;
@@ -722,7 +739,7 @@ export function useCalendarMutations() {
   type Input = { label: string; color: string };
   return {
     create: useCalendarMutation(async (input: Input) => (await execute(CreateCalendarDocument, { input })).createCalendar),
-    update: useCalendarMutation(async (variables: { id: string; input: Input }) => (await execute(UpdateCalendarDocument, variables)).updateCalendar),
+    update: useCalendarMutation(async (variables: { id: string; input: Partial<Input> }) => (await execute(UpdateCalendarDocument, variables)).updateCalendar),
     remove: useCalendarMutation(async (id: string) => (await execute(DeleteCalendarDocument, { id })).deleteCalendar),
     subscribe: useCalendarMutation(async (calendarId: string) => (await execute(SubscribeCalendarDocument, { calendarId })).subscribeCalendar),
     unsubscribe: useCalendarMutation(async (calendarId: string) => (await execute(UnsubscribeCalendarDocument, { calendarId })).unsubscribeCalendar),
@@ -737,7 +754,7 @@ export function useCalendarCategoryMutations() {
   type Input = { label: string; color: string; parentId: string | null };
   return {
     create: useCalendarMutation(async (input: Input) => (await execute(CreateCalendarCategoryDocument, { input })).createCalendarCategory),
-    update: useCalendarMutation(async (variables: { id: string; input: Input }) => (await execute(UpdateCalendarCategoryDocument, variables)).updateCalendarCategory),
+    update: useCalendarMutation(async (variables: { id: string; input: Partial<Input> }) => (await execute(UpdateCalendarCategoryDocument, variables)).updateCalendarCategory),
     remove: useCalendarMutation(async (id: string) => (await execute(DeleteCalendarCategoryDocument, { id })).deleteCalendarCategory),
     move: useCalendarMutation(async (variables: { id: string; index: number; parentId: string | null }) => (await execute(MoveCalendarCategoryDocument, variables)).moveCalendarCategory),
   };
@@ -868,7 +885,7 @@ export function useBirthdayPersonNames() {
  * @returns {UseQueryResult} Query state.
  */
 export function useWorkSchedules() {
-  return useQuery({ queryKey: [...calendarQueryKey, 'work-schedules'], queryFn: () => execute(WorkSchedulesDocument), select: (data) => data.workSchedules });
+  return useQuery({ queryKey: workSchedulesKey, queryFn: () => execute(WorkSchedulesDocument), select: (data) => data.workSchedules });
 }
 
 /**
@@ -876,7 +893,7 @@ export function useWorkSchedules() {
  * @returns {UseQueryResult} Query state.
  */
 export function useScheduleTypes() {
-  return useQuery({ queryKey: [...calendarQueryKey, 'work-schedules'], queryFn: () => execute(WorkSchedulesDocument), select: (data) => data.scheduleTypes });
+  return useQuery({ queryKey: workSchedulesKey, queryFn: () => execute(WorkSchedulesDocument), select: (data) => data.scheduleTypes });
 }
 
 /**
@@ -884,7 +901,7 @@ export function useScheduleTypes() {
  * @returns {UseQueryResult} Query state.
  */
 export function useDefaultScheduleKind() {
-  return useQuery({ queryKey: [...calendarQueryKey, 'work-schedules'], queryFn: () => execute(WorkSchedulesDocument), select: (data) => data.defaultScheduleKind });
+  return useQuery({ queryKey: workSchedulesKey, queryFn: () => execute(WorkSchedulesDocument), select: (data) => data.defaultScheduleKind });
 }
 
 /**
@@ -893,7 +910,7 @@ export function useDefaultScheduleKind() {
  * @returns {UseQueryResult} Query state.
  */
 export function useBirthdayLook() {
-  return useQuery({ queryKey: [...calendarQueryKey, 'work-schedules'], queryFn: () => execute(WorkSchedulesDocument), select: (data) => data.birthdayLook });
+  return useQuery({ queryKey: workSchedulesKey, queryFn: () => execute(WorkSchedulesDocument), select: (data) => data.birthdayLook });
 }
 
 /**
@@ -954,19 +971,46 @@ export function useWorkScheduleMutations() {
     create: useCalendarMutation(async (input: WorkScheduleInput) => createdSchedule(input), SLOT_DEPENDENT_KEYS),
     // A copy keeps the rules of its schedule, even out of the limits of their durations (its error shows once opened).
     duplicate: useCalendarMutation(async ({ input, copyOf }: { input: WorkScheduleInput; copyOf: string }) => createdSchedule(input, copyOf), SLOT_DEPENDENT_KEYS),
-    update: useCalendarMutation(
-      async (variables: { id: string; input: WorkScheduleInput }) =>
-        withLossConfirmation(async (confirmLoss) => (await execute(UpdateWorkScheduleDocument, { ...variables, confirmLoss } as never)).updateWorkSchedule),
-      SLOT_DEPENDENT_KEYS,
+    // Some fields: the schedule written from the answer; its label and reminders reload nothing, its slots (period,
+    // cases, exceptions, kind, « Indisponible ») the agenda and what follows the slot conditions.
+    update: useInvalidatingMutation(
+      async (variables: { id: string; input: WorkSchedulePatch }) => withLossConfirmation(async (confirmLoss) => (await execute(UpdateWorkScheduleDocument, { ...variables, confirmLoss })).updateWorkSchedule),
+      {
+        invalidate: ({ input }) => touchedKeys(input, reloadingNothing(['label', 'reminders']), [calendarQueryKey, ...SLOT_DEPENDENT_KEYS]),
+        holds: [workSchedulesKey],
+        written: (queryClient, schedule) => patchQuery<WorkSchedulesQuery>(queryClient, workSchedulesKey, (data) => ({ ...data, workSchedules: replacedById(data.workSchedules, schedule) })),
+      },
     ),
     remove: useCalendarMutation(async (id: string) => withLossConfirmation(async (confirmLoss) => (await execute(DeleteWorkScheduleDocument, { id, confirmLoss })).deleteWorkSchedule), SLOT_DEPENDENT_KEYS),
     // A kind of éphémérides may be a context of the treasury: its contexts follow it.
     createType: useCalendarMutation(async (input: ScheduleTypeFields) => (await execute(CreateScheduleTypeDocument, { input })).createScheduleType, [treasuryKey]),
     // Its « Indisponible » changed: the occurrences of routines lost are confirmed first.
-    updateType: useCalendarMutation(
-      async (variables: { id: string; input: ScheduleTypeFields }) =>
-        withLossConfirmation(async (confirmLoss) => (await execute(UpdateScheduleTypeDocument, { ...variables, confirmLoss })).updateScheduleType),
-      [...SLOT_DEPENDENT_KEYS, treasuryKey],
+    // Some fields: its look reloads the schedules (their kinds); its label and budget fields the treasury contexts too;
+    // its « Indisponible » what follows the slot conditions too.
+    updateType: useInvalidatingMutation(
+      // Its nature is never sent: a conversion changes it.
+      async ({ id, input }: { id: string; input: Partial<ScheduleTypeFields> }) =>
+        withLossConfirmation(
+          async (confirmLoss) =>
+            (await execute(UpdateScheduleTypeDocument, { id, input: Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'ephemeris')) as ScheduleTypePatch, confirmLoss })).updateScheduleType,
+        ),
+      {
+        invalidate: ({ input }) =>
+          touchedKeys(
+            input,
+            {
+              label: [workSchedulesKey, treasuryKey],
+              color: [workSchedulesKey],
+              dayDisplay: [workSchedulesKey],
+              dayBar: [workSchedulesKey],
+              monthDisplay: [workSchedulesKey],
+              budgetContext: [workSchedulesKey, treasuryKey],
+              sharedContext: [workSchedulesKey, treasuryKey],
+              unavailable: [workSchedulesKey, ...SLOT_DEPENDENT_KEYS],
+            },
+            [calendarQueryKey, ...SLOT_DEPENDENT_KEYS, treasuryKey],
+          ),
+      },
     ),
     removeType: useCalendarMutation(
       async (id: string) => withLossConfirmation(async (confirmLoss) => (await execute(DeleteScheduleTypeDocument, { id, confirmLoss })).deleteScheduleType),
@@ -1062,29 +1106,12 @@ export function scheduleRules(
  */
 export function useWorkingHours() {
   return useQuery({
-    queryKey: [...calendarQueryKey, 'work-schedules'],
+    queryKey: workSchedulesKey,
     queryFn: () => execute(WorkSchedulesDocument),
     // eslint-disable-next-line no-restricted-syntax -- the working hours themselves.
     select: (data) => countedSchedules(scheduleRules(slotSchedules(data.workSchedules), archivedIds(data.scheduleTypes))),
   });
 }
-
-/**
- * Input of a schedule from its rule and a change of its cases and exceptions (an hour moved in the calendar), and of
- * its period when it moves with it: its kind, nature and « Indisponible » kept.
- * @param {WorkScheduleRule} rule Schedule.
- * @param {Pick<WorkScheduleInput, 'cases' | 'exceptions'> & Partial<Pick<WorkScheduleInput, 'startDate' | 'endDate'>>} change New cases and exceptions, and period. Period optional. Default = that of the rule.
- * @returns {WorkScheduleInput} Input.
- */
-export const ruleScheduleInput = (rule: WorkScheduleRule, change: Pick<WorkScheduleInput, 'cases' | 'exceptions'> & Partial<Pick<WorkScheduleInput, 'startDate' | 'endDate'>>): WorkScheduleInput => ({
-  label: rule.label,
-  startDate: rule.startDate,
-  endDate: rule.endDate,
-  typeId: rule.typeId ?? null,
-  ephemeris: rule.ephemeris ?? false,
-  unavailable: rule.unavailable ?? false,
-  ...change,
-});
 
 /**
  * Address of the iCalendar file of a calendar of the workspace, or of all of them (downloaded with the session).

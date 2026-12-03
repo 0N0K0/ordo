@@ -21,7 +21,7 @@ export function useCalendarCategoryItems(): SettingsItemKind<CalendarCategory> {
     shownIn: [calendarQueryKey],
     colorRequired: true,
     schema: calendarCategoryFormSchema,
-    ...itemMutations({ create, update }, (values: TreeItemValues) => ({ ...treeItemInput(values), color: values.color })),
+    ...itemMutations({ create, update }, (values: TreeItemValues) => ({ ...treeItemInput(values), color: values.color }), { patch: true }),
   };
 }
 
@@ -105,6 +105,6 @@ export function useScheduleTypeItems({ ephemeris = false, budgetContext = false 
         );
       },
     },
-    ...itemMutations({ create: createType, update: updateType }, input),
+    ...itemMutations({ create: createType, update: updateType }, input, { patch: true }),
   };
 }

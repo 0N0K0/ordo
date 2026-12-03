@@ -131,3 +131,21 @@ Seuls les documents comptables (devis, factures : un document sans numéro est u
 5. **Sous-éléments** : une tâche ou une routine en brouillon met ses sous-tâches et sous-routines en brouillon, comme l’archivage.
 6. **GitHub** : une tâche en brouillon est un brouillon du tableau GitHub (Projects), sans issue ; passée « Active », elle devient une issue. Le reflet reste exact.
 7. **Base** : une colonne par table concernée, migration en ajout seul, compatible PostgreSQL 9.6, lancée à la main après une requête de contrôle.
+
+## Trésorerie : catégories en entrée et en sortie
+
+### Besoin
+
+Une catégorie de mouvement peut servir à la fois aux entrées et aux sorties. Exemple : « Courses » pour un achat (sortie) et pour un remboursement du magasin (entrée). Une répartition peut mêler entrées et sorties, quel que soit le sens du mouvement : un achat réparti en plusieurs articles, avec une ligne positive pour une réduction globale.
+
+### Ce qui existe
+
+Une catégorie a un seul sens (`direction` : `IN` ou `OUT`) et un arbre par sens : son parent est du même sens. La catégorie d'un mouvement doit être de son sens, celle d'une ligne du sens de la ligne (une ligne positive est une entrée, quel que soit le mouvement). Changer le sens d'une catégorie est refusé si des mouvements l'utilisent. Le sens d'un budget est celui de sa catégorie. Voir [Règles de la trésorerie](business-rules/finances/treasury.md#catégories).
+
+### Ce qu'il faut changer
+
+1. **Le sens d'une catégorie** : entrée, sortie ou les deux. Une catégorie des deux sens sert aux mouvements et aux lignes de chaque sens ; une catégorie d'un seul sens garde sa règle.
+2. **L'arbre** : un parent des deux sens accepte des enfants de tout sens ; un parent d'un seul sens, des enfants de ce sens ou des deux.
+3. **Changer le sens** : élargir (un sens vers les deux) est toujours permis ; restreindre est refusé tant que des mouvements ou des lignes de l'autre sens l'utilisent.
+4. **Les budgets** d'une catégorie des deux sens comptent le solde : entrées moins sorties.
+5. **Base** : `direction` accepte une troisième valeur, migration en ajout seul, compatible PostgreSQL 9.6, lancée à la main après une requête de contrôle.

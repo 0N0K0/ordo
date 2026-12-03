@@ -178,7 +178,7 @@ const CreateCategoryDocument = graphql(`
 `);
 
 const UpdateCategoryDocument = graphql(`
-  mutation UpdateRoutineCategory($id: ID!, $input: RoutineCategoryInput!) {
+  mutation UpdateRoutineCategory($id: ID!, $input: TreeItemPatch!) {
     updateRoutineCategory(id: $id, input: $input)
   }
 `);
@@ -756,7 +756,7 @@ function withBulkChanges(routine: Routine, changes: RoutineBulkChanges): Routine
 export function useRoutineMutations() {
   return {
     createCategory: useRoutineMutation(async (input: RoutineCategoryInput) => (await execute(CreateCategoryDocument, { input })).createRoutineCategory),
-    updateCategory: useRoutineMutation(async (variables: { id: string; input: RoutineCategoryInput }) => (await execute(UpdateCategoryDocument, variables)).updateRoutineCategory),
+    updateCategory: useRoutineMutation(async (variables: { id: string; input: Partial<RoutineCategoryInput> }) => (await execute(UpdateCategoryDocument, variables)).updateRoutineCategory),
     moveCategory: useRoutineMutation(
       async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategoryDocument, variables)).moveRoutineCategory,
       (data, { id, parentId, index }) => ({ ...data, routineCategories: moveInTree(data.routineCategories, id, parentId, index) }),

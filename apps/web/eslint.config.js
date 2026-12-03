@@ -8,12 +8,12 @@ import { INHERITANCE_RULES, PARIS_TIME_RULES, planReferencesConfig, RECURRENCE_R
 
 // Detail panels saved field by field (useFieldSave): every one of the app.
 const D22_PANELS =
-  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|PeriodForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|SlotEditForm|LinkForm)$/';
+  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|PeriodForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|LinkForm)$/';
 
 // Detail panels whose saves send only the fields changed (a patch): their `save` never takes the values of the whole
 // item. The others still send the whole item, until their API takes a patch (SettingsItemForm: some lists do).
 const PATCH_PANELS =
-  '/^(TaskDetail|TaskDescriptionEditor|TaskLinksEditor|MilestoneForm|SprintForm|ContributorForm|ClientForm|ProjectForm|TimeEntryForm|RecurringForm|MemberForm|SignatureForm|RoutineForm|AlarmForm)$/';
+  '/^(TaskDetail|TaskDescriptionEditor|TaskLinksEditor|MilestoneForm|SprintForm|ContributorForm|ClientForm|ProjectForm|TimeEntryForm|RecurringForm|MemberForm|SignatureForm|RoutineForm|AlarmForm|ScheduleForm)$/';
 
 // Imports banned everywhere: Mantine pieces wrapped by a shared brick.
 const RESTRICTED_PATHS = [
@@ -303,7 +303,8 @@ const RESTRICTED_SYNTAX = [
   // Detail panels saved field by field (useFieldSave): no « Enregistrer » button in them (their creation
   // form keeps « Ajouter » / « Créer… » / « Planifier »). Every detail panel of the app is here; the deliberate
   // « Enregistrer » are the numbering of the documents (NumberingSettings: setting a counter) and the fields that only
-  // make sense together (the day and times of an occurrence of a routine: RoutineOccurrenceForm, out of this list).
+  // make sense together (the day and times of an occurrence of a routine or of a slot of a schedule: RoutineOccurrenceForm, SlotEditForm, out
+  // of this list).
   {
     selector:
       `FunctionDeclaration[id.name=${D22_PANELS}] JSXOpeningElement[name.name='FormActions']:matches(:not(:has(JSXAttribute[name.name='submitLabel'])), :has(JSXAttribute[name.name='submitLabel'] Literal[value=/^Enregistrer/]))`,
