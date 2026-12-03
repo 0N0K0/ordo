@@ -788,23 +788,37 @@ export function plannedSlots(schedules: readonly WorkScheduleRule[], from: strin
     const reach = Math.max(1, ...[...schedule.cases, ...schedule.exceptions.flatMap((exception) => exception.cases)].map((item) => (item.times.allDay ? 1 : rangesDays(item.times.ranges)))) - 1;
     const scanFrom = addDays(from, -reach);
     /**
-     * Days each case of a period covers between the two dates, with its hours.
+     * Days each case of a period covers between the two dates, with its hours; for an occurrence « modifiée » of one
+     * day, the occurrences of its cases on the day it takes place, each from that day to its end.
      * @param {readonly ScheduleCase[]} cases Cases.
      * @param {string} periodStart First day of their period.
-     * @returns {{ days: Set<string>, times: ScheduleTimes }[]} Cases.
+     * @param {ScheduleException | null} owner Exception whose cases they are, none: the general ones.
+     * @param {string} [day] Day an occurrence « modifiée » of one day takes place (its own, or the one it is moved to). Optional.
+     * @returns {{ days: Map<string, string>, times: ScheduleTimes, rule: Recurrence | null }[]} Cases.
      */
-    const covered = (cases: readonly ScheduleCase[], periodStart: string, owner: ScheduleException | null) =>
+    const covered = (cases: readonly ScheduleCase[], periodStart: string, owner: ScheduleException | null, day?: string) =>
       cases.map((item) => {
         // Each day with the first day of its occurrence (the days its hours choose count from it).
         const days = new Map<string, string>();
-        for (const span of caseSpans(withSkippedOccurrences(item, schedule.exceptions, owner), periodStart, scanFrom, to))
-          for (let day = span.start; day <= span.end; day = addDays(day, 1)) if (!days.has(day)) days.set(day, span.start);
+        const read = withSkippedOccurrences(item, schedule.exceptions, owner);
+        for (const span of day ? caseSpans(read, periodStart, day, day) : caseSpans(read, periodStart, scanFrom, to))
+          for (let other = day ?? span.start; other <= span.end; other = addDays(other, 1)) if (!days.has(other)) days.set(other, span.start);
         return { days, times: item.times, rule: item.rule };
       });
     const general = covered(schedule.cases, schedule.startDate, null);
-    const exceptions = new Map(schedule.exceptions.map((exception) => [exception, covered(exception.cases, exception.date, exception)]));
+    /**
+     * Whether an exception is an occurrence « modifiée » of one day: its cases from the day it takes place, over their
+     * whole length.
+     * @param {ScheduleException} exception Exception.
+     * @returns {boolean} Of one day.
+     */
+    const oneDay = (exception: ScheduleException) => exception.kind === 'MOVED' && exceptionEnd(exception) === exception.date;
+    const exceptions = new Map(
+      schedule.exceptions.map((exception) => [exception, covered(exception.cases, exception.date, exception, oneDay(exception) && !exception.startDate ? exception.date : undefined)]),
+    );
     // Occurrences « modifiée » moved to another day: their hours on that day, counted from it.
-    const movedIn = schedule.exceptions.filter((exception) => exception.kind === 'MOVED' && exception.startDate).map((exception) => ({ exception, cases: covered(exception.cases, exception.startDate!, exception) }));
+    const movedIn = schedule.exceptions.filter((exception) => exception.kind === 'MOVED' && exception.startDate).map((exception) => ({ exception, cases: covered(exception.cases, exception.startDate!, exception, exception.startDate!) }));
+    const movedCases = new Map(movedIn.map((moved) => [moved.exception, moved.cases]));
     /**
      * Slots some cases give a day.
      * @param {string} date Day.
@@ -833,6 +847,21 @@ export function plannedSlots(schedules: readonly WorkScheduleRule[], from: strin
       // Moved to another day: nothing on its own day.
       if (!exception?.startDate) push(date, exception ? (exceptions.get(exception) ?? []) : general);
       for (const moved of movedIn) if (moved.exception.startDate === date) push(date, moved.cases, moved.exception.date);
+    }
+    // An occurrence « modifiée » of one day runs over the whole length of its cases, as an occurrence of the rule does:
+    // its following days have its hours, except those another exception holds (« supprimée »: nothing; « modifiée »:
+    // its own hours) and those after the end of the schedule; it takes place only within the period of the schedule.
+    for (const exception of schedule.exceptions) {
+      if (!oneDay(exception)) continue;
+      const day = exception.startDate ?? exception.date;
+      if (day >= to || day < schedule.startDate || (schedule.endDate && day > schedule.endDate)) continue;
+      const cases = (exception.startDate ? movedCases.get(exception) : exceptions.get(exception)) ?? [];
+      const last = cases.reduce((latest, { days }) => [...days.keys()].reduce((end, other) => (other > end ? other : end), latest), day);
+      for (let date = addDays(day, 1) < scanFrom ? scanFrom : addDays(day, 1); date <= last && date <= to; date = addDays(date, 1)) {
+        if (schedule.endDate && date > schedule.endDate) break;
+        const holder = scheduleExceptionOn(schedule.exceptions, date);
+        if (!holder || holder === exception) push(date, cases);
+      }
     }
   }
   return result.sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
