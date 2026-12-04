@@ -1,11 +1,11 @@
-import { BY_POSITION } from '../src/services/core/ordering';
 import { fakerFR as faker } from '@faker-js/faker';
 import { confirm } from '@inquirer/prompts';
-import { prisma, unscopedPrisma } from '../src/db';
-import { createWorkspace, ensureMeContributor, meContributorId, setTableColumnDefaults, setWorkspaceNotifications } from '../src/services/workspaces/workspaces';
+import { prisma } from '../src/db';
+import { ensureMeContributor, meContributorId, setTableColumnDefaults, setWorkspaceNotifications } from '../src/services/workspaces/workspaces';
 import { enterWorkspace } from '../src/workspace-context';
 import type { Project, TaskStatusCategory } from '../src/generated/prisma/client';
 import {
+  alarmFactory,
   calendarEventFactory,
   calendarCategory,
   clientFactory,
@@ -20,10 +20,13 @@ import {
   rule,
   taskFactory,
   timeEntryFactory,
+  firstAccount,
+  workspaceOf,
 } from './fixtures/factories';
-import { addDays, dayIn, DEFAULT_LABEL_COLOR, emptyTableFilter, formatDay, minutesToTime, parseDay, type Recurrence, skippedExceptions, weekdayOfDate } from '@ordo/shared';
-import { createAlarm } from '../src/services/tasks/alarms';
-import { createCalendarEvent, postponeCalendarEvent } from '../src/services/calendar/calendar-events';
+import { assertLocalDatabase } from './fixtures/local-database';
+import { env } from '../src/env';
+import { addDays, dayIn, DEFAULT_LABEL_COLOR, emptyTableFilter, formatDay, minutesToTime, parseDay, type CalendarEventInput, type Recurrence, weekdayOfDate } from '@ordo/shared';
+import { createCalendarEvent, postponeCalendarEvent, setEventCalledOff, updateCalendarEvent, type EventExceptionWritten } from '../src/services/calendar/calendar-events';
 import { createView } from '../src/services/tasks/task-views';
 import { createTimeEntry } from '../src/services/tasks/time-entries';
 import { saveScheduleType, subscribeScheduleKind } from '../src/services/calendar/work-schedules';
@@ -53,14 +56,15 @@ if (process.env.NODE_ENV === 'production' && process.env.ALLOW_FIXTURES !== 'sta
   console.error('Les fixtures ne se chargent pas en production.');
   process.exit(1);
 }
-
-/**
- * First workspace of a kind, created when there is none.
- * @param {'PRO' | 'PERSO'} kind Kind.
- * @param {string} label Label of the one created.
- * @returns {Promise<{ id: string, label: string, kind: 'PRO' | 'PERSO' }>} Workspace.
- */
-const workspaceOf = async (kind: 'PRO' | 'PERSO', label: string) => (await unscopedPrisma.workspace.findFirst({ where: { kind }, orderBy: BY_POSITION })) ?? (await createWorkspace({ label, kind }));
+// The database of this machine only; the staging's is filled by scripts/deploy.sh alone (`ALLOW_FIXTURES=staging`).
+if (process.env.ALLOW_FIXTURES !== 'staging') {
+  try {
+    assertLocalDatabase(env.DATABASE_URL, 'Fixtures');
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(1);
+  }
+}
 
 const force = process.argv.includes('--force');
 if (!force && process.stdin.isTTY) {
@@ -79,7 +83,7 @@ enterWorkspace(workspace);
 // Same data on every run.
 faker.seed(2026);
 
-const user = await unscopedPrisma.user.findFirst({ select: { id: true, username: true } });
+const user = await firstAccount();
 if (!user) console.warn('Aucun compte : créez-le avec `npm run user:create` pour avoir des tâches assignées à « Moi ».');
 if (user) await ensureMeContributor(user);
 const meId = user ? await meContributorId(user.id) : null;
@@ -379,79 +383,74 @@ const monday = addDays(today, 1 - weekdayOfDate(today));
 const activeRoots = projects.filter((project) => project.parentId === null && !project.archivedAt);
 
 /**
- * Creates a recurring event.
+ * Creates a recurring event (`calendarEventFactory`, the service), with its exceptions written from its list: its
+ * contributors those of its project when it has one (only they may take part), else any.
  * @param {object} event Event fields.
- * @returns {Promise<string>} Event id.
+ * @param {readonly EventExceptionWritten[]} [written] Its exceptions written from its list. Optional. Default = none.
+ * @returns {Promise<{ id: string, input: CalendarEventInput }>} Event, and its input (a later change of an occurrence starts from it).
  */
-const recurring = async (event: {
-  label: string;
-  start: string;
-  from: number;
-  to: number;
-  recurrence: Recurrence;
-  categoryIds: string[];
-  location?: string;
-  projectId?: string | null;
-  allDay?: boolean;
-  reminders?: { before?: number; at?: string }[];
-}) =>
-  (
-    await prisma.calendarEvent.create({
-      data: {
-        label: event.label,
-        location: event.location ?? null,
-        links: [],
-        allDay: event.allDay ?? false,
-        startDate: parseDay(event.start),
-        startTime: event.allDay ? null : minutesToTime(event.from),
-        endDate: parseDay(event.start),
-        endTime: event.allDay ? null : minutesToTime(event.to),
-        recurrence: event.recurrence,
-        reminders: event.reminders ?? [{ before: 10 }],
-        projectId: event.projectId ?? null,
-        calendarId: calendarOf(event.categoryIds),
-        categories: { connect: event.categoryIds.map((id) => ({ id })) },
-        contributors: { connect: faker.helpers.arrayElements(contributors, { min: 0, max: 3 }).map(({ id }) => ({ id })) },
-      },
-    })
-  ).id;
-
-// Weekly team meeting, paused two weeks for the holidays, one occurrence moved and one cancelled.
-const teamMeeting = await recurring({
-  label: 'Point équipe',
-  start: addDays(monday, -28),
-  from: 9 * 60 + 30,
-  to: 10 * 60,
-  recurrence: rule({ weekdays: [1], exceptions: skippedExceptions([addDays(monday, 42), addDays(monday, 49)]) }),
-  categoryIds: [meetings],
-  location: 'Salle Ada',
-});
-await prisma.calendarEventException.create({
-  data: {
-    eventId: teamMeeting,
-    date: parseDay(addDays(monday, 7)),
-    label: 'Point équipe (décalé au mardi)',
-    startDate: parseDay(addDays(monday, 8)),
-    startTime: '11:00',
-    endDate: parseDay(addDays(monday, 8)),
-    endTime: '11:30',
-    location: 'Salle Ada',
-    links: [],
+const recurring = async (
+  event: {
+    label: string;
+    start: string;
+    from: number;
+    to: number;
+    recurrence: Recurrence;
+    categoryIds: string[];
+    location?: string;
+    projectId?: string | null;
+    allDay?: boolean;
+    reminders?: { before?: number; at?: string }[];
   },
-});
-await prisma.calendarEventException.create({ data: { eventId: teamMeeting, date: parseDay(addDays(monday, 21)), cancelled: true } });
+  written: readonly EventExceptionWritten[] = [],
+) => {
+  const projectId = event.projectId ?? null;
+  const input: CalendarEventInput = {
+    ...calendarEventFactory.build(),
+    label: event.label,
+    description: null,
+    location: event.location ?? null,
+    links: [],
+    allDay: event.allDay ?? false,
+    startDate: event.start,
+    startTime: event.allDay ? null : minutesToTime(event.from),
+    endDate: event.start,
+    endTime: event.allDay ? null : minutesToTime(event.to),
+    recurrence: event.recurrence,
+    reminders: event.reminders ?? [{ before: 10 }],
+    projectId,
+    calendarId: calendarOf(event.categoryIds),
+    categoryIds: event.categoryIds,
+    contributorIds: faker.helpers.arrayElements(projectId ? (membersOf.get(projectId) ?? []) : contributors.map(({ id }) => id), { min: 0, max: 3 }),
+  };
+  return { id: (await calendarEventFactory.create(input, { transient: { written } })).id, input };
+};
 
-const standUp = await recurring({
-  label: 'Stand-up',
-  start: addDays(monday, -14),
-  from: 9 * 60,
-  to: 9 * 60 + 15,
-  recurrence: rule({ weekdays: [1, 2, 3, 4, 5], count: 60 }),
-  categoryIds: [meetings],
-  location: 'Visio',
-  projectId: activeRoots[0]?.id ?? null,
-  reminders: [],
-});
+// Weekly team meeting: one occurrence deleted, two weeks of holidays, one occurrence moved to the Tuesday.
+const teamMeeting = await recurring(
+  { label: 'Point équipe', start: addDays(monday, -28), from: 9 * 60 + 30, to: 10 * 60, recurrence: rule({ weekdays: [1] }), categoryIds: [meetings], location: 'Salle Ada' },
+  [21, 42, 49].map((offset) => ({ date: addDays(monday, offset), kind: 'NONE' as const })),
+);
+await updateCalendarEvent(
+  teamMeeting.id,
+  { ...teamMeeting.input, label: 'Point équipe (décalé au mardi)', startDate: addDays(monday, 8), startTime: '11:00', endDate: addDays(monday, 8), endTime: '11:30' },
+  'THIS',
+  addDays(monday, 7),
+);
+
+const standUp = (
+  await recurring({
+    label: 'Stand-up',
+    start: addDays(monday, -14),
+    from: 9 * 60,
+    to: 9 * 60 + 15,
+    recurrence: rule({ weekdays: [1, 2, 3, 4, 5], count: 60 }),
+    categoryIds: [meetings],
+    location: 'Visio',
+    projectId: activeRoots[0]?.id ?? null,
+    reminders: [],
+  })
+).id;
 await recurring({
   label: 'Revue mensuelle',
   start: addDays(monday, 1),
@@ -462,16 +461,18 @@ await recurring({
   location: 'Salle Turing',
   reminders: [{ before: 30 }, { before: 1440 }],
 });
-const sportEvent = await recurring({
-  label: 'Sport',
-  start: addDays(monday, -21),
-  from: 18 * 60 + 30,
-  to: 19 * 60 + 30,
-  recurrence: rule({ weekdays: [2, 4] }),
-  categoryIds: [sport],
-  location: 'Salle de sport',
-  reminders: [{ before: 60 }],
-});
+const sportEvent = (
+  await recurring({
+    label: 'Sport',
+    start: addDays(monday, -21),
+    from: 18 * 60 + 30,
+    to: 19 * 60 + 30,
+    recurrence: rule({ weekdays: [2, 4] }),
+    categoryIds: [sport],
+    location: 'Salle de sport',
+    reminders: [{ before: 60 }],
+  })
+).id;
 await recurring({
   label: 'Déclaration de TVA',
   start: addDays(monday, 4),
@@ -502,11 +503,13 @@ for (let index = 0; index < 30; index += 1) {
     { value: health, weight: 1 },
     { value: admin, weight: 1 },
   ]);
+  const projectId = categoryId === health ? null : (project?.id ?? null);
   await calendarEventFactory.create({
-    projectId: categoryId === health ? null : (project?.id ?? null),
+    projectId,
     calendarId: calendarOf([categoryId]),
-    categories: { connect: [{ id: categoryId }] },
-    contributors: { connect: faker.helpers.arrayElements(contributors, { min: 0, max: 2 }).map(({ id }) => ({ id })) },
+    categoryIds: [categoryId],
+    // With a project, only its contributors may take part (`parseEvent`).
+    contributorIds: faker.helpers.arrayElements(projectId ? (membersOf.get(projectId) ?? []) : contributors.map(({ id }) => id), { min: 0, max: 2 }),
   });
 }
 // All-day events over several days.
@@ -516,63 +519,53 @@ for (const [title, offset, days, categoryId] of [
   ['Séminaire d’équipe', -9, 2, meetings],
 ] as const) {
   const start = addDays(monday, offset);
-  await prisma.calendarEvent.create({
-    data: {
-      label: title,
-      links: [],
-      allDay: true,
-      startDate: parseDay(start),
-      endDate: parseDay(addDays(start, days - 1)),
-      reminders: [{ before: 1440 }],
-      calendarId: calendarOf([categoryId]),
-      categories: { connect: [{ id: categoryId }] },
-    },
+  await calendarEventFactory.create({
+    label: title,
+    description: null,
+    location: null,
+    links: [],
+    allDay: true,
+    startDate: start,
+    startTime: null,
+    endDate: addDays(start, days - 1),
+    endTime: null,
+    reminders: [{ before: 1440 }],
+    calendarId: calendarOf([categoryId]),
+    categoryIds: [categoryId],
   });
 }
 
 // A cancelled meeting (kept struck through) and a postponed appointment.
-await prisma.calendarEvent.create({
-  data: {
-    label: 'Atelier de cadrage (annulé par le client)',
-    links: [],
-    startDate: parseDay(addDays(monday, 3)),
-    startTime: '14:00',
-    endDate: parseDay(addDays(monday, 3)),
-    endTime: '16:00',
-    reminders: [{ before: 15 }],
-    calledOff: true,
-    calendarId: workCalendar,
-    categories: { connect: [{ id: meetings }] },
-  },
+const workshop = await calendarEventFactory.create({
+  label: 'Atelier de cadrage (annulé par le client)',
+  description: null,
+  location: null,
+  links: [],
+  startDate: addDays(monday, 3),
+  startTime: '14:00',
+  endDate: addDays(monday, 3),
+  endTime: '16:00',
+  reminders: [{ before: 15 }],
+  calendarId: workCalendar,
+  categoryIds: [meetings],
 });
-const postponed = await prisma.calendarEvent.create({
-  data: {
-    label: 'Rendez-vous comptable',
-    links: [],
-    startDate: parseDay(addDays(monday, 1)),
-    startTime: '10:00',
-    endDate: parseDay(addDays(monday, 1)),
-    endTime: '11:00',
-    reminders: [{ before: 60 }],
-    calledOff: true,
-    calendarId: workCalendar,
-    categories: { connect: [{ id: admin }] },
-  },
-});
-await prisma.calendarEvent.create({
-  data: {
-    label: 'Report de l’évènement « Rendez-vous comptable »',
-    links: [],
-    startDate: parseDay(addDays(monday, 9)),
-    startTime: '10:00',
-    endDate: parseDay(addDays(monday, 9)),
-    endTime: '11:00',
-    reminders: [{ before: 60 }],
-    postponedFromId: postponed.id,
-    calendarId: workCalendar,
-    categories: { connect: [{ id: admin }] },
-  },
-});
+await setEventCalledOff(workshop.id, 'ALL', null, true);
+const accountantInput: CalendarEventInput = {
+  ...calendarEventFactory.build(),
+  label: 'Rendez-vous comptable',
+  description: null,
+  location: null,
+  links: [],
+  startDate: addDays(monday, 1),
+  startTime: '10:00',
+  endDate: addDays(monday, 1),
+  endTime: '11:00',
+  reminders: [{ before: 60 }],
+  calendarId: workCalendar,
+  categoryIds: [admin],
+};
+const accountant = await calendarEventFactory.create(accountantInput);
+await postponeCalendarEvent(accountant.id, null, { ...accountantInput, startDate: addDays(monday, 9), endDate: addDays(monday, 9) });
 
 // Working hours: Monday to Thursday 9–12:30 and 14–18, Friday morning; a week of holidays, and a day of training
 // with its own hours.
@@ -683,11 +676,9 @@ await prisma.workSchedule.create({
 });
 
 // --- Alarms: task alert, reminders at several frequencies, tracking alarms, a disabled one -------------------
-const alarmBase = { note: null, time: '09:00', interval: 1, weekdays: [], endDate: null, minutes: null, projectId: null, taskId: null, enabled: true };
 const alerted = await prisma.task.findFirst({ where: { closedAt: null, deadline: { gte: parseDay(today) } }, orderBy: { deadline: 'asc' } });
 if (alerted) {
-  await createAlarm({
-    ...alarmBase,
+  await alarmFactory.create({
     label: `Échéance : ${alerted.label}`,
     type: 'REMINDER',
     frequency: 'ONCE',
@@ -697,8 +688,7 @@ if (alerted) {
     taskId: alerted.id,
   });
 }
-await createAlarm({
-  ...alarmBase,
+await alarmFactory.create({
   label: 'Relancer les devis en attente',
   type: 'REMINDER',
   frequency: 'WEEKLY',
@@ -706,10 +696,10 @@ await createAlarm({
   startDate: monday,
   note: 'Voir l’onglet « Devis » de la facturation.',
 });
-await createAlarm({ ...alarmBase, label: 'Préparer la déclaration de TVA', type: 'REMINDER', frequency: 'MONTHLY', startDate: addDays(monday, 2), time: '14:00' });
-await createAlarm({ ...alarmBase, label: 'Pense à lancer un chrono', type: 'NOT_TRACKING', frequency: 'DAILY', startDate: addDays(monday, -7), time: '10:00', weekdays: [1, 2, 3, 4, 5] });
-await createAlarm({ ...alarmBase, label: 'Chrono lancé depuis 2 h', type: 'TRACKING_DURATION', frequency: 'ONCE', startDate: null, time: null, minutes: 120 });
-await createAlarm({ ...alarmBase, label: 'Sauvegarde mensuelle', type: 'REMINDER', frequency: 'MONTHLY', interval: 2, startDate: addDays(monday, -30), time: '17:00', enabled: false });
+await alarmFactory.create({ label: 'Préparer la déclaration de TVA', type: 'REMINDER', frequency: 'MONTHLY', startDate: addDays(monday, 2), time: '14:00' });
+await alarmFactory.create({ label: 'Pense à lancer un chrono', type: 'NOT_TRACKING', frequency: 'DAILY', startDate: addDays(monday, -7), time: '10:00', weekdays: [1, 2, 3, 4, 5] });
+await alarmFactory.create({ label: 'Chrono lancé depuis 2 h', type: 'TRACKING_DURATION', frequency: 'ONCE', startDate: null, time: null, minutes: 120 });
+await alarmFactory.create({ label: 'Sauvegarde mensuelle', type: 'REMINDER', frequency: 'MONTHLY', interval: 2, startDate: addDays(monday, -30), time: '17:00', enabled: false });
 
 // --- Workspace settings: columns of new task views, notifications given while another workspace is open -------
 await setTableColumnDefaults('tasks', {

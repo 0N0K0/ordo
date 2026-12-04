@@ -314,6 +314,12 @@ const FIXTURE_SYNTAX_RULES = [
     selector: "CallExpression[callee.property.name='find'] > ArrowFunctionExpression > LogicalExpression:has(BinaryExpression[operator='==='][left.property.name='clientId']):has(BinaryExpression[left.property.name='parentId'][right.value=null])",
     message: 'Utiliser clientRootProject(projects, clientId, activeOnly ?) (fixtures/factories).',
   },
+  {
+    // An event, its exceptions, a routine or an alarm written by hand (through the client or `modelDelegate`) skips the checks of its service.
+    selector:
+      "CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|upsert)$/]:matches([callee.object.property.name=/^(calendarEvent|calendarEventException|routine|alarm)$/], [callee.object.callee.name='modelDelegate'][callee.object.arguments.0.value=/^(calendarEvent|calendarEventException|routine|alarm)$/])",
+    message: 'Utiliser calendarEventFactory (exceptions : `written`, ou les services de l’agenda), routineFactory ou alarmFactory (fixtures/factories) : la donnée passe par son service et ses contrôles.',
+  },
 ];
 
 // The API never imports the code of the web (the web reads the API through GraphQL and HTTP only).
@@ -355,7 +361,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['prisma/**/*.ts'],
+    files: ['prisma/**/*.ts', 'test-db/**/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...FIXTURE_SYNTAX_RULES] },
   },
   {

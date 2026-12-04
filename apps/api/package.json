@@ -10,12 +10,13 @@
     "start": "node dist/index.js",
     "typecheck": "tsc && tsc -p tsconfig.test.json",
     "test": "vitest run",
+    "test:db": "tsx scripts/test-db.ts",
     "schema:print": "tsx src/cli/print-schema.ts",
     "user:create": "tsx src/cli/create-user.ts",
     "tasks:import": "tsx src/cli/import-tasks.ts",
     "htaccess:print": "tsx src/cli/print-htaccess.ts",
     "db:seed": "prisma db seed --",
-    "lint": "eslint src prisma test"
+    "lint": "eslint src prisma scripts test test-db vitest.config.ts vitest.db.config.ts"
   },
   "keywords": [],
   "author": "",
@@ -62,6 +63,7 @@
     "nodemailer": "^10.3.1",
     "pdfkit": "^0.20.2",
     "pg": "^8.23.1",
+    "pg-connection-string": "^2.14.1",
     "rate-limiter-flexible": "^11.2.3",
     "sharp": "^0.35.5",
     "web-push": "^3.6.7",

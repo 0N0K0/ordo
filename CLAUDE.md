@@ -44,7 +44,7 @@ Every UI change follows `docs/ux.md` (the UX rules, read it before any UI work).
 
 ## Other rules
 
-- Folder layout: web `features/<feature>/{api,pages,components,hooks,lib}`, web `components/<group>` by role (never by domain), `packages/shared/src/<domain>`, `apps/api/src/services/<domain>`.
+- Folder layout: web `features/<feature>/{api,pages,components,hooks,lib}`, web `components/<group>` by role (never by domain; generic bricks named after what they handle — `address`, `comments`, `people`, `recurrence`, `inheritance`, `money` — are kept), `packages/shared/src/<domain>`, `apps/api/src/services/<domain>`.
 - One shared component per UI role; forms in the side panel (`openFormPanel`), except very simple forms (alarms, timers, categories and other settings lists), edited in place in their card or row; modals only for confirmations, except a sub-form of a field opened from the panel (repetition, exceptions, hours) and the read preview of an agenda item (an event, an occurrence of a routine, a task: « Modifier » closes it and opens the panel).
 - Migrations are append-only and must run on PostgreSQL 9.6.
 - JSDoc on every function. Icons: `@phosphor-icons/react`.
@@ -54,7 +54,7 @@ Every UI change follows `docs/ux.md` (the UX rules, read it before any UI work).
 
 Checked before every report:
 
-1. Full CI at the root, as the CI runs it: `npm run typecheck`, `npm test`, the API tests without `.env` (`npx vitest run --root apps/api`), `npm run lint` (eslint of the three packages, then `docs/` by `npm run lint:docs`), `npm run build`, `npm run dup` (jscpd, `.jscpd.json`: no more clones than before, currently 3).
+1. Full CI at the root, as the CI runs it: `npm run typecheck`, `npm test`, the API tests without `.env` (`npx vitest run --root apps/api`), the integration tests on the local database (`npm run test:db`: `DATABASE_URL` of `apps/api/.env`, migrations applied; the demo data are loaded again afterwards by the seed, the data typed by hand are not; never the account that administers the app, only the data of the workspaces), `npm run lint` (eslint of the three packages, then `docs/` by `npm run lint:docs`), `npm run build`, `npm run dup` (jscpd, `.jscpd.json`: no more clones than before, currently 3).
 2. Docs updated in the same change (behaviour, rule, message, UI string, component, hook, function, export).
 3. Discrepancies found go to `docs/discrepancies.md`, one entry per case, with its file.
 4. The callers of what changed are listed.

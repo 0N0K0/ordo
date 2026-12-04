@@ -1,4 +1,4 @@
-import { parisAt, rule } from './factories';
+import { parisAt, routineFactory, rule } from './factories';
 import { fakerFR as faker } from '@faker-js/faker';
 import { parisToday } from '../../src/today';
 import { addDays, parseDay, type Recurrence, type RoutineInput } from '@ordo/shared';
@@ -9,7 +9,6 @@ import { createTimeEntry } from '../../src/services/tasks/time-entries';
 import {
   changeRoutineOccurrence,
   createCategory,
-  createRoutine,
   deleteRoutineOccurrence,
   moveRoutineOccurrence,
   occurrencesBetween,
@@ -76,90 +75,72 @@ export async function seedRoutines({ projects, contributors, meId, scheduleId }:
   const learning = await category('Apprentissage', '#7950f2');
 
   const activeRoots = projects.filter((project) => project.parentId === null && !project.archivedAt);
-  const base = (label: string, startOffset: number, recurrence: Recurrence, changes: Partial<RoutineInput> = {}): RoutineInput => ({
-    label,
-    description: null,
-    categoryIds: [],
-    parentId: null,
-    startDate: addDays(today, startOffset),
-    recurrence,
-    projectId: null,
-    assigneeIds: [],
-    requiredIds: [],
-    relatedIds: [],
-    links: [],
-    deadTimes: [],
-    ...changes,
-  });
+  /**
+   * Creates a routine of the fixtures (`routineFactory`, the service).
+   * @param {string} label Label.
+   * @param {number} startOffset Its first day, in days from today.
+   * @param {Recurrence} recurrence Repetition.
+   * @param {Partial<RoutineInput>} [changes] Other fields. Optional.
+   * @returns {Promise<Routine>} Routine.
+   */
+  const addRoutine = (label: string, startOffset: number, recurrence: Recurrence, changes: Partial<RoutineInput> = {}) =>
+    routineFactory.create({ label, startDate: addDays(today, startOffset), recurrence, ...changes });
   const mine = meId ? [meId] : [];
 
   // --- Routines ----------------------------------------------------------------------------------------
-  const mail = await createRoutine(
-    base('Relever le courrier', -60, rule({ weekdays: [1, 2, 3, 4, 5] }), {
-      categoryIds: [paperwork],
-      fromTime: '09:00',
-      dueTime: '10:00',
-      location: office.label,
-      locationLat: office.lat,
-      locationLon: office.lon,
-      assigneeIds: mine,
-    }),
-  );
-  const timesheet = await createRoutine(
-    base('Saisir les temps de la semaine', -56, rule({ weekdays: [5] }), { categoryIds: [paperwork], dueTime: '18:00', reminders: [{ before: 30 }], assigneeIds: mine }),
-  );
-  await createRoutine(
-    base('Préparer la facturation du mois', -90, rule({ frequency: 'MONTHLY', monthlyMode: 'DAY' }), {
-      description: 'Relever les temps passés, vérifier les acomptes, puis émettre les factures.',
-      categoryIds: [paperwork],
-      reminders: [{ before: 1440 }],
-      requiredIds: [timesheet.id],
-      assigneeIds: mine,
-    }),
-  );
-  await createRoutine(
-    base('Sauvegarde des postes', -42, rule({}), { categoryIds: [tidying], scheduleIds: [scheduleId], description: 'Pendant les horaires de travail, avant de partir.' }),
-  );
-  await createRoutine(
-    base('Pauses actives', -30, rule({}), {
-      categoryIds: [health],
-      cases: [
-        {
-          recurrence: rule({ weekdays: [1, 2, 3, 4] }),
-          slots: [
-            { fromTime: '10:30', dueTime: '11:00' },
-            { fromTime: '15:30', dueTime: '16:00' },
-            { fromTime: '17:30', dueTime: '18:00', optional: true },
-          ],
-        },
-        { recurrence: rule({ weekdays: [5] }), slots: [{ fromTime: '10:30', dueTime: '11:00' }] },
-      ],
-    }),
-  );
-  await createRoutine(
-    base('Sport', -45, rule({ weekdays: [2, 4] }), {
-      categoryIds: [health],
-      fromTime: '18:30',
-      dueTime: '20:00',
-      location: gym.label,
-      locationLat: gym.lat,
-      locationLon: gym.lon,
-      travelBefore: 15,
-      travelAfter: 20,
-      reminders: [{ before: 15 }],
-    }),
-  );
-  const cleaning = await createRoutine(base('Ménage du bureau', -70, rule({ weekdays: [1, 4] }), { categoryIds: [tidying], assigneeIds: contributors.slice(0, 2).map(({ id }) => id) }));
-  await createRoutine(base('Vider les poubelles', -70, rule({ weekdays: [1, 4] }), { parentId: cleaning.id, categoryIds: [tidying] }));
-  await createRoutine(base('Nettoyer la machine à café', -70, rule({ interval: 2, weekdays: [5] }), { parentId: cleaning.id, categoryIds: [tidying] }));
-  const plants = await createRoutine(base('Arroser les plantes', -50, rule({ weekdays: [1] }), { categoryIds: [tidying] }));
+  const mail = await addRoutine('Relever le courrier', -60, rule({ weekdays: [1, 2, 3, 4, 5] }), {
+    categoryIds: [paperwork],
+    fromTime: '09:00',
+    dueTime: '10:00',
+    location: office.label,
+    locationLat: office.lat,
+    locationLon: office.lon,
+    assigneeIds: mine,
+  });
+  const timesheet = await addRoutine('Saisir les temps de la semaine', -56, rule({ weekdays: [5] }), { categoryIds: [paperwork], dueTime: '18:00', reminders: [{ before: 30 }], assigneeIds: mine });
+  await addRoutine('Préparer la facturation du mois', -90, rule({ frequency: 'MONTHLY', monthlyMode: 'DAY' }), {
+    description: 'Relever les temps passés, vérifier les acomptes, puis émettre les factures.',
+    categoryIds: [paperwork],
+    // Without hours, reminders at a time only.
+    reminders: [{ at: '09:00', days: 1 }],
+    requiredIds: [timesheet.id],
+    assigneeIds: mine,
+  });
+  await addRoutine('Sauvegarde des postes', -42, rule({}), { categoryIds: [tidying], scheduleIds: [scheduleId], description: 'Pendant les horaires de travail, avant de partir.' });
+  await addRoutine('Pauses actives', -30, rule({}), {
+    categoryIds: [health],
+    cases: [
+      {
+        recurrence: rule({ weekdays: [1, 2, 3, 4] }),
+        slots: [
+          { fromTime: '10:30', dueTime: '11:00' },
+          { fromTime: '15:30', dueTime: '16:00' },
+          { fromTime: '17:30', dueTime: '18:00', optional: true },
+        ],
+      },
+      { recurrence: rule({ weekdays: [5] }), slots: [{ fromTime: '10:30', dueTime: '11:00' }] },
+    ],
+  });
+  await addRoutine('Sport', -45, rule({ weekdays: [2, 4] }), {
+    categoryIds: [health],
+    fromTime: '18:30',
+    dueTime: '20:00',
+    location: gym.label,
+    locationLat: gym.lat,
+    locationLon: gym.lon,
+    travelBefore: 15,
+    travelAfter: 20,
+    reminders: [{ before: 15 }],
+  });
+  const cleaning = await addRoutine('Ménage du bureau', -70, rule({ weekdays: [1, 4] }), { categoryIds: [tidying], assigneeIds: contributors.slice(0, 2).map(({ id }) => id) });
+  await addRoutine('Vider les poubelles', -70, rule({ weekdays: [1, 4] }), { parentId: cleaning.id, categoryIds: [tidying] });
+  await addRoutine('Nettoyer la machine à café', -70, rule({ interval: 2, weekdays: [5] }), { parentId: cleaning.id, categoryIds: [tidying] });
+  const plants = await addRoutine('Arroser les plantes', -50, rule({ weekdays: [1] }), { categoryIds: [tidying] });
   if (activeRoots[0]) {
-    await createRoutine(
-      base(`Point d’avancement — ${activeRoots[0].label}`, -35, rule({ weekdays: [4] }), { projectId: activeRoots[0].id, fromTime: '11:00', dueTime: '12:00', assigneeIds: mine }),
-    );
+    await addRoutine(`Point d’avancement — ${activeRoots[0].label}`, -35, rule({ weekdays: [4] }), { projectId: activeRoots[0].id, fromTime: '11:00', dueTime: '12:00', assigneeIds: mine });
   }
-  await createRoutine(base('Lire un chapitre de documentation', -40, rule({ frequency: 'DAILY', count: 60 }), { categoryIds: [learning], dueTime: '22:00' }));
-  const watch = await createRoutine(base('Veille techno', -120, rule({ weekdays: [2] }), { categoryIds: [learning], fromTime: '08:30', dueTime: '09:00' }));
+  await addRoutine('Lire un chapitre de documentation', -40, rule({ frequency: 'DAILY', count: 60 }), { categoryIds: [learning], dueTime: '22:00' });
+  const watch = await addRoutine('Veille techno', -120, rule({ weekdays: [2] }), { categoryIds: [learning], fromTime: '08:30', dueTime: '09:00' });
 
   // --- Ticks of the last four weeks (most of them, some late, some forgotten) ----------------------------
   const checks = await tickRoutines(today);

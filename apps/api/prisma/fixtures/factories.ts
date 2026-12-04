@@ -1,14 +1,22 @@
-import { addDays, chartConfigSchema, DAY_MS, dayIn, DEFAULT_RECURRENCE, emptyTableFilter, minutesToTime, parisInstant, parseDay, type Recurrence, twoDigits, weekdayOfDate, wholeDaysCase } from '@ordo/shared';
+import { addDays, chartConfigSchema, DAY_MS, dayIn, DEFAULT_RECURRENCE, emptyTableFilter, minutesToTime, parisInstant, parseDay, type AlarmInput, type CalendarEventInput, type Recurrence, type RoutineInput, twoDigits, weekdayOfDate, wholeDaysCase } from '@ordo/shared';
 import type { z } from 'zod';
 import { fakerFR as faker } from '@faker-js/faker';
 import { Factory } from 'fishery';
-import { prisma } from '../../src/db';
-import { resolveCalendarId } from '../../src/services/calendar/calendars';
+import { prisma, unscopedPrisma } from '../../src/db';
+import { BY_POSITION } from '../../src/services/core/ordering';
+import { createCalendarEvent, type EventExceptionWritten } from '../../src/services/calendar/calendar-events';
+import { createRoutine } from '../../src/services/routines/routines';
+import { createAlarm } from '../../src/services/tasks/alarms';
+import { createWorkspace } from '../../src/services/workspaces/workspaces';
+import { parisToday } from '../../src/today';
+import { hashPassword } from '../../src/auth/crypto';
+import { randomUUID } from 'node:crypto';
 import { createEntry as saveEntry } from '../../src/services/treasury/treasury';
 import { createCategory as createTreasuryCategory } from '../../src/services/treasury/treasury-settings';
 import { toJson } from '../../src/services/core/json';
 import { createWorkSchedule } from '../../src/services/calendar/work-schedules';
-import type { CalendarEvent, Client, Contributor, Milestone, Prisma, Project, Task, TaskComment, TimeEntry } from '../../src/generated/prisma/client';
+import type { Alarm, CalendarEvent, Client, Contributor, Milestone, Prisma, Project, Routine, Task, TaskComment, TimeEntry, Workspace } from '../../src/generated/prisma/client';
+import type { WorkspaceKind } from '../../src/generated/prisma/enums';
 
 /** Shade 6 of the Mantine colors, as offered by the app's color pickers. */
 export const COLORS = ['#228be6', '#15aabf', '#12b886', '#40c057', '#82c91e', '#fab005', '#fd7e14', '#fa5252', '#e64980', '#be4bdb', '#7950f2', '#4c6ef5'];
@@ -269,16 +277,17 @@ const PLACES = ['Bureau', 'Salle Ada', 'Salle Turing', 'Chez le client', 'Café 
 
 /**
  * One-off event on a working day from three weeks ago to five weeks ahead, between 8:00 and 18:00, lasting
- * 30 minutes to 3 hours; sometimes with a place, a video link and reminders. Without a calendar, it goes into
- * the first one of the workspace.
+ * 30 minutes to 3 hours; sometimes with a place, a video link and reminders; created by the service
+ * (`createCalendarEvent`: its checks, its calendar, the first one of the workspace when none is given). A series takes
+ * its exceptions written from its list (`written`, transient), as the panel saves them.
  */
-export const calendarEventFactory = Factory.define<Prisma.CalendarEventUncheckedCreateInput, object, CalendarEvent>(({ onCreate }) => {
-  onCreate(async (data) => prisma.calendarEvent.create({ data: { ...data, calendarId: data.calendarId || (await resolveCalendarId()) } }));
+export const calendarEventFactory = Factory.define<CalendarEventInput, { written?: readonly EventExceptionWritten[] }, CalendarEvent>(({ onCreate, transientParams }) => {
+  onCreate((input) => createCalendarEvent(input, transientParams.written ?? []));
   let day = faker.date.between({ from: new Date(Date.now() - 21 * DAY_MS), to: new Date(Date.now() + 35 * DAY_MS) });
   while (onWeekend(day)) day = new Date(day.getTime() + DAY_MS);
   const start = faker.number.int({ min: 16, max: 34 }) * 30;
   const end = Math.min(start + faker.helpers.arrayElement([30, 60, 60, 90, 120, 180]), 20 * 60);
-  const date = parseDay(dayIn(day));
+  const date = dayIn(day);
   const place = faker.helpers.arrayElement(PLACES);
   return {
     label: faker.helpers.arrayElement(EVENT_LABELS),
@@ -290,10 +299,85 @@ export const calendarEventFactory = Factory.define<Prisma.CalendarEventUnchecked
     startTime: minutesToTime(start),
     endDate: date,
     endTime: minutesToTime(end),
+    recurrence: null,
     reminders: faker.helpers.arrayElement([[], [15], [10], [30, 1440]]).map((before) => ({ before })),
-    calendarId: '',
+    projectId: null,
+    calendarId: null,
+    contributorIds: [],
+    categoryIds: [],
+    taskIds: [],
   };
 });
+
+/**
+ * Routine created by the service (`createRoutine`: its checks, its inheritance, its exceptions): every day from today,
+ * without times of the day, unless given.
+ */
+export const routineFactory = Factory.define<RoutineInput, object, Routine>(({ sequence, onCreate }) => {
+  onCreate((input) => createRoutine(input));
+  return {
+    label: `Routine ${sequence}`,
+    description: null,
+    categoryIds: [],
+    parentId: null,
+    startDate: parisToday(),
+    recurrence: rule({ frequency: 'DAILY' }),
+    projectId: null,
+    assigneeIds: [],
+    requiredIds: [],
+    relatedIds: [],
+    links: [],
+    deadTimes: [],
+  };
+});
+
+/**
+ * Account of the app, the one that administers it (made by `npm run user:create`), read only: never changed by the
+ * fixtures; null when there is none.
+ * @returns {Promise<{ id: string, username: string } | null>} Account.
+ */
+export const firstAccount = () => unscopedPrisma.user.findFirst({ orderBy: { createdAt: 'asc' }, select: { id: true, username: true } });
+
+/**
+ * Account of the app (`firstAccount`), or, on a database without any (the CI), one created once.
+ * @returns {Promise<{ id: string, username: string }>} Account.
+ */
+export async function appAccount(): Promise<{ id: string; username: string }> {
+  return (
+    (await firstAccount()) ??
+    unscopedPrisma.user.create({ data: { username: 'atelier', email: 'contact@atelier-demo.fr', passwordHash: await hashPassword(randomUUID()) }, select: { id: true, username: true } })
+  );
+}
+
+/** Alarm created by the service (`createAlarm`): a reminder once, today at 09:00, unless given. */
+export const alarmFactory = Factory.define<AlarmInput, object, Alarm>(({ sequence, onCreate }) => {
+  onCreate((input) => createAlarm(input));
+  return {
+    label: `Alarme ${sequence}`,
+    note: null,
+    type: 'REMINDER',
+    startDate: parisToday(),
+    time: '09:00',
+    frequency: 'ONCE',
+    interval: 1,
+    weekdays: [],
+    endDate: null,
+    minutes: null,
+    projectId: null,
+    taskId: null,
+    enabled: true,
+  };
+});
+
+/**
+ * First workspace of a kind (in the order of the switcher), created by the service when there is none: the workspaces
+ * the fixtures fill, for the seed and the integration tests alike.
+ * @param {WorkspaceKind} kind Kind.
+ * @param {string} label Label of the one created.
+ * @returns {Promise<Workspace>} Workspace.
+ */
+export const workspaceOf = async (kind: WorkspaceKind, label: string): Promise<Workspace> =>
+  (await unscopedPrisma.workspace.findFirst({ where: { kind }, orderBy: BY_POSITION })) ?? (await createWorkspace({ label, kind }));
 
 /** Direction of a treasury category. */
 type Direction = 'IN' | 'OUT';

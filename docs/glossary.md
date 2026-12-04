@@ -14,11 +14,11 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Client | `Client` (`ClientKind` : `COMPANY` / `INDIVIDUAL`) | Société ou particulier facturé (PRO). | « tiers » (c’est un payeur qui n’est pas un client) |
 | Service (d’un client) | `ClientService` | Département ou agence d’un client. | — |
 | Contact | `ClientContact` | Personne chez un client. | — |
-| Contributeur | `Contributor` | Personne de l’équipe (PRO) ou du foyer (PERSO), assignable ; l’utilisateur y est « Prénom (moi) ». | « utilisateur », « membre » hors de la trésorerie |
+| Contributeur | `Contributor` | Personne de l’équipe (PRO) ou du foyer (PERSO), assignable ; l’utilisateur y est « Prénom (moi) ». | « utilisateur », « membre » |
 | Membre | `Contributor` (`teamMember`) | Contributeur qui fait partie de l’équipe ou du foyer, dans la trésorerie. | — |
-| Équipe / Foyer | — | L’ensemble des membres, « Équipe » en PRO, « Foyer » en PERSO. | — |
+| Équipe / Foyer | — | L’ensemble des contributeurs, « Équipe » en PRO, « Foyer » en PERSO. | — |
 | Relation (PRO) / Proche (PERSO) | `TreasuryRelation` | Personne hors de l’équipe ou du foyer (ami, famille, partenaire). | « contact » (c’est la personne d’un client) |
-| Bénéficiaires | `beneficiaryIds`, `beneficiaryRelationIds` | Pour qui est un élément (contributeurs et relations). | « Pour » |
+| Bénéficiaires | `beneficiaryIds`, `beneficiaryRelationIds` | Pour qui est un élément (contributeurs et relations), ligne de trésorerie comprise. | « Pour », « membre » |
 | Assignés | `assigneeIds`, `assignees` | Qui fait une tâche, une routine, un évènement. | « participants » |
 | Commentaire | `Comment`, `TaskComment` | Texte markdown écrit sur un élément. | « note » (c’est un champ de l’élément) |
 | Pièce jointe | `Attachment` | Fichier joint à un texte, un mail ou un document. | — |

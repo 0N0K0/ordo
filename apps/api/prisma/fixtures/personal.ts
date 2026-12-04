@@ -1,13 +1,12 @@
 import { fakerFR as faker } from '@faker-js/faker';
-import { addDays, DEFAULT_LABEL_COLOR, emptyTableFilter, monthOfDay, occurrenceDates, parseDay, type Recurrence, skippedExceptions } from '@ordo/shared';
+import { addDays, DEFAULT_LABEL_COLOR, emptyTableFilter, monthOfDay, occurrenceDates, parseDay, type Recurrence, type RoutineInput } from '@ordo/shared';
 import { prisma } from '../../src/db';
 import type { Prisma } from '../../src/generated/prisma/client';
-import { createAlarm } from '../../src/services/tasks/alarms';
 import { createCalendarEvent } from '../../src/services/calendar/calendar-events';
 import { subscribe } from '../../src/services/calendar/calendars';
 import { addFiles, addLink, createFolder } from '../../src/services/library/library';
 import { savePlace } from '../../src/services/core/geo';
-import { createCategory as createRoutineCategory, createRoutine } from '../../src/services/routines/routines';
+import { createCategory as createRoutineCategory } from '../../src/services/routines/routines';
 import {
   addItem,
   attachListEntry,
@@ -29,7 +28,7 @@ import { addMember, saveContext, saveRelation } from '../../src/services/treasur
 import { saveDefaultScheduleKind, saveScheduleType, subscribeScheduleKind } from '../../src/services/calendar/work-schedules';
 import { ensureMeContributor, meContributorId, setWorkspaceNotifications } from '../../src/services/workspaces/workspaces';
 import { enterWorkspace, type WorkspaceScope } from '../../src/workspace-context';
-import { calendarCategory, chart, contextPeriod, createEntry, EMPTY_ARTICLE, EMPTY_ENTRY, parisAt, projectFactory, relativeDay, rule, taskFactory, treasuryCategoryMaker } from './factories';
+import { alarmFactory, calendarCategory, chart, contextPeriod, createEntry, EMPTY_ARTICLE, EMPTY_ENTRY, parisAt, projectFactory, relativeDay, routineFactory, rule, taskFactory, treasuryCategoryMaker } from './factories';
 import { initialsIcon } from './images';
 import { pdfFile } from './mail';
 import { rebuildStatusHistory } from './history';
@@ -188,10 +187,11 @@ export async function seedPersonal({
     startTime: '14:00',
     endDate: addDays(monday, -26),
     endTime: '15:00',
-    recurrence: rule({ weekdays: [3], exceptions: skippedExceptions([addDays(monday, 44)]) }),
+    recurrence: rule({ weekdays: [3] }),
     contributorIds: [lea.id],
     categoryIds: [kids],
-  });
+    // Its exceptions are written apart from its rhythm, as the panel saves them.
+  }, [{ date: addDays(monday, 44), kind: 'NONE' }]);
   await createCalendarEvent({
     ...event,
     label: 'Anniversaire de Tom',
@@ -392,8 +392,7 @@ export async function seedPersonal({
   const homeCategory = (await createRoutineCategory({ label: 'Maison', color: '#fd7e14', parentId: null })).id;
   const kidsCategory = (await createRoutineCategory({ label: 'Enfants', color: '#7950f2', parentId: null })).id;
   const healthCategory = (await createRoutineCategory({ label: 'Santé', color: '#fa5252', parentId: null })).id;
-  const routine = (label: string, recurrence: Recurrence, changes: Partial<Parameters<typeof createRoutine>[0]>) =>
-    createRoutine({ label, description: null, categoryIds: [], parentId: null, startDate: day(-35), recurrence, projectId: null, assigneeIds: [], requiredIds: [], relatedIds: [], links: [], deadTimes: [], ...changes });
+  const routine = (label: string, recurrence: Recurrence, changes: Partial<RoutineInput>) => routineFactory.create({ label, startDate: day(-35), recurrence, ...changes });
   await routine('Se brosser les dents', rule({}), {
     categoryIds: [healthCategory],
     assigneeIds: [lea.id, tom.id],
@@ -482,10 +481,9 @@ export async function seedPersonal({
   });
 
   // --- Alarms and notifications --------------------------------------------------------------------------------
-  const alarm = { note: null, interval: 1, weekdays: [], endDate: null, minutes: null, projectId: null, taskId: null, enabled: true };
-  await createAlarm({ ...alarm, label: 'Sortir les poubelles', type: 'REMINDER', frequency: 'WEEKLY', weekdays: [2], startDate: monday, time: '20:30', taskId: bins.id, projectId: garden.id });
-  await createAlarm({ ...alarm, label: 'Acheter le cadeau de Tom', type: 'REMINDER', frequency: 'ONCE', startDate: day(5), time: '12:00', taskId: birthday.id, projectId: papers.id });
-  await createAlarm({ ...alarm, label: 'Relevé des compteurs', type: 'REMINDER', frequency: 'MONTHLY', startDate: day(-20), time: '18:00' });
+  await alarmFactory.create({ label: 'Sortir les poubelles', type: 'REMINDER', frequency: 'WEEKLY', weekdays: [2], startDate: monday, time: '20:30', taskId: bins.id, projectId: garden.id });
+  await alarmFactory.create({ label: 'Acheter le cadeau de Tom', type: 'REMINDER', frequency: 'ONCE', startDate: day(5), time: '12:00', taskId: birthday.id, projectId: papers.id });
+  await alarmFactory.create({ label: 'Relevé des compteurs', type: 'REMINDER', frequency: 'MONTHLY', startDate: day(-20), time: '18:00' });
   await setWorkspaceNotifications(workspace.id, []);
 
   console.log('Fixtures de l’espace personnel :', {

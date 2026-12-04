@@ -65,5 +65,12 @@ jobs:
           # The migrations must lead to the schema: no change left.
           npx --no-install prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
 
+      # The services and their SQL on the migrated database (`test-db/`): emptied and filled by the fixtures.
+      - name: Integration tests on PostgreSQL 9.6
+        run: npm run test:db
+        # A database thrown away after the run: the demo data are not loaded again.
+        env:
+          TEST_DB_NO_SEED: '1'
+
       - name: Build
         run: npm run build
