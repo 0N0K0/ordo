@@ -14,6 +14,8 @@ export default defineConfig({
       SMTP_HOST: 'localhost',
       SMTP_PORT: '1025',
       MAIL_FROM: 'Ordo <test@ordo.local>',
+      /** Test key only (32 bytes of 1): the mail passwords saved by the tests are encrypted with it. */
+      MAIL_ENCRYPTION_KEY: 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=',
     },
   },
 });
