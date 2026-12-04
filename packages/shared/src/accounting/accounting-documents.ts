@@ -409,7 +409,7 @@ export const SENT_VIA_LABELS: Record<SendingChannel, string> = {
 /** Days after an invoice was sent before it may be reminded. */
 export const REMINDER_DELAY_DAYS = 15;
 
-/** Schedule of a recurring invoice: its label, repetition, first issue date, drafts or final invoices, active. */
+/** Schedule of a recurring invoice: its label, repetition, first issue date, active. */
 export const recurringInvoiceSchema = z.object({
   label: requiredText(),
   /** Its repetition, its rhythm alone. */
@@ -420,7 +420,6 @@ export const recurringInvoiceSchema = z.object({
    */
   exceptions: itemExceptionsSchema.optional(),
   startDate: startDaySchema,
-  autoFinalize: z.boolean(),
   active: z.boolean(),
 });
 export type RecurringInvoiceInput = z.input<typeof recurringInvoiceSchema>;

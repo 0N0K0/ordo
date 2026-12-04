@@ -56,7 +56,7 @@ Source : `apps/api/src/services/mail/accounts.ts`, `secret.ts`, schéma `mailAcc
 
 - `testMailAccount` : valide les réglages, se connecte en IMAP puis vérifie le SMTP. Erreurs : « Connexion IMAP refusée : identifiant ou mot de passe incorrect. », « Serveur IMAP injoignable ou en erreur (…). », « Connexion SMTP impossible (…). ».
 - `createMailAccount` : ajoute la boîte en fin de liste (position suivante).
-- `updateMailAccount` : refusé sur une boîte archivée ; ferme la connexion IMAP en cache.
+- `updateMailAccount` : les réglages changés seulement (`MailAccountPatch`), vérifiés comme la boîte entière (un serveur changé demande son mot de passe, `passwordsToRetype`) ; seules leurs colonnes écrites (un mot de passe vide garde celui enregistré) ; refusé sur une boîte archivée ; un réglage de la connexion changé ferme la connexion IMAP en cache ; rend la boîte.
 - `setMailSignature` : refusé sur une boîte archivée ; 100 000 caractères maximum (« Signature trop longue. ») ; HTML nettoyé (voir [Nettoyage HTML](#nettoyage-du-html)) ; vide retire la signature.
 - `deleteMailAccount` : retire la boîte d’Ordo (le serveur n’est pas touché) ; ferme la connexion ; copies rattachées aux projets gardées.
 - `moveMailAccount` : réordonne (refusé sur une boîte archivée), voir [Ordre](../cross-cutting/ordering.md).
@@ -217,6 +217,7 @@ Valeurs d’une nouvelle recherche (`EMPTY_MAIL_SEARCH`) : toutes les boîtes, r
 - Libellé requis, 250 caractères maximum ; critères validés comme ci-dessus.
 - Dossier créé depuis les mails d’un projet : il garde `projectId` et ne montre que les mails de ce projet. À la création, le projet doit exister dans l’espace (« Projet » introuvable) et ne pas être archivé (« Élément archivé… », en toast : le formulaire n’a pas de champ projet) ; en modification, le projet qu’il avait reste accepté, même archivé ou supprimé. Projet supprimé : le dossier ne trouve plus rien.
 - Créé en fin de liste ; modification ou suppression d’un dossier inconnu : « Dossier de recherche » introuvable.
+- Modification (`updateMailSearch`) : les champs changés seulement (`MailSearchPatch`), vérifiés comme le dossier entier ; le libellé et les critères (une colonne, réécrite entière quand l’un change) ne sont écrits que donnés ; rend le dossier.
 - Rien n’est créé sur le serveur ; la suppression ne touche aucun mail.
 - Critères stockés illisibles : la recherche vaut « réceptions, à traiter ».
 - `mailSearchResults` : exécute les critères d’un dossier (tri par date descendant) ; `mailAdvancedSearch` : exécute des critères non enregistrés, avec tri.

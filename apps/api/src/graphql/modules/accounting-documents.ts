@@ -1,14 +1,16 @@
-import { ACCOUNTING_DOCUMENT_STATUSES, ACCOUNTING_UNITS, DISCOUNT_TYPES, formatDay, fromCents, LINE_KINDS } from '@ordo/shared';
+import { ACCOUNTING_DOCUMENT_STATUSES, ACCOUNTING_UNITS, DISCOUNT_TYPES, formatDay, fromCents, LINE_KINDS, type AccountingDocumentInput, type AccountingLineInput } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as docs from '../../services/accounting/accounting-documents';
 import * as imported from '../../services/accounting/imported-documents';
 import * as recurring from '../../services/accounting/recurring-invoices';
 import { BY_POSITION } from '../../services/core/ordering';
-import { builder } from '../builder';
+import { builder, type InputFields } from '../builder';
 import { clientError, done } from '../errors';
 import { AccountingDocumentTypeEnum } from './accounting';
 import { parisToday } from '../../today';
 import { batchedBy } from '../batch';
+import { reloaded } from '../reload';
+import { patchOf } from '../patch-input';
 import { fromDecimal } from '../../services/core/decimal';
 import { attachmentUrl } from '../../services/core/attachments';
 
@@ -133,8 +135,8 @@ builder.prismaObject('RecurringInvoice', {
     recurrence: t.field({ type: 'JSON', description: 'Its repetition, its rhythm alone.', resolve: (item) => item.recurrence }),
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].', resolve: (item) => item.exceptions }),
     startDate: t.expose('startDate', { type: 'Date' }),
-    nextDate: t.expose('nextDate', { type: 'Date', nullable: true }),
-    autoFinalize: t.exposeBoolean('autoFinalize'),
+    nextDate: t.expose('nextDate', { type: 'Date', nullable: true, description: 'Next issue date (the first day whose invoices are not issued yet), null when the schedule is over.' }),
+    toIssue: t.boolean({ description: 'Invoices to issue: active, not archived, its next issue date today (Paris) or past.', resolve: (item) => recurring.hasIssueDue(item, parisToday()) }),
     active: t.exposeBoolean('active'),
     issuedCount: t.relationCount('generated'),
   }),
@@ -171,23 +173,35 @@ builder.prismaObject('ImportedDocument', {
   }),
 });
 
-const ImportedDocumentInput = builder.inputType('ImportedDocumentInput', {
-  fields: (t) => ({
-    type: t.field({ type: AccountingDocumentTypeEnum, required: true }),
-    number: t.string({ required: true }),
-    issueDate: t.field({ type: 'Date', required: true }),
-    dueDate: t.field({ type: 'Date' }),
-    clientId: t.id(),
-    clientName: t.string(),
-    projectId: t.id(),
-    label: t.string(),
-    totalNet: t.float({ required: true }),
-    totalVat: t.float({ required: true }),
-    totalGross: t.float({ required: true }),
-    currency: t.string({ required: true }),
-    note: t.string(),
-    settled: t.boolean({ required: true }),
-  }),
+/**
+ * Fields of an imported document: those a new one requires are required (`required`), or every field optional for a
+ * change of some of them (omitted: unchanged).
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the fields a new imported document needs are required.
+ * @returns {object} Fields.
+ */
+const importedFields = <R extends boolean>(t: InputFields, required: R) => ({
+  type: t.field({ type: AccountingDocumentTypeEnum, required }),
+  number: t.string({ required }),
+  issueDate: t.field({ type: 'Date', required }),
+  dueDate: t.field({ type: 'Date' }),
+  clientId: t.id(),
+  clientName: t.string(),
+  projectId: t.id(),
+  label: t.string(),
+  totalNet: t.float({ required }),
+  totalVat: t.float({ required }),
+  totalGross: t.float({ required }),
+  currency: t.string({ required }),
+  note: t.string(),
+  settled: t.boolean({ required }),
+});
+
+const ImportedDocumentInput = builder.inputType('ImportedDocumentInput', { fields: (t) => importedFields(t, true) });
+
+const ImportedDocumentPatch = builder.inputType('ImportedDocumentPatch', {
+  description: 'Changes of an imported document (omitted fields unchanged; null empties the fields that may be empty).',
+  fields: (t) => importedFields(t, false),
 });
 
 /**
@@ -205,6 +219,15 @@ const importedInput = (input: typeof ImportedDocumentInput.$inferInput): importe
   note: input.note ?? null,
 });
 
+/**
+ * Changes of an imported document as the service reads them: omitted fields left undefined (unchanged), null empties
+ * those that may be empty, the required ones unchanged when null.
+ * @param {typeof ImportedDocumentPatch.$inferInput} input GraphQL input.
+ * @returns {Partial<imported.ImportedDocumentInput>} Service input.
+ */
+const importedPatch = (input: typeof ImportedDocumentPatch.$inferInput): Partial<imported.ImportedDocumentInput> =>
+  patchOf(input, ['dueDate', 'clientId', 'clientName', 'projectId', 'label', 'note']);
+
 const LineInput = builder.inputType('AccountingLineInput', {
   fields: (t) => ({
     kind: t.field({ type: LineKindEnum, required: true }),
@@ -220,35 +243,47 @@ const LineInput = builder.inputType('AccountingLineInput', {
   }),
 });
 
-const DocumentInput = builder.inputType('AccountingDocumentInput', {
-  fields: (t) => ({
-    clientId: t.id({ required: true }),
-    serviceId: t.id(),
-    contactId: t.id(),
-    projectId: t.id(),
-    issueDate: t.field({ type: 'Date', required: true }),
-    dueDate: t.field({ type: 'Date' }),
-    serviceStart: t.field({ type: 'Date' }),
-    serviceEnd: t.field({ type: 'Date' }),
-    label: t.string(),
-    introduction: t.string(),
-    referenceLabel: t.string(),
-    referenceValue: t.string(),
-    conclusion: t.string(),
-    paymentTerms: t.string(),
-    paymentMethods: t.string(),
-    lateInterest: t.string(),
-    depositType: t.field({ type: DiscountTypeEnum }),
-    depositValue: t.float(),
-    billingSchedule: t.string(),
-    otherMentions: t.string(),
-    showBankDetails: t.boolean({ required: true }),
-    vatApplicable: t.boolean({ required: true }),
-    globalDiscountType: t.field({ type: DiscountTypeEnum }),
-    globalDiscountValue: t.float(),
-    lines: t.field({ type: [LineInput], required: true }),
-    timeEntryIds: t.idList({ description: 'Tracked time billed on the document (replaces the previous ones); unchanged when omitted.' }),
-  }),
+/**
+ * Fields of a document: those a new document requires are required (`required`), or every field optional for a change
+ * of some of them (omitted: unchanged).
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the fields a new document needs are required.
+ * @returns {object} Fields.
+ */
+const documentFields = <R extends boolean>(t: InputFields, required: R) => ({
+  clientId: t.id({ required }),
+  serviceId: t.id(),
+  contactId: t.id(),
+  projectId: t.id(),
+  issueDate: t.field({ type: 'Date', required }),
+  dueDate: t.field({ type: 'Date' }),
+  serviceStart: t.field({ type: 'Date' }),
+  serviceEnd: t.field({ type: 'Date' }),
+  label: t.string(),
+  introduction: t.string(),
+  referenceLabel: t.string(),
+  referenceValue: t.string(),
+  conclusion: t.string(),
+  paymentTerms: t.string(),
+  paymentMethods: t.string(),
+  lateInterest: t.string(),
+  depositType: t.field({ type: DiscountTypeEnum }),
+  depositValue: t.float(),
+  billingSchedule: t.string(),
+  otherMentions: t.string(),
+  showBankDetails: t.boolean({ required }),
+  vatApplicable: t.boolean({ required }),
+  globalDiscountType: t.field({ type: DiscountTypeEnum }),
+  globalDiscountValue: t.float(),
+  lines: t.field({ type: [LineInput], required, description: 'One field: replaced as a whole.' }),
+  timeEntryIds: t.idList({ description: 'Tracked time billed on the document (replaces the previous ones); unchanged when omitted.' }),
+});
+
+const DocumentInput = builder.inputType('AccountingDocumentInput', { fields: (t) => documentFields(t, true) });
+
+const DocumentPatch = builder.inputType('AccountingDocumentPatch', {
+  description: 'Changes of a draft or of a recurring model (omitted fields unchanged; null empties the fields that may be empty).',
+  fields: (t) => documentFields(t, false),
 });
 
 const RecurringInput = builder.inputType('RecurringInvoiceInput', {
@@ -257,7 +292,6 @@ const RecurringInput = builder.inputType('RecurringInvoiceInput', {
     recurrence: t.field({ type: 'JSON', required: true, description: 'Its repetition, its rhythm alone.' }),
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.' }),
     startDate: t.field({ type: 'Date', required: true }),
-    autoFinalize: t.boolean({ required: true }),
     active: t.boolean({ required: true }),
   }),
 });
@@ -269,7 +303,6 @@ const RecurringChangesInput = builder.inputType('RecurringInvoiceChanges', {
     recurrence: t.field({ type: 'JSON', description: 'Its repetition, its rhythm alone.' }),
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.' }),
     startDate: t.field({ type: 'Date' }),
-    autoFinalize: t.boolean(),
     active: t.boolean(),
   }),
 });
@@ -302,14 +335,58 @@ const documentInput = (input: typeof DocumentInput.$inferInput) => ({
   otherMentions: input.otherMentions ?? null,
   globalDiscountType: input.globalDiscountType ?? null,
   globalDiscountValue: input.globalDiscountValue ?? null,
-  lines: input.lines.map((line) => ({
+  lines: documentLines(input.lines),
+});
+
+/**
+ * Lines of a document with their omitted optional fields as null.
+ * @param {(typeof LineInput.$inferInput)[]} lines GraphQL input.
+ * @returns {AccountingLineInput[]} Service input.
+ */
+function documentLines(lines: (typeof LineInput.$inferInput)[]): AccountingLineInput[] {
+  return lines.map((line) => ({
     ...line,
     description: line.description ?? null,
     discountType: line.discountType ?? null,
     discountValue: line.discountValue ?? null,
     deductedDocumentId: line.deductedDocumentId ?? null,
-  })),
-});
+  }));
+}
+
+/** Fields of a document a null empties in a change (the others, a null leaves unchanged). */
+const DOCUMENT_EMPTIED = [
+  'serviceId',
+  'contactId',
+  'projectId',
+  'dueDate',
+  'serviceStart',
+  'serviceEnd',
+  'label',
+  'introduction',
+  'referenceLabel',
+  'referenceValue',
+  'conclusion',
+  'paymentTerms',
+  'paymentMethods',
+  'lateInterest',
+  'depositType',
+  'depositValue',
+  'billingSchedule',
+  'otherMentions',
+  'globalDiscountType',
+  'globalDiscountValue',
+] as const;
+
+/**
+ * Changes of a document as the service reads them: omitted fields left undefined (unchanged), null empties those that
+ * may be empty, the required ones unchanged when null.
+ * @param {typeof DocumentPatch.$inferInput} input GraphQL input.
+ * @returns {Partial<AccountingDocumentInput>} Service input.
+ */
+const documentPatch = (input: typeof DocumentPatch.$inferInput): Partial<AccountingDocumentInput> => {
+  const { lines, ...fields } = patchOf(input, DOCUMENT_EMPTIED);
+  return { ...fields, lines: lines && documentLines(lines) };
+};
 
 const DeductibleRateRef = builder.objectRef<{ rate: number; base: number }>('DeductibleRate').implement({
   fields: (t) => ({ rate: t.exposeFloat('rate'), amount: t.float({ description: 'Excluding VAT.', resolve: (item) => fromCents(item.base) }) }),
@@ -410,9 +487,11 @@ builder.mutationFields((t) => ({
     },
     resolve: async (_root, { quoteId, importedQuoteId, percent, issueDate }) => (await docs.createDepositInvoice({ quoteId, importedQuoteId, percent, issueDate })).id,
   }),
-  updateAccountingDocument: t.id({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: DocumentInput, required: true }) },
-    resolve: async (_root, { id, input }) => (await docs.updateDocument(id, documentInput(input))).id,
+  updateAccountingDocument: t.prismaField({
+    type: 'AccountingDocument',
+    description: 'Changes some fields of a draft or of a recurring model (its lines are one field), checked as the whole document; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: DocumentPatch, required: true }) },
+    resolve: (query, _root, { id, input }) => reloaded(prisma.accountingDocument, query, docs.updateDocument(id, documentPatch(input))),
   }),
   deleteAccountingDocument: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -459,20 +538,17 @@ builder.mutationFields((t) => ({
     args: { documentId: t.arg.id({ required: true }), input: t.arg({ type: RecurringInput, required: true }) },
     resolve: async (_root, { documentId, input }) => {
       const created = await recurring.createRecurringInvoice(documentId, { ...input, exceptions: input.exceptions ?? undefined } as recurring.RecurringSettings);
-      // An invoice due today is issued at once rather than at the next hourly run.
-      await recurring.issueDueInvoices(parisToday());
       return created.id;
     },
   }),
   updateRecurringInvoice: t.prismaField({
     type: 'RecurringInvoice',
-    description: 'Changes the fields sent of a recurring invoice, the others kept, then issues the invoices due; gives it back as saved.',
+    description: 'Changes the fields sent of a recurring invoice, the others kept; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: RecurringChangesInput, required: true }) },
     resolve: async (query, _root, { id, input }) => {
       // A field sent as null is one left as it is.
       const changes = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null && value !== undefined));
       await recurring.updateRecurringInvoice(id, changes as recurring.RecurringChanges, parisToday());
-      await recurring.issueDueInvoices(parisToday());
       return prisma.recurringInvoice.findUniqueOrThrow({ ...query, where: { id } });
     },
   }),
@@ -480,18 +556,25 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(recurring.deleteRecurringInvoice(id)),
   }),
-  issueDueRecurringInvoices: t.int({
-    description: 'Issues the recurring invoices due today (also done every hour).',
-    args: { today: t.arg({ type: 'Date', required: true }) },
-    resolve: (_root, args) => recurring.issueDueInvoices(args.today),
+  issueRecurringInvoice: t.prismaField({
+    type: ['AccountingDocument'],
+    description:
+      'Issues, as drafts, the invoices of the next issue date of a recurring invoice, due today (Paris) or past, dated no earlier than the latest final or imported invoice; gives the drafts created.',
+    args: { id: t.arg.id({ required: true }), issueDate: t.arg({ type: 'Date', required: true }) },
+    resolve: async (query, _root, { id, issueDate }) => {
+      const created = await recurring.issueRecurringInvoice(id, issueDate, parisToday());
+      return prisma.accountingDocument.findMany({ ...query, where: { id: { in: created } } });
+    },
   }),
   importDocument: t.id({
     args: { input: t.arg({ type: ImportedDocumentInput, required: true }), file: t.arg({ type: 'File' }) },
     resolve: async (_root, { input, file }) => (await imported.importDocument(importedInput(input), file ?? null)).id,
   }),
-  updateImportedDocument: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ImportedDocumentInput, required: true }), file: t.arg({ type: 'File' }) },
-    resolve: (_root, { id, input, file }) => done(imported.updateImportedDocument(id, importedInput(input), file ?? null)),
+  updateImportedDocument: t.prismaField({
+    type: 'ImportedDocument',
+    description: 'Changes some fields of an imported document (and replaces its file when one is given), checked as the whole document; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ImportedDocumentPatch, required: true }), file: t.arg({ type: 'File' }) },
+    resolve: (query, _root, { id, input, file }) => reloaded(prisma.importedDocument, query, imported.updateImportedDocument(id, importedPatch(input), file ?? null)),
   }),
   markImportedDocumentSent: t.boolean({
     description: 'Notes that an imported document was sent, on a day (none: now) and how, with a "sent" status.',

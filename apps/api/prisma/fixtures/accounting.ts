@@ -8,7 +8,7 @@ import { setArchived } from '../../src/services/core/archive';
 import { statusOf } from '../../src/services/accounting/document-statuses';
 import { acceptQuote, documentBalances, markSent, recordPayment, setTrackingStatus } from '../../src/services/accounting/document-tracking';
 import { importDocument } from '../../src/services/accounting/imported-documents';
-import { createRecurringInvoice, issueDueInvoices } from '../../src/services/accounting/recurring-invoices';
+import { createRecurringInvoice, issueRecurringInvoice } from '../../src/services/accounting/recurring-invoices';
 import { createAccount, createEntry, realizeForecast } from '../../src/services/treasury/treasury';
 import { importStatement } from '../../src/services/treasury/treasury-import';
 import { createCounterparty, createPaymentMethod } from '../../src/services/treasury/treasury-settings';
@@ -292,9 +292,25 @@ export async function seedAccounting({ clients, projects, today }: AccountingCon
     return id;
   };
 
+  /**
+   * Issues by hand, and validates, the invoices of the recurring invoices due on a day or before, as the user would.
+   * @param {string} date Day.
+   * @returns {Promise<void>}
+   */
+  const issueRecurring = async (date: string) => {
+    for (const recurring of await prisma.recurringInvoice.findMany({ where: { active: true, archivedAt: null } })) {
+      for (let next = recurring.nextDate && formatDay(recurring.nextDate); next && next <= date; ) {
+        for (const id of await issueRecurringInvoice(recurring.id, next, date)) await finalize(id, next);
+        const moved = await prisma.recurringInvoice.findUniqueOrThrow({ where: { id: recurring.id } });
+        next = moved.nextDate && formatDay(moved.nextDate);
+      }
+    }
+  };
+
   const ids: Record<string, string> = {};
 
-  // Documents made final in date order: [date, step]. Recurring invoices due before each date are issued first.
+  // Documents made final in date order: [date, step]. Recurring invoices due before each date are issued first (those
+  // due after the last one are left to issue).
   const timeline: [string, () => Promise<void>][] = [
     [
       day(-170),
@@ -353,7 +369,6 @@ export async function seedAccounting({ clients, projects, today }: AccountingCon
           label: `Maintenance — ${clientB.name}`,
           recurrence: rule({ frequency: 'MONTHLY', monthlyMode: 'DAY' }),
           startDate: day(-95),
-          autoFinalize: true,
           active: true,
         });
       },
@@ -495,10 +510,9 @@ export async function seedAccounting({ clients, projects, today }: AccountingCon
   ];
   timeline.sort((a, b) => a[0].localeCompare(b[0]));
   for (const [date, step] of timeline) {
-    await issueDueInvoices(date);
+    await issueRecurring(date);
     await step();
   }
-  await issueDueInvoices(today);
 
   // --- Drafts ------------------------------------------------------------------------------------------
   const unbilled = await prisma.timeEntry.findMany({

@@ -11,6 +11,7 @@ import {
   type ProjectCategory,
   type ProjectStatus,
 } from '../api';
+import { projectTreeQueryKey } from '../api';
 
 /** Deletion of an item of a list, besides its form (the settings list deletes it). */
 type WithRemove = { remove: (id: string) => Promise<unknown> };
@@ -23,7 +24,7 @@ export function useProjectStatusItems(): SettingsItemKind<ProjectStatus> & WithR
   const create = useCreateProjectStatus();
   const update = useUpdateProjectStatus();
   const remove = useDeleteProjectStatus();
-  return { kind: 'PROJECT_STATUS', schema: labelFormSchema, ...listMutations({ create, update, remove }) };
+  return { kind: 'PROJECT_STATUS', shownIn: [projectTreeQueryKey], schema: labelFormSchema, ...listMutations({ create, update, remove }, undefined) };
 }
 
 /**
@@ -34,5 +35,5 @@ export function useProjectCategoryItems(): SettingsItemKind<ProjectCategory> & W
   const create = useCreateProjectCategory();
   const update = useUpdateProjectCategory();
   const remove = useDeleteProjectCategory();
-  return { kind: 'PROJECT_CATEGORY', schema: labelFormSchema, ...listMutations({ create, update, remove }) };
+  return { kind: 'PROJECT_CATEGORY', shownIn: [projectTreeQueryKey], schema: labelFormSchema, ...listMutations({ create, update, remove }, undefined) };
 }

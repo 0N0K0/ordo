@@ -2,6 +2,7 @@ import { tasksQueryKey } from '../../tasks/api';
 import { joinedKey } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { moveToIndex, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchedById, replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import type { DashboardsQuery, SprintTaskStatusesQuery } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
@@ -47,6 +48,17 @@ export function useSprintTaskStatuses(today: string, enabled: boolean) {
   });
 }
 
+graphql(`
+  fragment DashboardChartFields on DashboardChart {
+    id
+    dashboardId
+    label
+    config
+    wide
+    position
+  }
+`);
+
 const DashboardsDocument = graphql(`
   query Dashboards($projectId: ID) {
     dashboards(projectId: $projectId) {
@@ -56,12 +68,7 @@ const DashboardsDocument = graphql(`
       label
       position
       charts {
-        id
-        dashboardId
-        label
-        config
-        wide
-        position
+        ...DashboardChartFields
       }
     }
   }
@@ -93,8 +100,10 @@ const CreateChart = graphql(`
   }
 `);
 const UpdateChart = graphql(`
-  mutation UpdateDashboardChart($id: ID!, $input: DashboardChartInput!) {
-    updateDashboardChart(id: $id, input: $input)
+  mutation UpdateDashboardChart($id: ID!, $input: DashboardChartPatch!) {
+    updateDashboardChart(id: $id, input: $input) {
+      ...DashboardChartFields
+    }
   }
 `);
 const DuplicateChart = graphql(`
@@ -153,7 +162,14 @@ export function useDashboardMutations() {
     remove: useDashboardMutation(async (id: string) => (await execute(DeleteDashboard, { id })).deleteDashboard),
     move: useMoveDashboard(),
     createChart: useDashboardMutation(async (variables: { dashboardId: string; input: ChartValues }) => (await execute(CreateChart, variables)).createDashboardChart),
-    updateChart: useDashboardMutation(async (variables: { id: string; input: ChartValues }) => (await execute(UpdateChart, variables)).updateDashboardChart),
+    // Some fields of a chart: written from the answer in the dashboards holding it, nothing reloaded (its data is read
+    // from its configuration).
+    updateChart: useInvalidatingMutation(async (variables: { id: string; input: Partial<ChartValues> }) => (await execute(UpdateChart, variables)).updateDashboardChart, {
+      invalidate: [],
+      holds: [dashboardsKey],
+      written: (queryClient, chart) =>
+        queryClient.setQueriesData<Dashboard[]>({ queryKey: dashboardsKey }, (list) => list && patchedById(list, chart.dashboardId, (dashboard) => ({ ...dashboard, charts: replacedById(dashboard.charts, chart) }))),
+    }),
     duplicateChart: useDashboardMutation(async (id: string) => (await execute(DuplicateChart, { id })).duplicateDashboardChart),
     transferChart: useDashboardMutation(async (variables: { id: string; dashboardId: string | null; projectId: string | null }) => (await execute(TransferChart, variables)).transferDashboardChart),
     removeChart: useDashboardMutation(async (id: string) => (await execute(DeleteChart, { id })).deleteDashboardChart),

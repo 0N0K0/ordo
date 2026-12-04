@@ -1,13 +1,14 @@
 import { routinesKey } from '../../../lib/query-keys';
 import { linkInputs } from '../../../lib/links';
 import { untilNextParisDay } from '../../../lib/dates';
-import { ancestorsOf, momentsDone, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type RoutineInheritableField } from '@ordo/shared';
+import { ancestorsOf, momentsDone, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type DeadTime, type ItemLink, type RoutineInheritableField } from '@ordo/shared';
 import { ownedFields } from '../../../components/inheritance/inheritance';
 import { routineRow } from '../lib/routine-inheritance';
 import { withOwnListed } from '../lib/routine-format';
+import { routineTouchedKeys } from '../lib/routine-patch';
 import type { Reminder, RoutineBulkChanges, RoutineException } from '@ordo/shared';
 import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
-import { patchedById } from '../../../lib/sets';
+import { patchedById, replacedById } from '../../../lib/sets';
 import {
   readSlotCondition,
   type Recurrence,
@@ -37,6 +38,122 @@ export type Routine = RoutinesDataQuery['routines'][number];
 
 export { routinesKey };
 
+graphql(`
+  fragment RoutineFields on Routine {
+    id
+    label
+    description
+    categoryIds
+    priorityId
+    typeId
+    parentId
+    startDate
+    recurrence
+    fromTime
+    dueTime
+    slotCondition
+    moments
+    reminders {
+      ...ReminderFields
+    }
+    deadTimes {
+      ...DeadTimeFields
+    }
+    savedCountdownIds
+    reminderOccurrences {
+      date
+      dueDate
+      day
+      firstDay
+      slots {
+        slot
+        fromTime
+        dueTime
+        endDays
+      }
+      openingSlots {
+        slot
+        fromTime
+        dueTime
+        endDays
+      }
+    }
+    cases
+    moves
+    done
+    hasSubRoutines
+    slots {
+      index
+      fromTime
+      dueTime
+      optional
+      done
+      doneAt
+      windows
+      possible
+      endDays
+      endTime
+      duration
+      at
+    }
+    windowFrom
+    windowTo
+    location
+    locationLat
+    locationLon
+    links {
+      url
+      label
+    }
+    travelBefore
+    travelAfter
+    projectId
+    position
+    archived
+    assigneeIds
+    beneficiaryIds
+    beneficiaryRelationIds
+    libraryDocumentIds
+    projectResourceIds
+    requiredIds
+    relatedIds
+    currentDate
+    currentDueDate
+    currentLateFrom
+    currentRuleDueDate
+    firstDate
+    nextDate
+    nextDueDate
+    nextRuleDueDate
+    doneDates
+    lastDoneAt
+    trackedSeconds
+    opensOn
+    inheritedFields
+    inheritance {
+      ...FieldOriginFields
+    }
+    effective {
+      projectId
+      assigneeIds
+      beneficiaryIds
+      beneficiaryRelationIds
+      categoryIds
+      priorityId
+      slotCondition
+      opensOn
+      location
+      locationLat
+      locationLon
+      startDate
+      recurrence
+      cases
+      moments
+      moves
+    }
+  }
+`);
+
 const RoutinesDataDocument = graphql(`
   query RoutinesData {
     routineCategories {
@@ -49,117 +166,7 @@ const RoutinesDataDocument = graphql(`
       position
     }
     routines {
-      id
-      label
-      description
-      categoryIds
-      priorityId
-      typeId
-      parentId
-      startDate
-      recurrence
-      fromTime
-      dueTime
-      slotCondition
-      moments
-      reminders {
-        ...ReminderFields
-      }
-      deadTimes {
-        ...DeadTimeFields
-      }
-      savedCountdownIds
-      reminderOccurrences {
-        date
-        dueDate
-        day
-        firstDay
-        slots {
-          slot
-          fromTime
-          dueTime
-          endDays
-        }
-        openingSlots {
-          slot
-          fromTime
-          dueTime
-          endDays
-        }
-      }
-      cases
-      moves
-      done
-      hasSubRoutines
-      slots {
-        index
-        fromTime
-        dueTime
-        optional
-        done
-        doneAt
-        windows
-        possible
-        endDays
-        endTime
-        duration
-        at
-      }
-      windowFrom
-      windowTo
-      location
-      locationLat
-      locationLon
-      links {
-        url
-        label
-      }
-      travelBefore
-      travelAfter
-      projectId
-      position
-      archived
-      assigneeIds
-      beneficiaryIds
-      beneficiaryRelationIds
-      libraryDocumentIds
-      projectResourceIds
-      requiredIds
-      relatedIds
-      currentDate
-      currentDueDate
-      currentLateFrom
-      currentRuleDueDate
-      firstDate
-      nextDate
-      nextDueDate
-      nextRuleDueDate
-      doneDates
-      lastDoneAt
-      trackedSeconds
-      opensOn
-      inheritedFields
-      inheritance {
-        ...FieldOriginFields
-      }
-      effective {
-        projectId
-        assigneeIds
-        beneficiaryIds
-        beneficiaryRelationIds
-        categoryIds
-        priorityId
-        slotCondition
-        opensOn
-        location
-        locationLat
-        locationLon
-        startDate
-        recurrence
-        cases
-        moments
-        moves
-      }
+      ...RoutineFields
     }
   }
 `);
@@ -171,7 +178,7 @@ const CreateCategoryDocument = graphql(`
 `);
 
 const UpdateCategoryDocument = graphql(`
-  mutation UpdateRoutineCategory($id: ID!, $input: RoutineCategoryInput!) {
+  mutation UpdateRoutineCategory($id: ID!, $input: TreeItemPatch!) {
     updateRoutineCategory(id: $id, input: $input)
   }
 `);
@@ -224,6 +231,9 @@ const PatchRoutineDocument = graphql(`
   mutation PatchRoutine($id: ID!, $input: RoutinePatch!, $confirmLoss: Boolean, $restoredMoves: [String!]) {
     patchRoutine(id: $id, input: $input, confirmLoss: $confirmLoss, restoredMoves: $restoredMoves) {
       removedLinks
+      routines {
+        ...RoutineFields
+      }
     }
   }
 `);
@@ -615,9 +625,24 @@ function archiveInCache(data: RoutinesDataQuery, ids: readonly string[], archive
   return { ...data, routines: data.routines.map((routine) => (touched.has(routine.id) ? { ...routine, archived } : routine)) };
 }
 
+/**
+ * Writes routines as saved in the routine data (as they go: their inherited fields with the values they follow).
+ * @param {QueryClient} queryClient Query client.
+ * @param {readonly Routine[]} saved Routines saved (a routine and its sub-routines).
+ * @returns {void}
+ */
+export function writeRoutines(queryClient: QueryClient, saved: readonly Routine[]): void {
+  patchQuery<RoutinesDataQuery>(queryClient, routinesKey, (data) => ({ ...data, routines: saved.reduce((list, routine) => replacedById(list, routineRow(routine)), data.routines) }));
+}
+
 /** Inline changes of a routine. */
 export interface RoutinePatchValues {
   label?: string;
+  description?: string | null;
+  links?: ItemLink[];
+  deadTimes?: DeadTime[];
+  libraryDocumentIds?: string[];
+  projectResourceIds?: string[];
   categoryIds?: string[];
   priorityId?: string | null;
   typeId?: string | null;
@@ -731,7 +756,7 @@ function withBulkChanges(routine: Routine, changes: RoutineBulkChanges): Routine
 export function useRoutineMutations() {
   return {
     createCategory: useRoutineMutation(async (input: RoutineCategoryInput) => (await execute(CreateCategoryDocument, { input })).createRoutineCategory),
-    updateCategory: useRoutineMutation(async (variables: { id: string; input: RoutineCategoryInput }) => (await execute(UpdateCategoryDocument, variables)).updateRoutineCategory),
+    updateCategory: useRoutineMutation(async (variables: { id: string; input: Partial<RoutineCategoryInput> }) => (await execute(UpdateCategoryDocument, variables)).updateRoutineCategory),
     moveCategory: useRoutineMutation(
       async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategoryDocument, variables)).moveRoutineCategory,
       (data, { id, parentId, index }) => ({ ...data, routineCategories: moveInTree(data.routineCategories, id, parentId, index) }),
@@ -746,14 +771,6 @@ export function useRoutineMutations() {
         ...data,
         routines: [...(input.parentId ? patchedById(data.routines, input.parentId, (routine) => ({ ...routine, hasSubRoutines: true })) : data.routines), draftRoutine(input, data.routines)],
       }),
-    ),
-    // A change of project attaches the assignees to it: the contributors (task data) are refreshed too.
-    // Exceptions restored with it (`restoredMoves`): all or nothing, with the save.
-    update: useRoutineMutation(
-      async (variables: { id: string; input: RoutineInput; restoredMoves?: string[] }) =>
-        withLossConfirmation(async (confirmLoss) => (await execute(UpdateRoutineDocument, { ...variables, confirmLoss })).updateRoutine),
-      undefined,
-      [tasksQueryKey],
     ),
     /** Copies the sub-routines of a routine under its copy (theirs too). */
     copySubRoutines: useRoutineMutation(async (variables: { fromId: string; toId: string }) => (await execute(CopySubRoutinesDocument, variables)).copySubRoutines),
@@ -780,20 +797,29 @@ export function useRoutineMutations() {
       undefined,
       [tasksQueryKey, timeQueryKey],
     ),
-    patch: useRoutineMutation(
+    // Shown at once; the routine and its sub-routines written from the answer, and only what its fields touch reloaded
+    // besides (its « quand »: the occurrences; its project or parent: the tasks too, contributors attached).
+    patch: useInvalidatingMutation(
       // Exceptions restored with it (`restoredMoves`, sent apart): all or nothing, with the change.
       async ({ id, input: { restoredMoves, ...input } }: { id: string; input: RoutinePatchValues }) =>
         withLossConfirmation(async (confirmLoss) => (await execute(PatchRoutineDocument, { id, input, confirmLoss, restoredMoves })).patchRoutine),
-      (data, { id, input }) =>
-        patchRoutine(data, id, (routine) => ({
-          // Its values given are its own at once; inherited again or emptied, the refresh tells their values.
-          ...ownedFields(routine, routineFieldsGiven(input)),
-          ...(Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'inherit' && key !== 'clear' && key !== 'restoredMoves' && key !== 'moves')) as Partial<Routine>),
-          // Its own occurrences « supprimées » given, its other exceptions kept (as the API saves them).
-          ...(input.moves && withOwnListed(routine, input.moves)),
-          reminders: input.reminders ? readReminderOutputs(input.reminders) : routine.reminders,
-        })),
-      [tasksQueryKey],
+      {
+        invalidate: ({ input }) => routineTouchedKeys(input),
+        holds: [routinesKey],
+        optimistic: (queryClient, { id, input }) =>
+          patchQuery<RoutinesDataQuery>(queryClient, routinesKey, (data) =>
+            patchRoutine(data, id, (routine) => ({
+              // Its values given are its own at once; inherited again or emptied, the answer tells their values.
+              ...ownedFields(routine, routineFieldsGiven(input)),
+              ...(Object.fromEntries(Object.entries(input).filter(([key]) => key !== 'inherit' && key !== 'clear' && key !== 'restoredMoves' && key !== 'moves')) as Partial<Routine>),
+              // Its own occurrences « supprimées » given, its other exceptions kept (as the API saves them).
+              ...(input.moves && withOwnListed(routine, input.moves)),
+              reminders: input.reminders ? readReminderOutputs(input.reminders) : routine.reminders,
+            })),
+          ),
+        written: (queryClient, { routines }) => writeRoutines(queryClient, routines),
+        background: true,
+      },
     ),
     // Under another parent, the occurrences its « quand » inherited loses are confirmed, as in the panel; declined, nothing moves.
     move: useRoutineMutation(

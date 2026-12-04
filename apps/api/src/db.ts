@@ -240,12 +240,13 @@ export const prisma = new Proxy(extended, {
  * and is not rolled back): only reads may go through it there, never writes. The jobs given to `afterCommit` during
  * it start once it is committed, never if it fails.
  * @param {() => Promise<T>} work Work.
+ * @param {number} [timeout=60000] Time it may take, in milliseconds, before it is rolled back (a long work run by hand, as an import from the command line, may give more). Optional.
  * @returns {Promise<T>} What it returns.
  */
-export async function inTransaction<T>(work: () => Promise<T>): Promise<T> {
+export async function inTransaction<T>(work: () => Promise<T>, timeout = 60_000): Promise<T> {
   if (ambient.getStore()) return work();
   const jobs: (() => void)[] = [];
-  const result = await base.$transaction((tx) => ambient.run(tx, () => committed.run(jobs, work)), { maxWait: 10_000, timeout: 60_000 });
+  const result = await base.$transaction((tx) => ambient.run(tx, () => committed.run(jobs, work)), { maxWait: 10_000, timeout });
   // Committed: the jobs start now, outside the transaction (none if it failed).
   for (const job of jobs) {
     try {

@@ -44,12 +44,12 @@ const entryInput = (values: TimeEntryFormValues): TimeEntryValues => ({
  * Input of the API for the fields of the form that changed only: the duration and the start of a time stay exact
  * (to the second) while they are not touched.
  * @param {Partial<TimeEntryFormValues>} changes Fields changed.
- * @param {TimeEntryFormValues} values All the values.
+ * @param {TimeEntryFormValues} previous All the values before the change.
  * @returns {Partial<TimeEntryValues>} Input.
  */
-const changedInput = (changes: Partial<TimeEntryFormValues>, values: TimeEntryFormValues): Partial<TimeEntryValues> => {
+const changedInput = (changes: Partial<TimeEntryFormValues>, previous: TimeEntryFormValues): Partial<TimeEntryValues> => {
   // The duration is read only when it changed (an untouched one may be out of what can be typed).
-  const all = entryInput(values);
+  const all = entryInput({ ...previous, ...changes });
   const fields: (keyof TimeEntryValues)[] = [
     ...('projectId' in changes ? (['projectId'] as const) : []),
     ...('routineIds' in changes ? (['routineIds'] as const) : []),
@@ -130,7 +130,7 @@ export function TimeEntryForm({ context, entry, defaultProjectId, onDone }: Time
   );
   const { form, saving, fieldProps } = useFieldSave(base, {
     // eslint-disable-next-line no-restricted-syntax -- the fields changed only (`changedInput`); its day and start time are one field of the API (its start), read from both.
-    save: entry ? (changes, values) => update.mutateAsync({ id: entry.id, input: changedInput(changes, values) }) : null,
+    save: entry ? (changes, previous) => update.mutateAsync({ id: entry.id, input: changedInput(changes, previous) }) : null,
     schema: timeEntryFormSchema,
     saved: entry && timeEntryFormValues(current ?? entry),
     onBlur: ON_BLUR,

@@ -35,3 +35,18 @@ export function checkedPatch<S extends z.ZodType<Record<string, unknown>, Record
   const values = parseInput(schema, { ...stored, ...Object.fromEntries(given.map((field) => [field, changes[field]])) });
   return { values, given: Object.fromEntries(given.map((field) => [field, values[field]])) as Partial<z.output<S>> };
 }
+
+/**
+ * Columns of the data of an item saved from a patch: those of the fields the patch gives only, the others left as
+ * stored (a field of the data that is no field of the patch, computed from others, is left out too). Fields written
+ * together (`together`: a value and its type) are all written when one of them is given.
+ * @param {D} data Data of the whole item, its fields checked and converted (`checkedPatch`'s `values` made columns).
+ * @param {object} changes Patch: the fields given, the others undefined.
+ * @param {readonly (readonly string[])[]} [together] Groups of fields written together. Optional. Default = none.
+ * @returns {Partial<D>} Columns to write.
+ */
+export function givenColumns<D extends object>(data: D, changes: object, together: readonly (readonly string[])[] = []): Partial<D> {
+  const given = (field: string) => (changes as Record<string, unknown>)[field] !== undefined;
+  const written = (field: string) => given(field) || together.some((group) => group.includes(field) && group.some(given));
+  return Object.fromEntries(Object.entries(data).filter(([field]) => written(field))) as Partial<D>;
+}

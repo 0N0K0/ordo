@@ -1,5 +1,5 @@
 import { Stack, Text } from '@mantine/core';
-import { recurrenceSchema, type Recurrence } from '@ordo/shared';
+import { issueMessage, recurrenceSchema, type Recurrence } from '@ordo/shared';
 import { useState, type FormEvent } from 'react';
 import { FormActions } from '../dialogs/FormActions';
 import { RecurrenceEditor } from './RecurrenceEditor';
@@ -34,7 +34,7 @@ export function MovedRuleForm({ initial, start, onSubmit, onCancel }: MovedRuleF
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const parsed = recurrenceSchema.safeParse(rule);
-    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? 'Règle invalide.');
+    if (!parsed.success) return setError(issueMessage(parsed.error, 'Règle invalide.'));
     onSubmit(parsed.data);
   };
   return (

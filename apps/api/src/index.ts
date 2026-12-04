@@ -26,7 +26,6 @@ import { CSP_DIRECTIVES } from './security-headers';
 import { scheduleConversationFollowUp } from './services/mail/linked';
 import { scheduleMailSending } from './services/mail/scheduled';
 import { scheduleGithubSync } from './services/github/sync';
-import { scheduleRecurringInvoices } from './services/accounting/recurring-invoices';
 import { scheduleOutsideRings } from './services/tasks/outside-rings';
 import { scheduleTimerCap } from './services/tasks/time-entries';
 import { workspaceMiddleware } from './services/workspaces/workspaces';
@@ -159,8 +158,6 @@ else await writeSchemaFile();
 // Mails replying to conversations linked to projects join them.
 scheduleConversationFollowUp();
 scheduleMailSending();
-// Recurring invoices are issued on their dates.
-scheduleRecurringInvoices();
 scheduleGithubSync();
 // Alarms and reminders due ring outside the app (push notifications) for the users who chose it.
 scheduleOutsideRings();

@@ -2,6 +2,7 @@ import { projectLinkSchema as linkSchema } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import type { ProjectResource } from '../../generated/prisma/client';
+import { checkedPatch } from '../core/patch';
 import { parseInput } from '../../graphql/errors';
 import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { moveInList, nextPositionIn } from '../core/ordering';
@@ -55,18 +56,20 @@ async function editableResource(id: string): Promise<ProjectResource> {
 }
 
 /**
- * Renames a resource and changes its note (and the address of a link).
+ * Changes some fields of a resource (`undefined`: unchanged): its label, its note and the address of a link, checked
+ * as the whole resource; only those given written.
  * @param {string} id Resource.
- * @param {{ label: string, url?: string | null, note?: string | null }} input Changes (an omitted address or note is kept).
+ * @param {{ label?: string, url?: string | null, note?: string | null }} changes Fields given (a null note clears it).
  * @returns {Promise<ProjectResource>} Resource.
  */
-export async function updateProjectResource(id: string, input: { label: string; url?: string | null; note?: string | null }): Promise<ProjectResource> {
+export async function updateProjectResource(id: string, changes: { label?: string; url?: string | null; note?: string | null }): Promise<ProjectResource> {
   const resource = await editableResource(id);
-  // Omitted, the note is kept, as the address of a link (null clears it).
-  const note = input.note === undefined ? resource.note : input.note;
-  const data =
-    resource.kind === 'LINK' ? parseInput(linkSchema, { label: input.label, url: input.url ?? resource.url ?? '', note }) : parseInput(linkSchema.omit({ url: true }), { label: input.label, note });
-  return prisma.projectResource.update({ where: { id }, data });
+  const stored = { label: resource.label, note: resource.note };
+  const { given } =
+    resource.kind === 'LINK'
+      ? checkedPatch(linkSchema, { ...stored, url: resource.url ?? '' }, { ...changes, url: changes.url ?? undefined })
+      : checkedPatch(linkSchema.omit({ url: true }), stored, { label: changes.label, note: changes.note });
+  return prisma.projectResource.update({ where: { id }, data: given });
 }
 
 /**

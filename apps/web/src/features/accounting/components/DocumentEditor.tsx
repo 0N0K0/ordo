@@ -162,8 +162,8 @@ const ON_BLUR = [
 
 /**
  * Editor of a loaded document. A draft or a model saves each field as soon as it changes (texts, lines, discount and
- * deposit on leaving them, `useFieldSave`): the whole document each time, its totals recomputed by the
- * API. A final or archived document is read only.
+ * deposit on leaving them, `useFieldSave`): the fields changed only, its totals recomputed by the API when
+ * its lines, its discount or its VAT change. A final or archived document is read only.
  * @param {{ document: AccountingDocument }} props Component props.
  * @returns {JSX.Element} Editor.
  */
@@ -187,9 +187,10 @@ function Editor({ document }: { document: AccountingDocument }) {
   const archivedRecurring = isTemplate && Boolean(recurringInvoices?.find((item) => item.templateId === document.id)?.archived);
   const archived = document.archived || archivedRecurring;
   const locked = readOnly || archived;
-  // The whole document each time (its lines are all replaced, its totals recomputed by the API).
+  // The fields changed only (its lines are one field, replaced as a whole; its totals recomputed by the API when its
+  // lines, its discount or its VAT change).
   const { form, saving, commit, settled } = useFieldSave(base, {
-    save: (_changes, input) => mutations.update.mutateAsync({ id: document.id, input }),
+    save: (changes) => mutations.update.mutateAsync({ id: document.id, input: changes }),
     schema: accountingDocumentInputSchema,
     saved: documentValues(document),
     onBlur: ON_BLUR,

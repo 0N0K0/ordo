@@ -39,6 +39,7 @@ import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { BY_POSITION } from '../core/ordering';
 import { toJson } from '../core/json';
 import { assertService } from './client-parties';
+import { givenColumns, patchGives } from '../core/patch';
 
 export type DocumentWithLines = AccountingDocument & { lines: AccountingLine[] };
 
@@ -332,32 +333,52 @@ export async function createDocument(
   return created;
 }
 
+/** Fields of a document its totals are computed from: they are computed again (and written) only when one is given. */
+const TOTALS_FIELDS = ['lines', 'globalDiscountType', 'globalDiscountValue', 'vatApplicable'] as const;
+
+/** Fields of a document written together: its deposit (a value without a type is none). */
+const DEPOSIT_FIELDS = ['depositType', 'depositValue'] as const;
+
 /**
- * Replaces the fields and lines of a draft (or of a recurring model).
+ * Changes some fields of a draft (or of a recurring model; `undefined`: unchanged, its lines are one field), checked
+ * as the whole document; what the database tells of a field is read only when it is given (its client, service,
+ * contact and project; the deposits its lines deduct; its date among those of its type; the time it bills). Only the
+ * columns of the fields given are written: its lines replaced when given, its totals computed again only when its lines,
+ * its discount or whether VAT applies change.
  * @param {string} id Document id.
- * @param {AccountingDocumentInput} input Fields.
+ * @param {Partial<AccountingDocumentInput>} changes Fields given.
  * @returns {Promise<AccountingDocument>} Document.
  */
-export async function updateDocument(id: string, input: AccountingDocumentInput): Promise<AccountingDocument> {
+export async function updateDocument(id: string, changes: Partial<AccountingDocumentInput>): Promise<AccountingDocument> {
   const document = await findDocument(id);
   assertEditable(document);
   refuseArchived(document);
   // The model of a recurring invoice is read only with it.
   if (document.status === 'TEMPLATE') await assertNotArchived('RECURRING_INVOICE', (await prisma.recurringInvoice.findFirst({ where: { templateId: id }, select: { id: true } }))?.id);
-  const fields = parseDocumentInput(input);
-  await assertParties(fields, document);
-  await assertDeductions(fields.lines, fields.clientId);
-  if (document.status === 'DRAFT') await assertChronology(document.type, fields.issueDate, id);
+  const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<AccountingDocumentInput>;
+  const touches = (...fields: (keyof AccountingDocumentInput)[]) => patchGives(given, fields);
+  const fields = parseDocumentInput({ ...(await editableFields(document)), ...given });
+  if (touches('clientId', 'serviceId', 'contactId', 'projectId')) await assertParties(fields, document);
+  if (touches('lines', 'clientId')) await assertDeductions(fields.lines, fields.clientId);
+  if (document.status === 'DRAFT' && touches('issueDate')) await assertChronology(document.type, fields.issueDate, id);
   const timeEntryIds = fields.timeEntryIds;
   if (timeEntryIds?.length && document.status !== 'DRAFT') throw clientError('BAD_USER_INPUT', 'Un modèle de facture récurrente ne facture pas de temps.');
   if (timeEntryIds) await assertBillableTime(document.type, id, timeEntryIds);
+  const { totalNet, totalVat, totalGross, ...columns } = documentData(fields);
   return prisma.$transaction(async (tx) => {
     if (timeEntryIds) {
       await tx.timeEntry.updateMany({ where: { documentId: id, id: { notIn: timeEntryIds } }, data: { documentId: null } });
       await tx.timeEntry.updateMany({ where: { id: { in: timeEntryIds } }, data: { documentId: id } });
     }
-    await tx.accountingLine.deleteMany({ where: { documentId: id } });
-    return tx.accountingDocument.update({ where: { id }, data: { ...documentData(fields), lines: { create: linesData(fields.lines) } } });
+    if (touches('lines')) await tx.accountingLine.deleteMany({ where: { documentId: id } });
+    return tx.accountingDocument.update({
+      where: { id },
+      data: {
+        ...givenColumns(columns, given, [DEPOSIT_FIELDS]),
+        ...(touches(...TOTALS_FIELDS) && { totalNet, totalVat, totalGross }),
+        ...(touches('lines') && { lines: { create: linesData(fields.lines) } }),
+      },
+    });
   });
 }
 

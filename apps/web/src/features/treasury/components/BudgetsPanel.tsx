@@ -129,6 +129,18 @@ const budgetValues = (budget: TreasuryBudget): BudgetValues => ({
 });
 
 /**
+ * Changes of a budget as saved: « Moi » is no member at all (none); a budget of a single month ends with it.
+ * @param {Partial<BudgetValues>} changes Fields changed.
+ * @param {string | undefined} meId Contributor of the app user.
+ * @returns {Partial<BudgetValues>} Changes saved.
+ */
+const budgetChanges = (changes: Partial<BudgetValues>, meId: string | undefined): Partial<BudgetValues> => ({
+  ...changes,
+  ...(changes.memberId !== undefined && { memberId: changes.memberId === meId ? null : changes.memberId }),
+  ...(changes.repeatEvery === null && { repeatUntil: null }),
+});
+
+/**
  * Budgets of the data of a treasury query (those of the budgets of some months).
  * @param {unknown} data Data of a query.
  * @returns {readonly TreasuryBudget[] | undefined} Budgets, none for another query.
@@ -141,14 +153,14 @@ type TreasuryBudgetsData = { treasuryBudgets: TreasuryBudget[] };
 /**
  * Budget form: money out or in, month, member (none: me), context (none: everyday), category of that direction,
  * amount, repetition. A new budget is a form with « Créer »; an existing one, its panel, saves each field as soon as it
- * changes (the amount and the number of months on leaving them, `useFieldSave`), the one of the cache
+ * changes, that field only (the amount and the number of months on leaving them, `useFieldSave`), the one of the cache
  * followed; archived, it is read only.
  * @param {{ budget?: TreasuryBudget, defaults?: Partial<BudgetValues>, onDone: () => void }} props Component props.
  * @returns {JSX.Element} Form.
  */
 function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; defaults?: Partial<BudgetValues>; onDone: () => void }) {
   const { data: settings } = useTreasurySettings();
-  const { save } = useTreasuryBudgetMutations();
+  const { create, update } = useTreasuryBudgetMutations();
   const { perso } = useActiveWorkspace();
   const members = settings?.treasuryMembers ?? [];
   const categories = settings?.treasuryCategories ?? [];
@@ -168,22 +180,11 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
     schema: treasuryBudgetSchema,
   });
   const me = members.find((member) => member.isMe);
-  /**
-   * Input of a budget from its values: "Moi" is no member at all; a budget of a single month ends with it.
-   * @param {BudgetValues} input Values.
-   * @returns {BudgetValues} Input.
-   */
-  const budgetInput = (input: BudgetValues): BudgetValues => ({
-    ...input,
-    memberId: input.memberId === me?.id ? null : input.memberId,
-    relationId: input.relationId ?? null,
-    repeatUntil: input.repeatEvery ? input.repeatUntil : null,
-  });
   const cached = useCachedItem(treasuryKey, budgetsOf, (item: TreasuryBudget) => item.id === budget?.id);
   const current = budget && (cached ?? budget);
   const readOnly = Boolean(current?.archived);
   const { form, saving, commit } = useFieldSave(base, {
-    save: budget ? (_changes, input) => save.mutateAsync({ id: budget.id, input: budgetInput(input) }) : null,
+    save: budget ? (changes) => update.mutateAsync({ id: budget.id, input: budgetChanges(changes, me?.id) }) : null,
     schema: treasuryBudgetSchema,
     saved: current && budgetValues(current),
     onBlur: ['amount', 'repeatEvery'],
@@ -204,7 +205,7 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
   return (
     <Stack gap="lg">
       {/* A new budget only: an existing one is saved field by field (Enter saves the amount typed). */}
-      <form noValidate onSubmit={form.onSubmit((input) => save.mutate({ id: null, input: budgetInput(input) }, formCallbacks(form, 'Budget créé.', onDone)))}>
+      <form noValidate onSubmit={form.onSubmit((input) => create.mutate(budgetChanges(input, me?.id) as BudgetValues, formCallbacks(form, 'Budget créé.', onDone)))}>
         <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
           <Stack gap="sm">
             {budget && !readOnly && <SaveStatus saving={saving} />}
@@ -282,7 +283,7 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
               )}
               {values.repeatEvery && <MonthField label="Jusqu’à" placeholder="Sans fin" clearable {...months.end} />}
             </SimpleGrid>
-            {!budget && <FormActions onCancel={onDone} submitLabel="Créer" loading={save.isPending} />}
+            {!budget && <FormActions onCancel={onDone} submitLabel="Créer" loading={create.isPending} />}
           </Stack>
         </Fieldset>
       </form>
@@ -310,7 +311,7 @@ export function BudgetsPanel() {
   const [month, setMonth] = useState(() => monthOfDay(parisToday()));
   const { data, isPending } = useTreasuryBudgets(month, month);
   const { data: settings } = useTreasurySettings();
-  const { remove, save } = useTreasuryBudgetMutations();
+  const { remove, create, update } = useTreasuryBudgetMutations();
   const queryClient = useQueryClient();
   /**
    * « Supprimer » of budgets, on a row as on a selection.
@@ -332,24 +333,12 @@ export function BudgetsPanel() {
   const setArchived = useSetArchived('TREASURY_BUDGET', [treasuryKey]);
 
   /**
-   * Saves fields of a budget changed in their cells (its repetitions follow, as from its form).
+   * Saves the fields of a budget changed in their cells, those only (its repetitions follow, as from its form).
    * @param {TreasuryBudget} budget Budget.
    * @param {Partial<BudgetValues>} change Change.
    * @returns {void}
    */
-  const saveBudget = (budget: TreasuryBudget, change: Partial<BudgetValues>) =>
-    save.mutate(
-      {
-        id: budget.id,
-        input: {
-          ...budgetValues(budget),
-          ...change,
-          // A budget of a single month ends with it.
-          ...(change.repeatEvery === null ? { repeatUntil: null } : {}),
-        },
-      },
-      ON_ERROR,
-    );
+  const saveBudget = (budget: TreasuryBudget, change: Partial<BudgetValues>) => update.mutate({ id: budget.id, input: budgetChanges(change, undefined) }, ON_ERROR);
   const categories = settings?.treasuryCategories ?? [];
   const { reportColumns, outsideColumns, definedColumns, paths, directionOf, memberName, me, contextName, relationName, used, whoKey, whoChoices, outsideText } = useBudgetColumns(data?.treasuryBudgets ?? NO_BUDGETS);
   const rows = data?.treasuryBudgetReport ?? [];
@@ -652,7 +641,7 @@ export function BudgetsPanel() {
                     !budget.archived &&
                       rowMenuEntry(
                         duplicateRowsAction([budget], {
-                          duplicate: (source) => save.mutateAsync({ id: null, input: budgetValues(source) }),
+                          duplicate: (source) => create.mutateAsync(budgetValues(source)),
                           done: 'Budget dupliqué.',
                           open: (id) => {
                             const copy = cachedItem(queryClient, treasuryKey, id, (budgets: { treasuryBudgets?: TreasuryBudget[] }) => budgets?.treasuryBudgets);

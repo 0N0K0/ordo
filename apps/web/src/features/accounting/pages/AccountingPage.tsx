@@ -33,6 +33,7 @@ import { DocumentsZipForm } from '../components/DocumentsZipForm';
 import { CompanySettings } from '../components/CompanySettings';
 import { openRecurringForm } from '../lib/recurring-form';
 import { useDeleteRecurringInvoices } from '../hooks/use-delete-recurring-invoices';
+import { useIssueRecurringEntry } from '../hooks/use-issue-recurring-entry';
 import { DocumentStatusSettings } from '../components/DocumentStatusSettings';
 import { PageTabs } from '../../../components/tabs/PageTabs';
 import { PageSettings } from '../../../app/layout/PageSettings';
@@ -57,13 +58,15 @@ const PAGE_TABS = [...DOCUMENT_TABS.map((item) => item.value), 'toSend', 'overdu
 const ACCOUNTING_MOVED_TABS = { tracking: { changes: { [SETTINGS_PARAM]: '1' } } };
 
 /**
- * Recurring invoices: schedule, next issue, model; edit, archive (no invoice issued any more, read only) or delete.
+ * Recurring invoices: schedule, next issue (« À émettre » once due, issued by « Émettre »), model; edit, archive (nothing
+ * to issue any more, read only) or delete.
  * @returns {JSX.Element} List.
  */
 function RecurringList() {
   const { data: recurring, isPending } = useRecurringInvoices();
   const { update } = useRecurringMutations();
   const deleteRecurring = useDeleteRecurringInvoices();
+  const issueEntry = useIssueRecurringEntry();
   const setArchived = useSetArchived('RECURRING_INVOICE', [accountingQueryKey]);
 
   /**
@@ -108,9 +111,9 @@ function RecurringList() {
                     En pause
                   </Badge>
                 )}
-                {item.autoFinalize && (
-                  <Badge size="xs" color="green" variant="light">
-                    Validée automatiquement
+                {item.toIssue && (
+                  <Badge size="xs" color="blue" variant="light">
+                    À émettre
                   </Badge>
                 )}
               </Group>
@@ -135,17 +138,23 @@ function RecurringList() {
           amount: fmt.money(item.template.totalGross, item.template.currency),
         };
       }}
-      actions={(item) => (
-        <RowActions
-          name={item.label}
-          primary={!item.archived && { label: 'Modifier la planification', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openRecurringForm({ recurring: item }) }}
-          items={[
-            { label: 'Ouvrir le modèle', icon: <FileTextIcon aria-hidden />, to: documentPath(item.templateId) },
-            archiveEntry({ archived: item.archived, type: 'Facture récurrente', label: item.label, feminine: true }, setArchived, item.id),
-            rowMenuEntry(deleteRecurring([item])),
-          ]}
-        />
-      )}
+      actions={(item) => {
+        const edit = !item.archived && { label: 'Modifier la planification', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openRecurringForm({ recurring: item }) };
+        // « Émettre » is the main action while there is something to issue.
+        const issue = issueEntry(item);
+        return (
+          <RowActions
+            name={item.label}
+            primary={issue ?? edit}
+            items={[
+              issue && edit,
+              { label: 'Ouvrir le modèle', icon: <FileTextIcon aria-hidden />, to: documentPath(item.templateId) },
+              archiveEntry({ archived: item.archived, type: 'Facture récurrente', label: item.label, feminine: true }, setArchived, item.id),
+              rowMenuEntry(deleteRecurring([item])),
+            ]}
+          />
+        );
+      }}
     />
   );
 }

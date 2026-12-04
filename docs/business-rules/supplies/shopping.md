@@ -37,6 +37,7 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 - Le parent doit exister (« Catégorie parente introuvable. ») et ne pas être la catégorie ni une descendante (« Une catégorie ne peut pas être rangée sous elle-même. », sous `parentId`).
 - Rien de nouveau sous un parent archivé (le parent actuel reste valable). Une catégorie archivée ne se modifie ni ne se déplace.
 - Couleur facultative (`#rrggbb`) ; sans couleur, une sous-catégorie prend celle de sa parente (affichage).
+- Modification (`updateShoppingCategory`, `ShoppingCategoryPatch`) : les champs changés seulement, vérifiés comme la catégorie entière (voir [Ordre](../cross-cutting/ordering.md)).
 - `baseListIds` (100 au plus) : références où elle est proposée. Aucune : toutes. Une sous-catégorie sans référence prend celles de son ancêtre le plus proche qui en a. Une référence archivée ne peut plus être choisie (« Référence introuvable. » si elle n'existe pas) ; celles déjà là restent.
 - Suppression : ses sous-catégories remontent d'un niveau (sous son parent), ses produits, éléments, éléments de fiches, de listes à cocher et articles du stock restent sans catégorie.
 
@@ -74,6 +75,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 - Non périssable : mode de conservation et date de péremption sont mis à null, quoi qu'on envoie.
 - Les bénéficiaires sont vérifiés comme des bénéficiaires : tout contributeur, toute relation (`assertPeople` → `assertBeneficiaries`, voir [Personnes](../cross-cutting/people.md)).
 - Modifier un produit ne change pas les listes déjà faites (elles en ont une copie).
+- Modification (`updateShoppingProduct`, `ShoppingProductPatch`) : les champs changés seulement (un `null` vide un champ facultatif), vérifiés comme le produit entier ; ce à quoi renvoient les champs donnés est vérifié (catégorie, magasin, mode, unité, bénéficiaires, référence ; ceux qu'il garde restent valables), seules leurs colonnes sont écrites (le mode et la date avec « périssable ») ; rend le produit.
 
 ### Manque
 
@@ -107,7 +109,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 ### Modification d'une liste
 
-`updateShoppingList(id, label, taskIds)` : refusé si la liste est archivée. Les tâches déjà rattachées restent valables même archivées ; une nouvelle tâche archivée est refusée.
+`updateShoppingList(id, label?, taskIds?)` : le libellé et / ou les tâches, ceux donnés seulement (les tâches lues et vérifiées quand elles sont données) ; refusé si la liste est archivée. Les tâches déjà rattachées restent valables même archivées ; une nouvelle tâche archivée est refusée. Rend la liste.
 
 ### Clôture
 
@@ -161,7 +163,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 ### Modification d'un élément
 
-`updateShoppingItem` : le produit de la référence ne change pas, sauf sa date (recalculée si l'élément est acheté).
+`updateShoppingItem` (`ShoppingItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier, comme un produit ci-dessus ; rend l'élément. Le produit de la référence ne change pas, sauf sa date (recalculée si l'élément est acheté et que sa date ou « périssable » change).
 
 ### Achat
 
@@ -189,6 +191,7 @@ Source : `apps/api/src/services/shopping/stock.ts` (« Remote orders »), `packa
   - `itemIds` : 500 au plus, tous de la liste de la livraison (sinon « Élément introuvable. »).
 - Un élément appartient à une seule livraison : l'assigner à une livraison l'enlève de la précédente ; enregistrer une livraison retire d'elle les éléments qui ne sont plus dans `itemIds`.
 - Création en dernier parmi les livraisons de la liste ; création refusée si la liste est archivée ; modification, suppression et réception refusées si la liste est archivée (« Livraison introuvable. » si absente).
+- Modification (`updateShoppingDelivery`, `ShoppingDeliveryPatch`) : les champs changés seulement, vérifiés comme la livraison entière (fenêtre, lieu) ; seules leurs colonnes sont écrites (le point avec l'adresse), ses éléments seulement quand ils sont donnés ; rend la livraison.
 - Suppression : ses éléments restent sur la liste, sans livraison.
 - Réception (`setShoppingDeliveryReceived(id, true)`) : `receivedAt` (garde une date déjà mise) ; chaque élément non encore acheté de la livraison est coché acheté (même effets qu'un achat : produit, stock automatique). Renvoie les éléments cochés maintenant (l'interface propose de les mettre en stock). Annuler la réception vide seulement `receivedAt` : les éléments restent achetés.
 

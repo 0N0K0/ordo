@@ -18,6 +18,7 @@ export type AccountingDocumentInput = {
   issueDate: string;
   label?: string | null | undefined;
   lateInterest?: string | null | undefined;
+  /** One field: replaced as a whole. */
   lines: Array<AccountingLineInput>;
   otherMentions?: string | null | undefined;
   paymentMethods?: string | null | undefined;
@@ -32,6 +33,38 @@ export type AccountingDocumentInput = {
   /** Tracked time billed on the document (replaces the previous ones); unchanged when omitted. */
   timeEntryIds?: Array<string | number> | null | undefined;
   vatApplicable: boolean;
+};
+
+/** Changes of a draft or of a recurring model (omitted fields unchanged; null empties the fields that may be empty). */
+export type AccountingDocumentPatch = {
+  billingSchedule?: string | null | undefined;
+  clientId?: string | number | null | undefined;
+  conclusion?: string | null | undefined;
+  contactId?: string | number | null | undefined;
+  depositType?: DiscountType | null | undefined;
+  depositValue?: number | null | undefined;
+  dueDate?: string | null | undefined;
+  globalDiscountType?: DiscountType | null | undefined;
+  globalDiscountValue?: number | null | undefined;
+  introduction?: string | null | undefined;
+  issueDate?: string | null | undefined;
+  label?: string | null | undefined;
+  lateInterest?: string | null | undefined;
+  /** One field: replaced as a whole. */
+  lines?: Array<AccountingLineInput> | null | undefined;
+  otherMentions?: string | null | undefined;
+  paymentMethods?: string | null | undefined;
+  paymentTerms?: string | null | undefined;
+  projectId?: string | number | null | undefined;
+  referenceLabel?: string | null | undefined;
+  referenceValue?: string | null | undefined;
+  serviceEnd?: string | null | undefined;
+  serviceId?: string | number | null | undefined;
+  serviceStart?: string | null | undefined;
+  showBankDetails?: boolean | null | undefined;
+  /** Tracked time billed on the document (replaces the previous ones); unchanged when omitted. */
+  timeEntryIds?: Array<string | number> | null | undefined;
+  vatApplicable?: boolean | null | undefined;
 };
 
 export type AccountingDocumentStatus =
@@ -99,6 +132,29 @@ export type AlarmInput = {
   type: AlarmType;
   /** 1 (Monday) to 7 (Sunday). */
   weekdays: Array<number>;
+};
+
+/** Changes of an alarm (omitted fields unchanged; null empties the fields that may be empty). */
+export type AlarmPatch = {
+  enabled?: boolean | null | undefined;
+  endDate?: string | null | undefined;
+  /** Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has. */
+  exceptions?: unknown;
+  frequency?: AlarmFrequency | null | undefined;
+  interval?: number | null | undefined;
+  label?: string | null | undefined;
+  minutes?: number | null | undefined;
+  note?: string | null | undefined;
+  projectId?: string | number | null | undefined;
+  /** Repetition in the common form, its rhythm alone; null: it rings once. */
+  recurrence?: unknown;
+  startDate?: string | null | undefined;
+  taskId?: string | number | null | undefined;
+  /** HH:MM, local time. */
+  time?: string | null | undefined;
+  type?: AlarmType | null | undefined;
+  /** 1 (Monday) to 7 (Sunday). */
+  weekdays?: Array<number> | null | undefined;
 };
 
 export type AlarmRingInput = {
@@ -286,6 +342,44 @@ export type CalendarEventInput = {
   weekdayHours?: Array<EventWeekdayHoursInput> | null | undefined;
 };
 
+/** Changes of a one-off event (omitted fields unchanged); times are Paris times, all-day events have none. */
+export type CalendarEventPatch = {
+  allDay?: boolean | null | undefined;
+  beneficiaryIds?: Array<string | number> | null | undefined;
+  beneficiaryRelationIds?: Array<string | number> | null | undefined;
+  busy?: boolean | null | undefined;
+  calendarId?: string | number | null | undefined;
+  categoryIds?: Array<string | number> | null | undefined;
+  contributorIds?: Array<string | number> | null | undefined;
+  /** Empty: none. */
+  description?: string | null | undefined;
+  endDate?: string | null | undefined;
+  /** Null: none. */
+  endTime?: string | null | undefined;
+  label?: string | null | undefined;
+  libraryDocumentIds?: Array<string | number> | null | undefined;
+  links?: Array<ItemLinkInput> | null | undefined;
+  /** Null: none (its point too). */
+  location?: string | null | undefined;
+  /** Point of the location; none: unknown. */
+  locationLat?: number | null | undefined;
+  locationLon?: number | null | undefined;
+  /** Null: none. */
+  projectId?: string | number | null | undefined;
+  projectResourceIds?: Array<string | number> | null | undefined;
+  relationIds?: Array<string | number> | null | undefined;
+  reminders?: Array<ReminderInput> | null | undefined;
+  routineLinks?: Array<EventRoutineLinkInput> | null | undefined;
+  startDate?: string | null | undefined;
+  /** Null: none. */
+  startTime?: string | null | undefined;
+  taskIds?: Array<string | number> | null | undefined;
+  /** Travel time back, in minutes; omitted: unchanged. */
+  travelAfter?: number | null | undefined;
+  /** Travel time there, in minutes; omitted: unchanged. */
+  travelBefore?: number | null | undefined;
+};
+
 /** Scope of a change to a recurring event. */
 export type CalendarEventScope =
   | 'ALL'
@@ -302,6 +396,17 @@ export type CatalogItemInput = {
   vatRate: number;
 };
 
+/** Changes of a catalogue item (omitted fields unchanged; a null description: none). */
+export type CatalogItemPatch = {
+  description?: string | null | undefined;
+  /** ITEM or DISBURSEMENT. */
+  kind?: AccountingLineKind | null | undefined;
+  label?: string | null | undefined;
+  unit?: AccountingUnit | null | undefined;
+  unitPrice?: number | null | undefined;
+  vatRate?: number | null | undefined;
+};
+
 export type ClientContactInput = {
   email: string;
   firstName: string;
@@ -311,18 +416,29 @@ export type ClientContactInput = {
   serviceId?: string | number | null | undefined;
 };
 
-export type ClientDetailsInput = {
-  activityCode: string;
+/** Changes of a contact of a client (omitted fields unchanged; a null service: none). */
+export type ClientContactPatch = {
+  email?: string | null | undefined;
+  firstName?: string | null | undefined;
+  jobTitle?: string | null | undefined;
+  lastName?: string | null | undefined;
+  phones?: unknown;
+  serviceId?: string | number | null | undefined;
+};
+
+/** Changes of the billing details of a client (omitted fields unchanged). */
+export type ClientDetailsPatch = {
+  activityCode?: string | null | undefined;
   address?: unknown;
-  email: string;
-  firstName: string;
-  kind: ClientKind;
-  lastName: string;
-  phones: unknown;
-  siren: string;
-  siret: string;
-  vatNumber: string;
-  website: string;
+  email?: string | null | undefined;
+  firstName?: string | null | undefined;
+  kind?: ClientKind | null | undefined;
+  lastName?: string | null | undefined;
+  phones?: unknown;
+  siren?: string | null | undefined;
+  siret?: string | null | undefined;
+  vatNumber?: string | null | undefined;
+  website?: string | null | undefined;
 };
 
 export type ClientInput = {
@@ -340,6 +456,14 @@ export type ClientServiceInput = {
   email: string;
   label: string;
   phones: unknown;
+};
+
+/** Changes of a service of a client (omitted fields unchanged; a null address: none). */
+export type ClientServicePatch = {
+  address?: unknown;
+  email?: string | null | undefined;
+  label?: string | null | undefined;
+  phones?: unknown;
 };
 
 export type ClientUpdateInput = {
@@ -377,33 +501,34 @@ export type CommentTarget =
   | 'TIME_ENTRY'
   | 'TREASURY_ENTRY';
 
-export type CompanyProfileInput = {
-  accountHolder: string;
-  activityCode: string;
+/** Changes of the business profile (omitted fields unchanged). */
+export type CompanyProfilePatch = {
+  accountHolder?: string | null | undefined;
+  activityCode?: string | null | undefined;
   address?: unknown;
-  bankName: string;
-  bic: string;
-  capital: string;
+  bankName?: string | null | undefined;
+  bic?: string | null | undefined;
+  capital?: string | null | undefined;
   contact?: string | null | undefined;
-  email: string;
-  iban: string;
-  lateInterest: string;
-  legalForm: string;
-  name: string;
-  otherMentions: string;
-  paymentDays: number;
-  paymentMethods: string;
-  paymentTerms: string;
-  phone: string;
-  quoteValidityDays: number;
-  referenceLabel: string;
-  registration: string;
-  siren: string;
-  siret: string;
-  vatApplicable: boolean;
-  vatExemptionText: string;
-  vatNumber: string;
-  website: string;
+  email?: string | null | undefined;
+  iban?: string | null | undefined;
+  lateInterest?: string | null | undefined;
+  legalForm?: string | null | undefined;
+  name?: string | null | undefined;
+  otherMentions?: string | null | undefined;
+  paymentDays?: number | null | undefined;
+  paymentMethods?: string | null | undefined;
+  paymentTerms?: string | null | undefined;
+  phone?: string | null | undefined;
+  quoteValidityDays?: number | null | undefined;
+  referenceLabel?: string | null | undefined;
+  registration?: string | null | undefined;
+  siren?: string | null | undefined;
+  siret?: string | null | undefined;
+  vatApplicable?: boolean | null | undefined;
+  vatExemptionText?: string | null | undefined;
+  vatNumber?: string | null | undefined;
+  website?: string | null | undefined;
 };
 
 export type ContributorInput = {
@@ -472,6 +597,13 @@ export type DashboardChartInput = {
   config: unknown;
   label: string;
   wide: boolean;
+};
+
+/** Changes of a chart (omitted fields unchanged). */
+export type DashboardChartPatch = {
+  config?: unknown;
+  label?: string | null | undefined;
+  wide?: boolean | null | undefined;
 };
 
 export type DeadTimeInput = {
@@ -565,6 +697,36 @@ export type GithubLinkInput = {
   writeIterations?: boolean | null | undefined;
 };
 
+/** Changes of the settings of a link (omitted fields unchanged; a null field of the board: not synced; its board stays). */
+export type GithubLinkPatch = {
+  deadlineFieldId?: string | null | undefined;
+  effortFieldId?: string | null | undefined;
+  enabled?: boolean | null | undefined;
+  endFieldId?: string | null | undefined;
+  iterationFieldId?: string | null | undefined;
+  priorityFieldId?: string | null | undefined;
+  /** { [ordoPriorityId]: optionId } */
+  priorityOptions?: unknown;
+  pushExisting?: boolean | null | undefined;
+  /** owner/name: new tasks become issues of it; drafts without it. */
+  repositoryName?: string | null | undefined;
+  startFieldId?: string | null | undefined;
+  statusFieldId?: string | null | undefined;
+  /** { [ordoStatusId]: optionId } */
+  statusOptions?: unknown;
+  syncAssignees?: boolean | null | undefined;
+  syncLabels?: boolean | null | undefined;
+  /** Number field receiving the tracked time, in hours (Ordo → GitHub). */
+  timeSpentFieldId?: string | null | undefined;
+  typeFieldId?: string | null | undefined;
+  /** { [ordoTypeId]: optionId or issue type id } */
+  typeOptions?: unknown;
+  /** FIELD (typeFieldId), ISSUE_TYPE (issue types of the organization), or null. */
+  typeSource?: string | null | undefined;
+  /** Sprints written as iterations on GitHub. Default = false. */
+  writeIterations?: boolean | null | undefined;
+};
+
 /** Where a task of a project tree linked to a GitHub board stands: on the board, not on GitHub, or removed from the board (not sent again by the sync). */
 export type GithubTaskState =
   | 'NOT_SENT'
@@ -586,6 +748,24 @@ export type ImportedDocumentInput = {
   totalNet: number;
   totalVat: number;
   type: AccountingDocumentType;
+};
+
+/** Changes of an imported document (omitted fields unchanged; null empties the fields that may be empty). */
+export type ImportedDocumentPatch = {
+  clientId?: string | number | null | undefined;
+  clientName?: string | null | undefined;
+  currency?: string | null | undefined;
+  dueDate?: string | null | undefined;
+  issueDate?: string | null | undefined;
+  label?: string | null | undefined;
+  note?: string | null | undefined;
+  number?: string | null | undefined;
+  projectId?: string | number | null | undefined;
+  settled?: boolean | null | undefined;
+  totalGross?: number | null | undefined;
+  totalNet?: number | null | undefined;
+  totalVat?: number | null | undefined;
+  type?: AccountingDocumentType | null | undefined;
 };
 
 /** Where the value a field goes by comes from: OWN, PARENT (« (parent) »), and for the dates of a task MILESTONE (« (jalon) »), PROJECT (« (projet) »), SPRINT (« (sprint) »). */
@@ -637,6 +817,24 @@ export type MailAccountInput = {
   smtpUser: string;
 };
 
+/** Changes of the settings of an account (omitted fields unchanged; an empty password keeps the saved one). */
+export type MailAccountPatch = {
+  displayName?: string | null | undefined;
+  email?: string | null | undefined;
+  imapHost?: string | null | undefined;
+  imapPassword?: string | null | undefined;
+  imapPort?: number | null | undefined;
+  imapSecure?: boolean | null | undefined;
+  imapUser?: string | null | undefined;
+  label?: string | null | undefined;
+  saveSent?: boolean | null | undefined;
+  smtpHost?: string | null | undefined;
+  smtpPassword?: string | null | undefined;
+  smtpPort?: number | null | undefined;
+  smtpSecure?: boolean | null | undefined;
+  smtpUser?: string | null | undefined;
+};
+
 /** Files of another message to attach again (forward, or files kept from a draft). */
 export type MailAttachmentsFromInput = {
   accountId: string | number;
@@ -675,6 +873,30 @@ export type MailSearchInput = {
   until?: string | null | undefined;
 };
 
+/** Changes of a search folder (omitted fields unchanged; a null optional criterion: none). */
+export type MailSearchPatch = {
+  accountIds?: Array<string | number> | null | undefined;
+  attachments?: boolean | null | undefined;
+  body?: string | null | undefined;
+  /** Folder path, with the folder scope. */
+  folder?: string | null | undefined;
+  from?: string | null | undefined;
+  label?: string | null | undefined;
+  labelIds?: Array<string | number> | null | undefined;
+  /** Only the mails linked to this project (the sent ones too). */
+  projectId?: string | number | null | undefined;
+  /** inbox, all or folder. */
+  scope?: string | null | undefined;
+  since?: string | null | undefined;
+  /** all, todo or done. */
+  state?: string | null | undefined;
+  subject?: string | null | undefined;
+  text?: string | null | undefined;
+  to?: string | null | undefined;
+  unread?: boolean | null | undefined;
+  until?: string | null | undefined;
+};
+
 export type MilestoneInput = {
   description?: string | null | undefined;
   dueDate?: string | null | undefined;
@@ -706,6 +928,18 @@ export type NotificationSource =
 export type PlaceInput = {
   address?: string | null | undefined;
   label: string;
+  /** None for a zone. */
+  lat?: number | null | undefined;
+  /** None for a zone. */
+  lon?: number | null | undefined;
+  /** Place a zone is in. */
+  parentId?: string | number | null | undefined;
+};
+
+/** Changes of a place or a zone (omitted fields unchanged; a null point: none; a null parent: a place). */
+export type PlacePatch = {
+  address?: string | null | undefined;
+  label?: string | null | undefined;
   /** None for a zone. */
   lat?: number | null | undefined;
   /** None for a zone. */
@@ -766,7 +1000,6 @@ export type PushSubscriptionInput = {
 /** Fields of a recurring invoice changed, the others kept. */
 export type RecurringInvoiceChanges = {
   active?: boolean | null | undefined;
-  autoFinalize?: boolean | null | undefined;
   /** Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has. */
   exceptions?: unknown;
   label?: string | null | undefined;
@@ -777,7 +1010,6 @@ export type RecurringInvoiceChanges = {
 
 export type RecurringInvoiceInput = {
   active: boolean;
-  autoFinalize: boolean;
   /** Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has. */
   exceptions?: unknown;
   label: string;
@@ -799,12 +1031,13 @@ export type ReminderInput = {
   ringtone?: string | null | undefined;
 };
 
-export type RingSettingsInput = {
-  loop: boolean;
-  outside: boolean;
-  repeatMinutes: number;
-  ringMinutes: number;
-  ringtone: string;
+/** Changes of how the alarms and reminders ring (omitted fields unchanged). */
+export type RingSettingsPatch = {
+  loop?: boolean | null | undefined;
+  outside?: boolean | null | undefined;
+  repeatMinutes?: number | null | undefined;
+  ringMinutes?: number | null | undefined;
+  ringtone?: string | null | undefined;
 };
 
 /** Same changes for several routines (omitted fields unchanged; null clears projectId, parentId, priorityId and typeId). */
@@ -938,6 +1171,10 @@ export type RoutinePatch = {
   categoryIds?: Array<string | number> | null | undefined;
   /** Fields emptied on purpose (« Vider »; START_DATE and RECURRENCE refused). A field given a value becomes its own. */
   clear?: Array<RoutineInheritableField> | null | undefined;
+  /** « Temps morts », 20 at most. */
+  deadTimes?: Array<DeadTimeInput> | null | undefined;
+  /** Empty: none. */
+  description?: string | null | undefined;
   /** HH:MM; null: no limit. */
   dueTime?: string | null | undefined;
   /** HH:MM; null: no limit. */
@@ -945,6 +1182,10 @@ export type RoutinePatch = {
   /** Fields made inherited from its parent again (« Rétablir l’héritage »); a sub-routine only. */
   inherit?: Array<RoutineInheritableField> | null | undefined;
   label?: string | null | undefined;
+  /** Documents of the library linked. */
+  libraryDocumentIds?: Array<string | number> | null | undefined;
+  /** 20 at most, http or https. */
+  links?: Array<ItemLinkInput> | null | undefined;
   /** Null: none (its point too). */
   location?: string | null | undefined;
   /** Point of the location; none: unknown. */
@@ -962,6 +1203,8 @@ export type RoutinePatch = {
   priorityId?: string | number | null | undefined;
   /** Null: none. */
   projectId?: string | number | null | undefined;
+  /** Documents of its project tree linked. */
+  projectResourceIds?: Array<string | number> | null | undefined;
   recurrence?: unknown;
   relatedIds?: Array<string | number> | null | undefined;
   /** Minutes (24 hours at most) before the lowest date and time of an occurrence, or a time of its first day. */
@@ -1064,6 +1307,21 @@ export type ScheduleTypeInput = {
   unavailable?: boolean | null | undefined;
 };
 
+/** Changes of a kind of time slots (omitted fields unchanged; its nature changes by a conversion only). */
+export type ScheduleTypePatch = {
+  /** Éphémérides only: « Sert de contexte au budget ». */
+  budgetContext?: boolean | null | undefined;
+  color?: string | null | undefined;
+  dayBar?: boolean | null | undefined;
+  dayDisplay?: string | null | undefined;
+  label?: string | null | undefined;
+  monthDisplay?: string | null | undefined;
+  /** Budget context only: « Partagé entre espaces ». */
+  sharedContext?: boolean | null | undefined;
+  /** « Indisponible »: nothing is scheduled during the slots of its schedules (they take it). */
+  unavailable?: boolean | null | undefined;
+};
+
 export type SendMailInput = {
   accountId: string | number;
   attachments?: Array<File> | null | undefined;
@@ -1149,10 +1407,26 @@ export type SheetLinkInput = {
   sheetId: string | number;
 };
 
+/** Changes of a sheet (omitted fields unchanged; a null note or project: none). */
+export type SheetPatch = {
+  categoryIds?: Array<string | number> | null | undefined;
+  label?: string | null | undefined;
+  note?: string | null | undefined;
+  projectId?: string | number | null | undefined;
+};
+
 export type ShoppingCategoryInput = {
   baseListIds?: Array<string | number> | null | undefined;
   color?: string | null | undefined;
   label: string;
+  parentId?: string | number | null | undefined;
+};
+
+/** Changes of a category (omitted fields unchanged; a null color: the one of its parent; a null parent: the top level). */
+export type ShoppingCategoryPatch = {
+  baseListIds?: Array<string | number> | null | undefined;
+  color?: string | null | undefined;
+  label?: string | null | undefined;
   parentId?: string | number | null | undefined;
 };
 
@@ -1163,6 +1437,19 @@ export type ShoppingDeliveryInput = {
   lat?: number | null | undefined;
   lon?: number | null | undefined;
   pickup: boolean;
+  trackingUrl?: string | null | undefined;
+  windowFrom?: string | null | undefined;
+  windowTo?: string | null | undefined;
+};
+
+/** Changes of a delivery (omitted fields unchanged; a null optional field: none). */
+export type ShoppingDeliveryPatch = {
+  address?: string | null | undefined;
+  itemIds?: Array<string | number> | null | undefined;
+  label?: string | null | undefined;
+  lat?: number | null | undefined;
+  lon?: number | null | undefined;
+  pickup?: boolean | null | undefined;
   trackingUrl?: string | null | undefined;
   windowFrom?: string | null | undefined;
   windowTo?: string | null | undefined;
@@ -1179,6 +1466,25 @@ export type ShoppingItemInput = {
   perishable?: boolean | null | undefined;
   quantity?: number | null | undefined;
   relationIds: Array<string | number>;
+  storageId?: string | number | null | undefined;
+  storeId?: string | number | null | undefined;
+  unit?: string | null | undefined;
+  unitPrice?: number | null | undefined;
+  url?: string | null | undefined;
+};
+
+/** Changes of an item (omitted fields unchanged; a null optional field: none). */
+export type ShoppingItemPatch = {
+  categoryId?: string | number | null | undefined;
+  expiresAt?: string | null | undefined;
+  label?: string | null | undefined;
+  memberIds?: Array<string | number> | null | undefined;
+  note?: string | null | undefined;
+  /** Not needed: bought if possible. */
+  optional?: boolean | null | undefined;
+  perishable?: boolean | null | undefined;
+  quantity?: number | null | undefined;
+  relationIds?: Array<string | number> | null | undefined;
   storageId?: string | number | null | undefined;
   storeId?: string | number | null | undefined;
   unit?: string | null | undefined;
@@ -1211,11 +1517,39 @@ export type ShoppingProductInput = {
   url?: string | null | undefined;
 };
 
+/** Changes of a product (omitted fields unchanged; a null optional field: none). */
+export type ShoppingProductPatch = {
+  baseListId?: string | number | null | undefined;
+  categoryId?: string | number | null | undefined;
+  expiresAt?: string | null | undefined;
+  label?: string | null | undefined;
+  memberIds?: Array<string | number> | null | undefined;
+  missing?: boolean | null | undefined;
+  note?: string | null | undefined;
+  perishable?: boolean | null | undefined;
+  quantity?: number | null | undefined;
+  relationIds?: Array<string | number> | null | undefined;
+  storageId?: string | number | null | undefined;
+  storeId?: string | number | null | undefined;
+  unit?: string | null | undefined;
+  unitPrice?: number | null | undefined;
+  url?: string | null | undefined;
+};
+
 export type SprintInput = {
   endDate: string;
   goal?: string | null | undefined;
   label: string;
   startDate: string;
+};
+
+/** Changes of a sprint (omitted fields unchanged). */
+export type SprintPatch = {
+  endDate?: string | null | undefined;
+  /** Empty or null: none. */
+  goal?: string | null | undefined;
+  label?: string | null | undefined;
+  startDate?: string | null | undefined;
 };
 
 export type StockCountInput = {
@@ -1519,6 +1853,13 @@ export type TreasuryAccountInput = {
   openingDate: string;
 };
 
+/** Changes of an account (omitted fields unchanged). */
+export type TreasuryAccountPatch = {
+  label?: string | null | undefined;
+  openingBalance?: number | null | undefined;
+  openingDate?: string | null | undefined;
+};
+
 export type TreasuryAllocationInput = {
   amount: number;
   documentId?: string | number | null | undefined;
@@ -1538,6 +1879,23 @@ export type TreasuryBudgetInput = {
   repeatUntil?: string | null | undefined;
 };
 
+/** Changes of a budget and of its repetitions (omitted fields unchanged; null empties the fields that may be empty). */
+export type TreasuryBudgetPatch = {
+  amount?: number | null | undefined;
+  categoryId?: string | number | null | undefined;
+  /** Null: everyday spending. */
+  contextId?: string | number | null | undefined;
+  /** Null: the app user (unless for a relation). */
+  memberId?: string | number | null | undefined;
+  /** YYYY-MM. */
+  month?: string | null | undefined;
+  relationId?: string | number | null | undefined;
+  /** Null: that month only. */
+  repeatEvery?: number | null | undefined;
+  /** YYYY-MM; null: no end. */
+  repeatUntil?: string | null | undefined;
+};
+
 export type TreasuryCategoryInput = {
   /** Hex color; empty clears it, omitted leaves it. */
   color?: string | null | undefined;
@@ -1546,8 +1904,23 @@ export type TreasuryCategoryInput = {
   parentId?: string | number | null | undefined;
 };
 
+/** Changes of a category (omitted fields unchanged: a parent omitted keeps it where it is, a null parent puts it at the top level; a null or empty color clears it). */
+export type TreasuryCategoryPatch = {
+  color?: string | null | undefined;
+  /** Its sub-categories follow; refused while entries use them. */
+  direction?: TreasuryDirection | null | undefined;
+  label?: string | null | undefined;
+  parentId?: string | number | null | undefined;
+};
+
 export type TreasuryCounterpartyInput = {
   name: string;
+  note?: string | null | undefined;
+};
+
+/** Changes of a counterparty (omitted fields unchanged; a null note: none). */
+export type TreasuryCounterpartyPatch = {
+  name?: string | null | undefined;
   note?: string | null | undefined;
 };
 
@@ -1558,6 +1931,7 @@ export type TreasuryDirection =
 export type TreasuryEntryInput = {
   accountId: string | number;
   allocations: Array<TreasuryAllocationInput>;
+  /** Signed: money in positive, money out negative. */
   amount: number;
   categoryId?: string | number | null | undefined;
   clientId?: string | number | null | undefined;
@@ -1567,7 +1941,7 @@ export type TreasuryEntryInput = {
   exceptions?: unknown;
   label: string;
   libraryDocumentIds?: Array<string | number> | null | undefined;
-  /** Split of the amount (none when omitted). */
+  /** Split of the amount (none when omitted from a new entry); one field, replaced as a whole. */
   lines?: Array<TreasuryEntryLineInput> | null | undefined;
   linkedEntryIds?: Array<string | number> | null | undefined;
   methodId?: string | number | null | undefined;
@@ -1579,7 +1953,7 @@ export type TreasuryEntryInput = {
   status: TreasuryEntryStatus;
   /** Page about it on the internet (an online order…). */
   url?: string | null | undefined;
-  /** The execution date when omitted. */
+  /** The execution date when omitted (null in a change). */
   valueDate?: string | null | undefined;
 };
 
@@ -1603,6 +1977,36 @@ export type TreasuryEntryLineInput = {
   /** Relation it is for, instead of a member. */
   relationId?: string | number | null | undefined;
   value: number;
+};
+
+/** Changes of an entry (omitted fields unchanged; null empties the fields that may be empty). */
+export type TreasuryEntryPatch = {
+  accountId?: string | number | null | undefined;
+  allocations?: Array<TreasuryAllocationInput> | null | undefined;
+  /** Signed: money in positive, money out negative. */
+  amount?: number | null | undefined;
+  categoryId?: string | number | null | undefined;
+  clientId?: string | number | null | undefined;
+  counterpartyId?: string | number | null | undefined;
+  date?: string | null | undefined;
+  /** Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has. */
+  exceptions?: unknown;
+  label?: string | null | undefined;
+  libraryDocumentIds?: Array<string | number> | null | undefined;
+  /** Split of the amount (none when omitted from a new entry); one field, replaced as a whole. */
+  lines?: Array<TreasuryEntryLineInput> | null | undefined;
+  linkedEntryIds?: Array<string | number> | null | undefined;
+  methodId?: string | number | null | undefined;
+  note?: string | null | undefined;
+  projectId?: string | number | null | undefined;
+  projectResourceIds?: Array<string | number> | null | undefined;
+  /** Forecast: its repetition, its rhythm alone. */
+  recurrence?: unknown;
+  status?: TreasuryEntryStatus | null | undefined;
+  /** Page about it on the internet (an online order…). */
+  url?: string | null | undefined;
+  /** The execution date when omitted (null in a change). */
+  valueDate?: string | null | undefined;
 };
 
 export type TreasuryEntryStatus =
@@ -1631,6 +2035,13 @@ export type TreasuryPaymentMethodInput = {
   outgoing: boolean;
 };
 
+/** Changes of a payment method (omitted fields unchanged). */
+export type TreasuryPaymentMethodPatch = {
+  incoming?: boolean | null | undefined;
+  label?: string | null | undefined;
+  outgoing?: boolean | null | undefined;
+};
+
 export type TreasuryRelationInput = {
   /** Birth date: YYYY-MM-DD, or --MM-DD when the year is not known. Its birthday shows in the calendar (query birthdays). Empty: none. */
   birthDate?: string | null | undefined;
@@ -1646,6 +2057,22 @@ export type TreasuryRelationInput = {
   phones?: unknown;
 };
 
+/** Changes of a relation (omitted fields unchanged; null empties its note and its contributor). */
+export type TreasuryRelationPatch = {
+  /** Birth date: YYYY-MM-DD, or --MM-DD when the year is not known. Its birthday shows in the calendar (query birthdays). Empty: none. */
+  birthDate?: string | null | undefined;
+  /** Reminders of its birthday « À HH:MM » or « N jours avant, à HH:MM », 10 at most. */
+  birthdayReminders?: Array<ReminderInput> | null | undefined;
+  /** Contributor this person also is (not a member nor linked to a contact): its details are the relation's. */
+  contributorId?: string | number | null | undefined;
+  /** [{ label, address }]: email addresses, 10 at most. */
+  emails?: unknown;
+  name?: string | null | undefined;
+  note?: string | null | undefined;
+  /** [{ label, number }], 10 at most. */
+  phones?: unknown;
+};
+
 export type TreasuryStatementRowInput = {
   amount: number;
   date: string;
@@ -1654,6 +2081,13 @@ export type TreasuryStatementRowInput = {
   label: string;
   /** Occurrence of a repeated forecast it realizes. */
   occurrence?: string | null | undefined;
+};
+
+/** Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent where a color may be empty, unchanged where it is required, as for the categories of the calendar). */
+export type TreeItemPatch = {
+  color?: string | null | undefined;
+  label?: string | null | undefined;
+  parentId?: string | number | null | undefined;
 };
 
 /** What a saved view lists (TABLE: any other table, named by its key). */
@@ -1678,6 +2112,24 @@ export type WorkScheduleInput = {
   /** Kind of time it plans; none: working hours (or, an éphéméride, no kind). */
   typeId?: string | number | null | undefined;
   /** Without kind: « Indisponible », nothing is scheduled during its slots (with one: that of its kind). */
+  unavailable?: boolean | null | undefined;
+};
+
+/** Changes of a schedule (omitted fields unchanged). */
+export type WorkSchedulePatch = {
+  /** Cases (shared schedule case shape). */
+  cases?: unknown;
+  /** Null: no end. */
+  endDate?: string | null | undefined;
+  /** Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), reason?, cases }. */
+  exceptions?: unknown;
+  label?: string | null | undefined;
+  /** Reminders of an éphéméride, 10 at most. */
+  reminders?: Array<ReminderInput> | null | undefined;
+  startDate?: string | null | undefined;
+  /** Kind of time it plans; null: working hours (or, an éphéméride, no kind). */
+  typeId?: string | number | null | undefined;
+  /** Without kind: « Indisponible » (with one: that of its kind). */
   unavailable?: boolean | null | undefined;
 };
 
@@ -1784,6 +2236,8 @@ export type ReorderSettingsItemsMutationVariables = Exact<{
 
 export type ReorderSettingsItemsMutation = { reorderSettingsItems: boolean };
 
+export type CatalogItemFieldsFragment = { id: string, kind: AccountingLineKind, label: string, description: string | null, unit: AccountingUnit, unitPrice: number, vatRate: number, archived: boolean };
+
 export type CatalogItemsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -1798,11 +2252,11 @@ export type CreateCatalogItemMutation = { createCatalogItem: string };
 
 export type UpdateCatalogItemMutationVariables = Exact<{
   id: string | number;
-  input: CatalogItemInput;
+  input: CatalogItemPatch;
 }>;
 
 
-export type UpdateCatalogItemMutation = { updateCatalogItem: boolean };
+export type UpdateCatalogItemMutation = { updateCatalogItem: { id: string, kind: AccountingLineKind, label: string, description: string | null, unit: AccountingUnit, unitPrice: number, vatRate: number, archived: boolean } };
 
 export type DeleteCatalogItemMutationVariables = Exact<{
   id: string | number;
@@ -1839,12 +2293,12 @@ export type NewDocumentDefaultsQueryVariables = Exact<{
 
 export type NewDocumentDefaultsQuery = { newDocumentDefaults: unknown };
 
-export type RecurringInvoiceFieldsFragment = { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, autoFinalize: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } };
+export type RecurringInvoiceFieldsFragment = { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } };
 
 export type RecurringInvoicesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type RecurringInvoicesQuery = { recurringInvoices: Array<{ id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, autoFinalize: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } }> };
+export type RecurringInvoicesQuery = { recurringInvoices: Array<{ id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } }> };
 
 export type ProjectResourcesQueryVariables = Exact<{
   projectId: string | number;
@@ -1879,11 +2333,11 @@ export type CreateAccountingDocumentMutation = { createAccountingDocument: strin
 
 export type UpdateAccountingDocumentMutationVariables = Exact<{
   id: string | number;
-  input: AccountingDocumentInput;
+  input: AccountingDocumentPatch;
 }>;
 
 
-export type UpdateAccountingDocumentMutation = { updateAccountingDocument: string };
+export type UpdateAccountingDocumentMutation = { updateAccountingDocument: { serviceStart: string | null, serviceEnd: string | null, serviceId: string | null, contactId: string | null, sourceId: string | null, importedSourceId: string | null, importedSourceNumber: string | null, seller: unknown, buyer: unknown, introduction: string | null, referenceLabel: string | null, referenceValue: string | null, conclusion: string | null, paymentTerms: string | null, paymentMethods: string | null, lateInterest: string | null, depositType: DiscountType | null, depositValue: number | null, billingSchedule: string | null, otherMentions: string | null, showBankDetails: boolean, vatApplicable: boolean, vatExemptionText: string | null, globalDiscountType: DiscountType | null, globalDiscountValue: number | null, totalVat: number, finalizedAt: string | null, updatedAt: string, sentAt: string | null, sentVia: string | null, acceptedAt: string | null, signedFileUrl: string | null, signedFilename: string | null, paid: number | null, credited: number | null, id: string, archived: boolean, type: AccountingDocumentType, status: AccountingDocumentStatus, number: string | null, issueDate: string, dueDate: string | null, clientId: string, clientName: string, projectId: string | null, label: string | null, totalNet: number, totalGross: number, currency: string, invoicedNet: number | null, sourceNumber: string | null, recurringId: string | null, balance: number | null, overdue: boolean, derived: Array<{ id: string, type: AccountingDocumentType, status: AccountingDocumentStatus, number: string | null, totalGross: number }>, timeEntries: Array<{ id: string, projectId: string | null, description: string | null, startedAt: string, duration: number | null }>, reminders: Array<{ id: string, date: string, note: string | null }>, payments: Array<{ id: string, amount: number, entry: { id: string, date: string, accountLabel: string, methodLabel: string | null } }>, lines: Array<{ id: string, kind: AccountingLineKind, label: string, description: string | null, quantity: number, unit: AccountingUnit, unitPrice: number, vatRate: number, discountType: DiscountType | null, discountValue: number | null, deductedDocumentId: string | null }>, attachments: Array<{ id: string, filename: string, size: number, url: string }>, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null } };
 
 export type DeleteAccountingDocumentMutationVariables = Exact<{
   id: string | number;
@@ -1972,7 +2426,15 @@ export type UpdateRecurringInvoiceMutationVariables = Exact<{
 }>;
 
 
-export type UpdateRecurringInvoiceMutation = { updateRecurringInvoice: { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, autoFinalize: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } } };
+export type UpdateRecurringInvoiceMutation = { updateRecurringInvoice: { id: string, archived: boolean, label: string, templateId: string, recurrence: unknown, exceptions: unknown, startDate: string, nextDate: string | null, toIssue: boolean, active: boolean, issuedCount: number, template: { clientName: string, totalGross: number, currency: string } } };
+
+export type IssueRecurringInvoiceMutationVariables = Exact<{
+  id: string | number;
+  issueDate: string;
+}>;
+
+
+export type IssueRecurringInvoiceMutation = { issueRecurringInvoice: Array<{ id: string, issueDate: string }> };
 
 export type DeleteRecurringInvoiceMutationVariables = Exact<{
   id: string | number;
@@ -2001,7 +2463,7 @@ export type AddProjectFilesMutation = { addProjectFiles: boolean };
 
 export type UpdateProjectResourceMutationVariables = Exact<{
   id: string | number;
-  label: string;
+  label?: string | null | undefined;
   url?: string | null | undefined;
   note?: string | null | undefined;
 }>;
@@ -2069,12 +2531,12 @@ export type ImportDocumentMutation = { importDocument: string };
 
 export type UpdateImportedDocumentMutationVariables = Exact<{
   id: string | number;
-  input: ImportedDocumentInput;
+  input: ImportedDocumentPatch;
   file?: File | null | undefined;
 }>;
 
 
-export type UpdateImportedDocumentMutation = { updateImportedDocument: boolean };
+export type UpdateImportedDocumentMutation = { updateImportedDocument: { id: string, archived: boolean, type: AccountingDocumentType, number: string, issueDate: string, dueDate: string | null, clientId: string | null, clientName: string, projectId: string | null, label: string | null, totalNet: number, totalVat: number, totalGross: number, currency: string, note: string | null, fileUrl: string | null, filename: string | null, settled: boolean, paid: number | null, balance: number | null, fileMimeType: string | null, sentAt: string | null, sentVia: string | null, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null } };
 
 export type DeleteImportedDocumentMutationVariables = Exact<{
   id: string | number;
@@ -2097,6 +2559,12 @@ export type DocumentSequencesQueryVariables = Exact<{
 
 export type DocumentSequencesQuery = { documentSequences: Array<{ type: AccountingDocumentType, year: number, nextNumber: number, minimum: number }> };
 
+export type ClientServiceFieldsFragment = { id: string, label: string, address: unknown, email: string | null, phones: unknown };
+
+export type ClientContactFieldsFragment = { id: string, serviceId: string | null, firstName: string, lastName: string, email: string | null, jobTitle: string | null, phones: unknown, archived: boolean };
+
+export type ClientDetailsFieldsFragment = { id: string, name: string, archived: boolean, kind: ClientKind, firstName: string | null, lastName: string | null, address: unknown, email: string | null, phones: unknown, website: string | null, vatNumber: string | null, siren: string | null, siret: string | null, activityCode: string | null };
+
 export type ClientBillingQueryVariables = Exact<{
   id: string | number;
 }>;
@@ -2110,11 +2578,11 @@ export type ClientContactsQueryVariables = Exact<{ [key: string]: never; }>;
 export type ClientContactsQuery = { clientContacts: Array<{ id: string, firstName: string, lastName: string, email: string | null, phones: unknown, archived: boolean, client: { id: string, name: string, archived: boolean } }> };
 
 export type UpdateCompanyProfileMutationVariables = Exact<{
-  input: CompanyProfileInput;
+  input: CompanyProfilePatch;
 }>;
 
 
-export type UpdateCompanyProfileMutation = { updateCompanyProfile: { name: string } };
+export type UpdateCompanyProfileMutation = { updateCompanyProfile: { name: string, contact: string | null, legalForm: string | null, capital: string | null, registration: string | null, siren: string | null, siret: string | null, activityCode: string | null, vatNumber: string | null, vatApplicable: boolean, vatExemptionText: string, address: unknown, email: string | null, phone: string | null, website: string | null, logoUrl: string | null, bankName: string | null, accountHolder: string | null, iban: string | null, bic: string | null, paymentTerms: string, paymentDays: number, paymentMethods: string, lateInterest: string, otherMentions: string, referenceLabel: string, quoteValidityDays: number } };
 
 export type SetCompanyLogoMutationVariables = Exact<{
   file?: File | null | undefined;
@@ -2134,11 +2602,11 @@ export type SetDocumentSequenceMutation = { setDocumentSequence: boolean };
 
 export type UpdateClientDetailsMutationVariables = Exact<{
   id: string | number;
-  input: ClientDetailsInput;
+  input: ClientDetailsPatch;
 }>;
 
 
-export type UpdateClientDetailsMutation = { updateClientDetails: { id: string } };
+export type UpdateClientDetailsMutation = { updateClientDetails: { id: string, name: string, archived: boolean, kind: ClientKind, firstName: string | null, lastName: string | null, address: unknown, email: string | null, phones: unknown, website: string | null, vatNumber: string | null, siren: string | null, siret: string | null, activityCode: string | null } };
 
 export type CreateClientServiceMutationVariables = Exact<{
   clientId: string | number;
@@ -2150,11 +2618,11 @@ export type CreateClientServiceMutation = { createClientService: { id: string } 
 
 export type UpdateClientServiceMutationVariables = Exact<{
   id: string | number;
-  input: ClientServiceInput;
+  input: ClientServicePatch;
 }>;
 
 
-export type UpdateClientServiceMutation = { updateClientService: { id: string } };
+export type UpdateClientServiceMutation = { updateClientService: { clientId: string, id: string, label: string, address: unknown, email: string | null, phones: unknown } };
 
 export type DeleteClientServiceMutationVariables = Exact<{
   id: string | number;
@@ -2173,11 +2641,11 @@ export type CreateClientContactMutation = { createClientContact: { id: string } 
 
 export type UpdateClientContactMutationVariables = Exact<{
   id: string | number;
-  input: ClientContactInput;
+  input: ClientContactPatch;
 }>;
 
 
-export type UpdateClientContactMutation = { updateClientContact: { id: string } };
+export type UpdateClientContactMutation = { updateClientContact: { clientId: string, id: string, serviceId: string | null, firstName: string, lastName: string, email: string | null, jobTitle: string | null, phones: unknown, archived: boolean } };
 
 export type DeleteClientContactMutationVariables = Exact<{
   id: string | number;
@@ -2334,13 +2802,13 @@ export type CreateAlarmMutationVariables = Exact<{
 
 export type CreateAlarmMutation = { createAlarm: { id: string } };
 
-export type UpdateAlarmMutationVariables = Exact<{
+export type PatchAlarmMutationVariables = Exact<{
   id: string | number;
-  input: AlarmInput;
+  input: AlarmPatch;
 }>;
 
 
-export type UpdateAlarmMutation = { updateAlarm: { id: string } };
+export type PatchAlarmMutation = { patchAlarm: { id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, frequency: AlarmFrequency, interval: number, weekdays: Array<number>, endDate: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string } };
 
 export type DeleteAlarmMutationVariables = Exact<{
   id: string | number;
@@ -2434,7 +2902,7 @@ export type ChangePasswordMutationVariables = Exact<{
 export type ChangePasswordMutation = { changePassword: boolean };
 
 export type UpdateRingSettingsMutationVariables = Exact<{
-  input: RingSettingsInput;
+  input: RingSettingsPatch;
 }>;
 
 
@@ -2470,6 +2938,8 @@ export type CalendarEventExceptionsQueryVariables = Exact<{
 
 export type CalendarEventExceptionsQuery = { calendarEventExceptions: Array<{ date: string, to: string | null, reason: string | null, cancelled: boolean, calledOff: boolean, postponedTo: string | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, otherHours: boolean, label: string, changed: boolean }> };
 
+export type WorkScheduleFieldsFragment = { id: string, archived: boolean, label: string, startDate: string, endDate: string | null, typeId: string | null, ephemeris: boolean, unavailable: boolean, cases: unknown, exceptions: unknown, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
+
 export type WorkSchedulesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -2499,7 +2969,7 @@ export type CreateScheduleTypeMutation = { createScheduleType: { id: string } };
 
 export type UpdateScheduleTypeMutationVariables = Exact<{
   id: string | number;
-  input: ScheduleTypeInput;
+  input: ScheduleTypePatch;
   confirmLoss?: boolean | null | undefined;
 }>;
 
@@ -2574,12 +3044,12 @@ export type CreateWorkScheduleMutation = { createWorkSchedule: string };
 
 export type UpdateWorkScheduleMutationVariables = Exact<{
   id: string | number;
-  input: WorkScheduleInput;
+  input: WorkSchedulePatch;
   confirmLoss?: boolean | null | undefined;
 }>;
 
 
-export type UpdateWorkScheduleMutation = { updateWorkSchedule: boolean };
+export type UpdateWorkScheduleMutation = { updateWorkSchedule: { id: string, archived: boolean, label: string, startDate: string, endDate: string | null, typeId: string | null, ephemeris: boolean, unavailable: boolean, cases: unknown, exceptions: unknown, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
 export type SetWorkScheduleEphemerisMutationVariables = Exact<{
   id: string | number;
@@ -2667,7 +3137,7 @@ export type CreateCalendarMutation = { createCalendar: { id: string } };
 
 export type UpdateCalendarMutationVariables = Exact<{
   id: string | number;
-  input: LabelColorInput;
+  input: LabelColorPatch;
 }>;
 
 
@@ -2703,7 +3173,7 @@ export type CreateCalendarCategoryMutation = { createCalendarCategory: { id: str
 
 export type UpdateCalendarCategoryMutationVariables = Exact<{
   id: string | number;
-  input: CalendarCategoryInput;
+  input: TreeItemPatch;
 }>;
 
 
@@ -2754,6 +3224,15 @@ export type DeleteCalendarEventMutationVariables = Exact<{
 
 
 export type DeleteCalendarEventMutation = { deleteCalendarEvent: boolean };
+
+export type PatchCalendarEventMutationVariables = Exact<{
+  id: string | number;
+  input: CalendarEventPatch;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type PatchCalendarEventMutation = { patchCalendarEvent: Array<{ key: string, eventId: string, occurrenceDate: string | null, modified: boolean, label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, startTime: string | null, endDate: string, endTime: string | null, start: string, end: string, recurrence: unknown, seriesStartDate: string, travelBefore: number, travelAfter: number, projectId: string | null, calendarId: string, busy: boolean, archived: boolean, contributorIds: Array<string>, relationIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, taskIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, savedCountdownIds: Array<string>, calledOff: boolean, reason: string | null, trackedSeconds: number, lastShownDate: string | null, firstShownDate: string | null, links: Array<{ url: string, label: string }>, seriesHours: { startTime: string | null, endTime: string | null, weekdayHours: Array<{ weekdays: Array<number>, startTime: string, endTime: string }> }, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, routineLinks: Array<{ routineId: string, date: string, shownDate: string }>, postponedFrom: { eventId: string, date: string | null, label: string } | null, postponedTo: Array<{ eventId: string, label: string, startDate: string, startTime: string | null }>, series: { label: string, description: string | null, location: string | null, locationLat: number | null, locationLon: number | null, allDay: boolean, startDate: string, endDate: string, travelBefore: number, travelAfter: number, links: Array<{ url: string, label: string }> } | null }> };
 
 export type BirthdaysQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -2898,6 +3377,8 @@ export type SprintTaskStatusesQueryVariables = Exact<{
 
 export type SprintTaskStatusesQuery = { sprintTaskStatuses: Array<{ sprintId: string, taskId: string, statusId: string | null, closed: boolean }> };
 
+export type DashboardChartFieldsFragment = { id: string, dashboardId: string, label: string, config: unknown, wide: boolean, position: number };
+
 export type DashboardsQueryVariables = Exact<{
   projectId?: string | number | null | undefined;
 }>;
@@ -2946,11 +3427,11 @@ export type CreateDashboardChartMutation = { createDashboardChart: string };
 
 export type UpdateDashboardChartMutationVariables = Exact<{
   id: string | number;
-  input: DashboardChartInput;
+  input: DashboardChartPatch;
 }>;
 
 
-export type UpdateDashboardChartMutation = { updateDashboardChart: boolean };
+export type UpdateDashboardChartMutation = { updateDashboardChart: { id: string, dashboardId: string, label: string, config: unknown, wide: boolean, position: number } };
 
 export type DuplicateDashboardChartMutationVariables = Exact<{
   id: string | number;
@@ -3027,6 +3508,14 @@ export type SavePlaceMutationVariables = Exact<{
 
 export type SavePlaceMutation = { savePlace: string };
 
+export type UpdatePlaceMutationVariables = Exact<{
+  id: string | number;
+  input: PlacePatch;
+}>;
+
+
+export type UpdatePlaceMutation = { updatePlace: boolean };
+
 export type MovePlaceMutationVariables = Exact<{
   id: string | number;
   parentId?: string | number | null | undefined;
@@ -3060,6 +3549,8 @@ export type GithubBoardQueryVariables = Exact<{
 
 export type GithubBoardQuery = { githubBoard: { id: string, title: string, url: string, fields: Array<{ id: string, name: string, dataType: string, iterationCount: number, issueField: boolean, options: Array<{ id: string, name: string }> }>, issueTypes: Array<{ id: string, name: string }> } };
 
+export type GithubLinkFieldsFragment = { id: string, projectId: string, url: string, label: string, statusFieldId: string | null, priorityFieldId: string | null, iterationFieldId: string | null, startFieldId: string | null, endFieldId: string | null, effortFieldId: string | null, deadlineFieldId: string | null, timeSpentFieldId: string | null, typeSource: string | null, typeFieldId: string | null, statusOptions: unknown, priorityOptions: unknown, typeOptions: unknown, syncAssignees: boolean, syncLabels: boolean, repositoryName: string | null, pushExisting: boolean, writeIterations: boolean, iterationWriteRefusal: string | null, enabled: boolean, lastSyncAt: string | null, lastSyncError: string | null, lastSyncSummary: unknown, iterationWriteError: string | null, linkedTaskCount: number };
+
 export type GithubProjectLinkQueryVariables = Exact<{
   projectId: string | number;
 }>;
@@ -3086,6 +3577,14 @@ export type SaveGithubLinkMutationVariables = Exact<{
 
 
 export type SaveGithubLinkMutation = { saveGithubLink: boolean };
+
+export type UpdateGithubLinkMutationVariables = Exact<{
+  projectId: string | number;
+  input: GithubLinkPatch;
+}>;
+
+
+export type UpdateGithubLinkMutation = { updateGithubLink: { id: string, projectId: string, url: string, label: string, statusFieldId: string | null, priorityFieldId: string | null, iterationFieldId: string | null, startFieldId: string | null, endFieldId: string | null, effortFieldId: string | null, deadlineFieldId: string | null, timeSpentFieldId: string | null, typeSource: string | null, typeFieldId: string | null, statusOptions: unknown, priorityOptions: unknown, typeOptions: unknown, syncAssignees: boolean, syncLabels: boolean, repositoryName: string | null, pushExisting: boolean, writeIterations: boolean, iterationWriteRefusal: string | null, enabled: boolean, lastSyncAt: string | null, lastSyncError: string | null, lastSyncSummary: unknown, iterationWriteError: string | null, linkedTaskCount: number } };
 
 export type ResumeGithubIterationsMutationVariables = Exact<{
   projectId: string | number;
@@ -3296,11 +3795,11 @@ export type CreateMailAccountMutation = { createMailAccount: { id: string } };
 
 export type UpdateMailAccountMutationVariables = Exact<{
   id: string | number;
-  input: MailAccountInput;
+  input: MailAccountPatch;
 }>;
 
 
-export type UpdateMailAccountMutation = { updateMailAccount: { id: string } };
+export type UpdateMailAccountMutation = { updateMailAccount: { id: string, archived: boolean, label: string, email: string, displayName: string | null, imapHost: string, imapPort: number, imapSecure: boolean, imapUser: string, smtpHost: string, smtpPort: number, smtpSecure: boolean, smtpUser: string, saveSent: boolean, signature: string | null } };
 
 export type SetMailSignatureMutationVariables = Exact<{
   id: string | number;
@@ -3396,6 +3895,8 @@ export type MailLabelsQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type MailLabelsQuery = { mailLabels: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }> };
 
+export type MailLabelFieldsFragment = { id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number };
+
 export type ScheduledMailsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -3472,7 +3973,7 @@ export type UpdateMailLabelMutationVariables = Exact<{
 }>;
 
 
-export type UpdateMailLabelMutation = { updateMailLabel: { id: string } };
+export type UpdateMailLabelMutation = { updateMailLabel: { id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number } };
 
 export type DeleteMailLabelMutationVariables = Exact<{
   id: string | number;
@@ -3502,6 +4003,8 @@ export type CancelScheduledMailMutationVariables = Exact<{
 
 
 export type CancelScheduledMailMutation = { cancelScheduledMail: boolean };
+
+export type MailSearchFieldsFragment = { id: string, label: string, criteria: unknown, position: number };
 
 export type MailSearchesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -3544,11 +4047,11 @@ export type CreateMailSearchMutation = { createMailSearch: string };
 
 export type UpdateMailSearchMutationVariables = Exact<{
   id: string | number;
-  input: MailSearchInput;
+  input: MailSearchPatch;
 }>;
 
 
-export type UpdateMailSearchMutation = { updateMailSearch: boolean };
+export type UpdateMailSearchMutation = { updateMailSearch: { id: string, label: string, criteria: unknown, position: number } };
 
 export type DeleteMailSearchMutationVariables = Exact<{
   id: string | number;
@@ -3735,6 +4238,8 @@ export type DeleteProjectStatusMutationVariables = Exact<{
 
 export type DeleteProjectStatusMutation = { deleteProjectStatus: boolean };
 
+export type RoutineFieldsFragment = { id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, moves: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, moves: unknown } };
+
 export type RoutinesDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -3749,7 +4254,7 @@ export type CreateRoutineCategoryMutation = { createRoutineCategory: string };
 
 export type UpdateRoutineCategoryMutationVariables = Exact<{
   id: string | number;
-  input: RoutineCategoryInput;
+  input: TreeItemPatch;
 }>;
 
 
@@ -3822,7 +4327,7 @@ export type PatchRoutineMutationVariables = Exact<{
 }>;
 
 
-export type PatchRoutineMutation = { patchRoutine: { removedLinks: number } };
+export type PatchRoutineMutation = { patchRoutine: { removedLinks: number, routines: Array<{ id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, moves: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, moves: unknown } }> } };
 
 export type MoveRoutineMutationVariables = Exact<{
   id: string | number;
@@ -3986,11 +4491,11 @@ export type CreateSheetMutation = { createSheet: string };
 
 export type UpdateSheetMutationVariables = Exact<{
   id: string | number;
-  input: SheetInput;
+  input: SheetPatch;
 }>;
 
 
-export type UpdateSheetMutation = { updateSheet: boolean };
+export type UpdateSheetMutation = { updateSheet: { id: string, archived: boolean, label: string, note: string | null, projectId: string | null, categoryIds: Array<string>, updatedAt: string } };
 
 export type AddSheetItemMutationVariables = Exact<{
   sheetId: string | number;
@@ -4141,6 +4646,12 @@ export type DeleteChecklistItemMutationVariables = Exact<{
 
 export type DeleteChecklistItemMutation = { deleteChecklistItem: boolean };
 
+export type ShoppingProductFieldsFragment = { id: string, archived: boolean, baseListId: string, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, missing: boolean, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null };
+
+export type ShoppingItemFieldsFragment = { id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ sheetId: string, label: string, quantity: number | null }> };
+
+export type ShoppingDeliveryFieldsFragment = { id: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number };
+
 export type ShoppingDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -4162,7 +4673,7 @@ export type CreateShoppingCategoryMutation = { createShoppingCategory: string };
 
 export type UpdateShoppingCategoryMutationVariables = Exact<{
   id: string | number;
-  input: ShoppingCategoryInput;
+  input: ShoppingCategoryPatch;
 }>;
 
 
@@ -4296,11 +4807,11 @@ export type CreateShoppingProductMutation = { createShoppingProduct: string };
 
 export type UpdateShoppingProductMutationVariables = Exact<{
   id: string | number;
-  input: ShoppingProductInput;
+  input: ShoppingProductPatch;
 }>;
 
 
-export type UpdateShoppingProductMutation = { updateShoppingProduct: boolean };
+export type UpdateShoppingProductMutation = { updateShoppingProduct: { id: string, archived: boolean, baseListId: string, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, missing: boolean, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null } };
 
 export type SetShoppingProductsMissingMutationVariables = Exact<{
   ids: Array<string | number> | string | number;
@@ -4328,12 +4839,12 @@ export type CreateShoppingListMutation = { createShoppingList: string };
 
 export type UpdateShoppingListMutationVariables = Exact<{
   id: string | number;
-  label: string;
-  taskIds: Array<string | number> | string | number;
+  label?: string | null | undefined;
+  taskIds?: Array<string | number> | string | number | null | undefined;
 }>;
 
 
-export type UpdateShoppingListMutation = { updateShoppingList: boolean };
+export type UpdateShoppingListMutation = { updateShoppingList: { id: string, label: string, taskIds: Array<string>, closed: boolean } };
 
 export type SetShoppingListClosedMutationVariables = Exact<{
   id: string | number;
@@ -4383,11 +4894,11 @@ export type AddShoppingProductsMutation = { addShoppingProducts: number };
 
 export type UpdateShoppingItemMutationVariables = Exact<{
   id: string | number;
-  input: ShoppingItemInput;
+  input: ShoppingItemPatch;
 }>;
 
 
-export type UpdateShoppingItemMutation = { updateShoppingItem: boolean };
+export type UpdateShoppingItemMutation = { updateShoppingItem: { id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ sheetId: string, label: string, quantity: number | null }> } };
 
 export type SetShoppingItemPurchasedMutationVariables = Exact<{
   id: string | number;
@@ -4448,7 +4959,7 @@ export type CreateStockLocationMutation = { createStockLocation: string };
 
 export type UpdateStockLocationMutationVariables = Exact<{
   id: string | number;
-  input: StockLocationInput;
+  input: TreeItemPatch;
 }>;
 
 
@@ -4547,11 +5058,11 @@ export type CreateShoppingDeliveryMutation = { createShoppingDelivery: string };
 
 export type UpdateShoppingDeliveryMutationVariables = Exact<{
   id: string | number;
-  input: ShoppingDeliveryInput;
+  input: ShoppingDeliveryPatch;
 }>;
 
 
-export type UpdateShoppingDeliveryMutation = { updateShoppingDelivery: boolean };
+export type UpdateShoppingDeliveryMutation = { updateShoppingDelivery: { id: string, label: string | null, trackingUrl: string | null, pickup: boolean, windowFrom: string | null, windowTo: string | null, address: string | null, lat: number | null, lon: number | null, receivedAt: string | null, position: number } };
 
 export type DeleteShoppingDeliveryMutationVariables = Exact<{
   id: string | number;
@@ -4928,11 +5439,11 @@ export type CreateSprintMutation = { createSprint: string };
 
 export type UpdateSprintMutationVariables = Exact<{
   id: string | number;
-  input: SprintInput;
+  input: SprintPatch;
 }>;
 
 
-export type UpdateSprintMutation = { updateSprint: boolean };
+export type UpdateSprintMutation = { updateSprint: { id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string } };
 
 export type DeleteSprintMutationVariables = Exact<{
   id: string | number;
@@ -5057,6 +5568,8 @@ export type TreasuryProjectionQueryVariables = Exact<{
 
 export type TreasuryProjectionQuery = { treasuryProjection: { balance: number, series: Array<{ date: string, balance: number, forecast: boolean }>, items: Array<{ date: string, dueDate: string, label: string, payerName: string | null, amount: number, kind: string, overdue: boolean, entryId: string | null, documentId: string | null, importedDocumentId: string | null, recurringInvoiceId: string | null, occurrenceDate: string | null, accountId: string | null, archived: boolean }> } };
 
+export type TreasuryRelationFieldsFragment = { id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, budgetCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
+
 export type TreasurySettingsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -5078,7 +5591,7 @@ export type CreateTreasuryCategoryMutation = { createTreasuryCategory: string };
 
 export type UpdateTreasuryCategoryMutationVariables = Exact<{
   id: string | number;
-  input: TreasuryCategoryInput;
+  input: TreasuryCategoryPatch;
 }>;
 
 
@@ -5109,7 +5622,7 @@ export type CreateTreasuryPaymentMethodMutation = { createTreasuryPaymentMethod:
 
 export type UpdateTreasuryPaymentMethodMutationVariables = Exact<{
   id: string | number;
-  input: TreasuryPaymentMethodInput;
+  input: TreasuryPaymentMethodPatch;
 }>;
 
 
@@ -5131,7 +5644,7 @@ export type CreateTreasuryCounterpartyMutation = { createTreasuryCounterparty: s
 
 export type UpdateTreasuryCounterpartyMutationVariables = Exact<{
   id: string | number;
-  input: TreasuryCounterpartyInput;
+  input: TreasuryCounterpartyPatch;
 }>;
 
 
@@ -5153,7 +5666,7 @@ export type CreateTreasuryAccountMutation = { createTreasuryAccount: string };
 
 export type UpdateTreasuryAccountMutationVariables = Exact<{
   id: string | number;
-  input: TreasuryAccountInput;
+  input: TreasuryAccountPatch;
 }>;
 
 
@@ -5175,11 +5688,11 @@ export type CreateTreasuryEntryMutation = { createTreasuryEntry: string };
 
 export type UpdateTreasuryEntryMutationVariables = Exact<{
   id: string | number;
-  input: TreasuryEntryInput;
+  input: TreasuryEntryPatch;
 }>;
 
 
-export type UpdateTreasuryEntryMutation = { updateTreasuryEntry: boolean };
+export type UpdateTreasuryEntryMutation = { updateTreasuryEntry: { id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryId: string | null, contextId: string | null, projectId: string | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> } };
 
 export type DeleteTreasuryEntryMutationVariables = Exact<{
   id: string | number;
@@ -5237,14 +5750,22 @@ export type UpdateTreasuryMemberMutationVariables = Exact<{
 
 export type UpdateTreasuryMemberMutation = { updateTreasuryMember: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
-export type SaveTreasuryRelationMutationVariables = Exact<{
-  id?: string | number | null | undefined;
+export type CreateTreasuryRelationMutationVariables = Exact<{
   input: TreasuryRelationInput;
   confirmLoss?: boolean | null | undefined;
 }>;
 
 
-export type SaveTreasuryRelationMutation = { saveTreasuryRelation: string };
+export type CreateTreasuryRelationMutation = { createTreasuryRelation: string };
+
+export type UpdateTreasuryRelationMutationVariables = Exact<{
+  id: string | number;
+  input: TreasuryRelationPatch;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type UpdateTreasuryRelationMutation = { updateTreasuryRelation: { id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, budgetCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
 export type DeleteTreasuryRelationMutationVariables = Exact<{
   id: string | number;
@@ -5262,6 +5783,8 @@ export type SaveTreasuryContextMutationVariables = Exact<{
 
 export type SaveTreasuryContextMutation = { saveTreasuryContext: string };
 
+export type TreasuryBudgetFieldsFragment = { id: string, archived: boolean, month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryId: string, amount: number, repeatEvery: number | null, repeatUntil: string | null };
+
 export type TreasuryBudgetsQueryVariables = Exact<{
   from: string;
   to: string;
@@ -5270,13 +5793,20 @@ export type TreasuryBudgetsQueryVariables = Exact<{
 
 export type TreasuryBudgetsQuery = { treasuryBudgets: Array<{ id: string, archived: boolean, month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryId: string, amount: number, repeatEvery: number | null, repeatUntil: string | null }>, treasuryBudgetReport: Array<{ month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryId: string | null, budget: number, actual: number, forecast: number, budgeted: boolean }> };
 
-export type SaveTreasuryBudgetMutationVariables = Exact<{
-  id?: string | number | null | undefined;
+export type CreateTreasuryBudgetMutationVariables = Exact<{
   input: TreasuryBudgetInput;
 }>;
 
 
-export type SaveTreasuryBudgetMutation = { saveTreasuryBudget: string };
+export type CreateTreasuryBudgetMutation = { createTreasuryBudget: string };
+
+export type UpdateTreasuryBudgetMutationVariables = Exact<{
+  id: string | number;
+  input: TreasuryBudgetPatch;
+}>;
+
+
+export type UpdateTreasuryBudgetMutation = { updateTreasuryBudget: { id: string, archived: boolean, month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryId: string, amount: number, repeatEvery: number | null, repeatUntil: string | null } };
 
 export type DeleteTreasuryBudgetMutationVariables = Exact<{
   id: string | number;
@@ -5397,6 +5927,18 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
+export const CatalogItemFieldsFragmentDoc = new TypedDocumentString(`
+    fragment CatalogItemFields on CatalogItem {
+  id
+  kind
+  label
+  description
+  unit
+  unitPrice
+  vatRate
+  archived
+}
+    `, {"fragmentName":"CatalogItemFields"}) as unknown as TypedDocumentString<CatalogItemFieldsFragment, unknown>;
 export const AccountingDocumentListFieldsFragmentDoc = new TypedDocumentString(`
     fragment AccountingDocumentListFields on AccountingDocument {
   id
@@ -5576,7 +6118,7 @@ export const RecurringInvoiceFieldsFragmentDoc = new TypedDocumentString(`
   exceptions
   startDate
   nextDate
-  autoFinalize
+  toIssue
   active
   issuedCount
   template {
@@ -5651,6 +6193,45 @@ export const CompanyProfileFieldsFragmentDoc = new TypedDocumentString(`
   quoteValidityDays
 }
     `, {"fragmentName":"CompanyProfileFields"}) as unknown as TypedDocumentString<CompanyProfileFieldsFragment, unknown>;
+export const ClientServiceFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ClientServiceFields on ClientService {
+  id
+  label
+  address
+  email
+  phones
+}
+    `, {"fragmentName":"ClientServiceFields"}) as unknown as TypedDocumentString<ClientServiceFieldsFragment, unknown>;
+export const ClientContactFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ClientContactFields on ClientContact {
+  id
+  serviceId
+  firstName
+  lastName
+  email
+  jobTitle
+  phones
+  archived
+}
+    `, {"fragmentName":"ClientContactFields"}) as unknown as TypedDocumentString<ClientContactFieldsFragment, unknown>;
+export const ClientDetailsFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ClientDetailsFields on Client {
+  id
+  name
+  archived
+  kind
+  firstName
+  lastName
+  address
+  email
+  phones
+  website
+  vatNumber
+  siren
+  siret
+  activityCode
+}
+    `, {"fragmentName":"ClientDetailsFields"}) as unknown as TypedDocumentString<ClientDetailsFieldsFragment, unknown>;
 export const AlarmRingFieldsFragmentDoc = new TypedDocumentString(`
     fragment AlarmRingFields on AlarmRing {
   id
@@ -5810,6 +6391,29 @@ export const CalendarEventOccurrenceFieldsFragmentDoc = new TypedDocumentString(
   anchor
   ringtone
 }`, {"fragmentName":"CalendarEventOccurrenceFields"}) as unknown as TypedDocumentString<CalendarEventOccurrenceFieldsFragment, unknown>;
+export const WorkScheduleFieldsFragmentDoc = new TypedDocumentString(`
+    fragment WorkScheduleFields on WorkSchedule {
+  id
+  archived
+  label
+  startDate
+  endDate
+  typeId
+  ephemeris
+  unavailable
+  cases
+  exceptions
+  reminders {
+    ...ReminderFields
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}`, {"fragmentName":"WorkScheduleFields"}) as unknown as TypedDocumentString<WorkScheduleFieldsFragment, unknown>;
 export const CountdownFieldsFragmentDoc = new TypedDocumentString(`
     fragment CountdownFields on Countdown {
   id
@@ -5842,6 +6446,49 @@ export const SavedCountdownFieldsFragmentDoc = new TypedDocumentString(`
   ringtone
 }
     `, {"fragmentName":"SavedCountdownFields"}) as unknown as TypedDocumentString<SavedCountdownFieldsFragment, unknown>;
+export const DashboardChartFieldsFragmentDoc = new TypedDocumentString(`
+    fragment DashboardChartFields on DashboardChart {
+  id
+  dashboardId
+  label
+  config
+  wide
+  position
+}
+    `, {"fragmentName":"DashboardChartFields"}) as unknown as TypedDocumentString<DashboardChartFieldsFragment, unknown>;
+export const GithubLinkFieldsFragmentDoc = new TypedDocumentString(`
+    fragment GithubLinkFields on GithubProjectLink {
+  id
+  projectId
+  url
+  label
+  statusFieldId
+  priorityFieldId
+  iterationFieldId
+  startFieldId
+  endFieldId
+  effortFieldId
+  deadlineFieldId
+  timeSpentFieldId
+  typeSource
+  typeFieldId
+  statusOptions
+  priorityOptions
+  typeOptions
+  syncAssignees
+  syncLabels
+  repositoryName
+  pushExisting
+  writeIterations
+  iterationWriteRefusal
+  enabled
+  lastSyncAt
+  lastSyncError
+  lastSyncSummary
+  iterationWriteError
+  linkedTaskCount
+}
+    `, {"fragmentName":"GithubLinkFields"}) as unknown as TypedDocumentString<GithubLinkFieldsFragment, unknown>;
 export const MailAccountFieldsFragmentDoc = new TypedDocumentString(`
     fragment MailAccountFields on MailAccount {
   id
@@ -5935,6 +6582,24 @@ export const LinkedMailFieldsFragmentDoc = new TypedDocumentString(`
   }
 }
     `, {"fragmentName":"LinkedMailFields"}) as unknown as TypedDocumentString<LinkedMailFieldsFragment, unknown>;
+export const MailLabelFieldsFragmentDoc = new TypedDocumentString(`
+    fragment MailLabelFields on MailLabel {
+  id
+  archived
+  label
+  color
+  iconUrl
+  position
+}
+    `, {"fragmentName":"MailLabelFields"}) as unknown as TypedDocumentString<MailLabelFieldsFragment, unknown>;
+export const MailSearchFieldsFragmentDoc = new TypedDocumentString(`
+    fragment MailSearchFields on MailSearch {
+  id
+  label
+  criteria
+  position
+}
+    `, {"fragmentName":"MailSearchFields"}) as unknown as TypedDocumentString<MailSearchFieldsFragment, unknown>;
 export const MyDaySettingsFieldsFragmentDoc = new TypedDocumentString(`
     fragment MyDaySettingsFields on MyDaySettings {
   tasks
@@ -6003,6 +6668,224 @@ export const ProjectFieldsFragmentDoc = new TypedDocumentString(`
   position
   iconUrl
 }`, {"fragmentName":"ProjectFields"}) as unknown as TypedDocumentString<ProjectFieldsFragment, unknown>;
+export const DeadTimeFieldsFragmentDoc = new TypedDocumentString(`
+    fragment DeadTimeFields on DeadTime {
+  label
+  minutes
+  ringtone
+}
+    `, {"fragmentName":"DeadTimeFields"}) as unknown as TypedDocumentString<DeadTimeFieldsFragment, unknown>;
+export const FieldOriginFieldsFragmentDoc = new TypedDocumentString(`
+    fragment FieldOriginFields on FieldOrigin {
+  field
+  state
+  source
+  sourceId
+}
+    `, {"fragmentName":"FieldOriginFields"}) as unknown as TypedDocumentString<FieldOriginFieldsFragment, unknown>;
+export const RoutineFieldsFragmentDoc = new TypedDocumentString(`
+    fragment RoutineFields on Routine {
+  id
+  label
+  description
+  categoryIds
+  priorityId
+  typeId
+  parentId
+  startDate
+  recurrence
+  fromTime
+  dueTime
+  slotCondition
+  moments
+  reminders {
+    ...ReminderFields
+  }
+  deadTimes {
+    ...DeadTimeFields
+  }
+  savedCountdownIds
+  reminderOccurrences {
+    date
+    dueDate
+    day
+    firstDay
+    slots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+    openingSlots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+  }
+  cases
+  moves
+  done
+  hasSubRoutines
+  slots {
+    index
+    fromTime
+    dueTime
+    optional
+    done
+    doneAt
+    windows
+    possible
+    endDays
+    endTime
+    duration
+    at
+  }
+  windowFrom
+  windowTo
+  location
+  locationLat
+  locationLon
+  links {
+    url
+    label
+  }
+  travelBefore
+  travelAfter
+  projectId
+  position
+  archived
+  assigneeIds
+  beneficiaryIds
+  beneficiaryRelationIds
+  libraryDocumentIds
+  projectResourceIds
+  requiredIds
+  relatedIds
+  currentDate
+  currentDueDate
+  currentLateFrom
+  currentRuleDueDate
+  firstDate
+  nextDate
+  nextDueDate
+  nextRuleDueDate
+  doneDates
+  lastDoneAt
+  trackedSeconds
+  opensOn
+  inheritedFields
+  inheritance {
+    ...FieldOriginFields
+  }
+  effective {
+    projectId
+    assigneeIds
+    beneficiaryIds
+    beneficiaryRelationIds
+    categoryIds
+    priorityId
+    slotCondition
+    opensOn
+    location
+    locationLat
+    locationLon
+    startDate
+    recurrence
+    cases
+    moments
+    moves
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment DeadTimeFields on DeadTime {
+  label
+  minutes
+  ringtone
+}
+fragment FieldOriginFields on FieldOrigin {
+  field
+  state
+  source
+  sourceId
+}`, {"fragmentName":"RoutineFields"}) as unknown as TypedDocumentString<RoutineFieldsFragment, unknown>;
+export const ShoppingProductFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ShoppingProductFields on ShoppingProduct {
+  id
+  archived
+  baseListId
+  label
+  categoryId
+  storeId
+  url
+  note
+  quantity
+  unit
+  unitPrice
+  perishable
+  storageId
+  expiresAt
+  missing
+  lastPurchasedAt
+  lastPrice
+  memberIds
+  relationIds
+  stockTracked
+  consumable
+  autoStock
+  stockLocationId
+}
+    `, {"fragmentName":"ShoppingProductFields"}) as unknown as TypedDocumentString<ShoppingProductFieldsFragment, unknown>;
+export const ShoppingItemFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ShoppingItemFields on ShoppingItem {
+  id
+  listId
+  productId
+  label
+  categoryId
+  storeId
+  url
+  note
+  quantity
+  unit
+  unitPrice
+  perishable
+  storageId
+  expiresAt
+  purchasedAt
+  optional
+  deliveryId
+  sheetSources {
+    sheetId
+    label
+    quantity
+  }
+  position
+  memberIds
+  relationIds
+}
+    `, {"fragmentName":"ShoppingItemFields"}) as unknown as TypedDocumentString<ShoppingItemFieldsFragment, unknown>;
+export const ShoppingDeliveryFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ShoppingDeliveryFields on ShoppingDelivery {
+  id
+  label
+  trackingUrl
+  pickup
+  windowFrom
+  windowTo
+  address
+  lat
+  lon
+  receivedAt
+  position
+}
+    `, {"fragmentName":"ShoppingDeliveryFields"}) as unknown as TypedDocumentString<ShoppingDeliveryFieldsFragment, unknown>;
 export const TaskAutomationFieldsFragmentDoc = new TypedDocumentString(`
     fragment TaskAutomationFields on TaskAutomation {
   id
@@ -6076,21 +6959,6 @@ export const TaskLabelFieldsFragmentDoc = new TypedDocumentString(`
   position
 }
     `, {"fragmentName":"TaskLabelFields"}) as unknown as TypedDocumentString<TaskLabelFieldsFragment, unknown>;
-export const FieldOriginFieldsFragmentDoc = new TypedDocumentString(`
-    fragment FieldOriginFields on FieldOrigin {
-  field
-  state
-  source
-  sourceId
-}
-    `, {"fragmentName":"FieldOriginFields"}) as unknown as TypedDocumentString<FieldOriginFieldsFragment, unknown>;
-export const DeadTimeFieldsFragmentDoc = new TypedDocumentString(`
-    fragment DeadTimeFields on DeadTime {
-  label
-  minutes
-  ringtone
-}
-    `, {"fragmentName":"DeadTimeFields"}) as unknown as TypedDocumentString<DeadTimeFieldsFragment, unknown>;
 export const TaskFieldsFragmentDoc = new TypedDocumentString(`
     fragment TaskFields on Task {
   id
@@ -6337,6 +7205,43 @@ export const TreasuryEntryFieldsFragmentDoc = new TypedDocumentString(`
   projectId
   place
 }`, {"fragmentName":"TreasuryEntryFields"}) as unknown as TypedDocumentString<TreasuryEntryFieldsFragment, unknown>;
+export const TreasuryRelationFieldsFragmentDoc = new TypedDocumentString(`
+    fragment TreasuryRelationFields on TreasuryRelation {
+  id
+  archived
+  name
+  note
+  contributorId
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  lineCount
+  budgetCount
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}`, {"fragmentName":"TreasuryRelationFields"}) as unknown as TypedDocumentString<TreasuryRelationFieldsFragment, unknown>;
+export const TreasuryBudgetFieldsFragmentDoc = new TypedDocumentString(`
+    fragment TreasuryBudgetFields on TreasuryBudget {
+  id
+  archived
+  month
+  memberId
+  relationId
+  contextId
+  categoryId
+  amount
+  repeatEvery
+  repeatUntil
+}
+    `, {"fragmentName":"TreasuryBudgetFields"}) as unknown as TypedDocumentString<TreasuryBudgetFieldsFragment, unknown>;
 export const TaskViewsDocument = new TypedDocumentString(`
     query TaskViews($projectId: ID, $kind: ViewKind, $tableKey: String) {
   taskViews(projectId: $projectId, kind: $kind, tableKey: $tableKey) {
@@ -6423,27 +7328,40 @@ export const ReorderSettingsItemsDocument = new TypedDocumentString(`
 export const CatalogItemsDocument = new TypedDocumentString(`
     query CatalogItems {
   catalogItems {
-    id
-    kind
-    label
-    description
-    unit
-    unitPrice
-    vatRate
-    archived
+    ...CatalogItemFields
   }
 }
-    `) as unknown as TypedDocumentString<CatalogItemsQuery, CatalogItemsQueryVariables>;
+    fragment CatalogItemFields on CatalogItem {
+  id
+  kind
+  label
+  description
+  unit
+  unitPrice
+  vatRate
+  archived
+}`) as unknown as TypedDocumentString<CatalogItemsQuery, CatalogItemsQueryVariables>;
 export const CreateCatalogItemDocument = new TypedDocumentString(`
     mutation CreateCatalogItem($input: CatalogItemInput!) {
   createCatalogItem(input: $input)
 }
     `) as unknown as TypedDocumentString<CreateCatalogItemMutation, CreateCatalogItemMutationVariables>;
 export const UpdateCatalogItemDocument = new TypedDocumentString(`
-    mutation UpdateCatalogItem($id: ID!, $input: CatalogItemInput!) {
-  updateCatalogItem(id: $id, input: $input)
+    mutation UpdateCatalogItem($id: ID!, $input: CatalogItemPatch!) {
+  updateCatalogItem(id: $id, input: $input) {
+    ...CatalogItemFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateCatalogItemMutation, UpdateCatalogItemMutationVariables>;
+    fragment CatalogItemFields on CatalogItem {
+  id
+  kind
+  label
+  description
+  unit
+  unitPrice
+  vatRate
+  archived
+}`) as unknown as TypedDocumentString<UpdateCatalogItemMutation, UpdateCatalogItemMutationVariables>;
 export const DeleteCatalogItemDocument = new TypedDocumentString(`
     mutation DeleteCatalogItem($id: ID!) {
   deleteCatalogItem(id: $id)
@@ -6647,7 +7565,7 @@ export const RecurringInvoicesDocument = new TypedDocumentString(`
   exceptions
   startDate
   nextDate
-  autoFinalize
+  toIssue
   active
   issuedCount
   template {
@@ -6694,10 +7612,137 @@ export const CreateAccountingDocumentDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateAccountingDocumentMutation, CreateAccountingDocumentMutationVariables>;
 export const UpdateAccountingDocumentDocument = new TypedDocumentString(`
-    mutation UpdateAccountingDocument($id: ID!, $input: AccountingDocumentInput!) {
-  updateAccountingDocument(id: $id, input: $input)
+    mutation UpdateAccountingDocument($id: ID!, $input: AccountingDocumentPatch!) {
+  updateAccountingDocument(id: $id, input: $input) {
+    ...AccountingDocumentFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateAccountingDocumentMutation, UpdateAccountingDocumentMutationVariables>;
+    fragment AccountingDocumentListFields on AccountingDocument {
+  id
+  archived
+  type
+  status
+  number
+  issueDate
+  dueDate
+  clientId
+  clientName
+  projectId
+  label
+  totalNet
+  totalGross
+  currency
+  invoicedNet
+  sourceNumber
+  recurringId
+  trackingStatus {
+    id
+    archived
+    label
+    color
+    category
+  }
+  paymentMethods
+  balance
+  paid
+  overdue
+  sentAt
+  sentVia
+  acceptedAt
+  depositType
+  depositValue
+  attachments {
+    id
+    filename
+    url
+  }
+}
+fragment AccountingDocumentFields on AccountingDocument {
+  ...AccountingDocumentListFields
+  serviceStart
+  serviceEnd
+  serviceId
+  contactId
+  sourceId
+  importedSourceId
+  importedSourceNumber
+  derived {
+    id
+    type
+    status
+    number
+    totalGross
+  }
+  seller
+  buyer
+  introduction
+  referenceLabel
+  referenceValue
+  conclusion
+  paymentTerms
+  paymentMethods
+  lateInterest
+  depositType
+  depositValue
+  billingSchedule
+  otherMentions
+  timeEntries {
+    id
+    projectId
+    description
+    startedAt
+    duration
+  }
+  showBankDetails
+  vatApplicable
+  vatExemptionText
+  globalDiscountType
+  globalDiscountValue
+  totalVat
+  finalizedAt
+  updatedAt
+  sentAt
+  sentVia
+  acceptedAt
+  signedFileUrl
+  signedFilename
+  paid
+  credited
+  reminders {
+    id
+    date
+    note
+  }
+  payments {
+    id
+    amount
+    entry {
+      id
+      date
+      accountLabel
+      methodLabel
+    }
+  }
+  lines {
+    id
+    kind
+    label
+    description
+    quantity
+    unit
+    unitPrice
+    vatRate
+    discountType
+    discountValue
+    deductedDocumentId
+  }
+  attachments {
+    id
+    filename
+    size
+    url
+  }
+}`) as unknown as TypedDocumentString<UpdateAccountingDocumentMutation, UpdateAccountingDocumentMutationVariables>;
 export const DeleteAccountingDocumentDocument = new TypedDocumentString(`
     mutation DeleteAccountingDocument($id: ID!) {
   deleteAccountingDocument(id: $id)
@@ -6773,7 +7818,7 @@ export const UpdateRecurringInvoiceDocument = new TypedDocumentString(`
   exceptions
   startDate
   nextDate
-  autoFinalize
+  toIssue
   active
   issuedCount
   template {
@@ -6782,6 +7827,14 @@ export const UpdateRecurringInvoiceDocument = new TypedDocumentString(`
     currency
   }
 }`) as unknown as TypedDocumentString<UpdateRecurringInvoiceMutation, UpdateRecurringInvoiceMutationVariables>;
+export const IssueRecurringInvoiceDocument = new TypedDocumentString(`
+    mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {
+  issueRecurringInvoice(id: $id, issueDate: $issueDate) {
+    id
+    issueDate
+  }
+}
+    `) as unknown as TypedDocumentString<IssueRecurringInvoiceMutation, IssueRecurringInvoiceMutationVariables>;
 export const DeleteRecurringInvoiceDocument = new TypedDocumentString(`
     mutation DeleteRecurringInvoice($id: ID!) {
   deleteRecurringInvoice(id: $id)
@@ -6798,7 +7851,7 @@ export const AddProjectFilesDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<AddProjectFilesMutation, AddProjectFilesMutationVariables>;
 export const UpdateProjectResourceDocument = new TypedDocumentString(`
-    mutation UpdateProjectResource($id: ID!, $label: String!, $url: String, $note: String) {
+    mutation UpdateProjectResource($id: ID!, $label: String, $url: String, $note: String) {
   updateProjectResource(id: $id, label: $label, url: $url, note: $note)
 }
     `) as unknown as TypedDocumentString<UpdateProjectResourceMutation, UpdateProjectResourceMutationVariables>;
@@ -6904,10 +7957,43 @@ export const ImportDocumentDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<ImportDocumentMutation, ImportDocumentMutationVariables>;
 export const UpdateImportedDocumentDocument = new TypedDocumentString(`
-    mutation UpdateImportedDocument($id: ID!, $input: ImportedDocumentInput!, $file: File) {
-  updateImportedDocument(id: $id, input: $input, file: $file)
+    mutation UpdateImportedDocument($id: ID!, $input: ImportedDocumentPatch!, $file: File) {
+  updateImportedDocument(id: $id, input: $input, file: $file) {
+    ...ImportedDocumentFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateImportedDocumentMutation, UpdateImportedDocumentMutationVariables>;
+    fragment ImportedDocumentFields on ImportedDocument {
+  id
+  archived
+  type
+  number
+  issueDate
+  dueDate
+  clientId
+  clientName
+  projectId
+  label
+  totalNet
+  totalVat
+  totalGross
+  currency
+  note
+  fileUrl
+  filename
+  settled
+  paid
+  balance
+  trackingStatus {
+    id
+    archived
+    label
+    color
+    category
+  }
+  fileMimeType
+  sentAt
+  sentVia
+}`) as unknown as TypedDocumentString<UpdateImportedDocumentMutation, UpdateImportedDocumentMutationVariables>;
 export const DeleteImportedDocumentDocument = new TypedDocumentString(`
     mutation DeleteImportedDocument($id: ID!) {
   deleteImportedDocument(id: $id)
@@ -6961,40 +8047,48 @@ export const DocumentSequencesDocument = new TypedDocumentString(`
 export const ClientBillingDocument = new TypedDocumentString(`
     query ClientBilling($id: ID!) {
   client(id: $id) {
-    id
-    name
-    archived
-    kind
-    firstName
-    lastName
-    address
-    email
-    phones
-    website
-    vatNumber
-    siren
-    siret
-    activityCode
+    ...ClientDetailsFields
     services {
-      id
-      label
-      address
-      email
-      phones
+      ...ClientServiceFields
     }
     contacts {
-      id
-      serviceId
-      firstName
-      lastName
-      email
-      jobTitle
-      phones
-      archived
+      ...ClientContactFields
     }
   }
 }
-    `) as unknown as TypedDocumentString<ClientBillingQuery, ClientBillingQueryVariables>;
+    fragment ClientServiceFields on ClientService {
+  id
+  label
+  address
+  email
+  phones
+}
+fragment ClientContactFields on ClientContact {
+  id
+  serviceId
+  firstName
+  lastName
+  email
+  jobTitle
+  phones
+  archived
+}
+fragment ClientDetailsFields on Client {
+  id
+  name
+  archived
+  kind
+  firstName
+  lastName
+  address
+  email
+  phones
+  website
+  vatNumber
+  siren
+  siret
+  activityCode
+}`) as unknown as TypedDocumentString<ClientBillingQuery, ClientBillingQueryVariables>;
 export const ClientContactsDocument = new TypedDocumentString(`
     query ClientContacts {
   clientContacts {
@@ -7013,12 +8107,40 @@ export const ClientContactsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<ClientContactsQuery, ClientContactsQueryVariables>;
 export const UpdateCompanyProfileDocument = new TypedDocumentString(`
-    mutation UpdateCompanyProfile($input: CompanyProfileInput!) {
+    mutation UpdateCompanyProfile($input: CompanyProfilePatch!) {
   updateCompanyProfile(input: $input) {
-    name
+    ...CompanyProfileFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateCompanyProfileMutation, UpdateCompanyProfileMutationVariables>;
+    fragment CompanyProfileFields on CompanyProfile {
+  name
+  contact
+  legalForm
+  capital
+  registration
+  siren
+  siret
+  activityCode
+  vatNumber
+  vatApplicable
+  vatExemptionText
+  address
+  email
+  phone
+  website
+  logoUrl
+  bankName
+  accountHolder
+  iban
+  bic
+  paymentTerms
+  paymentDays
+  paymentMethods
+  lateInterest
+  otherMentions
+  referenceLabel
+  quoteValidityDays
+}`) as unknown as TypedDocumentString<UpdateCompanyProfileMutation, UpdateCompanyProfileMutationVariables>;
 export const SetCompanyLogoDocument = new TypedDocumentString(`
     mutation SetCompanyLogo($file: File) {
   setCompanyLogo(file: $file) {
@@ -7032,12 +8154,27 @@ export const SetDocumentSequenceDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<SetDocumentSequenceMutation, SetDocumentSequenceMutationVariables>;
 export const UpdateClientDetailsDocument = new TypedDocumentString(`
-    mutation UpdateClientDetails($id: ID!, $input: ClientDetailsInput!) {
+    mutation UpdateClientDetails($id: ID!, $input: ClientDetailsPatch!) {
   updateClientDetails(id: $id, input: $input) {
-    id
+    ...ClientDetailsFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateClientDetailsMutation, UpdateClientDetailsMutationVariables>;
+    fragment ClientDetailsFields on Client {
+  id
+  name
+  archived
+  kind
+  firstName
+  lastName
+  address
+  email
+  phones
+  website
+  vatNumber
+  siren
+  siret
+  activityCode
+}`) as unknown as TypedDocumentString<UpdateClientDetailsMutation, UpdateClientDetailsMutationVariables>;
 export const CreateClientServiceDocument = new TypedDocumentString(`
     mutation CreateClientService($clientId: ID!, $input: ClientServiceInput!) {
   createClientService(clientId: $clientId, input: $input) {
@@ -7046,12 +8183,19 @@ export const CreateClientServiceDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateClientServiceMutation, CreateClientServiceMutationVariables>;
 export const UpdateClientServiceDocument = new TypedDocumentString(`
-    mutation UpdateClientService($id: ID!, $input: ClientServiceInput!) {
+    mutation UpdateClientService($id: ID!, $input: ClientServicePatch!) {
   updateClientService(id: $id, input: $input) {
-    id
+    clientId
+    ...ClientServiceFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateClientServiceMutation, UpdateClientServiceMutationVariables>;
+    fragment ClientServiceFields on ClientService {
+  id
+  label
+  address
+  email
+  phones
+}`) as unknown as TypedDocumentString<UpdateClientServiceMutation, UpdateClientServiceMutationVariables>;
 export const DeleteClientServiceDocument = new TypedDocumentString(`
     mutation DeleteClientService($id: ID!) {
   deleteClientService(id: $id)
@@ -7065,12 +8209,22 @@ export const CreateClientContactDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateClientContactMutation, CreateClientContactMutationVariables>;
 export const UpdateClientContactDocument = new TypedDocumentString(`
-    mutation UpdateClientContact($id: ID!, $input: ClientContactInput!) {
+    mutation UpdateClientContact($id: ID!, $input: ClientContactPatch!) {
   updateClientContact(id: $id, input: $input) {
-    id
+    clientId
+    ...ClientContactFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateClientContactMutation, UpdateClientContactMutationVariables>;
+    fragment ClientContactFields on ClientContact {
+  id
+  serviceId
+  firstName
+  lastName
+  email
+  jobTitle
+  phones
+  archived
+}`) as unknown as TypedDocumentString<UpdateClientContactMutation, UpdateClientContactMutationVariables>;
 export const DeleteClientContactDocument = new TypedDocumentString(`
     mutation DeleteClientContact($id: ID!) {
   deleteClientContact(id: $id)
@@ -7278,13 +8432,32 @@ export const CreateAlarmDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<CreateAlarmMutation, CreateAlarmMutationVariables>;
-export const UpdateAlarmDocument = new TypedDocumentString(`
-    mutation UpdateAlarm($id: ID!, $input: AlarmInput!) {
-  updateAlarm(id: $id, input: $input) {
-    id
+export const PatchAlarmDocument = new TypedDocumentString(`
+    mutation PatchAlarm($id: ID!, $input: AlarmPatch!) {
+  patchAlarm(id: $id, input: $input) {
+    ...AlarmFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateAlarmMutation, UpdateAlarmMutationVariables>;
+    fragment AlarmFields on Alarm {
+  id
+  label
+  note
+  type
+  startDate
+  time
+  frequency
+  interval
+  weekdays
+  endDate
+  recurrence
+  exceptions
+  minutes
+  projectId
+  taskId
+  enabled
+  lastFiredAt
+  createdAt
+}`) as unknown as TypedDocumentString<PatchAlarmMutation, PatchAlarmMutationVariables>;
 export const DeleteAlarmDocument = new TypedDocumentString(`
     mutation DeleteAlarm($id: ID!) {
   deleteAlarm(id: $id)
@@ -7390,7 +8563,7 @@ export const ChangePasswordDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<ChangePasswordMutation, ChangePasswordMutationVariables>;
 export const UpdateRingSettingsDocument = new TypedDocumentString(`
-    mutation UpdateRingSettings($input: RingSettingsInput!) {
+    mutation UpdateRingSettings($input: RingSettingsPatch!) {
   updateRingSettings(input: $input) {
     ...AccountUser
   }
@@ -7492,19 +8665,7 @@ export const CalendarEventExceptionsDocument = new TypedDocumentString(`
 export const WorkSchedulesDocument = new TypedDocumentString(`
     query WorkSchedules {
   workSchedules {
-    id
-    archived
-    label
-    startDate
-    endDate
-    typeId
-    ephemeris
-    unavailable
-    cases
-    exceptions
-    reminders {
-      ...ReminderFields
-    }
+    ...WorkScheduleFields
   }
   scheduleTypes {
     id
@@ -7540,6 +8701,21 @@ export const WorkSchedulesDocument = new TypedDocumentString(`
   days
   anchor
   ringtone
+}
+fragment WorkScheduleFields on WorkSchedule {
+  id
+  archived
+  label
+  startDate
+  endDate
+  typeId
+  ephemeris
+  unavailable
+  cases
+  exceptions
+  reminders {
+    ...ReminderFields
+  }
 }`) as unknown as TypedDocumentString<WorkSchedulesQuery, WorkSchedulesQueryVariables>;
 export const ForeignScheduleKindsDocument = new TypedDocumentString(`
     query ForeignScheduleKinds {
@@ -7612,7 +8788,7 @@ export const CreateScheduleTypeDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateScheduleTypeMutation, CreateScheduleTypeMutationVariables>;
 export const UpdateScheduleTypeDocument = new TypedDocumentString(`
-    mutation UpdateScheduleType($id: ID!, $input: ScheduleTypeInput!, $confirmLoss: Boolean) {
+    mutation UpdateScheduleType($id: ID!, $input: ScheduleTypePatch!, $confirmLoss: Boolean) {
   updateScheduleType(id: $id, input: $input, confirmLoss: $confirmLoss) {
     id
   }
@@ -7672,10 +8848,33 @@ export const CreateWorkScheduleDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateWorkScheduleMutation, CreateWorkScheduleMutationVariables>;
 export const UpdateWorkScheduleDocument = new TypedDocumentString(`
-    mutation UpdateWorkSchedule($id: ID!, $input: WorkScheduleInput!, $confirmLoss: Boolean) {
-  updateWorkSchedule(id: $id, input: $input, confirmLoss: $confirmLoss)
+    mutation UpdateWorkSchedule($id: ID!, $input: WorkSchedulePatch!, $confirmLoss: Boolean) {
+  updateWorkSchedule(id: $id, input: $input, confirmLoss: $confirmLoss) {
+    ...WorkScheduleFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateWorkScheduleMutation, UpdateWorkScheduleMutationVariables>;
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment WorkScheduleFields on WorkSchedule {
+  id
+  archived
+  label
+  startDate
+  endDate
+  typeId
+  ephemeris
+  unavailable
+  cases
+  exceptions
+  reminders {
+    ...ReminderFields
+  }
+}`) as unknown as TypedDocumentString<UpdateWorkScheduleMutation, UpdateWorkScheduleMutationVariables>;
 export const SetWorkScheduleEphemerisDocument = new TypedDocumentString(`
     mutation SetWorkScheduleEphemeris($id: ID!, $ephemeris: Boolean!, $confirmLoss: Boolean) {
   setWorkScheduleEphemeris(
@@ -7981,7 +9180,7 @@ export const CreateCalendarDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateCalendarMutation, CreateCalendarMutationVariables>;
 export const UpdateCalendarDocument = new TypedDocumentString(`
-    mutation UpdateCalendar($id: ID!, $input: LabelColorInput!) {
+    mutation UpdateCalendar($id: ID!, $input: LabelColorPatch!) {
   updateCalendar(id: $id, input: $input) {
     id
   }
@@ -8010,7 +9209,7 @@ export const CreateCalendarCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateCalendarCategoryMutation, CreateCalendarCategoryMutationVariables>;
 export const UpdateCalendarCategoryDocument = new TypedDocumentString(`
-    mutation UpdateCalendarCategory($id: ID!, $input: CalendarCategoryInput!) {
+    mutation UpdateCalendarCategory($id: ID!, $input: TreeItemPatch!) {
   updateCalendarCategory(id: $id, input: $input) {
     id
   }
@@ -8049,6 +9248,107 @@ export const DeleteCalendarEventDocument = new TypedDocumentString(`
   deleteCalendarEvent(id: $id, scope: $scope, occurrenceDate: $occurrenceDate)
 }
     `) as unknown as TypedDocumentString<DeleteCalendarEventMutation, DeleteCalendarEventMutationVariables>;
+export const PatchCalendarEventDocument = new TypedDocumentString(`
+    mutation PatchCalendarEvent($id: ID!, $input: CalendarEventPatch!, $confirmLoss: Boolean) {
+  patchCalendarEvent(id: $id, input: $input, confirmLoss: $confirmLoss) {
+    ...CalendarEventOccurrenceFields
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment CalendarEventOccurrenceFields on CalendarEventOccurrence {
+  key
+  eventId
+  occurrenceDate
+  modified
+  label
+  description
+  location
+  locationLat
+  locationLon
+  links {
+    url
+    label
+  }
+  allDay
+  startDate
+  startTime
+  endDate
+  endTime
+  start
+  end
+  recurrence
+  seriesStartDate
+  seriesHours {
+    startTime
+    endTime
+    weekdayHours {
+      weekdays
+      startTime
+      endTime
+    }
+  }
+  reminders {
+    ...ReminderFields
+  }
+  travelBefore
+  travelAfter
+  projectId
+  calendarId
+  busy
+  archived
+  contributorIds
+  relationIds
+  beneficiaryIds
+  beneficiaryRelationIds
+  categoryIds
+  taskIds
+  libraryDocumentIds
+  projectResourceIds
+  savedCountdownIds
+  routineLinks {
+    routineId
+    date
+    shownDate
+  }
+  calledOff
+  reason
+  postponedFrom {
+    eventId
+    date
+    label
+  }
+  postponedTo {
+    eventId
+    label
+    startDate
+    startTime
+  }
+  trackedSeconds
+  lastShownDate
+  firstShownDate
+  series {
+    label
+    description
+    location
+    locationLat
+    locationLon
+    links {
+      url
+      label
+    }
+    allDay
+    startDate
+    endDate
+    travelBefore
+    travelAfter
+  }
+}`) as unknown as TypedDocumentString<PatchCalendarEventMutation, PatchCalendarEventMutationVariables>;
 export const BirthdaysDocument = new TypedDocumentString(`
     query Birthdays {
   birthdays(archived: true) {
@@ -8256,16 +9556,18 @@ export const DashboardsDocument = new TypedDocumentString(`
     label
     position
     charts {
-      id
-      dashboardId
-      label
-      config
-      wide
-      position
+      ...DashboardChartFields
     }
   }
 }
-    `) as unknown as TypedDocumentString<DashboardsQuery, DashboardsQueryVariables>;
+    fragment DashboardChartFields on DashboardChart {
+  id
+  dashboardId
+  label
+  config
+  wide
+  position
+}`) as unknown as TypedDocumentString<DashboardsQuery, DashboardsQueryVariables>;
 export const CreateDashboardDocument = new TypedDocumentString(`
     mutation CreateDashboard($label: String!, $projectId: ID) {
   createDashboard(label: $label, projectId: $projectId)
@@ -8292,10 +9594,19 @@ export const CreateDashboardChartDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateDashboardChartMutation, CreateDashboardChartMutationVariables>;
 export const UpdateDashboardChartDocument = new TypedDocumentString(`
-    mutation UpdateDashboardChart($id: ID!, $input: DashboardChartInput!) {
-  updateDashboardChart(id: $id, input: $input)
+    mutation UpdateDashboardChart($id: ID!, $input: DashboardChartPatch!) {
+  updateDashboardChart(id: $id, input: $input) {
+    ...DashboardChartFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateDashboardChartMutation, UpdateDashboardChartMutationVariables>;
+    fragment DashboardChartFields on DashboardChart {
+  id
+  dashboardId
+  label
+  config
+  wide
+  position
+}`) as unknown as TypedDocumentString<UpdateDashboardChartMutation, UpdateDashboardChartMutationVariables>;
 export const DuplicateDashboardChartDocument = new TypedDocumentString(`
     mutation DuplicateDashboardChart($id: ID!) {
   duplicateDashboardChart(id: $id)
@@ -8385,6 +9696,11 @@ export const SavePlaceDocument = new TypedDocumentString(`
   savePlace(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<SavePlaceMutation, SavePlaceMutationVariables>;
+export const UpdatePlaceDocument = new TypedDocumentString(`
+    mutation UpdatePlace($id: ID!, $input: PlacePatch!) {
+  updatePlace(id: $id, input: $input)
+}
+    `) as unknown as TypedDocumentString<UpdatePlaceMutation, UpdatePlaceMutationVariables>;
 export const MovePlaceDocument = new TypedDocumentString(`
     mutation MovePlace($id: ID!, $parentId: ID, $index: Int!) {
   movePlace(id: $id, parentId: $parentId, index: $index)
@@ -8436,38 +9752,40 @@ export const GithubBoardDocument = new TypedDocumentString(`
 export const GithubProjectLinkDocument = new TypedDocumentString(`
     query GithubProjectLink($projectId: ID!) {
   githubProjectLink(projectId: $projectId) {
-    id
-    projectId
-    url
-    label
-    statusFieldId
-    priorityFieldId
-    iterationFieldId
-    startFieldId
-    endFieldId
-    effortFieldId
-    deadlineFieldId
-    timeSpentFieldId
-    typeSource
-    typeFieldId
-    statusOptions
-    priorityOptions
-    typeOptions
-    syncAssignees
-    syncLabels
-    repositoryName
-    pushExisting
-    writeIterations
-    iterationWriteRefusal
-    enabled
-    lastSyncAt
-    lastSyncError
-    lastSyncSummary
-    iterationWriteError
-    linkedTaskCount
+    ...GithubLinkFields
   }
 }
-    `) as unknown as TypedDocumentString<GithubProjectLinkQuery, GithubProjectLinkQueryVariables>;
+    fragment GithubLinkFields on GithubProjectLink {
+  id
+  projectId
+  url
+  label
+  statusFieldId
+  priorityFieldId
+  iterationFieldId
+  startFieldId
+  endFieldId
+  effortFieldId
+  deadlineFieldId
+  timeSpentFieldId
+  typeSource
+  typeFieldId
+  statusOptions
+  priorityOptions
+  typeOptions
+  syncAssignees
+  syncLabels
+  repositoryName
+  pushExisting
+  writeIterations
+  iterationWriteRefusal
+  enabled
+  lastSyncAt
+  lastSyncError
+  lastSyncSummary
+  iterationWriteError
+  linkedTaskCount
+}`) as unknown as TypedDocumentString<GithubProjectLinkQuery, GithubProjectLinkQueryVariables>;
 export const SetGithubTokenDocument = new TypedDocumentString(`
     mutation SetGithubToken($token: String!) {
   setGithubToken(token: $token)
@@ -8483,6 +9801,43 @@ export const SaveGithubLinkDocument = new TypedDocumentString(`
   saveGithubLink(projectId: $projectId, input: $input)
 }
     `) as unknown as TypedDocumentString<SaveGithubLinkMutation, SaveGithubLinkMutationVariables>;
+export const UpdateGithubLinkDocument = new TypedDocumentString(`
+    mutation UpdateGithubLink($projectId: ID!, $input: GithubLinkPatch!) {
+  updateGithubLink(projectId: $projectId, input: $input) {
+    ...GithubLinkFields
+  }
+}
+    fragment GithubLinkFields on GithubProjectLink {
+  id
+  projectId
+  url
+  label
+  statusFieldId
+  priorityFieldId
+  iterationFieldId
+  startFieldId
+  endFieldId
+  effortFieldId
+  deadlineFieldId
+  timeSpentFieldId
+  typeSource
+  typeFieldId
+  statusOptions
+  priorityOptions
+  typeOptions
+  syncAssignees
+  syncLabels
+  repositoryName
+  pushExisting
+  writeIterations
+  iterationWriteRefusal
+  enabled
+  lastSyncAt
+  lastSyncError
+  lastSyncSummary
+  iterationWriteError
+  linkedTaskCount
+}`) as unknown as TypedDocumentString<UpdateGithubLinkMutation, UpdateGithubLinkMutationVariables>;
 export const ResumeGithubIterationsDocument = new TypedDocumentString(`
     mutation ResumeGithubIterations($projectId: ID!) {
   resumeGithubIterations(projectId: $projectId)
@@ -8783,12 +10138,28 @@ export const CreateMailAccountDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateMailAccountMutation, CreateMailAccountMutationVariables>;
 export const UpdateMailAccountDocument = new TypedDocumentString(`
-    mutation UpdateMailAccount($id: ID!, $input: MailAccountInput!) {
+    mutation UpdateMailAccount($id: ID!, $input: MailAccountPatch!) {
   updateMailAccount(id: $id, input: $input) {
-    id
+    ...MailAccountFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateMailAccountMutation, UpdateMailAccountMutationVariables>;
+    fragment MailAccountFields on MailAccount {
+  id
+  archived
+  label
+  email
+  displayName
+  imapHost
+  imapPort
+  imapSecure
+  imapUser
+  smtpHost
+  smtpPort
+  smtpSecure
+  smtpUser
+  saveSent
+  signature
+}`) as unknown as TypedDocumentString<UpdateMailAccountMutation, UpdateMailAccountMutationVariables>;
 export const SetMailSignatureDocument = new TypedDocumentString(`
     mutation SetMailSignature($id: ID!, $signature: String!) {
   setMailSignature(id: $id, signature: $signature) {
@@ -8907,15 +10278,17 @@ export const SendMailDocument = new TypedDocumentString(`
 export const MailLabelsDocument = new TypedDocumentString(`
     query MailLabels {
   mailLabels {
-    id
-    archived
-    label
-    color
-    iconUrl
-    position
+    ...MailLabelFields
   }
 }
-    `) as unknown as TypedDocumentString<MailLabelsQuery, MailLabelsQueryVariables>;
+    fragment MailLabelFields on MailLabel {
+  id
+  archived
+  label
+  color
+  iconUrl
+  position
+}`) as unknown as TypedDocumentString<MailLabelsQuery, MailLabelsQueryVariables>;
 export const ScheduledMailsDocument = new TypedDocumentString(`
     query ScheduledMails {
   scheduledMails {
@@ -8976,10 +10349,17 @@ export const CreateMailLabelDocument = new TypedDocumentString(`
 export const UpdateMailLabelDocument = new TypedDocumentString(`
     mutation UpdateMailLabel($id: ID!, $input: LabelColorPatch!) {
   updateMailLabel(id: $id, input: $input) {
-    id
+    ...MailLabelFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateMailLabelMutation, UpdateMailLabelMutationVariables>;
+    fragment MailLabelFields on MailLabel {
+  id
+  archived
+  label
+  color
+  iconUrl
+  position
+}`) as unknown as TypedDocumentString<UpdateMailLabelMutation, UpdateMailLabelMutationVariables>;
 export const DeleteMailLabelDocument = new TypedDocumentString(`
     mutation DeleteMailLabel($id: ID!) {
   deleteMailLabel(id: $id)
@@ -9003,13 +10383,15 @@ export const CancelScheduledMailDocument = new TypedDocumentString(`
 export const MailSearchesDocument = new TypedDocumentString(`
     query MailSearches {
   mailSearches {
-    id
-    label
-    criteria
-    position
+    ...MailSearchFields
   }
 }
-    `) as unknown as TypedDocumentString<MailSearchesQuery, MailSearchesQueryVariables>;
+    fragment MailSearchFields on MailSearch {
+  id
+  label
+  criteria
+  position
+}`) as unknown as TypedDocumentString<MailSearchesQuery, MailSearchesQueryVariables>;
 export const MailSearchResultsDocument = new TypedDocumentString(`
     query MailSearchResults($id: ID!, $page: Int!) {
   mailSearchResults(id: $id, page: $page) {
@@ -9084,10 +10466,17 @@ export const CreateMailSearchDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateMailSearchMutation, CreateMailSearchMutationVariables>;
 export const UpdateMailSearchDocument = new TypedDocumentString(`
-    mutation UpdateMailSearch($id: ID!, $input: MailSearchInput!) {
-  updateMailSearch(id: $id, input: $input)
+    mutation UpdateMailSearch($id: ID!, $input: MailSearchPatch!) {
+  updateMailSearch(id: $id, input: $input) {
+    ...MailSearchFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateMailSearchMutation, UpdateMailSearchMutationVariables>;
+    fragment MailSearchFields on MailSearch {
+  id
+  label
+  criteria
+  position
+}`) as unknown as TypedDocumentString<UpdateMailSearchMutation, UpdateMailSearchMutationVariables>;
 export const DeleteMailSearchDocument = new TypedDocumentString(`
     mutation DeleteMailSearch($id: ID!) {
   deleteMailSearch(id: $id)
@@ -9487,117 +10876,7 @@ export const RoutinesDataDocument = new TypedDocumentString(`
     position
   }
   routines {
-    id
-    label
-    description
-    categoryIds
-    priorityId
-    typeId
-    parentId
-    startDate
-    recurrence
-    fromTime
-    dueTime
-    slotCondition
-    moments
-    reminders {
-      ...ReminderFields
-    }
-    deadTimes {
-      ...DeadTimeFields
-    }
-    savedCountdownIds
-    reminderOccurrences {
-      date
-      dueDate
-      day
-      firstDay
-      slots {
-        slot
-        fromTime
-        dueTime
-        endDays
-      }
-      openingSlots {
-        slot
-        fromTime
-        dueTime
-        endDays
-      }
-    }
-    cases
-    moves
-    done
-    hasSubRoutines
-    slots {
-      index
-      fromTime
-      dueTime
-      optional
-      done
-      doneAt
-      windows
-      possible
-      endDays
-      endTime
-      duration
-      at
-    }
-    windowFrom
-    windowTo
-    location
-    locationLat
-    locationLon
-    links {
-      url
-      label
-    }
-    travelBefore
-    travelAfter
-    projectId
-    position
-    archived
-    assigneeIds
-    beneficiaryIds
-    beneficiaryRelationIds
-    libraryDocumentIds
-    projectResourceIds
-    requiredIds
-    relatedIds
-    currentDate
-    currentDueDate
-    currentLateFrom
-    currentRuleDueDate
-    firstDate
-    nextDate
-    nextDueDate
-    nextRuleDueDate
-    doneDates
-    lastDoneAt
-    trackedSeconds
-    opensOn
-    inheritedFields
-    inheritance {
-      ...FieldOriginFields
-    }
-    effective {
-      projectId
-      assigneeIds
-      beneficiaryIds
-      beneficiaryRelationIds
-      categoryIds
-      priorityId
-      slotCondition
-      opensOn
-      location
-      locationLat
-      locationLon
-      startDate
-      recurrence
-      cases
-      moments
-      moves
-    }
+    ...RoutineFields
   }
 }
     fragment ReminderFields on Reminder {
@@ -9612,6 +10891,119 @@ fragment DeadTimeFields on DeadTime {
   minutes
   ringtone
 }
+fragment RoutineFields on Routine {
+  id
+  label
+  description
+  categoryIds
+  priorityId
+  typeId
+  parentId
+  startDate
+  recurrence
+  fromTime
+  dueTime
+  slotCondition
+  moments
+  reminders {
+    ...ReminderFields
+  }
+  deadTimes {
+    ...DeadTimeFields
+  }
+  savedCountdownIds
+  reminderOccurrences {
+    date
+    dueDate
+    day
+    firstDay
+    slots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+    openingSlots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+  }
+  cases
+  moves
+  done
+  hasSubRoutines
+  slots {
+    index
+    fromTime
+    dueTime
+    optional
+    done
+    doneAt
+    windows
+    possible
+    endDays
+    endTime
+    duration
+    at
+  }
+  windowFrom
+  windowTo
+  location
+  locationLat
+  locationLon
+  links {
+    url
+    label
+  }
+  travelBefore
+  travelAfter
+  projectId
+  position
+  archived
+  assigneeIds
+  beneficiaryIds
+  beneficiaryRelationIds
+  libraryDocumentIds
+  projectResourceIds
+  requiredIds
+  relatedIds
+  currentDate
+  currentDueDate
+  currentLateFrom
+  currentRuleDueDate
+  firstDate
+  nextDate
+  nextDueDate
+  nextRuleDueDate
+  doneDates
+  lastDoneAt
+  trackedSeconds
+  opensOn
+  inheritedFields
+  inheritance {
+    ...FieldOriginFields
+  }
+  effective {
+    projectId
+    assigneeIds
+    beneficiaryIds
+    beneficiaryRelationIds
+    categoryIds
+    priorityId
+    slotCondition
+    opensOn
+    location
+    locationLat
+    locationLon
+    startDate
+    recurrence
+    cases
+    moments
+    moves
+  }
+}
 fragment FieldOriginFields on FieldOrigin {
   field
   state
@@ -9624,7 +11016,7 @@ export const CreateRoutineCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateRoutineCategoryMutation, CreateRoutineCategoryMutationVariables>;
 export const UpdateRoutineCategoryDocument = new TypedDocumentString(`
-    mutation UpdateRoutineCategory($id: ID!, $input: RoutineCategoryInput!) {
+    mutation UpdateRoutineCategory($id: ID!, $input: TreeItemPatch!) {
   updateRoutineCategory(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateRoutineCategoryMutation, UpdateRoutineCategoryMutationVariables>;
@@ -9680,9 +11072,142 @@ export const PatchRoutineDocument = new TypedDocumentString(`
     restoredMoves: $restoredMoves
   ) {
     removedLinks
+    routines {
+      ...RoutineFields
+    }
   }
 }
-    `) as unknown as TypedDocumentString<PatchRoutineMutation, PatchRoutineMutationVariables>;
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment DeadTimeFields on DeadTime {
+  label
+  minutes
+  ringtone
+}
+fragment RoutineFields on Routine {
+  id
+  label
+  description
+  categoryIds
+  priorityId
+  typeId
+  parentId
+  startDate
+  recurrence
+  fromTime
+  dueTime
+  slotCondition
+  moments
+  reminders {
+    ...ReminderFields
+  }
+  deadTimes {
+    ...DeadTimeFields
+  }
+  savedCountdownIds
+  reminderOccurrences {
+    date
+    dueDate
+    day
+    firstDay
+    slots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+    openingSlots {
+      slot
+      fromTime
+      dueTime
+      endDays
+    }
+  }
+  cases
+  moves
+  done
+  hasSubRoutines
+  slots {
+    index
+    fromTime
+    dueTime
+    optional
+    done
+    doneAt
+    windows
+    possible
+    endDays
+    endTime
+    duration
+    at
+  }
+  windowFrom
+  windowTo
+  location
+  locationLat
+  locationLon
+  links {
+    url
+    label
+  }
+  travelBefore
+  travelAfter
+  projectId
+  position
+  archived
+  assigneeIds
+  beneficiaryIds
+  beneficiaryRelationIds
+  libraryDocumentIds
+  projectResourceIds
+  requiredIds
+  relatedIds
+  currentDate
+  currentDueDate
+  currentLateFrom
+  currentRuleDueDate
+  firstDate
+  nextDate
+  nextDueDate
+  nextRuleDueDate
+  doneDates
+  lastDoneAt
+  trackedSeconds
+  opensOn
+  inheritedFields
+  inheritance {
+    ...FieldOriginFields
+  }
+  effective {
+    projectId
+    assigneeIds
+    beneficiaryIds
+    beneficiaryRelationIds
+    categoryIds
+    priorityId
+    slotCondition
+    opensOn
+    location
+    locationLat
+    locationLon
+    startDate
+    recurrence
+    cases
+    moments
+    moves
+  }
+}
+fragment FieldOriginFields on FieldOrigin {
+  field
+  state
+  source
+  sourceId
+}`) as unknown as TypedDocumentString<PatchRoutineMutation, PatchRoutineMutationVariables>;
 export const MoveRoutineDocument = new TypedDocumentString(`
     mutation MoveRoutine($id: ID!, $beforeId: ID, $parentId: ID, $categoryIds: [ID!], $confirmLoss: Boolean) {
   moveRoutine(
@@ -9936,8 +11461,16 @@ export const CreateSheetDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateSheetMutation, CreateSheetMutationVariables>;
 export const UpdateSheetDocument = new TypedDocumentString(`
-    mutation UpdateSheet($id: ID!, $input: SheetInput!) {
-  updateSheet(id: $id, input: $input)
+    mutation UpdateSheet($id: ID!, $input: SheetPatch!) {
+  updateSheet(id: $id, input: $input) {
+    id
+    archived
+    label
+    note
+    projectId
+    categoryIds
+    updatedAt
+  }
 }
     `) as unknown as TypedDocumentString<UpdateSheetMutation, UpdateSheetMutationVariables>;
 export const AddSheetItemDocument = new TypedDocumentString(`
@@ -10096,32 +11629,34 @@ export const ShoppingDataDocument = new TypedDocumentString(`
     position
   }
   shoppingProducts {
-    id
-    archived
-    baseListId
-    label
-    categoryId
-    storeId
-    url
-    note
-    quantity
-    unit
-    unitPrice
-    perishable
-    storageId
-    expiresAt
-    missing
-    lastPurchasedAt
-    lastPrice
-    memberIds
-    relationIds
-    stockTracked
-    consumable
-    autoStock
-    stockLocationId
+    ...ShoppingProductFields
   }
 }
-    `) as unknown as TypedDocumentString<ShoppingDataQuery, ShoppingDataQueryVariables>;
+    fragment ShoppingProductFields on ShoppingProduct {
+  id
+  archived
+  baseListId
+  label
+  categoryId
+  storeId
+  url
+  note
+  quantity
+  unit
+  unitPrice
+  perishable
+  storageId
+  expiresAt
+  missing
+  lastPurchasedAt
+  lastPrice
+  memberIds
+  relationIds
+  stockTracked
+  consumable
+  autoStock
+  stockLocationId
+}`) as unknown as TypedDocumentString<ShoppingDataQuery, ShoppingDataQueryVariables>;
 export const ShoppingListsDocument = new TypedDocumentString(`
     query ShoppingLists($taskId: ID) {
   shoppingLists(taskId: $taskId) {
@@ -10143,56 +11678,61 @@ export const ShoppingListsDocument = new TypedDocumentString(`
     deliveryLat
     deliveryLon
     deliveries {
-      id
-      label
-      trackingUrl
-      pickup
-      windowFrom
-      windowTo
-      address
-      lat
-      lon
-      receivedAt
-      position
+      ...ShoppingDeliveryFields
     }
     createdAt
     items {
-      id
-      listId
-      productId
-      label
-      categoryId
-      storeId
-      url
-      note
-      quantity
-      unit
-      unitPrice
-      perishable
-      storageId
-      expiresAt
-      purchasedAt
-      optional
-      deliveryId
-      sheetSources {
-        sheetId
-        label
-        quantity
-      }
-      position
-      memberIds
-      relationIds
+      ...ShoppingItemFields
     }
   }
 }
-    `) as unknown as TypedDocumentString<ShoppingListsQuery, ShoppingListsQueryVariables>;
+    fragment ShoppingItemFields on ShoppingItem {
+  id
+  listId
+  productId
+  label
+  categoryId
+  storeId
+  url
+  note
+  quantity
+  unit
+  unitPrice
+  perishable
+  storageId
+  expiresAt
+  purchasedAt
+  optional
+  deliveryId
+  sheetSources {
+    sheetId
+    label
+    quantity
+  }
+  position
+  memberIds
+  relationIds
+}
+fragment ShoppingDeliveryFields on ShoppingDelivery {
+  id
+  label
+  trackingUrl
+  pickup
+  windowFrom
+  windowTo
+  address
+  lat
+  lon
+  receivedAt
+  position
+}`) as unknown as TypedDocumentString<ShoppingListsQuery, ShoppingListsQueryVariables>;
 export const CreateShoppingCategoryDocument = new TypedDocumentString(`
     mutation CreateShoppingCategory($input: ShoppingCategoryInput!) {
   createShoppingCategory(input: $input)
 }
     `) as unknown as TypedDocumentString<CreateShoppingCategoryMutation, CreateShoppingCategoryMutationVariables>;
 export const UpdateShoppingCategoryDocument = new TypedDocumentString(`
-    mutation UpdateShoppingCategory($id: ID!, $input: ShoppingCategoryInput!) {
+    mutation UpdateShoppingCategory($id: ID!, $input: ShoppingCategoryPatch!) {
   updateShoppingCategory(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateShoppingCategoryMutation, UpdateShoppingCategoryMutationVariables>;
@@ -10294,10 +11834,36 @@ export const CreateShoppingProductDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateShoppingProductMutation, CreateShoppingProductMutationVariables>;
 export const UpdateShoppingProductDocument = new TypedDocumentString(`
-    mutation UpdateShoppingProduct($id: ID!, $input: ShoppingProductInput!) {
-  updateShoppingProduct(id: $id, input: $input)
+    mutation UpdateShoppingProduct($id: ID!, $input: ShoppingProductPatch!) {
+  updateShoppingProduct(id: $id, input: $input) {
+    ...ShoppingProductFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateShoppingProductMutation, UpdateShoppingProductMutationVariables>;
+    fragment ShoppingProductFields on ShoppingProduct {
+  id
+  archived
+  baseListId
+  label
+  categoryId
+  storeId
+  url
+  note
+  quantity
+  unit
+  unitPrice
+  perishable
+  storageId
+  expiresAt
+  missing
+  lastPurchasedAt
+  lastPrice
+  memberIds
+  relationIds
+  stockTracked
+  consumable
+  autoStock
+  stockLocationId
+}`) as unknown as TypedDocumentString<UpdateShoppingProductMutation, UpdateShoppingProductMutationVariables>;
 export const SetShoppingProductsMissingDocument = new TypedDocumentString(`
     mutation SetShoppingProductsMissing($ids: [ID!]!, $missing: Boolean!) {
   setShoppingProductsMissing(ids: $ids, missing: $missing)
@@ -10314,8 +11880,13 @@ export const CreateShoppingListDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateShoppingListMutation, CreateShoppingListMutationVariables>;
 export const UpdateShoppingListDocument = new TypedDocumentString(`
-    mutation UpdateShoppingList($id: ID!, $label: String!, $taskIds: [ID!]!) {
-  updateShoppingList(id: $id, label: $label, taskIds: $taskIds)
+    mutation UpdateShoppingList($id: ID!, $label: String, $taskIds: [ID!]) {
+  updateShoppingList(id: $id, label: $label, taskIds: $taskIds) {
+    id
+    label
+    taskIds
+    closed
+  }
 }
     `) as unknown as TypedDocumentString<UpdateShoppingListMutation, UpdateShoppingListMutationVariables>;
 export const SetShoppingListClosedDocument = new TypedDocumentString(`
@@ -10349,10 +11920,38 @@ export const AddShoppingProductsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<AddShoppingProductsMutation, AddShoppingProductsMutationVariables>;
 export const UpdateShoppingItemDocument = new TypedDocumentString(`
-    mutation UpdateShoppingItem($id: ID!, $input: ShoppingItemInput!) {
-  updateShoppingItem(id: $id, input: $input)
+    mutation UpdateShoppingItem($id: ID!, $input: ShoppingItemPatch!) {
+  updateShoppingItem(id: $id, input: $input) {
+    ...ShoppingItemFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateShoppingItemMutation, UpdateShoppingItemMutationVariables>;
+    fragment ShoppingItemFields on ShoppingItem {
+  id
+  listId
+  productId
+  label
+  categoryId
+  storeId
+  url
+  note
+  quantity
+  unit
+  unitPrice
+  perishable
+  storageId
+  expiresAt
+  purchasedAt
+  optional
+  deliveryId
+  sheetSources {
+    sheetId
+    label
+    quantity
+  }
+  position
+  memberIds
+  relationIds
+}`) as unknown as TypedDocumentString<UpdateShoppingItemMutation, UpdateShoppingItemMutationVariables>;
 export const SetShoppingItemPurchasedDocument = new TypedDocumentString(`
     mutation SetShoppingItemPurchased($id: ID!, $purchased: Boolean!) {
   setShoppingItemPurchased(id: $id, purchased: $purchased)
@@ -10452,7 +12051,7 @@ export const CreateStockLocationDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateStockLocationMutation, CreateStockLocationMutationVariables>;
 export const UpdateStockLocationDocument = new TypedDocumentString(`
-    mutation UpdateStockLocation($id: ID!, $input: StockLocationInput!) {
+    mutation UpdateStockLocation($id: ID!, $input: TreeItemPatch!) {
   updateStockLocation(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateStockLocationMutation, UpdateStockLocationMutationVariables>;
@@ -10517,10 +12116,24 @@ export const CreateShoppingDeliveryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateShoppingDeliveryMutation, CreateShoppingDeliveryMutationVariables>;
 export const UpdateShoppingDeliveryDocument = new TypedDocumentString(`
-    mutation UpdateShoppingDelivery($id: ID!, $input: ShoppingDeliveryInput!) {
-  updateShoppingDelivery(id: $id, input: $input)
+    mutation UpdateShoppingDelivery($id: ID!, $input: ShoppingDeliveryPatch!) {
+  updateShoppingDelivery(id: $id, input: $input) {
+    ...ShoppingDeliveryFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateShoppingDeliveryMutation, UpdateShoppingDeliveryMutationVariables>;
+    fragment ShoppingDeliveryFields on ShoppingDelivery {
+  id
+  label
+  trackingUrl
+  pickup
+  windowFrom
+  windowTo
+  address
+  lat
+  lon
+  receivedAt
+  position
+}`) as unknown as TypedDocumentString<UpdateShoppingDeliveryMutation, UpdateShoppingDeliveryMutationVariables>;
 export const DeleteShoppingDeliveryDocument = new TypedDocumentString(`
     mutation DeleteShoppingDelivery($id: ID!) {
   deleteShoppingDelivery(id: $id)
@@ -11285,10 +12898,20 @@ export const CreateSprintDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateSprintMutation, CreateSprintMutationVariables>;
 export const UpdateSprintDocument = new TypedDocumentString(`
-    mutation UpdateSprint($id: ID!, $input: SprintInput!) {
-  updateSprint(id: $id, input: $input)
+    mutation UpdateSprint($id: ID!, $input: SprintPatch!) {
+  updateSprint(id: $id, input: $input) {
+    ...SprintFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateSprintMutation, UpdateSprintMutationVariables>;
+    fragment SprintFields on Sprint {
+  id
+  archived
+  projectId
+  label
+  goal
+  startDate
+  endDate
+}`) as unknown as TypedDocumentString<UpdateSprintMutation, UpdateSprintMutationVariables>;
 export const DeleteSprintDocument = new TypedDocumentString(`
     mutation DeleteSprint($id: ID!) {
   deleteSprint(id: $id)
@@ -11850,19 +13473,7 @@ export const TreasurySettingsDocument = new TypedDocumentString(`
     workspaceLabel
   }
   treasuryRelations {
-    id
-    archived
-    name
-    note
-    contributorId
-    birthDate
-    birthdayReminders {
-      ...ReminderFields
-    }
-    emails
-    phones
-    lineCount
-    budgetCount
+    ...TreasuryRelationFields
   }
   treasuryContextEphemerides {
     contextId
@@ -11882,6 +13493,21 @@ export const TreasurySettingsDocument = new TypedDocumentString(`
   days
   anchor
   ringtone
+}
+fragment TreasuryRelationFields on TreasuryRelation {
+  id
+  archived
+  name
+  note
+  contributorId
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  lineCount
+  budgetCount
 }`) as unknown as TypedDocumentString<TreasurySettingsQuery, TreasurySettingsQueryVariables>;
 export const TreasuryEntrySearchDocument = new TypedDocumentString(`
     query TreasuryEntrySearch($text: String!) {
@@ -11907,7 +13533,7 @@ export const CreateTreasuryCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateTreasuryCategoryMutation, CreateTreasuryCategoryMutationVariables>;
 export const UpdateTreasuryCategoryDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryInput!) {
+    mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryPatch!) {
   updateTreasuryCategory(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateTreasuryCategoryMutation, UpdateTreasuryCategoryMutationVariables>;
@@ -11927,7 +13553,7 @@ export const CreateTreasuryPaymentMethodDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateTreasuryPaymentMethodMutation, CreateTreasuryPaymentMethodMutationVariables>;
 export const UpdateTreasuryPaymentMethodDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodInput!) {
+    mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodPatch!) {
   updateTreasuryPaymentMethod(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateTreasuryPaymentMethodMutation, UpdateTreasuryPaymentMethodMutationVariables>;
@@ -11942,7 +13568,7 @@ export const CreateTreasuryCounterpartyDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateTreasuryCounterpartyMutation, CreateTreasuryCounterpartyMutationVariables>;
 export const UpdateTreasuryCounterpartyDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryCounterparty($id: ID!, $input: TreasuryCounterpartyInput!) {
+    mutation UpdateTreasuryCounterparty($id: ID!, $input: TreasuryCounterpartyPatch!) {
   updateTreasuryCounterparty(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateTreasuryCounterpartyMutation, UpdateTreasuryCounterpartyMutationVariables>;
@@ -11957,7 +13583,7 @@ export const CreateTreasuryAccountDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateTreasuryAccountMutation, CreateTreasuryAccountMutationVariables>;
 export const UpdateTreasuryAccountDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryAccount($id: ID!, $input: TreasuryAccountInput!) {
+    mutation UpdateTreasuryAccount($id: ID!, $input: TreasuryAccountPatch!) {
   updateTreasuryAccount(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateTreasuryAccountMutation, UpdateTreasuryAccountMutationVariables>;
@@ -11972,10 +13598,110 @@ export const CreateTreasuryEntryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateTreasuryEntryMutation, CreateTreasuryEntryMutationVariables>;
 export const UpdateTreasuryEntryDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryInput!) {
-  updateTreasuryEntry(id: $id, input: $input)
+    mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryPatch!) {
+  updateTreasuryEntry(id: $id, input: $input) {
+    ...TreasuryEntryFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateTreasuryEntryMutation, UpdateTreasuryEntryMutationVariables>;
+    fragment LinkedDocumentFields on LinkedDocument {
+  id
+  source
+  kind
+  label
+  url
+  projectId
+  place
+}
+fragment TreasuryEntryFields on TreasuryEntry {
+  id
+  archived
+  accountId
+  accountLabel
+  status
+  date
+  valueDate
+  label
+  amount
+  categoryId
+  methodId
+  methodLabel
+  clientId
+  counterpartyId
+  payerName
+  linkedEntries {
+    id
+    date
+    label
+    amount
+    status
+  }
+  projectId
+  note
+  url
+  recurrence
+  exceptions
+  realizedForecast {
+    id
+    label
+  }
+  realizedDate
+  realizations {
+    id
+    date
+    occurrence
+  }
+  lines {
+    id
+    label
+    mode
+    value
+    memberId
+    relationId
+    loan
+    date
+    categoryId
+    contextId
+    projectId
+    documents {
+      ...LinkedDocumentFields
+    }
+    linkedLines {
+      id
+      entryId
+      entryLabel
+      date
+      label
+      amount
+      status
+    }
+    linkedEntries {
+      id
+      date
+      label
+      amount
+      status
+    }
+  }
+  linkedByLines {
+    id
+    entryId
+    entryLabel
+    date
+    label
+    amount
+    status
+  }
+  allocations {
+    id
+    amount
+    documentId
+    importedDocumentId
+    documentLabel
+  }
+  documents {
+    ...LinkedDocumentFields
+  }
+}`) as unknown as TypedDocumentString<UpdateTreasuryEntryMutation, UpdateTreasuryEntryMutationVariables>;
 export const DeleteTreasuryEntryDocument = new TypedDocumentString(`
     mutation DeleteTreasuryEntry($id: ID!) {
   deleteTreasuryEntry(id: $id)
@@ -12057,11 +13783,39 @@ fragment ContributorFields on Contributor {
   emails
   phones
 }`) as unknown as TypedDocumentString<UpdateTreasuryMemberMutation, UpdateTreasuryMemberMutationVariables>;
-export const SaveTreasuryRelationDocument = new TypedDocumentString(`
-    mutation SaveTreasuryRelation($id: ID, $input: TreasuryRelationInput!, $confirmLoss: Boolean) {
-  saveTreasuryRelation(id: $id, input: $input, confirmLoss: $confirmLoss)
+export const CreateTreasuryRelationDocument = new TypedDocumentString(`
+    mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {
+  createTreasuryRelation(input: $input, confirmLoss: $confirmLoss)
 }
-    `) as unknown as TypedDocumentString<SaveTreasuryRelationMutation, SaveTreasuryRelationMutationVariables>;
+    `) as unknown as TypedDocumentString<CreateTreasuryRelationMutation, CreateTreasuryRelationMutationVariables>;
+export const UpdateTreasuryRelationDocument = new TypedDocumentString(`
+    mutation UpdateTreasuryRelation($id: ID!, $input: TreasuryRelationPatch!, $confirmLoss: Boolean) {
+  updateTreasuryRelation(id: $id, input: $input, confirmLoss: $confirmLoss) {
+    ...TreasuryRelationFields
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment TreasuryRelationFields on TreasuryRelation {
+  id
+  archived
+  name
+  note
+  contributorId
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  lineCount
+  budgetCount
+}`) as unknown as TypedDocumentString<UpdateTreasuryRelationMutation, UpdateTreasuryRelationMutationVariables>;
 export const DeleteTreasuryRelationDocument = new TypedDocumentString(`
     mutation DeleteTreasuryRelation($id: ID!, $confirmLoss: Boolean) {
   deleteTreasuryRelation(id: $id, confirmLoss: $confirmLoss)
@@ -12075,16 +13829,7 @@ export const SaveTreasuryContextDocument = new TypedDocumentString(`
 export const TreasuryBudgetsDocument = new TypedDocumentString(`
     query TreasuryBudgets($from: String!, $to: String!) {
   treasuryBudgets {
-    id
-    archived
-    month
-    memberId
-    relationId
-    contextId
-    categoryId
-    amount
-    repeatEvery
-    repeatUntil
+    ...TreasuryBudgetFields
   }
   treasuryBudgetReport(from: $from, to: $to) {
     month
@@ -12098,12 +13843,41 @@ export const TreasuryBudgetsDocument = new TypedDocumentString(`
     budgeted
   }
 }
-    `) as unknown as TypedDocumentString<TreasuryBudgetsQuery, TreasuryBudgetsQueryVariables>;
-export const SaveTreasuryBudgetDocument = new TypedDocumentString(`
-    mutation SaveTreasuryBudget($id: ID, $input: TreasuryBudgetInput!) {
-  saveTreasuryBudget(id: $id, input: $input)
+    fragment TreasuryBudgetFields on TreasuryBudget {
+  id
+  archived
+  month
+  memberId
+  relationId
+  contextId
+  categoryId
+  amount
+  repeatEvery
+  repeatUntil
+}`) as unknown as TypedDocumentString<TreasuryBudgetsQuery, TreasuryBudgetsQueryVariables>;
+export const CreateTreasuryBudgetDocument = new TypedDocumentString(`
+    mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {
+  createTreasuryBudget(input: $input)
 }
-    `) as unknown as TypedDocumentString<SaveTreasuryBudgetMutation, SaveTreasuryBudgetMutationVariables>;
+    `) as unknown as TypedDocumentString<CreateTreasuryBudgetMutation, CreateTreasuryBudgetMutationVariables>;
+export const UpdateTreasuryBudgetDocument = new TypedDocumentString(`
+    mutation UpdateTreasuryBudget($id: ID!, $input: TreasuryBudgetPatch!) {
+  updateTreasuryBudget(id: $id, input: $input) {
+    ...TreasuryBudgetFields
+  }
+}
+    fragment TreasuryBudgetFields on TreasuryBudget {
+  id
+  archived
+  month
+  memberId
+  relationId
+  contextId
+  categoryId
+  amount
+  repeatEvery
+  repeatUntil
+}`) as unknown as TypedDocumentString<UpdateTreasuryBudgetMutation, UpdateTreasuryBudgetMutationVariables>;
 export const DeleteTreasuryBudgetDocument = new TypedDocumentString(`
     mutation DeleteTreasuryBudget($id: ID!) {
   deleteTreasuryBudget(id: $id)

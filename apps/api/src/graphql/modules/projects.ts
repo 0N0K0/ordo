@@ -234,8 +234,9 @@ builder.mutationFields((t) => ({
     resolve: (_root, { projectId, files }) => done(resources.addProjectFiles(projectId, files)),
   }),
   updateProjectResource: t.boolean({
-    args: { id: t.arg.id({ required: true }), label: t.arg.string({ required: true }), url: t.arg.string(), note: t.arg.string() },
-    resolve: (_root, { id, label, url, note }) => done(resources.updateProjectResource(id, { label, url, note })),
+    description: 'Changes some fields of a resource (omitted: unchanged; a null note: none; the address of a link only).',
+    args: { id: t.arg.id({ required: true }), label: t.arg.string(), url: t.arg.string(), note: t.arg.string() },
+    resolve: (_root, { id, label, url, note }) => done(resources.updateProjectResource(id, { label: label ?? undefined, url, note })),
   }),
   deleteProjectResource: t.boolean({
     args: { id: t.arg.id({ required: true }) },

@@ -4,10 +4,12 @@ import { prisma } from '../../db';
 import { sendTasksToGithub, syncGithubProject } from '../../services/github/sync';
 import { linksByProject } from '../../services/github/links';
 import { perRequest } from '../batch';
-import { GITHUB_TASK_STATES, githubSendRefusal, githubTaskState, shownGithubAuthor } from '@ordo/shared';
+import { GITHUB_TASK_STATES, githubSendRefusal, githubTaskState, shownGithubAuthor, type GithubLinkInput } from '@ordo/shared';
 import * as admin from '../../services/github/links-admin';
 import type { Board, BoardField } from '../../services/github/board';
-import { builder } from '../builder';
+import { builder, type InputFields } from '../builder';
+import { patchOf } from '../patch-input';
+import { reloaded } from '../reload';
 import { subtreeIds } from '../../services/core/trees';
 
 /** Login of the account connected, or of the last one once its token is forgotten, loaded once per request. */
@@ -124,29 +126,40 @@ builder.prismaObject('GithubProjectLink', {
   }),
 });
 
-const LinkInput = builder.inputType('GithubLinkInput', {
-  fields: (t) => ({
-    url: t.string({ required: true }),
-    statusFieldId: t.string(),
-    priorityFieldId: t.string(),
-    iterationFieldId: t.string(),
-    startFieldId: t.string(),
-    endFieldId: t.string(),
-    effortFieldId: t.string(),
-    deadlineFieldId: t.string(),
-    timeSpentFieldId: t.string({ description: 'Number field receiving the tracked time, in hours (Ordo → GitHub).' }),
-    typeSource: t.string({ description: 'FIELD (typeFieldId), ISSUE_TYPE (issue types of the organization), or null.' }),
-    typeFieldId: t.string(),
-    statusOptions: t.field({ type: 'JSON', required: true, description: '{ [ordoStatusId]: optionId }' }),
-    priorityOptions: t.field({ type: 'JSON', required: true, description: '{ [ordoPriorityId]: optionId }' }),
-    typeOptions: t.field({ type: 'JSON', required: true, description: '{ [ordoTypeId]: optionId or issue type id }' }),
-    syncAssignees: t.boolean({ required: true }),
-    syncLabels: t.boolean({ required: true }),
-    repositoryName: t.string({ description: 'owner/name: new tasks become issues of it; drafts without it.' }),
-    pushExisting: t.boolean({ required: true }),
-    writeIterations: t.boolean({ description: 'Sprints written as iterations on GitHub. Default = false.' }),
-    enabled: t.boolean({ required: true }),
-  }),
+/**
+ * Settings of a link with a board, besides its address: required for a new link (`required`, the fields of the board
+ * left out not synced), or every one optional for a change of some of them (omitted: unchanged).
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the settings are required.
+ * @returns {object} Fields.
+ */
+const linkSettingsFields = <R extends boolean>(t: InputFields, required: R) => ({
+  statusFieldId: t.string(),
+  priorityFieldId: t.string(),
+  iterationFieldId: t.string(),
+  startFieldId: t.string(),
+  endFieldId: t.string(),
+  effortFieldId: t.string(),
+  deadlineFieldId: t.string(),
+  timeSpentFieldId: t.string({ description: 'Number field receiving the tracked time, in hours (Ordo → GitHub).' }),
+  typeSource: t.string({ description: 'FIELD (typeFieldId), ISSUE_TYPE (issue types of the organization), or null.' }),
+  typeFieldId: t.string(),
+  statusOptions: t.field({ type: 'JSON', required, description: '{ [ordoStatusId]: optionId }' }),
+  priorityOptions: t.field({ type: 'JSON', required, description: '{ [ordoPriorityId]: optionId }' }),
+  typeOptions: t.field({ type: 'JSON', required, description: '{ [ordoTypeId]: optionId or issue type id }' }),
+  syncAssignees: t.boolean({ required }),
+  syncLabels: t.boolean({ required }),
+  repositoryName: t.string({ description: 'owner/name: new tasks become issues of it; drafts without it.' }),
+  pushExisting: t.boolean({ required }),
+  writeIterations: t.boolean({ description: 'Sprints written as iterations on GitHub. Default = false.' }),
+  enabled: t.boolean({ required }),
+});
+
+const LinkInput = builder.inputType('GithubLinkInput', { fields: (t) => ({ url: t.string({ required: true }), ...linkSettingsFields(t, true) }) });
+
+const LinkPatch = builder.inputType('GithubLinkPatch', {
+  description: 'Changes of the settings of a link (omitted fields unchanged; a null field of the board: not synced; its board stays).',
+  fields: (t) => linkSettingsFields(t, false),
 });
 
 const SummaryRef = builder.objectRef<Awaited<ReturnType<typeof syncGithubProject>>>('GithubSyncSummary').implement({
@@ -174,6 +187,35 @@ const SummaryRef = builder.objectRef<Awaited<ReturnType<typeof syncGithubProject
  */
 const mapping = (value: unknown): Record<string, string> =>
   value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {};
+
+/**
+ * Settings of a link given by its patch, as the service reads them: omitted ones undefined (unchanged), a null field of
+ * the board or repository kept (not synced, drafts), a null on the others unchanged.
+ * @param {typeof LinkPatch.$inferInput} input GraphQL input.
+ * @returns {Partial<Omit<GithubLinkInput, 'url'>>} Changes.
+ */
+function linkPatch(input: typeof LinkPatch.$inferInput): Partial<Omit<GithubLinkInput, 'url'>> {
+  const changes = patchOf(input, [
+    'statusFieldId',
+    'priorityFieldId',
+    'iterationFieldId',
+    'startFieldId',
+    'endFieldId',
+    'effortFieldId',
+    'deadlineFieldId',
+    'timeSpentFieldId',
+    'typeSource',
+    'typeFieldId',
+    'repositoryName',
+  ]);
+  return {
+    ...changes,
+    typeSource: changes.typeSource === undefined ? undefined : changes.typeSource === 'FIELD' || changes.typeSource === 'ISSUE_TYPE' ? changes.typeSource : null,
+    statusOptions: changes.statusOptions === undefined ? undefined : mapping(changes.statusOptions),
+    priorityOptions: changes.priorityOptions === undefined ? undefined : mapping(changes.priorityOptions),
+    typeOptions: changes.typeOptions === undefined ? undefined : mapping(changes.typeOptions),
+  };
+}
 
 builder.queryFields((t) => ({
   githubLogin: t.string({
@@ -241,6 +283,12 @@ builder.mutationFields((t) => ({
           enabled: input.enabled,
         }),
       ),
+  }),
+  updateGithubLink: t.prismaField({
+    type: 'GithubProjectLink',
+    description: 'Changes some settings of the link of a project, checked as the whole link; gives it back as saved.',
+    args: { projectId: t.arg.id({ required: true }), input: t.arg({ type: LinkPatch, required: true }) },
+    resolve: (query, _root, { projectId, input }) => reloaded(prisma.githubProjectLink, query, admin.updateGithubLink(projectId, linkPatch(input))),
   }),
   resumeGithubIterations: t.boolean({
     description: 'Resumes the iteration sync of a link stopped after a write GitHub did not keep as sent.',

@@ -56,8 +56,8 @@ interface PartyPanelProps {
 
 /**
  * Billing details of a client: professional (identifiers, website) or individual (first and last name),
- * address, email and phones. Each field is saved as soon as it changes (texts, the address and the phones on leaving
- * them, `useFieldSave`), the client of the cache followed.
+ * address, email and phones. Each field is saved as soon as it changes, that field only (texts, the address and the
+ * phones on leaving them, `useFieldSave`), the client of the cache followed.
  * @param {{ client: ClientBilling } & PartyPanelProps} props Component props.
  * @returns {JSX.Element} Panel.
  */
@@ -67,7 +67,7 @@ export function ClientDetailsForm({ client, readOnly: readOnlySource }: { client
   const { data: cached } = useClientBilling(client.id);
   const base = useAppForm<DetailsValues>({ initialValues: detailsValues(client), schema: clientDetailsSchema });
   const { form, saving, fieldProps } = useFieldSave(base, {
-    save: (_changes, values) => updateDetails.mutateAsync({ id: client.id, input: values }),
+    save: (changes) => updateDetails.mutateAsync({ id: client.id, input: changes }),
     schema: clientDetailsSchema,
     saved: detailsValues(cached ?? client),
     onBlur: DETAILS_ON_BLUR,
@@ -133,7 +133,7 @@ const serviceValues = (service?: ClientService): ServiceValues => ({
 
 /**
  * Service (department, branch) of a client. A new one is a form with « Ajouter »; an existing one, its panel, saves
- * each field on leaving it (`useFieldSave`), the one of the cache followed.
+ * each field on leaving it, that field only (`useFieldSave`), the one of the cache followed.
  * @param {{ clientId: string, service?: ClientService, onDone: () => void } & PartyPanelProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -144,7 +144,7 @@ export function ClientServiceForm({ clientId, service, onDone, readOnly: readOnl
   const base = useAppForm<ServiceValues>({ initialValues: serviceValues(service), schema: clientServiceSchema });
   const current = service && (client?.services.find((item) => item.id === service.id) ?? service);
   const { form, saving, fieldProps } = useFieldSave(base, {
-    save: service ? (_changes, input) => updateService.mutateAsync({ id: service.id, input }) : null,
+    save: service ? (changes) => updateService.mutateAsync({ id: service.id, input: changes }) : null,
     schema: clientServiceSchema,
     saved: current && serviceValues(current),
     onBlur: ['label', 'address', 'email', 'phones'],
@@ -193,7 +193,7 @@ const contactValues = (contact?: ClientContact, serviceId?: string | null): Cont
 
 /**
  * Contact person at a client, possibly in one of its services. A new one is a form with « Ajouter »; an existing one,
- * its panel, saves each field as soon as it changes (texts and phones on leaving them, `useFieldSave`),
+ * its panel, saves each field as soon as it changes, that field only (texts and phones on leaving them, `useFieldSave`),
  * the one of the cache followed; read only while it or its client is archived.
  * @param {{ client: ClientBilling, contact?: ClientContact, serviceId?: string | null, onDone: () => void } & PartyPanelProps} props Component props.
  * @returns {JSX.Element} Form.
@@ -212,7 +212,7 @@ export function ClientContactForm({
   const readOnly = Boolean(useLiveValue(readOnlySource) || (cached ?? client).archived || current?.archived);
   const services = (cached ?? client).services;
   const { form, saving, fieldProps } = useFieldSave(base, {
-    save: contact ? (_changes, input) => updateContact.mutateAsync({ id: contact.id, input }) : null,
+    save: contact ? (changes) => updateContact.mutateAsync({ id: contact.id, input: changes }) : null,
     schema: clientContactSchema,
     saved: current && contactValues(current),
     onBlur: ['firstName', 'lastName', 'email', 'jobTitle', 'phones'],

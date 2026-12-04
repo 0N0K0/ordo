@@ -51,7 +51,7 @@ export function TaskShopping({ task }: { task: Task }) {
           value={null}
           onChange={(id) => {
             const list = free.find((item) => item.id === id);
-            if (list) updateList.mutate({ id: list.id, label: list.label, taskIds: [...list.taskIds, task.id] }, toastCallbacks('Liste rattachée à la tâche.'));
+            if (list) updateList.mutate({ id: list.id, taskIds: [...list.taskIds, task.id] }, toastCallbacks('Liste rattachée à la tâche.'));
           }}
           aria-label="Rattacher une liste d’achats existante"
         />

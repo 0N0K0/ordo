@@ -3,6 +3,7 @@ import { prisma } from '../../db';
 import type { AlarmRing, User } from '../../generated/prisma/client';
 import { isUniqueConflict, parseInput } from '../../graphql/errors';
 import { toJson } from '../core/json';
+import { checkedPatch } from '../core/patch';
 
 /**
  * Rings of the alarms and reminders of a user: the settings of the user (every workspace) and the state
@@ -21,14 +22,15 @@ export async function ringSettingsOf(userId: string): Promise<RingSettings> {
 }
 
 /**
- * Saves the settings of the rings of a user.
+ * Changes some settings of the rings of a user (`undefined`: unchanged), checked with those saved (the defaults for
+ * what was never chosen); the settings are one column, written with the change.
  * @param {string} userId User.
- * @param {RingSettings} input Settings.
+ * @param {Partial<RingSettings>} changes Settings given.
  * @returns {Promise<User>} User.
  */
-export async function updateRingSettings(userId: string, input: RingSettings): Promise<User> {
-  const settings = parseInput(ringSettingsSchema, input);
-  return prisma.user.update({ where: { id: userId }, data: { ringSettings: toJson(settings) } });
+export async function updateRingSettings(userId: string, changes: Partial<RingSettings>): Promise<User> {
+  const { values } = checkedPatch(ringSettingsSchema, await ringSettingsOf(userId), changes);
+  return prisma.user.update({ where: { id: userId }, data: { ringSettings: toJson(values) } });
 }
 
 /**

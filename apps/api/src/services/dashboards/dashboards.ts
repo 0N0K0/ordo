@@ -1,6 +1,6 @@
 import { chartConfigSchema, chartLabelSchema, copyName, dashboardLabelSchema } from '@ordo/shared';
 import { prisma } from '../../db';
-import type { Dashboard, DashboardChart } from '../../generated/prisma/client';
+import type { Dashboard, DashboardChart, Prisma } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
 import { BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
 import { findOrNotFound, deleteOrNotFound } from '../core/lookup';
@@ -86,13 +86,27 @@ export interface ChartInput {
   wide: boolean;
 }
 
+/** Columns of a chart as written. */
+interface ChartData {
+  label: string;
+  config: Prisma.InputJsonValue;
+  wide: boolean;
+}
+
 /**
- * Validated data of a chart.
- * @param {ChartInput} input Chart.
+ * Validated data of a chart, or of the fields of it given (`undefined`: left out): its title and configuration
+ * checked by their schemas, the configuration stored with the defaults of its schema.
+ * @param {Partial<ChartInput>} input Chart, or fields of it.
  * @returns {object} Prisma data.
  */
-function chartData(input: ChartInput) {
-  return { label: parseInput(chartLabelSchema, input.label), config: toJson(parseInput(chartConfigSchema, input.config)), wide: input.wide };
+function chartData(input: ChartInput): ChartData;
+function chartData(input: Partial<ChartInput>): Partial<ChartData>;
+function chartData({ label, config, wide }: Partial<ChartInput>): Partial<ChartData> {
+  return {
+    ...(label !== undefined && { label: parseInput(chartLabelSchema, label) }),
+    ...(config !== undefined && { config: toJson(parseInput(chartConfigSchema, config)) }),
+    ...(wide !== undefined && { wide }),
+  };
 }
 
 /**
@@ -108,14 +122,15 @@ export async function createChart(dashboardId: string, input: ChartInput): Promi
 }
 
 /**
- * Updates a chart.
+ * Changes some fields of a chart (`undefined`: unchanged): its title, configuration and width are each checked alone
+ * (no rule ties them), and only those given written.
  * @param {string} id Chart id.
- * @param {ChartInput} input Chart.
+ * @param {Partial<ChartInput>} changes Fields given.
  * @returns {Promise<DashboardChart>} Chart.
  */
-export async function updateChart(id: string, input: ChartInput): Promise<DashboardChart> {
+export async function updateChart(id: string, changes: Partial<ChartInput>): Promise<DashboardChart> {
   await findWritableChart(id);
-  return prisma.dashboardChart.update({ where: { id }, data: chartData(input) });
+  return prisma.dashboardChart.update({ where: { id }, data: chartData(changes) });
 }
 
 /**

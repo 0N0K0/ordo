@@ -246,7 +246,7 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
                           initial: chart.label,
                           schema: chartLabelSchema,
                           submitLabel: 'Renommer',
-                          onSubmit: (label) => updateChart.mutateAsync({ id: chart.id, input: { label, config, wide: chart.wide } }),
+                          onSubmit: (label) => updateChart.mutateAsync({ id: chart.id, input: { label } }),
                         }),
                     },
                     // Saved at once, then its editor opens.
@@ -263,7 +263,7 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
                     {
                       label: chart.wide ? 'Demi-largeur' : 'Pleine largeur',
                       icon: <ArrowsHorizontalIcon aria-hidden />,
-                      onClick: () => updateChart.mutate({ id: chart.id, input: { label: chart.label, config, wide: !chart.wide } }, ON_ERROR),
+                      onClick: () => updateChart.mutate({ id: chart.id, input: { wide: !chart.wide } }, ON_ERROR),
                     },
                     ...moveEntries(index, count, (to) => moveChart.mutate({ id: chart.id, index: to }, ON_ERROR)),
                     {

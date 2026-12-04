@@ -46,8 +46,21 @@ Champs de `taskFormSchema` :
 | `deadTimes`                                   | Temps morts : `deadTimesSchema` (voir [dates](../cross-cutting/dates.md#countdownsts--minuteurs-et-temps-morts)), `[]` par défaut ; `TaskInput.deadTimes` : `null` = aucun, omis = inchangé. |
 
 - `taskRef(task)` (« #12 », vide sans projet) et `taskNumbered(task)` (« #12 Libellé ») : pour le web et les sonneries poussées par le serveur ; le web les réexporte (`use-task-context`).
+- `taskReferenceLink(task, label?)` : référence d'une tâche dans un texte, liée par son id : « `[#12](?task=<id>)` » (`taskRef`, `taskReferenceUrl`), le texte du lien donné sinon (« Projet #12 ») ; l'écrivent l'éditeur markdown (web, `MarkdownEditor`) et l'import d'un tableau de tâches.
 - `TaskBulkChanges` : mêmes changements faits à plusieurs tâches (statut, priorité, type, jalon, effort, dates, ajouts / retraits d'assignés, d'étiquettes, de sprints, `inheritFields`, `clearFields`) : la modification en masse du web (`BulkChanges`), son annulation, l'annulation d'une automatisation.
 - `taskLinksLostSchema`, `TaskLinksLost`, `taskLinksLostCount(lost)` : liens qu'un transfert a retirés en sortant de l'arborescence (blocages, relations, parent avec les champs hérités, jalons, sprints, documents de projet), avec les sous-tâches d'un autre projet que leur parent (`projects`) et les tâches dont le projet n'est plus hérité (`inheritedProjects`), renvoyés par `bulkTransferTasks` (`lost`) et remis par `undoTaskTransfer` ; `mergeTaskLinksLost(lists)` : ceux de plusieurs transferts réunis, dans leur ordre (une annulation qui en défait plusieurs : règle « Projet » sur plusieurs tâches, déplacements de l’annulation elle-même) ; `hasTaskLinksLost(lost)` : si un transfert a retiré quelque chose que son annulation redonne (lien, sous-tâche d’un autre projet, projet hérité) ; `subtaskProjects(tasks, rootIds)` : sous-tâches (à toute profondeur) dans un autre projet que leur parent, parents d'abord (l'annulation les remet dans le leur, niveau par niveau) ; leur nombre (`removedLinks`) ; `NO_TASK_LINKS_LOST` : aucun lien retiré.
+
+## `task-import.ts` — import d'un tableau de tâches
+
+La lecture et les vérifications d'un tableau de tâches en CSV, sans base : la commande `npm run tasks:import` (API, voir [Règles : tâches](../../business-rules/activities/tasks.md#import-dun-tableau-de-tâches)) s'en sert pour sa simulation et son import.
+
+| Export | Rôle |
+| --- | --- |
+| `TASK_IMPORT_COLUMNS`, `TASK_IMPORT_SEPARATOR` | En-têtes des colonnes lues (`ID`, `Parente`, `Phase`, `Domaine`, `Tâche`, `Priorité`, `Points`, `Dépend de`, `Relative à`, `Description`), trouvées par leur nom quelle que soit leur place ; séparateur `;`. |
+| `ImportedTask`, `TaskImportError`, `TaskImportTable` | Ligne lue (ligne du tableur, lignes vides comptées, ID, ID de la parente, libellé, description, effort, priorité, jalon, étiquette, dépendances, tâches liées) ; refus (ligne et ID, ou aucun pour le tableau entier) ; tableau lu : tâches dans l'ordre, liens « bloque » et « relative à », libellés des priorités, jalons et étiquettes, IDs trouvés dans les descriptions, refus. |
+| `readTaskImport(text)` | Lit et vérifie tout le tableau (voir la règle) ; un texte qui contient U+FFFD (fichier non UTF-8) est refusé d'emblée. |
+| `withTaskReferences(text, references)` | Texte markdown dont chaque ID de `references` (une `Map` ID → référence), quelle que soit sa forme, est remplacé par sa référence, les plus longs d'abord, seulement seul (voir la [règle](../../business-rules/activities/tasks.md#import-dun-tableau-de-tâches)) et hors des blocs de code, du code en ligne, des liens et des adresses ; avec le nombre de remplacements. |
+| `importedTaskInherits(task, parent)` | Une sous-tâche suit la priorité et le jalon de sa parente quand ils portent le même nom (`nameKey`) ; sinon (aucun compris) la valeur est la sienne. |
 
 ## `task-inheritance.ts` — héritage des sous-tâches et dates suivies
 

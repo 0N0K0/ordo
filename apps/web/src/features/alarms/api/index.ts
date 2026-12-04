@@ -1,12 +1,16 @@
 import { countBy } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
+import { replacedById } from '../../../lib/sets';
 import { useMemo } from 'react';
 import { graphql } from '../../../graphql';
-import type { AlarmFieldsFragment, AlarmInput, AlarmRingFieldsFragment, AlarmRingInput, PushConfigQuery, PushSubscriptionInput } from '../../../graphql/graphql';
+import type { AlarmFieldsFragment, AlarmInput, AlarmPatch, AlarmRingFieldsFragment, AlarmRingInput, PushConfigQuery, PushSubscriptionInput } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
 
 export type Alarm = AlarmFieldsFragment;
+
+/** Changes of an alarm (`patchAlarm`). */
+export type { AlarmPatch };
 export type { AlarmInput };
 /** A ring of an alarm or a reminder as the API keeps it. */
 export type AlarmRing = AlarmRingFieldsFragment;
@@ -143,10 +147,10 @@ const CreateAlarmDocument = graphql(`
   }
 `);
 
-const UpdateAlarmDocument = graphql(`
-  mutation UpdateAlarm($id: ID!, $input: AlarmInput!) {
-    updateAlarm(id: $id, input: $input) {
-      id
+const PatchAlarmDocument = graphql(`
+  mutation PatchAlarm($id: ID!, $input: AlarmPatch!) {
+    patchAlarm(id: $id, input: $input) {
+      ...AlarmFields
     }
   }
 `);
@@ -201,7 +205,13 @@ function useAlarmMutation<TVariables, TResult>(mutationFn: (variables: TVariable
 export function useAlarmMutations() {
   return {
     create: useAlarmMutation(async (input: AlarmInput) => (await execute(CreateAlarmDocument, { input })).createAlarm),
-    update: useAlarmMutation(async (variables: { id: string; input: AlarmInput }) => (await execute(UpdateAlarmDocument, variables)).updateAlarm),
+    // Some fields of an alarm (its panel): the alarm written from the answer, nothing else reloaded (what rings and the
+    // alarms of the tasks are read from the alarms).
+    patch: useInvalidatingMutation(async (variables: { id: string; input: AlarmPatch }) => (await execute(PatchAlarmDocument, variables)).patchAlarm, {
+      invalidate: [],
+      holds: [alarmsQueryKey],
+      written: (queryClient, alarm) => patchQuery<Alarm[]>(queryClient, alarmsQueryKey, (list) => replacedById(list, alarm)),
+    }),
     remove: useAlarmMutation(async (id: string) => (await execute(DeleteAlarmDocument, { id })).deleteAlarm),
     markFired: useAlarmMutation(async (variables: { id: string; at: string }) => (await execute(MarkAlarmFiredDocument, variables)).markAlarmFired),
   };

@@ -180,7 +180,7 @@ export function BaseList({ baseList }: { baseList: ShoppingBaseList }) {
             onCreate: (label, place) => mutations.createProduct.mutateAsync({ ...blankInput(label, place), baseListId: baseList.id, missing: true }),
           }}
           label={`Produits de ${baseList.label}`}
-          onSave={(product, input) => !product.archived && mutations.updateProduct.mutate({ id: product.id, input: { ...input, baseListId: product.baseListId, missing: product.missing } }, ON_ERROR)}
+          onSave={(product, input) => !product.archived && mutations.updateProduct.mutate({ id: product.id, input }, ON_ERROR)}
           toggle={MISSING_TOGGLE((ids, missing) => {
             const open = ids.filter((id) => !all.find((product) => product.id === id)?.archived);
             if (open.length) mutations.setMissing.mutate({ ids: open, missing }, ON_ERROR);

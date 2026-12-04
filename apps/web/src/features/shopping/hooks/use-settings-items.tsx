@@ -3,7 +3,7 @@ import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { listMutations, itemMutations } from '../../../components/settings/settings-api';
 import type { SettingsItemKind } from '../../../components/settings/SettingsItemForm';
 import { unarchived } from '../../../lib/archive';
-import { useShoppingData, useShoppingMutations, type ShoppingCategory, type ShoppingStorage, type ShoppingStore, type ShoppingUnit } from '../api';
+import { shoppingKey, useShoppingData, useShoppingMutations, type ShoppingCategory, type ShoppingStorage, type ShoppingStore, type ShoppingUnit } from '../api';
 import { UNIT_COLOR } from '../lib/shopping-format';
 
 /** Deletion of an item of a list, besides its form (the settings list deletes it). */
@@ -15,7 +15,7 @@ type WithRemove = { remove: (id: string) => Promise<unknown> };
  */
 export function useStoreItems(): SettingsItemKind<ShoppingStore> & WithRemove {
   const { createStore, updateStore, deleteStore } = useShoppingMutations();
-  return { kind: 'SHOPPING_STORE', schema: labelFormSchema, ...listMutations({ create: createStore, update: updateStore, remove: deleteStore }) };
+  return { kind: 'SHOPPING_STORE', shownIn: [shoppingKey], schema: labelFormSchema, ...listMutations({ create: createStore, update: updateStore, remove: deleteStore }, undefined) };
 }
 
 /**
@@ -24,7 +24,7 @@ export function useStoreItems(): SettingsItemKind<ShoppingStore> & WithRemove {
  */
 export function useStorageItems(): SettingsItemKind<ShoppingStorage> & WithRemove {
   const { createStorage, updateStorage, deleteStorage } = useShoppingMutations();
-  return { kind: 'SHOPPING_STORAGE', schema: labelFormSchema, ...listMutations({ create: createStorage, update: updateStorage, remove: deleteStorage }) };
+  return { kind: 'SHOPPING_STORAGE', shownIn: [shoppingKey], schema: labelFormSchema, ...listMutations({ create: createStorage, update: updateStorage, remove: deleteStorage }, undefined) };
 }
 
 /**
@@ -35,6 +35,7 @@ export function useUnitItems(): SettingsItemKind<ShoppingUnit> & WithRemove {
   const { createUnit, updateUnit, deleteUnit } = useShoppingMutations();
   return {
     kind: 'SHOPPING_UNIT',
+    shownIn: [shoppingKey],
     withColor: false,
     schema: labelFormSchema.pick({ label: true }),
     ...listMutations({ create: createUnit, update: updateUnit, remove: deleteUnit }, (values) => ({ label: values.label, color: UNIT_COLOR })),
@@ -58,6 +59,7 @@ export function useShoppingCategoryItems(): SettingsItemKind<ShoppingCategory, {
   const input = (values: { label: string; color: string; parentId: string | null; baseListIds: string[] }) => ({ ...values, color: values.color || null });
   return {
     kind: 'SHOPPING_CATEGORY',
+    shownIn: [shoppingKey],
     schema: shoppingCategorySchema,
     extra: {
       initial: (category) => ({ baseListIds: category?.baseListIds ?? [] }),

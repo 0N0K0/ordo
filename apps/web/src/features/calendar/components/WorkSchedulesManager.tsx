@@ -5,7 +5,7 @@ import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { Fieldset, Group, Stack, Text, Tooltip } from '@mantine/core';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
-import { DEFAULT_SCHEDULE_KIND_LABEL, readReminders, readScheduleCases, readScheduleExceptions, type ReminderFields, type ScheduleCase, type ScheduleException, type WorkScheduleInput, wholeDaysCase, workScheduleSchema } from '@ordo/shared';
+import { DEFAULT_SCHEDULE_KIND_LABEL, firstIssue, readReminders, readScheduleCases, readScheduleExceptions, type ReminderFields, type ScheduleCase, type ScheduleException, wholeDaysCase, workScheduleSchema } from '@ordo/shared';
 import { CalendarStarIcon, ClockIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { RemindersSelect } from '../../../components/inputs/RemindersSelect';
 import { useQueryClient } from '@tanstack/react-query';
@@ -26,7 +26,7 @@ import { openFormPanel } from '../../../components/panels/panels';
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useDeleteSchedules } from '../hooks/use-delete-schedules';
-import { calendarQueryKey, useDefaultScheduleKind, useScheduleTypes, useSlotSourceArchiving, useWorkScheduleMutations, useWorkSchedules, type WorkSchedule } from '../api';
+import { calendarQueryKey, useDefaultScheduleKind, useScheduleTypes, useSlotSourceArchiving, useWorkScheduleMutations, useWorkSchedules, type WorkSchedule, type WorkSchedulePatch } from '../api';
 import { archiveEntry } from '../../../lib/archive';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ScheduleRepetition } from './ScheduleRepetition';
@@ -118,7 +118,8 @@ function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkSchedule
     schema: workScheduleSchema,
   });
   const { form, saving } = useFieldSave(base, {
-    save: schedule ? (_changes, input) => update.mutateAsync({ id: schedule.id, input }) : null,
+    // The fields changed only (its nature is not one of them: a conversion changes it).
+    save: schedule ? (changes) => update.mutateAsync({ id: schedule.id, input: Object.fromEntries(Object.entries(changes).filter(([key]) => key !== 'ephemeris')) as WorkSchedulePatch }) : null,
     schema: workScheduleSchema,
     saved: current && scheduleInputOf(current),
     onBlur: ['label'],
@@ -216,19 +217,19 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
   /**
    * Saves fields of a schedule changed in their cells (its hours and exceptions kept).
    * @param {WorkSchedule} schedule Schedule.
-   * @param {Partial<WorkScheduleInput>} change Change.
+   * @param {WorkSchedulePatch} change Change.
    * @returns {void}
    */
-  const saveSchedule = (schedule: WorkSchedule, change: Partial<WorkScheduleInput>) => {
+  const saveSchedule = (schedule: WorkSchedule, change: WorkSchedulePatch) => {
     // Archived: read only (a bulk change skips it).
     if (schedule.archived) return;
-    const input = { ...scheduleInputOf(schedule), ...change };
-    const result = workScheduleSchema.safeParse(input);
-    if (!result.success) {
-      notifyError(`${result.error.issues[0]?.message ?? 'Valeur invalide.'} Rien n’a été modifié.`);
+    // Checked as the whole schedule, the change alone sent.
+    const issue = firstIssue(workScheduleSchema, { ...scheduleInputOf(schedule), ...change });
+    if (issue) {
+      notifyError(`${issue} Rien n’a été modifié.`);
       return;
     }
-    update.mutate({ id: schedule.id, input }, ON_ERROR);
+    update.mutate({ id: schedule.id, input: change }, ON_ERROR);
   };
   const { perso } = useActiveWorkspace();
   const words = wordsOf(ephemeris, perso);
@@ -270,7 +271,7 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
     first: [{ label: 'Toutes', config: { sorting: [{ id: 'start', desc: true }] } }],
   });
   const cellLabelOf = bulkCellLabels(view, (row) => row.schedule.label);
-  const bulk = bulkSaver<ScheduleRow, Partial<WorkScheduleInput>>(view, (row, change) => Object.keys(change).length > 0 && saveSchedule(row.schedule, change));
+  const bulk = bulkSaver<ScheduleRow, WorkSchedulePatch>(view, (row, change) => Object.keys(change).length > 0 && saveSchedule(row.schedule, change));
 
   return (
     <Stack gap="md">

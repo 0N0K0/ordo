@@ -1,5 +1,7 @@
 import type { SheetCategoryInput, SheetInput, SheetItemInput, SheetLinkInput } from '@ordo/shared';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
+import { sheetKey, sheetListsKey, sheetsKey } from '../../../lib/query-keys';
+import { sheetTouchedKeys } from '../lib/touched-keys';
 import { shoppingKey } from '../../shopping/api';
 import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
@@ -18,7 +20,7 @@ export type ChecklistItem = Checklist['items'][number];
 /** Owner of sheets and checklists: a routine or an event (an occurrence for its checklist), or a task. */
 export type SheetOwner = { routineId: string } | { eventId: string } | { taskId: string };
 
-export const sheetsKey = ['sheets'] as const;
+export { sheetsKey };
 
 /**
  * Variables of an owner: one of a routine, an event and a task.
@@ -158,8 +160,16 @@ const CreateSheet = graphql(`
   }
 `);
 const UpdateSheet = graphql(`
-  mutation UpdateSheet($id: ID!, $input: SheetInput!) {
-    updateSheet(id: $id, input: $input)
+  mutation UpdateSheet($id: ID!, $input: SheetPatch!) {
+    updateSheet(id: $id, input: $input) {
+      id
+      archived
+      label
+      note
+      projectId
+      categoryIds
+      updatedAt
+    }
   }
 `);
 const AddSheetItem = graphql(`
@@ -271,7 +281,7 @@ const DeleteChecklistItem = graphql(`
  * @returns {object} Query.
  */
 export function useSheets(projectId: string | null = null) {
-  return useQuery({ queryKey: [...sheetsKey, 'all', projectId], queryFn: async () => (await execute(SheetsDocument, { projectId })).sheets });
+  return useQuery({ queryKey: [...sheetListsKey, projectId], queryFn: async () => (await execute(SheetsDocument, { projectId })).sheets });
 }
 
 /**
@@ -280,7 +290,7 @@ export function useSheets(projectId: string | null = null) {
  * @returns {object} Query.
  */
 export function useSheet(id: string | undefined) {
-  return useQuery({ enabled: Boolean(id), queryKey: [...sheetsKey, 'one', id], queryFn: async () => (await execute(SheetDocument, { id: id! })).sheet });
+  return useQuery({ enabled: Boolean(id), queryKey: [...sheetKey, id], queryFn: async () => (await execute(SheetDocument, { id: id! })).sheet });
 }
 
 /**
@@ -329,7 +339,15 @@ function useSheetMutation<V, R>(fn: (variables: V) => Promise<R>) {
 export function useSheetMutations() {
   return {
     create: useSheetMutation(async (input: SheetInput) => (await execute(CreateSheet, { input })).createSheet),
-    update: useSheetMutation(async (variables: { id: string; input: SheetInput }) => (await execute(UpdateSheet, variables)).updateSheet),
+    // Some fields: the sheet written from the answer (its page, the lists); its project, the lists of a project reloaded.
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<SheetInput> }) => (await execute(UpdateSheet, variables)).updateSheet, {
+      invalidate: ({ input }) => sheetTouchedKeys(input),
+      holds: [sheetListsKey, sheetKey],
+      written: (queryClient, sheet) => {
+        writeInLists(queryClient, sheetListsKey, sheet, true);
+        patchQuery<SheetDetail | null>(queryClient, [...sheetKey, sheet.id], (held) => held && { ...held, ...sheet });
+      },
+    }),
     addItem: useSheetMutation(async (variables: { sheetId: string; input: SheetItemInput }) => (await execute(AddSheetItem, variables)).addSheetItem),
     addProducts: useSheetMutation(async (variables: { sheetId: string; productIds: string[] }) => (await execute(AddSheetProducts, variables)).addSheetProducts),
     updateItem: useSheetMutation(async (variables: { id: string; input: SheetItemInput }) => (await execute(UpdateSheetItem, variables)).updateSheetItem),

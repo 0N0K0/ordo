@@ -2,6 +2,7 @@ import { ColorField } from '../inputs/ColorField';
 import { Fieldset, Select, Stack } from '@mantine/core';
 import type { UseFormReturnType } from '@mantine/form';
 import type { ReactNode } from 'react';
+import type { QueryKey } from '@tanstack/react-query';
 import { IconField } from '../inputs/IconField';
 import { formIconProps } from '../inputs/icon-field';
 import { useColorSwatches } from '../../lib/use-color-swatches';
@@ -67,8 +68,10 @@ export interface SettingsItemKind<C extends SettingsItem, E extends object = Rec
   extra?: SettingsItemExtra<C, E>;
   /** Saves a new item, gives its id. */
   create: (values: SettingsItemValues<E>) => Promise<string>;
-  /** Saves an item edited. */
-  update: (id: string, values: SettingsItemValues<E>) => Promise<unknown>;
+  /** Saves fields of an item edited, given those changed and its values as saved before: only those changed are sent (`itemMutations`). */
+  update: (id: string, changes: Partial<SettingsItemValues<E>>, saved: SettingsItemValues<E>) => Promise<unknown>;
+  /** Queries showing the items of the list (selects, tables, filters…): reloaded once the look or the order of one changes. */
+  shownIn: readonly QueryKey[];
   /** Asks what archiving or restoring an item loses (the kinds of schedules: occurrences of routines). Optional. Default = never asked. */
   confirmLoss?: LossConfirmation;
   /** What archiving an item loses for good (the subscriptions of other workspaces to a calendar or a kind), read on the items reloaded first. Optional. Default = archived at once. */
@@ -129,6 +132,7 @@ export function SettingsItemForm<C extends SettingsItem, E extends object = Reco
   extra,
   create,
   update,
+  shownIn,
   onDone,
 }: SettingsItemFormProps<C, E>) {
   const swatches = useColorSwatches();
@@ -138,7 +142,7 @@ export function SettingsItemForm<C extends SettingsItem, E extends object = Reco
   const tree = openedTree && (live ?? openedTree);
   // Archived (elsewhere, the panel open): read only, as an archived item everywhere.
   const readOnly = Boolean(item?.archived);
-  const look = useSettingsItemLook();
+  const look = useSettingsItemLook(shownIn);
   const parentColor = tree && parentId ? categoryTree(tree).find((placed) => placed.category.id === parentId)?.color : null;
   /**
    * Values of the form for an item (its image neither chosen nor removed), or for a new one.
@@ -167,17 +171,20 @@ export function SettingsItemForm<C extends SettingsItem, E extends object = Reco
     look.mutateAsync({ kind, id, input: { ...(withColor && color !== undefined && { color: color || null }), ...(icon ? { icon } : removeIcon ? { removeIcon: true } : {}) } });
 
   /**
-   * Values of the item for its list (without its image, saved through its look).
-   * @param {FormValues<E>} values Form values.
-   * @returns {SettingsItemValues<E>} Values.
+   * Values of the item for its list (without its image, saved through its look): all of them, or those changed.
+   * @param {Partial<FormValues<E>>} values Form values, or fields changed.
+   * @returns {Partial<SettingsItemValues<E>>} Values.
    */
-  const itemValues = (values: FormValues<E>) => Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'icon' && key !== 'removeIcon')) as SettingsItemValues<E>;
+  const itemValues = (values: Partial<FormValues<E>>) => Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'icon' && key !== 'removeIcon')) as Partial<SettingsItemValues<E>>;
 
   const { form, saving, commit, commitProps } = useFieldSave(base, {
     save: item
-      ? async (changes, values) => {
+      ? // eslint-disable-next-line no-restricted-syntax -- the fields changed only; the input of its list may join several fields (`itemMutations`): its fields that differ from those last sent are sent.
+        async (changes, previous) => {
           const fields = Object.keys(changes);
-          if (fields.some((field) => field !== 'icon' && field !== 'removeIcon' && !(withColor && field === 'color'))) await update(item.id, itemValues(values));
+          // The fields changed of the list, and its values as last sent: the list sends the fields of its input that
+          // differ from those (one put back before the list is reloaded too).
+          if (fields.some((field) => field !== 'icon' && field !== 'removeIcon' && !(withColor && field === 'color'))) await update(item.id, itemValues(changes), itemValues(previous) as SettingsItemValues<E>);
           if (fields.some((field) => field === 'icon' || field === 'removeIcon' || (withColor && field === 'color'))) await saveLook(item.id, changes);
         }
       : null,
@@ -190,7 +197,7 @@ export function SettingsItemForm<C extends SettingsItem, E extends object = Reco
   const callbacks = formCallbacks(form, 'Ajout enregistré.', (id: string) => onDone(id));
   const { run: add, loading: pending } = useAsyncAction(
     async (values: FormValues<E>) => {
-      const id = await create(itemValues(values));
+      const id = await create(itemValues(values) as SettingsItemValues<E>);
       if (values.icon || withColor) await saveLook(id, { color: values.color, icon: values.icon });
       return id;
     },

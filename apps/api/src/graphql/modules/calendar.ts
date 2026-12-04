@@ -1,6 +1,6 @@
 import { linkedDocumentsInputFields } from '../document-fields';
 import { done } from '../errors';
-import { EVENT_SCOPES, readReminders, RULE_EXCEPTION_KINDS } from '@ordo/shared';
+import { EVENT_SCOPES, readReminders, RULE_EXCEPTION_KINDS, type CalendarEventInput as CalendarEventInputValues } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as categories from '../../services/calendar/calendar-categories';
 import * as calendars from '../../services/calendar/calendars';
@@ -9,13 +9,13 @@ import * as schedules from '../../services/calendar/work-schedules';
 import { settleScheduleChange } from '../../services/routines/routines';
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder, type BuilderTypes } from '../builder';
-import { locatedInput, locationInputFields, TRAVEL_DESCRIPTIONS, travelInputFields } from '../located-fields';
+import { locatedChanges, locatedInput, locationInputFields, TRAVEL_DESCRIPTIONS, travelInputFields } from '../located-fields';
 import { ItemLinkInput, ItemLinkRef } from '../link-fields';
 import { ReminderInput, ReminderRef } from '../reminder-fields';
 import { BIRTH_DATE_DESCRIPTION } from '../person-fields';
 import * as birthdays from '../../services/calendar/birthdays';
 import { chosenRule, CONFIRM_LOSS_DESCRIPTION, MOVED_RULE_DESCRIPTION } from '../occurrence-fields';
-import { LabelColorInput, labelMutations, labelObject } from '../label-inputs';
+import { LabelColorInput, LabelColorPatch, labelMutations, labelObject, TreeItemPatch } from '../label-inputs';
 import { reloaded } from '../reload';
 import { unchecked } from '../unchecked';
 
@@ -325,6 +325,20 @@ const ScheduleTypeInput = builder.inputType('ScheduleTypeInput', {
   }),
 });
 
+const ScheduleTypePatch = builder.inputType('ScheduleTypePatch', {
+  description: 'Changes of a kind of time slots (omitted fields unchanged; its nature changes by a conversion only).',
+  fields: (t) => ({
+    label: t.string(),
+    color: t.string(),
+    dayDisplay: t.string(),
+    dayBar: t.boolean(),
+    monthDisplay: t.string(),
+    unavailable: t.boolean({ description: '« Indisponible »: nothing is scheduled during the slots of its schedules (they take it).' }),
+    budgetContext: t.boolean({ description: 'Éphémérides only: « Sert de contexte au budget ».' }),
+    sharedContext: t.boolean({ description: 'Budget context only: « Partagé entre espaces ».' }),
+  }),
+});
+
 const DefaultScheduleKindRef = builder.objectRef<schedules.DefaultScheduleKind>('DefaultScheduleKind').implement({
   description: 'Schedules without kind of this workspace: their label, color (none: the green of working hours) and display.',
   fields: (t) => ({
@@ -431,6 +445,20 @@ const WorkScheduleInput = builder.inputType('WorkScheduleInput', {
   }),
 });
 
+const WorkSchedulePatch = builder.inputType('WorkSchedulePatch', {
+  description: 'Changes of a schedule (omitted fields unchanged).',
+  fields: (t) => ({
+    label: t.string(),
+    startDate: t.field({ type: 'Date' }),
+    endDate: t.field({ type: 'Date', description: 'Null: no end.' }),
+    cases: t.field({ type: 'JSON', description: 'Cases (shared schedule case shape).' }),
+    exceptions: t.field({ type: 'JSON', description: 'Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), reason?, cases }.' }),
+    typeId: t.id({ description: 'Kind of time it plans; null: working hours (or, an éphéméride, no kind).' }),
+    unavailable: t.boolean({ description: 'Without kind: « Indisponible » (with one: that of its kind).' }),
+    reminders: t.field({ type: [ReminderInput], description: 'Reminders of an éphéméride, 10 at most.' }),
+  }),
+});
+
 /**
  * Schedule input with omitted optional fields as null.
  * @param {typeof WorkScheduleInput.$inferInput} input GraphQL input.
@@ -471,6 +499,35 @@ const CalendarEventInput = builder.inputType('CalendarEventInput', {
     taskIds: t.idList({ description: 'Tasks the event is about (none when omitted).' }),
     ...linkedDocumentsInputFields(t, 'none: none'),
     routineLinks: t.field({ type: [EventRoutineLinkInput], description: 'Routines of a day of the occurrence it is about (its other days kept); none when omitted.' }),
+  }),
+});
+
+const CalendarEventPatch = builder.inputType('CalendarEventPatch', {
+  description: 'Changes of a one-off event (omitted fields unchanged); times are Paris times, all-day events have none.',
+  fields: (t) => ({
+    label: t.string(),
+    description: t.string({ description: 'Empty: none.' }),
+    ...locationInputFields(t, 'Null: none (its point too).'),
+    links: t.field({ type: [ItemLinkInput] }),
+    allDay: t.boolean(),
+    startDate: t.field({ type: 'Date' }),
+    startTime: t.string({ description: 'Null: none.' }),
+    endDate: t.field({ type: 'Date' }),
+    endTime: t.string({ description: 'Null: none.' }),
+    reminders: t.field({ type: [ReminderInput] }),
+    ...travelInputFields(t, 'omitted: unchanged'),
+    projectId: t.id({ description: 'Null: none.' }),
+    calendarId: t.id(),
+    busy: t.boolean(),
+    contributorIds: t.idList(),
+    relationIds: t.idList(),
+    beneficiaryIds: t.idList(),
+    beneficiaryRelationIds: t.idList(),
+    categoryIds: t.idList(),
+    taskIds: t.idList(),
+    libraryDocumentIds: t.idList(),
+    projectResourceIds: t.idList(),
+    routineLinks: t.field({ type: [EventRoutineLinkInput] }),
   }),
 });
 
@@ -620,8 +677,9 @@ builder.mutationFields((t) => ({
   }),
   updateCalendar: t.prismaField({
     type: 'Calendar',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: LabelColorInput, required: true }) },
-    resolve: async (query, _root, { id, input }) => reloaded(prisma.calendar, query, calendars.updateCalendar(id, input)),
+    description: 'Changes some fields of a calendar, checked as the whole calendar.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: LabelColorPatch, required: true }) },
+    resolve: async (query, _root, { id, input }) => reloaded(prisma.calendar, query, calendars.updateCalendar(id, { label: input.label ?? undefined, color: input.color ?? undefined })),
   }),
   deleteCalendar: t.boolean({
     description: 'Deletes a calendar with its events (not the last one of the workspace).',
@@ -646,9 +704,18 @@ builder.mutationFields((t) => ({
   }),
   updateCalendarCategory: t.prismaField({
     type: 'CalendarCategory',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CalendarCategoryInput, required: true }) },
+    description: 'Changes some fields of a category, checked as the whole category.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: TreeItemPatch, required: true }) },
     resolve: async (query, _root, { id, input }) =>
-      reloaded(prisma.calendarCategory, query, categories.updateCalendarCategory(id, { ...input, parentId: input.parentId ?? null })),
+      reloaded(
+        prisma.calendarCategory,
+        query,
+        categories.updateCalendarCategory(id, {
+          label: input.label ?? undefined,
+          color: input.color ?? undefined,
+          ...(input.parentId !== undefined && { parentId: input.parentId ?? null }),
+        }),
+      ),
   }),
   deleteCalendarCategory: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -685,6 +752,25 @@ builder.mutationFields((t) => ({
           written: exceptions?.written ?? [],
         })
       ).id,
+  }),
+  patchCalendarEvent: t.field({
+    type: [EventOccurrence],
+    description: 'Changes some fields of a one-off event (its panel, saved field by field), checked as the whole event; a recurring one is refused (changed for a scope chosen: updateCalendarEvent). Gives back its occurrence as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CalendarEventPatch, required: true }), confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }) },
+    resolve: (_root, { id, input, confirmLoss }) =>
+      events.patchCalendarEvent(
+        id,
+        {
+          ...(Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined && value !== null)) as Partial<CalendarEventInputValues>),
+          ...(input.description !== undefined && { description: input.description || null }),
+          ...locatedChanges(input),
+          ...(input.startTime !== undefined && { startTime: input.startTime ?? null }),
+          ...(input.endTime !== undefined && { endTime: input.endTime ?? null }),
+          ...(input.projectId !== undefined && { projectId: input.projectId ?? null }),
+          ...(input.routineLinks && { routineLinks: input.routineLinks.map((link) => ({ routineId: link.routineId, date: link.date, ...(link.shownDate && { shownDate: link.shownDate }) })) }),
+        },
+        confirmLoss ?? false,
+      ),
   }),
   setCalendarEventCalledOff: t.boolean({
     description: 'Cancels an event, kept in the calendar struck through, or restores it; for a recurring one, the occurrence, it and the following ones, or the whole series.',
@@ -753,10 +839,30 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { input, confirmLoss, copyOf }) =>
       (await schedules.createWorkSchedule(scheduleInput(input), (change) => settleScheduleChange({ apply: change }, confirmLoss ?? false), copyOf ?? null)).id,
   }),
-  updateWorkSchedule: t.boolean({
-    description: 'Changes a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed.',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: WorkScheduleInput, required: true }), confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }) },
-    resolve: (_root, { id, input, confirmLoss }) => done(schedules.updateWorkSchedule(id, scheduleInput(input), (change) => settleScheduleChange({ apply: change }, confirmLoss ?? false))),
+  updateWorkSchedule: t.prismaField({
+    type: 'WorkSchedule',
+    description:
+      'Changes some fields of a schedule, checked as the whole schedule; a change of its slots (period, cases, exceptions, kind, « Indisponible ») makes the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed; its label or reminders change nothing of them. Gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: WorkSchedulePatch, required: true }), confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }) },
+    resolve: (query, _root, { id, input, confirmLoss }) =>
+      reloaded(
+        prisma.workSchedule,
+        query,
+        schedules.updateWorkSchedule(
+          id,
+          {
+            label: input.label ?? undefined,
+            startDate: input.startDate ?? undefined,
+            ...(input.endDate !== undefined && { endDate: input.endDate ?? null }),
+            ...(input.cases != null && { cases: unchecked(input.cases) }),
+            ...(input.exceptions != null && { exceptions: unchecked(input.exceptions) }),
+            ...(input.typeId !== undefined && { typeId: input.typeId ?? null }),
+            unavailable: input.unavailable ?? undefined,
+            reminders: input.reminders ?? undefined,
+          },
+          (change) => settleScheduleChange({ apply: change }, confirmLoss ?? false),
+        ),
+      ),
   }),
   setWorkScheduleEphemeris: t.boolean({
     description:
@@ -785,7 +891,7 @@ builder.mutationFields((t) => ({
 labelMutations(
   'ScheduleType',
   schedules.scheduleTypes,
-  { create: ScheduleTypeInput, update: ScheduleTypeInput },
+  { create: ScheduleTypeInput, update: ScheduleTypePatch },
   { delete: 'Deletes a kind of time slots (its schedules stay, without kind); the occurrences of routines it makes disappear lose their comments, once confirmed.' },
   (id, confirmLoss) => schedules.deleteScheduleType(id, (change) => settleScheduleChange({ apply: change }, confirmLoss)),
   // « Indisponible » changed: the occurrences of routines it makes disappear lose their comments, once confirmed.

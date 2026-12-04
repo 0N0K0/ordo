@@ -23,7 +23,8 @@ import { documentGroups } from '../../documents/lib/document-keys';
 import { useDocumentOptions } from '../../documents/api';
 import { SupportingDocumentsSelect } from './SupportingDocumentsSelect';
 import { EntryLinkSelect, LinkBadge } from './entry-links';
-import { entryPayload, entryValues, type EntryValues } from '../lib/entry-values';
+import { entryValues, type EntryValues } from '../lib/entry-values';
+import { entryPatch, entryPayload } from '../lib/entry-patch';
 import { useCategoryCreators, useEntryCreators } from '../hooks/use-settings-items';
 import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { useActiveWorkspace } from '../../workspaces/api';
@@ -116,8 +117,8 @@ interface EntryFormProps {
  * counterparty), category and method of its direction, project, description and linked entries; a forecast may repeat,
  * an actual entry settles invoices (money in) or refunds credit notes (money out), Ordo or imported. A new entry is a
  * form with « Ajouter »; an existing one, its panel, saves each field as soon as it changes (texts, amounts and the
- * settled documents on leaving them, `useFieldSave`): the whole entry each time, its split (edited in the
- * table only) as the cache holds it. Archived, it is read only.
+ * settled documents on leaving them, `useFieldSave`): that field only (`entryPatch`), its split (edited in the table
+ * only) sent from here only when its direction changes (its categories emptied, its amounts signed again). Archived, it is read only.
  * @param {EntryFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -142,7 +143,8 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
   const current = entry && (cached ?? entry);
   const readOnly = Boolean(current?.archived);
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
-    save: entry ? (_changes, input) => updateEntry.mutateAsync({ id: entry.id, input: entryPayload(input) }) : null,
+    // eslint-disable-next-line no-restricted-syntax -- the fields changed only (`entryPatch`); its direction is the sign of its amount and of its lines in the API, read from the values as saved.
+    save: entry ? (changes, previous) => updateEntry.mutateAsync({ id: entry.id, input: entryPatch(changes, previous) }) : null,
     schema: treasuryEntrySchema,
     saved: current && entryValues(current, { status: current.status, copy: false, accountId: current.accountId }),
     onBlur: ON_BLUR,
@@ -258,7 +260,8 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
                     direction: direction as EntryValues['direction'],
                     allocations: [],
                     categoryId: null,
-                    lines: values.lines.map((line) => ({ ...line, categoryId: null })),
+                    // Split only: its lines lose their category.
+                    ...(values.lines.length > 0 && { lines: values.lines.map((line) => ({ ...line, categoryId: null })) }),
                     methodId: method && (direction === 'IN' ? method.incoming : method.outgoing) ? method.id : null,
                   });
                 }}

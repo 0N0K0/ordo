@@ -1,5 +1,7 @@
 import { keepPreviousData, useIsFetching, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
+import { mailQueryKey, mailSearchResultsKey } from '../../../lib/query-keys';
+import { mailAccountTouchedKeys, mailSearchTouchedKeys } from '../lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import type { LinkedMailFieldsFragment, MailDraftQuery, SaveMailDraftInput, MailAccountFieldsFragment, MailAccountInput, MailViewFieldsFragment, SendMailInput } from '../../../graphql/graphql';
@@ -201,9 +203,9 @@ const CreateMailAccountDocument = graphql(`
 `);
 
 const UpdateMailAccountDocument = graphql(`
-  mutation UpdateMailAccount($id: ID!, $input: MailAccountInput!) {
+  mutation UpdateMailAccount($id: ID!, $input: MailAccountPatch!) {
     updateMailAccount(id: $id, input: $input) {
-      id
+      ...MailAccountFields
     }
   }
 `);
@@ -325,13 +327,19 @@ const SendMailDocument = graphql(`
 const MailLabelsDocument = graphql(`
   query MailLabels {
     mailLabels {
-      id
-      archived
-      label
-      color
-      iconUrl
-      position
+      ...MailLabelFields
     }
+  }
+`);
+
+graphql(`
+  fragment MailLabelFields on MailLabel {
+    id
+    archived
+    label
+    color
+    iconUrl
+    position
   }
 `);
 
@@ -396,7 +404,7 @@ const CreateMailLabelDocument = graphql(`
 const UpdateMailLabelDocument = graphql(`
   mutation UpdateMailLabel($id: ID!, $input: LabelColorPatch!) {
     updateMailLabel(id: $id, input: $input) {
-      id
+      ...MailLabelFields
     }
   }
 `);
@@ -425,13 +433,19 @@ const CancelScheduledMailDocument = graphql(`
   }
 `);
 
+graphql(`
+  fragment MailSearchFields on MailSearch {
+    id
+    label
+    criteria
+    position
+  }
+`);
+
 const MailSearchesDocument = graphql(`
   query MailSearches {
     mailSearches {
-      id
-      label
-      criteria
-      position
+      ...MailSearchFields
     }
   }
 `);
@@ -509,8 +523,10 @@ const CreateMailSearchDocument = graphql(`
 `);
 
 const UpdateMailSearchDocument = graphql(`
-  mutation UpdateMailSearch($id: ID!, $input: MailSearchInput!) {
-    updateMailSearch(id: $id, input: $input)
+  mutation UpdateMailSearch($id: ID!, $input: MailSearchPatch!) {
+    updateMailSearch(id: $id, input: $input) {
+      ...MailSearchFields
+    }
   }
 `);
 
@@ -549,17 +565,21 @@ async function fetchScheduled() {
   return (await execute(ScheduledMailsDocument)).scheduledMails;
 }
 
-export const mailQueryKey = ['mail'] as const;
+export { mailQueryKey };
 
 /** Key of the mail accounts. */
 const mailAccountsKey = [...mailQueryKey, 'accounts'];
+/** Key of the search folders. */
+const mailSearchesKey = [...mailQueryKey, 'searches'];
+/** Key of the flags. */
+const mailLabelsKey = [...mailQueryKey, 'labels'];
 
 /**
  * Search folders.
  * @returns {UseQueryResult} Query state.
  */
 export function useMailSearches() {
-  return useQuery({ queryKey: [...mailQueryKey, 'searches'], queryFn: fetchSearches });
+  return useQuery({ queryKey: mailSearchesKey, queryFn: fetchSearches });
 }
 
 /**
@@ -569,7 +589,7 @@ export function useMailSearches() {
  */
 export function useMailSearchResults(params: { id: string; page: number } | { criteria: MailSearchCriteria; page: number; sort?: MailSearchSortBy; ascending?: boolean } | null) {
   return useQuery({
-    queryKey: [...mailQueryKey, 'search-results', params],
+    queryKey: [...mailSearchResultsKey, params],
     queryFn: async () =>
       params && 'criteria' in params
         ? (await execute(MailAdvancedSearchDocument, { criteria: params.criteria, page: params.page, sort: params.sort, ascending: params.ascending })).mailAdvancedSearch
@@ -588,7 +608,12 @@ export function useMailSearchResults(params: { id: string; page: number } | { cr
 export function useMailSearchMutations() {
   return {
     create: useMailMutation(async (input: MailSearchInput) => (await execute(CreateMailSearchDocument, { input })).createMailSearch),
-    update: useMailMutation(async (variables: { id: string; input: MailSearchInput }) => (await execute(UpdateMailSearchDocument, variables)).updateMailSearch),
+    // Some fields: the folder written from the answer; its criteria, its mails found again (its label, nothing).
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<MailSearchInput> }) => (await execute(UpdateMailSearchDocument, variables)).updateMailSearch, {
+      invalidate: ({ input }) => mailSearchTouchedKeys(input),
+      holds: [mailSearchesKey],
+      written: (queryClient, search) => patchQuery<MailSearch[]>(queryClient, mailSearchesKey, (list) => replacedById(list, search)),
+    }),
     remove: useMailMutation(async (id: string) => (await execute(DeleteMailSearchDocument, { id })).deleteMailSearch),
   };
 }
@@ -598,7 +623,7 @@ export function useMailSearchMutations() {
  * @returns {UseQueryResult} Query state.
  */
 export function useMailLabels() {
-  return useQuery({ queryKey: [...mailQueryKey, 'labels'], queryFn: fetchLabels });
+  return useQuery({ queryKey: mailLabelsKey, queryFn: fetchLabels });
 }
 
 /**
@@ -753,7 +778,12 @@ export function useMailAccountMutations() {
       mutationFn: async (variables: { input: MailAccountInput; id?: string }) => (await execute(TestMailAccountDocument, variables)).testMailAccount,
     }),
     create: useMailMutation(async (input: MailAccountInput) => (await execute(CreateMailAccountDocument, { input })).createMailAccount),
-    update: useMailMutation(async (variables: { id: string; input: MailAccountInput }) => (await execute(UpdateMailAccountDocument, variables)).updateMailAccount),
+    // Some settings: the account written from the answer; its connection, every mail view reloaded (folders, mails).
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<MailAccountInput> }) => (await execute(UpdateMailAccountDocument, variables)).updateMailAccount, {
+      invalidate: ({ input }) => mailAccountTouchedKeys(input),
+      holds: [mailAccountsKey],
+      written: (queryClient, account) => patchQuery<MailAccount[]>(queryClient, mailAccountsKey, (list) => replacedById(list, account)),
+    }),
     // Its signature touches only its account: written from the answer, nothing reloaded.
     setSignature: useInvalidatingMutation(async (variables: { id: string; signature: string }) => (await execute(SetMailSignatureDocument, variables)).setMailSignature, {
       invalidate: [],
@@ -809,7 +839,12 @@ export function useMailFolderMutations() {
 export function useMailLabelMutations() {
   return {
     create: useMailMutation(async (input: { label: string; color: string }) => (await execute(CreateMailLabelDocument, { input })).createMailLabel),
-    update: useMailMutation(async (variables: { id: string; input: { label: string; color: string } }) => (await execute(UpdateMailLabelDocument, variables)).updateMailLabel),
+    // Its label or its color: the flag written from the answer, nothing reloaded (the mails show it from the flags).
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<{ label: string; color: string }> }) => (await execute(UpdateMailLabelDocument, variables)).updateMailLabel, {
+      invalidate: [],
+      holds: [mailLabelsKey],
+      written: (queryClient, flag) => writeInLists(queryClient, mailLabelsKey, flag),
+    }),
     remove: useMailMutation(async (id: string) => (await execute(DeleteMailLabelDocument, { id })).deleteMailLabel),
   };
 }

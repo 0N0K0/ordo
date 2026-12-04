@@ -30,6 +30,7 @@ Un élément créé va **en fin** de sa liste : `nextPositionIn(model, where)` d
 
 Arbres de réglages (`treeListService`) : catégories de routines, de courses, de trésorerie, d'agenda, emplacements de stock, lieux ; et arbres métier propres (projets, tâches, routines parentes, dossiers de la bibliothèque). Les tâches et les routines ont un seul ordre global (pas d'ordre parmi les frères) ; l'arbre affiché range les frères dans cet ordre.
 
+- Une modification (`update`) prend les champs donnés sur ceux que l’élément a (un champ omis reste tel qu’il est : un patch), vérifiés comme l’élément entier.
 - Le parent doit exister (« X parente introuvable. » selon le message du domaine) et ne peut pas être l'élément ni un de ses descendants (message de boucle du domaine, ex. « Une zone ne peut pas être dans elle-même. ») : `assertTreeParent`, via `isUnderOrSelf`.
 - Un parent archivé ne reçoit pas de nouvel enfant (les enfants existants restent).
 - `move(id, parentId, index)` : change de parent (si différent), puis place à l'index parmi les nouveaux frères ; sans index, l'élément reste en dernier.

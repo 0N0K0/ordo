@@ -97,6 +97,21 @@ Les blocs des routines et des tâches, le temps occupé et l’alerte de surchar
 2. **Calculer pour elle** : `dayBlocks` et `dayLoad` prennent déjà la personne (`meId`) ; la passer depuis la vue.
 3. **Ses créneaux « Indisponible »** et ses heures disponibles : aujourd’hui ceux de l’espace ; dire s’ils valent pour chacun ou par personne.
 
+## Factures récurrentes : rappel des factures à émettre
+
+### Besoin
+
+Être prévenu qu’une facture récurrente est à émettre, sans ouvrir la facturation. Exemple : le 1er du mois, « Maintenance — Client » apparaît dans « Ma journée » et une alarme sonne, avec « Émettre » à portée de main.
+
+### Ce qui existe
+
+Aucune facture n’est émise automatiquement. Une récurrente dont la prochaine date est aujourd’hui ou passée porte le badge « À émettre » dans le tableau des récurrentes, et « Émettre » crée sa facture en brouillon. Ailleurs, seule la ligne de l’occurrence dans le prévisionnel de trésorerie propose « Émettre ». Voir [Comptabilité](business-rules/finances/accounting.md#factures-récurrentes).
+
+### Ce qu’il faut changer
+
+1. **« Ma journée »** : les récurrentes à émettre (`toIssue`) y figurent, chacune avec sa date et « Émettre ».
+2. **Une alarme** : un rappel le jour de la date d’émission, avec les sonneries des autres rappels (dans l’app et hors de l’app).
+
 ## Brouillons
 
 ### Besoin
@@ -116,3 +131,37 @@ Seuls les documents comptables (devis, factures : un document sans numéro est u
 5. **Sous-éléments** : une tâche ou une routine en brouillon met ses sous-tâches et sous-routines en brouillon, comme l’archivage.
 6. **GitHub** : une tâche en brouillon est un brouillon du tableau GitHub (Projects), sans issue ; passée « Active », elle devient une issue. Le reflet reste exact.
 7. **Base** : une colonne par table concernée, migration en ajout seul, compatible PostgreSQL 9.6, lancée à la main après une requête de contrôle.
+
+## Trésorerie : catégories en entrée et en sortie
+
+### Besoin
+
+Une catégorie de mouvement peut servir à la fois aux entrées et aux sorties. Exemple : « Courses » pour un achat (sortie) et pour un remboursement du magasin (entrée). Une répartition peut mêler entrées et sorties, quel que soit le sens du mouvement : un achat réparti en plusieurs articles, avec une ligne positive pour une réduction globale.
+
+### Ce qui existe
+
+Une catégorie a un seul sens (`direction` : `IN` ou `OUT`) et un arbre par sens : son parent est du même sens. La catégorie d'un mouvement doit être de son sens, celle d'une ligne du sens de la ligne (une ligne positive est une entrée, quel que soit le mouvement). Changer le sens d'une catégorie est refusé si des mouvements l'utilisent. Le sens d'un budget est celui de sa catégorie. Voir [Règles de la trésorerie](business-rules/finances/treasury.md#catégories).
+
+### Ce qu'il faut changer
+
+1. **Le sens d'une catégorie** : entrée, sortie ou les deux. Une catégorie des deux sens sert aux mouvements et aux lignes de chaque sens ; une catégorie d'un seul sens garde sa règle.
+2. **L'arbre** : un parent des deux sens accepte des enfants de tout sens ; un parent d'un seul sens, des enfants de ce sens ou des deux.
+3. **Changer le sens** : élargir (un sens vers les deux) est toujours permis ; restreindre est refusé tant que des mouvements ou des lignes de l'autre sens l'utilisent.
+4. **Les budgets** d'une catégorie des deux sens comptent le solde : entrées moins sorties.
+5. **Base** : `direction` accepte une troisième valeur, migration en ajout seul, compatible PostgreSQL 9.6, lancée à la main après une requête de contrôle.
+
+## Import CSV de tâches dans l’interface
+
+### Besoin
+
+Importer dans un projet les tâches d’un tableau CSV depuis l’interface : dépôt du fichier, correspondance des colonnes, aperçu, rapport.
+
+### Ce qui existe
+
+La commande `npm run tasks:import` importe un tableau aux colonnes fixes dans un projet sans tâche, avec simulation et rapport ; la lecture et les vérifications sont dans le code partagé (`readTaskImport`), utilisables par le web. Voir [Règles : tâches](business-rules/activities/tasks.md#import-dun-tableau-de-tâches). L’import d’un relevé de trésorerie fait déjà dépôt, correspondance des colonnes et aperçu (`StatementImport`).
+
+### Ce qu’il faut changer
+
+1. Une mutation GraphQL autour de `importTasks`, la simulation (`checkTaskImport`) en lecture.
+2. Les colonnes choisies à l’écran au lieu des en-têtes fixes (`TASK_IMPORT_COLUMNS`), comme celles d’un relevé.
+3. L’aperçu et le rapport dans le panneau latéral, les refus ligne par ligne.

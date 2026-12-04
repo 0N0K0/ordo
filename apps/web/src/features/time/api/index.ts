@@ -1,7 +1,6 @@
 import { runningTimersQueryKey, timeQueryKey } from '../../../lib/query-keys';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
-import { replacedById } from '../../../lib/sets';
+import { touchedKeys, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
 import { graphql } from '../../../graphql';
 import type { TimeEntryFieldsFragment } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
@@ -233,8 +232,7 @@ function useTimeMutation<TVariables, TResult>(mutationFn: (variables: TVariables
  * @param {TimeEntry} entry Time saved.
  * @returns {void}
  */
-const writeTimeEntry = (queryClient: QueryClient, entry: TimeEntry) =>
-  queryClient.setQueriesData<TimeEntry[]>({ queryKey: timeQueryKey, predicate: (query) => Array.isArray(query.state.data) }, (list) => list && replacedById(list, entry));
+const writeTimeEntry = (queryClient: QueryClient, entry: TimeEntry) => writeInLists(queryClient, timeQueryKey, entry);
 
 /** Calendar event (its occurrence for a recurring one) a time is spent on, as the API takes it. */
 export interface TimeEventLink {

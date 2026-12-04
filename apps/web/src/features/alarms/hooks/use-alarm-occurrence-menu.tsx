@@ -6,7 +6,7 @@ import { askOccurrenceDeletion } from '../../../components/recurrence/ask-occurr
 import { undoableRepetitionSave } from '../../../components/recurrence/undoable-save';
 import * as fmt from '../../../lib/format';
 import { useAlarmMutations, type Alarm } from '../api';
-import { toAlarmInput } from '../lib/alarm-input';
+import { alarmPatch } from '../lib/alarm-input';
 import { openAlarmExceptions } from '../lib/open-alarm-exceptions';
 import { PencilSimpleIcon } from '@phosphor-icons/react';
 
@@ -23,7 +23,7 @@ import { PencilSimpleIcon } from '@phosphor-icons/react';
  * @returns {(alarm: Alarm, occurrence: AlarmOccurrence) => RowMenuEntry[]} Entries of an occurrence.
  */
 export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEditAll: (alarm: Alarm) => void): (alarm: Alarm, occurrence: AlarmOccurrence) => RowMenuEntry[] {
-  const { update } = useAlarmMutations();
+  const { patch } = useAlarmMutations();
   /**
    * Saves another repetition of an alarm, its toast with « Annuler » back to the repetition it had
    * (`undoableRepetitionSave`).
@@ -34,7 +34,7 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
    * @returns {void}
    */
   const save = (alarm: Alarm, recurrence: Recurrence, done: string, before: Recurrence) =>
-    undoableRepetitionSave((rule, callbacks) => update.mutate({ id: alarm.id, input: toAlarmInput(alarm, { recurrence: rule }) }, callbacks), before)(recurrence, done);
+    undoableRepetitionSave((rule, callbacks) => patch.mutate({ id: alarm.id, input: alarmPatch({ recurrence: rule }, alarm) }, callbacks), before)(recurrence, done);
   return (alarm, occurrence) => {
     const rule = alarmRule(alarm);
     if (!rule || !alarm.startDate) return [];
@@ -82,9 +82,9 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
       },
       // Cancelled, a moved one keeps its other day and time: given back, it is there again.
       occurrence.cancelled
-        ? occurrenceEntry('restore', () => save(alarm, own?.startDate || own?.time ? withException(rule, { ...own, kind: 'MOVED' }) : withoutException(rule, date), `Occurrence du ${day} rétablie.`, rule), update.isPending)
-        : occurrenceEntry('cancel', () => save(alarm, withException(rule, { ...own, date, kind: 'CANCELLED' }), `Occurrence du ${day} annulée.`, rule), update.isPending),
-      occurrenceEntry('delete', () => void remove(), update.isPending),
+        ? occurrenceEntry('restore', () => save(alarm, own?.startDate || own?.time ? withException(rule, { ...own, kind: 'MOVED' }) : withoutException(rule, date), `Occurrence du ${day} rétablie.`, rule), patch.isPending)
+        : occurrenceEntry('cancel', () => save(alarm, withException(rule, { ...own, date, kind: 'CANCELLED' }), `Occurrence du ${day} annulée.`, rule), patch.isPending),
+      occurrenceEntry('delete', () => void remove(), patch.isPending),
     ];
   };
 }

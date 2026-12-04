@@ -2,7 +2,8 @@ import { done } from '../errors';
 import { TRAVEL_MODES } from '@ordo/shared';
 import * as geo from '../../services/core/geo';
 import { iconUrl } from '../../services/core/icons';
-import { builder } from '../builder';
+import { builder, type InputFields } from '../builder';
+import { patchOf } from '../patch-input';
 
 const PlaceRef = builder.objectRef<geo.PlaceView>('Place').implement({
   description: 'Saved place ("Maison", "Bureau"…): an address and its point; or a zone of one (a room of the house), with its point.',
@@ -21,14 +22,26 @@ const PlaceRef = builder.objectRef<geo.PlaceView>('Place').implement({
   }),
 });
 
-const PlaceInput = builder.inputType('PlaceInput', {
-  fields: (t) => ({
-    label: t.string({ required: true }),
-    address: t.string(),
-    lat: t.float({ description: 'None for a zone.' }),
-    lon: t.float({ description: 'None for a zone.' }),
-    parentId: t.id({ description: 'Place a zone is in.' }),
-  }),
+/**
+ * Fields of a place or a zone: its label required for a new one (`required`), or every field optional for a change of
+ * some of them (omitted: unchanged).
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the label is required.
+ * @returns {object} Fields.
+ */
+const placeFields = <R extends boolean>(t: InputFields, required: R) => ({
+  label: t.string({ required }),
+  address: t.string(),
+  lat: t.float({ description: 'None for a zone.' }),
+  lon: t.float({ description: 'None for a zone.' }),
+  parentId: t.id({ description: 'Place a zone is in.' }),
+});
+
+const PlaceInput = builder.inputType('PlaceInput', { fields: (t) => placeFields(t, true) });
+
+const PlacePatch = builder.inputType('PlacePatch', {
+  description: 'Changes of a place or a zone (omitted fields unchanged; a null point: none; a null parent: a place).',
+  fields: (t) => placeFields(t, false),
 });
 
 const GeoPointInput = builder.inputType('GeoPointInput', {
@@ -79,6 +92,14 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id(), input: t.arg({ type: PlaceInput, required: true }) },
     resolve: async (_root, { id, input }) =>
       (await geo.savePlace(id ?? null, { label: input.label, address: input.address ?? '', lat: input.lat ?? null, lon: input.lon ?? null, parentId: input.parentId || null })).id,
+  }),
+  updatePlace: t.boolean({
+    description: 'Changes some fields of a place or a zone, checked as the whole place (refused when archived, or under a new parent archived); under another parent, it goes last.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: PlacePatch, required: true }) },
+    resolve: (_root, { id, input }) => {
+      const changes = patchOf(input, ['lat', 'lon', 'parentId']);
+      return done(geo.updatePlace(id, { ...changes, ...(changes.parentId !== undefined && { parentId: changes.parentId || null }) }));
+    },
   }),
   movePlace: t.boolean({
     description: 'Moves a place among the places, or a zone under another place or zone, at an index among its siblings.',

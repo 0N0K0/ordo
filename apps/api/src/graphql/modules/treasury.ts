@@ -42,7 +42,7 @@ import type { ContextEphemeris } from '@ordo/shared';
 import { BY_POSITION, BY_POSITION_NAME } from '../../services/core/ordering';
 import type { TreasuryAccount, WorkSchedule } from '../../generated/prisma/client';
 import { batchedBy } from '../batch';
-import { builder } from '../builder';
+import { builder, type InputFields } from '../builder';
 import { WorkScheduleRef } from './calendar';
 import { LabelColorInput } from '../label-inputs';
 import { parisToday } from '../../today';
@@ -50,6 +50,7 @@ import { fromDecimal } from '../../services/core/decimal';
 import { attachmentUrl } from '../../services/core/attachments';
 import { LINKED_DOCUMENTS, LinkedDocumentRef, linkedDocuments } from '../document-fields';
 import { unchecked } from '../unchecked';
+import { patchOf } from '../patch-input';
 
 // Balances are computed once per request for all documents (lists show many of them).
 const documentCache = new WeakMap<object, Promise<Map<string, tracking.DocumentBalance>>>();
@@ -117,6 +118,16 @@ builder.prismaObject('TreasuryRelation', {
 const RelationInput = builder.inputType('TreasuryRelationInput', {
   fields: (t) => ({
     name: t.string({ required: true }),
+    note: t.string(),
+    contributorId: t.id({ description: 'Contributor this person also is (not a member nor linked to a contact): its details are the relation\'s.' }),
+    ...personDetailsInputFields(t),
+  }),
+});
+
+const RelationPatch = builder.inputType('TreasuryRelationPatch', {
+  description: 'Changes of a relation (omitted fields unchanged; null empties its note and its contributor).',
+  fields: (t) => ({
+    name: t.string(),
     note: t.string(),
     contributorId: t.id({ description: 'Contributor this person also is (not a member nor linked to a contact): its details are the relation\'s.' }),
     ...personDetailsInputFields(t),
@@ -226,6 +237,20 @@ const BudgetInput = builder.inputType('TreasuryBudgetInput', {
     amount: t.float({ required: true }),
     repeatEvery: t.int(),
     repeatUntil: t.string({ description: 'YYYY-MM.' }),
+  }),
+});
+
+const BudgetPatch = builder.inputType('TreasuryBudgetPatch', {
+  description: 'Changes of a budget and of its repetitions (omitted fields unchanged; null empties the fields that may be empty).',
+  fields: (t) => ({
+    month: t.string({ description: 'YYYY-MM.' }),
+    memberId: t.id({ description: 'Null: the app user (unless for a relation).' }),
+    relationId: t.id(),
+    contextId: t.id({ description: 'Null: everyday spending.' }),
+    categoryId: t.id(),
+    amount: t.float(),
+    repeatEvery: t.int({ description: 'Null: that month only.' }),
+    repeatUntil: t.string({ description: 'YYYY-MM; null: no end.' }),
   }),
 });
 
@@ -618,6 +643,11 @@ const AccountInput = builder.inputType('TreasuryAccountInput', {
   }),
 });
 
+const AccountPatch = builder.inputType('TreasuryAccountPatch', {
+  description: 'Changes of an account (omitted fields unchanged).',
+  fields: (t) => ({ label: t.string(), openingBalance: t.float(), openingDate: t.field({ type: 'Date' }) }),
+});
+
 const AllocationInput = builder.inputType('TreasuryAllocationInput', {
   fields: (t) => ({
     documentId: t.id(),
@@ -646,29 +676,41 @@ const LineInput = builder.inputType('TreasuryEntryLineInput', {
   }),
 });
 
-const EntryInput = builder.inputType('TreasuryEntryInput', {
-  fields: (t) => ({
-    accountId: t.id({ required: true }),
-    status: t.field({ type: EntryStatusEnum, required: true }),
-    date: t.field({ type: 'Date', required: true }),
-    valueDate: t.field({ type: 'Date', description: 'The execution date when omitted.' }),
-    label: t.string({ required: true }),
-    amount: t.float({ required: true }),
-    categoryId: t.id(),
-    methodId: t.id(),
-    clientId: t.id(),
-    counterpartyId: t.id(),
-    projectId: t.id(),
-    note: t.string(),
-    url: t.string({ description: 'Page about it on the internet (an online order…).' }),
-    recurrence: t.field({ type: 'JSON', description: 'Forecast: its repetition, its rhythm alone.' }),
-    exceptions: t.field({ type: 'JSON', description: 'Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.' }),
-    allocations: t.field({ type: [AllocationInput], required: true }),
-    linkedEntryIds: t.idList(),
-    libraryDocumentIds: t.idList(),
-    projectResourceIds: t.idList(),
-    lines: t.field({ type: [LineInput], description: 'Split of the amount (none when omitted).' }),
-  }),
+/**
+ * Fields of an entry: those a new entry requires are required (`required`), or every field optional for a change of
+ * some of them (omitted: unchanged).
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the fields a new entry needs are required.
+ * @returns {object} Fields.
+ */
+const entryFields = <R extends boolean>(t: InputFields, required: R) => ({
+  accountId: t.id({ required }),
+  status: t.field({ type: EntryStatusEnum, required }),
+  date: t.field({ type: 'Date', required }),
+  valueDate: t.field({ type: 'Date', description: 'The execution date when omitted (null in a change).' }),
+  label: t.string({ required }),
+  amount: t.float({ required, description: 'Signed: money in positive, money out negative.' }),
+  categoryId: t.id(),
+  methodId: t.id(),
+  clientId: t.id(),
+  counterpartyId: t.id(),
+  projectId: t.id(),
+  note: t.string(),
+  url: t.string({ description: 'Page about it on the internet (an online order…).' }),
+  recurrence: t.field({ type: 'JSON', description: 'Forecast: its repetition, its rhythm alone.' }),
+  exceptions: t.field({ type: 'JSON', description: 'Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.' }),
+  allocations: t.field({ type: [AllocationInput], required }),
+  linkedEntryIds: t.idList(),
+  libraryDocumentIds: t.idList(),
+  projectResourceIds: t.idList(),
+  lines: t.field({ type: [LineInput], description: 'Split of the amount (none when omitted from a new entry); one field, replaced as a whole.' }),
+});
+
+const EntryInput = builder.inputType('TreasuryEntryInput', { fields: (t) => entryFields(t, true) });
+
+const EntryPatch = builder.inputType('TreasuryEntryPatch', {
+  description: 'Changes of an entry (omitted fields unchanged; null empties the fields that may be empty).',
+  fields: (t) => entryFields(t, false),
 });
 
 const CategoryInput = builder.inputType('TreasuryCategoryInput', {
@@ -676,6 +718,16 @@ const CategoryInput = builder.inputType('TreasuryCategoryInput', {
     label: t.string({ required: true }),
     color: t.string({ description: 'Hex color; empty clears it, omitted leaves it.' }),
     direction: t.field({ type: DirectionEnum, required: true }),
+    parentId: t.id(),
+  }),
+});
+
+const CategoryPatch = builder.inputType('TreasuryCategoryPatch', {
+  description: 'Changes of a category (omitted fields unchanged: a parent omitted keeps it where it is, a null parent puts it at the top level; a null or empty color clears it).',
+  fields: (t) => ({
+    label: t.string(),
+    color: t.string(),
+    direction: t.field({ type: DirectionEnum, description: 'Its sub-categories follow; refused while entries use them.' }),
     parentId: t.id(),
   }),
 });
@@ -688,12 +740,58 @@ const PaymentMethodInput = builder.inputType('TreasuryPaymentMethodInput', {
   }),
 });
 
+const PaymentMethodPatch = builder.inputType('TreasuryPaymentMethodPatch', {
+  description: 'Changes of a payment method (omitted fields unchanged).',
+  fields: (t) => ({ label: t.string(), incoming: t.boolean(), outgoing: t.boolean() }),
+});
+
+const CounterpartyPatch = builder.inputType('TreasuryCounterpartyPatch', {
+  description: 'Changes of a counterparty (omitted fields unchanged; a null note: none).',
+  fields: (t) => ({ name: t.string(), note: t.string() }),
+});
+
 const CounterpartyInput = builder.inputType('TreasuryCounterpartyInput', {
   fields: (t) => ({
     name: t.string({ required: true }),
     note: t.string(),
   }),
 });
+
+/**
+ * Documents settled by an entry, as the service reads them.
+ * @param {(typeof AllocationInput.$inferInput)[]} allocations GraphQL input.
+ * @returns {TreasuryEntryInput['allocations']} Service input.
+ */
+const allocationInputs = (allocations: (typeof AllocationInput.$inferInput)[]): TreasuryEntryInput['allocations'] =>
+  allocations.map((allocation) => ({
+    documentId: allocation.documentId ?? null,
+    importedDocumentId: allocation.importedDocumentId ?? null,
+    amount: allocation.amount,
+  }));
+
+/**
+ * Lines of a split entry with their omitted optional fields as null.
+ * @param {(typeof LineInput.$inferInput)[]} lines GraphQL input.
+ * @returns {TreasuryEntryInput['lines']} Service input.
+ */
+const lineInputs = (lines: (typeof LineInput.$inferInput)[]): TreasuryEntryInput['lines'] =>
+  lines.map((line) => ({
+    id: line.id ?? null,
+    relationId: line.relationId ?? null,
+    loan: line.loan ?? false,
+    date: line.date ?? null,
+    projectId: line.projectId ?? null,
+    libraryDocumentIds: line.libraryDocumentIds ?? [],
+    projectResourceIds: line.projectResourceIds ?? [],
+    linkedLineIds: line.linkedLineIds ?? [],
+    linkedEntryIds: line.linkedEntryIds ?? [],
+    label: line.label ?? null,
+    mode: line.mode,
+    value: line.value,
+    memberId: line.memberId ?? null,
+    categoryId: line.categoryId ?? null,
+    contextId: line.contextId ?? null,
+  }));
 
 /**
  * Entry input with omitted optional fields as null.
@@ -715,29 +813,26 @@ const entryInput = (input: typeof EntryInput.$inferInput): TreasuryEntryInput =>
   url: input.url ?? null,
   recurrence: (input.recurrence ?? null) as TreasuryEntryInput['recurrence'],
   exceptions: (input.exceptions ?? undefined) as TreasuryEntryInput['exceptions'],
-  allocations: input.allocations.map((allocation) => ({
-    documentId: allocation.documentId ?? null,
-    importedDocumentId: allocation.importedDocumentId ?? null,
-    amount: allocation.amount,
-  })),
-  lines: (input.lines ?? []).map((line) => ({
-    id: line.id ?? null,
-    relationId: line.relationId ?? null,
-    loan: line.loan ?? false,
-    date: line.date ?? null,
-    projectId: line.projectId ?? null,
-    libraryDocumentIds: line.libraryDocumentIds ?? [],
-    projectResourceIds: line.projectResourceIds ?? [],
-    linkedLineIds: line.linkedLineIds ?? [],
-    linkedEntryIds: line.linkedEntryIds ?? [],
-    label: line.label ?? null,
-    mode: line.mode,
-    value: line.value,
-    memberId: line.memberId ?? null,
-    categoryId: line.categoryId ?? null,
-    contextId: line.contextId ?? null,
-  })),
+  allocations: allocationInputs(input.allocations),
+  lines: lineInputs(input.lines ?? []),
 });
+
+/**
+ * Changes of an entry as the service reads them: omitted fields left undefined (unchanged), null empties those that
+ * may be empty (a null value date: the execution date), the required ones and the exceptions unchanged when null.
+ * @param {typeof EntryPatch.$inferInput} input GraphQL input.
+ * @returns {Partial<TreasuryEntryInput>} Service input.
+ */
+const entryPatch = (input: typeof EntryPatch.$inferInput): Partial<TreasuryEntryInput> => {
+  const { allocations, lines, recurrence, exceptions, ...fields } = patchOf(input, ['valueDate', 'categoryId', 'methodId', 'clientId', 'counterpartyId', 'projectId', 'note', 'url', 'recurrence']);
+  return {
+    ...fields,
+    recurrence: recurrence as TreasuryEntryInput['recurrence'],
+    exceptions: exceptions as TreasuryEntryInput['exceptions'],
+    allocations: allocations && allocationInputs(allocations),
+    lines: lines && lineInputs(lines),
+  };
+};
 
 const PaymentInput = builder.inputType('DocumentPaymentInput', {
   fields: (t) => ({
@@ -912,12 +1007,12 @@ builder.mutationFields((t) => ({
     },
     resolve: async (query, _root, { contributorId, input, confirmLoss }) => reloaded(prisma.contributor, query, team.updateMemberDetails(contributorId, input, peopleSettler(confirmLoss))),
   }),
-  saveTreasuryBudget: t.id({
-    description: 'Creates a budget (without id), or changes one and its repetitions.',
-    args: { id: t.arg.id(), input: t.arg({ type: BudgetInput, required: true }) },
-    resolve: async (_root, { id, input }) =>
+  createTreasuryBudget: t.id({
+    description: 'Creates a budget.',
+    args: { input: t.arg({ type: BudgetInput, required: true }) },
+    resolve: async (_root, { input }) =>
       (
-        await budgets.saveBudget(id ?? null, {
+        await budgets.createBudget({
           ...input,
           memberId: input.memberId ?? null,
           relationId: input.relationId ?? null,
@@ -927,20 +1022,39 @@ builder.mutationFields((t) => ({
         })
       ).id,
   }),
+  updateTreasuryBudget: t.prismaField({
+    type: 'TreasuryBudget',
+    description: 'Changes some fields of a budget and of its repetitions, checked as the whole budget; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: BudgetPatch, required: true }) },
+    resolve: (query, _root, { id, input }) =>
+      reloaded(
+        prisma.treasuryBudget,
+        query,
+        budgets.updateBudget(id, patchOf(input, ['memberId', 'relationId', 'contextId', 'repeatEvery', 'repeatUntil'])),
+      ),
+  }),
   deleteTreasuryBudget: t.boolean({
     description: 'Deletes a budget and its repetitions.',
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(budgets.deleteBudget(id)),
   }),
-  saveTreasuryRelation: t.id({
-    description: 'Creates a relation (without id) or changes one.',
+  createTreasuryRelation: t.id({
+    description: 'Creates a relation.',
     args: {
-      id: t.arg.id(),
       input: t.arg({ type: RelationInput, required: true }),
+      confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday applies (birth date, contributor; slot conditions).` }),
+    },
+    resolve: async (_root, { input, confirmLoss }) => (await team.saveRelation(null, { ...input, note: input.note ?? null, contributorId: input.contributorId ?? null }, peopleSettler(confirmLoss))).id,
+  }),
+  updateTreasuryRelation: t.prismaField({
+    type: 'TreasuryRelation',
+    description: 'Changes some fields of a relation, checked as the whole relation; gives it back as saved.',
+    args: {
+      id: t.arg.id({ required: true }),
+      input: t.arg({ type: RelationPatch, required: true }),
       confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday moved or gone (birth date, contributor; slot conditions).` }),
     },
-    resolve: async (_root, { id, input, confirmLoss }) =>
-      (await team.saveRelation(id ?? null, { ...input, note: input.note ?? null, contributorId: input.contributorId ?? null }, peopleSettler(confirmLoss))).id,
+    resolve: (query, _root, { id, input, confirmLoss }) => reloaded(prisma.treasuryRelation, query, team.saveRelation(id, patchOf(input, ['note', 'contributorId', 'birthDate', 'birthdayReminders', 'emails', 'phones']) as team.RelationChanges, peopleSettler(confirmLoss))),
   }),
   deleteTreasuryRelation: t.boolean({
     description: "Deletes a relation: its budgets go with it, its lines become the app user's.",
@@ -1020,8 +1134,10 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { input }) => (await treasury.createAccount(input as TreasuryAccountInput)).id,
   }),
   updateTreasuryAccount: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: AccountInput, required: true }) },
-    resolve: (_root, { id, input }) => done(treasury.updateAccount(id, input)),
+    description: 'Changes some fields of an account, checked as the whole account.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: AccountPatch, required: true }) },
+    resolve: (_root, { id, input }) =>
+      done(treasury.updateAccount(id, patchOf(input, []))),
   }),
   deleteTreasuryAccount: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -1038,8 +1154,12 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { input }) => (await settings.createCategory(unchecked(input))).id,
   }),
   updateTreasuryCategory: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CategoryInput, required: true }) },
-    resolve: (_root, { id, input }) => done(settings.updateCategory(id, unchecked(input))),
+    description: 'Changes some fields of a category, checked as the whole category.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CategoryPatch, required: true }) },
+    resolve: (_root, { id, input }) =>
+      done(
+        settings.updateCategory(id, patchOf(input, ['color', 'parentId'])),
+      ),
   }),
   moveTreasuryCategory: t.boolean({
     description: 'Moves a category under another one of the same direction (parentId), or to the top level (parentId null), at an index among its siblings (last without).',
@@ -1055,8 +1175,10 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { input }) => (await settings.createPaymentMethod(unchecked(input))).id,
   }),
   updateTreasuryPaymentMethod: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: PaymentMethodInput, required: true }) },
-    resolve: (_root, { id, input }) => done(settings.updatePaymentMethod(id, unchecked(input))),
+    description: 'Changes some fields of a payment method, checked as the whole method.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: PaymentMethodPatch, required: true }) },
+    resolve: (_root, { id, input }) =>
+      done(settings.updatePaymentMethod(id, patchOf(input, []))),
   }),
   deleteTreasuryPaymentMethod: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -1067,8 +1189,9 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { input }) => (await settings.createCounterparty(unchecked(input))).id,
   }),
   updateTreasuryCounterparty: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CounterpartyInput, required: true }) },
-    resolve: (_root, { id, input }) => done(settings.updateCounterparty(id, unchecked(input))),
+    description: 'Changes some fields of a counterparty, checked as the whole counterparty.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CounterpartyPatch, required: true }) },
+    resolve: (_root, { id, input }) => done(settings.updateCounterparty(id, patchOf(input, ['note']))),
   }),
   deleteTreasuryCounterparty: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -1078,9 +1201,11 @@ builder.mutationFields((t) => ({
     args: { input: t.arg({ type: EntryInput, required: true }) },
     resolve: async (_root, { input }) => (await treasury.createEntry(entryInput(input))).id,
   }),
-  updateTreasuryEntry: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: EntryInput, required: true }) },
-    resolve: (_root, { id, input }) => done(treasury.updateEntry(id, entryInput(input))),
+  updateTreasuryEntry: t.prismaField({
+    type: 'TreasuryEntry',
+    description: 'Changes some fields of an entry (its split is one field), checked as the whole entry; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: EntryPatch, required: true }) },
+    resolve: (query, _root, { id, input }) => reloaded(prisma.treasuryEntry, query, treasury.updateEntry(id, entryPatch(input))),
   }),
   deleteTreasuryEntry: t.boolean({
     args: { id: t.arg.id({ required: true }) },

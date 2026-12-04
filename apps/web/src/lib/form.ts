@@ -103,10 +103,11 @@ export function formCallbacks<Values, T = unknown>(
 /** Options of `useFieldSave`: how the fields of an existing item are saved. */
 export interface FieldSaveOptions<Values> {
   /**
-   * Saves fields of the existing item, given those changed and every value as saved once they are (for an update that
-   * takes the whole item). Null: a new item, the form stays a form saved by its button.
+   * Saves fields of the existing item: those changed only (a patch), given with every value as saved before (the last
+   * sent: what a value derived from another field is read from, written as an exception). Null: a new item, the
+   * form stays a form saved by its button.
    */
-  save: ((changes: Partial<Values>, values: Values) => Promise<unknown>) | null;
+  save: ((changes: Partial<Values>, previous: Values) => Promise<unknown>) | null;
   /** Standard schema (zod) of the values, the one of the form: checks a field before it is saved. */
   schema: Schema;
   /** Values of the item as the cache holds them now: followed when they change elsewhere (a cell, another tab). Optional. */
@@ -155,7 +156,7 @@ export interface FieldSave<Values> {
  * @param {unknown} b Value.
  * @returns {boolean} Whether they are the same.
  */
-const sameValue = (a: unknown, b: unknown): boolean => a === b || (!(a instanceof Blob) && !(b instanceof Blob) && JSON.stringify(a ?? null) === JSON.stringify(b ?? null));
+export const sameValue = (a: unknown, b: unknown): boolean => a === b || (!(a instanceof Blob) && !(b instanceof Blob) && JSON.stringify(a ?? null) === JSON.stringify(b ?? null));
 
 /**
  * Field of a path of the form: its first segment (`links.0.url` → `links`).
@@ -254,7 +255,7 @@ export function useFieldSave<Values extends Record<string, unknown>>(base: UseFo
     running.current += 1;
     setPending((count) => count + 1);
     queue.current = queue.current
-      .then(() => save(changes, next))
+      .then(() => save(changes, previous))
       .then(
         (result) => onSaved?.(result, changes),
         (error: unknown) => {

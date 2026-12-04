@@ -53,7 +53,7 @@ const catalogValues = (item?: CatalogItem, vatApplicable?: boolean): CatalogValu
 
 /**
  * Catalogue item form: kind, label, description, unit, price, VAT. A new item is a form with « Ajouter »; an existing
- * one, its panel, saves each field as soon as it changes (texts and the price on leaving them,
+ * one, its panel, saves each field as soon as it changes, that field only (texts and the price on leaving them,
  * `useFieldSave`), the one of the cache followed; archived, it is read only.
  * @param {{ item?: CatalogItem, onDone: () => void }} props Item to edit (none: new item) and close callback.
  * @returns {JSX.Element} Form.
@@ -66,8 +66,8 @@ function CatalogItemForm({ item, onDone }: { item?: CatalogItem; onDone: () => v
   const current = item && (items?.find((candidate) => candidate.id === item.id) ?? item);
   const readOnly = Boolean(current?.archived);
   const { form, saving } = useFieldSave(base, {
-    // The raw values: the API validates (and trims) them.
-    save: item ? (_changes, input) => update.mutateAsync({ id: item.id, input }) : null,
+    // The fields changed, raw: the API validates (and trims) them.
+    save: item ? (changes) => update.mutateAsync({ id: item.id, input: changes }) : null,
     schema: catalogItemSchema,
     saved: current && catalogValues(current),
     onBlur: ['label', 'description', 'unitPrice'],
@@ -125,27 +125,12 @@ export function CatalogPanel() {
   const setArchived = useSetArchived('CATALOG_ITEM', [accountingQueryKey]);
 
   /**
-   * Saves a field of an item changed in its cell.
+   * Saves a field of an item changed in its cell, that field only.
    * @param {CatalogItem} item Item.
    * @param {Partial<CatalogItemInput>} change Change.
    * @returns {void}
    */
-  const saveItem = (item: CatalogItem, change: Partial<CatalogItemInput>) =>
-    update.mutate(
-      {
-        id: item.id,
-        input: {
-          kind: item.kind === 'DISBURSEMENT' ? 'DISBURSEMENT' : 'ITEM',
-          label: item.label,
-          description: item.description ?? null,
-          unit: item.unit,
-          unitPrice: item.unitPrice,
-          vatRate: item.vatRate,
-          ...change,
-        },
-      },
-      ON_ERROR,
-    );
+  const saveItem = (item: CatalogItem, change: Partial<CatalogItemInput>) => update.mutate({ id: item.id, input: change }, ON_ERROR);
   const itemComments = useCommentCounts(
     'CATALOG_ITEM',
     (items ?? []).map((item) => item.id),

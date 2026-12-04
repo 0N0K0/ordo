@@ -83,8 +83,8 @@ const ON_BLUR = [
 
 /**
  * Business profile: identity, address, contact, VAT, bank details, default terms and mentions. Each field is saved as
- * soon as it changes (texts, numbers and the address on leaving them, `useFieldSave`), the profile of the
- * cache followed.
+ * soon as it changes, that field only (texts, numbers and the address on leaving them, `useFieldSave`), the profile of
+ * the cache followed.
  * @param {{ profile: CompanyProfile }} props Current profile.
  * @returns {JSX.Element} Form.
  */
@@ -95,7 +95,7 @@ function CompanyForm({ profile }: { profile: CompanyProfile }) {
     schema: companyProfileSchema,
   });
   const { form, saving, fieldProps } = useFieldSave(base, {
-    save: (_changes, values) => update.mutateAsync(values as CompanyProfileInput as never),
+    save: (changes) => update.mutateAsync(changes as Partial<CompanyProfileInput>),
     schema: companyProfileSchema,
     saved: companyValues(profile),
     onBlur: ON_BLUR,

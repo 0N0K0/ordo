@@ -14,7 +14,7 @@ import { parisInstant, parisToday } from '../../../lib/dates';
 import { useAppForm, useFieldSave, formCallbacks, hasFieldError, nestedErrors } from '../../../lib/form';
 import { ProjectSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
-import { calendarQueryKey, fetchEventExceptions, useCalendarCategories, useCalendarEventMutations, useCalendars, type EventOccurrence, type CalendarEventScope, type EventExceptionsChange } from '../api';
+import { calendarQueryKey, fetchEventExceptions, useCalendarCategories, useCalendarEventMutations, useCalendars, type CalendarEventPatch, type EventOccurrence, type CalendarEventScope, type EventExceptionsChange } from '../api';
 import { archivedIds, unarchived, unarchivedOffered } from '../../../lib/archive';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { PostponedBadge } from '../../../components/feedback/PostponedBadge';
@@ -129,7 +129,7 @@ interface SaveTarget {
  */
 export function EventForm({ context, occurrence, defaults, onDone, onDuplicated, scope = 'ALL' }: EventFormProps) {
   const categoryItems = useCalendarCategoryItems();
-  const { create, update } = useCalendarEventMutations();
+  const { create, update, patch } = useCalendarEventMutations();
   // The panel does not follow the cache: the saved timers of the event as saved from it.
   const [savedCountdownIds, setSavedCountdownIds] = useState(occurrence?.savedCountdownIds ?? []);
 
@@ -197,11 +197,24 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   const saveTarget = useRef(target);
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
     save: occurrence
-      ? async (changes, values) => {
+      ? // eslint-disable-next-line no-restricted-syntax -- a one-off event sends the fields changed only; a repetition given, or a series, is saved whole for its scope (read from the values as saved).
+        async (changes, previous) => {
           const now = saveTarget.current;
+          // A one-off event staying one: the fields changed only. A repetition given, or a series, is saved whole for its
+          // scope.
+          if (now.occurrenceDate === null && !('recurrence' in changes) && !(EXCEPTIONS_FIELD in changes)) {
+            // Its hours by weekday are those of a weekly series: none on a one-off event.
+            await patch.mutateAsync({ id: now.eventId, input: Object.fromEntries(Object.entries(changes).filter(([key]) => key !== 'weekdayHours')) as CalendarEventPatch });
+            // Its first day moved: a repetition given later starts from it.
+            if (changes.startDate) {
+              saveTarget.current = { ...now, ruleStart: changes.startDate };
+              setTarget(saveTarget.current);
+            }
+            return;
+          }
           // Exceptions restored or changed in the modal: a value of the form committed with the repetition (taken when
           // committed, never sent with another save), all or nothing; not a field of the event.
-          const { [EXCEPTIONS_FIELD]: given, ...input } = values;
+          const { [EXCEPTIONS_FIELD]: given, ...input } = { ...previous, ...changes };
           const exceptions = EXCEPTIONS_FIELD in changes ? (given as EventExceptionsChange | null) : null;
           const rule = input.recurrence as Recurrence | null | undefined;
           // The exceptions of the series as they are before the save (its table): the API moves or cuts its rule read

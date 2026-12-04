@@ -15,7 +15,7 @@ Tous les fichiers de `apps/web/src/features/github/` : API GitHub, paramètres d
 | `useGithubContributors()`  | Contributeurs (non archivés) avec leur login GitHub.                                                                   | `GithubSettings`                             |
 | `useGithubBoard(url)`      | Tableau d’une adresse, chargé quand `url` est donné, sans nouvel essai.                                                | `ProjectGithubPanel` (`EditLink` et liaison) |
 | `useGithubLink(projectId)` | Liaison d’un projet.                                                                                                   | `ProjectGithubPanel`                         |
-| `useGithubMutations()`     | `{ setToken, removeToken, saveLink, unlink, sync, setLogin }`.                                                         | `GithubSettings`, `ProjectGithubPanel`       |
+| `useGithubMutations()`     | `{ setToken, removeToken, saveLink, updateLink, unlink, sync, setLogin }` ; `updateLink` (`{ projectId, input }` : les réglages changés, `updateGithubLink`) écrit la liaison rendue dans le cache et ne recharge que ce que ses réglages changent (`githubLinkTouchedKeys`). | `GithubSettings`, `ProjectGithubPanel`       |
 | `useSendTasksToGithub()`   | « Envoyer sur GitHub » (`sendTasksToGithub(ids)`) : rend `{ sent, errors }`.                                           | `useTaskRowsActions` (`BulkBar`)             |
 
 Internes : `githubKey = ['github']`, documents GraphQL, `useGithubMutation` (invalide `githubKey` et `tasksQueryKey` : une synchronisation change les tâches).
@@ -39,7 +39,7 @@ Internes :
 | `guessField(board, type, name?)`                                   | Premier champ d’un type dont le nom correspond.                                                                                                                                                                                                                                                                                                          |
 | `ISSUE_TYPES`                                                      | Valeur du select « Type » qui désigne les types d’issue de l’organisation.                                                                                                                                                                                                                                                                               |
 | `guessSettings(board, context)`                                    | Réglages devinés d’un tableau (champs, correspondances des statuts, priorités et types du contexte des tâches).                                                                                                                                                                                                                                          |
-| `LinkForm({ projectId, board, initial, saved?, context, onDone })` | Réglages (`useAppForm` sur `githubLinkFormSchema`) ; `mappingTable` (table de correspondance) ; nouvelle liaison (sans `saved`) : « Lier » par `saveLink` ; liaison existante : enregistrée champ par champ (`useFieldSave`, la liaison entière par `saveLink`, dépôt en le quittant, `SaveStatus`, `saved` : la liaison du cache suivie). |
+| `LinkForm({ projectId, board, initial, saved?, context, onDone })` | Réglages (`useAppForm` sur `githubLinkFormSchema`) ; `mappingTable` (table de correspondance) ; nouvelle liaison (sans `saved`) : « Lier » par `saveLink` ; liaison existante : enregistrée champ par champ, les réglages changés seulement par `updateLink` (`GithubLinkPatch`, jamais son adresse) (`useFieldSave`, dépôt en le quittant, `SaveStatus`, `saved` : la liaison du cache suivie). |
 | `linkValues(link)`                                                 | Réglages d’une liaison tels que le formulaire les tient.                                                                                                                                                                                                                                                                                                 |
 | `EditLink({ link, context })`                                      | Recharge le tableau d’une liaison puis ouvre `LinkForm` avec ses réglages (`initial` et `saved` : `linkValues`).                                                                                                                                                                                                                                         |
 
@@ -54,6 +54,10 @@ Internes :
 - `GITHUB_STATE_COLORS` : couleur de chaque état GitHub d’une tâche (sur GitHub vert, pas sur GitHub gris, retirée du tableau orange).
 - `GITHUB_STATE_HINTS`, `GITHUB_SEND_HINT`, `GITHUB_RESTORE_HINT`, `githubStateHint(task)` : infobulle d’une tâche pas sur GitHub : ce que veut dire son état (« Pas sur GitHub », « Retirée du tableau GitHub »), suivi de la phrase qui dit ce qui l’envoie : maintenant quand elle peut l’être (`githubSendable`), une fois restaurée pour une tâche archivée retirée du tableau.
 - `GITHUB_STATE_BADGES` : les états comme ceux d’une colonne d’état (`ColumnState`) : la colonne « GitHub » des tâches (`taskColumns`).
+
+### `lib/touched-keys.ts`
+
+- `githubLinkTouchedKeys(input)` : requêtes que recharge un changement de réglages d’une liaison, en plus de la liaison écrite depuis la réponse : son champ d’itération, les tâches (ses sprints appariés de nouveau) ; les autres, rien (ils jouent à la prochaine synchronisation). Logique pure, testée sans navigateur. Utilisé par `useGithubMutations`.
 
 ### `lib/sync-summary.ts`
 

@@ -10,6 +10,7 @@ import { labelMutations, labelObject } from '../label-inputs';
 import { fromDecimal } from '../../services/core/decimal';
 import { productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
 import { reloaded } from '../reload';
+import { patchOf } from '../patch-input';
 import { BY_POSITION, BY_POSITION_ONLY } from '../../services/core/ordering';
 
 /** Share of a sheet in an item of a list. */
@@ -147,6 +148,11 @@ const sheetInput = (input: typeof SheetInputRef.$inferInput) => ({
   categoryIds: input.categoryIds,
 });
 
+const SheetPatchRef = builder.inputType('SheetPatch', {
+  description: 'Changes of a sheet (omitted fields unchanged; a null note or project: none).',
+  fields: (t) => ({ label: t.string(), note: t.string(), projectId: t.id(), categoryIds: t.idList() }),
+});
+
 const SheetLinkInputRef = builder.inputType('SheetLinkInput', {
   fields: (t) => ({ sheetId: t.id({ required: true }), multiplier: t.float({ required: true }) }),
 });
@@ -231,9 +237,14 @@ builder.mutationFields((t) => ({
     args: { input: t.arg({ type: SheetInputRef, required: true }) },
     resolve: async (_root, { input }) => (await sheets.createSheet(sheetInput(input))).id,
   }),
-  updateSheet: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: SheetInputRef, required: true }) },
-    resolve: (_root, { id, input }) => done(sheets.updateSheet(id, sheetInput(input))),
+  updateSheet: t.prismaField({
+    type: 'Sheet',
+    description: 'Changes some fields of a sheet, checked as the whole sheet; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: SheetPatchRef, required: true }) },
+    resolve: (query, _root, { id, input }) => {
+      const changes = patchOf(input, ['note', 'projectId']);
+      return reloaded(prisma.sheet, query, sheets.updateSheet(id, { ...changes, ...(changes.projectId !== undefined && { projectId: changes.projectId || null }) }));
+    },
   }),
   addSheetItem: t.id({
     args: { sheetId: t.arg.id({ required: true }), input: t.arg({ type: SheetItemInputRef, required: true }) },

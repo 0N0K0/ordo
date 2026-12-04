@@ -29,3 +29,10 @@ export const projectPath = (id: string, tab?: string): string => `/projects/${id
  */
 export const taskPath = (task: { id: string; projectId: string | null }): string =>
   task.projectId ? `${projectPath(task.projectId, 'tasks')}&task=${task.id}` : `${APP_PATHS.tasks}?task=${task.id}`;
+
+/**
+ * Address of a task in a text (a reference « [#12](?task=<id>) »): by its id, as its number changes with a transfer.
+ * @param {string} id Task.
+ * @returns {string} Address.
+ */
+export const taskReferenceUrl = (id: string): string => `?task=${encodeURIComponent(id)}`;

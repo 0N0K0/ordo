@@ -28,7 +28,6 @@ type RecurringValues = {
   label: string;
   startDate: string;
   recurrence: Recurrence | null;
-  autoFinalize: boolean;
   active: boolean;
 };
 
@@ -44,13 +43,12 @@ const recurringValues = (recurring?: RecurringInvoice): RecurringValues => {
     label: recurring?.label ?? '',
     startDate: recurring ? recurring.startDate : parisToday(),
     recurrence: stored ?? { ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' },
-    autoFinalize: recurring?.autoFinalize ?? false,
     active: recurring?.active ?? true,
   };
 };
 
 /**
- * Schedule of a recurring invoice: label, first issue date, repetition, drafts or final invoices, active. A new one is
+ * Schedule of a recurring invoice: label, first issue date, repetition, active. A new one is
  * a form with « Créer »; an existing one, its panel, saves each field as soon as it changes (the label on leaving it,
  * `useFieldSave`), the one of the cache followed; archived, it is read only.
  * @param {RecurringFormProps} props Component props.
@@ -106,11 +104,6 @@ export function RecurringForm({ documentId, recurring, onDone }: RecurringFormPr
             openExceptions={(rule, onApply) => openRecurringExceptions({ rule, start: values.startDate, onApply })}
           />
           {form.errors.recurrence && <Input.Error>{form.errors.recurrence}</Input.Error>}
-          <Switch
-            label="Valider automatiquement"
-            description="Les factures sont numérotées dès leur création ; sinon, elles sont créées en brouillon à vérifier."
-            {...form.getInputProps('autoFinalize', { type: 'checkbox' })}
-          />
           <Switch label="Active" {...form.getInputProps('active', { type: 'checkbox' })} />
           {!recurring && <FormActions onCancel={onDone} submitLabel="Créer" loading={create.isPending} />}
         </Stack>

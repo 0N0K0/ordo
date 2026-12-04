@@ -55,18 +55,22 @@ function accountValues(account?: MailAccount): MailAccountFormValues {
 }
 
 /**
- * Values to send: with "same login", the sending login copies the receiving one.
- * @param {MailAccountFormValues} values Form values.
+ * Values to send: with "same login", the sending login copies the receiving one (of a patch: when it is given).
+ * @param {V} values Form values, or the fields changed.
  * @param {boolean} sameLogin Same login for sending.
- * @returns {MailAccountFormValues} Input.
+ * @returns {V} Input.
  */
-const toInput = (values: MailAccountFormValues, sameLogin: boolean): MailAccountFormValues => (sameLogin ? { ...values, smtpUser: values.imapUser, smtpPassword: values.imapPassword } : values);
+const toInput = <V extends Partial<MailAccountFormValues>>(values: V, sameLogin: boolean): V =>
+  sameLogin
+    ? { ...values, ...(values.imapUser !== undefined && { smtpUser: values.imapUser }), ...(values.imapPassword !== undefined && { smtpPassword: values.imapPassword }) }
+    : values;
 
 /**
  * Mail account settings: address, receiving (IMAP) and sending (SMTP) servers, with a connection test. A new account
- * is added by its button; an existing one is saved field by field: its label, address, sender name and
- * « Envoyés » at once (texts on leaving them), its connection together on leaving one of its fields, once a server
- * changed has its password typed again (an error under it until then). Passwords left empty are kept.
+ * is added by its button; an existing one is saved field by field, the fields changed only: its label, address,
+ * sender name and « Envoyés » at once (texts on leaving them), its connection together on leaving one of its fields,
+ * once a server changed has its password typed again (an error under it until then). Passwords left empty are kept.
+ * The account given back is written in the cache; a change of its connection reloads the mail views.
  * @param {MailAccountFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -80,7 +84,7 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
   const [tested, setTested] = useState(false);
   const base = useAppForm<MailAccountFormValues>({ initialValues: accountValues(account), schema: mailAccountFormSchema });
   const { form, saving, commit } = useFieldSave(base, {
-    save: account ? (_changes, values) => update.mutateAsync({ id: account.id, input: toInput(values, sameLogin) }) : null,
+    save: account ? (changes) => update.mutateAsync({ id: account.id, input: toInput(changes, sameLogin) }) : null,
     schema: mailAccountFormSchema,
     saved: current && accountValues(current),
     onBlur: ['label', 'email', 'displayName', ...CONNECTION],

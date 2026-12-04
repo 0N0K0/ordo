@@ -3,6 +3,9 @@ import type { CatalogItemInput as CatalogItemInputData } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as catalog from '../../services/accounting/catalog';
 import { builder } from '../builder';
+import { reloaded } from '../reload';
+import { patchOf } from '../patch-input';
+import { unchecked } from '../unchecked';
 import { LineKindEnum, UnitEnum } from './accounting-documents';
 import { fromDecimal } from '../../services/core/decimal';
 
@@ -30,6 +33,18 @@ const CatalogItemInput = builder.inputType('CatalogItemInput', {
   }),
 });
 
+const CatalogItemPatch = builder.inputType('CatalogItemPatch', {
+  description: 'Changes of a catalogue item (omitted fields unchanged; a null description: none).',
+  fields: (t) => ({
+    kind: t.field({ type: LineKindEnum, description: 'ITEM or DISBURSEMENT.' }),
+    label: t.string(),
+    description: t.string(),
+    unit: t.field({ type: UnitEnum }),
+    unitPrice: t.float(),
+    vatRate: t.float(),
+  }),
+});
+
 /**
  * Catalogue item input with omitted optional fields as null (the kind is checked by the service).
  * @param {typeof CatalogItemInput.$inferInput} input GraphQL input.
@@ -50,9 +65,16 @@ builder.mutationFields((t) => ({
     args: { input: t.arg({ type: CatalogItemInput, required: true }) },
     resolve: async (_root, { input }) => (await catalog.createCatalogItem(itemInput(input))).id,
   }),
-  updateCatalogItem: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CatalogItemInput, required: true }) },
-    resolve: (_root, { id, input }) => done(catalog.updateCatalogItem(id, itemInput(input))),
+  updateCatalogItem: t.prismaField({
+    type: 'CatalogItem',
+    description: 'Changes some fields of a catalogue item, checked as the whole item; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CatalogItemPatch, required: true }) },
+    resolve: (query, _root, { id, input }) =>
+      reloaded(
+        prisma.catalogItem,
+        query,
+        catalog.updateCatalogItem(id, unchecked(patchOf(input, ['description']))),
+      ),
   }),
   deleteCatalogItem: t.boolean({
     args: { id: t.arg.id({ required: true }) },

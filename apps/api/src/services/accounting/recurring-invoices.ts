@@ -24,10 +24,9 @@ import { prisma } from '../../db';
 import { parisToday } from '../../today';
 import type { RecurringInvoice } from '../../generated/prisma/client';
 import { clientError, parseInput } from '../../graphql/errors';
-import { createDocument, editableFields, finalizeDocument, findDocument } from './accounting-documents';
-import { schedulePerWorkspace } from '../workspaces/workspaces';
+import { createDocument, editableFields, findDocument, latestIssueDate } from './accounting-documents';
 import { requirePro } from '../workspaces/workspaces';
-import { assertActive, refuseArchived } from '../core/archive';
+import { findActive, refuseArchived } from '../core/archive';
 import { findOrNotFound } from '../core/lookup';
 
 export type RecurringSettings = z.input<typeof settingsSchema>;
@@ -77,7 +76,10 @@ export function nextIssueDate(rule: Recurrence, start: string, from: string): st
   return issuedOccurrences(rule, start, first, addDays(first, 800))[0]?.day ?? null;
 }
 
-/** A schedule as stored, before a change: its rule with its exceptions, its first date, its next issue date. */
+/**
+ * A schedule as stored, before a change: its rule with its exceptions, its first date, its next issue date (the first
+ * day whose invoices are not issued yet: those of the days before it are issued, or let go).
+ */
 export interface IssuedSchedule {
   rule: Recurrence | null;
   start: string;
@@ -107,7 +109,7 @@ export function wasIssued({ rule, start, nextDate }: IssuedSchedule, today: stri
   return day < bound && issuedOccurrences(rule, start, day, day).some((occurrence) => occurrence.date === date);
 }
 
-/** Refusal of an occurrence moved to a day whose invoices are issued already (today, once the hourly run has passed). */
+/** Refusal of an occurrence moved to a day whose invoices are issued already. */
 export const MOVED_ISSUE_DAY_DONE = 'Les factures de ce jour sont déjà émises : choisissez un autre jour.';
 
 /**
@@ -160,9 +162,10 @@ export function movedIssueRefusal(schedule: IssuedSchedule | null, exceptions: r
 }
 
 /**
- * Next issue date of a schedule once its repetition changed: its first issue date from today (from its first date
- * when later; from tomorrow when invoices are issued today already: the run issues every invoice of its day), the
- * occurrences already issued left out. Those due before today and not issued yet (the hourly run not passed) are let go.
+ * Next issue date of a schedule once its repetition changed: its first issue date from its next issue date as stored
+ * when that one is past (the invoices still to issue stay so), else from today (from its first date when later; from
+ * tomorrow when invoices are issued today already: the invoices of a day are issued together), the occurrences already
+ * issued left out.
  * @param {IssuedSchedule} before Schedule as stored.
  * @param {Recurrence} rule Rule changed, with its exceptions.
  * @param {string} start First date, as changed.
@@ -170,9 +173,27 @@ export function movedIssueRefusal(schedule: IssuedSchedule | null, exceptions: r
  * @returns {string | null} Date, null when the schedule is over.
  */
 export function nextIssueAfterChange(before: IssuedSchedule, rule: Recurrence, start: string, today: string): string | null {
-  const from = today > start ? today : start;
+  const pending = before.nextDate && before.nextDate < today ? before.nextDate : today;
+  const from = pending > start ? pending : start;
   const first = from === today && issuedOn(before, today, today) ? addDays(today, 1) : from;
-  return issuedOccurrences(rule, start, first, addDays(first, 800)).find((occurrence) => !wasIssued(before, today, occurrence.date))?.day ?? null;
+  return issuedOccurrences(rule, start, first, addDays(first > today ? first : today, 800)).find((occurrence) => !wasIssued(before, today, occurrence.date))?.day ?? null;
+}
+
+/** Refusal of a pause or an archive of a recurring invoice that has invoices to issue (`hasIssueDue`). */
+export const ISSUE_DUE_FIRST = 'Émettez ou annulez d’abord les factures à émettre.';
+
+/**
+ * Next issue date of a schedule resumed or restored: its first issue date from today (from its next issue date when
+ * later: those before it are issued), the dates that fell while it was paused or archived let go. Nothing was to issue
+ * when it was paused or archived (`ISSUE_DUE_FIRST`): those dates are all of it.
+ * @param {Recurrence} rule Rule, with its exceptions.
+ * @param {string} start First date of the schedule.
+ * @param {string | null} nextDate Next issue date as stored.
+ * @param {string} today Today.
+ * @returns {string | null} Date, null when the schedule is over.
+ */
+export function restartedNextDate(rule: Recurrence, start: string, nextDate: string | null, today: string): string | null {
+  return nextIssueDate(rule, start, nextDate && nextDate > today ? nextDate : today);
 }
 
 /**
@@ -200,7 +221,6 @@ export async function createRecurringInvoice(documentId: string, input: Recurrin
       ...repetition,
       startDate: parseDay(settings.startDate),
       nextDate: parseOptionalDay(nextIssueDate(rule, settings.startDate, settings.startDate)),
-      autoFinalize: settings.autoFinalize,
       active: settings.active,
     },
   });
@@ -209,17 +229,19 @@ export async function createRecurringInvoice(documentId: string, input: Recurrin
 /**
  * Changes the schedule of a recurring invoice, only the fields sent (its repetition with its exceptions, its first
  * date…), the others kept, exceptions moving an invoice issued or to a day past refused (`movedIssueRefusal`); its
- * next issue date computed again once its repetition, first date or state change (`nextIssueAfterChange`), never on an
- * issue already made (its model is edited like a draft).
+ * next issue date computed again once its repetition or first date change (`nextIssueAfterChange`), never on an issue
+ * already made (its model is edited like a draft). Paused only with nothing to issue (`ISSUE_DUE_FIRST`); resumed, it
+ * starts again from today (`restartedNextDate`).
  * @param {string} id Recurring invoice.
  * @param {RecurringChanges} input Fields changed.
  * @param {string} today Today.
  * @returns {Promise<RecurringInvoice>} Recurring invoice.
  */
 export async function updateRecurringInvoice(id: string, input: RecurringChanges, today: string): Promise<RecurringInvoice> {
-  await assertActive(prisma.recurringInvoice, id, 'Facture récurrente');
-  const current = await findOrNotFound(prisma.recurringInvoice, id, 'Facture récurrente');
+  const current = await findActive(prisma.recurringInvoice, id, 'Facture récurrente');
   const changes = parseInput(recurringInvoiceChangesSchema, input);
+  if (changes.active === false && hasIssueDue(current, today)) throw clientError('BAD_USER_INPUT', ISSUE_DUE_FIRST);
+  const resumed = changes.active === true && !current.active;
   const before: IssuedSchedule = { rule: storedRepetition(current.recurrence, current.exceptions), start: formatDay(current.startDate), nextDate: formatOptionalDay(current.nextDate) };
   const recurrence = changes.recurrence ?? storedRepetition(current.recurrence, [])!;
   const startDate = changes.startDate ?? before.start;
@@ -227,18 +249,45 @@ export async function updateRecurringInvoice(id: string, input: RecurringChanges
   const exceptions = changes.exceptions ?? storedExceptions(current.exceptions);
   const refusal = changes.exceptions || changes.startDate ? movedIssueRefusal(before, exceptions, startDate, today) : null;
   if (refusal) throw clientError('BAD_USER_INPUT', refusal);
-  // Its next issue date moves with its repetition, its first date or its state only (a label changed issues nothing again).
-  const rescheduled = changes.recurrence || changes.exceptions || changes.startDate || (changes.active !== undefined && changes.active !== current.active);
-  const next = rescheduled ? nextIssueAfterChange(before, withExceptions(recurrence, exceptions), startDate, today) : before.nextDate;
+  // Its next issue date moves with its repetition, its first date or its resumption only.
+  const rescheduled = changes.recurrence || changes.exceptions || changes.startDate;
+  const rule = withExceptions(recurrence, exceptions);
+  const next = resumed ? restartedNextDate(rule, startDate, before.nextDate, today) : rescheduled ? nextIssueAfterChange(before, rule, startDate, today) : before.nextDate;
   return prisma.recurringInvoice.update({
     where: { id },
     data: {
       ...changes,
-      ...(changes.recurrence || changes.exceptions || changes.startDate ? repetitionData(recurrence, exceptions, null, startDate) : {}),
+      ...(rescheduled ? repetitionData(recurrence, exceptions, null, startDate) : {}),
       startDate: parseDay(startDate),
       nextDate: parseOptionalDay(next),
     },
   });
+}
+
+/**
+ * Archive or restoration of recurring invoices (`setArchived`, before the change): archiving is refused while one has
+ * invoices to issue (`ISSUE_DUE_FIRST`, the whole selection); restored, each starts again from today
+ * (`restartedNextDate`).
+ * @param {readonly string[]} ids Recurring invoices whose state changes.
+ * @param {boolean} archived Archived (else restored).
+ * @param {string} today Today.
+ * @returns {Promise<void>}
+ */
+export async function settleRecurringArchive(ids: readonly string[], archived: boolean, today: string): Promise<void> {
+  if (!ids.length) return;
+  const recurring = await prisma.recurringInvoice.findMany({ where: { id: { in: [...ids] } } });
+  if (archived) {
+    if (recurring.some((item) => hasIssueDue(item, today))) throw clientError('BAD_USER_INPUT', ISSUE_DUE_FIRST);
+    return;
+  }
+  // Written before the restoration is saved: should it fail, the schedule stays archived (nothing to issue) and a later
+  // restoration computes it again.
+  for (const item of recurring) {
+    const rule = storedRepetition(item.recurrence, item.exceptions);
+    if (!rule) continue;
+    const next = restartedNextDate(rule, formatDay(item.startDate), formatOptionalDay(item.nextDate), today);
+    await prisma.recurringInvoice.update({ where: { id: item.id }, data: { nextDate: parseOptionalDay(next) } });
+  }
 }
 
 /**
@@ -251,59 +300,65 @@ export async function deleteRecurringInvoice(id: string): Promise<void> {
   await prisma.accountingDocument.delete({ where: { id: recurring.templateId } });
 }
 
+/** Refusal of an issue that is not the next one due of its schedule (issued already, or not due yet). */
+export const NOT_NEXT_ISSUE = 'Cette facture n’est pas la prochaine à émettre.';
+
+/** Refusal of an issue of a paused schedule. */
+export const PAUSED_ISSUE = 'Une facture récurrente en pause n’émet rien : réactivez-la d’abord.';
+
 /**
- * Moves the schedules of the archived recurring invoices past today without issuing anything: restored, they go on
- * from their next date to come rather than catching up the dates missed while archived.
+ * Whether a schedule has invoices to issue: active, not archived, its next issue date today or past.
+ * @param {{ active: boolean, archivedAt: Date | null, nextDate: Date | null }} recurring Schedule as stored.
  * @param {string} today Today.
- * @returns {Promise<void>}
+ * @returns {boolean} Something to issue.
  */
-async function skipArchivedDates(today: string): Promise<void> {
-  const archived = await prisma.recurringInvoice.findMany({ where: { archivedAt: { not: null }, nextDate: { lte: parseDay(today) } } });
-  for (const recurring of archived) {
-    const rule = storedRepetition(recurring.recurrence, recurring.exceptions);
-    if (!rule) continue;
-    const next = nextIssueDate(rule, formatDay(recurring.startDate), addDays(today, 1));
-    await prisma.recurringInvoice.update({ where: { id: recurring.id }, data: { nextDate: parseOptionalDay(next) } });
-  }
+export function hasIssueDue(recurring: { active: boolean; archivedAt: Date | null; nextDate: Date | null }, today: string): boolean {
+  const next = formatOptionalDay(recurring.nextDate);
+  return recurring.active && !recurring.archivedAt && next !== null && next <= today;
 }
 
 /**
- * Issues the invoices that are due: one per past issue date not issued yet (catching up after a stop), as
- * drafts or final invoices. Dates of the invoice follow the issue date. An archived recurring invoice issues none.
+ * Issues, as drafts, the invoices of the next issue date of a recurring invoice, asked by the user (nothing is issued
+ * on its own): one per occurrence issued that day (one of another day of its rule moved there too), from its model, the
+ * date of the invoice the issue date, or that of the latest final or imported invoice when later (`latestIssueDate`: a draft is
+ * never dated before it), its due date shifted as much; client and project kept even archived. Its next
+ * issue date then moves to the following one (`nextIssueDate`), claimed first so that an issue is never made twice;
+ * a failed issue removes the drafts it made and gives the day back.
+ * Refused on an archived or paused schedule, or when the day sent is not its next issue date due (`NOT_NEXT_ISSUE`).
+ * @param {string} id Recurring invoice.
+ * @param {string} issueDate Issue date, its next one.
  * @param {string} today Today.
- * @returns {Promise<number>} Invoices issued.
+ * @returns {Promise<string[]>} Invoices created (drafts).
  */
-export async function issueDueInvoices(today: string): Promise<number> {
-  await skipArchivedDates(today);
-  const due = await prisma.recurringInvoice.findMany({ where: { active: true, archivedAt: null, nextDate: { lte: parseDay(today) } } });
-  let issued = 0;
-  for (const recurring of due) {
-    const rule = storedRepetition(recurring.recurrence, recurring.exceptions);
-    if (!rule) continue;
-    const start = formatDay(recurring.startDate);
-    let next: string | null = formatOptionalDay(recurring.nextDate);
-    // A long stop does not flood the drafts: at most 24 issue dates per schedule and run.
-    for (let count = 0; next && next <= today && count < 24; count += 1) {
-      // Every occurrence issued that day (one moved there from another day of its rule too).
-      for (const occurrence of issuedOccurrences(rule, start, next, next)) {
-        const template = await findDocument(recurring.templateId);
-        const fields = await editableFields(template);
-        const shift = daysBetween(fields.issueDate, occurrence.day);
-        const invoice = await createDocument('INVOICE', { ...fields, issueDate: occurrence.day, dueDate: fields.dueDate ? addDays(fields.dueDate, shift) : null }, { recurringId: recurring.id, inherited: true });
-        if (recurring.autoFinalize) await finalizeDocument(invoice.id).catch((error: unknown) => console.warn('Facture récurrente non validée.', error));
-        issued += 1;
-      }
-      next = nextIssueDate(rule, start, addDays(next, 1));
-      await prisma.recurringInvoice.update({ where: { id: recurring.id }, data: { nextDate: parseOptionalDay(next) } });
+export async function issueRecurringInvoice(id: string, issueDate: string, today: string): Promise<string[]> {
+  const recurring = await findActive(prisma.recurringInvoice, id, 'Facture récurrente');
+  if (!recurring.active) throw clientError('BAD_USER_INPUT', PAUSED_ISSUE);
+  const rule = storedRepetition(recurring.recurrence, recurring.exceptions);
+  if (!rule || !hasIssueDue(recurring, today) || formatOptionalDay(recurring.nextDate) !== issueDate) throw clientError('BAD_USER_INPUT', NOT_NEXT_ISSUE);
+  const start = formatDay(recurring.startDate);
+  const next = nextIssueDate(rule, start, addDays(issueDate, 1));
+  // Claimed before the invoices are made: a second click, sent at the same time, finds it moved.
+  const claimed = await prisma.recurringInvoice.updateMany({ where: { id, nextDate: parseDay(issueDate) }, data: { nextDate: parseOptionalDay(next) } });
+  if (!claimed.count) throw clientError('BAD_USER_INPUT', NOT_NEXT_ISSUE);
+  const created: string[] = [];
+  try {
+    const template = await findDocument(recurring.templateId);
+    const fields = await editableFields(template);
+    // Never before the latest final or imported invoice (documents follow each other in time as their numbers do).
+    const latest = await latestIssueDate('INVOICE', null);
+    const dated = latest && latest > issueDate ? latest : issueDate;
+    const shift = daysBetween(fields.issueDate, dated);
+    // One invoice per occurrence issued that day, all of the same date.
+    const occurrences = issuedOccurrences(rule, start, issueDate, issueDate);
+    for (let index = 0; index < occurrences.length; index += 1) {
+      const invoice = await createDocument('INVOICE', { ...fields, issueDate: dated, dueDate: fields.dueDate ? addDays(fields.dueDate, shift) : null }, { recurringId: id, inherited: true });
+      created.push(invoice.id);
     }
+    return created;
+  } catch (error) {
+    // Nothing issued: the drafts made already are removed and the day stays to issue (unless changed meanwhile).
+    if (created.length) await prisma.accountingDocument.deleteMany({ where: { id: { in: created } } });
+    await prisma.recurringInvoice.updateMany({ where: { id, nextDate: parseOptionalDay(next) }, data: { nextDate: parseDay(issueDate) } });
+    throw error;
   }
-  return issued;
-}
-
-/**
- * Issues the due recurring invoices now, then every hour.
- * @returns {void}
- */
-export function scheduleRecurringInvoices(): void {
-  schedulePerWorkspace('Factures récurrentes', () => issueDueInvoices(parisToday()), { delay: 20_000, interval: 3_600_000, kind: 'PRO' });
 }

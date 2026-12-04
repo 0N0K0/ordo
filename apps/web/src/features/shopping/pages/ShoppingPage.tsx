@@ -76,8 +76,7 @@ export function ListsPanel({ projectId, projectIds }: { projectId?: string; proj
   const saveLists = (targets: ShoppingList[], changeFor: (list: ShoppingList) => { label?: string; taskIds?: string[] }) => {
     for (const list of targets) {
       if (lockedOf(list)) continue;
-      const change = changeFor(list);
-      updateList.mutate({ id: list.id, label: change.label ?? list.label, taskIds: change.taskIds ?? list.taskIds }, ON_ERROR);
+      updateList.mutate({ id: list.id, ...changeFor(list) }, ON_ERROR);
     }
   };
   const cellLabelOf = bulkCellLabels(view, (list: ShoppingList) => list.label);

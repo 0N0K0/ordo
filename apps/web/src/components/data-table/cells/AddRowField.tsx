@@ -1,4 +1,5 @@
 import { Text, TextInput, UnstyledButton, type UnstyledButtonProps } from '@mantine/core';
+import { issueMessage } from '@ordo/shared';
 import { PlusIcon } from '@phosphor-icons/react';
 import { useState, type ComponentPropsWithRef } from 'react';
 import { notifyError, notifyFailure } from '../../../lib/notify';
@@ -37,7 +38,7 @@ export function AddRowField({ label, where, hint, schema, onCreate, onCancel, au
   const submit = () => {
     const result = schema.safeParse(typed);
     if (!result.success) {
-      if (typed.trim()) notifyError(result.error.issues[0]?.message ?? 'Libellé invalide.');
+      if (typed.trim()) notifyError(issueMessage(result.error, 'Libellé invalide.'));
       return;
     }
     setTyped('');

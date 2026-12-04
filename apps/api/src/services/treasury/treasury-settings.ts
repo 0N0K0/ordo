@@ -12,8 +12,9 @@ import { prisma } from '../../db';
 import type { TreasuryCategory, TreasuryCounterparty, TreasuryPaymentMethod } from '../../generated/prisma/client';
 import { fieldError, orNotFound, parseInput } from '../../graphql/errors';
 import { getCompanyProfile } from '../accounting/company';
-import { assertActive, refuseArchived } from '../core/archive';
+import { findActive, refuseArchived } from '../core/archive';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
+import { checkedPatch } from '../core/patch';
 
 /** Category of the treasury as validated. */
 type ParsedCategory = ReturnType<typeof treasuryCategorySchema.parse>;
@@ -86,21 +87,22 @@ export async function assertMethodFor(methodId: string | null | undefined, incom
 }
 
 /**
- * Updates a payment method; a direction used by entries cannot be removed.
+ * Changes some fields of a payment method (`undefined`: unchanged), checked as the whole method; a direction used by
+ * entries cannot be removed (asked when that direction is taken away); only the fields given written.
  * @param {string} id Method id.
- * @param {TreasuryPaymentMethodInput} input Method.
+ * @param {Partial<TreasuryPaymentMethodInput>} changes Fields given.
  * @returns {Promise<TreasuryPaymentMethod>} Method.
  */
-export async function updatePaymentMethod(id: string, input: TreasuryPaymentMethodInput): Promise<TreasuryPaymentMethod> {
-  const data = parseInput(treasuryPaymentMethodSchema, input);
-  await assertActive(prisma.treasuryPaymentMethod, id, 'Moyen de paiement');
-  if (!data.incoming && (await prisma.treasuryEntry.count({ where: { methodId: id, amount: { gt: 0 } } }))) {
+export async function updatePaymentMethod(id: string, changes: Partial<TreasuryPaymentMethodInput>): Promise<TreasuryPaymentMethod> {
+  const method = await findActive(prisma.treasuryPaymentMethod, id, 'Moyen de paiement');
+  const { given } = checkedPatch(treasuryPaymentMethodSchema, { label: method.label, incoming: method.incoming, outgoing: method.outgoing }, changes);
+  if (given.incoming === false && (await prisma.treasuryEntry.count({ where: { methodId: id, amount: { gt: 0 } } }))) {
     throw fieldError('incoming', 'Des entrées utilisent ce moyen de paiement.', 'Des entrées l’utilisent.');
   }
-  if (!data.outgoing && (await prisma.treasuryEntry.count({ where: { methodId: id, amount: { lt: 0 } } }))) {
+  if (given.outgoing === false && (await prisma.treasuryEntry.count({ where: { methodId: id, amount: { lt: 0 } } }))) {
     throw fieldError('outgoing', 'Des sorties utilisent ce moyen de paiement.', 'Des sorties l’utilisent.');
   }
-  return prisma.treasuryPaymentMethod.update({ where: { id }, data });
+  return prisma.treasuryPaymentMethod.update({ where: { id }, data: given });
 }
 
 /**
@@ -122,15 +124,16 @@ export async function createCounterparty(input: TreasuryCounterpartyInput): Prom
 }
 
 /**
- * Updates a counterparty; not an archived one (restore it first).
+ * Changes some fields of a counterparty (`undefined`: unchanged; a null note: none), checked as the whole
+ * counterparty; not an archived one (restore it first). Only the fields given written.
  * @param {string} id Counterparty id.
- * @param {TreasuryCounterpartyInput} input Counterparty.
+ * @param {Partial<TreasuryCounterpartyInput>} changes Fields given.
  * @returns {Promise<TreasuryCounterparty>} Counterparty.
  */
-export async function updateCounterparty(id: string, input: TreasuryCounterpartyInput): Promise<TreasuryCounterparty> {
-  const data = parseInput(treasuryCounterpartySchema, input);
-  await assertActive(prisma.treasuryCounterparty, id, 'Tiers');
-  return prisma.treasuryCounterparty.update({ where: { id }, data });
+export async function updateCounterparty(id: string, changes: Partial<TreasuryCounterpartyInput>): Promise<TreasuryCounterparty> {
+  const counterparty = await findActive(prisma.treasuryCounterparty, id, 'Tiers');
+  const { given } = checkedPatch(treasuryCounterpartySchema, { name: counterparty.name, note: counterparty.note }, changes);
+  return prisma.treasuryCounterparty.update({ where: { id }, data: given });
 }
 
 /**

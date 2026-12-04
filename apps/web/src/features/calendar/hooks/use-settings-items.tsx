@@ -7,6 +7,7 @@ import { ScheduleLookEditor } from '../components/ScheduleLookEditor';
 import { UnavailableSwitch } from '../components/UnavailableSwitch';
 import { withLossConfirmation } from '../../time/lib/confirm-loss';
 import { subscribersArchiveRisk } from '../lib/layer-label';
+import { calendarQueryKey, SLOT_DEPENDENT_KEYS, treasuryKey } from '../../../lib/query-keys';
 
 /**
  * Categories of the calendar, for their settings list and their form (a creation from a select too): label, color
@@ -17,6 +18,7 @@ export function useCalendarCategoryItems(): SettingsItemKind<CalendarCategory> {
   const { create, update } = useCalendarCategoryMutations();
   return {
     kind: 'CALENDAR_CATEGORY',
+    shownIn: [calendarQueryKey],
     colorRequired: true,
     schema: calendarCategoryFormSchema,
     ...itemMutations({ create, update }, (values: TreeItemValues) => ({ ...treeItemInput(values), color: values.color })),
@@ -57,6 +59,8 @@ export function useScheduleTypeItems({ ephemeris = false, budgetContext = false 
   });
   return {
     kind: 'SCHEDULE_TYPE',
+    // Its schedules, the slot conditions naming it (routines, tasks doable now) and the contexts of the treasury.
+    shownIn: [calendarQueryKey, ...SLOT_DEPENDENT_KEYS, treasuryKey],
     // Archiving or restoring a kind changes what its schedules give the slot conditions.
     confirmLoss: withLossConfirmation,
     // Archiving a kind other workspaces subscribe to removes their subscriptions, for good: confirmed first.

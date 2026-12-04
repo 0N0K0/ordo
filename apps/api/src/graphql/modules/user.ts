@@ -7,6 +7,7 @@ import { builder } from '../builder';
 import { signedInSession } from '../context';
 import { done } from '../errors';
 import { reloaded } from '../reload';
+import { patchOf } from '../patch-input';
 
 /** How alarms and reminders ring for the user, in every workspace. */
 const RingSettingsRef = builder.objectRef<RingSettings>('RingSettings').implement({
@@ -20,13 +21,14 @@ const RingSettingsRef = builder.objectRef<RingSettings>('RingSettings').implemen
   }),
 });
 
-const RingSettingsInput = builder.inputType('RingSettingsInput', {
+const RingSettingsPatch = builder.inputType('RingSettingsPatch', {
+  description: 'Changes of how the alarms and reminders ring (omitted fields unchanged).',
   fields: (t) => ({
-    ringMinutes: t.int({ required: true }),
-    loop: t.boolean({ required: true }),
-    repeatMinutes: t.int({ required: true }),
-    ringtone: t.string({ required: true }),
-    outside: t.boolean({ required: true }),
+    ringMinutes: t.int(),
+    loop: t.boolean(),
+    repeatMinutes: t.int(),
+    ringtone: t.string(),
+    outside: t.boolean(),
   }),
 });
 
@@ -121,9 +123,9 @@ builder.queryFields((t) => ({
 builder.mutationFields((t) => ({
   updateRingSettings: t.prismaField({
     type: 'User',
-    description: 'Saves how alarms and reminders ring, in every workspace.',
-    args: { input: t.arg({ type: RingSettingsInput, required: true }) },
-    resolve: async (query, _root, { input }, ctx) => reloaded(prisma.user, query, rings.updateRingSettings(signedInSession(ctx).userId, input as RingSettings)),
+    description: 'Changes some settings of how alarms and reminders ring, in every workspace, checked as a whole.',
+    args: { input: t.arg({ type: RingSettingsPatch, required: true }) },
+    resolve: async (query, _root, { input }, ctx) => reloaded(prisma.user, query, rings.updateRingSettings(signedInSession(ctx).userId, patchOf(input, []) as Partial<RingSettings>)),
   }),
   ringAlarm: t.prismaField({
     type: 'AlarmRing',

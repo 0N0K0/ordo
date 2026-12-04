@@ -3,6 +3,7 @@ import nodemailer from 'nodemailer';
 import { prisma } from '../../db';
 import type { MailAccount } from '../../generated/prisma/client';
 import { clientError, errorMessage, fieldError, parseInput } from '../../graphql/errors';
+import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { moveInList, nextPositionIn } from '../core/ordering';
 import { closeImap, createImapClient, rethrowImapError } from './imap';
 import { sanitizeMailHtml } from './sanitize';
@@ -128,16 +129,39 @@ export async function createMailAccount(input: MailAccountFormValues): Promise<M
   });
 }
 
+/** Settings of the connection of an account: a change of one closes its open connection to the server. */
+const CONNECTION_FIELDS = ['imapHost', 'imapPort', 'imapSecure', 'imapUser', 'imapPassword', 'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser', 'smtpPassword'] as const;
+
 /**
- * Updates the settings of a mail account.
+ * Changes some settings of a mail account (`undefined`: unchanged; an empty password keeps the saved one), checked as
+ * the whole account (a server changed needs its password typed again); only the columns of the settings given
+ * written. A setting of its connection changed closes its open connection.
  * @param {string} id Account id.
- * @param {MailAccountFormValues} input Settings.
+ * @param {Partial<MailAccountFormValues>} changes Settings given.
  * @returns {Promise<MailAccount>} Account.
  */
-export async function updateMailAccount(id: string, input: MailAccountFormValues): Promise<MailAccount> {
-  assertPasswordsForServers(parseInput(mailAccountFormSchema, input), await findActiveAccount(id));
-  const account = await prisma.mailAccount.update({ where: { id }, data: accountData(input, false) });
-  closeImap(id);
+export async function updateMailAccount(id: string, changes: Partial<MailAccountFormValues>): Promise<MailAccount> {
+  const saved = await findActiveAccount(id);
+  const stored: MailAccountFormValues = {
+    label: saved.label,
+    email: saved.email,
+    displayName: saved.displayName ?? '',
+    imapHost: saved.imapHost,
+    imapPort: saved.imapPort,
+    imapSecure: saved.imapSecure,
+    imapUser: saved.imapUser,
+    imapPassword: '',
+    smtpHost: saved.smtpHost,
+    smtpPort: saved.smtpPort,
+    smtpSecure: saved.smtpSecure,
+    smtpUser: saved.smtpUser,
+    smtpPassword: '',
+    saveSent: saved.saveSent,
+  };
+  const { values } = checkedPatch(mailAccountFormSchema, stored, changes);
+  assertPasswordsForServers(values, saved);
+  const account = await prisma.mailAccount.update({ where: { id }, data: givenColumns(accountData(values, false), changes) });
+  if (patchGives(changes, CONNECTION_FIELDS)) closeImap(id);
   return account;
 }
 

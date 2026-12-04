@@ -65,6 +65,7 @@ import {
   type RoutineInheritableField,
   type InheritingRoutine,
   emptyRoutineFields,
+  ROUTINE_INHERITED_COLUMNS,
   effectiveRoutineTiming,
   inheritsTiming,
   OPENS_MISFIT,
@@ -666,6 +667,46 @@ export interface RoutineSaveOptions {
   loopsChecked?: boolean;
   /** Fields emptied on purpose (« Vider »): its exceptions emptied, all of them (`savedExceptions`). Optional. Default = none. */
   clear?: readonly RoutineInheritableField[] | null;
+  /**
+   * Fields of the input a patch touches (`patchRoutine`: those given, and those of the fields made inherited again or
+   * emptied): only what they touch is read again and checked (the routines and projects of the workspace for its
+   * parent, project and links; their inheritance for its « quand »; its exceptions), the other fields being as stored.
+   * Optional. Default = every field (a whole routine saved).
+   */
+  touched?: ReadonlySet<string>;
+}
+
+/** Fields of the input that move a routine in its trees (parent, project, links to other routines, documents of projects). */
+const TREE_KEYS = ['parentId', 'projectId', 'requiredIds', 'relatedIds', 'projectResourceIds'] as const;
+
+/** Fields of the input of its « quand »: its occurrences, those of its sub-routines and its exceptions follow them. */
+const WHEN_KEYS = ['parentId', 'startDate', 'recurrence', 'cases', 'moments', 'fromTime', 'dueTime', 'slotCondition', 'opensOn', 'moves', 'scheduleIds', 'excludedScheduleIds'] as const;
+
+/**
+ * Whether a save touches one of some fields of the input (every one for a whole routine saved).
+ * @param {Pick<RoutineSaveOptions, 'touched'>} options Save options.
+ * @param {readonly string[]} keys Fields.
+ * @returns {boolean} One of them touched.
+ */
+const touches = ({ touched }: Pick<RoutineSaveOptions, 'touched'>, keys: readonly string[]): boolean => !touched || keys.some((key) => touched.has(key));
+
+/**
+ * Fields of the input a patch touches: those given, the columns of the fields it makes inherited again or empties, and
+ * those the patch changes along with them (`patchedInput`: cases dropped by a repetition of its own, moments kept to
+ * its days…).
+ * @param {Partial<RoutineInput>} changes Fields given.
+ * @param {RoutineInheritanceChange} inheritance Fields made inherited again, emptied.
+ * @param {RoutineInput} current Routine as stored (`inputOf`).
+ * @param {RoutineInput} input Routine once patched (`patchedInput`).
+ * @returns {Set<string>} Fields.
+ */
+export function patchTouched(changes: Partial<RoutineInput>, { inherit, clear }: RoutineInheritanceChange, current: RoutineInput, input: RoutineInput): Set<string> {
+  const fields = [...(inherit ?? []), ...(clear ?? [])];
+  return new Set([
+    ...Object.keys(changes).filter((key) => changes[key as keyof RoutineInput] !== undefined),
+    ...fields.flatMap((field) => (ROUTINE_INHERITED_COLUMNS[field] ?? []) as string[]),
+    ...(Object.keys(input) as (keyof RoutineInput)[]).filter((key) => JSON.stringify(input[key] ?? null) !== JSON.stringify(current[key] ?? null)),
+  ]);
 }
 
 /** Id given to a routine not created yet, to compute what it inherits. */
@@ -771,7 +812,13 @@ type StoredRoutineLinks = Pick<
  * Routine, with the links it loses moving to another project tree, the routines its inheritance was read from (none
  * when it inherits nothing of its « quand »), the root projects, the routines of the workspace, and its links as stored.
  */
-async function parseRoutine(input: RoutineInput, id?: string, { restoring = false, movedWith = [], copyOf = null, loopsChecked = false, loads }: RoutineSaveOptions & { loads?: RoutineLoads } = {}) {
+async function parseRoutine(input: RoutineInput, id?: string, { restoring = false, movedWith = [], copyOf = null, loopsChecked = false, loads, touched }: RoutineSaveOptions & { loads?: RoutineLoads } = {}) {
+  // A patch of fields that move it in no tree, nor change its « quand », reads neither the routines and projects of the
+  // workspace nor their inheritance (its other fields are as stored, checked when they were saved).
+  const inTrees = Boolean(copyOf) || touches({ touched }, TREE_KEYS);
+  const inTime = touches({ touched }, WHEN_KEYS);
+  // Its « quand » as it goes is read for it, and for its reminders « avant » (the hours they need are those it follows).
+  const readsTime = touches({ touched }, [...WHEN_KEYS, 'reminders']);
   const data = parseInput(routineSchema, input);
   // A page opened before the exceptions were kept apart sends them in its rules: refused rather than lost.
   assertRhythmsOnly([data.recurrence, ...data.cases.map((item) => item.recurrence)]);
@@ -812,8 +859,8 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
           },
         })
       : null,
-    loads?.all ?? loadRoutineLinks(),
-    loads?.rootOf ?? loadProjectRootOf(),
+    loads?.all ?? (inTrees ? loadRoutineLinks() : []),
+    loads?.rootOf ?? (inTrees ? loadProjectRootOf() : () => null),
   ]);
   // Fields it inherits: those given, else those it had; none without parent. Its project inherited is
   // stored too: that of its parent.
@@ -823,7 +870,8 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   const inheritedFields = data.parentId ? (data.inheritedFields ?? (kept as RoutineInheritableField[])) : [];
   data.inheritedFields = inheritedFields;
   const inherits = (field: RoutineInheritableField) => inheritedFields.includes(field);
-  if (data.parentId && inherits('PROJECT')) {
+  // Out of the trees (a patch moving it nowhere), its project stored is already its parent's.
+  if (data.parentId && inherits('PROJECT') && inTrees) {
     const parentId = data.parentId;
     const parent = all.find((routine) => routine.id === parentId);
     if (!parent) throw notFound('Routine parente', 'parentId');
@@ -832,13 +880,15 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   // Its « quand » and its condition checked as they go: those it inherits are those of the routine it goes by, before
   // the change as after it.
   const routines =
-    inheritsTiming({ id: id ?? UNSAVED_ID, parentId: data.parentId, inheritedFields }) || (id && current && inheritsTiming({ id, ...current })) ? (loads?.inheritance ?? (await loadRoutineInheritance())) : null;
+    readsTime && (inheritsTiming({ id: id ?? UNSAVED_ID, parentId: data.parentId, inheritedFields }) || (id && current && inheritsTiming({ id, ...current })))
+      ? (loads?.inheritance ?? (await loadRoutineInheritance()))
+      : null;
   const next = routines ? effectiveRoutineTiming(timingFromInput(data, id), routines) : timingFromInput(data, id);
   const stored = id ? routines?.get(id) : undefined;
   const wasTiming = stored && routines ? effectiveRoutineTiming(stored, routines) : null;
   const was = wasTiming ?? current;
   const rule = storedRule(next);
-  if (rule?.until && rule.until < formatDay(next.startDate)) throw fieldError('recurrence', 'La fin de la répétition doit suivre la date de début.');
+  if (inTime && rule?.until && rule.until < formatDay(next.startDate)) throw fieldError('recurrence', 'La fin de la répétition doit suivre la date de début.');
   // Its own « Ouverture » fits the repetition it goes by (an inherited one, its parent's, is checked there); one that no
   // longer fits after a change of its parent stays.
   if (routines && !inherits('OPENS_ON') && opensMisfitOf(next) && !(wasTiming && opensMisfitOf(wasTiming))) throw fieldError('opensOn', OPENS_MISFIT);
@@ -860,27 +910,36 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   const keptRequiredIds = restoring ? data.requiredIds : (current?.requires.map((dependency) => dependency.requiredId) ?? []);
   const keptRelatedIds = restoring ? data.relatedIds : current ? relatedOf(current) : [];
   // Each check reads what it points to on its own: all at once, the refusal of the first one in this order.
+  /**
+   * Whether the save touches one of these fields (a patch: the others are as stored, checked when they were saved).
+   * @param {...string} keys Fields.
+   * @returns {boolean} Touched.
+   */
+  const given = (...keys: string[]) => touches({ touched }, keys);
   await allChecked(
     [
-      assertAllExist(prisma.routineCategory, data.categoryIds, 'Catégorie', { field: 'categoryIds' }),
-      assertNoneArchived('routineCategory', data.categoryIds, { keep: keptCategoryIds, field: 'categoryIds' }),
-      assertConditionSchedules(ownConditions, restoring || (was ? conditionsOf(was) : [])),
-      assertActive(prisma.project, data.projectId, 'Projet', { keep: restoring ? data.projectId : current?.projectId, field: 'projectId', missingField: 'projectId' }),
+      given('categoryIds') && assertAllExist(prisma.routineCategory, data.categoryIds, 'Catégorie', { field: 'categoryIds' }),
+      given('categoryIds') && assertNoneArchived('routineCategory', data.categoryIds, { keep: keptCategoryIds, field: 'categoryIds' }),
+      inTime && assertConditionSchedules(ownConditions, restoring || (was ? conditionsOf(was) : [])),
+      given('projectId', 'parentId') && assertActive(prisma.project, data.projectId, 'Projet', { keep: restoring ? data.projectId : current?.projectId, field: 'projectId', missingField: 'projectId' }),
       // Priority and type (the lists of the tasks): an archived one is no longer given, the one it has stays;
       // inherited, the priority is its parent's (its own, unused, is not checked).
-      !inherits('PRIORITY') && assertActive(prisma.taskPriority, data.priorityId, 'Priorité', { keep: restoring ? data.priorityId : current?.priorityId, field: 'priorityId', missingField: 'priorityId' }),
-      assertActive(prisma.taskType, data.typeId, 'Type', { keep: restoring ? data.typeId : current?.typeId, field: 'typeId', missingField: 'typeId' }),
-      assertAllExist(prisma.contributor, data.assigneeIds, 'Assigné', { field: 'assigneeIds' }),
+      given('priorityId') && !inherits('PRIORITY') && assertActive(prisma.taskPriority, data.priorityId, 'Priorité', { keep: restoring ? data.priorityId : current?.priorityId, field: 'priorityId', missingField: 'priorityId' }),
+      given('typeId') && assertActive(prisma.taskType, data.typeId, 'Type', { keep: restoring ? data.typeId : current?.typeId, field: 'typeId', missingField: 'typeId' }),
+      given('assigneeIds') && assertAllExist(prisma.contributor, data.assigneeIds, 'Assigné', { field: 'assigneeIds' }),
       // Archived beneficiaries, parent and required routines: no longer chosen, those already there stay.
-      assertBeneficiaries(
-        { contributorIds: data.beneficiaryIds, relationIds: data.beneficiaryRelationIds },
-        { keep: restoring ? 'all' : { contributorIds: current?.beneficiaries.map((beneficiary) => beneficiary.id), relationIds: current?.beneficiaryRelations.map((relation) => relation.id) } },
-      ),
-      !restoring && assertNotArchived('routine', data.parentId, { keep: current?.parentId, field: 'parentId' }),
-      assertNoneArchived('routine', data.requiredIds, { keep: keptRequiredIds, field: 'requiredIds' }),
-      assertNoneArchived('routine', data.relatedIds, { keep: keptRelatedIds, field: 'relatedIds' }),
+      // A patch making them inherited again: its own (kept, unused) are not read again.
+      given('beneficiaryIds', 'beneficiaryRelationIds') &&
+        !(touched && inherits('BENEFICIARIES')) &&
+        assertBeneficiaries(
+          { contributorIds: data.beneficiaryIds, relationIds: data.beneficiaryRelationIds },
+          { keep: restoring ? 'all' : { contributorIds: current?.beneficiaries.map((beneficiary) => beneficiary.id), relationIds: current?.beneficiaryRelations.map((relation) => relation.id) } },
+        ),
+      given('parentId') && !restoring && assertNotArchived('routine', data.parentId, { keep: current?.parentId, field: 'parentId' }),
+      given('requiredIds') && assertNoneArchived('routine', data.requiredIds, { keep: keptRequiredIds, field: 'requiredIds' }),
+      given('relatedIds') && assertNoneArchived('routine', data.relatedIds, { keep: keptRelatedIds, field: 'relatedIds' }),
       // Inherited, they are its parent's (its own, unused, are not checked).
-      !inherits('ASSIGNEES') && assertProjectContributors(data.projectId ?? null, data.assigneeIds, assigned, 'assigneeIds', restoring),
+      given('assigneeIds', 'projectId', 'parentId') && !inherits('ASSIGNEES') && assertProjectContributors(data.projectId ?? null, data.assigneeIds, assigned, 'assigneeIds', restoring),
     ].filter((check): check is Promise<void> => check !== false),
   );
   // A window alone (former clients, imports): its single moment.
@@ -897,20 +956,20 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   });
 
   const known = new Set(all.map((routine) => routine.id));
-  if (data.parentId) {
+  if (data.parentId && inTrees) {
     if (!known.has(data.parentId)) throw notFound('Routine parente', 'parentId');
     if (id && isUnderOrSelf(new Map(all.map((routine) => [routine.id, routine.parentId])), data.parentId, id)) {
       throw fieldError('parentId', 'Une routine ne peut pas être rangée sous elle-même.');
     }
   }
-  if (data.requiredIds.some((requiredId) => !known.has(requiredId))) throw notFound('Routine', 'requiredIds');
+  if (inTrees && data.requiredIds.some((requiredId) => !known.has(requiredId))) throw notFound('Routine', 'requiredIds');
   if (id && data.requiredIds.includes(id)) throw fieldError('requiredIds', 'Une routine ne peut pas dépendre d’elle-même.');
   if (id && data.requiredIds.length && !loopsChecked) {
     // No cycle: none of the required routines may (indirectly) require this one.
     const requires = new Map(all.map((routine) => [routine.id, routine.requires.map((dependency) => dependency.requiredId)]));
     if (reaches((current) => requires.get(current) ?? [], data.requiredIds, id)) throw fieldError('requiredIds', 'Ces dépendances forment une boucle.');
   }
-  if (data.relatedIds.some((relatedId) => !known.has(relatedId))) throw notFound('Routine', 'relatedIds');
+  if (inTrees && data.relatedIds.some((relatedId) => !known.has(relatedId))) throw notFound('Routine', 'relatedIds');
   if (id && data.relatedIds.includes(id)) throw fieldError('relatedIds', 'Une routine ne peut pas être liée à elle-même.');
   // Links inside its project tree (none: with the routines of no project), those moved along counted in it.
   const outsideSet = outsideMovedTree(rootOf, all, movedWith, data.projectId ?? null);
@@ -918,7 +977,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   // A copy leaves out the former links of its routine out of its tree, as a routine moved loses its own.
   const source = copyOf ? await inputOf(copyOf) : null;
   // Without any hour, no reminder « avant »: those it already had (or its copy) stay stored, never rung.
-  if (!restoring && !routineHasHours({ moments: storedMoments(next), slotCondition: storedCondition(next), cases: storedCases(next) })) {
+  if (!restoring && given('reminders', ...WHEN_KEYS) && !routineHasHours({ moments: storedMoments(next), slotCondition: storedCondition(next), cases: storedCases(next) })) {
     const kept = new Set(readReminders(current?.reminders ?? source?.reminders ?? []).map(reminderKey));
     if (data.reminders.some((reminder) => reminderKindOf(reminder) === 'before' && !kept.has(reminderKey(reminder)))) throw fieldError('reminders', HOURLESS_REMINDERS);
   }
@@ -932,12 +991,12 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
    */
   const treeKept = (given: string[], had: string[]): readonly string[] => (restoring && moved ? given : had);
   const linked = data.requiredIds.length + data.relatedIds.length;
-  data.requiredIds = keptInTree(data.requiredIds, source?.requiredIds ?? treeKept(data.requiredIds, current?.requires.map((dependency) => dependency.requiredId) ?? []), moved, outside, 'requiredIds', Boolean(data.projectId));
-  data.relatedIds = keptInTree(data.relatedIds, source?.relatedIds ?? treeKept(data.relatedIds, current ? relatedOf(current) : []), moved, outside, 'relatedIds', Boolean(data.projectId));
+  if (inTrees) data.requiredIds = keptInTree(data.requiredIds, source?.requiredIds ?? treeKept(data.requiredIds, current?.requires.map((dependency) => dependency.requiredId) ?? []), moved, outside, 'requiredIds', Boolean(data.projectId));
+  if (inTrees) data.relatedIds = keptInTree(data.relatedIds, source?.relatedIds ?? treeKept(data.relatedIds, current ? relatedOf(current) : []), moved, outside, 'relatedIds', Boolean(data.projectId));
   // Documents of projects of its tree too (not inherited: those of the project it goes by).
   const resources = data.projectResourceIds.length;
   const keptResourceIds = source?.projectResourceIds ?? treeKept(data.projectResourceIds, current?.projectResources.map((resource) => resource.id) ?? []);
-  data.projectResourceIds = (await checkLinkedDocuments(data, { projectId: data.projectId ?? null, previous: keptResourceIds, moved, rootOf })) ?? [];
+  if (inTrees || given('libraryDocumentIds')) data.projectResourceIds = (await checkLinkedDocuments(data, { projectId: data.projectId ?? null, previous: keptResourceIds, moved, rootOf })) ?? [];
   const storedLinks: StoredRoutineLinks | null = current && {
     categoryIds: current.categories.map((category) => category.id),
     assigneeIds: assigned,
@@ -1003,6 +1062,32 @@ const scalars = (data: ReturnType<typeof routineSchema.parse>) => ({
   projectId: data.projectId,
   inheritedFields: data.inheritedFields ?? [],
 });
+
+/** Fields of the input each column of a routine is written from, when it is not its own name. */
+const SCALAR_SOURCES: Partial<Record<string, readonly string[]>> = {
+  fromTime: ['moments', 'fromTime', 'dueTime', 'cases'],
+  dueTime: ['moments', 'fromTime', 'dueTime', 'cases'],
+  moments: ['moments', 'fromTime', 'dueTime', 'cases'],
+  slotCondition: ['slotCondition', 'cases', 'scheduleIds', 'excludedScheduleIds'],
+  scheduleId: WHEN_KEYS,
+  scheduleAnchor: WHEN_KEYS,
+  scheduleIds: WHEN_KEYS,
+  excludedScheduleIds: WHEN_KEYS,
+  locationLat: ['location', 'locationLat', 'locationLon'],
+  locationLon: ['location', 'locationLat', 'locationLon'],
+  location: ['location', 'locationLat', 'locationLon'],
+  projectId: ['projectId', 'parentId'],
+};
+
+/**
+ * Columns of a routine written by a save: all of them for a whole routine; for a patch, those of the fields it touches,
+ * with its inherited list.
+ * @param {ReturnType<typeof routineSchema.parse>} data Routine checked.
+ * @param {Pick<RoutineSaveOptions, 'touched'>} options Save options.
+ * @returns {object} Columns.
+ */
+const writtenScalars = (data: ReturnType<typeof routineSchema.parse>, options: Pick<RoutineSaveOptions, 'touched'>) =>
+  Object.fromEntries(Object.entries(scalars(data)).filter(([key]) => key === 'inheritedFields' || touches(options, SCALAR_SOURCES[key] ?? [key])));
 
 /**
  * Creates a routine, last of the global manual order; a copy of a routine leaves out its former links out of the
@@ -1216,7 +1301,8 @@ interface CheckedRoutine {
  */
 async function checkedRoutine(current: Routine, input: RoutineInput, options: Omit<RoutineSaveOptions, 'copyOf'> & { loads?: RoutineLoads }): Promise<CheckedRoutine> {
   const data = await parseRoutine(input, current.id, options);
-  const moves = await savedExceptions(current, data, { ...options, inheritance: data.inheritance ?? options.loads?.inheritance });
+  // Its exceptions follow its « quand » and its parent: a patch touching neither keeps them as they are.
+  const moves = touches(options, WHEN_KEYS) ? await savedExceptions(current, data, { ...options, inheritance: data.inheritance ?? options.loads?.inheritance }) : (current.moves as unknown as RoutineException[]);
   return { current, data, moves };
 }
 
@@ -1249,10 +1335,10 @@ const idsChanged = (before: readonly string[], after: readonly string[]): boolea
  * deletion and an insertion in the base); then the assignees follow it into a new project, and its sub-routines
  * inheriting its project follow it.
  * @param {CheckedRoutine} checked Routine checked.
- * @param {Pick<RoutineSaveOptions, 'movedWith'>} options Routines moved along.
+ * @param {Pick<RoutineSaveOptions, 'movedWith' | 'touched'>} options Routines moved along, fields a patch touches (only their columns written).
  * @returns {Promise<number>} Links removed because they left its project tree.
  */
-async function writtenRoutine({ current, data, moves }: CheckedRoutine, options: Pick<RoutineSaveOptions, 'movedWith'>): Promise<number> {
+async function writtenRoutine({ current, data, moves }: CheckedRoutine, options: Pick<RoutineSaveOptions, 'movedWith' | 'touched'>): Promise<number> {
   const { id } = current;
   const stored = data.stored;
   /**
@@ -1279,9 +1365,9 @@ async function writtenRoutine({ current, data, moves }: CheckedRoutine, options:
     await tx.routine.update({
       where: { id },
       data: {
-        ...scalars(data),
-        // Its own exceptions (`savedExceptions`).
-        moves: toJson(moves),
+        ...writtenScalars(data, options),
+        // Its own exceptions (`savedExceptions`), when the save touches them.
+        ...(touches(options, WHEN_KEYS) && { moves: toJson(moves) }),
         assignees: linksSet('assigneeIds'),
         beneficiaries: linksSet('beneficiaryIds'),
         beneficiaryRelations: linksSet('beneficiaryRelationIds'),
@@ -1662,9 +1748,11 @@ export async function momentOf(id: string): Promise<RoutineSlot> {
  * @returns {Promise<number>} Links removed because they left its project tree.
  */
 export async function patchRoutine(id: string, changes: Partial<RoutineInput>, options: Pick<RoutineSaveOptions, 'confirmLoss'> & RoutineInheritanceChange = {}): Promise<number> {
-  const input = patchedInput(await inputOf(id), changes, options);
-  // Emptied on purpose: a sub-routine only (its exceptions with them).
-  return updateRoutine(id, input, { confirmLoss: options.confirmLoss, clear: input.parentId ? options.clear : undefined });
+  const current = await inputOf(id);
+  const input = patchedInput(current, changes, options);
+  // Emptied on purpose: a sub-routine only (its exceptions with them). Only what the patch touches is read, checked and
+  // written.
+  return updateRoutine(id, input, { confirmLoss: options.confirmLoss, clear: input.parentId ? options.clear : undefined, touched: patchTouched(changes, options, current, input) });
 }
 
 /**
