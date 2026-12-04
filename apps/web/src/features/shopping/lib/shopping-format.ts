@@ -43,29 +43,6 @@ export interface ShoppingFields {
 }
 
 /**
- * Input of a product or an item, from its current fields (to change some of them).
- * @param {ShoppingFields} row Product or item.
- * @returns {ShoppingItemInput} Input.
- */
-export const inputOf = (row: ShoppingFields): ShoppingItemInput => ({
-  label: row.label,
-  categoryId: row.categoryId ?? null,
-  storeId: row.storeId ?? null,
-  url: row.url ?? null,
-  note: row.note ?? null,
-  quantity: row.quantity ?? null,
-  unit: row.unit ?? null,
-  unitPrice: row.unitPrice ?? null,
-  memberIds: row.memberIds,
-  relationIds: row.relationIds,
-  perishable: row.perishable,
-  storageId: row.storageId ?? null,
-  expiresAt: row.expiresAt ?? null,
-  // An item of a list keeps whether it is optional (a product has none).
-  ...('optional' in row ? { optional: Boolean(row.optional) } : {}),
-});
-
-/**
  * Items of a list still to buy: not bought, and not optional (bought if possible).
  * @param {readonly T[]} items Items.
  * @returns {T[]} Items.

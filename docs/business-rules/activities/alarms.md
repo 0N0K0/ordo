@@ -31,7 +31,7 @@ Supprimer la tâche supprime ses alarmes (`onDelete: Cascade`) ; la transformer 
 - `weekdays` : gardés (dédoublonnés et triés) seulement pour `frequency = WEEKLY`.
 - `recurrence` : null pour `TRACKING_DURATION` ou sans répétition ; sinon son rythme seul, ses exceptions dans `exceptions` (`repetitionData`, `apps/api/src/services/core/repetition.ts`) : celles envoyées, sinon celles rangées, retirées quand elles ne sont plus des jours de la règle ; aucune sans répétition.
 - L’interface envoie aussi les anciens champs dérivés de la répétition (`legacyFields` : fréquence, intervalle, jours, fin ; `YEARLY` envoyé comme `MONTHLY`) pour les anciens clients.
-- Modification (`updateAlarm`) : `lastFiredAt` remis à maintenant : une programmation changée repart de zéro, les occurrences déjà passées ne sonnent pas.
+- Modification (`patchAlarm`, les champs changés seulement, vérifiés comme l’alarme entière ; ses exceptions gardées sauf données) : quand sa programmation change (type, date, heure, répétition, exceptions, minutes, activée ou non), `lastFiredAt` est remis à maintenant : elle repart de zéro, les occurrences déjà passées ne sonnent pas ; son libellé, sa description, son projet ou sa tâche changés ne touchent pas à `lastFiredAt`.
 - Suppression : définitive (« Alarme » introuvable sinon).
 - Liste (`alarms`) : triée par `startDate`, `time`, `createdAt` croissants.
 
@@ -159,7 +159,7 @@ Globaux pour l’utilisateur, valables dans tous les espaces (`ringSettingsSchem
 | `ringtone`      | Une sonnerie de la banque                               | `carillon`   | « Sonnerie inconnue. »                        |
 | `outside`       | Booléen : sonner hors de l’app (notifications push aux appareils de l’utilisateur) | non | —                                 |
 
-Mutation `updateRingSettings(input)` (champ GraphQL `User.ringSettings`).
+Mutation `updateRingSettings(input)` (champ GraphQL `User.ringSettings`) : les réglages changés seulement (`RingSettingsPatch`), vérifiés avec ceux enregistrés (les défauts pour ce qui n’a jamais été choisi) ; ils tiennent dans une colonne, écrite avec le changement ; rend l’utilisateur.
 
 ### État d’une sonnerie (`AlarmRing`)
 

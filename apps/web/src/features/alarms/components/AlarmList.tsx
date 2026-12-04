@@ -44,7 +44,7 @@ interface AlarmListProps {
  * @returns {JSX.Element} List.
  */
 export function AlarmList({ alarms, context, adding = false, onAdded, showTarget = true }: AlarmListProps) {
-  const { create, update, remove } = useAlarmMutations();
+  const { create, patch, remove } = useAlarmMutations();
   const [editing, setEditing] = useState<string | null>(null);
   const now = new Date();
 
@@ -136,7 +136,7 @@ export function AlarmList({ alarms, context, adding = false, onAdded, showTarget
                 <StateSwitch
                   label={alarm.enabled ? `Désactiver « ${alarm.label} »` : `Activer « ${alarm.label} »`}
                   checked={alarm.enabled}
-                  onChange={(enabled) => update.mutate({ id: alarm.id, input: toAlarmInput(alarm, { enabled }) }, ON_ERROR)}
+                  onChange={(enabled) => patch.mutate({ id: alarm.id, input: { enabled } }, ON_ERROR)}
                 />
                 <InlineActions
                   name={alarm.label}

@@ -110,15 +110,22 @@ interface LinkFormProps {
 /**
  * Settings of a link: fields of the board for each Ordo field, options for each status and priority, where
  * new tasks go, tasks already there, sync on or off. A new link is saved by its button; an existing one field by
- * field (each choice at once, the repository on leaving it).
+ * field, that field only (each choice at once, the repository on leaving it), the link given back written in the cache.
  * @param {LinkFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
 function LinkForm({ projectId, board, initial, saved, context, onDone }: LinkFormProps) {
-  const { saveLink } = useGithubMutations();
+  const { saveLink, updateLink } = useGithubMutations();
   const base = useAppForm<LinkValues>({ initialValues: initial, schema: githubLinkFormSchema });
   const { form, saving } = useFieldSave(base, {
-    save: saved ? (_changes, input) => saveLink.mutateAsync({ projectId, input }) : null,
+    // The settings changed only (a field of the board with its options); its board (its address) never changes here.
+    save: saved
+      ? (changes) => {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { url: _url, ...input } = changes;
+          return updateLink.mutateAsync({ projectId, input });
+        }
+      : null,
     schema: githubLinkFormSchema,
     saved,
     onBlur: ['repositoryName'],

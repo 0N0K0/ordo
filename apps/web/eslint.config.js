@@ -8,12 +8,7 @@ import { INHERITANCE_RULES, PARIS_TIME_RULES, planReferencesConfig, RECURRENCE_R
 
 // Detail panels saved field by field (useFieldSave): every one of the app.
 const D22_PANELS =
-  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|RoutineOccurrenceForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|PeriodForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|SlotEditForm|LinkForm)$/';
-
-// Detail panels whose saves send only the fields changed (a patch): their `save` never takes the values of the whole
-// item. The others still send the whole item, until their API takes a patch.
-const PATCH_PANELS =
-  '/^(TaskDetail|TaskDescriptionEditor|TaskLinksEditor|MilestoneForm|ContributorForm|ClientForm|ProjectForm|TimeEntryForm|RecurringForm|MemberForm|SignatureForm)$/';
+  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|PeriodForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|LinkForm)$/';
 
 // Imports banned everywhere: Mantine pieces wrapped by a shared brick.
 const RESTRICTED_PATHS = [
@@ -301,8 +296,10 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser formIconProps(form, champ du fichier, champ du retrait) (components/inputs/icon-field).',
   },
   // Detail panels saved field by field (useFieldSave): no « Enregistrer » button in them (their creation
-  // form keeps « Ajouter » / « Créer… » / « Planifier »). Every detail panel of the app is here;
-  // the one deliberate « Enregistrer » is the numbering of the documents (NumberingSettings: setting a counter).
+  // form keeps « Ajouter » / « Créer… » / « Planifier »). Every detail panel of the app is here; the deliberate
+  // « Enregistrer » are the numbering of the documents (NumberingSettings: setting a counter) and the fields that only
+  // make sense together (the day and times of an occurrence of a routine or of a slot of a schedule: RoutineOccurrenceForm, SlotEditForm, out
+  // of this list).
   {
     selector:
       `FunctionDeclaration[id.name=${D22_PANELS}] JSXOpeningElement[name.name='FormActions']:matches(:not(:has(JSXAttribute[name.name='submitLabel'])), :has(JSXAttribute[name.name='submitLabel'] Literal[value=/^Enregistrer/]))`,
@@ -313,16 +310,29 @@ const RESTRICTED_SYNTAX = [
     selector: `FunctionDeclaration[id.name=${D22_PANELS}] JSXOpeningElement[name.name='ColorField'] > JSXSpreadAttribute > CallExpression[callee.property.name='getInputProps']`,
     message: 'Utiliser commitProps(champ) de useFieldSave (lib/form) : couleur choisie enregistrée aussitôt, tapée en la quittant.',
   },
-  // A panel saved field by field sends the fields changed only: its `save` takes the changes, never the whole values.
+  // Every form saved field by field sends the fields changed only: its `save` takes the changes, never the values as
+  // saved (2nd parameter `previous`), but where a value sent is derived from another field (written exceptions).
   {
     selector: ['', ' > ConditionalExpression']
       .flatMap((branch) =>
-        ['ArrowFunctionExpression', 'FunctionExpression'].map(
-          (fn) => `FunctionDeclaration[id.name=${PATCH_PANELS}] CallExpression[callee.name='useFieldSave'] Property[key.name='save']${branch} > ${fn}[params.length>1]`,
-        ),
+        ['ArrowFunctionExpression', 'FunctionExpression'].map((fn) => `CallExpression[callee.name='useFieldSave'] Property[key.name='save']${branch} > ${fn}[params.length>1]`),
       )
       .join(', '),
-    message: 'Panneau enregistré champ par champ : save(changes) n’envoie que les champs changés (un patch), jamais l’élément entier (2e paramètre `values`).',
+    message: 'Formulaire enregistré champ par champ : save(changes) n’envoie que les champs changés (un patch), jamais l’élément entier (2e paramètre `previous` : exception écrite seulement).',
+  },
+  // The function of `save` written in place, so that the guard above sees its parameters (a function named elsewhere
+  // escapes it).
+  {
+    selector: [
+      "CallExpression[callee.name='useFieldSave'] Property[key.name='save'][value.type='Identifier']",
+      "CallExpression[callee.name='useFieldSave'] Property[key.name='save'] > ConditionalExpression[consequent.type='Identifier']",
+    ].join(', '),
+    message: 'Écrire la fonction de save dans useFieldSave (save: (changes) => …), pas une fonction nommée ailleurs : la garde du patch voit alors ses paramètres.',
+  },
+  // An item saved written in every list of a key that holds it: writeInLists (lib/mutation), the same everywhere.
+  {
+    selector: "CallExpression[callee.property.name='setQueriesData']:has(CallExpression[callee.name='replacedById']):has(MemberExpression[object.name='Array'][property.name='isArray'])",
+    message: 'Utiliser writeInLists(queryClient, clé, élément) (lib/mutation) : l’élément enregistré écrit dans les listes qui le tiennent.',
   },
   // One item of a list changed by its id: patchedById / replacedById (lib/sets), the same everywhere.
   {

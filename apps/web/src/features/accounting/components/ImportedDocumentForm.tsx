@@ -80,6 +80,20 @@ const importedInput = (values: FormValues) => {
 };
 
 /**
+ * Patch of an imported document from fields of its values changed (without the file, sent apart): its free client
+ * name only without a client of Ordo, so sent again when its client changes.
+ * @param {Partial<FormValues>} changes Fields changed.
+ * @param {FormValues} previous Values before the change.
+ * @returns {Partial<ReturnType<typeof importedInput>>} Patch.
+ */
+const importedPatch = (changes: Partial<FormValues>, previous: FormValues): Partial<ReturnType<typeof importedInput>> => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { file: _file, ...fields } = changes;
+  const values = { ...previous, ...changes };
+  return { ...fields, ...((changes.clientId !== undefined || changes.clientName !== undefined) && { clientName: values.clientId ? null : values.clientName }) };
+};
+
+/**
  * Imported document of the cache, whatever query holds it (the list, the page of the document).
  * @param {ImportedDocument[] | ImportedDocument | null} data Data of a query.
  * @returns {readonly ImportedDocument[]} Documents.
@@ -89,8 +103,8 @@ const importedOf = (data: ImportedDocument[] | ImportedDocument | null): readonl
 /**
  * Import of a quote or an invoice issued before Ordo: type, number, dates, client, project, totals and file.
  * Its lines are not imported: the file is the document. A new import is a form with « Importer »; an existing one, its
- * panel, saves each field as soon as it changes (texts and amounts on leaving them, `useFieldSave`), a
- * file chosen too, the one of the cache followed; archived, it is read only.
+ * panel, saves each field as soon as it changes, that field only (texts and amounts on leaving them, `useFieldSave`),
+ * a file chosen too, the one of the cache followed; archived, it is read only.
  * @param {{ document?: ImportedDocument, onDone: () => void }} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -106,7 +120,8 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
   const readOnly = Boolean(current?.archived);
   // A file chosen is sent with the values, once (it replaces the current one).
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
-    save: document ? (changes, values) => update.mutateAsync({ id: document.id, input: importedInput(values), file: changes.file ?? null }) : null,
+    // eslint-disable-next-line no-restricted-syntax -- the fields changed only (`importedPatch`); its free client name is read from its client.
+    save: document ? (changes, previous) => update.mutateAsync({ id: document.id, input: importedPatch(changes, previous), file: changes.file ?? null }) : null,
     schema: importedDocumentSchema,
     saved: current && importedValues(current),
     onBlur: ON_BLUR,

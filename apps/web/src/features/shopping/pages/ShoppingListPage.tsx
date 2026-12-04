@@ -47,7 +47,7 @@ import { ShoppingPageSettings } from '../components/ShoppingSettings';
 import { ShoppingTable } from '../components/ShoppingTable';
 import { StoreMode } from '../components/StoreMode';
 import { OrderPanel } from '../components/OrderPanel';
-import { deliveryInput, deliveryLabel } from '../lib/delivery-format';
+import { deliveryLabel } from '../lib/delivery-format';
 import { BOUGHT_STATES, listSheets, useShoppingItemColumns } from '../hooks/use-shopping-columns';
 import { StockPurchaseForm } from '../../stock/components/StockPurchaseForm';
 import { useStockProposal } from '../../stock/hooks/use-stock-proposal';
@@ -111,7 +111,7 @@ export function ShoppingListPage() {
     for (const delivery of deliveries) {
       const own = (list?.items ?? []).filter((item) => item.deliveryId === delivery.id).map((item) => item.id);
       const next = delivery.id === deliveryId ? [...new Set([...own, ...ids])] : own.filter((id) => !ids.has(id));
-      if (next.length !== own.length || next.some((id) => !own.includes(id))) stockMutations.updateDelivery.mutate({ id: delivery.id, input: deliveryInput(delivery, next) }, ON_ERROR);
+      if (next.length !== own.length || next.some((id) => !own.includes(id))) stockMutations.updateDelivery.mutate({ id: delivery.id, input: { itemIds: next } }, ON_ERROR);
     }
   };
   const cellLabelOf = bulkCellLabels(view, (item: ShoppingItem) => item.label);

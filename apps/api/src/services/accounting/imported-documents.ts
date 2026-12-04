@@ -1,4 +1,4 @@
-import { type ImportedDocumentInput, importedDocumentSchema as importSchema, parseDay, parseOptionalDay } from '@ordo/shared';
+import { formatDay, formatOptionalDay, type ImportedDocumentInput, importedDocumentSchema as importSchema, parseDay, parseOptionalDay } from '@ordo/shared';
 import { prisma } from '../../db';
 import { type ImportedDocument } from '../../generated/prisma/client';
 import { parseInput, rethrowUnique } from '../../graphql/errors';
@@ -8,7 +8,8 @@ import { sendingData, sentStatus } from './document-tracking';
 import { requirePro } from '../workspaces/workspaces';
 import { findOrNotFound } from '../core/lookup';
 import { assertNotArchived, assertActive, findActive } from '../core/archive';
-import { toDecimal } from '../core/decimal';
+import { fromDecimal, toDecimal } from '../core/decimal';
+import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 
 export type { ImportedDocumentInput } from '@ordo/shared';
 
@@ -71,26 +72,44 @@ export async function importDocument(input: ImportedDocumentInput, file: File | 
 }
 
 /**
- * Updates an imported document (and replaces its file when one is given).
+ * Changes some fields of an imported document (`undefined`: unchanged; and replaces its file when one is given),
+ * checked as the whole document; its client and project checked only when given; only the columns of the fields given
+ * written.
  * @param {string} id Imported document.
- * @param {ImportedDocumentInput} input Fields.
+ * @param {Partial<ImportedDocumentInput>} changes Fields given.
  * @param {File | null} file New file. Optional.
  * @returns {Promise<ImportedDocument>} Imported document.
  */
-export async function updateImportedDocument(id: string, input: ImportedDocumentInput, file: File | null): Promise<ImportedDocument> {
+export async function updateImportedDocument(id: string, changes: Partial<ImportedDocumentInput>, file: File | null): Promise<ImportedDocument> {
   const current = await findActive(prisma.importedDocument, id, 'Document importé');
-  const data = parseInput(importSchema, input);
-  await assertRefs(data, current);
-  const attachmentId = file ? await storeFile(file) : current.attachmentId;
+  const stored: ImportedDocumentInput = {
+    type: current.type,
+    number: current.number,
+    issueDate: formatDay(current.issueDate),
+    dueDate: formatOptionalDay(current.dueDate),
+    clientId: current.clientId,
+    clientName: current.clientName,
+    projectId: current.projectId,
+    label: current.label,
+    totalNet: fromDecimal(current.totalNet),
+    totalVat: fromDecimal(current.totalVat),
+    totalGross: fromDecimal(current.totalGross),
+    currency: current.currency,
+    note: current.note,
+    settled: current.settled,
+  };
+  const { values } = checkedPatch(importSchema, stored, changes);
+  if (patchGives(changes, ['clientId', 'projectId'])) await assertRefs(values, current);
+  const attachmentId = file ? await storeFile(file) : undefined;
   let updated: ImportedDocument;
   try {
-    updated = await prisma.importedDocument.update({ where: { id }, data: { ...importData(data), attachmentId } });
+    updated = await prisma.importedDocument.update({ where: { id }, data: { ...givenColumns(importData(values), changes), attachmentId } });
   } catch (error) {
-    if (file) await deleteAttachment(attachmentId, true);
+    if (attachmentId) await deleteAttachment(attachmentId, true);
     return rethrowUnique(error, 'Un document importé de ce type porte déjà ce numéro.', 'number');
   }
   // The new file is in place: the old one left over, its failure never takes the new one with it.
-  if (file) await deleteAttachment(current.attachmentId, true);
+  if (attachmentId) await deleteAttachment(current.attachmentId, true);
   return updated;
 }
 

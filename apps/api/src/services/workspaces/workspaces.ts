@@ -72,11 +72,10 @@ export async function workspaceMiddleware(req: Request, _res: Response, next: Ne
 /**
  * Runs a job in every workspace, one after the other (an error in one does not stop the others).
  * @param {(workspace: Workspace) => Promise<unknown>} job Job.
- * @param {{ kind?: WorkspaceKind }} [options] Only the workspaces of a kind. Optional.
  * @returns {Promise<void>}
  */
-export async function forEachWorkspace(job: (workspace: Workspace) => Promise<unknown>, options: { kind?: WorkspaceKind } = {}): Promise<void> {
-  const workspaces = await unscopedPrisma.workspace.findMany({ where: options.kind ? { kind: options.kind } : {}, orderBy: BY_POSITION });
+export async function forEachWorkspace(job: (workspace: Workspace) => Promise<unknown>): Promise<void> {
+  const workspaces = await unscopedPrisma.workspace.findMany({ orderBy: BY_POSITION });
   for (const workspace of workspaces) {
     try {
       await runInWorkspace(workspace, () => job(workspace));
@@ -110,14 +109,14 @@ export function scheduleJob(label: string, job: () => Promise<unknown>, { delay,
 }
 
 /**
- * Runs a background job in every workspace (of a kind) a while after the start, then at an interval (`scheduleJob`).
+ * Runs a background job in every workspace a while after the start, then at an interval (`scheduleJob`).
  * @param {string} label What fails, in the log (« Envois programmés »).
  * @param {(workspace: Workspace) => Promise<unknown>} job Job, run in each workspace.
- * @param {{ delay: number, interval: number, kind?: WorkspaceKind }} timing First run (ms after the start), interval (ms), workspaces of a kind only.
+ * @param {{ delay: number, interval: number }} timing First run (ms after the start), interval (ms).
  * @returns {void}
  */
-export function schedulePerWorkspace(label: string, job: (workspace: Workspace) => Promise<unknown>, { delay, interval, kind }: { delay: number; interval: number; kind?: WorkspaceKind }): void {
-  scheduleJob(label, () => forEachWorkspace(job, { kind }), { delay, interval });
+export function schedulePerWorkspace(label: string, job: (workspace: Workspace) => Promise<unknown>, timing: { delay: number; interval: number }): void {
+  scheduleJob(label, () => forEachWorkspace(job), timing);
 }
 
 /**

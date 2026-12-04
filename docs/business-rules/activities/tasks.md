@@ -180,7 +180,7 @@ Source : `services/tasks/milestones.ts`, `assertMilestone`.
 Source : `services/tasks/sprints.ts`, `assertSprints`, `sprintSchema` (`packages/shared/src/tasks/tasks.ts`).
 
 - Un sprint appartient à un projet actif ; libellé requis (250 caractères au plus, `sprintLabelSchema`), début et fin requis (« La date de début est requise. », « La date de fin est requise. »), la fin ne précède pas le début (« La fin doit suivre le début. »), objectif markdown facultatif.
-- Modification refusée si le sprint ou son projet est archivé.
+- Modification refusée si le sprint ou son projet est archivé. `updateSprint` prend les champs changés seulement (`SprintPatch`), vérifiés comme le sprint entier (sa période comprise, `checkedPatch`), et rend le sprint enregistré.
 - Une tâche ne prend que des sprints de son arborescence : « Les sprints doivent appartenir au projet de la tâche ou à son arborescence. » ; sans projet : « Une tâche sans projet n’est dans aucun sprint. ». Sprint inconnu : « Sprint introuvable. ».
 - Supprimer un sprint : ses tâches le quittent simplement. Dans un projet lié à un tableau GitHub, son itération reste sur le tableau ; ses items perdent seulement cette valeur.
 - La requête `sprints` les renvoie par date de début puis date de création.

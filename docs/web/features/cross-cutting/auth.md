@@ -20,7 +20,7 @@ Fragment `AccountUser` (`id`, `username`, `email`, `pendingEmail`, `contributorI
 | `useConfirmEmailChange()`   | Confirme un changement d’adresse ; invalide `me`.                                               | `ConfirmEmailPage`                                                                   |
 | `useChangePassword()`       | Change le mot de passe.                                                                         | `AccountPage`                                                                        |
 | `useChangeUsername()`       | Change l’identifiant ; met à jour `me`.                                                         | `AccountPage`                                                                        |
-| `useUpdateRingSettings()`   | Enregistre les réglages de la sonnerie (`updateRingSettings`) ; met à jour `me`.   | `RingSettingsForm`                                                                   |
+| `useUpdateRingSettings()`   | Enregistre des réglages de la sonnerie, ceux changés seulement (`updateRingSettings`) ; met à jour `me` avec l’utilisateur rendu. | `RingSettingsForm`                                                                   |
 | `useRequestEmailChange()`   | Lance un changement d’adresse ; met à jour `me` (`pendingEmail`).                               | `AccountPage`                                                                        |
 | `useCancelEmailChange()`    | Annule le changement en attente ; met à jour `me`.                                              | `AccountPage`                                                                        |
 

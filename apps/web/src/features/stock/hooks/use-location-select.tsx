@@ -5,7 +5,7 @@ import type { SettingsItemKind } from '../../../components/settings/SettingsItem
 import { categoryOptions } from '../../../components/tree/category-tree';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { unarchived, unarchivedOffered } from '../../../lib/archive';
-import { useStockLocations, useStockMutations, type StockLocation } from '../api';
+import { stockKey, useStockLocations, useStockMutations, type StockLocation } from '../api';
 
 /**
  * Places of the stock, for their settings list and their form (a quick creation from a select): name, color, image
@@ -16,6 +16,7 @@ export function useLocationItems(): SettingsItemKind<StockLocation> {
   const { createLocation, updateLocation } = useStockMutations();
   return {
     kind: 'STOCK_LOCATION',
+    shownIn: [stockKey],
     schema: stockLocationSchema,
     ...itemMutations({ create: createLocation, update: updateLocation }, treeItemInput),
   };

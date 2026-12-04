@@ -177,6 +177,16 @@ const SprintInput = builder.inputType('SprintInput', {
   }),
 });
 
+const SprintPatch = builder.inputType('SprintPatch', {
+  description: 'Changes of a sprint (omitted fields unchanged).',
+  fields: (t) => ({
+    label: t.string(),
+    goal: t.string({ description: 'Empty or null: none.' }),
+    startDate: t.field({ type: 'Date' }),
+    endDate: t.field({ type: 'Date' }),
+  }),
+});
+
 const TaskStatusCategory = builder.enumType('TaskStatusCategory', {
   description: 'Fixed meaning of a status, a classification (to do, in progress, done, cancelled): it neither closes nor reopens tasks.',
   values: TASK_STATUS_CATEGORIES,
@@ -722,9 +732,21 @@ builder.mutationFields((t) => ({
     args: { projectId: t.arg.id({ required: true }), input: t.arg({ type: SprintInput, required: true }) },
     resolve: async (_root, { projectId, input }) => (await sprints.createSprint(projectId, input)).id,
   }),
-  updateSprint: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: SprintInput, required: true }) },
-    resolve: (_root, { id, input }) => done(sprints.updateSprint(id, input)),
+  updateSprint: t.prismaField({
+    type: 'Sprint',
+    description: 'Changes some fields of a sprint, checked as the whole sprint; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: SprintPatch, required: true }) },
+    resolve: (query, _root, { id, input }) =>
+      reloaded(
+        prisma.sprint,
+        query,
+        sprints.updateSprint(id, {
+          label: input.label ?? undefined,
+          ...(input.goal !== undefined && { goal: input.goal || null }),
+          startDate: input.startDate ?? undefined,
+          endDate: input.endDate ?? undefined,
+        }),
+      ),
   }),
   deleteSprint: t.boolean({
     args: { id: t.arg.id({ required: true }) },

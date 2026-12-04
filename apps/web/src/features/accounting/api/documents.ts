@@ -1,6 +1,6 @@
-import { timeQueryKey } from '../../time/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
+import { documentTouchedKeys, importedTouchedKeys } from '../lib/document-patch';
 import { replacedById } from '../../../lib/sets';
 import type { AccountingDocumentInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
@@ -15,7 +15,7 @@ import type {
 } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
 import { useAccountingMutation } from './index';
-import { accountingQueryKey, treasuryKey } from '../../../lib/query-keys';
+import { accountingDocumentKey, accountingQueryKey, treasuryKey } from '../../../lib/query-keys';
 
 export type AccountingDocument = AccountingDocumentFieldsFragment;
 export type AccountingDocumentSummary = AccountingDocumentListFieldsFragment;
@@ -186,7 +186,7 @@ graphql(`
     exceptions
     startDate
     nextDate
-    autoFinalize
+    toIssue
     active
     issuedCount
     template {
@@ -196,6 +196,12 @@ graphql(`
     }
   }
 `);
+
+/** Key of the lists of documents. */
+const documentsKey = [...accountingQueryKey, 'documents'];
+
+/** Key of the imported documents (their lists, one of them). */
+const importedKey = [...accountingQueryKey, 'imported'];
 
 /** Key of the recurring invoices. */
 const recurringKey = [...accountingQueryKey, 'recurring'];
@@ -249,8 +255,10 @@ const CreateDocument = graphql(`
   }
 `);
 const UpdateDocument = graphql(`
-  mutation UpdateAccountingDocument($id: ID!, $input: AccountingDocumentInput!) {
-    updateAccountingDocument(id: $id, input: $input)
+  mutation UpdateAccountingDocument($id: ID!, $input: AccountingDocumentPatch!) {
+    updateAccountingDocument(id: $id, input: $input) {
+      ...AccountingDocumentFields
+    }
   }
 `);
 const DeleteDocument = graphql(`
@@ -310,6 +318,14 @@ const UpdateRecurring = graphql(`
     }
   }
 `);
+const IssueRecurring = graphql(`
+  mutation IssueRecurringInvoice($id: ID!, $issueDate: Date!) {
+    issueRecurringInvoice(id: $id, issueDate: $issueDate) {
+      id
+      issueDate
+    }
+  }
+`);
 const DeleteRecurring = graphql(`
   mutation DeleteRecurringInvoice($id: ID!) {
     deleteRecurringInvoice(id: $id)
@@ -326,7 +342,7 @@ const AddProjectFiles = graphql(`
   }
 `);
 const UpdateProjectResource = graphql(`
-  mutation UpdateProjectResource($id: ID!, $label: String!, $url: String, $note: String) {
+  mutation UpdateProjectResource($id: ID!, $label: String, $url: String, $note: String) {
     updateProjectResource(id: $id, label: $label, url: $url, note: $note)
   }
 `);
@@ -380,7 +396,7 @@ export function useDeductibleDeposits(clientId: string | null, documentId: strin
 export function useAccountingDocuments(filter: { clientId?: string; projectId?: string } = {}, enabled = true) {
   return useQuery({
     enabled,
-    queryKey: [...accountingQueryKey, 'documents', filter],
+    queryKey: [...documentsKey, filter],
     queryFn: async () => (await execute(DocumentsDocument, filter)).accountingDocuments,
   });
 }
@@ -391,7 +407,7 @@ export function useAccountingDocuments(filter: { clientId?: string; projectId?: 
  * @returns {UseQueryResult} Query state.
  */
 export function useAccountingDocument(id: string) {
-  return useQuery({ queryKey: [...accountingQueryKey, 'document', id], queryFn: async () => (await execute(DocumentDocument, { id })).accountingDocument });
+  return useQuery({ queryKey: [...accountingDocumentKey, id], queryFn: async () => (await execute(DocumentDocument, { id })).accountingDocument });
 }
 
 /**
@@ -431,9 +447,15 @@ export function useDocumentMutations() {
   const queryClient = useQueryClient();
   return {
     create: useAccountingMutation(async (variables: { type: AccountingDocumentType; input: AccountingDocumentInput }) => (await execute(CreateDocument, variables as never)).createAccountingDocument),
-    // The time billed changes with the draft.
-    update: useInvalidatingMutation(async (variables: { id: string; input: AccountingDocumentInput }) => (await execute(UpdateDocument, variables as never)).updateAccountingDocument, {
-      invalidate: [accountingQueryKey, timeQueryKey],
+    // Some fields: the document written from the answer (its page, the lists); those that change what is due, its
+    // client, its project or its date reload the accounting (and the treasury); the time billed, the times too.
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<AccountingDocumentInput> }) => (await execute(UpdateDocument, variables as never)).updateAccountingDocument, {
+      invalidate: ({ input }) => documentTouchedKeys(input),
+      holds: [accountingDocumentKey, documentsKey],
+      written: (queryClient, document) => {
+        patchQuery<AccountingDocument>(queryClient, [...accountingDocumentKey, document.id], () => document);
+        writeInLists(queryClient, documentsKey, document);
+      },
     }),
     remove: useMutation<boolean, Error, string>({
       mutationFn: async (id) => (await execute(DeleteDocument, { id })).deleteAccountingDocument,
@@ -462,7 +484,6 @@ export interface RecurringSettings {
   /** Exceptions of its repetition, kept apart; omitted: those it has. */
   exceptions?: unknown;
   startDate: string;
-  autoFinalize: boolean;
   active: boolean;
 }
 
@@ -470,7 +491,7 @@ export interface RecurringSettings {
 export type RecurringChanges = Partial<RecurringSettings>;
 
 /**
- * Recurring invoices edition: creation, change of the fields sent only, deletion.
+ * Recurring invoices edition: creation, change of the fields sent only, issue of its next invoices due (drafts), deletion.
  * @returns {object} Mutations.
  */
 export function useRecurringMutations() {
@@ -483,6 +504,7 @@ export function useRecurringMutations() {
       holds: [recurringKey],
       written: (queryClient, saved) => patchQuery<RecurringInvoice[]>(queryClient, recurringKey, (list) => replacedById(list, saved)),
     }),
+    issue: useAccountingMutation(async (variables: { id: string; issueDate: string }) => (await execute(IssueRecurring, variables)).issueRecurringInvoice),
     remove: useAccountingMutation(async (id: string) => (await execute(DeleteRecurring, { id })).deleteRecurringInvoice),
   };
 }
@@ -496,7 +518,7 @@ export function useProjectResourceMutations() {
     addLink: useAccountingMutation(async (variables: { projectId: string; label: string; url: string; note?: string | null }) => (await execute(AddProjectLink, variables)).addProjectLink),
     addFiles: useAccountingMutation(async (variables: { projectId: string; files: File[] }) => (await execute(AddProjectFiles, variables)).addProjectFiles),
     update: useAccountingMutation(
-      async (variables: { id: string; label: string; url?: string | null; note?: string | null }) => (await execute(UpdateProjectResource, variables)).updateProjectResource,
+      async (variables: { id: string; label?: string; url?: string | null; note?: string | null }) => (await execute(UpdateProjectResource, variables)).updateProjectResource,
     ),
     remove: useAccountingMutation(async (id: string) => (await execute(DeleteProjectResource, { id })).deleteProjectResource),
     move: useAccountingMutation(async (variables: { id: string; index: number }) => (await execute(MoveProjectResource, variables)).moveProjectResource),
@@ -569,8 +591,10 @@ const ImportDocument = graphql(`
   }
 `);
 const UpdateImportedDocument = graphql(`
-  mutation UpdateImportedDocument($id: ID!, $input: ImportedDocumentInput!, $file: File) {
-    updateImportedDocument(id: $id, input: $input, file: $file)
+  mutation UpdateImportedDocument($id: ID!, $input: ImportedDocumentPatch!, $file: File) {
+    updateImportedDocument(id: $id, input: $input, file: $file) {
+      ...ImportedDocumentFields
+    }
   }
 `);
 const DeleteImportedDocument = graphql(`
@@ -588,7 +612,7 @@ export type { ImportedDocumentInput };
  * @returns {UseQueryResult} Query state (null when not found).
  */
 export function useImportedDocument(id: string) {
-  return useQuery({ queryKey: [...accountingQueryKey, 'imported', 'one', id], queryFn: async () => (await execute(ImportedDocumentDocument, { id })).importedDocument ?? null });
+  return useQuery({ queryKey: [...importedKey, 'one', id], queryFn: async () => (await execute(ImportedDocumentDocument, { id })).importedDocument ?? null });
 }
 
 /**
@@ -600,7 +624,7 @@ export function useImportedDocument(id: string) {
 export function useImportedDocuments(filter: { clientId?: string; projectId?: string } = {}, enabled = true) {
   return useQuery({
     enabled,
-    queryKey: [...accountingQueryKey, 'imported', filter],
+    queryKey: [...importedKey, filter],
     queryFn: async () => (await execute(ImportedDocumentsDocument, filter)).importedDocuments,
   });
 }
@@ -612,7 +636,18 @@ export function useImportedDocuments(filter: { clientId?: string; projectId?: st
 export function useImportedDocumentMutations() {
   return {
     create: useAccountingMutation(async (variables: { input: ImportedDocumentInput; file: File | null }) => (await execute(ImportDocument, variables)).importDocument),
-    update: useAccountingMutation(async (variables: { id: string; input: ImportedDocumentInput; file: File | null }) => (await execute(UpdateImportedDocument, variables)).updateImportedDocument),
+    // Some fields: the document written from the answer; what its fields touch reloaded (`importedTouchedKeys`).
+    update: useInvalidatingMutation(
+      async (variables: { id: string; input: Partial<ImportedDocumentInput>; file: File | null }) => (await execute(UpdateImportedDocument, variables as never)).updateImportedDocument,
+      {
+        invalidate: ({ input }) => importedTouchedKeys(input),
+        holds: [importedKey],
+        written: (queryClient, document) => {
+          writeInLists(queryClient, importedKey, document);
+          patchQuery<ImportedDocument | null>(queryClient, [...importedKey, 'one', document.id], () => document);
+        },
+      },
+    ),
     remove: useAccountingMutation(async (id: string) => (await execute(DeleteImportedDocument, { id })).deleteImportedDocument),
     setStatus: useAccountingMutation(async (variables: { id: string; statusId: string | null }) => (await execute(SetImportedTrackingStatus, variables)).setImportedDocumentTrackingStatus),
     markSent: useAccountingMutation(async (variables: { id: string; date: string; via: string; statusId: string }) => (await execute(MarkImportedSent, variables)).markImportedDocumentSent),

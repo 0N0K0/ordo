@@ -21,7 +21,7 @@ import { toastCallbacks } from '../../../lib/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useColorSwatches } from '../../../lib/use-color-swatches';
 import { useActiveWorkspace } from '../../workspaces/api';
-import { treasuryKey, useTreasurySettings, useTreasuryTeamMutations, type TreasuryRelation } from '../api';
+import { treasuryKey, useTreasurySettings, useTreasuryTeamMutations, type RelationValues, type TreasuryRelation } from '../api';
 import { tasksQueryKey } from '../../../lib/query-keys';
 import * as fmt from '../../../lib/format';
 import { MarkdownView } from '../../../components/markdown/MarkdownView';
@@ -217,7 +217,7 @@ function Contexts() {
    */
   const uncheckContext = (id: string) => {
     const type = (types ?? []).find((item) => item.id === id)!;
-    return kind.update(id, { label: type.label, color: type.color, parentId: null, ...kind.extra!.initial(type), budgetContext: false, sharedContext: false });
+    return kind.update(id, { budgetContext: false, sharedContext: false }, { label: type.label, color: type.color, parentId: null, ...kind.extra!.initial(type) });
   };
   const shared = (settings?.treasuryContexts ?? []).filter((context) => context.workspaceLabel);
   return (
@@ -310,9 +310,6 @@ export function MemberForm({ member }: { member: Contributor }) {
   );
 }
 
-/** Values of a relation: its fields and its details. */
-type RelationValues = { name: string; note: string | null; contributorId: string | null } & PersonDetailsValues;
-
 /**
  * Values of a relation (a new one: the name typed).
  * @param {TreasuryRelation | undefined} relation Relation, as the cache holds it.
@@ -327,21 +324,25 @@ const relationValues = (relation: TreasuryRelation | undefined, name: string): R
 });
 
 /**
- * Input of a relation from its values: blanks are none.
- * @param {RelationValues} input Values.
- * @returns {RelationValues} Input.
+ * Fields of a relation as saved: blanks are none.
+ * @param {Partial<RelationValues>} changes Fields changed (all of them for a new relation).
+ * @returns {Partial<RelationValues>} Fields saved.
  */
-const relationInput = (input: RelationValues): RelationValues => ({ ...input, note: input.note || null, contributorId: input.contributorId ?? null });
+const relationChanges = (changes: Partial<RelationValues>): Partial<RelationValues> => ({
+  ...changes,
+  ...(changes.note !== undefined && { note: changes.note || null }),
+  ...(changes.contributorId !== undefined && { contributorId: changes.contributorId ?? null }),
+});
 
 /**
  * Relation form: name, contributor, note, and its details (birth date, birthday reminders, email addresses, phones). A new relation is a form with « Ajouter »; an existing one, its panel, saves each field
- * as soon as it changes (texts on leaving them, `useFieldSave`), the one of the cache followed; archived,
+ * as soon as it changes, that field only (texts on leaving them, `useFieldSave`), the one of the cache followed; archived,
  * it is read only.
  * @param {{ relation?: TreasuryRelation, name?: string, onDone: (createdId?: string) => void }} props Component props (the name typed in a select, for a new one); the form closes with the id of the relation created.
  * @returns {JSX.Element} Form.
  */
 export function RelationForm({ relation, name = '', onDone }: { relation?: TreasuryRelation; name?: string; onDone: (createdId?: string) => void }) {
-  const { saveRelation } = useTreasuryTeamMutations();
+  const { createRelation, updateRelation } = useTreasuryTeamMutations();
   const { data: settings } = useTreasurySettings();
   const { context } = useTaskContext();
   const words = relationWords(useActiveWorkspace().perso);
@@ -349,7 +350,7 @@ export function RelationForm({ relation, name = '', onDone }: { relation?: Treas
   const current = relation && (settings?.treasuryRelations.find((item) => item.id === relation.id) ?? relation);
   const readOnly = Boolean(current?.archived);
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
-    save: relation ? (_changes, input) => saveRelation.mutateAsync({ id: relation.id, input: relationInput(input) }) : null,
+    save: relation ? (changes) => updateRelation.mutateAsync({ id: relation.id, input: relationChanges(changes) }) : null,
     schema: treasuryRelationSchema,
     saved: current && relationValues(current, ''),
     onBlur: ['name', 'note', ...PERSON_DETAILS_ON_BLUR],
@@ -365,8 +366,8 @@ export function RelationForm({ relation, name = '', onDone }: { relation?: Treas
     <form
       noValidate
       onSubmit={form.onSubmit((input) =>
-        saveRelation.mutate(
-          { id: null, input: relationInput(input) },
+        createRelation.mutate(
+          relationChanges(input) as RelationValues,
           formCallbacks(form, `${words.noun} ${agreed('ajouté', words.feminine)}.`, (id: string) => onDone(id)),
         ),
       )}
@@ -392,7 +393,7 @@ export function RelationForm({ relation, name = '', onDone }: { relation?: Treas
           />
           <Textarea label="Description" placeholder="Facultative" autosize minRows={2} {...form.getInputProps('note')} value={form.values.note ?? ''} />
           <PersonDetailsFields {...personDetailsProps(form, fieldProps)} />
-          {!relation && <FormActions onCancel={() => onDone()} submitLabel="Ajouter" loading={saveRelation.isPending} />}
+          {!relation && <FormActions onCancel={() => onDone()} submitLabel="Ajouter" loading={createRelation.isPending} />}
         </Stack>
       </Fieldset>
     </form>

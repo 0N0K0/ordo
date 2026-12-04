@@ -3,6 +3,8 @@ import { prisma } from '../../db';
 import * as dashboards from '../../services/dashboards/dashboards';
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder } from '../builder';
+import { patchOf } from '../patch-input';
+import { reloaded } from '../reload';
 
 builder.prismaObject('Dashboard', {
   description: 'Dashboard of charts on the tasks, global or of a project tree.',
@@ -31,6 +33,15 @@ const ChartInput = builder.inputType('DashboardChartInput', {
     label: t.string({ required: true }),
     config: t.field({ type: 'JSON', required: true }),
     wide: t.boolean({ required: true }),
+  }),
+});
+
+const ChartPatch = builder.inputType('DashboardChartPatch', {
+  description: 'Changes of a chart (omitted fields unchanged).',
+  fields: (t) => ({
+    label: t.string(),
+    config: t.field({ type: 'JSON' }),
+    wide: t.boolean(),
   }),
 });
 
@@ -64,9 +75,11 @@ builder.mutationFields((t) => ({
     args: { dashboardId: t.arg.id({ required: true }), input: t.arg({ type: ChartInput, required: true }) },
     resolve: async (_root, { dashboardId, input }) => (await dashboards.createChart(dashboardId, input)).id,
   }),
-  updateDashboardChart: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ChartInput, required: true }) },
-    resolve: (_root, { id, input }) => done(dashboards.updateChart(id, input)),
+  updateDashboardChart: t.prismaField({
+    type: 'DashboardChart',
+    description: 'Changes some fields of a chart; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ChartPatch, required: true }) },
+    resolve: (query, _root, { id, input }) => reloaded(prisma.dashboardChart, query, dashboards.updateChart(id, patchOf(input, []))),
   }),
   duplicateDashboardChart: t.id({
     args: { id: t.arg.id({ required: true }) },

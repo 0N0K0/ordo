@@ -1,4 +1,6 @@
+import type { QueryKey } from '@tanstack/react-query';
 import { useInvalidatingMutation } from '../../lib/mutation';
+import { sameValue } from '../../lib/form';
 import { graphql } from '../../graphql';
 import type { SettingsListKind } from '../../graphql/graphql';
 import { execute } from '../../lib/graphql-client';
@@ -25,14 +27,14 @@ interface SettingsItemLook {
 }
 
 /**
- * Changes the color and / or the image of an item of a settings list; the lists showing it are reloaded.
+ * Changes the color and / or the image of an item of a settings list; the queries showing its list are reloaded.
+ * @param {readonly QueryKey[]} shownIn Queries showing the items of the list (`SettingsItemKind`'s `shownIn`).
  * @returns {UseMutationResult} Mutation state.
  */
-export function useSettingsItemLook() {
-  // The item shows in many lists (selects, tables, filters…): all of them are reloaded.
+export function useSettingsItemLook(shownIn: readonly QueryKey[]) {
   return useInvalidatingMutation(
     async ({ kind, id, input }: { kind: SettingsListKind; id: string; input: SettingsItemLook }) => (await execute(SetSettingsItemLookDocument, { kind, id, input })).setSettingsItemLook,
-    { invalidate: [[]] },
+    { invalidate: shownIn },
   );
 }
 
@@ -47,12 +49,13 @@ export async function reorderSettingsItems(kind: SettingsListKind, ids: string[]
 }
 
 /**
- * Puts the items of a flat settings list in the order given, then refreshes every query.
+ * Puts the items of a flat settings list in the order given, then refreshes the queries showing it.
+ * @param {readonly QueryKey[]} shownIn Queries showing the items of the list (`SettingsItemKind`'s `shownIn`).
  * @returns {UseMutationResult} Mutation state.
  */
-export function useReorderSettingsItems() {
+export function useReorderSettingsItems(shownIn: readonly QueryKey[]) {
   return useInvalidatingMutation(({ kind, ids }: { kind: SettingsListKind; ids: string[] }) => reorderSettingsItems(kind, ids), {
-    invalidate: [[]],
+    invalidate: shownIn,
   });
 }
 
@@ -97,36 +100,46 @@ interface AsyncMutation<V> {
 }
 
 /**
- * Creation and update of the items of a list from its mutations (create from its input, update `{ id, input }`): only
- * the fields of the list are sent (its label and color by default). For a `SettingsItemKind` (a form, a quick creation).
+ * Fields of an input that differ from those of the item as saved (`sameValue`).
+ * @param {I} input Input of the item changed.
+ * @param {I} saved Input of the item as saved.
+ * @returns {Partial<I>} Fields changed.
+ */
+const changedInput = <I>(input: I, saved: I): Partial<I> => Object.fromEntries(Object.entries(input as object).filter(([key, value]) => !sameValue(value, (saved as Record<string, unknown>)[key]))) as Partial<I>;
+
+/**
+ * Creation and update of the items of a list from its mutations (create from its input, update `{ id, input }` taking
+ * a patch: omitted fields unchanged): only the fields of the list are sent (its label and color by default), and on
+ * an update only those of its input that changed. For a `SettingsItemKind` (a form, a quick creation).
  * @param {object} mutations Mutations of the list.
  * @param {AsyncMutation<I>} mutations.create Creation, from its input.
- * @param {AsyncMutation<{ id: string, input: I }>} mutations.update Update.
+ * @param {AsyncMutation<{ id: string, input: Partial<I> }>} mutations.update Update, from the fields of its input changed.
  * @param {(values: V) => I} [toInput] Input of the list from the form values. Optional. Default = its label and color.
- * @returns {{ create: (values: V) => Promise<string>, update: (id: string, values: V) => Promise<unknown> }} Creation (giving the id) and update.
+ * @returns {{ create: (values: V) => Promise<string>, update: (id: string, changes: Partial<V>, saved: V) => Promise<unknown> }} Creation (giving the id) and update (given the fields changed and the values as saved before: the fields of its input that differ sent).
  */
 export function itemMutations<V extends { label: string }, I = { label: string; color: string }>(
-  mutations: { create: AsyncMutation<I>; update: AsyncMutation<{ id: string; input: I }> },
+  mutations: { create: AsyncMutation<I>; update: AsyncMutation<{ id: string; input: Partial<I> }> },
   toInput: (values: V) => I = (values) => ({ label: values.label, color: (values as { color?: string }).color }) as I,
 ) {
   return {
     create: async (values: V) => createdId(await mutations.create.mutateAsync(toInput(values))),
-    update: (id: string, values: V) => mutations.update.mutateAsync({ id, input: toInput(values) }),
+    update: (id: string, changes: Partial<V>, saved: V) => mutations.update.mutateAsync({ id, input: changedInput(toInput({ ...saved, ...changes }), toInput(saved)) }),
   };
 }
 
 /**
- * Props of a SettingsList from the mutations of a list (create `{ input }`-less values, update `{ id, input }`, delete
- * `{ id }`): only the fields of the list are sent (its label and color by default).
+ * Props of a SettingsList from the mutations of a list (create `{ input }`-less values, update `{ id, input }` taking a
+ * patch, delete `{ id }`): only the fields of the list are sent (its label and color by default), on an update only
+ * those changed.
  * @param {object} mutations Mutations of the list.
  * @param {AsyncMutation<I>} mutations.create Creation, from its input.
- * @param {AsyncMutation<{ id: string, input: I }>} mutations.update Update.
+ * @param {AsyncMutation<{ id: string, input: Partial<I> }>} mutations.update Update, from the fields of its input changed.
  * @param {AsyncMutation<{ id: string }>} mutations.remove Deletion.
  * @param {(values: V) => I} [toInput] Input of the list from the form values. Optional. Default = its label and color.
- * @returns {{ create: (values: V) => Promise<string>, update: (id: string, values: V) => Promise<unknown>, remove: (id: string) => Promise<unknown> }} Props (the list reorders itself).
+ * @returns {{ create: (values: V) => Promise<string>, update: (id: string, changes: Partial<V>, saved: V) => Promise<unknown>, remove: (id: string) => Promise<unknown> }} Props (the list reorders itself).
  */
 export function listMutations<V extends { label: string; color: string }, I = { label: string; color: string }>(
-  mutations: { create: AsyncMutation<I>; update: AsyncMutation<{ id: string; input: I }>; remove: AsyncMutation<{ id: string }> },
+  mutations: { create: AsyncMutation<I>; update: AsyncMutation<{ id: string; input: Partial<I> }>; remove: AsyncMutation<{ id: string }> },
   toInput?: (values: V) => I,
 ) {
   return { ...itemMutations<V, I>(mutations, toInput), remove: (id: string) => mutations.remove.mutateAsync({ id }) };

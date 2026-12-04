@@ -1,8 +1,8 @@
-import { treasuryKey, treasurySettingsKey } from '../../../lib/query-keys';
+import { treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../lib/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
-import { useQuery } from '@tanstack/react-query';
-import { touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
-import type { TreasuryCategoryInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryPaymentMethodInput } from '@ordo/shared';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
+import type { TreasuryBudgetInput, TreasuryCategoryInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryPaymentMethodInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type {
   ForecastEntriesQuery,
@@ -14,6 +14,8 @@ import type {
   TreasuryLoansQuery,
 } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
+import { budgetTouchedKeys, entryTouchedKeys, relationTouchedKeys } from '../lib/touched-keys';
+import { replacedById } from '../../../lib/sets';
 import { accountingQueryKey } from '../../accounting/api';
 import { tasksQueryKey, writeContributor } from '../../tasks/api';
 import { projectTreeQueryKey } from '../../projects/api';
@@ -212,6 +214,24 @@ const ProjectionDocument = graphql(`
   }
 `);
 
+graphql(`
+  fragment TreasuryRelationFields on TreasuryRelation {
+    id
+    archived
+    name
+    note
+    contributorId
+    birthDate
+    birthdayReminders {
+      ...ReminderFields
+    }
+    emails
+    phones
+    lineCount
+    budgetCount
+  }
+`);
+
 const SettingsDocument = graphql(`
   query TreasurySettings {
     treasuryCategories {
@@ -264,19 +284,7 @@ const SettingsDocument = graphql(`
       workspaceLabel
     }
     treasuryRelations {
-      id
-      archived
-      name
-      note
-      contributorId
-      birthDate
-      birthdayReminders {
-        ...ReminderFields
-      }
-      emails
-      phones
-      lineCount
-      budgetCount
+      ...TreasuryRelationFields
     }
     treasuryContextEphemerides {
       contextId
@@ -317,7 +325,7 @@ const CreateCategory = graphql(`
   }
 `);
 const UpdateCategory = graphql(`
-  mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryInput!) {
+  mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryPatch!) {
     updateTreasuryCategory(id: $id, input: $input)
   }
 `);
@@ -337,7 +345,7 @@ const CreateMethod = graphql(`
   }
 `);
 const UpdateMethod = graphql(`
-  mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodInput!) {
+  mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodPatch!) {
     updateTreasuryPaymentMethod(id: $id, input: $input)
   }
 `);
@@ -352,7 +360,7 @@ const CreateCounterparty = graphql(`
   }
 `);
 const UpdateCounterparty = graphql(`
-  mutation UpdateTreasuryCounterparty($id: ID!, $input: TreasuryCounterpartyInput!) {
+  mutation UpdateTreasuryCounterparty($id: ID!, $input: TreasuryCounterpartyPatch!) {
     updateTreasuryCounterparty(id: $id, input: $input)
   }
 `);
@@ -368,7 +376,7 @@ const CreateAccount = graphql(`
   }
 `);
 const UpdateAccount = graphql(`
-  mutation UpdateTreasuryAccount($id: ID!, $input: TreasuryAccountInput!) {
+  mutation UpdateTreasuryAccount($id: ID!, $input: TreasuryAccountPatch!) {
     updateTreasuryAccount(id: $id, input: $input)
   }
 `);
@@ -383,8 +391,10 @@ const CreateEntry = graphql(`
   }
 `);
 const UpdateEntry = graphql(`
-  mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryInput!) {
-    updateTreasuryEntry(id: $id, input: $input)
+  mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryPatch!) {
+    updateTreasuryEntry(id: $id, input: $input) {
+      ...TreasuryEntryFields
+    }
   }
 `);
 const DeleteEntry = graphql(`
@@ -499,9 +509,20 @@ export function useForecastEntries() {
 export function useTreasuryProjection(variables: { today: string; from: string; until: string }, enabled = true) {
   return useQuery({
     enabled,
-    queryKey: [...treasuryKey, 'projection', variables],
+    queryKey: [...treasuryProjectionKey, variables],
     queryFn: async () => (await execute(ProjectionDocument, variables)).treasuryProjection,
   });
+}
+
+/**
+ * Writes an entry as saved in the queries holding it (`TREASURY_ENTRY_KEYS`).
+ * @param {QueryClient} queryClient Query client.
+ * @param {TreasuryEntry} entry Entry saved.
+ * @returns {void}
+ */
+function writeEntry(queryClient: QueryClient, entry: TreasuryEntry): void {
+  TREASURY_ENTRY_KEYS.forEach((queryKey) => writeInLists(queryClient, queryKey, entry));
+  patchQuery<TreasuryEntry>(queryClient, [...treasuryKey, 'entry', entry.id], () => entry);
 }
 
 /**
@@ -529,20 +550,25 @@ export function useTreasuryMutations() {
       async (variables: { invoiceCategoryId: string | null; creditNoteCategoryId: string | null }) => (await execute(SetInvoiceCategories, variables)).setInvoiceTreasuryCategories,
     ),
     createAccount: useTreasuryMutation(async (input: AccountValues) => (await execute(CreateAccount, { input })).createTreasuryAccount),
-    updateAccount: useTreasuryMutation(async (variables: { id: string; input: AccountValues }) => (await execute(UpdateAccount, variables)).updateTreasuryAccount),
+    updateAccount: useTreasuryMutation(async (variables: { id: string; input: Partial<AccountValues> }) => (await execute(UpdateAccount, variables)).updateTreasuryAccount),
     deleteAccount: useTreasuryMutation(async (id: string) => (await execute(DeleteAccount, { id })).deleteTreasuryAccount),
     createEntry: useTreasuryMutation(async (input: TreasuryEntryInput) => (await execute(CreateEntry, { input } as never)).createTreasuryEntry),
-    updateEntry: useTreasuryMutation(async (variables: { id: string; input: TreasuryEntryInput }) => (await execute(UpdateEntry, variables as never)).updateTreasuryEntry),
+    // Some fields: the entry written from the answer; those that change balances, budgets or documents reload them.
+    updateEntry: useInvalidatingMutation(async (variables: { id: string; input: Partial<TreasuryEntryInput> }) => (await execute(UpdateEntry, variables as never)).updateTreasuryEntry, {
+      invalidate: ({ input }) => entryTouchedKeys(input),
+      holds: TREASURY_ENTRY_KEYS,
+      written: (queryClient, entry) => writeEntry(queryClient, entry),
+    }),
     deleteEntry: useTreasuryMutation(async (id: string) => (await execute(DeleteEntry, { id })).deleteTreasuryEntry),
     createCategory: useTreasuryMutation(async (input: TreasuryCategoryInput) => (await execute(CreateCategory, { input })).createTreasuryCategory),
-    updateCategory: useTreasuryMutation(async (variables: { id: string; input: TreasuryCategoryInput }) => (await execute(UpdateCategory, variables)).updateTreasuryCategory),
+    updateCategory: useTreasuryMutation(async (variables: { id: string; input: Partial<TreasuryCategoryInput> }) => (await execute(UpdateCategory, variables)).updateTreasuryCategory),
     moveCategory: useTreasuryMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveCategory, variables)).moveTreasuryCategory),
     deleteCategory: useTreasuryMutation(async (id: string) => (await execute(DeleteCategory, { id })).deleteTreasuryCategory),
     createMethod: useTreasuryMutation(async (input: TreasuryPaymentMethodInput) => (await execute(CreateMethod, { input })).createTreasuryPaymentMethod),
-    updateMethod: useTreasuryMutation(async (variables: { id: string; input: TreasuryPaymentMethodInput }) => (await execute(UpdateMethod, variables)).updateTreasuryPaymentMethod),
+    updateMethod: useTreasuryMutation(async (variables: { id: string; input: Partial<TreasuryPaymentMethodInput> }) => (await execute(UpdateMethod, variables)).updateTreasuryPaymentMethod),
     deleteMethod: useTreasuryMutation(async (id: string) => (await execute(DeleteMethod, { id })).deleteTreasuryPaymentMethod),
     createCounterparty: useTreasuryMutation(async (input: TreasuryCounterpartyInput) => (await execute(CreateCounterparty, { input } as never)).createTreasuryCounterparty),
-    updateCounterparty: useTreasuryMutation(async (variables: { id: string; input: TreasuryCounterpartyInput }) => (await execute(UpdateCounterparty, variables as never)).updateTreasuryCounterparty),
+    updateCounterparty: useTreasuryMutation(async (variables: { id: string; input: Partial<TreasuryCounterpartyInput> }) => (await execute(UpdateCounterparty, variables as never)).updateTreasuryCounterparty),
     deleteCounterparty: useTreasuryMutation(async (id: string) => (await execute(DeleteCounterparty, { id })).deleteTreasuryCounterparty),
     realize: useTreasuryMutation(async (variables: { id: string; occurrence: string; date: string; amount: number }) => (await execute(RealizeForecast, variables)).realizeTreasuryForecast),
   };
@@ -568,9 +594,17 @@ const UpdateMember = graphql(`
   }
 `);
 
-const SaveRelation = graphql(`
-  mutation SaveTreasuryRelation($id: ID, $input: TreasuryRelationInput!, $confirmLoss: Boolean) {
-    saveTreasuryRelation(id: $id, input: $input, confirmLoss: $confirmLoss)
+const CreateRelation = graphql(`
+  mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {
+    createTreasuryRelation(input: $input, confirmLoss: $confirmLoss)
+  }
+`);
+
+const UpdateRelation = graphql(`
+  mutation UpdateTreasuryRelation($id: ID!, $input: TreasuryRelationPatch!, $confirmLoss: Boolean) {
+    updateTreasuryRelation(id: $id, input: $input, confirmLoss: $confirmLoss) {
+      ...TreasuryRelationFields
+    }
   }
 `);
 
@@ -585,6 +619,9 @@ const SaveContext = graphql(`
     saveTreasuryContext(id: $id, input: $input)
   }
 `);
+
+/** Values of a relation: its fields and its details. */
+export type RelationValues = { name: string; note: string | null; contributorId: string | null } & PersonDetailsValues;
 
 /**
  * Members of the team or household, relations, contexts (a new one is a kind of éphémérides of the calendar).
@@ -614,10 +651,20 @@ export function useTreasuryTeamMutations() {
         written: (queryClient, contributor) => writeContributor(queryClient, contributor),
       },
     ),
-    saveRelation: useInvalidatingMutation(
-      async (variables: { id: string | null; input: { name: string; note: string | null; contributorId: string | null } & PersonDetailsValues }) =>
-        withLossConfirmation(async (confirmLoss) => (await execute(SaveRelation, { ...variables, confirmLoss })).saveTreasuryRelation),
+    createRelation: useInvalidatingMutation(
+      async (input: RelationValues) => withLossConfirmation(async (confirmLoss) => (await execute(CreateRelation, { input, confirmLoss })).createTreasuryRelation),
       people,
+    ),
+    // Written from the answer (in the settings); what its fields touch reloaded (`relationTouchedKeys`).
+    updateRelation: useInvalidatingMutation(
+      async (variables: { id: string; input: Partial<RelationValues> }) =>
+        withLossConfirmation(async (confirmLoss) => (await execute(UpdateRelation, { ...variables, confirmLoss })).updateTreasuryRelation),
+      {
+        invalidate: ({ input }) => relationTouchedKeys(input, people.invalidate),
+        holds: [treasurySettingsKey],
+        written: (queryClient, relation) =>
+          patchQuery<TreasurySettingsQuery>(queryClient, treasurySettingsKey, (data) => ({ ...data, treasuryRelations: replacedById(data.treasuryRelations, relation) })),
+      },
     ),
     deleteRelation: useInvalidatingMutation(async (id: string) => withLossConfirmation(async (confirmLoss) => (await execute(DeleteRelation, { id, confirmLoss })).deleteTreasuryRelation), people),
     saveContext: useInvalidatingMutation(async (variables: { id: string | null; input: { label: string; color: string } }) => (await execute(SaveContext, variables)).saveTreasuryContext, {
@@ -626,19 +673,25 @@ export function useTreasuryTeamMutations() {
   };
 }
 
+graphql(`
+  fragment TreasuryBudgetFields on TreasuryBudget {
+    id
+    archived
+    month
+    memberId
+    relationId
+    contextId
+    categoryId
+    amount
+    repeatEvery
+    repeatUntil
+  }
+`);
+
 const BudgetsDocument = graphql(`
   query TreasuryBudgets($from: String!, $to: String!) {
     treasuryBudgets {
-      id
-      archived
-      month
-      memberId
-      relationId
-      contextId
-      categoryId
-      amount
-      repeatEvery
-      repeatUntil
+      ...TreasuryBudgetFields
     }
     treasuryBudgetReport(from: $from, to: $to) {
       month
@@ -654,11 +707,20 @@ const BudgetsDocument = graphql(`
   }
 `);
 
-const SaveBudget = graphql(`
-  mutation SaveTreasuryBudget($id: ID, $input: TreasuryBudgetInput!) {
-    saveTreasuryBudget(id: $id, input: $input)
+const CreateBudget = graphql(`
+  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {
+    createTreasuryBudget(input: $input)
   }
 `);
+
+const UpdateBudget = graphql(`
+  mutation UpdateTreasuryBudget($id: ID!, $input: TreasuryBudgetPatch!) {
+    updateTreasuryBudget(id: $id, input: $input) {
+      ...TreasuryBudgetFields
+    }
+  }
+`);
+
 
 const DeleteBudget = graphql(`
   mutation DeleteTreasuryBudget($id: ID!) {
@@ -676,7 +738,7 @@ export type BudgetReportRow = TreasuryBudgetsQuery['treasuryBudgetReport'][numbe
  * @returns {UseQueryResult<TreasuryBudgetsQuery>} Query state.
  */
 export function useTreasuryBudgets(from: string, to: string) {
-  return useQuery({ queryKey: [...treasuryKey, 'budgets', from, to], queryFn: () => execute(BudgetsDocument, { from, to }), placeholderData: (previous) => previous });
+  return useQuery({ queryKey: [...treasuryBudgetsKey, from, to], queryFn: () => execute(BudgetsDocument, { from, to }), placeholderData: (previous) => previous });
 }
 
 /**
@@ -685,21 +747,15 @@ export function useTreasuryBudgets(from: string, to: string) {
  */
 export function useTreasuryBudgetMutations() {
   return {
-    save: useTreasuryMutation(
-      async (variables: {
-        id: string | null;
-        input: {
-          month: string;
-          memberId: string | null;
-          relationId: string | null;
-          contextId: string | null;
-          categoryId: string;
-          amount: number;
-          repeatEvery: number | null;
-          repeatUntil: string | null;
-        };
-      }) => (await execute(SaveBudget, variables)).saveTreasuryBudget,
-    ),
+    create: useTreasuryMutation(async (input: TreasuryBudgetInput) => (await execute(CreateBudget, { input })).createTreasuryBudget),
+    // Some fields of a budget and its repetitions: written from the answer, the comparison of the budgets reloaded
+    // (`budgetTouchedKeys`).
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<TreasuryBudgetInput> }) => (await execute(UpdateBudget, variables as never)).updateTreasuryBudget, {
+      invalidate: ({ input }) => budgetTouchedKeys(input),
+      holds: [treasuryBudgetsKey],
+      written: (queryClient, budget) =>
+        queryClient.setQueriesData<TreasuryBudgetsQuery>({ queryKey: treasuryBudgetsKey }, (data) => data && { ...data, treasuryBudgets: replacedById(data.treasuryBudgets, budget) }),
+    }),
     remove: useTreasuryMutation(async (id: string) => (await execute(DeleteBudget, { id })).deleteTreasuryBudget),
   };
 }
@@ -735,7 +791,7 @@ export type RelationLoans = TreasuryLoansQuery['treasuryLoans'][number];
  * @returns {UseQueryResult} Query state.
  */
 export function useTreasuryLoans() {
-  return useQuery({ queryKey: [...treasuryKey, 'loans'], queryFn: async () => (await execute(LoansDocument)).treasuryLoans });
+  return useQuery({ queryKey: treasuryLoansKey, queryFn: async () => (await execute(LoansDocument)).treasuryLoans });
 }
 
 /**

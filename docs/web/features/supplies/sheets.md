@@ -17,13 +17,13 @@ Requêtes et mutations GraphQL des fiches et listes à cocher.
 | `SheetLink`                      | Rattachement (`sheetId`, `multiplier`).                                                                                         |
 | `Checklist`, `ChecklistItem`     | Liste à cocher et son élément (avec `sources`, `checkedAt`).                                                                    |
 | `SheetOwner`                     | `{ routineId } \| { eventId } \| { taskId }`.                                                                                   |
-| `sheetsKey`                      | Clé de cache `['sheets']` (toutes les requêtes du dossier en dépendent ; archivage via `useSetArchived('SHEET', [sheetsKey])`). |
+| `sheetsKey`                      | Clé de cache `['sheets']` (toutes les requêtes du dossier en dépendent ; archivage via `useSetArchived('SHEET', [sheetsKey])`) ; déclarée dans `lib/query-keys` avec `sheetListsKey` (listes de fiches) et `sheetKey` (une fiche ouverte). |
 | `useSheets(projectId?)`          | Fiches, toutes ou d'un projet. Utilisée aussi par `features/shopping/components/ShoppingSettings.tsx` (usage des catégories).   |
 | `useSheet(id)`                   | Une fiche avec ses éléments.                                                                                                    |
 | `useSheetCategories()`           | Catégories de fiches.                                                                                                           |
 | `useSheetLinks(owner)`           | Fiches d'une routine, d'un évènement ou d'une tâche (`null` : rien chargé).                                                     |
 | `useChecklist(owner)`            | Liste à cocher d'un propriétaire et d'une occurrence (faite côté API à la première demande).                                    |
-| `useSheetMutations()`            | Mutations (toutes invalident `sheetsKey` et `shoppingKey`).                                                                     |
+| `useSheetMutations()`            | Mutations (toutes invalident `sheetsKey` et `shoppingKey`, sauf `update` : les champs changés d’une fiche, la fiche rendue fusionnée dans sa page et dans les listes, `writeInLists` avec `merged`, et rechargé ce que ses champs changent, `sheetTouchedKeys`). |
 
 Clés de `useSheetMutations()` : `create`, `update`, `addItem`, `addProducts`, `updateItem`, `removeItems`, `use` (`useSheet`, renvoie `{ taken, short }`), `createCategory`, `updateCategory`, `deleteCategory`, `duplicate`, `remove`, `addToShoppingList`, `removeFromShoppingList`, `setLinks`, `resetChecklist`, `addToChecklist`, `addChecklistItem`, `updateChecklistItem`, `setChecked`, `removeChecklistItem`. `useSheetMutations` est aussi utilisé par `features/shopping/pages/ShoppingListPage.tsx`.
 
@@ -43,7 +43,7 @@ Internes : `ownerVariables(owner)` (variables `routineId` / `eventId` / `taskId`
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SheetPage()` | Page `/sheets/:id` : `DetailHeader` (retour, badge archivée, sous-titre, « Utiliser cette fiche », menu Dupliquer / Archiver / Supprimer, puis « Lancer » ses minuteurs enregistrés : `useCountdownMenuEntries`, `sheetCountdownItem`), `SheetFields`, tableau des éléments (vue `sheet-items`, colonnes `useSheetItemColumns` : produit, catégorie, quantité, unité, consommable, colonnes des achats, facultatif, description en markdown `EditableMarkdown`, commentaires), ligne d'ajout (reconnaît un produit par son nom, valeur du groupe via `itemGroupFields`), « Depuis les références », retrait, `SheetsPageSettings`. Squelette au chargement, `DetailNotFound` si absente. Route dans `app/router.tsx`. |
 
-Internes : `ItemChange`, `SheetProductsForm({ sheetId, onDone })` (produits des références groupés par liste de base, `addProducts`), `SheetFields({ sheet })` (libellé, projet, catégories, note sur `useFieldSave` + `sheetSchema` : enregistrés chacun dès qu'il change, les textes en les quittant, `SaveStatus` ; la fiche du cache suivie par `saved` ; lecture seule si archivée ; puis « Minuteurs », `SavedCountdownsField` `SHEET`, enregistré à part), `SheetValues`, `sheetValues(sheet)`, `addRow(group)`.
+Internes : `ItemChange`, `SheetProductsForm({ sheetId, onDone })` (produits des références groupés par liste de base, `addProducts`), `SheetFields({ sheet })` (libellé, projet, catégories, note sur `useFieldSave` + `sheetSchema` : enregistrés chacun dès qu'il change, le champ changé seulement, les textes en les quittant, `SaveStatus` ; la fiche du cache suivie par `saved` ; lecture seule si archivée ; puis « Minuteurs », `SavedCountdownsField` `SHEET`, enregistré à part), `SheetValues`, `sheetValues(sheet)`, `addRow(group)`.
 
 ## `components/`
 
@@ -128,9 +128,13 @@ Interne : `sheetColumns(context, categories, inProject)`.
 
 | Export                           | Rôle                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sheetInput(sheet, change)`      | `SheetInput` complet d'une fiche avec des champs changés (mise à jour complète par `updateSheet`).                                                                                                                                                                                                                        |
+| `sheetInput(sheet, change)`      | `SheetInput` complet d'une fiche avec des champs changés (valeurs de son formulaire, `SheetFields`).                                                                                                                                                                                                                        |
 | `sheetItemInput(item, change)`   | `SheetItemInput` complet d'un élément avec des champs changés.                                                                                                                                                                                                                                                            |
 | `itemGroupFields(columnId, key)` | Champs d'un élément ajouté dans un groupe (catégorie, unité, magasin, consommable, facultatif, conservation via `conservationOf`, bénéficiaires via `idsOfKind`) ; `null` quand rien ne peut y être ajouté (groupe « avec référence », « fait », autre colonne avec valeur). Utilisé par `SheetPage` et `ChecklistPanel`. |
+
+### `lib/touched-keys.ts`
+
+- `sheetTouchedKeys(input)` : requêtes que recharge un changement de champs d’une fiche, en plus de la fiche écrite depuis la réponse : son projet, les listes de fiches (celles d’un projet) ; son nom, sa note et ses catégories, rien (les listes d’achats et à cocher gardent le nom avec lequel elles ont été faites). Logique pure, testée sans navigateur. Utilisé par `useSheetMutations`.
 
 ### `lib/sheet-countdowns.ts`
 

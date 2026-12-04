@@ -4,6 +4,7 @@ import type { Sprint } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
 import { assertNotArchived, assertActive, refuseArchived } from '../core/archive';
 import { findOrNotFound, deleteOrNotFound } from '../core/lookup';
+import { checkedPatch } from '../core/patch';
 import { automated } from './task-automation-engine';
 
 /**
@@ -51,17 +52,22 @@ export async function createSprint(projectId: string, input: SprintInput): Promi
 }
 
 /**
- * Updates a sprint.
+ * Changes some fields of a sprint (`undefined`: unchanged), checked as the whole sprint (its period); only those
+ * written.
  * @param {string} id Sprint id.
- * @param {SprintInput} input Sprint.
+ * @param {Partial<SprintInput>} changes Fields given.
  * @returns {Promise<Sprint>} Updated sprint.
  */
-export const updateSprint = automated(async function updateSprint(id: string, input: SprintInput): Promise<Sprint> {
+export const updateSprint = automated(async function updateSprint(id: string, changes: Partial<SprintInput>): Promise<Sprint> {
   const sprint = await findSprint(id);
   // Read only when archived, or in an archived project.
   refuseArchived(sprint);
   await assertNotArchived('project', sprint.projectId);
-  return prisma.sprint.update({ where: { id }, data: sprintData(input) });
+  const { given } = checkedPatch(fieldsSchema, { label: sprint.label, goal: sprint.goal, startDate: formatDay(sprint.startDate), endDate: formatDay(sprint.endDate) }, changes);
+  return prisma.sprint.update({
+    where: { id },
+    data: { label: given.label, goal: given.goal, startDate: given.startDate === undefined ? undefined : parseDay(given.startDate), endDate: given.endDate === undefined ? undefined : parseDay(given.endDate) },
+  });
 });
 
 /**

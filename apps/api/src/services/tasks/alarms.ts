@@ -1,6 +1,7 @@
-import { type AlarmInput, alarmInputSchema, parseOptionalDay } from '@ordo/shared';
+import { isDeepStrictEqual } from 'node:util';
+import { type AlarmInput, alarmInputSchema, formatOptionalDay, parseOptionalDay } from '@ordo/shared';
 import { prisma } from '../../db';
-import { type Alarm } from '../../generated/prisma/client';
+import { Prisma, type Alarm } from '../../generated/prisma/client';
 import { clientError, parseInput } from '../../graphql/errors';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive } from '../core/archive';
@@ -40,15 +41,41 @@ export async function createAlarm(input: AlarmInput): Promise<Alarm> {
   return prisma.alarm.create({ data: await parseAlarm(input) });
 }
 
+/** Columns of an alarm making its programming: one changed, it starts afresh (`lastFiredAt`). */
+const PROGRAMMING = ['type', 'startDate', 'time', 'frequency', 'interval', 'weekdays', 'endDate', 'recurrence', 'exceptions', 'minutes', 'enabled'] as const;
+
 /**
- * Replaces an alarm's fields. A changed schedule starts afresh: occurrences already past do not ring.
+ * Changes some fields of an alarm (its panel, saved field by field): its fields as stored with those given (`undefined`:
+ * unchanged; its exceptions kept unless given), checked as the whole alarm (`parseAlarm`); its programming changed, it
+ * starts afresh (`lastFiredAt`).
  * @param {string} id Alarm id.
- * @param {AlarmInput} input Alarm input.
+ * @param {Partial<AlarmInput>} changes Fields given.
  * @returns {Promise<Alarm>} Updated alarm.
  */
-export async function updateAlarm(id: string, input: AlarmInput): Promise<Alarm> {
+export async function patchAlarm(id: string, changes: Partial<AlarmInput>): Promise<Alarm> {
   const current = await findOrNotFound(prisma.alarm, id, 'Alarme');
-  return prisma.alarm.update({ where: { id }, data: { ...(await parseAlarm(input, current)), lastFiredAt: new Date() } });
+  const stored: AlarmInput = {
+    label: current.label,
+    note: current.note,
+    type: current.type,
+    startDate: formatOptionalDay(current.startDate) as AlarmInput['startDate'],
+    time: current.time,
+    frequency: current.frequency,
+    interval: current.interval,
+    weekdays: current.weekdays,
+    endDate: formatOptionalDay(current.endDate) as AlarmInput['endDate'],
+    recurrence: current.recurrence as AlarmInput['recurrence'],
+    minutes: current.minutes,
+    projectId: current.projectId,
+    taskId: current.taskId,
+    enabled: current.enabled,
+  };
+  const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+  const data = await parseAlarm({ ...stored, ...given } as AlarmInput, current);
+  // Its programming changed (type, day, time, repetition, exceptions, minutes, turned on or off): it starts afresh, the
+  // occurrences already past do not ring; its label, description, project or task change nothing of it.
+  const reprogrammed = PROGRAMMING.some((key) => !isDeepStrictEqual(data[key] === Prisma.DbNull ? null : (data[key] ?? null), current[key] ?? null));
+  return prisma.alarm.update({ where: { id }, data: { ...data, ...(reprogrammed && { lastFiredAt: new Date() }) } });
 }
 
 /**

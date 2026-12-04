@@ -10,6 +10,7 @@ import type { SettingsItemKind } from '../../../components/settings/SettingsItem
 import { useTaskAutomationMutations, type TaskAutomation } from '../api/automations';
 import { TaskAutomationFields, type ActionValues, type TaskAutomationExtra, type TriggerValues } from '../components/TaskAutomationFields';
 import type { TaskContext } from './use-task-context';
+import { taskAutomationsQueryKey } from '../../../lib/query-keys';
 
 /** Trigger of a new rule: « Quand le début est renseigné ». */
 const NEW_TRIGGER: TriggerValues = { event: 'FIELD_CHANGED', field: 'START_DATE', change: 'SET', value: null };
@@ -43,6 +44,7 @@ export function useTaskAutomationItems(context: TaskContext | null): SettingsIte
   const { create, update } = useTaskAutomationMutations();
   return {
     kind: 'TASK_AUTOMATION',
+    shownIn: [taskAutomationsQueryKey],
     labelField: 'Nom',
     labelPlaceholder: 'Démarrage, clôture des parents…',
     schema: taskAutomationSchema,

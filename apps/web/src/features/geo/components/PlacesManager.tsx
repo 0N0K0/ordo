@@ -1,7 +1,7 @@
 import { Paper, Stack, Text } from '@mantine/core';
 import { placeSchema, type GeoPoint, agreed } from '@ordo/shared';
 import { useRef, type CSSProperties } from 'react';
-import { createdId } from '../../../components/settings/settings-api';
+import { itemMutations } from '../../../components/settings/settings-api';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import type { SettingsItemValues } from '../../../components/settings/SettingsItemForm';
 import { useFillHeight } from '../../../lib/fill-height';
@@ -9,7 +9,7 @@ import { AddressInput } from './AddressInput';
 import { useLocationDraft } from '../hooks/use-location-draft';
 import { addressOf } from '../lib/location';
 import type { UseFormReturnType } from '@mantine/form';
-import { pickedAddress, usePlaceMutations, usePlaces, type Place } from '../api';
+import { pickedAddress, placesKey, usePlaceMutations, usePlaces, type Place } from '../api';
 import { LazyPlaceMap } from './LazyPlaceMap';
 import classes from './PlacesManager.module.css';
 
@@ -62,7 +62,7 @@ function PlaceAddress({ form, commit }: { form: UseFormReturnType<SettingsItemVa
  */
 export function PlacesManager() {
   const { data: places, isPending } = usePlaces();
-  const { save, remove, move } = usePlaceMutations();
+  const { create, update, remove, move } = usePlaceMutations();
   // As tall as the window leaves, no more.
   const [fillRef, fillHeight] = useFillHeight(400);
   const adderRef = useRef<((values: Partial<SettingsItemValues<PlaceAddressValues>>) => void) | null>(null);
@@ -97,6 +97,7 @@ export function PlacesManager() {
         <div className={classes.side}>
           <SettingsList<Place, PlaceAddressValues>
             kind="PLACE"
+            shownIn={[placesKey]}
             nested
             withParent={false}
             colorRequired={false}
@@ -121,8 +122,7 @@ export function PlacesManager() {
               // A zone has no address: the one of its place.
               render: (form, _place, commit) => (form.getValues().parentId ? null : <PlaceAddress form={form} commit={commit} />),
             }}
-            create={async (values) => createdId(await save.mutateAsync({ id: null, input: input(values) }))}
-            update={(id, values) => save.mutateAsync({ id, input: input(values) })}
+            {...itemMutations({ create, update }, input)}
             remove={(id) => remove.mutateAsync(id)}
             move={(id, parentId, index) => move.mutateAsync({ id, parentId, index })}
             // A place keeps its address, a zone has none: a place stays at the top, a zone under a place.

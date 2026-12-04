@@ -55,7 +55,7 @@ export const DAILY: Recurrence = DAILY_RECURRENCE;
  * @param {Routine} routine Routine.
  * @returns {Recurrence | null} Rule.
  */
-export function ruleOf(routine: Routine): Recurrence | null {
+export function ruleOf(routine: Pick<Routine, 'recurrence'>): Recurrence | null {
   const parsed = recurrenceSchema.safeParse(routine.recurrence);
   return parsed.success ? parsed.data : null;
 }

@@ -23,12 +23,12 @@ export function createCalendarCategory(input: CalendarCategoryFormValues): Promi
 }
 
 /**
- * Updates a category (moving it under another parent puts it at the end).
+ * Updates a category, the fields given over those it has (moving it under another parent puts it at the end).
  * @param {string} id Category id.
- * @param {CalendarCategoryFormValues} input Category.
+ * @param {Partial<CalendarCategoryFormValues>} input Fields given.
  * @returns {Promise<CalendarCategory>} Category.
  */
-export function updateCalendarCategory(id: string, input: CalendarCategoryFormValues): Promise<CalendarCategory> {
+export function updateCalendarCategory(id: string, input: Partial<CalendarCategoryFormValues>): Promise<CalendarCategory> {
   return categories.update(id, input);
 }
 

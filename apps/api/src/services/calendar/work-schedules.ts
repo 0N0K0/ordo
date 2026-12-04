@@ -157,8 +157,10 @@ async function scheduleData(input: WorkScheduleInput, currentTypeId: string | nu
   const before = was ? [...was.cases, ...was.exceptions.flatMap((item) => item.cases)] : [];
   const broken = newScheduleLimitBreak([...schedule.cases, ...schedule.exceptions.flatMap((item) => item.cases)], before);
   if (broken) throw fieldError('cases', broken.message);
-  await assertActive(prisma.scheduleType, schedule.typeId, 'Type de créneau', { keep: currentTypeId, field: 'typeId' });
-  const type = schedule.typeId ? await prisma.scheduleType.findUnique({ where: { id: schedule.typeId }, select: { ephemeris: true, unavailable: true } }) : null;
+  // Its kind kept: its nature and « Indisponible » are those it took from it (its kind changes keep them in step).
+  const keptKind = current !== null && schedule.typeId !== undefined && (schedule.typeId ?? null) === currentTypeId;
+  if (!keptKind) await assertActive(prisma.scheduleType, schedule.typeId, 'Type de créneau', { keep: currentTypeId, field: 'typeId' });
+  const type = !schedule.typeId ? null : keptKind ? { ephemeris: current.ephemeris, unavailable: current.unavailable } : await prisma.scheduleType.findUnique({ where: { id: schedule.typeId }, select: { ephemeris: true, unavailable: true } });
   return {
     typeId: schedule.typeId ?? null,
     ephemeris: type ? type.ephemeris : schedule.ephemeris,
@@ -204,14 +206,27 @@ export async function createWorkSchedule(input: WorkScheduleInput, settle: Sched
 }
 
 /**
- * Replaces a schedule (its slots and pauses with it).
+ * Changes a schedule: the fields given over those it has (a field left undefined stays as stored: a patch), checked as
+ * the whole schedule; only the columns that change are written.
  * @param {string} id Schedule id.
- * @param {WorkScheduleInput} input Schedule.
+ * @param {Partial<WorkScheduleInput>} changes Fields given (all of them: the whole schedule).
  * @param {ScheduleChangeSettler} [settle] Run once checked, before it is saved. Optional. Default = none.
  * @returns {Promise<WorkSchedule>} Schedule.
  */
-export async function updateWorkSchedule(id: string, input: WorkScheduleInput, settle: ScheduleChangeSettler = NO_SETTLER): Promise<WorkSchedule> {
+export async function updateWorkSchedule(id: string, changes: Partial<WorkScheduleInput>, settle: ScheduleChangeSettler = NO_SETTLER): Promise<WorkSchedule> {
   const current = await findActive(prisma.workSchedule, id, 'Créneau de travail');
+  const stored = scheduleRule(current);
+  const input: WorkScheduleInput = {
+    label: current.label,
+    startDate: stored.startDate,
+    endDate: stored.endDate,
+    cases: [...stored.cases],
+    exceptions: [...stored.exceptions] as WorkScheduleInput['exceptions'],
+    typeId: current.typeId,
+    ephemeris: current.ephemeris,
+    unavailable: current.unavailable,
+    ...(Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<WorkScheduleInput>),
+  };
   const data = await scheduleData(input, current.typeId, current);
   const next = scheduleRuleOf(id, input, data);
   // Its slots unchanged (its label, its reminders): the occurrences of the routines stay as they are, nothing to check.
@@ -221,7 +236,9 @@ export async function updateWorkSchedule(id: string, input: WorkScheduleInput, s
         // Its kind kept: archived as it is; another one: not archived (checked).
         own.map((rule) => (rule.id === id ? { ...next, kindArchived: Boolean(rule.kindArchived && rule.typeId === next.typeId) } : rule)),
       );
-  const updated = await prisma.workSchedule.update({ where: { id }, data });
+  // The columns that change only (its label alone: its label).
+  const written = Object.fromEntries(Object.entries(data).filter(([key, value]) => !isDeepStrictEqual(value, current[key as keyof WorkSchedule])));
+  const updated = Object.keys(written).length ? await prisma.workSchedule.update({ where: { id }, data: written }) : current;
   await after();
   return updated;
 }
@@ -340,12 +357,14 @@ export async function updateScheduleType(id: string, input: object, settle: Sche
   const budgetContext = patch.budgetContext ?? current.budgetContext;
   const next = { ephemeris: current.ephemeris, budgetContext, sharedContext: budgetContext && (patch.sharedContext ?? current.sharedContext) };
   checkKindContext(next);
-  await assertKindContextsKept(id, next);
+  // Its contexts follow its budget fields only (its label, look or « Indisponible » changed: they stay as they are).
+  const contextsChange = next.budgetContext !== current.budgetContext || next.sharedContext !== current.sharedContext;
+  if (contextsChange) await assertKindContextsKept(id, next);
   const unavailable = patch.unavailable ?? current.unavailable;
   const after = unavailable !== current.unavailable ? await settle((own) => own.map((rule) => (rule.typeId === id ? { ...rule, unavailable } : rule))) : NOTHING_AFTER;
   const type = await baseScheduleTypes.update(id, { ...changes, sharedContext: next.sharedContext, unavailable });
   if (unavailable !== current.unavailable) await prisma.workSchedule.updateMany({ where: { typeId: id }, data: { unavailable } });
-  await syncKindContexts(id);
+  if (contextsChange) await syncKindContexts(id);
   await after();
   return type;
 }

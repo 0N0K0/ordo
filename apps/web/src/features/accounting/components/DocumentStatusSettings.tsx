@@ -3,6 +3,7 @@ import { labelFormSchema, STATUS_CATEGORIES_BY_SCOPE, type DocumentStatusCategor
 import { listMutations } from '../../../components/settings/settings-api';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import { useDocumentStatusMutations, useDocumentStatuses, type DocumentStatus } from '../api/tracking';
+import { accountingQueryKey } from '../../../lib/query-keys';
 
 const DESCRIPTIONS: Record<DocumentStatusScope, string> = {
   QUOTE:
@@ -21,6 +22,7 @@ function ScopeStatuses({ scope, statuses }: { scope: DocumentStatusScope; status
   return (
     <SettingsList<DocumentStatus, { category: DocumentStatusCategory }>
       kind="DOCUMENT_STATUS"
+      shownIn={[accountingQueryKey]}
       title={scope === 'QUOTE' ? 'Statuts des devis' : 'Statuts des factures'}
       description={DESCRIPTIONS[scope]}
       noun="le statut"

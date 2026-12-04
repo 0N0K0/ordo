@@ -56,8 +56,8 @@ const deliveryValues = (list: ShoppingList, delivery?: Delivery): DeliveryValues
 /**
  * Delivery of a remote order: its name, tracking, to pick up or not, when, where (when other than the place of the
  * order), and the items it brings. A new one is a form with « Ajouter »; an existing one, its panel, saves each field as
- * soon as it changes (its texts on leaving them, its place once chosen, cleared or left: `useFieldSave`),
- * the delivery of the cache followed.
+ * soon as it changes, that field only (its texts on leaving them, its place once chosen, cleared or left:
+ * `useFieldSave`), the delivery of the cache followed (written from the answer of its save).
  * @param {{ list: ShoppingList, delivery?: Delivery, onDone: () => void }} props List, delivery edited (none: a new one), and what follows.
  * @returns {JSX.Element} Form.
  */
@@ -68,7 +68,7 @@ function DeliveryForm({ list, delivery, onDone }: { list: ShoppingList; delivery
   const current = delivery && (currentList.deliveries.find((item) => item.id === delivery.id) ?? delivery);
   const base = useAppForm<DeliveryValues>({ initialValues: deliveryValues(list, delivery), schema: shoppingDeliverySchema });
   const { form, saving, commit } = useFieldSave(base, {
-    save: delivery ? (_changes, input) => updateDelivery.mutateAsync({ id: delivery.id, input }) : null,
+    save: delivery ? (changes) => updateDelivery.mutateAsync({ id: delivery.id, input: changes }) : null,
     schema: shoppingDeliverySchema,
     saved: current && deliveryValues(currentList, current),
     onBlur: ON_BLUR,

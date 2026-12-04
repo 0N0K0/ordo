@@ -114,6 +114,8 @@ input AccountingDocumentInput {
   issueDate: Date!
   label: String
   lateInterest: String
+
+  """One field: replaced as a whole."""
   lines: [AccountingLineInput!]!
   otherMentions: String
   paymentMethods: String
@@ -131,6 +133,44 @@ input AccountingDocumentInput {
   """
   timeEntryIds: [ID!]
   vatApplicable: Boolean!
+}
+
+"""
+Changes of a draft or of a recurring model (omitted fields unchanged; null empties the fields that may be empty).
+"""
+input AccountingDocumentPatch {
+  billingSchedule: String
+  clientId: ID
+  conclusion: String
+  contactId: ID
+  depositType: DiscountType
+  depositValue: Float
+  dueDate: Date
+  globalDiscountType: DiscountType
+  globalDiscountValue: Float
+  introduction: String
+  issueDate: Date
+  label: String
+  lateInterest: String
+
+  """One field: replaced as a whole."""
+  lines: [AccountingLineInput!]
+  otherMentions: String
+  paymentMethods: String
+  paymentTerms: String
+  projectId: ID
+  referenceLabel: String
+  referenceValue: String
+  serviceEnd: Date
+  serviceId: ID
+  serviceStart: Date
+  showBankDetails: Boolean
+
+  """
+  Tracked time billed on the document (replaces the previous ones); unchanged when omitted.
+  """
+  timeEntryIds: [ID!]
+  vatApplicable: Boolean
 }
 
 enum AccountingDocumentStatus {
@@ -266,6 +306,37 @@ input AlarmInput {
 
   """1 (Monday) to 7 (Sunday)."""
   weekdays: [Int!]!
+}
+
+"""
+Changes of an alarm (omitted fields unchanged; null empties the fields that may be empty).
+"""
+input AlarmPatch {
+  enabled: Boolean
+  endDate: Date
+
+  """
+  Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has.
+  """
+  exceptions: JSON
+  frequency: AlarmFrequency
+  interval: Int
+  label: String
+  minutes: Int
+  note: String
+  projectId: ID
+
+  """Repetition in the common form, its rhythm alone; null: it rings once."""
+  recurrence: JSON
+  startDate: Date
+  taskId: ID
+
+  """HH:MM, local time."""
+  time: String
+  type: AlarmType
+
+  """1 (Monday) to 7 (Sunday)."""
+  weekdays: [Int!]
 }
 
 """
@@ -780,6 +851,54 @@ type CalendarEventOccurrence {
   travelBefore: Int!
 }
 
+"""
+Changes of a one-off event (omitted fields unchanged); times are Paris times, all-day events have none.
+"""
+input CalendarEventPatch {
+  allDay: Boolean
+  beneficiaryIds: [ID!]
+  beneficiaryRelationIds: [ID!]
+  busy: Boolean
+  calendarId: ID
+  categoryIds: [ID!]
+  contributorIds: [ID!]
+
+  """Empty: none."""
+  description: String
+  endDate: Date
+
+  """Null: none."""
+  endTime: String
+  label: String
+  libraryDocumentIds: [ID!]
+  links: [ItemLinkInput!]
+
+  """Null: none (its point too)."""
+  location: String
+
+  """Point of the location; none: unknown."""
+  locationLat: Float
+  locationLon: Float
+
+  """Null: none."""
+  projectId: ID
+  projectResourceIds: [ID!]
+  relationIds: [ID!]
+  reminders: [ReminderInput!]
+  routineLinks: [EventRoutineLinkInput!]
+  startDate: Date
+
+  """Null: none."""
+  startTime: String
+  taskIds: [ID!]
+
+  """Travel time back, in minutes; omitted: unchanged."""
+  travelAfter: Int
+
+  """Travel time there, in minutes; omitted: unchanged."""
+  travelBefore: Int
+}
+
 """Scope of a change to a recurring event."""
 enum CalendarEventScope {
   ALL
@@ -869,6 +988,20 @@ input CatalogItemInput {
 }
 
 """
+Changes of a catalogue item (omitted fields unchanged; a null description: none).
+"""
+input CatalogItemPatch {
+  description: String
+
+  """ITEM or DISBURSEMENT."""
+  kind: AccountingLineKind
+  label: String
+  unit: AccountingUnit
+  unitPrice: Float
+  vatRate: Float
+}
+
+"""
 Checklist made of the sheets of a routine or an event (one per occurrence) or of a task.
 """
 type Checklist {
@@ -951,18 +1084,31 @@ input ClientContactInput {
   serviceId: ID
 }
 
-input ClientDetailsInput {
-  activityCode: String!
+"""
+Changes of a contact of a client (omitted fields unchanged; a null service: none).
+"""
+input ClientContactPatch {
+  email: String
+  firstName: String
+  jobTitle: String
+  lastName: String
+  phones: JSON
+  serviceId: ID
+}
+
+"""Changes of the billing details of a client (omitted fields unchanged)."""
+input ClientDetailsPatch {
+  activityCode: String
   address: JSON
-  email: String!
-  firstName: String!
-  kind: ClientKind!
-  lastName: String!
-  phones: JSON!
-  siren: String!
-  siret: String!
-  vatNumber: String!
-  website: String!
+  email: String
+  firstName: String
+  kind: ClientKind
+  lastName: String
+  phones: JSON
+  siren: String
+  siret: String
+  vatNumber: String
+  website: String
 }
 
 input ClientInput {
@@ -990,6 +1136,16 @@ input ClientServiceInput {
   email: String!
   label: String!
   phones: JSON!
+}
+
+"""
+Changes of a service of a client (omitted fields unchanged; a null address: none).
+"""
+input ClientServicePatch {
+  address: JSON
+  email: String
+  label: String
+  phones: JSON
 }
 
 input ClientUpdateInput {
@@ -1081,33 +1237,34 @@ type CompanyProfile {
   website: String
 }
 
-input CompanyProfileInput {
-  accountHolder: String!
-  activityCode: String!
+"""Changes of the business profile (omitted fields unchanged)."""
+input CompanyProfilePatch {
+  accountHolder: String
+  activityCode: String
   address: JSON
-  bankName: String!
-  bic: String!
-  capital: String!
+  bankName: String
+  bic: String
+  capital: String
   contact: String
-  email: String!
-  iban: String!
-  lateInterest: String!
-  legalForm: String!
-  name: String!
-  otherMentions: String!
-  paymentDays: Int!
-  paymentMethods: String!
-  paymentTerms: String!
-  phone: String!
-  quoteValidityDays: Int!
-  referenceLabel: String!
-  registration: String!
-  siren: String!
-  siret: String!
-  vatApplicable: Boolean!
-  vatExemptionText: String!
-  vatNumber: String!
-  website: String!
+  email: String
+  iban: String
+  lateInterest: String
+  legalForm: String
+  name: String
+  otherMentions: String
+  paymentDays: Int
+  paymentMethods: String
+  paymentTerms: String
+  phone: String
+  quoteValidityDays: Int
+  referenceLabel: String
+  registration: String
+  siren: String
+  siret: String
+  vatApplicable: Boolean
+  vatExemptionText: String
+  vatNumber: String
+  website: String
 }
 
 type Contributor {
@@ -1319,6 +1476,13 @@ input DashboardChartInput {
   config: JSON!
   label: String!
   wide: Boolean!
+}
+
+"""Changes of a chart (omitted fields unchanged)."""
+input DashboardChartPatch {
+  config: JSON
+  label: String
+  wide: Boolean
 }
 
 """Calendar date, YYYY-MM-DD."""
@@ -1680,6 +1844,47 @@ input GithubLinkInput {
   writeIterations: Boolean
 }
 
+"""
+Changes of the settings of a link (omitted fields unchanged; a null field of the board: not synced; its board stays).
+"""
+input GithubLinkPatch {
+  deadlineFieldId: String
+  effortFieldId: String
+  enabled: Boolean
+  endFieldId: String
+  iterationFieldId: String
+  priorityFieldId: String
+
+  """{ [ordoPriorityId]: optionId }"""
+  priorityOptions: JSON
+  pushExisting: Boolean
+
+  """owner/name: new tasks become issues of it; drafts without it."""
+  repositoryName: String
+  startFieldId: String
+  statusFieldId: String
+
+  """{ [ordoStatusId]: optionId }"""
+  statusOptions: JSON
+  syncAssignees: Boolean
+  syncLabels: Boolean
+
+  """Number field receiving the tracked time, in hours (Ordo → GitHub)."""
+  timeSpentFieldId: String
+  typeFieldId: String
+
+  """{ [ordoTypeId]: optionId or issue type id }"""
+  typeOptions: JSON
+
+  """
+  FIELD (typeFieldId), ISSUE_TYPE (issue types of the organization), or null.
+  """
+  typeSource: String
+
+  """Sprints written as iterations on GitHub. Default = false."""
+  writeIterations: Boolean
+}
+
 type GithubProjectLink {
   deadlineFieldId: String
   effortFieldId: String
@@ -1829,6 +2034,26 @@ input ImportedDocumentInput {
   totalNet: Float!
   totalVat: Float!
   type: AccountingDocumentType!
+}
+
+"""
+Changes of an imported document (omitted fields unchanged; null empties the fields that may be empty).
+"""
+input ImportedDocumentPatch {
+  clientId: ID
+  clientName: String
+  currency: String
+  dueDate: Date
+  issueDate: Date
+  label: String
+  note: String
+  number: String
+  projectId: ID
+  settled: Boolean
+  totalGross: Float
+  totalNet: Float
+  totalVat: Float
+  type: AccountingDocumentType
 }
 
 """
@@ -2006,6 +2231,26 @@ input MailAccountInput {
   smtpUser: String!
 }
 
+"""
+Changes of the settings of an account (omitted fields unchanged; an empty password keeps the saved one).
+"""
+input MailAccountPatch {
+  displayName: String
+  email: String
+  imapHost: String
+  imapPassword: String
+  imapPort: Int
+  imapSecure: Boolean
+  imapUser: String
+  label: String
+  saveSent: Boolean
+  smtpHost: String
+  smtpPassword: String
+  smtpPort: Int
+  smtpSecure: Boolean
+  smtpUser: String
+}
+
 type MailAddress {
   address: String!
   name: String
@@ -2149,6 +2394,36 @@ type MailSearchPage {
   messages: [MailSearchHit!]!
   pageSize: Int!
   total: Int!
+}
+
+"""
+Changes of a search folder (omitted fields unchanged; a null optional criterion: none).
+"""
+input MailSearchPatch {
+  accountIds: [ID!]
+  attachments: Boolean
+  body: String
+
+  """Folder path, with the folder scope."""
+  folder: String
+  from: String
+  label: String
+  labelIds: [ID!]
+
+  """Only the mails linked to this project (the sent ones too)."""
+  projectId: ID
+
+  """inbox, all or folder."""
+  scope: String
+  since: Date
+
+  """all, todo or done."""
+  state: String
+  subject: String
+  text: String
+  to: String
+  unread: Boolean
+  until: Date
 }
 
 type MailSummary {
@@ -2501,10 +2776,22 @@ type Mutation {
   createTaskView(input: TaskViewInput!): TaskView!
   createTimeEntry(input: TimeEntryInput!): TimeEntry!
   createTreasuryAccount(input: TreasuryAccountInput!): ID!
+
+  """Creates a budget."""
+  createTreasuryBudget(input: TreasuryBudgetInput!): ID!
   createTreasuryCategory(input: TreasuryCategoryInput!): ID!
   createTreasuryCounterparty(input: TreasuryCounterpartyInput!): ID!
   createTreasuryEntry(input: TreasuryEntryInput!): ID!
   createTreasuryPaymentMethod(input: TreasuryPaymentMethodInput!): ID!
+
+  """Creates a relation."""
+  createTreasuryRelation(
+    """
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday applies (birth date, contributor; slot conditions).
+    """
+    confirmLoss: Boolean
+    input: TreasuryRelationInput!
+  ): ID!
 
   """
   Creates a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed.
@@ -2690,8 +2977,10 @@ type Mutation {
   """
   importTreasuryStatement(accountId: ID!, mapping: JSON, rows: [TreasuryStatementRowInput!]!): JSON!
 
-  """Issues the recurring invoices due today (also done every hour)."""
-  issueDueRecurringInvoices(today: Date!): Int!
+  """
+  Issues, as drafts, the invoices of the next issue date of a recurring invoice, due today (Paris) or past, dated no earlier than the latest final or imported invoice; gives the drafts created.
+  """
+  issueRecurringInvoice(id: ID!, issueDate: Date!): [AccountingDocument!]!
 
   """Links a mail to a project (a copy is kept in Ordo)."""
   linkMail(accountId: ID!, folder: String!, projectId: ID!, uid: Int!): LinkedMail!
@@ -2819,7 +3108,24 @@ type Mutation {
   moveWorkspace(id: ID!, index: Int!): Boolean!
 
   """
-  Changes some fields of a routine (inline edits); moved to another project tree, it loses its links out of it (told back).
+  Changes some fields of an alarm (its panel), checked as the whole alarm; its schedule starts afresh, as for any change.
+  """
+  patchAlarm(id: ID!, input: AlarmPatch!): Alarm!
+
+  """
+  Changes some fields of a one-off event (its panel, saved field by field), checked as the whole event; a recurring one is refused (changed for a scope chosen: updateCalendarEvent). Gives back its occurrence as saved.
+  """
+  patchCalendarEvent(
+    """
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked).
+    """
+    confirmLoss: Boolean
+    id: ID!
+    input: CalendarEventPatch!
+  ): [CalendarEventOccurrence!]!
+
+  """
+  Changes some fields of a routine (its panel, inline edits): only what they touch is read again, checked and written; moved to another project tree, it loses its links out of it (told back). Gives back the routine and its sub-routines as saved.
   """
   patchRoutine(
     """
@@ -2833,7 +3139,7 @@ type Mutation {
     Keys of exceptions (moves, cancels) restored with the save (`removeRoutineMove`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
     """
     restoredMoves: [String!]
-  ): RemovedLinksResult!
+  ): RoutinePatchResult!
 
   """
   Cancels an event (or one occurrence) and creates its postponement, linked to it.
@@ -2957,23 +3263,10 @@ type Mutation {
   """Adds an item of a list to a base list; returns the product."""
   saveShoppingItemToBase(baseListId: ID!, id: ID!): ID!
 
-  """Creates a budget (without id), or changes one and its repetitions."""
-  saveTreasuryBudget(id: ID, input: TreasuryBudgetInput!): ID!
-
   """
   Creates a context (without id: a kind of éphémérides « Sert de contexte au budget ») or changes one (its kind, of this workspace).
   """
   saveTreasuryContext(id: ID, input: LabelColorInput!): ID!
-
-  """Creates a relation (without id) or changes one."""
-  saveTreasuryRelation(
-    """
-    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (birth date, contributor; slot conditions).
-    """
-    confirmLoss: Boolean
-    id: ID
-    input: TreasuryRelationInput!
-  ): ID!
 
   """Schedules a mail (built now, sent at its time); its draft is removed."""
   scheduleMail(input: SendMailInput!, sendAt: DateTime!): ID!
@@ -2998,7 +3291,7 @@ type Mutation {
   setAccountingDocumentProject(id: ID!, projectId: ID): Boolean!
 
   """
-  Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good.
+  Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today.
   """
   setArchived(
     archived: Boolean!
@@ -3243,10 +3536,17 @@ type Mutation {
   """Stops showing a calendar of another workspace."""
   unsubscribeCalendar(calendarId: ID!): Boolean!
   unsubscribeScheduleKind(typeId: ID, workspaceId: ID!): Boolean!
-  updateAccountingDocument(id: ID!, input: AccountingDocumentInput!): ID!
-  updateAlarm(id: ID!, input: AlarmInput!): Alarm!
-  updateCalendar(id: ID!, input: LabelColorInput!): Calendar!
-  updateCalendarCategory(id: ID!, input: CalendarCategoryInput!): CalendarCategory!
+
+  """
+  Changes some fields of a draft or of a recurring model (its lines are one field), checked as the whole document; gives it back as saved.
+  """
+  updateAccountingDocument(id: ID!, input: AccountingDocumentPatch!): AccountingDocument!
+
+  """Changes some fields of a calendar, checked as the whole calendar."""
+  updateCalendar(id: ID!, input: LabelColorPatch!): Calendar!
+
+  """Changes some fields of a category, checked as the whole category."""
+  updateCalendarCategory(id: ID!, input: TreeItemPatch!): CalendarCategory!
 
   """
   Changes an event; for a recurring one, the occurrence, it and the following ones, or the whole series.
@@ -3271,14 +3571,34 @@ type Mutation {
     occurrenceDate: Date
     scope: CalendarEventScope!
   ): ID!
-  updateCatalogItem(id: ID!, input: CatalogItemInput!): Boolean!
+
+  """
+  Changes some fields of a catalogue item, checked as the whole item; gives it back as saved.
+  """
+  updateCatalogItem(id: ID!, input: CatalogItemPatch!): CatalogItem!
   updateChecklistItem(id: ID!, input: SheetItemInput!): Boolean!
   updateClient(id: ID!, input: ClientUpdateInput!): Client!
-  updateClientContact(id: ID!, input: ClientContactInput!): ClientContact!
-  updateClientDetails(id: ID!, input: ClientDetailsInput!): Client!
-  updateClientService(id: ID!, input: ClientServiceInput!): ClientService!
+
+  """
+  Changes some fields of a contact, checked as the whole contact; gives it back as saved.
+  """
+  updateClientContact(id: ID!, input: ClientContactPatch!): ClientContact!
+
+  """
+  Changes some billing details of a client, checked as the whole details; gives the client back as saved.
+  """
+  updateClientDetails(id: ID!, input: ClientDetailsPatch!): Client!
+
+  """
+  Changes some fields of a service, checked as the whole service; gives it back as saved.
+  """
+  updateClientService(id: ID!, input: ClientServicePatch!): ClientService!
   updateComment(body: String!, id: ID!): Comment!
-  updateCompanyProfile(input: CompanyProfileInput!): CompanyProfile!
+
+  """
+  Changes some fields of the business profile, checked as the whole profile; gives it back as saved.
+  """
+  updateCompanyProfile(input: CompanyProfilePatch!): CompanyProfile!
   updateContributor(
     """
     Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (slot conditions).
@@ -3287,31 +3607,61 @@ type Mutation {
     id: ID!
     input: ContributorUpdateInput!
   ): Contributor!
-  updateDashboardChart(id: ID!, input: DashboardChartInput!): Boolean!
+
+  """Changes some fields of a chart; gives it back as saved."""
+  updateDashboardChart(id: ID!, input: DashboardChartPatch!): DashboardChart!
   updateDocumentStatus(category: DocumentStatusCategory, color: String, id: ID!, label: String): Boolean!
-  updateImportedDocument(file: File, id: ID!, input: ImportedDocumentInput!): Boolean!
+
+  """
+  Changes some settings of the link of a project, checked as the whole link; gives it back as saved.
+  """
+  updateGithubLink(input: GithubLinkPatch!, projectId: ID!): GithubProjectLink!
+
+  """
+  Changes some fields of an imported document (and replaces its file when one is given), checked as the whole document; gives it back as saved.
+  """
+  updateImportedDocument(file: File, id: ID!, input: ImportedDocumentPatch!): ImportedDocument!
   updateLibraryDocument(file: File, id: ID!, note: String, title: String!, url: String): Boolean!
-  updateMailAccount(id: ID!, input: MailAccountInput!): MailAccount!
+
+  """
+  Changes some settings of an account, checked as the whole account; gives it back as saved.
+  """
+  updateMailAccount(id: ID!, input: MailAccountPatch!): MailAccount!
   updateMailLabel(id: ID!, input: LabelColorPatch!): MailLabel!
-  updateMailSearch(id: ID!, input: MailSearchInput!): Boolean!
+
+  """
+  Changes some fields of a search folder, checked as the whole folder; gives it back as saved.
+  """
+  updateMailSearch(id: ID!, input: MailSearchPatch!): MailSearch!
   updateMilestone(id: ID!, input: MilestoneUpdateInput!): Milestone!
 
   """
   Saves the settings of « Ma journée » of the user in the current workspace.
   """
   updateMyDaySettings(input: MyDaySettingsInput!): MyDaySettings!
+
+  """
+  Changes some fields of a place or a zone, checked as the whole place (refused when archived, or under a new parent archived); under another parent, it goes last.
+  """
+  updatePlace(id: ID!, input: PlacePatch!): Boolean!
   updateProject(id: ID!, input: ProjectUpdateInput!): Project!
   updateProjectCategory(id: ID!, input: LabelColorPatch!): ProjectCategory!
-  updateProjectResource(id: ID!, label: String!, note: String, url: String): Boolean!
+
+  """
+  Changes some fields of a resource (omitted: unchanged; a null note: none; the address of a link only).
+  """
+  updateProjectResource(id: ID!, label: String, note: String, url: String): Boolean!
   updateProjectStatus(id: ID!, input: LabelColorPatch!): ProjectStatus!
 
   """
-  Changes the fields sent of a recurring invoice, the others kept, then issues the invoices due; gives it back as saved.
+  Changes the fields sent of a recurring invoice, the others kept; gives it back as saved.
   """
   updateRecurringInvoice(id: ID!, input: RecurringInvoiceChanges!): RecurringInvoice!
 
-  """Saves how alarms and reminders ring, in every workspace."""
-  updateRingSettings(input: RingSettingsInput!): User!
+  """
+  Changes some settings of how alarms and reminders ring, in every workspace, checked as a whole.
+  """
+  updateRingSettings(input: RingSettingsPatch!): User!
 
   """
   Saves a routine; moved to another project tree, it loses its links out of it (told back).
@@ -3334,7 +3684,9 @@ type Mutation {
     """
     restoring: Boolean
   ): RemovedLinksResult!
-  updateRoutineCategory(id: ID!, input: RoutineCategoryInput!): Boolean!
+
+  """Changes some fields of a category, checked as the whole category."""
+  updateRoutineCategory(id: ID!, input: TreeItemPatch!): Boolean!
   updateSavedCountdown(id: ID!, input: SavedCountdownPatch!): SavedCountdown!
   updateScheduleType(
     """
@@ -3342,24 +3694,52 @@ type Mutation {
     """
     confirmLoss: Boolean
     id: ID!
-    input: ScheduleTypeInput!
+    input: ScheduleTypePatch!
   ): ScheduleType!
-  updateSheet(id: ID!, input: SheetInput!): Boolean!
+
+  """
+  Changes some fields of a sheet, checked as the whole sheet; gives it back as saved.
+  """
+  updateSheet(id: ID!, input: SheetPatch!): Sheet!
   updateSheetCategory(id: ID!, input: LabelColorPatch!): SheetCategory!
   updateSheetItem(id: ID!, input: SheetItemInput!): Boolean!
-  updateShoppingCategory(id: ID!, input: ShoppingCategoryInput!): Boolean!
-  updateShoppingDelivery(id: ID!, input: ShoppingDeliveryInput!): Boolean!
-  updateShoppingItem(id: ID!, input: ShoppingItemInput!): Boolean!
-  updateShoppingList(id: ID!, label: String!, taskIds: [ID!]!): Boolean!
-  updateShoppingProduct(id: ID!, input: ShoppingProductInput!): Boolean!
+
+  """Changes some fields of a category, checked as the whole category."""
+  updateShoppingCategory(id: ID!, input: ShoppingCategoryPatch!): Boolean!
+
+  """
+  Changes some fields of a delivery, checked as the whole delivery; gives it back as saved.
+  """
+  updateShoppingDelivery(id: ID!, input: ShoppingDeliveryPatch!): ShoppingDelivery!
+
+  """
+  Changes some fields of an item, checked as the whole item; gives it back as saved.
+  """
+  updateShoppingItem(id: ID!, input: ShoppingItemPatch!): ShoppingItem!
+
+  """
+  Renames a list and / or changes its tasks (omitted: unchanged); gives it back as saved.
+  """
+  updateShoppingList(id: ID!, label: String, taskIds: [ID!]): ShoppingList!
+
+  """
+  Changes some fields of a product, checked as the whole product; gives it back as saved.
+  """
+  updateShoppingProduct(id: ID!, input: ShoppingProductPatch!): ShoppingProduct!
   updateShoppingStorage(id: ID!, input: LabelColorPatch!): ShoppingStorage!
   updateShoppingStore(id: ID!, input: LabelColorPatch!): ShoppingStore!
 
   """Renames a unit; the products and items in it follow."""
   updateShoppingUnit(id: ID!, input: LabelColorPatch!): ShoppingUnit!
-  updateSprint(id: ID!, input: SprintInput!): Boolean!
+
+  """
+  Changes some fields of a sprint, checked as the whole sprint; gives it back as saved.
+  """
+  updateSprint(id: ID!, input: SprintPatch!): Sprint!
   updateStockItem(id: ID!, input: StockItemInput!): Boolean!
-  updateStockLocation(id: ID!, input: StockLocationInput!): Boolean!
+
+  """Changes some fields of a place, checked as the whole place."""
+  updateStockLocation(id: ID!, input: TreeItemPatch!): Boolean!
   updateTask(
     id: ID!
     input: TaskUpdateInput!
@@ -3377,10 +3757,27 @@ type Mutation {
   updateTaskType(id: ID!, input: TaskLabelUpdateInput!): TaskType!
   updateTaskView(id: ID!, input: TaskViewUpdateInput!): TaskView!
   updateTimeEntry(id: ID!, input: TimeEntryUpdateInput!): TimeEntry!
-  updateTreasuryAccount(id: ID!, input: TreasuryAccountInput!): Boolean!
-  updateTreasuryCategory(id: ID!, input: TreasuryCategoryInput!): Boolean!
-  updateTreasuryCounterparty(id: ID!, input: TreasuryCounterpartyInput!): Boolean!
-  updateTreasuryEntry(id: ID!, input: TreasuryEntryInput!): Boolean!
+
+  """Changes some fields of an account, checked as the whole account."""
+  updateTreasuryAccount(id: ID!, input: TreasuryAccountPatch!): Boolean!
+
+  """
+  Changes some fields of a budget and of its repetitions, checked as the whole budget; gives it back as saved.
+  """
+  updateTreasuryBudget(id: ID!, input: TreasuryBudgetPatch!): TreasuryBudget!
+
+  """Changes some fields of a category, checked as the whole category."""
+  updateTreasuryCategory(id: ID!, input: TreasuryCategoryPatch!): Boolean!
+
+  """
+  Changes some fields of a counterparty, checked as the whole counterparty.
+  """
+  updateTreasuryCounterparty(id: ID!, input: TreasuryCounterpartyPatch!): Boolean!
+
+  """
+  Changes some fields of an entry (its split is one field), checked as the whole entry; gives it back as saved.
+  """
+  updateTreasuryEntry(id: ID!, input: TreasuryEntryPatch!): TreasuryEntry!
 
   """
   Changes the details of a member of the team or household (omitted: left unchanged); only a member has details of its own.
@@ -3393,10 +3790,24 @@ type Mutation {
     contributorId: ID!
     input: TreasuryMemberDetailsInput!
   ): Contributor!
-  updateTreasuryPaymentMethod(id: ID!, input: TreasuryPaymentMethodInput!): Boolean!
+
+  """Changes some fields of a payment method, checked as the whole method."""
+  updateTreasuryPaymentMethod(id: ID!, input: TreasuryPaymentMethodPatch!): Boolean!
 
   """
-  Changes a schedule; the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed.
+  Changes some fields of a relation, checked as the whole relation; gives it back as saved.
+  """
+  updateTreasuryRelation(
+    """
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (birth date, contributor; slot conditions).
+    """
+    confirmLoss: Boolean
+    id: ID!
+    input: TreasuryRelationPatch!
+  ): TreasuryRelation!
+
+  """
+  Changes some fields of a schedule, checked as the whole schedule; a change of its slots (period, cases, exceptions, kind, « Indisponible ») makes the occurrences of routines it makes disappear (no moment left) lose their comments, once confirmed; its label or reminders change nothing of them. Gives it back as saved.
   """
   updateWorkSchedule(
     """
@@ -3404,8 +3815,8 @@ type Mutation {
     """
     confirmLoss: Boolean
     id: ID!
-    input: WorkScheduleInput!
-  ): Boolean!
+    input: WorkSchedulePatch!
+  ): WorkSchedule!
 
   """
   Renames a workspace or changes its kind (it only becomes personal without clients nor invoicing documents).
@@ -3494,6 +3905,23 @@ type Place {
 input PlaceInput {
   address: String
   label: String!
+
+  """None for a zone."""
+  lat: Float
+
+  """None for a zone."""
+  lon: Float
+
+  """Place a zone is in."""
+  parentId: ID
+}
+
+"""
+Changes of a place or a zone (omitted fields unchanged; a null point: none; a null parent: a place).
+"""
+input PlacePatch {
+  address: String
+  label: String
 
   """None for a zone."""
   lat: Float
@@ -4122,7 +4550,6 @@ type RecurringInvoice {
 
   """Archived: hidden by default, read only."""
   archived: Boolean!
-  autoFinalize: Boolean!
 
   """
   Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind }].
@@ -4131,6 +4558,10 @@ type RecurringInvoice {
   id: ID!
   issuedCount: Int!
   label: String!
+
+  """
+  Next issue date (the first day whose invoices are not issued yet), null when the schedule is over.
+  """
   nextDate: Date
 
   """Its repetition, its rhythm alone."""
@@ -4138,12 +4569,16 @@ type RecurringInvoice {
   startDate: Date!
   template: AccountingDocument!
   templateId: ID!
+
+  """
+  Invoices to issue: active, not archived, its next issue date today (Paris) or past.
+  """
+  toIssue: Boolean!
 }
 
 """Fields of a recurring invoice changed, the others kept."""
 input RecurringInvoiceChanges {
   active: Boolean
-  autoFinalize: Boolean
 
   """
   Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.
@@ -4158,7 +4593,6 @@ input RecurringInvoiceChanges {
 
 input RecurringInvoiceInput {
   active: Boolean!
-  autoFinalize: Boolean!
 
   """
   Exceptions of its repetition, [{ date, to?, kind, reason?, startDate? }]; omitted: those it has.
@@ -4252,12 +4686,15 @@ type RingSettings {
   ringtone: String!
 }
 
-input RingSettingsInput {
-  loop: Boolean!
-  outside: Boolean!
-  repeatMinutes: Int!
-  ringMinutes: Int!
-  ringtone: String!
+"""
+Changes of how the alarms and reminders ring (omitted fields unchanged).
+"""
+input RingSettingsPatch {
+  loop: Boolean
+  outside: Boolean
+  repeatMinutes: Int
+  ringMinutes: Int
+  ringtone: String
 }
 
 """
@@ -4768,6 +5205,12 @@ input RoutinePatch {
   """
   clear: [RoutineInheritableField!]
 
+  """« Temps morts », 20 at most."""
+  deadTimes: [DeadTimeInput!]
+
+  """Empty: none."""
+  description: String
+
   """HH:MM; null: no limit."""
   dueTime: String
 
@@ -4779,6 +5222,12 @@ input RoutinePatch {
   """
   inherit: [RoutineInheritableField!]
   label: String
+
+  """Documents of the library linked."""
+  libraryDocumentIds: [ID!]
+
+  """20 at most, http or https."""
+  links: [ItemLinkInput!]
 
   """Null: none (its point too)."""
   location: String
@@ -4806,6 +5255,9 @@ input RoutinePatch {
 
   """Null: none."""
   projectId: ID
+
+  """Documents of its project tree linked."""
+  projectResourceIds: [ID!]
   recurrence: JSON
   relatedIds: [ID!]
 
@@ -4827,6 +5279,17 @@ input RoutinePatch {
 
   """Null: none."""
   typeId: ID
+}
+
+"""Outcome of a patch of a routine."""
+type RoutinePatchResult {
+  """Links removed because they left the project tree."""
+  removedLinks: Int!
+
+  """
+  The routine and its sub-routines (their inherited values follow it), as saved.
+  """
+  routines: [Routine!]!
 }
 
 """Occurrence of a routine its reminders ring for (Paris time)."""
@@ -5104,6 +5567,27 @@ input ScheduleTypeInput {
   unavailable: Boolean
 }
 
+"""
+Changes of a kind of time slots (omitted fields unchanged; its nature changes by a conversion only).
+"""
+input ScheduleTypePatch {
+  """Éphémérides only: « Sert de contexte au budget »."""
+  budgetContext: Boolean
+  color: String
+  dayBar: Boolean
+  dayDisplay: String
+  label: String
+  monthDisplay: String
+
+  """Budget context only: « Partagé entre espaces »."""
+  sharedContext: Boolean
+
+  """
+  « Indisponible »: nothing is scheduled during the slots of its schedules (they take it).
+  """
+  unavailable: Boolean
+}
+
 """Mail waiting to be sent at its time (or failed)."""
 type ScheduledMail {
   accountId: ID!
@@ -5279,6 +5763,16 @@ input SheetLinkInput {
   sheetId: ID!
 }
 
+"""
+Changes of a sheet (omitted fields unchanged; a null note or project: none).
+"""
+input SheetPatch {
+  categoryIds: [ID!]
+  label: String
+  note: String
+  projectId: ID
+}
+
 """Share of a sheet in an item of a shopping list or of a checklist."""
 type SheetSource {
   """Label of the sheet when it was added."""
@@ -5337,6 +5831,16 @@ input ShoppingCategoryInput {
 }
 
 """
+Changes of a category (omitted fields unchanged; a null color: the one of its parent; a null parent: the top level).
+"""
+input ShoppingCategoryPatch {
+  baseListIds: [ID!]
+  color: String
+  label: String
+  parentId: ID
+}
+
+"""
 Delivery of a remote order: its tracking, where it arrives (delivered or to pick up), when, received or not.
 """
 type ShoppingDelivery {
@@ -5361,6 +5865,21 @@ input ShoppingDeliveryInput {
   lat: Float
   lon: Float
   pickup: Boolean!
+  trackingUrl: String
+  windowFrom: Date
+  windowTo: Date
+}
+
+"""
+Changes of a delivery (omitted fields unchanged; a null optional field: none).
+"""
+input ShoppingDeliveryPatch {
+  address: String
+  itemIds: [ID!]
+  label: String
+  lat: Float
+  lon: Float
+  pickup: Boolean
   trackingUrl: String
   windowFrom: Date
   windowTo: Date
@@ -5413,6 +5932,28 @@ input ShoppingItemInput {
   perishable: Boolean
   quantity: Float
   relationIds: [ID!]!
+  storageId: ID
+  storeId: ID
+  unit: String
+  unitPrice: Float
+  url: String
+}
+
+"""
+Changes of an item (omitted fields unchanged; a null optional field: none).
+"""
+input ShoppingItemPatch {
+  categoryId: ID
+  expiresAt: Date
+  label: String
+  memberIds: [ID!]
+  note: String
+
+  """Not needed: bought if possible."""
+  optional: Boolean
+  perishable: Boolean
+  quantity: Float
+  relationIds: [ID!]
   storageId: ID
   storeId: ID
   unit: String
@@ -5511,6 +6052,27 @@ input ShoppingProductInput {
   url: String
 }
 
+"""
+Changes of a product (omitted fields unchanged; a null optional field: none).
+"""
+input ShoppingProductPatch {
+  baseListId: ID
+  categoryId: ID
+  expiresAt: Date
+  label: String
+  memberIds: [ID!]
+  missing: Boolean
+  note: String
+  perishable: Boolean
+  quantity: Float
+  relationIds: [ID!]
+  storageId: ID
+  storeId: ID
+  unit: String
+  unitPrice: Float
+  url: String
+}
+
 """Storage mode of perishable products (fresh, frozen…)."""
 type ShoppingStorage {
   """Archived: hidden by default, read only."""
@@ -5571,6 +6133,16 @@ input SprintInput {
   goal: String
   label: String!
   startDate: Date!
+}
+
+"""Changes of a sprint (omitted fields unchanged)."""
+input SprintPatch {
+  endDate: Date
+
+  """Empty or null: none."""
+  goal: String
+  label: String
+  startDate: Date
 }
 
 """Status of a task at the end of a sprint."""
@@ -6459,6 +7031,13 @@ input TreasuryAccountInput {
   openingDate: Date!
 }
 
+"""Changes of an account (omitted fields unchanged)."""
+input TreasuryAccountPatch {
+  label: String
+  openingBalance: Float
+  openingDate: Date
+}
+
 type TreasuryAllocation {
   amount: Float!
   documentId: ID
@@ -6520,6 +7099,30 @@ input TreasuryBudgetInput {
 }
 
 """
+Changes of a budget and of its repetitions (omitted fields unchanged; null empties the fields that may be empty).
+"""
+input TreasuryBudgetPatch {
+  amount: Float
+  categoryId: ID
+
+  """Null: everyday spending."""
+  contextId: ID
+
+  """Null: the app user (unless for a relation)."""
+  memberId: ID
+
+  """YYYY-MM."""
+  month: String
+  relationId: ID
+
+  """Null: that month only."""
+  repeatEvery: Int
+
+  """YYYY-MM; null: no end."""
+  repeatUntil: String
+}
+
+"""
 A budget of a month and the movements it covers, or what is out of budget.
 """
 type TreasuryBudgetReportRow {
@@ -6565,6 +7168,18 @@ input TreasuryCategoryInput {
   color: String
   direction: TreasuryDirection!
   label: String!
+  parentId: ID
+}
+
+"""
+Changes of a category (omitted fields unchanged: a parent omitted keeps it where it is, a null parent puts it at the top level; a null or empty color clears it).
+"""
+input TreasuryCategoryPatch {
+  color: String
+
+  """Its sub-categories follow; refused while entries use them."""
+  direction: TreasuryDirection
+  label: String
   parentId: ID
 }
 
@@ -6617,6 +7232,14 @@ type TreasuryCounterparty {
 
 input TreasuryCounterpartyInput {
   name: String!
+  note: String
+}
+
+"""
+Changes of a counterparty (omitted fields unchanged; a null note: none).
+"""
+input TreasuryCounterpartyPatch {
+  name: String
   note: String
 }
 
@@ -6691,6 +7314,8 @@ type TreasuryEntry {
 input TreasuryEntryInput {
   accountId: ID!
   allocations: [TreasuryAllocationInput!]!
+
+  """Signed: money in positive, money out negative."""
   amount: Float!
   categoryId: ID
   clientId: ID
@@ -6704,7 +7329,9 @@ input TreasuryEntryInput {
   label: String!
   libraryDocumentIds: [ID!]
 
-  """Split of the amount (none when omitted)."""
+  """
+  Split of the amount (none when omitted from a new entry); one field, replaced as a whole.
+  """
   lines: [TreasuryEntryLineInput!]
   linkedEntryIds: [ID!]
   methodId: ID
@@ -6719,7 +7346,7 @@ input TreasuryEntryInput {
   """Page about it on the internet (an online order…)."""
   url: String
 
-  """The execution date when omitted."""
+  """The execution date when omitted (null in a change)."""
   valueDate: Date
 }
 
@@ -6783,6 +7410,48 @@ input TreasuryEntryLineInput {
   """Relation it is for, instead of a member."""
   relationId: ID
   value: Float!
+}
+
+"""
+Changes of an entry (omitted fields unchanged; null empties the fields that may be empty).
+"""
+input TreasuryEntryPatch {
+  accountId: ID
+  allocations: [TreasuryAllocationInput!]
+
+  """Signed: money in positive, money out negative."""
+  amount: Float
+  categoryId: ID
+  clientId: ID
+  counterpartyId: ID
+  date: Date
+
+  """
+  Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.
+  """
+  exceptions: JSON
+  label: String
+  libraryDocumentIds: [ID!]
+
+  """
+  Split of the amount (none when omitted from a new entry); one field, replaced as a whole.
+  """
+  lines: [TreasuryEntryLineInput!]
+  linkedEntryIds: [ID!]
+  methodId: ID
+  note: String
+  projectId: ID
+  projectResourceIds: [ID!]
+
+  """Forecast: its repetition, its rhythm alone."""
+  recurrence: JSON
+  status: TreasuryEntryStatus
+
+  """Page about it on the internet (an online order…)."""
+  url: String
+
+  """The execution date when omitted (null in a change)."""
+  valueDate: Date
 }
 
 enum TreasuryEntryStatus {
@@ -6864,6 +7533,13 @@ input TreasuryPaymentMethodInput {
   incoming: Boolean!
   label: String!
   outgoing: Boolean!
+}
+
+"""Changes of a payment method (omitted fields unchanged)."""
+input TreasuryPaymentMethodPatch {
+  incoming: Boolean
+  label: String
+  outgoing: Boolean
 }
 
 type TreasuryProjection {
@@ -6980,6 +7656,34 @@ type TreasuryRelationLoans {
   relationId: ID!
 }
 
+"""
+Changes of a relation (omitted fields unchanged; null empties its note and its contributor).
+"""
+input TreasuryRelationPatch {
+  """
+  Birth date: YYYY-MM-DD, or --MM-DD when the year is not known. Its birthday shows in the calendar (query birthdays). Empty: none.
+  """
+  birthDate: String
+
+  """
+  Reminders of its birthday « À HH:MM » or « N jours avant, à HH:MM », 10 at most.
+  """
+  birthdayReminders: [ReminderInput!]
+
+  """
+  Contributor this person also is (not a member nor linked to a contact): its details are the relation's.
+  """
+  contributorId: ID
+
+  """[{ label, address }]: email addresses, 10 at most."""
+  emails: JSON
+  name: String
+  note: String
+
+  """[{ label, number }], 10 at most."""
+  phones: JSON
+}
+
 input TreasuryStatementRowInput {
   amount: Float!
   date: Date!
@@ -6990,6 +7694,15 @@ input TreasuryStatementRowInput {
 
   """Occurrence of a repeated forecast it realizes."""
   occurrence: Date
+}
+
+"""
+Changes of an item of a settings tree (omitted fields unchanged; a null parent: the top level; a null color: the one of its parent where a color may be empty, unchanged where it is required, as for the categories of the calendar).
+"""
+input TreeItemPatch {
+  color: String
+  label: String
+  parentId: ID
 }
 
 type User {
@@ -7078,6 +7791,33 @@ input WorkScheduleInput {
   """
   Without kind: « Indisponible », nothing is scheduled during its slots (with one: that of its kind).
   """
+  unavailable: Boolean
+}
+
+"""Changes of a schedule (omitted fields unchanged)."""
+input WorkSchedulePatch {
+  """Cases (shared schedule case shape)."""
+  cases: JSON
+
+  """Null: no end."""
+  endDate: Date
+
+  """
+  Exceptions: { date, to?, kind (NONE: occurrences deleted, no slot; MOVED: changed, its own cases), reason?, cases }.
+  """
+  exceptions: JSON
+  label: String
+
+  """Reminders of an éphéméride, 10 at most."""
+  reminders: [ReminderInput!]
+  startDate: Date
+
+  """
+  Kind of time it plans; null: working hours (or, an éphéméride, no kind).
+  """
+  typeId: ID
+
+  """Without kind: « Indisponible » (with one: that of its kind)."""
   unavailable: Boolean
 }
 

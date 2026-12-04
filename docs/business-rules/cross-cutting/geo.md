@@ -26,7 +26,7 @@ Un **lieu** (« Maison », « Bureau »…) a une adresse et un point (latitude,
 
 ### Création et modification
 
-`savePlace(id | null, input)` passe par le service d’arbre commun (`treeListService` de `services/core/trees.ts`) :
+`savePlace(id | null, input)` (création, ou l’élément entier) et `updatePlace(id, input)` (les champs changés seulement, `PlacePatch`, vérifiés comme l’élément entier) passent par le service d’arbre commun (`treeListService` de `services/core/trees.ts`) :
 
 - Lieu ou zone introuvable : « Lieu introuvable. ». Parent introuvable : « Lieu introuvable. ».
 - Une zone ne peut pas être placée dans elle-même ni dans l’une de ses sous-zones : « Une zone ne peut pas être dans elle-même. ».

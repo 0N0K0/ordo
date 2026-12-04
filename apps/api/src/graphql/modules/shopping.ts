@@ -8,7 +8,9 @@ import { relationIds } from '../relation-fields';
 import { LABEL_COLOR_INPUTS, labelMutations, labelObject, treeItemObject } from '../label-inputs';
 import { SheetSourceRef } from './sheets';
 import { fromDecimal } from '../../services/core/decimal';
-import { productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
+import { PRODUCT_EMPTIED, productIdsPatch, productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
+import { patchOf } from '../patch-input';
+import { reloaded } from '../reload';
 
 treeItemObject('ShoppingCategory', { description: 'Category of the shopping products, in a tree.', positionDescription: 'Manual order among its siblings.' });
 builder.prismaObjectFields('ShoppingCategory', (t) => ({
@@ -133,23 +135,40 @@ const CategoryInput = builder.inputType('ShoppingCategoryInput', {
 });
 
 /**
- * Fields of a shopping product and of a shopping item.
+ * Fields of a shopping product and of a shopping item: its label and people required for a new one (`required`), or
+ * every field optional for a change of some of them (omitted: unchanged).
  * @param {InputFields} t Field builder.
+ * @param {R} required Whether the label and the people are required.
  * @returns {object} Fields.
  */
-const shoppingFields = (t: InputFields) => ({
-  label: t.string({ required: true }),
-  ...productInputFields(t, { people: true, perishable: false }),
+const shoppingFields = <R extends boolean>(t: InputFields, required: R) => ({
+  label: t.string({ required }),
+  ...productInputFields(t, { people: required, perishable: false }),
   ...purchaseInputFields(t),
   unitPrice: t.float(),
   expiresAt: t.field({ type: 'Date' }),
 });
 
 const ProductInput = builder.inputType('ShoppingProductInput', {
-  fields: (t) => ({ ...shoppingFields(t), baseListId: t.id({ required: true }), missing: t.boolean({ required: true }) }),
+  fields: (t) => ({ ...shoppingFields(t, true), baseListId: t.id({ required: true }), missing: t.boolean({ required: true }) }),
 });
 
-const ItemInput = builder.inputType('ShoppingItemInput', { fields: (t) => ({ ...shoppingFields(t), optional: t.boolean({ description: 'Not needed: bought if possible.' }) }) });
+const ItemInput = builder.inputType('ShoppingItemInput', { fields: (t) => ({ ...shoppingFields(t, true), optional: t.boolean({ description: 'Not needed: bought if possible.' }) }) });
+
+const ProductPatch = builder.inputType('ShoppingProductPatch', {
+  description: 'Changes of a product (omitted fields unchanged; a null optional field: none).',
+  fields: (t) => ({ ...shoppingFields(t, false), baseListId: t.id(), missing: t.boolean() }),
+});
+
+const ItemPatch = builder.inputType('ShoppingItemPatch', {
+  description: 'Changes of an item (omitted fields unchanged; a null optional field: none).',
+  fields: (t) => ({ ...shoppingFields(t, false), optional: t.boolean({ description: 'Not needed: bought if possible.' }) }),
+});
+
+const CategoryPatch = builder.inputType('ShoppingCategoryPatch', {
+  description: 'Changes of a category (omitted fields unchanged; a null color: the one of its parent; a null parent: the top level).',
+  fields: (t) => ({ label: t.string(), color: t.string(), parentId: t.id(), baseListIds: t.idList() }),
+});
 
 /**
  * Item input with omitted optional fields as null (an empty id too, as in the sheets and the stock).
@@ -221,8 +240,12 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { input }) => (await shopping.createCategory(categoryInput(input))).id,
   }),
   updateShoppingCategory: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CategoryInput, required: true }) },
-    resolve: (_root, { id, input }) => done(shopping.updateCategory(id, categoryInput(input))),
+    description: 'Changes some fields of a category, checked as the whole category.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: CategoryPatch, required: true }) },
+    resolve: (_root, { id, input }) => {
+      const changes = patchOf(input, ['color', 'parentId']);
+      return done(shopping.updateCategory(id, { ...changes, ...(changes.parentId !== undefined && { parentId: changes.parentId || null }) }));
+    },
   }),
   moveShoppingCategory: t.boolean({
     description: 'Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).',
@@ -255,9 +278,11 @@ builder.mutationFields((t) => ({
     args: { input: t.arg({ type: ProductInput, required: true }) },
     resolve: async (_root, { input }) => (await shopping.createProduct({ ...itemInput(input), baseListId: input.baseListId, missing: input.missing })).id,
   }),
-  updateShoppingProduct: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ProductInput, required: true }) },
-    resolve: (_root, { id, input }) => done(shopping.updateProduct(id, { ...itemInput(input), baseListId: input.baseListId, missing: input.missing })),
+  updateShoppingProduct: t.prismaField({
+    type: 'ShoppingProduct',
+    description: 'Changes some fields of a product, checked as the whole product; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ProductPatch, required: true }) },
+    resolve: (query, _root, { id, input }) => reloaded(prisma.shoppingProduct, query, shopping.updateProduct(id, productIdsPatch(patchOf(input, PRODUCT_EMPTIED)))),
   }),
   setShoppingProductsMissing: t.boolean({
     args: { ids: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }) },
@@ -272,9 +297,11 @@ builder.mutationFields((t) => ({
     args: { label: t.arg.string({ required: true }), taskIds: t.arg.idList({ required: true }), baseListIds: t.arg.idList({ required: true }) },
     resolve: async (_root, { label, taskIds, baseListIds }) => (await shopping.createList({ label, taskIds: taskIds, baseListIds: baseListIds })).id,
   }),
-  updateShoppingList: t.boolean({
-    args: { id: t.arg.id({ required: true }), label: t.arg.string({ required: true }), taskIds: t.arg.idList({ required: true }) },
-    resolve: (_root, { id, label, taskIds }) => done(shopping.updateList(id, { label, taskIds: taskIds })),
+  updateShoppingList: t.prismaField({
+    type: 'ShoppingList',
+    description: 'Renames a list and / or changes its tasks (omitted: unchanged); gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), label: t.arg.string(), taskIds: t.arg.idList() },
+    resolve: (query, _root, { id, label, taskIds }) => reloaded(prisma.shoppingList, query, shopping.updateList(id, { label: label ?? undefined, taskIds: taskIds ?? undefined })),
   }),
   setShoppingListClosed: t.boolean({
     args: { id: t.arg.id({ required: true }), closed: t.arg.boolean({ required: true }) },
@@ -303,9 +330,11 @@ builder.mutationFields((t) => ({
     args: { listId: t.arg.id({ required: true }), productIds: t.arg.idList({ required: true }) },
     resolve: (_root, { listId, productIds }) => shopping.addProducts(listId, productIds),
   }),
-  updateShoppingItem: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ItemInput, required: true }) },
-    resolve: (_root, { id, input }) => done(shopping.updateItem(id, itemInput(input))),
+  updateShoppingItem: t.prismaField({
+    type: 'ShoppingItem',
+    description: 'Changes some fields of an item, checked as the whole item; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ItemPatch, required: true }) },
+    resolve: (query, _root, { id, input }) => reloaded(prisma.shoppingItem, query, shopping.updateItem(id, productIdsPatch(patchOf(input, PRODUCT_EMPTIED)))),
   }),
   duplicateShoppingItem: t.id({
     description: 'Adds the same item again to its list, not bought, without date (the same product bought with another date).',

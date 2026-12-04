@@ -68,6 +68,7 @@ export function BaseLists() {
         // eslint-disable-next-line no-restricted-syntax -- the base lists are the tabs of the page, not a settings list.
         <SettingsItemForm<ShoppingBaseList>
           kind="SHOPPING_BASE_LIST"
+          shownIn={[shoppingKey]}
           item={baseList}
           colorRequired={false}
           schema={schema}
@@ -75,7 +76,7 @@ export function BaseLists() {
             created = createdId(await mutations.createBaseList.mutateAsync({ label }));
             return created;
           }}
-          update={(id, { label }) => mutations.renameBaseList.mutateAsync({ id, label })}
+          update={(id, { label }) => (label === undefined ? Promise.resolve() : mutations.renameBaseList.mutateAsync({ id, label }))}
           onDone={() => {
             close();
             if (created) select(created);

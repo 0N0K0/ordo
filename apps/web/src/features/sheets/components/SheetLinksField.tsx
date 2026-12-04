@@ -44,7 +44,8 @@ function SheetLinksForm({ owner, links }: { owner: SheetOwner; links: LinkValue[
   const { setLinks } = useSheetMutations();
   const base = useAppForm<LinksValues>({ initialValues: { links }, schema: sheetLinksFormSchema });
   const { form, commit } = useFieldSave(base, {
-    save: (_changes, values) => setLinks.mutateAsync({ owner, links: values.links.map((link) => ({ sheetId: link.sheetId, multiplier: Number(link.multiplier) })) }),
+    // Its one field: the sheets with their multipliers.
+    save: ({ links: changed }) => (changed ? setLinks.mutateAsync({ owner, links: changed.map((link) => ({ sheetId: link.sheetId, multiplier: Number(link.multiplier) })) }) : Promise.resolve()),
     schema: sheetLinksFormSchema,
     saved: { links },
     onBlur: ['links'],

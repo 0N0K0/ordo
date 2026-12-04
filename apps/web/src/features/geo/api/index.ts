@@ -10,7 +10,7 @@ import { notifyFailure } from '../../../lib/notify';
 export type Place = PlacesQuery['places'][number];
 export type AddressSuggestion = SearchAddressesQuery['searchAddresses'][number];
 
-const placesKey = ['places'] as const;
+export const placesKey = ['places'] as const;
 
 const PlacesDocument = graphql(`
   query Places {
@@ -64,6 +64,12 @@ const TravelTimeDocument = graphql(`
 const SavePlaceDocument = graphql(`
   mutation SavePlace($id: ID, $input: PlaceInput!) {
     savePlace(id: $id, input: $input)
+  }
+`);
+
+const UpdatePlaceDocument = graphql(`
+  mutation UpdatePlace($id: ID!, $input: PlacePatch!) {
+    updatePlace(id: $id, input: $input)
   }
 `);
 
@@ -238,7 +244,8 @@ export async function travelTime(from: GeoPoint, to: GeoPoint, mode: TravelMode)
 export function usePlaceMutations() {
   const invalidate = [placesKey];
   return {
-    save: useInvalidatingMutation(async (variables: { id: string | null; input: PlaceInput }) => (await execute(SavePlaceDocument, variables)).savePlace, { invalidate }),
+    create: useInvalidatingMutation(async (input: PlaceInput) => (await execute(SavePlaceDocument, { id: null, input })).savePlace, { invalidate }),
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<PlaceInput> }) => (await execute(UpdatePlaceDocument, variables)).updatePlace, { invalidate }),
     remove: useInvalidatingMutation(async (id: string) => (await execute(DeletePlaceDocument, { id })).deletePlace, { invalidate }),
     move: useInvalidatingMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MovePlaceDocument, variables)).movePlace, { invalidate }),
   };

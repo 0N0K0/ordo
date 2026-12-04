@@ -1037,6 +1037,7 @@ async function writeEventExceptions(id: string, written: readonly EventException
  * @param {EventExceptionsChange} [exceptions] Exceptions of the series restored (`restoreEventException`), changed
  * alone (`changeEventException`) and written from its list (`writeEventExceptions`) with the save, first, in the same
  * transaction: all or nothing. Optional.
+ * @param {ReadonlySet<string>} [touched] Fields a patch gives (`patchCalendarEvent`): its links to routines written again only when they or its days change. Optional. Default = every field.
  * @returns {Promise<CalendarEvent>} Updated (or new, after a split) event.
  */
 export async function updateCalendarEvent(
@@ -1047,6 +1048,7 @@ export async function updateCalendarEvent(
   confirmLoss?: boolean,
   movedRule?: Recurrence | null,
   exceptions?: EventExceptionsChange,
+  touched?: ReadonlySet<string>,
 ): Promise<CalendarEvent> {
   // Its exceptions restored, changed and deleted first, on the series as it is, then the save: all or nothing. Their
   // losses and those of the save are confirmed together: added up, then nothing changed while unconfirmed.
@@ -1061,7 +1063,7 @@ export async function updateCalendarEvent(
     }
     let saved: CalendarEvent;
     try {
-      saved = await savedCalendarEvent(id, input, scope, occurrenceDate, confirmLoss, movedRule);
+      saved = await savedCalendarEvent(id, input, scope, occurrenceDate, confirmLoss, movedRule, touched);
     } catch (error) {
       const lost = refusedLoss(error);
       if (lost) assertLossConfirmed([lost, ...losses], false);
@@ -1070,6 +1072,23 @@ export async function updateCalendarEvent(
     assertLossConfirmed(losses, confirmLoss);
     return saved;
   });
+}
+
+/**
+ * Changes some fields of a one-off event (its panel, saved field by field): its fields as stored with those given
+ * (`undefined`: unchanged), saved as the whole event (`updateCalendarEvent`, the same checks). A recurring event is
+ * changed for a scope chosen (`updateCalendarEvent`), never by a patch.
+ * @param {string} id Event.
+ * @param {Partial<CalendarEventInput>} changes Fields given.
+ * @param {boolean} [confirmLoss] Loss confirmed. Optional.
+ * @returns {Promise<EventOccurrence[]>} Its occurrence as saved (a one-off event has one).
+ */
+export async function patchCalendarEvent(id: string, changes: Partial<CalendarEventInput>, confirmLoss?: boolean): Promise<EventOccurrence[]> {
+  const event = await findEventWithRelations(id);
+  if (eventRhythm(event)) throw clientError('BAD_USER_INPUT', 'Un évènement récurrent se modifie pour les occurrences choisies : cette occurrence, celle-ci et les suivantes, ou toutes.');
+  const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+  const saved = await updateCalendarEvent(id, { ...seriesInput(event, formatDay(event.startDate)), ...given }, 'ALL', null, confirmLoss, null, undefined, new Set(Object.keys(given)));
+  return (await eventOccurrences(formatDay(saved.startDate), formatDay(saved.endDate))).filter((occurrence) => occurrence.eventId === id);
 }
 
 /**
@@ -1106,6 +1125,9 @@ async function leavingOccurrences(event: EventWithRelations, after: Recurrence):
   };
 }
 
+/** Fields of an event its links to routines follow: the links themselves and its days. */
+const EVENT_LINK_KEYS = ['routineLinks', 'allDay', 'startDate', 'startTime', 'endDate', 'endTime'] as const;
+
 /**
  * Saves a change of an event (`updateCalendarEvent` without exceptions given).
  * @param {string} id Event id.
@@ -1114,6 +1136,7 @@ async function leavingOccurrences(event: EventWithRelations, after: Recurrence):
  * @param {string | null} [occurrenceDate] Occurrence. Optional for a one-off event.
  * @param {boolean} [confirmLoss] Loss confirmed. Optional.
  * @param {Recurrence | null} [movedRule] New rule chosen for a series on the last day of the month. Optional.
+ * @param {ReadonlySet<string>} [touched] Fields a patch gives. Optional. Default = every field.
  * @returns {Promise<CalendarEvent>} Event saved.
  */
 async function savedCalendarEvent(
@@ -1123,6 +1146,7 @@ async function savedCalendarEvent(
   occurrenceDate?: string | null,
   confirmLoss?: boolean,
   movedRule?: Recurrence | null,
+  touched?: ReadonlySet<string>,
 ): Promise<CalendarEvent> {
   const before = (await findEvent(id)).projectId;
   const { event: updated, linkDays, linkShift = 0 } = await updateEventFields(id, input, scope, occurrenceDate, confirmLoss, movedRule ?? null);
@@ -1133,7 +1157,8 @@ async function savedCalendarEvent(
   // they go to its own days when it was changed alone: shown on other days).
   const shownOn = linkShift ? await loadLinkShownDays(fields.routineLinks) : null;
   const links = shownOn ? fields.routineLinks.map((link) => shiftedRoutineLink(link, link.shownDate ?? shownOn(link), linkShift)) : fields.routineLinks;
-  await saveRoutineLinks(updated.id, links, linkDays);
+  // A patch leaving them and its days as they are: its links to routines stay as stored.
+  if (!touched || EVENT_LINK_KEYS.some((key) => touched.has(key))) await saveRoutineLinks(updated.id, links, linkDays);
   return updated;
 }
 

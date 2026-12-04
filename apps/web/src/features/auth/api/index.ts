@@ -71,7 +71,7 @@ const ChangePasswordMutation = graphql(`
 `);
 
 const UpdateRingSettingsMutation = graphql(`
-  mutation UpdateRingSettings($input: RingSettingsInput!) {
+  mutation UpdateRingSettings($input: RingSettingsPatch!) {
     updateRingSettings(input: $input) {
       ...AccountUser
     }
@@ -196,13 +196,14 @@ export function useChangePassword() {
 }
 
 /**
- * Saves how the alarms and reminders of the user ring, in every workspace.
+ * Saves some settings of how the alarms and reminders of the user ring, in every workspace (the fields changed
+ * only); the user given back is written in the cache.
  * @returns {UseMutationResult} Mutation state.
  */
 export function useUpdateRingSettings() {
   const setMe = useSetMe();
   return useMutation({
-    mutationFn: async (input: RingSettings) => (await execute(UpdateRingSettingsMutation, { input })).updateRingSettings,
+    mutationFn: async (input: Partial<RingSettings>) => (await execute(UpdateRingSettingsMutation, { input })).updateRingSettings,
     onSuccess: setMe,
   });
 }

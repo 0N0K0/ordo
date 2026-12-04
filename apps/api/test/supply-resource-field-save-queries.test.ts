@@ -1,0 +1,242 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { updateChart } from '../src/services/dashboards/dashboards';
+import { updateGithubLink } from '../src/services/github/links-admin';
+import { updateMailAccount } from '../src/services/mail/accounts';
+import { updateSearch } from '../src/services/mail/searches';
+import { updateSheet } from '../src/services/shopping/sheets';
+import { updateItem, updateList, updateProduct } from '../src/services/shopping/shopping';
+import { updateDelivery } from '../src/services/shopping/stock';
+import { updateRingSettings } from '../src/services/tasks/alarm-rings';
+import { runInWorkspace } from '../src/workspace-context';
+import { countingClient, rowsAnswer } from './query-counter';
+
+/**
+ * A decimal as Prisma reads it (only its number is used).
+ * @param {number} value Value.
+ * @returns {{ toNumber: () => number }} Decimal.
+ */
+const decimal = (value: number) => ({ toNumber: () => value });
+
+/** What a product of a base list and an item of a list have in common, as stored. */
+const BOUGHT = {
+  label: 'Lait',
+  categoryId: 'category',
+  storeId: null,
+  url: null,
+  note: null,
+  quantity: decimal(2),
+  unit: 'L',
+  unitPrice: decimal(1.2),
+  perishable: true,
+  storageId: 'fridge',
+  expiresAt: new Date('2026-12-10T00:00:00Z'),
+  members: [{ id: 'ann' }],
+  relations: [],
+  archivedAt: null,
+};
+
+const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {
+  shoppingProduct: { ...BOUGHT, id: 'product', baseListId: 'base', missing: true },
+  shoppingItem: { ...BOUGHT, id: 'item', listId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
+  shoppingList: { id: 'list', label: 'Courses', closedAt: null, archivedAt: null },
+  shoppingDelivery: { id: 'delivery', listId: 'list', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
+  sheet: { id: 'sheet', label: 'Crêpes', note: null, projectId: null, archivedAt: null, categories: [{ id: 'dessert' }] },
+  mailSearch: { id: 'search', label: 'À traiter', criteria: { state: 'todo' }, position: 0 },
+  mailAccount: {
+    id: 'account',
+    label: 'Pro',
+    email: 'moi@atelier.fr',
+    displayName: null,
+    imapHost: 'imap.atelier.fr',
+    imapPort: 993,
+    imapSecure: true,
+    imapUser: 'moi@atelier.fr',
+    imapPassword: 'secret',
+    smtpHost: 'smtp.atelier.fr',
+    smtpPort: 465,
+    smtpSecure: true,
+    smtpUser: 'moi@atelier.fr',
+    smtpPassword: 'secret',
+    saveSent: true,
+    archivedAt: null,
+  },
+  user: { id: 'user', ringSettings: null },
+  dashboardChart: { id: 'chart', dashboardId: 'dashboard', label: 'Tâches', config: {}, wide: false, dashboard: { archivedAt: null } },
+  dashboard: { id: 'dashboard', archivedAt: null },
+  project: [{ id: 'project', parentId: null, archivedAt: null }],
+  githubProjectLink: {
+    id: 'link',
+    projectId: 'project',
+    githubProjectId: 'board',
+    url: 'https://github.com/orgs/atelier/projects/1',
+    label: 'Tableau',
+    statusFieldId: null,
+    priorityFieldId: null,
+    iterationFieldId: null,
+    startFieldId: null,
+    endFieldId: null,
+    effortFieldId: null,
+    deadlineFieldId: null,
+    timeSpentFieldId: null,
+    typeSource: null,
+    typeFieldId: null,
+    statusOptions: {},
+    priorityOptions: {},
+    typeOptions: {},
+    syncAssignees: true,
+    syncLabels: true,
+    repositoryId: null,
+    repositoryName: null,
+    pushExisting: false,
+    enabled: true,
+    writeIterations: false,
+  },
+};
+
+// The client of the services, read on each use: the fake one of the test, set below.
+const fake = vi.hoisted(() => ({ client: {} as object }));
+
+vi.mock('../src/db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/db')>()),
+  prisma: new Proxy({}, { get: (_target, key) => Reflect.get(fake.client, key) }),
+  unscopedPrisma: new Proxy({}, { get: (_target, key) => Reflect.get(fake.client, key) }),
+  inTransaction: (work: () => Promise<unknown>) => work(),
+  afterCommit: (job: () => void) => job(),
+}));
+
+vi.mock('../src/services/core/delegate', () => ({
+  modelDelegate: (model: string, client: object = fake.client) => Reflect.get(client, model),
+}));
+
+// The open connection of a mail account, closed when its connection changes: told, not reached.
+const closeImap = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/services/mail/imap', async (importOriginal) => ({ ...(await importOriginal<typeof import('../src/services/mail/imap')>()), closeImap }));
+
+// The board of a link read on GitHub: told, not reached.
+const resolveBoard = vi.hoisted(() =>
+  vi.fn(async () => ({
+    id: 'board',
+    url: 'https://github.com/orgs/atelier/projects/1',
+    title: 'Tableau',
+    fields: [{ id: 'status', name: 'Status', dataType: 'SINGLE_SELECT', options: [{ id: 'todo', name: 'Todo' }] }],
+    issueTypes: [],
+  })),
+);
+
+vi.mock('../src/services/github/board', async (importOriginal) => ({ ...(await importOriginal<typeof import('../src/services/github/board')>()), resolveBoard }));
+vi.mock('../src/services/github/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../src/services/github/client')>()), githubToken: async () => 'token' }));
+
+const rows = rowsAnswer(ROWS);
+// No other link in the project tree nor on the board: the link checked is the only one.
+const counter = countingClient((model, operation, args) => (model === 'githubProjectLink' && operation === 'findFirst' ? null : rows(model, operation, args)));
+fake.client = counter.client;
+
+/**
+ * Queries a save sends in a personal workspace, as « model.operation », and the fields its write of the item sets.
+ * @param {string} model Model of the item saved.
+ * @param {() => Promise<unknown>} save Save.
+ * @returns {Promise<{ queries: string[], written: string[] }>} Queries and fields written.
+ */
+async function saveOf(model: string, save: () => Promise<unknown>): Promise<{ queries: string[]; written: string[] }> {
+  counter.reset();
+  await runInWorkspace({ id: 'workspace', kind: 'PERSO' }, save);
+  const write = counter.queries.find((query) => query.model === model && query.operation === 'update');
+  const data = ((write?.args as { data?: Record<string, unknown> } | undefined)?.data ?? {}) as Record<string, unknown>;
+  return { queries: counter.queries.map((query) => `${query.model}.${query.operation}`), written: Object.keys(data).filter((field) => data[field] !== undefined) };
+}
+
+describe('save of one field of a supply or a resource: the queries it sends, the fields it writes', () => {
+  beforeEach(() => {
+    counter.reset();
+    closeImap.mockClear();
+    resolveBoard.mockClear();
+  });
+
+  it('a product label: its category, store, storage, unit and people not checked again, the label only written', async () => {
+    const { queries, written } = await saveOf('shoppingProduct', () => updateProduct('product', { label: 'Lait entier' }));
+    expect(queries.filter((query) => /^(shoppingCategory|shoppingStore|shoppingStorage|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
+    expect(written).toEqual(['label']);
+  });
+
+  it('a product made not perishable: its storage mode and date taken away with it', async () => {
+    const { written } = await saveOf('shoppingProduct', () => updateProduct('product', { perishable: false }));
+    expect(written.sort()).toEqual(['expiresAt', 'perishable', 'storageId']);
+  });
+
+  it('a product label emptied: refused as the whole product', async () => {
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateProduct('product', { label: '' }))).rejects.toThrow();
+  });
+
+  it('an item note: the date of its product left as it is', async () => {
+    const { queries, written } = await saveOf('shoppingItem', () => updateItem('item', { note: 'Demi-écrémé' }));
+    expect(queries).not.toContain('shoppingProduct.update');
+    expect(written).toEqual(['note']);
+  });
+
+  it('the date of an item bought: the date of its product follows', async () => {
+    const { queries, written } = await saveOf('shoppingItem', () => updateItem('item', { expiresAt: '2026-12-12' }));
+    expect(queries).toContain('shoppingProduct.update');
+    expect(written.sort()).toEqual(['expiresAt', 'perishable', 'storageId']);
+  });
+
+  it('a list label: its tasks neither read nor set again', async () => {
+    const { queries, written } = await saveOf('shoppingList', () => updateList('list', { label: 'Marché' }));
+    expect(queries).not.toContain('task.findMany');
+    expect(written).toEqual(['label']);
+  });
+
+  it('a delivery label: its items not moved; its address: its point written with it', async () => {
+    const label = await saveOf('shoppingDelivery', () => updateDelivery('delivery', { label: 'Colis 1' }));
+    expect(label.queries).not.toContain('shoppingItem.updateMany');
+    expect(label.written).toEqual(['label']);
+    expect((await saveOf('shoppingDelivery', () => updateDelivery('delivery', { address: '1 rue des Lilas', lat: 48.8, lon: 2.3 }))).written.sort()).toEqual(['address', 'lat', 'lon']);
+  });
+
+  it('a sheet note: its project and its categories not checked, the note only written', async () => {
+    const { queries, written } = await saveOf('sheet', () => updateSheet('sheet', { note: 'Pour 6.' }));
+    expect(queries).toEqual(['sheet.findUnique', 'sheet.update']);
+    expect(written).toEqual(['note']);
+  });
+
+  it('a search folder label: its criteria not written again; a criterion: the criteria only', async () => {
+    expect((await saveOf('mailSearch', () => updateSearch('search', { label: 'Urgent' }))).written).toEqual(['label']);
+    expect((await saveOf('mailSearch', () => updateSearch('search', { unread: true }))).written).toEqual(['criteria']);
+  });
+
+  it('a mail account label: its connection left open; its server: closed, its password asked again', async () => {
+    const { written } = await saveOf('mailAccount', () => updateMailAccount('account', { label: 'Atelier' }));
+    expect(written).toEqual(['label']);
+    expect(closeImap).not.toHaveBeenCalled();
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateMailAccount('account', { imapHost: 'mail.atelier.fr' }))).rejects.toThrow();
+    expect((await saveOf('mailAccount', () => updateMailAccount('account', { imapHost: 'mail.atelier.fr', imapPassword: 'new' }))).written.sort()).toEqual(['imapHost', 'imapPassword']);
+    expect(closeImap).toHaveBeenCalledWith('account');
+  });
+
+  it('the ringtone of the rings: checked with the settings saved, written in their column', async () => {
+    const { queries, written } = await saveOf('user', () => updateRingSettings('user', { ringtone: 'cloche' }));
+    expect(queries).toEqual(['user.findUniqueOrThrow', 'user.update']);
+    expect(written).toEqual(['ringSettings']);
+  });
+
+  it('the width of a chart: the width only', async () => {
+    expect((await saveOf('dashboardChart', () => updateChart('chart', { wide: true }))).written).toEqual(['wide']);
+  });
+
+  it('a switch of a GitHub link: nothing read on GitHub, that switch only written', async () => {
+    const { written } = await saveOf('githubProjectLink', () => updateGithubLink('project', { syncLabels: false }));
+    expect(resolveBoard).not.toHaveBeenCalled();
+    expect(written).toEqual(['syncLabels']);
+  });
+
+  it('a field of the board of a GitHub link: checked on its board, written with its options', async () => {
+    const { written } = await saveOf('githubProjectLink', () => updateGithubLink('project', { statusFieldId: 'status', statusOptions: { done: 'todo' } }));
+    expect(resolveBoard).toHaveBeenCalled();
+    expect(written.sort()).toEqual(['statusFieldId', 'statusOptions']);
+  });
+
+  it('a field of the board of a GitHub link: the correspondences of the other fields not filtered again', async () => {
+    const { written } = await saveOf('githubProjectLink', () => updateGithubLink('project', { startFieldId: null }));
+    expect(written).toEqual(['startFieldId']);
+  });
+});

@@ -1,10 +1,11 @@
 import { ACCOUNTING_DOCUMENT_TYPES, companyProfileSchema, documentNumber, type AccountingDocumentType, type CompanyProfileInput } from '@ordo/shared';
 import { prisma } from '../../db';
 import type { CompanyProfile } from '../../generated/prisma/client';
-import { clientError, parseInput } from '../../graphql/errors';
+import { clientError } from '../../graphql/errors';
 import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { currentWorkspaceId } from '../../workspace-context';
 import { requirePro } from '../workspaces/workspaces';
+import { checkedPatch, givenColumns } from '../core/patch';
 
 /**
  * The user's business profile (created empty on first access).
@@ -31,15 +32,18 @@ export async function invoiceCategories(): Promise<InvoiceCategories> {
 }
 
 /**
- * Updates the business profile.
- * @param {CompanyProfileInput} input Profile.
+ * Changes some fields of the business profile (`undefined`: unchanged), checked as the whole profile; only those
+ * written.
+ * @param {Partial<CompanyProfileInput>} changes Fields given.
  * @returns {Promise<CompanyProfile>} Profile.
  */
-export async function updateCompanyProfile(input: CompanyProfileInput): Promise<CompanyProfile> {
+export async function updateCompanyProfile(changes: Partial<CompanyProfileInput>): Promise<CompanyProfile> {
   requirePro('société');
-  const data = parseInput(companyProfileSchema, input);
-  await getCompanyProfile();
-  return prisma.companyProfile.update({ where: { workspaceId: currentWorkspaceId() }, data: { ...data, address: data.address ?? undefined } });
+  const profile = await getCompanyProfile();
+  const { id: _id, workspaceId: _workspace, updatedAt: _updatedAt, logoId: _logoId, invoiceCategoryId: _invoice, creditNoteCategoryId: _creditNote, ...fields } = profile;
+  const stored = { ...fields, address: fields.address as CompanyProfileInput['address'], iban: fields.iban ?? '', bic: fields.bic ?? '' };
+  const { values } = checkedPatch(companyProfileSchema, stored, changes);
+  return prisma.companyProfile.update({ where: { workspaceId: currentWorkspaceId() }, data: givenColumns({ ...values, address: values.address ?? undefined }, changes) });
 }
 
 /**

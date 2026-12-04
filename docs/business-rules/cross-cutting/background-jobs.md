@@ -1,13 +1,13 @@
 # Tâches de fond
 
-Tâches lancées par l'API à intervalles réguliers, tâches périodiques du navigateur, et conditions de leur exécution sur l'hébergement. Sources : `apps/api/src/index.ts`, `apps/api/src/services/workspaces/workspaces.ts` (`schedulePerWorkspace`, `forEachWorkspace`), `apps/api/src/services/tasks/time-entries.ts` (`scheduleTimerCap`), `apps/api/src/services/mail/scheduled.ts`, `apps/api/src/services/mail/linked.ts`, `apps/api/src/services/accounting/recurring-invoices.ts`, `apps/api/src/services/github/sync.ts`, `apps/api/src/services/tasks/outside-rings.ts`, `docs/deployment.md`.
+Tâches lancées par l'API à intervalles réguliers, tâches périodiques du navigateur, et conditions de leur exécution sur l'hébergement. Sources : `apps/api/src/index.ts`, `apps/api/src/services/workspaces/workspaces.ts` (`schedulePerWorkspace`, `forEachWorkspace`), `apps/api/src/services/tasks/time-entries.ts` (`scheduleTimerCap`), `apps/api/src/services/mail/scheduled.ts`, `apps/api/src/services/mail/linked.ts`, `apps/api/src/services/github/sync.ts`, `apps/api/src/services/tasks/outside-rings.ts`, `docs/deployment.md`.
 
 Voir aussi : [Espaces et accès](workspaces-and-access.md), [Mail](../resources/mail.md), [Comptabilité](../finances/accounting.md), [GitHub](github.md), [Alarmes](../activities/alarms.md).
 
 ## Mécanique commune
 
-- Les tâches sont démarrées au lancement de l'API (`apps/api/src/index.ts`), par `scheduleJob(label, job, { delay, interval })` : une première exécution `delay` ms après le démarrage, puis toutes les `interval` ms (minuteries Node, pas de cron) ; une exécution encore en cours quand la suivante est due la fait sauter (deux passages ne se chevauchent pas). `schedulePerWorkspace(label, job, { delay, interval, kind? })` la lance dans chaque espace.
-- Chaque exécution parcourt les espaces (d'un type éventuellement) dans l'ordre du sélecteur et lance la tâche **dans** chaque espace (`runInWorkspace`) : les données lues et écrites sont celles de cet espace.
+- Les tâches sont démarrées au lancement de l'API (`apps/api/src/index.ts`), par `scheduleJob(label, job, { delay, interval })` : une première exécution `delay` ms après le démarrage, puis toutes les `interval` ms (minuteries Node, pas de cron) ; une exécution encore en cours quand la suivante est due la fait sauter (deux passages ne se chevauchent pas). `schedulePerWorkspace(label, job, { delay, interval })` la lance dans chaque espace.
+- Chaque exécution parcourt les espaces dans l'ordre du sélecteur et lance la tâche **dans** chaque espace (`runInWorkspace`) : les données lues et écrites sont celles de cet espace.
 - Une erreur dans un espace est journalisée (« Workspace « X » : … ») et n'arrête pas les autres ; un échec global est journalisé (« Envois programmés en échec. »…) et l'exécution suivante a lieu quand même.
 - Rien n'est persisté sur l'état des minuteries : un redémarrage relance tout ; les tâches rattrapent ce qui est dû (dates passées, curseurs).
 
@@ -17,7 +17,6 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Mail](../resources/
 | ----------------------------------------- | --------------------------- | --------------- | ---------- | ------- |
 | Envois programmés de mails                | « Envois programmés »       | 10 s            | 30 s       | tous    |
 | Suivi des conversations liées aux projets | « Suivi des conversations » | 30 s            | 5 min      | tous    |
-| Émission des factures récurrentes         | « Factures récurrentes »    | 20 s            | 1 h        | PRO     |
 | Synchronisation GitHub                    | « Synchronisation GitHub »  | 30 s            | 10 min     | tous    |
 | Sonneries hors de l'app (notifications push) | « Sonneries hors de l’app » | 15 s          | 30 s       | tous, pour chaque utilisateur qui l'a choisi |
 | Arrêt des chronos de 24 heures            | « Chronos de plus de 24 heures » | 25 s       | 5 min      | tous    |
@@ -34,13 +33,6 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Mail](../resources/
 - Un message qui répond (en-têtes `In-Reply-To` / `References`) à une conversation liée à un projet est copié dans ce projet (jamais en double) ; un message ne rejoint pas un projet auquel il appartient déjà lui-même.
 - Premier passage ou dossier reconstruit : seuls les 200 derniers messages sont examinés.
 - Une boîte injoignable est ignorée pour ce passage (« Suivi des conversations : boîte X ignorée. ») ; deux passages ne se chevauchent pas.
-
-### Factures récurrentes (`scheduleRecurringInvoices`)
-
-- Dans chaque espace PRO, émet une facture par date d'émission passée non encore émise (rattrapage après un arrêt), au plus **24 par échéancier et par passage** (un long arrêt n'inonde pas les brouillons).
-- La facture est créée depuis le modèle de l'échéancier ; sa date d'échéance est décalée d'autant que sa date d'émission ; elle reste brouillon, ou est validée si l'échéancier le demande (`autoFinalize` ; un échec de validation est journalisé, la facture reste brouillon).
-- Seuls les échéanciers actifs et non archivés émettent. Les échéanciers archivés voient leur prochaine date avancée après aujourd'hui sans rien émettre : restaurés, ils reprennent à la prochaine date à venir.
-- « Aujourd'hui » est le jour à Paris. Détails : [Comptabilité](../finances/accounting.md).
 
 ### Synchronisation GitHub (`scheduleGithubSync`)
 
@@ -61,6 +53,7 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Mail](../resources/
 - Purge des sessions expirées : à chaque connexion (pas de minuterie).
 - Connexions IMAP : fermées après 5 minutes d'inactivité (`IDLE_MS`, `apps/api/src/services/mail/imap.ts`).
 - Les **relances** d'impayés ne sont pas automatiques dans le code actuel : elles s'envoient à la main (`sendRemindersSchema`) .
+- Les **factures récurrentes** ne sont jamais émises automatiquement : une facture à émettre l'est à la main, en brouillon (voir [Comptabilité](../finances/accounting.md#factures-récurrentes)).
 
 ## Tâches périodiques du navigateur
 
@@ -75,7 +68,7 @@ Elles ne tournent que lorsque l'application est ouverte :
 
 ## Hébergement : garder l'app éveillée
 
-Sur o2switch, Passenger endort l'application sans visite : les minuteries s'arrêtent alors (envois programmés, factures récurrentes, synchronisation GitHub, suivi des conversations, sonneries hors de l'app, arrêt des chronos de 24 heures). Une tâche cron cPanel appelle le site toutes les 5 minutes en production pour la garder éveillée (voir `docs/deployment.md`, « Garder l'app éveillée ») :
+Sur o2switch, Passenger endort l'application sans visite : les minuteries s'arrêtent alors (envois programmés, synchronisation GitHub, suivi des conversations, sonneries hors de l'app, arrêt des chronos de 24 heures). Une tâche cron cPanel appelle le site toutes les 5 minutes en production pour la garder éveillée (voir `docs/deployment.md`, « Garder l'app éveillée ») :
 
 ```text
 */5 * * * * curl -fsS https://<nom-de-domaine>/ > /dev/null

@@ -98,8 +98,8 @@ Inventaire des tableaux et des paramètres où chacun se règle : [Paramètres](
 
 Source : `forEachWorkspace`, `schedulePerWorkspace`.
 
-- `forEachWorkspace(job, { kind })` exécute une tâche dans chaque espace (d’un type, éventuellement), l’un après l’autre ; une erreur dans un espace est journalisée (« Workspace « X »: ») sans arrêter les autres.
-- `schedulePerWorkspace(label, job, { delay, interval, kind })` lance la tâche `delay` ms après le démarrage puis toutes les `interval` ms ; un échec est journalisé (« <label> en échec. ») et le tour suivant a lieu quand même. Liste des tâches : [Tâches de fond](background-jobs.md).
+- `forEachWorkspace(job)` exécute une tâche dans chaque espace, l’un après l’autre ; une erreur dans un espace est journalisée (« Workspace « X »: ») sans arrêter les autres.
+- `schedulePerWorkspace(label, job, { delay, interval })` lance la tâche `delay` ms après le démarrage puis toutes les `interval` ms ; un échec est journalisé (« <label> en échec. ») et le tour suivant a lieu quand même. Liste des tâches : [Tâches de fond](background-jobs.md).
 
 ## Contributeur « Moi »
 

@@ -2,11 +2,13 @@ import { done } from '../errors';
 import { STOCK_MOVEMENT_KINDS } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as stock from '../../services/shopping/stock';
-import { builder } from '../builder';
+import { builder, type InputFields } from '../builder';
 import { relationIds } from '../relation-fields';
 import { fromDecimal } from '../../services/core/decimal';
 import { productInput, productInputFields } from '../product-inputs';
-import { treeItemObject } from '../label-inputs';
+import { TreeItemPatch, treeItemObject } from '../label-inputs';
+import { patchOf } from '../patch-input';
+import { reloaded } from '../reload';
 import { BY_POSITION } from '../../services/core/ordering';
 
 const StockMovementKindEnum = builder.enumType('StockMovementKind', { values: STOCK_MOVEMENT_KINDS, description: 'Why a quantity of the stock changed.' });
@@ -154,18 +156,30 @@ const PurchaseInput = builder.inputType('StockPurchaseInput', {
 const OrderInput = builder.inputType('ShoppingOrderInput', {
   fields: (t) => ({ remote: t.boolean({ required: true }), deliveryAddress: t.string(), deliveryLat: t.float(), deliveryLon: t.float() }),
 });
-const DeliveryInput = builder.inputType('ShoppingDeliveryInput', {
-  fields: (t) => ({
-    label: t.string(),
-    trackingUrl: t.string(),
-    pickup: t.boolean({ required: true }),
-    windowFrom: t.field({ type: 'Date' }),
-    windowTo: t.field({ type: 'Date' }),
-    address: t.string(),
-    lat: t.float(),
-    lon: t.float(),
-    itemIds: t.idList({ required: true }),
-  }),
+/**
+ * Fields of a delivery: whether it is picked up and its items required for a new one (`required`), or every field
+ * optional for a change of some of them (omitted: unchanged).
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether `pickup` and `itemIds` are required.
+ * @returns {object} Fields.
+ */
+const deliveryFields = <R extends boolean>(t: InputFields, required: R) => ({
+  label: t.string(),
+  trackingUrl: t.string(),
+  pickup: t.boolean({ required }),
+  windowFrom: t.field({ type: 'Date' }),
+  windowTo: t.field({ type: 'Date' }),
+  address: t.string(),
+  lat: t.float(),
+  lon: t.float(),
+  itemIds: t.idList({ required }),
+});
+
+const DeliveryInput = builder.inputType('ShoppingDeliveryInput', { fields: (t) => deliveryFields(t, true) });
+
+const DeliveryPatch = builder.inputType('ShoppingDeliveryPatch', {
+  description: 'Changes of a delivery (omitted fields unchanged; a null optional field: none).',
+  fields: (t) => deliveryFields(t, false),
 });
 
 /**
@@ -232,8 +246,12 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { input }) => (await stock.createLocation({ label: input.label, color: input.color ?? null, parentId: input.parentId || null })).id,
   }),
   updateStockLocation: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: LocationInput, required: true }) },
-    resolve: (_root, { id, input }) => done(stock.updateLocation(id, { label: input.label, color: input.color ?? null, parentId: input.parentId || null })),
+    description: 'Changes some fields of a place, checked as the whole place.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: TreeItemPatch, required: true }) },
+    resolve: (_root, { id, input }) => {
+      const changes = patchOf(input, ['color', 'parentId']);
+      return done(stock.updateLocation(id, { ...changes, ...(changes.parentId !== undefined && { parentId: changes.parentId || null }) }));
+    },
   }),
   moveStockLocation: t.boolean({
     args: { id: t.arg.id({ required: true }), parentId: t.arg.id(), index: t.arg.int() },
@@ -300,9 +318,12 @@ builder.mutationFields((t) => ({
     args: { listId: t.arg.id({ required: true }), input: t.arg({ type: DeliveryInput, required: true }) },
     resolve: async (_root, { listId, input }) => (await stock.createDelivery(listId, deliveryInput(input))).id,
   }),
-  updateShoppingDelivery: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: DeliveryInput, required: true }) },
-    resolve: (_root, { id, input }) => done(stock.updateDelivery(id, deliveryInput(input))),
+  updateShoppingDelivery: t.prismaField({
+    type: 'ShoppingDelivery',
+    description: 'Changes some fields of a delivery, checked as the whole delivery; gives it back as saved.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: DeliveryPatch, required: true }) },
+    resolve: (query, _root, { id, input }) =>
+      reloaded(prisma.shoppingDelivery, query, stock.updateDelivery(id, patchOf(input, ['label', 'trackingUrl', 'windowFrom', 'windowTo', 'address', 'lat', 'lon']))),
   }),
   deleteShoppingDelivery: t.boolean({ args: { id: t.arg.id({ required: true }) }, resolve: (_root, { id }) => done(stock.deleteDelivery(id)) }),
   setShoppingDeliveryReceived: t.idList({

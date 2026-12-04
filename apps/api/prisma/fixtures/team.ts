@@ -3,7 +3,7 @@ import { addDays, monthOfDay, shiftMonth } from '@ordo/shared';
 import { prisma } from '../../src/db';
 import type { Contributor } from '../../src/generated/prisma/client';
 import { createCalendarEvent } from '../../src/services/calendar/calendar-events';
-import { saveBudget } from '../../src/services/treasury/treasury-budgets';
+import { createBudget } from '../../src/services/treasury/treasury-budgets';
 import { addMember, saveContext, saveRelation } from '../../src/services/treasury/treasury-team';
 
 /** What the team fixtures made, for the shopping ones. */
@@ -60,7 +60,7 @@ export async function seedTeam({ contributors, today, monday }: { contributors: 
   ) => {
     const categoryId = category(categoryLabel);
     if (!categoryId) return null;
-    return saveBudget(null, { month: month(-3), memberId: null, contextId: null, repeatEvery: 1, repeatUntil: null, ...changes, categoryId, amount });
+    return createBudget({ month: month(-3), memberId: null, contextId: null, repeatEvery: 1, repeatUntil: null, ...changes, categoryId, amount });
   };
   await budget('Logiciels', 100, {});
   await budget('Repas', 150, {});
@@ -71,7 +71,7 @@ export async function seedTeam({ contributors, today, monday }: { contributors: 
 
   // Money in: the expected sales, every month.
   const sales = category('Prestations', 'IN');
-  if (sales) await saveBudget(null, { month: month(-3), memberId: null, contextId: null, categoryId: sales, amount: 6000, repeatEvery: 1, repeatUntil: null });
+  if (sales) await createBudget({ month: month(-3), memberId: null, contextId: null, categoryId: sales, amount: 6000, repeatEvery: 1, repeatUntil: null });
 
   // --- An event with a relation (not a contributor), at an address with travel times ---------------------
   await createCalendarEvent({

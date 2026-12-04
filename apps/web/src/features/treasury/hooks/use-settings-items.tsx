@@ -9,6 +9,7 @@ import { itemCreator } from '../../../components/settings/create-settings-item';
 import { unarchived } from '../../../lib/archive';
 import { useTreasuryMutations, type TreasuryAccount, type TreasuryCategory, type TreasuryCounterpartyItem, type TreasuryPaymentMethod } from '../api';
 import { z } from 'zod';
+import { accountingQueryKey } from '../../../lib/query-keys';
 
 /** Fields of an account of its own: its opening balance and date. */
 type AccountExtra = { openingBalance: number; openingDate: string };
@@ -36,6 +37,7 @@ export function useAccountItems(): SettingsItemKind<TreasuryAccount, AccountExtr
   const input = (values: AccountExtra & { label: string }) => ({ label: values.label, openingBalance: values.openingBalance, openingDate: values.openingDate });
   return {
     kind: 'TREASURY_ACCOUNT',
+    shownIn: [accountingQueryKey],
     colorRequired: false,
     labelPlaceholder: 'Compte courant, livret…',
     schema: treasuryAccountSchema,
@@ -77,6 +79,7 @@ export function useCategoryItems(direction: TreasuryDirection): SettingsItemKind
   const input = (values: TreeItemValues) => ({ ...treeItemInput(values), direction });
   return {
     kind: 'TREASURY_CATEGORY',
+    shownIn: [accountingQueryKey],
     schema: treasuryCategorySchema,
     extra: { initial: () => ({ direction }), render: () => null },
     ...itemMutations({ create: createCategory, update: updateCategory }, input),
@@ -98,6 +101,7 @@ export function useMethodItems(): SettingsItemKind<TreasuryPaymentMethod, Method
   const input = (values: MethodExtra & { label: string }) => ({ label: values.label, incoming: values.incoming, outgoing: values.outgoing });
   return {
     kind: 'TREASURY_PAYMENT_METHOD',
+    shownIn: [accountingQueryKey],
     colorRequired: false,
     labelPlaceholder: 'Virement, carte, chèque…',
     schema: treasuryPaymentMethodSchema,
@@ -129,6 +133,7 @@ export function useCounterpartyItems(): SettingsItemKind<TreasuryCounterpartyIte
   const input = (values: CounterpartyExtra & { label: string }) => ({ name: values.label, note: values.note || null });
   return {
     kind: 'TREASURY_COUNTERPARTY',
+    shownIn: [accountingQueryKey],
     colorRequired: false,
     labelPlaceholder: 'Fournisseur, administration, banque…',
     labelField: 'Nom',

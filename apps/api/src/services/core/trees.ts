@@ -154,7 +154,7 @@ export interface TreeListMessages {
 export interface TreeListHooks<T extends TreeNode, D extends { parentId?: string | null }> {
   /** Validates an input (its schema, the checks of the model), knowing the item changed (none: a new one). */
   parse(input: unknown, current: T | null): Promise<D> | D;
-  /** Input saving an item under another parent, all else kept (for a move). */
+  /** Input saving an item under another parent, all else kept (for a move; under its own parent: the item as stored, the base of a patch). */
   moveInput(current: T, parentId: string | null): unknown;
   /** Relations loaded with the item changed (its base lists…). Optional. */
   include?: object;
@@ -214,15 +214,17 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
   };
 
   /**
-   * Updates an item; under another parent, it goes last.
+   * Updates an item, the fields given over those it has (a field left undefined stays as stored: a patch), checked as
+   * the whole item; under another parent, it goes last.
    * @param {string} id Item id.
-   * @param {I} input Item.
+   * @param {Partial<I>} input Fields given (all of them: the whole item).
    * @returns {Promise<T>} Item.
    */
-  const update = async (id: string, input: I): Promise<T> => {
+  const update = async (id: string, input: Partial<I>): Promise<T> => {
     const current = await find(id);
     await assertNotArchived(model, id);
-    const parsed = await parse(input, current);
+    const given = Object.fromEntries(Object.entries(input as object).filter(([, value]) => value !== undefined));
+    const parsed = await parse({ ...(hooks.moveInput(current, current.parentId) as object), ...given }, current);
     const parentId = parsed.parentId ?? null;
     const data = { ...(hooks.updateData ? hooks.updateData(parsed) : parsed), ...(parentId !== current.parentId && { position: await lastPosition(parentId) }) };
     return hooks.save ? hooks.save(id, data, current, parsed) : items().update({ where: { id }, data });

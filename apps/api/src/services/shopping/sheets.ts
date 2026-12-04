@@ -41,6 +41,7 @@ import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { connectIds } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { toJson } from '../core/json';
+import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 
 /** What a checklist belongs to: a routine or an event (one occurrence), or a task. */
 export type SheetOwner = { routineId: string; occurrenceDate: string } | { eventId: string; occurrenceDate: string } | { taskId: string };
@@ -156,21 +157,24 @@ export async function createSheet(input: SheetInput): Promise<Sheet> {
 }
 
 /**
- * Changes a sheet: its name, note, project and categories.
+ * Changes some fields of a sheet (`undefined`: unchanged; a null note or project: none): its name, note, project and
+ * categories, checked as the whole sheet; the project and the categories checked when given, and only the fields
+ * given written.
  * @param {string} id Sheet.
- * @param {SheetInput} input Sheet.
+ * @param {Partial<SheetInput>} changes Fields given.
  * @returns {Promise<Sheet>} Sheet.
  */
-export async function updateSheet(id: string, input: SheetInput): Promise<Sheet> {
+export async function updateSheet(id: string, changes: Partial<SheetInput>): Promise<Sheet> {
   const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id }, include: { categories: { select: { id: true } } } }), 'Fiche');
   refuseArchived(sheet);
-  const data = parseInput(sheetSchema, input);
-  await assertActive(prisma.project, data.projectId, 'Projet', { keep: sheet.projectId, field: 'projectId' });
-  const categories = await assertCategories(
-    data.categoryIds,
-    sheet.categories.map((category) => category.id),
-  );
-  return prisma.sheet.update({ where: { id }, data: { label: data.label, note: data.note || null, projectId: data.projectId, categories: { set: connectIds(categories) } } });
+  const current = sheet.categories.map((category) => category.id);
+  const { values } = checkedPatch(sheetSchema, { label: sheet.label, note: sheet.note, projectId: sheet.projectId, categoryIds: current }, changes);
+  if (patchGives(changes, ['projectId'])) await assertActive(prisma.project, values.projectId, 'Projet', { keep: sheet.projectId, field: 'projectId' });
+  const categories = patchGives(changes, ['categoryIds']) ? await assertCategories(values.categoryIds, current) : null;
+  return prisma.sheet.update({
+    where: { id },
+    data: { ...givenColumns({ label: values.label, note: values.note || null, projectId: values.projectId }, changes), ...(categories && { categories: { set: connectIds(categories) } }) },
+  });
 }
 
 /**

@@ -2179,29 +2179,28 @@ model AccountingLine {
   @@index([workspaceId])
 }
 
-/// Invoice issued on a schedule from a model document.
+/// Invoice issued on a schedule from a model document (by hand: nothing is issued on its own).
 model RecurringInvoice {
-  id           String               @id @default(cuid())
-  label        String
-  templateId   String               @unique
-  template     AccountingDocument   @relation("RecurringTemplate", fields: [templateId], references: [id], onDelete: Cascade)
+  id          String               @id @default(cuid())
+  label       String
+  templateId  String               @unique
+  template    AccountingDocument   @relation("RecurringTemplate", fields: [templateId], references: [id], onDelete: Cascade)
   /// Repetition (shared recurrence rule, its rhythm alone), from `startDate`.
-  recurrence   Json
+  recurrence  Json
   /// Exceptions of its repetition (never in the rule): [{ date, to?, kind }], « supprimée » for now.
-  exceptions   Json                 @default("[]")
-  startDate    DateTime             @db.Date
-  /// Next issue date, null when the schedule is over.
-  nextDate     DateTime?            @db.Date
-  /// Final invoices (numbered at once) rather than drafts to check.
-  autoFinalize Boolean              @default(false)
-  active       Boolean              @default(true)
+  exceptions  Json                 @default("[]")
+  startDate   DateTime             @db.Date
+  /// Next issue date: the first day whose invoices are not issued yet (issued by hand, as drafts), null when the
+  /// schedule is over.
+  nextDate    DateTime?            @db.Date
+  active      Boolean              @default(true)
   /// Archived: hidden by default and read only until restored.
-  archivedAt   DateTime?
-  createdAt    DateTime             @default(now())
-  generated    AccountingDocument[] @relation("RecurringGenerated")
+  archivedAt  DateTime?
+  createdAt   DateTime             @default(now())
+  generated   AccountingDocument[] @relation("RecurringGenerated")
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId  String               @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace    Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String               @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
 }

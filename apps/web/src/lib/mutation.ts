@@ -1,6 +1,7 @@
 import { movedTo } from '@ordo/shared';
 import { hashKey, partialMatchKey, useMutation, useQueryClient, type MutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
+import { patchedById, replacedById } from './sets';
 
 /** What a mutation refreshes once done, and what it shows before. */
 interface InvalidatingOptions<V, R = unknown> {
@@ -138,6 +139,16 @@ export function useInvalidatingMutation<V, R>(mutationFn: (variables: V) => Prom
 }
 
 /**
+ * Fields of an item that touch only the item (written from the answer of its save): nothing reloaded for them
+ * (`touchedKeys`).
+ * @param {readonly F[]} fields Fields.
+ * @returns {Record<F, readonly QueryKey[]>} Each with no query.
+ */
+export function reloadingNothing<F extends string>(fields: readonly F[]): Record<F, readonly QueryKey[]> {
+  return Object.fromEntries(fields.map((field) => [field, []])) as unknown as Record<F, readonly QueryKey[]>;
+}
+
+/**
  * Queries a change of some fields of an item refreshes, its item written in the cache from the answer
  * (`useInvalidatingMutation`'s `written`): those of each field given (none: the field touches nothing but its item, a
  * label); a field not listed refreshes `others` (what the whole item touches). Each key once.
@@ -151,6 +162,22 @@ export function touchedKeys<C extends object>(changes: C, byField: { readonly [K
   return [...new Map(keys.map((key) => [JSON.stringify(key), key])).values()];
 }
 
+
+/**
+ * Writes an item as saved (the answer of its save) in every list of the queries of a key (the key and those it
+ * prefixes) that holds it: the lists of a period, of a project, of a filter… (a query whose data is no list is left
+ * as it is). An answer with some fields of the item only (`merged`: its lists hold more, the items of a sheet) is
+ * merged into the item held.
+ * @param {QueryClient} queryClient Query client.
+ * @param {QueryKey} queryKey Queries (a prefix).
+ * @param {T} item Item saved.
+ * @param {boolean} [merged] The answer is merged into the item held, its other fields kept. Optional. Default = false (the item replaced).
+ * @returns {void}
+ */
+export function writeInLists<T extends { id: string }>(queryClient: QueryClient, queryKey: QueryKey, item: T, merged = false): void {
+  // eslint-disable-next-line no-restricted-syntax -- writeInLists itself.
+  queryClient.setQueriesData<T[]>({ queryKey, predicate: (query) => Array.isArray(query.state.data) }, (list) => list && (merged ? patchedById(list, item.id, (held) => ({ ...held, ...item })) : replacedById(list, item)));
+}
 
 /**
  * Changes the data of one query in place (an optimistic change), when it is loaded.

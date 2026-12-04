@@ -9,16 +9,21 @@ export interface CountedQuery {
 export type FakeAnswer = (model: string, operation: string, args: unknown) => unknown;
 
 /**
- * Default answer of the fake database: a row of a model is the one the test gives (null without), a list holds it (empty
- * without), a count is zero, a write gives back the row of the model with what it writes.
- * @param {Record<string, Record<string, unknown>>} rows Row of each model (`task`, `timeEntry`…).
+ * Default answer of the fake database: the rows the test gives by model (one row, or several); a row asked by its id
+ * is the one of that id (the first without id asked, null without row), a list holds them all (those of the ids asked,
+ * when it asks some), a count is zero, a write gives back the row with what it writes.
+ * @param {Record<string, Record<string, unknown> | Record<string, unknown>[]>} rows Rows of each model (`task`, `timeEntry`…).
  * @returns {FakeAnswer} Answer.
  */
-export function rowsAnswer(rows: Record<string, Record<string, unknown>>): FakeAnswer {
+export function rowsAnswer(rows: Record<string, Record<string, unknown> | Record<string, unknown>[]>): FakeAnswer {
   return (model, operation, args) => {
-    const row = rows[model] ?? null;
+    const given = rows[model];
+    const list = given === undefined ? [] : Array.isArray(given) ? given : [given];
+    const where = (args as { where?: { id?: unknown } } | undefined)?.where;
+    const row = (typeof where?.id === 'string' ? list.find((item) => item.id === where.id) : list[0]) ?? null;
     const data = (args as { data?: Record<string, unknown> } | undefined)?.data ?? {};
-    if (operation === 'findMany') return row ? [row] : [];
+    const ids = (where?.id as { in?: unknown } | undefined)?.in;
+    if (operation === 'findMany') return Array.isArray(ids) ? list.filter((item) => ids.includes(item.id)) : list;
     if (operation === 'groupBy') return [];
     if (operation === 'count') return 0;
     if (operation === 'aggregate') return { _max: {}, _min: {}, _count: {}, _sum: {} };
