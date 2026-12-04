@@ -1478,6 +1478,13 @@ input DashboardChartInput {
   wide: Boolean!
 }
 
+"""Changes of a chart (omitted fields unchanged)."""
+input DashboardChartPatch {
+  config: JSON
+  label: String
+  wide: Boolean
+}
+
 """Calendar date, YYYY-MM-DD."""
 scalar Date
 
@@ -1837,6 +1844,47 @@ input GithubLinkInput {
   writeIterations: Boolean
 }
 
+"""
+Changes of the settings of a link (omitted fields unchanged; a null field of the board: not synced; its board stays).
+"""
+input GithubLinkPatch {
+  deadlineFieldId: String
+  effortFieldId: String
+  enabled: Boolean
+  endFieldId: String
+  iterationFieldId: String
+  priorityFieldId: String
+
+  """{ [ordoPriorityId]: optionId }"""
+  priorityOptions: JSON
+  pushExisting: Boolean
+
+  """owner/name: new tasks become issues of it; drafts without it."""
+  repositoryName: String
+  startFieldId: String
+  statusFieldId: String
+
+  """{ [ordoStatusId]: optionId }"""
+  statusOptions: JSON
+  syncAssignees: Boolean
+  syncLabels: Boolean
+
+  """Number field receiving the tracked time, in hours (Ordo → GitHub)."""
+  timeSpentFieldId: String
+  typeFieldId: String
+
+  """{ [ordoTypeId]: optionId or issue type id }"""
+  typeOptions: JSON
+
+  """
+  FIELD (typeFieldId), ISSUE_TYPE (issue types of the organization), or null.
+  """
+  typeSource: String
+
+  """Sprints written as iterations on GitHub. Default = false."""
+  writeIterations: Boolean
+}
+
 type GithubProjectLink {
   deadlineFieldId: String
   effortFieldId: String
@@ -2183,6 +2231,26 @@ input MailAccountInput {
   smtpUser: String!
 }
 
+"""
+Changes of the settings of an account (omitted fields unchanged; an empty password keeps the saved one).
+"""
+input MailAccountPatch {
+  displayName: String
+  email: String
+  imapHost: String
+  imapPassword: String
+  imapPort: Int
+  imapSecure: Boolean
+  imapUser: String
+  label: String
+  saveSent: Boolean
+  smtpHost: String
+  smtpPassword: String
+  smtpPort: Int
+  smtpSecure: Boolean
+  smtpUser: String
+}
+
 type MailAddress {
   address: String!
   name: String
@@ -2326,6 +2394,36 @@ type MailSearchPage {
   messages: [MailSearchHit!]!
   pageSize: Int!
   total: Int!
+}
+
+"""
+Changes of a search folder (omitted fields unchanged; a null optional criterion: none).
+"""
+input MailSearchPatch {
+  accountIds: [ID!]
+  attachments: Boolean
+  body: String
+
+  """Folder path, with the folder scope."""
+  folder: String
+  from: String
+  label: String
+  labelIds: [ID!]
+
+  """Only the mails linked to this project (the sent ones too)."""
+  projectId: ID
+
+  """inbox, all or folder."""
+  scope: String
+  since: Date
+
+  """all, todo or done."""
+  state: String
+  subject: String
+  text: String
+  to: String
+  unread: Boolean
+  until: Date
 }
 
 type MailSummary {
@@ -3509,23 +3607,43 @@ type Mutation {
     id: ID!
     input: ContributorUpdateInput!
   ): Contributor!
-  updateDashboardChart(id: ID!, input: DashboardChartInput!): Boolean!
+
+  """Changes some fields of a chart; gives it back as saved."""
+  updateDashboardChart(id: ID!, input: DashboardChartPatch!): DashboardChart!
   updateDocumentStatus(category: DocumentStatusCategory, color: String, id: ID!, label: String): Boolean!
+
+  """
+  Changes some settings of the link of a project, checked as the whole link; gives it back as saved.
+  """
+  updateGithubLink(input: GithubLinkPatch!, projectId: ID!): GithubProjectLink!
 
   """
   Changes some fields of an imported document (and replaces its file when one is given), checked as the whole document; gives it back as saved.
   """
   updateImportedDocument(file: File, id: ID!, input: ImportedDocumentPatch!): ImportedDocument!
   updateLibraryDocument(file: File, id: ID!, note: String, title: String!, url: String): Boolean!
-  updateMailAccount(id: ID!, input: MailAccountInput!): MailAccount!
+
+  """
+  Changes some settings of an account, checked as the whole account; gives it back as saved.
+  """
+  updateMailAccount(id: ID!, input: MailAccountPatch!): MailAccount!
   updateMailLabel(id: ID!, input: LabelColorPatch!): MailLabel!
-  updateMailSearch(id: ID!, input: MailSearchInput!): Boolean!
+
+  """
+  Changes some fields of a search folder, checked as the whole folder; gives it back as saved.
+  """
+  updateMailSearch(id: ID!, input: MailSearchPatch!): MailSearch!
   updateMilestone(id: ID!, input: MilestoneUpdateInput!): Milestone!
 
   """
   Saves the settings of « Ma journée » of the user in the current workspace.
   """
   updateMyDaySettings(input: MyDaySettingsInput!): MyDaySettings!
+
+  """
+  Changes some fields of a place or a zone, checked as the whole place (refused when archived, or under a new parent archived); under another parent, it goes last.
+  """
+  updatePlace(id: ID!, input: PlacePatch!): Boolean!
   updateProject(id: ID!, input: ProjectUpdateInput!): Project!
   updateProjectCategory(id: ID!, input: LabelColorPatch!): ProjectCategory!
 
@@ -3540,8 +3658,10 @@ type Mutation {
   """
   updateRecurringInvoice(id: ID!, input: RecurringInvoiceChanges!): RecurringInvoice!
 
-  """Saves how alarms and reminders ring, in every workspace."""
-  updateRingSettings(input: RingSettingsInput!): User!
+  """
+  Changes some settings of how alarms and reminders ring, in every workspace, checked as a whole.
+  """
+  updateRingSettings(input: RingSettingsPatch!): User!
 
   """
   Saves a routine; moved to another project tree, it loses its links out of it (told back).
@@ -3576,14 +3696,36 @@ type Mutation {
     id: ID!
     input: ScheduleTypePatch!
   ): ScheduleType!
-  updateSheet(id: ID!, input: SheetInput!): Boolean!
+
+  """
+  Changes some fields of a sheet, checked as the whole sheet; gives it back as saved.
+  """
+  updateSheet(id: ID!, input: SheetPatch!): Sheet!
   updateSheetCategory(id: ID!, input: LabelColorPatch!): SheetCategory!
   updateSheetItem(id: ID!, input: SheetItemInput!): Boolean!
-  updateShoppingCategory(id: ID!, input: ShoppingCategoryInput!): Boolean!
-  updateShoppingDelivery(id: ID!, input: ShoppingDeliveryInput!): Boolean!
-  updateShoppingItem(id: ID!, input: ShoppingItemInput!): Boolean!
-  updateShoppingList(id: ID!, label: String!, taskIds: [ID!]!): Boolean!
-  updateShoppingProduct(id: ID!, input: ShoppingProductInput!): Boolean!
+
+  """Changes some fields of a category, checked as the whole category."""
+  updateShoppingCategory(id: ID!, input: ShoppingCategoryPatch!): Boolean!
+
+  """
+  Changes some fields of a delivery, checked as the whole delivery; gives it back as saved.
+  """
+  updateShoppingDelivery(id: ID!, input: ShoppingDeliveryPatch!): ShoppingDelivery!
+
+  """
+  Changes some fields of an item, checked as the whole item; gives it back as saved.
+  """
+  updateShoppingItem(id: ID!, input: ShoppingItemPatch!): ShoppingItem!
+
+  """
+  Renames a list and / or changes its tasks (omitted: unchanged); gives it back as saved.
+  """
+  updateShoppingList(id: ID!, label: String, taskIds: [ID!]): ShoppingList!
+
+  """
+  Changes some fields of a product, checked as the whole product; gives it back as saved.
+  """
+  updateShoppingProduct(id: ID!, input: ShoppingProductPatch!): ShoppingProduct!
   updateShoppingStorage(id: ID!, input: LabelColorPatch!): ShoppingStorage!
   updateShoppingStore(id: ID!, input: LabelColorPatch!): ShoppingStore!
 
@@ -3595,7 +3737,9 @@ type Mutation {
   """
   updateSprint(id: ID!, input: SprintPatch!): Sprint!
   updateStockItem(id: ID!, input: StockItemInput!): Boolean!
-  updateStockLocation(id: ID!, input: StockLocationInput!): Boolean!
+
+  """Changes some fields of a place, checked as the whole place."""
+  updateStockLocation(id: ID!, input: TreeItemPatch!): Boolean!
   updateTask(
     id: ID!
     input: TaskUpdateInput!
@@ -3761,6 +3905,23 @@ type Place {
 input PlaceInput {
   address: String
   label: String!
+
+  """None for a zone."""
+  lat: Float
+
+  """None for a zone."""
+  lon: Float
+
+  """Place a zone is in."""
+  parentId: ID
+}
+
+"""
+Changes of a place or a zone (omitted fields unchanged; a null point: none; a null parent: a place).
+"""
+input PlacePatch {
+  address: String
+  label: String
 
   """None for a zone."""
   lat: Float
@@ -4525,12 +4686,15 @@ type RingSettings {
   ringtone: String!
 }
 
-input RingSettingsInput {
-  loop: Boolean!
-  outside: Boolean!
-  repeatMinutes: Int!
-  ringMinutes: Int!
-  ringtone: String!
+"""
+Changes of how the alarms and reminders ring (omitted fields unchanged).
+"""
+input RingSettingsPatch {
+  loop: Boolean
+  outside: Boolean
+  repeatMinutes: Int
+  ringMinutes: Int
+  ringtone: String
 }
 
 """
@@ -5599,6 +5763,16 @@ input SheetLinkInput {
   sheetId: ID!
 }
 
+"""
+Changes of a sheet (omitted fields unchanged; a null note or project: none).
+"""
+input SheetPatch {
+  categoryIds: [ID!]
+  label: String
+  note: String
+  projectId: ID
+}
+
 """Share of a sheet in an item of a shopping list or of a checklist."""
 type SheetSource {
   """Label of the sheet when it was added."""
@@ -5657,6 +5831,16 @@ input ShoppingCategoryInput {
 }
 
 """
+Changes of a category (omitted fields unchanged; a null color: the one of its parent; a null parent: the top level).
+"""
+input ShoppingCategoryPatch {
+  baseListIds: [ID!]
+  color: String
+  label: String
+  parentId: ID
+}
+
+"""
 Delivery of a remote order: its tracking, where it arrives (delivered or to pick up), when, received or not.
 """
 type ShoppingDelivery {
@@ -5681,6 +5865,21 @@ input ShoppingDeliveryInput {
   lat: Float
   lon: Float
   pickup: Boolean!
+  trackingUrl: String
+  windowFrom: Date
+  windowTo: Date
+}
+
+"""
+Changes of a delivery (omitted fields unchanged; a null optional field: none).
+"""
+input ShoppingDeliveryPatch {
+  address: String
+  itemIds: [ID!]
+  label: String
+  lat: Float
+  lon: Float
+  pickup: Boolean
   trackingUrl: String
   windowFrom: Date
   windowTo: Date
@@ -5733,6 +5932,28 @@ input ShoppingItemInput {
   perishable: Boolean
   quantity: Float
   relationIds: [ID!]!
+  storageId: ID
+  storeId: ID
+  unit: String
+  unitPrice: Float
+  url: String
+}
+
+"""
+Changes of an item (omitted fields unchanged; a null optional field: none).
+"""
+input ShoppingItemPatch {
+  categoryId: ID
+  expiresAt: Date
+  label: String
+  memberIds: [ID!]
+  note: String
+
+  """Not needed: bought if possible."""
+  optional: Boolean
+  perishable: Boolean
+  quantity: Float
+  relationIds: [ID!]
   storageId: ID
   storeId: ID
   unit: String
@@ -5824,6 +6045,27 @@ input ShoppingProductInput {
   perishable: Boolean
   quantity: Float
   relationIds: [ID!]!
+  storageId: ID
+  storeId: ID
+  unit: String
+  unitPrice: Float
+  url: String
+}
+
+"""
+Changes of a product (omitted fields unchanged; a null optional field: none).
+"""
+input ShoppingProductPatch {
+  baseListId: ID
+  categoryId: ID
+  expiresAt: Date
+  label: String
+  memberIds: [ID!]
+  missing: Boolean
+  note: String
+  perishable: Boolean
+  quantity: Float
+  relationIds: [ID!]
   storageId: ID
   storeId: ID
   unit: String

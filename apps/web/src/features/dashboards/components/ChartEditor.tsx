@@ -74,8 +74,9 @@ function chartValues(chart: DashboardChart): ChartValues {
  * Chart editor: source (tasks, invoicing, treasury), kind, axis (a date by day, week, month, quarter or
  * year over a period, or a field), measure, series, running total, sprint of a burndown, width, filters of the
  * records counted, other data sets and their comparisons (percent or difference); with a live preview. A new chart is
- * added by its button; an existing one is saved as it changes (each choice at once, a text on leaving
- * it, a configuration that does not validate is not saved), read only on an archived dashboard.
+ * added by its button; an existing one is saved as it changes, the field changed only (each choice at once, a text
+ * on leaving it, a configuration that does not validate is not saved), the chart given back written in the cache;
+ * read only on an archived dashboard.
  * @param {ChartEditorProps} props Component props.
  * @returns {JSX.Element} Editor.
  */
@@ -93,7 +94,8 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
     schema: chartFormSchema,
   });
   const { form, saving, commit } = useFieldSave(base, {
-    save: chart ? (_changes, values) => updateChart.mutateAsync({ id: chart.id, input: { ...values, config: chartConfigSchema.parse(values.config) } }) : null,
+    // The field changed only (its configuration as validated).
+    save: chart ? ({ config, ...changes }) => updateChart.mutateAsync({ id: chart.id, input: { ...changes, ...(config !== undefined && { config: chartConfigSchema.parse(config) }) } }) : null,
     schema: chartFormSchema,
     saved: current && chartValues(current),
     // The configuration holds texts too: saved on leaving them (see `change`).

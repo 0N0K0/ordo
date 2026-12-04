@@ -73,35 +73,33 @@ describe('patch of an alarm from its panel', () => {
 describe('update of an item of a settings list', () => {
   /**
    * Update of a list recording what it sends.
-   * @param {boolean} patch The list takes a patch.
    * @returns {{ sent: unknown[], update: Function }} Inputs sent, update.
    */
-  const listOf = (patch: boolean) => {
+  const listOf = () => {
     const sent: unknown[] = [];
-    const { update } = itemMutations<{ label: string; color: string }>(
-      { create: { mutateAsync: async () => 'id' }, update: { mutateAsync: async ({ input }: { id: string; input: { label: string; color: string } }) => sent.push(input) } },
-      undefined,
-      { patch },
+    const { update } = itemMutations<{ label: string; color: string }, { label: string; color: string | null }>(
+      { create: { mutateAsync: async () => 'id' }, update: { mutateAsync: async ({ input }: { id: string; input: Partial<{ label: string; color: string | null }> }) => sent.push(input) } },
+      (values) => ({ label: values.label, color: values.color || null }),
     );
     return { sent, update };
   };
 
-  it('a list taking a patch: the fields changed only', async () => {
-    const { sent, update } = listOf(true);
-    await update('a', { label: 'Bio', color: '#123456' }, { label: 'Marché', color: '#123456' });
+  it('the fields changed only', async () => {
+    const { sent, update } = listOf();
+    await update('a', { label: 'Bio' }, { label: 'Marché', color: '#123456' });
     expect(sent).toEqual([{ label: 'Bio' }]);
   });
 
   it('a field put back to its value before the list is reloaded: sent, compared with the last values sent', async () => {
-    const { sent, update } = listOf(true);
+    const { sent, update } = listOf();
     // Sent « Bio » just before; the list still shows « Marché »: « Marché » given back goes.
-    await update('a', { label: 'Marché', color: '#123456' }, { label: 'Bio', color: '#123456' });
+    await update('a', { label: 'Marché' }, { label: 'Bio', color: '#123456' });
     expect(sent).toEqual([{ label: 'Marché' }]);
   });
 
-  it('a list wanting the whole item: the whole item', async () => {
-    const { sent, update } = listOf(false);
-    await update('a', { label: 'Bio', color: '#123456' }, { label: 'Marché', color: '#123456' });
-    expect(sent).toEqual([{ label: 'Bio', color: '#123456' }]);
+  it('a color emptied: the color as its input holds it (none)', async () => {
+    const { sent, update } = listOf();
+    await update('a', { color: '' }, { label: 'Marché', color: '#123456' });
+    expect(sent).toEqual([{ color: null }]);
   });
 });

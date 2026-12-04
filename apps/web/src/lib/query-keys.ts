@@ -71,3 +71,27 @@ export const birthdaysQueryKey = [...tasksQueryKey, 'birthdays'] as const;
  * changes of the project documents refresh.
  */
 export const documentOptionsKey = [...accountingQueryKey, 'document-options'] as const;
+
+/** Key of every query of the shopping (lists, products, settings), refreshed by what changes them. */
+export const shoppingKey = ['shopping'] as const;
+
+/** Key of the products, base lists and settings of the shopping. */
+export const shoppingDataKey = [...shoppingKey, 'data'];
+
+/** Key of the shopping lists (all, or those of a task), with their items and deliveries (a delivery saves them too). */
+export const shoppingListsKey = [...shoppingKey, 'lists'];
+
+/** Root key of the sheets queries (sheets, their categories, links and checklists). */
+export const sheetsKey = ['sheets'] as const;
+
+/** Key of the lists of sheets (all, or those of a project). */
+export const sheetListsKey = [...sheetsKey, 'all'];
+
+/** Key of the sheets open, one by one (their page). */
+export const sheetKey = [...sheetsKey, 'one'];
+
+/** Root key of the mail queries (accounts, folders, mails, searches, flags). */
+export const mailQueryKey = ['mail'] as const;
+
+/** Key of the mails found by a search folder or an advanced search. */
+export const mailSearchResultsKey = [...mailQueryKey, 'search-results'];

@@ -1,5 +1,5 @@
 import { labelFormSchema } from '@ordo/shared';
-import { createdId } from '../../../components/settings/settings-api';
+import { listMutations } from '../../../components/settings/settings-api';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import { mailQueryKey, useMailLabelMutations, useMailLabels } from '../api';
 
@@ -20,9 +20,7 @@ export function MailLabelsManager() {
       noun="le drapeau"
       items={labels ?? []}
       schema={labelFormSchema}
-      create={async (values) => createdId(await create.mutateAsync({ label: values.label, color: values.color }))}
-      update={(id, values) => update.mutateAsync({ id, input: { label: values.label, color: values.color } })}
-      remove={(id) => remove.mutateAsync(id)}
+      {...listMutations({ create, update, remove: { mutateAsync: ({ id }: { id: string }) => remove.mutateAsync(id) } })}
       deleteMessage={(label) => <>Le drapeau « {label.label} » sera supprimé définitivement et retiré des mails qui l’ont.</>}
     />
   );

@@ -45,7 +45,9 @@ GitHub injoignable, jeton refusé (401), limite de requêtes (429, 403 que GitHu
 - Tableau absent ou inaccessible : « Tableau GitHub introuvable, ou le jeton n’y a pas accès. ».
 - `githubBoard(url)` rend le tableau, ses champs (type, options, nombre d’itérations, champ d’issue de l’organisation) et les types d’issue de l’organisation, pour configurer la liaison.
 
-### Contrôles de `saveGithubLink`
+### Contrôles de `saveGithubLink` et `updateGithubLink`
+
+`saveGithubLink` lie un projet (ou change tous les réglages de sa liaison) ; `updateGithubLink(projectId, input)` change quelques réglages d’une liaison existante (`GithubLinkPatch`, son tableau gardé ; « Lien GitHub introuvable. » sans liaison) : les réglages donnés sur ceux enregistrés ; seules les colonnes des réglages donnés écrites (un champ du tableau avec ses correspondances, le type avec sa source et ses correspondances, le dépôt avec son id) ; rend la liaison. Les contrôles ne sont refaits que pour ce qui change : le projet et son arbre toujours (en base) ; le tableau relu sur GitHub seulement quand un réglage vérifié sur lui est donné (un champ du tableau, le type, une correspondance) ; le dépôt cherché sur GitHub seulement quand il est donné ; rien sur GitHub pour un interrupteur (assignés, étiquettes, tâches existantes, synchronisation automatique, écriture des itérations). Une correspondance n’est refiltrée contre les options du tableau que quand elle ou son champ change : celles des autres champs restent telles qu’enregistrées.
 
 - Le projet doit exister et ne pas être archivé.
 - **Un seul tableau par arbre de projets** : si un ancêtre ou un descendant est déjà lié, « « <projet> » est déjà lié à un tableau GitHub : un projet et ses sous-projets partagent un seul tableau. ».

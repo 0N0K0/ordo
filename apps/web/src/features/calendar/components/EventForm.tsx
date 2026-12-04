@@ -197,7 +197,8 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
   const saveTarget = useRef(target);
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
     save: occurrence
-      ? async (changes, values) => {
+      ? // eslint-disable-next-line no-restricted-syntax -- a one-off event sends the fields changed only; a repetition given, or a series, is saved whole for its scope (read from the values as saved).
+        async (changes, previous) => {
           const now = saveTarget.current;
           // A one-off event staying one: the fields changed only. A repetition given, or a series, is saved whole for its
           // scope.
@@ -213,7 +214,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
           }
           // Exceptions restored or changed in the modal: a value of the form committed with the repetition (taken when
           // committed, never sent with another save), all or nothing; not a field of the event.
-          const { [EXCEPTIONS_FIELD]: given, ...input } = values;
+          const { [EXCEPTIONS_FIELD]: given, ...input } = { ...previous, ...changes };
           const exceptions = EXCEPTIONS_FIELD in changes ? (given as EventExceptionsChange | null) : null;
           const rule = input.recurrence as Recurrence | null | undefined;
           // The exceptions of the series as they are before the save (its table): the API moves or cuts its rule read

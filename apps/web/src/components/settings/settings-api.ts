@@ -99,15 +99,6 @@ interface AsyncMutation<V> {
   mutateAsync: (variables: V) => Promise<unknown>;
 }
 
-/** How the items of a list are saved. */
-interface ItemMutationsOptions {
-  /**
-   * The update of the list takes a patch (omitted fields unchanged): only the fields of its input that changed are
-   * sent. Optional. Default = its whole input (an API that wants the whole item).
-   */
-  patch?: boolean;
-}
-
 /**
  * Fields of an input that differ from those of the item as saved (`sameValue`).
  * @param {I} input Input of the item changed.
@@ -117,41 +108,39 @@ interface ItemMutationsOptions {
 const changedInput = <I>(input: I, saved: I): Partial<I> => Object.fromEntries(Object.entries(input as object).filter(([key, value]) => !sameValue(value, (saved as Record<string, unknown>)[key]))) as Partial<I>;
 
 /**
- * Creation and update of the items of a list from its mutations (create from its input, update `{ id, input }`): only
- * the fields of the list are sent (its label and color by default). For a `SettingsItemKind` (a form, a quick creation).
+ * Creation and update of the items of a list from its mutations (create from its input, update `{ id, input }` taking
+ * a patch: omitted fields unchanged): only the fields of the list are sent (its label and color by default), and on
+ * an update only those of its input that changed. For a `SettingsItemKind` (a form, a quick creation).
  * @param {object} mutations Mutations of the list.
  * @param {AsyncMutation<I>} mutations.create Creation, from its input.
- * @param {AsyncMutation<{ id: string, input: I }>} mutations.update Update.
+ * @param {AsyncMutation<{ id: string, input: Partial<I> }>} mutations.update Update, from the fields of its input changed.
  * @param {(values: V) => I} [toInput] Input of the list from the form values. Optional. Default = its label and color.
- * @param {ItemMutationsOptions} [options] Its update takes a patch. Optional.
- * @returns {{ create: (values: V) => Promise<string>, update: (id: string, values: V, saved?: V) => Promise<unknown> }} Creation (giving the id) and update (given the values as saved: with a patch, only the fields changed sent).
+ * @returns {{ create: (values: V) => Promise<string>, update: (id: string, changes: Partial<V>, saved: V) => Promise<unknown> }} Creation (giving the id) and update (given the fields changed and the values as saved before: the fields of its input that differ sent).
  */
 export function itemMutations<V extends { label: string }, I = { label: string; color: string }>(
-  mutations: { create: AsyncMutation<I>; update: AsyncMutation<{ id: string; input: I }> },
+  mutations: { create: AsyncMutation<I>; update: AsyncMutation<{ id: string; input: Partial<I> }> },
   toInput: (values: V) => I = (values) => ({ label: values.label, color: (values as { color?: string }).color }) as I,
-  { patch = false }: ItemMutationsOptions = {},
 ) {
   return {
     create: async (values: V) => createdId(await mutations.create.mutateAsync(toInput(values))),
-    update: (id: string, values: V, saved?: V) => mutations.update.mutateAsync({ id, input: (patch && saved ? changedInput(toInput(values), toInput(saved)) : toInput(values)) as I }),
+    update: (id: string, changes: Partial<V>, saved: V) => mutations.update.mutateAsync({ id, input: changedInput(toInput({ ...saved, ...changes }), toInput(saved)) }),
   };
 }
 
 /**
- * Props of a SettingsList from the mutations of a list (create `{ input }`-less values, update `{ id, input }`, delete
- * `{ id }`): only the fields of the list are sent (its label and color by default).
+ * Props of a SettingsList from the mutations of a list (create `{ input }`-less values, update `{ id, input }` taking a
+ * patch, delete `{ id }`): only the fields of the list are sent (its label and color by default), on an update only
+ * those changed.
  * @param {object} mutations Mutations of the list.
  * @param {AsyncMutation<I>} mutations.create Creation, from its input.
- * @param {AsyncMutation<{ id: string, input: I }>} mutations.update Update.
+ * @param {AsyncMutation<{ id: string, input: Partial<I> }>} mutations.update Update, from the fields of its input changed.
  * @param {AsyncMutation<{ id: string }>} mutations.remove Deletion.
  * @param {(values: V) => I} [toInput] Input of the list from the form values. Optional. Default = its label and color.
- * @param {ItemMutationsOptions} [options] Its update takes a patch. Optional.
- * @returns {{ create: (values: V) => Promise<string>, update: (id: string, values: V, saved?: V) => Promise<unknown>, remove: (id: string) => Promise<unknown> }} Props (the list reorders itself).
+ * @returns {{ create: (values: V) => Promise<string>, update: (id: string, changes: Partial<V>, saved: V) => Promise<unknown>, remove: (id: string) => Promise<unknown> }} Props (the list reorders itself).
  */
 export function listMutations<V extends { label: string; color: string }, I = { label: string; color: string }>(
-  mutations: { create: AsyncMutation<I>; update: AsyncMutation<{ id: string; input: I }>; remove: AsyncMutation<{ id: string }> },
+  mutations: { create: AsyncMutation<I>; update: AsyncMutation<{ id: string; input: Partial<I> }>; remove: AsyncMutation<{ id: string }> },
   toInput?: (values: V) => I,
-  options?: ItemMutationsOptions,
 ) {
-  return { ...itemMutations<V, I>(mutations, toInput, options), remove: (id: string) => mutations.remove.mutateAsync({ id }) };
+  return { ...itemMutations<V, I>(mutations, toInput), remove: (id: string) => mutations.remove.mutateAsync({ id }) };
 }

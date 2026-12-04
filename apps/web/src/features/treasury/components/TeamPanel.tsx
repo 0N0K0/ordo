@@ -217,7 +217,7 @@ function Contexts() {
    */
   const uncheckContext = (id: string) => {
     const type = (types ?? []).find((item) => item.id === id)!;
-    return kind.update(id, { label: type.label, color: type.color, parentId: null, ...kind.extra!.initial(type), budgetContext: false, sharedContext: false });
+    return kind.update(id, { budgetContext: false, sharedContext: false }, { label: type.label, color: type.color, parentId: null, ...kind.extra!.initial(type) });
   };
   const shared = (settings?.treasuryContexts ?? []).filter((context) => context.workspaceLabel);
   return (

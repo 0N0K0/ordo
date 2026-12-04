@@ -8,6 +8,7 @@ import { DONE_KEYWORD, labelKeyword, messageIdsOf, takesKeywords } from './keywo
 import { PAGE_SIZE, sortedUids, SUMMARY_FETCH, toSummary, type MailSummary } from './reader';
 import { assertActive } from '../core/archive';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
+import { checkedPatch } from '../core/patch';
 
 /** Folders a search does not look into, with "every folder". */
 const SKIPPED = new Set(['\\Trash', '\\Junk', '\\Drafts', '\\Sent']);
@@ -64,17 +65,22 @@ export async function createSearch(input: MailSearchInput): Promise<MailSearch> 
 }
 
 /**
- * Updates a search folder; a project newly chosen must exist and not be archived.
+ * Changes some fields of a search folder (`undefined`: unchanged), checked as the whole folder; a project newly
+ * chosen must exist and not be archived. Its label and its criteria (one column, written whole when one changes) are
+ * written only when given.
  * @param {string} id Search id.
- * @param {MailSearchInput} input Search.
+ * @param {Partial<MailSearchInput>} changes Fields given.
  * @returns {Promise<MailSearch>} Search.
  */
-export async function updateSearch(id: string, input: MailSearchInput): Promise<MailSearch> {
-  const { label, criteria } = parseSearch(input);
+export async function updateSearch(id: string, changes: Partial<MailSearchInput>): Promise<MailSearch> {
   const current = await findOrNotFound(prisma.mailSearch, id, 'Dossier de recherche');
+  const stored = searchCriteria(current);
+  const { values, given } = checkedPatch(mailSearchSchema, { ...stored, label: current.label }, changes);
+  const { label, ...criteria } = values as MailSearchCriteria & { label: string };
   // The project it already had stays valid, even archived or deleted.
-  if (criteria.projectId !== searchCriteria(current).projectId) await assertActive(prisma.project, criteria.projectId, 'Projet');
-  return prisma.mailSearch.update({ where: { id }, data: { label, criteria } });
+  if (criteria.projectId !== stored.projectId) await assertActive(prisma.project, criteria.projectId, 'Projet');
+  const fields = Object.keys(given);
+  return prisma.mailSearch.update({ where: { id }, data: { ...(fields.includes('label') && { label }), ...(fields.some((field) => field !== 'label') && { criteria }) } });
 }
 
 /**

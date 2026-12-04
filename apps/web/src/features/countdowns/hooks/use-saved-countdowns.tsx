@@ -116,6 +116,6 @@ export function useSavedCountdownItems(): SettingsItemKind<SavedCountdown, Saved
       color: values.color,
       minutes: (parseDuration(values.duration) ?? 0) / 60,
       ringtone: values.ringtone,
-    }), { patch: true }),
+    })),
   };
 }

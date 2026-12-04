@@ -67,6 +67,12 @@ const SavePlaceDocument = graphql(`
   }
 `);
 
+const UpdatePlaceDocument = graphql(`
+  mutation UpdatePlace($id: ID!, $input: PlacePatch!) {
+    updatePlace(id: $id, input: $input)
+  }
+`);
+
 const MovePlaceDocument = graphql(`
   mutation MovePlace($id: ID!, $parentId: ID, $index: Int!) {
     movePlace(id: $id, parentId: $parentId, index: $index)
@@ -238,7 +244,8 @@ export async function travelTime(from: GeoPoint, to: GeoPoint, mode: TravelMode)
 export function usePlaceMutations() {
   const invalidate = [placesKey];
   return {
-    save: useInvalidatingMutation(async (variables: { id: string | null; input: PlaceInput }) => (await execute(SavePlaceDocument, variables)).savePlace, { invalidate }),
+    create: useInvalidatingMutation(async (input: PlaceInput) => (await execute(SavePlaceDocument, { id: null, input })).savePlace, { invalidate }),
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<PlaceInput> }) => (await execute(UpdatePlaceDocument, variables)).updatePlace, { invalidate }),
     remove: useInvalidatingMutation(async (id: string) => (await execute(DeletePlaceDocument, { id })).deletePlace, { invalidate }),
     move: useInvalidatingMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MovePlaceDocument, variables)).movePlace, { invalidate }),
   };

@@ -209,6 +209,17 @@ const placeTree = treeListService<Place, ReturnType<typeof placeSchema.parse>>(
 );
 
 /**
+ * Changes some fields of a place or a zone (`undefined`: unchanged), checked as the whole place (refused when archived,
+ * or under a new parent archived); under another parent, it goes last.
+ * @param {string} id Place.
+ * @param {Partial<PlaceInput>} changes Fields given.
+ * @returns {Promise<Place>} Place.
+ */
+export function updatePlace(id: string, changes: Partial<PlaceInput>): Promise<Place> {
+  return placeTree.update(id, changes);
+}
+
+/**
  * Saves a place (refused when archived, or under a new parent archived); under another parent, it goes last.
  * @param {string | null} id Place to change, or null to create one.
  * @param {PlaceInput} input Label, address and point.

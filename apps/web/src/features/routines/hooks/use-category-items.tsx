@@ -14,6 +14,6 @@ export function useRoutineCategoryItems(): SettingsItemKind<RoutineCategory> {
     kind: 'ROUTINE_CATEGORY',
     shownIn: [routinesKey],
     schema: routineCategorySchema,
-    ...itemMutations({ create: createCategory, update: updateCategory }, treeItemInput, { patch: true }),
+    ...itemMutations({ create: createCategory, update: updateCategory }, treeItemInput),
   };
 }

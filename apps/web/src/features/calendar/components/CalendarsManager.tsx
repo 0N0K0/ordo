@@ -38,7 +38,7 @@ function OwnCalendars() {
       items={calendars}
       loading={isPending}
       schema={calendarFormSchema}
-      {...listMutations({ create, update, remove: { mutateAsync: ({ id }: { id: string }) => remove.mutateAsync(id) } }, undefined, { patch: true })}
+      {...listMutations({ create, update, remove: { mutateAsync: ({ id }: { id: string }) => remove.mutateAsync(id) } }, undefined)}
       headerActions={<CalendarsIcsButton disabled={!calendars.length} />}
       renderActions={(calendar) => (
         <IconAction label="Exporter (.ics)" component="a" href={calendarIcsUrl(calendar.id)} download item={calendar.label}>

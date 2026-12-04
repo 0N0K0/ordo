@@ -8,7 +8,7 @@ Tous les fichiers de `apps/web/src/features/mail/` (api, pages, components, hook
 - `pages/MailPage.tsx` : la page `/mail` (trois colonnes, état dans l’URL).
 - `components/` : navigation (boîtes, dossiers, dossiers de recherche), listes, lecteur, rédaction, paramètres, onglet projet, surveillance des nouveaux mails.
 - `hooks/` : ouverture de la rédaction, recherche dans l’URL, sélection d’une page, adresses de l’utilisateur.
-- `lib/` : options de rédaction (réponse, transfert, brouillon), formats d’affichage, tris et filtres, glisser-déposer, relevé à la demande.
+- `lib/` : options de rédaction (réponse, transfert, brouillon), formats d’affichage, tris et filtres, glisser-déposer, relevé à la demande, requêtes rechargées par une modification.
 
 Briques partagées utilisées (non décrites ici) : `ActionButton`, `IconAction`, `ActionsMenu`, `InlineActions`, `RemoveButton`, `FoldButton`, `FoldHeading` ([actions](../../components/actions.md)) ; `confirmDestructive`, `FormActions`, `openLabelForm` ([dialogs](../../components/dialogs.md)) ; `EmptyState`, `ErrorAlert`, `ListSkeleton`, `DetailSkeleton`, `CountBadge`, `NoticeAlert`, `ArchivedBadge` ([feedback](../../components/feedback.md)) ; `openFormPanel`, `openModal` ([panels](../../components/panels.md)) ; `useDragSensors`, `innermostCollision`, `suppressClickAfterDrop`, `DragLabel` ([dnd](../../components/dnd.md)) ; `SettingsList`, `SettingsSection` ([settings](../../components/settings.md)) ; `BatchMultiSelect`, `StateSwitch`, `LabeledField`, `dateRangeProps`, `formRange` ([inputs](../../components/inputs.md)) ; `useFoldedIds` ([tree](../../components/tree.md)) ; `PageHeader`, `SectionHeader` ([page](../../components/page.md)) ; `FileBadge`, `ItemAvatar`, `ItemBadge`, `listSelectProps` ([items](../../components/items.md)) ; `PersonAvatar` ([people](../../components/people.md)) ; `useAppForm`, `formCallbacks`, `notifySuccess`, `unarchived`, `useSetParams`, `taggedKey`… ([lib](../../lib.md)).
 
@@ -33,7 +33,7 @@ Constantes et fonctions :
 
 | Export           | Rôle                                                                  | Utilisé par                     |
 | ---------------- | --------------------------------------------------------------------- | ------------------------------- |
-| `mailQueryKey`   | `['mail']`, racine du cache des mails.                                | `MailReader`, hooks ci-dessous. |
+| `mailQueryKey`   | `['mail']`, racine du cache des mails (déclarée dans `lib/query-keys`, avec `mailSearchResultsKey`). | `MailReader`, hooks ci-dessous. |
 | `fetchMailDraft` | Charge un brouillon (`{ accountId, folder, uid }`) pour le reprendre. | `MailReader`.                   |
 
 Documents GraphQL internes : `MailAccountsDocument`, `MailFoldersDocument`, `MailMessagesDocument`, `MailMessageDocument`, `UnreadMailCountDocument`, `TodoMailCountDocument`, `ProjectMailsDocument`, `TestMailAccountDocument`, `CreateMailAccountDocument`, `UpdateMailAccountDocument`, `SetMailSignatureDocument`, `DeleteMailAccountDocument`, `MoveMailAccountDocument`, `SetMailSeenDocument`, `DeleteMailsDocument`, `LinkMailDocument`, `UnlinkMailDocument`, `MailDraftDocument`, `SaveMailDraftDocument`, `DeleteMailDraftDocument`, `SendMailDocument`, `MailLabelsDocument`, `ScheduledMailsDocument`, `MarkMailsDocument`, `ReportMailSpamDocument`, `MoveMailsDocument`, `CreateMailFolderDocument`, `RenameMailFolderDocument`, `DeleteMailFolderDocument`, `CreateMailLabelDocument`, `UpdateMailLabelDocument`, `DeleteMailLabelDocument`, `ScheduleMailDocument`, `SendScheduledMailDocument`, `CancelScheduledMailDocument`, `MailSearchesDocument`, `MailSearchResultsDocument`, `MailAdvancedSearchDocument`, `MoveMailFolderDocument`, `CreateMailSearchDocument`, `UpdateMailSearchDocument`, `DeleteMailSearchDocument`. Fonctions internes : `fetchSearches`, `fetchLabels`, `fetchScheduled`, `useMailMutation` (mutation qui invalide `mailQueryKey`, via `useInvalidatingMutation`).
@@ -59,11 +59,11 @@ Mutations :
 
 | Hook                        | Mutations renvoyées                                                                                                                                | Utilisé par                                                |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `useMailAccountMutations()` | `test` (sans invalidation), `create`, `update`, `setSignature` (la boîte rendue écrite dans la liste des boîtes, rien de rechargé), `remove`, `move`.                                                                  | `MailAccountForm`, `MailAccountsManager`, `SignatureForm`. |
+| `useMailAccountMutations()` | `test` (sans invalidation), `create`, `update` (les réglages changés ; la boîte rendue écrite dans la liste des boîtes, `mailAccountTouchedKeys`), `setSignature` (la boîte rendue écrite dans la liste des boîtes, rien de rechargé), `remove`, `move`.                                                                  | `MailAccountForm`, `MailAccountsManager`, `SignatureForm`. |
 | `useMailActions()`          | `setSeen`, `remove`, `link`, `unlink`, `send`, `saveDraft`, `deleteDraft`, `mark`, `spam`, `move`, `schedule`, `sendScheduled`, `cancelScheduled`. | Lecteur, rédaction, actions, dossiers, envois programmés.  |
 | `useMailFolderMutations()`  | `create`, `rename`, `remove`, `move` (dossiers).                                                                                                   | `AccountFolders`.                                          |
-| `useMailLabelMutations()`   | `create`, `update`, `remove` (drapeaux).                                                                                                           | `MailLabelsManager`.                                       |
-| `useMailSearchMutations()`  | `create`, `update`, `remove` (dossiers de recherche).                                                                                              | `MailSearchForm`, `MailSearchFolders`.                     |
+| `useMailLabelMutations()`   | `create`, `update` (les champs changés ; le drapeau rendu, fragment `MailLabelFields`, écrit dans la liste des drapeaux, rien de rechargé), `remove` (drapeaux). | `MailLabelsManager`.                                       |
+| `useMailSearchMutations()`  | `create`, `update` (les champs changés ; le dossier rendu écrit dans la liste, `mailSearchTouchedKeys`), `remove` (dossiers de recherche).          | `MailSearchForm`, `MailSearchFolders`.                     |
 | `useMailRefresh()`          | `{ refresh, fetching }` : `refresh` lance `requestMailCheck()` et invalide `['mail']` ; `fetching` vrai tant qu’une requête mail est en cours.     | `MailHeaderActions`.                                       |
 
 ## pages
@@ -99,8 +99,8 @@ Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `col
 
 ### `components/MailAccountForm.tsx`
 
-- `MailAccountForm({ account?, onDone })` : formulaire d’une nouvelle boîte (« Ajouter ») ou panneau d’une boîte existante enregistré champ par champ (`useFieldSave`, la boîte entière à chaque fois par `update`, `SaveStatus` ; la boîte du cache `useMailAccounts` suivie) ; schéma `mailAccountFormSchema`, hébergeurs préremplis, « Mêmes identifiants que pour la réception » (recopie IMAP → SMTP et renvoie les erreurs SMTP sur les champs IMAP), « Tester la connexion ». La connexion (`CONNECTION`) s’enregistre ensemble en quittant l’un de ses champs (`connectionProps` ; un interrupteur dès qu’il change), après `passwordsToRetype` (partagé, dans `check` de `useFieldSave`, donc aussi à la fermeture du panneau) : un serveur changé sans son mot de passe met `PASSWORD_AGAIN` sous le mot de passe et n’enregistre rien ; Entrée enregistre les textes. Utilisé par `MailAccountsManager`.
-- Internes : `PRESETS` (Gmail, Outlook / Microsoft 365, OVHcloud, Infomaniak, Gandi, IONOS : serveurs, ports, SSL, `saveSent`), `CONNECTION`, `accountValues(account?)`, `toInput(values, sameLogin)`, `saveConnection`, `connectionProps`, `showError`, `applyPreset`.
+- `MailAccountForm({ account?, onDone })` : formulaire d’une nouvelle boîte (« Ajouter ») ou panneau d’une boîte existante enregistré champ par champ (`useFieldSave`, les champs changés seulement par `update`, `SaveStatus` ; la boîte du cache `useMailAccounts` suivie) ; schéma `mailAccountFormSchema`, hébergeurs préremplis, « Mêmes identifiants que pour la réception » (recopie IMAP → SMTP et renvoie les erreurs SMTP sur les champs IMAP), « Tester la connexion ». La connexion (`CONNECTION`) s’enregistre ensemble en quittant l’un de ses champs (`connectionProps` ; un interrupteur dès qu’il change), après `passwordsToRetype` (partagé, dans `check` de `useFieldSave`, donc aussi à la fermeture du panneau) : un serveur changé sans son mot de passe met `PASSWORD_AGAIN` sous le mot de passe et n’enregistre rien ; Entrée enregistre les textes. Utilisé par `MailAccountsManager`.
+- Internes : `PRESETS` (Gmail, Outlook / Microsoft 365, OVHcloud, Infomaniak, Gandi, IONOS : serveurs, ports, SSL, `saveSent`), `CONNECTION`, `accountValues(account?)`, `toInput(values, sameLogin)` (valeurs ou champs changés : l’identifiant et le mot de passe d’envoi suivent ceux de réception quand ils sont donnés), `saveConnection`, `connectionProps`, `showError`, `applyPreset`.
 
 ### `components/MailAccountsManager.tsx`
 
@@ -132,7 +132,7 @@ Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `col
 
 ### `components/MailLabelsManager.tsx`
 
-- `MailLabelsManager()` : section « Drapeaux », un `SettingsList` de type `MAIL_LABEL` (schéma `labelFormSchema`). Utilisé par `MailSettings`.
+- `MailLabelsManager()` : section « Drapeaux », un `SettingsList` de type `MAIL_LABEL` (schéma `labelFormSchema`, `listMutations` : les champs changés seulement). Utilisé par `MailSettings`.
 
 ### `components/MailSettings.tsx`
 
@@ -177,7 +177,7 @@ Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `col
 
 ### `components/MailSearchForm.tsx`
 
-- `MailSearchForm({ search?, initial?, onDone })` : formulaire d’un nouveau dossier de recherche (« Créer » ; libellé par défaut « À traiter », ou « Recherche » pour une recherche avancée enregistrée ; `onDone(id?)` reçoit l’id du nouveau dossier) ou panneau d’un dossier existant enregistré champ par champ (`useFieldSave`, le dossier entier par `update`, textes en les quittant, `SaveStatus` ; le dossier du cache `useMailSearches` suivi) ; schéma `mailSearchSchema`. Interne : `searchValues(search)`. Utilisé par `openSearchForm`.
+- `MailSearchForm({ search?, initial?, onDone })` : formulaire d’un nouveau dossier de recherche (« Créer » ; libellé par défaut « À traiter », ou « Recherche » pour une recherche avancée enregistrée ; `onDone(id?)` reçoit l’id du nouveau dossier) ou panneau d’un dossier existant enregistré champ par champ (`useFieldSave`, les champs changés seulement par `update`, textes en les quittant, `SaveStatus` ; le dossier du cache `useMailSearches` suivi) ; schéma `mailSearchSchema`. Interne : `searchValues(search)`. Utilisé par `openSearchForm`.
 
 ### `components/MailWatcher.tsx`
 
@@ -285,6 +285,13 @@ Le glisser-déposer des mails et des dossiers repose sur les briques communes de
 - `DONE_FILTERS` : « Tous », « À traiter », « Traités ». Utilisé par `MailListControls`.
 - `MAIL_SORTS` : les huit ordres (`date-desc` … `size-asc`). Utilisé par `MailPage`.
 - `MAIL_SORTS_ACROSS` : les mêmes sans la taille (recherches entre dossiers). Utilisé par `ProjectLiveMails`.
+
+### `lib/touched-keys.ts`
+
+Requêtes que recharge une modification, en plus de l’élément écrit depuis la réponse (logique pure, testée sans navigateur ; clés de `lib/query-keys`).
+
+- `mailAccountTouchedKeys(input)` : une boîte : son libellé, son adresse, son nom d’expéditeur et « Envoyés », rien ; sa connexion, toutes les vues des mails (`mailQueryKey`). Utilisé par `useMailAccountMutations`.
+- `mailSearchTouchedKeys(input)` : un dossier de recherche : son libellé, rien ; un critère, les mails qu’il trouve (`mailSearchResultsKey`). Utilisé par `useMailSearchMutations`.
 
 ### `lib/open-search-form.tsx`
 

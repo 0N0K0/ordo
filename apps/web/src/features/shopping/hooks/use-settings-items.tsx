@@ -15,7 +15,7 @@ type WithRemove = { remove: (id: string) => Promise<unknown> };
  */
 export function useStoreItems(): SettingsItemKind<ShoppingStore> & WithRemove {
   const { createStore, updateStore, deleteStore } = useShoppingMutations();
-  return { kind: 'SHOPPING_STORE', shownIn: [shoppingKey], schema: labelFormSchema, ...listMutations({ create: createStore, update: updateStore, remove: deleteStore }, undefined, { patch: true }) };
+  return { kind: 'SHOPPING_STORE', shownIn: [shoppingKey], schema: labelFormSchema, ...listMutations({ create: createStore, update: updateStore, remove: deleteStore }, undefined) };
 }
 
 /**
@@ -24,7 +24,7 @@ export function useStoreItems(): SettingsItemKind<ShoppingStore> & WithRemove {
  */
 export function useStorageItems(): SettingsItemKind<ShoppingStorage> & WithRemove {
   const { createStorage, updateStorage, deleteStorage } = useShoppingMutations();
-  return { kind: 'SHOPPING_STORAGE', shownIn: [shoppingKey], schema: labelFormSchema, ...listMutations({ create: createStorage, update: updateStorage, remove: deleteStorage }, undefined, { patch: true }) };
+  return { kind: 'SHOPPING_STORAGE', shownIn: [shoppingKey], schema: labelFormSchema, ...listMutations({ create: createStorage, update: updateStorage, remove: deleteStorage }, undefined) };
 }
 
 /**
@@ -38,7 +38,7 @@ export function useUnitItems(): SettingsItemKind<ShoppingUnit> & WithRemove {
     shownIn: [shoppingKey],
     withColor: false,
     schema: labelFormSchema.pick({ label: true }),
-    ...listMutations({ create: createUnit, update: updateUnit, remove: deleteUnit }, (values) => ({ label: values.label, color: UNIT_COLOR }), { patch: true }),
+    ...listMutations({ create: createUnit, update: updateUnit, remove: deleteUnit }, (values) => ({ label: values.label, color: UNIT_COLOR })),
   };
 }
 

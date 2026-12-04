@@ -17,7 +17,7 @@ const LIST_KINDS = { status: 'TASK_STATUS', priority: 'TASK_PRIORITY', type: 'TA
  */
 export function useTaskStatusItems(): SettingsItemKind<TaskStatus, { category: TaskStatusCategory }> & { remove: (id: string) => Promise<unknown> } {
   const statuses = useTaskLabelMutations('status');
-  const mutations = listMutations(statuses, (values: { label: string; color: string; category: TaskStatusCategory }) => ({ label: values.label, color: values.color, category: values.category }), { patch: true });
+  const mutations = listMutations(statuses, (values: { label: string; color: string; category: TaskStatusCategory }) => ({ label: values.label, color: values.color, category: values.category }));
   return {
     kind: 'TASK_STATUS',
     shownIn: [tasksQueryKey],
@@ -38,5 +38,5 @@ export function useTaskStatusItems(): SettingsItemKind<TaskStatus, { category: T
  */
 export function useTaskLabelItems(kind: Exclude<TaskLabelKind, 'status'>): SettingsItemKind<TaskLabel> & { remove: (id: string) => Promise<unknown> } {
   const mutations = useTaskLabelMutations(kind);
-  return { kind: LIST_KINDS[kind], shownIn: [tasksQueryKey], schema: labelFormSchema, ...listMutations(mutations, undefined, { patch: true }) };
+  return { kind: LIST_KINDS[kind], shownIn: [tasksQueryKey], schema: labelFormSchema, ...listMutations(mutations, undefined) };
 }

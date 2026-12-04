@@ -143,8 +143,8 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
   const current = entry && (cached ?? entry);
   const readOnly = Boolean(current?.archived);
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
-    // eslint-disable-next-line no-restricted-syntax -- the fields changed only (`entryPatch`); its direction is the sign of its amount and of its lines in the API, read from the values.
-    save: entry ? (changes, values) => updateEntry.mutateAsync({ id: entry.id, input: entryPatch(changes, values) }) : null,
+    // eslint-disable-next-line no-restricted-syntax -- the fields changed only (`entryPatch`); its direction is the sign of its amount and of its lines in the API, read from the values as saved.
+    save: entry ? (changes, previous) => updateEntry.mutateAsync({ id: entry.id, input: entryPatch(changes, previous) }) : null,
     schema: treasuryEntrySchema,
     saved: current && entryValues(current, { status: current.status, copy: false, accountId: current.accountId }),
     onBlur: ON_BLUR,

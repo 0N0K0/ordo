@@ -43,18 +43,18 @@ const VALUES: EntryValues = {
 
 describe('patch of an entry from its panel or a cell: the fields changed only', () => {
   it('a label: the label alone', () => {
-    expect(entryPatch({ label: 'Marché' }, { ...VALUES, label: 'Marché' })).toEqual({ label: 'Marché' });
+    expect(entryPatch({ label: 'Marché' }, VALUES)).toEqual({ label: 'Marché' });
   });
 
   it('an amount: signed by its direction', () => {
-    expect(entryPatch({ amount: 50 }, { ...VALUES, amount: 50 })).toEqual({ amount: -50 });
+    expect(entryPatch({ amount: 50 }, VALUES)).toEqual({ amount: -50 });
   });
 
   it('its direction, not split: its amount signed again, its lines left alone', () => {
-    expect(entryPatch({ direction: 'IN', categoryId: null }, { ...VALUES, direction: 'IN' })).toEqual({ amount: 40, categoryId: null });
+    expect(entryPatch({ direction: 'IN', categoryId: null }, VALUES)).toEqual({ amount: 40, categoryId: null });
   });
 
-  it('its direction, split: its lines signed again with it', () => {
+  it('its direction, split: its lines as saved signed again with it', () => {
     const line: LineValues = {
       id: null,
       label: null,
@@ -73,13 +73,16 @@ describe('patch of an entry from its panel or a cell: the fields changed only', 
       linkedEntryIds: [],
       links: [],
     };
-    const patch = entryPatch({ direction: 'IN', lines: [line] }, { ...VALUES, direction: 'IN', lines: [line] });
+    // Money out before: its line of 10 € was sent as -10; money in now, as 10.
+    expect(entryPatch({}, { ...VALUES, lines: [line] }).lines).toBeUndefined();
+    const patch = entryPatch({ direction: 'IN' }, { ...VALUES, lines: [line] });
     expect(patch.amount).toBe(40);
     expect(patch.lines?.[0]?.value).toBe(10);
+    expect(entryPatch({ direction: 'OUT' }, { ...VALUES, direction: 'IN', lines: [line] }).lines?.[0]?.value).toBe(-10);
   });
 
   it('made a forecast: its status, without documents settled nor repetition yet', () => {
-    expect(entryPatch({ status: 'FORECAST', recurrence: null, allocations: [] }, { ...VALUES, status: 'FORECAST' })).toEqual({
+    expect(entryPatch({ status: 'FORECAST', recurrence: null, allocations: [] }, VALUES)).toEqual({
       status: 'FORECAST',
       recurrence: null,
       exceptions: [],

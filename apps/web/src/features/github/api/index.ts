@@ -1,8 +1,9 @@
 import type { GithubLinkInput } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useInvalidatingMutation } from '../../../lib/mutation';
+import { githubLinkTouchedKeys } from '../lib/touched-keys';
 import { graphql } from '../../../graphql';
-import type { GithubBoardQuery, GithubProjectLinkQuery } from '../../../graphql/graphql';
+import type { GithubBoardQuery, GithubLinkPatch, GithubProjectLinkQuery } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
 import { tasksQueryKey } from '../../tasks/api';
 
@@ -49,38 +50,44 @@ const BoardDocument = graphql(`
     }
   }
 `);
+graphql(`
+  fragment GithubLinkFields on GithubProjectLink {
+    id
+    projectId
+    url
+    label
+    statusFieldId
+    priorityFieldId
+    iterationFieldId
+    startFieldId
+    endFieldId
+    effortFieldId
+    deadlineFieldId
+    timeSpentFieldId
+    typeSource
+    typeFieldId
+    statusOptions
+    priorityOptions
+    typeOptions
+    syncAssignees
+    syncLabels
+    repositoryName
+    pushExisting
+    writeIterations
+    iterationWriteRefusal
+    enabled
+    lastSyncAt
+    lastSyncError
+    lastSyncSummary
+    iterationWriteError
+    linkedTaskCount
+  }
+`);
+
 const LinkDocument = graphql(`
   query GithubProjectLink($projectId: ID!) {
     githubProjectLink(projectId: $projectId) {
-      id
-      projectId
-      url
-      label
-      statusFieldId
-      priorityFieldId
-      iterationFieldId
-      startFieldId
-      endFieldId
-      effortFieldId
-      deadlineFieldId
-      timeSpentFieldId
-      typeSource
-      typeFieldId
-      statusOptions
-      priorityOptions
-      typeOptions
-      syncAssignees
-      syncLabels
-      repositoryName
-      pushExisting
-      writeIterations
-      iterationWriteRefusal
-      enabled
-      lastSyncAt
-      lastSyncError
-      lastSyncSummary
-      iterationWriteError
-      linkedTaskCount
+      ...GithubLinkFields
     }
   }
 `);
@@ -97,6 +104,13 @@ const RemoveToken = graphql(`
 const SaveLink = graphql(`
   mutation SaveGithubLink($projectId: ID!, $input: GithubLinkInput!) {
     saveGithubLink(projectId: $projectId, input: $input)
+  }
+`);
+const UpdateLink = graphql(`
+  mutation UpdateGithubLink($projectId: ID!, $input: GithubLinkPatch!) {
+    updateGithubLink(projectId: $projectId, input: $input) {
+      ...GithubLinkFields
+    }
   }
 `);
 const ResumeIterations = graphql(`
@@ -197,6 +211,12 @@ export function useGithubMutations() {
     setToken: useGithubMutation(async (token: string) => (await execute(SetToken, { token })).setGithubToken),
     removeToken: useGithubMutation(async () => (await execute(RemoveToken)).removeGithubToken),
     saveLink: useGithubMutation(async (variables: { projectId: string; input: LinkValues }) => (await execute(SaveLink, variables)).saveGithubLink),
+    // Some settings of a link: the link written from the answer; its iteration field, the sprints paired again (tasks).
+    updateLink: useInvalidatingMutation(async ({ projectId, input }: { projectId: string; input: GithubLinkPatch }) => (await execute(UpdateLink, { projectId, input })).updateGithubLink, {
+      invalidate: ({ input }) => githubLinkTouchedKeys(input),
+      holds: [[...githubKey, 'link']],
+      written: (queryClient, link) => queryClient.setQueryData([...githubKey, 'link', link.projectId], link),
+    }),
     unlink: useGithubMutation(async (projectId: string) => (await execute(Unlink, { projectId })).unlinkGithubProject),
     resumeIterations: useGithubMutation(async (projectId: string) => (await execute(ResumeIterations, { projectId })).resumeGithubIterations),
     sync: useGithubMutation(async (projectId: string) => (await execute(Sync, { projectId })).syncGithubProject),

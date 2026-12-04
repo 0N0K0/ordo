@@ -1,5 +1,6 @@
 import {
   copyName,
+  formatOptionalDay,
   fromCents,
   lineageOf,
   mapById,
@@ -38,6 +39,7 @@ import { type ActiveOptions, assertActive, assertNotArchived, refuseArchived, ac
 import { assertActiveRefs, type ShoppingRefs } from './refs';
 import { connectIds } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
+import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 
 /**
  * Checks the category and the store of a product or an item.
@@ -95,6 +97,69 @@ async function parseShopping<T extends typeof shoppingItemSchema | typeof shoppi
   await assertPeople(parsed);
   return parsed;
 }
+
+/** A product or an item as stored, read with its people. */
+type StoredShopping = (ShoppingProduct | ShoppingItem) & WithPeople;
+
+/**
+ * Fields of a product or an item as stored, in the shape of its input (the base of a patch).
+ * @param {StoredShopping} row Product or item, with its people.
+ * @returns {object} Fields.
+ */
+const storedFields = (row: StoredShopping) => ({
+  label: row.label,
+  categoryId: row.categoryId,
+  storeId: row.storeId,
+  url: row.url,
+  note: row.note,
+  quantity: fromDecimal(row.quantity),
+  unit: row.unit,
+  unitPrice: fromDecimal(row.unitPrice),
+  perishable: row.perishable,
+  storageId: row.storageId,
+  expiresAt: formatOptionalDay(row.expiresAt),
+  ...peopleIds(row),
+});
+
+/** Fields of a product or an item written together: whether it perishes, its storage mode and its date (none when it does not). */
+const PERISHABLE_COLUMNS = [['perishable', 'storageId', 'expiresAt']] as const;
+
+/**
+ * Checks what the fields given of a product or an item refer to, as for a whole one (`parseShopping`): its category,
+ * store and storage mode exist and are not newly archived, its unit is not archived, its people are beneficiaries.
+ * The fields left as stored are not read again (those it has stay valid).
+ * @param {Parsed} values Product or item once patched.
+ * @param {Partial<ShoppingItemInput>} changes Fields given.
+ * @param {ShoppingRefs} current Settings items it has now.
+ * @returns {Promise<void>}
+ */
+async function assertGivenRefs(values: Parsed, changes: Partial<ShoppingItemInput>, current: ShoppingRefs): Promise<void> {
+  /**
+   * Value of a field when the patch gives it (else null: nothing to check).
+   * @param {keyof ShoppingItemInput} field Field.
+   * @param {string | null} value Value once patched.
+   * @returns {string | null} Value to check.
+   */
+  const given = (field: keyof ShoppingItemInput, value: string | null) => (patchGives(changes, [field]) ? value : null);
+  const storageId = patchGives(changes, ['perishable', 'storageId']) && values.perishable ? values.storageId : null;
+  const refs = { categoryId: given('categoryId', values.categoryId), storeId: given('storeId', values.storeId) };
+  await assertPlaces(refs);
+  await assertStorage(storageId);
+  await assertActiveRefs({ ...refs, storageId, unit: given('unit', values.unit) }, current);
+  if (patchGives(changes, ['memberIds', 'relationIds'])) await assertPeople(values);
+}
+
+/**
+ * Columns of a product or an item saved from a patch: those of the fields given (its storage mode and date with
+ * whether it perishes), its people when one of them is given.
+ * @param {Parsed} values Product or item once patched.
+ * @param {Partial<ShoppingItemInput>} changes Fields given.
+ * @returns {object} Prisma data.
+ */
+const givenShoppingColumns = (values: Parsed, changes: Partial<ShoppingItemInput>) => ({
+  ...givenColumns(fields(values), changes, PERISHABLE_COLUMNS),
+  ...(patchGives(changes, ['memberIds', 'relationIds']) && peopleData(values, 'set')),
+});
 
 // Categories ------------------------------------------------------------------------------------------------------
 
@@ -197,18 +262,24 @@ export async function createProduct(input: ShoppingProductInput): Promise<Shoppi
 }
 
 /**
- * Updates a product of the base list (the lists already made keep their copy).
+ * Changes some fields of a product of the base list (`undefined`: unchanged; null empties a field that may be empty),
+ * checked as the whole product; what the fields given refer to checked, and only their columns written (the lists
+ * already made keep their copy).
  * @param {string} id Product id.
- * @param {ShoppingProductInput} input Product.
+ * @param {Partial<ShoppingProductInput>} changes Fields given.
  * @returns {Promise<ShoppingProduct>} Product.
  */
-export async function updateProduct(id: string, input: ShoppingProductInput): Promise<ShoppingProduct> {
-  const current = await findActive(prisma.shoppingProduct, id, 'Produit');
+export async function updateProduct(id: string, changes: Partial<ShoppingProductInput>): Promise<ShoppingProduct> {
+  const current = await orNotFound(prisma.shoppingProduct.findUnique({ where: { id }, include: withPeople }), 'Produit');
+  refuseArchived(current);
   await assertNotArchived('SHOPPING_BASE_LIST', current.baseListId);
-  const data = await parseShopping(shoppingProductSchema, input, current);
-  await assertBaseList(data.baseListId, { keep: current.baseListId, field: 'baseListId' });
-  const row = fields(data);
-  return prisma.shoppingProduct.update({ where: { id }, data: { ...row, baseListId: data.baseListId, missing: data.missing, ...peopleData(data, 'set') } });
+  const { values } = checkedPatch(shoppingProductSchema, { ...storedFields(current), baseListId: current.baseListId, missing: current.missing }, changes);
+  await assertGivenRefs(values, changes, current);
+  if (patchGives(changes, ['baseListId'])) await assertBaseList(values.baseListId, { keep: current.baseListId, field: 'baseListId' });
+  return prisma.shoppingProduct.update({
+    where: { id },
+    data: { ...givenShoppingColumns(values, changes), ...givenColumns({ baseListId: values.baseListId, missing: values.missing }, changes) },
+  });
 }
 
 /**
@@ -429,21 +500,25 @@ export async function createList({ label, taskIds, baseListIds }: { label: strin
 }
 
 /**
- * Renames a list and attaches it to some tasks (or to none).
+ * Renames a list and / or attaches it to some tasks (or to none): each given alone (`undefined`: unchanged), the tasks
+ * checked when given.
  * @param {string} id List id.
- * @param {{ label: string, taskIds: string[] }} input List.
+ * @param {{ label?: string, taskIds?: string[] }} changes Label and / or tasks.
  * @returns {Promise<ShoppingList>} List.
  */
-export async function updateList(id: string, { label, taskIds }: { label: string; taskIds: string[] }): Promise<ShoppingList> {
+export async function updateList(id: string, { label, taskIds }: { label?: string; taskIds?: string[] }): Promise<ShoppingList> {
   await findOpenList(id);
-  const current = await prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { id: true } });
-  const tasks = connectIds(
-    await assertTasks(
-      taskIds,
-      current.map((task) => task.id),
-    ),
-  );
-  return prisma.shoppingList.update({ where: { id }, data: { label: parseInput(shoppingListLabelSchema, label), tasks: { set: tasks } } });
+  const current = taskIds === undefined ? [] : await prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { id: true } });
+  const tasks =
+    taskIds === undefined
+      ? null
+      : connectIds(
+          await assertTasks(
+            taskIds,
+            current.map((task) => task.id),
+          ),
+        );
+  return prisma.shoppingList.update({ where: { id }, data: { ...(label !== undefined && { label: parseInput(shoppingListLabelSchema, label) }), ...(tasks && { tasks: { set: tasks } }) } });
 }
 
 /**
@@ -575,18 +650,22 @@ export async function addProducts(listId: string, productIds: string[]): Promise
 }
 
 /**
- * Updates an item (its product in the base list stays as it is).
+ * Changes some fields of an item (`undefined`: unchanged; null empties a field that may be empty), checked as the
+ * whole item; what the fields given refer to checked, and only their columns written. Its product in the base list
+ * stays as it is, but its date, which follows the items bought (when the item is, and its date or whether it perishes
+ * changes).
  * @param {string} id Item id.
- * @param {ShoppingItemInput} input Item.
+ * @param {Partial<ShoppingItemInput>} changes Fields given.
  * @returns {Promise<ShoppingItem>} Item.
  */
-export async function updateItem(id: string, input: ShoppingItemInput): Promise<ShoppingItem> {
-  const current = await findItem(id);
+export async function updateItem(id: string, changes: Partial<ShoppingItemInput>): Promise<ShoppingItem> {
+  const current = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
   await assertItemEditable(current);
-  const data = await parseShopping(shoppingItemSchema, input, current);
+  const { values } = checkedPatch(shoppingItemSchema, { ...storedFields(current), optional: current.optional }, changes);
+  await assertGivenRefs(values, changes, current);
   return prisma.$transaction(async (tx) => {
-    const item = await tx.shoppingItem.update({ where: { id }, data: { ...fields(data), optional: data.optional, ...peopleData(data, 'set') } });
-    if (item.productId && item.purchasedAt) await syncExpiry(tx, item.productId);
+    const item = await tx.shoppingItem.update({ where: { id }, data: { ...givenShoppingColumns(values, changes), ...givenColumns({ optional: values.optional }, changes) } });
+    if (item.productId && item.purchasedAt && patchGives(changes, ['perishable', 'expiresAt'])) await syncExpiry(tx, item.productId);
     return item;
   });
 }

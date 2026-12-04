@@ -36,7 +36,7 @@ export function SheetsSettings() {
         items={sheetCategories ?? []}
         usage={sheetUsage}
         schema={labelFormSchema}
-        {...listMutations({ create: mutations.createCategory, update: mutations.updateCategory, remove: mutations.deleteCategory }, undefined, { patch: true })}
+        {...listMutations({ create: mutations.createCategory, update: mutations.updateCategory, remove: mutations.deleteCategory }, undefined)}
       />
       <ShoppingCategories />
       <ShoppingUnits />

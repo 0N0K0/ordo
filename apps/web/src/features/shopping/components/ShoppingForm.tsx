@@ -2,6 +2,8 @@ import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 import { DateField } from '../../../components/inputs/DateField';
 import { PeopleField } from './PeopleField';
 import { listClosed, sheetSourceText } from '../lib/shopping-format';
+import { conservationKeeper } from '../lib/conservation';
+import { useState } from 'react';
 import { itemSelectProps } from '../../../components/items/item-look';
 import { Anchor, Checkbox, Fieldset, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { Link } from 'react-router';
@@ -11,7 +13,7 @@ import { useAppForm, useFieldSave, formCallbacks } from '../../../lib/form';
 import { useCachedItem } from '../../../lib/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 
-import { shoppingKey, useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingList, type ShoppingProduct } from '../api';
+import { shoppingListsKey, useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingList, type ShoppingProduct } from '../api';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
@@ -80,11 +82,11 @@ const shoppingFormValues = (target: ShoppingFormProps['target'], current?: Shopp
 });
 
 /**
- * Input of an item of a list from the values of the form (without the fields of a product).
- * @param {FormValues} values Values.
- * @returns {Omit<FormValues, 'missing' | 'baseListId'>} Input.
+ * Input of an item of a list from the values of the form, or from the fields changed (without the fields of a product).
+ * @param {V} values Values, or fields changed.
+ * @returns {Omit<V, 'missing' | 'baseListId'>} Input.
  */
-const itemInput = (values: FormValues): Omit<FormValues, 'missing' | 'baseListId'> => {
+const itemInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'missing' | 'baseListId'> => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { missing: _missing, baseListId: _baseListId, ...input } = values;
   return input;
@@ -93,8 +95,9 @@ const itemInput = (values: FormValues): Omit<FormValues, 'missing' | 'baseListId
 /**
  * Product of a base list or item of a list: name, category, store, quantity and unit, unit price, link, description and
  * the people it is for; a product is also marked missing or not. A new one is a form with « Ajouter »; an existing one,
- * its panel, saves each field as soon as it changes (texts and numbers on leaving them, `useFieldSave`),
- * the one of the cache followed. An archived product, an item of a closed or archived list are read only.
+ * its panel, saves each field as soon as it changes, that field only (texts and numbers on leaving them,
+ * `useFieldSave`), the one of the cache followed (written from the answer of its save). An archived product, an item
+ * of a closed or archived list are read only.
  * @param {ShoppingFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -113,7 +116,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   });
   // The product, or the item and its list, of the cache, followed (a cell, another tab, the list closed or archived).
   const cachedList = useCachedItem(
-    [...shoppingKey, 'lists'],
+    shoppingListsKey,
     (lists: ShoppingList[]) => lists,
     (list: ShoppingList) => target.kind === 'item' && list.id === target.listId,
   );
@@ -121,24 +124,19 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   const current =
     target.kind === 'product' ? target.product && (data?.shoppingProducts.find((product) => product.id === target.product?.id) ?? target.product) : target.item && (cachedListItem ?? target.item);
 
-  /**
-   * Saves an existing product or item whole, given its values as saved.
-   * @param {Partial<FormValues>} _changes Fields changed.
-   * @param {FormValues} values Values.
-   * @returns {Promise<unknown>} Saved.
-   */
-  const save = async (_changes: Partial<FormValues>, values: FormValues): Promise<unknown> => {
-    if (target.kind === 'product')
-      return mutations.updateProduct.mutateAsync({
-        id: target.product!.id,
-        input: values,
-      });
-    return mutations.updateItem.mutateAsync({ id: target.item!.id, input: itemInput(values) });
-  };
   // An archived product, an item of a closed or archived list (elsewhere too, the panel open): read only (its comments too).
   const readOnly = target.kind === 'product' ? Boolean((current as ShoppingProduct | undefined)?.archived) : Boolean(cachedList && (listClosed(cachedList, context) || cachedList.archived));
+  // Its storage mode and date, kept when it is made not perishable, sent again when it is made perishable again.
+  const [keepConservation] = useState(() => conservationKeeper({ storageId: edited?.storageId ?? null, expiresAt: edited?.expiresAt ?? null }));
   const { form, saving, fieldProps } = useFieldSave(base, {
-    save: edited ? save : null,
+    // The fields changed only (an item has neither reference nor « Manque »).
+    save: edited
+      ? // eslint-disable-next-line no-restricted-syntax -- made perishable again, the storage mode and date it had go with it, kept from the values as saved when it was made not perishable (`conservationKeeper`).
+        (changes, previous) => {
+          const input = keepConservation(changes, previous);
+          return target.kind === 'product' ? mutations.updateProduct.mutateAsync({ id: target.product!.id, input }) : mutations.updateItem.mutateAsync({ id: target.item!.id, input: itemInput(input) });
+        }
+      : null,
     schema,
     saved: current && shoppingFormValues(target, current),
     onBlur: ON_BLUR,

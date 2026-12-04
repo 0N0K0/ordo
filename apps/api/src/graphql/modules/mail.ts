@@ -15,6 +15,7 @@ import { labelMutations, labelObject } from '../label-inputs';
 import { reloaded } from '../reload';
 import { attachmentUrl } from '../../services/core/attachments';
 import { unchecked } from '../unchecked';
+import { patchOf } from '../patch-input';
 
 labelObject('MailLabel', { description: 'Flag of mails (label, color).' });
 
@@ -188,24 +189,38 @@ builder.prismaObject('MailMessage', {
   }),
 });
 
+/**
+ * Settings of a mail account: all required for a new one (`required`), or every one optional for a change of some of
+ * them (omitted: unchanged). An empty password keeps the saved one.
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the settings are required.
+ * @returns {object} Fields.
+ */
+const mailAccountFields = <R extends boolean>(t: InputFields, required: R) => ({
+  label: t.string({ required }),
+  email: t.string({ required }),
+  displayName: t.string({ required }),
+  imapHost: t.string({ required }),
+  imapPort: t.int({ required }),
+  imapSecure: t.boolean({ required }),
+  imapUser: t.string({ required }),
+  imapPassword: t.string({ required }),
+  smtpHost: t.string({ required }),
+  smtpPort: t.int({ required }),
+  smtpSecure: t.boolean({ required }),
+  smtpUser: t.string({ required }),
+  smtpPassword: t.string({ required }),
+  saveSent: t.boolean({ required }),
+});
+
 const MailAccountInput = builder.inputType('MailAccountInput', {
   description: 'Empty passwords keep the saved ones on edition.',
-  fields: (t) => ({
-    label: t.string({ required: true }),
-    email: t.string({ required: true }),
-    displayName: t.string({ required: true }),
-    imapHost: t.string({ required: true }),
-    imapPort: t.int({ required: true }),
-    imapSecure: t.boolean({ required: true }),
-    imapUser: t.string({ required: true }),
-    imapPassword: t.string({ required: true }),
-    smtpHost: t.string({ required: true }),
-    smtpPort: t.int({ required: true }),
-    smtpSecure: t.boolean({ required: true }),
-    smtpUser: t.string({ required: true }),
-    smtpPassword: t.string({ required: true }),
-    saveSent: t.boolean({ required: true }),
-  }),
+  fields: (t) => mailAccountFields(t, true),
+});
+
+const MailAccountPatch = builder.inputType('MailAccountPatch', {
+  description: 'Changes of the settings of an account (omitted fields unchanged; an empty password keeps the saved one).',
+  fields: (t) => mailAccountFields(t, false),
 });
 
 const AttachmentsFromInput = builder.inputType('MailAttachmentsFromInput', {
@@ -306,25 +321,37 @@ const MailSearchPage = builder.objectRef<{ messages: searches.MailSearchHit[]; t
   }),
 });
 
-const MailSearchInput = builder.inputType('MailSearchInput', {
-  fields: (t) => ({
-    label: t.string({ required: true }),
-    accountIds: t.idList({ required: true }),
-    scope: t.string({ required: true, description: 'inbox, all or folder.' }),
-    folder: t.string({ description: 'Folder path, with the folder scope.' }),
-    state: t.string({ required: true, description: 'all, todo or done.' }),
-    labelIds: t.idList({ required: true }),
-    unread: t.boolean({ required: true }),
-    text: t.string({ required: true }),
-    from: t.string(),
-    to: t.string(),
-    subject: t.string(),
-    body: t.string(),
-    since: t.field({ type: 'Date' }),
-    until: t.field({ type: 'Date' }),
-    attachments: t.boolean(),
-    projectId: t.id({ description: 'Only the mails linked to this project (the sent ones too).' }),
-  }),
+/**
+ * Fields of a search folder: its label and main criteria required for a new one (`required`), or every one optional
+ * for a change of some of them (omitted: unchanged).
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the label and main criteria are required.
+ * @returns {object} Fields.
+ */
+const mailSearchFields = <R extends boolean>(t: InputFields, required: R) => ({
+  label: t.string({ required }),
+  accountIds: t.idList({ required }),
+  scope: t.string({ required, description: 'inbox, all or folder.' }),
+  folder: t.string({ description: 'Folder path, with the folder scope.' }),
+  state: t.string({ required, description: 'all, todo or done.' }),
+  labelIds: t.idList({ required }),
+  unread: t.boolean({ required }),
+  text: t.string({ required }),
+  from: t.string(),
+  to: t.string(),
+  subject: t.string(),
+  body: t.string(),
+  since: t.field({ type: 'Date' }),
+  until: t.field({ type: 'Date' }),
+  attachments: t.boolean(),
+  projectId: t.id({ description: 'Only the mails linked to this project (the sent ones too).' }),
+});
+
+const MailSearchInput = builder.inputType('MailSearchInput', { fields: (t) => mailSearchFields(t, true) });
+
+const MailSearchPatch = builder.inputType('MailSearchPatch', {
+  description: 'Changes of a search folder (omitted fields unchanged; a null optional criterion: none).',
+  fields: (t) => mailSearchFields(t, false),
 });
 
 builder.queryFields((t) => ({
@@ -433,8 +460,9 @@ builder.mutationFields((t) => {
     }),
     updateMailAccount: t.prismaField({
       type: 'MailAccount',
-      args: { id: t.arg.id({ required: true }), input: t.arg({ type: MailAccountInput, required: true }) },
-      resolve: async (query, _root, { id, input }) => reloaded(prisma.mailAccount, query, accounts.updateMailAccount(id, input)),
+      description: 'Changes some settings of an account, checked as the whole account; gives it back as saved.',
+      args: { id: t.arg.id({ required: true }), input: t.arg({ type: MailAccountPatch, required: true }) },
+      resolve: async (query, _root, { id, input }) => reloaded(prisma.mailAccount, query, accounts.updateMailAccount(id, patchOf(input, []))),
     }),
     setMailSignature: t.prismaField({
       type: 'MailAccount',
@@ -492,9 +520,12 @@ builder.mutationFields((t) => {
       args: { input: t.arg({ type: MailSearchInput, required: true }) },
       resolve: async (_root, { input }) => (await searches.createSearch(unchecked(input))).id,
     }),
-    updateMailSearch: t.boolean({
-      args: { id: t.arg.id({ required: true }), input: t.arg({ type: MailSearchInput, required: true }) },
-      resolve: (_root, { id, input }) => done(searches.updateSearch(id, unchecked(input))),
+    updateMailSearch: t.prismaField({
+      type: 'MailSearch',
+      description: 'Changes some fields of a search folder, checked as the whole folder; gives it back as saved.',
+      args: { id: t.arg.id({ required: true }), input: t.arg({ type: MailSearchPatch, required: true }) },
+      resolve: (query, _root, { id, input }) =>
+        reloaded(prisma.mailSearch, query, searches.updateSearch(id, unchecked(patchOf(input, ['folder', 'from', 'to', 'subject', 'body', 'since', 'until', 'attachments', 'projectId'])))),
     }),
     deleteMailSearch: t.boolean({
       args: { id: t.arg.id({ required: true }) },

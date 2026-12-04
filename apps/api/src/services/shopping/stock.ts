@@ -37,6 +37,7 @@ import { assertNoneArchived, assertNotArchived, assertActive, findActive, refuse
 import { assertActiveRefs } from './refs';
 import { connectIds } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
+import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 
 type Tx = Prisma.TransactionClient;
 
@@ -71,13 +72,14 @@ export function createLocation(input: StockLocationInput): Promise<StockLocation
 }
 
 /**
- * Renames a place, changes its color or its parent (under another parent, it goes last).
+ * Changes some fields of a place (`undefined`: unchanged), checked as the whole place: its name, color or parent
+ * (under another parent, it goes last).
  * @param {string} id Place.
- * @param {StockLocationInput} input Place.
+ * @param {Partial<StockLocationInput>} changes Fields given.
  * @returns {Promise<StockLocation>} Place.
  */
-export function updateLocation(id: string, input: StockLocationInput): Promise<StockLocation> {
-  return locations.update(id, input);
+export function updateLocation(id: string, changes: Partial<StockLocationInput>): Promise<StockLocation> {
+  return locations.update(id, changes);
 }
 
 /**
@@ -573,18 +575,31 @@ export async function createDelivery(listId: string, input: ShoppingDeliveryInpu
 }
 
 /**
- * Changes a delivery and the items it brings.
+ * Changes some fields of a delivery (`undefined`: unchanged; null empties an optional one), checked as the whole
+ * delivery; only the columns of the fields given written (its place with its address), the items it brings when given.
  * @param {string} id Delivery.
- * @param {ShoppingDeliveryInput} input Delivery.
+ * @param {Partial<ShoppingDeliveryInput>} changes Fields given.
  * @returns {Promise<ShoppingDelivery>} Delivery.
  */
-export async function updateDelivery(id: string, input: ShoppingDeliveryInput): Promise<ShoppingDelivery> {
+export async function updateDelivery(id: string, changes: Partial<ShoppingDeliveryInput>): Promise<ShoppingDelivery> {
   const delivery = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
   await assertNotArchived('SHOPPING_LIST', delivery.listId);
-  const data = parseInput(shoppingDeliverySchema, input);
+  const stored = {
+    label: delivery.label,
+    trackingUrl: delivery.trackingUrl,
+    pickup: delivery.pickup,
+    windowFrom: formatOptionalDay(delivery.windowFrom),
+    windowTo: formatOptionalDay(delivery.windowTo),
+    address: delivery.address,
+    lat: delivery.lat,
+    lon: delivery.lon,
+    // Its items are read and written only when given (no rule ties them to its other fields).
+    itemIds: [],
+  };
+  const { values } = checkedPatch(shoppingDeliverySchema, stored, changes);
   return prisma.$transaction(async (tx) => {
-    await assignItems(tx, delivery.listId, id, data.itemIds);
-    return tx.shoppingDelivery.update({ where: { id }, data: deliveryFields(data) });
+    if (patchGives(changes, ['itemIds'])) await assignItems(tx, delivery.listId, id, values.itemIds);
+    return tx.shoppingDelivery.update({ where: { id }, data: givenColumns(deliveryFields(values), changes, [['address', 'lat', 'lon']]) });
   });
 }
 

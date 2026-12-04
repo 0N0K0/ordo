@@ -144,7 +144,7 @@ export function useEntryCellSave() {
   const { updateEntry } = useTreasuryMutations();
   return (entry: TreasuryEntry | ForecastEntry, change: Partial<EntryValues>, done?: string | SaveCallbacks) =>
     updateEntry.mutate(
-      { id: entry.id, input: entryPatch(change, { ...entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId }), ...change }) },
+      { id: entry.id, input: entryPatch(change, entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId })) },
       typeof done === 'string' ? toastCallbacks(done) : (done ?? ON_ERROR),
     );
 }

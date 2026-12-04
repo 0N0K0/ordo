@@ -35,8 +35,8 @@ const listSchema = shoppingListFormSchema;
 type ListValues = z.input<typeof listSchema>;
 
 /**
- * Name and tasks of a list, each saved as soon as it changes (the name on leaving it, `useFieldSave`),
- * the list of the cache followed.
+ * Name and tasks of a list, each saved as soon as it changes, that field only (the name on leaving it,
+ * `useFieldSave`), the list of the cache followed (written from the answer of its save).
  * @param {{ list: ShoppingList }} props Component props.
  * @returns {JSX.Element} Panel.
  */
@@ -47,7 +47,7 @@ function ListForm({ list }: { list: ShoppingList }) {
   const current = lists?.find((item) => item.id === list.id) ?? list;
   const base = useAppForm<ListValues>({ initialValues: { label: list.label, taskIds: list.taskIds }, schema: listSchema });
   const { form, saving } = useFieldSave(base, {
-    save: (_changes, values) => updateList.mutateAsync({ id: list.id, label: values.label, taskIds: values.taskIds }),
+    save: (changes) => updateList.mutateAsync({ id: list.id, ...changes }),
     schema: listSchema,
     saved: { label: current.label, taskIds: current.taskIds },
     onBlur: ['label'],

@@ -24,8 +24,8 @@ const searchValues = (search: MailSearch): SearchValues => ({ ...EMPTY_MAIL_SEAR
 
 /**
  * Search folder: label, accounts, folders looked into, done state, flags, unread only, text. Kept in Ordo, it is
- * not created on the mail server. A new one is created by its button; an existing one is saved field by field
- * (the whole folder each time).
+ * not created on the mail server. A new one is created by its button; an existing one is saved field by field, that
+ * field only (its folder given back written in the cache; a criterion changed, its mails found again).
  * @param {{ search?: MailSearch, initial?: MailSearchCriteria, onDone: (id?: string) => void }} props Search edited (none: new), criteria of a new one, and close (given the new id).
  * @returns {JSX.Element} Form.
  */
@@ -41,7 +41,7 @@ export function MailSearchForm({ search, initial, onDone }: { search?: MailSearc
     schema: mailSearchSchema,
   });
   const { form, saving } = useFieldSave(base, {
-    save: search ? (_changes, input) => update.mutateAsync({ id: search.id, input: input as MailSearchInput }) : null,
+    save: search ? (changes) => update.mutateAsync({ id: search.id, input: changes as Partial<MailSearchInput> }) : null,
     schema: mailSearchSchema,
     saved: current && searchValues(current),
     onBlur: ['label', 'text', 'from', 'to', 'subject', 'body'],

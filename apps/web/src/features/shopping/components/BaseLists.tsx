@@ -76,7 +76,7 @@ export function BaseLists() {
             created = createdId(await mutations.createBaseList.mutateAsync({ label }));
             return created;
           }}
-          update={(id, { label }) => mutations.renameBaseList.mutateAsync({ id, label })}
+          update={(id, { label }) => (label === undefined ? Promise.resolve() : mutations.renameBaseList.mutateAsync({ id, label }))}
           onDone={() => {
             close();
             if (created) select(created);

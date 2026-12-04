@@ -24,7 +24,7 @@ export function useProjectStatusItems(): SettingsItemKind<ProjectStatus> & WithR
   const create = useCreateProjectStatus();
   const update = useUpdateProjectStatus();
   const remove = useDeleteProjectStatus();
-  return { kind: 'PROJECT_STATUS', shownIn: [projectTreeQueryKey], schema: labelFormSchema, ...listMutations({ create, update, remove }, undefined, { patch: true }) };
+  return { kind: 'PROJECT_STATUS', shownIn: [projectTreeQueryKey], schema: labelFormSchema, ...listMutations({ create, update, remove }, undefined) };
 }
 
 /**
@@ -35,5 +35,5 @@ export function useProjectCategoryItems(): SettingsItemKind<ProjectCategory> & W
   const create = useCreateProjectCategory();
   const update = useUpdateProjectCategory();
   const remove = useDeleteProjectCategory();
-  return { kind: 'PROJECT_CATEGORY', shownIn: [projectTreeQueryKey], schema: labelFormSchema, ...listMutations({ create, update, remove }, undefined, { patch: true }) };
+  return { kind: 'PROJECT_CATEGORY', shownIn: [projectTreeQueryKey], schema: labelFormSchema, ...listMutations({ create, update, remove }, undefined) };
 }

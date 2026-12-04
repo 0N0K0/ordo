@@ -19,7 +19,6 @@ import * as fmt from '../../../lib/format';
 import { ON_ERROR } from '../../../lib/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { sheetsKey, useSheetCategories, useSheetMutations, useSheets, type Sheet } from '../api';
-import { sheetInput } from '../lib/sheet-format';
 import { useSheetColumns } from '../hooks/use-sheet-columns';
 import { archiveItemsAction, rowMenuEntry, duplicateRowsAction, type DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
@@ -58,7 +57,7 @@ export function SheetsTable({ projectId = null }: { projectId?: string | null })
   const cellLabelOf = bulkCellLabels(view, (sheet) => sheet.label);
   const bulk = bulkSaver<Sheet, { projectId?: string | null; categoryIds?: string[] }>(
     view,
-    (sheet, change) => !sheet.archived && update.mutate({ id: sheet.id, input: sheetInput(sheet, change) }, ON_ERROR),
+    (sheet, change) => !sheet.archived && update.mutate({ id: sheet.id, input: change }, ON_ERROR),
   );
 
   /**

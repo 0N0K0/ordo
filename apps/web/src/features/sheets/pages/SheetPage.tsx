@@ -108,8 +108,9 @@ type SheetValues = SheetInput & Record<string, unknown>;
 const sheetValues = (sheet: SheetDetail): SheetValues => sheetInput(sheet, {});
 
 /**
- * Name, project, categories and note of a sheet, each saved as soon as it changes (the texts on leaving them,
- * `useFieldSave`, `SaveStatus`), the sheet of the cache followed; read only when it is archived. Its saved timers
+ * Name, project, categories and note of a sheet, each saved as soon as it changes, that field only (the texts on
+ * leaving them, `useFieldSave`, `SaveStatus`), the sheet given back written in the cache and followed; read only when
+ * it is archived. Its saved timers
  * (« Minuteurs », saved on their own).
  * @param {{ sheet: SheetDetail }} props Sheet.
  * @returns {JSX.Element} Fields.
@@ -120,7 +121,7 @@ function SheetFields({ sheet }: { sheet: SheetDetail }) {
   const { context } = useTaskContext();
   const base = useAppForm<SheetValues>({ initialValues: sheetValues(sheet), schema: sheetSchema });
   const { form, saving } = useFieldSave(base, {
-    save: (_changes, values) => update.mutateAsync({ id: sheet.id, input: { ...values, note: values.note || null } }),
+    save: (changes) => update.mutateAsync({ id: sheet.id, input: { ...changes, ...(changes.note !== undefined && { note: changes.note || null }) } }),
     schema: sheetSchema,
     saved: sheetValues(sheet),
     onBlur: ['label', 'note'],

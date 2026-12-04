@@ -67,6 +67,6 @@ export function useTaskAutomationItems(context: TaskContext | null): SettingsIte
       // An empty filter: every task.
       condition: values.condition.children.length ? values.condition : null,
       actions: values.actions,
-    }), { patch: true }),
+    })),
   };
 }

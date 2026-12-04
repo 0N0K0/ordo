@@ -11,7 +11,7 @@ import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { EditableNumber, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { DataTable, type RowMove } from '../../../components/data-table/table/DataTable';
-import { groupingOfColumn, inputOf, moveToGroup, placeInGroup, sheetSourceText, type ShoppingFields } from '../lib/shopping-format';
+import { groupingOfColumn, moveToGroup, placeInGroup, sheetSourceText, type ShoppingFields } from '../lib/shopping-format';
 import classes from './Shopping.module.css';
 import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
 import type { DataView } from '../../../components/data-table/views/use-data-view';
@@ -41,8 +41,8 @@ interface ShoppingTableProps<T extends ShoppingFields> {
   readOnly?: boolean;
   /** A row that cannot be changed (an archived product), shown dimmed. Optional. */
   rowReadOnly?: (row: T) => boolean;
-  /** Saves a row changed in place or moved to another category (or store). */
-  onSave: (row: T, input: ShoppingItemInput) => void;
+  /** Saves the fields of a row changed in place or moved to another category (or store): those changed only. */
+  onSave: (row: T, changes: Partial<ShoppingItemInput>) => void;
   /** State a click switches on a row (missing, or bought), before its fields; changed in bulk too. */
   toggle: ShoppingToggle<T>;
   /** Badge after the name. */
@@ -103,7 +103,7 @@ export function ShoppingTable<T extends ShoppingFields>({
   const grouping = groupingOfColumn(view.groupColumn?.id);
   // A change in a cell saves its row, or every row of the bulk selection of its column.
   const cellLabelOf = bulkCellLabels(view, (item) => item.label);
-  const saveCell = bulkSaver<T, Partial<ShoppingItemInput>>(view, (row, patch) => Object.keys(patch).length > 0 && onSave(row, { ...inputOf(row), ...patch }));
+  const saveCell = bulkSaver<T, Partial<ShoppingItemInput>>(view, (row, patch) => Object.keys(patch).length > 0 && onSave(row, patch));
   // The toggle of a row, or of every row of its bulk selection (all at once).
   const saveToggle = (row: T, on: boolean) =>
     bulkSaver<T, boolean>(
@@ -123,7 +123,7 @@ export function ShoppingTable<T extends ShoppingFields>({
     const row = items.find((item) => item.id === move.key);
     if (row && rowReadOnly?.(row)) return;
     const change = row ? moveToGroup(row, grouping, move.fromGroupKey || null, move.groupKey || null) : null;
-    if (row && change) onSave(row, { ...inputOf(row), ...change });
+    if (row && change) onSave(row, change);
   };
 
   /**

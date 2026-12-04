@@ -32,13 +32,14 @@ const PAYLOAD_FIELDS: Partial<Record<keyof EntryValues, readonly string[]>> = {
 
 /**
  * Patch of an entry from fields of its values changed: the fields of its input they give only (`entryPayload` of the
- * values as saved), never the whole entry; its lines (its split, one field) only when they change, or when its
+ * values once changed), never the whole entry; its lines (its split, one field) only when they change, or when its
  * direction signs them again.
  * @param {Partial<EntryValues>} changes Fields changed.
- * @param {EntryValues} values Values of the entry once changed (its direction and amount sign the amounts).
+ * @param {EntryValues} previous Values of the entry before the change (its direction and amount sign the amounts).
  * @returns {Partial<TreasuryEntryInput>} Patch.
  */
-export function entryPatch(changes: Partial<EntryValues>, values: EntryValues): Partial<TreasuryEntryInput> {
+export function entryPatch(changes: Partial<EntryValues>, previous: EntryValues): Partial<TreasuryEntryInput> {
+  const values = { ...previous, ...changes };
   const payload: Record<string, unknown> = entryPayload(values);
   const fields = new Set<string>(Object.keys(changes).flatMap((field) => PAYLOAD_FIELDS[field as keyof EntryValues] ?? [field]));
   // Not split: changing its direction leaves its lines alone.
