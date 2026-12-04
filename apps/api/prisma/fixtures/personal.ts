@@ -23,7 +23,7 @@ import {
 import { createView } from '../../src/services/tasks/task-views';
 import { createTimeEntry } from '../../src/services/tasks/time-entries';
 import { createAccount, realizeForecast } from '../../src/services/treasury/treasury';
-import { saveBudget } from '../../src/services/treasury/treasury-budgets';
+import { createBudget } from '../../src/services/treasury/treasury-budgets';
 import { createCounterparty, createPaymentMethod } from '../../src/services/treasury/treasury-settings';
 import { addMember, saveContext, saveRelation } from '../../src/services/treasury/treasury-team';
 import { saveDefaultScheduleKind, saveScheduleType, subscribeScheduleKind } from '../../src/services/calendar/work-schedules';
@@ -342,9 +342,9 @@ export async function seedPersonal({
     ['Loisirs', 80, { memberId: tom.id }],
     ['Loisirs', 900, { contextId: holidaysContext, repeatEvery: null }],
   ] as const) {
-    await saveBudget(null, { month, memberId: null, contextId: null, repeatEvery: 1, repeatUntil: null, ...changes, categoryId: out(name)!, amount });
+    await createBudget({ month, memberId: null, contextId: null, repeatEvery: 1, repeatUntil: null, ...changes, categoryId: out(name)!, amount });
   }
-  await saveBudget(null, { month, memberId: null, contextId: null, repeatEvery: 1, repeatUntil: null, categoryId: categoryIds.get('IN:Salaires')!, amount: 2650 });
+  await createBudget({ month, memberId: null, contextId: null, repeatEvery: 1, repeatUntil: null, categoryId: categoryIds.get('IN:Salaires')!, amount: 2650 });
 
   // --- Shopping --------------------------------------------------------------------------------------------
   const market = (await shoppingStores.create({ label: 'Marché', color: '#40c057' })).id;

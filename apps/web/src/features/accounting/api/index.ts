@@ -1,18 +1,18 @@
-import { accountingQueryKey, tasksQueryKey } from '../../../lib/query-keys';
+import { accountingDocumentKey, accountingQueryKey, tasksQueryKey } from '../../../lib/query-keys';
 import { useQuery } from '@tanstack/react-query';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import type {
   AccountingDocumentType,
   ClientContactInput,
-  ClientDetailsInput,
   ClientServiceInput,
   CompanyProfileFieldsFragment,
-  CompanyProfileInput,
   ClientBillingQuery,
   ClientContactsQuery,
 } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
+import type { ClientDetailsInput, CompanyProfileInput } from '@ordo/shared';
 
 export type CompanyProfile = CompanyProfileFieldsFragment;
 export type ClientBilling = NonNullable<ClientBillingQuery['client']>;
@@ -73,39 +73,57 @@ const DocumentSequencesDocument = graphql(`
   }
 `);
 
+graphql(`
+  fragment ClientServiceFields on ClientService {
+    id
+    label
+    address
+    email
+    phones
+  }
+`);
+
+graphql(`
+  fragment ClientContactFields on ClientContact {
+    id
+    serviceId
+    firstName
+    lastName
+    email
+    jobTitle
+    phones
+    archived
+  }
+`);
+
+graphql(`
+  fragment ClientDetailsFields on Client {
+    id
+    name
+    archived
+    kind
+    firstName
+    lastName
+    address
+    email
+    phones
+    website
+    vatNumber
+    siren
+    siret
+    activityCode
+  }
+`);
+
 const ClientBillingDocument = graphql(`
   query ClientBilling($id: ID!) {
     client(id: $id) {
-      id
-      name
-      archived
-      kind
-      firstName
-      lastName
-      address
-      email
-      phones
-      website
-      vatNumber
-      siren
-      siret
-      activityCode
+      ...ClientDetailsFields
       services {
-        id
-        label
-        address
-        email
-        phones
+        ...ClientServiceFields
       }
       contacts {
-        id
-        serviceId
-        firstName
-        lastName
-        email
-        jobTitle
-        phones
-        archived
+        ...ClientContactFields
       }
     }
   }
@@ -130,9 +148,9 @@ const ClientContactsDocument = graphql(`
 `);
 
 const UpdateCompanyProfileDocument = graphql(`
-  mutation UpdateCompanyProfile($input: CompanyProfileInput!) {
+  mutation UpdateCompanyProfile($input: CompanyProfilePatch!) {
     updateCompanyProfile(input: $input) {
-      name
+      ...CompanyProfileFields
     }
   }
 `);
@@ -152,9 +170,9 @@ const SetDocumentSequenceDocument = graphql(`
 `);
 
 const UpdateClientDetailsDocument = graphql(`
-  mutation UpdateClientDetails($id: ID!, $input: ClientDetailsInput!) {
+  mutation UpdateClientDetails($id: ID!, $input: ClientDetailsPatch!) {
     updateClientDetails(id: $id, input: $input) {
-      id
+      ...ClientDetailsFields
     }
   }
 `);
@@ -168,9 +186,10 @@ const CreateClientServiceDocument = graphql(`
 `);
 
 const UpdateClientServiceDocument = graphql(`
-  mutation UpdateClientService($id: ID!, $input: ClientServiceInput!) {
+  mutation UpdateClientService($id: ID!, $input: ClientServicePatch!) {
     updateClientService(id: $id, input: $input) {
-      id
+      clientId
+      ...ClientServiceFields
     }
   }
 `);
@@ -190,9 +209,10 @@ const CreateClientContactDocument = graphql(`
 `);
 
 const UpdateClientContactDocument = graphql(`
-  mutation UpdateClientContact($id: ID!, $input: ClientContactInput!) {
+  mutation UpdateClientContact($id: ID!, $input: ClientContactPatch!) {
     updateClientContact(id: $id, input: $input) {
-      id
+      clientId
+      ...ClientContactFields
     }
   }
 `);
@@ -205,13 +225,20 @@ const DeleteClientContactDocument = graphql(`
 
 export { accountingQueryKey };
 
+/** Key of the business profile. */
+const companyKey = [...accountingQueryKey, 'company'];
+
+/** Key of the billing of a client (its details, services and contacts), followed by its id. */
+const clientBillingKey = [...accountingQueryKey, 'client'];
+
+
 /**
  * The user's business profile.
  * @returns {UseQueryResult} Query state.
  */
 export function useCompanyProfile() {
   return useQuery({
-    queryKey: [...accountingQueryKey, 'company'],
+    queryKey: companyKey,
     queryFn: async () => (await execute(CompanyProfileDocument)).companyProfile,
   });
 }
@@ -235,7 +262,7 @@ export function useDocumentSequences(year: number) {
  */
 export function useClientBilling(id: string) {
   return useQuery({
-    queryKey: [...accountingQueryKey, 'client', id],
+    queryKey: [...clientBillingKey, id],
     queryFn: async () => (await execute(ClientBillingDocument, { id })).client,
   });
 }
@@ -265,7 +292,12 @@ export function useAccountingMutation<TVariables, TResult>(mutationFn: (variable
  */
 export function useCompanyMutations() {
   return {
-    update: useAccountingMutation(async (input: CompanyProfileInput) => (await execute(UpdateCompanyProfileDocument, { input })).updateCompanyProfile),
+    // Some fields: the profile written from the answer; the documents open reloaded (a draft shows the company as it is).
+    update: useInvalidatingMutation(async (input: Partial<CompanyProfileInput>) => (await execute(UpdateCompanyProfileDocument, { input })).updateCompanyProfile, {
+      invalidate: [accountingDocumentKey],
+      holds: [companyKey],
+      written: (queryClient, profile) => queryClient.setQueryData(companyKey, profile),
+    }),
     setLogo: useAccountingMutation(async (file: File | null) => (await execute(SetCompanyLogoDocument, { file })).setCompanyLogo),
     setSequence: useAccountingMutation(
       async (variables: { type: AccountingDocumentType; year: number; nextNumber: number }) => (await execute(SetDocumentSequenceDocument, variables)).setDocumentSequence,
@@ -281,12 +313,29 @@ export function useClientPartyMutations() {
   // A contributor linked to a contact shows its email and phones: the contributors are refreshed too.
   const contactChanged = { invalidate: [accountingQueryKey, tasksQueryKey] };
   return {
-    updateDetails: useAccountingMutation(async (variables: { id: string; input: ClientDetailsInput }) => (await execute(UpdateClientDetailsDocument, variables)).updateClientDetails),
+    // Some fields of a client, a service or a contact: written from the answer in the billing of the client; the
+    // documents open reloaded (a draft shows its client as it is).
+    updateDetails: useInvalidatingMutation(async (variables: { id: string; input: Partial<ClientDetailsInput> }) => (await execute(UpdateClientDetailsDocument, variables)).updateClientDetails, {
+      invalidate: [accountingDocumentKey],
+      holds: [clientBillingKey],
+      written: (queryClient, client) => patchQuery<ClientBilling | null>(queryClient, [...clientBillingKey, client.id], (data) => data && { ...data, ...client }),
+    }),
     createService: useAccountingMutation(async (variables: { clientId: string; input: ClientServiceInput }) => (await execute(CreateClientServiceDocument, variables)).createClientService),
-    updateService: useAccountingMutation(async (variables: { id: string; input: ClientServiceInput }) => (await execute(UpdateClientServiceDocument, variables)).updateClientService),
+    updateService: useInvalidatingMutation(async (variables: { id: string; input: Partial<ClientServiceInput> }) => (await execute(UpdateClientServiceDocument, variables)).updateClientService, {
+      invalidate: [accountingDocumentKey],
+      holds: [clientBillingKey],
+      written: (queryClient, service) =>
+        patchQuery<ClientBilling | null>(queryClient, [...clientBillingKey, service.clientId], (data) => data && { ...data, services: replacedById(data.services, service) }),
+    }),
     deleteService: useAccountingMutation(async (id: string) => (await execute(DeleteClientServiceDocument, { id })).deleteClientService),
     createContact: useAccountingMutation(async (variables: { clientId: string; input: ClientContactInput }) => (await execute(CreateClientContactDocument, variables)).createClientContact),
-    updateContact: useInvalidatingMutation(async (variables: { id: string; input: ClientContactInput }) => (await execute(UpdateClientContactDocument, variables)).updateClientContact, contactChanged),
+    // Its name, email or phones: also the contacts of every client and the contributors linked to it.
+    updateContact: useInvalidatingMutation(async (variables: { id: string; input: Partial<ClientContactInput> }) => (await execute(UpdateClientContactDocument, variables)).updateClientContact, {
+      invalidate: ({ input }) => touchedKeys(input, { serviceId: [accountingDocumentKey], jobTitle: [accountingDocumentKey] }, [accountingDocumentKey, [...accountingQueryKey, 'contacts'], tasksQueryKey]),
+      holds: [clientBillingKey],
+      written: (queryClient, contact) =>
+        patchQuery<ClientBilling | null>(queryClient, [...clientBillingKey, contact.clientId], (data) => data && { ...data, contacts: replacedById(data.contacts, contact) }),
+    }),
     deleteContact: useInvalidatingMutation(async (id: string) => (await execute(DeleteClientContactDocument, { id })).deleteClientContact, contactChanged),
   };
 }

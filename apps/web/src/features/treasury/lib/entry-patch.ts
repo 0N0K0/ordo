@@ -1,0 +1,47 @@
+import { ruleApart, type TreasuryEntryInput } from '@ordo/shared';
+import type { EntryValues } from './entry-values';
+
+/**
+ * Input of an entry saved from its values: the amount signed by its direction, no repetition for an actual entry (a
+ * forecast's: its rhythm and its exceptions apart, `ruleApart`), no settlement for a forecast.
+ * @param {EntryValues} input Values.
+ * @returns {object} Input of the save.
+ */
+export function entryPayload(input: EntryValues) {
+  const { direction, ...fields } = input;
+  return {
+    ...fields,
+    amount: direction === 'IN' ? input.amount : -input.amount,
+    ...(input.status === 'FORECAST' && input.recurrence ? ruleApart(input.recurrence) : { recurrence: null, exceptions: [] }),
+    allocations: input.status === 'ACTUAL' ? input.allocations : [],
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    lines: input.lines.map(({ links: _links, ...line }) => ({ ...line, value: line.mode === 'AMOUNT' && direction === 'OUT' ? -line.value : line.value })),
+  };
+}
+
+/**
+ * Fields of the input of an entry a change of a field of its values sends: its direction signs its amount and the
+ * amounts of its lines; its status, which repetition and which documents settled it keeps; its repetition, its
+ * rule and its exceptions apart. The others are fields of the input of the same name.
+ */
+const PAYLOAD_FIELDS: Partial<Record<keyof EntryValues, readonly string[]>> = {
+  direction: ['amount', 'lines'],
+  status: ['status', 'recurrence', 'exceptions', 'allocations'],
+  recurrence: ['recurrence', 'exceptions'],
+};
+
+/**
+ * Patch of an entry from fields of its values changed: the fields of its input they give only (`entryPayload` of the
+ * values as saved), never the whole entry; its lines (its split, one field) only when they change, or when its
+ * direction signs them again.
+ * @param {Partial<EntryValues>} changes Fields changed.
+ * @param {EntryValues} values Values of the entry once changed (its direction and amount sign the amounts).
+ * @returns {Partial<TreasuryEntryInput>} Patch.
+ */
+export function entryPatch(changes: Partial<EntryValues>, values: EntryValues): Partial<TreasuryEntryInput> {
+  const payload: Record<string, unknown> = entryPayload(values);
+  const fields = new Set<string>(Object.keys(changes).flatMap((field) => PAYLOAD_FIELDS[field as keyof EntryValues] ?? [field]));
+  // Not split: changing its direction leaves its lines alone.
+  if (!values.lines.length && changes.lines === undefined) fields.delete('lines');
+  return Object.fromEntries([...fields].filter((field) => field in payload).map((field) => [field, payload[field]])) as Partial<TreasuryEntryInput>;
+}

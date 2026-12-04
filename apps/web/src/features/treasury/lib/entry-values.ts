@@ -8,7 +8,8 @@ import { cachedItem } from '../../../lib/mutation';
 import { copyName } from '../../../lib/text';
 import { treasuryKey, useTreasuryMutations, type ForecastEntry, type TreasuryEntry } from '../api';
 import { newSplitLine, type LineLink, type LineValues } from './lines';
-import { directionOf, ruleApart, storedRepetition } from '@ordo/shared';
+import { directionOf, storedRepetition } from '@ordo/shared';
+import { entryPatch, entryPayload } from './entry-patch';
 
 /** Values of the entry form (and of an entry changed in a cell of a table). */
 export interface EntryValues extends Record<string, unknown> {
@@ -134,33 +135,16 @@ export function linesChange(values: EntryValues, lines: LineValues[], linked: Li
 }
 
 /**
- * Input of an entry saved from its values: the amount signed by its direction, no repetition for an actual entry (a
- * forecast's: its rhythm and its exceptions apart, `ruleApart`), no settlement for a forecast.
- * @param {EntryValues} input Values.
- * @returns {object} Input of the save.
- */
-export function entryPayload(input: EntryValues) {
-  const { direction, ...fields } = input;
-  return {
-    ...fields,
-    amount: direction === 'IN' ? input.amount : -input.amount,
-    ...(input.status === 'FORECAST' && input.recurrence ? ruleApart(input.recurrence) : { recurrence: null, exceptions: [] }),
-    allocations: input.status === 'ACTUAL' ? input.allocations : [],
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    lines: input.lines.map(({ links: _links, ...line }) => ({ ...line, value: line.mode === 'AMOUNT' && direction === 'OUT' ? -line.value : line.value })),
-  };
-}
-
-/**
- * Saving of fields of an entry changed in the cells of a table (or from an occurrence of a forecast): the rest of the
- * entry kept as it is; a success toast when given, or callbacks of its own (a toast with « Annuler »).
+ * Saving of fields of an entry changed in the cells of a table (or from an occurrence of a forecast): those fields
+ * only (`entryPatch`), the rest of the entry kept as it is; a success toast when given, or callbacks of its own (a
+ * toast with « Annuler »).
  * @returns {(entry: TreasuryEntry | ForecastEntry, change: Partial<EntryValues>, done?: string | SaveCallbacks) => void} Save.
  */
 export function useEntryCellSave() {
   const { updateEntry } = useTreasuryMutations();
   return (entry: TreasuryEntry | ForecastEntry, change: Partial<EntryValues>, done?: string | SaveCallbacks) =>
     updateEntry.mutate(
-      { id: entry.id, input: entryPayload({ ...entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId }), ...change }) as never },
+      { id: entry.id, input: entryPatch(change, { ...entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId }), ...change }) },
       typeof done === 'string' ? toastCallbacks(done) : (done ?? ON_ERROR),
     );
 }

@@ -4,10 +4,11 @@ import { prisma } from '../../db';
 import * as parties from '../../services/accounting/client-parties';
 import * as company from '../../services/accounting/company';
 import { BY_POSITION } from '../../services/core/ordering';
-import { builder } from '../builder';
+import { builder, type InputFields } from '../builder';
 import { currentWorkspaceId } from '../../workspace-context';
 import { reloaded } from '../reload';
 import { unchecked } from '../unchecked';
+import { patchOf } from '../patch-input';
 import { attachmentUrl } from '../../services/core/attachments';
 
 export const AccountingDocumentTypeEnum = builder.enumType('AccountingDocumentType', { values: ACCOUNTING_DOCUMENT_TYPES });
@@ -128,70 +129,96 @@ const DocumentSequence = builder.objectRef<company.SequenceInfo>('DocumentSequen
   }),
 });
 
-const ClientDetailsInput = builder.inputType('ClientDetailsInput', {
+const ClientDetailsPatch = builder.inputType('ClientDetailsPatch', {
+  description: 'Changes of the billing details of a client (omitted fields unchanged).',
   fields: (t) => ({
-    kind: t.field({ type: ClientKindEnum, required: true }),
-    firstName: t.string({ required: true }),
-    lastName: t.string({ required: true }),
+    kind: t.field({ type: ClientKindEnum }),
+    firstName: t.string(),
+    lastName: t.string(),
     address: t.field({ type: 'JSON' }),
-    email: t.string({ required: true }),
-    phones: t.field({ type: 'JSON', required: true }),
-    website: t.string({ required: true }),
-    vatNumber: t.string({ required: true }),
-    siren: t.string({ required: true }),
-    siret: t.string({ required: true }),
-    activityCode: t.string({ required: true }),
+    email: t.string(),
+    phones: t.field({ type: 'JSON' }),
+    website: t.string(),
+    vatNumber: t.string(),
+    siren: t.string(),
+    siret: t.string(),
+    activityCode: t.string(),
   }),
 });
 
-const ClientServiceInput = builder.inputType('ClientServiceInput', {
-  fields: (t) => ({
-    label: t.string({ required: true }),
-    address: t.field({ type: 'JSON' }),
-    email: t.string({ required: true }),
-    phones: t.field({ type: 'JSON', required: true }),
-  }),
+/**
+ * Fields of a service of a client: required for a new one (`required`), or every field optional for a change of some
+ * of them (omitted: unchanged).
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the fields are required.
+ * @returns {object} Fields.
+ */
+const clientServiceFields = <R extends boolean>(t: InputFields, required: R) => ({
+  label: t.string({ required }),
+  address: t.field({ type: 'JSON' }),
+  email: t.string({ required }),
+  phones: t.field({ type: 'JSON', required }),
 });
 
-const ClientContactInput = builder.inputType('ClientContactInput', {
-  fields: (t) => ({
-    serviceId: t.id(),
-    firstName: t.string({ required: true }),
-    lastName: t.string({ required: true }),
-    email: t.string({ required: true }),
-    jobTitle: t.string({ required: true }),
-    phones: t.field({ type: 'JSON', required: true }),
-  }),
+const ClientServiceInput = builder.inputType('ClientServiceInput', { fields: (t) => clientServiceFields(t, true) });
+
+const ClientServicePatch = builder.inputType('ClientServicePatch', {
+  description: 'Changes of a service of a client (omitted fields unchanged; a null address: none).',
+  fields: (t) => clientServiceFields(t, false),
 });
 
-const CompanyProfileInput = builder.inputType('CompanyProfileInput', {
+/**
+ * Fields of a contact of a client: required for a new one (`required`), or every field optional for a change of some
+ * of them (omitted: unchanged).
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the fields are required.
+ * @returns {object} Fields.
+ */
+const clientContactFields = <R extends boolean>(t: InputFields, required: R) => ({
+  serviceId: t.id(),
+  firstName: t.string({ required }),
+  lastName: t.string({ required }),
+  email: t.string({ required }),
+  jobTitle: t.string({ required }),
+  phones: t.field({ type: 'JSON', required }),
+});
+
+const ClientContactInput = builder.inputType('ClientContactInput', { fields: (t) => clientContactFields(t, true) });
+
+const ClientContactPatch = builder.inputType('ClientContactPatch', {
+  description: 'Changes of a contact of a client (omitted fields unchanged; a null service: none).',
+  fields: (t) => clientContactFields(t, false),
+});
+
+const CompanyProfilePatch = builder.inputType('CompanyProfilePatch', {
+  description: 'Changes of the business profile (omitted fields unchanged).',
   fields: (t) => ({
-    name: t.string({ required: true }),
+    name: t.string(),
     contact: t.string(),
-    legalForm: t.string({ required: true }),
-    capital: t.string({ required: true }),
-    registration: t.string({ required: true }),
-    siren: t.string({ required: true }),
-    siret: t.string({ required: true }),
-    activityCode: t.string({ required: true }),
-    vatNumber: t.string({ required: true }),
-    vatApplicable: t.boolean({ required: true }),
-    vatExemptionText: t.string({ required: true }),
+    legalForm: t.string(),
+    capital: t.string(),
+    registration: t.string(),
+    siren: t.string(),
+    siret: t.string(),
+    activityCode: t.string(),
+    vatNumber: t.string(),
+    vatApplicable: t.boolean(),
+    vatExemptionText: t.string(),
     address: t.field({ type: 'JSON' }),
-    email: t.string({ required: true }),
-    phone: t.string({ required: true }),
-    website: t.string({ required: true }),
-    bankName: t.string({ required: true }),
-    accountHolder: t.string({ required: true }),
-    iban: t.string({ required: true }),
-    bic: t.string({ required: true }),
-    paymentTerms: t.string({ required: true }),
-    paymentDays: t.int({ required: true }),
-    paymentMethods: t.string({ required: true }),
-    lateInterest: t.string({ required: true }),
-    otherMentions: t.string({ required: true }),
-    referenceLabel: t.string({ required: true }),
-    quoteValidityDays: t.int({ required: true }),
+    email: t.string(),
+    phone: t.string(),
+    website: t.string(),
+    bankName: t.string(),
+    accountHolder: t.string(),
+    iban: t.string(),
+    bic: t.string(),
+    paymentTerms: t.string(),
+    paymentDays: t.int(),
+    paymentMethods: t.string(),
+    lateInterest: t.string(),
+    otherMentions: t.string(),
+    referenceLabel: t.string(),
+    quoteValidityDays: t.int(),
   }),
 });
 
@@ -227,13 +254,10 @@ builder.queryFields((t) => ({
 builder.mutationFields((t) => ({
   updateCompanyProfile: t.prismaField({
     type: 'CompanyProfile',
-    args: { input: t.arg({ type: CompanyProfileInput, required: true }) },
+    description: 'Changes some fields of the business profile, checked as the whole profile; gives it back as saved.',
+    args: { input: t.arg({ type: CompanyProfilePatch, required: true }) },
     resolve: async (query, _root, { input }) => {
-      await company.updateCompanyProfile({
-        ...input,
-        contact: unchecked(input.contact ?? null),
-        address: unchecked(input.address ?? null),
-      });
+      await company.updateCompanyProfile(unchecked(patchOf(input, ['contact', 'legalForm', 'capital', 'registration', 'siren', 'siret', 'activityCode', 'vatNumber', 'address', 'email', 'phone', 'website', 'bankName', 'accountHolder', 'iban', 'bic'])));
       return prisma.companyProfile.findUniqueOrThrow({
         ...query,
         where: { workspaceId: currentWorkspaceId() },
@@ -263,18 +287,13 @@ builder.mutationFields((t) => ({
   }),
   updateClientDetails: t.prismaField({
     type: 'Client',
+    description: 'Changes some billing details of a client, checked as the whole details; gives the client back as saved.',
     args: {
       id: t.arg.id({ required: true }),
-      input: t.arg({ type: ClientDetailsInput, required: true }),
+      input: t.arg({ type: ClientDetailsPatch, required: true }),
     },
-    resolve: async (query, _root, { id, input }) => {
-      await parties.updateClientDetails(id, {
-        ...input,
-        address: unchecked(input.address ?? null),
-        phones: unchecked(input.phones),
-      });
-      return reloaded(prisma.client, query, { id });
-    },
+    resolve: (query, _root, { id, input }) =>
+      reloaded(prisma.client, query, parties.updateClientDetails(id, unchecked(patchOf(input, ['firstName', 'lastName', 'address', 'email', 'website', 'vatNumber', 'siren', 'siret', 'activityCode'])))),
   }),
   createClientService: t.prismaField({
     type: 'ClientService',
@@ -291,16 +310,12 @@ builder.mutationFields((t) => ({
   }),
   updateClientService: t.prismaField({
     type: 'ClientService',
+    description: 'Changes some fields of a service, checked as the whole service; gives it back as saved.',
     args: {
       id: t.arg.id({ required: true }),
-      input: t.arg({ type: ClientServiceInput, required: true }),
+      input: t.arg({ type: ClientServicePatch, required: true }),
     },
-    resolve: async (query, _root, { id, input }) =>
-      reloaded(prisma.clientService, query, parties.updateClientService(id, {
-        ...input,
-        address: unchecked(input.address ?? null),
-        phones: unchecked(input.phones),
-      })),
+    resolve: (query, _root, { id, input }) => reloaded(prisma.clientService, query, parties.updateClientService(id, unchecked(patchOf(input, ['address', 'email'])))),
   }),
   deleteClientService: t.boolean({
     args: { id: t.arg.id({ required: true }) },
@@ -321,16 +336,12 @@ builder.mutationFields((t) => ({
   }),
   updateClientContact: t.prismaField({
     type: 'ClientContact',
+    description: 'Changes some fields of a contact, checked as the whole contact; gives it back as saved.',
     args: {
       id: t.arg.id({ required: true }),
-      input: t.arg({ type: ClientContactInput, required: true }),
+      input: t.arg({ type: ClientContactPatch, required: true }),
     },
-    resolve: async (query, _root, { id, input }) =>
-      reloaded(prisma.clientContact, query, parties.updateClientContact(id, {
-        ...input,
-        serviceId: input.serviceId ?? null,
-        phones: unchecked(input.phones),
-      })),
+    resolve: (query, _root, { id, input }) => reloaded(prisma.clientContact, query, parties.updateClientContact(id, unchecked(patchOf(input, ['serviceId', 'email', 'jobTitle'])))),
   }),
   deleteClientContact: t.boolean({
     args: { id: t.arg.id({ required: true }) },

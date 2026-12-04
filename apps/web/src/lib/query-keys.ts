@@ -31,6 +31,26 @@ export const treasuryKey = [...accountingQueryKey, 'treasury'];
 /** Key of the treasury settings (team, relations, contexts…). */
 export const treasurySettingsKey = [...treasuryKey, 'settings'];
 
+/** Queries holding treasury entries: the lists of a period, the forecasts, the search, one entry. */
+export const TREASURY_ENTRY_KEYS: readonly QueryKey[] = [
+  [...treasuryKey, 'entries'],
+  [...treasuryKey, 'forecasts'],
+  [...treasuryKey, 'search'],
+  [...treasuryKey, 'entry'],
+];
+
+/** Key of the projection of the balance (its items show the label and the payer of the entries and documents). */
+export const treasuryProjectionKey = [...treasuryKey, 'projection'];
+
+/** Key of the budgets and of their comparison with the movements. */
+export const treasuryBudgetsKey = [...treasuryKey, 'budgets'];
+
+/** Key of the loans by relation. */
+export const treasuryLoansKey = [...treasuryKey, 'loans'];
+
+/** Key of the documents open, one by one (their page: a draft shows the company and its client, payments their method). */
+export const accountingDocumentKey = [...accountingQueryKey, 'document'];
+
 /** Root key of the calendar queries (events, calendars, categories, schedules). */
 export const calendarQueryKey = ['calendar'] as const;
 

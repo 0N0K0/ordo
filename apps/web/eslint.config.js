@@ -13,7 +13,7 @@ const D22_PANELS =
 // Detail panels whose saves send only the fields changed (a patch): their `save` never takes the values of the whole
 // item. The others still send the whole item, until their API takes a patch (SettingsItemForm: some lists do).
 const PATCH_PANELS =
-  '/^(TaskDetail|TaskDescriptionEditor|TaskLinksEditor|MilestoneForm|SprintForm|ContributorForm|ClientForm|ProjectForm|TimeEntryForm|RecurringForm|MemberForm|SignatureForm|RoutineForm|AlarmForm|ScheduleForm)$/';
+  '/^(TaskDetail|TaskDescriptionEditor|TaskLinksEditor|MilestoneForm|SprintForm|ContributorForm|ClientForm|ProjectForm|TimeEntryForm|RecurringForm|MemberForm|SignatureForm|RoutineForm|AlarmForm|ScheduleForm|EntryForm|BudgetForm|RelationForm|Editor|ImportedDocumentForm|CatalogItemForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CompanyForm|ResourceForm)$/';
 
 // Imports banned everywhere: Mantine pieces wrapped by a shared brick.
 const RESTRICTED_PATHS = [
@@ -325,6 +325,11 @@ const RESTRICTED_SYNTAX = [
       )
       .join(', '),
     message: 'Panneau enregistré champ par champ : save(changes) n’envoie que les champs changés (un patch), jamais l’élément entier (2e paramètre `values`).',
+  },
+  // An item saved written in every list of a key that holds it: writeInLists (lib/mutation), the same everywhere.
+  {
+    selector: "CallExpression[callee.property.name='setQueriesData']:has(CallExpression[callee.name='replacedById']):has(MemberExpression[object.name='Array'][property.name='isArray'])",
+    message: 'Utiliser writeInLists(queryClient, clé, élément) (lib/mutation) : l’élément enregistré écrit dans les listes qui le tiennent.',
   },
   // One item of a list changed by its id: patchedById / replacedById (lib/sets), the same everywhere.
   {

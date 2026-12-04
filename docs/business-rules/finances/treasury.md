@@ -26,7 +26,7 @@ Sources : `apps/api/src/services/treasury/treasury.ts`, schéma `treasuryAccount
 | couleur, image   | Comme toute liste de paramètres (`TREASURY_ACCOUNT`, [Nommage](../cross-cutting/naming.md)). |
 
 - Création : en dernière position (`nextPositionIn`).
-- Modification : refusée sur un compte archivé (« Élément archivé… »).
+- Modification (`updateTreasuryAccount`) : refusée sur un compte archivé (« Élément archivé… ») ; seuls les champs changés sont envoyés (`TreasuryAccountPatch`), vérifiés comme le compte entier, seuls eux écrits.
 - Suppression : refusée s’il a des mouvements : « Ce compte a des mouvements : archivez-le plutôt. » (la base refuse aussi : `onDelete: Restrict`).
 - Solde d’un compte à un jour (`accountBalance` ; `accountBalances` pour plusieurs comptes en une requête) : 0 avant sa date d’ouverture ; sinon solde d’ouverture + somme des mouvements **réels** datés de la date d’ouverture à ce jour inclus. Les mouvements archivés comptent (argent réel), les prévisions non. Le champ GraphQL `balance` donne le solde d’aujourd’hui (heure de Paris).
 - Archivage : liste de paramètres `TREASURY_ACCOUNT` (date `archivedAt`), seulement par « Archiver » / « Restaurer » ; le formulaire du compte n’a pas de case « Archivé ».
@@ -68,14 +68,14 @@ Un mouvement qui a des lignes porte sa catégorie, son projet, ses liens et ses 
 ### Création, modification, suppression
 
 - Création (`createEntry`) : le mouvement, ses règlements, ses lignes, ses pièces et ses liens sont créés ensemble ; puis le statut de paiement des documents réglés est recalculé (`syncPaymentStatus`, voir [Facturation](accounting.md)).
-- Modification (`updateEntry`) :
+- Modification (`updateTreasuryEntry`, `updateEntry`) : seuls les champs changés sont envoyés (`TreasuryEntryPatch` ; sa répartition, `lines`, est un seul champ, remplacé en entier ; son sens est le signe de `amount` et des montants de ses lignes) ; l’API repart du mouvement tel qu’enregistré avec ces champs, le vérifie comme le mouvement entier (son schéma, les mêmes refus) mais ne relit la base que pour les champs donnés (ou le montant, dont le signe règle catégorie, moyen de paiement, répartition et documents réglés), n’écrit que ce que ces champs touchent et rend le mouvement enregistré :
   - refusée si le mouvement est archivé ;
   - un mouvement ne peut pas être lié à lui-même : « Un mouvement ne peut pas être lié à lui-même. » ;
-  - tout est remplacé dans une transaction : règlements supprimés puis recréés, pièces remplacées, liens remplacés ;
+  - dans une transaction, ce que les champs donnés touchent est remplacé : règlements supprimés puis recréés (`allocations`), pièces remplacées (`libraryDocumentIds`, `projectResourceIds`), liens remplacés (`linkedEntryIds`), répétition réécrite (statut, règle, exceptions ou date d’exécution) ;
   - un lien n’est gardé qu’une fois, du côté enregistré : la liste envoyée (qui contient les liens dans les deux sens) devient les liens du mouvement, et les liens que d’autres mouvements avaient vers lui sont effacés ;
-  - s’il est décomposé, les lignes d’autres mouvements liées au mouvement entier sont déliées (il ne se lie plus que par ses lignes) ;
-  - lignes : celles dont l’`id` est renvoyé sont mises à jour en place, les autres supprimées, les nouvelles créées (voir [Lignes](#lignes-de-répartition)) ;
-  - les documents réglés avant et après sont recalculés.
+  - ses lignes données et non vides, les lignes d’autres mouvements liées au mouvement entier sont déliées (il ne se lie plus que par ses lignes) ;
+  - lignes données : celles dont l’`id` est renvoyé sont mises à jour en place, les autres supprimées, les nouvelles créées (voir [Lignes](#lignes-de-répartition)) ;
+  - règlements donnés : les documents réglés avant et après sont recalculés.
   - devenu prévu, il ne réalise plus d’occurrence (`realizedForecastId` et `realizedDate` effacés) ; une prévision qui n’est plus répétée (devenue réelle, ou sans répétition) n’a plus d’occurrence réalisée (les mouvements qui la réalisaient ne réalisent plus rien) ;
   - une prévision répétée ne prend aucune nouvelle exception sur un jour qu’un mouvement réel réalise (celle que ce jour avait reste) : « Le 5 nov. 2026 a déjà une exception : changez-la ou choisissez d’autres jours. » (champ `exceptions`, `exceptionTakenRefusal`).
 - Suppression (`deleteEntry`) : ses lignes et règlements sont supprimés en cascade, ses liens retirés ; les documents qu’il réglait redeviennent dus (`syncPaymentStatus`). Un mouvement réel qui réalisait une occurrence d’une prévision supprimé, l’occurrence est de nouveau attendue ; une prévision supprimée, les mouvements qui réalisaient ses occurrences restent, sans lien. Un mouvement archivé reste supprimable (règle commune, voir [Archivage](../cross-cutting/archiving.md#archiver-ou-supprimer)).
@@ -179,6 +179,7 @@ Seuls les comptes **non archivés** sont pris en compte.
 Sources : `apps/api/src/services/treasury/treasury-settings.ts`, schéma `treasuryCategorySchema`, arbre générique `treeListService` ([Ordre](../cross-cutting/ordering.md)).
 
 - Champs : `label` (requis, 250 caractères), `color` (facultative ; vide l’efface, omise la laisse), `direction` (`IN` / `OUT`), `parentId`.
+- Modification (`updateTreasuryCategory`) : seuls les champs changés sont envoyés (`TreasuryCategoryPatch` : un parent omis la laisse où elle est, un parent `null` la met à la racine ; une couleur `null` ou vide l’efface), vérifiés comme la catégorie entière (`treeListService`).
 - Une catégorie est dans l’arbre de son sens : le parent doit être du même sens : « La catégorie parente doit être du même sens. » ; il doit exister (« Catégorie parente ») ; une catégorie ne peut pas être rangée sous elle-même : « Une catégorie ne peut pas être rangée sous elle-même. »
 - Rien n’est rangé sous une catégorie archivée (une catégorie déjà dessous y reste).
 - Création : dernière parmi ses sœurs (même sens, même parent). Changement de parent : elle passe en dernier. Déplacement (`moveTreasuryCategory`) : sous une autre catégorie du même sens, ou à la racine, à un rang (dernier sans rang).
@@ -200,8 +201,8 @@ Sources : `apps/api/src/services/treasury/treasury-settings.ts`, schéma `treasu
 Source : `treasury-settings.ts`, schéma `treasuryPaymentMethodSchema`.
 
 - Champs : `label` (requis, 250), `incoming`, `outgoing` ; au moins un sens : « Choisissez au moins un sens. »
-- Création en dernière position. Modification refusée s’il est archivé.
-- Retirer un sens utilisé est refusé : « Des entrées utilisent ce moyen de paiement. » (entrées = montant > 0), « Des sorties utilisent ce moyen de paiement. »
+- Création en dernière position. Modification refusée s’il est archivé ; seuls les champs changés sont envoyés (`TreasuryPaymentMethodPatch`), vérifiés comme le moyen entier, seuls eux écrits.
+- Retirer un sens utilisé est refusé (vérifié quand ce sens est retiré) : « Des entrées utilisent ce moyen de paiement. » (entrées = montant > 0), « Des sorties utilisent ce moyen de paiement. »
 - Suppression : ses mouvements le perdent (`SetNull`).
 - `assertMethodFor(methodId, incoming)` : vérifie qu’un moyen sert le sens d’un mouvement (utilisé aussi par les règlements de documents).
 
@@ -210,7 +211,7 @@ Source : `treasury-settings.ts`, schéma `treasuryPaymentMethodSchema`.
 Source : `treasury-settings.ts`, schéma `treasuryCounterpartySchema`.
 
 - Émetteur ou destinataire qui n’est pas un client. Champs : `name` (nom de personne, requis, 250 caractères : « Le nom est requis. »), `note` (texte multiligne, 4 000).
-- Création en dernière position ; modification refusée s’il est archivé ; suppression : ses mouvements perdent leur émetteur ou destinataire.
+- Création en dernière position ; modification refusée s’il est archivé (seuls les champs changés sont envoyés, `TreasuryCounterpartyPatch`, vérifiés comme le tiers entier, seuls eux écrits) ; suppression : ses mouvements perdent leur émetteur ou destinataire.
 - Liste : non archivés d’abord, puis position et nom.
 - Archivage : liste de paramètres `TREASURY_COUNTERPARTY` (date `archivedAt`), seulement par « Archiver » / « Restaurer » ; pas de case « Archivé » dans le formulaire.
 
@@ -233,7 +234,7 @@ Source : `treasury-team.ts`, schéma `treasuryRelationSchema`.
 - Personne hors de l’équipe ou du foyer (amis, famille, partenaires…) pour qui une ligne ou un budget peut être. Champs : `name` (nom de personne), `note` (texte multiligne, 4 000), `contributorId` facultatif, et ses coordonnées et sa date de naissance (omis : inchangés ; voir [Personnes](../cross-cutting/people.md#coordonnées-date-de-naissance-anniversaire)).
 - Le contributeur lié ne peut être ni membre (« Ce contributeur est membre : il n’est pas une relation. ») ni lié à un contact (« Ce contributeur est le contact « Prénom Nom · Client » : il ne peut pas aussi être une relation. ») ; ses coordonnées et son anniversaire sont ceux de la relation.
 - Unicité dans l’espace : le nom (« Une relation porte déjà ce nom. ») et le contributeur (« Ce contributeur est déjà une relation. »).
-- Modification refusée si elle est archivée.
+- Création (`createTreasuryRelation`) ; modification (`updateTreasuryRelation`) refusée si elle est archivée : seuls les champs changés sont envoyés (`TreasuryRelationPatch`), vérifiés comme la relation entière, le contributeur vérifié seulement quand il est donné, seuls eux écrits ; la relation enregistrée est rendue. La confirmation d’un anniversaire cité (`confirmLoss`) n’est demandée que quand sa date de naissance ou son contributeur change.
 - Suppression : ses budgets sont supprimés (`Cascade`), ses lignes deviennent celles de l’utilisateur (`SetNull`) et sortent donc des prêts.
 - Liste : par nom ; `lineCount`, `budgetCount`.
 - Archivage : type `TREASURY_RELATION` ; la relation et son contributeur sont archivés et restaurés ensemble (voir [Archivage](../cross-cutting/archiving.md#personnes-liées)).
@@ -270,7 +271,7 @@ Source : `apps/api/src/services/treasury/treasury-budgets.ts`, schéma `treasury
 | `repeatUntil`             | Dernier mois inclus (`YYYY-MM`) ou null (sans fin) ; ignoré sans répétition ; doit suivre le premier mois : « La fin doit suivre le début. »                 |
 
 - Une catégorie, relation ou un contexte archivé est refusé, sauf si c’est déjà celui du budget. Le membre doit exister.
-- `saveTreasuryBudget` : crée (sans id) ou modifie un budget **et toutes ses répétitions** (une seule ligne en base) ; modification refusée s’il est archivé.
+- `createTreasuryBudget` crée un budget ; `updateTreasuryBudget` modifie un budget **et toutes ses répétitions** (une seule ligne en base) : seuls les champs changés sont envoyés (`TreasuryBudgetPatch`), vérifiés comme le budget entier (`checkedPatch`), la catégorie, le membre, la relation ou le contexte relus seulement quand ils sont donnés ; seules leurs colonnes sont écrites (le membre avec la relation, la répétition avec sa fin) et le budget enregistré est rendu ; modification refusée s’il est archivé.
 - Suppression : le budget et ses répétitions.
 - Mois couverts dans une période (`budgetMonths`) : sans répétition, son mois s’il est dans la période ; sinon chaque n mois à partir du premier, jusqu’à `repeatUntil` ou la fin de la période.
 

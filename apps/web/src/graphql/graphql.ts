@@ -18,6 +18,7 @@ export type AccountingDocumentInput = {
   issueDate: string;
   label?: string | null | undefined;
   lateInterest?: string | null | undefined;
+  /** One field: replaced as a whole. */
   lines: Array<AccountingLineInput>;
   otherMentions?: string | null | undefined;
   paymentMethods?: string | null | undefined;
@@ -32,6 +33,38 @@ export type AccountingDocumentInput = {
   /** Tracked time billed on the document (replaces the previous ones); unchanged when omitted. */
   timeEntryIds?: Array<string | number> | null | undefined;
   vatApplicable: boolean;
+};
+
+/** Changes of a draft or of a recurring model (omitted fields unchanged; null empties the fields that may be empty). */
+export type AccountingDocumentPatch = {
+  billingSchedule?: string | null | undefined;
+  clientId?: string | number | null | undefined;
+  conclusion?: string | null | undefined;
+  contactId?: string | number | null | undefined;
+  depositType?: DiscountType | null | undefined;
+  depositValue?: number | null | undefined;
+  dueDate?: string | null | undefined;
+  globalDiscountType?: DiscountType | null | undefined;
+  globalDiscountValue?: number | null | undefined;
+  introduction?: string | null | undefined;
+  issueDate?: string | null | undefined;
+  label?: string | null | undefined;
+  lateInterest?: string | null | undefined;
+  /** One field: replaced as a whole. */
+  lines?: Array<AccountingLineInput> | null | undefined;
+  otherMentions?: string | null | undefined;
+  paymentMethods?: string | null | undefined;
+  paymentTerms?: string | null | undefined;
+  projectId?: string | number | null | undefined;
+  referenceLabel?: string | null | undefined;
+  referenceValue?: string | null | undefined;
+  serviceEnd?: string | null | undefined;
+  serviceId?: string | number | null | undefined;
+  serviceStart?: string | null | undefined;
+  showBankDetails?: boolean | null | undefined;
+  /** Tracked time billed on the document (replaces the previous ones); unchanged when omitted. */
+  timeEntryIds?: Array<string | number> | null | undefined;
+  vatApplicable?: boolean | null | undefined;
 };
 
 export type AccountingDocumentStatus =
@@ -363,6 +396,17 @@ export type CatalogItemInput = {
   vatRate: number;
 };
 
+/** Changes of a catalogue item (omitted fields unchanged; a null description: none). */
+export type CatalogItemPatch = {
+  description?: string | null | undefined;
+  /** ITEM or DISBURSEMENT. */
+  kind?: AccountingLineKind | null | undefined;
+  label?: string | null | undefined;
+  unit?: AccountingUnit | null | undefined;
+  unitPrice?: number | null | undefined;
+  vatRate?: number | null | undefined;
+};
+
 export type ClientContactInput = {
   email: string;
   firstName: string;
@@ -372,18 +416,29 @@ export type ClientContactInput = {
   serviceId?: string | number | null | undefined;
 };
 
-export type ClientDetailsInput = {
-  activityCode: string;
+/** Changes of a contact of a client (omitted fields unchanged; a null service: none). */
+export type ClientContactPatch = {
+  email?: string | null | undefined;
+  firstName?: string | null | undefined;
+  jobTitle?: string | null | undefined;
+  lastName?: string | null | undefined;
+  phones?: unknown;
+  serviceId?: string | number | null | undefined;
+};
+
+/** Changes of the billing details of a client (omitted fields unchanged). */
+export type ClientDetailsPatch = {
+  activityCode?: string | null | undefined;
   address?: unknown;
-  email: string;
-  firstName: string;
-  kind: ClientKind;
-  lastName: string;
-  phones: unknown;
-  siren: string;
-  siret: string;
-  vatNumber: string;
-  website: string;
+  email?: string | null | undefined;
+  firstName?: string | null | undefined;
+  kind?: ClientKind | null | undefined;
+  lastName?: string | null | undefined;
+  phones?: unknown;
+  siren?: string | null | undefined;
+  siret?: string | null | undefined;
+  vatNumber?: string | null | undefined;
+  website?: string | null | undefined;
 };
 
 export type ClientInput = {
@@ -401,6 +456,14 @@ export type ClientServiceInput = {
   email: string;
   label: string;
   phones: unknown;
+};
+
+/** Changes of a service of a client (omitted fields unchanged; a null address: none). */
+export type ClientServicePatch = {
+  address?: unknown;
+  email?: string | null | undefined;
+  label?: string | null | undefined;
+  phones?: unknown;
 };
 
 export type ClientUpdateInput = {
@@ -438,33 +501,34 @@ export type CommentTarget =
   | 'TIME_ENTRY'
   | 'TREASURY_ENTRY';
 
-export type CompanyProfileInput = {
-  accountHolder: string;
-  activityCode: string;
+/** Changes of the business profile (omitted fields unchanged). */
+export type CompanyProfilePatch = {
+  accountHolder?: string | null | undefined;
+  activityCode?: string | null | undefined;
   address?: unknown;
-  bankName: string;
-  bic: string;
-  capital: string;
+  bankName?: string | null | undefined;
+  bic?: string | null | undefined;
+  capital?: string | null | undefined;
   contact?: string | null | undefined;
-  email: string;
-  iban: string;
-  lateInterest: string;
-  legalForm: string;
-  name: string;
-  otherMentions: string;
-  paymentDays: number;
-  paymentMethods: string;
-  paymentTerms: string;
-  phone: string;
-  quoteValidityDays: number;
-  referenceLabel: string;
-  registration: string;
-  siren: string;
-  siret: string;
-  vatApplicable: boolean;
-  vatExemptionText: string;
-  vatNumber: string;
-  website: string;
+  email?: string | null | undefined;
+  iban?: string | null | undefined;
+  lateInterest?: string | null | undefined;
+  legalForm?: string | null | undefined;
+  name?: string | null | undefined;
+  otherMentions?: string | null | undefined;
+  paymentDays?: number | null | undefined;
+  paymentMethods?: string | null | undefined;
+  paymentTerms?: string | null | undefined;
+  phone?: string | null | undefined;
+  quoteValidityDays?: number | null | undefined;
+  referenceLabel?: string | null | undefined;
+  registration?: string | null | undefined;
+  siren?: string | null | undefined;
+  siret?: string | null | undefined;
+  vatApplicable?: boolean | null | undefined;
+  vatExemptionText?: string | null | undefined;
+  vatNumber?: string | null | undefined;
+  website?: string | null | undefined;
 };
 
 export type ContributorInput = {
@@ -647,6 +711,24 @@ export type ImportedDocumentInput = {
   totalNet: number;
   totalVat: number;
   type: AccountingDocumentType;
+};
+
+/** Changes of an imported document (omitted fields unchanged; null empties the fields that may be empty). */
+export type ImportedDocumentPatch = {
+  clientId?: string | number | null | undefined;
+  clientName?: string | null | undefined;
+  currency?: string | null | undefined;
+  dueDate?: string | null | undefined;
+  issueDate?: string | null | undefined;
+  label?: string | null | undefined;
+  note?: string | null | undefined;
+  number?: string | null | undefined;
+  projectId?: string | number | null | undefined;
+  settled?: boolean | null | undefined;
+  totalGross?: number | null | undefined;
+  totalNet?: number | null | undefined;
+  totalVat?: number | null | undefined;
+  type?: AccountingDocumentType | null | undefined;
 };
 
 /** Where the value a field goes by comes from: OWN, PARENT (« (parent) »), and for the dates of a task MILESTONE (« (jalon) »), PROJECT (« (projet) »), SPRINT (« (sprint) »). */
@@ -1612,6 +1694,13 @@ export type TreasuryAccountInput = {
   openingDate: string;
 };
 
+/** Changes of an account (omitted fields unchanged). */
+export type TreasuryAccountPatch = {
+  label?: string | null | undefined;
+  openingBalance?: number | null | undefined;
+  openingDate?: string | null | undefined;
+};
+
 export type TreasuryAllocationInput = {
   amount: number;
   documentId?: string | number | null | undefined;
@@ -1631,6 +1720,23 @@ export type TreasuryBudgetInput = {
   repeatUntil?: string | null | undefined;
 };
 
+/** Changes of a budget and of its repetitions (omitted fields unchanged; null empties the fields that may be empty). */
+export type TreasuryBudgetPatch = {
+  amount?: number | null | undefined;
+  categoryId?: string | number | null | undefined;
+  /** Null: everyday spending. */
+  contextId?: string | number | null | undefined;
+  /** Null: the app user (unless for a relation). */
+  memberId?: string | number | null | undefined;
+  /** YYYY-MM. */
+  month?: string | null | undefined;
+  relationId?: string | number | null | undefined;
+  /** Null: that month only. */
+  repeatEvery?: number | null | undefined;
+  /** YYYY-MM; null: no end. */
+  repeatUntil?: string | null | undefined;
+};
+
 export type TreasuryCategoryInput = {
   /** Hex color; empty clears it, omitted leaves it. */
   color?: string | null | undefined;
@@ -1639,8 +1745,23 @@ export type TreasuryCategoryInput = {
   parentId?: string | number | null | undefined;
 };
 
+/** Changes of a category (omitted fields unchanged: a parent omitted keeps it where it is, a null parent puts it at the top level; a null or empty color clears it). */
+export type TreasuryCategoryPatch = {
+  color?: string | null | undefined;
+  /** Its sub-categories follow; refused while entries use them. */
+  direction?: TreasuryDirection | null | undefined;
+  label?: string | null | undefined;
+  parentId?: string | number | null | undefined;
+};
+
 export type TreasuryCounterpartyInput = {
   name: string;
+  note?: string | null | undefined;
+};
+
+/** Changes of a counterparty (omitted fields unchanged; a null note: none). */
+export type TreasuryCounterpartyPatch = {
+  name?: string | null | undefined;
   note?: string | null | undefined;
 };
 
@@ -1651,6 +1772,7 @@ export type TreasuryDirection =
 export type TreasuryEntryInput = {
   accountId: string | number;
   allocations: Array<TreasuryAllocationInput>;
+  /** Signed: money in positive, money out negative. */
   amount: number;
   categoryId?: string | number | null | undefined;
   clientId?: string | number | null | undefined;
@@ -1660,7 +1782,7 @@ export type TreasuryEntryInput = {
   exceptions?: unknown;
   label: string;
   libraryDocumentIds?: Array<string | number> | null | undefined;
-  /** Split of the amount (none when omitted). */
+  /** Split of the amount (none when omitted from a new entry); one field, replaced as a whole. */
   lines?: Array<TreasuryEntryLineInput> | null | undefined;
   linkedEntryIds?: Array<string | number> | null | undefined;
   methodId?: string | number | null | undefined;
@@ -1672,7 +1794,7 @@ export type TreasuryEntryInput = {
   status: TreasuryEntryStatus;
   /** Page about it on the internet (an online order…). */
   url?: string | null | undefined;
-  /** The execution date when omitted. */
+  /** The execution date when omitted (null in a change). */
   valueDate?: string | null | undefined;
 };
 
@@ -1696,6 +1818,36 @@ export type TreasuryEntryLineInput = {
   /** Relation it is for, instead of a member. */
   relationId?: string | number | null | undefined;
   value: number;
+};
+
+/** Changes of an entry (omitted fields unchanged; null empties the fields that may be empty). */
+export type TreasuryEntryPatch = {
+  accountId?: string | number | null | undefined;
+  allocations?: Array<TreasuryAllocationInput> | null | undefined;
+  /** Signed: money in positive, money out negative. */
+  amount?: number | null | undefined;
+  categoryId?: string | number | null | undefined;
+  clientId?: string | number | null | undefined;
+  counterpartyId?: string | number | null | undefined;
+  date?: string | null | undefined;
+  /** Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has. */
+  exceptions?: unknown;
+  label?: string | null | undefined;
+  libraryDocumentIds?: Array<string | number> | null | undefined;
+  /** Split of the amount (none when omitted from a new entry); one field, replaced as a whole. */
+  lines?: Array<TreasuryEntryLineInput> | null | undefined;
+  linkedEntryIds?: Array<string | number> | null | undefined;
+  methodId?: string | number | null | undefined;
+  note?: string | null | undefined;
+  projectId?: string | number | null | undefined;
+  projectResourceIds?: Array<string | number> | null | undefined;
+  /** Forecast: its repetition, its rhythm alone. */
+  recurrence?: unknown;
+  status?: TreasuryEntryStatus | null | undefined;
+  /** Page about it on the internet (an online order…). */
+  url?: string | null | undefined;
+  /** The execution date when omitted (null in a change). */
+  valueDate?: string | null | undefined;
 };
 
 export type TreasuryEntryStatus =
@@ -1724,6 +1876,13 @@ export type TreasuryPaymentMethodInput = {
   outgoing: boolean;
 };
 
+/** Changes of a payment method (omitted fields unchanged). */
+export type TreasuryPaymentMethodPatch = {
+  incoming?: boolean | null | undefined;
+  label?: string | null | undefined;
+  outgoing?: boolean | null | undefined;
+};
+
 export type TreasuryRelationInput = {
   /** Birth date: YYYY-MM-DD, or --MM-DD when the year is not known. Its birthday shows in the calendar (query birthdays). Empty: none. */
   birthDate?: string | null | undefined;
@@ -1734,6 +1893,22 @@ export type TreasuryRelationInput = {
   /** [{ label, address }]: email addresses, 10 at most. */
   emails?: unknown;
   name: string;
+  note?: string | null | undefined;
+  /** [{ label, number }], 10 at most. */
+  phones?: unknown;
+};
+
+/** Changes of a relation (omitted fields unchanged; null empties its note and its contributor). */
+export type TreasuryRelationPatch = {
+  /** Birth date: YYYY-MM-DD, or --MM-DD when the year is not known. Its birthday shows in the calendar (query birthdays). Empty: none. */
+  birthDate?: string | null | undefined;
+  /** Reminders of its birthday « À HH:MM » or « N jours avant, à HH:MM », 10 at most. */
+  birthdayReminders?: Array<ReminderInput> | null | undefined;
+  /** Contributor this person also is (not a member nor linked to a contact): its details are the relation's. */
+  contributorId?: string | number | null | undefined;
+  /** [{ label, address }]: email addresses, 10 at most. */
+  emails?: unknown;
+  name?: string | null | undefined;
   note?: string | null | undefined;
   /** [{ label, number }], 10 at most. */
   phones?: unknown;
@@ -1902,6 +2077,8 @@ export type ReorderSettingsItemsMutationVariables = Exact<{
 
 export type ReorderSettingsItemsMutation = { reorderSettingsItems: boolean };
 
+export type CatalogItemFieldsFragment = { id: string, kind: AccountingLineKind, label: string, description: string | null, unit: AccountingUnit, unitPrice: number, vatRate: number, archived: boolean };
+
 export type CatalogItemsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -1916,11 +2093,11 @@ export type CreateCatalogItemMutation = { createCatalogItem: string };
 
 export type UpdateCatalogItemMutationVariables = Exact<{
   id: string | number;
-  input: CatalogItemInput;
+  input: CatalogItemPatch;
 }>;
 
 
-export type UpdateCatalogItemMutation = { updateCatalogItem: boolean };
+export type UpdateCatalogItemMutation = { updateCatalogItem: { id: string, kind: AccountingLineKind, label: string, description: string | null, unit: AccountingUnit, unitPrice: number, vatRate: number, archived: boolean } };
 
 export type DeleteCatalogItemMutationVariables = Exact<{
   id: string | number;
@@ -1997,11 +2174,11 @@ export type CreateAccountingDocumentMutation = { createAccountingDocument: strin
 
 export type UpdateAccountingDocumentMutationVariables = Exact<{
   id: string | number;
-  input: AccountingDocumentInput;
+  input: AccountingDocumentPatch;
 }>;
 
 
-export type UpdateAccountingDocumentMutation = { updateAccountingDocument: string };
+export type UpdateAccountingDocumentMutation = { updateAccountingDocument: { serviceStart: string | null, serviceEnd: string | null, serviceId: string | null, contactId: string | null, sourceId: string | null, importedSourceId: string | null, importedSourceNumber: string | null, seller: unknown, buyer: unknown, introduction: string | null, referenceLabel: string | null, referenceValue: string | null, conclusion: string | null, paymentTerms: string | null, paymentMethods: string | null, lateInterest: string | null, depositType: DiscountType | null, depositValue: number | null, billingSchedule: string | null, otherMentions: string | null, showBankDetails: boolean, vatApplicable: boolean, vatExemptionText: string | null, globalDiscountType: DiscountType | null, globalDiscountValue: number | null, totalVat: number, finalizedAt: string | null, updatedAt: string, sentAt: string | null, sentVia: string | null, acceptedAt: string | null, signedFileUrl: string | null, signedFilename: string | null, paid: number | null, credited: number | null, id: string, archived: boolean, type: AccountingDocumentType, status: AccountingDocumentStatus, number: string | null, issueDate: string, dueDate: string | null, clientId: string, clientName: string, projectId: string | null, label: string | null, totalNet: number, totalGross: number, currency: string, invoicedNet: number | null, sourceNumber: string | null, recurringId: string | null, balance: number | null, overdue: boolean, derived: Array<{ id: string, type: AccountingDocumentType, status: AccountingDocumentStatus, number: string | null, totalGross: number }>, timeEntries: Array<{ id: string, projectId: string | null, description: string | null, startedAt: string, duration: number | null }>, reminders: Array<{ id: string, date: string, note: string | null }>, payments: Array<{ id: string, amount: number, entry: { id: string, date: string, accountLabel: string, methodLabel: string | null } }>, lines: Array<{ id: string, kind: AccountingLineKind, label: string, description: string | null, quantity: number, unit: AccountingUnit, unitPrice: number, vatRate: number, discountType: DiscountType | null, discountValue: number | null, deductedDocumentId: string | null }>, attachments: Array<{ id: string, filename: string, size: number, url: string }>, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null } };
 
 export type DeleteAccountingDocumentMutationVariables = Exact<{
   id: string | number;
@@ -2127,7 +2304,7 @@ export type AddProjectFilesMutation = { addProjectFiles: boolean };
 
 export type UpdateProjectResourceMutationVariables = Exact<{
   id: string | number;
-  label: string;
+  label?: string | null | undefined;
   url?: string | null | undefined;
   note?: string | null | undefined;
 }>;
@@ -2195,12 +2372,12 @@ export type ImportDocumentMutation = { importDocument: string };
 
 export type UpdateImportedDocumentMutationVariables = Exact<{
   id: string | number;
-  input: ImportedDocumentInput;
+  input: ImportedDocumentPatch;
   file?: File | null | undefined;
 }>;
 
 
-export type UpdateImportedDocumentMutation = { updateImportedDocument: boolean };
+export type UpdateImportedDocumentMutation = { updateImportedDocument: { id: string, archived: boolean, type: AccountingDocumentType, number: string, issueDate: string, dueDate: string | null, clientId: string | null, clientName: string, projectId: string | null, label: string | null, totalNet: number, totalVat: number, totalGross: number, currency: string, note: string | null, fileUrl: string | null, filename: string | null, settled: boolean, paid: number | null, balance: number | null, fileMimeType: string | null, sentAt: string | null, sentVia: string | null, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null } };
 
 export type DeleteImportedDocumentMutationVariables = Exact<{
   id: string | number;
@@ -2223,6 +2400,12 @@ export type DocumentSequencesQueryVariables = Exact<{
 
 export type DocumentSequencesQuery = { documentSequences: Array<{ type: AccountingDocumentType, year: number, nextNumber: number, minimum: number }> };
 
+export type ClientServiceFieldsFragment = { id: string, label: string, address: unknown, email: string | null, phones: unknown };
+
+export type ClientContactFieldsFragment = { id: string, serviceId: string | null, firstName: string, lastName: string, email: string | null, jobTitle: string | null, phones: unknown, archived: boolean };
+
+export type ClientDetailsFieldsFragment = { id: string, name: string, archived: boolean, kind: ClientKind, firstName: string | null, lastName: string | null, address: unknown, email: string | null, phones: unknown, website: string | null, vatNumber: string | null, siren: string | null, siret: string | null, activityCode: string | null };
+
 export type ClientBillingQueryVariables = Exact<{
   id: string | number;
 }>;
@@ -2236,11 +2419,11 @@ export type ClientContactsQueryVariables = Exact<{ [key: string]: never; }>;
 export type ClientContactsQuery = { clientContacts: Array<{ id: string, firstName: string, lastName: string, email: string | null, phones: unknown, archived: boolean, client: { id: string, name: string, archived: boolean } }> };
 
 export type UpdateCompanyProfileMutationVariables = Exact<{
-  input: CompanyProfileInput;
+  input: CompanyProfilePatch;
 }>;
 
 
-export type UpdateCompanyProfileMutation = { updateCompanyProfile: { name: string } };
+export type UpdateCompanyProfileMutation = { updateCompanyProfile: { name: string, contact: string | null, legalForm: string | null, capital: string | null, registration: string | null, siren: string | null, siret: string | null, activityCode: string | null, vatNumber: string | null, vatApplicable: boolean, vatExemptionText: string, address: unknown, email: string | null, phone: string | null, website: string | null, logoUrl: string | null, bankName: string | null, accountHolder: string | null, iban: string | null, bic: string | null, paymentTerms: string, paymentDays: number, paymentMethods: string, lateInterest: string, otherMentions: string, referenceLabel: string, quoteValidityDays: number } };
 
 export type SetCompanyLogoMutationVariables = Exact<{
   file?: File | null | undefined;
@@ -2260,11 +2443,11 @@ export type SetDocumentSequenceMutation = { setDocumentSequence: boolean };
 
 export type UpdateClientDetailsMutationVariables = Exact<{
   id: string | number;
-  input: ClientDetailsInput;
+  input: ClientDetailsPatch;
 }>;
 
 
-export type UpdateClientDetailsMutation = { updateClientDetails: { id: string } };
+export type UpdateClientDetailsMutation = { updateClientDetails: { id: string, name: string, archived: boolean, kind: ClientKind, firstName: string | null, lastName: string | null, address: unknown, email: string | null, phones: unknown, website: string | null, vatNumber: string | null, siren: string | null, siret: string | null, activityCode: string | null } };
 
 export type CreateClientServiceMutationVariables = Exact<{
   clientId: string | number;
@@ -2276,11 +2459,11 @@ export type CreateClientServiceMutation = { createClientService: { id: string } 
 
 export type UpdateClientServiceMutationVariables = Exact<{
   id: string | number;
-  input: ClientServiceInput;
+  input: ClientServicePatch;
 }>;
 
 
-export type UpdateClientServiceMutation = { updateClientService: { id: string } };
+export type UpdateClientServiceMutation = { updateClientService: { clientId: string, id: string, label: string, address: unknown, email: string | null, phones: unknown } };
 
 export type DeleteClientServiceMutationVariables = Exact<{
   id: string | number;
@@ -2299,11 +2482,11 @@ export type CreateClientContactMutation = { createClientContact: { id: string } 
 
 export type UpdateClientContactMutationVariables = Exact<{
   id: string | number;
-  input: ClientContactInput;
+  input: ClientContactPatch;
 }>;
 
 
-export type UpdateClientContactMutation = { updateClientContact: { id: string } };
+export type UpdateClientContactMutation = { updateClientContact: { clientId: string, id: string, serviceId: string | null, firstName: string, lastName: string, email: string | null, jobTitle: string | null, phones: unknown, archived: boolean } };
 
 export type DeleteClientContactMutationVariables = Exact<{
   id: string | number;
@@ -5196,6 +5379,8 @@ export type TreasuryProjectionQueryVariables = Exact<{
 
 export type TreasuryProjectionQuery = { treasuryProjection: { balance: number, series: Array<{ date: string, balance: number, forecast: boolean }>, items: Array<{ date: string, dueDate: string, label: string, payerName: string | null, amount: number, kind: string, overdue: boolean, entryId: string | null, documentId: string | null, importedDocumentId: string | null, recurringInvoiceId: string | null, occurrenceDate: string | null, accountId: string | null, archived: boolean }> } };
 
+export type TreasuryRelationFieldsFragment = { id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, budgetCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
+
 export type TreasurySettingsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -5217,7 +5402,7 @@ export type CreateTreasuryCategoryMutation = { createTreasuryCategory: string };
 
 export type UpdateTreasuryCategoryMutationVariables = Exact<{
   id: string | number;
-  input: TreasuryCategoryInput;
+  input: TreasuryCategoryPatch;
 }>;
 
 
@@ -5248,7 +5433,7 @@ export type CreateTreasuryPaymentMethodMutation = { createTreasuryPaymentMethod:
 
 export type UpdateTreasuryPaymentMethodMutationVariables = Exact<{
   id: string | number;
-  input: TreasuryPaymentMethodInput;
+  input: TreasuryPaymentMethodPatch;
 }>;
 
 
@@ -5270,7 +5455,7 @@ export type CreateTreasuryCounterpartyMutation = { createTreasuryCounterparty: s
 
 export type UpdateTreasuryCounterpartyMutationVariables = Exact<{
   id: string | number;
-  input: TreasuryCounterpartyInput;
+  input: TreasuryCounterpartyPatch;
 }>;
 
 
@@ -5292,7 +5477,7 @@ export type CreateTreasuryAccountMutation = { createTreasuryAccount: string };
 
 export type UpdateTreasuryAccountMutationVariables = Exact<{
   id: string | number;
-  input: TreasuryAccountInput;
+  input: TreasuryAccountPatch;
 }>;
 
 
@@ -5314,11 +5499,11 @@ export type CreateTreasuryEntryMutation = { createTreasuryEntry: string };
 
 export type UpdateTreasuryEntryMutationVariables = Exact<{
   id: string | number;
-  input: TreasuryEntryInput;
+  input: TreasuryEntryPatch;
 }>;
 
 
-export type UpdateTreasuryEntryMutation = { updateTreasuryEntry: boolean };
+export type UpdateTreasuryEntryMutation = { updateTreasuryEntry: { id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryId: string | null, contextId: string | null, projectId: string | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> } };
 
 export type DeleteTreasuryEntryMutationVariables = Exact<{
   id: string | number;
@@ -5376,14 +5561,22 @@ export type UpdateTreasuryMemberMutationVariables = Exact<{
 
 export type UpdateTreasuryMemberMutation = { updateTreasuryMember: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
-export type SaveTreasuryRelationMutationVariables = Exact<{
-  id?: string | number | null | undefined;
+export type CreateTreasuryRelationMutationVariables = Exact<{
   input: TreasuryRelationInput;
   confirmLoss?: boolean | null | undefined;
 }>;
 
 
-export type SaveTreasuryRelationMutation = { saveTreasuryRelation: string };
+export type CreateTreasuryRelationMutation = { createTreasuryRelation: string };
+
+export type UpdateTreasuryRelationMutationVariables = Exact<{
+  id: string | number;
+  input: TreasuryRelationPatch;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type UpdateTreasuryRelationMutation = { updateTreasuryRelation: { id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, budgetCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
 export type DeleteTreasuryRelationMutationVariables = Exact<{
   id: string | number;
@@ -5401,6 +5594,8 @@ export type SaveTreasuryContextMutationVariables = Exact<{
 
 export type SaveTreasuryContextMutation = { saveTreasuryContext: string };
 
+export type TreasuryBudgetFieldsFragment = { id: string, archived: boolean, month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryId: string, amount: number, repeatEvery: number | null, repeatUntil: string | null };
+
 export type TreasuryBudgetsQueryVariables = Exact<{
   from: string;
   to: string;
@@ -5409,13 +5604,20 @@ export type TreasuryBudgetsQueryVariables = Exact<{
 
 export type TreasuryBudgetsQuery = { treasuryBudgets: Array<{ id: string, archived: boolean, month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryId: string, amount: number, repeatEvery: number | null, repeatUntil: string | null }>, treasuryBudgetReport: Array<{ month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryId: string | null, budget: number, actual: number, forecast: number, budgeted: boolean }> };
 
-export type SaveTreasuryBudgetMutationVariables = Exact<{
-  id?: string | number | null | undefined;
+export type CreateTreasuryBudgetMutationVariables = Exact<{
   input: TreasuryBudgetInput;
 }>;
 
 
-export type SaveTreasuryBudgetMutation = { saveTreasuryBudget: string };
+export type CreateTreasuryBudgetMutation = { createTreasuryBudget: string };
+
+export type UpdateTreasuryBudgetMutationVariables = Exact<{
+  id: string | number;
+  input: TreasuryBudgetPatch;
+}>;
+
+
+export type UpdateTreasuryBudgetMutation = { updateTreasuryBudget: { id: string, archived: boolean, month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryId: string, amount: number, repeatEvery: number | null, repeatUntil: string | null } };
 
 export type DeleteTreasuryBudgetMutationVariables = Exact<{
   id: string | number;
@@ -5536,6 +5738,18 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
+export const CatalogItemFieldsFragmentDoc = new TypedDocumentString(`
+    fragment CatalogItemFields on CatalogItem {
+  id
+  kind
+  label
+  description
+  unit
+  unitPrice
+  vatRate
+  archived
+}
+    `, {"fragmentName":"CatalogItemFields"}) as unknown as TypedDocumentString<CatalogItemFieldsFragment, unknown>;
 export const AccountingDocumentListFieldsFragmentDoc = new TypedDocumentString(`
     fragment AccountingDocumentListFields on AccountingDocument {
   id
@@ -5790,6 +6004,45 @@ export const CompanyProfileFieldsFragmentDoc = new TypedDocumentString(`
   quoteValidityDays
 }
     `, {"fragmentName":"CompanyProfileFields"}) as unknown as TypedDocumentString<CompanyProfileFieldsFragment, unknown>;
+export const ClientServiceFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ClientServiceFields on ClientService {
+  id
+  label
+  address
+  email
+  phones
+}
+    `, {"fragmentName":"ClientServiceFields"}) as unknown as TypedDocumentString<ClientServiceFieldsFragment, unknown>;
+export const ClientContactFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ClientContactFields on ClientContact {
+  id
+  serviceId
+  firstName
+  lastName
+  email
+  jobTitle
+  phones
+  archived
+}
+    `, {"fragmentName":"ClientContactFields"}) as unknown as TypedDocumentString<ClientContactFieldsFragment, unknown>;
+export const ClientDetailsFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ClientDetailsFields on Client {
+  id
+  name
+  archived
+  kind
+  firstName
+  lastName
+  address
+  email
+  phones
+  website
+  vatNumber
+  siren
+  siret
+  activityCode
+}
+    `, {"fragmentName":"ClientDetailsFields"}) as unknown as TypedDocumentString<ClientDetailsFieldsFragment, unknown>;
 export const AlarmRingFieldsFragmentDoc = new TypedDocumentString(`
     fragment AlarmRingFields on AlarmRing {
   id
@@ -6631,6 +6884,43 @@ export const TreasuryEntryFieldsFragmentDoc = new TypedDocumentString(`
   projectId
   place
 }`, {"fragmentName":"TreasuryEntryFields"}) as unknown as TypedDocumentString<TreasuryEntryFieldsFragment, unknown>;
+export const TreasuryRelationFieldsFragmentDoc = new TypedDocumentString(`
+    fragment TreasuryRelationFields on TreasuryRelation {
+  id
+  archived
+  name
+  note
+  contributorId
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  lineCount
+  budgetCount
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}`, {"fragmentName":"TreasuryRelationFields"}) as unknown as TypedDocumentString<TreasuryRelationFieldsFragment, unknown>;
+export const TreasuryBudgetFieldsFragmentDoc = new TypedDocumentString(`
+    fragment TreasuryBudgetFields on TreasuryBudget {
+  id
+  archived
+  month
+  memberId
+  relationId
+  contextId
+  categoryId
+  amount
+  repeatEvery
+  repeatUntil
+}
+    `, {"fragmentName":"TreasuryBudgetFields"}) as unknown as TypedDocumentString<TreasuryBudgetFieldsFragment, unknown>;
 export const TaskViewsDocument = new TypedDocumentString(`
     query TaskViews($projectId: ID, $kind: ViewKind, $tableKey: String) {
   taskViews(projectId: $projectId, kind: $kind, tableKey: $tableKey) {
@@ -6717,27 +7007,40 @@ export const ReorderSettingsItemsDocument = new TypedDocumentString(`
 export const CatalogItemsDocument = new TypedDocumentString(`
     query CatalogItems {
   catalogItems {
-    id
-    kind
-    label
-    description
-    unit
-    unitPrice
-    vatRate
-    archived
+    ...CatalogItemFields
   }
 }
-    `) as unknown as TypedDocumentString<CatalogItemsQuery, CatalogItemsQueryVariables>;
+    fragment CatalogItemFields on CatalogItem {
+  id
+  kind
+  label
+  description
+  unit
+  unitPrice
+  vatRate
+  archived
+}`) as unknown as TypedDocumentString<CatalogItemsQuery, CatalogItemsQueryVariables>;
 export const CreateCatalogItemDocument = new TypedDocumentString(`
     mutation CreateCatalogItem($input: CatalogItemInput!) {
   createCatalogItem(input: $input)
 }
     `) as unknown as TypedDocumentString<CreateCatalogItemMutation, CreateCatalogItemMutationVariables>;
 export const UpdateCatalogItemDocument = new TypedDocumentString(`
-    mutation UpdateCatalogItem($id: ID!, $input: CatalogItemInput!) {
-  updateCatalogItem(id: $id, input: $input)
+    mutation UpdateCatalogItem($id: ID!, $input: CatalogItemPatch!) {
+  updateCatalogItem(id: $id, input: $input) {
+    ...CatalogItemFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateCatalogItemMutation, UpdateCatalogItemMutationVariables>;
+    fragment CatalogItemFields on CatalogItem {
+  id
+  kind
+  label
+  description
+  unit
+  unitPrice
+  vatRate
+  archived
+}`) as unknown as TypedDocumentString<UpdateCatalogItemMutation, UpdateCatalogItemMutationVariables>;
 export const DeleteCatalogItemDocument = new TypedDocumentString(`
     mutation DeleteCatalogItem($id: ID!) {
   deleteCatalogItem(id: $id)
@@ -6988,10 +7291,137 @@ export const CreateAccountingDocumentDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateAccountingDocumentMutation, CreateAccountingDocumentMutationVariables>;
 export const UpdateAccountingDocumentDocument = new TypedDocumentString(`
-    mutation UpdateAccountingDocument($id: ID!, $input: AccountingDocumentInput!) {
-  updateAccountingDocument(id: $id, input: $input)
+    mutation UpdateAccountingDocument($id: ID!, $input: AccountingDocumentPatch!) {
+  updateAccountingDocument(id: $id, input: $input) {
+    ...AccountingDocumentFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateAccountingDocumentMutation, UpdateAccountingDocumentMutationVariables>;
+    fragment AccountingDocumentListFields on AccountingDocument {
+  id
+  archived
+  type
+  status
+  number
+  issueDate
+  dueDate
+  clientId
+  clientName
+  projectId
+  label
+  totalNet
+  totalGross
+  currency
+  invoicedNet
+  sourceNumber
+  recurringId
+  trackingStatus {
+    id
+    archived
+    label
+    color
+    category
+  }
+  paymentMethods
+  balance
+  paid
+  overdue
+  sentAt
+  sentVia
+  acceptedAt
+  depositType
+  depositValue
+  attachments {
+    id
+    filename
+    url
+  }
+}
+fragment AccountingDocumentFields on AccountingDocument {
+  ...AccountingDocumentListFields
+  serviceStart
+  serviceEnd
+  serviceId
+  contactId
+  sourceId
+  importedSourceId
+  importedSourceNumber
+  derived {
+    id
+    type
+    status
+    number
+    totalGross
+  }
+  seller
+  buyer
+  introduction
+  referenceLabel
+  referenceValue
+  conclusion
+  paymentTerms
+  paymentMethods
+  lateInterest
+  depositType
+  depositValue
+  billingSchedule
+  otherMentions
+  timeEntries {
+    id
+    projectId
+    description
+    startedAt
+    duration
+  }
+  showBankDetails
+  vatApplicable
+  vatExemptionText
+  globalDiscountType
+  globalDiscountValue
+  totalVat
+  finalizedAt
+  updatedAt
+  sentAt
+  sentVia
+  acceptedAt
+  signedFileUrl
+  signedFilename
+  paid
+  credited
+  reminders {
+    id
+    date
+    note
+  }
+  payments {
+    id
+    amount
+    entry {
+      id
+      date
+      accountLabel
+      methodLabel
+    }
+  }
+  lines {
+    id
+    kind
+    label
+    description
+    quantity
+    unit
+    unitPrice
+    vatRate
+    discountType
+    discountValue
+    deductedDocumentId
+  }
+  attachments {
+    id
+    filename
+    size
+    url
+  }
+}`) as unknown as TypedDocumentString<UpdateAccountingDocumentMutation, UpdateAccountingDocumentMutationVariables>;
 export const DeleteAccountingDocumentDocument = new TypedDocumentString(`
     mutation DeleteAccountingDocument($id: ID!) {
   deleteAccountingDocument(id: $id)
@@ -7100,7 +7530,7 @@ export const AddProjectFilesDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<AddProjectFilesMutation, AddProjectFilesMutationVariables>;
 export const UpdateProjectResourceDocument = new TypedDocumentString(`
-    mutation UpdateProjectResource($id: ID!, $label: String!, $url: String, $note: String) {
+    mutation UpdateProjectResource($id: ID!, $label: String, $url: String, $note: String) {
   updateProjectResource(id: $id, label: $label, url: $url, note: $note)
 }
     `) as unknown as TypedDocumentString<UpdateProjectResourceMutation, UpdateProjectResourceMutationVariables>;
@@ -7206,10 +7636,43 @@ export const ImportDocumentDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<ImportDocumentMutation, ImportDocumentMutationVariables>;
 export const UpdateImportedDocumentDocument = new TypedDocumentString(`
-    mutation UpdateImportedDocument($id: ID!, $input: ImportedDocumentInput!, $file: File) {
-  updateImportedDocument(id: $id, input: $input, file: $file)
+    mutation UpdateImportedDocument($id: ID!, $input: ImportedDocumentPatch!, $file: File) {
+  updateImportedDocument(id: $id, input: $input, file: $file) {
+    ...ImportedDocumentFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateImportedDocumentMutation, UpdateImportedDocumentMutationVariables>;
+    fragment ImportedDocumentFields on ImportedDocument {
+  id
+  archived
+  type
+  number
+  issueDate
+  dueDate
+  clientId
+  clientName
+  projectId
+  label
+  totalNet
+  totalVat
+  totalGross
+  currency
+  note
+  fileUrl
+  filename
+  settled
+  paid
+  balance
+  trackingStatus {
+    id
+    archived
+    label
+    color
+    category
+  }
+  fileMimeType
+  sentAt
+  sentVia
+}`) as unknown as TypedDocumentString<UpdateImportedDocumentMutation, UpdateImportedDocumentMutationVariables>;
 export const DeleteImportedDocumentDocument = new TypedDocumentString(`
     mutation DeleteImportedDocument($id: ID!) {
   deleteImportedDocument(id: $id)
@@ -7263,40 +7726,48 @@ export const DocumentSequencesDocument = new TypedDocumentString(`
 export const ClientBillingDocument = new TypedDocumentString(`
     query ClientBilling($id: ID!) {
   client(id: $id) {
-    id
-    name
-    archived
-    kind
-    firstName
-    lastName
-    address
-    email
-    phones
-    website
-    vatNumber
-    siren
-    siret
-    activityCode
+    ...ClientDetailsFields
     services {
-      id
-      label
-      address
-      email
-      phones
+      ...ClientServiceFields
     }
     contacts {
-      id
-      serviceId
-      firstName
-      lastName
-      email
-      jobTitle
-      phones
-      archived
+      ...ClientContactFields
     }
   }
 }
-    `) as unknown as TypedDocumentString<ClientBillingQuery, ClientBillingQueryVariables>;
+    fragment ClientServiceFields on ClientService {
+  id
+  label
+  address
+  email
+  phones
+}
+fragment ClientContactFields on ClientContact {
+  id
+  serviceId
+  firstName
+  lastName
+  email
+  jobTitle
+  phones
+  archived
+}
+fragment ClientDetailsFields on Client {
+  id
+  name
+  archived
+  kind
+  firstName
+  lastName
+  address
+  email
+  phones
+  website
+  vatNumber
+  siren
+  siret
+  activityCode
+}`) as unknown as TypedDocumentString<ClientBillingQuery, ClientBillingQueryVariables>;
 export const ClientContactsDocument = new TypedDocumentString(`
     query ClientContacts {
   clientContacts {
@@ -7315,12 +7786,40 @@ export const ClientContactsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<ClientContactsQuery, ClientContactsQueryVariables>;
 export const UpdateCompanyProfileDocument = new TypedDocumentString(`
-    mutation UpdateCompanyProfile($input: CompanyProfileInput!) {
+    mutation UpdateCompanyProfile($input: CompanyProfilePatch!) {
   updateCompanyProfile(input: $input) {
-    name
+    ...CompanyProfileFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateCompanyProfileMutation, UpdateCompanyProfileMutationVariables>;
+    fragment CompanyProfileFields on CompanyProfile {
+  name
+  contact
+  legalForm
+  capital
+  registration
+  siren
+  siret
+  activityCode
+  vatNumber
+  vatApplicable
+  vatExemptionText
+  address
+  email
+  phone
+  website
+  logoUrl
+  bankName
+  accountHolder
+  iban
+  bic
+  paymentTerms
+  paymentDays
+  paymentMethods
+  lateInterest
+  otherMentions
+  referenceLabel
+  quoteValidityDays
+}`) as unknown as TypedDocumentString<UpdateCompanyProfileMutation, UpdateCompanyProfileMutationVariables>;
 export const SetCompanyLogoDocument = new TypedDocumentString(`
     mutation SetCompanyLogo($file: File) {
   setCompanyLogo(file: $file) {
@@ -7334,12 +7833,27 @@ export const SetDocumentSequenceDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<SetDocumentSequenceMutation, SetDocumentSequenceMutationVariables>;
 export const UpdateClientDetailsDocument = new TypedDocumentString(`
-    mutation UpdateClientDetails($id: ID!, $input: ClientDetailsInput!) {
+    mutation UpdateClientDetails($id: ID!, $input: ClientDetailsPatch!) {
   updateClientDetails(id: $id, input: $input) {
-    id
+    ...ClientDetailsFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateClientDetailsMutation, UpdateClientDetailsMutationVariables>;
+    fragment ClientDetailsFields on Client {
+  id
+  name
+  archived
+  kind
+  firstName
+  lastName
+  address
+  email
+  phones
+  website
+  vatNumber
+  siren
+  siret
+  activityCode
+}`) as unknown as TypedDocumentString<UpdateClientDetailsMutation, UpdateClientDetailsMutationVariables>;
 export const CreateClientServiceDocument = new TypedDocumentString(`
     mutation CreateClientService($clientId: ID!, $input: ClientServiceInput!) {
   createClientService(clientId: $clientId, input: $input) {
@@ -7348,12 +7862,19 @@ export const CreateClientServiceDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateClientServiceMutation, CreateClientServiceMutationVariables>;
 export const UpdateClientServiceDocument = new TypedDocumentString(`
-    mutation UpdateClientService($id: ID!, $input: ClientServiceInput!) {
+    mutation UpdateClientService($id: ID!, $input: ClientServicePatch!) {
   updateClientService(id: $id, input: $input) {
-    id
+    clientId
+    ...ClientServiceFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateClientServiceMutation, UpdateClientServiceMutationVariables>;
+    fragment ClientServiceFields on ClientService {
+  id
+  label
+  address
+  email
+  phones
+}`) as unknown as TypedDocumentString<UpdateClientServiceMutation, UpdateClientServiceMutationVariables>;
 export const DeleteClientServiceDocument = new TypedDocumentString(`
     mutation DeleteClientService($id: ID!) {
   deleteClientService(id: $id)
@@ -7367,12 +7888,22 @@ export const CreateClientContactDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateClientContactMutation, CreateClientContactMutationVariables>;
 export const UpdateClientContactDocument = new TypedDocumentString(`
-    mutation UpdateClientContact($id: ID!, $input: ClientContactInput!) {
+    mutation UpdateClientContact($id: ID!, $input: ClientContactPatch!) {
   updateClientContact(id: $id, input: $input) {
-    id
+    clientId
+    ...ClientContactFields
   }
 }
-    `) as unknown as TypedDocumentString<UpdateClientContactMutation, UpdateClientContactMutationVariables>;
+    fragment ClientContactFields on ClientContact {
+  id
+  serviceId
+  firstName
+  lastName
+  email
+  jobTitle
+  phones
+  archived
+}`) as unknown as TypedDocumentString<UpdateClientContactMutation, UpdateClientContactMutationVariables>;
 export const DeleteClientContactDocument = new TypedDocumentString(`
     mutation DeleteClientContact($id: ID!) {
   deleteClientContact(id: $id)
@@ -12444,19 +12975,7 @@ export const TreasurySettingsDocument = new TypedDocumentString(`
     workspaceLabel
   }
   treasuryRelations {
-    id
-    archived
-    name
-    note
-    contributorId
-    birthDate
-    birthdayReminders {
-      ...ReminderFields
-    }
-    emails
-    phones
-    lineCount
-    budgetCount
+    ...TreasuryRelationFields
   }
   treasuryContextEphemerides {
     contextId
@@ -12476,6 +12995,21 @@ export const TreasurySettingsDocument = new TypedDocumentString(`
   days
   anchor
   ringtone
+}
+fragment TreasuryRelationFields on TreasuryRelation {
+  id
+  archived
+  name
+  note
+  contributorId
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  lineCount
+  budgetCount
 }`) as unknown as TypedDocumentString<TreasurySettingsQuery, TreasurySettingsQueryVariables>;
 export const TreasuryEntrySearchDocument = new TypedDocumentString(`
     query TreasuryEntrySearch($text: String!) {
@@ -12501,7 +13035,7 @@ export const CreateTreasuryCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateTreasuryCategoryMutation, CreateTreasuryCategoryMutationVariables>;
 export const UpdateTreasuryCategoryDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryInput!) {
+    mutation UpdateTreasuryCategory($id: ID!, $input: TreasuryCategoryPatch!) {
   updateTreasuryCategory(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateTreasuryCategoryMutation, UpdateTreasuryCategoryMutationVariables>;
@@ -12521,7 +13055,7 @@ export const CreateTreasuryPaymentMethodDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateTreasuryPaymentMethodMutation, CreateTreasuryPaymentMethodMutationVariables>;
 export const UpdateTreasuryPaymentMethodDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodInput!) {
+    mutation UpdateTreasuryPaymentMethod($id: ID!, $input: TreasuryPaymentMethodPatch!) {
   updateTreasuryPaymentMethod(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateTreasuryPaymentMethodMutation, UpdateTreasuryPaymentMethodMutationVariables>;
@@ -12536,7 +13070,7 @@ export const CreateTreasuryCounterpartyDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateTreasuryCounterpartyMutation, CreateTreasuryCounterpartyMutationVariables>;
 export const UpdateTreasuryCounterpartyDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryCounterparty($id: ID!, $input: TreasuryCounterpartyInput!) {
+    mutation UpdateTreasuryCounterparty($id: ID!, $input: TreasuryCounterpartyPatch!) {
   updateTreasuryCounterparty(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateTreasuryCounterpartyMutation, UpdateTreasuryCounterpartyMutationVariables>;
@@ -12551,7 +13085,7 @@ export const CreateTreasuryAccountDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateTreasuryAccountMutation, CreateTreasuryAccountMutationVariables>;
 export const UpdateTreasuryAccountDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryAccount($id: ID!, $input: TreasuryAccountInput!) {
+    mutation UpdateTreasuryAccount($id: ID!, $input: TreasuryAccountPatch!) {
   updateTreasuryAccount(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateTreasuryAccountMutation, UpdateTreasuryAccountMutationVariables>;
@@ -12566,10 +13100,110 @@ export const CreateTreasuryEntryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateTreasuryEntryMutation, CreateTreasuryEntryMutationVariables>;
 export const UpdateTreasuryEntryDocument = new TypedDocumentString(`
-    mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryInput!) {
-  updateTreasuryEntry(id: $id, input: $input)
+    mutation UpdateTreasuryEntry($id: ID!, $input: TreasuryEntryPatch!) {
+  updateTreasuryEntry(id: $id, input: $input) {
+    ...TreasuryEntryFields
+  }
 }
-    `) as unknown as TypedDocumentString<UpdateTreasuryEntryMutation, UpdateTreasuryEntryMutationVariables>;
+    fragment LinkedDocumentFields on LinkedDocument {
+  id
+  source
+  kind
+  label
+  url
+  projectId
+  place
+}
+fragment TreasuryEntryFields on TreasuryEntry {
+  id
+  archived
+  accountId
+  accountLabel
+  status
+  date
+  valueDate
+  label
+  amount
+  categoryId
+  methodId
+  methodLabel
+  clientId
+  counterpartyId
+  payerName
+  linkedEntries {
+    id
+    date
+    label
+    amount
+    status
+  }
+  projectId
+  note
+  url
+  recurrence
+  exceptions
+  realizedForecast {
+    id
+    label
+  }
+  realizedDate
+  realizations {
+    id
+    date
+    occurrence
+  }
+  lines {
+    id
+    label
+    mode
+    value
+    memberId
+    relationId
+    loan
+    date
+    categoryId
+    contextId
+    projectId
+    documents {
+      ...LinkedDocumentFields
+    }
+    linkedLines {
+      id
+      entryId
+      entryLabel
+      date
+      label
+      amount
+      status
+    }
+    linkedEntries {
+      id
+      date
+      label
+      amount
+      status
+    }
+  }
+  linkedByLines {
+    id
+    entryId
+    entryLabel
+    date
+    label
+    amount
+    status
+  }
+  allocations {
+    id
+    amount
+    documentId
+    importedDocumentId
+    documentLabel
+  }
+  documents {
+    ...LinkedDocumentFields
+  }
+}`) as unknown as TypedDocumentString<UpdateTreasuryEntryMutation, UpdateTreasuryEntryMutationVariables>;
 export const DeleteTreasuryEntryDocument = new TypedDocumentString(`
     mutation DeleteTreasuryEntry($id: ID!) {
   deleteTreasuryEntry(id: $id)
@@ -12651,11 +13285,39 @@ fragment ContributorFields on Contributor {
   emails
   phones
 }`) as unknown as TypedDocumentString<UpdateTreasuryMemberMutation, UpdateTreasuryMemberMutationVariables>;
-export const SaveTreasuryRelationDocument = new TypedDocumentString(`
-    mutation SaveTreasuryRelation($id: ID, $input: TreasuryRelationInput!, $confirmLoss: Boolean) {
-  saveTreasuryRelation(id: $id, input: $input, confirmLoss: $confirmLoss)
+export const CreateTreasuryRelationDocument = new TypedDocumentString(`
+    mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {
+  createTreasuryRelation(input: $input, confirmLoss: $confirmLoss)
 }
-    `) as unknown as TypedDocumentString<SaveTreasuryRelationMutation, SaveTreasuryRelationMutationVariables>;
+    `) as unknown as TypedDocumentString<CreateTreasuryRelationMutation, CreateTreasuryRelationMutationVariables>;
+export const UpdateTreasuryRelationDocument = new TypedDocumentString(`
+    mutation UpdateTreasuryRelation($id: ID!, $input: TreasuryRelationPatch!, $confirmLoss: Boolean) {
+  updateTreasuryRelation(id: $id, input: $input, confirmLoss: $confirmLoss) {
+    ...TreasuryRelationFields
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment TreasuryRelationFields on TreasuryRelation {
+  id
+  archived
+  name
+  note
+  contributorId
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  lineCount
+  budgetCount
+}`) as unknown as TypedDocumentString<UpdateTreasuryRelationMutation, UpdateTreasuryRelationMutationVariables>;
 export const DeleteTreasuryRelationDocument = new TypedDocumentString(`
     mutation DeleteTreasuryRelation($id: ID!, $confirmLoss: Boolean) {
   deleteTreasuryRelation(id: $id, confirmLoss: $confirmLoss)
@@ -12669,16 +13331,7 @@ export const SaveTreasuryContextDocument = new TypedDocumentString(`
 export const TreasuryBudgetsDocument = new TypedDocumentString(`
     query TreasuryBudgets($from: String!, $to: String!) {
   treasuryBudgets {
-    id
-    archived
-    month
-    memberId
-    relationId
-    contextId
-    categoryId
-    amount
-    repeatEvery
-    repeatUntil
+    ...TreasuryBudgetFields
   }
   treasuryBudgetReport(from: $from, to: $to) {
     month
@@ -12692,12 +13345,41 @@ export const TreasuryBudgetsDocument = new TypedDocumentString(`
     budgeted
   }
 }
-    `) as unknown as TypedDocumentString<TreasuryBudgetsQuery, TreasuryBudgetsQueryVariables>;
-export const SaveTreasuryBudgetDocument = new TypedDocumentString(`
-    mutation SaveTreasuryBudget($id: ID, $input: TreasuryBudgetInput!) {
-  saveTreasuryBudget(id: $id, input: $input)
+    fragment TreasuryBudgetFields on TreasuryBudget {
+  id
+  archived
+  month
+  memberId
+  relationId
+  contextId
+  categoryId
+  amount
+  repeatEvery
+  repeatUntil
+}`) as unknown as TypedDocumentString<TreasuryBudgetsQuery, TreasuryBudgetsQueryVariables>;
+export const CreateTreasuryBudgetDocument = new TypedDocumentString(`
+    mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {
+  createTreasuryBudget(input: $input)
 }
-    `) as unknown as TypedDocumentString<SaveTreasuryBudgetMutation, SaveTreasuryBudgetMutationVariables>;
+    `) as unknown as TypedDocumentString<CreateTreasuryBudgetMutation, CreateTreasuryBudgetMutationVariables>;
+export const UpdateTreasuryBudgetDocument = new TypedDocumentString(`
+    mutation UpdateTreasuryBudget($id: ID!, $input: TreasuryBudgetPatch!) {
+  updateTreasuryBudget(id: $id, input: $input) {
+    ...TreasuryBudgetFields
+  }
+}
+    fragment TreasuryBudgetFields on TreasuryBudget {
+  id
+  archived
+  month
+  memberId
+  relationId
+  contextId
+  categoryId
+  amount
+  repeatEvery
+  repeatUntil
+}`) as unknown as TypedDocumentString<UpdateTreasuryBudgetMutation, UpdateTreasuryBudgetMutationVariables>;
 export const DeleteTreasuryBudgetDocument = new TypedDocumentString(`
     mutation DeleteTreasuryBudget($id: ID!) {
   deleteTreasuryBudget(id: $id)

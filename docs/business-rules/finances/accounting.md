@@ -114,7 +114,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 - Client, service, contact, projet (`assertParties`) : un client, un contact ou un projet archivé est refusé, sauf s’il est déjà celui du document (ou copié d’un document source) ; « Ce service n’appartient pas au client. », « Ce contact n’appartient pas au client. ».
 - Déductions (`assertDeductions`) : chaque acompte déduit doit exister (« Facture d’acompte » introuvable), être une facture d’acompte définitive (« Seule une facture d’acompte validée peut être déduite. ») du même client (« Cette facture d’acompte est celle d’un autre client. »).
 - Chronologie (`assertChronology`) : un brouillon ne peut pas être daté avant le dernier document définitif du même type, documents importés compris : « La date ne peut pas précéder celle de la dernière facture (12/10/2026). » (« le dernier devis », « la dernière facture d’acompte », « le dernier avoir »). Un modèle de récurrente n’est pas contrôlé. La requête `latestDocumentDate` donne cette date au formulaire.
-- Modification (`updateDocument`) : brouillons et modèles seulement (« Un document définitif ne peut plus être modifié : corrigez-le par un avoir. ») ; refusée sur un document archivé, et sur le modèle d’une récurrente archivée. Les lignes sont toutes remplacées.
+- Modification (`updateDocument`) : brouillons et modèles seulement (« Un document définitif ne peut plus être modifié : corrigez-le par un avoir. ») ; refusée sur un document archivé, et sur le modèle d’une récurrente archivée. Seuls les champs changés sont envoyés (`updateAccountingDocument`, `AccountingDocumentPatch` ; les lignes sont un seul champ) ; l’API repart du document tel qu’enregistré avec ces champs et le vérifie comme le document entier (son schéma), mais ne fait les contrôles qui lisent la base que pour les champs donnés : client, service, contact et projet (`assertParties`) quand l’un d’eux est donné ; déductions quand les lignes ou le client le sont ; chronologie quand la date l’est (elle est de toute façon vérifiée à la validation) ; temps facturé quand il l’est. Elle n’écrit que les colonnes de ces champs (l’acompte, sa valeur et son type ensemble) ; les lignes, données, sont toutes remplacées ; les totaux ne sont recalculés et écrits que quand les lignes, la remise globale ou l’application de la TVA changent. Elle rend le document enregistré.
 - Suppression (`deleteDocument`) : brouillons seulement (« Seuls les brouillons peuvent être supprimés. ») et pas si d’autres documents ont été créés à partir de lui (« D’autres documents ont été créés à partir de ce brouillon. »). Lignes et pièces jointes sont supprimées avec lui (cascade). Un document définitif ne se supprime jamais ; il s’archive.
 - Duplication (`duplicateDocument`) : copie en brouillon du même type, datée du jour donné, sans échéance ; une facture d’acompte garde son devis d’origine ; refusée sur un archivé.
 - Projet (`setDocumentProject`) : changeable sur un brouillon comme sur un définitif (le projet n’est pas imprimé) ; refusé si archivé ; projet archivé refusé sauf s’il est déjà le sien.
@@ -273,6 +273,7 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 - `label` (250), `note` (markdown, 65 536), totaux HT, TVA, TTC (de −99 999 999 à 99 999 999), devise ISO à trois lettres (« Devise invalide. ») ;
 - `settled` : réglé ou remboursé hors trésorerie, plus attendu ;
 - numéro unique par type dans l’espace (« Un document importé de ce type porte déjà ce numéro. ») ;
+- modification (`updateImportedDocument`, `ImportedDocumentPatch`) : seuls les champs changés sont envoyés, vérifiés comme le document entier (client et projet relus seulement quand ils sont donnés), seuls eux écrits ; le document enregistré est rendu ;
 - fichier facultatif ; en modification, un nouveau fichier remplace l’ancien (supprimé après coup ; en cas d’échec, le nouveau est supprimé) ; supprimer le document supprime son fichier ;
 - modification, projet, statut et envoi refusés sur un importé archivé ;
 - statut donné à la main ou effacé (de la portée du document, pas un statut archivé sauf le sien) ; envoi noté comme pour un document d’Ordo, avec un statut « Envoyé » obligatoire ; aucun suivi automatique (les paiements ne sont pas suivis par Ordo, hors affectations de trésorerie) ;
@@ -284,7 +285,7 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 
 - `kind` : `ITEM` ou `DISBURSEMENT` ; `label` obligatoire (250) ; `description` markdown (65 536) ; unité ; prix ; TVA 0 à 100 ;
 - un débours est toujours enregistré à TVA 0 ;
-- modifier un article archivé est refusé (restaurer d’abord) ;
+- modifier un article archivé est refusé (restaurer d’abord) ; seuls les champs changés sont envoyés (`updateCatalogItem`, `CatalogItemPatch`), vérifiés comme l’article entier, seuls eux écrits (son taux avec son type : un débours n’en a pas), l’article enregistré rendu ;
 - supprimer un article ne change pas les documents (les lignes sont des copies) ;
 - liste triée par libellé ; un article archivé n’est plus proposé.
 
@@ -300,6 +301,7 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 - le SIREN ou le SIRET d’un client société (`COMPANY`, « Professionnel » ; un particulier n’en a pas, rien n’est exigé pour lui) est une mention obligatoire de tous les documents comptables (devis, factures, factures d’acompte, avoirs) : au moins le SIREN, ou le SIRET ; un document émis ne se modifie pas (une mention manquante se corrige par un avoir puis un nouveau document) ;
 - service : libellé obligatoire (250), adresse, email, téléphones ; position en fin de liste ;
 - contact : prénom obligatoire (« Le prénom est requis. »), nom (règle des noms de personne), email, fonction (250), téléphones, service facultatif du même client ;
+- modifications (`updateClientDetails`, `updateClientService`, `updateClientContact`, `ClientDetailsPatch`, `ClientServicePatch`, `ClientContactPatch`) : seuls les champs changés sont envoyés, vérifiés comme les coordonnées, le service ou le contact entiers (le service d’un contact relu seulement quand il est donné), seuls eux écrits (le type d’un client avec les noms ou identifiants qu’il retire), l’élément enregistré rendu ;
 - toute modification est refusée sur un client archivé ou un contact archivé ; un contact archivé reste supprimable (menu « … » de sa ligne), pas un contact d’un client archivé ; supprimer un service garde ses contacts (rattachés au client) ; un contact ou un service supprimé est retiré des documents (`SetNull`) ;
 - un client ayant des documents ne peut pas être supprimé (relation `Restrict` du schéma).
 - un contact peut être aussi un contributeur (un au plus, `Contributor.contactId`, choisi dans la fiche du contributeur) : le contributeur a alors son adresse et ses téléphones, sans anniversaire (voir [Personnes](../cross-cutting/people.md#lien-dun-contributeur)) ; le contact lui-même ne change pas ; supprimé, le contributeur reste, sans lien.
@@ -310,6 +312,7 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 `apps/api/src/services/accounting/company.ts`, schéma `companyProfileSchema` :
 
 - une ligne par espace, créée vide au premier accès ;
+- modification (`updateCompanyProfile`, `CompanyProfilePatch`) : seuls les champs changés sont envoyés, vérifiés comme le profil entier, seuls eux écrits ; le profil enregistré est rendu ;
 - `name` obligatoire (« Le nom de la société est requis. ») ; `contact` 250, forme juridique 250, capital 250, immatriculation 500 (mention légale, `LEGAL_TEXT_MAX`), SIREN, SIRET, code d’activité 20, TVA 20 ;
 - `vatApplicable` ; `vatExemptionText` obligatoire (« La mention est requise. », 500 : mention légale), par défaut « TVA non applicable, art. 293 B du CGI » ;
 - IBAN contrôlé (ISO 13616, modulo 97 : « IBAN invalide. »), BIC 8 ou 11 caractères (« BIC invalide (8 ou 11 caractères). ») ; espaces retirés, majuscules ;

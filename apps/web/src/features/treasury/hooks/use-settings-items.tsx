@@ -59,7 +59,7 @@ export function useAccountItems(): SettingsItemKind<TreasuryAccount, AccountExtr
         </>
       ),
     },
-    ...itemMutations({ create: createAccount, update: updateAccount }, input),
+    ...itemMutations({ create: createAccount, update: updateAccount }, input, { patch: true }),
   };
 }
 
@@ -82,7 +82,7 @@ export function useCategoryItems(direction: TreasuryDirection): SettingsItemKind
     shownIn: [accountingQueryKey],
     schema: treasuryCategorySchema,
     extra: { initial: () => ({ direction }), render: () => null },
-    ...itemMutations({ create: createCategory, update: updateCategory }, input),
+    ...itemMutations({ create: createCategory, update: updateCategory }, input, { patch: true }),
   };
 }
 
@@ -114,7 +114,7 @@ export function useMethodItems(): SettingsItemKind<TreasuryPaymentMethod, Method
         </Group>
       ),
     },
-    ...itemMutations({ create: createMethod, update: updateMethod }, input),
+    ...itemMutations({ create: createMethod, update: updateMethod }, input, { patch: true }),
   };
 }
 
@@ -143,7 +143,7 @@ export function useCounterpartyItems(): SettingsItemKind<TreasuryCounterpartyIte
       onBlur: ['note'],
       render: (form) => <Textarea label="Description" autosize minRows={2} {...form.getInputProps('note')} />,
     },
-    ...itemMutations({ create: createCounterparty, update: updateCounterparty }, input),
+    ...itemMutations({ create: createCounterparty, update: updateCounterparty }, input, { patch: true }),
   };
 }
 

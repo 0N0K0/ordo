@@ -1,6 +1,7 @@
 import { movedTo } from '@ordo/shared';
 import { hashKey, partialMatchKey, useMutation, useQueryClient, type MutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
+import { replacedById } from './sets';
 
 /** What a mutation refreshes once done, and what it shows before. */
 interface InvalidatingOptions<V, R = unknown> {
@@ -161,6 +162,20 @@ export function touchedKeys<C extends object>(changes: C, byField: { readonly [K
   return [...new Map(keys.map((key) => [JSON.stringify(key), key])).values()];
 }
 
+
+/**
+ * Writes an item as saved (the answer of its save) in every list of the queries of a key (the key and those it
+ * prefixes) that holds it: the lists of a period, of a project, of a filter… (a query whose data is no list is left
+ * as it is).
+ * @param {QueryClient} queryClient Query client.
+ * @param {QueryKey} queryKey Queries (a prefix).
+ * @param {T} item Item saved.
+ * @returns {void}
+ */
+export function writeInLists<T extends { id: string }>(queryClient: QueryClient, queryKey: QueryKey, item: T): void {
+  // eslint-disable-next-line no-restricted-syntax -- writeInLists itself.
+  queryClient.setQueriesData<T[]>({ queryKey, predicate: (query) => Array.isArray(query.state.data) }, (list) => list && replacedById(list, item));
+}
 
 /**
  * Changes the data of one query in place (an optimistic change), when it is loaded.

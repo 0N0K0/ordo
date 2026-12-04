@@ -41,7 +41,7 @@ const resourceValues = (resource?: ProjectResource) => ({ label: resource?.label
 
 /**
  * Link form: label, address (links only) and note. A new link is a form with « Ajouter »; an existing resource, its
- * panel, saves each field on leaving it (`useFieldSave`), the one of the cache followed.
+ * panel, saves each field on leaving it, that field only (`useFieldSave`), the one of the cache followed.
  * @param {{ projectId: string, resource?: ProjectResource, onDone: () => void }} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -54,7 +54,7 @@ function ResourceForm({ projectId, resource, onDone }: { projectId: string; reso
   const base = useAppForm({ initialValues: resourceValues(resource), schema });
   const current = resource && (resources?.find((item) => item.id === resource.id) ?? resource);
   const { form, saving } = useFieldSave(base, {
-    save: resource ? (_changes, { label, url, note }) => update.mutateAsync({ id: resource.id, label, url: isLink ? url : null, note }) : null,
+    save: resource ? (changes) => update.mutateAsync({ id: resource.id, ...changes }) : null,
     schema,
     saved: current && resourceValues(current),
     onBlur: ['label', 'url', 'note'],

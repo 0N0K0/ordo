@@ -9,6 +9,7 @@ import {
   expectedOccurrences,
   forecastOccurrences,
   type OccurringForecast,
+  formatOptionalDay,
   parseDay,
   parseOptionalDay,
   splitAmounts,
@@ -29,7 +30,8 @@ import { documentBalances, importedBalances, syncPaymentStatus } from '../accoun
 import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
 import { assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
-import { assertNotArchived, assertActive, refuseArchived } from '../core/archive';
+import { assertNotArchived, findActive, refuseArchived } from '../core/archive';
+import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { connectIds } from '../core/relations';
 import { assertContextsActive } from './treasury-contexts';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -78,17 +80,23 @@ export async function createAccount(input: TreasuryAccountInput): Promise<Treasu
 }
 
 /**
- * Updates an account (name, opening balance and date); not an archived one (restore it first).
+ * Changes some fields of an account (name, opening balance and date; `undefined`: unchanged), checked as the whole
+ * account; not an archived one (restore it first). Only the fields given written.
  * @param {string} id Account id.
- * @param {TreasuryAccountInput} input Account.
+ * @param {Partial<TreasuryAccountInput>} changes Fields given.
  * @returns {Promise<TreasuryAccount>} Account.
  */
-export async function updateAccount(id: string, input: TreasuryAccountInput): Promise<TreasuryAccount> {
-  const data = parseInput(treasuryAccountSchema, input);
-  await assertActive(prisma.treasuryAccount, id, 'Compte');
+export async function updateAccount(id: string, changes: Partial<TreasuryAccountInput>): Promise<TreasuryAccount> {
+  const account = await findActive(prisma.treasuryAccount, id, 'Compte');
+  const stored = { label: account.label, openingBalance: fromDecimal(account.openingBalance), openingDate: formatDay(account.openingDate) };
+  const { given } = checkedPatch(treasuryAccountSchema, stored, changes);
   return prisma.treasuryAccount.update({
     where: { id },
-    data: { label: data.label, openingBalance: toDecimal(data.openingBalance), openingDate: parseDay(data.openingDate) },
+    data: {
+      label: given.label,
+      openingBalance: given.openingBalance === undefined ? undefined : toDecimal(given.openingBalance),
+      openingDate: given.openingDate === undefined ? undefined : parseDay(given.openingDate),
+    },
   });
 }
 
@@ -145,6 +153,12 @@ async function assertLines(amount: number, lines: ReturnType<typeof treasuryEntr
 
 type ParsedLine = ReturnType<typeof treasuryEntrySchema.parse>['lines'][number];
 
+/** Whether a change gives one of some fields of an entry: what a save checks and writes again only then. */
+type EntryTouches = (...fields: (keyof TreasuryEntryInput)[]) => boolean;
+
+/** A whole entry given (a new one): every field checked. */
+const EVERY_FIELD: EntryTouches = () => true;
+
 /** Settings items, relations and documents an entry points to, as they were before a change. */
 interface EntryRefs {
   accountId: string;
@@ -162,9 +176,10 @@ interface EntryRefs {
  * to an entry; those it had already stay valid.
  * @param {ReturnType<typeof treasuryEntrySchema.parse>} entry Validated entry.
  * @param {EntryRefs | null} previous What it pointed to before the change, null for a new entry.
+ * @param {EntryTouches} [touches] Fields the change gives (its lines checked only then). Optional. Default = every field.
  * @returns {Promise<void>}
  */
-async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.parse>, previous: EntryRefs | null): Promise<void> {
+async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.parse>, previous: EntryRefs | null, touches: EntryTouches = EVERY_FIELD): Promise<void> {
   const lines = previous?.lines ?? [];
   const allocations = previous?.allocations ?? [];
   const categories = [previous?.categoryId, ...lines.map((item) => item.categoryId)];
@@ -175,7 +190,7 @@ async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.
   const projects = [previous?.projectId, ...lines.map((item) => item.projectId)];
   await assertNotArchived('project', entry.projectId, { keep: projects, field: 'projectId' });
   await assertNotArchived('client', entry.clientId, { keep: previous?.clientId, field: 'clientId' });
-  for (const [index, line] of entry.lines.entries()) {
+  for (const [index, line] of touches('lines') ? entry.lines.entries() : []) {
     await assertNotArchived('project', line.projectId, { keep: projects, field: `lines.${index}.projectId` });
     await assertNotArchived('TREASURY_CATEGORY', line.categoryId, { keep: categories, field: `lines.${index}.categoryId` });
     await assertContextsActive([line.contextId], { keep: lines.map((item) => item.contextId), field: `lines.${index}.contextId` });
@@ -187,18 +202,6 @@ async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.
     await assertNotArchived('IMPORTED_DOCUMENT', allocation.importedDocumentId, { keep: allocations.map((item) => item.importedDocumentId), field: `allocations.${index}` });
   }
 }
-
-/** What `assertNoNewArchived` reads of a stored entry. */
-const ENTRY_REFS = {
-  accountId: true,
-  categoryId: true,
-  methodId: true,
-  counterpartyId: true,
-  projectId: true,
-  clientId: true,
-  lines: { select: { categoryId: true, contextId: true, relationId: true, projectId: true } },
-  allocations: { select: { documentId: true, importedDocumentId: true } },
-} as const;
 
 /** What is read of the actual entries realizing a forecast: the days of its rule they realize. */
 export const REALIZED_DAYS = { select: { realizedDate: true } } as const;
@@ -278,43 +281,47 @@ async function saveLines(tx: Prisma.TransactionClient, entryId: string, lines: r
 
 /**
  * Validates an entry and the account, project and documents it points to. Money in settles invoices,
- * money out refunds credit notes. Archived items newly given are refused (see `assertNoNewArchived`).
+ * money out refunds credit notes. Archived items newly given are refused (see `assertNoNewArchived`). The entry is
+ * always checked as a whole by its schema; what is read of the database to check a field is read only when the change
+ * gives that field (or the amount, whose sign the categories, the payment method, the split and the documents settled
+ * follow).
  * @param {TreasuryEntryInput} input Entry.
  * @param {string | null} [id] Entry changed. Optional. Default = a new entry.
  * @param {EntryRefs | null} [previous] What the entry (or the forecast it realizes) pointed to. Optional. Default = nothing.
+ * @param {EntryTouches} [touches] Fields the change gives. Optional. Default = every field (a new entry).
  * @returns {Promise<ReturnType<typeof treasuryEntrySchema.parse>>} Entry.
  */
-async function parseEntry(input: TreasuryEntryInput, id: string | null = null, previous: EntryRefs | null = null) {
+async function parseEntry(input: TreasuryEntryInput, id: string | null = null, previous: EntryRefs | null = null, touches: EntryTouches = EVERY_FIELD) {
   const entry = parseInput(treasuryEntrySchema, input);
-  await assertNoNewArchived(entry, previous);
-  await assertExists(prisma.treasuryAccount, entry.accountId, 'Compte');
-  await assertExists(prisma.project, entry.projectId, 'Projet');
-  await assertExists(prisma.client, entry.clientId, 'Client');
-  await assertExists(prisma.treasuryCounterparty, entry.counterpartyId, 'Tiers');
+  await assertNoNewArchived(entry, previous, touches);
+  if (touches('accountId')) await assertExists(prisma.treasuryAccount, entry.accountId, 'Compte');
+  if (touches('projectId')) await assertExists(prisma.project, entry.projectId, 'Projet');
+  if (touches('clientId')) await assertExists(prisma.client, entry.clientId, 'Client');
+  if (touches('counterpartyId')) await assertExists(prisma.treasuryCounterparty, entry.counterpartyId, 'Tiers');
   const incoming = entry.amount > 0;
-  if (entry.categoryId) {
+  if (entry.categoryId && touches('categoryId', 'amount')) {
     const category = await orNotFound(prisma.treasuryCategory.findUnique({ where: { id: entry.categoryId }, select: { direction: true } }), 'Catégorie');
     if ((category.direction === 'IN') !== incoming) {
       const message = incoming ? 'Choisissez une catégorie d’entrée.' : 'Choisissez une catégorie de sortie.';
       throw fieldError('categoryId', message);
     }
   }
-  await assertMethodFor(entry.methodId, incoming);
-  const libraryIds = [...new Set(entry.libraryDocumentIds)];
-  await assertAllExist(prisma.libraryDocument, libraryIds, 'Document');
-  const resourceIds = [...new Set(entry.projectResourceIds)];
-  await assertAllExist(prisma.projectResource, resourceIds, 'Document du projet');
-  const linked = [...new Set(entry.linkedEntryIds)];
-  const linkedEntries = await prisma.treasuryEntry.findMany({ where: { id: { in: linked } }, select: { _count: { select: { lines: true } } } });
-  if (linkedEntries.length !== linked.length) throw notFound('Mouvement lié');
-  // A split entry is linked through its lines.
-  if (linkedEntries.some((item) => item._count.lines > 0)) {
-    const message = 'Un mouvement décomposé se lie par ses lignes.';
-    throw fieldError('linkedEntryIds', message);
+  if (touches('methodId', 'amount')) await assertMethodFor(entry.methodId, incoming);
+  if (touches('libraryDocumentIds')) await assertAllExist(prisma.libraryDocument, [...new Set(entry.libraryDocumentIds)], 'Document');
+  if (touches('projectResourceIds')) await assertAllExist(prisma.projectResource, [...new Set(entry.projectResourceIds)], 'Document du projet');
+  if (touches('linkedEntryIds')) {
+    const linked = [...new Set(entry.linkedEntryIds)];
+    const linkedEntries = await prisma.treasuryEntry.findMany({ where: { id: { in: linked } }, select: { _count: { select: { lines: true } } } });
+    if (linkedEntries.length !== linked.length) throw notFound('Mouvement lié');
+    // A split entry is linked through its lines.
+    if (linkedEntries.some((item) => item._count.lines > 0)) {
+      const message = 'Un mouvement décomposé se lie par ses lignes.';
+      throw fieldError('linkedEntryIds', message);
+    }
   }
-  await assertLines(entry.amount, entry.lines, id);
+  if (touches('lines', 'amount')) await assertLines(entry.amount, entry.lines, id);
   const wrongWay = 'Une entrée règle des factures, une sortie rembourse des avoirs.';
-  for (const allocation of entry.allocations) {
+  for (const allocation of touches('allocations', 'amount') ? entry.allocations : []) {
     const document = allocation.documentId
       ? await prisma.accountingDocument.findUnique({ where: { id: allocation.documentId }, select: { type: true, status: true } })
       : await prisma.importedDocument.findUnique({ where: { id: allocation.importedDocumentId ?? '' }, select: { type: true } });
@@ -396,47 +403,124 @@ export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEn
   return created;
 }
 
+/** Id of a related row, the only thing read of it. */
+const ID_ONLY = { select: { id: true } } as const;
+
+/** What is read of a stored entry to change some of its fields: the whole entry, its relations as ids. */
+const STORED_ENTRY = {
+  libraryDocuments: ID_ONLY,
+  projectResources: ID_ONLY,
+  links: ID_ONLY,
+  linkedBy: ID_ONLY,
+  allocations: { select: { documentId: true, importedDocumentId: true, amount: true } },
+  lines: { orderBy: BY_POSITION, include: { libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
+  realizations: REALIZED_DAYS,
+} as const;
+
+/** A stored entry as `STORED_ENTRY` reads it. */
+type StoredEntry = Prisma.TreasuryEntryGetPayload<{ include: typeof STORED_ENTRY }>;
+
 /**
- * Replaces an entry and the documents it settles.
+ * Ids of related rows.
+ * @param {readonly { id: string }[]} rows Rows.
+ * @returns {string[]} Ids.
+ */
+const idsOf = (rows: readonly { id: string }[]): string[] => rows.map((row) => row.id);
+
+/**
+ * A stored entry as its input: the base a change of some fields goes over (its links both ways, its lines kept by
+ * their ids).
+ * @param {StoredEntry} entry Entry.
+ * @returns {TreasuryEntryInput} Input.
+ */
+function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
+  return {
+    accountId: entry.accountId,
+    status: entry.status,
+    date: formatDay(entry.date),
+    valueDate: formatDay(entry.valueDate),
+    label: entry.label,
+    amount: fromDecimal(entry.amount),
+    categoryId: entry.categoryId,
+    methodId: entry.methodId,
+    clientId: entry.clientId,
+    counterpartyId: entry.counterpartyId,
+    projectId: entry.projectId,
+    note: entry.note,
+    url: entry.url,
+    recurrence: entry.recurrence as TreasuryEntryInput['recurrence'],
+    exceptions: entry.exceptions as TreasuryEntryInput['exceptions'],
+    allocations: entry.allocations.map((allocation) => ({ documentId: allocation.documentId, importedDocumentId: allocation.importedDocumentId, amount: fromDecimal(allocation.amount) })),
+    linkedEntryIds: idsOf([...entry.links, ...entry.linkedBy]),
+    libraryDocumentIds: idsOf(entry.libraryDocuments),
+    projectResourceIds: idsOf(entry.projectResources),
+    lines: entry.lines.map((line) => ({
+      id: line.id,
+      label: line.label,
+      mode: line.mode,
+      value: fromDecimal(line.value),
+      memberId: line.memberId,
+      relationId: line.relationId,
+      loan: line.loan,
+      date: formatOptionalDay(line.date),
+      categoryId: line.categoryId,
+      contextId: line.contextId,
+      projectId: line.projectId,
+      libraryDocumentIds: idsOf(line.libraryDocuments),
+      projectResourceIds: idsOf(line.projectResources),
+      linkedLineIds: idsOf([...line.links, ...line.linkedBy]),
+      linkedEntryIds: idsOf(line.linkedEntries),
+    })),
+  };
+}
+
+/**
+ * Changes some fields of an entry (`undefined`: unchanged; its split is one field, `lines`), checked as the whole entry
+ * (`parseEntry`: what the database tells of a field read only when it is given); writes only what the fields given
+ * touch: its columns, its supporting documents, its links, the documents it settles (their payment status follows), its
+ * lines, its repetition (status, rule, exceptions, first day).
  * @param {string} id Entry id.
- * @param {TreasuryEntryInput} input Entry.
+ * @param {Partial<TreasuryEntryInput>} changes Fields given.
  * @returns {Promise<TreasuryEntry>} Entry.
  */
-export async function updateEntry(id: string, input: TreasuryEntryInput): Promise<TreasuryEntry> {
-  const previous = await orNotFound(
-    prisma.treasuryEntry.findUnique({ where: { id }, select: { ...ENTRY_REFS, archivedAt: true, recurrence: true, exceptions: true, realizations: REALIZED_DAYS } }),
-    'Mouvement',
-  );
-  refuseArchived(previous);
-  const entry = await parseEntry(input, id, previous);
-  if (entry.linkedEntryIds.includes(id)) throw fieldError('linkedEntryIds', 'Un mouvement ne peut pas être lié à lui-même.', 'Retirez ce mouvement de ses liens.');
+export async function updateEntry(id: string, changes: Partial<TreasuryEntryInput>): Promise<TreasuryEntry> {
+  const stored = await orNotFound(prisma.treasuryEntry.findUnique({ where: { id }, include: STORED_ENTRY }), 'Mouvement');
+  refuseArchived(stored);
+  const previous = storedEntryInput(stored);
+  const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)) as Partial<TreasuryEntryInput>;
+  const touches: EntryTouches = (...fields) => patchGives(given, fields);
+  const entry = await parseEntry({ ...previous, ...given }, id, { ...stored, allocations: previous.allocations }, touches);
+  if (touches('linkedEntryIds') && entry.linkedEntryIds.includes(id)) throw fieldError('linkedEntryIds', 'Un mouvement ne peut pas être lié à lui-même.', 'Retirez ce mouvement de ses liens.');
+  const repeats = touches('status', 'recurrence', 'exceptions', 'date');
   // Still a repeated forecast: a day an actual entry realizes takes no new exception (the one it had stays).
-  const rule = entry.status === 'FORECAST' ? storedRepetition(entry.recurrence, entry.exceptions ?? previous.exceptions) : null;
-  const stored = storedRepetition(previous.recurrence, previous.exceptions);
-  const taken = rule ? realizedDays(previous).find((day) => exceptionOn(rule, day) && !exceptionOn(stored, day)) : undefined;
+  const rule = entry.status === 'FORECAST' ? storedRepetition(entry.recurrence, entry.exceptions ?? stored.exceptions) : null;
+  const before = storedRepetition(stored.recurrence, stored.exceptions);
+  const taken = repeats && rule ? realizedDays(stored).find((day) => exceptionOn(rule, day) && !exceptionOn(before, day)) : undefined;
   if (taken) throw fieldError('exceptions', exceptionTakenRefusal(taken));
+  const { recurrence, exceptions, ...columns } = entryData(entry, stored.exceptions);
   const updated = await prisma.$transaction(async (tx) => {
     const saved = await tx.treasuryEntry.update({
       where: { id },
       data: {
-        ...entryData(entry, previous.exceptions),
+        // Without a value date, the execution date (the one given with it).
+        ...givenColumns(columns, given),
+        ...(repeats && { recurrence, exceptions }),
         // Only an actual entry realizes an occurrence of a forecast.
-        ...(entry.status === 'ACTUAL' ? {} : { realizedForecastId: null, realizedDate: null }),
-        ...documentsData(entry, 'set'),
-        allocations: { deleteMany: {}, create: allocationsData(entry) },
+        ...(touches('status') && entry.status !== 'ACTUAL' && { realizedForecastId: null, realizedDate: null }),
+        ...(touches('libraryDocumentIds', 'projectResourceIds') && documentsData(entry, 'set')),
+        ...(touches('allocations') && { allocations: { deleteMany: {}, create: allocationsData(entry) } }),
         // A link is kept once, from this side.
-        links: { set: connectIds(entry.linkedEntryIds) },
-        linkedBy: { set: [] },
+        ...(touches('linkedEntryIds') && { links: { set: connectIds(entry.linkedEntryIds) }, linkedBy: { set: [] } }),
         // Split, it is linked through its lines only.
-        ...(entry.lines.length ? { linkedByLines: { set: [] } } : {}),
+        ...(touches('lines') && entry.lines.length > 0 && { linkedByLines: { set: [] } }),
       },
     });
-    await saveLines(tx, id, entry.lines);
+    if (touches('lines')) await saveLines(tx, id, entry.lines);
     // No longer a repeated forecast: the actual entries that realized its occurrences realize nothing.
-    if (previous.realizations.length && !rule) await tx.treasuryEntry.updateMany({ where: { realizedForecastId: id }, data: { realizedForecastId: null, realizedDate: null } });
+    if (repeats && stored.realizations.length && !rule) await tx.treasuryEntry.updateMany({ where: { realizedForecastId: id }, data: { realizedForecastId: null, realizedDate: null } });
     return saved;
   });
-  await syncPaymentStatus([...previous.allocations.map((allocation) => allocation.documentId), ...entry.allocations.map((allocation) => allocation.documentId)]);
+  if (touches('allocations')) await syncPaymentStatus([...previous.allocations.map((allocation) => allocation.documentId), ...entry.allocations.map((allocation) => allocation.documentId)]);
   return updated;
 }
 

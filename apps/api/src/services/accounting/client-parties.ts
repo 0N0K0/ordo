@@ -5,25 +5,38 @@ import { Prisma, type Client, type ClientContact, type ClientService } from '../
 import { fieldError, parseInput } from '../../graphql/errors';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive, assertNotArchived, findActive } from '../core/archive';
+import { checkedPatch, givenColumns } from '../core/patch';
 
 /**
- * Updates the billing details of a client (not an archived one; kind, address, identifiers, contact information).
+ * Changes some billing details of a client (`undefined`: unchanged; kind, address, identifiers, contact information),
+ * checked as the whole details; not an archived client. Only the columns of the fields given written (its kind with
+ * the names or identifiers it takes away: an individual has no company identifiers, a company no first and last name).
  * @param {string} id Client id.
- * @param {ClientDetailsInput} input Details.
+ * @param {Partial<ClientDetailsInput>} changes Fields given.
  * @returns {Promise<Client>} Client.
  */
-export async function updateClientDetails(id: string, input: ClientDetailsInput): Promise<Client> {
-  await assertActive(prisma.client, id, 'Client');
-  const data = parseInput(clientDetailsSchema, input);
-  const individual = data.kind === 'INDIVIDUAL';
+export async function updateClientDetails(id: string, changes: Partial<ClientDetailsInput>): Promise<Client> {
+  const client = await findActive(prisma.client, id, 'Client');
+  const stored = {
+    kind: client.kind,
+    firstName: client.firstName,
+    lastName: client.lastName,
+    address: client.address as ClientDetailsInput['address'],
+    email: client.email,
+    phones: client.phones as ClientDetailsInput['phones'],
+    website: client.website,
+    vatNumber: client.vatNumber,
+    siren: client.siren,
+    siret: client.siret,
+    activityCode: client.activityCode,
+  };
+  const { values } = checkedPatch(clientDetailsSchema, stored, changes);
+  const individual = values.kind === 'INDIVIDUAL';
+  // An individual has no company identifiers.
+  const cleared = individual ? { vatNumber: null, siren: null, siret: null, activityCode: null } : { firstName: null, lastName: null };
   return prisma.client.update({
     where: { id },
-    data: {
-      ...data,
-      address: data.address ?? Prisma.DbNull,
-      // An individual has no company identifiers.
-      ...(individual ? { vatNumber: null, siren: null, siret: null, activityCode: null } : { firstName: null, lastName: null }),
-    },
+    data: { ...givenColumns({ ...values, address: values.address ?? Prisma.DbNull, ...cleared }, changes), ...(changes.kind !== undefined && cleared) },
   });
 }
 
@@ -56,16 +69,18 @@ export async function createClientService(clientId: string, input: ClientService
 }
 
 /**
- * Updates a service (not one of an archived client).
+ * Changes some fields of a service (`undefined`: unchanged), checked as the whole service; not one of an archived
+ * client. Only the columns of the fields given written.
  * @param {string} id Service id.
- * @param {ClientServiceInput} input Service.
+ * @param {Partial<ClientServiceInput>} changes Fields given.
  * @returns {Promise<ClientService>} Service.
  */
-export async function updateClientService(id: string, input: ClientServiceInput): Promise<ClientService> {
+export async function updateClientService(id: string, changes: Partial<ClientServiceInput>): Promise<ClientService> {
   const service = await findOrNotFound(prisma.clientService, id, 'Service');
   await assertNotArchived('client', service.clientId);
-  const data = parseInput(clientServiceSchema, input);
-  return prisma.clientService.update({ where: { id }, data: { ...data, address: data.address ?? Prisma.DbNull } });
+  const stored = { label: service.label, address: service.address as ClientServiceInput['address'], email: service.email, phones: service.phones as ClientServiceInput['phones'] };
+  const { values } = checkedPatch(clientServiceSchema, stored, changes);
+  return prisma.clientService.update({ where: { id }, data: givenColumns({ ...values, address: values.address ?? Prisma.DbNull }, changes) });
 }
 
 /**
@@ -92,17 +107,26 @@ export async function createClientContact(clientId: string, input: ClientContact
 }
 
 /**
- * Updates a contact (not an archived one, nor one of an archived client).
+ * Changes some fields of a contact (`undefined`: unchanged), checked as the whole contact; not an archived one, nor
+ * one of an archived client; its service checked only when given. Only the columns of the fields given written.
  * @param {string} id Contact id.
- * @param {ClientContactInput} input Contact.
+ * @param {Partial<ClientContactInput>} changes Fields given.
  * @returns {Promise<ClientContact>} Contact.
  */
-export async function updateClientContact(id: string, input: ClientContactInput): Promise<ClientContact> {
+export async function updateClientContact(id: string, changes: Partial<ClientContactInput>): Promise<ClientContact> {
   const contact = await findActive(prisma.clientContact, id, 'Contact');
   await assertNotArchived('client', contact.clientId);
-  const data = parseInput(clientContactSchema, input);
-  await assertService(data.serviceId, contact.clientId);
-  return prisma.clientContact.update({ where: { id }, data });
+  const stored = {
+    serviceId: contact.serviceId,
+    firstName: contact.firstName,
+    lastName: contact.lastName,
+    email: contact.email,
+    jobTitle: contact.jobTitle,
+    phones: contact.phones as ClientContactInput['phones'],
+  };
+  const { values, given } = checkedPatch(clientContactSchema, stored, changes);
+  if (given.serviceId !== undefined) await assertService(values.serviceId, contact.clientId);
+  return prisma.clientContact.update({ where: { id }, data: given });
 }
 
 /**

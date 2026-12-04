@@ -23,6 +23,7 @@ import { contextEphemerides } from './treasury-team';
 import { occurringForecast, REALIZED_DAYS, treasuryProjection } from './treasury';
 import { assertExists, deleteOrNotFound } from '../core/lookup';
 import { assertActive, findActive } from '../core/archive';
+import { checkedPatch, patchGives } from '../core/patch';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { BY_POSITION } from '../core/ordering';
 
@@ -48,18 +49,23 @@ export interface BudgetReportRow extends Key {
   budgeted: boolean;
 }
 
+/** Whether a change gives one of some fields of a budget: what is checked again only then. */
+type BudgetTouches = (...fields: (keyof TreasuryBudgetInput)[]) => boolean;
+
 /**
- * Validated budget data. An archived category, relation or context is refused unless it is the budget's already.
- * @param {TreasuryBudgetInput} input Budget.
+ * Validated budget data, from a budget checked by its schema. An archived category, relation or context is refused
+ * unless it is the budget's already; what is read of the database to check a field is read only when the change gives
+ * it.
+ * @param {ReturnType<typeof treasuryBudgetSchema.parse>} budget Budget, checked by its schema.
  * @param {TreasuryBudget | null} previous Budget changed, or null for a new one.
+ * @param {BudgetTouches} [touches] Fields the change gives. Optional. Default = every field (a new budget).
  * @returns {Promise<object>} Data.
  */
-async function budgetData(input: TreasuryBudgetInput, previous: TreasuryBudget | null) {
-  const budget = parseInput(treasuryBudgetSchema, input);
-  await assertActive(prisma.treasuryCategory, budget.categoryId, 'Catégorie', { keep: previous?.categoryId, field: 'categoryId' });
-  await assertExists(prisma.contributor, budget.memberId, 'Membre');
-  await assertActive(prisma.treasuryRelation, budget.relationId, 'Relation', { keep: previous?.relationId, field: 'relationId' });
-  await assertContextsActive([budget.contextId], { keep: previous?.contextId, field: 'contextId' });
+async function budgetData(budget: ReturnType<typeof treasuryBudgetSchema.parse>, previous: TreasuryBudget | null, touches: BudgetTouches = () => true) {
+  if (touches('categoryId')) await assertActive(prisma.treasuryCategory, budget.categoryId, 'Catégorie', { keep: previous?.categoryId, field: 'categoryId' });
+  if (touches('memberId')) await assertExists(prisma.contributor, budget.memberId, 'Membre');
+  if (touches('relationId')) await assertActive(prisma.treasuryRelation, budget.relationId, 'Relation', { keep: previous?.relationId, field: 'relationId' });
+  if (touches('contextId')) await assertContextsActive([budget.contextId], { keep: previous?.contextId, field: 'contextId' });
   return {
     month: parseDay(`${budget.month}-01`),
     memberId: budget.relationId ? null : budget.memberId,
@@ -73,15 +79,48 @@ async function budgetData(input: TreasuryBudgetInput, previous: TreasuryBudget |
 }
 
 /**
- * Creates a budget, or changes one (and all its repetitions).
- * @param {string | null} id Budget to change, or null to create one.
+ * Creates a budget.
  * @param {TreasuryBudgetInput} input Budget.
  * @returns {Promise<TreasuryBudget>} Budget.
  */
-export async function saveBudget(id: string | null, input: TreasuryBudgetInput): Promise<TreasuryBudget> {
-  if (!id) return prisma.treasuryBudget.create({ data: await budgetData(input, null) });
+export async function createBudget(input: TreasuryBudgetInput): Promise<TreasuryBudget> {
+  return prisma.treasuryBudget.create({ data: await budgetData(parseInput(treasuryBudgetSchema, input), null) });
+}
+
+/**
+ * Changes some fields of a budget and of all its repetitions (`undefined`: unchanged), checked as the whole budget;
+ * only the columns of the fields given written (its member and relation together, its repetition and its end
+ * together).
+ * @param {string} id Budget.
+ * @param {Partial<TreasuryBudgetInput>} changes Fields given.
+ * @returns {Promise<TreasuryBudget>} Budget.
+ */
+export async function updateBudget(id: string, changes: Partial<TreasuryBudgetInput>): Promise<TreasuryBudget> {
   const previous = await findActive(prisma.treasuryBudget, id, 'Budget');
-  return prisma.treasuryBudget.update({ where: { id }, data: await budgetData(input, previous) });
+  const stored = {
+    month: monthOfDate(previous.month),
+    memberId: previous.memberId,
+    relationId: previous.relationId,
+    contextId: previous.contextId,
+    categoryId: previous.categoryId,
+    amount: fromDecimal(previous.amount),
+    repeatEvery: previous.repeatEvery,
+    repeatUntil: previous.repeatUntil ? monthOfDate(previous.repeatUntil) : null,
+  };
+  const { values } = checkedPatch(treasuryBudgetSchema, stored, changes);
+  const touches: BudgetTouches = (...fields) => patchGives(changes, fields);
+  const data = await budgetData(values, previous, touches);
+  return prisma.treasuryBudget.update({
+    where: { id },
+    data: {
+      month: touches('month') ? data.month : undefined,
+      ...(touches('memberId', 'relationId') && { memberId: data.memberId, relationId: data.relationId }),
+      contextId: touches('contextId') ? data.contextId : undefined,
+      categoryId: touches('categoryId') ? data.categoryId : undefined,
+      amount: touches('amount') ? data.amount : undefined,
+      ...(touches('repeatEvery', 'repeatUntil') && { repeatEvery: data.repeatEvery, repeatUntil: data.repeatUntil }),
+    },
+  });
 }
 
 /**
