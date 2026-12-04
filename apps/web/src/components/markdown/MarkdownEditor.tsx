@@ -1,6 +1,6 @@
 import { IconAction } from '../actions/IconAction';
 import { Group, Loader, Paper, Tabs, Text, Textarea, UnstyledButton } from '@mantine/core';
-import { fileTooLarge, MARKDOWN_MAX, MAX_ATTACHMENT_BYTES } from '@ordo/shared';
+import { fileTooLarge, MARKDOWN_MAX, MAX_ATTACHMENT_BYTES, taskReferenceLink } from '@ordo/shared';
 import {
   AtIcon,
   CheckSquareIcon,
@@ -22,7 +22,7 @@ import { notifyError, notifyFailure } from '../../lib/notify';
 import { completeReference, insertLink, isUrl, prefixLines, referenceAt, wrapSelection, type EditResult, type ReferenceToken } from './markdown-commands';
 import classes from './MarkdownEditor.module.css';
 import { MarkdownView } from './MarkdownView';
-import { referenceLabel, taskReferenceUrl, taskShortRef, type ReferenceTargets, type ReferenceTask, referenceTargets } from './remark-references';
+import { referenceLabel, taskShortRef, type ReferenceTargets, type ReferenceTask, referenceTargets } from './remark-references';
 import { countOf, normalize } from '../../lib/text';
 import { PersonOption } from '../people/people-rows';
 
@@ -129,7 +129,7 @@ export function MarkdownEditor({ value, onChange, suggestions, label, placeholde
         .slice(0, MAX_SUGGESTIONS)
         .map((task) => ({
           key: `t${task.id}`,
-          reference: `[${taskShortRef(task, task.projectId, task.place)}](${taskReferenceUrl(task.id)})`,
+          reference: taskReferenceLink(task, taskShortRef(task, task.projectId, task.place)),
           label: (
             <>
               {task.number !== null && (

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type SyntheticEvent } from 'react';
+import { issueMessage } from '@ordo/shared';
 import { notifyError } from '../../../lib/notify';
 import classes from './EditableCells.module.css';
 
@@ -152,7 +153,7 @@ export function accepted(error: string | null | undefined): boolean {
 export function checked<T>(schema: CellSchema<T>, value: unknown, fallback: string): { value: T } | null {
   const result = schema.safeParse(value);
   if (result.success) return { value: result.data };
-  accepted(result.error.issues[0]?.message ?? fallback);
+  accepted(issueMessage(result.error, fallback));
   return null;
 }
 

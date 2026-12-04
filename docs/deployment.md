@@ -130,6 +130,49 @@ touch tmp/restart.txt
 - Mode production et en-têtes : `curl -sI https://<sous-domaine>/` doit montrer `content-security-policy` et `strict-transport-security` ; `curl -s -H 'Accept: text/html' https://<sous-domaine>/api/graphql` ne doit pas renvoyer GraphiQL ; `curl -sI http://<sous-domaine>/` doit répondre 301 vers `https://` (bloc `ordo-security` du `.htaccess` de la racine), sans boucle : `curl -sIL http://<sous-domaine>/` doit finir sur un 200.
 - Production : `which pg_dump` doit répondre (sauvegarde avant migration).
 
+### 2.8 Importer un tableau de tâches
+
+Importe les tâches d'un tableau CSV dans un projet (règles et format : [Import d'un tableau de tâches](business-rules/activities/tasks.md#import-dun-tableau-de-tâches)). Répéter d'abord toute la procédure sur le staging.
+
+1. **Prérequis** : la commande `tasks:import` est déployée dans l'environnement visé (merge sur `main` pour le staging, `main` → `prod` pour la production) ; le projet de destination existe dans Ordo, sans tâche (archivées comprises) et sans liaison GitHub.
+2. **Copier le CSV** sur le serveur, hors du dossier de l'app et du web, ton IP autorisée dans le pare-feu SSH (1.4) :
+
+   ```bash
+   ssh <utilisateur>@<serveur>.o2switch.net 'mkdir -m 700 -p ~/imports'                # une fois
+   scp fichier.csv <utilisateur>@<serveur>.o2switch.net:~/imports/                     # depuis ta machine
+   ```
+
+3. **En SSH**, dans le dossier de l'environnement, avec le vrai npm (2.3) :
+
+   ```bash
+   cd ~/<dossier>
+   export PATH=/opt/alt/alt-nodejs24/root/usr/bin:$PATH
+   ```
+
+4. **Production : sauvegarder la base** à la main avant l'import, comme le déploiement (5), l'adresse de la base lue dans le `.env` sans être affichée :
+
+   ```bash
+   dir="$HOME/backups/$(basename "$PWD")"; mkdir -p "$dir"; chmod 700 "$dir"
+   url="$(sed -n 's/^DATABASE_URL="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' apps/api/.env)"
+   file="$dir/avant-import-$(date +%Y%m%d-%H%M%S).dump"
+   pg_dump "${url%%\?*}" -Fc -f "$file" && chmod 600 "$file" && ls -l "$file"
+   unset url
+   ```
+
+   Cette sauvegarde n'est pas chiffrée : la supprimer une fois l'import vérifié.
+
+5. **Personne ne travaille dans l'espace** pendant l'import (app fermée, aucune synchronisation en cours) : les règles d'automatisation et l'ordre manuel ne sont protégés des écritures simultanées qu'à l'intérieur d'un même processus, et l'import peut durer jusqu'à 10 minutes.
+6. **Simulation** (rien n'est écrit ; chemin absolu conseillé) :
+
+   ```bash
+   npm run tasks:import -- ~/imports/fichier.csv "<espace>" "<projet>"
+   ```
+
+   Lire le rapport (tâches, jalons, étiquettes et priorités à créer, liens, références) ; tant qu'il y a des refus, corriger le tableau, le recopier et recommencer.
+7. **Import** : la même commande suivie de `--apply`. Vérifier dans Ordo le nombre de tâches, les jalons, les étiquettes, les liens et les références « #n » des descriptions.
+8. **Supprimer le CSV** du serveur : `rm ~/imports/fichier.csv`.
+9. **En cas de problème après coup** : supprimer le projet importé dans Ordo et recommencer, ou restaurer la sauvegarde de l'étape 4 (5 : arrêter l'app avant).
+
 ## 3. Configuration GitHub
 
 ### 3.1 Clé SSH de la CI

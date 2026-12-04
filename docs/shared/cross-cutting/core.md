@@ -29,6 +29,7 @@ Briques zod réutilisées par tous les schémas de formulaire (web) et d'entrée
 | `endsAfter(start, end, strict?)`                              | Vrai si `end >= start` (ou `>` si `strict`) ; une borne absente (`null`, `undefined`, `''`) donne toujours vrai. Compare des chaînes (YYYY-MM-DD, HH:MM) ou des nombres.                                      |
 | `endAfter(startKey, endKey, strict?)`                         | Paire `[check, issue]` à étaler dans `.refine(...endAfter('from', 'to'))` : l'erreur `END_AFTER_START` est posée sur le champ de fin.                                                                         |
 | `UserError`                                                   | Refus d’un calcul partagé dont le message est écrit pour l’utilisateur : le web l’affiche, l’API le rend en `BAD_USER_INPUT` (`sharedRefusal`, voir [Erreurs](../../business-rules/cross-cutting/errors.md#erreurs-des-calculs-partagés)). Une fonction partagée ne lève jamais une `Error` simple (lint de `packages/shared`). |
+| `issueMessage(error, fallback?)`, `firstIssue(schema, value, fallback?)` | Message d'une valeur refusée par un schéma zod : celui de son premier problème, sinon `fallback` (« Valeur invalide. » par défaut) ; `firstIssue` valide la valeur et rend `null` quand elle est acceptée. Garde eslint (API, partagé, web, `ISSUE_RULES`) : pas de `….issues[0].message` écrit à la main. |
 | `readStoredList(entry, value)`                                | Entrées d’une liste gardée en JSON (rappels, téléphones, adresses mail, temps morts…) relues : les invalides écartées, rien pour une valeur qui n’est pas une liste. Utilisée par `readReminders`, `readPhones`, `readEmails` et la lecture des temps morts. |
 
 ## `auth.ts` — schémas des formulaires d'authentification et de compte
@@ -221,6 +222,14 @@ Les pages vers lesquelles mènent les sonneries, aussi pour le serveur (lien d'u
 | --- | --- |
 | `APP_PATHS` | `home` (`/`), `tasks`, `routines`, `calendar`, `alarms`, `account` : le web en fait ses `PAGES`. |
 | `projectPath(id, tab?)`, `taskPath(task)` | Page d'un projet (sur un onglet) ; page d'une tâche (l'onglet « tasks » de son projet, sinon « Tâches », `task=<id>`). Le web les réexporte (`app/pages.ts`). |
+| `taskReferenceUrl(id)` | Adresse d'une tâche dans un texte, `?task=<id>` (par id : le numéro change avec un transfert) : celle des références « `[#12](?task=<id>)` » (`taskReferenceLink`, [tasks](../activities/tasks.md)) et des liens que le rendu markdown reconnaît (web, `remarkReferences`). |
+
+## `csv.ts` — lecture des CSV
+
+| Export | Rôle |
+| --- | --- |
+| `CsvRow`, `parseCsvRows(text, separator)` | Lignes d'un CSV, chacune avec sa ligne dans un tableur (`line`, à partir de 1, lignes vides comptées ; une ligne dont des cellules contiennent des retours à la ligne en est une seule) et ses cellules (guillemets, séparateurs et sauts de ligne dans les cellules, guillemets doublés) ; marque d'ordre des octets (BOM) du début retirée ; lignes vides retirées. Lit les tableaux de tâches (`readTaskImport`). |
+| `parseCsv(text, separator)` | Cellules seules de `parseCsvRows` : les relevés de trésorerie (`readStatement`, import d'un relevé du web). |
 
 ## `page-version.ts` — version de la page
 

@@ -13,6 +13,7 @@ import {
   chartFormSchema,
   defaultChartConfig,
   isTimeDimension,
+  issueMessage,
   SCALE_LABELS,
   SOURCE_GROUP_DIMENSIONS,
   SOURCE_MEASURES,
@@ -321,7 +322,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
                 <DatasetsEditor config={config} change={change} context={context} />
               </>
             )}
-            {!validation.success && <ErrorAlert p="xs">{validation.error.issues[0]?.message}</ErrorAlert>}
+            {!validation.success && <ErrorAlert p="xs">{issueMessage(validation.error)}</ErrorAlert>}
           </Stack>
         </Fieldset>
       </Grid.Col>

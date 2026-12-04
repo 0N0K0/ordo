@@ -60,7 +60,6 @@ Exception eslint connue : ce fichier importe `features/files` (une brique commun
 - `NO_TARGETS` : cibles d'un texte sans références. `NO_SUGGESTIONS` : suggestions vides (pas de tâche ni de contributeur).
 - `referenceLabel(task, projectId)` : libellé d'une référence vue depuis le projet du texte (via `taskShortRef` avec `task.place`).
 - `taskShortRef(task, projectId, place)` : « #12 » dans le même projet, « Projet #12 » sinon, le libellé pour une tâche sans projet.
-- `taskReferenceUrl(id)` : adresse d'une tâche dans un texte, `?task=<id>` (par id : le numéro change avec un transfert).
 - `remarkReferences(targets)` : plugin remark : un « #12 » tapé devient un lien vers la tâche 12 du projet du texte ; un lien `?task=<id>` affiche le numéro actuel (avec client et projet si autre projet). Numéros inconnus et mentions « @handle » restent du texte, sans lien. Pas de remplacement dans les liens, le code et les définitions ; « a#1 » (collé à un mot) n'est pas touché.
 
 ## `task-list.ts`

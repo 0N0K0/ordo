@@ -1,6 +1,7 @@
 import { formatMoney, percentOf, round2, toCents } from './accounting-documents';
 import { mapById, sumOf } from '../core/collections';
 import { clipText, escapeText } from '../core/text';
+import { parseCsv } from '../core/csv';
 import { z } from 'zod';
 import { linkedDocumentIdsSchema, linkedDocumentsFields } from '../core/documents';
 import { END_AFTER_START, endsAfter, markdownSchema, optionalPlainText, optionalText, personNameSchema, requiredText } from '../core/rules';
@@ -499,44 +500,6 @@ export interface StatementRow {
   label: string;
   /** Signed: positive for money in. */
   amount: number;
-}
-
-/**
- * Cells of a CSV text: quoted cells may hold separators, line breaks and doubled quotes.
- * @param {string} text CSV text.
- * @param {string} separator Cell separator.
- * @returns {string[][]} Rows of cells.
- */
-export function parseCsv(text: string, separator: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let quoted = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (quoted) {
-      if (char === '"' && text[index + 1] === '"') {
-        cell += '"';
-        index += 1;
-      } else if (char === '"') quoted = false;
-      else cell += char;
-    } else if (char === '"' && cell === '') quoted = true;
-    else if (char === separator) {
-      row.push(cell);
-      cell = '';
-    } else if (char === '\n' || char === '\r') {
-      if (char === '\r' && text[index + 1] === '\n') index += 1;
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = '';
-    } else cell += char;
-  }
-  if (cell !== '' || row.length) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows.filter((cells) => cells.some((value) => value.trim() !== ''));
 }
 
 /**
