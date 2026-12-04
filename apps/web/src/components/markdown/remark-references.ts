@@ -1,5 +1,5 @@
 import type { MarkdownSuggestions } from './MarkdownEditor';
-import { mapById } from '@ordo/shared';
+import { mapById, taskReferenceUrl } from '@ordo/shared';
 
 /** Minimal mdast node shape used by the plugin. */
 interface MdNode {
@@ -81,9 +81,6 @@ export function taskShortRef(task: { number: number | null; label: string; proje
   // eslint-disable-next-line no-restricted-syntax -- taskShortRef itself.
   return task.projectId === projectId ? `#${task.number}` : `${place} #${task.number}`;
 }
-
-/** Address of a task in a text: by its id (its number changes with a transfer). */
-export const taskReferenceUrl = (id: string) => `?task=${encodeURIComponent(id)}`;
 
 // "#12", not glued to a word (so "a#1" stays untouched). A mention « @handle » stays plain text.
 const REFERENCE = /(^|[^\p{L}\p{N}_&/])(#(\d+))/gu;

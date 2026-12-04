@@ -12,6 +12,7 @@
     "test": "vitest run",
     "schema:print": "tsx src/cli/print-schema.ts",
     "user:create": "tsx src/cli/create-user.ts",
+    "tasks:import": "tsx src/cli/import-tasks.ts",
     "htaccess:print": "tsx src/cli/print-htaccess.ts",
     "db:seed": "prisma db seed --",
     "lint": "eslint src prisma test"

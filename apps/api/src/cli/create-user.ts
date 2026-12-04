@@ -1,5 +1,5 @@
 import { input, password as passwordPrompt } from '@inquirer/prompts';
-import { emailSchema, usernameSchema } from '@ordo/shared';
+import { emailSchema, firstIssue, usernameSchema } from '@ordo/shared';
 import { strongPasswordSchema } from '@ordo/shared/password-strength';
 import type { z } from 'zod';
 import { hashPassword } from '../auth/crypto';
@@ -12,10 +12,7 @@ import { ensureMeContributor, forEachWorkspace } from '../services/workspaces/wo
  * @returns {(value: string) => true | string} Validator returning true or the first error message.
  */
 function validateWith(schema: z.ZodType): (value: string) => true | string {
-  return (value) => {
-    const result = schema.safeParse(value);
-    return result.success || (result.error.issues[0]?.message ?? 'Valeur invalide.');
-  };
+  return (value) => firstIssue(schema, value) ?? true;
 }
 
 if ((await prisma.user.count()) > 0) {

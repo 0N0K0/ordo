@@ -1,4 +1,5 @@
 import { normalize } from '../core/text';
+import { taskReferenceUrl } from '../core/app-paths';
 import { sumOf } from '../core/collections';
 import { z } from 'zod';
 import { endAfter, markdownTextSchema, optionalText, personNameSchema, requiredText } from '../core/rules';
@@ -193,6 +194,15 @@ export const taskRef = (task: { number: number | null }): string => (task.number
  * @returns {string} Text.
  */
 export const taskNumbered = (task: { number: number | null; label: string }): string => `${taskRef(task)}${task.label}`;
+
+/**
+ * Reference to a task in a text, linked to it by its id: « [#12](?task=<id>) », the editor and the import of a table
+ * of tasks writing it.
+ * @param {{ id: string, number: number | null }} task Task.
+ * @param {string} [label] Text of the link. Optional. Default = its number (« #12 »).
+ * @returns {string} Markdown.
+ */
+export const taskReferenceLink = (task: { id: string; number: number | null }, label?: string): string => `[${label ?? taskRef(task).trim()}](${taskReferenceUrl(task.id)})`;
 
 /** Same changes made to several tasks (the bulk edit of the tables, its undo, the undo of an automation). */
 export interface TaskBulkChanges {

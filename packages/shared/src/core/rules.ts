@@ -1,5 +1,28 @@
 import { z } from 'zod';
 
+/**
+ * Message of a value refused by a schema: that of its first issue.
+ * @param {{ issues: readonly { message: string }[] }} error Refusal (`ZodError`).
+ * @param {string} [fallback='Valeur invalide.'] Message when it gives none. Optional.
+ * @returns {string} Message.
+ */
+export function issueMessage(error: { issues: readonly { message: string }[] }, fallback = 'Valeur invalide.'): string {
+  // eslint-disable-next-line no-restricted-syntax -- issueMessage itself.
+  return error.issues[0]?.message ?? fallback;
+}
+
+/**
+ * Message refusing a value by a schema, or none when it is accepted.
+ * @param {z.ZodType} schema Schema.
+ * @param {unknown} value Value.
+ * @param {string} [fallback='Valeur invalide.'] Message when the schema gives none. Optional.
+ * @returns {string | null} Message, or null.
+ */
+export function firstIssue(schema: z.ZodType, value: unknown, fallback?: string): string | null {
+  const result = schema.safeParse(value);
+  return result.success ? null : issueMessage(result.error, fallback);
+}
+
 /** Message of a person's name left empty (« Nom » only for persons). */
 export const PERSON_NAME_REQUIRED = 'Le nom est requis.';
 

@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
-import { INHERITANCE_RULES, PARIS_TIME_RULES, planReferencesConfig, RECURRENCE_RULES, TEXT_SIZE_RULES } from '../../packages/shared/eslint-rules.js';
+import { INHERITANCE_RULES, ISSUE_RULES, PARIS_TIME_RULES, planReferencesConfig, RECURRENCE_RULES, TEXT_SIZE_RULES } from '../../packages/shared/eslint-rules.js';
 
 // Detail panels saved field by field (useFieldSave): every one of the app.
 const D22_PANELS =
@@ -133,6 +133,8 @@ const NO_FEATURES = {
 const RESTRICTED_SYNTAX = [
   // Sizes of the texts: one maximum per kind.
   ...TEXT_SIZE_RULES,
+  // Message of a value refused by a schema.
+  ...ISSUE_RULES,
   // The error of a failed write shown in its form goes through formFailureMessage (a page of an older version: its toast).
   {
     selector: "CallExpression[callee.name=/^set\\w*Error$/] > MemberExpression.arguments[property.name='message']",

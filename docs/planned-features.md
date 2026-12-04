@@ -149,3 +149,19 @@ Une catégorie a un seul sens (`direction` : `IN` ou `OUT`) et un arbre par sens
 3. **Changer le sens** : élargir (un sens vers les deux) est toujours permis ; restreindre est refusé tant que des mouvements ou des lignes de l'autre sens l'utilisent.
 4. **Les budgets** d'une catégorie des deux sens comptent le solde : entrées moins sorties.
 5. **Base** : `direction` accepte une troisième valeur, migration en ajout seul, compatible PostgreSQL 9.6, lancée à la main après une requête de contrôle.
+
+## Import CSV de tâches dans l’interface
+
+### Besoin
+
+Importer dans un projet les tâches d’un tableau CSV depuis l’interface : dépôt du fichier, correspondance des colonnes, aperçu, rapport.
+
+### Ce qui existe
+
+La commande `npm run tasks:import` importe un tableau aux colonnes fixes dans un projet sans tâche, avec simulation et rapport ; la lecture et les vérifications sont dans le code partagé (`readTaskImport`), utilisables par le web. Voir [Règles : tâches](business-rules/activities/tasks.md#import-dun-tableau-de-tâches). L’import d’un relevé de trésorerie fait déjà dépôt, correspondance des colonnes et aperçu (`StatementImport`).
+
+### Ce qu’il faut changer
+
+1. Une mutation GraphQL autour de `importTasks`, la simulation (`checkTaskImport`) en lecture.
+2. Les colonnes choisies à l’écran au lieu des en-têtes fixes (`TASK_IMPORT_COLUMNS`), comme celles d’un relevé.
+3. L’aperçu et le rapport dans le panneau latéral, les refus ligne par ligne.

@@ -5,7 +5,7 @@ import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { Fieldset, Group, Stack, Text, Tooltip } from '@mantine/core';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
-import { DEFAULT_SCHEDULE_KIND_LABEL, readReminders, readScheduleCases, readScheduleExceptions, type ReminderFields, type ScheduleCase, type ScheduleException, wholeDaysCase, workScheduleSchema } from '@ordo/shared';
+import { DEFAULT_SCHEDULE_KIND_LABEL, firstIssue, readReminders, readScheduleCases, readScheduleExceptions, type ReminderFields, type ScheduleCase, type ScheduleException, wholeDaysCase, workScheduleSchema } from '@ordo/shared';
 import { CalendarStarIcon, ClockIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { RemindersSelect } from '../../../components/inputs/RemindersSelect';
 import { useQueryClient } from '@tanstack/react-query';
@@ -224,9 +224,9 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
     // Archived: read only (a bulk change skips it).
     if (schedule.archived) return;
     // Checked as the whole schedule, the change alone sent.
-    const result = workScheduleSchema.safeParse({ ...scheduleInputOf(schedule), ...change });
-    if (!result.success) {
-      notifyError(`${result.error.issues[0]?.message ?? 'Valeur invalide.'} Rien n’a été modifié.`);
+    const issue = firstIssue(workScheduleSchema, { ...scheduleInputOf(schedule), ...change });
+    if (issue) {
+      notifyError(`${issue} Rien n’a été modifié.`);
       return;
     }
     update.mutate({ id: schedule.id, input: change }, ON_ERROR);

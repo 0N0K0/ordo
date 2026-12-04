@@ -146,7 +146,16 @@ export const RECURRENCE_RULES = [
   },
 ];
 
+/** Message of a value refused by a schema: one brick. */
+export const ISSUE_RULES = [
+  {
+    selector: "MemberExpression[property.name='message'][object.type='MemberExpression'][object.property.value=0][object.object.property.name='issues']",
+    message: 'Utiliser firstIssue(schema, valeur, repli?) ou issueMessage(erreur, repli?) (@ordo/shared) : le message du premier problème d’une valeur refusée.',
+  },
+];
+
 export const SHARED_SYNTAX_RULES = [
+  ...ISSUE_RULES,
   ...RECURRENCE_RULES,
   ...TEXT_SIZE_RULES,
   ...INHERITANCE_RULES,
