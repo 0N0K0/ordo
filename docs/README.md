@@ -2,6 +2,9 @@
 
 Référence de l’application : ce qu’elle permet de faire, les règles qu’elle applique, et le rôle de chaque morceau du code web et du code partagé. Les dossiers suivent les groupes du menu de l’application : Activités, Économat, Finances, Ressources, plus ce qui est transversal.
 
+- [Architecture](architecture.md) : où vit chaque sorte de code (web, API, code partagé), qui peut importer qui (vérifié par eslint), où va une nouvelle brique.
+- [Modèle de données](data-model.md) : chaque notion, sa table et le service qui l’écrit, sa forme, ses invariants ; les règles du modèle.
+- [Glossaire](glossary.md) : les mots du domaine, les mêmes dans l’interface, la documentation et le code, et ceux à ne pas employer.
 - [Règles d’expérience utilisateur](ux.md) : le contenu d’abord, ce qui reste visible ou se replie, les clics, les formulaires, les confirmations, les mots.
 - [Déploiement](deployment.md) : hébergement, environnements, mise en production.
 - [Redondances du code](code-redundancies.md) : ce qui reste en double ou contourne une brique commune dans le code.

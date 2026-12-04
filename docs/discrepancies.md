@@ -74,7 +74,7 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 - **Sens d’une catégorie de trésorerie :** le changement de sens n’est refusé que si des mouvements utilisent la catégorie ; les lignes de répartition ne sont pas vérifiées. Voir [Règles de la trésorerie](business-rules/finances/treasury.md). _il ne faudrait pas obliger à retirer toutes les lignes de la répartition pour pouvoir changer de sens_
 - **Suppression d’un contexte de trésorerie :** ses budgets sont supprimés aussi (`onDelete: Cascade`), mais la confirmation de l’interface ne le dit pas. Voir [Règles de la trésorerie](business-rules/finances/treasury.md). _à corriger_
-- **Unité renommée ou supprimée :** les unités se règlent aussi dans les paramètres des fiches et de l’inventaire, mais renommer une unité ne la renomme que dans les produits et les éléments des listes d’achats, et la supprimer ne la retire que d’eux : les éléments de fiches, les articles du stock et les éléments des listes à cocher gardent l’ancien libellé (leur usage n’est donc pas compté). Voir [Règles des achats](business-rules/supplies/shopping.md#unités). _à confirmer_
+- **Unité renommée ou supprimée :** les unités se règlent aussi dans les paramètres des fiches et de l’inventaire, mais renommer une unité ne la renomme que dans les produits et les éléments des listes d’achats, et la supprimer ne la retire que d’eux : les éléments de fiches, les articles du stock et les éléments des listes à cocher gardent l’ancien libellé (leur usage n’est donc pas compté). Une notion à deux endroits : chaque ligne garde le libellé de son unité en texte (`unit`), pas son identifiant, et `services/shopping/shopping.ts` réécrit ces textes (`updateMany` sur `unit`). Voir [Règles des achats](business-rules/supplies/shopping.md#unités). _à confirmer_
 - **Décocher un achat :** retire aussi du stock ce qui avait été ajouté à la main par « Ajouter au stock ». Voir [Règles du stock](business-rules/supplies/stock.md). _à corriger_
 - **Commentaires d’un mail :** sans clé étrangère, ils ne sont pas supprimés avec le mail, et le mail n’est pas vérifié à l’ajout (seul un identifiant vide est refusé). Voir [Règles des commentaires](business-rules/cross-cutting/comments.md). _à corriger_
 - **PDF des documents :** la forme juridique, le capital et l’immatriculation du profil de la société ne sont pas imprimés, alors que les réglages « Ma société » les présentent comme imprimés et que le commentaire du pied de page parle d’« identité légale ». Voir [Règles de la facturation](business-rules/finances/accounting.md) et [Réglages](features/cross-cutting/settings.md). _à corriger_
@@ -94,7 +94,7 @@ Aucun pour l’instant.
 
 - **Relances d’impayés :** [Déploiement](deployment.md) les cite parmi les tâches de fond, mais le code ne les envoie qu’à la main (`sendRemindersSchema`). Voir [Tâches de fond](business-rules/cross-cutting/background-jobs.md). _à corriger_
 - **Suppression d’un client qui a des documents :** refusée par la relation `Restrict` du schéma ; le message affiché n’a pas été relevé. Voir [Règles de la facturation](business-rules/finances/accounting.md). _à corriger_
-- **Unicité des libellés dans les arbres :** aucune contrainte dans le schéma pour les projets, fiches, listes, comptes, catégories et emplacements ; à confirmer arbre par arbre (les tâches, évènements et routines n’ont pas de libellé unique ; les calendriers en ont un). Voir [Noms et libellés](business-rules/cross-cutting/naming.md). _pas d'unicité pour les emplacement ; unicité pour les comptes ; projets fiches, listes et catégories à voir plus tard_
+- **Unicité des libellés dans les arbres :** aucune contrainte dans le schéma pour les projets, fiches, listes, comptes, catégories et emplacements ; à confirmer arbre par arbre (les tâches, évènements et routines n’ont pas de libellé unique ; les calendriers en ont un, tenu par le service seulement : voir [Contrainte tenue par le service seulement](#contrainte-tenue-par-le-service-seulement)). Voir [Noms et libellés](business-rules/cross-cutting/naming.md). _pas d'unicité pour les emplacement ; unicité pour les comptes ; projets fiches, listes et catégories à voir plus tard_
 - **Partage multi-utilisateur :** aucun rôle ni permission par espace dans le code actuel ; prévu sur la branche `multi-user-sharing`. Voir [Espaces et accès](business-rules/cross-cutting/workspaces-and-access.md). À limiter alors aux espaces de l'utilisateur connecté : les lectures d'autres espaces par `unscopedPrisma` qui prennent aujourd'hui « tout espace autre que l'espace courant » — `foreignScheduleKinds` et `otherWorkspaceSchedules` (`services/calendar/work-schedules.ts`), `assertConditionSchedules` et `loadSlotsOn` (`services/calendar/slot-conditions.ts`), et `settleScheduleChange` (`services/routines/routines.ts`), qui lit et règle les routines des autres espaces par `runInWorkspace`. De même les contextes du budget partagés entre espaces (`syncKindContexts`, `addSharedContexts`, `assertKindContextsKept` dans `services/treasury/treasury-contexts.ts`, qui prennent « tous les espaces »), et `contextEphemerides` (`services/treasury/treasury-team.ts`), qui lit les éphémérides d'un type d'un autre espace. Les sonneries hors de l'app (`services/tasks/outside-rings.ts`) sont poussées à tous les utilisateurs pour tous les espaces : à limiter aux espaces de chacun. Les minuteurs (`services/tasks/countdowns.ts`, `startCountdown`) enregistrent l'espace (`workspaceId`) et le lien (`path`) envoyés sans les vérifier côté serveur (espace de l'utilisateur, chemin de l'app). Le « Moi » des conditions des règles d'automatisation des tâches est celui du premier utilisateur (`firstUserContributorId`) : à revoir (l'utilisateur qui agit, ou l'auteur de la règle).
 - **Dossier `components/address/` vide :** à supprimer, ou à garder pour une brique commune. Voir [Adresses](web/components/address.md). _il devrait contenir un composant puisque les adresses sont utilisées dans les clients, leurs services et la société_
 
@@ -107,3 +107,123 @@ Aucun pour l’instant.
 - Formulaires très simples (alarmes, minuteurs, listes de réglages) encore ouverts dans le panneau latéral, pas modifiés sur place.
 - Aperçu d’un évènement en lecture (modale) pas encore fait : un clic ouvre le panneau.
 - Rédaction d’un mail dans le panneau latéral (verrouillé), pas comme dans une messagerie connue : viser une fenêtre de rédaction flottante en bas à droite, réductible, agrandissable, plusieurs à la fois, la boîte restant accessible derrière.
+
+## Modèle de données
+
+Écarts aux règles du modèle de données ([Modèle de données](data-model.md#règles-du-modèle)).
+
+### Une notion à deux endroits
+
+- **Commentaires des tâches à part :** les commentaires d’une tâche sont dans `TaskComment`, ceux des autres éléments dans `Comment` (`services/tasks/tasks.ts`, `services/core/comments.ts`).
+- **Colonnes de départ des vues des tâches :** `Workspace.taskColumns` n’est plus lue, la notion vit dans `tableColumns` (« tasks ») (`apps/api/prisma/schema.prisma`).
+- **Colonnes qui ne servent plus :** `Workspace.birthdayDayDisplay`, `birthdayDayBar`, `birthdayMonthDisplay`, `ShoppingUnit.color` (`apps/api/prisma/schema.prisma`).
+
+### Notion écrite hors des services de son domaine
+
+Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre domaine (ou hors des services) qui l’écrivent.
+
+- **Espace** (`services/workspaces`) : `services/calendar/work-schedules.ts` (réglages des créneaux sans type).
+- **Utilisateur** (`services/core/auth.ts`) : `services/tasks/alarm-rings.ts` (`ringSettings`), `cli/create-user.ts` (`prisma.user.create`, hors des services).
+- **Session** (`services/core/auth.ts`) : `auth/session.ts`, hors des services.
+- **Client** (`services/projects`) : `services/accounting/client-parties.ts`.
+- **Contact client** (`services/accounting/client-parties.ts`) : `services/projects/clients.ts`.
+- **Contributeur** (`services/projects/contributors.ts`) : `services/github/links-admin.ts`, `services/people/contributor-links.ts`, `services/treasury/treasury-team.ts`, `services/workspaces/workspaces.ts`.
+- **Relation** (`services/treasury/treasury-team.ts`) : `services/people/contributor-links.ts`.
+- **Tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`.
+- **Commentaire d’une tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`.
+- **Commentaire** (`services/core/comments.ts`) : `services/routines/conversion.ts`.
+- **Jalon, sprint** (`services/tasks`) : `services/github/sync.ts`, `services/github/iterations.ts`, `services/github/links-admin.ts`.
+- **Alarme** (`services/tasks/alarms.ts`) : `services/routines/conversion.ts`.
+- **Temps passé** (`services/tasks/time-entries.ts`) : `services/accounting/accounting-documents.ts`.
+- **Lien d’un évènement à une routine** (`services/calendar/calendar-events.ts`) : `services/routines/conversion.ts`, `services/core/occurrence-rows.ts`.
+- **Lien de fiche, liste à cocher** (`services/shopping/sheets.ts`) : `services/routines/conversion.ts`, `services/core/occurrence-rows.ts` (listes à cocher).
+- **Fiche société** (`services/accounting/company.ts`) : `services/treasury/treasury-settings.ts`.
+- **Document comptable** (`services/accounting`) : `services/workspaces/workspaces.ts` (suppression d’un espace).
+- **Mouvement** (`services/treasury`) : `services/accounting/document-tracking.ts`, `services/workspaces/workspaces.ts` (suppression d’un espace).
+- **Ligne d’un mouvement** (`services/treasury/treasury.ts`) : `services/shopping/shopping.ts`.
+- **Unité d’achats** (`services/shopping`) : `services/workspaces/workspaces.ts` (unités par défaut).
+- **Pièce jointe** (`services/core/attachments.ts`) : `services/mail/linked.ts`, `services/library/library.ts` (à réécrire).
+
+### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)
+
+- **Condition de créneaux :** `Task.slotCondition` et `Routine.slotCondition` citent des créneaux et des types par leur identifiant (`packages/shared/src/calendar/slot-conditions.ts`, `services/calendar/slot-conditions.ts`).
+- **Vues enregistrées :** les filtres de `TaskView.config` gardent les identifiants des valeurs choisies (statuts, personnes, projets…) (`services/tasks/task-views.ts`).
+- **Graphiques :** les filtres de `DashboardChart.config` gardent des identifiants (`clientIds`, `accountIds`…) (`packages/shared/src/dashboards/dashboards.ts`).
+- **Automatisations :** `TaskAutomation.trigger`, `condition` et `actions` gardent les identifiants des valeurs (statut, priorité, personnes…) (`packages/shared/src/tasks/task-automations.ts`).
+- **« Ma journée » :** `UserWorkspaceSettings.myDay` garde `hiddenCalendarIds` et `hiddenScheduleIds` (`myDaySettingsSchema`, `packages/shared/src/calendar/my-day-settings.ts`, sur `packages/shared/src/calendar/calendar-views.ts`).
+- **Dossiers de recherche :** `MailSearch.criteria` garde `accountIds` et `labelIds` (`packages/shared/src/mail/mail.ts`).
+- **Liaison GitHub :** `GithubProjectLink.statusOptions`, `priorityOptions` et `typeOptions` sont rangés par identifiant de statut, de priorité ou de type d’Ordo (`services/github/links-admin.ts`).
+- **Sources des fiches :** `ShoppingItem.sheetSources` et `ChecklistItem.sources` gardent `sheetId` (`services/shopping/sheets.ts`).
+- **Créneaux d’une routine, ancienne forme :** `Routine.scheduleIds` et `excludedScheduleIds`, listes d’identifiants sans clé étrangère (`services/routines/routine-occurrences.ts`).
+- **Minuteurs :** `Countdown.taskId`, `routineId`, `eventId`, `sheetId` et `workspaceId` sont des identifiants sans clé étrangère (`services/tasks/countdowns.ts`).
+
+### Position au lieu d’un identifiant
+
+- **Coche d’un moment de routine :** `RoutineCheck.slot` est le rang du moment dans le cas du jour ; ajouter, retirer ou déplacer un moment fait changer de moment les coches déjà faites (`services/routines/routines.ts`, `setDone`).
+
+### Ancienne forme lue au lieu d’une migration
+
+- **Créneaux d’avant les cas :** `WorkSchedule.intervalWeeks`, `slots` et `pauses` sont encore lus et convertis à chaque lecture d’un créneau qui n’a pas de cas (`scheduleRule`, `fromLegacySchedule`, `services/calendar/work-schedules.ts`).
+- **Créneaux suivis par une routine :** `Routine.scheduleIds` / `excludedScheduleIds` sont lus comme sa condition de créneaux quand elle n’en a pas (`storedCondition`, `storedRhythm`, `services/routines/routine-occurrences.ts`) ; `scheduleId` / `scheduleAnchor` (créneau suivi) sont aussi l’ancienne forme, gardée et lue (`ROUTINE_ANCHORS`, `packages/shared/src/routines/routines.ts`).
+- **Fenêtre d’une routine :** `Routine.fromTime` / `dueTime` sont lus comme son moment unique quand elle n’a pas de moments (`packages/shared/src/routines/routine-inheritance.ts`, `routines.ts`).
+- **« Ouverture » d’une routine :** les anciennes valeurs texte `"DD"` et `"MM-DD"` de `opensOn` sont encore lues (`readOpens`, `packages/shared/src/routines/routines.ts`).
+- **Cas d’une routine avec leur propre fin :** un cas gardé avec `until` est lu et converti, réécrit seulement au prochain enregistrement (`readRoutineCases`, `packages/shared/src/routines/routines.ts`).
+- **Moment d’une routine avec une seule heure :** lu comme 30 minutes depuis elle ou jusqu’à elle (`routineSlotSchema`, `packages/shared/src/routines/routines.ts`).
+- **Alarmes d’avant la répétition commune :** sans `recurrence`, une alarme est lue depuis ses anciennes colonnes `frequency`, `interval`, `weekdays`, `endDate` (`services/tasks/alarms.ts`).
+- **Commentaires sans occurrence :** les commentaires de routines et d’évènements écrits avant les occurrences sont rangés à leur occurrence à la lecture (`placeLegacyComments`, `services/core/comments.ts`, appelé par `services/routines/routines.ts` et `services/calendar/calendar-events.ts`).
+- **Vues de tableaux :** les anciennes colonnes de libellé et valeurs de filtre sont converties à la lecture (`legacyLabelColumn`, `withFilterValues`, `packages/shared/src/tables/table-layout.ts`).
+- **Cas de la plus ancienne forme (`pattern`) :** encore lus (voir [Début des cas](#début-des-cas)).
+
+### Contrainte tenue par le service seulement
+
+- **Cible d’un commentaire :** « exactement une cible » n’est pas une contrainte de la base : seul le service, qui n’en écrit qu’une, la tient (`Comment`, `services/core/comments.ts`).
+- **Cible d’un lien de fiche et d’une liste à cocher :** une seule parmi routine, évènement et tâche, vérifiée par le service (`SheetLink`, `Checklist`, `services/shopping/sheets.ts`).
+- **Document d’un règlement :** facture ou document importé, l’un des deux, vérifié par le schéma partagé seulement (`treasuryAllocationSchema`, `packages/shared/src/accounting/treasury.ts` ; `TreasuryAllocation`).
+- **Paire d’un lien symétrique :** « relative à » rangé une fois, la plus petite d’abord (`orderedPair`, `services/core/relations.ts`), sans contrainte de la base (`TaskRelation`, `RoutineRelation`).
+- **Libellé unique d’un calendrier :** vérifié par le service, sans index (`assertLabelFree`, `services/calendar/calendars.ts`).
+- **Libellé unique d’un lieu de premier niveau :** `@@unique([workspaceId, parentId, label])` ne le tient pas (`parentId` nul), vérifié par le service (`services/core/geo.ts`).
+
+## Mots du domaine
+
+Un même concept nommé de deux façons ([Glossaire](glossary.md)).
+
+- **« événement » :** l’interface et l’API disent « évènement » ; 35 « événement » restent dans 12 pages de la documentation (`docs/shared/activities/calendar.md`, `docs/shared/activities/tasks.md`, `docs/shared/cross-cutting/core.md`, `docs/shared/cross-cutting/dates.md`, `docs/shared/cross-cutting/tables.md`, `docs/shared/supplies/shopping.md`, `docs/business-rules/cross-cutting/people.md`, `docs/business-rules/cross-cutting/dates.md`, `docs/business-rules/cross-cutting/files-and-attachments.md`, `docs/business-rules/resources/mail.md`, `docs/features/finances/treasury.md`, `docs/web/components/data-table.md`).
+- **« agenda » pour un calendrier :** l’interface dit « Calendrier » pour `Calendar` (« Agenda » est la page) ; la documentation dit parfois « agenda » pour lui (`docs/business-rules/cross-cutting/workspaces.md`, `docs/business-rules/activities/alarms.md`, `docs/shared/activities/calendar.md`).
+- **« récurrent » / « répété » pour un évènement :** « Évènement récurrent » (`features/tasks/components/event-cells.tsx`, `components/recurrence/scope-title.ts`, `features/calendar/hooks/use-event-form.tsx`) mais « Répété » (`features/calendar/components/EventForm.tsx`) ; la documentation dit « répétition ». (« Récurrente » de la trésorerie, `features/treasury/lib/treasury-columns.ts`, est l’origine « facture récurrente » : pas un écart.)
+- **Routine faite :** « Cocher comme faite » (`features/routines/components/RoutineTick.tsx`) et « Marquer comme faite » (`features/alarms/lib/ring-routines.tsx`, `components/data-table/table/data-table.ts`).
+- **« Pour » / « Bénéficiaires » :** la documentation dit « Pour » pour les produits, éléments et articles (`docs/business-rules/cross-cutting/people.md`), l’interface « Bénéficiaires » ; l’export des achats dit encore « Pour » (`features/shopping/lib/export.ts`).
+- **« Équipe » / « Foyer » écrits à la main :** la variante PRO / PERSO n’est pas donnée par une fonction commune (`features/tasks/components/ContributorLinkField.tsx`, `features/treasury/components/TeamPanel.tsx`, `features/projects/pages/SettingsPage.tsx`).
+- **Personne d’une ligne de trésorerie :** colonne « Bénéficiaire » (`features/treasury/components/EntryLinesTable.tsx`), aide « Répartissez-le par membre… » (`EntryLinesTable.tsx`, `EntryForm.tsx`).
+- **« article » pour un élément :** la documentation dit « article » pour un élément d’achats ou de fiche (`docs/business-rules/cross-cutting/people.md`, `archiving.md`, `docs/shared/supplies/shopping.md`) ; l’interface dit « élément » et réserve « article » au stock et au catalogue.
+- **« courses » / « achats » :** l’interface dit « Liste d’achats » ; la documentation dit aussi « liste de courses », « catégories de courses », « unités de courses » (`docs/business-rules/cross-cutting/naming.md`, `ordering.md`, `people.md`, `workspaces-and-access.md`).
+- **« liste type » au lieu de « Référence » :** le mot retenu est « Référence » (`features/shopping/components/BaseLists.tsx`) ; le message « La liste type est requise. » (`packages/shared/src/shopping/shopping.ts`) est à renommer, comme « Références (listes types) » de la documentation (`docs/features/supplies/shopping.md`, `docs/business-rules/supplies/shopping.md`).
+- **« diagramme » au lieu de « graphique » :** le mot retenu est « graphique » ; l’interface des tableaux de bord est à renommer (« diagramme » dans `features/dashboards/components/ChartEditor.tsx`, `DashboardBoard.tsx`, `DatasetsEditor.tsx`), comme le titre « Diagrammes » de [Tableaux de bord](business-rules/resources/dashboards.md).
+- **« Nom » pour un libellé :** une automatisation (`features/tasks/hooks/use-task-automation-items.tsx`), un minuteur et un minuteur enregistré (`features/countdowns/components/CountdownForm.tsx`, `hooks/use-saved-countdowns.tsx`), un dossier de mails (`features/mail/components/MailFolders.tsx`) ; [Nommage](business-rules/cross-cutting/naming.md#libellé-ou-nom) réserve « Nom » aux personnes.
+- **« Inventaire » pour un comptage :** « Inventaire » est la page du stock (`app/pages.ts`) et « Compter » l’action ; l’interface d’un comptage (`StockCount`) est à renommer : « Faire l’inventaire » (`features/stock/components/StockTable.tsx`), onglet « Inventaires » (`features/stock/pages/StockPage.tsx`).
+- **« Réglages » / « Paramètres » :** l’interface dit « Paramètres », sauf « Réglages » de la liaison GitHub (`features/github/components/ProjectGithubPanel.tsx`) ; la documentation dit aussi « Réglages de l’agenda » (`docs/features/cross-cutting/settings.md`).
+- **`timer` dans le code :** nomme le chrono (`startTimer`, `useRunningTimers`, `features/time`), mais le schéma appelle aussi le minuteur « timer » (`Countdown`, `SavedCountdown`, `apps/api/prisma/schema.prisma`).
+- **`schedule` / `slot` dans le code :** un créneau s’appelle `WorkSchedule`, `schedule` ou `slot` selon les fichiers, et `slot` nomme aussi une occurrence d’un créneau et le moment d’une routine (`RoutineCheck.slot`) (`packages/shared/src/calendar/slot-conditions.ts`, `work-schedules.ts`).
+- **« échéancier » :** absent de l’interface (« Factures récurrentes »), employé par la documentation pour les factures récurrentes et pour le plan de facturation d’un devis (`BILLING_SCHEDULE_PRESETS`, `docs/shared/finances/accounting.md`).
+- **Type de créneau :** « Type de créneau » (`features/calendar/components/WorkSchedulesManager.tsx`) et « type de créneaux » (`features/calendar/hooks/use-schedule-conversion.tsx`).
+- **« Compte mail » / « Boîte mail » :** l’interface dit « Boîte mail » (`features/mail/components/MailAccountsManager.tsx`), [Nommage](business-rules/cross-cutting/naming.md) « Compte mail ».
+- **Moyen de paiement :** « Mode de règlement » d’un document comptable (`paymentMethods`, `features/accounting/components/DocumentEditor.tsx`) et « Moyen de paiement » de la trésorerie (`TreasuryPaymentMethod`) : deux notions proches, deux mots.
+- **« participants » :** la documentation des personnes dit « participants » pour les assignés d’un évènement (`docs/business-rules/cross-cutting/people.md`), l’interface « Assignés ».
+
+## Sens des dépendances
+
+Écarts au sens des dépendances ([Architecture](architecture.md#sens-des-dépendances)).
+
+- **Brique commune qui lit une feature :** `lib/query-client.ts` importe `features/auth/api` (exception déclarée dans `apps/web/eslint.config.js`).
+- **Brique commune qui lit une feature :** `lib/week.ts` importe `features/workspaces/api` (exception déclarée).
+- **Brique commune qui lit une feature :** `components/people/people-options.ts` importe `features/workspaces/api` (exception déclarée).
+- **Brique commune qui lit une feature :** `components/markdown/MarkdownRenderer.tsx` importe `features/files/components/FileLink` (exception déclarée).
+- **Brique commune qui lit `app/` :** `components/feedback/PageMessage.tsx` importe `app/pages` ; la règle n’est donc pas ajoutée à eslint.
+- **Page importée par une autre feature :** `features/projects/pages/ProjectPage.tsx` importe `RoutinesPanel` de `features/routines/pages/RoutinesPage` et `ListsPanel` de `features/shopping/pages/ShoppingPage` ; la règle n’est donc pas ajoutée à eslint.
+- **Groupes de `components/` qui portent un nom de domaine :** `address`, `comments`, `people`, `recurrence` (et `inheritance`, `money`) sont nommés par domaine, alors que les groupes se rangent par rôle (`apps/web/src/components/`). _à confirmer groupe par groupe_
+- **Briques communes rangées dans `app/` :** `app/layout/PageSettings`, `page-add` et `page-settings` servent à une douzaine de features, au lieu d’être dans `components/`.
+- **Hooks et appels de l’API communs dans `lib/` :** `use-async-action`, `use-color-swatches`, `use-is-phone`, `use-item-keys`, `use-now`, et des hooks dans `fill-height.ts`, `archive.tsx`, `search-params.ts`, `live-value.ts`, `form.ts`, `mutation.ts` (hooks) et `api-fetch`, `graphql-client`, `query-client`, `query-keys`, `mutation` (appels de l’API) sont dans `apps/web/src/lib/`, sans dossiers `src/hooks/` ni `src/api/`.
+- **`services/core` qui dépend d’un domaine :** `services/core/occurrence-rows.ts` importe `services/tasks/time-entries` ; la règle n’est donc pas ajoutée à eslint.
+- **`services/core` qui dépend d’un domaine :** `services/core/pdf-report.ts` importe `services/workspaces/current-workspace`.
+- **Composant rangé dans `pages/` :** `features/auth/pages/AuthLayout.tsx` n’est pas une page ; les pages de connexion l’importent (`LoginPage.tsx`, `ResetPasswordPage.tsx`, `ForgotPasswordPage.tsx`…).
+- **Styles d’une page importés hors d’elle :** `CalendarPage.module.css` par `features/calendar/components/TypicalWeeksPanel.tsx` et `features/calendar/lib/calendar-events.ts` ; `MailPage.module.css` par `features/mail/components/MailListItem.tsx`, `MailListPane.tsx` et `ProjectMailsPanel.tsx`.
+- **Écriture en base hors des services :** `cli/create-user.ts` (`prisma.user.create`) et `auth/session.ts` (sessions) ; la règle `NO_WRITE_OUTSIDE_SERVICES` ne couvre donc pas encore `src/cli/` ni `src/auth/`.
