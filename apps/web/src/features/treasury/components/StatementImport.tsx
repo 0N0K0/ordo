@@ -1,3 +1,4 @@
+import { signedText } from '../../../components/money/signed-text';
 import { toggledIn } from '../../../lib/sets';
 import { unarchived } from '../../../lib/archive';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
@@ -83,7 +84,7 @@ interface PreviewRow extends StatementRow {
 const PREVIEW_COLUMNS: DataColumn<PreviewRow>[] = [
   { id: 'date', label: 'Date', size: 120, required: true, sortValue: (row) => row.date, text: (row) => fmt.day(row.date), filter: { kind: 'date', value: (row) => row.date } },
   { id: 'label', label: 'Libellé', size: 360, locked: true, required: true, sortValue: (row) => row.label, text: (row) => row.label },
-  { id: 'amount', label: 'Montant', size: 130, numeric: true, required: true, sortValue: (row) => row.amount, text: (row) => fmt.money(row.amount), formatTotal: fmt.money },
+  { id: 'amount', label: 'Montant', size: 130, numeric: true, required: true, sortValue: (row) => row.amount, text: (row) => signedText(row.amount), formatTotal: (total) => signedText(total) },
 ];
 
 interface StatementImportProps {

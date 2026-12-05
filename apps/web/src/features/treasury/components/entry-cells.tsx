@@ -1,3 +1,4 @@
+import { signedText } from '../../../components/money/signed-text';
 import { IconAction } from '../../../components/actions/IconAction';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { Badge, Group, Popover, Stack, Text } from '@mantine/core';
@@ -64,7 +65,7 @@ export function LinksCell({ links, entryId, lines, label, onSave }: { links: Lin
       <StackedValues>
         {links.map((link) => (
           <LinkBadge key={linkKey(link)} link={link} size="sm" variant="outline" withTooltip onUnlink={() => onSave(links.filter((other) => other !== link))}>
-            {ellipsis(link.entryLabel, 20)} · {fmt.money(link.amount)}
+            {ellipsis(link.entryLabel, 20)} · {signedText(link.amount)}
           </LinkBadge>
         ))}
       </StackedValues>

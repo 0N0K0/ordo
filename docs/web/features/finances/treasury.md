@@ -294,7 +294,8 @@ Internes : `AccountExtra`, `CategoryExtra`, `MethodExtra`, `CounterpartyExtra`, 
 | ------------------- | --------------------------------------------------------------------------------- |
 | `DIRECTION_LABELS`  | « Entrée » / « Sortie ».                                                          |
 | `DIRECTION_PLURALS` | « Entrées » / « Sorties » ; utilisé aussi par les tableaux de bord. |
-| `DIRECTION_COLORS`  | Vert / rouge.                                                                     |
+| `DIRECTION_COLORS`  | Vert pour une entrée, orange pour une sortie.                                     |
+| `directedAmountText(direction, value)`, `directedValue(direction, value)` | Montant d'une catégorie dans son sens, tel que sa catégorie le compte (budget, réel, prévu, restant) : tourné en sortie pour une catégorie de sortie (« −200,00 € »), gardé pour une entrée ; son signe réel reste (un remboursement, un dépassement : « +50,00 € ») ; sans catégorie, tel quel. `directedValue` est la valeur que ses colonnes trient, filtrent et totalisent. Utilisé par les budgets (tableau, rapport, formulaire). |
 | `DIRECTION_OPTIONS` | Choix d’un contrôle segmenté (formulaire de mouvement).                           |
 
 ### `lib/entry-columns.tsx`

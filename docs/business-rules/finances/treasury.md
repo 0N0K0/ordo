@@ -13,6 +13,7 @@ Source : `packages/shared/src/accounting/treasury.ts`.
 - Un mouvement, une opération importée ou une valeur de ligne ne peut pas être nul : « Le montant ne peut pas être nul. », « Montant nul. » (import), « La valeur ne peut pas être nulle. » (ligne).
 - Les calculs se font en centimes (`toCents`, `lineCents`, `splitAmounts`) ; l’API stocke des décimaux et renvoie des euros.
 - Les sens existants : `TREASURY_DIRECTIONS = ['IN', 'OUT']` (catégories, budgets).
+- Affichage : une entrée est toujours affichée comme une entrée, en vert avec « + », une sortie comme une sortie, en orange avec « − » (le signe distingue les deux pour qui distingue mal les couleurs ; l'orange d'un retard garde son badge et son triangle). Un total (pied de tableau, groupe, résumé) vaut entrées − sorties, signé. Les montants d'un budget d'une catégorie de sortie (budget, réel, prévu, restant) s'affichent en sortie, avec leur signe réel : un remboursement, ou ce qui manque à un budget dépassé, dans l'autre sens (« +50 € ») ; la barre d'avancement dit aussi le dépassement. Les quantités du stock et des achats suivent les mêmes couleurs et les mêmes signes.
 
 ## Comptes
 
@@ -342,6 +343,7 @@ Source : `apps/api/src/services/treasury/treasury-pdf.ts`, route `GET /api/treas
 - Mouvements décomposés : une ligne grisée par ligne (« ↳ libellé · pour X · contexte · projet P · prêt · le JJ/MM »), puis « Non réparti » s’il en reste.
 - Sur plusieurs mois : bandeau par mois avec ses entrées et sorties. Un compte ouvert pendant la période ajoute une ligne « JJ/MM — Ouverture du compte X » et son solde d’ouverture. Vide : « Aucun mouvement sur la période. »
 - Total : « Total de la période · Débit X · Crédit Y » et « Solde au JJ/MM : Z ».
+- Couleurs comme à l’écran : débit (sortie) en orange, crédit (entrée) en vert ; les colonnes « Débit » / « Crédit » d’un relevé disent le sens, sans signe.
 
 ## Pièces justificatives
 

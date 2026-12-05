@@ -1,3 +1,4 @@
+import { signedColor } from '../../../components/money/signed-text';
 import { unarchived } from '../../../lib/archive';
 import { Badge, type MantineColor } from '@mantine/core';
 import { formatDuration, sumOf, isTaskOverdue } from '@ordo/shared';
@@ -118,5 +119,5 @@ export function TreasuryNavBadge() {
   const open = unarchived(accounts ?? []);
   if (open.length === 0) return null;
   const balance = sumOf(open, (account) => account.balance);
-  return <NavBadge value={fmt.moneyCompact(balance)} color={balance < 0 ? 'red' : undefined} label={`Solde du jour : ${fmt.moneyCompact(balance)}`} />;
+  return <NavBadge value={fmt.moneyCompact(balance)} color={balance < 0 ? signedColor(balance) : undefined} label={`Solde du jour : ${fmt.moneyCompact(balance)}`} />;
 }

@@ -5,7 +5,7 @@ Ce que l’utilisateur peut faire dans la trésorerie : comptes bancaires, mouve
 ## Accès et espaces
 
 - Page « Trésorerie », route `/treasury` (`PAGES.treasury`, icône banque), présente dans les espaces PRO et PERSO.
-- Le menu de navigation affiche un badge avec le solde du jour des comptes non archivés (rouge s’il est négatif), via `TreasuryNavBadge` (`features/projects/components/NavBadges.tsx`).
+- Le menu de navigation affiche un badge avec le solde du jour des comptes non archivés (orange s’il est négatif), via `TreasuryNavBadge` (`features/projects/components/NavBadges.tsx`).
 - Différences PRO / PERSO :
   - en PERSO, pas de facturation : le formulaire de mouvement ne propose pas « Factures réglées » / « Avoirs remboursés », et les paramètres n’ont pas la section « Factures et avoirs » ;
   - l’ensemble des membres s’appelle « Équipe » en PRO et « Foyer » en PERSO ;
@@ -29,7 +29,7 @@ Ce que l’utilisateur peut faire dans la trésorerie : comptes bancaires, mouve
 
 | Tuile                                 | Contenu                                                                                                                                                           |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| « Solde aujourd’hui »                 | Solde de tous les comptes ouverts aujourd’hui (rouge si négatif) ; indice : nombre de comptes non archivés (« 2 comptes »).                                       |
+| « Solde aujourd’hui »                 | Solde de tous les comptes ouverts aujourd’hui (orange si négatif) ; indice : nombre de comptes non archivés (« 2 comptes »).                                       |
 | « À encaisser »                       | Somme des factures validées et des factures importées encore dues (montants positifs du prévisionnel) ; indice « Factures validées non réglées ».                 |
 | « En retard »                         | Somme des échéances positives dépassées (hors prévisions saisies) ; indice « N échéances dépassées » ; en orange (couleur de retard) s’il y en a.                             |
 | « Solde au … » / « Solde prévu au … » | Solde au dernier jour de la période affichée (réel si la période est passée, prévu sinon) ; indice « Point bas X le JJ/MM » : plus bas solde prévu de la période. |
@@ -137,7 +137,7 @@ Utilisées par le prévisionnel et les mouvements (`entryFieldColumns`) :
 | « Moyen de paiement »       | masquée        | Seuls les moyens du sens du mouvement sont proposés.                                                                                 |
 | « Projet »                  | masquée        | Celui du mouvement ou de ses lignes.                                                                                                 |
 | « Pièces justificatives »   | masquée        | Badges des documents (ouverts au clic) ; bouton de choix.                                                                            |
-| « Mouvements liés »         | masquée        | Badges des liens (rouge : sortie, vert : entrée), croix pour délier, recherche pour lier.                                            |
+| « Mouvements liés »         | masquée        | Badges des liens (orange : sortie, vert : entrée), croix pour délier, recherche pour lier.                                            |
 | « Répétition »              | (prévisionnel) | Règle de répétition d’une prévision, modifiable (« Modifier » : la règle dans une fenêtre), avec la synthèse de ses exceptions dessous, ses occurrences réalisées comprises (comme dans le formulaire) ; « Modifier les exceptions » ouvre la même fenêtre que le formulaire (un jour ou une période, supprimée, annulée : rien d’attendu ce jour-là, ou modifiée avec un autre « Montant » ; un « Motif » facultatif). |
 
 En masse, une modification qui ne convient pas à un mouvement (décomposé, ou de l’autre sens pour une catégorie ou un moyen de paiement) le laisse tel quel.
@@ -179,7 +179,7 @@ Comportements :
 ## Onglet « Budgets »
 
 - En haut : sélecteur « Mois » (défaut : le mois courant) et « Nouveau budget » (désactivé sans catégorie).
-- Section « Budgets de [mois] » : table (clé `treasury-budget-report`) des budgets du mois : « Bénéficiaire », « Contexte », « Catégorie » (chemin + badge « Entrée » / « Sortie »), « Montant du budget », « Montant réel », « Montant prévu », « Montant restant » (rouge si dépassé pour une sortie, vert « +X » au-delà pour une entrée), « Avancement » (barre réel + prévu, info-bulle « X % (réel Y %) · budget dépassé » ou « · au-delà du budget »). Couleur de barre : sortie bleue, orange au-delà de 80 %, rouge au-delà de 100 % ; entrée bleue puis verte à 100 %. États : squelette, « Aucun budget ce mois-ci. » ou « Créez d’abord des catégories (Paramètres). ».
+- Section « Budgets de [mois] » : table (clé `treasury-budget-report`) des budgets du mois : « Bénéficiaire », « Contexte », « Catégorie » (chemin + badge « Entrée » / « Sortie »), « Montant du budget », « Montant réel », « Montant prévu », « Montant restant » (les montants d’une catégorie de sortie en sortie, orange avec « − », ceux d’une entrée en vert avec « + » ; un remboursement, ou un budget de sortie dépassé, dans l’autre sens : « +50 € » ; leurs pieds de colonne additionnent ces montants signés, et leurs filtres numériques se règlent en négatif pour une sortie), « Avancement » (barre réel + prévu, info-bulle « X % (réel Y %) · budget dépassé » ou « · au-delà du budget »). Couleur de barre : sortie bleue, orange au-delà de 80 %, rouge au-delà de 100 % ; entrée bleue puis verte à 100 %. États : squelette, « Aucun budget ce mois-ci. » ou « Créez d’abord des catégories (Paramètres). ».
 - Section « Hors budget » (icône d’alerte, si non vide) : « Mouvements sans budget pour leur membre, contexte et catégorie ce mois-ci. » ; colonnes clé + « Montant réel », « Montant prévu » ; action « Créer le budget » (pré-remplie avec le mois, le bénéficiaire, le contexte, la catégorie et le montant réel + prévu).
 - Section « Budgets définis » (clé `treasury-budgets`) : « À partir de », « Montant » (+ / − selon le sens), « Bénéficiaire », « Contexte », « Catégorie », « Répétition », « Jusqu’à », commentaires ; tout est modifiable en place et en masse (un premier mois après le dernier déplace le dernier, et inversement). Ligne : « Modifier (et ses répétitions) », « Dupliquer », « Archiver » / « Restaurer », « Supprimer » ; sélection : « Archiver », « Supprimer ». Archivé : lecture seule. Vide : « Aucun budget. ».
 - Confirmation de suppression : « … (et toutes ses répétitions) sera supprimé définitivement. Ses mouvements seront hors budget s’il n’y en a pas d’autre. »

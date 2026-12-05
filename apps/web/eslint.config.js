@@ -1134,8 +1134,8 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser alarmTarget(alarm, taskOf, projectOf) (features/alarms/lib/alarm-labels) : le même lien partout.',
   },
   {
-    selector: "JSXAttribute[name.name=/^(c|color)$/] ConditionalExpression[test.operator='<'][test.right.value=0][consequent.value='red'] > Literal.alternate[value=/^(teal|green)$/]",
-    message: 'Utiliser SignedAmount (components/money/SignedAmount) : entrée en vert avec « + », sortie en rouge.',
+    selector: "JSXAttribute[name.name=/^(c|color|valueColor)$/] ConditionalExpression[test.operator=/^[<>]=?$/][test.right.value=0]:has(> Literal[value=/^(red|green|teal|orange)$/])",
+    message: 'Utiliser SignedAmount ou signedColor (components/money) : entrée en vert avec « + », sortie en orange avec « − ».',
   },
   {
     selector: "Literal[value='Dans 30 jours'], TemplateElement[value.raw=/^Dans 30 jours/]",
