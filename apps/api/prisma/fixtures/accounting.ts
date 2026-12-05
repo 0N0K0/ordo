@@ -1,4 +1,4 @@
-import { type AccountingDocumentType, type AccountingLineInput, formatDay, parseDay, round2, sumOf, twoDigits } from '@ordo/shared';
+import { type AccountingDocumentType, type AccountingLineInput, type CompanyProfileInput, formatDay, parseDay, round2, sumOf, twoDigits } from '@ordo/shared';
 import { prisma } from '../../src/db';
 import type { CatalogItem } from '../../src/generated/prisma/client';
 import { createDocument, createFromDocument, defaultFields, finalizeDocument, updateDocument } from '../../src/services/accounting/accounting-documents';
@@ -41,36 +41,50 @@ function withLuhnKey(digits: string): string {
 }
 
 /**
- * Company profile of the agency: legal mentions, bank details and default terms; its logo.
+ * Legal identifiers of a French company from the first 8 digits of its SIREN: SIREN and SIRET of its first
+ * establishment with their Luhn key, intra-community VAT number with its key.
+ * @param {string} stem First 8 digits of the SIREN.
+ * @returns {{ siren: string, siret: string, vatNumber: string }} Identifiers.
+ */
+export function legalIds(stem: string): { siren: string; siret: string; vatNumber: string } {
+  const siren = withLuhnKey(stem);
+  return { siren, siret: withLuhnKey(`${siren}0001`), vatNumber: `FR${twoDigits((12 + 3 * (Number(siren) % 97)) % 97)}${siren}` };
+}
+
+const companyIds = legalIds('91234567');
+
+/** Company profile of the agency: legal mentions, bank details and default terms. */
+export const DEMO_COMPANY_PROFILE = {
+  name: DEMO_COMPANY,
+  legalForm: 'SASU',
+  capital: '1 000 €',
+  registration: `RCS Lyon ${companyIds.siren.replace(/(\d{3})(?=\d)/g, '$1 ')}`,
+  ...companyIds,
+  activityCode: '62.01Z',
+  vatApplicable: true,
+  address: { lines: ['12 rue de la République'], postalCode: '69002', city: 'Lyon', region: '', country: 'FR' },
+  email: 'contact@atelier-demo.fr',
+  phone: '04 78 00 00 00',
+  website: 'https://atelier-demo.fr',
+  bankName: 'Banque Démo',
+  accountHolder: DEMO_COMPANY,
+  iban: 'FR76 3000 6000 0112 3456 7890 189',
+  bic: 'AGRIFRPP',
+  paymentTerms: 'À 30 jours',
+  paymentDays: 30,
+  paymentMethods: 'Virement bancaire',
+  lateInterest: 'Trois fois le taux d’intérêt légal',
+  otherMentions: 'Pas d’escompte pour paiement anticipé. Indemnité forfaitaire pour frais de recouvrement : 40 €.',
+  referenceLabel: 'Bon de commande',
+  quoteValidityDays: 45,
+} satisfies Partial<CompanyProfileInput>;
+
+/**
+ * Company profile of the agency and its logo.
  * @returns {Promise<void>}
  */
 async function seedCompany(): Promise<void> {
-  await updateCompanyProfile({
-    name: DEMO_COMPANY,
-    legalForm: 'SASU',
-    capital: '1 000 €',
-    registration: 'RCS Lyon 912 345 678',
-    siren: '912345678',
-    siret: '91234567800018',
-    activityCode: '62.01Z',
-    vatNumber: 'FR51912345678',
-    vatApplicable: true,
-    address: { lines: ['12 rue de la République'], postalCode: '69002', city: 'Lyon', region: '', country: 'FR' },
-    email: 'contact@atelier-demo.fr',
-    phone: '04 78 00 00 00',
-    website: 'https://atelier-demo.fr',
-    bankName: 'Banque Démo',
-    accountHolder: DEMO_COMPANY,
-    iban: 'FR76 3000 6000 0112 3456 7890 189',
-    bic: 'AGRIFRPP',
-    paymentTerms: 'À 30 jours',
-    paymentDays: 30,
-    paymentMethods: 'Virement bancaire',
-    lateInterest: 'Trois fois le taux d’intérêt légal',
-    otherMentions: 'Pas d’escompte pour paiement anticipé. Indemnité forfaitaire pour frais de recouvrement : 40 €.',
-    referenceLabel: 'Bon de commande',
-    quoteValidityDays: 45,
-  });
+  await updateCompanyProfile(DEMO_COMPANY_PROFILE);
   await setCompanyLogo(await logoFile(DEMO_COMPANY, '#228be6'));
 }
 
@@ -85,7 +99,7 @@ export async function loadClients(pro: DemoPro, refs: Refs): Promise<void> {
     const { id } = await createClient({ name: client.name, color: client.color, icon: client.favorite ? initialsFile(client.name, client.color) : null });
     refs.clients.set(client.key, id);
     if (client.favorite) await setClientFavorite(id, true);
-    const siren = client.sirenStem ? withLuhnKey(client.sirenStem) : '';
+    const ids = client.sirenStem ? legalIds(client.sirenStem) : { siren: '', siret: '', vatNumber: null };
     await updateClientDetails(id, {
       kind: client.kind,
       firstName: client.firstName ?? null,
@@ -94,9 +108,7 @@ export async function loadClients(pro: DemoPro, refs: Refs): Promise<void> {
       email: client.email,
       phones: [{ label: client.kind === 'INDIVIDUAL' ? 'Mobile' : 'Standard', number: client.phone }],
       website: client.website ?? null,
-      siren,
-      siret: siren ? withLuhnKey(`${siren}0001`) : '',
-      vatNumber: siren ? `FR${twoDigits((12 + 3 * (Number(siren) % 97)) % 97)}${siren}` : null,
+      ...ids,
       activityCode: client.activityCode ?? null,
     });
     const services = new Map<string, string>();

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays } from '@ordo/shared';
+import { addDays, clientDetailsSchema, companyProfileSchema } from '@ordo/shared';
+import { DEMO_COMPANY_PROFILE, legalIds } from '../prisma/fixtures/accounting';
 import { demoScenario, scenarioIssues } from '../prisma/fixtures/coherence';
 import { parisAt } from '../prisma/fixtures/scenario';
 
@@ -29,5 +30,15 @@ describe('données de démo', () => {
     // The other workspace's people and projects are unknown to a workspace: a reference to them is a problem.
     const crossed = { ...perso, tasks: [{ ...perso.tasks[0], assignees: [pro.people[0].key] }] };
     expect(scenarioIssues(crossed, '2026-12-07', parisAt('2026-12-07', 12))).not.toEqual([]);
+  });
+
+  it('give the agency and its clients legal identifiers the services accept', () => {
+    expect(companyProfileSchema.partial().safeParse(DEMO_COMPANY_PROFILE).error?.issues ?? []).toEqual([]);
+    for (const client of demoScenario('2026-12-07').pro.clients) {
+      if (!client.sirenStem) continue;
+      const { siren, siret } = legalIds(client.sirenStem);
+      expect(clientDetailsSchema.shape.siren.safeParse(siren).success, client.key).toBe(true);
+      expect(clientDetailsSchema.shape.siret.safeParse(siret).success, client.key).toBe(true);
+    }
   });
 });
