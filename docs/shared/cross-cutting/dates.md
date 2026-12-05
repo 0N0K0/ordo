@@ -222,6 +222,8 @@ Formats partagés par le web et les PDF de l'API, en `fr-FR`. Un jour ou un mois
 | `DateValue`          | `string \| number \| Date`.                                                                                          |
 | `dayText`            | « 13 nov. 2026 » : une date dans un tableau, une liste, un texte (le `fmt.day` du web, les sonneries poussées). |
 | `dateStyle(options)` | Fabrique un formateur qui distingue jour de calendrier et instant (un mois `YYYY-MM` est lu au 1er).                 |
+| `shortDayText`       | « 13 nov. » : une date de l'année en cours, un axe de graphique (le `fmt.dayShort` du web). |
+| `periodInWords(from, to)` | Une période en mots, l’année (et le mois) dits une fois, la même partout : « le 8 nov. 2026 », « du 1 au 10 août 2026 », « du 28 oct. au 3 nov. 2026 », « du 28 déc. 2026 au 3 janv. 2027 » (périodes d'exceptions des règles et des créneaux, dates d’un sprint, réalisation d'une prévision, semaines types bornées des deux côtés). Garde eslint (web et partagé) : un « du … au … » écrit à la main dont le premier terme est un `fmt.day…` ou un appel `day…` est refusé. |
 | `weekdayText`        | « ven. 13 nov. » : jour à planifier, quand le jour de semaine compte (agenda, routines, accueil, PDF du calendrier). |
 | `monthText`          | « novembre 2026 ».                                                                                                   |
 | `monthPeriodText(from, to)` | Période en mois dans une phrase : « septembre 2026 » (un seul mois), « de septembre à décembre 2026 » (la même année), « de septembre 2026 à juin 2027 » ; « d’ » devant un mois commençant par une voyelle (« d’avril à juin 2027 »). Le web l'a en `fmt.monthPeriod` (semaines types). |

@@ -1,4 +1,4 @@
-import { periodInWords } from '../../../components/recurrence/exceptions';
+import { periodInWords } from '@ordo/shared';
 import { PERIOD_STATES, periodState } from '../../../lib/periods';
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { PlanCard } from './PlanCard';

@@ -41,16 +41,10 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 - **Coupure au milieu d'une occurrence de plusieurs jours :** « Celle-ci et les suivantes » sur un créneau d'un autre jour que le premier d'une occurrence mensuelle ou annuelle de plusieurs jours (le 15 pendant 3 jours, une plage le 2e jour, déplacée du 16 au 17) : la partie d'avant garde cette occurrence et la suite la recommence, une plage s'y montre deux fois. Voir [Dates](business-rules/cross-cutting/dates.md#plages-par-jours).
 
-## Exceptions des évènements
-
-- **Lignes qui ne sont plus des jours de la règle :** les exceptions des autres éléments qui ne sont plus des jours de leur règle sont retirées à l'enregistrement (`prunedExceptions`) ; celles d'un évènement restent dans sa table, seulement plus lues (ni montrées, ni comptées, ni exportées) : un jour qui redevient un jour de la règle retrouve son exception. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
-
 ## Exceptions encore dans la règle
 
-- **Période en mots des semaines types :** le texte « du … au … » des semaines types (`packages/shared/src/calendar/typical-weeks.ts`, document « Semaines types ») n'utilise pas encore `periodInWords` : la brique est côté web, le document est écrit côté partagé ; il garde « du 3 nov. 2026 au 12 nov. 2026 ».
 - **Règle encore capable de les porter :** toutes les répétitions rangent leurs exceptions à part (alarmes, mouvements prévus, factures récurrentes, créneaux et éphémérides : colonne `exceptions` ; horaires des tâches : `Task.hours.exceptions` ; évènements : table `CalendarEventException` ; routines : `moves`), mais le schéma de la règle (`recurrenceSchema`) garde encore `exceptions`, `changed` et `pauses` (lus à la lecture d'une règle seule, `withPausedDays`, `legacyRuleChangeSchema`), que plus aucun élément n'enregistre. Le garde eslint qui interdit toute exception dans une règle viendra avec leur retrait. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
 - **Répétition d'une sélection de routines :** « Modifier la répétition » sur plusieurs routines (cellule du tableau) donne à chacune la répétition (son rythme, ses cas, ses moments), pas les occurrences supprimées : elles sont propres à chaque routine, la fenêtre ne montre pas leur liste dans ce cas (une seule routine : la liste reste).
-- **Mémoire des lectures :** une règle lue avec les exceptions de son élément (`storedRepetition`) est une nouvelle liste à chaque lecture : les jours supprimés et annulés sont recalculés à chaque lecture (les sonneries d'une alarme relisent sa règle chaque semaine cherchée).
 
 ## Comportements à confirmer
 

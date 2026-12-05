@@ -305,6 +305,12 @@ export function storedRecurrence(value: unknown): Recurrence | null {
 /** A rule as an item stores it: its rhythm alone (frequency, days, end), its exceptions kept apart with the item. */
 export type StoredRhythm = Omit<Recurrence, 'exceptions'>;
 
+/** Repetitions read (`storedRepetition`), by their stored rule and their stored exceptions (or `NO_EXCEPTIONS`). */
+const repetitionsRead = new WeakMap<object, WeakMap<object, Recurrence | null>>();
+
+/** Key of a repetition read without exceptions stored (none, or not an object). */
+const NO_EXCEPTIONS = {};
+
 /**
  * Repetition of an item that keeps its exceptions apart (an alarm, a forecast, a recurring invoice): its rule as
  * stored (its rhythm alone) read with the exceptions of the item, what every reader of its occurrences gets. Anything
@@ -314,9 +320,20 @@ export type StoredRhythm = Omit<Recurrence, 'exceptions'>;
  * @returns {Recurrence | null} Rule with its exceptions, none without a rule.
  */
 export function storedRepetition(recurrence: unknown, exceptions: unknown): Recurrence | null {
+  // Read once per stored rule and exceptions (the same row read again: its days « supprimés », « annulés » kept).
+  const known = typeof recurrence === 'object' && recurrence !== null ? repetitionsRead.get(recurrence) : undefined;
+  const key = typeof exceptions === 'object' && exceptions !== null ? exceptions : NO_EXCEPTIONS;
+  if (known?.has(key)) return known.get(key)!;
   const rule = storedRecurrence(recurrence);
-  return rule && withExceptions(rule, storedExceptions(exceptions));
+  const read = rule && withExceptions(rule, storedExceptions(exceptions));
+  if (typeof recurrence === 'object' && recurrence !== null) {
+    const byExceptions = known ?? new WeakMap<object, Recurrence | null>();
+    byExceptions.set(key, read);
+    repetitionsRead.set(recurrence, byExceptions);
+  }
+  return read;
 }
+
 
 /**
  * A rule read with its exceptions (`storedRepetition`) split back as an item that keeps them apart sends them: its

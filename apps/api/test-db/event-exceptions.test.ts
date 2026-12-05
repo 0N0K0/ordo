@@ -145,4 +145,16 @@ describe('Toutes les occurrences (ALL)', () => {
     await runInWorkspace(workspace, () => updateCalendarEvent(id, { ...input, label: 'Réunion d’équipe' }, 'ALL', '2026-11-02'));
     expect(new Set(Object.values(await labelsBetween('2026-11-02', '2026-11-22')))).toEqual(new Set(['Réunion d’équipe']));
   });
+
+  it('removes the exceptions that are no longer days of its rule: none found again later', async () => {
+    const { id, input } = await createMeeting();
+    await runInWorkspace(workspace, () => updateCalendarEvent(id, { ...input, startDate: '2026-11-16', endDate: '2026-11-16', startTime: '11:00', endTime: '11:30' }, 'THIS', '2026-11-16'));
+    expect(await exceptionRows(id)).toHaveLength(1);
+    // Ending on 8 November: the 16th is no longer a day of the rule.
+    await runInWorkspace(workspace, () => updateCalendarEvent(id, { ...input, recurrence: rule({ weekdays: [1], until: '2026-11-08' }) }, 'ALL', '2026-11-02', true));
+    expect(await exceptionRows(id)).toEqual([]);
+    // Without end again: the 16th at its usual hours.
+    await runInWorkspace(workspace, () => updateCalendarEvent(id, input, 'ALL', '2026-11-02', true));
+    expect((await runInWorkspace(workspace, () => eventOccurrences('2026-11-16', '2026-11-16')))[0]).toMatchObject({ startTime: '09:30' });
+  });
 });

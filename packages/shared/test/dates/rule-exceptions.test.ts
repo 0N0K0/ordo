@@ -133,6 +133,15 @@ describe('number of times: a cancelled occurrence takes no place either', () => 
 });
 
 describe('exceptions kept apart from the rule, with the item', () => {
+  it('reads a stored rule and its exceptions once: the same rule for the same row read again', () => {
+    const stored = { ...DEFAULT_RECURRENCE, frequency: 'DAILY' };
+    const exceptions = [{ date: '2026-11-25', kind: 'NONE' }];
+    expect(storedRepetition(stored, exceptions)).toBe(storedRepetition(stored, exceptions));
+    expect(storedRepetition(stored, null)).toBe(storedRepetition(stored, undefined));
+    // Other exceptions: read apart.
+    expect(storedRepetition(stored, [...exceptions])).not.toBe(storedRepetition(stored, exceptions));
+  });
+
   it('reads the rule with the exceptions of the item, never those left in the rule', () => {
     const rule = storedRepetition({ ...DEFAULT_RECURRENCE, frequency: 'DAILY', exceptions: ['2026-11-24'] }, [{ date: '2026-11-25', kind: 'NONE' }])!;
     expect(occurrenceDates(rule, '2026-11-23', '2026-11-23', '2026-11-26')).toEqual(['2026-11-23', '2026-11-24', '2026-11-26']);

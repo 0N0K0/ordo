@@ -177,6 +177,11 @@ export const SHARED_SYNTAX_RULES = [
     selector: "CallExpression[callee.name='Number'] > CallExpression.arguments[callee.property.name='slice'][arguments.0.value=8]",
     message: 'Utiliser dayOfMonthOf(day) (@ordo/shared).',
   },
+  // A period in words: one brick, its year (and month) said once.
+  {
+    selector: "TemplateLiteral[quasis.0.value.raw=/(^|\\s)[Dd]u $/][quasis.1.value.raw=/^ au /]:matches([expressions.0.callee.property.name=/^day/], [expressions.0.callee.name=/^day/])",
+    message: 'Une période en mots : periodInWords(from, to) (@ordo/shared), « du 1 au 10 août 2026 ».',
+  },
   // Same name: case and accents aside, as the search.
   {
     selector: 'BinaryExpression[operator=/^[!=]==$/][left.callee.property.name=/^(toLocaleLowerCase|toLowerCase)$/][right.callee.property.name=/^(toLocaleLowerCase|toLowerCase)$/]',

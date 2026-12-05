@@ -37,6 +37,7 @@ import {
   shortTextSchema,
   ruleApart,
   ruleEndedBefore,
+  prunedExceptions,
   ruleExceptions,
   withException,
   withExceptions,
@@ -901,6 +902,8 @@ async function endSeriesBefore(event: CalendarEvent, rule: Recurrence, date: str
   await tx.calendarEventException.deleteMany({ where: { eventId: event.id, date: { gte: parseDay(date) } } });
   // A period reaching it ends the day before.
   await periodsEndedBefore(tx, event.id, date);
+  // Its count kept, it may end before an exception of its own: no longer a day of it.
+  await pruneEventExceptions(event.id, tx);
 }
 
 /**
@@ -1077,8 +1080,25 @@ export async function updateCalendarEvent(
       throw error;
     }
     assertLossConfirmed(losses, confirmLoss);
+    await pruneEventExceptions(saved.id);
     return saved;
   });
+}
+
+/**
+ * Removes the exceptions of an event that are no longer days of its rule once saved or cut (`prunedExceptions`, as the
+ * other repetitions do): a day that becomes a day of the rule again has none.
+ * @param {string} id Event.
+ * @param {Prisma.TransactionClient | typeof prisma} [client] Client or transaction. Optional. Default = the client of the workspace.
+ * @returns {Promise<void>}
+ */
+async function pruneEventExceptions(id: string, client: Prisma.TransactionClient | typeof prisma = prisma): Promise<void> {
+  const event = await client.calendarEvent.findUnique({ where: { id }, include: { exceptions: { select: EXCEPTION_ROW_SELECT } } });
+  const rule = event && eventRule(event);
+  if (!event || !rule || !event.exceptions.length) return;
+  const kept = new Set(ruleExceptions(prunedExceptions(rule, formatDay(event.startDate))).map((exception) => exception.date));
+  const gone = event.exceptions.filter((row) => !kept.has(formatDay(row.date)));
+  if (gone.length) await client.calendarEventException.deleteMany({ where: { eventId: id, date: { in: gone.map((row) => row.date) } } });
 }
 
 /**

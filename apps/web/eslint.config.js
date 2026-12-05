@@ -614,7 +614,7 @@ const RESTRICTED_SYNTAX = [
   {
     selector:
       "TemplateLiteral[quasis.0.value.raw=/(^|\\s)[Dd]u $/][quasis.1.value.raw=/^ au /]:matches([expressions.0.callee.property.name=/^day/], [expressions.0.callee.name=/^day/])",
-    message: 'Une période en mots : periodInWords(from, to) (components/recurrence/exceptions), « du 1 au 10 août 2026 ».',
+    message: 'Une période en mots : periodInWords(from, to) (@ordo/shared), « du 1 au 10 août 2026 ».',
   },
   // A count and its verb or determiner agree: « 1 élément sera retiré », « sa sous-tâche ».
   {

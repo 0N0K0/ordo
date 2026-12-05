@@ -1,6 +1,7 @@
 import { groupBy, joinedKey } from '../core/collections';
 import { plural } from '../core/text';
-import { addDays, daysBetween, isoWeek, isoWeekHasParity, isoYear, printedDay, WEEK_PARITIES, WEEK_PARITY_WORDS, weekdayOfDate, yearOfDay } from '../dates/days';
+import { addDays, daysBetween, isoWeek, isoWeekHasParity, isoYear, WEEK_PARITIES, WEEK_PARITY_WORDS, weekdayOfDate, yearOfDay } from '../dates/days';
+import { dayText, periodInWords, shortDayText } from '../dates/format';
 import { withoutExceptions } from '../dates/rule-exceptions';
 import { weekStartOf } from '../dates/weeks';
 import { countedUntil, plannedSlots, type PlannedSlot, type WorkScheduleRule } from './work-schedules';
@@ -21,7 +22,7 @@ export const NO_TYPICAL_WEEK = 'Aucun créneau ni éphéméride répété sur ce
 
 /** Weeks of a period that have the same slots, with the name that tells which they are. */
 export interface TypicalWeek {
-  /** « Toutes les semaines », « Semaines paires », « 1 semaine sur 3, à partir du 05/01 », « Semaine 5 », « Semaines 2, 5, 8 ». */
+  /** « Toutes les semaines », « Semaines paires », « 1 semaine sur 3, à partir du 5 janv. », « Semaine 5 », « Semaines 2, 5, 8 ». */
   name: string;
   /** Mondays of its weeks, in order. */
   weeks: string[];
@@ -101,9 +102,9 @@ interface WeeksName {
  * pattern is offered when its weeks hold all those of the typical week, most of their gaps no longer than the
  * pattern's (two weeks set apart are no rhythm; 3 for a parity, around a week 53), 3 weeks at least for one out of n, and when it holds at least three
  * quarters of the weeks of the pattern that have slots: over the period, or else from its first week, up to its last
- * one, or between both (« Semaines paires, jusqu’au 01/11 », « Toutes les semaines, à partir du 02/11 », « …, du
+ * one, or between both (« Semaines paires, jusqu’au 1 nov. », « Toutes les semaines, à partir du 2 nov. », « …, du
  * 02/11 au 13/12 »; one out of n always says the first week of its rhythm in the name that has slots, of another typical week too: « 1 semaine sur 3,
- * à partir du 05/01 »).
+ * à partir du 5 janv. »).
  * The name goes on past the weeks of the typical week only over other weeks of the pattern that have slots, or where
  * the pattern has no week: a rule starting or stopping during the period says when. A bound leaves out none of the
  * weeks of the pattern that have slots, or 2 at least (another rule there): a week set apart does not move it. None
@@ -120,11 +121,12 @@ function weeksNames(weeks: readonly string[], mondays: readonly string[], filled
   const [first, last] = [weeks[0], weeks[weeks.length - 1]];
   const [start, end] = [mondays[0], mondays[mondays.length - 1]];
   /**
-   * « 05/01 »: a day and its month; its year too over several calendar years, or out of the year of the period's start.
+   * « 5 janv. »: a day and its month, as `periodInWords` writes them; its year too over several calendar years, or out
+   * of the year of the period's start.
    * @param {string} day Day.
    * @returns {string} Text.
    */
-  const dayText = (day: string) => (yearOfDay(period.from) === yearOfDay(period.to) && yearOfDay(day) === yearOfDay(period.from) ? printedDay(day).slice(0, 5) : printedDay(day));
+  const boundText = (day: string) => (yearOfDay(period.from) === yearOfDay(period.to) && yearOfDay(day) === yearOfDay(period.from) ? shortDayText(day) : dayText(day));
   /**
    * A name with the days it goes from or up to (the Sunday of its last week).
    * @param {string} base Name of the pattern.
@@ -133,9 +135,9 @@ function weeksNames(weeks: readonly string[], mondays: readonly string[], filled
    * @returns {string} Name.
    */
   const bounded = (base: string, since: string | null, until: string | null) => {
-    if (since && until) return `${base}, du ${dayText(since)} au ${dayText(addDays(until, 6))}`;
-    if (since) return `${base}, à partir du ${dayText(since)}`;
-    return until ? `${base}, jusqu’au ${dayText(addDays(until, 6))}` : base;
+    if (since && until) return `${base}, ${periodInWords(since, addDays(until, 6))}`;
+    if (since) return `${base}, à partir du ${boundText(since)}`;
+    return until ? `${base}, jusqu’au ${boundText(addDays(until, 6))}` : base;
   };
   const gaps = weeks.slice(1).map((monday, index) => daysBetween(weeks[index], monday) / 7);
   const counts = groupBy(gaps, (gap) => gap);
@@ -191,7 +193,7 @@ function weeksNames(weeks: readonly string[], mondays: readonly string[], filled
  * already given, else its numbers (`listedWeeks`): a pattern name may span weeks of other typical weeks, listed by
  * their numbers, never those of another pattern name. All the even weeks but weeks 36 and 46, and those two
  * apart: « Semaines paires », « Semaine 36 », « Semaine 46 »; a change during the period: « Toutes les semaines,
- * jusqu’au 01/11 », « Toutes les semaines, à partir du 02/11 ».
+ * jusqu’au 1 nov. », « Toutes les semaines, à partir du 2 nov. ».
  * @param {readonly (readonly string[])[]} cases Mondays of the weeks of each typical week, in order.
  * @param {readonly string[]} mondays Mondays of every week of the period, in order.
  * @param {{ from: string, to: string }} period First and last days of the period.
