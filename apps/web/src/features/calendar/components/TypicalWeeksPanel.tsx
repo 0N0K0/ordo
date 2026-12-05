@@ -79,7 +79,7 @@ export function TypicalWeeksPanel({ period, hidden: initiallyHidden, onClose }: 
           monday: week.weeks[0],
           items: pdfItems(
             typicalWeekEvents(chosen.map((source) => ({ ...source, slots: week.slots.filter((slot) => slot.scheduleId === source.rule.id) }))),
-            { closed: classes.closed, archived: classes.archived },
+            classes,
           ),
         })),
       }),

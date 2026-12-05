@@ -28,7 +28,7 @@ import {
 } from '@ordo/shared';
 import { z } from 'zod';
 import { parseInput } from '../../graphql/errors';
-import { PDF_TABLE, PDF_TEXT, type PdfDoc, PRINTED_LABEL_MAX, reportHeadingSchema, type ReportFile, startReport } from '../core/pdf-report';
+import { PDF_TABLE, PDF_TEXT, type PdfDoc, PRINTED_LABEL_MAX, REPORT_MARGIN, reportHeadingSchema, type ReportFile, startReport } from '../core/pdf-report';
 
 /** Local date and time, "YYYY-MM-DDTHH:MM". */
 const localDateTime = z.string().regex(LOCAL_DATE_TIME_PATTERN);
@@ -60,6 +60,12 @@ export const calendarPdfItemSchema = z.object({
   lane: z.number().int().min(0).max(MAX_LANES).default(0),
   column: z.number().int().min(0).max(MAX_LANES).default(0),
   columns: z.number().int().min(1).max(MAX_LANES).default(1),
+  /** Its outline alone, in its color (an event « Libre »). */
+  outline: z.boolean().default(false),
+  /** Its left edge in another color (the color of its calendar); none: its own. */
+  edge: colorSchema.nullable().default(null),
+  /** Outlined in dots (the latest acceptable date of a task). */
+  dotted: z.boolean().default(false),
   /** Fields chosen by the view, a line each under the label of a block at hours (week, day); cut when too long. */
   lines: z
     .array(
@@ -120,7 +126,6 @@ interface GridDay {
 }
 
 const COLORS = { ...PDF_TEXT, border: PDF_TABLE.border, light: PDF_TABLE.fill, today: '#fff8db' };
-const MARGIN = 28;
 /** Thickness of a thin line of slots, and the gap between two lanes (3 px and 1 px of the agenda). */
 const LINE = 2.25;
 const LINE_GAP = 0.75;
@@ -278,14 +283,13 @@ function clippedText(doc: PdfDoc, text: string, box: { x: number; y: number; wid
 }
 
 /**
- * Opacity of an item other than a créneau or an éphéméride (those carry it in their fill): its own (an archived one
- * faded), or that of a struck through one; the fainter of both, not multiplied (as on screen, both set the same
- * opacity).
+ * Opacity of an item other than a créneau or an éphéméride (those carry it in their fill): its own, as the app sends it
+ * (archived or struck through: the muted opacity of the page).
  * @param {CalendarPdfItem} item Item.
  * @returns {number} Opacity (0 to 1).
  */
 function itemOpacity(item: CalendarPdfItem): number {
-  return Math.min(item.kind === 'slot' ? 1 : item.opacity, item.struck ? 0.55 : 1);
+  return item.kind === 'slot' ? 1 : item.opacity;
 }
 
 /**
@@ -305,10 +309,29 @@ function paintItem(doc: PdfDoc, item: CalendarPdfItem, box: Box, outlined = fals
     if (outlined) doc.rect(box.x, box.y, box.width, box.height).lineWidth(0.6).strokeColor(shade(item.color, 0.7)).stroke();
     return COLORS.text;
   }
-  const look = lightLook(item);
+  const look = item.outline ? { fill: '#ffffff', stripe: false, text: COLORS.text } : lightLook(item);
   doc.rect(box.x, box.y, box.width, box.height).fill(look?.fill ?? item.color);
   if (look?.stripe) doc.rect(box.x, box.y, 2, box.height).fill(item.color);
+  edgesOf(doc, item, box);
   return look?.text ?? '#ffffff';
+}
+
+/**
+ * Edges of an item as the agenda draws them: its outline in its color (an event « Libre »), in dots (the latest
+ * acceptable date of a task), and the left edge in the color of its calendar.
+ * @param {PdfDoc} doc PDF.
+ * @param {CalendarPdfItem} item Item.
+ * @param {Box} box Box.
+ * @returns {void}
+ */
+function edgesOf(doc: PdfDoc, item: CalendarPdfItem, box: Box): void {
+  if (item.outline || item.dotted) {
+    doc.save();
+    if (item.dotted) doc.dash(1, { space: 1.5 });
+    doc.rect(box.x + 0.3, box.y + 0.3, box.width - 0.6, box.height - 0.6).lineWidth(0.6).strokeColor(item.color).stroke();
+    doc.restore();
+  }
+  if (item.edge) doc.rect(box.x, box.y, 2.5, box.height).fill(item.edge);
 }
 
 /**
@@ -376,7 +399,9 @@ function drawTimeGrid(
   // Hours: those of the items, 8 h to 19 h at least (a background or a line over whole days does not widen them).
   const timed = items.filter((item) => !item.allDay);
   const ranged = timed.filter((item) => (item.kind !== 'background' && item.kind !== 'line') || item.start.slice(11) !== '00:00' || item.end.slice(11) !== '00:00');
-  const startHour = Math.min(8, ...ranged.map((item) => (dayPart(item.start) < dayPart(item.end) ? 0 : Math.floor(timeToMinutes(item.start.slice(11)) / 60))));
+  // An end at the next midnight (20:00–00:00) is no night: only an item going on past midnight opens the grid at 0 h.
+  const pastMidnight = (item: CalendarPdfItem) => dayPart(item.start) < dayPart(item.end) && !(item.end.slice(11) === '00:00' && daysBetween(dayPart(item.start), dayPart(item.end)) === 1);
+  const startHour = Math.min(8, ...ranged.map((item) => (pastMidnight(item) ? 0 : Math.floor(timeToMinutes(item.start.slice(11)) / 60))));
   const endHour = Math.max(19, ...ranged.map((item) => (dayPart(item.end) > dayPart(item.start) ? 24 : Math.ceil(timeToMinutes(item.end.slice(11)) / 60))));
   const gridTop = y;
   const hourHeight = (area.y + area.height - gridTop) / (endHour - startHour);
@@ -393,6 +418,8 @@ function drawTimeGrid(
         const startDay = dayPart(item.start);
         const endDay = dayPart(item.end);
         if (day.date < startDay || day.date > endDay) return null;
+        // Ending at the midnight of a later day: nothing of it on that day.
+        if (day.date === endDay && endDay > startDay && item.end.slice(11) === '00:00') return null;
         const start = day.date === startDay ? timeToMinutes(item.start.slice(11)) : 0;
         const end = day.date === endDay ? timeToMinutes(item.end.slice(11)) : 24 * 60;
         return end > start || item.kind === 'time' ? { item, index, start, end: Math.max(end, start + 15) } : null;
@@ -526,9 +553,9 @@ function drawMonth(doc: PdfDoc, view: CalendarPdfView, area: Box, today: string)
         doc.save();
         doc.opacity(itemOpacity(item));
         const box = { x: x + 2, y: lineY, width: cellWidth - 4, height: lineHeight - 1 };
-        if (item.allDay && item.kind === 'slot') fillSlot(doc, box, item);
-        else if (item.allDay) doc.rect(box.x, box.y, box.width, box.height).fill(item.kind === 'event' ? item.color : tint(item.color, 0.2));
-        else doc.circle(x + 5, lineY + lineHeight / 2 - 0.5, 1.8).fill(item.color);
+        // A whole day as in the week (`paintItem`: a struck through one in its lighter look too); hours: a dot.
+        const text = item.allDay ? paintItem(doc, item, box) : COLORS.text;
+        if (!item.allDay) doc.circle(x + 5, lineY + lineHeight / 2 - 0.5, 1.8).fill(item.color);
         const label = item.allDay ? item.label : `${item.start.slice(11)} ${item.label}`;
         clippedText(doc, label, {
           x: x + (item.allDay ? 4 : 9),
@@ -536,7 +563,7 @@ function drawMonth(doc: PdfDoc, view: CalendarPdfView, area: Box, today: string)
           width: cellWidth - (item.allDay ? 7 : 12),
           height: lineHeight - 1,
           size: 6.3,
-          color: item.allDay && item.kind === 'event' ? '#ffffff' : COLORS.text,
+          color: text,
           struck: item.struck,
         });
         doc.restore();
@@ -629,13 +656,13 @@ function drawLegend(doc: PdfDoc, entries: readonly CalendarLegendEntry[], box: {
  * @returns {void}
  */
 function drawCalendarPage(doc: PdfDoc, top: number, items: readonly CalendarPdfItem[], drawGrid: (area: Box) => void): void {
-  const width = doc.page.width - 2 * MARGIN;
+  const width = doc.page.width - 2 * REPORT_MARGIN;
   const legend = calendarLegend(items);
   const legendSpace = legend.length ? legendHeight(doc, legend, width) + LEGEND_GAP : 0;
   const y = top + 6;
-  const area = { x: MARGIN, y, width, height: doc.page.height - doc.page.margins.bottom - y - legendSpace };
+  const area = { x: REPORT_MARGIN, y, width, height: doc.page.height - doc.page.margins.bottom - y - legendSpace };
   drawGrid(area);
-  if (legend.length) drawLegend(doc, legend, { x: MARGIN, y: area.y + area.height + LEGEND_GAP, width });
+  if (legend.length) drawLegend(doc, legend, { x: REPORT_MARGIN, y: area.y + area.height + LEGEND_GAP, width });
 }
 
 /**

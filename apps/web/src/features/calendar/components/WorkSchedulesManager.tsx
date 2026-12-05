@@ -44,6 +44,7 @@ import { followBounds } from '../../../components/inputs/date-range';
 import { UnavailableSwitch } from './UnavailableSwitch';
 import { NO_KIND, NO_KIND_LABEL, scheduleRows, useScheduleColumns, type ScheduleRow } from '../hooks/use-schedule-columns';
 import { LabelField } from '../../../components/inputs/LabelField';
+import { TableSkeleton } from '../../../components/feedback/Skeletons';
 import { openScheduleForm } from '../lib/open-schedules';
 
 interface ScheduleValues extends Record<string, unknown> {
@@ -92,8 +93,8 @@ const wordsOf = (ephemeris: boolean, perso: boolean) =>
 /**
  * Schedule form: label, kind, period, its cases (days and hours), and exceptions (a period with cases of its own,
  * edited the same way, or none: a pause). Rhythms ("every n weeks"…) are offered only when the period is long enough.
- * New schedules are created by its button; an existing one is saved field by field (the whole schedule
- * each time; occurrences of routines a change makes disappear confirmed first, declined: put back), read only once
+ * New schedules are created by its button; an existing one is saved field by field (only the fields changed each
+ * time; occurrences of routines a change makes disappear confirmed first, declined: put back), read only once
  * archived. An éphéméride is the same form, its kinds those of éphémérides, with its reminders; a new one
  * lasts today, the whole day. « Indisponible » is set here without kind, on the kind otherwise (shown, read only).
  * @param {{ schedule?: WorkSchedule, ephemeris: boolean, onDone: () => void }} props Component props.
@@ -146,8 +147,9 @@ export function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkS
         <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
           <Stack gap="md">
             {schedule && !readOnly && <SaveStatus saving={saving} />}
+            {/* The label on its own line: kept at the top while the form scrolls. */}
+            <LabelField data-autofocus placeholder={ephemeris ? 'Vacances, Noël, Anniversaire de Léa…' : undefined} {...form.getInputProps('label')} />
             <Group grow align="flex-start">
-              <LabelField sticky={false} data-autofocus placeholder={ephemeris ? 'Vacances, Noël, Anniversaire de Léa…' : undefined} {...form.getInputProps('label')} />
               <CreatableSelect
                 label="Type"
                 placeholder={ephemeris ? NO_KIND_LABEL : (defaultKind?.label ?? DEFAULT_SCHEDULE_KIND_LABEL)}
@@ -210,6 +212,8 @@ function ScheduleCasesLines({ schedule }: { schedule: { cases: unknown; startDat
  */
 export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolean }) {
   const { columns, schedules, types, defaultKind, typeById, defaultLabel } = useScheduleColumns(ephemeris);
+  // Loading: a skeleton (a failure ends it: its error is told by the request).
+  const { isPending: schedulesPending } = useWorkSchedules();
   const convert = useScheduleConversion();
   const { duplicate, update } = useWorkScheduleMutations();
   const queryClient = useQueryClient();
@@ -282,8 +286,8 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
           ephemeris
             ? 'Vacances, jours fériés, anniversaires… : affichés dans l’agenda, ils comptent dans les conditions de créneaux qui les citent, jamais dans le temps libre ni les heures de travail. Leurs types (dont les contextes du budget) sont dans les paramètres de l’agenda.'
             : perso
-              ? 'Vos créneaux prévus, affichées dans l’agenda. Leurs types et leur affichage sont dans les paramètres de l’agenda.'
-              : 'Vos créneaux de travail prévus : affichées dans l’agenda, comparées au temps chronométré, et signalées quand un évènement tombe en dehors.'
+              ? 'Vos créneaux prévus, affichés dans l’agenda. Leurs types et leur affichage sont dans les paramètres de l’agenda.'
+              : 'Vos créneaux de travail prévus : affichés dans l’agenda, comparés au temps chronométré, et signalés quand un évènement tombe en dehors.'
         }
         actions={
           <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openForm()}>
@@ -291,7 +295,9 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
           </ActionButton>
         }
       />
-      {!schedules?.length ? (
+      {schedulesPending ? (
+        <TableSkeleton />
+      ) : !schedules?.length ? (
         <EmptyState icon={ephemeris ? <CalendarStarIcon aria-hidden /> : <ClockIcon aria-hidden />} message={words.empty} />
       ) : (
         <DataTable
@@ -305,6 +311,7 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
               apply: (archived) => setArchived.mutateAsync({ ids: rows.map(({ schedule }) => schedule.id), archived }),
               label: countOf(rows.length, words.one, words.many),
               count: rows.length,
+              feminine: ephemeris,
               loading: setArchived.isPending,
               clear,
             }),
@@ -327,7 +334,7 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
                     <Text size="sm" fw={600}>
                       {schedule.label}
                     </Text>
-                    <ArchivedBadge feminine size="xs" />
+                    <ArchivedBadge feminine={ephemeris} size="xs" />
                   </Group>
                 ),
                 type: (
@@ -413,7 +420,7 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
                 items={[
                   !schedule.archived && rowMenuEntry(duplicateRowsAction([schedule], duplicateSchedule)),
                   !schedule.archived && convert.schedule(schedule, schedule.typeId ? typeById.get(schedule.typeId) : undefined),
-                  archiveEntry({ archived: schedule.archived, type: words.type, label: schedule.label }, setArchived, schedule.id),
+                  archiveEntry({ archived: schedule.archived, type: words.type, label: schedule.label, feminine: ephemeris }, setArchived, schedule.id),
                   rowMenuEntry(deleteSchedules([row])),
                 ]}
               />

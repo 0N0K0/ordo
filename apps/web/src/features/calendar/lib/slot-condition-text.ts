@@ -1,4 +1,4 @@
-import { birthdaySlotPerson, type SlotCondition, type SlotConditionItem } from '@ordo/shared';
+import { birthdaySlotPerson, conditionConstrains, type SlotCondition, type SlotConditionItem } from '@ordo/shared';
 
 /**
  * Condition without any part (any time).
@@ -25,7 +25,7 @@ function quoted(value: unknown, names: Map<string, string>, missing: string, joi
  * @param {SlotCondition | SlotConditionItem | null | undefined} node Condition.
  * @param {Map<string, string>} names Names of the schedules and kinds (`slotChoices`).
  * @param {boolean} [nested] Inside a group (written within parentheses). Optional. Default = false.
- * @returns {string} Text (empty: any time).
+ * @returns {string} Text (empty: any time, a group that limits nothing included: `conditionConstrains`).
  */
 export function describeSlotCondition(node: SlotCondition | SlotConditionItem | null | undefined, names: Map<string, string>, nested = false): string {
   if (!node) return '';
@@ -42,6 +42,8 @@ export function describeSlotCondition(node: SlotCondition | SlotConditionItem | 
     }
     return `${out ? 'hors de' : 'sur'} ${quoted(node.value, names, 'créneau supprimé', out ? 'et' : 'ou').text}`;
   }
+  // A choice that allows anywhere (an empty group in a « ou »): the whole group does, as the hours computed say.
+  if (!conditionConstrains(node)) return '';
   const parts = node.children.map((child) => describeSlotCondition(child, names, true)).filter(Boolean);
   const text = parts.join(node.combinator === 'and' ? ' et ' : ' ou ');
   return nested && parts.length > 1 ? `(${text})` : text;

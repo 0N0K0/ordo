@@ -85,6 +85,12 @@ interface PdfItem {
   columns: number;
   /** Fields chosen by the view, a line each under the label of a block at hours (week, day); none elsewhere. */
   lines: string[];
+  /** Its outline alone, in its color (an event « Libre »). */
+  outline: boolean;
+  /** Its left edge in another color (the color of its calendar, several calendars shown); none: its own. */
+  edge: string | null;
+  /** Outlined in dots (the latest acceptable date of a task). */
+  dotted: boolean;
 }
 
 /**
@@ -177,11 +183,14 @@ function parisDateTime(value: EventInput['start']): string {
  * archived items (events, their travel, routines) faded and grayed as on screen; the lines of a block (the fields
  * chosen by the view) as on screen.
  * @param {EventInput[]} items Items shown (filters applied).
- * @param {{ closed: string, archived: string }} classNames Classes of the struck through items (cancelled events, done
- * tasks) and of the archived ones.
+ * An event « Libre » keeps its outline alone, the edge of its calendar and the dots of a task's latest date are kept;
+ * a struck through item is faded by the muted opacity of the page.
+ * @param {{ readonly [name: string]: string }} classNames Classes of the agenda
+ * (its CSS module): struck through items (cancelled events, done tasks), archived ones, latest date of a task, edge of a
+ * calendar.
  * @returns {PdfItem[]} Items.
  */
-export function pdfItems(items: readonly EventInput[], classNames: { closed: string; archived: string }): PdfItem[] {
+export function pdfItems(items: readonly EventInput[], classNames: { readonly [name: string]: string }): PdfItem[] {
   const opacities = printOpacities();
   return items.flatMap((item): PdfItem[] => {
     if (!item.start) return [];
@@ -193,9 +202,14 @@ export function pdfItems(items: readonly EventInput[], classNames: { closed: str
     const classes = Array.isArray(item.classNames) ? item.classNames : [];
     // Archived, outside the créneaux and éphémérides (their print says it): faded and grayed as on screen.
     const archived = !print && classes.includes(classNames.archived);
-    const resolved = hexColor(print?.color ?? (filled ? item.backgroundColor : item.borderColor), FALLBACK_COLOR[kind]);
+    // Not « Occupé(e) »: no background, its outline alone in its color.
+    const outline = kind === 'event' && item.backgroundColor === 'transparent';
+    const resolved = hexColor(print?.color ?? (filled && !outline ? item.backgroundColor : item.borderColor), FALLBACK_COLOR[kind]);
     const color = archived ? grayed(resolved, ARCHIVED_GRAYSCALE) : resolved;
     const struck = classes.includes(classNames.closed);
+    // The edge of its calendar, grayed as the item when archived.
+    const edgeRead = !print && classes.includes(classNames.calendarStripe) && item.borderColor ? hexColor(item.borderColor, resolved) : null;
+    const edge = edgeRead && edgeRead !== resolved ? (archived ? grayed(edgeRead, ARCHIVED_GRAYSCALE) : edgeRead) : null;
     const look = {
       label: item.title ?? '',
       kind,
@@ -203,11 +217,15 @@ export function pdfItems(items: readonly EventInput[], classNames: { closed: str
       struck,
       legend: print?.legend ?? null,
       pattern: print?.pattern ?? null,
-      opacity: print ? printOpacity(print, opacities) : archived ? opacities.muted : 1,
+      // Archived or struck through: the muted opacity of the page (not multiplied, as on screen).
+      opacity: print ? printOpacity(print, opacities) : archived || struck ? opacities.muted : 1,
       lane: wholeNumber(props.slotLane, 0),
       column: wholeNumber(props.slotColumn, 0),
       columns: wholeNumber(props.slotColumns, 1),
       lines: itemLines(props.lines),
+      outline,
+      edge,
+      dotted: classes.includes(classNames.deadline),
     };
     if (item.allDay) {
       const start = parisDay(item.start as Date | string | number);

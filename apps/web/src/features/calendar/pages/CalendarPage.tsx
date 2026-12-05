@@ -50,6 +50,7 @@ import { parisMidnight, parisToday, parisParts } from '../../../lib/dates';
 import { notifyError, notifyWarning, revertOnError } from '../../../lib/notify';
 import { useSlotRules } from '../hooks/use-slot-rules';
 import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
+import { momentRow } from '../../routines/lib/routine-format';
 import { useUpdateTask } from '../../tasks/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useTimeEntriesSince } from '../../time/api';
@@ -517,7 +518,8 @@ export function CalendarPage() {
               interval,
               travelBefore: part === 0 ? routine.travelBefore : 0,
               travelAfter: last ? routine.travelAfter : 0,
-              lines: () => blockLines.routines(routine),
+              // Its fields as this moment shows them (its own hours).
+              lines: () => blockLines.routines(momentRow(routine, slot)),
               event: {
                 id: `${key}${part ? `:${part}` : ''}`,
                 title: cancelledTitle(`${routine.label}${slot.optional ? ' (facultatif)' : ''}`, occurrence.cancelled, occurrence.reason),
@@ -623,12 +625,14 @@ export function CalendarPage() {
       }
       result.push({
         ...event,
+        // At its hours, a moment without hours too (« N'importe quand » with a « Durée »: its block).
+        allDay: false,
         start: calendarMinute(part.day, at.start),
         end: calendarMinute(part.day, at.end),
         extendedProps: {
           ...event.extendedProps,
           ...(block && { blockDay: part.day, range: part.range, ...(block.overflow && block.range && { overflow: overflowWords(block.range) }) }),
-          ...blockLinesProps(part.lines, { month, allDay: Boolean(event.allDay) }),
+          ...blockLinesProps(part.lines, { month, allDay: false }),
         },
       });
       // Travel there and back, in the week and the day: hatched blocks against it, as those of the events, opening it.
@@ -828,8 +832,8 @@ export function CalendarPage() {
         view: view === 'dayGridMonth' ? 'month' : view === 'timeGridWeek' ? 'week' : 'day',
         from: range.from,
         to: range.to,
-        today: parisParts(new Date()).date,
-        items: pdfItems(items, { closed: classes.closed, archived: classes.archived }),
+        today: parisToday(),
+        items: pdfItems(items, classes),
       });
     },
     { success: 'Agenda exporté.', fallback: 'Export PDF impossible.' },

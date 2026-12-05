@@ -163,14 +163,14 @@ Internes : `CellProps`, `LABEL_FIELDS`.
 | ------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `ParentRoutineCell` | Parente choisie sur place.                                                                                            |
 | `SubRoutinesCell`   | Sous-routines actives et « Ajouter une sous-routine ».                                                                |
-| `TimeOfDayCell`     | « À partir de » / « Avant », seulement pour une routine à un seul moment propre.                                      |
+| `TimeOfDayCell`     | « À partir de » / « Avant », seulement pour une routine à un seul moment propre ; sinon `timeOfDayText`.                                      |
 | `RoutineLocationCell` | Lieu : `LocationCell` (features/geo) sur la sélection du tableau (`useRoutineCellEdit`).                           |
 | `TravelCell`        | Trajet aller / retour.                                                                                                |
 | `RemindersCell`     | Rappels (badge cloche, `RemindersSelect` aux quatre repères `ROUTINE_REMINDER_ANCHORS`, une ligne par rappel, bulle de 480 px ; types selon `routineHasHoursOf` de `lib/routine-hours.ts`), différence appliquée à chaque routine sélectionnée. |
 | `OpensOnCell`       | « Ouverture » (pas pour une routine à cas) ; en masse, seulement aux routines dont la fréquence convient.           |
 | `BlocksCell`        | Routines qui attendent celle-ci (`blockedRoutineIds`, de son arborescence, `linkableRoutine`) ; dépendances des autres routines écrites par `useSetBlockedRoutines` (chaque routine de la sélection). |
 
-Interne : `hasOwnTimes(routine)`.
+`hasOwnTimes`, `timeOfDayText` et `momentRow` viennent de `lib/routine-format.ts`.
 
 ### `components/routine-table-cells.tsx`
 
@@ -314,6 +314,9 @@ Héritage des sous-routines à l’écran (règles : [Héritage](../../../busine
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `DAILY`                                                | Règle « tous les jours » d'une nouvelle routine (`DAILY_RECURRENCE` partagée).                                                                                                            |
 | `ruleOf(routine)`                                      | Règle enregistrée, `null` si invalide.                                                                                                                                                    |
+| `hasOwnTimes(routine)` | Heures propres à montrer et changer (« À partir de », « Avant ») : une seule règle d'au plus un moment, ni cas ni condition de créneaux. Utilisé par `TimeOfDayCell`, les modifications en masse des heures et de l'« Ouverture ». |
+| `momentRow(routine, moment)` | La routine telle qu'un de ses moments la montre (son encart dans l'agenda) : ses heures sont celles du moment. Utilisé par `CalendarPage`. |
+| `timeOfDayText(routine, field)` | « À partir de » / « Avant » en mots : son heure ; sans heures propres, pourquoi (« Selon les créneaux », « Selon les cas », « Plusieurs moments ») ; la ligne d'un moment (`momentRow`), celle du moment. Utilisé par `TimeOfDayCell` et les colonnes (export, encarts). |
 | `isDone(routine)`                                      | Occurrence en cours faite ; jamais pour une routine qui a des sous-routines (ses coches d'avant ne sont pas lues).                                                                                                                                                                |
 | `currentRoutineState(routine, doable?, now?)`         | État maintenant (`routineStateAt` sur `currentLateFrom` : en retard à l'heure) ; `due` devient `upcoming` si les créneaux ne le permettent pas ; toujours `upcoming` pour une routine qui a des sous-routines (jamais à faire ni en retard). Utilisé aussi par `LifeCards` (dont son badge « En retard »). Garde eslint : `currentDueDate` comparé à `today` refusé. |
 | `runningUntil(routine, today, now?)` | Jusqu'à quand l'occurrence en cours court encore une fois son échéance passée : « 06:00 » (la fin d'une nuit, aujourd'hui), « sam. 30 nov. 12:00 » (un autre jour) ; null le jour de son échéance, avant, ou en retard. Utilisé par `DueBadge`, après « D’ici … ». |

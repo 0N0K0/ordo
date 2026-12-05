@@ -5,7 +5,7 @@ import { BADGE_COLUMN, DURATION_COLUMN, multiValues, TIME_COLUMN, WARNING_YES_IC
 import * as fmt from '../../../lib/format';
 import { commentColumn } from '../../comments/lib/comment-column';
 import type { Routine } from '../api';
-import { isDone, panelOccurrence, routineTreeOptions, currentRoutineState, waitingFor, blockedRoutineIds } from './routine-format';
+import { isDone, panelOccurrence, timeOfDayText, routineTreeOptions, currentRoutineState, waitingFor, blockedRoutineIds } from './routine-format';
 import { opensWords, REPETITION_LABELS, routineFrequency, ROUTINE_STATE_BADGES, type RoutineEnv } from './routine-view';
 import { parisDay } from '../../../lib/dates';
 import { LAST_RANK } from '../../../components/data-table/table/table-engine';
@@ -136,8 +136,8 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       text: (routine) => REPETITION_LABELS[routineFrequency(routine)],
       filter: { kind: 'choice', value: routineFrequency, options: ROUTINE_REPETITIONS.map((value) => ({ value, label: REPETITION_LABELS[value] })) },
     },
-    { id: 'fromTime', label: 'À partir de', size: 110, ...TIME_COLUMN, bulk: true, sortValue: (routine) => routine.fromTime ?? null, text: (routine) => routine.fromTime ?? '' },
-    { id: 'dueTime', label: 'Avant', size: 110, ...TIME_COLUMN, bulk: true, sortValue: (routine) => routine.dueTime ?? null, text: (routine) => routine.dueTime ?? '' },
+    { id: 'fromTime', label: 'À partir de', size: 110, ...TIME_COLUMN, bulk: true, sortValue: (routine) => routine.fromTime ?? null, text: (routine) => timeOfDayText(routine, 'fromTime') },
+    { id: 'dueTime', label: 'Avant', size: 110, ...TIME_COLUMN, bulk: true, sortValue: (routine) => routine.dueTime ?? null, text: (routine) => timeOfDayText(routine, 'dueTime') },
     { id: 'opensOn', label: 'Ouverture', size: 120, hiddenByDefault: true, bulk: true, text: (routine) => opensWords(routine) ?? '' },
     { id: 'location', label: 'Lieu', size: 200, hiddenByDefault: true, bulk: true, sortValue: (routine) => routine.location ?? null, text: (routine) => routine.location ?? '' },
     {
