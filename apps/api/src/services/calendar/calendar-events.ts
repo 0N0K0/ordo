@@ -415,7 +415,10 @@ async function routineLinksLost(event: EventWithRelations, gone: (day: string) =
   return held.filter((link) => {
     const occurrence = linkedEventOccurrence(occurrences, link.day);
     if (replaced) return (occurrence ?? link.day) >= replaced.from && (link.day < replaced.kept.from || link.day > replaced.kept.to);
-    return occurrence !== null && gone(occurrence);
+    if (occurrence !== null) return gone(occurrence);
+    // Several occurrences shown on its day: lost when all of them are.
+    const shown = occurrencesShowing(occurrences, link.day);
+    return shown.length > 0 && shown.every((other) => other.occurrenceDate !== null && gone(other.occurrenceDate));
   });
 }
 
@@ -481,9 +484,10 @@ async function saveRoutineLinks(eventId: string, given: readonly { routineId: st
  * @param {EventWithRelations} event Event, as it was before the change (its exceptions tell the days of its occurrences).
  * @param {string | null} from First occurrence moved (the day that identifies it); null: every link.
  * @param {number} shift Days moved.
- * @param {string | ((day: string, occurrence: string | null) => string | null)} [to] Event they go to, or the event of
- * each one by the new day it shows on and the day that identifies its occurrence once moved (null: none followed); a
- * null event: the link goes, with its occurrence lost by the change. Optional. Default = the same.
+ * @param {string | ((day: string, occurrence: string | null, shown: readonly string[]) => string | null)} [to] Event they
+ * go to, or the event of each one by the new day it shows on, the day that identifies its occurrence once moved (null:
+ * none followed) and those of the occurrences shown on its day once moved (several: none followed); a null event: the
+ * link goes, with its occurrence lost by the change. Optional. Default = the same.
  * @returns {Promise<void>}
  */
 async function moveRoutineLinks(
@@ -491,7 +495,7 @@ async function moveRoutineLinks(
   event: EventWithRelations,
   from: string | null,
   shift: number,
-  to: string | ((day: string, occurrence: string | null) => string | null) = event.id,
+  to: string | ((day: string, occurrence: string | null, shown: readonly string[]) => string | null) = event.id,
 ): Promise<void> {
   if (shift === 0 && to === event.id) return;
   const targetOf = typeof to === 'string' ? () => to : to;
@@ -499,11 +503,12 @@ async function moveRoutineLinks(
   const moving = held.flatMap((link) => {
     const occurrence = linkedEventOccurrence(occurrences, link.day);
     if (from && (occurrence ?? link.day) < from) return [];
-    return [{ id: link.id, occurrence: occurrence && addDays(occurrence, shift), ...shiftedRoutineLink({ routineId: link.routineId, date: formatDay(link.date) }, link.day, shift) }];
+    const shown = occurrence ? [] : occurrencesShowing(occurrences, link.day).flatMap((other) => (other.occurrenceDate ? [addDays(other.occurrenceDate, shift)] : []));
+    return [{ id: link.id, occurrence: occurrence && addDays(occurrence, shift), shown, ...shiftedRoutineLink({ routineId: link.routineId, date: formatDay(link.date) }, link.day, shift) }];
   });
   if (!moving.length) return;
   await tx.calendarEventRoutine.deleteMany({ where: { id: { in: moving.map((link) => link.id) } } });
-  for (const [target, group] of groupBy(moving, (link) => targetOf(link.shownDate, link.occurrence))) {
+  for (const [target, group] of groupBy(moving, (link) => targetOf(link.shownDate, link.occurrence, link.shown))) {
     if (target === null) continue;
     const links = shift === 0 ? group.map(({ routineId, date }) => ({ routineId, date })) : await resolveRoutineLinks(group);
     await tx.calendarEventRoutine.createMany({
@@ -1495,8 +1500,13 @@ async function followSeries(
     );
   }
   // A link of an occurrence goes to the series of that occurrence, as its comments (none has it: it goes with its
-  // comments); one of no occurrence, by its day.
-  await moveRoutineLinks(tx, event, from, shift, (day, occurrence) => (occurrence ? (seriesHolding(targets, occurrence)?.to ?? null) : targetOn(targets, day, change.span).to));
+  // comments); one of a day showing several occurrences goes with them when none is left (counted lost,
+  // `routineLinksLost`), else by its day, as one of no occurrence.
+  await moveRoutineLinks(tx, event, from, shift, (day, occurrence, shown) => {
+    if (occurrence) return seriesHolding(targets, occurrence)?.to ?? null;
+    if (shown.length && shown.every((other) => !seriesHolding(targets, other))) return null;
+    return targetOn(targets, day, change.span).to;
+  });
 }
 
 /**

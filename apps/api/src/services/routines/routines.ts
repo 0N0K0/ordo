@@ -1417,13 +1417,18 @@ async function writtenRoutine({ current, data, moves }: CheckedRoutine, options:
 /**
  * Checks and saves the changes of a routine (`updateRoutine`). Its occurrences and those of the sub-routines going by
  * its « quand » are checked only when the change touches them (`changedTiming`): asked once for them all, their
- * comments deleted once it is saved.
+ * comments deleted once it is saved. Put in another project, its sub-routines inheriting it move along
+ * (`projectFollowers`): its links with them stay.
  * @param {Routine} current Routine as it is (made top-level: its inheritance already made its own).
  * @param {RoutineInput} input Routine.
- * @param {Omit<RoutineSaveOptions, 'copyOf'>} options Save options.
+ * @param {Omit<RoutineSaveOptions, 'copyOf'>} given Save options.
  * @returns {Promise<number>} Links removed because they left its project tree.
  */
-async function savedRoutine(current: Routine, input: RoutineInput, options: Omit<RoutineSaveOptions, 'copyOf'>): Promise<number> {
+async function savedRoutine(current: Routine, input: RoutineInput, given: Omit<RoutineSaveOptions, 'copyOf'>): Promise<number> {
+  // Another project, or another parent (its project inherited from it): its sub-routines inheriting it move along,
+  // their links with it kept.
+  const followers = (input.projectId ?? null) !== current.projectId || (input.parentId ?? null) !== current.parentId ? await projectFollowers(current.id) : [];
+  const options = followers.length ? { ...given, movedWith: [...new Set([...(given.movedWith ?? []), ...followers])] } : given;
   const checked = await checkedRoutine(current, input, options);
   const next = options.confirmLoss !== undefined ? changedTiming(checked) : null;
   const losses = next ? (await occurrenceChange([next])).losses : [];
@@ -1431,6 +1436,20 @@ async function savedRoutine(current: Routine, input: RoutineInput, options: Omit
   const removed = await writtenRoutine(checked, options);
   for (const lost of losses) await lost.settle();
   return removed;
+}
+
+/**
+ * Sub-routines of a routine that inherit its project, and theirs in turn: they follow it to another project.
+ * @param {string} id Routine.
+ * @returns {Promise<string[]>} Ids.
+ */
+async function projectFollowers(id: string): Promise<string[]> {
+  const found: string[] = [];
+  for (let parents = [id]; parents.length; ) {
+    parents = (await prisma.routine.findMany({ where: { parentId: { in: parents }, inheritedFields: { has: 'PROJECT' } }, select: { id: true } })).map((child) => child.id);
+    found.push(...parents);
+  }
+  return found;
 }
 
 /**
@@ -1839,9 +1858,20 @@ export type RoutineBulkChanges = Omit<SharedBulkChanges, 'recurrence' | 'cases' 
  * @param {{ categoryIds: readonly string[], assigneeIds: readonly string[] } | undefined} goesBy Its lists as it goes (`effectiveRoutine`).
  * @param {RoutineBulkChanges} changes Changes.
  * @param {string} id Routine.
+ * @param {readonly string[]} [selection] Routines changed at once. Optional. Default = this one alone.
  * @returns {RoutineInput} Input.
  */
-export function bulkRoutineInput(current: RoutineInput, goesBy: { categoryIds: readonly string[]; assigneeIds: readonly string[] } | undefined, changes: RoutineBulkChanges, id: string): RoutineInput {
+export function bulkRoutineInput(
+  current: RoutineInput,
+  goesBy: { categoryIds: readonly string[]; assigneeIds: readonly string[] } | undefined,
+  changes: RoutineBulkChanges,
+  id: string,
+  selection: readonly string[] = [id],
+): RoutineInput {
+  // « Relative à » is both ways: a routine of the selection added (or removed) as related is so with every other one
+  // of the selection, which writes its relations after this one and must keep the pair.
+  const added = [...(changes.addRelatedIds ?? []), ...(changes.addRelatedIds?.includes(id) ? selection : [])];
+  const removed = [...(changes.removeRelatedIds ?? []), ...(changes.removeRelatedIds?.includes(id) ? selection : [])];
   const hasParent = Boolean(changes.parentId !== undefined ? changes.parentId : current.parentId);
   // Refused for any routine (a first time or a repetition never emptied), even one left as it is.
   const cleared = clearedRoutineInput(changes.clearFields);
@@ -1852,7 +1882,7 @@ export function bulkRoutineInput(current: RoutineInput, goesBy: { categoryIds: r
     // A routine never depends on itself, even when the selection does.
     requiredIds: changedList(current.requiredIds, changes.addRequiredIds, changes.removeRequiredIds).filter((requiredId) => requiredId !== id),
     // Nor is it related to itself.
-    relatedIds: changedList(current.relatedIds, changes.addRelatedIds, changes.removeRelatedIds).filter((relatedId) => relatedId !== id),
+    relatedIds: changedList(current.relatedIds, added, removed).filter((relatedId) => relatedId !== id),
     ...routineBulkValues(changes),
     // Put under another parent (or none): its inheritance follows, as for one routine (`updateRoutine`).
     ...(changes.parentId !== undefined && { parentId: changes.parentId }),
@@ -1902,10 +1932,12 @@ export async function bulkUpdateRoutines(ids: string[], changes: RoutineBulkChan
   const inputs = unique.map((id) => {
     const row = byId.get(id);
     if (!row) throw notFound('Routine');
-    return { row, input: bulkRoutineInput(storedInput(row), effectiveRoutineOf(loads.inheritance, id)?.routine, changes, id) };
+    return { row, input: bulkRoutineInput(storedInput(row), effectiveRoutineOf(loads.inheritance, id)?.routine, changes, id, unique) };
   });
   // A new project for all: they move together, the links between them stay (as a transfer of tasks).
-  const movedWith = changes.projectId !== undefined ? unique : [];
+  // Another project or parent: the selection and the sub-routines inheriting it move along, their links with them kept.
+  const moving = changes.projectId !== undefined || changes.parentId !== undefined;
+  const movedWith = moving ? [...new Set([...unique, ...(await Promise.all(unique.map(projectFollowers))).flat()])] : [];
   // « Vider » on a sub-routine only (`bulkRoutineInput`): its exceptions emptied with it.
   const clearOf = (input: RoutineInput) => (input.parentId ? changes.clearFields : undefined);
   // Put under another parent or in another project (its sub-routines inheriting the project follow it, their links
