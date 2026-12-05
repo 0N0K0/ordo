@@ -215,7 +215,7 @@ describe('exceptions of an event, in its table only', () => {
     expect(lines).toContain('RECURRENCE-ID;TZID=Europe/Paris:20261214T100000');
   });
 
-  it('a page opened before the update (a rule with exceptions or pauses in it) is refused', () => {
+  it('a page opened before the update (a rule with exceptions in it) is refused', () => {
     const input = {
       label: 'Atelier',
       allDay: false,
@@ -232,10 +232,12 @@ describe('exceptions of an event, in its table only', () => {
       categoryIds: [],
       taskIds: [],
     };
-    const withDays = calendarEventInputSchema.parse({ ...input, recurrence: { ...DEFAULT_RECURRENCE, weekdays: [1], exceptions: ['2026-11-09'] } });
+    // eslint-disable-next-line no-restricted-syntax -- the refusal of a rule sent with an exception, what is tested.
+    const withDays = calendarEventInputSchema.parse({ ...input, recurrence: { ...DEFAULT_RECURRENCE, weekdays: [1], exceptions: [{ date: '2026-11-09', kind: 'NONE' }] } });
     expect(() => assertRhythmsOnly([withDays.recurrence])).toThrow(RULE_WITH_EXCEPTIONS_REFUSAL);
-    const paused = calendarEventInputSchema.parse({ ...input, recurrence: { ...DEFAULT_RECURRENCE, weekdays: [1], pauses: [{ from: '2026-11-09', to: '2026-11-15' }] } });
-    expect(() => assertRhythmsOnly([paused.recurrence])).toThrow(RULE_WITH_EXCEPTIONS_REFUSAL);
+    // Plain days (the form before the kinds) are no rule any more: refused by the schema itself.
+    // eslint-disable-next-line no-restricted-syntax -- the refusal of a rule sent with an exception, what is tested.
+    expect(calendarEventInputSchema.safeParse({ ...input, recurrence: { ...DEFAULT_RECURRENCE, weekdays: [1], exceptions: ['2026-11-09'] } }).success).toBe(false);
     const rhythm = calendarEventInputSchema.parse({ ...input, recurrence: { ...DEFAULT_RECURRENCE, weekdays: [1] } });
     expect(() => assertRhythmsOnly([rhythm.recurrence])).not.toThrow();
   });

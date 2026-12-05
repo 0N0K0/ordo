@@ -17,6 +17,7 @@ import {
   occurrencesBefore,
   proposedMovedRule,
   recurrenceSchema,
+  storedRhythmValue,
   rulePattern,
   rhythmInterval,
   RuleChoiceRequired,
@@ -280,7 +281,9 @@ const storedRoutineCaseSchema = refinedCase(z.object({ ...routineCaseFields, unt
  * @returns {RoutineCase[]} Cases.
  */
 export function readRoutineCases(value: unknown, start: string): RoutineCase[] {
-  const parsed = z.array(storedRoutineCaseSchema).safeParse(value);
+  // Anything of an exception left in a stored rule set aside.
+  const read = Array.isArray(value) ? value.map((item: unknown) => (item && typeof item === 'object' && 'recurrence' in item ? { ...item, recurrence: storedRhythmValue(item.recurrence) } : item)) : value;
+  const parsed = z.array(storedRoutineCaseSchema).safeParse(read);
   if (!parsed.success) return [];
   return parsed.data.flatMap(({ until, ...item }) => {
     if (!until) return [item];

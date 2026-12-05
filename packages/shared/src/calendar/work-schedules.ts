@@ -5,7 +5,7 @@ import { hoursLengthLimits, limitKey, limitsError, newLimitBreak, repetitionLimi
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, requiredText, shortTextSchema, UserError } from '../core/rules';
 import { addDays, daysBetween, monthOfDay, weekdayOfDate, yearOfDay } from '../dates/days';
-import { hasOccurrenceAfter, hasOccurrenceBefore, lastOccurrenceTakingPlace, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, rhythmInterval, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, spanEnd, type Duration, type Recurrence } from '../dates/recurrence';
+import { hasOccurrenceAfter, hasOccurrenceBefore, lastOccurrenceTakingPlace, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, rhythmInterval, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, spanEnd, storedRhythmValue, type Duration, type Recurrence } from '../dates/recurrence';
 import { caseFrom, caseSpanOn, caseSpans, caseUntil, periodCase, repetitionCaseSchema, storedRepetitionCaseSchema, type RepetitionCase } from '../dates/repetition';
 import { byExceptionDays, exceptionEnd, exceptionTakenRefusal, MAX_RULE_EXCEPTIONS, refineExceptionShapes, withDayApart, ruleExceptions, ruleExceptionSchema, skippedDays, skippedExceptions, withExceptions, withoutExceptions, shiftedException, type RuleExceptionKind } from '../dates/rule-exceptions';
 import { colorSchema } from '../core/workspace';
@@ -1140,7 +1140,8 @@ export function readScheduleCases(value: unknown, periodStart: string): Schedule
       const converted = legacy.success && scheduleCaseRepetition(legacy.data, periodStart);
       return converted ? [daysInHours(converted, periodStart)] : [];
     }
-    const parsed = storedScheduleCaseSchema.safeParse(item);
+    // Anything of an exception left in its stored rule set aside.
+    const parsed = storedScheduleCaseSchema.safeParse(item && typeof item === 'object' && 'rule' in item ? { ...item, rule: storedRhythmValue(item.rule) } : item);
     const read = parsed.success && periodCase(parsed.data, periodStart);
     return read ? [daysInHours(read, periodStart)] : [];
   });

@@ -110,44 +110,20 @@ export const shiftedException = <T extends Pick<RuleException, 'date' | 'to' | '
  */
 const covers = (exception: RuleException, day: string): boolean => exception.date === day || Boolean(exception.to && exception.date <= day && day <= exception.to);
 
-/** An exception as stored: an exception, or a plain day (rules saved before the kinds: « rien »). */
-export const storedRuleExceptionSchema = z.union([daySchema(), ruleExceptionSchema]);
-export type StoredRuleException = z.infer<typeof storedRuleExceptionSchema>;
 
-/** Former occurrence changed alone of an alarm (`changed`, read only): cancelled, or moved to another day or time. */
-export const legacyRuleChangeSchema = z.object({
-  date: daySchema(),
-  cancelled: z.boolean().optional(),
-  startDate: daySchema().nullish(),
-  time: timeOfDaySchema.nullish(),
-});
-type LegacyRuleChange = z.infer<typeof legacyRuleChangeSchema>;
-
-/** What the reader needs of a rule: its exceptions as stored, and the former changes of an alarm. */
+/** What the reader needs of a rule: the exceptions it is read with. */
 interface WithExceptions {
-  exceptions?: readonly (StoredRuleException | RuleException)[] | null;
-  changed?: readonly LegacyRuleChange[] | null;
+  exceptions?: readonly RuleException[] | null;
 }
 
 /**
- * Exceptions of a rule in their stored order, plain days read as « rien » and the former changes of an alarm
- * (`changed`) read as « annulée » or « modifiée »; one per day (or period): a « rien » wins, else the first one.
- * @param {readonly (StoredRuleException | RuleException)[]} stored Exceptions as stored.
- * @param {readonly LegacyRuleChange[]} [changed] Former changes of an alarm. Optional. Default = none.
+ * Exceptions in their order, one per day (or period): a « rien » wins, else the first one.
+ * @param {readonly RuleException[]} stored Exceptions as stored.
  * @returns {RuleException[]} Exceptions, one per day, in order of their day.
  */
-export function normalizedExceptions(stored: readonly (StoredRuleException | RuleException)[], changed: readonly LegacyRuleChange[] = []): RuleException[] {
+export function normalizedExceptions(stored: readonly RuleException[]): RuleException[] {
   const byDay = new Map<string, RuleException>();
-  const entries: RuleException[] = [
-    ...stored.map((entry): RuleException => (typeof entry === 'string' ? { date: entry, kind: 'NONE' } : entry)),
-    ...changed.map((change): RuleException => ({
-      date: change.date,
-      kind: change.cancelled ? 'CANCELLED' : 'MOVED',
-      ...(change.startDate && { startDate: change.startDate }),
-      ...(change.time && { time: change.time }),
-    })),
-  ];
-  for (const entry of entries) {
+  for (const entry of stored) {
     // A period apart from an exception of the day it starts on; a period of one day or less is that day.
     const period = Boolean(entry.to && entry.to > entry.date);
     const key = exceptionKey(entry);
@@ -163,28 +139,26 @@ export function normalizedExceptions(stored: readonly (StoredRuleException | Rul
 /**
  * Refuses too many exceptions: `MAX_RULE_EXCEPTIONS` in all, and `MAX_RULE_CHANGES` « annulée » or « modifiée »
  * counted apart (« 5000 exceptions au plus. », « 500 occurrences modifiées au plus. »).
- * @param {readonly (StoredRuleException | RuleException)[]} entries Exceptions.
+ * @param {readonly RuleException[]} entries Exceptions.
  * @param {z.RefinementCtx} context Refinement.
  * @param {(string | number)[]} path Field of the refusal.
- * @param {number} [former] Former changes of an alarm, counted among the changes. Optional. Default = 0.
  * @returns {void}
  */
-export function refineExceptionLimits(entries: readonly (StoredRuleException | RuleException)[], context: z.RefinementCtx, path: (string | number)[], former = 0): void {
-  for (const message of exceptionLimitErrors(entries, former)) context.addIssue({ code: 'custom', path, message });
+export function refineExceptionLimits(entries: readonly RuleException[], context: z.RefinementCtx, path: (string | number)[]): void {
+  for (const message of exceptionLimitErrors(entries)) context.addIssue({ code: 'custom', path, message });
 }
 
 /**
  * What the limits of the exceptions refuse (`MAX_RULE_EXCEPTIONS` in all, `MAX_RULE_CHANGES` « annulée » or
  * « modifiée » counted apart): « 500 occurrences modifiées au plus. », « 5000 exceptions au plus. ».
- * @param {readonly (StoredRuleException | RuleException)[]} entries Exceptions.
- * @param {number} [former] Former changes of an alarm, counted among the changes. Optional. Default = 0.
+ * @param {readonly RuleException[]} entries Exceptions.
  * @returns {string[]} Messages (none: within the limits).
  */
-export function exceptionLimitErrors(entries: readonly (StoredRuleException | RuleException)[], former = 0): string[] {
-  const changes = entries.filter((entry) => typeof entry !== 'string' && entry.kind !== 'NONE').length + former;
+export function exceptionLimitErrors(entries: readonly RuleException[]): string[] {
+  const changes = entries.filter((entry) => entry.kind !== 'NONE').length;
   return [
     ...(changes > MAX_RULE_CHANGES ? [`${MAX_RULE_CHANGES} occurrences modifiées au plus.`] : []),
-    ...(entries.length - changes + former > MAX_RULE_EXCEPTIONS ? [`${MAX_RULE_EXCEPTIONS} exceptions au plus.`] : []),
+    ...(entries.length - changes > MAX_RULE_EXCEPTIONS ? [`${MAX_RULE_EXCEPTIONS} exceptions au plus.`] : []),
   ];
 }
 
@@ -268,9 +242,7 @@ const skippedCache = new WeakMap<object, ReadonlySet<string>>();
  */
 export function ruleExceptions(rule: WithExceptions | null | undefined): readonly RuleException[] {
   const stored = rule?.exceptions ?? [];
-  const changed = rule?.changed ?? [];
-  if (!stored.length && !changed.length) return [];
-  if (changed.length) return normalizedExceptions(stored, changed);
+  if (!stored.length) return [];
   const known = readCache.get(stored);
   if (known) return known;
   const read = normalizedExceptions(stored);
@@ -296,12 +268,12 @@ export const exceptionsOfKind = (rule: WithExceptions | null | undefined, ...kin
  */
 export function skippedDays(rule: WithExceptions | null | undefined): ReadonlySet<string> {
   const stored = rule?.exceptions ?? [];
-  if (!stored.length && !rule?.changed?.length) return new Set();
-  const known = rule?.changed?.length ? undefined : skippedCache.get(stored);
+  if (!stored.length) return new Set();
+  const known = skippedCache.get(stored);
   if (known) return known;
   const own = new Set(ruleExceptions(rule).filter((exception) => !exception.to && exception.kind !== 'NONE').map((exception) => exception.date));
   const days = new Set(exceptionsOfKind(rule, 'NONE').flatMap((exception) => (exception.to ? exceptionDays(exception).filter((day) => !own.has(day)) : [exception.date])));
-  if (!rule?.changed?.length) skippedCache.set(stored, days);
+  skippedCache.set(stored, days);
   return days;
 }
 
@@ -325,11 +297,11 @@ const takesNoPlace = (exception: RuleException & { merged?: boolean }): boolean 
  */
 export function notTakingPlaceDays(rule: WithExceptions | null | undefined): ReadonlySet<string> {
   const stored = rule?.exceptions ?? [];
-  if (!stored.length && !rule?.changed?.length) return new Set();
-  const known = rule?.changed?.length ? undefined : notTakingPlaceCache.get(stored);
+  if (!stored.length) return new Set();
+  const known = notTakingPlaceCache.get(stored);
   if (known) return known;
   const days = new Set(ruleExceptions(rule).filter(takesNoPlace).flatMap(exceptionDays));
-  if (!rule?.changed?.length) notTakingPlaceCache.set(stored, days);
+  notTakingPlaceCache.set(stored, days);
   return days;
 }
 
@@ -570,15 +542,13 @@ export function changedAmountOn(rule: WithExceptions | null | undefined, day: st
 export const skippedExceptions = (days: readonly string[]): RuleException[] => days.map((date) => ({ date, kind: 'NONE' }));
 
 /**
- * Rule with its exceptions replaced (in order of their day), its former changes gone: how every exception is written.
+ * Rule with its exceptions replaced (in order of their day): how every exception is written.
  * @param {T} rule Rule.
  * @param {readonly RuleException[]} exceptions Exceptions.
  * @returns {T} Rule.
  */
 export function withExceptions<T extends WithExceptions>(rule: T, exceptions: readonly RuleException[]): T {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- left out: read into the exceptions.
-  const { changed, ...rest } = rule;
-  return { ...rest, exceptions: normalizedExceptions(exceptions) } as unknown as T;
+  return { ...rule, exceptions: normalizedExceptions(exceptions) };
 }
 
 /**

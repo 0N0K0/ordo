@@ -43,7 +43,6 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Exceptions encore dans la règle
 
-- **Règle encore capable de les porter :** toutes les répétitions rangent leurs exceptions à part (alarmes, mouvements prévus, factures récurrentes, créneaux et éphémérides : colonne `exceptions` ; horaires des tâches : `Task.hours.exceptions` ; évènements : table `CalendarEventException` ; routines : `moves`), mais le schéma de la règle (`recurrenceSchema`) garde encore `exceptions`, `changed` et `pauses` (lus à la lecture d'une règle seule, `withPausedDays`, `legacyRuleChangeSchema`), que plus aucun élément n'enregistre. Le garde eslint qui interdit toute exception dans une règle viendra avec leur retrait. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
 - **Répétition d'une sélection de routines :** « Modifier la répétition » sur plusieurs routines (cellule du tableau) donne à chacune la répétition (son rythme, ses cas, ses moments), pas les occurrences supprimées : elles sont propres à chaque routine, la fenêtre ne montre pas leur liste dans ce cas (une seule routine : la liste reste).
 
 ## Comportements à confirmer
