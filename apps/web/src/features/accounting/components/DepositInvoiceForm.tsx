@@ -1,4 +1,4 @@
-import { NumberInput, Paper, Select, Stack, Text } from '@mantine/core';
+import { Paper, Select, Stack, Text } from '@mantine/core';
 import { ClientSelect } from '../../projects/components/ClientSelect';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -11,6 +11,7 @@ import { FormActions } from '../../../components/dialogs/FormActions';
 import { documentPath } from '../../../app/pages';
 import { unarchived } from '../../../lib/archive';
 import { optionalNumber } from '../../../components/inputs/number-format';
+import { DecimalInput } from '../../../components/inputs/DecimalInput';
 import { taggedKey, parseTaggedKey } from '../../../lib/tagged-key';
 
 /** Quote a deposit can be made from, of Ordo or imported. */
@@ -128,7 +129,7 @@ export function DepositInvoiceForm({ quoteId, importedQuoteId, clientId: initial
         placeholder={documents.isPending || imported.isPending ? 'Chargement…' : 'Choisissez un devis validé ou importé'}
         nothingFoundMessage="Aucun devis"
       />
-      <NumberInput
+      <DecimalInput
         label="Montant de l’acompte"
         description="En pourcentage du total HT du devis."
         required

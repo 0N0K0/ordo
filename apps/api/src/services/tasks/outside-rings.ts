@@ -18,7 +18,6 @@ import {
   readReminders,
   readRingSettings,
   reminderDayRange,
-  reminderDaysAhead,
   RING_KEPT_MS,
   RING_LATE_MS,
   routineRings,
@@ -33,7 +32,6 @@ import {
   type PlannedRing,
   type RingPage,
   type RingSettings,
-  momentPossible,
 } from '@ordo/shared';
 import { prisma } from '../../db';
 import type { AlarmRing, Workspace } from '../../generated/prisma/client';
@@ -41,7 +39,7 @@ import { runInWorkspace } from '../../workspace-context';
 import { birthdays } from '../calendar/birthdays';
 import { eventOccurrences } from '../calendar/calendar-events';
 import { scheduleRule } from '../calendar/work-schedules';
-import { occurrencesOf, reminderOccurrences, slotsOf } from '../routines/routines';
+import { remindedRoutine } from '../routines/routines';
 import { LATEST_CHECKS, loadScheduleContext } from '../routines/routine-occurrences';
 import { forEachWorkspace, listWorkspaces, meContributorId, scheduleJob } from '../workspaces/workspaces';
 import { markAlarmFired } from './alarms';
@@ -144,21 +142,7 @@ async function dueReminders(workspace: Workspace, several: boolean, now: Date, u
     return { ...task, startDate: formatOptionalDay(task.startDate), closed: false, archived: false, effectiveMinDate: dates?.minDate ?? null, effectiveDeadline: dates?.deadline ?? null, hours: dates?.hours ?? null, reminders: readReminders(task.reminders) };
   });
   // Routines: the occurrences their reminders ring for, the times of the day of their current one (the line).
-  const routines = routineRows.map((routine) => {
-    const reminders = readReminders(routine.reminders);
-    const currentDate = occurrencesOf(routine, undefined, context).current;
-    return {
-      ...routine,
-      archived: false,
-      reminders,
-      currentDate,
-      reminderOccurrences: reminderOccurrences(routine, context, reminderDaysAhead(reminders)),
-      // Those possible in the occurrence only: one possible on no day of it is never reminded.
-      slots: slotsOf(routine, currentDate, context)
-        .map((slot, index) => ({ index, ...slot }))
-        .filter(momentPossible),
-    };
-  });
+  const routines = routineRows.map((routine) => remindedRoutine(routine, context));
   const ephemerides = schedules.map((schedule) => ({ id: schedule.id, label: schedule.label, archived: false, ephemeris: true, reminders: readReminders(schedule.reminders), row: schedule }));
 
   const planned: { ring: PlannedRing; page: RingPage | null }[] = [

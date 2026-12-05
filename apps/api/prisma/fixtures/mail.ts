@@ -1,10 +1,9 @@
-import { clientRootProject, parisAt, relativeDay } from './factories';
-import { fakerFR as faker } from '@faker-js/faker';
 import { EMPTY_MAIL_SEARCH, twoDigits } from '@ordo/shared';
+import { idOf, type Refs } from './load-workspace';
+import { parisAt, relativeDay, weekDay, type DemoPro } from './scenario';
 import { ImapFlow } from 'imapflow';
 import MailComposer from 'nodemailer/lib/mail-composer';
 import { prisma } from '../../src/db';
-import type { Project } from '../../src/generated/prisma/client';
 import { closeImap, isInbox } from '../../src/services/mail/imap';
 import { copyToProject } from '../../src/services/mail/linked';
 import { mailLabels, markMails } from '../../src/services/mail/organize';
@@ -77,13 +76,15 @@ export function tinyPdf(text: string): string {
 export const pdfFile = (name: string, text: string): File => new File([tinyPdf(text)], name, { type: 'application/pdf' });
 
 /**
- * Mailbox of the fixtures: the Ordo account (IMAP on GreenMail, SMTP on Mailpit) and its messages, received,
- * sent, drafted and archived, some of them linked to projects. The GreenMail mailbox is emptied first.
- * Skipped with a warning when MAIL_ENCRYPTION_KEY is missing or GreenMail is not running.
- * @param {{ projects: Project[], today: string }} context Projects and today.
+ * Mailbox of the agency: the Ordo account (IMAP on GreenMail, SMTP on Mailpit) and its messages with the clients of
+ * the story, received, sent, drafted and archived, those about a project linked to it. The GreenMail mailbox is
+ * emptied first. Skipped with a warning when MAIL_ENCRYPTION_KEY is missing or GreenMail is not running.
+ * @param {DemoPro} pro Professional workspace of the story.
+ * @param {Refs} refs Its references.
+ * @param {string} today Today.
  * @returns {Promise<void>}
  */
-export async function seedMailbox({ projects, today }: { projects: Project[]; today: string }): Promise<void> {
+export async function seedMailbox(pro: DemoPro, refs: Refs, today: string): Promise<void> {
   if (!process.env.MAIL_ENCRYPTION_KEY) {
     console.warn('Boîte mail de démo non créée : MAIL_ENCRYPTION_KEY manque dans .env.');
     return;
@@ -131,121 +132,165 @@ export async function seedMailbox({ projects, today }: { projects: Project[]; to
     },
   });
 
-  // --- Correspondents: client contacts and their projects ------------------------------------------------
-  const contacts = await prisma.clientContact.findMany({ where: { email: { not: null }, client: { archivedAt: null } }, include: { client: true }, orderBy: { createdAt: 'asc' } });
-  const people = contacts.slice(0, 5).map((contact) => ({
-    person: { name: `${contact.firstName} ${contact.lastName}`, address: contact.email! },
-    firstName: contact.firstName,
-    company: contact.client.name,
-    project: clientRootProject(projects, contact.clientId, true),
-  }));
-  if (people.length === 0) {
-    console.warn('Boîte mail de démo vide : aucun contact client avec une adresse.');
-    await client.logout();
-    return;
-  }
-  const at = (index: number) => people[index % people.length];
-  const day = relativeDay(today);
-  const [a, b, c, d] = [at(0), at(1), at(2), at(3)];
+  // --- Correspondents: contacts of the clients of the story, and their projects ----------------------------
+  /**
+   * A contact of a client of the story, as a correspondent: its address, its first name, its company, a project.
+   * @param {string} clientKey Client.
+   * @param {string} lastName Last name of the contact.
+   * @param {string} projectKey Project the mails are about.
+   * @returns {{ person: { name: string, address: string }, firstName: string, company: string, projectId: string }} Correspondent.
+   */
+  const correspondent = (clientKey: string, lastName: string, projectKey: string) => {
+    const client = pro.clients.find((item) => item.key === clientKey)!;
+    const contact = client.contacts.find((item) => item.lastName === lastName)!;
+    return { person: { name: `${contact.firstName} ${contact.lastName}`, address: contact.email }, firstName: contact.firstName, company: client.name, projectId: idOf(refs.projects, projectKey, 'projet') };
+  };
+  const nadia = correspondent('rhone', 'Benali', 'rhone-intranet');
+  const marc = correspondent('fournil', 'Dubois', 'fournil');
+  const julie = correspondent('julie', 'Fontaine', 'julie-portfolio');
+  const karine = correspondent('cabinet', 'Petit', 'cabinet-maintenance');
+  const thomas = correspondent('cabinet', 'Mercier', 'cabinet-maintenance');
+  const on = relativeDay(today);
+  const w = weekDay(today);
 
   const mails: Mail[] = [
     {
       key: 'brief',
       folder: 'INBOX',
-      from: a.person,
+      from: nadia.person,
       to: [ME],
-      subject: `${a.project?.label ?? 'Notre projet'} : cahier des charges`,
-      text: `Bonjour,\n\nComme convenu, voici notre cahier des charges pour ${a.project?.label ?? 'le projet'}. Les points prioritaires sont l’espace client et la prise de rendez-vous.\n\nPouvez-vous nous faire un retour d’ici la fin de semaine ?\n\nBien cordialement,\n${a.person.name}\n${a.company}`,
-      date: day(-20),
+      subject: 'Intranet RH : cahier des charges',
+      text: `Bonjour,\n\nComme convenu, voici notre cahier des charges pour l’intranet RH. Les points prioritaires sont les demandes de congés et les notes de frais.\n\nPouvez-vous nous faire un retour d’ici la fin de semaine ?\n\nBien cordialement,\n${nadia.person.name}\n${nadia.company}`,
+      date: w(-3, 2),
       hour: 9,
       seen: true,
-      attachment: { filename: 'cahier-des-charges.pdf', content: tinyPdf('Cahier des charges - version 2'), contentType: 'application/pdf' },
-      projectId: a.project?.id,
+      attachment: { filename: 'cahier-des-charges.pdf', content: tinyPdf('Intranet RH - cahier des charges'), contentType: 'application/pdf' },
+      projectId: nadia.projectId,
     },
     {
       key: 'brief-reply',
       folder: FOLDERS.sent,
       from: ME,
-      to: [a.person],
+      to: [nadia.person],
       replyTo: 'brief',
-      subject: `Re: ${a.project?.label ?? 'Notre projet'} : cahier des charges`,
-      text: `Bonjour ${a.firstName},\n\nMerci pour le cahier des charges. Nous revenons vers vous jeudi avec un planning et une estimation.\n\nBonne journée,\nAtelier Ordo`,
-      date: day(-19),
+      subject: 'Re: Intranet RH : cahier des charges',
+      text: `Bonjour ${nadia.firstName},\n\nMerci pour le cahier des charges. Nous vous proposons de vous présenter notre devis dans vos locaux.\n\nBonne journée,\nAtelier Ordo`,
+      date: w(-3, 2),
       hour: 14,
-      projectId: a.project?.id,
+      projectId: nadia.projectId,
     },
     {
       key: 'brief-answer',
       folder: 'INBOX',
-      from: a.person,
+      from: nadia.person,
       to: [ME],
       replyTo: 'brief-reply',
-      subject: `Re: ${a.project?.label ?? 'Notre projet'} : cahier des charges`,
-      text: `Parfait, merci. Nous serons disponibles jeudi après-midi pour en parler.\n\n${a.firstName}`,
-      date: day(-18),
+      subject: 'Re: Intranet RH : cahier des charges',
+      text: `Parfait, merci. Mardi prochain à 10 h vous conviendrait-il ?\n\n${nadia.firstName}`,
+      date: w(-3, 3),
       hour: 11,
       seen: true,
-      projectId: a.project?.id,
+      projectId: nadia.projectId,
+    },
+    {
+      folder: FOLDERS.sent,
+      from: ME,
+      to: [nadia.person],
+      subject: 'Devis : intranet RH',
+      text: `Bonjour ${nadia.firstName},\n\nSuite à notre rendez-vous, vous trouverez notre devis dans votre espace. Nous restons disponibles pour en parler.\n\nCordialement,\nAtelier Ordo`,
+      date: w(-2, 3),
+      hour: 15,
+      projectId: nadia.projectId,
+    },
+    {
+      folder: FOLDERS.sent,
+      from: ME,
+      to: [julie.person],
+      subject: 'Proposition pour votre portfolio',
+      text: `Bonjour ${julie.firstName},\n\nVous trouverez ci-joint notre proposition pour votre portfolio en ligne. Nous restons disponibles pour en discuter.\n\nCordialement,\nAtelier Ordo`,
+      date: w(-12, 2),
+      hour: 10,
+      projectId: julie.projectId,
     },
     {
       folder: 'INBOX',
-      from: b.person,
+      from: marc.person,
       to: [ME],
-      subject: 'Retours sur les maquettes',
-      text: `Bonjour,\n\nL’équipe a regardé les maquettes : nous aimons beaucoup la page d’accueil. Deux remarques :\n- le menu mobile est un peu chargé ;\n- pouvez-vous essayer une variante plus claire du bandeau ?\n\nMerci !\n${b.person.name}`,
-      date: day(-6),
+      subject: 'Retours sur la page produit',
+      text: `Bonjour,\n\nL’équipe a regardé la page produit sur le serveur de recette : nous aimons beaucoup. Deux remarques :\n- le bandeau est un peu sombre ;\n- le choix du créneau de retrait pourrait être plus visible.\n\nMerci !\n${marc.person.name}`,
+      date: w(-1, 2),
       hour: 16,
       seen: true,
       flagged: true,
-      projectId: b.project?.id,
+      projectId: marc.projectId,
+    },
+    {
+      folder: FOLDERS.sent,
+      from: ME,
+      to: [marc.person],
+      subject: 'Nouvelle version du bandeau',
+      text: `Bonjour ${marc.firstName},\n\nHugo vous propose une variante plus claire du bandeau ; le choix du créneau arrive avec la version bêta.\n\nBonne journée,\nAtelier Ordo`,
+      date: w(-1, 4),
+      hour: 11,
+      projectId: marc.projectId,
     },
     {
       folder: 'INBOX',
-      from: c.person,
+      from: julie.person,
       to: [ME],
       subject: 'Question sur votre devis',
-      text: `Bonjour,\n\nMerci pour votre devis. L’hébergement est-il obligatoire chez vous, ou pouvons-nous garder notre hébergeur actuel ?\n\nCordialement,\n${c.person.name}`,
-      date: day(-3),
+      text: `Bonjour,\n\nMerci pour la nouvelle proposition. L’hébergement est-il obligatoire chez vous, ou puis-je garder mon hébergeur actuel ?\n\nCordialement,\n${julie.person.name}`,
+      date: w(-1, 4),
       hour: 10,
-      projectId: c.project?.id,
+      projectId: julie.projectId,
     },
     {
       folder: 'INBOX',
-      from: d.person,
+      from: thomas.person,
       to: [ME],
       subject: 'Règlement de votre facture',
-      text: `Bonjour,\n\nNotre service comptable a programmé le virement de votre dernière facture pour la fin du mois.\n\nBien à vous,\n${d.person.name}\n${d.company}`,
-      date: day(-2),
+      text: `Bonjour,\n\nLe virement de votre facture des interventions hors forfait est programmé pour la fin du mois.\n\nBien à vous,\n${thomas.person.name}\n${thomas.company}`,
+      date: on(-2),
       hour: 15,
+      projectId: thomas.projectId,
     },
     {
       folder: 'INBOX',
-      from: b.person,
+      from: karine.person,
       to: [ME],
-      subject: 'Accès à l’hébergement',
-      text: `Bonjour,\n\nPourriez-vous nous transmettre les accès à l’interface d’administration ? Notre nouveau stagiaire doit mettre à jour les actualités.\n\nMerci d’avance,\n${b.firstName}`,
-      date: day(-1),
+      subject: 'Accès à l’interface d’administration',
+      text: `Bonjour,\n\nPourriez-vous me créer un accès à l’interface du site ? Je dois mettre à jour les horaires d’ouverture du cabinet.\n\nMerci d’avance,\n${karine.firstName}`,
+      date: on(-1),
       hour: 8,
-      projectId: b.project?.id,
+      projectId: karine.projectId,
     },
     {
       folder: 'INBOX',
-      from: a.person,
+      from: marc.person,
       to: [ME],
-      subject: 'Bug sur le formulaire de contact',
-      text: `Bonjour,\n\nUn client nous signale que le formulaire de contact affiche une erreur sur mobile depuis ce matin. Pouvez-vous regarder en priorité ?\n\nMerci,\n${a.firstName}`,
-      date: day(0),
-      hour: 8,
+      subject: 'Bug sur le formulaire de commande',
+      text: `Bonjour,\n\nUne cliente nous signale que le bouton « Commander » ne répond pas sur son téléphone. Pouvez-vous regarder en priorité ?\n\nMerci,\n${marc.firstName}`,
+      date: on(-1),
+      hour: 17,
       flagged: true,
-      projectId: a.project?.id,
+      projectId: marc.projectId,
+    },
+    {
+      folder: FOLDERS.drafts,
+      from: ME,
+      to: [julie.person],
+      subject: 'Re: Question sur votre devis',
+      text: 'Bonjour,\n\nVous pouvez tout à fait garder votre hébergeur actuel : nous retirerons la ligne',
+      date: on(-1),
+      hour: 18,
     },
     {
       folder: 'INBOX',
-      from: { name: 'URSSAF', address: 'ne-pas-repondre@urssaf.fr' },
+      from: { name: 'URSSAF', address: 'ne-pas-repondre@urssaf-demo.fr' },
       to: [ME],
       subject: 'Votre échéancier de cotisations est disponible',
       text: 'Bonjour,\n\nVotre échéancier de cotisations est disponible dans votre espace en ligne.\n\nL’URSSAF',
-      date: day(-9),
+      date: on(-9),
       hour: 7,
       seen: true,
     },
@@ -255,60 +300,31 @@ export async function seedMailbox({ projects, today }: { projects: Project[]; to
       to: [ME],
       subject: 'Votre facture du mois est disponible',
       text: 'Bonjour,\n\nVotre facture d’hébergement est disponible dans votre espace client. Elle sera prélevée sous 5 jours.\n\nL’équipe Hébergeur Démo',
-      date: day(-12),
+      date: on(-12),
       hour: 6,
       seen: true,
       attachment: { filename: 'facture-hebergement.pdf', content: tinyPdf('Facture hebergement - 25,00 EUR'), contentType: 'application/pdf' },
     },
     {
       folder: 'INBOX',
-      from: { name: faker.person.fullName(), address: 'contact@prospect-demo.fr' },
+      from: { name: 'Claire Martin', address: 'claire.martin@prospect-demo.fr' },
       to: [ME],
       subject: 'Demande de devis pour une application mobile',
-      text: 'Bonjour,\n\nNous cherchons un prestataire pour développer une application mobile de réservation. Seriez-vous disponible pour un premier échange la semaine prochaine ?\n\nCordialement',
-      date: day(-4),
+      text: 'Bonjour,\n\nNous cherchons un prestataire pour développer une application mobile de réservation. Seriez-vous disponible pour un premier échange la semaine prochaine ?\n\nCordialement,\nClaire Martin',
+      date: on(-4),
       hour: 17,
     },
     {
-      folder: FOLDERS.sent,
-      from: ME,
-      to: [b.person],
-      subject: 'Nouvelles maquettes',
-      text: `Bonjour ${b.firstName},\n\nVoici la variante plus claire du bandeau et un menu mobile simplifié. Dites-nous ce que vous en pensez.\n\nBonne journée,\nAtelier Ordo`,
-      date: day(-4),
-      hour: 11,
-      projectId: b.project?.id,
-    },
-    {
-      folder: FOLDERS.sent,
-      from: ME,
-      to: [c.person],
-      subject: 'Proposition commerciale',
-      text: `Bonjour,\n\nVous trouverez ci-joint notre proposition. Nous restons disponibles pour en discuter.\n\nCordialement,\nAtelier Ordo`,
-      date: day(-28),
-      hour: 10,
-      projectId: c.project?.id,
-    },
-    {
-      folder: FOLDERS.drafts,
-      from: ME,
-      to: [c.person],
-      subject: 'Re: Question sur votre devis',
-      text: `Bonjour,\n\nVous pouvez tout à fait garder votre hébergeur actuel : nous retirerons la ligne`,
-      date: day(0),
-      hour: 9,
-    },
-    {
       folder: FOLDERS.archive,
-      from: d.person,
+      from: marc.person,
       to: [ME],
       subject: 'Bon de commande signé',
-      text: `Bonjour,\n\nVeuillez trouver notre bon de commande signé.\n\nCordialement,\n${d.person.name}`,
-      date: day(-60),
+      text: `Bonjour,\n\nVeuillez trouver notre devis signé, bon pour accord. Nous avons hâte de commencer !\n\nCordialement,\n${marc.person.name}`,
+      date: w(-10, 4),
       hour: 14,
       seen: true,
-      attachment: { filename: 'bon-de-commande.pdf', content: tinyPdf('Bon de commande signe'), contentType: 'application/pdf' },
-      projectId: d.project?.id,
+      attachment: { filename: 'devis-signe.pdf', content: tinyPdf('Devis signe - bon pour accord'), contentType: 'application/pdf' },
+      projectId: marc.projectId,
     },
     {
       folder: FOLDERS.archive,
@@ -316,7 +332,7 @@ export async function seedMailbox({ projects, today }: { projects: Project[]; to
       to: [ME],
       subject: 'Confirmation de votre inscription',
       text: 'Bonjour,\n\nVotre inscription au Salon du numérique est confirmée. Votre badge vous sera envoyé une semaine avant l’évènement.',
-      date: day(-45),
+      date: on(-45),
       hour: 9,
       seen: true,
     },
@@ -326,7 +342,7 @@ export async function seedMailbox({ projects, today }: { projects: Project[]; to
       to: [ME],
       subject: 'Dernier jour : -70 % sur tout le site',
       text: 'Ne manquez pas nos offres exceptionnelles !',
-      date: day(-7),
+      date: on(-7),
       hour: 22,
       seen: true,
     },
@@ -337,9 +353,9 @@ export async function seedMailbox({ projects, today }: { projects: Project[]; to
   const linked: { folder: string; uid: number; projectId: string; sent: boolean }[] = [];
   const inbox = new Map<string, number>();
   const ordered = [...mails].sort((x, y) => `${x.date}${twoDigits(x.hour)}`.localeCompare(`${y.date}${twoDigits(y.hour)}`));
-  for (const mail of ordered) {
-    const date = parisAt(mail.date, mail.hour, faker.number.int({ min: 0, max: 59 }));
-    const messageId = `<${faker.string.alphanumeric(16)}@${mail.from.address.split('@')[1]}>`;
+  for (const [index, mail] of ordered.entries()) {
+    const date = parisAt(mail.date, mail.hour, (index * 17) % 60);
+    const messageId = `<demo-${index}-${mail.date}@${mail.from.address.split('@')[1]}>`;
     if (mail.key) ids.set(mail.key, messageId);
     const parent = mail.replyTo ? ids.get(mail.replyTo) : undefined;
     const raw = await new MailComposer({
@@ -375,7 +391,7 @@ export async function seedMailbox({ projects, today }: { projects: Project[]; to
     const uids = subjects.map((subject) => inbox.get(subject)).filter((uid): uid is number => uid !== undefined);
     if (uids.length) await markMails(account.id, 'INBOX', uids, change);
   };
-  await mark(['Bug sur le formulaire de contact', 'Accès à l’hébergement'], { labelId: urgent, on: true });
+  await mark(['Bug sur le formulaire de commande', 'Accès à l’interface d’administration'], { labelId: urgent, on: true });
   await mark(['Règlement de votre facture', 'Question sur votre devis'], { labelId: billing, on: true });
   await mark(['Votre échéancier de cotisations est disponible', 'Votre facture du mois est disponible', 'Règlement de votre facture'], { done: true });
   for (const search of [
@@ -387,16 +403,15 @@ export async function seedMailbox({ projects, today }: { projects: Project[]; to
   }
 
   // --- A mail scheduled for tomorrow morning ------------------------------------------------------------
-  const sendAt = parisAt(day(1), 8, 30);
   await scheduleMail(
     {
       accountId: account.id,
-      to: [people[0].person.address],
-      subject: 'Point de la semaine prochaine',
-      html: `<p>Bonjour ${people[0].firstName},</p><p>Je vous propose un point lundi à 10 h pour faire le tour des retours.</p><p>Bonne journée,</p>`,
-      projectId: people[0].project?.id ?? null,
+      to: [marc.person.address],
+      subject: 'Version bêta de la boutique',
+      html: `<p>Bonjour ${marc.firstName},</p><p>La version bêta arrive en fin de semaine prochaine : je vous propose de la découvrir ensemble au point du jeudi.</p><p>Bonne journée,</p>`,
+      projectId: marc.projectId,
     },
-    sendAt,
+    parisAt(on(1), 8, 30),
   );
   closeImap(account.id);
 }

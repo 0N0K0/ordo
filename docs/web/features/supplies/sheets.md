@@ -98,7 +98,7 @@ Interne : `SheetPickerProps`.
 
 | Export                   | Rôle                                                                                                                                    |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `MultiplierInput(props)` | `NumberInput` de 0,25 à 999, 2 décimales, format français, préfixe « × ». Utilisé par `SheetLinksField`, `SheetPicker`, `SheetUseForm`. |
+| `MultiplierInput(props)` | `DecimalInput` de 0,25 à 999, 2 décimales, préfixe « × ». Utilisé par `SheetLinksField`, `SheetPicker`, `SheetUseForm`. |
 
 ### `components/SheetsSettings.tsx`
 

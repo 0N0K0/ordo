@@ -1,0 +1,134 @@
+# Glossaire
+
+Les mots exacts du domaine, les mêmes dans l’interface, la documentation et le code : pour chaque terme, le mot de l’interface (français), le nom dans le code (anglais : modèle Prisma, type GraphQL, identifiants), une définition courte et les mots à ne pas employer pour lui. Les règles de formulation (« Libellé » ou « Nom », accords, messages) sont dans [Nommage](business-rules/cross-cutting/naming.md#mots-employés) ; la forme de chaque notion dans [Modèle de données](data-model.md). Les écarts relevés entre l’interface, la documentation et le code sont dans [Écarts relevés](discrepancies.md#mots-du-domaine).
+
+Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la variante est voulue, donnée par des fonctions du web (`relationWords`, `relationNoun`, `schedulesTitle`) ; « Équipe » / « Foyer » sont encore écrits à la main ([Écarts relevés](discrepancies.md#mots-du-domaine)).
+
+## Transversal
+
+| Interface | Code | Définition | À ne pas employer |
+| --- | --- | --- | --- |
+| Espace | `Workspace`, `WorkspaceKind` (`PRO` / `PERSO`) | Espace de travail séparé, professionnel ou personnel ; toutes les données lui appartiennent. | « compte » (c’est l’utilisateur) |
+| Mon compte, utilisateur | `User` | Personne qui se connecte. | — |
+| Projet, sous-projet | `Project` (`parentId`) | Projet de l’espace, en arbre. | — |
+| Client | `Client` (`ClientKind` : `COMPANY` / `INDIVIDUAL`) | Société ou particulier facturé (PRO). | « tiers » (c’est un payeur qui n’est pas un client) |
+| Service (d’un client) | `ClientService` | Département ou agence d’un client. | — |
+| Contact | `ClientContact` | Personne chez un client. | — |
+| Contributeur | `Contributor` | Personne de l’équipe (PRO) ou du foyer (PERSO), assignable ; l’utilisateur y est « Prénom (moi) ». | « utilisateur », « membre » |
+| Membre | `Contributor` (`teamMember`) | Contributeur qui fait partie de l’équipe ou du foyer, dans la trésorerie. | — |
+| Équipe / Foyer | — | L’ensemble des contributeurs, « Équipe » en PRO, « Foyer » en PERSO. | — |
+| Relation (PRO) / Proche (PERSO) | `TreasuryRelation` | Personne hors de l’équipe ou du foyer (ami, famille, partenaire). | « contact » (c’est la personne d’un client) |
+| Bénéficiaires | `beneficiaryIds`, `beneficiaryRelationIds` | Pour qui est un élément (contributeurs et relations), ligne de trésorerie comprise. | « Pour », « membre » |
+| Assignés | `assigneeIds`, `assignees` | Qui fait une tâche, une routine, un évènement. | « participants » |
+| Commentaire | `Comment`, `TaskComment` | Texte markdown écrit sur un élément. | « note » (c’est un champ de l’élément) |
+| Pièce jointe | `Attachment` | Fichier joint à un texte, un mail ou un document. | — |
+| Lieu, zone | `Place` (`parentId`) | Adresse enregistrée et ses zones. | — |
+| Libellé | `label` | Texte qui identifie un élément qui n’est pas une personne. | « Nom », « Titre » |
+| Nom | `name` | Nom d’une personne physique ou morale. | « Libellé » |
+| Archiver / Restaurer | `archivedAt`, `setArchived` | Retirer un élément des listes sans le supprimer. | — |
+| Supprimer | `delete…` | Effacer pour de bon, après confirmation. | — |
+| Dupliquer | `duplicate…` | Enregistrer une copie « … (copie) » puis l’ouvrir. | « Cloner », « Copier » |
+| Paramètres | `settingsPath` | Réglages d’un domaine ou de l’espace. | « Réglages » pour une page |
+
+## Activités
+
+| Interface | Code | Définition | À ne pas employer |
+| --- | --- | --- | --- |
+| Tâche, sous-tâche | `Task` (`parentId`) | Travail à faire, fermé une fois fait ou annulé. | « issue » (le mot de GitHub) |
+| Statut | `TaskStatus` (`TaskStatusCategory`) | Étape d’une tâche, de catégorie fixe (à faire, en cours, terminé, annulé). | — |
+| Priorité, Type | `TaskPriority`, `TaskType` | Listes de réglages des tâches et des routines. | — |
+| Étiquette | `TaskTag` | Étiquette d’une tâche (plusieurs), synchronisée avec les labels GitHub. | « tag », « label » |
+| Jalon | `Milestone` | Étape datée d’un projet. | — |
+| Sprint | `Sprint` | Période où sont planifiées des tâches. | « itération » (le mot de GitHub) |
+| Ouverture / Échéance | `minDate` (`opensOn` d’une routine) / `deadline` | Jour dès lequel une tâche ou une occurrence peut être faite / jour où elle doit l’être. | « À partir du » |
+| Bloque / Dépend de | `TaskBlock` (`blocks` / `blockedBy`) | Les deux sens d’un même lien : une tâche en bloque une autre, qui dépend d’elle. | — |
+| Relative à | `TaskRelation` | Lien entre deux tâches, sans ordre. | — |
+| Vue | `TaskView` | Filtres, tris, colonnes et regroupement d’un tableau, gardés en onglet. | — |
+| Automatisation, règle | `TaskAutomation` | « Quand … alors … » appliqué aux tâches de l’espace ; la liste des automatisations s’appelle « Règles ». | — |
+| Routine, sous-routine | `Routine` (`parentId`) | Tâche qui se répète, cochée à chaque occurrence. | « tâche récurrente » |
+| Moment | `moments` | Heure du jour d’une routine, cochée à part. | « créneau » (c’est un horaire prévu de l’agenda) |
+| Cocher, Faite | `RoutineCheck`, `setDone` | Occurrence d’une routine faite. | — |
+| Dépend de | `RoutineDependency` | Routine à faire avant une autre. | « bloque » pour les routines |
+| Occurrence | `occurrence…`, `occurrenceDate` | Un des jours (ou moments) d’un élément répété. | — |
+| Répétition, règle | `recurrence`, `Recurrence` | Comment un élément se répète (fréquence, jours, fin). | « récurrence » dans l’interface |
+| Cas | `cases`, `ScheduleCase` | Jours et horaires d’un créneau, d’une routine ou des horaires d’une tâche. | — |
+| Exception | `exceptions` | Occurrence supprimée, annulée ou modifiée à part de la règle. | — |
+| Horaires | `hours` (tâche), `weekdayHours` (évènement), heures d’un créneau un jour | Jours et heures où un élément se fait. | — |
+| Évènement | `CalendarEvent` | Moment de l’agenda, unique ou répété. | « événement » |
+| Agenda | page `calendar` | La page et la vue des évènements, créneaux, tâches et routines. | — |
+| Calendrier | `Calendar` | Ensemble d’évènements de l’espace, affiché ou masqué dans l’agenda. | « agenda » pour lui |
+| Catégorie d’agenda | `CalendarCategory` | Catégorie des évènements, en arbre. | — |
+| Créneau (PERSO) / Créneau de travail (PRO) | `WorkSchedule` | Horaire prévu de l’agenda. | « plage » (une heure de début et de fin d’un cas) |
+| Éphéméride | `WorkSchedule` (`ephemeris`) | Créneau d’une autre nature (vacances, jours fériés, anniversaires). | — |
+| Type de créneau / Type d’éphémérides | `ScheduleType` | Regroupe des créneaux ou des éphémérides (couleur, affichage, indisponible). | « catégorie » |
+| Condition de créneaux | `slotCondition`, `SlotCondition` | Créneaux où une tâche ou une routine se fait, ou non. | — |
+| Chrono, temps passé | `TimeEntry`, `Timer` (web) | Temps mesuré ou saisi sur un projet, des tâches, des routines. | « minuteur » |
+| Alarme | `Alarm` | Sonne à une heure tant que l’app est ouverte. | — |
+| Rappel | `reminders` | Sonnerie liée à une tâche, une routine, un évènement ou un anniversaire. | « alarme » pour lui |
+| Sonnerie | `ringtone` (son), `AlarmRing` (sonnerie en cours) | Le son choisi ; une sonnerie en cours d’une alarme ou d’un rappel. | — |
+| Appareil | `PushSubscription` | Navigateur qui reçoit les notifications push. | — |
+| Minuteur | `Countdown` | Compte à rebours qui sonne à sa fin. | « chrono », « timer » |
+| Minuteur enregistré | `SavedCountdown` | Minuteur de l’espace prêt à relancer. | — |
+| Temps mort | `deadTimes` | Attente d’une tâche ou d’une routine, lancée en minuteur. | — |
+
+## Économat
+
+| Interface | Code | Définition | À ne pas employer |
+| --- | --- | --- | --- |
+| Référence | `ShoppingBaseList` | Produits achetés ensemble. | « liste type » |
+| Produit | `ShoppingProduct` | Ce qu’on achète d’habitude, marqué manquant. | « article » |
+| Liste d’achats | `ShoppingList` | Liste d’éléments à acheter. | « liste de courses » |
+| Élément | `ShoppingItem`, `SheetItem`, `ChecklistItem` | Ligne d’une liste d’achats, d’une fiche ou d’une liste à cocher. | « article » |
+| Magasin | `ShoppingStore` | Où un produit s’achète. | — |
+| Conservation | `ShoppingStorage` | Mode de conservation d’un produit périssable. | — |
+| Unité | `ShoppingUnit` | Unité de quantité (« kg », « boîte »). | — |
+| Livraison | `ShoppingDelivery` | Suivi d’une commande à distance. | — |
+| Inventaire | page `stock` | La page du stock. | — |
+| Emplacement | `StockLocation` | Où les choses sont rangées, en arbre. | « lieu » (c’est un lieu enregistré) |
+| Article | `StockItem` | Ce qui est suivi en stock. | — |
+| Lot | `StockLot` | Quantité d’un article, avec sa date limite. | — |
+| Mouvement (de stock) | `StockMovement` | Changement d’une quantité du stock. | — |
+| Comptage, Compter | `StockCount` | Quantités comptées un jour (« Compter » : l’action). | « inventaire » pour lui (c’est la page) |
+| Fiche | `Sheet` | Produits et éléments utilisés ensemble (recette, valise). | — |
+| Liste à cocher | `Checklist` | Liste faite des fiches d’une routine, d’un évènement ou d’une tâche. | « checklist » |
+
+## Finances
+
+| Interface | Code | Définition | À ne pas employer |
+| --- | --- | --- | --- |
+| Document comptable | `AccountingDocument` | Devis, facture, facture d’acompte ou avoir. | — |
+| Devis / Facture / Facture d’acompte / Avoir | `QUOTE` / `INVOICE` / `DEPOSIT_INVOICE` / `CREDIT_NOTE` | Types de documents comptables. | — |
+| Brouillon / Définitif / Modèle | `DRAFT` / `FINAL` / `TEMPLATE` | États d’un document comptable. | — |
+| Ligne | `AccountingLine` | Ligne d’un document comptable. | — |
+| Suivi, statut de suivi | `DocumentStatus` | Statut d’un document définitif (« Envoyé », « Payée »). | « statut » seul quand il peut se confondre avec l’état |
+| Relance | `DocumentReminder` | Relance d’une facture impayée. | « rappel » |
+| Facture récurrente | `RecurringInvoice` | Facture émise depuis un modèle selon une répétition. | « échéancier » |
+| Catalogue, article | `CatalogItem` | Produit ou prestation qui préremplit une ligne. | « produit » |
+| Document importé | `ImportedDocument` | Devis ou facture émis hors d’Ordo. | — |
+| Société | `CompanyProfile` | L’entreprise de l’utilisateur, imprimée sur les documents. | — |
+| Mode de règlement | `paymentMethods` (document) | Moyens acceptés, imprimés sur un document. | — |
+| Mouvement | `TreasuryEntry` | Argent entré ou sorti d’un compte, réel ou prévu. | « écriture », « opération », « transaction » |
+| Réel / Prévu, prévision | `ACTUAL` / `FORECAST` | État d’un mouvement. | — |
+| Entrées / Sorties | `IN` / `OUT` | Sens d’un mouvement ou d’une catégorie. | « recettes », « dépenses » |
+| Répartition, ligne | `TreasuryEntryLine` | Part d’un mouvement par bénéficiaire, catégorie et contexte. | — |
+| Règlement | `TreasuryAllocation` | Part d’un mouvement réel qui paie une facture ou rembourse un avoir. | — |
+| Opération (d’un relevé) | ligne d’un relevé à importer | Ligne d’un relevé bancaire, avant d’être un mouvement. | « mouvement » pour elle |
+| Compte | `TreasuryAccount` | Compte bancaire ou caisse. | — |
+| Catégorie | `TreasuryCategory` | Catégorie des mouvements, entrées ou sorties, en arbre. | — |
+| Moyen de paiement | `TreasuryPaymentMethod` | Virement, carte, chèque… | « mode de paiement » |
+| Tiers | `TreasuryCounterparty` | Payeur ou bénéficiaire qui n’est pas un client. | « contrepartie » dans l’interface |
+| Budget | `TreasuryBudget` | Montant prévu d’un mois pour un bénéficiaire, un contexte et une catégorie. | — |
+| Contexte | `TreasuryContext` | Type d’éphémérides qui sert de contexte au budget (« Vacances »). | — |
+
+## Ressources
+
+| Interface | Code | Définition | À ne pas employer |
+| --- | --- | --- | --- |
+| Tableau de bord | `Dashboard` | Tableau de graphiques. | — |
+| Graphique | `DashboardChart` | Graphique d’un tableau de bord. | « diagramme » |
+| Documents (bibliothèque) | `LibraryDocument`, `DocumentFolder` | Documents de l’espace, fichiers ou liens, en dossiers. | — |
+| Boîte mail | `MailAccount` | Boîte lue en IMAP et envoyant en SMTP. | « compte mail » |
+| Mail lié | `MailMessage` | Copie d’un mail liée à un projet. | — |
+| Dossier de recherche | `MailSearch` | Mails qui répondent à des critères, gardés dans Ordo. | — |
+| Drapeau | `MailLabel` | Marque posée sur des mails. | « étiquette » (c’est celle d’une tâche), « libellé » |
+| Envoi programmé | `ScheduledMail` | Mail envoyé plus tard, à son heure. | « mail programmé » |

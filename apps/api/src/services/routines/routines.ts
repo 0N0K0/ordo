@@ -97,6 +97,7 @@ import {
   normalizedReminders,
   REMINDER_LOOKAHEAD_DAYS,
   readReminders,
+  reminderDaysAhead,
   readDeadTimes,
   storedDeadTimes,
   conditionKinds,
@@ -501,6 +502,30 @@ export function reminderOccurrences(routine: RoutineTiming & { checks: { date: D
       },
     ];
   });
+}
+
+/**
+ * A routine as its reminders are planned (`routineRings`, the same for the app and the server): its reminders read, its
+ * current occurrence, the occurrences they ring for (`reminderOccurrences`, with those of its « N jours avant »), and
+ * the times of the day of its current one possible in it (one possible on no day of it is never reminded).
+ * @template {Routine & { checks: RoutineTick[] }} R
+ * @param {R} routine Routine with its latest ticks (`LATEST_CHECKS`).
+ * @param {ScheduleContext} [schedules] Schedules. Optional. Default = none.
+ * @returns {object} The routine, with what its reminders are planned from.
+ */
+export function remindedRoutine<R extends Routine & { checks: RoutineTick[] }>(routine: R, schedules: ScheduleContext = NO_SCHEDULES) {
+  const reminders = readReminders(routine.reminders);
+  const currentDate = occurrencesOf(routine, undefined, schedules).current;
+  return {
+    ...routine,
+    archived: false,
+    reminders,
+    currentDate,
+    reminderOccurrences: reminderOccurrences(routine, schedules, reminderDaysAhead(reminders)),
+    slots: slotsOf(routine, currentDate, schedules)
+      .map((slot, index) => ({ index, ...slot }))
+      .filter(momentPossible),
+  };
 }
 
 /**

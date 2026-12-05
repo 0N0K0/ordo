@@ -103,6 +103,13 @@ const ITEM_REMINDERS_PATH = {
 // (recurrence/RuleField) is not brought back.
 const NO_RULE_FIELD = { group: ['**/recurrence/RuleField'], message: 'Utiliser RuleRepetition et openRuleExceptions (components/recurrence) : une règle et ses exceptions comme les alarmes.' };
 
+// The web reaches the API only through GraphQL and HTTP (types generated in src/graphql by `npm run codegen`): never
+// its code.
+const NO_API_CODE = {
+  group: ['**/apps/api/**', '**/api/src/**', '@ordo/api', '@ordo/api/**'],
+  message: "Le web n'importe pas le code de l'API : passer par GraphQL (types générés dans src/graphql) ou une route HTTP.",
+};
+
 // The same, Menu allowed: the genuinely special menus.
 const RESTRICTED_PATHS_BUT_MENU = RESTRICTED_PATHS.filter((path) => !path.importNames.includes('Menu'));
 
@@ -626,6 +633,10 @@ const RESTRICTED_SYNTAX = [
   {
     selector: "JSXAttribute[name.name='thousandSeparator'][value.value=' ']",
     message: 'Utiliser {...FRENCH_NUMBER_FORMAT} (components/inputs/number-format) : « 1 000,5 » partout.',
+  },
+  {
+    selector: "JSXOpeningElement[name.name='NumberInput'] > JSXAttribute[name.name='decimalScale']",
+    message: 'Utiliser DecimalInput (components/inputs/DecimalInput) : « 12, » et « 1,50 » gardés pendant la saisie, un nombre transmis.',
   },
   // A click on the map: one rule (its address, else its coordinates; a failure in a toast).
   {
@@ -1530,7 +1541,7 @@ export default defineConfig([
     },
     rules: {
       // Multi-selects check several options in one go: BatchMultiSelect, not Mantine's directly.
-      'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD] }],
+      'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }],
       // Dates, numbers and amounts: one format per role, in lib/format.
       'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
       // Every request carries the version of the page (the API refuses the writes of an older one).
@@ -1553,7 +1564,7 @@ export default defineConfig([
         'error',
         {
           paths: RESTRICTED_PATHS,
-          patterns: [NO_RULE_FIELD, { group: ['**/HiddenChecklist'], message: 'Utiliser CalendarDisplayChoices (features/calendar/components) : les choix d’affichage de l’agenda, les mêmes partout.' }],
+          patterns: [NO_RULE_FIELD, NO_API_CODE, { group: ['**/HiddenChecklist'], message: 'Utiliser CalendarDisplayChoices (features/calendar/components) : les choix d’affichage de l’agenda, les mêmes partout.' }],
         },
       ],
     },
@@ -1571,7 +1582,7 @@ export default defineConfig([
             ...RESTRICTED_PATHS,
             { name: '@mantine/core', importNames: ['Table'], message: 'Utiliser DataTable (components/data-table) : la trésorerie n’a pas de tableau fait à la main (la répartition est EntryLinesTable).' },
           ],
-          patterns: [NO_RULE_FIELD],
+          patterns: [NO_RULE_FIELD, NO_API_CODE],
         },
       ],
     },
@@ -1590,7 +1601,7 @@ export default defineConfig([
             { name: '@mantine/core', importNames: ['Grid', 'SimpleGrid', 'Divider'], message: 'Utiliser DetailLayout et PanelGroup (components/panels/DetailLayout) : la disposition commune des panneaux.' },
           ],
           patterns: [
-            NO_RULE_FIELD,
+            NO_RULE_FIELD, NO_API_CODE,
             {
               group: ['**/feedback/SaveStatus', '**/page/DetailHeader', '**/markdown/MarkdownView', '**/markdown/MarkdownEditor'],
               message: 'Utiliser DetailLayout (en-tête, « Enregistré ») et DescriptionSection / FormDescription (components/markdown/DescriptionSection).',
@@ -1603,7 +1614,7 @@ export default defineConfig([
   {
     // The other places where the « Rappels » of a task, a routine or an event are edited: their field (ItemReminders).
     files: ['src/features/tasks/components/TaskCreateForm.tsx', 'src/features/routines/components/RoutineSchedule.tsx', 'src/features/alarms/{components,hooks,lib}/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: [...RESTRICTED_PATHS, ITEM_REMINDERS_PATH], patterns: [NO_RULE_FIELD] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: [...RESTRICTED_PATHS, ITEM_REMINDERS_PATH], patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     // Several values of a cell are shown one under the other (StackedValues, StackedLines, the `values` of a column),
@@ -1659,37 +1670,37 @@ export default defineConfig([
   },
   {
     files: ['src/components/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_FEATURES, NO_RULE_FIELD] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     // App-wide features the bricks read (the user, the active workspace and its week, a file link): known exceptions.
     files: ['src/lib/query-client.ts', 'src/lib/week.ts', 'src/components/people/people-options.ts', 'src/components/markdown/MarkdownRenderer.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     // operatorsFor reads the operators of each kind.
     files: ['src/components/filters/filter-meta.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('FILTER_OPERATORS')), patterns: [NO_FEATURES, NO_RULE_FIELD] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('FILTER_OPERATORS')), patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     // ActionsMenu wraps Menu.
     files: ['src/components/actions/ActionsMenu.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_ACTIONS_MENU, patterns: [NO_FEATURES, NO_RULE_FIELD] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_ACTIONS_MENU, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     // The one select of a ringtone (the settings too, without « Celle des réglages »), with « Écouter ».
     files: ['src/components/inputs/RingtoneSelect.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('RINGTONES')), patterns: [NO_FEATURES, NO_RULE_FIELD] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('RINGTONES')), patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     // The one editor of the slot conditions of tasks and routines.
     files: ['src/features/calendar/components/SlotConditionBuilder.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('SLOT_CONDITION_FIELDS')), patterns: [NO_RULE_FIELD] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('SLOT_CONDITION_FIELDS')), patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     // Menus of their own: the tree of the saved places in an address field; the library, to be rewritten.
     files: ['src/features/geo/components/AddressInput.tsx', 'src/features/library/**'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_BUT_MENU, patterns: [NO_RULE_FIELD] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_BUT_MENU, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     // To be rewritten entirely: not brought in line.
@@ -1699,10 +1710,10 @@ export default defineConfig([
   planReferencesConfig(['**/*.{ts,tsx,js}']),
   {
     files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: [NO_FEATURES, NO_RULE_FIELD] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     files: ['src/app/theme.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: [NO_RULE_FIELD] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
   },
 ]);

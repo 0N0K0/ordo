@@ -12,6 +12,18 @@ Rules for every change in this repository, by Claude or any agent.
 4. **Discrepancies** (code vs UI vs docs, rule only enforced by the UI, missing archive check…) go to `docs/discrepancies.md`, not into the reference pages; remove an entry when it is fixed.
 5. A decision is written directly in the page(s) it touches, as the rule as it stands: no decision letter, no date, no history.
 
+## Data model
+
+`docs/data-model.md` gives each notion its one place (table and owning service), its shape and its invariants; `docs/glossary.md` its exact words (UI, docs, code); `docs/architecture.md` where each kind of code lives and who may import whom. Rules of every change of the data model:
+
+- One notion, one place: one table (or field), written by the services of one domain (`services/<domain>`); the other domains read it or call those services, never copy it nor write it.
+- No id of another row inside JSON: a link to a row is a foreign key (column or join table).
+- A stable id, never a position: an item is pointed at by its id (or a value that never changes, such as the day of an occurrence), never by its rank in a list.
+- A change of format is a migration that converts the stored rows, never a read of the old format kept in the code.
+- Constraints in the database: what the database can hold (unique, foreign key, not null, one target among several) is a database constraint, not only a check of the service.
+
+A breach of these rules, of the glossary or of the dependency directions in the current code is a discrepancy (rule 4 above): one entry per case, with its file, in `docs/discrepancies.md`.
+
 ## Where to look before writing
 
 The global rule « reuse before writing, never write the same thing twice » (`~/.claude/CLAUDE.md`) applies. In Ordo, the shared bricks are:
@@ -20,7 +32,7 @@ The global rule « reuse before writing, never write the same thing twice » (`~
 - API: `apps/api/src/services/core/**`, `apps/api/src/graphql/*.ts`, `apps/api/src/routes/http.ts`;
 - shared: `packages/shared/src/**` (re-exported by `@ordo/shared`).
 
-`docs/code-redundancies.md` lists only the redundancies still present; the shared bricks and their roles are in `docs/web/` and `docs/shared/`. Lint guards live in `apps/web/eslint.config.js`.
+`docs/code-redundancies.md` lists only the redundancies still present; the shared bricks and their roles are in `docs/web/` and `docs/shared/`. Lint guards live in `apps/web/eslint.config.js`, `apps/api/eslint.config.js` and `packages/shared/eslint.config.js` (shared rules: `packages/shared/eslint-rules.js`).
 
 ## Content first (see docs/ux.md)
 
@@ -32,10 +44,19 @@ Every UI change follows `docs/ux.md` (the UX rules, read it before any UI work).
 
 ## Other rules
 
-- Folder layout: web `features/<feature>/{api,pages,components,hooks,lib}`, web `components/<domain>`, `packages/shared/src/<domain>`, `apps/api/src/services/<domain>`.
+- Folder layout: web `features/<feature>/{api,pages,components,hooks,lib}`, web `components/<group>` by role (never by domain; generic bricks named after what they handle — `address`, `comments`, `people`, `recurrence`, `inheritance`, `money` — are kept), `packages/shared/src/<domain>`, `apps/api/src/services/<domain>`.
 - One shared component per UI role; forms in the side panel (`openFormPanel`), except very simple forms (alarms, timers, categories and other settings lists), edited in place in their card or row; modals only for confirmations, except a sub-form of a field opened from the panel (repetition, exceptions, hours) and the read preview of an agenda item (an event, an occurrence of a routine, a task: « Modifier » closes it and opens the panel).
 - Migrations are append-only and must run on PostgreSQL 9.6.
 - JSDoc on every function. Icons: `@phosphor-icons/react`.
 - The documents library (`features/library`, `services/library`) will be rewritten: leave it alone.
-- Duplicates: `npm run dup` (jscpd, `.jscpd.json`) must not report more clones after a change than before (currently 3 clones).
-- Checks: `npx tsc --noEmit` (api, shared), `npx tsc --noEmit -p tsconfig.app.json` and `npx eslint src` (web).
+
+## Definition of done
+
+Checked before every report:
+
+1. Full CI at the root, as the CI runs it: `npm run typecheck`, `npm test`, the API tests without `.env` (`npx vitest run --root apps/api`), the integration tests on the local database (`npm run test:db`: `DATABASE_URL` of `apps/api/.env`, migrations applied; the demo data are loaded again afterwards by the seed, the data typed by hand are not; never the account that administers the app, only the data of the workspaces), `npm run lint` (eslint of the three packages, then `docs/` by `npm run lint:docs`), `npm run build`, `npm run dup` (jscpd, `.jscpd.json`: no more clones than before, currently 3).
+2. Docs updated in the same change (behaviour, rule, message, UI string, component, hook, function, export).
+3. Discrepancies found go to `docs/discrepancies.md`, one entry per case, with its file.
+4. The callers of what changed are listed.
+5. The risky cases have tests.
+6. No mention of a lot, plan or decision in the code or the docs.
