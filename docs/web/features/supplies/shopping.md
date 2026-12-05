@@ -28,6 +28,7 @@ Constantes et documents :
 Hooks :
 
 - `useShoppingData()` : requête `shoppingDataKey` (`[...shoppingKey, 'data']`). Utilisé partout dans les achats, le stock, les fiches (`SheetPage`, `ChecklistPanel`, `SheetsSettings`), l'accueil (`LifeCards`). (partagé)
+- `useUnitUsage()` : requête `shoppingUnitUsageKey` (`shoppingUnitUsage`) : nombre d’éléments dans chaque unité, partout (produits, listes d’achats, stock, fiches, listes à cocher), en `Map` par id d’unité. Utilisé par `ShoppingUnits`.
 - `useShoppingLists(taskId = null)` : requête `[...shoppingListsKey, taskId]`, toutes les listes ou celles d'une tâche. Utilisé aussi par les tâches (`TaskBoard`, `use-task-columns`), les fiches et l'accueil. (partagé)
 - `useShoppingMutations()` : objet de mutations (toutes invalident `shoppingKey`, sauf `updateProduct`, `updateList` et `updateItem` : les champs changés seulement, l'élément rendu écrit dans le cache, rechargé ce que ces champs changent) :
   - catégories : `createCategory`, `updateCategory` (les champs changés ; ne recharge que les données des achats, `shoppingDataKey`, d'où les listes, les fiches et le stock la lisent), `deleteCategory`, `moveCategory` (optimiste, `moveInTree`) ;
@@ -164,7 +165,7 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/ShoppingUnits.tsx`
 
-- `ShoppingUnits()` : `SettingsList` « Unités » (`useUnitItems`), usage par libellé sur les produits et les éléments des listes. Utilisé par `ShoppingSettings`, `SheetsSettings` et `StockSettings`. Garde eslint : une `SettingsList` titrée « Unités » ailleurs est refusée. (partagé)
+- `ShoppingUnits()` : `SettingsList` « Unités » (`useUnitItems`), usage de chaque unité partout (`useUnitUsage` : produits, éléments des listes d’achats, articles du stock, éléments des fiches et des listes à cocher). Utilisé par `ShoppingSettings`, `SheetsSettings` et `StockSettings`. Garde eslint : une `SettingsList` titrée « Unités » ailleurs est refusée. (partagé)
 
 ### `components/TaskShopping.tsx`
 

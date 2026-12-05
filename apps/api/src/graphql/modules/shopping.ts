@@ -19,7 +19,12 @@ builder.prismaObjectFields('ShoppingCategory', (t) => ({
 
 labelObject('ShoppingStorage', { description: 'Storage mode of perishable products (fresh, frozen…).' });
 
-labelObject('ShoppingUnit', { description: 'Unit of quantity of the products and items (« kg », « boîte »…); they keep it as text.', colorDescription: 'Unused.' });
+labelObject('ShoppingUnit', { description: 'Unit of quantity of the products and items (shopping, stock, sheets, checklists) (« kg », « boîte »…); they keep it as text.', colorDescription: 'Unused.' });
+
+const UnitUsageRef = builder.objectRef<{ unitId: string; count: number }>('ShoppingUnitUsage').implement({
+  description: 'Rows in a unit: products, items of shopping lists, of the stock, of sheets and of checklists.',
+  fields: (t) => ({ unitId: t.exposeID('unitId'), count: t.exposeInt('count') }),
+});
 
 labelObject('ShoppingStore', { description: 'Store (or supplier) a product is bought at.' });
 
@@ -74,7 +79,7 @@ builder.prismaObject('ShoppingProduct', {
     autoStock: t.exposeBoolean('autoStock', { description: 'Added to the stock by itself once bought (else proposed).' }),
     stockLocationId: t.exposeID('stockLocationId', { nullable: true, description: 'Place it goes to in the stock.' }),
     ...boughtFields(t as unknown as Parameters<typeof boughtFields>[0]),
-    expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true, description: 'Date of the last purchase: once past, the product is marked missing.' }),
+    expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true, description: 'Expiry of the last purchase (the latest of its items), for information: the stock keeps the dates of its lots.' }),
     missing: t.exposeBoolean('missing'),
     lastPurchasedAt: t.expose('lastPurchasedAt', { type: 'DateTime', nullable: true }),
     lastPrice: t.float({ nullable: true, resolve: (product) => fromDecimal(product.lastPrice) }),
@@ -215,6 +220,11 @@ builder.queryFields((t) => ({
     type: ['ShoppingUnit'],
     description: 'Units of quantity, in their order.',
     resolve: (query) => prisma.shoppingUnit.findMany({ ...query, orderBy: BY_POSITION }),
+  }),
+  shoppingUnitUsage: t.field({
+    type: [UnitUsageRef],
+    description: 'Rows in each unit (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).',
+    resolve: () => shopping.unitUsage(),
   }),
   shoppingStorages: t.prismaField({
     type: ['ShoppingStorage'],

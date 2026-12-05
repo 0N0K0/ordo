@@ -346,18 +346,61 @@ export async function moveProducts(ids: string[], baseListId: string): Promise<n
 
 // Units ----------------------------------------------------------------------------------------------------------
 
-/** Units of quantity (the products and items keep theirs as text, and follow a renamed one): deleted below. */
+/**
+ * Rows that keep a unit as text (its label): products, items of shopping lists, items of the stock, items of sheets and
+ * items of checklists. A renamed unit is renamed in all of them, a deleted one removed from all of them.
+ */
+const UNIT_HOLDERS = ['shoppingProduct', 'shoppingItem', 'stockItem', 'sheetItem', 'checklistItem'] as const;
+
+/** Delegate of a model that keeps a unit as text: its rows rewritten, counted by unit. */
+interface UnitHolder {
+  updateMany(args: { where: { unit: string }; data: { unit: string | null } }): PromiseLike<unknown>;
+  groupBy(args: { by: ['unit']; where: { unit: { not: null } }; _count: { _all: true } }): PromiseLike<{ unit: string | null; _count: { _all: number } }[]>;
+}
+
+/**
+ * Delegates of the models that keep a unit as text, in a transaction or not.
+ * @param {Prisma.TransactionClient | typeof prisma} client Client.
+ * @returns {UnitHolder[]} Delegates.
+ */
+const unitHolders = (client: Prisma.TransactionClient | typeof prisma): UnitHolder[] => UNIT_HOLDERS.map((model) => client[model] as unknown as UnitHolder);
+
+/**
+ * Gives a unit another label (null: none) in every row that keeps it as text.
+ * @param {Prisma.TransactionClient} tx Transaction.
+ * @param {string} label Label kept by the rows.
+ * @param {string | null} next New label (null: no unit, the quantity stays).
+ * @returns {Promise<void>}
+ */
+async function relabelUnit(tx: Prisma.TransactionClient, label: string, next: string | null): Promise<void> {
+  for (const holder of unitHolders(tx)) await holder.updateMany({ where: { unit: label }, data: { unit: next } });
+}
+
+/** Units of quantity (the rows keep theirs as text, `UNIT_HOLDERS`, and follow a renamed one): deleted below. */
 const shoppingUnits = createLabelService<ShoppingUnit>(
   'shoppingUnit',
   { notFound: 'Unité', conflict: 'Une unité porte déjà ce libellé.' },
   {
     afterUpdate: async (tx, before, after) => {
-      if (after.label === before.label) return;
-      await tx.shoppingProduct.updateMany({ where: { unit: before.label }, data: { unit: after.label } });
-      await tx.shoppingItem.updateMany({ where: { unit: before.label }, data: { unit: after.label } });
+      if (after.label !== before.label) await relabelUnit(tx, before.label, after.label);
     },
   },
 );
+
+/**
+ * Rows in each unit, all those that keep it as text (`UNIT_HOLDERS`, archived ones included), matched by its label.
+ * @returns {Promise<{ unitId: string, count: number }[]>} Count of each unit.
+ */
+export async function unitUsage(): Promise<{ unitId: string; count: number }[]> {
+  const counts = new Map<string, number>();
+  for (const holder of unitHolders(prisma)) {
+    for (const group of await holder.groupBy({ by: ['unit'], where: { unit: { not: null } }, _count: { _all: true } })) {
+      counts.set(group.unit!, (counts.get(group.unit!) ?? 0) + group._count._all);
+    }
+  }
+  const units = await prisma.shoppingUnit.findMany({ select: { id: true, label: true } });
+  return units.map((unit) => ({ unitId: unit.id, count: counts.get(unit.label) ?? 0 }));
+}
 
 /**
  * Creates a unit of quantity, after the others.
@@ -369,7 +412,7 @@ export function createUnit(input: ShoppingStoreInput): Promise<ShoppingUnit> {
 }
 
 /**
- * Renames a unit: the products and items in it follow.
+ * Renames a unit: the rows in it follow (`UNIT_HOLDERS`).
  * @param {string} id Unit id.
  * @param {Partial<ShoppingStoreInput>} input Changes.
  * @returns {Promise<ShoppingUnit>} Unit.
@@ -379,17 +422,16 @@ export function updateUnit(id: string, input: Partial<ShoppingStoreInput>): Prom
 }
 
 /**
- * Deletes a unit: the products and items in it are left without one (their quantity stays).
+ * Deletes a unit: the rows in it (`UNIT_HOLDERS`) are left without one (their quantity stays).
  * @param {string} id Unit id.
  * @returns {Promise<void>}
  */
 export async function deleteUnit(id: string): Promise<void> {
   const unit = await findOrNotFound(prisma.shoppingUnit, id, 'Unité');
-  await prisma.$transaction([
-    prisma.shoppingProduct.updateMany({ where: { unit: unit.label }, data: { unit: null } }),
-    prisma.shoppingItem.updateMany({ where: { unit: unit.label }, data: { unit: null } }),
-    prisma.shoppingUnit.delete({ where: { id } }),
-  ]);
+  await prisma.$transaction(async (tx) => {
+    await relabelUnit(tx, unit.label, null);
+    await tx.shoppingUnit.delete({ where: { id } });
+  });
 }
 
 // Lists ----------------------------------------------------------------------------------------------------------

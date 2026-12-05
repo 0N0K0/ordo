@@ -4,8 +4,6 @@
 
 ## Incohérences entre le web et l’API
 
-- **Date de péremption d’un produit :** la description GraphQL de `ShoppingProduct.expiresAt` dit qu’une fois la date passée le produit est marqué manquant ; aucun code ni tâche de fond ne le fait. Voir [Règles des achats](business-rules/supplies/shopping.md). _il faut enlever la doc, un produit périmé n'est pas forcément manquant_
-
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version).
 
 ## Routines changées ensemble
@@ -54,8 +52,6 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 - **Libellé fixe** : la garde eslint ne voit que le texte « Libellé » (pas « Nom » ni un libellé calculé).
 
 
-- **Unité renommée ou supprimée :** les unités se règlent aussi dans les paramètres des fiches et de l’inventaire, mais renommer une unité ne la renomme que dans les produits et les éléments des listes d’achats, et la supprimer ne la retire que d’eux : les éléments de fiches, les articles du stock et les éléments des listes à cocher gardent l’ancien libellé (leur usage n’est donc pas compté). Une notion à deux endroits : chaque ligne garde le libellé de son unité en texte (`unit`), pas son identifiant, et `services/shopping/shopping.ts` réécrit ces textes (`updateMany` sur `unit`). Voir [Règles des achats](business-rules/supplies/shopping.md#unités). _à confirmer_
-- **Décocher un achat :** retire aussi du stock ce qui avait été ajouté à la main par « Ajouter au stock ». Voir [Règles du stock](business-rules/supplies/stock.md). _à corriger_
 - **Commentaires d’un mail :** sans clé étrangère, ils ne sont pas supprimés avec le mail, et le mail n’est pas vérifié à l’ajout (seul un identifiant vide est refusé). Voir [Règles des commentaires](business-rules/cross-cutting/comments.md). _à corriger_
 - **Programmer un mail pendant l’heure vécue deux fois :** au passage à l’heure d’hiver à Paris (02:00–03:00 vécue deux fois), le sélecteur de « Envoyer plus tard » compare des heures de Paris sans distinguer les deux passages : un moment à venir du second passage peut être refusé au clic (« Choisissez un moment à venir. »). Voir [Mails](features/resources/mail.md#programmer). _à corriger_
 - **Personnes liées dans des états différents :** un contributeur et sa relation déjà enregistrés l'un archivé, l'autre non, le restent (aucune migration ne les aligne) ; le prochain archivage ou la prochaine restauration de l'un met l'autre dans le même état. Voir [Archivage](business-rules/cross-cutting/archiving.md#personnes-liées). _passer, rien n'est archivé pour l'instant en prod_

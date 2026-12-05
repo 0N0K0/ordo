@@ -105,7 +105,7 @@ Table des inventaires, les plus récents d'abord : « Date », « Emplacement »
 - Élément coché acheté sur une liste (tableau, mode collecte, livraison réceptionnée) :
   - référence suivie avec ajout automatique : l'achat entre dans le stock tout seul (quantité de l'élément, ou 1 ; emplacement de la référence ; date de l'élément) ;
   - référence suivie sans ajout automatique : le panneau « Ajouter au stock » s'ouvre ;
-  - décoché : ce que l'achat avait mis dans le stock en est retiré, sans trace dans l'historique.
+  - décoché : ce que l'ajout automatique avait mis dans le stock en est retiré, sans trace dans l'historique ; ce qui a été ajouté par « Ajouter au stock » y reste.
 - Panneau « Ajouter au stock » (`StockPurchaseForm`, aussi par « Ajouter au stock… » sur un élément ou une sélection) : « Ce qui est acheté entre dans le stock ; les dates de péremption créent des lots. » Pour chaque élément : « Quantité » (celle de l'élément, ou 1), « Emplacement » (celui de la référence ; s'il est archivé, le premier emplacement non archivé), « Date de péremption » (celle de l'élément). Boutons « Plus tard » et « Ajouter au stock » (toast « Ajouté au stock. »). Les lignes à 0 sont ignorées.
 - Colonne « En stock » d'une liste d'achats : quantité en stock de la référence (tous ses articles).
 

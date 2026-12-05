@@ -2848,8 +2848,8 @@ model ShoppingStorage {
 }
 
 /// Base list ("liste type"): products usually bought together (food, school supplies, children's clothes…).
-/// Unit of quantity of the shopping products and items (« kg », « boîte »…), set per workspace; products and items
-/// keep their unit as text (renaming a unit renames it there).
+/// Unit of quantity (« kg », « boîte »…), set per workspace; products, items of shopping lists, of the stock, of sheets
+/// and of checklists keep their unit as text (renaming a unit renames it there).
 model ShoppingUnit {
   id          String    @id @default(cuid())
   label       String
@@ -3145,6 +3145,8 @@ model StockMovement {
   note            String?
   shoppingItemId  String?
   shoppingItem    ShoppingItem?     @relation(fields: [shoppingItemId], references: [id], onDelete: SetNull)
+  /// Added by hand (« Ajouter au stock ») from an item of a shopping list: kept when the item is unticked.
+  manual          Boolean           @default(false)
   sheetId         String?
   sheet           Sheet?            @relation(fields: [sheetId], references: [id], onDelete: SetNull)
   checklistItemId String?

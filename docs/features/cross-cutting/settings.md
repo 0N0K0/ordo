@@ -139,7 +139,7 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | « Catégories »            | Catégories des produits, en arborescence (aussi dans les paramètres des fiches et de l’inventaire) ; une catégorie peut être réservée à certaines références ; son usage compte les produits, les éléments des listes et des fiches et les articles du stock. |
 | « Magasins »              | « Où vous achetez les produits. » (PERSO) / « Magasins et fournisseurs des produits. » (PRO).                                   |
-| « Unités »                | Unités de quantité (aussi dans les paramètres des fiches et de l’inventaire) ; renommer une unité la renomme dans les produits et les listes. |
+| « Unités »                | Unités de quantité (aussi dans les paramètres des fiches et de l’inventaire) ; renommer une unité la renomme partout : achats, stock, fiches et listes à cocher. |
 | « Modes de conservation » | Frais, congélation, à l’abri de la lumière…                                                                                     |
 | « Colonnes des nouvelles vues : … » | En dernier : « Références », « Listes », « Une liste ». |
 

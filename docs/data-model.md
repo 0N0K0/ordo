@@ -210,14 +210,14 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : listes de réglages des produits et éléments ; la catégorie est en arbre.
 - **Où** : `ShoppingCategory`, `ShoppingStore`, `ShoppingStorage`, `ShoppingUnit` (listes de réglages ; unités par défaut posées par `services/workspaces/workspaces.ts`).
-- **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; une unité est gardée en texte par les produits et éléments (la renommer la renomme chez eux).
+- **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; une unité est gardée en texte par les produits, les éléments des listes d’achats, les articles du stock, les éléments des fiches et des listes à cocher (la renommer la renomme chez eux tous, la supprimer la leur retire).
 - **Règles** : [Achats](business-rules/supplies/shopping.md).
 
 ### Stock : emplacement, article, lot, mouvement, inventaire
 
 - **Définition** : un **article** est suivi en stock (un produit, ou un article propre), rangé à un **emplacement** ; sa quantité est celle de ses **lots** ; chaque changement est un **mouvement** ; un **inventaire** compte les quantités un jour.
 - **Où** : `StockLocation` (liste de réglages, en arbre), `StockItem`, `StockLot`, `StockMovement`, `StockCount` (`services/shopping/stock.ts`).
-- **Forme** : lot : `quantity`, `expiresAt` ; mouvement : `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, origine (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId`).
+- **Forme** : lot : `quantity`, `expiresAt` ; mouvement : `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, origine (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId`), `manual` (un achat ajouté à la main, gardé quand l’élément est décoché).
 - **Invariants** : lots et mouvements partent avec leur article (cascade).
 - **Règles** : [Stock](business-rules/supplies/stock.md).
 

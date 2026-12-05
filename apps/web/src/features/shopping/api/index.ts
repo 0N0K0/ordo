@@ -1,4 +1,4 @@
-import { shoppingDataKey, shoppingKey, shoppingListsKey } from '../../../lib/query-keys';
+import { shoppingDataKey, shoppingKey, shoppingListsKey, shoppingUnitUsageKey } from '../../../lib/query-keys';
 import { itemTouchedKeys, listTouchedKeys } from '../lib/touched-keys';
 import { treasuryKey } from '../../treasury/api';
 import type { QueryClient } from '@tanstack/react-query';
@@ -379,6 +379,26 @@ export function useShoppingData() {
   return useQuery({ queryKey: shoppingDataKey, queryFn: () => execute(ShoppingDataDocument) });
 }
 
+const ShoppingUnitUsageDocument = graphql(`
+  query ShoppingUnitUsage {
+    shoppingUnitUsage {
+      unitId
+      count
+    }
+  }
+`);
+
+/**
+ * Rows in each unit of quantity (products, items of shopping lists, of the stock, of sheets and of checklists).
+ * @returns {UseQueryResult} Query state: count by unit id.
+ */
+export function useUnitUsage() {
+  return useQuery({
+    queryKey: shoppingUnitUsageKey,
+    queryFn: async () => new Map((await execute(ShoppingUnitUsageDocument)).shoppingUnitUsage.map((usage) => [usage.unitId, usage.count])),
+  });
+}
+
 /**
  * Shopping lists, latest first: all, or those of a task.
  * @param {string | null} [taskId] Task. Optional.
@@ -508,10 +528,10 @@ export function useShoppingMutations() {
         }),
     ),
     createProduct: useShoppingMutation(async (input: ShoppingProductInput) => (await execute(CreateProduct, { input: productVariables(input) })).createShoppingProduct),
-    // Some fields of a product, shown at once: the product written from the answer, nothing reloaded (the lists keep
-    // their copy).
+    // Some fields of a product, shown at once: the product written from the answer; its unit, the usage of the units
+    // reloaded (the lists keep their copy).
     updateProduct: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingProductInput> }) => (await execute(UpdateProduct, variables)).updateShoppingProduct, {
-      invalidate: [],
+      invalidate: ({ input }) => touchedKeys(input, { unit: [shoppingUnitUsageKey] }, []),
       holds: [shoppingDataKey],
       optimistic: (client, { id, input }) => patchProducts(client, (product) => (product.id === id ? { ...product, ...cached(input) } : null)),
       written: (client, saved) => patchProducts(client, (product) => (product.id === saved.id ? saved : null)),

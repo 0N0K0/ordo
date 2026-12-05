@@ -50,8 +50,9 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 ### Unités
 
 - Même service de libellés, libellé unique (« Une unité porte déjà ce libellé. »), couleur inutilisée (`gray` par défaut).
-- Les produits et éléments gardent l'unité **en texte**. Renommer une unité renomme ce texte sur tous les produits et éléments des listes qui l'avaient (même transaction).
-- Supprimer une unité vide l'unité des produits et éléments qui l'avaient (leur quantité reste).
+- Les produits, les éléments des listes d'achats, les articles du stock, les éléments des fiches et les éléments des listes à cocher gardent l'unité **en texte** (`UNIT_HOLDERS`). Renommer une unité renomme ce texte partout où il était (même transaction).
+- Supprimer une unité la retire de tout ce qui l'avait (leur quantité reste).
+- Usage d'une unité (`unitUsage`, requête `shoppingUnitUsage`) : le nombre de lignes de ces cinq sortes qui l'ont (archivées comprises), par son libellé.
 - Un nouvel espace commence avec les unités `DEFAULT_SHOPPING_UNITS` (« pièce », « kg », « g », « L », « cl », « boîte », « paquet », « bouteille », « sachet », « lot », « rouleau », « carton », « paire »), si l'espace n'en a aucune (`services/workspaces/workspaces.ts`).
 
 ### Archivage des paramètres
@@ -81,7 +82,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 - `setShoppingProductsMissing(ids, missing)` : tous les produits doivent exister et ne pas être archivés.
 - Cocher acheté un élément issu d'un produit : le produit n'est plus manquant, `lastPurchasedAt` = maintenant, `lastPrice` = prix unitaire de l'élément (s'il en a un). Décocher : le produit redevient manquant (sa date et son prix de dernier achat restent).
-- Date du produit (`expiresAt`) : recalculée à chaque achat ou modification d'un élément acheté : la date la plus tardive parmi les éléments achetés de ce produit **sur la liste de son dernier achat** (null sans achat). Elle est pour information ; le stock garde les dates de ses lots. La description GraphQL annonce « once past, the product is marked missing », mais aucun code ni tâche de fond ne le fait.
+- Date du produit (`expiresAt`) : recalculée à chaque achat ou modification d'un élément acheté : la date la plus tardive parmi les éléments achetés de ce produit **sur la liste de son dernier achat** (null sans achat). Elle est pour information ; le stock garde les dates de ses lots. Une date passée ne marque pas le produit manquant : un produit périmé n'est pas forcément manquant.
 
 ### Déplacement vers une autre référence
 

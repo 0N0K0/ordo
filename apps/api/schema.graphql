@@ -4413,6 +4413,11 @@ type Query {
   shoppingStorages: [ShoppingStorage!]!
   shoppingStores: [ShoppingStore!]!
 
+  """
+  Rows in each unit (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).
+  """
+  shoppingUnitUsage: [ShoppingUnitUsage!]!
+
   """Units of quantity, in their order."""
   shoppingUnits: [ShoppingUnit!]!
 
@@ -6009,7 +6014,9 @@ type ShoppingProduct {
   """Used up (taken from the stock by sheets and checklists)."""
   consumable: Boolean!
 
-  """Date of the last purchase: once past, the product is marked missing."""
+  """
+  Expiry of the last purchase (the latest of its items), for information: the stock keeps the dates of its lots.
+  """
   expiresAt: Date
   id: ID!
   label: String!
@@ -6100,7 +6107,7 @@ type ShoppingStore {
 }
 
 """
-Unit of quantity of the products and items (« kg », « boîte »…); they keep it as text.
+Unit of quantity of the products and items (shopping, stock, sheets, checklists) (« kg », « boîte »…); they keep it as text.
 """
 type ShoppingUnit {
   """Archived: hidden by default, read only."""
@@ -6114,6 +6121,14 @@ type ShoppingUnit {
   id: ID!
   label: String!
   position: Int!
+}
+
+"""
+Rows in a unit: products, items of shopping lists, of the stock, of sheets and of checklists.
+"""
+type ShoppingUnitUsage {
+  count: Int!
+  unitId: ID!
 }
 
 """Period of a project the tasks of its project tree are planned in."""

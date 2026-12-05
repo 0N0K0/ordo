@@ -203,7 +203,7 @@ Barre latérale « Paramètres des achats » (pages `/shopping` et `/shopping/:i
 
 - « Catégories » : arbre ; glisser une catégorie sur une autre pour l'y ranger ; une sous-catégorie sans couleur prend celle de sa parente ; champ « Références » (aucune : toutes ; une sous-catégorie sans liste prend celles de sa parente) ; badges des références de chaque catégorie ; nombre de produits, éléments des listes et des fiches et articles du stock qui l'utilisent.
 - « Magasins » : nom, couleur, image ; usage en nombre de produits et éléments.
-- « Unités » : nom et image, sans couleur ; usage en nombre de produits et éléments des listes ; « Renommer une unité la renomme dans les produits et les listes. » ; un nouvel espace commence avec « pièce », « kg », « g », « L », « cl », « boîte », « paquet », « bouteille », « sachet », « lot », « rouleau », « carton », « paire ».
+- « Unités » : nom et image, sans couleur ; usage en nombre d’éléments qui l’ont, partout (produits, listes d’achats, stock, fiches, listes à cocher) ; « Renommer une unité la renomme partout : achats, stock, fiches et listes à cocher. » ; un nouvel espace commence avec « pièce », « kg », « g », « L », « cl », « boîte », « paquet », « bouteille », « sachet », « lot », « rouleau », « carton », « paire ».
 - « Modes de conservation » : « Comment se conservent les produits périssables : frais, congélation, à l'abri de la lumière… ».
 - Chaque liste : ajout, modification, archivage, suppression, ordre manuel (voir [Paramètres](../cross-cutting/settings.md)).
 - En dernier, « Colonnes des nouvelles vues » des tableaux « Références », « Listes » et « Une liste » : colonnes et ordre avec lesquels démarrent leurs nouvelles vues ([Colonnes des nouvelles vues](../cross-cutting/settings.md#colonnes-des-nouvelles-vues)).
@@ -211,7 +211,7 @@ Barre latérale « Paramètres des achats » (pages `/shopping` et `/shopping/:i
 ## Ce qui se passe automatiquement
 
 - Cocher un élément acheté : son produit n'est plus « Manque », sa date et son prix de dernier achat sont mis à jour ; décoché, il manque à nouveau.
-- Produit suivi en stock avec « Ajout auto au stock » : l'achat entre dans le stock sans question (et en sort si on décoche).
+- Produit suivi en stock avec « Ajout auto au stock » : l'achat entre dans le stock sans question (et en sort si on décoche ; ce qui a été ajouté par « Ajouter au stock » y reste).
 - Liste dont toutes les tâches sont fermées : affichée « Clôturée ».
 
 Pas de tâche de fond pour les achats.

@@ -120,12 +120,12 @@ Parmi les articles **non archivés** du même produit (ou, sans produit, de mêm
 
 ### Ajout d'un achat (`addStockPurchase`)
 
-`stockPurchaseSchema` : élément de liste (« Élément introuvable. »), quantité > 0 (« Quantité positive attendue. »), emplacement facultatif existant et non archivé, date facultative (sinon celle de l'élément). L'entrée est un mouvement « Achat » lié à l'élément.
+`stockPurchaseSchema` : élément de liste (« Élément introuvable. »), quantité > 0 (« Quantité positive attendue. »), emplacement facultatif existant et non archivé, date facultative (sinon celle de l'élément). L'entrée est un mouvement « Achat » lié à l'élément, ajouté à la main (`manual`) : décocher l'élément ne le reprend pas.
 
 ### Ajout automatique et reprise (`syncPurchaseStock`)
 
-- Élément coché acheté (sur la liste ou par la réception d'une livraison) : si sa référence est suivie en stock **et** en ajout automatique, et que l'élément n'a encore aucun mouvement de stock, il entre : sa quantité (1 sans quantité ou à 0), à l'emplacement de la référence, à la date de l'élément.
-- Élément décoché : tous les mouvements liés à cet élément (automatiques ou ajoutés à la main par « Ajouter au stock ») sont repris : les entrées ressortent (des lots qui périment le plus tôt), les sorties rentrent dans leur lot ; ces mouvements sont supprimés, ainsi que les corrections « Annulé » créées dans la dernière minute pour les mêmes articles : rien ne reste dans l'historique.
+- Élément coché acheté (sur la liste ou par la réception d'une livraison) : si sa référence est suivie en stock **et** en ajout automatique, et que l'élément n'a encore aucun mouvement de stock (un ajout à la main par « Ajouter au stock » compte : l'achat n'entre pas deux fois), il entre : sa quantité (1 sans quantité ou à 0), à l'emplacement de la référence, à la date de l'élément.
+- Élément décoché : les mouvements ajoutés automatiquement pour cet élément sont repris : les entrées ressortent (des lots qui périment le plus tôt), les sorties rentrent dans leur lot ; ces mouvements sont supprimés, ainsi que les corrections « Annulé » que cette reprise vient de créer (celles d'une reprise d'avant restent) : rien ne reste dans l'historique. Ceux ajoutés à la main par « Ajouter au stock » (`manual`) restent : l'achat a bien eu lieu. Les mouvements d'avant cette distinction ne se distinguent pas : ils sont tous repris.
 
 ### Quantité en stock d'une référence
 

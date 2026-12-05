@@ -4923,6 +4923,11 @@ export type DeleteShoppingItemMutationVariables = Exact<{
 
 export type DeleteShoppingItemMutation = { deleteShoppingItem: boolean };
 
+export type ShoppingUnitUsageQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type ShoppingUnitUsageQuery = { shoppingUnitUsage: Array<{ unitId: string, count: number }> };
+
 export type StockLocationsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -11967,6 +11972,14 @@ export const DeleteShoppingItemDocument = new TypedDocumentString(`
   deleteShoppingItem(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteShoppingItemMutation, DeleteShoppingItemMutationVariables>;
+export const ShoppingUnitUsageDocument = new TypedDocumentString(`
+    query ShoppingUnitUsage {
+  shoppingUnitUsage {
+    unitId
+    count
+  }
+}
+    `) as unknown as TypedDocumentString<ShoppingUnitUsageQuery, ShoppingUnitUsageQueryVariables>;
 export const StockLocationsDocument = new TypedDocumentString(`
     query StockLocations {
   stockLocations {
