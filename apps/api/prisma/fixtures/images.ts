@@ -1,5 +1,4 @@
 import sharp from 'sharp';
-import { storeIcon } from '../../src/services/core/icons';
 
 /**
  * Initials of a name (two letters at most).
@@ -24,14 +23,12 @@ const badge = (name: string, color: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><circle cx="64" cy="64" r="64" fill="${color}"/><text x="64" y="80" font-family="Helvetica, Arial, sans-serif" font-size="48" font-weight="700" fill="#ffffff" text-anchor="middle">${initials(name)}</text></svg>`;
 
 /**
- * Stores an icon (logo of a client, of a project, avatar of a contributor) with the initials of a name.
+ * Icon (logo of a client, of a project, avatar of a contributor) with the initials of a name, as the services store it.
  * @param {string} name Name.
  * @param {string} color Background color.
- * @returns {Promise<string>} Icon id.
+ * @returns {File} SVG file.
  */
-export async function initialsIcon(name: string, color: string): Promise<string> {
-  return storeIcon(new File([badge(name, color)], 'icone.svg', { type: 'image/svg+xml' }));
-}
+export const initialsFile = (name: string, color: string): File => new File([badge(name, color)], 'icone.svg', { type: 'image/svg+xml' });
 
 /**
  * Logo of a company, as a PNG file (the accounting documents take PNG or JPEG only).

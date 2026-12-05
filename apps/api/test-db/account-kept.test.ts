@@ -3,9 +3,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { unscopedPrisma } from '../src/db';
 import { appAccount } from '../prisma/fixtures/factories';
+import { demoIssues } from './demo-coherence';
 
 // The account that administers the app (made by `npm run user:create`) never changes: the seed (its purge, then the
-// loading of the demo data) empties and fills the workspaces only, never its row (username, email, password).
+// loading of the demo data) empties and fills the workspaces only, never its row (username, email, password). The demo
+// data it loads hold together, read back from the database (`demo-coherence.ts`).
 
 /** Folder of the API, where the seed runs from (its `.env`). */
 const API = fileURLToPath(new URL('..', import.meta.url));
@@ -29,5 +31,11 @@ describe('compte administrateur', () => {
 
     expect(await accountRow(account.id)).toEqual(before);
     expect(await unscopedPrisma.user.count()).toBe(count);
+  });
+});
+
+describe('données de démo', () => {
+  it('hold together as the seed wrote them: workspaces, projects, people, time, ticks, exceptions, invoices', { timeout: 120_000 }, async () => {
+    expect(await demoIssues()).toEqual([]);
   });
 });

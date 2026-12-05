@@ -311,16 +311,16 @@ const FIXTURE_SYNTAX_RULES = [
     message: 'Utiliser treasuryCategoryIds() (fixtures/factories).',
   },
   {
-    selector: "CallExpression[callee.property.name='find'] > ArrowFunctionExpression > LogicalExpression:has(BinaryExpression[operator='==='][left.property.name='clientId']):has(BinaryExpression[left.property.name='parentId'][right.value=null])",
-    message: 'Utiliser clientRootProject(projects, clientId, activeOnly ?) (fixtures/factories).',
-  },
-  {
-    // An event, its exceptions, a routine or an alarm written by hand (through the client or `modelDelegate`) skips the checks of its service.
+    // A row of the demo written by hand (through the client or `modelDelegate`) skips the checks of its service.
     selector:
-      "CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|upsert)$/]:matches([callee.object.property.name=/^(calendarEvent|calendarEventException|routine|alarm)$/], [callee.object.callee.name='modelDelegate'][callee.object.arguments.0.value=/^(calendarEvent|calendarEventException|routine|alarm)$/])",
-    message: 'Utiliser calendarEventFactory (exceptions : `written`, ou les services de l’agenda), routineFactory ou alarmFactory (fixtures/factories) : la donnée passe par son service et ses contrôles.',
+      "CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|upsert)$/]:matches([callee.object.property.name=/^(calendarEvent|calendarEventException|routine|routineCheck|alarm|task|taskComment|taskBlock|project|client|contributor|milestone|sprint|timeEntry|workSchedule|calendar|dashboard|dashboardChart|treasuryEntry|accountingDocument|documentReminder)$/], [callee.object.callee.name='modelDelegate'][callee.object.arguments.0.value=/^(calendarEvent|calendarEventException|routine|routineCheck|alarm|task|taskComment|taskBlock|project|client|contributor|milestone|sprint|timeEntry|workSchedule|calendar|dashboard|dashboardChart|treasuryEntry|accountingDocument|documentReminder)$/])",
+    message:
+      'Passer par le service du domaine ou par une fabrique (fixtures/factories : projectFactory, taskFactory, timeEntryFactory, workScheduleFactory, calendarEventFactory, routineFactory, alarmFactory) : la donnée passe par ses contrôles.',
   },
 ];
+
+// The demo data are written out, the same on every run: no generated text nor random values.
+const NO_FAKER = { group: ['@faker-js/faker', '@faker-js/faker/**'], message: 'Données de démo écrites (fixtures/scenario*.ts) : ni texte généré, ni valeur au hasard.' };
 
 // The API never imports the code of the web (the web reads the API through GraphQL and HTTP only).
 const NO_WEB_CODE = { group: ['**/apps/web/**', '**/web/src/**', '@ordo/web', '@ordo/web/**'], message: "L'API n'importe pas le code du web." };
@@ -362,7 +362,10 @@ export default defineConfig([
   },
   {
     files: ['prisma/**/*.ts', 'test-db/**/*.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...FIXTURE_SYNTAX_RULES] },
+    rules: {
+      'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...FIXTURE_SYNTAX_RULES],
+      'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, NO_FAKER] }],
+    },
   },
   {
     files: ['src/services/**/*.ts'],

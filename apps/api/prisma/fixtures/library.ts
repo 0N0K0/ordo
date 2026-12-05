@@ -1,5 +1,5 @@
 import { prisma } from '../../src/db';
-import type { Project } from '../../src/generated/prisma/client';
+import { idOf, type Refs } from './load-workspace';
 import { addFiles, addLink, createFolder } from '../../src/services/library/library';
 import { addProjectFiles, addProjectLink } from '../../src/services/projects/project-resources';
 import { pdfFile } from './mail';
@@ -14,14 +14,13 @@ import { pdfFile } from './mail';
 const file = (name: string, content: string, type: string) => new File([content], name, { type });
 
 /**
- * Library and documents of the projects: folders (with sub-folders), files and links in them and at the root, one
- * document supporting a movement of the treasury; links (mock-ups, repository, specifications) and files of the
- * active root projects. After the team (the movement it supports).
- * @param {object} input Data of the other fixtures.
- * @param {Project[]} input.projects Projects.
- * @returns {Promise<void>}
+ * Library and documents of the projects of the agency: folders (with sub-folders), files and links in them and at the
+ * root, the invoice supporting a line of a movement of the treasury (given to its movement when created); links
+ * (mock-ups, repository, test server) and files of the projects going on. Before the treasury.
+ * @param {Refs} refs References of the professional workspace.
+ * @returns {Promise<Map<string, string>>} Documents supporting movements, by their key in the story.
  */
-export async function seedLibrary({ projects }: { projects: Project[] }): Promise<void> {
+export async function seedLibrary(refs: Refs): Promise<Map<string, string>> {
   // --- Library ----------------------------------------------------------------------------------------
   const admin = await createFolder('Administratif', null);
   const insurance = await createFolder('Assurances', admin.id);
@@ -42,20 +41,17 @@ export async function seedLibrary({ projects }: { projects: Project[] }): Promis
   await addLink(null, { title: 'Drive partagé', url: 'https://drive.example.com/atelier', note: 'Dossier partagé avec l’équipe.' });
   await addFiles(null, [file('Numéros utiles.txt', 'Accueil : 04 78 00 00 00\nInformatique : 04 78 00 00 01\n', 'text/plain')]);
 
-  // The receipt supports the purchase of the team fixtures.
-  const purchase = await prisma.treasuryEntry.findFirst({ where: { label: 'Clavier et souris' }, select: { id: true } });
-  if (purchase && receipt) await prisma.treasuryEntry.update({ where: { id: purchase.id }, data: { libraryDocuments: { connect: { id: receipt.id } } } });
 
   // --- Documents of the projects ------------------------------------------------------------------------
-  const roots = projects.filter((project) => project.parentId === null && !project.archivedAt);
-  for (const [index, project] of roots.slice(0, 4).entries()) {
+  for (const [index, key] of ['fournil', 'cabinet-maintenance', 'rhone-intranet', 'atelier-site'].entries()) {
+    const project = await prisma.project.findUniqueOrThrow({ where: { id: idOf(refs.projects, key, 'projet') } });
     const slug = project.label
       .normalize('NFD')
       .replace(/[^\w\s-]/g, '')
       .trim()
       .toLowerCase()
       .replace(/\s+/g, '-');
-    await addProjectLink(project.id, { label: 'Maquettes', url: `https://www.figma.com/file/${slug}`, note: index === 0 ? 'Version validée par le client le mois dernier.' : null });
+    await addProjectLink(project.id, { label: 'Maquettes', url: `https://www.figma.com/file/${slug}`, note: index === 0 ? 'Version validée par le client.' : null });
     await addProjectLink(project.id, { label: 'Dépôt de code', url: `https://github.com/atelier-demo/${slug}`, note: null });
     if (index % 2 === 0) await addProjectLink(project.id, { label: 'Recette', url: `https://recette.example.com/${slug}`, note: 'Accès : demo / demo' });
     await addProjectFiles(project.id, [
@@ -63,4 +59,5 @@ export async function seedLibrary({ projects }: { projects: Project[] }): Promis
       file('Notes de lancement.md', `# ${project.label}\n\n- Objectifs\n- Planning\n- Contacts\n`, 'text/markdown'),
     ]);
   }
+  return new Map(receipt ? [['keyboard-invoice', receipt.id]] : []);
 }
