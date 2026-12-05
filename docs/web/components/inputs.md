@@ -8,15 +8,20 @@ Champs de formulaire partagés : montants, quantités, couleurs, icônes, sélec
 
 - `FRENCH_NUMBER_FORMAT` : séparateurs d'un nombre saisi, les mêmes partout : `{ decimalSeparator: ',', thousandSeparator: ' ' }` (« 1 000,5 »), à étaler dans un `NumberInput`. Imposé par eslint.
 - `optionalNumber(value)` : nombre saisi dans un champ facultatif : `null` quand le champ est vidé ou pas encore un nombre (le `NumberInput` donne alors du texte).
+- `typedNumber(value)` : nombre d'un texte que donne le `NumberInput` pendant la saisie d'une décimale (« 12, », « 1,50 » arrivent en textes `12.`, `1.50`) : le nombre, ou le texte quand ce n'en est pas encore un (vide, « - »). Utilisé par `DecimalInput`.
 - `optionalNumberProps(form, field)` : props d'un `NumberInput` facultatif d'un formulaire Mantine : valeur (vide pour aucune), erreur, et `null` enregistré quand on vide le champ. Utilisé par le stock, les achats, les routines, les alarmes.
+
+### `DecimalInput`
+
+Champ de nombre à décimales, séparateurs français (« 1 000,5 ») : ce qui est tapé reste tel quel tant que le champ est utilisé (« 12, », « 1,50 »), et son nombre est transmis à chaque frappe (12, 1,5), jamais un texte qui en est un (`typedNumber`) ; la valeur reçue revient quand on quitte le champ. Props : celles de `NumberInput`. Base de `AmountInput`, `QuantityInput`, `EffortInput`, `MultiplierInput`, du pourcentage d'acompte et des heures par jour de la facturation du temps. Imposé par eslint : pas de `decimalScale` sur un `NumberInput`.
 
 ### `AmountInput`
 
-Champ de montant : saisi avec jusqu'à 4 décimales (prix unitaire de 1,879 €), affiché arrondi à 2 hors du champ (« 1,88 € », `round2`), séparateurs français, suivi du symbole de sa devise (`currencySymbol`). Props : celles de `NumberInput`, plus `currency` (code ISO, défaut `EUR` ; `null` : pas de symbole ; un `suffix` donné l'emporte). Utilisé par la facturation, la trésorerie, les achats, les cellules de `data-table`.
+Champ de montant (`DecimalInput`) : saisi avec jusqu'à 4 décimales (prix unitaire de 1,879 €), affiché arrondi à 2 hors du champ (« 1,88 € », `round2`), séparateurs français, suivi du symbole de sa devise (`currencySymbol`). Props : celles de `NumberInput`, plus `currency` (code ISO, défaut `EUR` ; `null` : pas de symbole ; un `suffix` donné l'emporte). Utilisé par la facturation, la trésorerie, les achats, les cellules de `data-table`.
 
 ### `QuantityInput`
 
-Champ de quantité (stock, achats, facturation) : 3 décimales au plus, séparateurs français, unité après (`unit`). Props de `NumberInput` en plus.
+Champ de quantité (`DecimalInput` ; stock, achats, facturation) : 3 décimales au plus, séparateurs français, unité après (`unit`). Props de `NumberInput` en plus.
 
 ## Sélections
 

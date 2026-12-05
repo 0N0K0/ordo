@@ -24,6 +24,24 @@ export default defineConfig([
       '@typescript-eslint/no-use-before-define': ['error', { functions: false, classes: true, variables: true, typedefs: false, ignoreTypeReferences: true, enums: true }],
     },
   },
+  {
+    // The shared code runs in the browser and on the server: it imports neither the apps nor their frameworks, nor
+    // the modules of Node.
+    files: ['src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/apps/**', '@ordo/*', 'react', 'react-*', 'react/*', '@mantine/*', '@tanstack/*', '@prisma/*', 'prisma', 'express', 'graphql', '@pothos/*', 'node:*'],
+              message: 'Le code partagé ne dépend ni des apps (web, API), ni de leurs bibliothèques, ni de Node : il tourne dans le navigateur et sur le serveur.',
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Tests build instants and dates by hand on purpose (around a change of time, in another zone).
   { files: ['test/**/*.ts'], rules: { 'no-restricted-syntax': 'off' } },
   planReferencesConfig(['**/*.{ts,js}']),

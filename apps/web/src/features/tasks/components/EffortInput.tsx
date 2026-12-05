@@ -1,5 +1,5 @@
-import { NumberInput, type NumberInputProps } from '@mantine/core';
-import { FRENCH_NUMBER_FORMAT } from '../../../components/inputs/number-format';
+import type { NumberInputProps } from '@mantine/core';
+import { DecimalInput } from '../../../components/inputs/DecimalInput';
 
 /**
  * « Effort » field of a task, the same everywhere: a positive number, two decimals, a decimal comma.
@@ -7,5 +7,5 @@ import { FRENCH_NUMBER_FORMAT } from '../../../components/inputs/number-format';
  * @returns {JSX.Element} Field.
  */
 export function EffortInput(props: NumberInputProps) {
-  return <NumberInput label="Effort" min={0} decimalScale={2} {...FRENCH_NUMBER_FORMAT} {...props} />;
+  return <DecimalInput label="Effort" min={0} decimalScale={2} {...props} />;
 }

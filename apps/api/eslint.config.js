@@ -311,10 +311,38 @@ const FIXTURE_SYNTAX_RULES = [
     message: 'Utiliser treasuryCategoryIds() (fixtures/factories).',
   },
   {
-    selector: "CallExpression[callee.property.name='find'] > ArrowFunctionExpression > LogicalExpression:has(BinaryExpression[operator='==='][left.property.name='clientId']):has(BinaryExpression[left.property.name='parentId'][right.value=null])",
-    message: 'Utiliser clientRootProject(projects, clientId, activeOnly ?) (fixtures/factories).',
+    // A row of the demo written by hand (through the client or `modelDelegate`) skips the checks of its service.
+    selector:
+      "CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|upsert)$/]:matches([callee.object.property.name=/^(calendarEvent|calendarEventException|routine|routineCheck|alarm|task|taskComment|taskBlock|project|client|contributor|milestone|sprint|timeEntry|workSchedule|calendar|dashboard|dashboardChart|treasuryEntry|accountingDocument|documentReminder)$/], [callee.object.callee.name='modelDelegate'][callee.object.arguments.0.value=/^(calendarEvent|calendarEventException|routine|routineCheck|alarm|task|taskComment|taskBlock|project|client|contributor|milestone|sprint|timeEntry|workSchedule|calendar|dashboard|dashboardChart|treasuryEntry|accountingDocument|documentReminder)$/])",
+    message:
+      'Passer par le service du domaine ou par une fabrique (fixtures/factories : projectFactory, taskFactory, timeEntryFactory, workScheduleFactory, calendarEventFactory, routineFactory, alarmFactory) : la donnée passe par ses contrôles.',
   },
 ];
+
+// The demo data are written out, the same on every run: no generated text nor random values.
+const NO_FAKER = { group: ['@faker-js/faker', '@faker-js/faker/**'], message: 'Données de démo écrites (fixtures/scenario*.ts) : ni texte généré, ni valeur au hasard.' };
+
+// The API never imports the code of the web (the web reads the API through GraphQL and HTTP only).
+const NO_WEB_CODE = { group: ['**/apps/web/**', '**/web/src/**', '@ordo/web', '@ordo/web/**'], message: "L'API n'importe pas le code du web." };
+
+// The services hold the business rules: they never depend on the layers that call them (GraphQL, HTTP routes,
+// command line), errors apart (graphql/errors: the errors given to the client).
+const SERVICE_LAYERS = {
+  group: ['**/graphql/*', '!**/graphql/errors', '!**/graphql/errors.ts', '!**/graphql/errors.js', '**/graphql/modules/**', '**/routes/**', '**/cli/**'],
+  message: "Un service ne dépend ni de GraphQL (sauf graphql/errors), ni des routes HTTP, ni de la ligne de commande : déplacer le code partagé dans services/.",
+};
+
+// The GraphQL resolvers and the HTTP routes read and call the services: every write of the database goes through a
+// service, where its rules are checked.
+const NO_WRITE_OUTSIDE_SERVICES = {
+  // Read on the names of the clients (prisma, unscopedPrisma, tx): a client under another name is not seen.
+  selector: [
+    "CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx)$/]",
+    "CallExpression[callee.property.name=/^\\$executeRaw/][callee.object.name=/^(prisma|unscopedPrisma|tx)$/]",
+    "TaggedTemplateExpression[tag.property.name=/^\\$executeRaw/][tag.object.name=/^(prisma|unscopedPrisma|tx)$/]",
+  ].join(', '),
+  message: 'Écrire en base dans un service (services/<domaine>) : GraphQL et les routes appellent le service, qui vérifie les règles.',
+};
 
 export default defineConfig([
   globalIgnores(['dist', 'src/generated', 'prisma/migrations']),
@@ -324,6 +352,7 @@ export default defineConfig([
     languageOptions: { globals: globals.node },
     rules: {
       'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES],
+      'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE] }],
       // Fields left out of a copy are named with a leading underscore.
       '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^_', argsIgnorePattern: '^_', ignoreRestSiblings: true }],
       // A variable used before its declaration throws at run time (temporal dead zone), which tsc does not see in a
@@ -332,8 +361,19 @@ export default defineConfig([
     },
   },
   {
-    files: ['prisma/**/*.ts'],
-    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...FIXTURE_SYNTAX_RULES] },
+    files: ['prisma/**/*.ts', 'test-db/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...FIXTURE_SYNTAX_RULES],
+      'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, NO_FAKER] }],
+    },
+  },
+  {
+    files: ['src/services/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS] }] },
+  },
+  {
+    files: ['src/graphql/**/*.ts', 'src/routes/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, NO_WRITE_OUTSIDE_SERVICES] },
   },
   {
     // The documents library, to be rewritten entirely: not brought in line.

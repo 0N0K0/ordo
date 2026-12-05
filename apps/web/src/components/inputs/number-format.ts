@@ -13,6 +13,18 @@ export const FRENCH_NUMBER_FORMAT = { decimalSeparator: ',', thousandSeparator: 
 export const optionalNumber = (value: string | number): number | null => (typeof value === 'number' ? value : null);
 
 /**
+ * Number of a text the number field gives while it is typed (« 12, », « 1,50 », « 0,0 » come as the texts `12.`,
+ * `1.50`, `0.0`): the number, or the text when it is none yet (empty, a lone minus sign).
+ * @param {string | number} value Value given by the number field.
+ * @returns {string | number} Number, or the text.
+ */
+export function typedNumber(value: string | number): string | number {
+  if (typeof value === 'number' || value.trim() === '') return value;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : value;
+}
+
+/**
  * Props of an optional NumberInput of a form: its value (empty for none), its error, and none saved when it is emptied.
  * @param {UseFormReturnType<V>} form Form.
  * @param {K} field Field (a number or null).

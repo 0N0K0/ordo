@@ -1,0 +1,298 @@
+# Modèle de données
+
+Chaque notion du modèle de données d’Ordo : sa définition, son seul endroit (table de `apps/api/prisma/schema.prisma` et fichier de service qui l’écrit), sa forme (champs clés, JSON et leur forme) et ses invariants (contraintes de la base, règles toujours vraies). Le détail des règles est dans la page de règles métier citée ; cette page ne le recopie pas. Les mots employés sont ceux du [Glossaire](glossary.md) ; où vit chaque sorte de code : [Architecture](architecture.md).
+
+## Règles du modèle
+
+Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un écart du code actuel est relevé dans [Écarts relevés](discrepancies.md#modèle-de-données), jamais corrigé en passant.
+
+- **Une notion, un seul endroit** : une notion vit dans une seule table (ou un seul champ), écrite par les services d’un seul domaine (`services/<domaine>`) ; les autres domaines la lisent ou appellent ces services, sans la recopier ni l’écrire.
+- **Pas d’identifiant d’une autre ligne dans du JSON** : un lien vers une autre ligne est une clé étrangère (colonne ou table de liaison), que la base vérifie et nettoie à la suppression ; un JSON ne garde que des valeurs qui n’appartiennent qu’à sa ligne.
+- **Un identifiant stable, jamais une position** : une ligne ou un élément est désigné par son identifiant (ou par une valeur qui ne change pas, comme le jour d’une occurrence), jamais par son rang dans une liste, qui change quand on en ajoute, retire ou déplace un.
+- **Un changement de format = une migration** : quand la forme d’une donnée change, une migration (`apps/api/prisma/migrations`, à la suite, PostgreSQL 9.6) convertit les lignes existantes ; le code ne lit que la forme en vigueur, jamais l’ancienne « au cas où ».
+- **Les contraintes en base** : ce que la base peut garantir (unicité, clé étrangère, non nul, une seule cible parmi plusieurs) est une contrainte de la base, pas seulement une vérification du service.
+
+## Ce qui vaut pour toutes les tables
+
+- **Identifiant** : `id`, texte (`cuid()`), sauf les tables de liaison, dont la clé est la paire (ou le triplet) de leurs colonnes.
+- **Espace** : toute ligne appartient à un espace (`workspaceId`, rempli par le client Prisma étendu de `apps/api/src/db.ts`, suppression en cascade avec l’espace), sauf `Workspace`, `User`, `Session`, `AuthToken`, `RateLimit`, `AlarmRing`, `Countdown` et `PushSubscription`, qui sont à l’utilisateur. L’espace d’une ligne ne change jamais. Voir [Espaces de travail et accès](business-rules/cross-cutting/workspaces-and-access.md).
+- **Archivage** : `archivedAt` (date, nul : actif) ; `archivedByCascade` sur les éléments archivés avec leur parent. Voir [Archivage](business-rules/cross-cutting/archiving.md).
+- **Ordre manuel** : `position` (entier). Voir [Ordre manuel](business-rules/cross-cutting/ordering.md).
+- **Libellé, nom, unicité** : `label` pour tout libellé, `name` pour les personnes ; les libellés uniques le sont par une contrainte `@@unique` (liste dans [Nommage](business-rules/cross-cutting/naming.md#unicité)), sauf les calendriers et les lieux de premier niveau, vérifiés par le service seulement.
+- **Jours et heures** : un jour est une colonne `@db.Date` (ou `"YYYY-MM-DD"` dans un JSON), une heure du jour un texte `"HH:MM"` à l’heure de Paris. Voir [Dates](business-rules/cross-cutting/dates.md).
+- **Répétition** : un JSON `recurrence` (la règle commune, son rythme seul) et un JSON `exceptions` à côté (`[{ date, to?, kind, … }]`), jamais les exceptions dans la règle ; les cas (`cases`) d’un créneau, d’une routine ou des horaires d’une tâche ont la même forme partout. Schémas : `packages/shared/src/dates`. Voir [Dates](business-rules/cross-cutting/dates.md#répétitions).
+- **Écriture JSON** : un JSON est validé par son schéma de `@ordo/shared` avant d’être écrit, et écrit par `toJson` (`services/core/json.ts`).
+- **Listes de réglages** : les listes simples (couleur, image, libellé, ordre) sont créées, modifiées et rangées par `services/core/settings-lists.ts` (`SETTINGS_LISTS`) ; leurs règles propres restent dans le service de leur domaine.
+- **Image** : `Icon` (octets à part, pour que les listes ne les chargent pas), liée par `iconId` (supprimée : `iconId` vidé) ; écrite par `services/core/icons.ts`.
+
+## Transversal
+
+### Espace
+
+- **Définition** : espace de travail séparé, professionnel (`PRO`) ou personnel (`PERSO`) ; toutes les données lui appartiennent.
+- **Où** : `Workspace` ; `services/workspaces/workspaces.ts` (création, mise en place, suppression), `services/workspaces/current-workspace.ts` (espace de la requête).
+- **Forme** : `label`, `kind` (`PRO` / `PERSO`), `position`, `notifyElsewhere`, `weekStart` / `weekEnd`, réglages des créneaux sans type et des anniversaires ; `tableColumns` JSON `{ [tableKey]: { columnOrder, hiddenColumns } }` (colonnes de départ des nouvelles vues).
+- **Invariants** : supprimer un espace supprime tout son contenu (cascade) ; le dernier espace ne se supprime pas ; un espace PERSO n’a ni clients ni facturation.
+- **Règles** : [Espaces](business-rules/cross-cutting/workspaces.md), [Espaces de travail et accès](business-rules/cross-cutting/workspaces-and-access.md).
+
+### Utilisateur, session, réglages de l’utilisateur
+
+- **Définition** : compte qui se connecte ; ses sessions, ses jetons envoyés par mail, ses compteurs de tentatives, ses réglages par espace.
+- **Où** : `User` (`services/core/auth.ts` ; aussi écrit par `cli/create-user.ts` et `services/tasks/alarm-rings.ts`), `Session` (`auth/session.ts`), `AuthToken` (`services/core/auth.ts`), `RateLimit` (`auth/rate-limit.ts`), `UserWorkspaceSettings` (`services/calendar/my-day-settings.ts`).
+- **Forme** : `User` : `username`, `email`, `passwordHash`, `ringSettings` JSON (sonnerie des alarmes). `UserWorkspaceSettings.myDay` JSON `{ tasks, routines, schedules, hiddenCalendarIds, hiddenScheduleIds, filters }` (lu par `readMyDaySettings`).
+- **Invariants** : `username` et `email` uniques dans l’application ; `tokenHash` unique ; une ligne de réglages par utilisateur et espace (`@@unique([workspaceId, userId])`) ; tout part avec l’utilisateur (cascade).
+- **Règles** : [Espaces de travail et accès](business-rules/cross-cutting/workspaces-and-access.md#compte-et-utilisateurs).
+
+### Personnes : contributeur, relation
+
+- **Définition** : un **contributeur** est une personne de l’équipe (PRO) ou du foyer (PERSO), assignable aux tâches, routines et évènements, l’utilisateur compris (« Moi ») ; une **relation** (« proche » en PERSO) est une personne hors de l’équipe ou du foyer, pour qui sont des lignes, budgets et éléments.
+- **Où** : `Contributor` (`services/projects/contributors.ts`, profil « Moi » créé par `services/workspaces/workspaces.ts`) ; `TreasuryRelation` (`services/treasury/treasury-team.ts`) ; liens entre eux : `services/people/contributor-links.ts`, membres : `services/people/members.ts`.
+- **Forme** : `Contributor` : `name`, `handle` (identifiant de mention), `userId`, `githubLogin`, `teamMember`, `contactId` (contact client lié), `birthDate` (`YYYY-MM-DD` ou `--MM-DD`), JSON `birthdayReminders` `[{ before, at, days }]`, `emails`, `phones`. `TreasuryRelation` : `name`, `contributorId`, mêmes JSON.
+- **Invariants** : `handle`, `githubLogin` et `userId` uniques dans l’espace ; un contact client au plus un contributeur (`contactId` unique) ; relation unique par nom et par contributeur dans l’espace.
+- **Règles** : [Personnes](business-rules/cross-cutting/people.md).
+
+### Client, service, contact
+
+- **Définition** : client d’un espace PRO (société ou particulier), ses services (départements, agences) et ses contacts.
+- **Où** : `Client` (`services/projects/clients.ts`), `ClientService` et `ClientContact` (`services/accounting/client-parties.ts`).
+- **Forme** : `Client.kind` (`COMPANY` / `INDIVIDUAL`), `name` ou `firstName` / `lastName`, identifiants légaux, `address` JSON (adresse postale), `phones` JSON `[{ label, number }]` ; `ClientContact.serviceId`.
+- **Invariants** : un service et un contact appartiennent à un client (cascade) ; un contact perd son service quand celui-ci est supprimé ; un client lié à un document comptable ne se supprime pas (`Restrict`).
+- **Règles** : [Projets et clients](business-rules/cross-cutting/projects.md).
+
+### Projet
+
+- **Définition** : projet d’un espace, en arbre (sous-projets), éventuellement d’un client ; il porte les tâches, jalons, sprints, ressources, contributeurs.
+- **Où** : `Project` (`services/projects/projects.ts`, arbre : `services/projects/project-tree.ts`) ; statuts `ProjectStatus` et catégories `ProjectCategory` (listes de réglages, `services/projects/project-statuses.ts`, `project-categories.ts`) ; ressources `ProjectResource` (`services/projects/project-resources.ts`).
+- **Forme** : `label`, `parentId`, `clientId`, `statusId`, `startDate` / `endDate`, `description` ; `ProjectResource.kind` (`FILE` / `LINK`), `url` ou `attachmentId`.
+- **Invariants** : supprimer un projet supprime ses sous-projets (cascade), et laisse sans projet ses tâches, routines, évènements, temps et mouvements (`SetNull`) ; statut et catégorie uniques par libellé dans l’espace ; une pièce jointe au plus une ressource.
+- **Règles** : [Projets et clients](business-rules/cross-cutting/projects.md).
+
+### Commentaire
+
+- **Définition** : texte markdown écrit sur un élément ; les tâches ont leur propre table (synchronisée avec GitHub).
+- **Où** : `Comment` (`services/core/comments.ts`) ; `TaskComment` (`services/tasks/tasks.ts`, `services/github/sync.ts`).
+- **Forme** : `Comment.body` et une cible parmi `routineId`, `eventId`, `scheduleId`, `timeEntryId`, `shoppingListId`, `shoppingProductId`, `shoppingItemId`, `sheetItemId`, `stockItemId`, `documentId`, `importedDocumentId`, `catalogItemId`, `treasuryEntryId`, `budgetId`, `relationId`, `libraryDocumentId`, ou un mail par son Message-ID (`mailMessageId`) ; `occurrenceDate` pour une occurrence d’une routine ou d’un évènement. `TaskComment.body`, `githubCommentId`.
+- **Invariants** : exactement une cible (tenue par le service) ; supprimer la cible supprime ses commentaires (cascade), sauf ceux d’un mail (`mailMessageId` est un Message-ID, sans clé étrangère) ; `githubCommentId` unique.
+- **Règles** : [Commentaires](business-rules/cross-cutting/comments.md).
+
+### Pièce jointe
+
+- **Définition** : fichier joint à un texte markdown, un mail lié, un document comptable, une ressource de projet ou un document de la bibliothèque.
+- **Où** : `Attachment` (`services/core/attachments.ts` : `storeAttachment`, `deleteAttachment`).
+- **Forme** : `filename`, `mimeType`, `size`, `data` (octets) ; `mailMessageId`, `accountingDocumentId`, `contentId` (image d’un mail).
+- **Invariants** : 10 Mo au plus, jamais vide.
+- **Règles** : [Fichiers et pièces jointes](business-rules/cross-cutting/files-and-attachments.md).
+
+### Lieu
+
+- **Définition** : lieu enregistré (« Maison », « Bureau »), une adresse et son point, et ses zones.
+- **Où** : `Place` (`services/core/geo.ts`).
+- **Forme** : `label`, `address`, `lat` / `lon`, `parentId` (zone d’un lieu).
+- **Invariants** : libellé unique parmi les zones d’un même lieu (`@@unique([workspaceId, parentId, label])`) ; parmi les lieux de premier niveau, vérifié par le service ; supprimer un lieu supprime ses zones.
+- **Règles** : [Lieux, adresses et trajets](business-rules/cross-cutting/geo.md).
+
+### Liaison GitHub
+
+- **Définition** : accès de l’espace à GitHub, et projet synchronisé avec un tableau GitHub Projects, dans les deux sens.
+- **Où** : `GithubConnection`, `GithubProjectLink` (`services/github/links-admin.ts`, synchronisation : `services/github/sync.ts`, `iterations.ts`).
+- **Forme** : `GithubConnection` : jeton chiffré. `GithubProjectLink` : `projectId`, JSON `statusOptions` / `priorityOptions` / `typeOptions` `{ [id Ordo]: id d’option GitHub }`, `iterationIds` (itérations GitHub déjà vues), `iterationWritePending`, `lastSyncSummary` ; les tâches et les sprints gardent leurs identifiants GitHub et un `githubSnapshot` JSON (dernier état reçu), les commentaires de tâches leur `githubCommentId`.
+- **Invariants** : une connexion par espace ; un projet au plus une liaison ; `githubItemId`, `githubIterationId`, `githubCommentId` uniques.
+- **Règles** : [GitHub](business-rules/cross-cutting/github.md).
+
+## Activités
+
+### Tâche
+
+- **Définition** : travail à faire, dans un projet ou non, en arbre (sous-tâches), fermée une fois faite ou annulée.
+- **Où** : `Task` (`services/tasks/tasks.ts` ; héritage : `task-inheritance.ts`, horaires : `task-hours.ts`, copie : `task-copy.ts`, import : `task-import.ts`) ; liens `TaskBlock` (« bloque ») et `TaskRelation` (« relative à ») dans `tasks.ts` ; historique des statuts `TaskStatusChange` (écrit par un déclencheur de la base).
+- **Forme** : `number` (numéro dans le projet), `label`, `description`, `projectId`, `parentId`, `statusId`, `priorityId`, `typeId`, `milestoneId`, `minDate` (« Ouverture »), `deadline` (« Échéance »), `startDate` / `endDate`, `effort`, `duration`, `closedAt` / `closeReason` (`COMPLETED` / `NOT_PLANNED`), `inheritedFields` (champs suivis de la parente) ; JSON `hours` `{ cases, exceptions }` (« Horaires »), `slotCondition` (condition de créneaux, groupes « et » / « ou »), `reminders` `[{ before, at }]`, `deadTimes` `[{ label, minutes, ringtone? }]`, `links` `[{ url, label }]`.
+- **Invariants** : numéro unique dans le projet (`@@unique([projectId, number])`, donné par le déclencheur `task_project_number`) ; une sous-tâche perd sa parente supprimée (`SetNull`) ; « bloque » est rangé `(blocker, blocked)`, « relative à » une fois par paire ; un lien part avec l’une de ses tâches (cascade) ; une tâche fermée ne bloque plus.
+- **Règles** : [Tâches](business-rules/activities/tasks.md), [Automatisations des tâches](business-rules/activities/task-automations.md).
+
+### Statut, priorité, type, étiquette de tâche
+
+- **Définition** : listes de réglages qui qualifient les tâches (priorité et type servent aussi aux routines) ; un statut a une catégorie fixe (`TODO`, `IN_PROGRESS`, `DONE`, `CANCELLED`).
+- **Où** : `TaskStatus`, `TaskPriority`, `TaskType`, `TaskTag` (listes de réglages ; `services/tasks/task-labels.ts`).
+- **Invariants** : libellé unique dans l’espace ; supprimé, il est retiré des tâches (`SetNull`).
+- **Règles** : [Tâches](business-rules/activities/tasks.md).
+
+### Jalon, sprint
+
+- **Définition** : un **jalon** est une étape d’un projet, utilisable par les tâches de son arbre ; un **sprint** une période où sont planifiées des tâches de l’arbre du projet.
+- **Où** : `Milestone` (`services/tasks/milestones.ts`), `Sprint` (`services/tasks/sprints.ts`, itérations GitHub : `services/github/iterations.ts`).
+- **Forme** : jalon : `label`, `dueDate` ; sprint : `label`, `goal`, `startDate` / `endDate`.
+- **Invariants** : supprimés avec leur projet (cascade) ; un jalon supprimé est retiré de ses tâches.
+- **Règles** : [Tâches](business-rules/activities/tasks.md).
+
+### Vue enregistrée
+
+- **Définition** : vue d’un tableau (filtres, tris, colonnes, regroupement) gardée en onglet.
+- **Où** : `TaskView` (`services/tasks/task-views.ts`).
+- **Forme** : `kind` (`TASKS`, `ROUTINES`, `SHOPPING_LISTS`, `TABLE`), `tableKey` (tableau d’une vue `TABLE`), `projectId`, `isDefault`, `config` JSON (validé par `@ordo/shared`, `tables`).
+- **Invariants** : une seule vue par défaut par espace, genre, tableau et projet (index unique partiel `TaskView_single_default`).
+- **Règles** : [Paquet partagé : tables](shared/cross-cutting/tables.md).
+
+### Automatisation des tâches
+
+- **Définition** : règle « quand … alors … » appliquée à toutes les tâches de l’espace.
+- **Où** : `TaskAutomation` (`services/tasks/task-automations.ts`, exécution : `task-automation-engine.ts`).
+- **Forme** : `label`, `enabled` ; JSON `trigger` `{ event, field, change, value }`, `condition` (filtre du tableau des tâches), `actions` `[{ kind, field, value }]`.
+- **Invariants** : libellé unique dans l’espace.
+- **Règles** : [Automatisations des tâches](business-rules/activities/task-automations.md).
+
+### Routine
+
+- **Définition** : tâche qui se répète selon une règle de calendrier, cochée une fois faite pour chaque occurrence ; en arbre (sous-routines qui héritent de leur parente).
+- **Où** : `Routine` (`services/routines/routines.ts` ; occurrences : `routine-occurrences.ts`, héritage : `routine-inheritance.ts`, tâche ↔ routine : `conversion.ts`) ; `RoutineCheck` (coches), `RoutineDependency` (« dépend de »), `RoutineRelation` (« relative à »), `RoutineCategory` (liste de réglages).
+- **Forme** : `label`, `parentId`, `inheritedFields`, `startDate`, `recurrence` JSON, `cases` JSON (cas de jours et de moments), `moves` JSON `[{ from, to }]` (occurrences déplacées), `moments` JSON `[{ fromTime, dueTime, optional }]`, `slotCondition` JSON, `opensOn` JSON (« Ouverture »), `reminders`, `deadTimes`, `links` JSON, `estimate`, `projectId` ; ancienne forme encore gardée et lue : `fromTime` / `dueTime` (fenêtre), `scheduleId` / `scheduleAnchor` (créneau suivi), `scheduleIds` / `excludedScheduleIds` (voir [Écarts relevés](discrepancies.md#ancienne-forme-lue-au-lieu-dune-migration)). `RoutineCheck` : `(routineId, date, slot)`, `doneAt`.
+- **Invariants** : une coche par routine, jour et moment ; « dépend de » et « relative à » une fois par paire, partis avec l’une des routines ; une sous-routine perd sa parente supprimée (`SetNull`).
+- **Règles** : [Routines](business-rules/activities/routines.md), [« Ma journée »](business-rules/activities/my-day.md).
+
+### Évènement, agenda, catégorie d’agenda
+
+- **Définition** : un **évènement** est un moment de l’agenda, unique ou répété, dans un **calendrier** de l’espace ; ses occurrences peuvent être changées ou annulées une à une (exceptions) ; il peut porter sur l’occurrence d’une routine.
+- **Où** : `CalendarEvent`, `CalendarEventException`, `CalendarEventRoutine` (`services/calendar/calendar-events.ts`) ; `Calendar` et `CalendarSubscription` (`services/calendar/calendars.ts`) ; `CalendarCategory` (`services/calendar/calendar-categories.ts`).
+- **Forme** : `label`, `calendarId`, `allDay`, `startDate` / `startTime`, `endDate` / `endTime` (heure de Paris), `recurrence` JSON, `weekdayHours` JSON `[{ weekdays, startTime, endTime }]`, `reminders`, `links`, `busy`, `calledOff`, `postponedFromId` / `postponedFromDate` ; exception : `(eventId, date)`, `to`, champs changés, `cancelled` ; lien de routine : `(eventId, routineId, date)`.
+- **Invariants** : une exception par évènement et jour ; un lien de routine par évènement, routine et jour ; un abonnement par espace et calendrier ; supprimer un calendrier supprime ses évènements.
+- **Règles** : [Agenda](business-rules/activities/calendar.md).
+
+### Créneau, éphéméride, type, contexte
+
+- **Définition** : un **créneau** est un horaire prévu de l’agenda (travail, garde des enfants…) ; une **éphéméride** un créneau d’une autre nature (vacances, jours fériés) ; un **type** les regroupe (couleur, affichage, indisponible) ; un type « contexte du budget » est un **contexte** de dépense de la trésorerie.
+- **Où** : `WorkSchedule` et `WorkScheduleSubscription` (`services/calendar/work-schedules.ts`) ; `ScheduleType` (liste de réglages, `services/calendar/work-schedules.ts`) ; `TreasuryContext` (`services/treasury/treasury-contexts.ts`) ; conditions de créneaux : `services/calendar/slot-conditions.ts`.
+- **Forme** : `WorkSchedule` : `label`, `typeId`, `ephemeris`, `unavailable`, `startDate` / `endDate`, JSON `cases` (jours et horaires), `exceptions` `[{ date, to?, kind, label, cases }]`, `reminders`. `ScheduleType` : `ephemeris`, `unavailable`, `budgetContext`, `sharedContext`, affichage. `TreasuryContext` : `scheduleTypeId`.
+- **Invariants** : type unique par libellé dans l’espace ; un contexte par espace et type ; un abonnement par espace, espace source et type.
+- **Règles** : [Agenda](business-rules/activities/calendar.md), [Dates](business-rules/cross-cutting/dates.md), [Trésorerie](business-rules/finances/treasury.md).
+
+### Temps passé
+
+- **Définition** : temps mesuré (chrono) ou saisi, sur un projet, des tâches, des routines ou un évènement, partagé à parts égales entre eux.
+- **Où** : `TimeEntry`, `TimeEntryEvent` (`services/tasks/time-entries.ts`).
+- **Forme** : `startedAt`, `endedAt` (nul : chrono en cours), `pausedAt`, `pausedSeconds`, `duration`, `projectId`, `documentId` (facture qui l’a repris) ; tâches et routines en tables de liaison.
+- **Invariants** : un projet ou une facture supprimés le laissent sans eux (`SetNull`).
+- **Règles** : [Temps passé et chrono](business-rules/activities/time.md).
+
+### Alarme, sonnerie, appareil
+
+- **Définition** : une **alarme** sonne à une heure (rappel, ou suivi du temps) tant que l’app est ouverte ; une **sonnerie** (`AlarmRing`) est une sonnerie en cours d’une alarme ou d’un rappel de l’utilisateur ; un **appareil** reçoit les notifications push.
+- **Où** : `Alarm` (`services/tasks/alarms.ts`), `AlarmRing` (`services/tasks/alarm-rings.ts`), `PushSubscription` (`services/tasks/push.ts`).
+- **Forme** : alarme : `type` (`REMINDER`, `NOT_TRACKING`, `TRACKING_DURATION`), `startDate`, `time`, `recurrence` JSON, `exceptions` JSON, `minutes`, `taskId`, `enabled`, `lastFiredAt`. Sonnerie : `key` (clé de la sonnerie), `lines` JSON. Appareil : `endpoint`.
+- **Invariants** : une sonnerie par utilisateur et clé ; `endpoint` unique ; une alarme part avec sa tâche (cascade).
+- **Règles** : [Alarmes](business-rules/activities/alarms.md).
+
+### Minuteur, minuteur enregistré
+
+- **Définition** : un **minuteur** compte à rebours et sonne à sa fin (de l’utilisateur, partagé par ses espaces) ; un **minuteur enregistré** est un minuteur de l’espace prêt à relancer, lié à des tâches, routines, évènements ou fiches.
+- **Où** : `Countdown` (`services/tasks/countdowns.ts`), `SavedCountdown` (`services/tasks/saved-countdowns.ts`).
+- **Forme** : `Countdown` : `durationSeconds`, `endsAt` (en cours) ou `remainingSeconds` (en pause), `rungAt`, l’élément d’où il part (`taskId`, `routineId`, `eventId`, `sheetId`, `occurrenceDate`), `subject`, `path`. `SavedCountdown` : `label`, durée, sonnerie.
+- **Invariants** : minuteur enregistré unique par libellé dans l’espace.
+- **Règles** : [Alarmes](business-rules/activities/alarms.md), [Temps passé et chrono](business-rules/activities/time.md).
+
+## Économat
+
+### Référence, produit
+
+- **Définition** : une **référence** (liste type) regroupe les produits achetés ensemble ; un **produit** est ce qu’on achète d’habitude, marqué manquant quand il faut le racheter.
+- **Où** : `ShoppingBaseList` (liste de réglages), `ShoppingProduct` (`services/shopping/shopping.ts`).
+- **Forme** : produit : `baseListId`, `label`, `categoryId`, `storeId`, `quantity`, `unit` (texte), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `missing`, `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
+- **Invariants** : supprimé avec sa référence (cascade).
+- **Règles** : [Achats](business-rules/supplies/shopping.md).
+
+### Liste d’achats, élément, livraison
+
+- **Définition** : une **liste d’achats** regroupe des **éléments** à acheter (copies de produits, ou éléments propres à la liste) ; une **livraison** suit une commande à distance.
+- **Où** : `ShoppingList`, `ShoppingItem` (`services/shopping/shopping.ts`, éléments venus des fiches : `services/shopping/sheets.ts`) ; `ShoppingDelivery` (`services/shopping/stock.ts`).
+- **Forme** : liste : `label`, `remote`, adresse de livraison, `closedAt`, `entryId` (mouvement de trésorerie). Élément : `listId`, `productId`, champs du produit, `purchasedAt`, `optional`, `deliveryId`, `sheetSources` JSON `[{ sheetId, label, quantity }]`.
+- **Invariants** : éléments et livraisons partent avec leur liste (cascade) ; un produit supprimé laisse l’élément sans produit.
+- **Règles** : [Achats](business-rules/supplies/shopping.md).
+
+### Catégorie, magasin, conservation, unité d’achats
+
+- **Définition** : listes de réglages des produits et éléments ; la catégorie est en arbre.
+- **Où** : `ShoppingCategory`, `ShoppingStore`, `ShoppingStorage`, `ShoppingUnit` (listes de réglages ; unités par défaut posées par `services/workspaces/workspaces.ts`).
+- **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; une unité est gardée en texte par les produits et éléments (la renommer la renomme chez eux).
+- **Règles** : [Achats](business-rules/supplies/shopping.md).
+
+### Stock : emplacement, article, lot, mouvement, inventaire
+
+- **Définition** : un **article** est suivi en stock (un produit, ou un article propre), rangé à un **emplacement** ; sa quantité est celle de ses **lots** ; chaque changement est un **mouvement** ; un **inventaire** compte les quantités un jour.
+- **Où** : `StockLocation` (liste de réglages, en arbre), `StockItem`, `StockLot`, `StockMovement`, `StockCount` (`services/shopping/stock.ts`).
+- **Forme** : lot : `quantity`, `expiresAt` ; mouvement : `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, origine (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId`).
+- **Invariants** : lots et mouvements partent avec leur article (cascade).
+- **Règles** : [Stock](business-rules/supplies/stock.md).
+
+### Fiche, liste à cocher
+
+- **Définition** : une **fiche** rassemble des produits et éléments utilisés ensemble (une recette, une valise) ; ajoutée à une liste d’achats ou faite **liste à cocher** pour une routine, un évènement ou une tâche.
+- **Où** : `Sheet`, `SheetItem`, `SheetLink`, `Checklist`, `ChecklistItem` (`services/shopping/sheets.ts`) ; `SheetCategory` (liste de réglages).
+- **Forme** : lien : `sheetId`, `multiplier`, une cible parmi `routineId`, `eventId`, `taskId`. Liste à cocher : une cible, `occurrenceDate` ; élément coché : `checkedAt`, `sources` JSON `[{ sheetId, label, quantity }]`.
+- **Invariants** : une liste à cocher par routine (ou évènement) et occurrence ; supprimer la fiche ou la cible supprime ses liens (cascade) ; une seule cible par lien et par liste (vérifié par le service).
+- **Règles** : [Fiches](business-rules/supplies/sheets.md).
+
+## Finances
+
+### Fiche société, numérotation
+
+- **Définition** : l’entreprise de l’utilisateur, imprimée sur les documents comptables, et la suite de numéros par type et année.
+- **Où** : `CompanyProfile`, `DocumentSequence` (`services/accounting/company.ts`).
+- **Forme** : identité légale, `address` JSON, coordonnées bancaires, conditions de paiement, catégories de trésorerie des factures et avoirs ; séquence `(workspaceId, type, year)` → prochain numéro.
+- **Invariants** : une fiche par espace ; une séquence par espace, type et année.
+- **Règles** : [Facturation](business-rules/finances/accounting.md).
+
+### Document comptable, ligne
+
+- **Définition** : devis, facture, facture d’acompte ou avoir ; brouillon, définitif ou modèle ; ses lignes.
+- **Où** : `AccountingDocument`, `AccountingLine` (`services/accounting/accounting-documents.ts`) ; suivi : `DocumentStatus` (`services/accounting/document-statuses.ts`), `DocumentReminder` (`services/accounting/reminders.ts`, `document-tracking.ts`).
+- **Forme** : `type` (`QUOTE`, `INVOICE`, `DEPOSIT_INVOICE`, `CREDIT_NOTE`), `status` (`DRAFT`, `FINAL`, `TEMPLATE`), `number`, `year`, `counter`, `clientId`, `serviceId`, `contactId`, `projectId`, `sourceId` (document d’origine), totaux (`totalNet`, `totalVat`, `totalGross`), remise, acompte, `seller` / `buyer` JSON (vendeur et acheteur tels qu’imprimés, figés au passage en définitif), `trackingStatusId`. Ligne : `position`, `kind`, `label`, `quantity`, `unit`, `unitPrice`, `vatRate`, remise, `deductedDocumentId` (acompte déduit).
+- **Invariants** : numéro unique dans l’espace ; un client ou un document source utilisés ne se suppriment pas (`Restrict`) ; les lignes partent avec leur document ; statut de suivi unique par portée et libellé.
+- **Règles** : [Facturation](business-rules/finances/accounting.md).
+
+### Facture récurrente, catalogue, document importé
+
+- **Définition** : une **facture récurrente** émet, à la main, des factures depuis un modèle selon une répétition ; un **article du catalogue** donne les valeurs par défaut d’une ligne ; un **document importé** est un devis ou une facture émis hors d’Ordo (ses informations et son PDF, pas ses lignes).
+- **Où** : `RecurringInvoice` (`services/accounting/recurring-invoices.ts`), `CatalogItem` (`services/accounting/catalog.ts`), `ImportedDocument` (`services/accounting/imported-documents.ts`).
+- **Forme** : facture récurrente : `templateId`, `recurrence` JSON, `exceptions` JSON, `startDate`, `nextDate`, `active`. Document importé : `type`, `number`, dates, `clientId` ou `clientName`, totaux, `attachmentId`, `settled`.
+- **Invariants** : un modèle au plus une facture récurrente ; document importé unique par type et numéro dans l’espace.
+- **Règles** : [Facturation](business-rules/finances/accounting.md).
+
+### Mouvement, répartition, règlement
+
+- **Définition** : un **mouvement** est de l’argent entré ou sorti d’un compte, réel ou prévu (une prévision peut se répéter) ; sa **répartition** le partage en lignes par bénéficiaire, catégorie et contexte ; un **règlement** est la part d’un mouvement réel qui paie une facture ou rembourse un avoir.
+- **Où** : `TreasuryEntry`, `TreasuryEntryLine`, `TreasuryAllocation` (`services/treasury/treasury.ts`, import de relevés : `treasury-import.ts`, prêts : `treasury-loans.ts`).
+- **Forme** : mouvement : `accountId`, `status` (`ACTUAL` / `FORECAST`), `date`, `valueDate`, `amount` signé, `categoryId`, `methodId`, `clientId` ou `counterpartyId`, `projectId`, `recurrence` / `exceptions` JSON (prévision), `realizedForecastId` / `realizedDate`. Ligne : `mode` (`AMOUNT` / `PERCENT`), `value`, `memberId` ou `relationId`, `categoryId`, `contextId`, `projectId`, `loan`. Règlement : `amount`, `documentId` ou `importedDocumentId`.
+- **Invariants** : un compte utilisé ne se supprime pas (`Restrict`), ni un document réglé ; lignes et règlements partent avec leur mouvement.
+- **Règles** : [Trésorerie](business-rules/finances/treasury.md), [Facturation](business-rules/finances/accounting.md).
+
+### Compte, catégorie, moyen de paiement, tiers, budget
+
+- **Définition** : le **compte** (banque, caisse) qui porte les mouvements ; la **catégorie** (entrées ou sorties, en arbre) ; le **moyen de paiement** ; le **tiers** (payeur ou bénéficiaire qui n’est pas un client) ; le **budget** d’un mois pour un bénéficiaire, un contexte et une catégorie.
+- **Où** : `TreasuryAccount` (`services/treasury/treasury.ts`), `TreasuryCategory`, `TreasuryPaymentMethod`, `TreasuryCounterparty` (`services/treasury/treasury-settings.ts`), `TreasuryBudget` (`services/treasury/treasury-budgets.ts`).
+- **Forme** : compte : `csvMapping` JSON (colonnes de ses relevés au dernier import) ; catégorie : `direction` (`IN` / `OUT`), `parentId` ; budget : `month`, `amount`, `repeatEvery`, `repeatUntil`.
+- **Invariants** : une sous-catégorie a le sens de sa parente ; un budget part avec sa catégorie, son contexte ou sa relation (cascade).
+- **Règles** : [Trésorerie](business-rules/finances/treasury.md).
+
+## Ressources
+
+### Tableau de bord, graphique
+
+- **Définition** : tableau de graphiques, général ou d’un arbre de projets ; chaque graphique lit une source de données.
+- **Où** : `Dashboard`, `DashboardChart` (`services/dashboards/dashboards.ts`).
+- **Forme** : graphique : `label`, `wide`, `config` JSON (type, axes, mesure, séries, filtres ; schéma de `@ordo/shared`, `dashboards`).
+- **Invariants** : les graphiques partent avec leur tableau, le tableau avec son projet (cascade).
+- **Règles** : [Tableaux de bord](business-rules/resources/dashboards.md).
+
+### Bibliothèque
+
+- **Définition** : documents de l’espace (Kbis, statuts, attestations…), fichiers ou liens, rangés en dossiers.
+- **Où** : `DocumentFolder`, `LibraryDocument` (`services/library/library.ts`).
+- **Forme** : dossier : `parentId` ; document : `folderId`, `kind`, `title`, `url` ou `attachmentId`.
+- **Invariants** : un dossier supprimé supprime ses sous-dossiers et ses documents (cascade).
+- **Règles** : [Bibliothèque](business-rules/resources/library.md).
+
+### Mails
+
+- **Définition** : **boîte mail** lue en IMAP et envoyant en SMTP ; mail **lié** à un projet (copie gardée) ; **dossier de recherche** ; **drapeau** ; **envoi programmé**.
+- **Où** : `MailAccount` (`services/mail/accounts.ts`), `MailMessage` et `MailFolderCursor` (`services/mail/linked.ts`), `MailSearch` (`services/mail/searches.ts`), `MailLabel` (liste de réglages, `services/mail/organize.ts`), `MailMark` (`services/mail/organize.ts`), `ScheduledMail` (`services/mail/scheduled.ts`).
+- **Forme** : boîte : serveurs, mots de passe chiffrés ; mail lié : `projectId`, `messageId`, `to` / `cc` JSON ; dossier de recherche : `criteria` JSON `{ accountIds, scope, state, labelIds, unread, text }` ; envoi programmé : `status` (`PENDING`, `SENDING`, `SENT`, `FAILED`), `sendAt`.
+- **Invariants** : un mail lié une fois par projet (`@@unique([projectId, messageId])`) ; une marque par boîte et message ; un curseur par boîte et dossier ; drapeau unique par libellé dans l’espace.
+- **Règles** : [Mails](business-rules/resources/mail.md).

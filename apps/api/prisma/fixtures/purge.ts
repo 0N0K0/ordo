@@ -1,14 +1,19 @@
 import { prisma } from '../../src/db';
 import type { Prisma } from '../../src/generated/prisma/client';
 import { modelDelegate } from '../../src/services/core/delegate';
+import { currentWorkspaceId } from '../../src/workspace-context';
 
 /**
- * Empties the current workspace before its fixtures: every business row goes, the "Moi" contributors (and their
- * icons), the mail accounts (their credentials), the company profile and the tracking statuses stay.
+ * Empties the current workspace before its fixtures: every business row goes, with the rings of its alarms and
+ * reminders (`AlarmRing`: a ring still repeating would ring again for an item gone); the account, the "Moi"
+ * contributors (and their icons), the mail accounts (their credentials), the company profile and the tracking statuses
+ * stay.
  * @returns {Promise<void>}
  */
 export async function purgeWorkspace(): Promise<void> {
-  // Rows other rows forbid to delete go first.
+  // Rows other rows forbid to delete go first. The rings of the workspace are rows of its user, not of the workspace (no
+  // relation): taken by their workspace.
+  await prisma.alarmRing.deleteMany({ where: { workspaceId: currentWorkspaceId() } });
   await prisma.alarm.deleteMany();
   await prisma.treasuryAllocation.deleteMany();
   await prisma.treasuryEntry.deleteMany();

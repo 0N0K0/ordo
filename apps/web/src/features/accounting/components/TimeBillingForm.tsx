@@ -3,7 +3,7 @@ import { LabeledField } from '../../../components/inputs/LabeledField';
 import { countOf } from '../../../lib/text';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
-import { Checkbox, Group, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Checkbox, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { type AccountingLineInput, formatDuration, toCents, sumOf } from '@ordo/shared';
 import { useState } from 'react';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
@@ -13,6 +13,7 @@ import { timeLines, type BillableTime, type TimeGrouping } from '../lib/time-lin
 import { treeSelectProps, type TreeOption } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { AmountInput } from '../../../components/inputs/AmountInput';
+import { DecimalInput } from '../../../components/inputs/DecimalInput';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { parisDay } from '../../../lib/dates';
@@ -22,7 +23,6 @@ import { vatRateOptions } from '../lib/labels';
 import { BILLING_COLUMNS } from '../lib/accounting-columns';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
 import { unarchived } from '../../../lib/archive';
-import { FRENCH_NUMBER_FORMAT } from '../../../components/inputs/number-format';
 
 interface TimeBillingFormProps {
   /** Project of the invoice, preselected. */
@@ -193,12 +193,11 @@ export function TimeBillingForm({ projectId: initialProject, projects, excludeId
       <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
         <AmountInput label={unit === 'DAY' ? 'Prix HT par jour' : 'Prix HT par heure'} min={0} value={unitPrice} onChange={(value) => setUnitPrice(typeof value === 'number' ? value : 0)} />
         {unit === 'DAY' ? (
-          <NumberInput
+          <DecimalInput
             label="Heures par jour"
             min={1}
             max={24}
             decimalScale={2}
-            {...FRENCH_NUMBER_FORMAT}
             value={hoursPerDay}
             onChange={(value) => setHoursPerDay(typeof value === 'number' && value > 0 ? value : 7)}
           />
