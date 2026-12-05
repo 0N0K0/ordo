@@ -328,14 +328,13 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 
 - PDF/A-3b, A4 ; titre = titre du document (+ « acquittée ») ;
 - brouillon et modèle : vendeur et acheteur actuels, filigrane « PROVISOIRE », « Provisoire » à la place du numéro ; définitif : vendeur et acheteur figés à la validation ;
-- en-tête : logo (ignoré s’il est illisible), nom, SIRET (sinon SIREN), code APE, TVA, adresse, « Contact : » ; à droite : type, « N° … », « Date », « Valable jusqu’au » (devis) ou « Échéance » (« À réception » si payable à réception), « Prestation », « Devis » ou « Facture d’origine », référence ; acheteur placé dans la fenêtre d’enveloppe (nom, SIRET sinon SIREN, service, « À l’attention de … », adresse ; pays omis pour la France), TVA dessous ;
-- objet, introduction (markdown), tableau des lignes avec en-tête répété : « Désignation », « Qté », « Unité », « PU HT », « Remise » (si une ligne en a), « TVA » (si applicable), « Total HT » (« Total ») ; débours notés « Débours, hors TVA » ;
+- en-tête : logo (ignoré s’il est illisible), nom, forme juridique et capital (« SASU au capital de 1 000 € »), immatriculation (« RCS Lyon 912 345 678 »), SIRET (sinon SIREN), code APE, TVA, adresse, « Contact : » ; à droite : type, « N° … », « Date », « Valable jusqu’au » (devis) ou « Échéance » (« À réception » si payable à réception), « Prestation », « Devis » ou « Facture d’origine », référence ; acheteur placé dans la fenêtre d’enveloppe (nom, SIRET sinon SIREN, service, « À l’attention de … », adresse ; pays omis pour la France), TVA dessous ;
+- objet, introduction (markdown : titres, listes et paragraphes, marques retirées ; un lien avec son adresse, un lien de l'app, fichier joint ou tâche, avec son texte seul), tableau des lignes avec en-tête répété : « Désignation », « Qté », « Unité », « PU HT », « Remise » (si une ligne en a), « TVA » (si applicable), « Total HT » (« Total ») ; débours notés « Débours, hors TVA » ;
 - totaux : « Sous-total HT », « Remise (x %) », « Déjà facturé », « Total HT », « TVA x % sur … », « Débours », « Total TTC » (« Net à payer » sans TVA, « Total de l’avoir ») ; sans TVA, la mention d’exonération (sinon « TVA non applicable ») ;
 - acquittée : section « Facture acquittée » avec « Réglée le … (moyen) » par paiement et « Pour acquit, le … » ; seulement pour une facture ou un acompte définitif (« Seule une facture validée peut être acquittée. ») entièrement réglé (« La facture n’est pas entièrement réglée : enregistrez d’abord son règlement. ») ;
 - conclusion, puis « Conditions » : « Mode de facturation » (devis), « Conditions de règlement », « Mode de règlement », « Acompte à la commande » (devis), « Intérêts de retard », « Indemnité forfaitaire pour frais de recouvrement en cas de retard : 40 € » (client professionnel, sauf avoir), autres mentions ; « Coordonnées bancaires » (titulaire, banque, IBAN, BIC) si le RIB est affiché et l’IBAN connu ;
 - devis : bloc « Bon pour accord » (« À ____, le __ / __ / ____ », « Signature et cachet ») ;
 - pied de page : « Facture N° … du … » (ou « provisoire ») et « page / total » ;
-- forme juridique, capital et immatriculation du profil ne sont pas imprimés.
 
 ## Factur-X
 
