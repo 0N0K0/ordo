@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
-import { moveRoutineOccurrence, occurrencesBetween, removeRoutineMove, setRoutineDone } from '../src/services/routines/routines';
+import { changeRoutineOccurrence, moveRoutineOccurrence, occurrencesBetween, removeRoutineMove, setRoutineDone } from '../src/services/routines/routines';
 import { loadScheduleContext, storedMoves } from '../src/services/routines/routine-occurrences';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { parisAt, routineFactory, rule } from '../prisma/fixtures/factories';
@@ -54,6 +54,20 @@ describe('occurrences déplacées', () => {
   it('does not move an occurrence already ticked', async () => {
     await runInWorkspace(workspace, () => setRoutineDone(id, true, '2026-11-02', 0, parisAt('2026-11-02', 7)));
     await expect(runInWorkspace(workspace, () => moveRoutineOccurrence(id, '2026-11-02', '2026-11-03'))).rejects.toThrow('Cette occurrence est déjà cochée');
+  });
+
+  it('keeps the start of a block placed by hand in the range of its moment, refused out of it', async () => {
+    await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-11-09', 'THIS', '2026-11-09', 0, { fromTime: '09:00', dueTime: '10:00', at: '09:30' }));
+    expect(await moves()).toMatchObject([{ date: '2026-11-09', times: [{ fromTime: '09:00', dueTime: '10:00', at: '09:30' }] }]);
+    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-11-16', 'THIS', '2026-11-16', 0, { fromTime: '09:00', dueTime: '10:00', at: '11:00' }))).rejects.toThrow('L’heure du bloc doit tomber dans la plage du moment.');
+    await expect(runInWorkspace(workspace, () => moveRoutineOccurrence(id, '2026-11-16', '2026-11-17', [{ fromTime: '09:00', dueTime: '10:00', at: '08:00' }]))).rejects.toThrow('L’heure du bloc doit tomber dans la plage du moment.');
+    expect(await moves()).toHaveLength(1);
+  });
+
+  it('takes a block placed late on the first day of a moment over two days', async () => {
+    // Every Monday from 20:00 to 22:00 the day after (26 hours): 23:00 on Monday is in it.
+    const long = (await runInWorkspace(workspace, () => routineFactory.create({ label: 'Garde', startDate: '2026-11-02', recurrence: rule({ weekdays: [1] }), moments: [{ fromTime: '20:00', dueTime: '22:00', minutes: 26 * 60 }] }))).id;
+    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(long, '2026-11-09', 'THIS', '2026-11-09', 0, { fromTime: '20:00', dueTime: '22:00', at: '23:00' }))).resolves.toBe('2026-11-09');
   });
 
   it('puts it back on its day: the exception removed', async () => {

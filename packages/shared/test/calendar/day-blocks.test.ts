@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayBlocks, dayMinute, momentRange, partInterval, placedMinute, taskRange, type DayBlockItem, type DayEvent } from '../../src/calendar/day-blocks';
+import { atInWindow, dayBlocks, dayMinute, momentRange, partInterval, placedMinute, taskRange, type DayBlockItem, type DayEvent } from '../../src/calendar/day-blocks';
 import { scheduleSlotsOn } from '../../src/calendar/slot-conditions';
 import type { WorkScheduleRule } from '../../src/calendar/work-schedules';
 import { minutesToTime, timeToMinutes } from '../../src/dates/times';
@@ -174,5 +174,37 @@ describe('dayMinute', () => {
   it('past midnight: the day after', () => {
     expect(dayMinute(DAY, timeToMinutes('09:30'))).toEqual({ date: DAY, time: '09:30' });
     expect(dayMinute(DAY, 1440 + 360)).toEqual({ date: '2026-11-24', time: '06:00' });
+  });
+});
+
+describe('atInWindow', () => {
+  it('takes a block starting in the range of its moment, its end excluded', () => {
+    expect(atInWindow('08:00', { fromTime: '08:00', dueTime: '10:00' })).toBe(true);
+    expect(atInWindow('09:30', { fromTime: '08:00', dueTime: '10:00' })).toBe(true);
+    expect(atInWindow('10:00', { fromTime: '08:00', dueTime: '10:00' })).toBe(false);
+    expect(atInWindow('07:59', { fromTime: '08:00', dueTime: '10:00' })).toBe(false);
+  });
+
+  it('reads a range passing midnight on to the day after', () => {
+    expect(atInWindow('23:00', { fromTime: '22:00', dueTime: '06:00' })).toBe(true);
+    expect(atInWindow('01:00', { fromTime: '22:00', dueTime: '06:00' })).toBe(true);
+    expect(atInWindow('12:00', { fromTime: '22:00', dueTime: '06:00' })).toBe(false);
+    expect(atInWindow('21:00', { fromTime: '20:00', dueTime: '00:00' })).toBe(true);
+  });
+
+  it('reads a range without start from midnight, without end until midnight', () => {
+    expect(atInWindow('03:00', { fromTime: null, dueTime: '10:00' })).toBe(true);
+    expect(atInWindow('11:00', { fromTime: null, dueTime: '10:00' })).toBe(false);
+    expect(atInWindow('23:30', { fromTime: '18:00', dueTime: null })).toBe(true);
+    expect(atInWindow('17:00', { fromTime: '18:00', dueTime: null })).toBe(false);
+    expect(atInWindow('12:00', { fromTime: null, dueTime: null })).toBe(true);
+  });
+
+  it('reads a moment over several days by its length, 24 hours at most', () => {
+    // 08:30 for 2 days 3 h 30 (until 12:00 two days later): 20:00 on its first day is in it.
+    expect(atInWindow('20:00', { fromTime: '08:30', dueTime: '12:00', minutes: 2 * 1440 + 210 })).toBe(true);
+    // 20:00 to 22:00 the day after (26 hours): 23:00 and 19:59 the day after are in it.
+    expect(atInWindow('23:00', { fromTime: '20:00', dueTime: '22:00', minutes: 26 * 60 })).toBe(true);
+    expect(atInWindow('19:59', { fromTime: '20:00', dueTime: '22:00', minutes: 26 * 60 })).toBe(true);
   });
 });

@@ -4,6 +4,7 @@ import {
   personBirthdayId,
   conditionCitesBirthdays,
   conditionKinds,
+  conditionFreeTimeIds,
   conditionScheduleIds,
   DEFAULT_SLOT_KIND,
   foreignSlotKind,
@@ -22,6 +23,9 @@ import { otherWorkspaceSchedules, scheduleRule, subscribedUnavailability } from 
 
 /** Field of the input the errors of a slot condition show under. */
 const FIELD = 'slotCondition';
+
+/** Refusal of a schedule kept out of the free time that is not a schedule of this workspace (an éphéméride, a birthday, another workspace's). */
+const FREE_TIME_OWN_ONLY = 'Le temps libre ne peut garder que des créneaux de cet espace.';
 
 /** A person newly cited by a slot condition who has no birthday (no birth date, or a contributor linked to a contact or to nothing). */
 const NO_BIRTHDAY = 'Cette personne n’a pas d’anniversaire (aucune date de naissance) : elle ne peut pas être citée.';
@@ -155,8 +159,13 @@ export async function assertConditionSchedules(conditions: readonly (SlotConditi
   const keep = new Set(kept === true ? [...named, ...kinds] : kept.flatMap((condition) => [...conditionScheduleIds(condition), ...conditionKinds(condition)]));
   const here = currentWorkspaceId();
   // Schedules: of this workspace or of another one of the user.
-  const schedules = ids.length ? await unscopedPrisma.workSchedule.findMany({ where: { id: { in: ids } }, select: { id: true, archivedAt: true } }) : [];
+  const schedules = ids.length ? await unscopedPrisma.workSchedule.findMany({ where: { id: { in: ids } }, select: { id: true, archivedAt: true, workspaceId: true, ephemeris: true } }) : [];
   if (schedules.length !== ids.length) throw notFound('Créneau', FIELD);
+  // Kept out of the free time: schedules of this workspace only, neither éphémérides nor birthdays (the free time
+  // ignores them); those already there stay.
+  const freeTime = new Set(conditions.flatMap(conditionFreeTimeIds));
+  const ownWorkingSchedules = new Set(schedules.filter((schedule) => schedule.workspaceId === here && !schedule.ephemeris).map((schedule) => schedule.id));
+  if ([...freeTime].some((id) => !ownWorkingSchedules.has(id) && !keep.has(id))) throw fieldError(FIELD, FREE_TIME_OWN_ONLY);
   const people = await birthdayPeople(named);
   // Kinds: those of this workspace by id (its schedules without kind and its birthdays: always there), those of another
   // one by reference (birthdays are of this workspace only).

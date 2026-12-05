@@ -61,6 +61,13 @@ function conditionValues(node: SlotCondition | SlotConditionItem | null | undefi
 export const conditionScheduleIds = (node: SlotCondition | SlotConditionItem | null | undefined): string[] => conditionValues(node, ['schedules', 'freeTime']);
 
 /**
+ * Schedules a condition keeps out of the free time (« hors de tous les créneaux sauf … »).
+ * @param {SlotCondition | SlotConditionItem | null | undefined} node Condition.
+ * @returns {string[]} Schedule ids.
+ */
+export const conditionFreeTimeIds = (node: SlotCondition | SlotConditionItem | null | undefined): string[] => conditionValues(node, ['freeTime']);
+
+/**
  * Kinds of schedules a condition names (`ownSlotKind`, `foreignSlotKind`).
  * @param {SlotCondition | SlotConditionItem | null | undefined} node Condition.
  * @returns {string[]} Kinds.
