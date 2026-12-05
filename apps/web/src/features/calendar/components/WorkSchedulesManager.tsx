@@ -44,6 +44,7 @@ import { followBounds } from '../../../components/inputs/date-range';
 import { UnavailableSwitch } from './UnavailableSwitch';
 import { NO_KIND, NO_KIND_LABEL, scheduleRows, useScheduleColumns, type ScheduleRow } from '../hooks/use-schedule-columns';
 import { LabelField } from '../../../components/inputs/LabelField';
+import { openScheduleForm } from '../lib/open-schedules';
 
 interface ScheduleValues extends Record<string, unknown> {
   label: string;
@@ -98,7 +99,7 @@ const wordsOf = (ephemeris: boolean, perso: boolean) =>
  * @param {{ schedule?: WorkSchedule, ephemeris: boolean, onDone: () => void }} props Component props.
  * @returns {JSX.Element} Form.
  */
-function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkSchedule; ephemeris: boolean; onDone: () => void }) {
+export function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkSchedule; ephemeris: boolean; onDone: () => void }) {
   const { create, update } = useWorkScheduleMutations();
   const typeItems = useScheduleTypeItems({ ephemeris });
   const { data: allTypes } = useScheduleTypes();
@@ -239,7 +240,8 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
    * @returns {void}
    */
   const openForm = ({ schedule }: { schedule?: WorkSchedule } = {}) => {
-    openFormPanel(schedule ? `Modifier « ${schedule.label} »` : words.create, (close) => <ScheduleForm schedule={schedule} ephemeris={schedule?.ephemeris ?? ephemeris} onDone={close} />, 'lg');
+    if (schedule) return openScheduleForm(schedule);
+    openFormPanel(words.create, (close) => <ScheduleForm ephemeris={ephemeris} onDone={close} />, 'lg');
   };
   /** « Dupliquer » a schedule: saved at once with its dates, cases and type, without its exceptions, then its form opens. */
   const duplicateSchedule: DuplicateOptions<WorkSchedule, string> = {

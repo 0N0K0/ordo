@@ -575,6 +575,8 @@ export interface PlannedSlot {
   partOf?: { date: string; range: TimeRange };
   /** An occurrence « modifiée » moved to this day: the day of its rule, whose exception holds it. Optional. */
   movedFrom?: string;
+  /** A later day of a whole-day occurrence of several days: the first day of that occurrence (shown and changed as one). Optional. */
+  occurrenceStart?: string;
 }
 
 /**
@@ -909,7 +911,7 @@ export function plannedSlots(schedules: readonly WorkScheduleRule[], from: strin
         const occurrenceStart = days.get(date);
         if (occurrenceStart === undefined) continue;
         if (times.allDay) {
-          if (date >= from) result.push({ date, start: '00:00', end: '24:00', allDay: true, scheduleId: schedule.id, ...(movedFrom && { movedFrom }) });
+          if (date >= from) result.push({ date, start: '00:00', end: '24:00', allDay: true, scheduleId: schedule.id, ...(movedFrom && { movedFrom }), ...(occurrenceStart !== date && { occurrenceStart }) });
           continue;
         }
         // Hours over several days: a piece each day, all of them from the period of their start day, none after its end.
@@ -1395,8 +1397,6 @@ export interface SlotWords {
   recurring: string;
   /** « Créneau modifié. » / « Éphéméride modifiée. ». */
   changed: string;
-  /** « Un créneau s’arrête le jour où il commence. » / « Une éphéméride s’arrête le jour où elle commence. ». */
-  sameDay: string;
   /** « Ce jour est en dehors de la période du créneau. » / « … de l’éphéméride. ». */
   outside: string;
   /** « Ce sont les derniers horaires du créneau : supprimez le créneau lui-même. » / « … de l’éphéméride : supprimez l’éphéméride elle-même. ». */
@@ -1418,7 +1418,6 @@ export const slotWords = (ephemeris?: boolean): SlotWords =>
         to: 'à l’éphéméride',
         recurring: 'une éphéméride récurrente',
         changed: 'Éphéméride modifiée.',
-        sameDay: 'Une éphéméride s’arrête le jour où elle commence.',
         outside: 'Ce jour est en dehors de la période de l’éphéméride.',
         lastHours: 'Ce sont les derniers horaires de l’éphéméride : supprimez l’éphéméride elle-même.',
       }
@@ -1429,7 +1428,6 @@ export const slotWords = (ephemeris?: boolean): SlotWords =>
         to: 'au créneau',
         recurring: 'un créneau récurrent',
         changed: 'Créneau modifié.',
-        sameDay: 'Un créneau s’arrête le jour où il commence.',
         outside: 'Ce jour est en dehors de la période du créneau.',
         lastHours: 'Ce sont les derniers horaires du créneau : supprimez le créneau lui-même.',
       };
@@ -1611,7 +1609,7 @@ function movedCase(original: ScheduleCase, periodStart: string, date: string, ch
   if (!item) return null;
   const days = daysBetween(date, change.date);
   const own = range ? effectiveRangeDays(range, item.rule) : null;
-  const chosenDays = turnedRangeDays({ start: change.start, end: change.end, ...(own?.onWeekdays && { onWeekdays: own.onWeekdays }), ...(own?.onDays && { onDays: own.onDays }) }, days);
+  const chosenDays = turnedRangeDays({ start: change.start, end: change.end, ...(change.days && { days: change.days }), ...(own?.onWeekdays && { onWeekdays: own.onWeekdays }), ...(own?.onDays && { onDays: own.onDays }) }, days);
   const result = { ...item, times: { allDay: change.allDay, ranges: change.allDay ? [] : [chosenDays] } };
   // The rhythm moves from the first day of the occurrence (a slot on a later day of an occurrence of several days).
   const first = caseSpanOn(item, periodStart, date)?.start ?? date;
@@ -1752,6 +1750,49 @@ export interface ChangedSchedule {
   exceptions: ScheduleException[];
 }
 
+/**
+ * Whether a schedule is a period of whole days (« Vacances » from 19 December to 3 January): its one case every day,
+ * the whole day, from its first day to its last one, without exceptions. The calendar shows it, and changes it, as one
+ * bar.
+ * @param {WorkScheduleRule} schedule Schedule.
+ * @returns {boolean} A period of whole days.
+ */
+export function isWholeDaysPeriod(schedule: WorkScheduleRule): boolean {
+  const [item, ...others] = schedule.cases;
+  const rule = item?.rule;
+  return (
+    Boolean(schedule.endDate) &&
+    // Its exceptions (days deleted, other hours) shown day by day.
+    !schedule.exceptions.length &&
+    !others.length &&
+    item.times.allDay &&
+    (!item.start || item.start <= schedule.startDate) &&
+    rule?.frequency === 'DAILY' &&
+    rule.interval === 1 &&
+    rule.until === null &&
+    rule.count === null &&
+    (rule.duration ?? ONE_DAY).unit === 'DAYS' &&
+    (rule.duration ?? ONE_DAY).count === 1
+  );
+}
+
+/**
+ * A period of whole days (`isWholeDaysPeriod`) moved or stretched from the calendar to new first and last days: moved
+ * as a whole when its length stays (its exceptions with it, `shiftedSchedule`), else its first or last day changed (its
+ * case from the first day of the period, its exceptions out of it dropped).
+ * @param {WorkScheduleRule} schedule Schedule.
+ * @param {string} from New first day.
+ * @param {string} to New last day.
+ * @returns {ChangedSchedule} Period, cases and exceptions.
+ */
+export function changedWholeDaysPeriod(schedule: WorkScheduleRule, from: string, to: string): ChangedSchedule {
+  if (to < from) throw new UserError(END_AFTER_START);
+  const days = daysBetween(schedule.startDate, from);
+  if (schedule.endDate && daysBetween(from, to) === daysBetween(schedule.startDate, schedule.endDate)) return shiftedSchedule(schedule, days, null);
+  // Its case from the first day of the period (a « Début » of its own would keep the days added before it empty).
+  return { startDate: from, endDate: to, cases: schedule.cases.map((item) => ({ ...item, start: null })), exceptions: schedule.exceptions.filter((exception) => exception.date >= from && exceptionEnd(exception) <= to) };
+}
+
 /** Refusal of hours overlapping others on a day. */
 const HOURS_OVERLAP = 'Des horaires se chevauchent.';
 
@@ -1878,7 +1919,7 @@ export function moreRuleOverlaps(before: WorkScheduleRule | null, after: WorkSch
  * @returns {ChangedSchedule} New period, cases and exceptions.
  */
 function slotChange(given: WorkScheduleRule, slot: ScheduleSlotTime, change: ScheduleSlotTime | null, scope: ScheduleSlotScope, movedRule: Recurrence | null = null): ChangedSchedule {
-  if (change && !change.allDay && change.end <= change.start) throw new UserError(END_AFTER_START);
+  if (change && !change.allDay && !change.days && change.end <= change.start) throw new UserError(END_AFTER_START);
   // The days of its hours first kept to those their rule offers, as it is saved (none left: every day): a piece cut
   // from a case keeps such hours.
   const schedule = { ...given, cases: given.cases.map(rangeDaysInRule), exceptions: given.exceptions.map((exception) => ({ ...exception, cases: exception.cases.map(rangeDaysInRule) })) };

@@ -1,6 +1,8 @@
 import { exceptionOverlapError } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import {
+  changedWholeDaysPeriod,
+  isWholeDaysPeriod,
   moreRuleOverlaps,
   type TimeRange,
   hoursSlotsOn,
@@ -87,6 +89,29 @@ describe('workScheduleSchema', () => {
 
   it('the end of the period follows its start', () => {
     expect(workScheduleSchema.safeParse({ ...input, endDate: '2026-11-01' }).error?.issues[0].message).toBe('La fin doit suivre le début.');
+  });
+});
+
+describe('whole days period', () => {
+  const holidays = schedule([scheduleCase({ frequency: 'DAILY' }, { times: { allDay: true, ranges: [] } })], { startDate: '2026-12-19', endDate: '2027-01-03', ephemeris: true });
+
+  it('is a period of whole days, every day from its first to its last one', () => {
+    expect(isWholeDaysPeriod(holidays)).toBe(true);
+    expect(isWholeDaysPeriod({ ...holidays, endDate: null })).toBe(false);
+    expect(isWholeDaysPeriod(schedule([MONDAY_CASE], { endDate: '2027-01-03' }))).toBe(false);
+    // Its exceptions shown day by day.
+    expect(isWholeDaysPeriod({ ...holidays, exceptions: [{ date: '2026-12-25', kind: 'NONE', cases: [] }] })).toBe(false);
+  });
+
+  it('moved as a whole when its length stays, else its first or last day changed', () => {
+    expect(changedWholeDaysPeriod(holidays, '2026-12-21', '2027-01-05')).toMatchObject({ startDate: '2026-12-21', endDate: '2027-01-05' });
+    expect(changedWholeDaysPeriod(holidays, '2026-12-19', '2027-01-04')).toMatchObject({ startDate: '2026-12-19', endDate: '2027-01-04' });
+    expect(changedWholeDaysPeriod(holidays, '2026-12-20', '2027-01-03')).toMatchObject({ startDate: '2026-12-20', endDate: '2027-01-03' });
+    expect(() => changedWholeDaysPeriod(holidays, '2027-01-04', '2027-01-03')).toThrow();
+    // A case with a « Début » of its own: from the new first day.
+    const started = { ...holidays, cases: [{ ...holidays.cases[0], start: '2026-12-19' }] };
+    const longer = { ...started, ...changedWholeDaysPeriod(started, '2026-12-17', '2027-01-03') };
+    expect(plannedSlots([longer], '2026-12-17', '2026-12-20').map((item) => item.date)).toEqual(['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20']);
   });
 });
 
@@ -217,6 +242,41 @@ describe('stored schedules', () => {
 
 describe('changedScheduleSlot', () => {
   const rule = schedule([scheduleCase({ weekdays: [1, 3] })]);
+
+  describe('an occurrence over several days, changed as one', () => {
+    /** Every Friday 20:00 to Sunday 14:00. */
+    const weekend = schedule([scheduleCase({ weekdays: [5] }, { times: { allDay: false, ranges: [{ start: '20:00', end: '14:00', days: 2 }] } })]);
+    const friday = { date: '2026-11-06', start: '20:00', end: '14:00', days: 2, allDay: false };
+    const pieces = (result: WorkScheduleRule, from: string, to: string) => plannedSlots([result], from, to).map((item) => `${item.date} ${item.start}–${item.end}`);
+
+    it('THIS: moved a day later with its length, the others as they are', () => {
+      const result = { ...weekend, ...changedScheduleSlot(weekend, friday, { ...friday, date: '2026-11-07' }, 'THIS') };
+      expect(pieces(result, '2026-11-06', '2026-11-10')).toEqual(['2026-11-07 20:00–24:00', '2026-11-08 00:00–24:00', '2026-11-09 00:00–14:00']);
+      expect(pieces(result, '2026-11-13', '2026-11-13')).toEqual(['2026-11-13 20:00–24:00']);
+    });
+
+    it('ALL: every occurrence starts on Saturday, its length kept', () => {
+      const result = { ...weekend, ...changedScheduleSlot(weekend, friday, { ...friday, date: '2026-11-07' }, 'ALL') };
+      expect(pieces(result, '2026-11-13', '2026-11-16')).toEqual(['2026-11-14 20:00–24:00', '2026-11-15 00:00–24:00', '2026-11-16 00:00–14:00']);
+    });
+
+    it('stretched: its end one day later (Monday 14:00)', () => {
+      const result = { ...weekend, ...changedScheduleSlot(weekend, friday, { ...friday, days: 3 }, 'THIS') };
+      expect(pieces(result, '2026-11-06', '2026-11-10')).toEqual(['2026-11-06 20:00–24:00', '2026-11-07 00:00–24:00', '2026-11-08 00:00–24:00', '2026-11-09 00:00–14:00']);
+    });
+
+    it('a whole-day occurrence of three days: its later days point to its first one, moved as one', () => {
+      const holidays = schedule([scheduleCase({ weekdays: [1], duration: { unit: 'DAYS', count: 3, day: null, month: null, week: null } }, { times: { allDay: true, ranges: [] } })]);
+      expect(plannedSlots([holidays], '2026-11-02', '2026-11-04').map((item) => [item.date, item.occurrenceStart])).toEqual([
+        ['2026-11-02', undefined],
+        ['2026-11-03', '2026-11-02'],
+        ['2026-11-04', '2026-11-02'],
+      ]);
+      const day = { date: '2026-11-09', start: '00:00', end: '24:00', allDay: true };
+      const result = { ...holidays, ...changedScheduleSlot(holidays, day, { ...day, date: '2026-11-10' }, 'THIS') };
+      expect(plannedSlots([result], '2026-11-09', '2026-11-13').map((item) => item.date)).toEqual(['2026-11-10', '2026-11-11', '2026-11-12']);
+    });
+  });
 
   it('THIS: an exception of the day with its other slots, and one of the day it goes to', () => {
     const changed = changedScheduleSlot(rule, slot('2026-11-09'), slot('2026-11-10', '10:00', '11:00'), 'THIS');
