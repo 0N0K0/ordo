@@ -5,7 +5,7 @@ import { hoursLengthLimits, limitKey, limitsError, newLimitBreak, repetitionLimi
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, requiredText, shortTextSchema, UserError } from '../core/rules';
 import { addDays, daysBetween, monthOfDay, weekdayOfDate, yearOfDay } from '../dates/days';
-import { hasOccurrenceAfter, hasOccurrenceBefore, lastOccurrenceTakingPlace, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, spanEnd, type Duration, type Recurrence } from '../dates/recurrence';
+import { hasOccurrenceAfter, hasOccurrenceBefore, lastOccurrenceTakingPlace, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, rhythmInterval, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, spanEnd, type Duration, type Recurrence } from '../dates/recurrence';
 import { caseFrom, caseSpanOn, caseSpans, caseUntil, periodCase, repetitionCaseSchema, storedRepetitionCaseSchema, type RepetitionCase } from '../dates/repetition';
 import { byExceptionDays, exceptionEnd, exceptionTakenRefusal, MAX_RULE_EXCEPTIONS, refineExceptionShapes, withDayApart, ruleExceptions, ruleExceptionSchema, skippedDays, skippedExceptions, withExceptions, withoutExceptions, shiftedException, type RuleExceptionKind } from '../dates/rule-exceptions';
 import { colorSchema } from '../core/workspace';
@@ -297,7 +297,45 @@ const SCHEDULE_PATTERNS = ['DAILY', 'WEEKLY', 'EVERY_N_DAYS', 'MONTHLY', 'YEARLY
 export type SchedulePattern = (typeof SCHEDULE_PATTERNS)[number];
 
 /**
- * Checks the hours of a schedule case: some time ranges unless the whole day, none overlapping another.
+ * Whether hours running into a later day (a night « 22:00–06:00 le lendemain ») overlap other hours starting on that
+ * day (« 05:00–07:00 » the day after): the days each starts on are those it chose, else those of its rule
+ * (`ruleDaysOffered`); weekdays follow each other across the week (Sunday, then Monday) only for a rule every week or
+ * every day (not every two weeks, nor even or odd weeks), the days of an occurrence never run into the next one. Hours of a rule whose days vary (a duration up to
+ * a day, a week, a month) or without rule: not checked.
+ * @param {readonly TimeRange[]} ranges Hours of a case.
+ * @param {Recurrence | null | undefined} rule Rule of the case.
+ * @returns {boolean} Some overlap.
+ */
+function laterDayOverlaps(ranges: readonly TimeRange[], rule: Recurrence | null | undefined): boolean {
+  const offered = ruleDaysOffered(rule, null);
+  if (!rule || !offered?.days.length) return false;
+  const wraps = offered.kind === 'WEEKDAYS' && (rule.frequency === 'DAILY' || rhythmInterval(rule) === 1);
+  const startsOn = (range: TimeRange) => (rangeChosenDays(range, rule) ?? offered.days).filter((day) => offered.days.includes(day));
+  /**
+   * Day some days after a day, in the cycle of the rule; none out of it.
+   * @param {number} day Day (weekday, or place in the occurrence).
+   * @param {number} after Days after.
+   * @returns {number | null} Day.
+   */
+  const later = (day: number, after: number): number | null => {
+    if (offered.kind === 'WEEKDAYS' && wraps) return ((day - 1 + after) % 7) + 1;
+    return day + after <= (offered.kind === 'WEEKDAYS' ? 7 : Math.max(...offered.days)) ? day + after : null;
+  };
+  return ranges.some((range) => {
+    const end = timeToMinutes(range.start) + rangeSpan(range).minutes;
+    const days = startsOn(range);
+    for (let after = 1; end > after * DAY_MINUTES; after += 1) {
+      const reached = new Set(days.map((day) => later(day, after)).filter((day): day is number => day !== null));
+      if (ranges.some((other) => other !== range && end > after * DAY_MINUTES + timeToMinutes(other.start) && startsOn(other).some((day) => reached.has(day)))) return true;
+      if (after >= 7) break;
+    }
+    return false;
+  });
+}
+
+/**
+ * Checks the hours of a schedule case: some time ranges unless the whole day, none overlapping another, a night
+ * included over the hours of the day after (`laterDayOverlaps`).
  * @param {{ allDay: boolean, ranges: { start: string, end: string }[] }} times Hours of the case.
  * @param {z.RefinementCtx} context Refinement context.
  * @param {string[]} path Path of the hours in the case.
@@ -310,7 +348,7 @@ function refineScheduleTimes(times: { allDay: boolean; ranges: TimeRange[] }, co
   const overlapping = sorted.some((range, index) =>
     sorted.slice(0, index).some((previous) => shareDay(previous, range, rule) && timeToMinutes(previous.start) + rangeSpan(previous).minutes > timeToMinutes(range.start)),
   );
-  if (overlapping) context.addIssue({ code: 'custom', path: [...path, 'ranges'], message: 'Des horaires se chevauchent.' });
+  if (overlapping || laterDayOverlaps(sorted, rule)) context.addIssue({ code: 'custom', path: [...path, 'ranges'], message: 'Des horaires se chevauchent.' });
 }
 
 /**
@@ -1745,20 +1783,34 @@ export function changedScheduleSlot(given: WorkScheduleRule, slot: ScheduleSlotT
 const OVERLAP_SCAN_DAYS = 62;
 
 /**
- * Pairs of slots of a day that overlap (those starting that day, hours over several days running to their end).
+ * Pairs of slots of a day that overlap (those starting that day, hours over several days running to their end; the
+ * piece of hours started a day before, from midnight, so that a night meets the hours of the day after), each named by
+ * the hours of its two slots (« 09:00–12:00|10:00–11:00 », whatever the day).
+ * @param {readonly PlannedSlot[]} slots Slots of the day.
+ * @returns {string[]} Pairs.
+ */
+function overlapPairs(slots: readonly PlannedSlot[]): string[] {
+  const spans = slots.map((item) => {
+    const name = item.partOf ? `${item.partOf.range.start}–${item.partOf.range.end}+${item.partOf.range.days ?? 0}` : item.allDay ? 'journée' : `${item.start}–${item.end}`;
+    if (item.partOf && item.partOf.date !== item.date) return { name, start: timeToMinutes(item.start), end: item.end === '24:00' ? DAY_MINUTES : timeToMinutes(item.end) };
+    const range = item.partOf?.range;
+    const start = timeToMinutes(range?.start ?? (item.allDay ? '00:00' : item.start));
+    return { name, start, end: start + (range ? rangeSpan(range).minutes : item.allDay ? DAY_MINUTES : (timeToMinutes(item.end) - start + DAY_MINUTES) % DAY_MINUTES || DAY_MINUTES) };
+  });
+  return spans.flatMap((span, index) =>
+    spans
+      .slice(0, index)
+      .filter((other) => other.start < span.end && span.start < other.end)
+      .map((other) => [other.name, span.name].sort().join('|')),
+  );
+}
+
+/**
+ * Number of pairs of slots of a day that overlap (`overlapPairs`).
  * @param {readonly PlannedSlot[]} slots Slots of the day.
  * @returns {number} Pairs.
  */
-function overlappingPairs(slots: readonly PlannedSlot[]): number {
-  const spans = slots
-    .filter((item) => !item.partOf || item.partOf.date === item.date)
-    .map((item) => {
-      const range = item.partOf?.range;
-      const start = timeToMinutes(range?.start ?? (item.allDay ? '00:00' : item.start));
-      return { start, end: start + (range ? rangeSpan(range).minutes : item.allDay ? DAY_MINUTES : (timeToMinutes(item.end) - start + DAY_MINUTES) % DAY_MINUTES || DAY_MINUTES) };
-    });
-  return spans.reduce((pairs, span, index) => pairs + spans.slice(0, index).filter((other) => other.start < span.end && span.start < other.end).length, 0);
-}
+const overlappingPairs = (slots: readonly PlannedSlot[]): number => overlapPairs(slots).length;
 
 /**
  * Whether a schedule once changed has more overlapping hours than before, over about two months from the day of the
@@ -1778,6 +1830,35 @@ export function moreOverlaps(before: WorkScheduleRule, after: WorkScheduleRule, 
    */
   const pairs = (schedule: WorkScheduleRule, first: string) => sumOf([...groupBy(plannedSlots([schedule], first, addDays(first, OVERLAP_SCAN_DAYS)), (item) => item.date).values()], overlappingPairs);
   return pairs(after, addDays(from, shift)) > pairs(before, from);
+}
+
+/** Days a schedule is read for overlapping hours as it is saved: its whole period, four years at most (every
+ * rhythm of a year, a 29 February included). */
+const OVERLAP_RULE_DAYS = 4 * 366;
+
+/**
+ * Overlapping hours of a schedule over its whole period (`OVERLAP_RULE_DAYS` at most): hours of two cases, or of a
+ * case and of an exception, on a same day, a night running into the next day included; each pair named by its hours
+ * (`overlapPairs`), once.
+ * @param {WorkScheduleRule} schedule Schedule.
+ * @returns {Set<string>} Pairs.
+ */
+function ruleOverlaps(schedule: WorkScheduleRule): Set<string> {
+  const last = addDays(schedule.startDate, OVERLAP_RULE_DAYS);
+  const to = schedule.endDate && schedule.endDate < last ? schedule.endDate : last;
+  return new Set([...groupBy(plannedSlots([schedule], schedule.startDate, to), (item) => item.date).values()].flatMap(overlapPairs));
+}
+
+/**
+ * Whether a schedule saved has overlapping hours it did not have (`ruleOverlaps`): those it had stay, even over a
+ * longer period, none is added; a new schedule has none.
+ * @param {WorkScheduleRule | null} before Schedule as stored; none: a new one.
+ * @param {WorkScheduleRule} after Schedule saved.
+ * @returns {boolean} Overlaps added.
+ */
+export function moreRuleOverlaps(before: WorkScheduleRule | null, after: WorkScheduleRule): boolean {
+  const had = before ? ruleOverlaps(before) : new Set<string>();
+  return [...ruleOverlaps(after)].some((pair) => !had.has(pair));
 }
 
 /**

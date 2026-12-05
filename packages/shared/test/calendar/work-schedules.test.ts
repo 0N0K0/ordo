@@ -1,6 +1,8 @@
 import { exceptionOverlapError } from '../../src/dates/rule-exceptions';
 import { describe, expect, it } from 'vitest';
 import {
+  moreRuleOverlaps,
+  type TimeRange,
   hoursSlotsOn,
   changedScheduleSlot,
   countedSchedules,
@@ -65,8 +67,47 @@ describe('workScheduleSchema', () => {
     expect(times({ allDay: true, ranges: [] })).toBeUndefined();
   });
 
+  it('hours: a night overlapping the hours of the day after it runs into', () => {
+    const times = (fields: Parameters<typeof scheduleCase>[0], ranges: TimeRange[]) => workScheduleSchema.safeParse({ ...input, cases: [scheduleCase(fields, { times: { allDay: false, ranges } })] }).error?.issues[0].message;
+    const night = { start: '22:00', end: '06:00', days: 1 };
+    // Every day: Monday's night runs into Tuesday's morning.
+    expect(times({ frequency: 'DAILY' }, [night, { start: '05:00', end: '07:00' }])).toBe('Des horaires se chevauchent.');
+    expect(times({ frequency: 'DAILY' }, [night, { start: '06:00', end: '07:00' }])).toBeUndefined();
+    // Their own days: the night of Monday, the morning of Wednesday only.
+    expect(times({ frequency: 'DAILY' }, [{ ...night, onWeekdays: [1] }, { start: '05:00', end: '07:00', onWeekdays: [3] }])).toBeUndefined();
+    expect(times({ frequency: 'DAILY' }, [{ ...night, onWeekdays: [7] }, { start: '05:00', end: '07:00', onWeekdays: [1] }])).toBe('Des horaires se chevauchent.');
+    // Mondays only: the night runs into a Tuesday without hours.
+    expect(times({ weekdays: [1] }, [night, { start: '05:00', end: '07:00' }])).toBeUndefined();
+    // Sunday and Monday, every two weeks: Sunday's night does not run into a Monday of the case.
+    expect(times({ weekdays: [1, 7], interval: 2 }, [{ ...night, onWeekdays: [7] }, { start: '05:00', end: '07:00', onWeekdays: [1] }])).toBeUndefined();
+    expect(times({ weekdays: [1, 7] }, [{ ...night, onWeekdays: [7] }, { start: '05:00', end: '07:00', onWeekdays: [1] }])).toBe('Des horaires se chevauchent.');
+    // Even weeks: the Monday after an even Sunday is in an odd week.
+    expect(times({ weekdays: [1, 7], weekParity: 'EVEN' }, [{ ...night, onWeekdays: [7] }, { start: '05:00', end: '07:00', onWeekdays: [1] }])).toBeUndefined();
+  });
+
   it('the end of the period follows its start', () => {
     expect(workScheduleSchema.safeParse({ ...input, endDate: '2026-11-01' }).error?.issues[0].message).toBe('La fin doit suivre le début.');
+  });
+});
+
+describe('moreRuleOverlaps', () => {
+  const monday = scheduleCase({ weekdays: [1] });
+  it('counts the hours of two cases overlapping on a day of the rule, however far', () => {
+    // 09:00–12:00 every Monday; 11:00–13:00 every year on 7 June 2027 (a Monday).
+    const yearly = scheduleCase({ frequency: 'YEARLY', monthDay: 7, month: 6 }, { start: '2027-06-07', times: { allDay: false, ranges: [{ start: '11:00', end: '13:00' }] } });
+    expect(moreRuleOverlaps(null, schedule([monday]))).toBe(false);
+    expect(moreRuleOverlaps(null, schedule([monday, yearly]))).toBe(true);
+    // Those it had stay, over a longer period too: none added.
+    expect(moreRuleOverlaps(schedule([monday, yearly]), schedule([monday, yearly], { label: 'Autre' }))).toBe(false);
+    const both = scheduleCase({ weekdays: [1] }, { times: { allDay: false, ranges: [{ start: '10:00', end: '11:00' }] } });
+    expect(moreRuleOverlaps(schedule([monday, both], { endDate: '2027-11-01' }), schedule([monday, both], { endDate: null }))).toBe(false);
+    expect(moreRuleOverlaps(schedule([monday, both], { endDate: '2027-11-01' }), schedule([monday, both, yearly], { endDate: null }))).toBe(true);
+  });
+
+  it('counts a night of a case running into the hours of another the day after', () => {
+    const sunday = scheduleCase({ weekdays: [7] }, { times: { allDay: false, ranges: [{ start: '22:00', end: '06:00', days: 1 }] } });
+    const early = scheduleCase({ weekdays: [1] }, { times: { allDay: false, ranges: [{ start: '05:00', end: '07:00' }] } });
+    expect(moreRuleOverlaps(null, schedule([sunday, early]))).toBe(true);
   });
 });
 

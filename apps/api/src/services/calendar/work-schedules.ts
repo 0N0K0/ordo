@@ -28,6 +28,7 @@ import {
   scheduleTypeContextError,
   UNTYPED_EPHEMERIS_LABEL,
   prunedScheduleExceptions,
+  moreRuleOverlaps,
 } from '@ordo/shared';
 import { BY_POSITION } from '../core/ordering';
 import { createLabelService } from '../core/labels';
@@ -199,10 +200,24 @@ export async function createWorkSchedule(input: WorkScheduleInput, settle: Sched
   // A copy keeps the rules of its schedule, even out of the limits of their durations.
   const source = copyOf ? await findOrNotFound(prisma.workSchedule, copyOf, 'Créneau de travail') : null;
   const data = await scheduleData(input, null, source);
-  const after = await settle((own) => [...own, scheduleRuleOf('new', input, data)]);
+  const rule = scheduleRuleOf('new', input, data);
+  assertNoMoreOverlaps(null, rule);
+  const after = await settle((own) => [...own, rule]);
   const created = await prisma.workSchedule.create({ data });
   await after();
   return created;
+}
+
+/**
+ * Refuses a schedule saved with hours overlapping over its whole period more than it had (`moreRuleOverlaps`): two
+ * cases, a case and an exception, a night over the next day.
+ * @param {WorkScheduleRule | null} before Schedule as stored; none: a new one.
+ * @param {WorkScheduleRule} after Schedule saved.
+ * @returns {void}
+ * @throws {GraphQLError} « Des horaires se chevauchent. »
+ */
+function assertNoMoreOverlaps(before: WorkScheduleRule | null, after: WorkScheduleRule): void {
+  if (moreRuleOverlaps(before, after)) throw clientError('BAD_USER_INPUT', 'Des horaires se chevauchent.');
 }
 
 /**
@@ -229,6 +244,7 @@ export async function updateWorkSchedule(id: string, changes: Partial<WorkSchedu
   };
   const data = await scheduleData(input, current.typeId, current);
   const next = scheduleRuleOf(id, input, data);
+  assertNoMoreOverlaps(stored, next);
   // Its slots unchanged (its label, its reminders): the occurrences of the routines stay as they are, nothing to check.
   const after = keepsScheduleSlots(current, data)
     ? NOTHING_AFTER
