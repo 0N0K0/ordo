@@ -634,6 +634,10 @@ const RESTRICTED_SYNTAX = [
     selector: "JSXAttribute[name.name='thousandSeparator'][value.value=' ']",
     message: 'Utiliser {...FRENCH_NUMBER_FORMAT} (components/inputs/number-format) : « 1 000,5 » partout.',
   },
+  {
+    selector: "JSXOpeningElement[name.name='NumberInput'] > JSXAttribute[name.name='decimalScale']",
+    message: 'Utiliser DecimalInput (components/inputs/DecimalInput) : « 12, » et « 1,50 » gardés pendant la saisie, un nombre transmis.',
+  },
   // A click on the map: one rule (its address, else its coordinates; a failure in a toast).
   {
     selector: "CallExpression[callee.name='reverseAddress']",

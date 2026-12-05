@@ -1,8 +1,8 @@
 import { round2 } from '@ordo/shared';
-import { NumberInput, type NumberInputProps } from '@mantine/core';
+import type { NumberInputProps } from '@mantine/core';
 import { useState, type FocusEvent } from 'react';
 import { currencySymbol } from '../../lib/format';
-import { FRENCH_NUMBER_FORMAT } from './number-format';
+import { DecimalInput } from './DecimalInput';
 
 /** Decimals an amount is typed and kept with (shown rounded to 2). */
 const AMOUNT_DECIMALS = 4;
@@ -23,16 +23,15 @@ interface AmountInputProps extends NumberInputProps {
 }
 
 /**
- * Amount field: typed with up to 4 decimals (a unit price of 1,879 €), shown rounded to 2 out of the field
- * (« 1,88 € »), French separators, followed by the symbol of its currency.
+ * Amount field: typed with up to 4 decimals (a unit price of 1,879 €) and kept as typed while it is used (« 12, »),
+ * shown rounded to 2 out of the field (« 1,88 € »), French separators, followed by the symbol of its currency.
  * @param {AmountInputProps} props NumberInput props, and the currency.
  * @returns {JSX.Element} Field.
  */
 export function AmountInput({ value, onFocus, onBlur, currency = 'EUR', suffix, ...props }: AmountInputProps) {
   const [focused, setFocused] = useState(false);
   return (
-    <NumberInput
-      {...FRENCH_NUMBER_FORMAT}
+    <DecimalInput
       suffix={suffix ?? (currency ? ` ${currencySymbol(currency)}` : undefined)}
       {...props}
       decimalScale={focused ? AMOUNT_DECIMALS : 2}
