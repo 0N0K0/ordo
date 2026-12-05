@@ -1,6 +1,6 @@
 import { countOf, DEFAULT_LABEL_COLOR, importedTaskInherits, nameKey, readTaskImport, taskReferenceLink, withTaskReferences, type ImportedTask, type TaskAutomationReport, type TaskImportError, type TaskImportTable } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
-import { rethrowTimeout } from '../../graphql/errors';
+import { IMPORT_TIMEOUT_REFUSAL, rethrowTimeout } from '../../graphql/errors';
 import { ARCHIVED_MESSAGE, findActive } from '../core/archive';
 import { BY_POSITION } from '../core/ordering';
 import { linksByProject } from '../github/links';
@@ -13,7 +13,6 @@ import { automated, collectTaskAutomationReports, taskAutomationReports } from '
 const IMPORT_TIMEOUT = 600_000;
 
 /** Import whose transaction ran out of time (rolled back). */
-const IMPORT_TIMEOUT_ERROR = 'L’import a pris trop de temps : rien n’a été importé.';
 
 /** A value of the workspace (priority, tag) or of the project (milestone) a label of the table goes to. */
 interface Found {
@@ -169,7 +168,7 @@ const importAutomated = automated(async function importTasks(text: string, proje
       if (replaced.count) await updateTask(created.get(task.key)!, { description: replaced.text });
     }
     return { ...check, imported: true };
-  }, IMPORT_TIMEOUT).catch((error: unknown) => rethrowTimeout(error, IMPORT_TIMEOUT_ERROR));
+  }, IMPORT_TIMEOUT).catch((error: unknown) => rethrowTimeout(error, IMPORT_TIMEOUT_REFUSAL));
 });
 
 /**

@@ -20,7 +20,7 @@ Sources : `apps/api/src/services/treasury/treasury.ts`, schéma `treasuryAccount
 
 | Champ            | Règle                                                                                        |
 | ---------------- | -------------------------------------------------------------------------------------------- |
-| `label`          | Requis, 250 caractères au plus (« Le libellé est requis. », « 250 caractères maximum. »).    |
+| `label`          | Requis, 250 caractères au plus (« Le libellé est requis. », « 250 caractères maximum. ») ; unique dans l'espace, archivés compris (« Un compte porte déjà ce libellé. », contrainte de la base ; des comptes qui partageaient un libellé portent un numéro, « Compte courant (2) »). |
 | `openingBalance` | Montant (voir plus haut).                                                                    |
 | `openingDate`    | Jour valide, requis.                                                                         |
 | couleur, image   | Comme toute liste de paramètres (`TREASURY_ACCOUNT`, [Nommage](../cross-cutting/naming.md)). |
@@ -325,6 +325,7 @@ Lecture (`readStatement`, partagée, faite côté web) :
 - Le compte doit être actif (non archivé). Le mapping, s’il est donné, est gardé sur le compte (`csvMapping`) pour ses prochains relevés.
 - Opération avec prévision : la prévision est réalisée ([Réaliser une prévision](#réaliser-une-prévision) : date et montant de l’opération, à l’occurrence donnée, sinon à la date), le mouvement créé passe sur le compte importé et sa note reçoit « Relevé : [libellé bancaire] » à la suite de la note de la prévision.
 - Sinon : nouveau mouvement réel (date d’exécution et de valeur = date de l’opération, libellé, montant), sans catégorie, à catégoriser ou répartir ensuite.
+- Tout ou rien (une transaction, `inTransaction`, deux minutes au plus) : une opération refusée (une prévision réalisée ailleurs depuis l'aperçu…) annule tout l'import, rien n'est créé ni réalisé ; le relevé peut être importé de nouveau sans doublon ; un import trop long est annulé de même (« L’import a pris trop de temps : rien n’a été importé. »).
 - Résultat : `{ created, realized }`.
 - La détection des doublons (même montant à 3 jours près) et des prévisions (même montant à 7 jours près, du même compte) est faite côté web, pas par l’API.
 

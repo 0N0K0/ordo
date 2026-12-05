@@ -2396,6 +2396,8 @@ model TreasuryAccount {
   workspaceId    String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  /// One label per account in a workspace (archived ones included).
+  @@unique([workspaceId, label])
   @@index([workspaceId])
 }
 

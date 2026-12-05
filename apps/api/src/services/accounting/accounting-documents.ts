@@ -436,9 +436,13 @@ export async function buyerSnapshot(document: AccountingDocument) {
   };
 }
 
+/** Refusal of a final document for a company client without its SIREN nor its SIRET (a mention it must print). */
+export const CLIENT_SIREN_REQUIRED = 'Ajoutez le SIREN ou le SIRET du client (sa fiche) avant de valider.';
+
 /**
  * Makes a draft final: the next number of its type and year is given (numbers follow each other without
- * gap), and the seller and buyer are frozen as printed. A final document cannot be changed any more.
+ * gap), and the seller and buyer are frozen as printed. A final document cannot be changed any more. Refused for a
+ * company client without SIREN nor SIRET (`CLIENT_SIREN_REQUIRED`).
  * @param {string} id Draft id.
  * @returns {Promise<AccountingDocument>} Final document.
  */
@@ -454,6 +458,8 @@ export async function finalizeDocument(id: string): Promise<AccountingDocument> 
   const year = document.issueDate.getUTCFullYear();
   const seller = await sellerSnapshot();
   const buyer = await buyerSnapshot(document);
+  // A mention every document of a company client must print: its SIREN, or its SIRET.
+  if (buyer.kind === 'COMPANY' && !buyer.siren && !buyer.siret) throw clientError('BAD_USER_INPUT', CLIENT_SIREN_REQUIRED);
   const toSend = await statusOf(scopeOf(document.type), 'TO_SEND');
 
   const final = await prisma.$transaction(async (tx) => {
