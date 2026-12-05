@@ -154,6 +154,23 @@ export function placedMinute(at: string, range: DayInterval | null): number {
 }
 
 /**
+ * Whether the start of the block of a moment placed by hand (`at`, HH:MM) falls in the range of the moment, as the
+ * agenda takes a block dropped in it: from its start (included), over its length (`minutes`, over several days too;
+ * none: up to its end time, a range that passes midnight read on to the day after), 24 hours at most; no start: from
+ * midnight up to its end time; no hours: any time.
+ * @param {string} at Start of the block (HH:MM).
+ * @param {{ fromTime: string | null, dueTime: string | null, minutes?: number | null }} moment Range of the moment.
+ * @returns {boolean} True when in it.
+ */
+export function atInWindow(at: string, { fromTime, dueTime, minutes }: { fromTime: string | null; dueTime: string | null; minutes?: number | null }): boolean {
+  const minute = timeToMinutes(at);
+  if (!fromTime) return !dueTime || minute < timeToMinutes(dueTime);
+  const from = timeToMinutes(fromTime);
+  const length = minutes && minutes > 0 ? minutes : dueTime ? (timeToMinutes(dueTime) - from + DAY_MINUTES) % DAY_MINUTES || DAY_MINUTES : DAY_MINUTES - from;
+  return (minute - from + DAY_MINUTES) % DAY_MINUTES < Math.min(length, DAY_MINUTES);
+}
+
+/**
  * Range of a task on a day: the windows its « Horaires » and its condition on calendar schedules allow that day, out of
  * the slots « Indisponible » (`itemWindowsOn`); null when it has neither (anywhere free); empty: none that day.
  * @param {{ slotCondition?: unknown, hours?: unknown }} task Task (its condition and its « Horaires », JSON).

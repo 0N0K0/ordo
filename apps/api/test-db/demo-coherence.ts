@@ -13,7 +13,7 @@ import { routineWithChecks } from './database';
  * Problems of the rows of the current workspace: references to another workspace, tasks assigned out of their project
  * or open in an archived one, time before its project began or not over, invoices of another client than their
  * project's, payments of another client's invoice, ticks out of their moments, on a parent or to come, event exceptions
- * out of their rule, alarms at odd hours.
+ * out of their rule, sheets tied to another workspace's products, stock short or dated after now, alarms at odd hours.
  * @param {string} workspaceId Workspace.
  * @returns {Promise<string[]>} Problems, empty when coherent.
  */
@@ -120,6 +120,14 @@ async function workspaceIssues(workspaceId: string): Promise<string[]> {
     const day = formatDay(exception.date);
     if (!occurrenceDates(rule, formatDay(exception.event.startDate), day, day).includes(day)) issues.push(`Évènement « ${exception.event.label} » : exception du ${day} hors de sa règle.`);
   }
+
+  // --- Sheets and stock: of this workspace, nothing short, nothing dated after now ---------------------------------
+  const sheetItemsCrossed = await prisma.sheetItem.count({ where: { product: other } });
+  if (sheetItemsCrossed) issues.push(`${sheetItemsCrossed} éléments de fiches liés à un produit d’un autre espace.`);
+  for (const lot of await prisma.stockLot.findMany({ where: { quantity: { lt: 0 } }, select: { item: { select: { label: true } } } })) issues.push(`Stock « ${lot.item.label} » : lot négatif.`);
+  if (await prisma.stockMovement.count({ where: { date: { gt: now } } })) issues.push('Mouvements de stock dans le futur.');
+  if (await prisma.stockCount.count({ where: { date: { gt: now } } })) issues.push('Inventaire dans le futur.');
+  if (await prisma.checklistItem.count({ where: { checkedAt: { gt: now } } })) issues.push('Éléments de checklist cochés dans le futur.');
 
   // --- Alarms: at an hour that makes sense ---------------------------------------------------------------------
   for (const alarm of await prisma.alarm.findMany({ where: { time: { not: null } }, select: { label: true, time: true } })) {

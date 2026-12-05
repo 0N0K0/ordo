@@ -33,11 +33,11 @@ import {
   mapById,
   partInterval,
   occurrenceKey,
+  isWholeDaysPeriod,
   plannedSlots,
   routineGroupIds,
   type ScheduleSlotTime,
   shiftTime,
-  slotWords,
   timeToMinutes,
   weekLength,
   type TaskSpanKind,
@@ -75,6 +75,7 @@ import classes from './CalendarPage.module.css';
 import { downloadCalendarPdf, pdfItems } from '../lib/calendar-pdf';
 import { newEventDefaults, scopedInput } from '../lib/event-input';
 import { birthdayEvents, followingOffered, isArchivedOccurrence, occurrenceSpan, scheduleSources, type ShownSlots, slotEvents, slotInstant, slotLook } from '../lib/calendar-events';
+import { slotOccurrenceKey } from '../lib/slot-occurrences';
 import { usePersonOpener } from '../hooks/use-person-opener';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { calendarMinute, overflowWords, routineBlockKey, routineMomentDays, taskBlockKey, taskDayMoved, taskSpans, type TaskShownSpan } from '../lib/day-block-items';
@@ -93,7 +94,7 @@ import { CalendarsManager } from '../components/CalendarsManager';
 import { CalendarsIcsButton } from '../components/CalendarsIcsButton';
 import { ScheduleSettings } from '../components/ScheduleSettings';
 import { WeekSettings } from '../components/WeekSettings';
-import { openSchedulesManager } from '../lib/open-schedules';
+import { openScheduleForm, openSchedulesManager } from '../lib/open-schedules';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { PageSettings } from '../../../app/layout/PageSettings';
 import { ScheduleColumnDefaults } from '../components/ScheduleColumnDefaults';
@@ -399,22 +400,50 @@ export function CalendarPage() {
         if (!foreign && editingSlots && !('archived' in schedule && schedule.archived)) {
           // Being changed: each slot an event (an éphéméride dotted), moved to another day or hour, stretched, or opened.
           const look = slotLook(source, 'edit');
-          for (const slot of plannedSlots([rule], range.from, range.to)) {
-            const time: ScheduleSlotTime = { date: slot.date, start: slot.start, end: slot.end, allDay: slot.allDay, ...(slot.movedFrom && { movedFrom: slot.movedFrom }) };
+          // A period of whole days: one bar from its first day to its last one, moved or stretched as a whole.
+          if (isWholeDaysPeriod(rule)) {
             result.push({
+              id: taggedKey('edit-period', rule.id),
+              title: label,
+              allDay: true,
+              start: rule.startDate,
+              end: addDays(rule.endDate!, 1),
+              ...look.event,
+              durationEditable: true,
+              extendedProps: { kind: 'editPeriod', schedule: rule, stored: schedule, print: look.print },
+            });
+            continue;
+          }
+          // An occurrence over several days (a whole-day one, or hours over several days): one event over all its days,
+          // from its first one (before the period too), moved, stretched or opened as one.
+          const occurrences = new Map<string, EventInput>();
+          for (const slot of plannedSlots([rule], range.from, range.to)) {
+            const key = slotOccurrenceKey(slot);
+            const started = key ? occurrences.get(key) : undefined;
+            // Its following days (over a day of it deleted too: the occurrence is moved as one, from its first day).
+            if (started) {
+              if (slot.allDay) started.end = addDays(slot.date, 1);
+              continue;
+            }
+            const moved = slot.movedFrom && { movedFrom: slot.movedFrom };
+            const piece = slot.partOf;
+            const first = slot.allDay ? (slot.occurrenceStart ?? slot.date) : (piece?.date ?? slot.date);
+            const time: ScheduleSlotTime = piece
+              ? { date: first, start: piece.range.start, end: piece.range.end, days: piece.range.days, allDay: false, ...moved }
+              : { date: first, start: slot.start, end: slot.end, allDay: slot.allDay, ...moved };
+            const event: EventInput = {
               // An occurrence moved there apart from the own slots of that day, even with the same hours.
-              id: `edit-slot:${rule.id}:${slot.date}:${slot.start}:${slot.end}${slot.movedFrom ? `:${slot.movedFrom}` : ''}`,
+              id: `edit-slot:${rule.id}:${first}:${time.start}:${time.end}:${time.days ?? 0}${slot.movedFrom ? `:${slot.movedFrom}` : ''}`,
               title: label,
               allDay: slot.allDay,
-              start: slot.allDay ? slot.date : slotInstant(slot.date, slot.start),
-              end: slot.allDay ? addDays(slot.date, 1) : slotInstant(slot.date, slot.end),
+              start: slot.allDay ? first : slotInstant(first, time.start),
+              end: slot.allDay ? addDays(slot.date, 1) : slotInstant(addDays(first, time.days ?? 0), time.end),
               ...look.event,
               durationEditable: !slot.allDay,
-              // A day of hours over several days: neither moved nor opened alone, changed as a whole from the panel of its
-              // schedule (its « Horaires »).
-              ...(slot.partOf && { editable: false, startEditable: false, durationEditable: false }),
-              extendedProps: slot.partOf ? { kind: 'slot', print: look.print } : { kind: 'editSlot', schedule: rule, label, slot: time, print: look.print },
-            });
+              extendedProps: { kind: 'editSlot', schedule: rule, label, slot: time, print: look.print },
+            };
+            if (key) occurrences.set(key, event);
+            result.push(event);
           }
           continue;
         }
@@ -670,16 +699,21 @@ export function CalendarPage() {
     const endDate = event.end ?? new Date(event.start.getTime() + (allDay ? 86_400_000 : 3_600_000));
     const endParts = allDay ? { date: addDays(parisParts(endDate).date, -1), time: '' } : parisParts(endDate);
 
+    if (event.extendedProps.kind === 'editPeriod') {
+      // Moved or stretched as a whole; dropped into the hours: put back (a period is of whole days).
+      if (!allDay) return revert();
+      edits.changePeriod(event.extendedProps.schedule, startParts.date, endParts.date, revert);
+      return;
+    }
+
     if (event.extendedProps.kind === 'editSlot') {
       const slot: ScheduleSlotTime = event.extendedProps.slot;
-      // Up to midnight: the end of its day.
-      const end = endParts.date === addDays(startParts.date, 1) && endParts.time === '00:00' ? '23:59' : endParts.time;
-      if (!allDay && endParts.date !== startParts.date && end !== '23:59') {
-        revert();
-        notifyError(slotWords(event.extendedProps.schedule.ephemeris).sameDay);
-        return;
-      }
-      const change: ScheduleSlotTime = allDay ? { date: startParts.date, start: '00:00', end: '24:00', allDay: true } : { date: startParts.date, start: startParts.time, end, allDay: false };
+      // Up to the next midnight: the end of its day (23:59, a single day); else ending a later day (hours over several days).
+      const toMidnight = endParts.date === addDays(startParts.date, 1) && endParts.time === '00:00';
+      const days = toMidnight ? 0 : daysBetween(startParts.date, endParts.date);
+      const change: ScheduleSlotTime = allDay
+        ? { date: startParts.date, start: '00:00', end: '24:00', allDay: true }
+        : { date: startParts.date, start: startParts.time, end: toMidnight ? '23:59' : endParts.time, allDay: false, ...(days > 0 && { days }) };
       void edits.changeSlot(event.extendedProps.schedule, slot, change, revert);
       return;
     }
@@ -985,6 +1019,8 @@ export function CalendarPage() {
           nowIndicator
           weekNumbers
           editable
+          // Stretched from its start too (its start changed, its end kept).
+          eventResizableFromStart
           selectable
           selectMirror
           scrollTime="08:00:00"
@@ -1021,6 +1057,8 @@ export function CalendarPage() {
             // A birthday opens its person.
             if (extendedProps.kind === 'birthday') return openPerson(extendedProps.birthday);
             if (extendedProps.kind === 'editSlot') edits.openSlot(extendedProps.schedule, extendedProps.label, extendedProps.slot);
+            // A period of whole days: its form, changed as a whole.
+            if (extendedProps.kind === 'editPeriod') openScheduleForm(extendedProps.stored);
             else if (extendedProps.kind === 'time') openTimeEntry(extendedProps.entry);
           }}
           eventDrop={(info) => void handleChange(info)}

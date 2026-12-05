@@ -21,6 +21,7 @@ import {
 } from '@ordo/shared';
 import { scheduleRules, type PersonBirthday, type ScheduleType, type useBirthdayLook, type useDefaultScheduleKind, type useSubscribedSchedules, type WorkSchedule } from '../api';
 import { archivedIds, unarchived } from '../../../lib/archive';
+import { slotOccurrenceKey } from './slot-occurrences';
 import classes from '../pages/CalendarPage.module.css';
 import { inWorkspace } from './layer-label';
 import { slotColumns } from './slot-columns';
@@ -301,6 +302,8 @@ export function slotEvents(sources: readonly ShownSlots[], month: boolean): Even
   // Hours of slots in the background (week, day), by day: those at the same time share the width of the day.
   const columns = new Map<string, { key: string; order: number; start: string; end: string; look: EventInput }[]>();
   let order = 0;
+  // Bars of occurrences over several days, by occurrence (`slotOccurrenceKey`): their following days stretch them.
+  const bars = new Map<string, EventInput>();
   for (const source of sources) {
     const background = slotLook(source, 'background');
     const backgroundEvent: EventInput = { display: 'background', ...background.event, extendedProps: { print: background.print } };
@@ -316,9 +319,19 @@ export function slotEvents(sources: readonly ShownSlots[], month: boolean): Even
     for (const { place, slot, wholeDay, columned, lane } of slotPlacements(source.display, month, source.slots, lanes)) {
       const day = { id: `work-day:${slot.scheduleId}:${slot.date}`, start: slot.date, end: addDays(slot.date, 1), allDay: true };
       if (place === 'bar') {
-        // Its bar on the day, in the all-day row.
+        // Its bar in the all-day row: one over several days for whole days following each other, and for hours over
+        // several days.
+        // Whole days following each other (a period of whole days, an occurrence of several days): one bar.
+        const key = slot.allDay ? `${slot.scheduleId}:whole` : slotOccurrenceKey(slot);
+        const started = key ? bars.get(key) : undefined;
+        if (started && (!slot.allDay || started.end === slot.date)) {
+          started.end = addDays(slot.date, 1);
+          continue;
+        }
         const look = slotLook(source, 'bar');
-        result.push({ ...day, title: source.label, editable: false, extendedProps: { kind: 'slot', print: look.print }, ...look.event });
+        const bar: EventInput = { ...day, title: source.label, editable: false, extendedProps: { kind: 'slot', print: look.print }, ...look.event };
+        if (key) bars.set(key, bar);
+        result.push(bar);
       } else if (month) result.push(place === 'line' ? { ...day, id: `${day.id}:${lane}`, ...line(lane) } : { ...day, ...backgroundEvent });
       else if (columned) {
         const ofDay = columns.get(slot.date) ?? [];

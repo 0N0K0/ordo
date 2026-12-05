@@ -1,4 +1,7 @@
 import {
+  atInWindow,
+  DAY_MINUTES,
+  timeToMinutes,
   addDays,
   timeOfDaySchema,
   inheritedExceptionRefusal,
@@ -2357,7 +2360,11 @@ export async function moveRoutineOccurrence(id: string, date: string, to: string
     const parsed = parseInput(routineMoveTimesSchema, times);
     const base = ruleSlotsOn(routine, movedFrom(stored, date), schedules);
     const slots = base.length ? base : [{ fromTime: null, dueTime: null }];
-    for (const item of parsed ?? []) if (item) parseInput(routineSlotSchema, { ...item, optional: false });
+    for (const [index, item] of (parsed ?? []).entries()) {
+      if (!item) continue;
+      parseInput(routineSlotSchema, { ...item, optional: false });
+      assertAtInWindow(item.at, withLength(item, slots[index]));
+    }
     changed = slots.map((slot, index) => {
       const value = parsed?.[index] ?? null;
       return value && (value.fromTime !== slot.fromTime || value.dueTime !== slot.dueTime || value.at) ? value : null;
@@ -2371,6 +2378,32 @@ export async function moveRoutineOccurrence(id: string, date: string, to: string
   const moves = withMove(stored, date, day, changed, sameDayJoin(routine, schedules, stored, date, day, sameDay));
   assertExceptionLimits(withDead(dead, moves));
   return saveMoves(found, { before: stored, moves, dead }, date);
+}
+
+/**
+ * Range of a moment as given, with the length of the moment of its rule that day when it has the same start and end
+ * (`minutes`, over several days too; a window running into a later day: up to its end then, `endDays`, `endTime`).
+ * @param {{ fromTime: string | null, dueTime: string | null }} window Hours given.
+ * @param {Pick<RoutineDaySlot, 'fromTime' | 'dueTime' | 'minutes' | 'endDays' | 'endTime'> | undefined} ruled Moment of its rule that day.
+ * @returns {{ fromTime: string | null, dueTime: string | null, minutes: number | null }} Range.
+ */
+function withLength(window: { fromTime: string | null; dueTime: string | null }, ruled: Pick<RoutineDaySlot, 'fromTime' | 'dueTime' | 'minutes' | 'endDays' | 'endTime'> | undefined) {
+  // The same moment: the same start, and its end that day (a day of a moment over several days ends at midnight: its last end).
+  const sameEnd = ruled && (ruled.dueTime === window.dueTime || (ruled.dueTime === null && (ruled.endTime ?? null) === window.dueTime));
+  if (!ruled || !window.fromTime || ruled.fromTime !== window.fromTime || !sameEnd) return { ...window, minutes: null };
+  const runs = ruled.endDays ? ruled.endDays * DAY_MINUTES + (ruled.endTime ? timeToMinutes(ruled.endTime) : 0) - timeToMinutes(window.fromTime) : null;
+  return { fromTime: window.fromTime, dueTime: window.dueTime, minutes: ruled.minutes ?? runs };
+}
+
+/**
+ * Refuses the start of a block placed by hand (`at`) out of the range of its moment (`atInWindow`).
+ * @param {string | null | undefined} at Start of the block (HH:MM); none: nothing to check.
+ * @param {{ fromTime: string | null, dueTime: string | null, minutes: number | null }} window Range of the moment.
+ * @returns {void}
+ * @throws {GraphQLError} Out of the range.
+ */
+function assertAtInWindow(at: string | null | undefined, window: { fromTime: string | null; dueTime: string | null; minutes: number | null }): void {
+  if (at && !atInWindow(at, window)) throw fieldError('at', 'L’heure du bloc doit tomber dans la plage du moment.');
 }
 
 /**
@@ -2710,6 +2743,7 @@ export async function changeRoutineOccurrence(
   await assertNotBoundByParent(found, origin);
   const base = ruleSlotsOn(routine, origin, schedules);
   if (slot < 0 || slot >= Math.max(1, base.length)) throw clientError('BAD_USER_INPUT', 'Moment introuvable ce jour-là.');
+  if (scope === 'THIS') assertAtInWindow(times.at ? parseInput(timeOfDaySchema, times.at) : null, withLength(window, base[slot]));
   const cases = storedCases(routine);
   const rule = storedRule(routine);
 

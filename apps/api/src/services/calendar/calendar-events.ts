@@ -626,7 +626,9 @@ async function parseEvent(
   const loaded = await loadLinkShownDays(event.routineLinks);
   // Moved with the event: the day it shows on now is given.
   const shownOn = (link: { routineId: string; date: string; shownDate?: string }) => link.shownDate ?? loaded(link);
-  if (event.routineLinks.some((link) => shownOn(link) < event.startDate || shownOn(link) > event.endDate)) {
+  // Its last day: that of the hours of its first day too (a night of its « Horaires » ends the day after).
+  const lastDay = [event.endDate, addDays(event.startDate, eventHoursOn(event, event.startDate).endDays ?? 0)].sort().at(-1)!;
+  if (event.routineLinks.some((link) => shownOn(link) < event.startDate || shownOn(link) > lastDay)) {
     const message = 'Une routine rattachée doit l’être un jour de l’évènement.';
     throw fieldError('routineLinks', message);
   }

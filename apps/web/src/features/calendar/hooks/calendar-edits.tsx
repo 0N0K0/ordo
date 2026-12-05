@@ -1,5 +1,5 @@
 import { openFormPanel } from '../../../components/panels/panels';
-import { changedScheduleSlot, movedScheduleSeries, scheduleFollowingOffered, slotWords, UserError, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
+import { changedScheduleSlot, changedWholeDaysPeriod, movedScheduleSeries, scheduleFollowingOffered, slotWords, UserError, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
 import { notifyFailure, revertOnError, toastCallbacks } from '../../../lib/notify';
 import { useRoutineMutations, type Routine } from '../../routines/api';
 import * as fmt from '../../../lib/format';
@@ -98,6 +98,26 @@ export function useCalendarEdits() {
         onError: revertOnError(revert),
       },
     );
+  };
+
+  /**
+   * Moves or stretches a period of whole days (`isWholeDaysPeriod`, « Vacances » from 19 December to 3 January) to new
+   * first and last days, as a whole: nothing to choose.
+   * @param {WorkScheduleRule} schedule Schedule.
+   * @param {string} from New first day.
+   * @param {string} to New last day.
+   * @param {() => void} [revert] Puts it back in the calendar (failed). Optional.
+   * @returns {void}
+   */
+  const changePeriod = (schedule: WorkScheduleRule, from: string, to: string, revert?: () => void) => {
+    let next: ReturnType<typeof changedWholeDaysPeriod>;
+    try {
+      next = changedWholeDaysPeriod(schedule, from, to);
+    } catch (error) {
+      notifyFailure(error, 'Changement impossible.');
+      return revert?.();
+    }
+    update.mutate({ id: schedule.id, input: next }, { ...toastCallbacks(slotWords(schedule.ephemeris).changed), onError: revertOnError(revert) });
   };
 
   /**
@@ -238,5 +258,5 @@ export function useCalendarEdits() {
     ));
   };
 
-  return { changeSlot, changeRoutine, placeRoutineBlock, openSlot, openRoutine };
+  return { changeSlot, changePeriod, changeRoutine, placeRoutineBlock, openSlot, openRoutine };
 }
