@@ -4,8 +4,9 @@ import { modelDelegate } from '../../src/services/core/delegate';
 import { currentWorkspaceId } from '../../src/workspace-context';
 
 /**
- * Empties the current workspace before its fixtures: every business row goes, with the rings of its alarms and
- * reminders (`AlarmRing`: a ring still repeating would ring again for an item gone); the account, the "Moi"
+ * Empties the current workspace before its fixtures: every business row goes (task rules, saved and running timers,
+ * sheets and checklists, stock, shopping units included), with the rings of its alarms and reminders (`AlarmRing`: a
+ * ring still repeating would ring again for an item gone); the account, the "Moi"
  * contributors (and their icons), the mail accounts (their credentials), the company profile and the tracking statuses
  * stay.
  * @returns {Promise<void>}
@@ -14,12 +15,23 @@ export async function purgeWorkspace(): Promise<void> {
   // Rows other rows forbid to delete go first. The rings of the workspace are rows of its user, not of the workspace (no
   // relation): taken by their workspace.
   await prisma.alarmRing.deleteMany({ where: { workspaceId: currentWorkspaceId() } });
+  // The running timers are rows of the user too, taken by the workspace of their item.
+  await prisma.countdown.deleteMany({ where: { workspaceId: currentWorkspaceId() } });
   await prisma.alarm.deleteMany();
   await prisma.treasuryAllocation.deleteMany();
   await prisma.treasuryEntry.deleteMany();
   await prisma.accountingDocument.updateMany({ data: { sourceId: null } });
   await prisma.accountingDocument.deleteMany();
   const emptied: Uncapitalize<Prisma.ModelName>[] = [
+    'taskAutomation',
+    'savedCountdown',
+    'checklist',
+    'sheet',
+    'sheetCategory',
+    'stockCount',
+    'stockItem',
+    'stockLocation',
+    'shoppingUnit',
     'scheduledMail',
     'mailMark',
     'mailSearch',
