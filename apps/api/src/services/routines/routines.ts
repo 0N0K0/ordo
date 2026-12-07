@@ -1,5 +1,6 @@
 import {
   atInWindow,
+  routineFieldsGiven,
   DAY_MINUTES,
   timeToMinutes,
   addDays,
@@ -174,7 +175,7 @@ import {
   sameRoutineTiming,
   assertTimingReadable,
 } from './routine-occurrences';
-import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, loadRoutineInheritance, assertNotBoundByParent, ownMovesData, parentExceptions, syncInheritedRoutineProjects, type StoredInheritingRoutine } from './routine-inheritance';
+import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, inheritEqualRoutineValues, loadRoutineInheritance, assertNotBoundByParent, ownMovesData, parentExceptions, syncInheritedRoutineProjects, type StoredInheritingRoutine } from './routine-inheritance';
 import { assertRhythmsOnly } from '../core/repetition';
 
 /**
@@ -1128,7 +1129,10 @@ const writtenScalars = (data: ReturnType<typeof routineSchema.parse>, options: P
 export async function createRoutine(input: RoutineInput, copyOf: string | null = null): Promise<Routine> {
   // An archived routine is read only: restored first, then copied.
   await assertNotArchived('routine', copyOf);
-  return insertRoutine(input, copyOf);
+  const routine = await insertRoutine(input, copyOf);
+  // A sub-routine given its parent's values: those fields inherited.
+  if (routine.parentId && (await inheritEqualRoutineValues([routine.id])).has(routine.id)) return prisma.routine.findUniqueOrThrow({ where: { id: routine.id } });
+  return routine;
 }
 
 /**
@@ -1260,10 +1264,14 @@ export async function updateRoutine(id: string, given: RoutineInput, options: Om
   const found = await findRoutine(id);
   refuseArchived(found);
   const { input, unparented } = await reparentedInput(found, given);
-  if (!unparented) return savedRoutine(found, input, options);
-  // Put back if the change is refused.
-  const thaw = await freezeRoutineInheritance([id]);
-  return undoOnFailure(async () => savedRoutine(await findRoutine(id), input, options), thaw);
+  const removed = unparented
+    ? // Put back if the change is refused.
+      await undoOnFailure(async () => savedRoutine(await findRoutine(id), input, options), await freezeRoutineInheritance([id]))
+    : await savedRoutine(found, input, options);
+  // The whole routine given (a patch checks what it gives, `patchRoutine`): a value now its parent's, or for its
+  // sub-routines theirs, inherited.
+  if (!options.touched) await inheritEqualRoutineValues([id]);
+  return removed;
 }
 
 /**
@@ -1441,6 +1449,7 @@ async function writtenRoutine({ current, data, moves }: CheckedRoutine, options:
   const followed = current.projectId !== (data.projectId ?? null) ? await followInheritedProject(id, options.movedWith ?? []) : 0;
   return data.droppedLinks + waiting + followed;
 }
+
 
 /**
  * Checks and saves the changes of a routine (`updateRoutine`). Its occurrences and those of the sub-routines going by
@@ -1827,7 +1836,10 @@ export async function patchRoutine(id: string, changes: Partial<RoutineInput>, o
   const input = patchedInput(current, changes, options);
   // Emptied on purpose: a sub-routine only (its exceptions with them). Only what the patch touches is read, checked and
   // written.
-  return updateRoutine(id, input, { confirmLoss: options.confirmLoss, clear: input.parentId ? options.clear : undefined, touched: patchTouched(changes, options, current, input) });
+  const removed = await updateRoutine(id, input, { confirmLoss: options.confirmLoss, clear: input.parentId ? options.clear : undefined, touched: patchTouched(changes, options, current, input) });
+  // A value given, emptied or another parent: a value now its parent's (or, for its sub-routines, theirs) inherited.
+  if (routineFieldsGiven(changes).length || options.clear?.length || changes.parentId !== undefined) await inheritEqualRoutineValues([id]);
+  return removed;
 }
 
 /**
@@ -1985,6 +1997,8 @@ export async function bulkUpdateRoutines(ids: string[], changes: RoutineBulkChan
   let removed = 0;
   for (const item of checked) removed += await writtenRoutine(item, { movedWith });
   for (const lost of losses) await lost.settle();
+  // A value given or emptied: a value now their parent's (or, for their sub-routines, theirs) inherited.
+  if (routineFieldsGiven(changes).length || changes.clearFields?.length) await inheritEqualRoutineValues(unique);
   return removed;
 }
 

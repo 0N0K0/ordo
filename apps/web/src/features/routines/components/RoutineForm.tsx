@@ -1,6 +1,6 @@
 import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { useRef } from 'react';
-import { formatDuration, readDeadTimes, readReminders, type DeadTime, type Reminder, type RoutineException } from '@ordo/shared';
+import { formatDuration, readDeadTimes, readReminders, ROUTINE_REPETITION_FIELDS, type DeadTime, type Reminder, type RoutineException } from '@ordo/shared';
 import { countOf, removedLinksNote } from '../../../lib/text';
 import { summaryLabels } from '../../../components/actions/fold-summary';
 import { alarmSummary } from '../../../components/inputs/reminder-presets';
@@ -69,7 +69,7 @@ import { routinesKey } from '../../../lib/query-keys';
 import { routineCountdownItem } from '../lib/routine-countdowns';
 import { formInheritance } from '../../../components/inheritance/form-inheritance';
 import { InheritedField } from '../../../components/inheritance/InheritedField';
-import { ROUTINE_FIELD_LABELS, ROUTINE_REPETITION_FIELDS, ROUTINE_REPETITION_KEYS, routineParentName } from '../lib/routine-inheritance';
+import { ROUTINE_FIELD_LABELS, ROUTINE_REPETITION_KEYS, routineParentName } from '../lib/routine-inheritance';
 
 interface RoutineFormValues extends Record<string, unknown> {
   label: string;

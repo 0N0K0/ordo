@@ -22,7 +22,7 @@ import { copiedTaskValues } from './task-copy';
 import { storedLocation } from '../core/geo';
 import { assertConditionSchedules } from '../calendar/slot-conditions';
 import { assertHoursApart, taskHoursData } from './task-hours';
-import { adoptedTaskFields, assertHoursNotBoundByParent, changedTaskInheritance, clearedTaskData, effectiveTasks, freezeTaskInheritance, frozenTaskWrites, tasksOffParentProject } from './task-inheritance';
+import { adoptedTaskFields, assertHoursNotBoundByParent, changedTaskInheritance, clearedTaskData, effectiveTasks, freezeTaskInheritance, frozenTaskWrites, inheritEqualTaskValues, tasksOffParentProject } from './task-inheritance';
 import { undoOnFailure } from '../core/undo';
 import { automated, registerTaskAutomationWrites } from './task-automation-engine';
 
@@ -358,6 +358,8 @@ export const createTask = automated(async function createTask(given: TaskInput &
       projectResources: { connect: connectIds(projectResourceIds ?? []) },
     },
   });
+  // A sub-task given its parent's values: those fields inherited.
+  if (task.parentId && (await inheritEqualTaskValues([task.id])).has(task.id)) return prisma.task.findUniqueOrThrow({ where: { id: task.id } });
   return task;
 });
 
@@ -453,11 +455,22 @@ async function savedTask(task: Task, input: TaskInput, restoring: boolean): Prom
     },
   });
   // Its project inherited again, or a new parent in another project of the tree: it moves to its parent's.
-  if (inheritedFields.includes('PROJECT') && (await tasksOffParentProject([id])).length) {
-    await followParentProjects([id]);
-    return prisma.task.findUniqueOrThrow({ where: { id } });
-  }
-  return updated;
+  const moved = inheritedFields.includes('PROJECT') && (await tasksOffParentProject([id])).length > 0;
+  if (moved) await followParentProjects([id]);
+  // A value now its parent's (or, for its sub-tasks, theirs): that field inherited.
+  // Not for an undo: the values given back are written as they were.
+  const equal = touchesInheritance(input) && !restoring ? await inheritEqualTaskValues([id]) : new Set<string>();
+  return moved || equal.has(id) ? prisma.task.findUniqueOrThrow({ where: { id } }) : updated;
+}
+
+/**
+ * Whether a change of a task may make a value equal to the one it (or a sub-task) would inherit: a field inheritable
+ * given, inherited again or emptied, or its parent changed.
+ * @param {{ parentId?: string | null, inherit?: readonly string[] | null, clear?: readonly string[] | null }} input Change.
+ * @returns {boolean} It may.
+ */
+function touchesInheritance(input: TaskInput): boolean {
+  return input.parentId !== undefined || taskFieldsGiven(input).length > 0 || Boolean(input.clear?.length) || Boolean(input.inherit?.length);
 }
 
 /**
@@ -849,6 +862,8 @@ export const moveTask = automated(async function moveTask(id: string, beforeId: 
   await moveBefore('task', id, beforeId, 'Tâche', reparent);
   // Under a parent of another project of the tree: one inheriting its project follows it.
   if (reparent.length) await followParentProjects([id]);
+  // Under a parent: a value equal to its parent's inherited.
+  if (reparent.length && parentId) await inheritEqualTaskValues([id]);
 });
 
 /**
@@ -1048,6 +1063,8 @@ export const bulkUpdateTasks = automated(async function bulkUpdateTasks(ids: str
   ]);
   // Their project inherited again: each moves to its parent's.
   if (changes.inheritFields?.includes('PROJECT')) await followParentProjects(ids);
+  // A value now their parent's (or, for their sub-tasks, theirs): that field inherited.
+  if (!restoring && (taskFieldsGiven(changes).length || changes.clearFields?.length)) await inheritEqualTaskValues(ids);
 });
 
 /**

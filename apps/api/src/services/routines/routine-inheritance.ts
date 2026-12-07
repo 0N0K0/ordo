@@ -1,4 +1,4 @@
-import { boundByParent, changedInheritance, effectiveRoutine, inheritedExceptionRefusal, ownExceptionsAfter, ownExceptionsBeside, routineFieldsGiven, marksInherited, ROUTINE_INHERITABLE_FIELDS, ROUTINE_REQUIRED_FIELDS, type EffectiveRoutine, type RoutineInheritableField, type RoutineException } from '@ordo/shared';
+import { boundByParent, changedInheritance, effectiveRoutine, fieldsEqualToInherited, ROUTINE_INHERITED_COLUMNS, ROUTINE_REPETITION_FIELDS, inheritedExceptionRefusal, ownExceptionsAfter, ownExceptionsBeside, routineFieldsGiven, marksInherited, ROUTINE_INHERITABLE_FIELDS, ROUTINE_REQUIRED_FIELDS, type EffectiveRoutine, type RoutineInheritableField, type RoutineException } from '@ordo/shared';
 import { prisma } from '../../db';
 import { Prisma, type Routine } from '../../generated/prisma/client';
 import { clientError, fieldError } from '../../graphql/errors';
@@ -196,4 +196,44 @@ export async function syncInheritedRoutineProjects(): Promise<string[]> {
   });
   if (changed.length) await prisma.$transaction(changed.map((item) => prisma.routine.update({ where: { id: item.id }, data: { projectId: item.projectId } })));
   return changed.map((item) => item.id);
+}
+
+/**
+ * Fields of a routine compared with those it would inherit (`inheritEqualRoutineValues`): all but its exceptions
+ * (combined with its parent's, compared exception by exception).
+ */
+const COMPARED_ROUTINE_COLUMNS: Partial<Record<RoutineInheritableField, readonly (keyof StoredInheritingRoutine)[]>> = Object.fromEntries(
+  Object.entries(ROUTINE_INHERITED_COLUMNS).filter(([field]) => field !== 'MOVES'),
+);
+
+/**
+ * Makes inherited the fields of sub-routines whose own value is the one they would inherit (`fieldsEqualToInherited`:
+ * empty equal to empty, lists without their order; the « Répétition et moments » together, `ROUTINE_REPETITION_FIELDS`):
+ * the routines saved and their direct sub-routines (a parent changed may make theirs equal). Only their inherited list
+ * is written (their own values, then unused, stay).
+ * @param {readonly string[]} ids Routines saved.
+ * @returns {Promise<Set<string>>} Routines whose inherited list changed.
+ */
+export async function inheritEqualRoutineValues(ids: readonly string[]): Promise<Set<string>> {
+  const changed = new Set<string>();
+  if (!ids.length) return changed;
+  const writes: Prisma.PrismaPromise<unknown>[] = [];
+  const byId = await loadRoutineInheritance();
+  const targets = new Set([...ids, ...[...byId.values()].filter((routine) => routine.parentId && ids.includes(routine.parentId)).map((routine) => routine.id)]);
+  for (const id of targets) {
+    const routine = byId.get(id);
+    if (!routine?.parentId) continue;
+    const fields = fieldsEqualToInherited(
+      routine,
+      COMPARED_ROUTINE_COLUMNS,
+      (field) => effectiveRoutine({ ...routine, inheritedFields: [...routine.inheritedFields, field] }, byId).routine,
+      [ROUTINE_REPETITION_FIELDS],
+    );
+    if (!fields.length) continue;
+    writes.push(prisma.routine.update({ where: { id }, data: { inheritedFields: ROUTINE_INHERITABLE_FIELDS.filter((field) => marksInherited(routine, field) || fields.includes(field)) } }));
+    changed.add(id);
+  }
+  // All marked, or none.
+  if (writes.length) await prisma.$transaction(writes);
+  return changed;
 }

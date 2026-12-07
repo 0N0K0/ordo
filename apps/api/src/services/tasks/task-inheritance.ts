@@ -1,4 +1,4 @@
-import { changedInheritance, effectiveTask, inheritedExceptionRefusal, newOnBoundDays, type TaskHours, emptyTaskFields, noTaskHours, readTaskHours, taskFieldsGiven, formatDay, formatOptionalDay, parseOptionalDay, TASK_INHERITABLE_FIELDS, taskFieldOrigin, type EffectiveTask, type InheritingTask, type TaskInheritableField, type TaskInheritanceContext } from '@ordo/shared';
+import { changedInheritance, effectiveTask, fieldsEqualToInherited, marksInherited, TASK_INHERITED_COLUMNS, inheritedExceptionRefusal, newOnBoundDays, type TaskHours, emptyTaskFields, noTaskHours, readTaskHours, taskFieldsGiven, formatDay, formatOptionalDay, parseOptionalDay, TASK_INHERITABLE_FIELDS, taskFieldOrigin, type EffectiveTask, type InheritingTask, type TaskInheritableField, type TaskInheritanceContext } from '@ordo/shared';
 import { prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError } from '../../graphql/errors';
@@ -238,4 +238,41 @@ export async function tasksOffParentProject(ids: readonly string[]): Promise<{ i
     select: { id: true, projectId: true, parent: { select: { projectId: true } } },
   });
   return tasks.filter((task) => task.parent && task.parent.projectId !== task.projectId).map((task) => ({ id: task.id, projectId: task.parent!.projectId }));
+}
+
+/**
+ * Fields of a task compared with those it would inherit (`inheritEqualTaskValues`): its dates (the one it would follow:
+ * its parent's, else its milestone's, its project's or its sprint's) with the others; its « Horaires » apart (combined
+ * with its parent's, compared exception by exception).
+ */
+const COMPARED_TASK_COLUMNS: Partial<Record<TaskInheritableField, readonly (keyof InheritingTask)[]>> = {
+  ...Object.fromEntries(Object.entries(TASK_INHERITED_COLUMNS).filter(([field]) => field !== 'HOURS')),
+  MIN_DATE: ['minDate'],
+  DEADLINE: ['deadline'],
+};
+
+/**
+ * Makes inherited the fields of sub-tasks whose own value is the one they would inherit (`fieldsEqualToInherited`:
+ * empty equal to empty, lists without their order): the tasks saved and their direct sub-tasks (a parent changed may
+ * make theirs equal). Only their inherited list is written (their own values, then unused, stay).
+ * @param {readonly string[]} ids Tasks saved.
+ * @returns {Promise<Set<string>>} Tasks whose inherited list changed.
+ */
+export async function inheritEqualTaskValues(ids: readonly string[]): Promise<Set<string>> {
+  const changed = new Set<string>();
+  if (!ids.length) return changed;
+  const writes: Prisma.PrismaPromise<unknown>[] = [];
+  const children = await prisma.task.findMany({ where: { parentId: { in: [...ids] } }, select: { id: true } });
+  const context = await loadTaskInheritance();
+  for (const id of new Set([...ids, ...children.map((child) => child.id)])) {
+    const task = context.tasks.get(id);
+    if (!task?.parentId) continue;
+    const fields = fieldsEqualToInherited(task, COMPARED_TASK_COLUMNS, (field) => effectiveTask({ ...task, inheritedFields: [...task.inheritedFields, field] }, context));
+    if (!fields.length) continue;
+    writes.push(prisma.task.update({ where: { id }, data: { inheritedFields: TASK_INHERITABLE_FIELDS.filter((field) => marksInherited(task, field) || fields.includes(field)) } }));
+    changed.add(id);
+  }
+  // All marked, or none.
+  if (writes.length) await prisma.$transaction(writes);
+  return changed;
 }
