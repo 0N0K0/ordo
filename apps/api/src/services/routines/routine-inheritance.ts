@@ -1,4 +1,4 @@
-import { boundByParent, changedInheritance, effectiveRoutine, fieldsEqualToInherited, ROUTINE_INHERITED_COLUMNS, ROUTINE_REPETITION_FIELDS, inheritedExceptionRefusal, ownExceptionsAfter, ownExceptionsBeside, routineFieldsGiven, marksInherited, ROUTINE_INHERITABLE_FIELDS, ROUTINE_REQUIRED_FIELDS, type EffectiveRoutine, type RoutineInheritableField, type RoutineException } from '@ordo/shared';
+import { boundByParent, changedInheritance, datedExceptions, keptEntries, effectiveRoutine, settledOwnExceptions, fieldsEqualToInherited, ROUTINE_INHERITED_COLUMNS, ROUTINE_REPETITION_FIELDS, inheritedExceptionRefusal, ownExceptionsAfter, ownExceptionsBeside, routineFieldsGiven, marksInherited, ROUTINE_INHERITABLE_FIELDS, ROUTINE_REQUIRED_FIELDS, type EffectiveRoutine, type RoutineInheritableField, type RoutineException } from '@ordo/shared';
 import { prisma } from '../../db';
 import { Prisma, type Routine } from '../../generated/prisma/client';
 import { clientError, fieldError } from '../../graphql/errors';
@@ -229,8 +229,24 @@ export async function inheritEqualRoutineValues(ids: readonly string[]): Promise
       (field) => effectiveRoutine({ ...routine, inheritedFields: [...routine.inheritedFields, field] }, byId).routine,
       [ROUTINE_REPETITION_FIELDS],
     );
-    if (!fields.length) continue;
-    writes.push(prisma.routine.update({ where: { id }, data: { inheritedFields: ROUTINE_INHERITABLE_FIELDS.filter((field) => marksInherited(routine, field) || fields.includes(field)) } }));
+    // Its exceptions, day by day: those identical to its parent's left out; all the same, inherited.
+    const parent = byId.get(routine.parentId);
+    const ownMoves = datedExceptions(routine.moves);
+    const moves = parent ? settledOwnExceptions(marksInherited(routine, 'MOVES'), datedExceptions(effectiveRoutine(parent, byId).routine.moves), ownMoves) : { inherit: false, own: null };
+    // Its exceptions inherited only with its repetition (its parent's would apply to a rhythm of its own otherwise).
+    const repetitionInherited = ROUTINE_REPETITION_FIELDS.every((field) => marksInherited(routine, field) || fields.includes(field));
+    if (moves.inherit && repetitionInherited) fields.push('MOVES');
+    const settledMoves = moves.inherit && !repetitionInherited ? null : moves.own && keptEntries(routine.moves, ownMoves, moves.own);
+    if (!fields.length && !settledMoves) continue;
+    writes.push(
+      prisma.routine.update({
+        where: { id },
+        data: {
+          ...(fields.length && { inheritedFields: ROUTINE_INHERITABLE_FIELDS.filter((field) => marksInherited(routine, field) || fields.includes(field)) }),
+          ...(settledMoves && { moves: toJson(settledMoves) }),
+        },
+      }),
+    );
     changed.add(id);
   }
   // All marked, or none.

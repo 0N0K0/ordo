@@ -73,4 +73,45 @@ describe('valeur égale à celle du parent', () => {
     expect(await inherits()).toContain('LOCATION');
     expect(await inherits()).not.toContain('RECURRENCE');
   });
+
+  it('a sub-routine’s own exception identical to its parent’s on the same day is left out', async () => {
+    const parent = await inWorkspace(() => routineFactory.create({ label: 'Jardin', startDate: '2026-11-02', recurrence: rule({ frequency: 'DAILY' }) }));
+    const child = await inWorkspace(() => routineFactory.create({ label: 'Arroser', parentId: parent.id, startDate: '2026-11-02', recurrence: rule({ frequency: 'DAILY' }) }));
+    const day = { date: '2026-11-10', kind: 'NONE' };
+    await inWorkspace(async () => {
+      await prisma.routine.update({ where: { id: parent.id }, data: { moves: [day] } });
+      await prisma.routine.update({ where: { id: child.id }, data: { moves: [day, { date: '2026-11-11', kind: 'NONE' }] } });
+    });
+    // The parent saved: its sub-routine settled with it.
+    await inWorkspace(() => patchRoutine(parent.id, { location: 'Potager' }));
+    const saved = await inWorkspace(() => prisma.routine.findUniqueOrThrow({ where: { id: child.id } }));
+    expect(saved.inheritedFields).toContain('MOVES');
+    expect(saved.moves).toEqual([{ date: '2026-11-11', kind: 'NONE' }]);
+  });
+
+  it('a sub-routine with a repetition of its own keeps its exceptions its own, even the same as its parent’s', async () => {
+    const parent = await inWorkspace(() => routineFactory.create({ label: 'Jardin', startDate: '2026-11-02', recurrence: rule({ frequency: 'DAILY' }) }));
+    const child = await inWorkspace(() => routineFactory.create({ label: 'Arroser', parentId: parent.id, startDate: '2026-11-02', recurrence: rule({ frequency: 'WEEKLY' }), inheritedFields: [] }));
+    const day = { date: '2026-11-10', kind: 'NONE' };
+    await inWorkspace(async () => {
+      await prisma.routine.update({ where: { id: parent.id }, data: { moves: [day] } });
+      await prisma.routine.update({ where: { id: child.id }, data: { moves: [day] } });
+    });
+    await inWorkspace(() => patchRoutine(child.id, { location: 'Potager' }));
+    const saved = await inWorkspace(() => prisma.routine.findUniqueOrThrow({ where: { id: child.id } }));
+    expect(saved.inheritedFields).not.toContain('MOVES');
+    expect(saved.moves).toEqual([day]);
+  });
+
+  it('a sub-task’s « Horaires » with its parent’s cases and exceptions are inherited', async () => {
+    const hours = { cases: [{ rule: null, ranges: [{ start: '09:00', end: '12:00' }] }], exceptions: [{ date: '2026-11-10', kind: 'NONE' }] };
+    const parent = await inWorkspace(() => taskFactory.create({ label: 'Salon' }));
+    const child = await inWorkspace(() => taskFactory.create({ label: 'Stand', parentId: parent.id, inheritedFields: [] }));
+    await inWorkspace(async () => {
+      await prisma.task.update({ where: { id: parent.id }, data: { hours } });
+      await prisma.task.update({ where: { id: child.id }, data: { hours } });
+    });
+    await inWorkspace(() => updateTask(child.id, { location: 'Paris' }));
+    expect(await taskInherits(child.id)).toContain('HOURS');
+  });
 });

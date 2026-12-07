@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fieldsEqualToInherited, sameInheritedValue } from '../../src/core/inheritance';
+import { settledOwnExceptions } from '../../src/dates/rule-exceptions';
 
 /** An item of the tests: a parent, its inherited list and a few columns. */
 interface Item {
@@ -47,5 +48,38 @@ describe('fieldsEqualToInherited', () => {
   it('leaves the fields inherited already, and a top-level item', () => {
     expect(equalFields({ priorityId: 'high', inheritedFields: ['PRIORITY'] })).not.toContain('PRIORITY');
     expect(fieldsEqualToInherited<Item, keyof typeof columns>(parent, columns, () => parent)).toEqual([]);
+  });
+});
+
+describe('settledOwnExceptions', () => {
+  const parentOnes = [{ date: '2026-11-10', kind: 'NONE' as const }, { date: '2026-11-12', kind: 'MOVED' as const, time: '10:00' }];
+
+  it('inherited: an own exception identical to its parent’s on the same day is left out', () => {
+    const own = [{ date: '2026-11-10', kind: 'NONE' as const }, { date: '2026-11-12', kind: 'MOVED' as const, time: '11:00' }];
+    expect(settledOwnExceptions(true, parentOnes, own)).toEqual({ inherit: false, own: [own[1]] });
+    expect(settledOwnExceptions(true, parentOnes, [own[1]])).toEqual({ inherit: false, own: null });
+  });
+
+  it('not inherited: the same exceptions make it inherited, other ones keep it its own', () => {
+    expect(settledOwnExceptions(false, parentOnes, [parentOnes[1], parentOnes[0]])).toEqual({ inherit: true, own: [] });
+    expect(settledOwnExceptions(false, [], [])).toEqual({ inherit: true, own: null });
+    expect(settledOwnExceptions(false, parentOnes, [parentOnes[0]])).toEqual({ inherit: false, own: null });
+  });
+
+  it('compares each exception as many times, both ways', () => {
+    const a = { date: '2026-11-10', kind: 'NONE' as const };
+    const b = { date: '2026-11-11', kind: 'NONE' as const };
+    expect(settledOwnExceptions(false, [a, b], [a, a])).toEqual({ inherit: false, own: null });
+  });
+
+  it('keeps an own exception when its parent has another one overlapping it', () => {
+    const period = { date: '2026-11-10', to: '2026-11-12', kind: 'MOVED' as const, time: '10:00' };
+    const day = { date: '2026-11-11', kind: 'MOVED' as const, time: '14:00' };
+    expect(settledOwnExceptions(true, [period, day], [period])).toEqual({ inherit: false, own: null });
+  });
+
+  it('keeps an own exception keeping the rows of a merge', () => {
+    const merged = { date: '2026-11-10', kind: 'NONE' as const, mergedRows: ['c1'] };
+    expect(settledOwnExceptions(true, [merged], [merged])).toEqual({ inherit: false, own: null });
   });
 });

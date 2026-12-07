@@ -409,6 +409,40 @@ export const isOwnException = (own: readonly DatedException[], exception: DatedE
   own.some((item) => item.date <= exception.date && exceptionEnd(exception) <= exceptionEnd(item) && orderedJson({ ...item, date: null, to: null }) === orderedJson({ ...exception, date: null, to: null }));
 
 /**
+ * Own exceptions of a sub-item for a field combined with its parent's (the exceptions of a routine, those of the
+ * « Horaires » of a task), set against those it would inherit, day by day: inherited, an own one identical to its
+ * parent's on the same day (same day or period, same values) is left out when what it goes by stays the same (another
+ * exception of its parent overlapping it would show otherwise); not inherited, own exceptions all identical to its
+ * parent's (none extra, none missing) make the field inherited, without own ones. An exception keeping the rows of a
+ * merge (`mergedRows`, `previous`) stays its own.
+ * @template T
+ * @param {boolean} inherits The field is inherited.
+ * @param {readonly T[]} inherited Exceptions it would inherit (its parent's, as they go).
+ * @param {readonly T[]} own Its own exceptions.
+ * @returns {{ inherit: boolean, own: T[] | null }} Whether to make the field inherited, and its own exceptions when they change (null: unchanged).
+ */
+export function settledOwnExceptions<T extends DatedException>(inherits: boolean, inherited: readonly T[], own: readonly T[]): { inherit: boolean; own: T[] | null } {
+  const identical = (exception: T) => inherited.some((item) => orderedJson(item) === orderedJson(exception));
+  // An exception keeping the rows of a merge (to give them back) stays its own.
+  const holdsRows = (exception: T) => 'mergedRows' in exception || 'previous' in exception;
+  if (inherits) {
+    // Left out only when what it goes by stays the same (another exception of its parent overlapping it would show).
+    const shown = (list: readonly T[]) => orderedJson(withOwnExceptions(inherited, list));
+    let kept = [...own];
+    for (const exception of own) {
+      if (!identical(exception) || holdsRows(exception)) continue;
+      const without = kept.filter((item) => item !== exception);
+      if (shown(without) === shown(kept)) kept = without;
+    }
+    return { inherit: false, own: kept.length === own.length ? null : kept };
+  }
+  // The same exceptions, each as many times (none extra, none missing).
+  const sorted = (list: readonly T[]) => list.map((item) => orderedJson(item)).sort();
+  const same = !own.some(holdsRows) && orderedJson(sorted(own)) === orderedJson(sorted(inherited));
+  return same ? { inherit: true, own: own.length ? [] : null } : { inherit: false, own: null };
+}
+
+/**
  * Own exceptions of an item that inherits those of its parent, on the days the binding ones of its parent leave free
  * (`bindsHeirs`: a period of its own cut around them), those equal to one of its parent left out: what a change of its whole rhythm keeps of its own ones
  * (« cette occurrence et les suivantes », « toutes »), never touching those of its parent.
@@ -659,3 +693,16 @@ export const mappedExceptions = <T extends WithExceptions>(rule: T, change: (exc
       .map(change)
       .filter((exception): exception is RuleException => exception !== null),
   );
+
+/**
+ * Stored list with the exceptions left out by a settlement (`settledOwnExceptions`) removed, the others as stored
+ * (an entry unreadable, without a day, kept).
+ * @param {unknown} stored List as stored.
+ * @param {readonly object[]} read Its exceptions read (the same objects).
+ * @param {readonly object[]} kept Those kept.
+ * @returns {unknown[]} List to store.
+ */
+export function keptEntries(stored: unknown, read: readonly object[], kept: readonly object[]): unknown[] {
+  const removed = new Set(read.filter((entry) => !kept.includes(entry)));
+  return (Array.isArray(stored) ? stored : []).filter((entry) => !removed.has(entry));
+}

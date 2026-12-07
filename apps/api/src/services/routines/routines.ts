@@ -2517,6 +2517,8 @@ async function saveMoves(routine: Routine, { before, moves, dead = [] }: { befor
   await prisma.routine.update({ where: { id: routine.id }, data: await ownMovesData(routine, withDead(dead, saved)) });
   await followOccurrence(routine.id, moved.from, moved.to);
   await follow();
+  // An exception now its parent's (or, for its sub-routines, theirs): left out, inherited.
+  await inheritEqualRoutineValues([routine.id]);
   return key;
 }
 
@@ -2618,6 +2620,8 @@ export async function removeRoutineMove(id: string, from: string, comments: read
   if (move.merged) {
     await prisma.routine.update({ where: { id }, data: await ownMovesData(found, withDead(dead, next)) });
     await putOccurrenceRows('routineId', move.mergedRows ?? [], target);
+    // Its sub-routines settled with its exceptions.
+    await inheritEqualRoutineValues([id]);
   } else {
     // Ticked on the day it went to, it stays there: a ticked occurrence is not moved.
     if (key !== from) await assertNotTicked(id, key, 'déplacer');
