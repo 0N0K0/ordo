@@ -55,7 +55,7 @@ Onglets de page (paramètre d’URL `tab`) : « Prévisionnel » (`forecast`, d�
 
 ## Onglet « Prévisionnel »
 
-Table unique (`DataTable`, clé de vue `treasury-forecast`, titre « Prévisionnel ») des mouvements attendus d’ici au moins un an : prévisions saisies (et chaque répétition), mouvements réels datés après aujourd’hui, factures et avoirs dus, factures importées non réglées, factures récurrentes pas encore émises (à venir, et à émettre des dates passées). Les éléments en retard sont attendus aujourd’hui.
+Table unique (`DataTable`, clé de vue `treasury-forecast`, titre « Prévisionnel ») des mouvements attendus d’ici au moins un an : prévisions saisies (et chaque répétition, celles passées ni réalisées ni annulées comprises), mouvements réels datés après aujourd’hui, factures et avoirs dus, factures importées non réglées, factures récurrentes pas encore émises (à venir, et à émettre des dates passées). Les éléments en retard sont attendus aujourd’hui.
 
 ### Colonnes du prévisionnel
 
