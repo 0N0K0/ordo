@@ -24,7 +24,7 @@ import { prisma } from '../../db';
 import { parisToday } from '../../today';
 import type { RecurringInvoice } from '../../generated/prisma/client';
 import { clientError, parseInput } from '../../graphql/errors';
-import { createDocument, editableFields, findDocument, latestIssueDate } from './accounting-documents';
+import { createDocument, editableFields, findDocument, latestIssueDate, withoutDeductions } from './accounting-documents';
 import { requirePro } from '../workspaces/workspaces';
 import { findActive, refuseArchived } from '../core/archive';
 import { findOrNotFound } from '../core/lookup';
@@ -212,7 +212,7 @@ export async function createRecurringInvoice(documentId: string, input: Recurrin
   const refusal = movedIssueRefusal(null, settings.exceptions ?? [], settings.startDate, parisToday());
   if (refusal) throw clientError('BAD_USER_INPUT', refusal);
   const repetition = repetitionData(settings.recurrence, settings.exceptions, [], settings.startDate);
-  const template = await createDocument('INVOICE', await editableFields(source), { status: 'TEMPLATE' });
+  const template = await createDocument('INVOICE', withoutDeductions(await editableFields(source)), { status: 'TEMPLATE' });
   const rule = withExceptions(settings.recurrence, settings.exceptions ?? []);
   return prisma.recurringInvoice.create({
     data: {
@@ -343,7 +343,8 @@ export async function issueRecurringInvoice(id: string, issueDate: string, today
   const created: string[] = [];
   try {
     const template = await findDocument(recurring.templateId);
-    const fields = await editableFields(template);
+    // A deposit is deducted once: an invoice issued deducts none, even when its model still does.
+    const fields = withoutDeductions(await editableFields(template));
     // Never before the latest final or imported invoice (documents follow each other in time as their numbers do).
     const latest = await latestIssueDate('INVOICE', null);
     const dated = latest && latest > issueDate ? latest : issueDate;

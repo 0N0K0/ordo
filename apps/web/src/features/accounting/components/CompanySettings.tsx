@@ -209,6 +209,15 @@ function CompanyForm({ profile }: { profile: CompanyProfile }) {
 }
 
 /**
+ * A next number that leaves a gap after the last one Ordo gave this year (none given yet: a numbering started elsewhere
+ * goes on, no gap).
+ * @param {number} minimum Lowest number allowed (the last one given + 1).
+ * @param {number} next Next number chosen.
+ * @returns {boolean} A gap.
+ */
+const sequenceGap = (minimum: number, next: number): boolean => minimum > 1 && next > minimum;
+
+/**
  * Numbering of the year: the next number of each document type, to go on with a numbering started
  * elsewhere. Numbers already given cannot be given again.
  * @returns {JSX.Element} Section.
@@ -288,6 +297,13 @@ function NumberingSettings() {
           </Table.Tbody>
         </Table>
       )}
+      {sequences
+        ?.filter((sequence) => sequenceGap(sequence.minimum, edits[sequence.type] ?? sequence.nextNumber))
+        .map((sequence) => (
+          <NoticeAlert key={sequence.type} kind="warning" mt="md">
+            {DOCUMENT_TYPE_LABELS[sequence.type]} : ce numéro laisse un trou après le n° {sequence.minimum - 1}. La numérotation des documents doit se suivre sans trou.
+          </NoticeAlert>
+        ))}
     </SettingsSection>
   );
 }

@@ -42,8 +42,14 @@ const categories = treeListService<TreasuryCategory, ParsedCategory, TreasuryCat
       if (parsed.direction === current.direction) return prisma.treasuryCategory.update({ where: { id }, data });
       // The whole branch changes direction.
       const branch = await subtreeIds('treasuryCategory', id);
-      const used = await prisma.treasuryEntry.count({ where: { categoryId: { in: branch } } });
-      if (used) throw fieldError('direction', 'Des mouvements utilisent cette catégorie : son sens ne peut plus changer.', 'Des mouvements l’utilisent.');
+      // Entries and their lines keep the direction of their category; so do the categories of the invoices and credit notes.
+      const [entries, lines, invoices] = await Promise.all([
+        prisma.treasuryEntry.count({ where: { categoryId: { in: branch } } }),
+        prisma.treasuryEntryLine.count({ where: { categoryId: { in: branch } } }),
+        prisma.companyProfile.count({ where: { OR: [{ invoiceCategoryId: { in: branch } }, { creditNoteCategoryId: { in: branch } }] } }),
+      ]);
+      if (entries || lines) throw fieldError('direction', 'Des mouvements utilisent cette catégorie : son sens ne peut plus changer.', 'Des mouvements l’utilisent.');
+      if (invoices) throw fieldError('direction', 'Cette catégorie est celle des factures ou des avoirs (Paramètres › Société) : son sens ne peut pas changer.', 'Catégorie des factures ou des avoirs.');
       return prisma.$transaction(async (tx) => {
         await tx.treasuryCategory.updateMany({ where: { id: { in: branch } }, data: { direction: parsed.direction } });
         return tx.treasuryCategory.update({ where: { id }, data });
@@ -54,7 +60,8 @@ const categories = treeListService<TreasuryCategory, ParsedCategory, TreasuryCat
 
 /**
  * A category: created last among its siblings, updated (under another parent, it goes last; changing its direction
- * moves its sub-categories along and is refused while entries of the other direction use it), moved under another one
+ * moves its sub-categories along and is refused while entries or their lines use it, or while it is the category of the
+ * invoices or of the credit notes), moved under another one
  * of the same direction (or to the top level) at an index, deleted (its sub-categories move up to its parent, its
  * entries lose their category).
  */

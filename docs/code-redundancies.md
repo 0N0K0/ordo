@@ -25,6 +25,5 @@ Trois copies, toutes en CSS :
 - **Lecture d’une couleur `#rrggbb` :** écrite quatre fois : `tint` et `shade` (`services/calendar/calendar-pdf.ts`), `grayed` et `hexColor` (`features/calendar/lib/calendar-pdf.ts`) ; aucune brique couleur dans `@ordo/shared`. La couleur d’aujourd’hui du PDF de l’agenda est aussi écrite deux fois, de deux façons (`COLORS.today` et `tint('#fab005', 0.08)`, `services/calendar/calendar-pdf.ts`).
 - **Échappement HTML :** `escapeHtml` (`features/mail/lib/mail-format.ts`) recopie `escapeText` (`packages/shared/src/core/text.ts`).
 - **Grille de cartes déplaçables :** `SortableGrid` (avec `drag-handle.ts`) reste dans `features/home`, et `DashboardBoard.tsx` refait le même assemblage (`SortableArea layout="grid"`, `SimpleGrid`, `useSortableItem`).
-- **Montant d’une facture d’acompte :** l’aperçu calcule `Math.round(totalNet * rate)` en euros (`DepositInvoiceForm.tsx`), l’API `percentOf` en centimes, une ligne par taux (`services/accounting/accounting-documents.ts`) : l’aperçu peut différer du montant créé.
 - **Parts d’une fiche :** additionnées trois fois avec des règles différentes (`summedRows`, `addSheetToChecklist`, `addSheetToShoppingList`, `services/shopping/sheets.ts`).
 - **Effets d’un achat :** `setDeliveryReceived` (`services/shopping/stock.ts`) recopie une partie de `setItemPurchased` (`services/shopping/shopping.ts`).

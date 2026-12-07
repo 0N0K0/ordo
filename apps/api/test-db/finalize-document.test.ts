@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CLIENT_SIREN_REQUIRED, createDocument, defaultFields, finalizeDocument } from '../src/services/accounting/accounting-documents';
+import { CLIENT_SIREN_REQUIRED, createDocument, DEDUCTED_TOO_MUCH, defaultFields, duplicateDocument, finalizeDocument } from '../src/services/accounting/accounting-documents';
 import { updateClientDetails } from '../src/services/accounting/client-parties';
 import { DEMO_COMPANY_PROFILE, legalIds } from '../prisma/fixtures/accounting';
-import { updateCompanyProfile } from '../src/services/accounting/company';
+import { setCompanyLogo, updateCompanyProfile } from '../src/services/accounting/company';
+import { createRecurringInvoice } from '../src/services/accounting/recurring-invoices';
 import { CLIENT_WITH_DOCUMENTS, createClient, deleteClient } from '../src/services/projects/clients';
 import { prisma } from '../src/db';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
-import { parisAt } from '../prisma/fixtures/factories';
+import { parisAt, rule } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace } from './database';
 
 // Validation of a document and the clients (`docs/business-rules/finances/accounting.md`): a company client's SIREN or
-// SIRET is a mention every final document prints, refused without either; a client with documents is not deleted.
+// SIRET is a mention every final document prints, refused without either; a client with documents is not deleted; a
+// deposit is deducted once; a final document keeps its logo.
 
 let workspace: WorkspaceScope;
 
@@ -73,5 +75,75 @@ describe('suppression d’un client', () => {
     });
     await expect(runInWorkspace(workspace, () => deleteClient(clientId, false))).rejects.toThrow(CLIENT_WITH_DOCUMENTS);
     expect(await runInWorkspace(workspace, () => prisma.client.count({ where: { id: clientId } }))).toBe(1);
+  });
+});
+
+/**
+ * Draft of a type for a client, its lines given.
+ * @param {'INVOICE' | 'DEPOSIT_INVOICE'} type Type.
+ * @param {string} clientId Client.
+ * @param {object[]} lines Lines.
+ * @returns {Promise<string>} Draft id.
+ */
+const draftWith = async (type: 'INVOICE' | 'DEPOSIT_INVOICE', clientId: string, lines: Parameters<typeof createDocument>[1]['lines']) =>
+  (await createDocument(type, { ...(await defaultFields(type, clientId, '2026-11-02')), label: 'Site', lines })).id;
+
+/**
+ * Line deducting a deposit invoice.
+ * @param {string} depositId Deposit invoice.
+ * @param {number} amount Amount excluding VAT.
+ * @returns {object} Line.
+ */
+const deduction = (depositId: string, amount: number) => ({
+  kind: 'DEDUCTION' as const,
+  label: 'Acompte',
+  description: null,
+  quantity: 1,
+  unit: 'FLAT' as const,
+  unitPrice: amount,
+  vatRate: 20,
+  discountType: null,
+  discountValue: null,
+  deductedDocumentId: depositId,
+});
+
+describe('acompte déduit', () => {
+  it('deducts a deposit once: a second invoice is refused at validation, a copy deducts nothing', async () => {
+    await runInWorkspace(workspace, async () => {
+      const client = await createClient({ name: 'Atelier Durand', color: '#fab005', icon: null });
+      await updateClientDetails(client.id, { ...COMPANY, ...legalIds('84123456'), vatNumber: null });
+      const deposit = await draftWith('DEPOSIT_INVOICE', client.id, [{ kind: 'ITEM', label: 'Acompte', description: null, quantity: 1, unit: 'DEPOSIT', unitPrice: 300, vatRate: 20, discountType: null, discountValue: null }]);
+      const { number } = await finalizeDocument(deposit);
+      const site = { kind: 'ITEM' as const, label: 'Site', description: null, quantity: 1, unit: 'UNIT' as const, unitPrice: 1000, vatRate: 20, discountType: null, discountValue: null };
+      // Two drafts deduct it: the first validated, the second refused (another draft does not block the first).
+      const first = await draftWith('INVOICE', client.id, [site, deduction(deposit, 200)]);
+      const second = await draftWith('INVOICE', client.id, [site, deduction(deposit, 200)]);
+      await finalizeDocument(first);
+      await expect(finalizeDocument(second)).rejects.toThrow(DEDUCTED_TOO_MUCH(number ?? '', 10_000));
+      const copy = await duplicateDocument(first, '2026-11-02');
+      expect(await prisma.accountingLine.count({ where: { documentId: copy.id, kind: 'DEDUCTION' } })).toBe(0);
+      // The model of a recurring invoice made of it deducts nothing either.
+      const recurring = await createRecurringInvoice(first, { label: 'Maintenance', recurrence: rule({ frequency: 'MONTHLY', monthlyMode: 'DAY' }), startDate: '2026-12-01', active: true });
+      expect(await prisma.accountingLine.count({ where: { documentId: recurring.templateId, kind: 'DEDUCTION' } })).toBe(0);
+    });
+  });
+});
+
+describe('logo d’un document définitif', () => {
+  it('keeps the logo a final document prints when the company changes its logo', async () => {
+    await runInWorkspace(workspace, async () => {
+      const png = (name: string) => new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], name, { type: 'image/png' });
+      const { logoId } = await setCompanyLogo(png('logo.png'));
+      const client = await createClient({ name: 'Atelier Durand', color: '#fab005', icon: null });
+      await updateClientDetails(client.id, { ...COMPANY, ...legalIds('84123456'), vatNumber: null });
+      const invoice = await finalizeDocument(await draft(client.id));
+      expect(invoice.logoId).toBe(logoId);
+      await setCompanyLogo(png('nouveau.png'));
+      expect(await prisma.attachment.count({ where: { id: logoId! } })).toBe(1);
+      // A logo no final document prints is deleted when replaced.
+      const { logoId: unused } = await prisma.companyProfile.findFirstOrThrow();
+      await setCompanyLogo(null);
+      expect(await prisma.attachment.count({ where: { id: unused! } })).toBe(0);
+    });
   });
 });

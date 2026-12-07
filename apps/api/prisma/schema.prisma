@@ -1315,16 +1315,16 @@ model LibraryDocument {
 
 /// File attached to a markdown text (description, comment…) and linked from it.
 model Attachment {
-  id                   String              @id @default(cuid())
+  id                   String               @id @default(cuid())
   /// Original file name, used for the download.
   filename             String
   mimeType             String
   size                 Int
   data                 Bytes
-  createdAt            DateTime            @default(now())
+  createdAt            DateTime             @default(now())
   /// Set for a file of a mail copied into a project.
   mailMessageId        String?
-  mailMessage          MailMessage?        @relation(fields: [mailMessageId], references: [id], onDelete: Cascade)
+  mailMessage          MailMessage?         @relation(fields: [mailMessageId], references: [id], onDelete: Cascade)
   /// Content-ID of an inline image of that mail.
   contentId            String?
   /// Set for a file of a project.
@@ -1333,14 +1333,17 @@ model Attachment {
   importedDocument     ImportedDocument?
   /// Set for a file attached to an accounting document.
   accountingDocumentId String?
-  accountingDocument   AccountingDocument? @relation("DocumentAttachments", fields: [accountingDocumentId], references: [id], onDelete: Cascade)
+  accountingDocument   AccountingDocument?  @relation("DocumentAttachments", fields: [accountingDocumentId], references: [id], onDelete: Cascade)
   /// Set for the signed copy of a quote.
-  signedQuote          AccountingDocument? @relation("SignedQuote")
+  signedQuote          AccountingDocument?  @relation("SignedQuote")
   /// Set for a document of the library.
   libraryDocument      LibraryDocument?
+  /// Logo of a company profile, and of the final documents printed with it.
+  companyLogos         CompanyProfile[]     @relation("CompanyLogo")
+  documentLogos        AccountingDocument[] @relation("DocumentLogo")
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId          String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace            Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId          String               @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace            Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([mailMessageId])
   @@index([workspaceId])
@@ -1954,6 +1957,7 @@ model CompanyProfile {
   phone                String?
   website              String?
   logoId               String?
+  logo                 Attachment?       @relation("CompanyLogo", fields: [logoId], references: [id], onDelete: SetNull)
   bankName             String?
   accountHolder        String?
   iban                 String?
@@ -2046,6 +2050,9 @@ model AccountingDocument {
   importedSource      ImportedDocument?        @relation(fields: [importedSourceId], references: [id], onDelete: SetNull)
   /// Seller and buyer as printed, frozen when the document becomes final.
   seller              Json?
+  /// Logo printed, the company's when the document became final (kept when the company changes it).
+  logoId              String?
+  logo                Attachment?              @relation("DocumentLogo", fields: [logoId], references: [id], onDelete: SetNull)
   buyer               Json?
   label               String?
   introduction        String?
@@ -2110,6 +2117,7 @@ model AccountingDocument {
   @@index([projectId])
   @@index([sourceId])
   @@index([type, year])
+  @@index([logoId])
 }
 
 enum AccountingLineKind {

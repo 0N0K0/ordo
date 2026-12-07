@@ -19,6 +19,7 @@ import {
 } from '@ordo/shared';
 import { createPdf, PDF_TABLE, PDF_TEXT, type PdfDoc } from '../core/pdf-report';
 import { prisma } from '../../db';
+import { getCompanyProfile } from './company';
 import { clientError } from '../../graphql/errors';
 import { buyerSnapshot, documentTotals, findDocument, lineInput, sellerSnapshot, type Buyer, type DocumentWithLines, type Seller } from './accounting-documents';
 import { documentBalances } from './document-tracking';
@@ -1013,9 +1014,11 @@ export async function documentPdf(id: string, options: { paid?: boolean } = {}):
   const draft = document.status !== 'FINAL';
   const seller = !draft && document.seller ? (document.seller as Seller) : await sellerSnapshot();
   const buyer = !draft && document.buyer ? (document.buyer as Buyer) : await buyerSnapshot(document);
-  const logo = seller.logoId
+  // A final document keeps the logo it was made with; a draft shows the current one.
+  const logoId = draft ? (await getCompanyProfile()).logoId : document.logoId;
+  const logo = logoId
     ? await prisma.attachment.findUnique({
-        where: { id: seller.logoId },
+        where: { id: logoId },
         select: { data: true },
       })
     : null;
@@ -1140,7 +1143,9 @@ export async function documentPdf(id: string, options: { paid?: boolean } = {}):
   writeFooters(doc, draft, document);
 
   if (!draft && hasFacturX(document.type)) {
-    const xml = facturXml(document, totals, seller, buyer, source?.number ? { number: source.number, issueDate: source.issueDate } : null);
+    // Only a credit note refers to an earlier invoice (the one it cancels); an invoice made of a quote does not.
+    const cancelled = document.type === 'CREDIT_NOTE' && source?.number ? { number: source.number, issueDate: source.issueDate } : null;
+    const xml = facturXml(document, totals, seller, buyer, cancelled);
     // AFRelationship "Alternative": the XML is the same invoice (pdfkit supports it, its types do not).
     const options: PDFKit.Mixins.PDFAttachmentOptions & {
       relationship: string;

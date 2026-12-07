@@ -193,14 +193,14 @@ Les deux sont utilisés par `DocumentsTable`.
 
 | Élément                                                                       | Rôle                                                                                                                                    |
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `DepositInvoiceForm({ quoteId, importedQuoteId, clientId, onDone })` (export) | Facture d’acompte depuis un devis d’Ordo ou importé, pourcentage et aperçu de la ligne ; crée puis ouvre. Ouvert par `openDepositForm`. |
+| `DepositInvoiceForm({ quoteId, importedQuoteId, clientId, onDone })` (export) | Facture d’acompte depuis un devis d’Ordo ou importé, pourcentage et aperçu de la ligne (montant : `percentOf` du total HT en centimes, comme l’API) ; crée puis ouvre. Ouvert par `openDepositForm`. |
 | `QuoteChoice`, `DepositInvoiceFormProps`                                      | Devis proposé (valeur `ordo:<id>` / `imported:<id>`), props.                                                                            |
 
 ### `components/DeductDepositMenu.tsx`
 
 | Export                                                                               | Rôle                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DeductDepositMenu({ clientId, documentId, lines, currency, vatApplicable, onAdd })` | Bouton « Déduire un acompte » et menu des acomptes restant à déduire (moins les lignes en cours) ; ajoute une ligne de déduction par taux. Rien sans acompte. `DocumentEditor`. |
+| `DeductDepositMenu({ clientId, documentId, lines, currency, vatApplicable, onAdd })` | Bouton « Déduire un acompte » et menu des acomptes restant à déduire (moins les lignes en cours) ; ajoute une ligne de déduction par taux. Rien sans acompte ; absent du modèle d’une facture récurrente (un acompte ne se déduit qu’une fois). `DocumentEditor`. |
 
 ### `components/DiscountInput.tsx`
 
@@ -274,7 +274,7 @@ Les deux sont utilisés par `DocumentsTable`.
 | `CompanySettings()` (export) | Onglet « Ma société » : profil (`CompanyForm`) et `NumberingSettings`. `AccountingPage`.                                         |
 | `companyValues(profile)`     | Valeurs du formulaire.                                                                                                           |
 | `CompanyForm({ profile })`   | Profil (`companyProfileSchema`) : identité et logo, adresse (`AddressFields` de [components/address](../../components/address.md), par `fieldProps`), coordonnées, TVA, RIB, conditions par défaut ; enregistré champ par champ, les champs changés seulement (`useFieldSave` avec `ON_BLUR`, `SaveStatus`), sans bouton. |
-| `NumberingSettings()`        | Prochain numéro de chaque type pour une année, aperçu (`documentNumber`), « Enregistrer » par type : la seule exception voulue à l’enregistrement champ par champ, un compteur de numéros se change par une validation délibérée, pas en tapant.                                        |
+| `NumberingSettings()`        | Prochain numéro de chaque type pour une année, aperçu (`documentNumber`), avertissement sous le tableau quand un numéro laisse un trou après ceux déjà attribués de l’année (interne `sequenceGap`), « Enregistrer » par type : la seule exception voulue à l’enregistrement champ par champ, un compteur de numéros se change par une validation délibérée, pas en tapant.                                        |
 
 ### `components/DocumentStatusSettings.tsx`
 

@@ -132,6 +132,23 @@ export function percentOf(cents: number, percent: number): number {
 }
 
 /**
+ * Percentage of an amount shared between its parts (the bases of a quote per VAT rate): each part its percentage, the
+ * largest one taking the cent rounding leaves, so that the parts add up to the percentage of the whole amount (what a
+ * deposit invoice shows before it is made).
+ * @param {number} total Whole amount (cents).
+ * @param {readonly { rate: number, base: number }[]} parts Parts (cents).
+ * @param {number} percent Percentage (30 for 30 %).
+ * @returns {{ rate: number, amount: number }[]} Amount of each part (cents), in the order given.
+ */
+export function percentSplit(total: number, parts: readonly { rate: number; base: number }[], percent: number): { rate: number; amount: number }[] {
+  const amounts = parts.map((part) => ({ rate: part.rate, amount: percentOf(part.base, percent) }));
+  if (!amounts.length) return amounts;
+  const largest = parts.reduce((best, part, index) => (part.base > parts[best].base ? index : best), 0);
+  amounts[largest].amount += percentOf(total, percent) - sumOf(amounts, (part) => part.amount);
+  return amounts;
+}
+
+/**
  * Amount in currency units of cents.
  * @param {number} cents Cents.
  * @returns {number} Amount.

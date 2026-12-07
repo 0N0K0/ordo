@@ -153,7 +153,7 @@ export async function updateDocumentStatus(id: string, input: { label?: string |
 }
 
 /**
- * Deletes a status; its documents take the first other status of the same category.
+ * Deletes a status; its documents take the first other status of the same category, one not archived first.
  * @param {string} id Status id.
  * @returns {Promise<void>}
  */
@@ -163,7 +163,8 @@ export async function deleteDocumentStatus(id: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const replacement = await tx.documentStatus.findFirstOrThrow({
       where: { scope: status.scope, category: status.category, id: { not: id } },
-      orderBy: BY_POSITION,
+      // An active status first, as the changes made by themselves.
+      orderBy: [{ archivedAt: { sort: 'asc', nulls: 'first' } }, ...BY_POSITION],
     });
     await tx.accountingDocument.updateMany({ where: { trackingStatusId: id }, data: { trackingStatusId: replacement.id } });
     await tx.importedDocument.updateMany({ where: { trackingStatusId: id }, data: { trackingStatusId: replacement.id } });
