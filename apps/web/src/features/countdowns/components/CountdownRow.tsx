@@ -5,7 +5,7 @@ import { IconAction } from '../../../components/actions/IconAction';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { ON_ERROR, toastCallbacks } from '../../../lib/notify';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { useCountdownMutations, type Countdown } from '../api';
 import { countdownName } from '../lib/countdowns';
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { itemMutations } from '../src/components/settings/settings-api';
 import { alarmPatch } from '../src/features/alarms/lib/alarm-input';
 import { routinePatch, routineTouchedKeys } from '../src/features/routines/lib/routine-patch';
-import { routinesKey, tasksQueryKey } from '../src/lib/query-keys';
+import { routinesKey, tasksQueryKey } from '../src/api/query-keys';
 
 /** A sub-routine as saved: its beneficiaries its own, its « quand » inherited, opening on the 15th of a monthly rule. */
 const SAVED = {

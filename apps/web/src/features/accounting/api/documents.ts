@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
+import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { documentTouchedKeys, importedTouchedKeys } from '../lib/document-patch';
 import { replacedById } from '../../../lib/sets';
 import type { AccountingDocumentInput } from '@ordo/shared';
@@ -13,9 +13,9 @@ import type {
   ProjectResourcesQuery,
   RecurringInvoicesQuery,
 } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 import { useAccountingMutation } from './index';
-import { accountingDocumentKey, accountingQueryKey, treasuryKey } from '../../../lib/query-keys';
+import { accountingDocumentKey, accountingQueryKey, treasuryKey } from '../../../api/query-keys';
 
 export type AccountingDocument = AccountingDocumentFieldsFragment;
 export type AccountingDocumentSummary = AccountingDocumentListFieldsFragment;

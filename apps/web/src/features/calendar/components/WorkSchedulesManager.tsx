@@ -9,7 +9,7 @@ import { DEFAULT_SCHEDULE_KIND_LABEL, firstIssue, readReminders, readScheduleCas
 import { CalendarStarIcon, ClockIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { RemindersSelect } from '../../../components/inputs/RemindersSelect';
 import { useQueryClient } from '@tanstack/react-query';
-import { cachedItem } from '../../../lib/mutation';
+import { cachedItem } from '../../../api/mutation';
 import type { WorkSchedulesQuery } from '../../../graphql/graphql';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';

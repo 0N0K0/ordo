@@ -1,6 +1,6 @@
 import { fileName } from '@ordo/shared';
-import { apiFetch } from './api-fetch';
-import { GraphQLRequestError } from './graphql-client';
+import { apiFetch } from '../api/api-fetch';
+import { GraphQLRequestError } from '../api/graphql-client';
 /**
  * Blob of a base64 data URL.
  * @param {string} dataUrl Data URL.

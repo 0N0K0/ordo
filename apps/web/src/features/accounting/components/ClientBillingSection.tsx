@@ -20,7 +20,7 @@ import { archiveEntry, useArchivedToggle } from '../../../lib/archive';
 import { useSlotSourceArchiving } from '../../calendar/api';
 import { EXTERNAL_LINK } from '../../../components/actions/link-props';
 import { CLIENT_KIND_LABELS } from '../lib/labels';
-import { useLiveSource, type LiveSource } from '../../../lib/live-value';
+import { useLiveSource, type LiveSource } from '../../../hooks/use-live-value';
 
 /** Props of a contact or a service: archived client, now and followed by the panels it opens. */
 interface RowReadOnly {

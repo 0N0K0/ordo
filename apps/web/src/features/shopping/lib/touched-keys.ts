@@ -1,7 +1,7 @@
 import type { ShoppingDeliveryInput, ShoppingItemInput } from '@ordo/shared';
 import type { QueryKey } from '@tanstack/react-query';
-import { touchedKeys } from '../../../lib/mutation';
-import { shoppingDataKey, shoppingListsKey, shoppingUnitUsageKey } from '../../../lib/query-keys';
+import { touchedKeys } from '../../../api/mutation';
+import { shoppingDataKey, shoppingListsKey, shoppingUnitUsageKey } from '../../../api/query-keys';
 
 /**
  * Queries a change of some fields of an item of a list reloads besides the item written from its answer: its date or

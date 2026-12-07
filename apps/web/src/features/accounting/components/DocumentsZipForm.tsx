@@ -5,7 +5,7 @@ import { ACCOUNTING_DOCUMENT_TYPES, type AccountingDocumentType } from '@ordo/sh
 import { useState } from 'react';
 import { parisToday, yearOfDay } from '../../../lib/dates';
 import { PERIOD_PRESETS, type PeriodPreset } from '../../../lib/periods';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 import { PeriodRangeFields } from '../../../components/inputs/PeriodRangeFields';
 import { usePeriodRange } from '../../../components/inputs/use-period-range';
 import { DOCUMENT_TYPE_LABELS } from '../lib/labels';

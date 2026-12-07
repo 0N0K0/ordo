@@ -2,7 +2,7 @@ import { SETTINGS_TAB_PARAM, useSettingsTab } from '../../../components/tabs/use
 import { usePageTab } from '../../../components/tabs/use-page-tab';
 import { PAGES, SETTINGS_PARAM, documentPath } from '../../../app/pages';
 import { CountBadge } from '../../../components/feedback/CountBadge';
-import { useSetParams } from '../../../lib/search-params';
+import { useSetParams } from '../../../hooks/use-search-params';
 import { countOf, plural } from '../../../lib/text';
 import { PageHeader } from '../../../components/page/PageHeader';
 import { ActionButton } from '../../../components/actions/ActionButton';

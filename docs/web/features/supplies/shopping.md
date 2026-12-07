@@ -19,7 +19,7 @@ Types (déduits des requêtes générées) :
 
 Constantes et documents :
 
-- `shoppingKey` (`['shopping']`) : clé de toutes les requêtes des achats ; invalidée par les mutations des achats, du stock (`features/stock/api`) et des fiches (`features/sheets/api`). `shoppingListsKey` (`[...shoppingKey, 'lists']`) : les listes, avec leurs éléments et livraisons. Déclarées dans `lib/query-keys` (avec `shoppingDataKey`, interne ici). (partagé)
+- `shoppingKey` (`['shopping']`) : clé de toutes les requêtes des achats ; invalidée par les mutations des achats, du stock (`features/stock/api`) et des fiches (`features/sheets/api`). `shoppingListsKey` (`[...shoppingKey, 'lists']`) : les listes, avec leurs éléments et livraisons. Déclarées dans `api/query-keys` (avec `shoppingDataKey`, interne ici). (partagé)
 - Fragments : `ShoppingProductFields`, `ShoppingItemFields`, `ShoppingDeliveryFields` : un produit, un élément, une livraison, tels que les requêtes les lisent et que leurs modifications les rendent.
 - `ShoppingDataDocument` (interne) : `query ShoppingData` — catégories, modes, unités, magasins, références, produits (avec réglages de stock).
 - `ShoppingListsDocument` (interne) : `query ShoppingLists($taskId)` — listes, leur mouvement, livraisons et éléments (avec `sheetSources`).
@@ -299,7 +299,7 @@ Clés de conservation (filtres, regroupement, cellule). (partagé)
 
 ### `lib/touched-keys.ts`
 
-Requêtes que recharge une modification, en plus de l'élément écrit depuis la réponse (logique pure, testée sans navigateur ; clés de `lib/query-keys`).
+Requêtes que recharge une modification, en plus de l'élément écrit depuis la réponse (logique pure, testée sans navigateur ; clés de `api/query-keys`).
 
 - `itemTouchedKeys(input)` : un élément d'une liste : sa date ou « périssable », les produits (la date de son produit, celle de son dernier achat) ; les autres champs, rien. Utilisé par `useShoppingMutations` (`updateItem`).
 - `listTouchedKeys({ label?, taskIds? })` : une liste : ses tâches, les listes (celles de chaque tâche) ; son libellé, rien. Utilisé par `useShoppingMutations` (`updateList`).

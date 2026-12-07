@@ -1,7 +1,7 @@
 import { PAGES } from '../../../app/pages';
 import { inheritedCells } from '../../../components/inheritance/inherited-cells';
 import { ROUTINE_CELL_FIELDS, ROUTINE_HEIRS_MENTION, routineHeirsFields, routineParentName } from '../lib/routine-inheritance';
-import { RoutineGroupProgress } from '../../../components/feedback/RoutineGroupProgress';
+import { RoutineGroupProgress } from '../components/RoutineGroupProgress';
 import { readOnlyCells } from '../../../components/data-table/table/data-table';
 import { PageHeader } from '../../../components/page/PageHeader';
 import { ActionButton } from '../../../components/actions/ActionButton';

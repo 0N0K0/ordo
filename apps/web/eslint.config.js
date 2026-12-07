@@ -130,10 +130,10 @@ const COUNT_THEN = (text) =>
 // A plural noun right after a count (« 3 tâches »), invariable words aside (temps, fois, mois…).
 const PLURAL_NOUN = "/^ (?!(temps|fois|mois|pas|plus|dans|sans|sous|vers|après|depuis)(?![a-zàâçéèêëîïôûùüœ]))[a-zàâçéèêëîïôûùüœ’-]*[a-zàâçéèêëîïôûùüœ]s(?![a-zàâçéèêëîïôûùüœ])/";
 
-// The shared bricks (components/, lib/) never depend on a feature.
+// The shared bricks (components/, api/, hooks/, lib/) never depend on a feature.
 const NO_FEATURES = {
   group: ['**/features/**'],
-  message: "Une brique commune (components/, lib/) ne dépend pas d'une feature : déplacer le code dans la feature, ou la brique dans components/ ou lib/.",
+  message: "Une brique commune (components/, api/, hooks/, lib/) ne dépend pas d'une feature : déplacer le code dans la feature, ou la brique dans components/, api/, hooks/ ou lib/.",
 };
 
 // Dates, numbers and amounts: one format per role, in lib/format; and every other shared brick (no-restricted-syntax).
@@ -243,13 +243,13 @@ const RESTRICTED_SYNTAX = [
     selector: "ImportDeclaration[importKind!='type'][source.value=/\\/(RichEditor|PlaceMap)$/]",
     message: 'Utiliser LazyRichEditor / LazyPlaceMap : l’éditeur et la carte sont chargés à la demande.',
   },
-  // A query key exported from a module and built from another key: in lib/query-keys, a module without imports
+  // A query key exported from a module and built from another key: in api/query-keys, a module without imports
   // (the feature api modules import each other in cycles: a key derived at their top may read one not yet set).
   {
     selector: ['', ' > TSAsExpression', ' > TSSatisfiesExpression']
       .map((cast) => `Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=/(Key|KEYS)$/]${cast} > ArrayExpression Identifier`)
       .join(', '),
-    message: 'Déclarer cette clé dans lib/query-keys : une clé dérivée d’une autre, en tête d’un module api, peut lire une clé pas encore définie (imports en cycle).',
+    message: 'Déclarer cette clé dans api/query-keys : une clé dérivée d’une autre, en tête d’un module api, peut lire une clé pas encore définie (imports en cycle).',
   },
   // Alarms and reminders ring one way: ringPlannedReminders / ringAlarm claim, startRinging sounds
   // the ringtone of the bank for the duration of the settings and shows the toast « Arrêter » / « Répéter dans N min ».
@@ -338,10 +338,10 @@ const RESTRICTED_SYNTAX = [
     ].join(', '),
     message: 'Écrire la fonction de save dans useFieldSave (save: (changes) => …), pas une fonction nommée ailleurs : la garde du patch voit alors ses paramètres.',
   },
-  // An item saved written in every list of a key that holds it: writeInLists (lib/mutation), the same everywhere.
+  // An item saved written in every list of a key that holds it: writeInLists (api/mutation), the same everywhere.
   {
     selector: "CallExpression[callee.property.name='setQueriesData']:has(CallExpression[callee.name='replacedById']):has(MemberExpression[object.name='Array'][property.name='isArray'])",
-    message: 'Utiliser writeInLists(queryClient, clé, élément) (lib/mutation) : l’élément enregistré écrit dans les listes qui le tiennent.',
+    message: 'Utiliser writeInLists(queryClient, clé, élément) (api/mutation) : l’élément enregistré écrit dans les listes qui le tiennent.',
   },
   // One item of a list changed by its id: patchedById / replacedById (lib/sets), the same everywhere.
   {
@@ -679,12 +679,12 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "NewExpression[callee.name='WeakMap']",
-    message: 'Utiliser useItemKeys() (lib/use-item-keys) : clés stables des éléments d’une liste modifiée sur place.',
+    message: 'Utiliser useItemKeys() (hooks/use-item-keys) : clés stables des éléments d’une liste modifiée sur place.',
   },
   {
     selector:
       "JSXAttribute[name.name='key'] > JSXExpressionContainer Identifier[name=/^(i|idx|index|pos|position)$/]:not(MemberExpression > Identifier.property)",
-    message: 'Utiliser useItemKeys() (lib/use-item-keys) : une ligne d’une liste modifiée sur place a une clé stable, jamais sa position (une liste en lecture seule le dit en exception).',
+    message: 'Utiliser useItemKeys() (hooks/use-item-keys) : une ligne d’une liste modifiée sur place a une clé stable, jamais sa position (une liste en lecture seule le dit en exception).',
   },
   // Tab of a page: unknown tabs fall back (usePageTab).
   {
@@ -839,7 +839,7 @@ const RESTRICTED_SYNTAX = [
   {
     selector:
       "CallExpression[callee.property.name='get'][arguments.0.type='Literal'] > MemberExpression.callee > MemberExpression.object[property.value=0][object.callee.name='useSearchParams']",
-    message: 'Utiliser useSearchParam(clé) (lib/search-params).',
+    message: 'Utiliser useSearchParam(clé) (hooks/use-search-params).',
   },
   {
     selector: 'Literal[value=/mails? déplacés?/i], TemplateElement[value.raw=/mails? déplacés?/i]',
@@ -916,7 +916,7 @@ const RESTRICTED_SYNTAX = [
   {
     selector:
       "TryStatement > BlockStatement.finalizer CallExpression[callee.name=/^set\\w*(Loading|Pending|Exporting|Busy|Saving)$/][arguments.0.value=false], CallExpression[callee.property.name='finally'] CallExpression[callee.name=/^set\\w*(Loading|Pending|Exporting|Busy|Saving)$/][arguments.0.value=false]",
-    message: 'Utiliser useAsyncAction(action, { success, onDone, onError }) (lib/use-async-action).',
+    message: 'Utiliser useAsyncAction(action, { success, onDone, onError }) (hooks/use-async-action).',
   },
   {
     selector:
@@ -956,7 +956,7 @@ const RESTRICTED_SYNTAX = [
   {
     selector:
       "ArrayExpression[elements.length=3][elements.0.type='SpreadElement'][elements.0.argument.callee.property.name='slice'][elements.0.argument.arguments.0.value=0][elements.2.type='SpreadElement'][elements.2.argument.callee.property.name='slice'][elements.2.argument.arguments.length=1]",
-    message: 'Utiliser movedTo(others, moved, index) (@ordo/shared), ou moveToIndex(list, id, index) (lib/mutation).',
+    message: 'Utiliser movedTo(others, moved, index) (@ordo/shared), ou moveToIndex(list, id, index) (api/mutation).',
   },
   {
     selector: "Literal[value='max(36rem, calc(100dvh - 16rem))']",
@@ -1119,7 +1119,7 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "ObjectExpression:has(> Property[key.name='mutationFn']) > Property[key.name=/^on(Success|Settled)$/]:has(CallExpression[callee.property.name='invalidateQueries']):not(:has(IfStatement))",
-    message: 'Utiliser useInvalidatingMutation(request, { invalidate }) (lib/mutation).',
+    message: 'Utiliser useInvalidatingMutation(request, { invalidate }) (api/mutation).',
   },
   {
     selector: "JSXAttribute[name.name='onChange'] ConditionalExpression[test.operator='==='][test.left.operator='typeof'][test.right.value='number'][alternate.value=null], JSXAttribute[name.name='onChange'] ConditionalExpression[test.operator='==='][test.right.value=''][consequent.value=null][alternate.callee.name='Number'], VariableDeclarator[id.name='optionalNumber']",
@@ -1557,10 +1557,10 @@ export default defineConfig([
       // Dates, numbers and amounts: one format per role, in lib/format.
       'no-restricted-syntax': ['error', ...RESTRICTED_SYNTAX],
       // Every request carries the version of the page (the API refuses the writes of an older one).
-      'no-restricted-globals': ['error', { name: 'fetch', message: 'Utiliser apiFetch (lib/api-fetch) : la version de la page part avec chaque requête.' }],
+      'no-restricted-globals': ['error', { name: 'fetch', message: 'Utiliser apiFetch (api/api-fetch) : la version de la page part avec chaque requête.' }],
       'no-restricted-properties': [
         'error',
-        ...['window', 'globalThis', 'self'].map((object) => ({ object, property: 'fetch', message: 'Utiliser apiFetch (lib/api-fetch) : la version de la page part avec chaque requête.' })),
+        ...['window', 'globalThis', 'self'].map((object) => ({ object, property: 'fetch', message: 'Utiliser apiFetch (api/api-fetch) : la version de la page part avec chaque requête.' })),
       ],
       // A value is declared before it is read (functions apart: they are hoisted), as in the API and the shared code.
       '@typescript-eslint/no-use-before-define': ['error', { functions: false, classes: true, variables: true, typedefs: false, ignoreTypeReferences: true, enums: true }],
@@ -1677,16 +1677,16 @@ export default defineConfig([
   },
   {
     // The one place where shared query keys are built from one another (no imports, so no cycle).
-    files: ['src/lib/query-keys.ts'],
+    files: ['src/api/query-keys.ts'],
     rules: { 'no-restricted-syntax': 'off' },
   },
   {
-    files: ['src/components/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}'],
+    files: ['src/components/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}', 'src/hooks/**/*.{ts,tsx}', 'src/api/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
     // App-wide features the bricks read (the user, the active workspace and its week, a file link): known exceptions.
-    files: ['src/lib/query-client.ts', 'src/lib/week.ts', 'src/components/people/people-options.ts', 'src/components/markdown/MarkdownRenderer.tsx'],
+    files: ['src/api/query-client.ts', 'src/lib/week.ts', 'src/components/people/people-options.ts', 'src/components/markdown/MarkdownRenderer.tsx'],
     rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {

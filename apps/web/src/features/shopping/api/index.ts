@@ -1,16 +1,16 @@
-import { sheetsKey, shoppingDataKey, shoppingKey, shoppingListsKey, shoppingUnitUsageKey, stockKey } from '../../../lib/query-keys';
+import { sheetsKey, shoppingDataKey, shoppingKey, shoppingListsKey, shoppingUnitUsageKey, stockKey } from '../../../api/query-keys';
 import { itemTouchedKeys, listTouchedKeys } from '../lib/touched-keys';
 import { treasuryKey } from '../../treasury/api';
 import type { QueryClient } from '@tanstack/react-query';
 import { reorderSettingsItems } from '../../../components/settings/settings-api';
-import { moveToIndex, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
+import { moveToIndex, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { patchedById } from '../../../lib/sets';
 import type { ShoppingCategoryInput, ShoppingItemInput, ShoppingProductInput, ShoppingStoreInput } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { moveInTree } from '../../../components/tree/category-tree';
 import { graphql } from '../../../graphql';
 import type { ShoppingDataQuery, ShoppingListsQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 
 export type ShoppingCategory = ShoppingDataQuery['shoppingCategories'][number];
 export type ShoppingStore = ShoppingDataQuery['shoppingStores'][number];

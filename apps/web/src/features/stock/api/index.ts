@@ -1,13 +1,13 @@
 import type { NewStockItemInput, ProductStockInput, ShoppingDeliveryInput, ShoppingOrderInput, StockCountInput, StockLocationInput, StockMoveInput, StockPurchaseInput } from '@ordo/shared';
-import { touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { deliveryTouchedKeys } from '../../shopping/lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { patchLists, shoppingKey, shoppingListsKey } from '../../shopping/api';
-import { stockKey } from '../../../lib/query-keys';
+import { stockKey } from '../../../api/query-keys';
 import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { StockCountsQuery, StockItemsQuery, StockLocationsQuery, StockMovementsQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 
 export type StockLocation = StockLocationsQuery['stockLocations'][number];
 export type StockItem = StockItemsQuery['stockItems'][number];

@@ -10,7 +10,7 @@ import { Link } from 'react-router';
 import { shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput } from '@ordo/shared';
 
 import { useAppForm, useFieldSave, formCallbacks } from '../../../lib/form';
-import { useCachedItem } from '../../../lib/mutation';
+import { useCachedItem } from '../../../api/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 
 import { shoppingListsKey, useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingList, type ShoppingProduct } from '../api';

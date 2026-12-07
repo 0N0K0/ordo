@@ -62,7 +62,7 @@ import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { SlotTimesFields } from './SlotTimesFields';
 import { DayChips } from '../../../components/inputs/DayChips';
 import { ROUTINE_REPETITION_KEYS } from '../lib/routine-inheritance';
-import { useItemKeys } from '../../../lib/use-item-keys';
+import { useItemKeys } from '../../../hooks/use-item-keys';
 
 /** Time and place fields of a routine. */
 interface RoutineScheduleValues {

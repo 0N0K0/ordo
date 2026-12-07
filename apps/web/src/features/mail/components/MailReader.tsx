@@ -34,7 +34,7 @@ import { MailBody } from './MailBody';
 import { MailFiles, MailHeader } from './MailHeader';
 import { useMailComposer } from '../hooks/use-mail-composer';
 import { Comments } from '../../comments/components/Comments';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 import { ActionButton } from '../../../components/actions/ActionButton';
 
 /**

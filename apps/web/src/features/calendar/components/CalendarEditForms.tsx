@@ -12,7 +12,7 @@ import { occurrenceBoundByParent } from '../../routines/lib/routine-format';
 import { parentExceptionAction } from '../../../components/recurrence/exceptions';
 import type { RoutineOccurrenceRef } from '../hooks/calendar-edits';
 import { formCallbacks, showFormError, useAppForm } from '../../../lib/form';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 import { notifySuccess } from '../../../lib/notify';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { useRoutineMutations } from '../../routines/api';

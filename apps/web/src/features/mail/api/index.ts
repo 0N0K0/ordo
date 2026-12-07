@@ -1,12 +1,12 @@
 import { keepPreviousData, useIsFetching, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
-import { mailQueryKey, mailSearchResultsKey } from '../../../lib/query-keys';
+import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
+import { mailQueryKey, mailSearchResultsKey } from '../../../api/query-keys';
 import { mailAccountTouchedKeys, mailSearchTouchedKeys } from '../lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import type { LinkedMailFieldsFragment, MailDraftQuery, SaveMailDraftInput, MailAccountFieldsFragment, MailAccountInput, MailViewFieldsFragment, SendMailInput } from '../../../graphql/graphql';
 import type { MailSearchCriteria, MailSearchInput, MailSearchSortBy } from '@ordo/shared';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 import { MAIL_CHECK_MS, requestMailCheck } from '../lib/mail-check';
 
 export type MailAccount = MailAccountFieldsFragment;

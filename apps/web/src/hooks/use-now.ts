@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { parisDay } from './dates';
+import { parisDay } from '../lib/dates';
 
 /**
  * Current time, refreshed at an interval while `active` (a running timer, a cell shown…), frozen otherwise. The

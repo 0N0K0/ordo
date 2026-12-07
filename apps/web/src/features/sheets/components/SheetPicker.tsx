@@ -7,7 +7,7 @@ import { FormActions } from '../../../components/dialogs/FormActions';
 import { MultiplierInput } from './MultiplierInput';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { unarchived } from '../../../lib/archive';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 
 interface SheetPickerProps {
   /** Adds a sheet, times a multiplier (resolves once done). */

@@ -36,7 +36,7 @@ import { Comments } from '../../comments/components/Comments';
 import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { archiveItemsAction, deleteItemsAction, duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { useQueryClient } from '@tanstack/react-query';
-import { cachedItem, useCachedItem } from '../../../lib/mutation';
+import { cachedItem, useCachedItem } from '../../../api/mutation';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { meName, relationNoun } from '../../../components/people/people-options';

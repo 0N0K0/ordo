@@ -9,7 +9,7 @@ import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ProjectSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { timeQueryKey, useTimeMutations, type TimeEntry, type TimeEntryValues } from '../api';
-import { useCachedItem } from '../../../lib/mutation';
+import { useCachedItem } from '../../../api/mutation';
 import { TimeSubjectsFields } from './TimeSubjectsFields';
 import { entryEventKeys, parseEventKeys } from '../lib/time-events';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';

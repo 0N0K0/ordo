@@ -4,7 +4,7 @@ import { Group, TextInput } from '@mantine/core';
 import type { LabelledEmail, Phone } from '@ordo/shared';
 import { EnvelopeSimpleIcon, PhoneIcon, type Icon } from '@phosphor-icons/react';
 import { RemoveButton } from '../actions/RemoveButton';
-import { useItemKeys } from '../../lib/use-item-keys';
+import { useItemKeys } from '../../hooks/use-item-keys';
 
 /** Lists of ways to reach a person or an organization, by kind: what an entry holds. */
 interface ContactEntries {

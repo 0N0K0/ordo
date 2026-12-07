@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { StopIcon } from '@phosphor-icons/react';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { RunningPill } from '../../../components/feedback/RunningPill';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { countOf } from '../../../lib/text';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { timeQueryKey, useRunningTimers, type TimeEntry } from '../api';

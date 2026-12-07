@@ -6,7 +6,7 @@ import { ACCOUNTING_DOCUMENT_TYPES, type AccountingDocumentType, importedDocumen
 import { FilePdfIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import { parisToday } from '../../../lib/dates';
 import { useAppForm, useFieldSave, formCallbacks } from '../../../lib/form';
-import { useCachedItem } from '../../../lib/mutation';
+import { useCachedItem } from '../../../api/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { accountingQueryKey } from '../api';
 

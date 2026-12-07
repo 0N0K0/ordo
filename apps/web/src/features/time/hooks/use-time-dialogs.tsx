@@ -6,7 +6,7 @@ import { DURATION_MAX_SECONDS, DURATION_MIN_SECONDS, entrySeconds, formatDuratio
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
-import { cachedItem } from '../../../lib/mutation';
+import { cachedItem } from '../../../api/mutation';
 import { timeQueryKey, useTimeMutations, type TimeEntry } from '../api';
 import { TimeEntryForm } from '../components/TimeEntryForm';
 import { parseEventKeys, entryEventKeys } from '../lib/time-events';

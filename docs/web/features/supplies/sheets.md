@@ -17,7 +17,7 @@ Requêtes et mutations GraphQL des fiches et listes à cocher.
 | `SheetLink`                      | Rattachement (`sheetId`, `multiplier`).                                                                                         |
 | `Checklist`, `ChecklistItem`     | Liste à cocher et son élément (avec `sources`, `checkedAt`).                                                                    |
 | `SheetOwner`                     | `{ routineId } \| { eventId } \| { taskId }`.                                                                                   |
-| `sheetsKey`                      | Clé de cache `['sheets']` (toutes les requêtes du dossier en dépendent ; archivage via `useSetArchived('SHEET', [sheetsKey])`) ; déclarée dans `lib/query-keys` avec `sheetListsKey` (listes de fiches) et `sheetKey` (une fiche ouverte). |
+| `sheetsKey`                      | Clé de cache `['sheets']` (toutes les requêtes du dossier en dépendent ; archivage via `useSetArchived('SHEET', [sheetsKey])`) ; déclarée dans `api/query-keys` avec `sheetListsKey` (listes de fiches) et `sheetKey` (une fiche ouverte). |
 | `useSheets(projectId?)`          | Fiches, toutes ou d'un projet. Utilisée aussi par `features/shopping/components/ShoppingSettings.tsx` (usage des catégories).   |
 | `useSheet(id)`                   | Une fiche avec ses éléments.                                                                                                    |
 | `useSheetCategories()`           | Catégories de fiches.                                                                                                           |

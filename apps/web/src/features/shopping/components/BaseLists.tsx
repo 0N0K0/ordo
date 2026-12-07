@@ -1,5 +1,5 @@
 import { countOf, countWith, plural } from '../../../lib/text';
-import { moveToIndex } from '../../../lib/mutation';
+import { moveToIndex } from '../../../api/mutation';
 import { SortableTabs } from '../../../components/tabs/SortableTabs';
 import { useTabParam } from '../../../components/tabs/use-tab-param';
 import { ActionsRow } from '../../../components/actions/ActionsRow';

@@ -19,7 +19,7 @@ Tous les fichiers de `apps/web/src/features/accounting/` (api, pages, components
 
 ## api
 
-Requêtes et mutations GraphQL (via `execute` de `lib/graphql-client` et TanStack Query). Toutes les clés commencent par `accountingQueryKey` ; les mutations passent par `useAccountingMutation`, qui invalide toute la facturation (voir [Bibliothèque web](../../lib.md)).
+Requêtes et mutations GraphQL (via `execute` de `api/graphql-client` et TanStack Query). Toutes les clés commencent par `accountingQueryKey` ; les mutations passent par `useAccountingMutation`, qui invalide toute la facturation (voir [API web](../../api.md)).
 
 ### `api/index.ts`
 
@@ -289,7 +289,7 @@ Les deux sont utilisés par `DocumentsTable`.
 | Élément                                       | Rôle                                                                                                                                                                                 |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ClientBillingSection({ clientId, readOnly? })` (export) | Section « Facturation » d’un client : carte du client, contacts sans service, cartes des services ; interrupteur « Afficher les archivés » (contacts archivés masqués par défaut, `useArchivedToggle`), boutons « Coordonnées », « Nouveau service », « Nouveau contact ». `readOnly` (client archivé) : panneaux en lecture seule (« Voir »), ni ajout ni suppression ; donné aux panneaux comme source suivie (`useLiveSource`, interface interne `RowReadOnly` de `ContactRow` / `ServiceCard`) : un panneau ouvert passe en lecture seule quand le client est archivé ailleurs. `ClientPage`. |
-| `ContactInfo`                                 | Adresse (`addressLines`, `countryName` de [lib](../../lib.md#texte-liens-ensembles-clés)), email et téléphones (`ContactLines`), site (lien seulement en http(s)).                                                                                        |
+| `ContactInfo`                                 | Adresse (`addressLines`, `countryName` de [lib](../../lib.md#texte-liens-ensembles)), email et téléphones (`ContactLines`), site (lien seulement en http(s)).                                                                                        |
 | `ContactRow`                                  | Un contact : « Modifier » / « Voir » (`openContactForm`), « Archiver » / « Restaurer » (`archiveEntry`, `useSlotSourceArchiving('CLIENT_CONTACT')` : son contributeur le suit, une confirmation de perte ; pas sur un client archivé), supprimer (confirmation ; aussi un contact archivé, pas sur un client archivé) ; archivé : badge, lecture seule. |
 | `ServiceCard`                                 | Un service et ses contacts (ceux montrés) ; ajouter un contact, modifier, supprimer.                                                                                                                |
 
@@ -389,7 +389,7 @@ Colonnes des tableaux de la facturation qui ne dépendent pas des données, lues
 
 ### `lib/document-patch.ts`
 
-Logique pure, testée sans navigateur (clés de `lib/query-keys`).
+Logique pure, testée sans navigateur (clés de `api/query-keys`).
 
 - `documentTouchedKeys(input)` : requêtes que recharge un patch de document en plus du document écrit depuis la réponse : ses textes, mentions, service, contact, acompte et jours de prestation, rien ; le temps qu’il facture, les temps et la facturation ; les autres (client, projet, dates, lignes, remise, TVA), la facturation (ce qui est dû, la trésorerie). Utilisé par `useDocumentMutations().update`.
 - `importedTouchedKeys(input)` : de même pour un document importé : sa note, rien ; son numéro, son objet et le nom libre de son client, le prévisionnel et les mouvements qui le règlent (`TREASURY_ENTRY_KEYS` : leurs règlements le montrent) ; les autres, la facturation. Utilisé par `useImportedDocumentMutations().update`.

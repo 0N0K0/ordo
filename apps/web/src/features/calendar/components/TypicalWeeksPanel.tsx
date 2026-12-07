@@ -9,7 +9,7 @@ import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import * as fmt from '../../../lib/format';
 import { countOf } from '../../../lib/text';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 import { useScheduleSources } from '../api';
 import { scheduleSources, type ShownSlots, slotEvents, slotInstant, slotLook } from '../lib/calendar-events';
 import { downloadTypicalWeeksPdf, pdfItems } from '../lib/calendar-pdf';

@@ -1,4 +1,4 @@
-import { useSearchParam } from '../../../lib/search-params';
+import { useSearchParam } from '../../../hooks/use-search-params';
 import { readOnlyCells } from '../../../components/data-table/table/data-table';
 import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
 import { ActionButton } from '../../../components/actions/ActionButton';

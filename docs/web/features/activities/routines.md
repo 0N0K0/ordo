@@ -52,12 +52,16 @@ Fonctions internes : `useRoutineMutation` (mutation invalidante avec cache optim
 
 | Export                                       | Rôle                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RoutinesPanel({ projectId?, projectIds? })` | Tableau des routines (`DataTable`, vue `routines`) : vues « À faire » et « Toutes » (`ROUTINE_VIEWS`), groupes par catégories, sous-routines sous leur parente, cellules éditables, glisser-déposer (`handleMove` : avant la routine qui suit dans l'ordre global, sous le nouveau parent), menu par ligne (`useRoutineOccurrenceMenu`, sur l’occurrence en cours), ligne d'ajout, barre de sélection. Une routine qui a des sous-routines (`hasSubRoutines`) : pas de bouton « Faite », dans la cellule « Échéance » son avancement d'aujourd'hui (`RoutineGroupProgress` de `components/feedback` sur `groupStates` de `useRoutineColumns`, rien quand aucune sous-routine ne compte aujourd'hui), et les champs de son « quand » qu'une sous-routine hérite marqués (`inheritedCells` avec `heirs` : `routineHeirsFields`, `ROUTINE_HEIRS_MENTION`). Sur un projet, filtre les routines de `projectIds` et passe `projectId` aux créations. Utilisé ici et dans `features/projects/pages/ProjectPage.tsx`. |
+| `RoutinesPanel({ projectId?, projectIds? })` | Tableau des routines (`DataTable`, vue `routines`) : vues « À faire » et « Toutes » (`ROUTINE_VIEWS`), groupes par catégories, sous-routines sous leur parente, cellules éditables, glisser-déposer (`handleMove` : avant la routine qui suit dans l'ordre global, sous le nouveau parent), menu par ligne (`useRoutineOccurrenceMenu`, sur l’occurrence en cours), ligne d'ajout, barre de sélection. Une routine qui a des sous-routines (`hasSubRoutines`) : pas de bouton « Faite », dans la cellule « Échéance » son avancement d'aujourd'hui (`RoutineGroupProgress` sur `groupStates` de `useRoutineColumns`, rien quand aucune sous-routine ne compte aujourd'hui), et les champs de son « quand » qu'une sous-routine hérite marqués (`inheritedCells` avec `heirs` : `routineHeirsFields`, `ROUTINE_HEIRS_MENTION`). Sur un projet, filtre les routines de `projectIds` et passe `projectId` aux créations. Utilisé ici et dans `features/projects/pages/ProjectPage.tsx`. |
 | `RoutinesPage()`                             | Page `/routines` : en-tête, `PageSettings` « Paramètres des routines » (`RoutineSettings`), puis `RoutinesPanel`, sans onglets (un ancien `?tab=` est sans effet). Route dans `app/router.tsx`.                                                                                                                                                                                                                                                                                                              |
 
 Internes : `ROUTINE_VIEWS`, `movedCategories(categoryIds, from, to)` (catégories après un dépôt dans un autre groupe), `cells(routine)` (par `inheritedCells` : champs hérités grisés ; interne `routineCells`), `actions(routine)` (« Héritage… » d’une sous-routine compris) (menu d'une ligne, « Transformer en tâche » compris : `useConvertActivity` ; puis les temps morts et les minuteurs enregistrés pour l’occurrence en cours : `useCountdownMenuEntries`).
 
 ## `components/`
+
+### `components/RoutineGroupProgress.tsx`
+
+`RoutineGroupProgress({ state, when })` : avancement d’une routine parente un jour, « 2/3 » (ses sous-routines faites sur celles qui comptent ce jour-là, `RoutineGroupState` de `routineGroupStatesOn`, règles : [Routine parente](../../../business-rules/activities/routines.md#routine-parente)), par `ProgressBadge` : vert quand toutes le sont ; infobulle « 2 sous-routines faites sur 3 ouvertes aujourd’hui » (`when` : « aujourd’hui », « ce jour-là »), et avec plusieurs moments l’état de chacun (« 08:00–09:00 : fait », « fois 2 : à faire ») ; rien quand aucune sous-routine ne compte ce jour-là (parente présente par des moments facultatifs seulement). Utilisé par `RoutinesPanel` (cellule « Échéance ») et les lignes de « Ma journée » (`MyDayRowView`).
 
 ### `components/RoutineForm.tsx`
 
@@ -271,6 +275,10 @@ Interne : `movable(occurrence)`.
 
 ## `lib/`
 
+### `lib/routine-hours.ts`
+
+`RoutineHoursFields` (type) et `routineHasHoursOf(routine)` : `routineHasHours` sur les champs d’une routine tels que GraphQL les donne (heures, moments, condition, cas) ; sans heure, ses rappels ne sont qu’à une heure du jour. Utilisé par `RemindersCell` (routines) et `ReminderItemPanel` (alarmes).
+
 ### `lib/confirm-cancel.tsx`
 
 `confirmCancelOccurrence(due, run, done?)` : confirmation de « Annuler » sur une occurrence, la même partout (« Reporter ou annuler », agenda) : « Annuler cette occurrence ? », « L’occurrence du … n’aura pas lieu : elle reste affichée, barrée, avec ses commentaires ; c’est une exception, les autres occurrences ne changent pas. Elle se rétablit depuis la liste des exceptions ou l’agenda. », « Annuler l’occurrence » puis « Annuler » (réversible : sans « Cette action est irréversible. »).
@@ -413,9 +421,9 @@ Internes : `RoutineColumn`, `TABLE_COLUMNS`, `useBulkRoutineChanges` (instantan�
 
 - `features/home/components/LifeCards.tsx` : `useRoutinesData`, `RoutineDoneToggles`, `usePostponeRoutine`, fonctions de `routine-format`.
 - `features/calendar/` : `useRoutineOccurrences`, `useRoutinesData`, `useRoutineMutations`, `manualOrder`, `openRoutineForm`, `RoutineTickButton`, `doneAtText`, `ROUTINE_DONE_STATES`.
-- `features/alarms/` : `useRoutinesData`, `openRoutineTick`, `isDone`, `windowText`.
+- `features/alarms/` : `useRoutinesData`, `openRoutineTick`, `isDone`, `windowText`, `routineHasHoursOf`.
 - `features/time/` : `useRoutinesData`, `routineTreeOptions`, `routinesKey`.
 - `features/projects/pages/ProjectPage.tsx` : `RoutinesPanel`.
 - `features/projects/components/NavBadges.tsx` : `useRoutineDayCount`.
-- `features/my-day/` : `useRoutinesData`, `useRoutineOccurrences`, `RoutineTickButton`, `RoutineTimerToggle`, `useRoutineOccurrenceMenu`, `openRoutineForm`, `ROUTINE_DONE_STATES`.
+- `features/my-day/` : `useRoutinesData`, `useRoutineOccurrences`, `RoutineTickButton`, `RoutineTimerToggle`, `useRoutineOccurrenceMenu`, `openRoutineForm`, `ROUTINE_DONE_STATES`, `RoutineGroupProgress`.
 - `app/router.tsx` : `RoutinesPage`.

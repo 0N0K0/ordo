@@ -1,7 +1,7 @@
 import type { MailAccountFormValues, MailSearchInput } from '@ordo/shared';
 import type { QueryKey } from '@tanstack/react-query';
-import { reloadingNothing, touchedKeys } from '../../../lib/mutation';
-import { mailQueryKey, mailSearchResultsKey } from '../../../lib/query-keys';
+import { reloadingNothing, touchedKeys } from '../../../api/mutation';
+import { mailQueryKey, mailSearchResultsKey } from '../../../api/query-keys';
 
 /**
  * Queries a change of some settings of a mail account reloads besides the account written from its answer: its label,

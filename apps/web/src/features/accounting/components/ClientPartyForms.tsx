@@ -9,7 +9,7 @@ import { FormSkeleton } from '../../../components/feedback/Skeletons';
 import { useClientBilling, useClientPartyMutations, type ClientBilling, type ClientContact, type ClientService } from '../api';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { CLIENT_KIND_LABELS } from '../lib/labels';
-import { useLiveValue, type LiveSource } from '../../../lib/live-value';
+import { useLiveValue, type LiveSource } from '../../../hooks/use-live-value';
 import { LabelField } from '../../../components/inputs/LabelField';
 
 interface DetailsValues extends Record<string, unknown> {

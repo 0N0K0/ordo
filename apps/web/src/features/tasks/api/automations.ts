@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { TaskAutomationFieldsFragment, TaskAutomationInput, TaskAutomationPatch } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
-import { useInvalidatingMutation } from '../../../lib/mutation';
-import { taskAutomationsQueryKey } from '../../../lib/query-keys';
+import { execute } from '../../../api/graphql-client';
+import { useInvalidatingMutation } from '../../../api/mutation';
+import { taskAutomationsQueryKey } from '../../../api/query-keys';
 
 /** An automation of the tasks (« quand … alors … ») of the workspace. */
 export type TaskAutomation = TaskAutomationFieldsFragment;

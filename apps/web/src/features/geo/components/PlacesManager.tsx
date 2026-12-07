@@ -4,7 +4,7 @@ import { useRef, type CSSProperties } from 'react';
 import { itemMutations } from '../../../components/settings/settings-api';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import type { SettingsItemValues } from '../../../components/settings/SettingsItemForm';
-import { useFillHeight } from '../../../lib/fill-height';
+import { useFillHeight } from '../../../hooks/use-fill-height';
 import { AddressInput } from './AddressInput';
 import { useLocationDraft } from '../hooks/use-location-draft';
 import { addressOf } from '../lib/location';

@@ -35,7 +35,7 @@ import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { PeriodExceptions } from '../../../components/recurrence/PeriodExceptions';
 import { changedScheduleException, hoursDayAdding } from '../lib/schedule-exceptions';
-import { useItemKeys } from '../../../lib/use-item-keys';
+import { useItemKeys } from '../../../hooks/use-item-keys';
 
 /** Period, cases and exceptions of a schedule: everything about how it repeats. */
 interface ScheduleRepetitionValue {

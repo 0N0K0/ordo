@@ -11,7 +11,7 @@ import { openFormPanel } from '../../../components/panels/panels';
 import { routineInputOf, routinesKey, useRoutineMutations, useRoutinesData, type Routine } from '../api';
 import type { RoutinesDataQuery } from '../../../graphql/graphql';
 import { useQueryClient } from '@tanstack/react-query';
-import { cachedItem } from '../../../lib/mutation';
+import { cachedItem } from '../../../api/mutation';
 import { closeRoutinePanels, openRoutineForm } from '../lib/open-routine-form';
 import { routinesLabel } from '../lib/routine-cell-edit';
 import { isDone, movableOccurrence } from '../lib/routine-format';

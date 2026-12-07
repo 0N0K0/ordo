@@ -1,4 +1,4 @@
-import { useSearchParam } from '../../../lib/search-params';
+import { useSearchParam } from '../../../hooks/use-search-params';
 import { formCallbacks } from '../../../lib/form';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
 import { PAGES, SETTINGS_PARAM, documentPath } from '../../../app/pages';

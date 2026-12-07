@@ -1,7 +1,7 @@
 import { readOpens, ROUTINE_INHERITED_COLUMNS, type Recurrence, type RoutineCase, type RoutineInheritableField, type RoutineOpens } from '@ordo/shared';
 import type { QueryKey } from '@tanstack/react-query';
-import { reloadingNothing, touchedKeys } from '../../../lib/mutation';
-import { routinesKey, tasksQueryKey } from '../../../lib/query-keys';
+import { reloadingNothing, touchedKeys } from '../../../api/mutation';
+import { routinesKey, tasksQueryKey } from '../../../api/query-keys';
 import type { RoutinePatchValues } from '../api';
 import { ruleOf } from './routine-format';
 

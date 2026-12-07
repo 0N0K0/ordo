@@ -18,7 +18,7 @@ import { useRoutineMoveEntries } from '../hooks/use-routine-exceptions';
 import { SlotTimesFields } from './SlotTimesFields';
 import { OccurrenceOpening } from './OccurrenceOpening';
 import { ActionButton } from '../../../components/actions/ActionButton';
-import { useItemKeys } from '../../../lib/use-item-keys';
+import { useItemKeys } from '../../../hooks/use-item-keys';
 
 /** Days of occurrences offered before and after today, or the occurrence given when out of them (the query covers 100 days at most). */
 const PAST_DAYS = 30;

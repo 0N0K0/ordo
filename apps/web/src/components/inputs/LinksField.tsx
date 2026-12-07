@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { AddItemButton } from '../actions/AddItemButton';
 import { RemoveButton } from '../actions/RemoveButton';
 import { LabeledField } from './LabeledField';
-import { useItemKeys } from '../../lib/use-item-keys';
+import { useItemKeys } from '../../hooks/use-item-keys';
 
 /** Form of an item with links (event, task, routine), as `useAppForm` gives it. */
 interface LinksForm {

@@ -9,7 +9,7 @@ import { itemCreator } from '../../../components/settings/create-settings-item';
 import { unarchived } from '../../../lib/archive';
 import { useTreasuryMutations, type TreasuryAccount, type TreasuryCategory, type TreasuryCounterpartyItem, type TreasuryPaymentMethod } from '../api';
 import { z } from 'zod';
-import { accountingQueryKey } from '../../../lib/query-keys';
+import { accountingQueryKey } from '../../../api/query-keys';
 
 /** Fields of an account of its own: its opening balance and date. */
 type AccountExtra = { openingBalance: number; openingDate: string };

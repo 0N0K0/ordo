@@ -1,12 +1,12 @@
 import type { SheetCategoryInput, SheetInput, SheetItemInput, SheetLinkInput } from '@ordo/shared';
-import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
-import { sheetKey, sheetListsKey, sheetsKey } from '../../../lib/query-keys';
+import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
+import { sheetKey, sheetListsKey, sheetsKey } from '../../../api/query-keys';
 import { sheetTouchedKeys } from '../lib/touched-keys';
 import { shoppingKey } from '../../shopping/api';
 import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { ChecklistQuery, SheetCategoriesQuery, SheetLinksQuery, SheetQuery, SheetsQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 
 export type Sheet = SheetsQuery['sheets'][number];
 export type SheetDetail = NonNullable<SheetQuery['sheet']>;

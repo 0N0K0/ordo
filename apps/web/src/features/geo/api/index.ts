@@ -1,10 +1,10 @@
 import { mapById, LEVEL, lineageOf } from '@ordo/shared';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { useInvalidatingMutation } from '../../../api/mutation';
 import { useQuery } from '@tanstack/react-query';
 import type { GeoPoint, PlaceInput, TravelMode } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type { PlacesQuery, SearchAddressesQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 import { notifyFailure } from '../../../lib/notify';
 
 export type Place = PlacesQuery['places'][number];

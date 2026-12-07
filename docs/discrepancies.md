@@ -183,14 +183,14 @@ Un même concept nommé de deux façons ([Glossaire](glossary.md)).
 
 Écarts au sens des dépendances ([Architecture](architecture.md#sens-des-dépendances)).
 
-- **Brique commune qui lit une feature :** `lib/query-client.ts` importe `features/auth/api` (exception déclarée dans `apps/web/eslint.config.js`).
+- **Brique commune qui lit une feature :** `api/query-client.ts` importe `features/auth/api` (exception déclarée dans `apps/web/eslint.config.js`).
 - **Brique commune qui lit une feature :** `lib/week.ts` importe `features/workspaces/api` (exception déclarée).
 - **Brique commune qui lit une feature :** `components/people/people-options.ts` importe `features/workspaces/api` (exception déclarée).
 - **Brique commune qui lit une feature :** `components/markdown/MarkdownRenderer.tsx` importe `features/files/components/FileLink` (exception déclarée).
 - **Brique commune qui lit `app/` :** `components/feedback/PageMessage.tsx` importe `app/pages` ; la règle n’est donc pas ajoutée à eslint.
 - **Page importée par une autre feature :** `features/projects/pages/ProjectPage.tsx` importe `RoutinesPanel` de `features/routines/pages/RoutinesPage` et `ListsPanel` de `features/shopping/pages/ShoppingPage` ; la règle n’est donc pas ajoutée à eslint.
 - **Briques communes rangées dans `app/` :** `app/layout/PageSettings`, `page-add` et `page-settings` servent à une douzaine de features, au lieu d’être dans `components/`.
-- **Hooks et appels de l’API communs dans `lib/` :** `use-async-action`, `use-color-swatches`, `use-is-phone`, `use-item-keys`, `use-now`, et des hooks dans `fill-height.ts`, `archive.tsx`, `search-params.ts`, `live-value.ts`, `form.ts`, `mutation.ts` (hooks) et `api-fetch`, `graphql-client`, `query-client`, `query-keys`, `mutation` (appels de l’API) sont dans `apps/web/src/lib/`, sans dossiers `src/hooks/` ni `src/api/`.
+- **Hooks communs dans des fichiers de `lib/` :** `useArchivedToggle`, `useSetArchived`… (`apps/web/src/lib/archive.tsx`) et `useAppForm`, `useFieldSave` (`apps/web/src/lib/form.ts`) sont écrits à côté de leurs fonctions, hors de `src/hooks/`.
 - **`services/core` qui dépend d’un domaine :** `services/core/occurrence-rows.ts` importe `services/tasks/time-entries` ; la règle n’est donc pas ajoutée à eslint.
 - **`services/core` qui dépend d’un domaine :** `services/core/pdf-report.ts` importe `services/workspaces/current-workspace`.
 - **Composant rangé dans `pages/` :** `features/auth/pages/AuthLayout.tsx` n’est pas une page ; les pages de connexion l’importent (`LoginPage.tsx`, `ResetPasswordPage.tsx`, `ForgotPasswordPage.tsx`…).

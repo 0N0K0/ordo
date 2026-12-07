@@ -4,7 +4,7 @@ import { DateField } from '../../../components/inputs/DateField';
 import { DateTimeField } from '../../../components/inputs/DateTimeField';
 import { addDays, daysBetween, formatDuration } from '@ordo/shared';
 import { ArrowsClockwiseIcon, CalendarBlankIcon } from '@phosphor-icons/react';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 
 import { notifySuccess, ON_ERROR } from '../../../lib/notify';
 import { countOf } from '../../../lib/text';

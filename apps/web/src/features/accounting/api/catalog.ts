@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, useInvalidatingMutation } from '../../../api/mutation';
 import { replacedById } from '../../../lib/sets';
 import type { CatalogItemInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type { CatalogItemsQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
-import { accountingQueryKey } from '../../../lib/query-keys';
+import { execute } from '../../../api/graphql-client';
+import { accountingQueryKey } from '../../../api/query-keys';
 
 export type CatalogItem = CatalogItemsQuery['catalogItems'][number];
 

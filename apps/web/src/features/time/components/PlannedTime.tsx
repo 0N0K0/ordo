@@ -6,7 +6,7 @@ import { useWorkingHours } from '../../calendar/api';
 import { schedulesAndEphemeridesTitle, schedulesTitle } from '../../calendar/lib/schedule-text';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useTimeEntriesSince } from '../api';
-import { useNow, useToday } from '../../../lib/use-now';
+import { useNow, useToday } from '../../../hooks/use-now';
 import * as fmt from '../../../lib/format';
 import { currentWeek } from '../../../lib/week';
 import { SettingsSection } from '../../../components/settings/SettingsSection';

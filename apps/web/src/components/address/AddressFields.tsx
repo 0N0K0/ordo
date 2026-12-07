@@ -3,7 +3,7 @@ import { Fieldset, Group, Select, SimpleGrid, Stack, TextInput } from '@mantine/
 import { EMPTY_ADDRESS, type Address } from '@ordo/shared';
 
 import { COUNTRY_OPTIONS } from '../../lib/countries';
-import { useItemKeys } from '../../lib/use-item-keys';
+import { useItemKeys } from '../../hooks/use-item-keys';
 import { RemoveButton } from '../actions/RemoveButton';
 
 interface AddressFieldsProps {

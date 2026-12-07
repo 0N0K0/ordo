@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { DocumentPaymentInput, DocumentStatusCategory, DocumentStatusScope, SendingChannel } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type { DocumentStatusesQuery, OverdueInvoicesQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 import { accountingQueryKey, useAccountingMutation } from './index';
 
 export type DocumentStatus = DocumentStatusesQuery['documentStatuses'][number];

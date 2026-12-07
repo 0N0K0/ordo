@@ -3,7 +3,7 @@ import { notifications } from '@mantine/notifications';
 import { STALE_PAGE_CODE } from '@ordo/shared';
 import { ArrowCounterClockwiseIcon, ArrowRightIcon, ArrowsClockwiseIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
-import { GraphQLRequestError } from './graphql-client';
+import { GraphQLRequestError } from '../api/graphql-client';
 import { reloadApp } from './reload-app';
 import { FEEDBACK_COLORS } from '../components/feedback/feedback-colors';
 import { ErrorFeedbackIcon, InfoFeedbackIcon, SuccessFeedbackIcon, WarningFeedbackIcon } from '../components/feedback/feedback-icons';

@@ -1,6 +1,6 @@
-import { accountingDocumentKey, accountingQueryKey, tasksQueryKey } from '../../../lib/query-keys';
+import { accountingDocumentKey, accountingQueryKey, tasksQueryKey } from '../../../api/query-keys';
 import { useQuery } from '@tanstack/react-query';
-import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import type {
@@ -11,7 +11,7 @@ import type {
   ClientBillingQuery,
   ClientContactsQuery,
 } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 import type { ClientDetailsInput, CompanyProfileInput } from '@ordo/shared';
 
 export type CompanyProfile = CompanyProfileFieldsFragment;

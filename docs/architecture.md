@@ -10,7 +10,7 @@ Où vit chaque sorte de code d’Ordo, qui peut importer qui, et où va une nouv
 | `apps/api` | Serveur : base de données (Prisma, PostgreSQL), règles métier, schéma GraphQL, routes HTTP (fichiers, exports, PDF), tâches de fond, mails. | `@ordo/shared` |
 | `apps/web` | Interface (React, Mantine, TanStack) : pages, formulaires, tableaux, présentation. | `@ordo/shared`, l’API par GraphQL et HTTP seulement |
 
-Le web ne voit de l’API que son schéma : `apps/api/schema.graphql` (écrit par `npm run schema:print -w apps/api`) d’où `npm run codegen` génère les types de `apps/web/src/graphql` ; il appelle l’API par `apiFetch` (`lib/api-fetch`), qui envoie la version de la page.
+Le web ne voit de l’API que son schéma : `apps/api/schema.graphql` (écrit par `npm run schema:print -w apps/api`) d’où `npm run codegen` génère les types de `apps/web/src/graphql` ; il appelle l’API par `apiFetch` (`api/api-fetch`), qui envoie la version de la page.
 
 ## Où vit chaque sorte de logique
 
@@ -64,7 +64,7 @@ cli/, routes/, graphql/modules/  →  services/<domaine>/  →  services/core/  
 main.tsx  →  app/ (routes, mise en page)  →  features/<feature>/pages/  →  features/*/{api,components,hooks,lib}  →  components/, lib/
 ```
 
-- Une brique commune (`components/`, `lib/`) n’importe pas une feature. **eslint** : `NO_FEATURES`, avec quatre exceptions déclarées dans `apps/web/eslint.config.js` (`lib/query-client.ts`, `lib/week.ts`, `components/people/people-options.ts`, `components/markdown/MarkdownRenderer.tsx`), relevées dans [Écarts relevés](discrepancies.md#sens-des-dépendances).
+- Une brique commune (`components/`, `api/`, `hooks/`, `lib/`) n’importe pas une feature. **eslint** : `NO_FEATURES`, avec quatre exceptions déclarées dans `apps/web/eslint.config.js` (`api/query-client.ts`, `lib/week.ts`, `components/people/people-options.ts`, `components/markdown/MarkdownRenderer.tsx`), relevées dans [Écarts relevés](discrepancies.md#sens-des-dépendances).
 - Une feature peut importer l’`api/`, les `components/`, les `hooks/` et la `lib/` d’une autre feature : une brique liée à un domaine reste dans sa feature et sert aux autres.
 - Les fichiers de `pages/` d’une feature (pages et leurs styles) ne sont importés que par `app/router.tsx` : non vérifié par eslint ; une page d’une autre feature, un composant rangé dans `pages/` et des styles de page importés par des composants ne le respectent pas encore ([Écarts relevés](discrepancies.md#sens-des-dépendances)).
 - Une brique commune n’importe pas `app/` : non vérifié par eslint, un fichier ne le respecte pas encore ([Écarts relevés](discrepancies.md#sens-des-dépendances)). Les features importent de `app/` le registre des adresses (`app/pages`) et les réglages de page (`app/layout/PageSettings`, `page-add`, `page-settings`).
@@ -75,7 +75,7 @@ main.tsx  →  app/ (routes, mise en page)  →  features/<feature>/pages/  → 
 La règle des dossiers de `CLAUDE.md` (dépôt et global) s’applique ; en résumé :
 
 - **Web, code d’une fonctionnalité** : `apps/web/src/features/<feature>/` et seulement ses sous-dossiers `api/` (requêtes, mutations), `pages/` (pages routées), `components/` (composants en PascalCase et leur `.module.css`), `hooks/` (`use-*`), `lib/` (logique pure), même pour un seul fichier ; jamais un fichier à la racine de la feature.
-- **Web, brique commune** (rien de propre à une fonctionnalité) : un composant dans `apps/web/src/components/<groupe>/` (voir [Code web](README.md#code-web) pour les groupes existants), un hook dans `apps/web/src/hooks/`, une brique d’appel de l’API dans `apps/web/src/api/`, une fonction pure dans `apps/web/src/lib/`, à plat ; elle ne dépend d’aucune feature. Une brique liée à un domaine reste dans sa feature. Les hooks et les briques d’appel de l’API communs déjà écrits sont encore dans `lib/` ([Écarts relevés](discrepancies.md#sens-des-dépendances)).
+- **Web, brique commune** (rien de propre à une fonctionnalité) : un composant dans `apps/web/src/components/<groupe>/` (voir [Code web](README.md#code-web) pour les groupes existants), un hook dans `apps/web/src/hooks/`, une brique d’appel de l’API dans `apps/web/src/api/`, une fonction pure dans `apps/web/src/lib/`, à plat ; elle ne dépend d’aucune feature. Une brique liée à un domaine reste dans sa feature. Des hooks communs sont encore dans des fichiers de `lib/`, à côté de leurs fonctions ([Écarts relevés](discrepancies.md#sens-des-dépendances)).
 - **Code partagé** : `packages/shared/src/<domaine>/`, réexporté par `packages/shared/src/index.ts` ; jamais un fichier à la racine de `src/` autre que `index.ts`.
 - **API** : la règle d’un domaine dans `apps/api/src/services/<domaine>/`, une brique commune à plusieurs domaines dans `apps/api/src/services/core/`, un champ ou un type GraphQL dans `apps/api/src/graphql/modules/<domaine>.ts` (brique de champs commune : `apps/api/src/graphql/*.ts`), une route HTTP dans `apps/api/src/routes/` ; jamais un fichier à la racine de `services/`.
 - **Nouveau domaine** : son propre dossier, avec les mêmes sous-dossiers, dans le web, le partagé et l’API.

@@ -364,7 +364,7 @@ Logique pure de l’enregistrement d’un mouvement (testée sans navigateur).
 
 ### `lib/touched-keys.ts`
 
-Requêtes que recharge une modification, en plus de l’élément écrit depuis la réponse (logique pure, testée sans navigateur ; clés de `lib/query-keys`).
+Requêtes que recharge une modification, en plus de l’élément écrit depuis la réponse (logique pure, testée sans navigateur ; clés de `api/query-keys`).
 
 | Export                                 | Rôle                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

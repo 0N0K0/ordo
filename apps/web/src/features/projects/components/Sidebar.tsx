@@ -22,7 +22,7 @@ import { PAGES, type PageKey } from '../../../app/pages';
 import { newEntityEntries } from '../lib/fold-entries';
 import { StaticTree } from './StaticTrees';
 import { TreeExpansionContext, type TreeExpansion } from '../lib/tree-expansion';
-import { PHONE_QUERY } from '../../../lib/use-is-phone';
+import { PHONE_QUERY } from '../../../hooks/use-is-phone';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { useFoldedIds } from '../../../components/tree/use-folded-ids';
 

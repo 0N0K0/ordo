@@ -4,7 +4,7 @@ import { mailAccountTouchedKeys, mailSearchTouchedKeys } from '../src/features/m
 import { sheetTouchedKeys } from '../src/features/sheets/lib/touched-keys';
 import { deliveryTouchedKeys, itemTouchedKeys, listTouchedKeys } from '../src/features/shopping/lib/touched-keys';
 import { conservationKeeper, conservationPatch } from '../src/features/shopping/lib/conservation';
-import { mailQueryKey, mailSearchResultsKey, sheetListsKey, shoppingDataKey, shoppingListsKey, tasksQueryKey } from '../src/lib/query-keys';
+import { mailQueryKey, mailSearchResultsKey, sheetListsKey, shoppingDataKey, shoppingListsKey, tasksQueryKey } from '../src/api/query-keys';
 
 describe('queries a field of a supply or a resource reloads, its item written from the answer', () => {
   it('an item of a list: its note nothing; its date, the products (the date of its product)', () => {

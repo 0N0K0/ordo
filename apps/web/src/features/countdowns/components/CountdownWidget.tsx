@@ -1,6 +1,6 @@
 import { countdownRemaining, formatClock } from '@ordo/shared';
 import { RunningPill } from '../../../components/feedback/RunningPill';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { countOf } from '../../../lib/text';
 import { useCountdowns } from '../api';
 import { countdownName } from '../lib/countdowns';

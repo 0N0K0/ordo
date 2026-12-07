@@ -3,7 +3,7 @@ import { PAGES, SETTINGS_PARAM } from '../../../app/pages';
 import { MailListControls } from '../components/MailListControls';
 import { MAIL_SORTS, type DoneFilter } from '../lib/mail-list';
 import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
-import { useSetParams } from '../../../lib/search-params';
+import { useSetParams } from '../../../hooks/use-search-params';
 import { countOf } from '../../../lib/text';
 import { PageHeader } from '../../../components/page/PageHeader';
 

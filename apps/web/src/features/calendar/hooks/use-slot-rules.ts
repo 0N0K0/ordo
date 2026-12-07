@@ -15,7 +15,7 @@ import {
   unavailableScheduleIds,
 } from '@ordo/shared';
 import { useMemo } from 'react';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { archivedIds } from '../../../lib/archive';
 import { scheduleRules, useCalendarEvents } from '../api';
 import { parisDay, parisParts } from '../../../lib/dates';

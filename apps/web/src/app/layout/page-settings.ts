@@ -1,4 +1,4 @@
-import { useSearchParam } from '../../lib/search-params';
+import { useSearchParam } from '../../hooks/use-search-params';
 import { createContext, useContext } from 'react';
 import { SETTINGS_PARAM } from '../pages';
 

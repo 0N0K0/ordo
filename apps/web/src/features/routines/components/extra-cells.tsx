@@ -1,5 +1,5 @@
 import { DAY_REMINDER_KINDS, normalizedReminders, readReminders, REMINDER_KINDS, reminderKey, reminderOfKey, ROUTINE_REMINDER_ANCHORS } from '@ordo/shared';
-import { routineHasHoursOf } from '../../../lib/routine-hours';
+import { routineHasHoursOf } from '../lib/routine-hours';
 
 import { cellPicker } from '../../../components/data-table/cells/cell-field';
 import { Badge, Select, Stack, Text } from '@mantine/core';

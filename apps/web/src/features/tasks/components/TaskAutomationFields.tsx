@@ -30,7 +30,7 @@ import { FRENCH_NUMBER_FORMAT, optionalNumber } from '../../../components/inputs
 import { parisToday } from '../../../lib/dates';
 import { useTaskColumns } from '../hooks/use-task-columns';
 import type { TaskContext } from '../hooks/use-task-context';
-import { useItemKeys } from '../../../lib/use-item-keys';
+import { useItemKeys } from '../../../hooks/use-item-keys';
 
 /** Trigger of a rule, as its form holds it. */
 export interface TriggerValues {

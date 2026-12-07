@@ -3,9 +3,9 @@ import type { QueryKey } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { graphql } from '../graphql';
 import type { ArchivableKind } from '../graphql/graphql';
-import { execute } from './graphql-client';
+import { execute } from '../api/graphql-client';
 
-import { useInvalidatingMutation } from './mutation';
+import { useInvalidatingMutation } from '../api/mutation';
 import { notifyFailure, notifyWithUndo, onMutationError } from './notify';
 import { agreed } from '@ordo/shared';
 

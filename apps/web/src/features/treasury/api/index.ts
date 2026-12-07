@@ -1,7 +1,7 @@
-import { treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../lib/query-keys';
+import { treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
-import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
+import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import type { TreasuryBudgetInput, TreasuryCategoryInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryPaymentMethodInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type {
@@ -13,7 +13,7 @@ import type {
   TreasuryBudgetsQuery,
   TreasuryLoansQuery,
 } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 import { budgetTouchedKeys, entryTouchedKeys, relationTouchedKeys } from '../lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { accountingQueryKey } from '../../accounting/api';

@@ -64,7 +64,7 @@ import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { DeadTimesField } from '../../countdowns/components/DeadTimesField';
 import { useCountdownMenuEntries } from '../../countdowns/hooks/use-saved-countdowns';
 import { SavedCountdownsField } from '../../countdowns/components/SavedCountdownsField';
-import { routinesKey } from '../../../lib/query-keys';
+import { routinesKey } from '../../../api/query-keys';
 import { routineCountdownItem } from '../lib/routine-countdowns';
 import { formInheritance } from '../../../components/inheritance/form-inheritance';
 import { InheritedField } from '../../../components/inheritance/InheritedField';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { itemKeys } from '../src/lib/use-item-keys';
+import { itemKeys } from '../src/hooks/use-item-keys';
 
 describe('itemKeys', () => {
   it('keeps the key of an object, not of its place', () => {
