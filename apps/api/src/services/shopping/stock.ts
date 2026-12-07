@@ -202,10 +202,10 @@ interface MoveSource {
  * @param {number} quantity Positive.
  * @param {string | null} expiresAt Date of the lot (perishable).
  * @param {string | null} lotId Lot given.
- * @param {MoveSource} source Movement.
+ * @param {MoveSource | null} source Movement; none written when null (a take-back).
  * @returns {Promise<void>}
  */
-async function addIn(tx: Tx, item: StockItem, quantity: number, expiresAt: string | null, lotId: string | null, source: MoveSource): Promise<void> {
+async function addIn(tx: Tx, item: StockItem, quantity: number, expiresAt: string | null, lotId: string | null, source: MoveSource | null): Promise<void> {
   const date = item.perishable ? parseOptionalDay(expiresAt) : null;
   const lot = lotId
     ? await orNotFound(tx.stockLot.findFirst({ where: { id: lotId, itemId: item.id } }), 'Lot')
@@ -213,7 +213,7 @@ async function addIn(tx: Tx, item: StockItem, quantity: number, expiresAt: strin
   const target = lot
     ? await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundQuantity(fromDecimal(lot.quantity) + quantity)) } })
     : await tx.stockLot.create({ data: { itemId: item.id, quantity: toDecimal(roundQuantity(quantity)), expiresAt: date } });
-  await tx.stockMovement.create({ data: { ...source, itemId: item.id, lotId: target.id, quantity: toDecimal(roundQuantity(quantity)) } });
+  if (source) await tx.stockMovement.create({ data: { ...source, itemId: item.id, lotId: target.id, quantity: toDecimal(roundQuantity(quantity)) } });
 }
 
 /**
@@ -223,10 +223,10 @@ async function addIn(tx: Tx, item: StockItem, quantity: number, expiresAt: strin
  * @param {string} itemId Item.
  * @param {number} quantity Positive.
  * @param {string | null} lotId Lot given.
- * @param {MoveSource} source Movement.
+ * @param {MoveSource | null} source Movement; none written when null (a take-back).
  * @returns {Promise<number>} Quantity taken.
  */
-async function takeOut(tx: Tx, itemId: string, quantity: number, lotId: string | null, source: MoveSource): Promise<number> {
+async function takeOut(tx: Tx, itemId: string, quantity: number, lotId: string | null, source: MoveSource | null): Promise<number> {
   const lots = await tx.stockLot.findMany({ where: { itemId, ...(lotId ? { id: lotId } : {}) }, orderBy: [{ expiresAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }] });
   if (lotId && !lots.length) throw notFound('Lot');
   let left = quantity;
@@ -238,7 +238,7 @@ async function takeOut(tx: Tx, itemId: string, quantity: number, lotId: string |
     left = roundQuantity(left - taken);
     if (roundQuantity(available - taken) <= 0) await tx.stockLot.delete({ where: { id: lot.id } });
     else await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundQuantity(available - taken)) } });
-    await tx.stockMovement.create({ data: { ...source, itemId, lotId: roundQuantity(available - taken) <= 0 ? null : lot.id, quantity: toDecimal(-taken) } });
+    if (source) await tx.stockMovement.create({ data: { ...source, itemId, lotId: roundQuantity(available - taken) <= 0 ? null : lot.id, quantity: toDecimal(-taken) } });
   }
   return roundQuantity(quantity - left);
 }
@@ -424,23 +424,20 @@ export async function syncPurchaseStock(tx: Tx, shoppingItemId: string, purchase
 
 /**
  * Takes back what movements of a source did (an item unticked): their quantities given back (or taken back) to their
- * lots, the movements removed. Those added by hand from a purchase are left out by the caller (`manual: false`).
+ * lots, the movements removed, no correction written (what was never done leaves no trace; a correction typed by hand
+ * stays). Those added by hand from a purchase are left out by the caller (`manual: false`).
  * @param {Tx} tx Transaction.
  * @param {{ shoppingItemId?: string, checklistItemId?: string, manual?: boolean }} where Source.
  * @returns {Promise<void>}
  */
 async function takeBack(tx: Tx, where: { shoppingItemId?: string; checklistItemId?: string; manual?: boolean }): Promise<void> {
   const movements = await tx.stockMovement.findMany({ where, include: { item: true } });
-  // The movements written in this transaction are dated by its start (the default of the database).
-  const [{ since }] = await tx.$queryRaw<{ since: Date }[]>`SELECT now() AS since`;
   for (const movement of movements) {
     const quantity = fromDecimal(movement.quantity);
-    if (quantity > 0) await takeOut(tx, movement.itemId, quantity, null, { kind: 'CORRECTION', note: 'Annulé' });
-    else await addIn(tx, movement.item, -quantity, null, movement.lotId, { kind: 'CORRECTION', note: 'Annulé' });
+    if (quantity > 0) await takeOut(tx, movement.itemId, quantity, null, null);
+    else await addIn(tx, movement.item, -quantity, null, movement.lotId, null);
   }
   await tx.stockMovement.deleteMany({ where: { id: { in: movements.map((movement) => movement.id) }, ...where } });
-  // The corrections of this take-back are not kept (what was never done leaves no trace); those of an earlier one stay.
-  await tx.stockMovement.deleteMany({ where: { kind: 'CORRECTION', note: 'Annulé', itemId: { in: movements.map((movement) => movement.itemId) }, date: { gte: since } } });
 }
 
 /**

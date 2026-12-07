@@ -288,17 +288,19 @@ export interface OccurringForecast {
 /**
  * Occurrences of a forecast expected between two days (included), each with its amount: a repeated one, its
  * occurrences still expected (`expectedOccurrences`: neither « annulées » nor realized by an actual entry, each with
- * its other amount when « modifiée »); a simple one, its date when it is at most the last day and, unless `overdue`, at
- * least the first. What the projection, the budgets and the import of a statement expect of a forecast.
+ * its other amount when « modifiée »); a simple one, its date when it is at most the last day. Unless `overdue`, at
+ * least the first day too. What the projection, the budgets and the import of a statement expect of a forecast.
  * @param {OccurringForecast} forecast Forecast.
  * @param {string} from First day.
  * @param {string} to Last day, included.
- * @param {boolean} [overdue] A simple forecast dated before the first day is still expected. Optional. Default = false.
+ * @param {boolean} [overdue] What was expected before the first day and is still expected is kept (a simple forecast
+ * dated before it; the occurrences of a repeated one since its first day). Optional. Default = false.
  * @returns {{ date: string, amount: number }[]} Occurrences, in order.
  */
 export function forecastOccurrences(forecast: OccurringForecast, from: string, to: string, overdue = false): { date: string; amount: number }[] {
   if (!forecast.rule) return forecast.date <= to && (overdue || forecast.date >= from) ? [{ date: forecast.date, amount: forecast.amount }] : [];
-  return expectedOccurrences(forecast.rule, forecast.date, from, to, forecast.realized).map((occurrence) => ({ date: occurrence.date, amount: occurrence.amount ?? forecast.amount }));
+  const first = overdue && forecast.date < from ? forecast.date : from;
+  return expectedOccurrences(forecast.rule, forecast.date, first, to, forecast.realized).map((occurrence) => ({ date: occurrence.date, amount: occurrence.amount ?? forecast.amount }));
 }
 
 /** Statuses of a treasury entry: done or expected. */

@@ -91,4 +91,12 @@ describe('occurrences of a forecast expected (projection, budgets)', () => {
     expect(forecastOccurrences(simple, '2026-11-10', '2026-11-30', true)).toEqual([{ date: START, amount: -100 }]);
     expect(forecastOccurrences(simple, '2026-10-01', '2026-10-31', true)).toEqual([]);
   });
+
+  it('a repeated forecast: its occurrences before the first day still expected only when overdue counts (the projection)', () => {
+    const late = (item: OccurringForecast) => forecastOccurrences(item, '2026-11-20', '2026-11-30', true).map((occurrence) => occurrence.date);
+    expect(forecastOccurrences(forecast(), '2026-11-20', '2026-11-30').map((occurrence) => occurrence.date)).toEqual(['2026-11-23', '2026-11-30']);
+    expect(late(forecast())).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']);
+    // Realized or « annulée »: no longer expected, late or not.
+    expect(late(forecast([{ date: '2026-11-02', kind: 'CANCELLED' }], ['2026-11-09']))).toEqual(['2026-11-16', '2026-11-23', '2026-11-30']);
+  });
 });
