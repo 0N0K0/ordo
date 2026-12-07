@@ -19,10 +19,10 @@ import { useAppForm, useFieldSave, formCallbacks } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { toastCallbacks } from '../../../lib/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
-import { useColorSwatches } from '../../../lib/use-color-swatches';
+import { useColorSwatches } from '../../../hooks/use-color-swatches';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { treasuryKey, useTreasurySettings, useTreasuryTeamMutations, type RelationValues, type TreasuryRelation } from '../api';
-import { tasksQueryKey } from '../../../lib/query-keys';
+import { tasksQueryKey } from '../../../api/query-keys';
 import * as fmt from '../../../lib/format';
 import { MarkdownView } from '../../../components/markdown/MarkdownView';
 import { countOf } from '../../../lib/text';
@@ -229,7 +229,7 @@ function Contexts() {
         noun="le contexte"
         items={(types ?? []).filter((type) => type.budgetContext)}
         headerActions={
-          <ActionButton priority="secondary" icon={<CalendarStarIcon aria-hidden />} hint="Les éphémérides, périodes des contextes" onClick={() => openSchedulesManager(true, perso)}>
+          <ActionButton priority="secondary" icon={<CalendarStarIcon aria-hidden />} hint="Les éphémérides, périodes des contextes" onClick={() => openSchedulesManager(perso, true)}>
             Périodes
           </ActionButton>
         }

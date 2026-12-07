@@ -80,7 +80,8 @@ export function forecastColumns(entryOf: (row: ForecastRow) => ForecastEntry | u
       size: 130,
       numeric: true,
       sortValue: ({ item }) => item.amount,
-      formatTotal: fmt.money,
+      // The total: money in less money out, signed.
+      formatTotal: (total) => signedText(total),
       text: ({ item }) => signedText(item.amount),
       filter: { kind: 'number', value: ({ item }) => item.amount },
     },
@@ -133,7 +134,8 @@ export function entryColumns(env: EntryEnv): DataColumn<TreasuryEntry>[] {
       size: 130,
       numeric: true,
       sortValue: (entry) => entry.amount,
-      formatTotal: fmt.money,
+      // The total: money in less money out, signed.
+      formatTotal: (total) => signedText(total),
       text: (entry) => signedText(entry.amount),
       filter: { kind: 'number', value: (entry) => entry.amount },
     },
@@ -247,7 +249,8 @@ export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
       required: true,
       numeric: true,
       sortValue: (row) => row.amount,
-      formatTotal: fmt.money,
+      // The total: money in less money out, signed.
+      formatTotal: (total) => signedText(total),
       text: (row) => signedText(row.amount),
       filter: { kind: 'number', value: (row) => row.amount },
     },
@@ -318,7 +321,7 @@ export const loanColumns = (words: RelationWords): DataColumn<LoanRow>[] => [
     sortValue: (row) => (row.kind === 'relation' ? row.balance : null),
     text: (row) => (row.kind === 'relation' ? fmt.money(row.balance) : ''),
     filter: { kind: 'number', value: (row) => (row.kind === 'relation' ? row.balance : null) },
-    formatTotal: fmt.money,
+    formatTotal: (total) => signedText(total),
   },
   {
     id: 'out',
@@ -326,8 +329,9 @@ export const loanColumns = (words: RelationWords): DataColumn<LoanRow>[] => [
     size: 140,
     numeric: true,
     sortValue: (row) => (row.kind === 'relation' ? row.out : null),
-    text: (row) => (row.kind === 'relation' ? fmt.money(row.out) : ''),
-    formatTotal: fmt.money,
+    // Money gone out to the relation: written as money out.
+    text: (row) => (row.kind === 'relation' ? signedText(-row.out) : ''),
+    formatTotal: (total) => signedText(-total),
   },
   {
     id: 'in',
@@ -335,8 +339,8 @@ export const loanColumns = (words: RelationWords): DataColumn<LoanRow>[] => [
     size: 140,
     numeric: true,
     sortValue: (row) => (row.kind === 'relation' ? row.in : null),
-    text: (row) => (row.kind === 'relation' ? fmt.money(row.in) : ''),
-    formatTotal: fmt.money,
+    text: (row) => (row.kind === 'relation' ? signedText(row.in) : ''),
+    formatTotal: (total) => signedText(total),
   },
   {
     id: 'date',
@@ -352,9 +356,9 @@ export const loanColumns = (words: RelationWords): DataColumn<LoanRow>[] => [
     size: 130,
     numeric: true,
     sortValue: (row) => (row.kind === 'line' ? row.amount : null),
-    text: (row) => (row.kind === 'line' ? fmt.money(row.amount) : ''),
+    text: (row) => (row.kind === 'line' ? signedText(row.amount) : ''),
     filter: { kind: 'number', value: (row) => (row.kind === 'line' ? row.amount : null) },
-    formatTotal: fmt.money,
+    formatTotal: (total) => signedText(total),
   },
 ];
 

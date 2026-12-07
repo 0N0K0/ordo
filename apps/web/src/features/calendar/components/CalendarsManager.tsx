@@ -16,7 +16,7 @@ import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { SubscriptionRow } from './SubscriptionRow';
 import { LostOnDeleteRisk } from '../../time/components/LostOnDeleteRisk';
 import { subscribersArchiveRisk } from '../lib/layer-label';
-import { calendarQueryKey } from '../../../lib/query-keys';
+import { calendarQueryKey } from '../../../api/query-keys';
 
 /**
  * Calendars of the workspace, as every settings list: added, edited (label, color, image), reordered by drag and drop,

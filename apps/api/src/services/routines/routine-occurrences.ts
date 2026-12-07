@@ -26,7 +26,9 @@ import {
   withoutExceptions,
   routineOpenDate,
   type RoutineSlot,
-  routineSlotSchema,
+  storedRoutineSlotSchema,
+  readStoredList,
+  unreadableRoutineCases,
   type SlotCondition,
   type SlotsOn,
   storedRecurrence,
@@ -41,8 +43,8 @@ import {
   marksInherited,
   ROUTINE_TIMING_FIELDS,
 } from '@ordo/shared';
+import { clientError } from '../../graphql/errors';
 import { isDeepStrictEqual } from 'node:util';
-import { z } from 'zod';
 import { prisma } from '../../db';
 import { Prisma, type Routine } from '../../generated/prisma/client';
 import { archivedOn } from '../core/archive';
@@ -362,14 +364,47 @@ export const storedCaseRhythms = (routine: Pick<RoutineTiming, 'cases' | 'startD
 export const storedCases = (routine: Pick<RoutineTiming, 'cases' | 'startDate' | 'moves'>): RoutineCase[] => casesWithExceptions(storedCaseRhythms(routine), ruleExceptionsOf(routine));
 
 /**
- * Times of the day of a routine following its rule: its moments, else its former window.
+ * Stored moments of a routine readable one by one (`storedRoutineSlotSchema`: the checks of a save apply to the writes
+ * only): an unreadable one left out, the others kept.
+ * @param {unknown} value Stored JSON.
+ * @returns {RoutineSlot[]} Moments read.
+ */
+const readMoments = (value: unknown): RoutineSlot[] => readStoredList(storedRoutineSlotSchema, value);
+
+/**
+ * Times of the day of a routine following its rule: its moments (read one by one), else its former window.
  * @param {RoutineTiming} routine Routine.
  * @returns {RoutineSlot[]} Moments.
  */
 export function storedMoments(routine: RoutineTiming): RoutineSlot[] {
-  const parsed = z.array(routineSlotSchema).safeParse(routine.moments);
-  if (parsed.success && parsed.data.length) return parsed.data;
+  const moments = readMoments(routine.moments);
+  if (moments.length) return moments;
   return [{ fromTime: routine.fromTime, dueTime: routine.dueTime, optional: false }];
+}
+
+/**
+ * Number of the stored parts of the « quand » of a routine that cannot be read (left out by their readers): its cases,
+ * its moments, its exceptions. A save of them is refused while there is one (`UNREADABLE_TIMING`), not to lose it.
+ * @param {Pick<RoutineTiming, 'cases' | 'moments' | 'moves'>} routine Routine as stored.
+ * @returns {number} Unreadable parts.
+ */
+export function unreadableTiming(routine: Pick<RoutineTiming, 'cases' | 'moments' | 'moves'>): number {
+  // A stored value that is not a list counts as one unreadable part (nothing at all: none).
+  const count = (value: unknown, read: number) => (Array.isArray(value) ? value.length - read : value === null || value === undefined ? 0 : 1);
+  return unreadableRoutineCases(routine.cases) + count(routine.moments, readMoments(routine.moments).length) + count(routine.moves, storedMoves(routine.moves).length);
+}
+
+/** Refusal of a save of the « quand » of a routine of which a stored part cannot be read (`unreadableTiming`). */
+export const UNREADABLE_TIMING = 'Une partie enregistrée de la répétition de cette routine (un cas, un moment ou une exception) est illisible : rien n’a été modifié, pour ne pas la perdre.';
+
+/**
+ * Refuses a write that rewrites, copies or converts the « quand » of routines of which a stored part cannot be read
+ * (`unreadableTiming`): it would be lost.
+ * @param {...Pick<RoutineTiming, 'cases' | 'moments' | 'moves'>} routines Routines as stored (the one written, those it takes from).
+ * @returns {void}
+ */
+export function assertTimingReadable(...routines: Pick<RoutineTiming, 'cases' | 'moments' | 'moves'>[]): void {
+  if (routines.some((routine) => unreadableTiming(routine))) throw clientError('BAD_USER_INPUT', UNREADABLE_TIMING);
 }
 
 /**

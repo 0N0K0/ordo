@@ -364,6 +364,8 @@ export function scenarioIssues(space: DemoWorkspace & Partial<DemoPro>, today: s
     expect(Boolean(client) && clientOf(document.project) === document.client, `${what} : son projet n’est pas de son client.`);
     expect(!client?.archivedOn || document.date < client.archivedOn, `${what} : client archivé à sa date.`);
     expect(document.date <= today, `${what} : daté dans le futur.`);
+    // `finalizeDocument`: a company client's SIREN or SIRET is printed on every final document.
+    expect(document.draft || client?.kind !== 'COMPANY' || Boolean(client.sirenStem), `${what} : client société sans SIREN ni SIRET.`);
     const source = document.from ? documents.get(document.from) : undefined;
     expect(!document.from || (Boolean(source) && source!.client === document.client && source!.date <= document.date && !source!.draft), `${what} : fait d’un document inconnu, brouillon, d’un autre client ou plus récent.`);
     const invoice = isInvoice(document.type);

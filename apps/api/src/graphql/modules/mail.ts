@@ -233,7 +233,7 @@ const AttachmentsFromInput = builder.inputType('MailAttachmentsFromInput', {
   }),
 });
 
-const MailLocationInput = builder.inputType('MailLocationInput', {
+export const MailLocationInput = builder.inputType('MailLocationInput', {
   fields: (t) => ({
     accountId: t.id({ required: true }),
     folder: t.string({ required: true }),

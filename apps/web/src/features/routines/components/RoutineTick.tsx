@@ -9,7 +9,7 @@ import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { DateField } from '../../../components/inputs/DateField';
 import { DateTimeField } from '../../../components/inputs/DateTimeField';
 import { parisDay, parisInstant } from '../../../lib/dates';
-import { useNow, useToday } from '../../../lib/use-now';
+import { useNow, useToday } from '../../../hooks/use-now';
 import { useRoutineTick, type RoutineTickRef } from '../hooks/use-routine-tick';
 import { ROUTINE_DONE_STATES } from '../lib/routine-columns';
 import { doneAtParts, doneAtText } from '../lib/routine-format';

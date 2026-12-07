@@ -7,7 +7,7 @@ import { Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import { useState } from 'react';
 
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { useShoppingData, type ShoppingItem } from '../../shopping/api';
 import { useStockLocations, useStockMutations } from '../api';

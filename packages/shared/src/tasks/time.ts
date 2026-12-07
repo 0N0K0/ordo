@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { END_AFTER_START, endsAfter, markdownSchema, markdownTextSchema, optionalPlainText, requiredText } from '../core/rules';
-import { DEFAULT_RECURRENCE, lastCountedOccurrence, placedOccurrences, recurrenceSchema, storedRepetition, zonedInstant, type Recurrence } from '../dates/recurrence';
+import { END_AFTER_START, markdownSchema, markdownTextSchema, optionalPlainText, requiredText } from '../core/rules';
+import { lastCountedOccurrence, placedOccurrences, recurrenceSchema, storedRepetition, zonedInstant, type Recurrence } from '../dates/recurrence';
 import { dateSchema } from '../core/workspace';
 import { daySchema, timeOfDaySchema } from '../dates/times';
 import { addDays, dayIn, PARIS_ZONE } from '../dates/days';
@@ -217,8 +217,6 @@ export function timeEntryFutureError(startedAt: Date, seconds: number, now: numb
 
 export const ALARM_TYPES = ['REMINDER', 'NOT_TRACKING', 'TRACKING_DURATION'] as const;
 export type AlarmType = (typeof ALARM_TYPES)[number];
-export const ALARM_FREQUENCIES = ['ONCE', 'DAILY', 'WEEKLY', 'MONTHLY'] as const;
-export type AlarmFrequency = (typeof ALARM_FREQUENCIES)[number];
 
 /** Alarm fields, as saved. */
 export const alarmInputSchema = z
@@ -228,11 +226,7 @@ export const alarmInputSchema = z
     type: z.enum(ALARM_TYPES),
     startDate: dateSchema,
     time: timeOfDaySchema.nullable(),
-    frequency: z.enum(ALARM_FREQUENCIES),
-    interval: z.number().int().min(1, 'Au moins 1.').max(365, '365 maximum.'),
-    weekdays: z.array(z.number().int().min(1).max(7)).max(7),
-    endDate: dateSchema,
-    /** Repetition in the common form; none: the former fields above (ONCE: rings once). */
+    /** Repetition in the common form; none: it rings once. */
     recurrence: recurrenceSchema.nullable().optional(),
     /** Exceptions of its repetition, kept with the alarm (never in its rule); omitted: those it has (none for a new one). */
     exceptions: itemExceptionsSchema.optional(),
@@ -253,7 +247,9 @@ export const alarmInputSchema = z
     }
     if (!alarm.startDate) context.addIssue({ code: 'custom', path: ['startDate'], message: 'La date est requise.' });
     if (!alarm.time) context.addIssue({ code: 'custom', path: ['time'], message: 'L’heure est requise.' });
-    if (!endsAfter(alarm.startDate, alarm.endDate)) context.addIssue({ code: 'custom', path: ['endDate'], message: END_AFTER_START });
+    // The end of its repetition never before its first day (it would never ring).
+    const until = alarm.recurrence?.until;
+    if (until && alarm.startDate && until < alarm.startDate) context.addIssue({ code: 'custom', path: ['recurrence', 'until'], message: END_AFTER_START });
   });
 export type AlarmInput = z.input<typeof alarmInputSchema>;
 
@@ -261,32 +257,19 @@ export type AlarmInput = z.input<typeof alarmInputSchema>;
 interface AlarmSchedule {
   startDate: string | null;
   time: string | null;
-  frequency: AlarmFrequency;
-  interval: number;
-  weekdays: number[];
-  endDate: string | null;
-  /** Repetition in the common form (its rhythm alone); none: the former fields. */
+  /** Repetition in the common form (its rhythm alone); none: it rings once. */
   recurrence?: unknown;
   /** Exceptions of its repetition, kept with the alarm (JSON as stored). */
   exceptions: unknown;
 }
 
 /**
- * Rule an alarm rings by: its repetition with its exceptions (`storedRepetition`), else its former fields (once: none).
+ * Rule an alarm rings by: its repetition with its exceptions (`storedRepetition`); none: it rings once.
  * @param {AlarmSchedule} schedule Schedule.
  * @returns {Recurrence | null} Rule.
  */
 export function alarmRule(schedule: AlarmSchedule): Recurrence | null {
-  const stored = storedRepetition(schedule.recurrence, schedule.exceptions);
-  if (stored) return stored;
-  if (schedule.frequency === 'ONCE') return null;
-  return {
-    ...DEFAULT_RECURRENCE,
-    frequency: schedule.frequency,
-    interval: Math.max(1, schedule.interval),
-    weekdays: schedule.frequency === 'WEEKLY' ? schedule.weekdays : [],
-    until: schedule.endDate,
-  };
+  return storedRepetition(schedule.recurrence, schedule.exceptions);
 }
 
 /** An occurrence of an alarm: the day of its rule it is, when it rings, and whether it is cancelled or changed alone. */

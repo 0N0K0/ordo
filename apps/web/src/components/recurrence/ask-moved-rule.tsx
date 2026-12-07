@@ -1,6 +1,6 @@
 import { RuleChoiceRequired, type Recurrence } from '@ordo/shared';
 import { openFormPanel } from '../panels/panels';
-import { GraphQLRequestError } from '../../lib/graphql-client';
+import { GraphQLRequestError } from '../../api/graphql-client';
 import { ActionDeclined } from '../../lib/notify';
 import { MovedRuleForm } from './MovedRuleForm';
 

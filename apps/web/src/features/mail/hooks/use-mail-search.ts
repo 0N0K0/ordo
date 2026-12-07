@@ -2,7 +2,7 @@ import { useDebouncedValue } from '@mantine/hooks';
 import { mailSearchCriteriaSchema, type MailSearchCriteria } from '@ordo/shared';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { useSetParams } from '../../../lib/search-params';
+import { useSetParams } from '../../../hooks/use-search-params';
 
 /** Other URL parameters changed with the search (the page, the mail open…). */
 type ParamChanges = Record<string, string | null>;

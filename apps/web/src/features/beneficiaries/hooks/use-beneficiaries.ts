@@ -3,7 +3,7 @@ import type { ColumnChoice } from '../../../components/data-table/table/data-tab
 import { idsOfKind, peopleKeys, personKey } from '../../../components/people/people-keys';
 import { personName, usePeopleOptions } from '../../../components/people/people-options';
 import { unarchived } from '../../../lib/archive';
-import { queryClient } from '../../../lib/query-client';
+import { queryClient } from '../../../api/query-client';
 import { treasurySettingsKey, useTreasurySettings, type TreasurySettings } from '../../treasury/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import type { Contributor } from '../../tasks/api';

@@ -34,8 +34,8 @@ export function TravelTimes({ value, hints, point, onChange, onCommit, errors, l
   return (
     <Stack gap="xs">
       <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm">
-        <TravelField way="before" description={hints[0]} value={value.travelBefore} onChange={(next) => onChange({ travelBefore: Number(next) || 0 })} onBlur={() => onCommit?.(['travelBefore'])} error={errors?.travelBefore} />
-        <TravelField way="after" description={hints[1]} value={value.travelAfter} onChange={(next) => onChange({ travelAfter: Number(next) || 0 })} onBlur={() => onCommit?.(['travelAfter'])} error={errors?.travelAfter} />
+        <TravelField way="before" description={hints[0]} value={value.travelBefore} onChange={(travelBefore) => onChange({ travelBefore })} onBlur={() => onCommit?.(['travelBefore'])} error={errors?.travelBefore} />
+        <TravelField way="after" description={hints[1]} value={value.travelAfter} onChange={(travelAfter) => onChange({ travelAfter })} onBlur={() => onCommit?.(['travelAfter'])} error={errors?.travelAfter} />
       </SimpleGrid>
       <div>
         <TravelCalculator

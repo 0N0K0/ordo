@@ -1,9 +1,9 @@
 import { TASK_AUTOMATIONS_EXTENSION, taskAutomationMessage, type TaskAutomationReport } from '@ordo/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { onResponseExtensions } from '../../../lib/graphql-client';
+import { onResponseExtensions } from '../../../api/graphql-client';
 import { notifyWarning, notifyWithUndo } from '../../../lib/notify';
-import { tasksQueryKey } from '../../../lib/query-keys';
+import { tasksQueryKey } from '../../../api/query-keys';
 import { useBulkUndo } from '../lib/bulk-undo';
 
 /**

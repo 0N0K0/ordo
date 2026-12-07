@@ -7,7 +7,7 @@ import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { EventRemindersField, RoutineRemindersField, TaskRemindersField } from '../../../components/inputs/ItemReminders';
 import { onMutationError } from '../../../lib/notify';
-import { routineHasHoursOf } from '../../../lib/routine-hours';
+import { routineHasHoursOf } from '../../routines/lib/routine-hours';
 import { useCalendarEventMutations } from '../../calendar/api';
 import { useEventForm } from '../../calendar/hooks/use-event-form';
 import { seriesInput } from '../../calendar/lib/event-input';

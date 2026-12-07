@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { QueryKey } from '@tanstack/react-query';
 import type { CountdownFieldsFragment, CountdownInput, DeadTimeFieldsFragment, SavedCountdownFieldsFragment, SavedCountdownInput, SavedCountdownPatch, SavedCountdownTarget } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { execute } from '../../../api/graphql-client';
+import { useInvalidatingMutation } from '../../../api/mutation';
 
 /** A timer (« minuteur ») of the user, in every workspace. */
 export type Countdown = CountdownFieldsFragment;

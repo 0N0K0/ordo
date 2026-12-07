@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { AddItemButton } from '../actions/AddItemButton';
 import { RemoveButton } from '../actions/RemoveButton';
 import { LabeledField } from './LabeledField';
+import { useItemKeys } from '../../hooks/use-item-keys';
 
 /** Form of an item with links (event, task, routine), as `useAppForm` gives it. */
 interface LinksForm {
@@ -24,6 +25,7 @@ interface LinksForm {
  */
 export function LinksField({ form, onRemoved }: { form: LinksForm; onRemoved?: () => void }) {
   const value = form.values.links ?? [];
+  const linkKeys = useItemKeys<ItemLink>().keysOf(value);
   /**
    * Puts new links in the form.
    * @param {ItemLink[]} links Links.
@@ -33,7 +35,7 @@ export function LinksField({ form, onRemoved }: { form: LinksForm; onRemoved?: (
   return (
     <LabeledField label="Liens" error={form.errors.links}>
       {value.map((_, index) => (
-        <Group key={index} gap="xs" wrap="nowrap" align="flex-start">
+        <Group key={linkKeys[index]} gap="xs" wrap="nowrap" align="flex-start">
           <TextInput aria-label={`Adresse du lien ${index + 1}`} placeholder="https://…" leftSection={<LinkIcon aria-hidden />} style={{ flex: 2 }} {...form.getInputProps(`links.${index}.url`)} />
           {/* eslint-disable-next-line no-restricted-syntax -- LinksField itself. */}
           <TextInput aria-label={`Libellé du lien ${index + 1}`} placeholder="Libellé (facultatif)" style={{ flex: 1 }} {...form.getInputProps(`links.${index}.label`)} />

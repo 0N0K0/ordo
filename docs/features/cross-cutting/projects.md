@@ -19,7 +19,7 @@ Composant `Sidebar`, à gauche de l’application.
   - Les pastilles « Tâches », « Routines », « Agenda » et « Chronos » suivent le jour : à minuit elles passent au nouveau jour d’elles-mêmes, sans recharger ni changer de page.
   - Une pastille sans valeur (0, rien de prévu) ne s’affiche pas ; chacune a un libellé pour les lecteurs d’écran (« 5 tâches faisables maintenant », « Prochaine sonnerie dans 12 min »…).
   - « Économat » : « Achats », « Fiches », « Inventaire ».
-  - « Finances » : « Facturation » (absente en PERSO), « Trésorerie » (pastille : solde du jour des comptes ouverts, rouge s’il est négatif).
+  - « Finances » : « Facturation » (absente en PERSO), « Trésorerie » (pastille : solde du jour des comptes ouverts, orange s’il est négatif).
   - « Ressources » : « Mails » (pastille du nombre de non lus), « Documents », « Tableaux de bord ».
 - « Paramètres » en bas.
 

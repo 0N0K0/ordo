@@ -1,6 +1,7 @@
-import { Checkbox, Group, NumberInput, type MantineSize } from '@mantine/core';
+import { Checkbox, Group, type MantineSize } from '@mantine/core';
 import { LAST_DAY } from '@ordo/shared';
 import type { ReactNode } from 'react';
+import { CountInput } from '../inputs/CountInput';
 
 interface MonthDayFieldProps {
   /** Day number (1 to 31), or `LAST_DAY`. */
@@ -39,18 +40,16 @@ export function MonthDayField({ value, onChange, fallback, onCommit, label, aria
   return (
     <Group gap="xs" align="flex-end" wrap="wrap">
       {!last && (
-        // eslint-disable-next-line no-restricted-syntax -- MonthDayField itself.
-        <NumberInput
+        <CountInput
           size={size}
           w={w}
           min={1}
           max={31}
-          allowDecimal={false}
           prefix={prefix}
           label={label}
           aria-label={label ? undefined : ariaLabel}
           value={value}
-          onChange={(day) => onChange(Math.min(31, Math.max(1, Number(day) || 1)))}
+          onChange={onChange}
           onBlur={onCommit}
         />
       )}

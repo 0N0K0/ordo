@@ -6,7 +6,6 @@ import {
   notTakingPlaceDays,
   exceptionDays,
   exceptionOn,
-  legacyRuleChangeSchema,
   mappedExceptions,
   MAX_RULE_CHANGES,
   MAX_RULE_EXCEPTIONS,
@@ -15,15 +14,14 @@ import {
   refineExceptionLimits,
   ruleExceptions,
   skippedDays,
-  skippedExceptions,
   storedExceptions,
-  storedRuleExceptionSchema,
+  ruleExceptionSchema,
   withExceptions,
   withoutExceptions,
   type RuleException,
   type RuleExceptionKind,
 } from './rule-exceptions';
-import { endAfter, UserError } from '../core/rules';
+import { UserError } from '../core/rules';
 import { groupBy } from '../core/collections';
 
 export const RECURRENCE_FREQUENCIES = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const;
@@ -143,61 +141,6 @@ export const WEEKDAY_PARITY_REFUSAL = 'Une semaine paire ou impaire du mois va s
 /** Refusal of a 4th even or odd week of the month: a month has 3 of them at most. */
 export const FOURTH_PARITY_WEEK_REFUSAL = 'Un mois n’a jamais de 4e semaine paire ou impaire : choisissez la 1re, la 2e, la 3e ou la dernière.';
 
-/** Former paused period of a rule (dates included), read to turn it into exceptions. */
-const legacyPauseSchema = z.object({ from: daySchema(), to: daySchema() }).refine(...endAfter('from', 'to'));
-
-/**
- * Whether a day may be an occurrence of a rule whatever its first date: its listed weekdays, and its chosen day of the
- * month, weekday, month and week. Narrows the days of a former pause turned into exceptions.
- * @param {{ frequency: RecurrenceFrequency, weekdays: number[], monthlyMode: string, monthDay?: number | null, weekday?: number | null, month?: number | null, week?: number | null }} rule Rule.
- * @param {string} day YYYY-MM-DD.
- * @returns {boolean} It may be.
- */
-function mayOccurOn(
-  rule: { frequency: RecurrenceFrequency; weekdays: number[]; monthlyMode: string; monthDay?: number | null; weekday?: number | null; month?: number | null; week?: number | null },
-  day: string,
-): boolean {
-  if (rule.frequency === 'WEEKLY') return !rule.weekdays.length || rule.weekdays.includes(weekdayOfDate(day));
-  if (rule.frequency === 'DAILY') return true;
-  // Yearly by a weekday of an ISO week: its week and weekday, when chosen.
-  if (rule.frequency === 'YEARLY' && rule.monthlyMode === 'WEEK') return (!rule.week || isoWeek(day) === rule.week) && (!rule.weekday || weekdayOfDate(day) === rule.weekday);
-  if (rule.frequency === 'YEARLY' && rule.month && monthOfYear(day) !== rule.month) return false;
-  // By a weekday of the month: that weekday, when chosen.
-  if (rule.monthlyMode === 'WEEKDAY') return !rule.weekday || weekdayOfDate(day) === rule.weekday;
-  // By a day number (any other mode): that day, when chosen.
-  if (!rule.monthDay) return true;
-  const last = daysInMonth(yearOfDay(day), monthOfYear(day));
-  return dayOfMonthOf(day) === (rule.monthDay === LAST_DAY ? last : Math.min(rule.monthDay, last));
-}
-
-/**
- * Exceptions of a rule with the days of its former pauses added (those that may be occurrences, `mayOccurOn`), in
- * order, `MAX_RULE_EXCEPTIONS` at most: past that, the last paused days are left out (they occur again).
- * @param {Parameters<typeof mayOccurOn>[0] & { exceptions: readonly RuleException[], until: string | null }} rule Rule (its end bounds the days).
- * @param {readonly { from: string, to: string }[]} pauses Former pauses.
- * @returns {RuleException[]} Exceptions.
- */
-function withPausedDays(rule: Parameters<typeof mayOccurOn>[0] & { exceptions: readonly RuleException[]; until: string | null }, pauses: readonly { from: string; to: string }[]): RuleException[] {
-  // eslint-disable-next-line no-restricted-syntax -- the reader itself.
-  const taken = new Set(rule.exceptions.map((exception) => exception.date));
-  const added: string[] = [];
-  // « Rien » counted alone (an occurrence changed alone does not count).
-  // eslint-disable-next-line no-restricted-syntax -- the reader itself.
-  const skipped = rule.exceptions.filter((exception) => exception.kind === 'NONE').length;
-  for (const pause of [...pauses].sort((a, b) => a.from.localeCompare(b.from))) {
-    // Past the end of the rule, no occurrence to take away.
-    const to = rule.until && rule.until < pause.to ? rule.until : pause.to;
-    for (let day = pause.from; day <= to && skipped + added.length < MAX_RULE_EXCEPTIONS; day = addDays(day, 1)) {
-      if (!taken.has(day) && mayOccurOn(rule, day)) {
-        taken.add(day);
-        added.push(day);
-      }
-    }
-  }
-  // eslint-disable-next-line no-restricted-syntax -- the reader itself.
-  return normalizedExceptions([...rule.exceptions, ...skippedExceptions(added)]);
-}
-
 /**
  * Repetition of an event or a task, computed on calendar dates (from its first date).
  * Its exceptions (days without their occurrence) do not occur, and do not count in `count`.
@@ -248,25 +191,23 @@ export const recurrenceSchema = z
     /** Number of occurrences that take place (those deleted or cancelled take none). */
     count: z.number().int().min(1, 'Au moins 1.').max(9999, '9 999 maximum.').nullable(),
     /**
-     * Exceptions, one per day of the rule: « rien », « annulée » or « modifiée » (`ruleExceptionSchema`); a plain day
-     * (saved before the kinds) is « rien ». Read through `ruleExceptions` / `skippedDays`, never by hand.
+     * Exceptions the rule is read with, those of its item (`withExceptions`, `storedRepetition`): one per day of the
+     * rule, « rien », « annulée » or « modifiée » (`ruleExceptionSchema`). Never stored in the rule (its item keeps
+     * them apart, `storedRhythm`, `ruleApart`), refused when sent in it (`assertRhythmsOnly`). Read through
+     * `ruleExceptions` / `skippedDays`, never by hand.
      */
     exceptions: z
-      .array(storedRuleExceptionSchema)
+      .array(ruleExceptionSchema)
       .max(MAX_RULE_EXCEPTIONS + MAX_RULE_CHANGES)
       .default([]),
-    /** Former occurrences of an alarm changed alone (read only): turned into exceptions, never written again. */
-    changed: z.array(legacyRuleChangeSchema).max(MAX_RULE_CHANGES).optional(),
     /** How long each occurrence lasts from its first day (none: a day, or the length of the event). */
     duration: occurrenceDurationSchema.nullish(),
-    /** Former paused periods (read only): turned into exceptions, never written again. */
-    pauses: z.array(legacyPauseSchema).max(100).optional(),
   })
   .refine((rule) => rule.until === null || rule.count === null, 'Choisissez une date de fin ou un nombre d’occurrences.')
   .superRefine((rule, context) => {
-    // « Rien » and changed alone counted apart (the former changes of an alarm among the latter).
+    // « Rien » and changed alone counted apart.
     // eslint-disable-next-line no-restricted-syntax -- the reader itself.
-    refineExceptionLimits(rule.exceptions, context, ['exceptions'], rule.changed?.length ?? 0);
+    refineExceptionLimits(rule.exceptions, context, ['exceptions']);
     if ((rule.parityInterval ?? 1) > 1 && !(rule.frequency === 'WEEKLY' && rule.weekParity)) {
       context.addIssue({ code: 'custom', path: ['parityInterval'], message: PARITY_INTERVAL_REFUSAL });
     }
@@ -274,11 +215,8 @@ export const recurrenceSchema = z
     if (rule.frequency !== 'MONTHLY' || rule.monthlyMode !== 'WEEKDAY') context.addIssue({ code: 'custom', path: ['weekdayParity'], message: WEEKDAY_PARITY_REFUSAL });
     else if (rule.position === 4) context.addIssue({ code: 'custom', path: ['position'], message: FOURTH_PARITY_WEEK_REFUSAL });
   })
-  .transform(({ pauses, changed, ...stored }) => {
-    const rule = { ...stored, exceptions: normalizedExceptions(stored.exceptions, changed) };
-    // eslint-disable-next-line no-restricted-syntax -- the reader itself.
-    return pauses?.length ? { ...rule, exceptions: withPausedDays(rule, pauses) } : rule;
-  });
+  // eslint-disable-next-line no-restricted-syntax -- the reader itself.
+  .transform((rule) => ({ ...rule, exceptions: normalizedExceptions(rule.exceptions) }));
 export type Recurrence = z.output<typeof recurrenceSchema>;
 
 /**
@@ -293,17 +231,33 @@ export const isLastDayRule = (rule: Recurrence | null | undefined): boolean =>
 export const LAST_DAY_MOVE_REFUSAL = 'Cette répétition tombe le dernier jour du mois : choisissez sa nouvelle règle pour la déplacer.';
 
 /**
- * Validated recurrence rule stored in JSON, or null (none, or invalid).
+ * A rule as stored (JSON), anything of an exception left in it set aside before it is read (its item keeps them
+ * apart): what every reader of a stored rule parses (`storedRecurrence`, the cases of a créneau or of a routine).
+ * @param {unknown} value Rule as stored.
+ * @returns {unknown} Rule without exceptions (anything else as it is).
+ */
+export const storedRhythmValue = (value: unknown): unknown => (value && typeof value === 'object' && !Array.isArray(value) ? { ...value, exceptions: [] } : value);
+
+/**
+ * Validated recurrence rule stored in JSON (its rhythm: anything of an exception left in it is not read, its item keeps
+ * them apart), or null (none, or invalid).
  * @param {unknown} value JSON value.
- * @returns {Recurrence | null} Rule.
+ * @returns {Recurrence | null} Rule, without exceptions.
  */
 export function storedRecurrence(value: unknown): Recurrence | null {
-  const parsed = recurrenceSchema.safeParse(value);
+  const parsed = recurrenceSchema.safeParse(storedRhythmValue(value));
   return parsed.success ? parsed.data : null;
 }
 
+
 /** A rule as an item stores it: its rhythm alone (frequency, days, end), its exceptions kept apart with the item. */
 export type StoredRhythm = Omit<Recurrence, 'exceptions'>;
+
+/** Repetitions read (`storedRepetition`), by their stored rule and their stored exceptions (or `NO_EXCEPTIONS`). */
+const repetitionsRead = new WeakMap<object, WeakMap<object, Recurrence | null>>();
+
+/** Key of a repetition read without exceptions stored (none, or not an object). */
+const NO_EXCEPTIONS = {};
 
 /**
  * Repetition of an item that keeps its exceptions apart (an alarm, a forecast, a recurring invoice): its rule as
@@ -314,9 +268,20 @@ export type StoredRhythm = Omit<Recurrence, 'exceptions'>;
  * @returns {Recurrence | null} Rule with its exceptions, none without a rule.
  */
 export function storedRepetition(recurrence: unknown, exceptions: unknown): Recurrence | null {
+  // Read once per stored rule and exceptions (the same row read again: its days « supprimés », « annulés » kept).
+  const known = typeof recurrence === 'object' && recurrence !== null ? repetitionsRead.get(recurrence) : undefined;
+  const key = typeof exceptions === 'object' && exceptions !== null ? exceptions : NO_EXCEPTIONS;
+  if (known?.has(key)) return known.get(key)!;
   const rule = storedRecurrence(recurrence);
-  return rule && withExceptions(rule, storedExceptions(exceptions));
+  const read = rule && withExceptions(rule, storedExceptions(exceptions));
+  if (typeof recurrence === 'object' && recurrence !== null) {
+    const byExceptions = known ?? new WeakMap<object, Recurrence | null>();
+    byExceptions.set(key, read);
+    repetitionsRead.set(recurrence, byExceptions);
+  }
+  return read;
 }
+
 
 /**
  * A rule read with its exceptions (`storedRepetition`) split back as an item that keeps them apart sends them: its

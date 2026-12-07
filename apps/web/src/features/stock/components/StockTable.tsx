@@ -165,7 +165,7 @@ export function StockTable() {
               {fmt.quantity({ quantity: item.quantity })}
             </Text>
           ),
-          unit: <UnitCell value={item.unit ?? null} label={cellLabelOf('unit', item, 'Unité')} readOnly={readOnly} onSave={(unit) => bulk('unit')(item, { unit })} />,
+          unit: <UnitCell value={item.unitId ?? null} label={cellLabelOf('unit', item, 'Unité')} readOnly={readOnly} onSave={(unitId) => bulk('unit')(item, { unitId })} />,
           expiry: first && (
             <Badge size="sm" variant="light" color={first < today ? 'red' : first <= soon ? 'orange' : 'gray'} leftSection={first <= soon ? <WarningIcon aria-hidden /> : undefined}>
               {fmt.day(first)}

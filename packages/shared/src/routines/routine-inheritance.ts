@@ -26,6 +26,12 @@ export type RoutineInheritableField = (typeof ROUTINE_INHERITABLE_FIELDS)[number
 /** Fields of the « quand » of a routine (their occurrences follow them): never emptied (first time, repetition), or a rule of their own. */
 export const ROUTINE_WHEN_FIELDS: readonly RoutineInheritableField[] = ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'MOVES', 'OPENS_ON'];
 
+/**
+ * Fields of the « Répétition et moments » of a routine (its first time and exceptions apart): shown, given back and
+ * made inherited together.
+ */
+export const ROUTINE_REPETITION_FIELDS: readonly RoutineInheritableField[] = [...ROUTINE_WHEN_FIELDS.filter((field) => field !== 'MOVES' && field !== 'START_DATE'), 'SLOT_CONDITION'];
+
 /** Inherited fields of a routine that cannot be emptied: it always has a first time and a repetition. */
 export const ROUTINE_REQUIRED_FIELDS: readonly RoutineInheritableField[] = ['START_DATE', 'RECURRENCE'];
 

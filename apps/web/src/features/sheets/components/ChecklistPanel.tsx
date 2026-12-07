@@ -31,7 +31,7 @@ import { checklistItemSchema } from '@ordo/shared';
 import { CategoryCell, UnitCell } from '../../shopping/components/shopping-cells';
 import { ActionButton } from '../../../components/actions/ActionButton';
 
-type ItemChange = { label?: string; categoryId?: string | null; quantity?: number | null; unit?: string | null; note?: string | null; consumable?: boolean; checked?: boolean };
+type ItemChange = { label?: string; categoryId?: string | null; quantity?: number | null; unitId?: string | null; note?: string | null; consumable?: boolean; checked?: boolean };
 
 /**
  * Checklist of a routine or an event occurrence, or of a task: made of its sheets when first opened, then ticked and
@@ -64,7 +64,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
           label: item.label,
           categoryId: item.categoryId ?? null,
           quantity: item.quantity ?? null,
-          unit: item.unit ?? null,
+          unitId: item.unitId ?? null,
           note: item.note ?? null,
           consumable: item.consumable,
           ...change,
@@ -149,7 +149,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
           quantity: (
             <EditableNumber value={item.quantity ?? null} label={cellLabelOf('quantity', item, 'Quantité')} decimals={3} nullable onSave={(quantity) => bulk('quantity')(item, { quantity })} />
           ),
-          unit: <UnitCell value={item.unit ?? null} label={cellLabelOf('unit', item, 'Unité')} onSave={(unit) => bulk('unit')(item, { unit })} />,
+          unit: <UnitCell value={item.unitId ?? null} label={cellLabelOf('unit', item, 'Unité')} onSave={(unitId) => bulk('unit')(item, { unitId })} />,
           category: (
             <CategoryCell value={item.categoryId ?? null} categories={categories} label={cellLabelOf('category', item, 'Catégorie')} onSave={(categoryId) => bulk('category')(item, { categoryId })} />
           ),
@@ -181,7 +181,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
                 onCreate={(label) =>
                   mutations.addChecklistItem.mutateAsync({
                     listId: list.id,
-                    input: { productId: null, label, categoryId: null, quantity: null, unit: null, note: null, consumable: false, ...fields },
+                    input: { productId: null, label, categoryId: null, quantity: null, unitId: null, note: null, consumable: false, ...fields },
                   })
                 }
               />

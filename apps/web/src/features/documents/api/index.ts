@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { DocumentOptionsQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
-import { documentOptionsKey } from '../../../lib/query-keys';
+import { execute } from '../../../api/graphql-client';
+import { documentOptionsKey } from '../../../api/query-keys';
 
 /** Document of the app linked to an item (treasury entry or line, task, routine, event): of the library, or of a project. */
 export type LinkedDocument = DocumentOptionsQuery['documentOptions'][number];

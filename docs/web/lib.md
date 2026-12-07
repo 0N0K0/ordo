@@ -1,71 +1,16 @@
 # Bibliothèque web (`lib`)
 
-Fonctions et hooks transverses de l'application web : client GraphQL, mutations, formulaires, toasts, archivage, formats, dates, téléchargements, paramètres d'URL. Source : `apps/web/src/lib/`. Ces briques ne dépendent d'aucune feature (règle eslint), sauf exceptions connues : `query-client.ts` (lit la session de `features/auth`) et `week.ts` (lit les espaces de `features/workspaces`).
+Fonctions transverses de l'application web, et les hooks qui vont avec elles (formulaires, archivage) : formulaires, toasts, archivage, formats, dates, téléchargements. Les hooks seuls sont dans [Hooks](hooks.md), les appels de l'API dans [API](api.md). Source : `apps/web/src/lib/`. Ces briques ne dépendent d'aucune feature (règle eslint), sauf une exception connue : `week.ts` (lit les espaces de `features/workspaces`).
 
 ## Données
-
-### `api-fetch.ts`
-
-- `apiFetch(path, init?)` : toute requête de l'app à l'API (`/api/…`) : cookie de session, et la version de la page dans l'en-tête `x-ordo-version` (`PAGE_VERSION_HEADER`, la constante `__ORDO_VERSION__` que `vite.config.ts` donne à chaque build). L'API refuse les écritures d'une page d'une autre version (`STALE_PAGE`, voir [Erreurs](../business-rules/cross-cutting/errors.md#page-dune-ancienne-version)). Appelé par `graphql-client.ts`, `download.ts` et `features/accounting/lib/document-pdf.tsx`.
-
-Garde eslint : `fetch` direct interdit (`no-restricted-globals`, et `window.fetch`, `globalThis.fetch`, `self.fetch` par `no-restricted-properties`), sauf dans `apiFetch`.
 
 ### `reload-app.ts`
 
 - `reloadApp()` : recharge la page sur la version déployée. L'app installée sert ses pages depuis le cache du service worker : une nouvelle version est cherchée (`registration.update()`), et s'il y en a une, elle prend la main d'abord (message `SKIP_WAITING`, la page se recharge une fois qu'elle est active, même si elle ne contrôlait pas la page) ; sinon un simple rechargement. Le « Recharger » des toasts (`RELOAD_ACTION`).
 
-### `graphql-client.ts`
-
-- `pinWorkspace(id)` : épingle les requêtes de cet onglet à un espace (en-tête `x-ordo-workspace`) ; `null` : suivre le cookie. Le cookie est partagé entre onglets, l'épinglage garde chaque onglet dans son espace. Appelé par `features/workspaces`.
-- `GraphQLRequestError` (classe) : erreur de l'API, avec `code` (défaut `INTERNAL_SERVER_ERROR`), `fields` (messages par champ, lus par `showFormError`) et `extensions` (les autres, par exemple `lost` de `CONFIRMATION_REQUIRED`).
-- `execute(document, variables?)` : lance une opération GraphQL typée (générée par codegen) sur `/api/graphql` (`apiFetch` : cookie de session et version de la page), dans l'espace de l'onglet. Des `File` dans les variables envoient une requête multipart (spécification GraphQL multipart, fonctions internes `extractFiles`, `buildBody`).
-- `executeIn(workspace, document, variables?)` : la même dans un autre espace (notifications d'un autre espace : mails, agenda).
-- `onResponseExtensions(listener)` : suit les `extensions` de toute réponse de l’API qui en a (les automatisations des tâches qu’un changement a appliquées, lues par `TaskAutomationToasts`) ; renvoie de quoi arrêter.
-- Erreurs : serveur injoignable → « Le serveur est injoignable. » (code `NETWORK_ERROR`) ; première erreur GraphQL relancée ; réponse vide ou en erreur → « Une erreur inattendue est survenue. ». Fonction interne `request`.
-
-Voir [Erreurs](../business-rules/cross-cutting/errors.md).
-
-### `query-keys.ts`
-
-Clés TanStack Query partagées entre features : `tasksQueryKey`, `doableTasksKey`, `taskAutomationsQueryKey`, `routinesKey`, `timeQueryKey`, `runningTimersQueryKey` (chronos en cours, sous `timeQueryKey`), `accountingQueryKey`, `accountingDocumentKey` (un document ouvert, suivi de son id), `treasuryKey`, `treasurySettingsKey`, `TREASURY_ENTRY_KEYS` (requêtes qui tiennent des mouvements : listes, prévisions, recherche, un mouvement), `treasuryProjectionKey`, `treasuryBudgetsKey`, `treasuryLoansKey`, `calendarQueryKey`, `SLOT_DEPENDENT_KEYS`, `birthdaysQueryKey`, `documentOptionsKey` (documents qui peuvent être liés, sous la clé de la facturation que les changements des documents de projet rafraîchissent), `shoppingKey`, `shoppingDataKey` (produits, références et réglages des achats), `shoppingListsKey` (listes d’achats, avec leurs éléments et livraisons), `sheetsKey`, `sheetListsKey` (listes de fiches), `sheetKey` (une fiche ouverte), `mailQueryKey`, `mailSearchResultsKey` (mails trouvés par un dossier de recherche ou une recherche avancée). Chaque `features/<feature>/api` réexporte les siennes. Elles vivent dans ce module sans import parce que les modules `api` des features s'importent en cycle (tâches → routines → temps → agenda → tâches) : une clé dérivée d'une autre en tête de l'un d'eux pouvait la lire avant qu'elle soit définie (« Q is not iterable » au chargement). Garde eslint : une clé exportée (`…Key`, `…KEYS`) construite à partir d'une autre se déclare ici.
-
-### `query-client.ts`
-
-`queryClient` : client TanStack Query de l'application. Toute erreur `UNAUTHENTICATED` d'une requête ou d'une mutation vide la session (`meQueryKey` à `null`) : les gardes renvoient alors vers la connexion. Fonction interne `handleUnauthenticated`.
-
-Fraîcheur des données :
-
-- Une donnée chargée est réutilisée telle quelle pendant 15 s (`FRESH_MS`) quand une page s'ouvre : passer d'une page à l'autre ne recharge pas ce qui vient de l'être.
-- Revenir sur l'application (onglet ou fenêtre qui reprend le focus, réseau retrouvé) recharge toujours ce qui est affiché : un changement fait sur un autre appareil apparaît aussitôt.
-- Après toute mutation réussie ici (`handleChanged`), plus rien n'est considéré comme frais : la prochaine page ouverte redemande ses données, quoi que la mutation ait touché.
-- Les autres onglets du navigateur sont prévenus (`BroadcastChannel` « ordo-data ») et rechargent aussitôt ce qu'ils affichent.
-
 ### `lazy.tsx`
 
 `lazyNamed(load, pick)` : composant chargé à sa première apparition, avec son code et les bibliothèques qu'il est seul à utiliser (une page, la carte, l'éditeur de mail) ; à rendre sous un `Suspense` qui donne son état de chargement. Seule façon de charger un composant à la demande (règle eslint : pas de `lazy` de React en direct).
-
-### `mutation.ts`
-
-- `useInvalidatingMutation(mutationFn, { invalidate, optimistic, holds, written, background, queue })` : mutation de l'application : la requête, puis les requêtes dont la clé commence par `invalidate` rafraîchies (`invalidate` peut être une fonction des variables : les requêtes que touchent les champs envoyés, `touchedKeys`) ; `optimistic(queryClient, variables)` change les données affichées tout de suite (requêtes `holds`, par défaut `invalidate` quand c'est une liste et aucune quand c'est une fonction : à donner alors avec `optimistic` ou `written` ; annulées puis remises comme avant en cas d'erreur, et rechargées une fois l'enregistrement fini si leur chargement a été annulé) ; `written(queryClient, result, variables)` écrit la réponse dans le cache (l'élément enregistré tel que l'API le rend) au lieu de le recharger, une requête de `holds` en train de charger à ce moment (un chargement parti avant l'enregistrement, qui montrerait l'élément d'avant) étant rechargée une fois l'enregistrement fini ; jamais pour un enregistrement d'une file non envoyé (`superseded`, suivi hors des options, refaites à chaque rendu : `SUPERSEDED`) ; une requête rechargée ainsi ne l'est qu'une fois, et pas quand `invalidate` la recharge déjà : les mutations des formulaires enregistrés champ par champ (tâche, jalon, contributeur, membre, client, projet, temps, facture récurrente, signature, mouvement, budget, relation, document, document importé, article du catalogue, coordonnées, service et contact d’un client, société, produit et élément d’achat, liste d’achats, livraison, fiche, boîte et dossier de recherche de mail, graphique, liaison GitHub) ; `background` : la mutation n'attend pas le rechargement ; `queue` (`{ id, superseded? }`, un jeu de réglages enregistré en entier) : les mutations du même `id` passent l'une après l'autre (`scope` de TanStack Query) et les requêtes ne sont rafraîchies qu'après la dernière (un rechargement entre deux enregistrements remontrerait le premier), une mutation qui échoue pendant qu'une plus récente attend ne remet pas les données d'avant (la plus récente les tient) ; avec `superseded(variables)`, une mutation qu'une plus récente attend n'envoie rien et rend `superseded(variables)`. Utilisé avec `queue` par `useSaveMyDaySettings`. Sous toutes les mutations de l'application ; imposée par eslint (`invalidateQueries` dans `onSuccess` interdit). Ses options sont faites par `invalidatingMutationOptions(queryClient, mutationFn, options)`, exportée pour les tests (une mutation lancée sans React, `MutationObserver`).
-- `reloadingNothing(fields)` : champs d’un élément qui ne touchent que lui (écrit depuis la réponse) : aucune requête rechargée pour eux, à donner à `touchedKeys`. Utilisé par les routines (`routineTouchedKeys`), les évènements, les mouvements (`entryTouchedKeys`), les relations (`relationTouchedKeys`), les documents (`documentTouchedKeys`), les documents importés (`importedTouchedKeys`) et les mails (`mailAccountTouchedKeys`, `mailSearchTouchedKeys`).
-- `touchedKeys(changes, byField, others)` : requêtes que rechargent les champs envoyés d'un élément dont la réponse est écrite dans le cache : celles de chaque champ donné (`byField[champ]`, vide : le champ ne touche que son élément, un libellé), celles de `others` pour un champ non listé (ce que touche l'élément entier) ; chaque clé une fois, les champs `undefined` ignorés.
-- `patchQuery(queryClient, queryKey, patch)` : change en place les données d'une requête chargée (changement optimiste).
-- `writeInLists(queryClient, queryKey, item, merged?)` : écrit un élément enregistré (la réponse de son enregistrement) dans chaque liste des requêtes d'une clé (et de celles qu'elle préfixe) qui le tient : listes d'une période, d'un projet, d'un filtre… ; une requête dont les données ne sont pas une liste est laissée. `merged` : la réponse ne donne que quelques champs de l’élément (les listes en tiennent plus : les éléments d’une fiche, ceux d’une liste d’achats), fusionnée dans l’élément tenu au lieu de le remplacer. Imposé par eslint (`setQueriesData` avec `Array.isArray` et `replacedById` interdit ailleurs). Utilisé par les temps, les mouvements, les documents, les documents importés, les fiches et les listes d’achats (`merged`).
-- `cachedItem(queryClient, queryKey, id, items)` : élément d'un identifiant dans les requêtes d'une clé (et celles qu'elle préfixe), tel que le cache le tient : une copie qui vient d'être enregistrée, une fois sa mutation rafraîchie, pour l'ouvrir (« Dupliquer » enregistre la copie puis ouvre son panneau).
-- `useCachedItem(queryKey, items, match)` : même recherche (premier élément qui répond à `match`), suivie à chaque changement du cache (`useSyncExternalStore` sur le cache des requêtes) : l'élément d'un panneau enregistré champ par champ ouvert sur une copie, quelle que soit la requête qui le tient (`saved` de `useFieldSave`). Utilisé par `TimeEntryForm`, `useCachedOccurrence` (agenda), `ShoppingForm`, `ImportedDocumentForm`, `EntryForm`, `BudgetForm`. Interne `cachedFind`, partagée avec `cachedItem`.
-- `moveToIndex(list, id, index)` : liste avec un élément déplacé à un indice (ordre optimiste d'un glisser-déposer), borné comme le serveur (`movedTo` partagé) ; `null` si l'élément n'y est pas. Voir [Ordre](../business-rules/cross-cutting/ordering.md).
-
-### `live-value.ts`
-
-- `useLiveSource(value)` : source (`LiveSource` : `get`, `subscribe`) d'une valeur du composant, le même objet à chaque rendu, annoncée à chaque changement : donnée au contenu d'un panneau ouvert sur une copie (un panneau ne se rend qu'une fois à son ouverture), pour qu'il suive la valeur sans connaître la requête qui la tient. Utilisé par `SettingsList` (ses éléments, pour `SettingsItemForm`), `ClientBillingSection` (client archivé, pour `ClientPartyForms`).
-- `useLiveValue(source?)` : la valeur d'une source, suivie (`useSyncExternalStore`) ; rien sans source. Utilisé par `SettingsItemForm`, `ClientDetailsForm`, `ClientServiceForm`, `ClientContactForm`.
-- Interne : `liveStore(initial)`.
-À préférer à `useCachedItem` quand le composant qui ouvre le panneau tient déjà la liste à jour (une liste reçue en props, de requêtes différentes selon la liste).
-
-### `search-params.ts`
-
-- `useSetParams()` : change des paramètres d'URL en gardant les autres (`only` : retire les autres), en remplaçant l'entrée d'historique (`push` : en ajoute une) ; valeur `null`, `undefined` ou vide = paramètre retiré.
-- `useSearchParam(key)` : `[valeur, setter]` d'un paramètre (null le retire). Imposé par eslint (`useSearchParams()[0].get('…')` interdit).
 
 ## Formulaires et actions
 
@@ -92,10 +37,6 @@ Fraîcheur des données :
   - `saving` : un enregistrement est en cours (`SaveStatus`).
   - Sans `save` (un nouvel élément) ou en lecture seule : le formulaire tel quel, enregistré par son bouton (`commit` ne fait rien).
   Utilisé par `RoutineForm`, `EventForm`, `TimeEntryForm`, `AlarmForm`, `TaskLinks`, `TaskDescription`, l'effort du panneau d'une tâche (`TaskDetail`), les fiches d'une routine, d'un évènement ou d'une tâche (`SheetLinksField`), les panneaux de l'économat (`ShoppingForm`, `ListForm`, `DeliveryForm`, `SheetFields`) et des finances (`RecurringForm`, `ImportedDocumentForm`, `ResourceForm`, `ClientDetailsForm`, `ClientServiceForm`, `ClientContactForm`, `CatalogItemForm`, `CompanyForm`, `DocumentEditor`, `EntryForm`, `BudgetForm`, `PeriodForm`, `RelationForm`), des ressources et du transversal (`ProjectForm`, `ClientForm`, `MilestoneForm`, `SprintForm`, `ContributorForm`, `ChartEditor`, `MailAccountForm`, `MailSearchForm`, `SignatureForm`, `SettingsItemForm`, `ScheduleForm`, `LinkForm`) : tous les panneaux de détail de l'app. Imposé par eslint : pas de bouton « Enregistrer » (`FormActions` sans `submitLabel`, ou « Enregistrer… ») dans ces panneaux (liste des composants dans la règle). Exceptions voulues : « Enregistrer » de la numérotation des documents (`NumberingSettings`), qui change un compteur, et celui des champs qui ne valent qu'ensemble (le jour et les heures d'une occurrence de routine ou d'un créneau depuis l'agenda : `RoutineOccurrenceForm`, `SlotEditForm`, hors de la liste).
-
-### `use-async-action.ts`
-
-`useAsyncAction(action, { success, fallback, onDone, onError })` : action d'un formulaire envoyée au serveur (mutation, téléchargement) : `loading` pendant l'exécution, toast de succès (`success`) puis `onDone(result)`, ou échec en toast (`fallback` défaut « Action impossible. ») ou par `onError`. Rend `{ run, loading }`. Imposé par eslint (un `setLoading(false)` dans `finally` est interdit).
 
 ### `notify.tsx`
 
@@ -185,7 +126,7 @@ Un format par rôle (importé en `fmt`) ; à l'écran la forme lisible, la forme
 Tout jour et toute heure du web sont ceux de Paris, comme l'API, quel que soit le fuseau du navigateur ; un jour `YYYY-MM-DD` (ou un mois `YYYY-MM`) est gardé tel quel.
 
 - `parisDay(value)` : jour à Paris d'un instant (date, texte ISO ou horodatage), un jour ou un mois tel quel : jour d'un temps, d'une ligne d'un tableau, filtres et groupes par date, colonne « Mois »…
-- `parisToday()` : aujourd'hui à Paris (`useToday()` de `use-now.ts` le suit au passage de minuit).
+- `parisToday()` : aujourd'hui à Paris (`useToday()` de `hooks/use-now.ts` le suit au passage de minuit).
 - `parisParts(instant)` : `{ date: 'YYYY-MM-DD', time: 'HH:MM' }` à Paris d'un instant (date ou texte ISO).
 - `parisMidnight(day)` : minuit à Paris d'un jour, en date-heure ISO.
 - `untilNextParisDay()` : millisecondes jusqu'au prochain jour à Paris, plus une seconde (`refetchInterval` de `useRoutinesData`, avec la fin des occurrences en cours : rechargées au changement de jour).
@@ -208,12 +149,6 @@ eslint interdit `.slice(0, 10)`, `.slice(0, 7)`, `.split('T')[0]` et `new Date('
 - `currentWeek()` : semaine de l'espace affiché (premier et dernier jours), lue dans les espaces chargés ; lundi-dimanche (`DEFAULT_WEEK`) avant.
 - `calendarFirstDay(week)` : premier jour de la semaine de l'agenda (FullCalendar, 0 = dimanche à 6) ; les sélecteurs de date commencent toujours le lundi (`WeekDatesProvider`).
 
-### `use-now.ts`
-
-`useNow(active, everyMs = 1000)` : heure courante, rafraîchie à intervalle tant que `active` (juste après chaque changement de seconde, de minute… : une heure affichée à la minute n'est jamais en retard), figée sinon. Utilisé par l'horloge de l'en-tête, les chronos, les routines, l'agenda.
-
-`useToday()` : jour courant de l'utilisateur, qui change tout seul à minuit (vérifié chaque minute) : les pastilles du menu (`NavBadges`), l’accueil (`HomePage`) et « Prévu et réalisé » (`PlannedTime`) suivent le jour sans recharger ni naviguer.
-
 ## Sonneries (`alarm-sound.ts`)
 
 La banque de sonneries, générées en Web Audio, sans fichier (une brique commune : les alarmes, les mails et `RingtoneSelect` s’en servent).
@@ -234,17 +169,10 @@ La banque de sonneries, générées en Web Audio, sans fichier (une brique commu
 - `PdfTableRow` (interface) et `postTablePdf(table)` : PDF d'un tableau (`/api/exports/table.pdf`) : titre, sous-titre, colonnes, lignes (groupes et lignes indentés), alignements.
 - `downloadCsv(lines, title)` : CSV pour tableurs français : points-virgules, virgules décimales, UTF-8 avec BOM, textes entre guillemets.
 
-## Texte, liens, ensembles, clés
+## Texte, liens, ensembles
 
 - `text.ts` : réexports de `@ordo/shared` (seul chemin pour `collator` et `normalize`) : `collator`, `copyName`, `countOf`, `countWith`, `ellipsis`, `fitName`, `nameKey`, `normalize`, `plural`, `sameName` ; et `removedLinksNote(count)` : fin du message d’un changement de projet qui a retiré des liens, « 2 liens retirés. » (rien sans lien), pour les tâches transférées et les routines déplacées (venu de `features/tasks/lib/bulk-label.ts`). Voir [Partagé : core](../shared/cross-cutting/core.md) et [Noms](../business-rules/cross-cutting/naming.md).
 - `links.ts` : `linkInputs(links)` : liens d'un élément (évènement, tâche, routine) reçus de l'API, renvoyés en entrée (adresse et libellé seuls). Imposé par eslint. Utilisé par `occurrenceInput` (agenda), `routineInputOf`, `RoutineForm`, `TaskLinks`.
-- `use-item-keys.ts` : `useItemKeys()` (`ItemKeys` : `keyOf(item, replaced?)`, `keysOf(items)`) : clés stables des éléments d’une liste modifiée sur place (les lignes des « Horaires » d’un évènement, `EventWeekdayHours` ; les exceptions d’une répétition, `PeriodExceptions`), jamais leur position : une clé par objet, gardée par celui qui le remplace (`replaced`) ; dans `keysOf`, un objet jamais vu à une place dont l’objet d’avant a disparu prend sa clé (une liste recopiée, des valeurs reprises d’un enregistrement : mêmes champs, pas de focus perdu) ; retirer une ligne du milieu ne donne pas ses champs à la suivante. Garde eslint : pas d’autre `new WeakMap` dans le web.
+- `countries.ts` : `countryName(code)` (nom français d’un code pays, `Intl.DisplayNames`), `COUNTRY_OPTIONS` (pays ISO 3166-1 triés par nom ; `AddressFields`).
 - `sets.ts` : `toggledIn(set, value)` (ensemble avec une valeur basculée), `toggledInList(list, value, on?)` (liste avec une valeur ajoutée en fin ou retirée, ou mise selon `on`), `patchedById(list, id, change)` (liste où l'élément d'un identifiant est changé : changement optimiste, élément enregistré ; inchangée s'il n'y est pas), `replacedById(list, item)` (liste où l'élément du même identifiant est remplacé par celui donné : la réponse d'un enregistrement). Imposés par eslint (`.map` qui compare `id` pour changer un élément interdit).
 - `tagged-key.ts` : réexporte de `@ordo/shared` (`core/tagged-key.ts` : les clés des sonneries servent aussi au serveur) `taggedKey(tag, id)` (`<sorte>:<id>`, valeur d'une liste mêlant des sortes : clients et tiers, ids de glisser-déposer), `parseTaggedKey(key)` (l'id peut contenir « : »), `taggedIds(keys, tag)`. Imposés par eslint.
-
-## Mise en page
-
-- `fill-height.ts` : `useRoomBelow(ref, onMeasure)` (place restante sous un élément pour que la page tienne dans la fenêtre, remesurée au redimensionnement et quand le contenu de la page change ; utilisé par `data-table`) et `useFillHeight(minimum = 320)` (ref + hauteur disponible, au moins le minimum ; mails, carte).
-- `use-is-phone.ts` : `PHONE_QUERY` (sous le point de rupture tablette, `styles/breakpoints.json`, 48em) et `useIsPhone()` ; `BELOW_DESKTOP_QUERY` (sous le point de rupture `desktop`, 70em) et `useIsBelowDesktop()` : des colonnes côte à côte deviennent des onglets (page « Alarmes »).
-- `routine-hours.ts` : `RoutineHoursFields` (type) et `routineHasHoursOf(routine)` : `routineHasHours` sur les champs d’une routine tels que GraphQL les donne (heures, moments, condition, cas) ; sans heure, ses rappels ne sont qu’à une heure du jour. Utilisé par `RemindersCell` (routines) et `ReminderItemPanel` (alarmes).
-- `use-color-swatches.ts` : `useColorSwatches()`, la palette des sélecteurs de couleur : nuance 6 de chaque couleur Mantine sauf `dark` et `gray`.

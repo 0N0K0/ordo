@@ -26,16 +26,16 @@ describe('purge d’un espace', () => {
       await taskAutomations.create({ label: 'Archiver les tâches fermées', color: '#228be6', trigger: { event: 'CLOSED' }, actions: [{ kind: 'ARCHIVE' }] });
       await savedCountdowns.create({ label: 'Thé', color: '#40c057', minutes: 4, ringtone: null });
       await startCountdown(account.id, { label: 'Thé', seconds: 240, workspaceId: workspace.id });
+      const kg = await createUnit({ label: 'kg', color: DEFAULT_LABEL_COLOR });
       const category = await sheetCategories.create({ label: 'Recettes', color: '#fd7e14' });
       const sheet = await createSheet({ label: 'Crêpes', note: '', projectId: null, categoryIds: [category.id] });
-      await addSheetItem(sheet.id, { productId: null, label: 'Farine', categoryId: null, quantity: 0.25, unit: 'kg', note: null, consumable: false, perishable: false, storageId: null, memberIds: [], relationIds: [], optional: false });
+      await addSheetItem(sheet.id, { productId: null, label: 'Farine', categoryId: null, quantity: 0.25, unitId: kg.id, note: null, consumable: false, perishable: false, storageId: null, memberIds: [], relationIds: [], optional: false });
       const task = await taskFactory.create({ label: 'Faire des crêpes' });
       await setSheetLinks({ taskId: task.id }, [{ sheetId: sheet.id, multiplier: 1 }]);
       await checklist({ taskId: task.id });
       const place = await createLocation({ label: 'Placard', color: null, parentId: null });
-      const item = await createStockItem({ productId: null, label: 'Riz', categoryId: null, unit: 'kg', locationId: place.id, note: null, perishable: false, memberIds: [], relationIds: [], quantity: 2, expiresAt: null });
+      const item = await createStockItem({ productId: null, label: 'Riz', categoryId: null, unitId: kg.id, locationId: place.id, note: null, perishable: false, memberIds: [], relationIds: [], quantity: 2, expiresAt: null });
       await recordCount({ locationId: place.id, note: null, lines: [{ itemId: item.id, counted: 1 }] });
-      await createUnit({ label: 'sachet', color: DEFAULT_LABEL_COLOR });
     });
 
     await runInWorkspace(workspace, purgeWorkspace);

@@ -59,6 +59,9 @@ export function isTransactionTimeout(error: unknown): boolean {
   return error instanceof Error && (error as { code?: unknown }).code === 'P2028' && /expired transaction|in the given time/.test(error.message);
 }
 
+/** Refusal of an import that ran out of time: rolled back, nothing imported (tasks, bank statements). */
+export const IMPORT_TIMEOUT_REFUSAL = 'L’import a pris trop de temps : rien n’a été importé.';
+
 /**
  * Rethrows a caught error, a transaction that ran out of time turned into a client error with this message.
  * @param {unknown} error Caught error.

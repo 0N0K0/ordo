@@ -1,5 +1,6 @@
 import {
   atInWindow,
+  routineFieldsGiven,
   DAY_MINUTES,
   timeToMinutes,
   addDays,
@@ -172,8 +173,9 @@ import {
   withinWindows,
   momentEndOn,
   sameRoutineTiming,
+  assertTimingReadable,
 } from './routine-occurrences';
-import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, loadRoutineInheritance, assertNotBoundByParent, ownMovesData, parentExceptions, syncInheritedRoutineProjects, type StoredInheritingRoutine } from './routine-inheritance';
+import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, inheritEqualRoutineValues, loadRoutineInheritance, assertNotBoundByParent, ownMovesData, parentExceptions, syncInheritedRoutineProjects, type StoredInheritingRoutine } from './routine-inheritance';
 import { assertRhythmsOnly } from '../core/repetition';
 
 /**
@@ -1127,7 +1129,10 @@ const writtenScalars = (data: ReturnType<typeof routineSchema.parse>, options: P
 export async function createRoutine(input: RoutineInput, copyOf: string | null = null): Promise<Routine> {
   // An archived routine is read only: restored first, then copied.
   await assertNotArchived('routine', copyOf);
-  return insertRoutine(input, copyOf);
+  const routine = await insertRoutine(input, copyOf);
+  // A sub-routine given its parent's values: those fields inherited.
+  if (routine.parentId && (await inheritEqualRoutineValues([routine.id])).has(routine.id)) return prisma.routine.findUniqueOrThrow({ where: { id: routine.id } });
+  return routine;
 }
 
 /**
@@ -1137,6 +1142,9 @@ export async function createRoutine(input: RoutineInput, copyOf: string | null =
  * @returns {Promise<Routine>} Routine.
  */
 async function insertRoutine(input: RoutineInput, copyOf: string | null): Promise<Routine> {
+  // A copy takes the « quand » of its source (and of its parents): a part of it unreadable would be left out.
+  const source = copyOf ? await prisma.routine.findUnique({ where: { id: copyOf }, select: { parentId: true, cases: true, moments: true, moves: true } }) : null;
+  if (source) assertTimingReadable(source, ...(await ancestorTimings(source.parentId)));
   const data = await parseRoutine(input, undefined, { copyOf });
   const position = await nextPositionIn('routine');
   const moves = await savedExceptions(null, data);
@@ -1216,10 +1224,32 @@ function findRoutine(id: string): Promise<Routine> {
  */
 async function reparentedInput(found: Routine, given: RoutineInput): Promise<{ input: RoutineInput; unparented: boolean }> {
   const unparented = found.parentId !== null && !given.parentId;
-  if (unparented) return { input: { ...given, ...(await inheritedInputOf(found.id)), inheritedFields: [] }, unparented };
+  if (unparented) {
+    // What it inherits is copied into it: a part of its parents unreadable would be lost.
+    assertTimingReadable(...(await ancestorTimings(found.parentId)));
+    return { input: { ...given, ...(await inheritedInputOf(found.id)), inheritedFields: [] }, unparented };
+  }
   const adopted = found.parentId === null && given.parentId ? emptyRoutineFields(given as unknown as InheritingRoutine) : [];
   if (!adopted.length) return { input: given, unparented };
   return { input: { ...given, inheritedFields: ROUTINE_INHERITABLE_FIELDS.filter((field) => adopted.includes(field) || new Set(given.inheritedFields ?? []).has(field)) }, unparented };
+}
+
+/**
+ * Stored « quand » of the parents of a routine, from its parent up (what it inherits is read from them).
+ * @param {string | null} parentId Its parent (none: no parent).
+ * @returns {Promise<Pick<Routine, 'cases' | 'moments' | 'moves'>[]>} Parents' stored cases, moments and exceptions.
+ */
+async function ancestorTimings(parentId: string | null): Promise<Pick<Routine, 'cases' | 'moments' | 'moves'>[]> {
+  const timings: Pick<Routine, 'cases' | 'moments' | 'moves'>[] = [];
+  const seen = new Set<string>();
+  for (let id = parentId; id && !seen.has(id); ) {
+    seen.add(id);
+    const parent = await prisma.routine.findUnique({ where: { id }, select: { parentId: true, cases: true, moments: true, moves: true } });
+    if (!parent) break;
+    timings.push(parent);
+    id = parent.parentId;
+  }
+  return timings;
 }
 
 /**
@@ -1234,10 +1264,14 @@ export async function updateRoutine(id: string, given: RoutineInput, options: Om
   const found = await findRoutine(id);
   refuseArchived(found);
   const { input, unparented } = await reparentedInput(found, given);
-  if (!unparented) return savedRoutine(found, input, options);
-  // Put back if the change is refused.
-  const thaw = await freezeRoutineInheritance([id]);
-  return undoOnFailure(async () => savedRoutine(await findRoutine(id), input, options), thaw);
+  const removed = unparented
+    ? // Put back if the change is refused.
+      await undoOnFailure(async () => savedRoutine(await findRoutine(id), input, options), await freezeRoutineInheritance([id]))
+    : await savedRoutine(found, input, options);
+  // The whole routine given (a patch checks what it gives, `patchRoutine`): a value now its parent's, or for its
+  // sub-routines theirs, inherited.
+  if (!options.touched) await inheritEqualRoutineValues([id]);
+  return removed;
 }
 
 /**
@@ -1368,6 +1402,8 @@ const idsChanged = (before: readonly string[], after: readonly string[]): boolea
  */
 async function writtenRoutine({ current, data, moves }: CheckedRoutine, options: Pick<RoutineSaveOptions, 'movedWith' | 'touched'>): Promise<number> {
   const { id } = current;
+  // Its « quand » rewritten: a stored part unreadable would be lost.
+  if (touches(options, WHEN_KEYS)) assertTimingReadable(current);
   const stored = data.stored;
   /**
    * Whether a list of links of the routine changes (every one for a routine not loaded).
@@ -1414,16 +1450,22 @@ async function writtenRoutine({ current, data, moves }: CheckedRoutine, options:
   return data.droppedLinks + waiting + followed;
 }
 
+
 /**
  * Checks and saves the changes of a routine (`updateRoutine`). Its occurrences and those of the sub-routines going by
  * its « quand » are checked only when the change touches them (`changedTiming`): asked once for them all, their
- * comments deleted once it is saved.
+ * comments deleted once it is saved. Put in another project, its sub-routines inheriting it move along
+ * (`projectFollowers`): its links with them stay.
  * @param {Routine} current Routine as it is (made top-level: its inheritance already made its own).
  * @param {RoutineInput} input Routine.
- * @param {Omit<RoutineSaveOptions, 'copyOf'>} options Save options.
+ * @param {Omit<RoutineSaveOptions, 'copyOf'>} given Save options.
  * @returns {Promise<number>} Links removed because they left its project tree.
  */
-async function savedRoutine(current: Routine, input: RoutineInput, options: Omit<RoutineSaveOptions, 'copyOf'>): Promise<number> {
+async function savedRoutine(current: Routine, input: RoutineInput, given: Omit<RoutineSaveOptions, 'copyOf'>): Promise<number> {
+  // Another project, or another parent (its project inherited from it): its sub-routines inheriting it move along,
+  // their links with it kept.
+  const followers = (input.projectId ?? null) !== current.projectId || (input.parentId ?? null) !== current.parentId ? await projectFollowers(current.id) : [];
+  const options = followers.length ? { ...given, movedWith: [...new Set([...(given.movedWith ?? []), ...followers])] } : given;
   const checked = await checkedRoutine(current, input, options);
   const next = options.confirmLoss !== undefined ? changedTiming(checked) : null;
   const losses = next ? (await occurrenceChange([next])).losses : [];
@@ -1431,6 +1473,20 @@ async function savedRoutine(current: Routine, input: RoutineInput, options: Omit
   const removed = await writtenRoutine(checked, options);
   for (const lost of losses) await lost.settle();
   return removed;
+}
+
+/**
+ * Sub-routines of a routine that inherit its project, and theirs in turn: they follow it to another project.
+ * @param {string} id Routine.
+ * @returns {Promise<string[]>} Ids.
+ */
+async function projectFollowers(id: string): Promise<string[]> {
+  const found: string[] = [];
+  for (let parents = [id]; parents.length; ) {
+    parents = (await prisma.routine.findMany({ where: { parentId: { in: parents }, inheritedFields: { has: 'PROJECT' } }, select: { id: true } })).map((child) => child.id);
+    found.push(...parents);
+  }
+  return found;
 }
 
 /**
@@ -1780,7 +1836,10 @@ export async function patchRoutine(id: string, changes: Partial<RoutineInput>, o
   const input = patchedInput(current, changes, options);
   // Emptied on purpose: a sub-routine only (its exceptions with them). Only what the patch touches is read, checked and
   // written.
-  return updateRoutine(id, input, { confirmLoss: options.confirmLoss, clear: input.parentId ? options.clear : undefined, touched: patchTouched(changes, options, current, input) });
+  const removed = await updateRoutine(id, input, { confirmLoss: options.confirmLoss, clear: input.parentId ? options.clear : undefined, touched: patchTouched(changes, options, current, input) });
+  // A value given, emptied or another parent: a value now its parent's (or, for its sub-routines, theirs) inherited.
+  if (routineFieldsGiven(changes).length || options.clear?.length || changes.parentId !== undefined) await inheritEqualRoutineValues([id]);
+  return removed;
 }
 
 /**
@@ -1839,9 +1898,20 @@ export type RoutineBulkChanges = Omit<SharedBulkChanges, 'recurrence' | 'cases' 
  * @param {{ categoryIds: readonly string[], assigneeIds: readonly string[] } | undefined} goesBy Its lists as it goes (`effectiveRoutine`).
  * @param {RoutineBulkChanges} changes Changes.
  * @param {string} id Routine.
+ * @param {readonly string[]} [selection] Routines changed at once. Optional. Default = this one alone.
  * @returns {RoutineInput} Input.
  */
-export function bulkRoutineInput(current: RoutineInput, goesBy: { categoryIds: readonly string[]; assigneeIds: readonly string[] } | undefined, changes: RoutineBulkChanges, id: string): RoutineInput {
+export function bulkRoutineInput(
+  current: RoutineInput,
+  goesBy: { categoryIds: readonly string[]; assigneeIds: readonly string[] } | undefined,
+  changes: RoutineBulkChanges,
+  id: string,
+  selection: readonly string[] = [id],
+): RoutineInput {
+  // « Relative à » is both ways: a routine of the selection added (or removed) as related is so with every other one
+  // of the selection, which writes its relations after this one and must keep the pair.
+  const added = [...(changes.addRelatedIds ?? []), ...(changes.addRelatedIds?.includes(id) ? selection : [])];
+  const removed = [...(changes.removeRelatedIds ?? []), ...(changes.removeRelatedIds?.includes(id) ? selection : [])];
   const hasParent = Boolean(changes.parentId !== undefined ? changes.parentId : current.parentId);
   // Refused for any routine (a first time or a repetition never emptied), even one left as it is.
   const cleared = clearedRoutineInput(changes.clearFields);
@@ -1852,7 +1922,7 @@ export function bulkRoutineInput(current: RoutineInput, goesBy: { categoryIds: r
     // A routine never depends on itself, even when the selection does.
     requiredIds: changedList(current.requiredIds, changes.addRequiredIds, changes.removeRequiredIds).filter((requiredId) => requiredId !== id),
     // Nor is it related to itself.
-    relatedIds: changedList(current.relatedIds, changes.addRelatedIds, changes.removeRelatedIds).filter((relatedId) => relatedId !== id),
+    relatedIds: changedList(current.relatedIds, added, removed).filter((relatedId) => relatedId !== id),
     ...routineBulkValues(changes),
     // Put under another parent (or none): its inheritance follows, as for one routine (`updateRoutine`).
     ...(changes.parentId !== undefined && { parentId: changes.parentId }),
@@ -1902,10 +1972,12 @@ export async function bulkUpdateRoutines(ids: string[], changes: RoutineBulkChan
   const inputs = unique.map((id) => {
     const row = byId.get(id);
     if (!row) throw notFound('Routine');
-    return { row, input: bulkRoutineInput(storedInput(row), effectiveRoutineOf(loads.inheritance, id)?.routine, changes, id) };
+    return { row, input: bulkRoutineInput(storedInput(row), effectiveRoutineOf(loads.inheritance, id)?.routine, changes, id, unique) };
   });
   // A new project for all: they move together, the links between them stay (as a transfer of tasks).
-  const movedWith = changes.projectId !== undefined ? unique : [];
+  // Another project or parent: the selection and the sub-routines inheriting it move along, their links with them kept.
+  const moving = changes.projectId !== undefined || changes.parentId !== undefined;
+  const movedWith = moving ? [...new Set([...unique, ...(await Promise.all(unique.map(projectFollowers))).flat()])] : [];
   // « Vider » on a sub-routine only (`bulkRoutineInput`): its exceptions emptied with it.
   const clearOf = (input: RoutineInput) => (input.parentId ? changes.clearFields : undefined);
   // Put under another parent or in another project (its sub-routines inheriting the project follow it, their links
@@ -1925,6 +1997,8 @@ export async function bulkUpdateRoutines(ids: string[], changes: RoutineBulkChan
   let removed = 0;
   for (const item of checked) removed += await writtenRoutine(item, { movedWith });
   for (const lost of losses) await lost.settle();
+  // A value given or emptied: a value now their parent's (or, for their sub-routines, theirs) inherited.
+  if (routineFieldsGiven(changes).length || changes.clearFields?.length) await inheritEqualRoutineValues(unique);
   return removed;
 }
 
@@ -2417,6 +2491,8 @@ function assertAtInWindow(at: string | null | undefined, window: { fromTime: str
  * @returns {Promise<string>} Day that identifies it now.
  */
 async function saveMoves(routine: Routine, { before, moves, dead = [] }: { before: readonly RoutineException[]; moves: readonly RoutineException[]; dead?: readonly RoutineException[] }, date: string): Promise<string> {
+  // Its exceptions rewritten: a stored part unreadable would be lost.
+  assertTimingReadable(routine);
   const from = movedFrom(before, date);
   const move = moves.find((item) => item.date === from);
   // Back on its day, or cancelled: the day of its rule.
@@ -2441,6 +2517,8 @@ async function saveMoves(routine: Routine, { before, moves, dead = [] }: { befor
   await prisma.routine.update({ where: { id: routine.id }, data: await ownMovesData(routine, withDead(dead, saved)) });
   await followOccurrence(routine.id, moved.from, moved.to);
   await follow();
+  // An exception now its parent's (or, for its sub-routines, theirs): left out, inherited.
+  await inheritEqualRoutineValues([routine.id]);
   return key;
 }
 
@@ -2518,6 +2596,8 @@ function restoredMove(routine: RoutineTiming, schedules: ScheduleContext, moves:
 export async function removeRoutineMove(id: string, from: string, comments: readonly CommentSnapshot[] = [], undo = false, to: string | null = null): Promise<void> {
   const found = await findRoutine(id);
   refuseArchived(found);
+  // Its exceptions rewritten: a stored part unreadable would be lost.
+  assertTimingReadable(found);
   await placeLegacyRoutineComments([id]);
   const schedules = await loadScheduleContext();
   // Its exceptions as it goes (its parent's, inherited): those left are its own.
@@ -2540,6 +2620,8 @@ export async function removeRoutineMove(id: string, from: string, comments: read
   if (move.merged) {
     await prisma.routine.update({ where: { id }, data: await ownMovesData(found, withDead(dead, next)) });
     await putOccurrenceRows('routineId', move.mergedRows ?? [], target);
+    // Its sub-routines settled with its exceptions.
+    await inheritEqualRoutineValues([id]);
   } else {
     // Ticked on the day it went to, it stays there: a ticked occurrence is not moved.
     if (key !== from) await assertNotTicked(id, key, 'déplacer');
@@ -2728,6 +2810,8 @@ export async function changeRoutineOccurrence(
   movedRule: Recurrence | null = null,
 ): Promise<string> {
   const found = await changeableOccurrence(id, date);
+  // Its exceptions (and, for the following ones, its « quand ») rewritten: a stored part unreadable would be lost.
+  assertTimingReadable(found);
   await placeLegacyRoutineComments([id]);
   const schedules = await loadScheduleContext();
   // Its « quand » as it goes (its parent's, inherited): what the change starts from, its own from then on.
@@ -2925,6 +3009,8 @@ const NOTHING_BEFORE_REFUSAL = 'Aucune occurrence avant celle-ci : supprimez la 
  */
 export async function deleteRoutineOccurrence(id: string, date: string, scope: 'THIS' | 'FOLLOWING'): Promise<RoutineOccurrenceDeletion> {
   const found = await changeableOccurrence(id, date);
+  // Its exceptions (and, for the following ones, its « quand ») rewritten: a stored part unreadable would be lost.
+  assertTimingReadable(found);
   const schedules = await loadScheduleContext();
   // Its « quand » as it goes (its parent's, inherited): what the deletion starts from, its own from then on.
   const routine = occurrenceTiming(found, schedules);

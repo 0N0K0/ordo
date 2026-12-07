@@ -232,3 +232,64 @@ export function inheritedFieldsGiven<F extends string>(input: object, keys: Reco
   const changes = (key: string) => given[key] !== undefined && !(/^(add|remove)/.test(key) && (given[key] === null || (Array.isArray(given[key]) && !given[key].length)));
   return (Object.keys(keys) as F[]).filter((field) => keys[field].some(changes));
 }
+
+/**
+ * A value as compared with another (`sameInheritedValue`): a list without its order, an object without the order of
+ * its keys (and its empty values), a date by its instant, an empty value as none.
+ * @param {unknown} value Value.
+ * @returns {unknown} Comparable value (JSON).
+ */
+function comparable(value: unknown): unknown {
+  if (isEmptyValue(value) || (isPlainObject(value) && Object.values(value).every(isEmptyValue))) return null;
+  if (value instanceof Date) return value.toISOString();
+  if (Array.isArray(value)) return value.map(comparable).map((item) => JSON.stringify(item)).sort();
+  if (isPlainObject(value)) {
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .flatMap((key) => (isEmptyValue(value[key]) ? [] : [[key, comparable(value[key])]])),
+    );
+  }
+  // A decimal of the database (`toJSON`) as its number.
+  if (typeof value === 'object' && value !== null && 'toNumber' in value && typeof value.toNumber === 'function') return value.toNumber();
+  return value;
+}
+
+/**
+ * Whether two values of a field are the same as shown: lists without their order, objects without the order of their
+ * keys, empty equal to empty.
+ * @param {unknown} a Value.
+ * @param {unknown} b Value.
+ * @returns {boolean} The same.
+ */
+export const sameInheritedValue = (a: unknown, b: unknown): boolean => JSON.stringify(comparable(a)) === JSON.stringify(comparable(b));
+
+/**
+ * Fields of an item with a parent whose own value is the one it would inherit (`inheritedOf`: its values with the
+ * field inherited; empty equal to empty): they become inherited. A group of fields inherited together (the repetition
+ * of a routine) does only when each of its fields not inherited yet is the same.
+ * @param {T} item Item (its own values).
+ * @param {Partial<Record<F, readonly (keyof T)[]>>} columns Columns of each field compared (the combined ones left out).
+ * @param {(field: F) => Partial<T>} inheritedOf Values the item would go by with the field inherited.
+ * @param {readonly (readonly F[])[]} [groups] Fields inherited together. Optional. Default = none.
+ * @returns {F[]} Fields to inherit, in the order of `columns`.
+ */
+export function fieldsEqualToInherited<T extends InheritingItem, F extends string>(
+  item: T,
+  columns: Partial<Record<F, readonly (keyof T)[]>>,
+  inheritedOf: (field: F) => Partial<T>,
+  groups: readonly (readonly F[])[] = [],
+): F[] {
+  if (!item.parentId) return [];
+  const fields = (Object.keys(columns) as F[]).filter((field) => !marksInherited(item, field));
+  const equal = new Set(
+    fields.filter((field) => {
+      const inherited = inheritedOf(field);
+      return columns[field]!.every((key) => sameInheritedValue(item[key], inherited[key]));
+    }),
+  );
+  return fields.filter((field) => {
+    const group = groups.find((members) => members.includes(field));
+    return equal.has(field) && (!group || group.every((member) => marksInherited(item, member) || equal.has(member)));
+  });
+}

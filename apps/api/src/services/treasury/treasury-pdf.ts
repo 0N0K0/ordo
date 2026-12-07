@@ -39,7 +39,8 @@ const statementSchema = z
   .refine((period) => period.to <= addDays(period.from, 366 * 10), { path: ['to'], message: 'Dix ans au plus.' });
 type StatementInput = z.input<typeof statementSchema>;
 
-const COLORS = { ...PDF_TEXT, ...PDF_TABLE, month: PDF_TABLE.group, in: '#2b8a3e', out: '#c92a2a' };
+// Money in green, money out orange, as on screen.
+const COLORS = { ...PDF_TEXT, ...PDF_TABLE, month: PDF_TABLE.group, in: '#2b8a3e', out: '#e8590c' };
 const PAD = 4;
 const FONT_SIZE = 7.5;
 

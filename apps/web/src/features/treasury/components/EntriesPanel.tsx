@@ -1,3 +1,4 @@
+import { signedText } from '../../../components/money/signed-text';
 import { toggledIn } from '../../../lib/sets';
 import { openFormPanel } from '../../../components/panels/panels';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -30,7 +31,7 @@ import { StatementForm } from './StatementForm';
 import { StatementImport } from './StatementImport';
 import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
-import { SignedAmountCell } from '../../../components/money/SignedAmount';
+import { SignedAmount, SignedAmountCell } from '../../../components/money/SignedAmount';
 import { useDeleteEntries } from '../hooks/use-delete-entries';
 
 /**
@@ -138,7 +139,7 @@ export function EntriesPanel({ accounts, onEdit, onDuplicate }: EntriesPanelProp
               {actual.length > 0 && (
                 <Stack gap={0} ml="auto" align="flex-end">
                   <Text size="sm" c="dimmed">
-                    Entrées {fmt.money(totals.incoming)} · Sorties {fmt.money(totals.outgoing)}
+                    Entrées <SignedAmount size="sm" value={totals.incoming} /> · Sorties <SignedAmount size="sm" value={-totals.outgoing} />
                   </Text>
                   {totals.offset > 0 && (
                     <Text size="xs" c="dimmed">
@@ -152,7 +153,7 @@ export function EntriesPanel({ accounts, onEdit, onDuplicate }: EntriesPanelProp
         }}
         groupSummary={(rows) => {
           const groupTotals = periodTotals(rows);
-          return `+${fmt.money(groupTotals.incoming)} · −${fmt.money(groupTotals.outgoing)}`;
+          return `${signedText(groupTotals.incoming)} · ${signedText(-groupTotals.outgoing)}`;
         }}
         isArchived={(entry) => entry.archived}
         cells={(entry) =>

@@ -4,7 +4,7 @@ import type { SaveCallbacks } from '../../../components/recurrence/undoable-save
 import type { Recurrence, TreasuryAllocationInput } from '@ordo/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
-import { cachedItem } from '../../../lib/mutation';
+import { cachedItem } from '../../../api/mutation';
 import { copyName } from '../../../lib/text';
 import { treasuryKey, useTreasuryMutations, type ForecastEntry, type TreasuryEntry } from '../api';
 import { newSplitLine, type LineLink, type LineValues } from './lines';

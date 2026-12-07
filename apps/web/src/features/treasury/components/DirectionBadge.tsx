@@ -3,7 +3,7 @@ import type { TreasuryDirection } from '@ordo/shared';
 import { DIRECTION_COLORS, DIRECTION_LABELS } from '../lib/direction';
 
 /**
- * Direction of money (of a budget, of what a payment method serves): « Entrée » in green, « Sortie » in red.
+ * Direction of money (of a budget, of what a payment method serves): « Entrée » in green, « Sortie » in orange.
  * @param {{ direction: string | undefined, plural?: boolean }} props Direction (none: nothing shown), and whether it reads « Entrées » / « Sorties ». Optional plural. Default = false.
  * @returns {JSX.Element | null} Badge.
  */

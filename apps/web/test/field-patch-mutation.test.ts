@@ -1,6 +1,6 @@
 import { MutationObserver, QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
-import { invalidatingMutationOptions, touchedKeys } from '../src/lib/mutation';
+import { invalidatingMutationOptions, touchedKeys } from '../src/api/mutation';
 import { patchedById, replacedById } from '../src/lib/sets';
 
 interface Item {

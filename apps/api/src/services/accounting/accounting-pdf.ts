@@ -52,17 +52,20 @@ interface TextBlock {
 }
 
 /**
- * Markdown as printable blocks: headings, list items and paragraphs, inline marks removed.
+ * Markdown as printable blocks: headings, list items and paragraphs, inline marks removed; a link printed with its
+ * address, but a link of the app (a file attached, a task reference) with its text alone.
  * @param {string} markdown Markdown.
  * @returns {TextBlock[]} Blocks.
  */
-function markdownBlocks(markdown: string): TextBlock[] {
+export function markdownBlocks(markdown: string): TextBlock[] {
   const blocks: TextBlock[] = [];
   let paragraph: string[] = [];
 
   const inline = (text: string) =>
     text
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      // A link of the app (a file attached, a task: « /api/… », « ?task=… ») is no address for the reader: its text alone.
+      .replace(/\[([^\]]+)\]\(([/?][^)]*)\)/g, '$1')
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)')
       .replace(/(\*\*|__)(.+?)\1/g, '$2')
       .replace(/\*(.+?)\*/g, '$1')
@@ -710,9 +713,13 @@ function writeHeader(
    */
   const websiteUrl = (website: string) => (/^https?:\/\//i.test(website) ? website : `https://${website}`);
 
-  // Groups apart from each other: identifiers, address, contact.
+  // Its legal identity: « SASU au capital de 1 000 € », « RCS Lyon 912 345 678 ».
+  const legalForm = [seller.legalForm?.trim(), seller.capital?.trim() && `au capital de ${seller.capital.trim()}`].filter(Boolean).join(' ');
+  // Groups apart from each other: legal identity and identifiers, address, contact.
   const sellerGroups: SellerLine[][] = [
     [
+      ...(legalForm ? [{ type: 'text' as const, text: legalForm }] : []),
+      ...(seller.registration?.trim() ? [{ type: 'text' as const, text: seller.registration.trim() }] : []),
       ...(seller.siret ? [{ type: 'text' as const, text: `SIRET ${seller.siret}` }] : seller.siren ? [{ type: 'text' as const, text: `SIREN ${seller.siren}` }] : []),
       ...(seller.activityCode ? [{ type: 'text' as const, text: `Code APE ${seller.activityCode}` }] : []),
       ...(seller.vatNumber ? [{ type: 'text' as const, text: `TVA ${seller.vatNumber}` }] : []),

@@ -1,3 +1,4 @@
+import { signedColor } from '../../../components/money/signed-text';
 import { Text } from '@mantine/core';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import * as fmt from '../../../lib/format';
@@ -26,7 +27,7 @@ export function AccountsSettings() {
       renderBadges={(account) => (
         <>
           <Text size="xs" c="dimmed">
-            <Text span inherit fw={600} c={account.balance < 0 ? 'red' : undefined}>
+            <Text span inherit fw={600} c={account.balance < 0 ? signedColor(account.balance) : undefined}>
               {fmt.money(account.balance)}
             </Text>{' '}
             aujourd’hui · {fmt.money(account.openingBalance)} au {fmt.day(account.openingDate)}

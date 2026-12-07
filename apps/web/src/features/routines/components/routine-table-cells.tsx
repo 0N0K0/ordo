@@ -3,7 +3,7 @@ import { entrySeconds, exceptionDay, formatClock, formatDuration, routineSchema 
 import { ArrowBendUpRightIcon } from '@phosphor-icons/react';
 import { parisToday, parisParts } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { TimerToggle } from '../../time/components/TimerToggle';
 import { routineTimer, type TimeEntry } from '../../time/api';
 import { AddRowField } from '../../../components/data-table/cells/AddRowField';

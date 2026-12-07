@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router';
-import { useSetParams } from '../../lib/search-params';
+import { useSetParams } from '../../hooks/use-search-params';
 
 /** Change of a tab kept in the address: the tab (null: the fallback), with other parameters changed at once (null removes one), `only` dropping the others. */
 export type UrlTabChange = (tab: string | null, changes?: Record<string, string | null | undefined>, options?: { only?: boolean }) => void;

@@ -1,13 +1,13 @@
 import { unarchived } from '../../../lib/archive';
 import { byPosition, subtreeOf } from '@ordo/shared';
-import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { patchedById, replacedById } from '../../../lib/sets';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { tasksQueryKey } from '../../tasks/api';
-import { accountingQueryKey } from '../../../lib/query-keys';
+import { accountingQueryKey } from '../../../api/query-keys';
 import { graphql } from '../../../graphql';
 import type { ClientFieldsFragment, LabelFieldsFragment, ProjectFieldsFragment, ProjectStatusFieldsFragment, ProjectTreeQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 
 export type Client = ClientFieldsFragment;
 export type Project = ProjectFieldsFragment;

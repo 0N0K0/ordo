@@ -2,7 +2,7 @@ import { calendarRingPage, reminderDayRange, routinesRingPage, workspaceRingPage
 import { useEffect } from 'react';
 import { graphql } from '../../../graphql';
 import type { ElsewhereAlarmsQuery, ElsewhereRemindersQuery } from '../../../graphql/graphql';
-import { executeIn } from '../../../lib/graphql-client';
+import { executeIn } from '../../../api/graphql-client';
 import { dueAlarms, ringAlarm, ringReminders, ringTaskReminders, type RingLink } from '../../alarms/components/ring';
 import { ringRoutineReminders } from '../../alarms/lib/ring-routines';
 import { ringBirthdayReminders, ringEphemerisReminders } from '../../alarms/lib/ring-calendar';

@@ -1,7 +1,7 @@
 import { workspacesQueryKey } from '../features/workspaces/api';
 import { DEFAULT_WEEK, readWeek, type WeekSpan } from '@ordo/shared';
 import type { WorkspacesQuery } from '../graphql/graphql';
-import { queryClient } from './query-client';
+import { queryClient } from '../api/query-client';
 
 /**
  * Week of the workspace the app shows (its first and last days), read from the loaded workspaces (they load before

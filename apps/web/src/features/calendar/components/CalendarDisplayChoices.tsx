@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from 'react';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { useActiveWorkspace } from '../../workspaces/api';
 import type { LayerChoice } from '../lib/layer-label';
-import { EPHEMERIDES_TITLE, schedulesTitle } from '../lib/schedule-text';
+import { schedulesAndEphemeridesTitle } from '../lib/schedule-text';
 import { HiddenChecklist } from './HiddenChecklist';
 
 /** What the display choices change: the kinds of items shown, and the calendars and schedules left out. */
@@ -35,7 +35,7 @@ interface CalendarDisplayChoicesProps {
  */
 export function CalendarDisplayChoices({ shown, calendars, schedules, alsoLabel, onChange, children }: CalendarDisplayChoicesProps) {
   const { perso } = useActiveWorkspace();
-  const schedulesLabel = `${schedulesTitle(perso)} et ${EPHEMERIDES_TITLE.toLowerCase()}`;
+  const schedulesLabel = schedulesAndEphemeridesTitle(perso);
   const hiddenCalendars = useMemo(() => new Set(shown.hiddenCalendarIds), [shown.hiddenCalendarIds]);
   const hiddenSchedules = useMemo(() => new Set(shown.hiddenScheduleIds), [shown.hiddenScheduleIds]);
   const kinds: [keyof CalendarDisplayChoice, string, boolean | undefined][] = [

@@ -1,3 +1,4 @@
+import { signedText } from '../../../components/money/signed-text';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { memberOrRelation, memberOrRelationKey, memberRelationOptions, parsePersonKey, ME_KEY } from '../../../components/people/people-keys';
 import { unarchived } from '../../../lib/archive';
@@ -145,7 +146,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
               <Text size="sm" c="dimmed">
                 Non réparti :{' '}
                 <Text span inherit fw={600} ff="monospace" c="var(--mantine-color-text)">
-                  {fmt.moneyCents(remainder)}
+                  {signedText(remainder, fmt.moneyCents)}
                 </Text>
               </Text>
             )}

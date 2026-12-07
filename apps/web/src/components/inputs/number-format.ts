@@ -37,3 +37,16 @@ export function optionalNumberProps<V extends Record<string, unknown>, K extends
     onChange: (value: string | number) => form.setFieldValue(field, optionalNumber(value) as never),
   };
 }
+
+/**
+ * Whole number a field of a bounded number keeps once left (`CountInput`): what was typed rounded and brought within
+ * its bounds (below `min` kept as typed when `unbounded`), `fallback` when nothing (or no number) was typed.
+ * @param {string | number} typed What the field holds.
+ * @param {{ min: number, max: number, fallback: number, unbounded?: boolean }} bounds Bounds, value of an empty field.
+ * @returns {number} Number.
+ */
+export function countLeft(typed: string | number, { min, max, fallback, unbounded = false }: { min: number; max: number; fallback: number; unbounded?: boolean }): number {
+  const number = typeof typed === 'number' ? Math.round(typed) : Number.NaN;
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, unbounded ? number : Math.max(min, number));
+}

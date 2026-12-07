@@ -37,6 +37,7 @@ import {
   shortTextSchema,
   ruleApart,
   ruleEndedBefore,
+  prunedExceptions,
   ruleExceptions,
   withException,
   withExceptions,
@@ -261,7 +262,24 @@ type ExceptionRow = { date: Date; to: Date | null; reason: string | null; cancel
  * @returns {R | undefined} Row.
  */
 export function exceptionRowOn<R extends { date: Date; to: Date | null }>(rows: readonly R[], date: string): R | undefined {
-  return rows.find((row) => formatDay(row.date) === date && !row.to) ?? rows.find((row) => row.to !== null && formatDay(row.date) <= date && date <= formatDay(row.to));
+  return exceptionRowsByDay(rows)(date);
+}
+
+/**
+ * Exception rows of an event indexed once (`exceptionRowOn` for many days): the row of a day found by its day, those of
+ * a period among the periods only.
+ * @template {{ date: Date, to: Date | null }} R
+ * @param {readonly R[]} rows Exception rows of the event.
+ * @returns {(date: string) => R | undefined} Row of a day: its own, else the period it is in.
+ */
+export function exceptionRowsByDay<R extends { date: Date; to: Date | null }>(rows: readonly R[]): (date: string) => R | undefined {
+  const days = new Map<string, R>();
+  const periods: { row: R; from: string; to: string }[] = [];
+  for (const row of rows) {
+    if (row.to) periods.push({ row, from: formatDay(row.date), to: formatDay(row.to) });
+    else if (!days.has(formatDay(row.date))) days.set(formatDay(row.date), row);
+  }
+  return (date) => days.get(date) ?? periods.find((period) => period.from <= date && date <= period.to)?.row;
 }
 
 /**
@@ -415,7 +433,10 @@ async function routineLinksLost(event: EventWithRelations, gone: (day: string) =
   return held.filter((link) => {
     const occurrence = linkedEventOccurrence(occurrences, link.day);
     if (replaced) return (occurrence ?? link.day) >= replaced.from && (link.day < replaced.kept.from || link.day > replaced.kept.to);
-    return occurrence !== null && gone(occurrence);
+    if (occurrence !== null) return gone(occurrence);
+    // Several occurrences shown on its day: lost when all of them are.
+    const shown = occurrencesShowing(occurrences, link.day);
+    return shown.length > 0 && shown.every((other) => other.occurrenceDate !== null && gone(other.occurrenceDate));
   });
 }
 
@@ -481,9 +502,10 @@ async function saveRoutineLinks(eventId: string, given: readonly { routineId: st
  * @param {EventWithRelations} event Event, as it was before the change (its exceptions tell the days of its occurrences).
  * @param {string | null} from First occurrence moved (the day that identifies it); null: every link.
  * @param {number} shift Days moved.
- * @param {string | ((day: string, occurrence: string | null) => string | null)} [to] Event they go to, or the event of
- * each one by the new day it shows on and the day that identifies its occurrence once moved (null: none followed); a
- * null event: the link goes, with its occurrence lost by the change. Optional. Default = the same.
+ * @param {string | ((day: string, occurrence: string | null, shown: readonly string[]) => string | null)} [to] Event they
+ * go to, or the event of each one by the new day it shows on, the day that identifies its occurrence once moved (null:
+ * none followed) and those of the occurrences shown on its day once moved (several: none followed); a null event: the
+ * link goes, with its occurrence lost by the change. Optional. Default = the same.
  * @returns {Promise<void>}
  */
 async function moveRoutineLinks(
@@ -491,7 +513,7 @@ async function moveRoutineLinks(
   event: EventWithRelations,
   from: string | null,
   shift: number,
-  to: string | ((day: string, occurrence: string | null) => string | null) = event.id,
+  to: string | ((day: string, occurrence: string | null, shown: readonly string[]) => string | null) = event.id,
 ): Promise<void> {
   if (shift === 0 && to === event.id) return;
   const targetOf = typeof to === 'string' ? () => to : to;
@@ -499,11 +521,12 @@ async function moveRoutineLinks(
   const moving = held.flatMap((link) => {
     const occurrence = linkedEventOccurrence(occurrences, link.day);
     if (from && (occurrence ?? link.day) < from) return [];
-    return [{ id: link.id, occurrence: occurrence && addDays(occurrence, shift), ...shiftedRoutineLink({ routineId: link.routineId, date: formatDay(link.date) }, link.day, shift) }];
+    const shown = occurrence ? [] : occurrencesShowing(occurrences, link.day).flatMap((other) => (other.occurrenceDate ? [addDays(other.occurrenceDate, shift)] : []));
+    return [{ id: link.id, occurrence: occurrence && addDays(occurrence, shift), shown, ...shiftedRoutineLink({ routineId: link.routineId, date: formatDay(link.date) }, link.day, shift) }];
   });
   if (!moving.length) return;
   await tx.calendarEventRoutine.deleteMany({ where: { id: { in: moving.map((link) => link.id) } } });
-  for (const [target, group] of groupBy(moving, (link) => targetOf(link.shownDate, link.occurrence))) {
+  for (const [target, group] of groupBy(moving, (link) => targetOf(link.shownDate, link.occurrence, link.shown))) {
     if (target === null) continue;
     const links = shift === 0 ? group.map(({ routineId, date }) => ({ routineId, date })) : await resolveRoutineLinks(group);
     await tx.calendarEventRoutine.createMany({
@@ -896,6 +919,8 @@ async function endSeriesBefore(event: CalendarEvent, rule: Recurrence, date: str
   await tx.calendarEventException.deleteMany({ where: { eventId: event.id, date: { gte: parseDay(date) } } });
   // A period reaching it ends the day before.
   await periodsEndedBefore(tx, event.id, date);
+  // Its count kept, it may end before an exception of its own: no longer a day of it.
+  await pruneEventExceptions(event.id, tx);
 }
 
 /**
@@ -1072,8 +1097,25 @@ export async function updateCalendarEvent(
       throw error;
     }
     assertLossConfirmed(losses, confirmLoss);
+    await pruneEventExceptions(saved.id);
     return saved;
   });
+}
+
+/**
+ * Removes the exceptions of an event that are no longer days of its rule once saved or cut (`prunedExceptions`, as the
+ * other repetitions do): a day that becomes a day of the rule again has none.
+ * @param {string} id Event.
+ * @param {Prisma.TransactionClient | typeof prisma} [client] Client or transaction. Optional. Default = the client of the workspace.
+ * @returns {Promise<void>}
+ */
+async function pruneEventExceptions(id: string, client: Prisma.TransactionClient | typeof prisma = prisma): Promise<void> {
+  const event = await client.calendarEvent.findUnique({ where: { id }, include: { exceptions: { select: EXCEPTION_ROW_SELECT } } });
+  const rule = event && eventRule(event);
+  if (!event || !rule || !event.exceptions.length) return;
+  const kept = new Set(ruleExceptions(prunedExceptions(rule, formatDay(event.startDate))).map((exception) => exception.date));
+  const gone = event.exceptions.filter((row) => !kept.has(formatDay(row.date)));
+  if (gone.length) await client.calendarEventException.deleteMany({ where: { eventId: id, date: { in: gone.map((row) => row.date) } } });
 }
 
 /**
@@ -1495,8 +1537,13 @@ async function followSeries(
     );
   }
   // A link of an occurrence goes to the series of that occurrence, as its comments (none has it: it goes with its
-  // comments); one of no occurrence, by its day.
-  await moveRoutineLinks(tx, event, from, shift, (day, occurrence) => (occurrence ? (seriesHolding(targets, occurrence)?.to ?? null) : targetOn(targets, day, change.span).to));
+  // comments); one of a day showing several occurrences goes with them when none is left (counted lost,
+  // `routineLinksLost`), else by its day, as one of no occurrence.
+  await moveRoutineLinks(tx, event, from, shift, (day, occurrence, shown) => {
+    if (occurrence) return seriesHolding(targets, occurrence)?.to ?? null;
+    if (shown.length && shown.every((other) => !seriesHolding(targets, other))) return null;
+    return targetOn(targets, day, change.span).to;
+  });
 }
 
 /**
@@ -1638,13 +1685,25 @@ export async function goneOccurrences(id: string, scope: EventScope, occurrenceD
 /**
  * Deletes an event, or for a recurring one: one occurrence, it and the following ones, or the whole series. The times
  * left with nothing attached are deleted first (billed ones kept), the times on the
- * occurrences deleted leave them, and their comments, checklists and the routine links of their days are deleted.
+ * occurrences deleted leave them, and their comments, checklists and the routine links of their days are deleted. All
+ * or nothing: a day of a period standing apart from it first is undone with the rest.
  * @param {string} id Event id.
  * @param {EventScope} scope Scope.
  * @param {string | null} [occurrenceDate] Occurrence. Optional for a one-off event.
  * @returns {Promise<void>}
  */
-export async function deleteCalendarEvent(id: string, scope: EventScope, occurrenceDate?: string | null): Promise<void> {
+export function deleteCalendarEvent(id: string, scope: EventScope, occurrenceDate?: string | null): Promise<void> {
+  return inTransaction(() => deletedCalendarEvent(id, scope, occurrenceDate));
+}
+
+/**
+ * Deletes an event or some of its occurrences (`deleteCalendarEvent`), in its transaction.
+ * @param {string} id Event id.
+ * @param {EventScope} scope Scope.
+ * @param {string | null} [occurrenceDate] Occurrence. Optional for a one-off event.
+ * @returns {Promise<void>}
+ */
+async function deletedCalendarEvent(id: string, scope: EventScope, occurrenceDate?: string | null): Promise<void> {
   const event = await findEvent(id);
   const occurrence = occurrenceOf(event, occurrenceDate);
   const gone = await goneOccurrences(id, scope, occurrenceDate);
@@ -2049,16 +2108,19 @@ function seriesOccurrences(event: EventWithRelations, from: string, to: string):
   // Moved occurrences may come from a little outside the period.
   const longest = Math.max(span, rule?.duration ? maxSpanDays(rule.duration) : 0);
   const near: (string | null)[] = rule ? occurrenceDates(rule, formatDay(event.startDate), addDays(from, -longest - 62), addDays(to, 62)) : [null];
+  const nearDays = new Set(near);
+  // Each day's exception row found by its day (the rows read once).
+  const rowOn = exceptionRowsByDay(event.exceptions);
   // Occurrences moved alone into the period from further away (one of the rule's days).
   const far = rule
     ? event.exceptions
         .filter((change) => !change.cancelled && change.startDate && formatDay(change.startDate) <= to && formatDay(change.endDate ?? change.startDate) >= from)
         .map((change) => formatDay(change.date))
-        .filter((date) => !near.includes(date) && occursOn(rule, formatDay(event.startDate), date))
+        .filter((date) => !nearDays.has(date) && occursOn(rule, formatDay(event.startDate), date))
     : [];
   const dates = [...near, ...far];
   for (const date of dates) {
-    const change = date ? exceptionRowOn(event.exceptions, date) : undefined;
+    const change = date ? rowOn(date) : undefined;
     if (change?.cancelled) continue;
     const occurrence = toOccurrence(event, date, change);
     if (archived && occurrence.startDate >= archived) continue;
@@ -2169,7 +2231,21 @@ async function findEventWithRelations(id: string): Promise<EventWithRelations> {
  * @param {boolean} [confirmLoss] Loss confirmed (true), to confirm (false). Optional. Default = no question (internal change).
  * @returns {Promise<void>}
  */
-export async function setEventCalledOff(id: string, scope: EventScope, occurrenceDate: string | null | undefined, calledOff: boolean, confirmLoss?: boolean): Promise<void> {
+export function setEventCalledOff(id: string, scope: EventScope, occurrenceDate: string | null | undefined, calledOff: boolean, confirmLoss?: boolean): Promise<void> {
+  // All or nothing: a day of a period standing apart from it first is undone with the rest (a loss unconfirmed).
+  return inTransaction(() => calledOffEvent(id, scope, occurrenceDate, calledOff, confirmLoss));
+}
+
+/**
+ * Cancels or restores an event or some of its occurrences (`setEventCalledOff`), in its transaction.
+ * @param {string} id Event id.
+ * @param {EventScope} scope Scope.
+ * @param {string | null | undefined} occurrenceDate Occurrence. Optional for a one-off event.
+ * @param {boolean} calledOff Cancelled (true) or restored (false).
+ * @param {boolean} [confirmLoss] Loss confirmed (true), to confirm (false). Optional.
+ * @returns {Promise<void>}
+ */
+async function calledOffEvent(id: string, scope: EventScope, occurrenceDate: string | null | undefined, calledOff: boolean, confirmLoss?: boolean): Promise<void> {
   const event = await findEventWithRelations(id);
   await assertEventWritable(event);
   const occurrence = occurrenceOf(event, occurrenceDate);

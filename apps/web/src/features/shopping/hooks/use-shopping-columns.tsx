@@ -255,6 +255,7 @@ export function useShoppingItemColumns(list: ShoppingList | undefined): DataColu
       categories: data?.shoppingCategories ?? [],
       stores: data?.shoppingStores ?? [],
       storages: data?.shoppingStorages ?? [],
+      units: data?.shoppingUnits ?? [],
       members: people.members,
       relations: people.relations,
       archivedPeople: people.archived,
@@ -321,7 +322,7 @@ export function useBaseListColumns(baseList: ShoppingBaseList | null, products: 
     products.map((product) => product.id),
   );
   return itemColumns<ShoppingProduct>(
-    { categories, stores: data?.shoppingStores ?? [], storages: data?.shoppingStorages ?? [], members: people.members, relations: people.relations, archivedPeople: people.archived },
+    { categories, stores: data?.shoppingStores ?? [], storages: data?.shoppingStorages ?? [], units: data?.shoppingUnits ?? [], members: people.members, relations: people.relations, archivedPeople: people.archived },
     [
       commentColumn<ShoppingProduct>(
         productComments,

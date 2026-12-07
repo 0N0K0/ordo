@@ -23,11 +23,8 @@ async function parseAlarm(input: AlarmInput, current: Alarm | null = null) {
     // Fields that do not apply to the type are cleared.
     startDate: tracking ? null : parseOptionalDay(alarm.startDate),
     time: tracking ? null : alarm.time,
-    endDate: tracking ? null : parseOptionalDay(alarm.endDate),
     minutes: tracking ? alarm.minutes : null,
-    weekdays: alarm.frequency === 'WEEKLY' ? [...new Set(alarm.weekdays)].sort() : [],
-    // The common repetition (its rhythm alone) and its exceptions apart; none: once (or, for an alarm saved before it,
-    // its former fields).
+    // The common repetition (its rhythm alone) and its exceptions apart; none: once.
     ...repetitionData(tracking ? null : alarm.recurrence, alarm.exceptions, current?.exceptions, alarm.startDate),
   };
 }
@@ -42,7 +39,7 @@ export async function createAlarm(input: AlarmInput): Promise<Alarm> {
 }
 
 /** Columns of an alarm making its programming: one changed, it starts afresh (`lastFiredAt`). */
-const PROGRAMMING = ['type', 'startDate', 'time', 'frequency', 'interval', 'weekdays', 'endDate', 'recurrence', 'exceptions', 'minutes', 'enabled'] as const;
+const PROGRAMMING = ['type', 'startDate', 'time', 'recurrence', 'exceptions', 'minutes', 'enabled'] as const;
 
 /**
  * Changes some fields of an alarm (its panel, saved field by field): its fields as stored with those given (`undefined`:
@@ -60,10 +57,6 @@ export async function patchAlarm(id: string, changes: Partial<AlarmInput>): Prom
     type: current.type,
     startDate: formatOptionalDay(current.startDate) as AlarmInput['startDate'],
     time: current.time,
-    frequency: current.frequency,
-    interval: current.interval,
-    weekdays: current.weekdays,
-    endDate: formatOptionalDay(current.endDate) as AlarmInput['endDate'],
     recurrence: current.recurrence as AlarmInput['recurrence'],
     minutes: current.minutes,
     projectId: current.projectId,

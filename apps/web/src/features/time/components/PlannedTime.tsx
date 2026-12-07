@@ -3,10 +3,10 @@ import { addDays, daysBetween, entrySecondsWithin, formatDuration, plannedSlots,
 import { useMemo } from 'react';
 import { parisMidnight } from '../../../lib/dates';
 import { useWorkingHours } from '../../calendar/api';
-import { schedulesTitle } from '../../calendar/lib/schedule-text';
+import { schedulesAndEphemeridesTitle, schedulesTitle } from '../../calendar/lib/schedule-text';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useTimeEntriesSince } from '../api';
-import { useNow, useToday } from '../../../lib/use-now';
+import { useNow, useToday } from '../../../hooks/use-now';
 import * as fmt from '../../../lib/format';
 import { currentWeek } from '../../../lib/week';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
@@ -103,7 +103,7 @@ export function PlannedTime() {
           })}
         </SimpleGrid>
         <Text size="xs" c="dimmed">
-          Temps prévu par vos {schedulesTitle(perso).toLowerCase()} (Agenda › {schedulesTitle(perso)}), hors pauses.
+          Temps prévu par vos {schedulesTitle(perso).toLowerCase()} (Agenda › Ajouter › {schedulesAndEphemeridesTitle(perso)}), hors pauses.
         </Text>
       </Stack>
     </SettingsSection>

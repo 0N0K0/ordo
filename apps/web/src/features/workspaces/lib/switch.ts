@@ -1,4 +1,4 @@
-import { pinWorkspace } from '../../../lib/graphql-client';
+import { pinWorkspace } from '../../../api/graphql-client';
 import { PAGES } from '../../../app/pages';
 
 /** Cookie naming the workspace shown (read by the API, links and downloads included). */

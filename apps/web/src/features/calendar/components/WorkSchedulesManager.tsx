@@ -9,12 +9,13 @@ import { DEFAULT_SCHEDULE_KIND_LABEL, firstIssue, readReminders, readScheduleCas
 import { CalendarStarIcon, ClockIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { RemindersSelect } from '../../../components/inputs/RemindersSelect';
 import { useQueryClient } from '@tanstack/react-query';
-import { cachedItem } from '../../../lib/mutation';
+import { cachedItem } from '../../../api/mutation';
 import type { WorkSchedulesQuery } from '../../../graphql/graphql';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { EditableDate, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
-import { useDataView } from '../../../components/data-table/views/use-data-view';
+import { conditionFilter, useDataView } from '../../../components/data-table/views/use-data-view';
+import { useEffect, useRef } from 'react';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { readOnlyCells } from '../../../components/data-table/table/data-table';
 import { parisToday } from '../../../lib/dates';
@@ -30,7 +31,7 @@ import { calendarQueryKey, useDefaultScheduleKind, useScheduleTypes, useSlotSour
 import { archiveEntry } from '../../../lib/archive';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ScheduleRepetition } from './ScheduleRepetition';
-import { describeScheduleCase, EPHEMERIDES_TITLE, newScheduleCase, scheduleExceptionText, schedulesTitle } from '../lib/schedule-text';
+import { describeScheduleCase, EPHEMERIDES_TITLE, newScheduleCase, scheduleExceptionText, schedulesAndEphemeridesTitle, schedulesTitle } from '../lib/schedule-text';
 import { EPHEMERIS_COLOR } from '../lib/calendar-events';
 import { useScheduleConversion } from '../hooks/use-schedule-conversion';
 import { Comments } from '../../comments/components/Comments';
@@ -44,6 +45,7 @@ import { followBounds } from '../../../components/inputs/date-range';
 import { UnavailableSwitch } from './UnavailableSwitch';
 import { NO_KIND, NO_KIND_LABEL, scheduleRows, useScheduleColumns, type ScheduleRow } from '../hooks/use-schedule-columns';
 import { LabelField } from '../../../components/inputs/LabelField';
+import { TableSkeleton } from '../../../components/feedback/Skeletons';
 import { openScheduleForm } from '../lib/open-schedules';
 
 interface ScheduleValues extends Record<string, unknown> {
@@ -92,8 +94,8 @@ const wordsOf = (ephemeris: boolean, perso: boolean) =>
 /**
  * Schedule form: label, kind, period, its cases (days and hours), and exceptions (a period with cases of its own,
  * edited the same way, or none: a pause). Rhythms ("every n weeks"…) are offered only when the period is long enough.
- * New schedules are created by its button; an existing one is saved field by field (the whole schedule
- * each time; occurrences of routines a change makes disappear confirmed first, declined: put back), read only once
+ * New schedules are created by its button; an existing one is saved field by field (only the fields changed each
+ * time; occurrences of routines a change makes disappear confirmed first, declined: put back), read only once
  * archived. An éphéméride is the same form, its kinds those of éphémérides, with its reminders; a new one
  * lasts today, the whole day. « Indisponible » is set here without kind, on the kind otherwise (shown, read only).
  * @param {{ schedule?: WorkSchedule, ephemeris: boolean, onDone: () => void }} props Component props.
@@ -146,8 +148,9 @@ export function ScheduleForm({ schedule, ephemeris, onDone }: { schedule?: WorkS
         <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
           <Stack gap="md">
             {schedule && !readOnly && <SaveStatus saving={saving} />}
+            {/* The label on its own line: kept at the top while the form scrolls. */}
+            <LabelField data-autofocus placeholder={ephemeris ? 'Vacances, Noël, Anniversaire de Léa…' : undefined} {...form.getInputProps('label')} />
             <Group grow align="flex-start">
-              <LabelField sticky={false} data-autofocus placeholder={ephemeris ? 'Vacances, Noël, Anniversaire de Léa…' : undefined} {...form.getInputProps('label')} />
               <CreatableSelect
                 label="Type"
                 placeholder={ephemeris ? NO_KIND_LABEL : (defaultKind?.label ?? DEFAULT_SCHEDULE_KIND_LABEL)}
@@ -208,8 +211,10 @@ function ScheduleCasesLines({ schedule }: { schedule: { cases: unknown; startDat
  * @param {{ ephemeris?: boolean }} [props] Component props: the éphémérides instead of the créneaux. Optional.
  * @returns {JSX.Element} Manager.
  */
-export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolean }) {
-  const { columns, schedules, types, defaultKind, typeById, defaultLabel } = useScheduleColumns(ephemeris);
+export function WorkSchedulesManager({ ephemeridesOnly = false }: { ephemeridesOnly?: boolean }) {
+  const { columns, schedules, types, defaultKind, typeById, defaultLabelOf } = useScheduleColumns();
+  // Loading: a skeleton (a failure ends it: its error is told by the request).
+  const { isPending: schedulesPending } = useWorkSchedules();
   const convert = useScheduleConversion();
   const { duplicate, update } = useWorkScheduleMutations();
   const queryClient = useQueryClient();
@@ -233,24 +238,44 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
     update.mutate({ id: schedule.id, input: change }, ON_ERROR);
   };
   const { perso } = useActiveWorkspace();
-  const words = wordsOf(ephemeris, perso);
   /**
-   * Opens the form of a schedule in a side panel: a new one, or one to edit.
-   * @param {{ schedule?: WorkSchedule }} [target] Schedule to edit. Optional. Default = a new one.
+   * Words of a nature of schedules.
+   * @param {boolean} ephemeris The éphémérides.
+   * @returns {ReturnType<typeof wordsOf>} Words.
+   */
+  const wordsFor = (ephemeris: boolean) => wordsOf(ephemeris, perso);
+  /**
+   * Opens the form of a schedule in a side panel: a new one of a nature, or one to edit.
+   * @param {{ schedule?: WorkSchedule, ephemeris?: boolean }} [target] Schedule to edit, or the nature of a new one. Optional. Default = new créneaux.
    * @returns {void}
    */
-  const openForm = ({ schedule }: { schedule?: WorkSchedule } = {}) => {
+  const openForm = ({ schedule, ephemeris = false }: { schedule?: WorkSchedule; ephemeris?: boolean } = {}) => {
     if (schedule) return openScheduleForm(schedule);
-    openFormPanel(words.create, (close) => <ScheduleForm ephemeris={ephemeris} onDone={close} />, 'lg');
+    openFormPanel(wordsFor(ephemeris).create, (close) => <ScheduleForm ephemeris={ephemeris} onDone={close} />, 'lg');
   };
-  /** « Dupliquer » a schedule: saved at once with its dates, cases and type, without its exceptions, then its form opens. */
-  const duplicateSchedule: DuplicateOptions<WorkSchedule, string> = {
+  /**
+   * « Dupliquer » a schedule: saved at once with its dates, cases and type, without its exceptions, then its form opens.
+   * @param {boolean} ephemeris The nature of the schedule (its toast).
+   * @returns {DuplicateOptions<WorkSchedule, string>} Options.
+   */
+  const duplicateSchedule = (ephemeris: boolean): DuplicateOptions<WorkSchedule, string> => ({
     duplicate: (schedule) => duplicate.mutateAsync({ input: { ...scheduleInputOf(schedule), label: copyName(schedule.label), exceptions: [] }, copyOf: schedule.id }),
-    done: words.copied,
+    done: wordsFor(ephemeris).copied,
     open: (id) => {
       const copy = cachedItem(queryClient, [...calendarQueryKey, 'work-schedules'], id, (data: WorkSchedulesQuery) => data.workSchedules);
       if (copy) openForm({ schedule: copy });
     },
+  });
+  /**
+   * Words of selected rows: those of their nature when they all have the same, else « élément(s) ».
+   * @param {readonly ScheduleRow[]} rows Rows.
+   * @returns {{ one: string, many: string, feminine: boolean }} Words.
+   */
+  const rowsWords = (rows: readonly ScheduleRow[]) => {
+    const natures = new Set(rows.map(({ schedule }) => schedule.ephemeris));
+    if (natures.size !== 1) return { one: 'élément', many: 'éléments', feminine: false };
+    const [ephemeris] = natures;
+    return { ...wordsFor(ephemeris), feminine: ephemeris };
   };
   const deleteOf = useDeleteSchedules();
   /**
@@ -260,18 +285,33 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
    * @returns {SelectionAction} Action.
    */
   const deleteSchedules = (rows: ScheduleRow[], clear?: () => void) => deleteOf(rows.map((row) => row.schedule), clear);
-  const defaultColor = ephemeris ? EPHEMERIS_COLOR : (defaultKind?.color ?? null);
+  /**
+   * Colour of the schedules of a nature without kind.
+   * @param {boolean} ephemeris The éphémérides.
+   * @returns {string | null} Colour.
+   */
+  const defaultColorOf = (ephemeris: boolean) => (ephemeris ? EPHEMERIS_COLOR : (defaultKind?.color ?? null));
   const today = parisToday();
   const rows = scheduleRows(schedules ?? [], today);
+  const title = schedulesAndEphemeridesTitle(perso);
   const view = useDataView({
-    tableKey: ephemeris ? 'ephemerides' : 'work-schedules',
+    tableKey: 'work-schedules',
     getKey: ({ schedule }) => schedule.id,
     columns,
     rows,
     archived: ({ schedule }) => schedule.archived,
-    title: words.title,
-    first: [{ label: 'Toutes', config: { sorting: [{ id: 'start', desc: true }] } }],
+    title,
+    first: [{ label: 'Toutes', config: { groupBy: 'nature', sorting: [{ id: 'start', desc: true }] } }],
   });
+  // Opened from the contexts of the treasury: the éphémérides only, once the view is read (a change of its working copy).
+  const filtered = useRef(false);
+  const viewRead = view.config !== null;
+  const changeView = view.change;
+  useEffect(() => {
+    if (!ephemeridesOnly || filtered.current || !viewRead) return;
+    filtered.current = true;
+    changeView((current) => ({ ...current, filter: conditionFilter('nature', 'in', ['EPHEMERIS']) }));
+  }, [ephemeridesOnly, viewRead, changeView]);
   const cellLabelOf = bulkCellLabels(view, (row) => row.schedule.label);
   const bulk = bulkSaver<ScheduleRow, WorkSchedulePatch>(view, (row, change) => Object.keys(change).length > 0 && saveSchedule(row.schedule, change));
 
@@ -279,55 +319,71 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
     <Stack gap="md">
       <SectionHeader
         description={
-          ephemeris
-            ? 'Vacances, jours fériés, anniversaires… : affichés dans l’agenda, ils comptent dans les conditions de créneaux qui les citent, jamais dans le temps libre ni les heures de travail. Leurs types (dont les contextes du budget) sont dans les paramètres de l’agenda.'
-            : perso
-              ? 'Vos créneaux prévus, affichées dans l’agenda. Leurs types et leur affichage sont dans les paramètres de l’agenda.'
-              : 'Vos créneaux de travail prévus : affichées dans l’agenda, comparées au temps chronométré, et signalées quand un évènement tombe en dehors.'
+          perso
+            ? 'Vos créneaux prévus, affichés dans l’agenda. Les éphémérides (vacances, jours fériés, anniversaires…) aussi : elles comptent dans les conditions de créneaux qui les citent, jamais dans le temps libre. Leurs types et leur affichage sont dans les paramètres de l’agenda.'
+            : 'Vos créneaux de travail prévus : affichés dans l’agenda, comparés au temps chronométré, et signalés quand un évènement tombe en dehors. Les éphémérides (vacances, jours fériés, anniversaires…) aussi : elles comptent dans les conditions de créneaux qui les citent, jamais dans le temps libre ni les heures de travail. Leurs types (dont les contextes du budget) sont dans les paramètres de l’agenda.'
         }
         actions={
-          <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openForm()}>
-            {words.create}
+          <ActionButton
+            icon={<PlusIcon aria-hidden />}
+            menu={[
+              { label: wordsFor(false).create, icon: <ClockIcon aria-hidden />, onClick: () => openForm() },
+              { label: wordsFor(true).create, icon: <CalendarStarIcon aria-hidden />, onClick: () => openForm({ ephemeris: true }) },
+            ]}
+          >
+            Ajouter
           </ActionButton>
         }
       />
-      {!schedules?.length ? (
-        <EmptyState icon={ephemeris ? <CalendarStarIcon aria-hidden /> : <ClockIcon aria-hidden />} message={words.empty} />
+      {schedulesPending ? (
+        <TableSkeleton />
+      ) : !schedules?.length ? (
+        <EmptyState icon={<ClockIcon aria-hidden />} message="Aucun créneau ni aucune éphéméride." />
       ) : (
         <DataTable
           view={view}
           bar={{ searchLabel: 'Rechercher (libellé, type, exception)…' }}
-          selectionLabel={(count) => selectedLabel(count, [words.one, words.many], false)}
+          selectionLabel={(count) => selectedLabel(count, ['élément', 'éléments'], false)}
           isArchived={({ schedule }) => schedule.archived}
-          selectionActions={(rows, clear) => [
+          selectionActions={(rows, clear) => {
+            const selected = rowsWords(rows);
+            return [
             archiveRowsAction({
               archived: rows.every(({ schedule }) => schedule.archived),
               apply: (archived) => setArchived.mutateAsync({ ids: rows.map(({ schedule }) => schedule.id), archived }),
-              label: countOf(rows.length, words.one, words.many),
+              label: countOf(rows.length, selected.one, selected.many),
               count: rows.length,
+              feminine: selected.feminine,
               loading: setArchived.isPending,
               clear,
             }),
             deleteSchedules(rows, clear),
-          ]}
+            ];
+          }}
           highlightOnHover
           verticalSpacing="xs"
           getKey={({ schedule }) => schedule.id}
           cells={(row) => {
             const { schedule, exceptions } = row;
+            const { ephemeris } = schedule;
             const type = schedule.typeId ? typeById.get(schedule.typeId) : undefined;
+            const defaultColor = defaultColorOf(ephemeris);
             const color = type?.color ?? defaultColor ?? 'var(--mantine-color-green-6)';
+            const defaultLabel = defaultLabelOf(ephemeris);
             const typeLabel = type?.label ?? defaultLabel;
+            // Kinds of its nature only.
+            const ownTypes = (types ?? []).filter((item) => item.ephemeris === ephemeris);
             // Archived: read only.
             if (schedule.archived) {
               return {
                 ...readOnlyCells(columns, row),
+                nature: <Text size="sm">{wordsFor(ephemeris).type}</Text>,
                 label: (
                   <Group gap="xs" wrap="nowrap">
                     <Text size="sm" fw={600}>
                       {schedule.label}
                     </Text>
-                    <ArchivedBadge feminine size="xs" />
+                    <ArchivedBadge feminine={ephemeris} size="xs" />
                   </Group>
                 ),
                 type: (
@@ -340,14 +396,16 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
               };
             }
             return {
+              nature: <Text size="sm">{wordsFor(ephemeris).type}</Text>,
               label: <EditableText value={schedule.label} label={cellLabelOf('label', row, 'Libellé')} strong onSave={(label) => label && bulk('label')(row, { label })} />,
               type: (
                 <EditableSelect
                   value={schedule.typeId ?? NO_KIND}
                   label={cellLabelOf('type', row, 'Type')}
                   leftSection={<ItemAvatar name={typeLabel} iconUrl={type?.iconUrl} color={color} />}
-                  {...listSelectProps([{ id: NO_KIND, label: defaultLabel, color: defaultColor, archived: false }, ...(types ?? [])], undefined, schedule.typeId)}
-                  onSave={(typeId) => typeId && bulk('type')(row, { typeId: typeId === NO_KIND ? null : typeId })}
+                  {...listSelectProps([{ id: NO_KIND, label: defaultLabel, color: defaultColor, archived: false }, ...ownTypes], undefined, schedule.typeId)}
+                  // A type belongs to one nature: only the rows of this one take it (another would change nature).
+                  onSave={(typeId) => typeId && bulk('type')(row, (target) => (target.schedule.ephemeris === ephemeris ? { typeId: typeId === NO_KIND ? null : typeId } : {}))}
                 />
               ),
               start: (
@@ -382,6 +440,7 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
                         // Each exception, then its cases one under the other.
                         // eslint-disable-next-line no-restricted-syntax -- a tooltip of a table cell, with the cases of each exception.
                         label={exceptions.map((exception, index) => (
+                          // eslint-disable-next-line no-restricted-syntax -- lines of a tooltip, read only: its place is its key.
                           <Stack key={index} gap={0}>
                             <Text size="xs">
                               {scheduleExceptionText(exception)}
@@ -406,14 +465,15 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
           }}
           actions={(row) => {
             const { schedule } = row;
+            const words = wordsFor(schedule.ephemeris);
             return (
               <RowActions
                 name={schedule.label}
                 primary={!schedule.archived && { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openForm({ schedule }) }}
                 items={[
-                  !schedule.archived && rowMenuEntry(duplicateRowsAction([schedule], duplicateSchedule)),
+                  !schedule.archived && rowMenuEntry(duplicateRowsAction([schedule], duplicateSchedule(schedule.ephemeris))),
                   !schedule.archived && convert.schedule(schedule, schedule.typeId ? typeById.get(schedule.typeId) : undefined),
-                  archiveEntry({ archived: schedule.archived, type: words.type, label: schedule.label }, setArchived, schedule.id),
+                  archiveEntry({ archived: schedule.archived, type: words.type, label: schedule.label, feminine: schedule.ephemeris }, setArchived, schedule.id),
                   rowMenuEntry(deleteSchedules([row])),
                 ]}
               />

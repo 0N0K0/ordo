@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 
 import { useConfirmEmailChange } from '../api';
 import { AuthHeader } from './AuthLayout';
-import { useSearchParam } from '../../../lib/search-params';
+import { useSearchParam } from '../../../hooks/use-search-params';
 import { PAGES } from '../../../app/pages';
 
 /**

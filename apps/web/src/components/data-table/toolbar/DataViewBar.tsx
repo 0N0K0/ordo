@@ -3,7 +3,7 @@ import { GROUP_PERIODS, SCALE_LABELS, type GroupPeriod } from '@ordo/shared';
 import { FileCsvIcon, FilePdfIcon } from '@phosphor-icons/react';
 import { BulkHint } from '../selection/BulkHint';
 import type { ReactNode } from 'react';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 import { FieldsFilterBuilder } from '../../filters/FilterBuilder';
 import { countConditions } from '../../filters/filter-meta';
 import { ViewTabs } from '../views/ViewTabs';

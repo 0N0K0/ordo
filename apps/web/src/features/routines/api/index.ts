@@ -1,4 +1,4 @@
-import { routinesKey } from '../../../lib/query-keys';
+import { routinesKey } from '../../../api/query-keys';
 import { linkInputs } from '../../../lib/links';
 import { untilNextParisDay } from '../../../lib/dates';
 import { ancestorsOf, momentsDone, storedRecurrence, byPosition, changedList, mapById, movedTo, readReminderOutputs, routineBulkDoneAt, routineBulkValues, routineFieldsGiven, subtreeOf, type DeadTime, type ItemLink, type RoutineInheritableField } from '@ordo/shared';
@@ -7,7 +7,7 @@ import { routineRow } from '../lib/routine-inheritance';
 import { withOwnListed } from '../lib/routine-format';
 import { routineTouchedKeys } from '../lib/routine-patch';
 import type { Reminder, RoutineBulkChanges, RoutineException } from '@ordo/shared';
-import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, useInvalidatingMutation } from '../../../api/mutation';
 import { patchedById, replacedById } from '../../../lib/sets';
 import {
   readSlotCondition,
@@ -25,7 +25,7 @@ import { tasksQueryKey } from '../../tasks/api';
 import { moveInTree } from '../../../components/tree/category-tree';
 import { graphql } from '../../../graphql';
 import type { CalendarEventScope, DeleteRoutineOccurrenceMutation, RoutineOccurrencesQuery, RoutineSameDayChoice, RoutinesDataQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 import { withLossConfirmation } from '../../time/lib/confirm-loss';
 import { withSameDayChoice } from '../lib/same-day';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useRoomBelow } from '../../../lib/fill-height';
+import { useRoomBelow } from '../../../hooks/use-fill-height';
 
 /** Tables shown in the content of the page. */
 let tableCount = 0;

@@ -1,3 +1,4 @@
+import { signedColor } from '../../../components/money/signed-text';
 import { LateBadge } from '../../../components/feedback/LateBadge';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { SubSection } from '../../../components/page/SubSection';
@@ -128,14 +129,14 @@ export function TreasuryCard({ projection, today }: { projection: TreasuryProjec
           <SimpleGrid cols={3}>
             <CardFigure label="Aujourd’hui" value={fmt.money(projection.balance)} />
             <CardFigure label={IN_30_DAYS} value={data.at30 ? fmt.money(data.at30.balance) : '—'} />
-            <CardFigure label="Point bas (3 mois)" value={data.lowest ? fmt.money(data.lowest.balance) : '—'} color={data.lowest && data.lowest.balance < 0 ? 'red' : undefined} />
+            <CardFigure label="Point bas (3 mois)" value={data.lowest ? fmt.money(data.lowest.balance) : '—'} color={data.lowest && data.lowest.balance < 0 ? signedColor(data.lowest.balance) : undefined} />
           </SimpleGrid>
           {data.forecast.length > 1 && (
             <Sparkline
               h={48}
               data={data.forecast.map((point) => point.balance)}
               curveType="linear"
-              color={data.lowest && data.lowest.balance < 0 ? 'red' : 'blue'}
+              color={(data.lowest && data.lowest.balance < 0 && signedColor(data.lowest.balance)) || 'blue'}
               fillOpacity={0.2}
               aria-label="Solde prévu sur trois mois"
             />
@@ -145,6 +146,7 @@ export function TreasuryCard({ projection, today }: { projection: TreasuryProjec
           ) : (
             <SubSection title="À venir" gap={2}>
               {data.coming.map((item, index) => (
+                // eslint-disable-next-line no-restricted-syntax -- lines of a card, read only: its place is its key.
                 <Group key={`${item.date}-${item.label}-${index}`} justify="space-between" wrap="nowrap" gap="xs">
                   <Group gap="xs" wrap="nowrap" miw={0}>
                     <Text size="sm" c={item.overdue ? LATE_COLOR : 'dimmed'} w={88} style={{ flexShrink: 0 }}>

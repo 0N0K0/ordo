@@ -421,12 +421,8 @@ async function loadAlarms(space: DemoWorkspace, refs: Refs): Promise<void> {
       label: alarm.label,
       note: alarm.note ?? null,
       type: alarm.type,
-      // Its repetition in the common form, with the former fields older clients read, as the app sends them.
+      // Its repetition in the common form (none: it rings once).
       recurrence: alarm.rule ?? null,
-      frequency: !alarm.rule ? 'ONCE' : alarm.rule.frequency === 'YEARLY' ? 'MONTHLY' : alarm.rule.frequency,
-      interval: alarm.rule?.interval ?? 1,
-      weekdays: alarm.rule?.frequency === 'WEEKLY' ? alarm.rule.weekdays : [],
-      endDate: alarm.rule?.until ?? null,
       startDate: alarm.start,
       time: alarm.time,
       minutes: alarm.minutes ?? null,

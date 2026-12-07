@@ -209,7 +209,7 @@ async function dueAlarms(workspace: Workspace, several: boolean, now: Date): Pro
         return dueOutside(at, now) ? [{ input: ringInput({ key: trackingRingKey(alarm.id, entry.id, step), at, ...text }, workspace, several, page) }] : [];
       });
     }
-    const schedule = { ...alarm, startDate: formatOptionalDay(alarm.startDate), endDate: formatOptionalDay(alarm.endDate) };
+    const schedule = { ...alarm, startDate: formatOptionalDay(alarm.startDate) };
     const occurrence = dueAlarmOccurrence(schedule, now);
     if (!occurrence || !dueOutside(occurrence, now)) return [];
     return [

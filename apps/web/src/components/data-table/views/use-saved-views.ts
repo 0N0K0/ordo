@@ -1,5 +1,5 @@
 import { copyName } from '../../../lib/text';
-import { useSetParams, useSearchParam } from '../../../lib/search-params';
+import { useSetParams, useSearchParam } from '../../../hooks/use-search-params';
 import { byPosition } from '@ordo/shared';
 import { ArrowClockwiseIcon } from '@phosphor-icons/react';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';

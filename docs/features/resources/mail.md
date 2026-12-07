@@ -150,7 +150,7 @@ Contenu :
 
 - Pièces jointes (hors images intégrées) sous forme de badges : un PDF ou une image s’ouvre dans la visionneuse de l’app, un autre fichier se télécharge.
 - Corps HTML dans un cadre isolé (aucun script ne s’exécute, les liens s’ouvrent dans un nouvel onglet), à la hauteur de son contenu. Les polices distantes sont toujours bloquées, les images distantes aussi par défaut : bandeau « Images distantes bloquées (elles peuvent signaler l’ouverture du mail). » et bouton « Afficher les images ». Un mail texte s’affiche en texte ; un mail vide affiche « Ce mail est vide. ».
-- Commentaires du mail (fil de commentaires de l’app, attaché au Message-ID du mail), voir [Commentaires](../cross-cutting/comments.md).
+- Commentaires du mail (fil de commentaires de l’app, attaché au Message-ID du mail ; supprimés avec le mail quand il l’est pour de bon, sauf si un projet en garde une copie ; aucun sous un brouillon), voir [Commentaires](../cross-cutting/comments.md).
 
 États : squelette pendant le chargement ; « Mail introuvable. » ou le message d’erreur de l’API.
 
@@ -219,7 +219,7 @@ Le focus va sur « À » s’il est vide, sinon au début du corps.
 « Programmer » (mêmes conditions que « Envoyer ») ouvre « Envoyer plus tard » :
 
 - Heures de Paris, quel que soit le fuseau du navigateur : « Cet après-midi » (14 h, proposé seulement avant 13 h), « Demain matin » (8 h), « \<Premier jour de la semaine\> matin » (8 h, le prochain premier jour de semaine de l’espace, ex. « Lundi matin ») ; l’heure exacte est affichée à droite.
-- « Date et heure » libres (le jour et l’heure dans un seul sélecteur, à l’heure de Paris), puis « Programmer l’envoi ». Seuls les moments à venir se choisissent : les jours passés sont grisés et, aujourd’hui, les heures passées sont refusées (au plus tôt la minute qui suit dans 30 secondes, recalculé toutes les 30 secondes tant que « Envoyer plus tard » est ouvert) ; un moment devenu passé entre-temps est refusé au clic, « Choisissez un moment à venir. » sous le champ, comme l’API.
+- « Date et heure » libres (le jour et l’heure dans un seul sélecteur, à l’heure de Paris), puis « Programmer l’envoi ». Seuls les moments à venir se choisissent : les jours passés sont grisés et, aujourd’hui, les heures passées sont refusées (au plus tôt la minute qui suit dans 30 secondes, recalculé toutes les 30 secondes tant que « Envoyer plus tard » est ouvert) ; un moment devenu passé entre-temps est refusé au clic, « Choisissez un moment à venir. » sous le champ, comme l’API. Une heure vécue deux fois (de 2 h à 3 h, au passage à l’heure d’hiver) est son premier passage tant qu’il est à venir, sinon le second ; une heure sautée au passage à l’heure d’été (de 2 h à 3 h) part une heure plus tard.
 
 Toast « Envoi programmé le \<date courte et heure\>. ». Le mail est construit tout de suite (fichiers compris) et son brouillon est supprimé.
 
@@ -276,7 +276,7 @@ Onglet « Mails » de la page projet (`/projects/:id?tab=mail`), dans les espace
 
 - Actions « Relever » et « Nouveau mail » (désactivé sans boîte active ; le mail écrit est rattaché au projet).
 - Liste des mails du projet **lus en direct dans les boîtes** : tous les dossiers sauf corbeille, indésirables et brouillons (les envoyés compris), retrouvés par leur Message-ID. Un mail rattaché mais supprimé de la boîte n’y apparaît plus.
-- Recherche rapide « Rechercher dans les mails du projet » et recherche avancée (paramètres d’URL préfixés `mailQ`, `mailAdv`, `mailAdvanced`) ; « Enregistrer en dossier de recherche » crée un dossier limité au projet (toast « Dossier de recherche créé (page Mails). »).
+- Recherche rapide « Rechercher dans les mails du projet » et recherche avancée (paramètres d’URL préfixés `mailQ`, `mailAdv`, `mailAdvanced`) ; « Enregistrer en dossier de recherche » crée un dossier limité au projet (toast « Dossier de recherche créé (page Mails). » ; projet archivé : l’erreur « Élément archivé… » vient en toast, le formulaire n’ayant pas de champ projet).
 - Tri sans les tailles (« Plus récents » … « Objet (Z → A) »), filtre « Tous / À traiter / Traités » (masqué pendant une recherche avancée, qui a le sien).
 - Sélection et actions comme dans la page Mails, sans « Déplacer vers… ». « Gérer les drapeaux… » mène aux paramètres de la page Mails.
 - Lecteur à droite : comme dans la page Mails, sans déplacement ; « Rattacher à un projet » y est remplacé par « Détacher du projet » (confirmation « La copie du mail conservée dans le projet sera supprimée, avec ses pièces jointes. Le mail reste dans la boîte mail. », toast « Mail détaché du projet. ») ; les réponses et transferts sont rattachés au projet ; les commentaires sont rattachés au projet.

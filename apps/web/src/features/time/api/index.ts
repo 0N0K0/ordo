@@ -1,9 +1,9 @@
-import { runningTimersQueryKey, timeQueryKey } from '../../../lib/query-keys';
+import { runningTimersQueryKey, timeQueryKey } from '../../../api/query-keys';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { touchedKeys, useInvalidatingMutation, writeInLists } from '../../../lib/mutation';
+import { touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { graphql } from '../../../graphql';
 import type { TimeEntryFieldsFragment } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 import type { QueryClient } from '@tanstack/react-query';
 import type { RoutinesDataQuery, TasksDataQuery } from '../../../graphql/graphql';
 import { notifyWarning } from '../../../lib/notify';

@@ -1,7 +1,7 @@
 import { routineGroupStatesOn, type RoutineGroupState } from '@ordo/shared';
 import { useMemo } from 'react';
 import { useRoutineOccurrences, useRoutinesData } from '../api';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 
 /**
  * State on a day of each parent routine (a group) present that day, read from its sub-routines that count that day

@@ -236,9 +236,6 @@ describe('a schedule renamed, as stored and read back (`keepsScheduleSlots`)', (
     unavailable: false,
     startDate: new Date('2026-01-05T00:00:00Z'),
     endDate: null,
-    intervalWeeks: 1,
-    slots: [],
-    pauses: [],
     cases: reorder(JSON.parse(JSON.stringify(parsed.cases))),
     exceptions: [],
     reminders: [],
@@ -246,7 +243,7 @@ describe('a schedule renamed, as stored and read back (`keepsScheduleSlots`)', (
   } as unknown as WorkSchedule;
 
   it('its label changed: the data written keep its slots', () => {
-    expect(keepsScheduleSlots(stored, { label: 'Bureau', startDate: new Date('2026-01-05T00:00:00Z'), endDate: null, cases: parsed.cases, exceptions: [], typeId: null, ephemeris: false, unavailable: false, intervalWeeks: 1, slots: [], pauses: [] })).toBe(true);
+    expect(keepsScheduleSlots(stored, { label: 'Bureau', startDate: new Date('2026-01-05T00:00:00Z'), endDate: null, cases: parsed.cases, exceptions: [], typeId: null, ephemeris: false, unavailable: false })).toBe(true);
   });
 
   it('its hours changed: other slots', () => {

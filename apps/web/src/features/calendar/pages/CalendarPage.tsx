@@ -6,7 +6,7 @@ import { PAGES } from '../../../app/pages';
 import { PeriodNav } from '../../../components/page/PeriodNav';
 import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
 import { openFormPanel } from '../../../components/panels/panels';
-import { useSetParams } from '../../../lib/search-params';
+import { useSetParams } from '../../../hooks/use-search-params';
 import { PageHeader } from '../../../components/page/PageHeader';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -42,7 +42,7 @@ import {
   weekLength,
   type TaskSpanKind,
 } from '@ordo/shared';
-import { CalendarDotsIcon, CalendarPlusIcon, CalendarStarIcon, ClockIcon, FilePdfIcon, PlusIcon } from '@phosphor-icons/react';
+import { CalendarDotsIcon, CalendarPlusIcon, ClockIcon, FilePdfIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
@@ -50,10 +50,11 @@ import { parisMidnight, parisToday, parisParts } from '../../../lib/dates';
 import { notifyError, notifyWarning, revertOnError } from '../../../lib/notify';
 import { useSlotRules } from '../hooks/use-slot-rules';
 import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
+import { momentRow } from '../../routines/lib/routine-format';
 import { useUpdateTask } from '../../tasks/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useTimeEntriesSince } from '../../time/api';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { useTimeEntryDialogs } from '../../time/hooks/use-time-dialogs';
 import { entryEventKeys } from '../../time/lib/time-events';
 import { entrySubject } from '../../time/lib/entry-subject';
@@ -70,7 +71,7 @@ import {
 } from '../api';
 import { askScope } from '../../../components/recurrence/ask-scope';
 import { useCalendarEdits, type RoutineOccurrenceRef } from '../hooks/calendar-edits';
-import { EPHEMERIDES_TITLE, schedulesTitle, unavailableWarning } from '../lib/schedule-text';
+import { schedulesAndEphemeridesTitle, unavailableWarning } from '../lib/schedule-text';
 import classes from './CalendarPage.module.css';
 import { downloadCalendarPdf, pdfItems } from '../lib/calendar-pdf';
 import { newEventDefaults, scopedInput } from '../lib/event-input';
@@ -100,7 +101,7 @@ import { PageSettings } from '../../../app/layout/PageSettings';
 import { ScheduleColumnDefaults } from '../components/ScheduleColumnDefaults';
 import { SettingsTabPanel, SettingsTabs } from '../../../components/tabs/SettingsTabs';
 import { currentWeek, calendarFirstDay } from '../../../lib/week';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 import { CalendarDisplayChoices } from '../components/CalendarDisplayChoices';
 import { archivedIds, unarchived } from '../../../lib/archive';
 import { calendarChoices, scheduleChoices } from '../lib/layer-label';
@@ -517,7 +518,8 @@ export function CalendarPage() {
               interval,
               travelBefore: part === 0 ? routine.travelBefore : 0,
               travelAfter: last ? routine.travelAfter : 0,
-              lines: () => blockLines.routines(routine),
+              // Its fields as this moment shows them (its own hours).
+              lines: () => blockLines.routines(momentRow(routine, slot)),
               event: {
                 id: `${key}${part ? `:${part}` : ''}`,
                 title: cancelledTitle(`${routine.label}${slot.optional ? ' (facultatif)' : ''}`, occurrence.cancelled, occurrence.reason),
@@ -623,12 +625,14 @@ export function CalendarPage() {
       }
       result.push({
         ...event,
+        // At its hours, a moment without hours too (« N'importe quand » with a « Durée »: its block).
+        allDay: false,
         start: calendarMinute(part.day, at.start),
         end: calendarMinute(part.day, at.end),
         extendedProps: {
           ...event.extendedProps,
           ...(block && { blockDay: part.day, range: part.range, ...(block.overflow && block.range && { overflow: overflowWords(block.range) }) }),
-          ...blockLinesProps(part.lines, { month, allDay: Boolean(event.allDay) }),
+          ...blockLinesProps(part.lines, { month, allDay: false }),
         },
       });
       // Travel there and back, in the week and the day: hatched blocks against it, as those of the events, opening it.
@@ -828,8 +832,8 @@ export function CalendarPage() {
         view: view === 'dayGridMonth' ? 'month' : view === 'timeGridWeek' ? 'week' : 'day',
         from: range.from,
         to: range.to,
-        today: parisParts(new Date()).date,
-        items: pdfItems(items, { closed: classes.closed, archived: classes.archived }),
+        today: parisToday(),
+        items: pdfItems(items, classes),
       });
     },
     { success: 'Agenda exporté.', fallback: 'Export PDF impossible.' },
@@ -864,13 +868,12 @@ export function CalendarPage() {
             checked={editingSlots}
             onChange={setEditingSlots}
           />
-          {/* A new event, or the managers of the créneaux and the éphémérides. */}
+          {/* A new event, or the table of the créneaux and the éphémérides. */}
           <ActionButton
             icon={<PlusIcon aria-hidden />}
             menu={[
               { label: 'Évènement', icon: <CalendarPlusIcon aria-hidden />, onClick: () => openEvent(), disabled: !context },
-              { label: schedulesTitle(perso), icon: <ClockIcon aria-hidden />, onClick: () => openSchedulesManager(false, perso) },
-              { label: EPHEMERIDES_TITLE, icon: <CalendarStarIcon aria-hidden />, onClick: () => openSchedulesManager(true, perso) },
+              { label: schedulesAndEphemeridesTitle(perso), icon: <ClockIcon aria-hidden />, onClick: () => openSchedulesManager(perso) },
             ]}
           >
             Ajouter

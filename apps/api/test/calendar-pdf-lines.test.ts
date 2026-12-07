@@ -30,3 +30,14 @@ describe('calendarPdfItemSchema: lines of the blocks', () => {
     expect(calendarPdfItemSchema.safeParse({ ...ITEM, lines: Array.from({ length: CALENDAR_BLOCK_LINES_MAX + 1 }, (_, index) => `Ligne ${index}`) }).success).toBe(false);
   });
 });
+
+describe('calendarPdfItemSchema: edges of an item', () => {
+  /** An item of a week, as the app sends it. */
+  const ITEM = { kind: 'event' as const, allDay: false, color: '#228be6', ...BLOCK };
+
+  it('draws an item filled, without edge, unless told: its outline alone, its calendar edge, its dots', () => {
+    expect(calendarPdfItemSchema.parse(ITEM)).toMatchObject({ outline: false, edge: null, dotted: false });
+    expect(calendarPdfItemSchema.parse({ ...ITEM, outline: true, edge: '#fa5252', dotted: true })).toMatchObject({ outline: true, edge: '#fa5252', dotted: true });
+    expect(calendarPdfItemSchema.safeParse({ ...ITEM, edge: 'rouge' }).success).toBe(false);
+  });
+});

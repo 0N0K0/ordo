@@ -13,7 +13,7 @@ Onglets de page, onglets des réglages, barre d’onglets triables (vues des tab
 
 - `UrlTabChange` (type) — changement d’onglet : `(tab | null, changes?, { only? })` ; `null` revient à l’onglet par défaut, `changes` modifie d’autres paramètres en même temps (`null` en retire un), `only` supprime tous les autres paramètres.
 - `MovedTab` (interface) — ancien onglet déplacé : `changes` (paramètres posés à sa place), `only?`.
-- `useUrlTab(param, tabs, fallback?, moved?)` — le hook de base : renvoie `[onglet affiché, changement, onglet demandé brut]`. La redirection d’un ancien onglet se fait dans un `useEffect`. S’appuie sur `useSetParams` (`lib/search-params`, voir [lib](../lib.md)). Utilisé par les trois hooks ci-dessous.
+- `useUrlTab(param, tabs, fallback?, moved?)` — le hook de base : renvoie `[onglet affiché, changement, onglet demandé brut]`. La redirection d’un ancien onglet se fait dans un `useEffect`. S’appuie sur `useSetParams` (`hooks/use-search-params`, voir [hooks](../hooks.md#use-search-paramsts)). Utilisé par les trois hooks ci-dessous.
 - `knownTab` (interne) — l’onglet demandé s’il est connu, sinon le défaut.
 
 ## `use-page-tab.ts`

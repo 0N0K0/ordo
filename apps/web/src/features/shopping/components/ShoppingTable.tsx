@@ -193,7 +193,7 @@ export function ShoppingTable<T extends ShoppingFields>({
           onSave={(quantity) => save('quantity', { quantity })}
         />
       ),
-      unit: <UnitCell value={item.unit ?? null} label={cellLabelOf('unit', item, 'Unité')} readOnly={readOnly} onSave={(unit) => save('unit', { unit })} />,
+      unit: <UnitCell value={item.unitId ?? null} label={cellLabelOf('unit', item, 'Unité')} readOnly={readOnly} onSave={(unitId) => save('unit', { unitId })} />,
       unitPrice: (
         <EditableNumber
           amount

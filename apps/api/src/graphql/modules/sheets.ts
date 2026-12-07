@@ -29,7 +29,6 @@ interface ItemShape {
   label: string;
   categoryId: string | null;
   quantity: Parameters<typeof fromDecimal>[0];
-  unit: string | null;
   note: string | null;
 }
 
@@ -43,7 +42,6 @@ const itemFields = (t: PothosSchemaTypes.FieldBuilder<BuilderTypes, ItemShape, '
   label: t.exposeString('label'),
   categoryId: t.exposeID('categoryId', { nullable: true }),
   quantity: t.float({ nullable: true, resolve: (item) => fromDecimal(item.quantity) }),
-  unit: t.exposeString('unit', { nullable: true }),
   note: t.exposeString('note', { nullable: true }),
 });
 
@@ -52,6 +50,8 @@ builder.prismaObject('SheetItem', {
   fields: (t) => ({
     id: t.exposeID('id'),
     ...itemFields(t as unknown as Parameters<typeof itemFields>[0]),
+    unitId: t.exposeID('unitId', { nullable: true }),
+    unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
     consumable: t.exposeBoolean('consumable', { description: 'Used up when the sheet is used (taken from the stock).' }),
     storeId: t.exposeID('storeId', { nullable: true }),
     url: t.exposeString('url', { nullable: true }),
@@ -100,6 +100,8 @@ builder.prismaObject('ChecklistItem', {
     id: t.exposeID('id'),
     listId: t.exposeID('listId'),
     ...itemFields(t as unknown as Parameters<typeof itemFields>[0]),
+    unitId: t.exposeID('unitId', { nullable: true }),
+    unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
     sources: t.field({ type: [SheetSourceRef], resolve: (item) => readSheetSources(item.sources) }),
     consumable: t.exposeBoolean('consumable', { description: 'Taken from the stock when ticked.' }),
     checkedAt: t.expose('checkedAt', { type: 'DateTime', nullable: true }),

@@ -5,8 +5,9 @@ import { clientError } from '../../graphql/errors';
 import { findActiveAccount } from './accounts';
 import { buildMessage, type MailFields } from './compose';
 import { withImap, withMailbox } from './imap';
-import { specialFolder } from './organize';
+import { forgetMailComments, specialFolder } from './organize';
 import { attachmentInfos, bareMessageId, fetchParsed, messageHtml, parsedAddresses, type MailAddress, type MailAttachmentInfo } from './reader';
+import { messageIdsOf } from './keywords';
 
 /** Header keeping the context of a draft written in Ordo (project). */
 const CONTEXT_HEADER = 'x-ordo-draft';
@@ -43,7 +44,7 @@ export interface DraftView {
 }
 
 /**
- * Deletes a draft for good (drafts do not go to the trash).
+ * Deletes a draft for good (drafts do not go to the trash), with its comments (`forgetMailComments`).
  * @param {string} accountId Account.
  * @param {string} folder Folder.
  * @param {number} uid Draft UID.
@@ -51,11 +52,14 @@ export interface DraftView {
  */
 export async function deleteDraft(accountId: string, folder: string, uid: number): Promise<void> {
   await assertNotArchived('MAIL_ACCOUNT', accountId);
-  await withImap(accountId, async (client) => {
-    await withMailbox(client, folder, async () => {
+  const ids = await withImap(accountId, (client) =>
+    withMailbox(client, folder, async () => {
+      const found = await messageIdsOf(client, [uid]);
       await client.messageDelete([uid], { uid: true });
-    });
-  });
+      return [...found.values()];
+    }),
+  );
+  await forgetMailComments(ids);
 }
 
 /**

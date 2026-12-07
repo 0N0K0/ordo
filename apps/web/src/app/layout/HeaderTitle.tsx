@@ -58,6 +58,7 @@ export function HeaderTitle() {
     <nav className={classes.title} aria-label="Emplacement">
       <WorkspaceSwitcher variant="text" />
       {crumbs.map((crumb, index) => (
+        // eslint-disable-next-line no-restricted-syntax -- crumbs of the page, read only: its place is its key.
         <Fragment key={`${crumb.label}-${index}`}>
           {separator}
           {crumb.to ? (

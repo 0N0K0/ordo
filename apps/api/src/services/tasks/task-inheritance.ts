@@ -1,4 +1,4 @@
-import { changedInheritance, effectiveTask, inheritedExceptionRefusal, newOnBoundDays, type TaskHours, emptyTaskFields, noTaskHours, readTaskHours, taskFieldsGiven, formatDay, formatOptionalDay, parseOptionalDay, TASK_INHERITABLE_FIELDS, taskFieldOrigin, type EffectiveTask, type InheritingTask, type TaskInheritableField, type TaskInheritanceContext } from '@ordo/shared';
+import { changedInheritance, datedExceptions, keptEntries, effectiveTask, fieldsEqualToInherited, marksInherited, sameInheritedValue, settledOwnExceptions, TASK_INHERITED_COLUMNS, inheritedExceptionRefusal, newOnBoundDays, type TaskHours, emptyTaskFields, noTaskHours, readTaskHours, taskFieldsGiven, formatDay, formatOptionalDay, parseOptionalDay, TASK_INHERITABLE_FIELDS, taskFieldOrigin, type EffectiveTask, type InheritingTask, type TaskInheritableField, type TaskInheritanceContext } from '@ordo/shared';
 import { prisma } from '../../db';
 import { Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError } from '../../graphql/errors';
@@ -238,4 +238,73 @@ export async function tasksOffParentProject(ids: readonly string[]): Promise<{ i
     select: { id: true, projectId: true, parent: { select: { projectId: true } } },
   });
   return tasks.filter((task) => task.parent && task.parent.projectId !== task.projectId).map((task) => ({ id: task.id, projectId: task.parent!.projectId }));
+}
+
+/**
+ * Fields of a task compared with those it would inherit (`inheritEqualTaskValues`): its dates (the one it would follow:
+ * its parent's, else its milestone's, its project's or its sprint's) with the others; its « Horaires » apart (combined
+ * with its parent's, compared exception by exception).
+ */
+const COMPARED_TASK_COLUMNS: Partial<Record<TaskInheritableField, readonly (keyof InheritingTask)[]>> = {
+  ...Object.fromEntries(Object.entries(TASK_INHERITED_COLUMNS).filter(([field]) => field !== 'HOURS')),
+  MIN_DATE: ['minDate'],
+  DEADLINE: ['deadline'],
+};
+
+/**
+ * Makes inherited the fields of sub-tasks whose own value is the one they would inherit (`fieldsEqualToInherited`:
+ * empty equal to empty, lists without their order): the tasks saved and their direct sub-tasks (a parent changed may
+ * make theirs equal). Only their inherited list is written (their own values, then unused, stay).
+ * @param {readonly string[]} ids Tasks saved.
+ * @returns {Promise<Set<string>>} Tasks whose inherited list changed.
+ */
+export async function inheritEqualTaskValues(ids: readonly string[]): Promise<Set<string>> {
+  const changed = new Set<string>();
+  if (!ids.length) return changed;
+  const writes: Prisma.PrismaPromise<unknown>[] = [];
+  const children = await prisma.task.findMany({ where: { parentId: { in: [...ids] } }, select: { id: true } });
+  const context = await loadTaskInheritance();
+  for (const id of new Set([...ids, ...children.map((child) => child.id)])) {
+    const task = context.tasks.get(id);
+    if (!task?.parentId) continue;
+    const fields = fieldsEqualToInherited(task, COMPARED_TASK_COLUMNS, (field) => effectiveTask({ ...task, inheritedFields: [...task.inheritedFields, field] }, context));
+    // Its « Horaires », day by day: their own exceptions identical to its parent's left out; all the same, inherited.
+    const parent = context.tasks.get(task.parentId);
+    const hours = parent ? settledTaskHours(task, effectiveTask(parent, context).hours) : { inherit: false, own: null };
+    if (hours.inherit) fields.push('HOURS');
+    if (!fields.length && !hours.own) continue;
+    writes.push(
+      prisma.task.update({
+        where: { id },
+        data: {
+          ...(fields.length && { inheritedFields: TASK_INHERITABLE_FIELDS.filter((field) => marksInherited(task, field) || fields.includes(field)) }),
+          ...(hours.own && { hours: toJson(hours.own) }),
+        },
+      }),
+    );
+    changed.add(id);
+  }
+  // All marked, or none.
+  if (writes.length) await prisma.$transaction(writes);
+  return changed;
+}
+
+/**
+ * « Horaires » of a sub-task set against those it would inherit (`settledOwnExceptions`): inherited, their own exceptions
+ * identical to its parent's on the same day left out; not inherited, the same cases and exceptions as its parent's
+ * make them inherited (their own exceptions emptied).
+ * @param {InheritingTask} task Sub-task (its own values).
+ * @param {unknown} inherited « Horaires » of its parent, as it goes by them.
+ * @returns {{ inherit: boolean, own: Record<string, unknown> | null }} Whether to inherit them, and its own « Horaires » when they change.
+ */
+function settledTaskHours(task: InheritingTask, inherited: unknown): { inherit: boolean; own: Record<string, unknown> | null } {
+  const objectOf = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
+  const own = objectOf(task.hours);
+  const parent = objectOf(inherited);
+  const inherits = marksInherited(task, 'HOURS');
+  // Not inherited: their cases must be the same too.
+  if (!inherits && !sameInheritedValue(own.cases, parent.cases)) return { inherit: false, own: null };
+  const ownExceptions = datedExceptions(own.exceptions);
+  const settled = settledOwnExceptions(inherits, datedExceptions(parent.exceptions), ownExceptions);
+  return { inherit: settled.inherit, own: settled.own ? { ...own, exceptions: keptEntries(own.exceptions, ownExceptions, settled.own) } : null };
 }

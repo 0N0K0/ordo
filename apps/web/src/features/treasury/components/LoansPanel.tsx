@@ -1,3 +1,4 @@
+import { signedColor } from '../../../components/money/signed-text';
 import { sumOf, agreed } from '@ordo/shared';
 import { openFormPanel } from '../../../components/panels/panels';
 import { EmptyState } from '../../../components/feedback/EmptyState';
@@ -30,11 +31,11 @@ function BalanceBadge({ balance }: { balance: number }) {
       </Badge>
     );
   return balance > 0 ? (
-    <Badge variant="light" color="green">
+    <Badge variant="light" color={signedColor(balance)}>
       Vous doit {fmt.money(balance)}
     </Badge>
   ) : (
-    <Badge variant="light" color="red">
+    <Badge variant="light" color={signedColor(balance)}>
       Vous lui devez {fmt.money(-balance)}
     </Badge>
   );
@@ -117,8 +118,9 @@ export function LoansPanel() {
                   </Text>
                 ),
                 balance: <BalanceBadge balance={row.balance} />,
-                out: fmt.money(row.out),
-                in: fmt.money(row.in),
+                // Gone out to the relation as money out, received from it as money in.
+                out: <SignedAmount value={-row.out} />,
+                in: <SignedAmount value={row.in} />,
               }
             : {
                 name: (

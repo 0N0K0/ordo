@@ -1,6 +1,6 @@
 import { ArrowsMergeIcon, RowsIcon } from '@phosphor-icons/react';
 import { askChoice } from '../../../components/dialogs/ask-choice';
-import { GraphQLRequestError } from '../../../lib/graphql-client';
+import { GraphQLRequestError } from '../../../api/graphql-client';
 import { dayInWords } from '../../../lib/format';
 import { ActionDeclined } from '../../../lib/notify';
 import type { RoutineSameDayChoice } from '../../../graphql/graphql';

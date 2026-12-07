@@ -48,9 +48,9 @@ Chaque `Comment` a exactement une cible. Types de cible (enum GraphQL `CommentTa
 | `LIBRARY_DOCUMENT`  | `libraryDocumentId`  | aucun                                 |
 | `MAIL`              | `mailMessageId`      | aucun (le mail reste sur son serveur) |
 
-- Un mail est désigné par son en-tête `Message-ID` (sans chevrons) : seul un identifiant vide est refusé (« Élément introuvable. »), le mail n’est pas vérifié.
+- Un mail est désigné par son en-tête `Message-ID` (sans chevrons) ; l’ajout donne aussi l’emplacement du mail sur son serveur, où il est lu et vérifié (« Élément introuvable. » s’il n’y est pas, ou n’a pas ce Message-ID). Voir [Mails](../resources/mail.md#commentaires-sur-un-mail).
 - Pour les autres cibles, l’élément doit exister (« Élément introuvable. »).
-- Supprimer l’élément supprime ses commentaires (`onDelete: Cascade`). Les commentaires d’un mail ne sont pas supprimés avec le mail (pas de clé étrangère).
+- Supprimer l’élément supprime ses commentaires (`onDelete: Cascade`). Un mail n’est pas en base : ses commentaires sont supprimés quand il est supprimé pour de bon, sauf si une copie rattachée à un projet le garde (`forgetMailComments`).
 
 ## Commentaires d’une occurrence (routines et évènements)
 
@@ -63,7 +63,7 @@ Source : `TARGET_MODELS` (`occurrences`), `onOccurrences`, `commentsWhere`, `rem
 - Les commentaires suivent leur occurrence quand elle change :
   - évènement : série coupée (« celle-ci et les suivantes ») : ceux des occurrences à partir de la coupure passent au nouvel évènement, décalés d’autant de jours que l’occurrence ; série déplacée (« toute la série ») : décalés d’autant de jours ; évènement unique devenu récurrent : sa première occurrence affichée ; série devenue unique : ceux de la première occurrence deviennent ceux de l’évènement unique (les autres restent à leur date) ;
   - routine : une occurrence déplacée (exception, ou changée depuis l’agenda) emmène ses commentaires à son nouveau jour, et les ramène quand l’exception est retirée ; les autres occurrences gardent les leurs.
-- Les temps d’un évènement (`TimeEntryEvent`) suivent leur occurrence de la même façon (même brique, `remapOccurrenceRows`).
+- Les temps d’un évènement (`TimeEntryEvent`) suivent leur occurrence de la même façon (même brique, `remapOccurrenceRows`) ; un temps n’est lié qu’une fois à une occurrence (contrainte de la base) : son lien déplacé vers une occurrence où il est déjà est supprimé (`dropClash`), le même lien deux fois.
 - Une occurrence **supprimée** (évènement : « cette occurrence », « celle-ci et les suivantes » ; routine : « Supprimer celle-ci et les suivantes ») supprime ses commentaires, sa liste à cocher et, pour une routine, ses liens avec des évènements (`deleteGoneOccurrenceRows` ; ceux d’un évènement : `goneRoutineLinks`) ; tout l’évènement ou toute la routine : en cascade. La confirmation en donne le nombre (`lostOnDelete`, `commentsLostOnDelete`, avec les temps, les listes à cocher commencées et les liens).
 - Une occurrence **reportée** emmène ses commentaires (et ses temps) vers l’évènement de report.
 - « Annuler » après la suppression d’une occurrence de routine (`THIS`) rend ses commentaires (`deleteGoneComments` renvoie ceux supprimés, `restoreComments` les recrée sur l’occurrence, texte vérifié, dates d’origine). Une occurrence d’évènement supprimée n’a pas d’« Annuler ».
@@ -91,7 +91,7 @@ Source : `placeLegacyComments` (`services/core/comments.ts`), `placeLegacyRoutin
 - `comments(target, id, occurrenceDate?)` : les commentaires de l’élément, du plus ancien au plus récent ; pour une routine ou un évènement, ceux de l’occurrence donnée (aucune : ceux d’un évènement unique). `Task.comments` : même ordre.
 - `commentCounts(target, ids)` : nombre de commentaires par élément demandé (0 compris), sans doublon ; pour `ROUTINE` et `EVENT`, les `ids` sont des clés d’occurrence (`occurrenceKey` : « id|AAAA-MM-JJ », l’identifiant seul pour un évènement unique).
 - `Task.commentCount` : nombre de commentaires de la tâche.
-- Les compteurs de l’API ne comptent **pas** la description. Dans les tableaux du web, une description remplie compte pour un commentaire (`commentTotal`) ; la colonne des commentaires montre l’icône et le nombre, dans tous les tableaux.
+- Les compteurs de l’API ne comptent **pas** la description. Écran (colonne « Commentaires », où une description remplie compte pour un) : voir [Commentaires](../../features/cross-cutting/comments.md#colonne--commentaires-).
 
 ## Commentaires de tâche et GitHub
 

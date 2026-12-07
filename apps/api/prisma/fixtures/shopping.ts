@@ -14,13 +14,14 @@ import {
   setListClosed,
 } from '../../src/services/shopping/shopping';
 import { createEntry } from '../../src/services/treasury/treasury';
-import { EMPTY_ARTICLE, EMPTY_ENTRY, treasuryCategoryIds } from './factories';
+import { EMPTY_ARTICLE, EMPTY_ENTRY, treasuryCategoryIds, withUnitId } from './factories';
 import { idOf, type Refs } from './load-workspace';
 import { itemsTotal } from './scenario';
 import { BY_POSITION } from '../../src/services/core/ordering';
 
 /** Fields of a product or an item, from its label. */
-type Article = Partial<ShoppingItemInput> & { label: string };
+/** An item of the fixtures: its unit by its label (`withUnitId`). */
+type Article = Partial<Omit<ShoppingItemInput, 'unitId'>> & { label: string; unit?: string | null };
 
 /**
  * Shopping of the agency: stores, storage modes, categories (with sub-categories, some tied to references),
@@ -69,13 +70,14 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
   await category('Ménage', '#e64980', [upkeep.id]);
 
   const [ines, camille] = [idOf(refs.people, 'ines', 'personne'), idOf(refs.people, 'camille', 'personne')];
-  const article = ({ label, ...changes }: Article, categoryLabel: string, storeLabel: string | null): ShoppingItemInput => ({
-    label,
-    categoryId: categories.get(categoryLabel) ?? null,
-    storeId: storeLabel ? (stores.get(storeLabel) ?? null) : null,
-    ...EMPTY_ARTICLE,
-    ...changes,
-  });
+  const article = async ({ label, ...changes }: Article, categoryLabel: string, storeLabel: string | null): Promise<ShoppingItemInput> =>
+    withUnitId({
+      label,
+      categoryId: categories.get(categoryLabel) ?? null,
+      storeId: storeLabel ? (stores.get(storeLabel) ?? null) : null,
+      ...EMPTY_ARTICLE,
+      ...changes,
+    });
   const perishable = (storage: string, days: number) => ({ perishable: true, storageId: storages.get(storage) ?? null, expiresAt: addDays(today, days) });
 
   // --- Products of the base lists ---------------------------------------------------------------------
@@ -96,7 +98,7 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
     [upkeep.id, { label: 'Sacs poubelle', quantity: 1, unit: 'rouleau', unitPrice: 4.2 }, 'Ménage', 'Carrefour', true],
   ];
   for (const [baseListId, item, categoryLabel, storeLabel, missing] of products) {
-    await createProduct({ ...article(item, categoryLabel, storeLabel), baseListId, missing });
+    await createProduct({ ...(await article(item, categoryLabel, storeLabel)), baseListId, missing });
   }
 
   // --- Lists ----------------------------------------------------------------------------------------
@@ -106,9 +108,9 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
 
   // The trade fair's, attached to the task that prepares the stand.
   const fair = await createList({ label: 'Matériel du salon', taskIds: [idOf(refs.tasks, 'g-fair', 'tâche')], baseListIds: [] });
-  await addItem(fair.id, article({ label: 'Kakémono', quantity: 1, unitPrice: 89, url: 'https://www.example.com/kakemono', note: 'Avec le logo et l’adresse du site.' }, 'Papeterie', 'En ligne'));
-  await addItem(fair.id, article({ label: 'Cartes de visite', quantity: 500, unitPrice: 0.06 }, 'Papeterie', 'En ligne'));
-  await addItem(fair.id, article({ label: 'Bonbons pour le stand', quantity: 2, unit: 'sachets', unitPrice: 4.5 }, 'Épicerie', 'Carrefour'));
+  await addItem(fair.id, await article({ label: 'Kakémono', quantity: 1, unitPrice: 89, url: 'https://www.example.com/kakemono', note: 'Avec le logo et l’adresse du site.' }, 'Papeterie', 'En ligne'));
+  await addItem(fair.id, await article({ label: 'Cartes de visite', quantity: 500, unitPrice: 0.06 }, 'Papeterie', 'En ligne'));
+  await addItem(fair.id, await article({ label: 'Bonbons pour le stand', quantity: 2, unit: 'sachets', unitPrice: 4.5 }, 'Épicerie', 'Carrefour'));
 
   // Done four weeks ago: the office supplies, bought and paid with a movement of the treasury of their total.
   const supplyProducts = await prisma.shoppingProduct.findMany({ where: { baseListId: supplies.id }, select: { id: true, quantity: true, unitPrice: true } });

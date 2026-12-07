@@ -28,7 +28,7 @@ export const sheetItemInput = (
     label: string;
     categoryId?: string | null;
     quantity?: number | null;
-    unit?: string | null;
+    unitId?: string | null;
     note?: string | null;
     consumable: boolean;
     storeId?: string | null;
@@ -45,7 +45,7 @@ export const sheetItemInput = (
   label: item.label,
   categoryId: item.categoryId ?? null,
   quantity: item.quantity ?? null,
-  unit: item.unit ?? null,
+  unitId: item.unitId ?? null,
   note: item.note ?? null,
   consumable: item.consumable,
   storeId: item.storeId ?? null,
@@ -72,7 +72,7 @@ export function itemGroupFields(columnId: string, key: string): Partial<SheetIte
     case 'category':
       return { categoryId: key || null };
     case 'unit':
-      return { unit: key || null };
+      return { unitId: key || null };
     case 'store':
       return { storeId: key || null };
     case 'consumable':

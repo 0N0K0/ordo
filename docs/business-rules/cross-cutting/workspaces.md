@@ -62,8 +62,8 @@ La requête `currentWorkspaceId` rend l’espace retenu. Côté web, la fenêtre
 
 - Longueur (`weekLength`) : nombre de jours de `start` à `end` inclus ; si `end` = `start`, la semaine fait **8 jours** et les semaines se chevauchent ce jour-là.
 - Une valeur illisible en base est lue comme la semaine par défaut (`readWeek`).
-- Elle se règle dans les paramètres de l’agenda (section « Semaine »), pas dans les paramètres des espaces, et vaut pour tout l’espace.
-- Elle sert à la vue semaine de l’agenda, aux périodes « cette semaine » des filtres, au temps prévu, à l’accueil, aux tableaux de bord et à l’envoi programmé des mails. Les sélecteurs de date ne la suivent pas : leurs semaines vont toujours du lundi au dimanche. Voir [Dates](dates.md).
+- Elle vaut pour tout l’espace. Écran (section « Semaine » des paramètres de l’agenda, des chronos et de l’onglet « Temps » d’un projet) : voir [Paramètres](../../features/cross-cutting/settings.md#agenda---paramètres-de-lagenda-).
+- Elle sert à la vue semaine de l’agenda, aux périodes « cette semaine » des filtres, au temps prévu, à l’accueil, aux tableaux de bord et à l’envoi programmé des mails. Les sélecteurs de date ne la suivent pas (voir [Règles d’expérience utilisateur](../../ux.md#dates-lisibles)). Voir [Dates](dates.md).
 
 ## Notifications d’un espace fermé
 
@@ -88,11 +88,9 @@ Source : `tableColumnDefaults(tableKey)` / `setTableColumnDefaults(tableKey, inp
 - Par espace et par tableau de données (sa clé `tableKey`, celle de ses vues : minuscules, chiffres et « - », 64 au plus, « Tableau invalide. ») : ordre des colonnes et colonnes masquées avec lesquels démarrent les nouvelles vues du tableau (200 colonnes au plus, identifiants de 64 caractères au plus). La colonne `label` n’est jamais masquée. Le même réglage vaut pour les vues de la page et celles des projets.
 - `null` (ou une liste vide) revient aux colonnes de l’application pour ce tableau ; les autres tableaux gardent les leurs.
 - Stocké dans `Workspace.tableColumns`, une valeur par clé de tableau ; 200 tableaux au plus (« Trop de tableaux ont des colonnes par défaut. »).
-- « Colonnes par défaut » des options d’une vue lui redonne ces colonnes (ordre et colonnes masquées, largeurs effacées), celles de l’application si le tableau n’en a pas ; les colonnes ajoutées à l’application depuis le réglage viennent à la fin, masquées si elles le sont par défaut ; une colonne verrouillée reste affichée.
 - Les vues déjà créées gardent leurs colonnes ; l’ancien identifiant de la colonne du libellé (`title` / `name`, `LEGACY_LABEL_COLUMNS`) est relu comme `label`.
-- Les colonnes par défaut des tâches d’avant (`Workspace.taskColumns`, qui n’est plus lu) sont celles du tableau `tasks`.
 
-Inventaire des tableaux et des paramètres où chacun se règle : [Paramètres](../../features/cross-cutting/settings.md#colonnes-des-nouvelles-vues).
+Écran (section « Colonnes des nouvelles vues », « Colonnes par défaut » d’une vue, inventaire des tableaux et des paramètres où chacun se règle) : voir [Paramètres](../../features/cross-cutting/settings.md#colonnes-des-nouvelles-vues).
 
 ## Tâches de fond par espace
 

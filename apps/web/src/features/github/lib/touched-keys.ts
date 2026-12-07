@@ -1,7 +1,7 @@
 import type { QueryKey } from '@tanstack/react-query';
 import type { GithubLinkPatch } from '../../../graphql/graphql';
-import { touchedKeys } from '../../../lib/mutation';
-import { tasksQueryKey } from '../../../lib/query-keys';
+import { touchedKeys } from '../../../api/mutation';
+import { tasksQueryKey } from '../../../api/query-keys';
 
 /**
  * Queries a change of some settings of the link of a project reloads besides the link written from its answer: its

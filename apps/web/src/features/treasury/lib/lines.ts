@@ -1,3 +1,4 @@
+import { signedText } from '../../../components/money/signed-text';
 import { type ContextEphemeris, type TreasuryLineMode, LEVEL, contextPlanner, round2 } from '@ordo/shared';
 import { scheduleRules } from '../../calendar/api';
 import { archivedIds } from '../../../lib/archive';
@@ -76,7 +77,7 @@ export function newSplitLine(fields: Partial<LineValues>): LineValues {
  * @param {LineLink} link Link.
  * @returns {string} "12 mars 2026 · Courses › Glace · -4,50 €".
  */
-export const describeLink = (link: LineLink) => `${fmt.day(link.date)} · ${link.entryLabel}${link.label ? `${LEVEL}${link.label}` : ''} · ${fmt.money(link.amount)}`;
+export const describeLink = (link: LineLink) => `${fmt.day(link.date)} · ${link.entryLabel}${link.label ? `${LEVEL}${link.label}` : ''} · ${signedText(link.amount)}`;
 
 /**
  * Value of a line in another unit, keeping its share of the entry.

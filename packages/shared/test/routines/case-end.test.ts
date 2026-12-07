@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RECURRENCE, type Recurrence } from '../../src/dates/recurrence';
 import { addDays, daysBetween } from '../../src/dates/days';
-import { caseStart, readRoutineCases, routineCaseOn, routineCaseSpans, shiftedRoutinePiece, type RoutineCase } from '../../src/routines/routines';
+import { caseStart, readRoutineCases, unreadableRoutineCases, routineCaseOn, routineCaseSpans, shiftedRoutinePiece, type RoutineCase } from '../../src/routines/routines';
 
 /** First time of the routines of the tests (a Monday). */
 const START = '2026-11-02';
@@ -131,5 +131,29 @@ describe('occurrences of a case lasting several days', () => {
       '2026-11-05→2026-11-06',
       '2026-11-08→2026-11-09',
     ]);
+  });
+});
+
+describe('cas stockés lus un par un', () => {
+  it('keeps the readable cases when one is unreadable', () => {
+    const cases = [stored({ frequency: 'DAILY' }), { recurrence: 'illisible' }, stored({ frequency: 'WEEKLY' })];
+    expect(readRoutineCases(cases, START).map((item) => item.recurrence.frequency)).toEqual(['DAILY', 'WEEKLY']);
+    expect(unreadableRoutineCases(cases)).toBe(1);
+  });
+
+  it('counts as unreadable a case without moment, and a value that is not a list', () => {
+    expect(unreadableRoutineCases([{ ...stored({ frequency: 'DAILY' }), slots: [] }])).toBe(1);
+    expect(unreadableRoutineCases({ frequency: 'DAILY' })).toBe(1);
+    expect(unreadableRoutineCases(null)).toBe(0);
+  });
+
+  it('reads a moment a later check of a save would refuse (its « Durée » over its range)', () => {
+    const longer = { ...stored({ frequency: 'DAILY' }), slots: [{ fromTime: '08:00', dueTime: '09:00', duration: 120, optional: false }] };
+    expect(readRoutineCases([longer], START)).toHaveLength(1);
+    expect(unreadableRoutineCases([longer])).toBe(0);
+  });
+
+  it('counts as unreadable a case whose moments are all optional', () => {
+    expect(unreadableRoutineCases([{ ...stored({ frequency: 'DAILY' }), slots: [{ fromTime: null, dueTime: null, optional: true }] }])).toBe(1);
   });
 });

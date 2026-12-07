@@ -1,7 +1,7 @@
-import { opensFits, readOpens, ROUTINE_INHERITED_COLUMNS, type Recurrence, type RoutineCase, type RoutineInheritableField, type RoutineOpens } from '@ordo/shared';
+import { readOpens, ROUTINE_INHERITED_COLUMNS, type Recurrence, type RoutineCase, type RoutineInheritableField, type RoutineOpens } from '@ordo/shared';
 import type { QueryKey } from '@tanstack/react-query';
-import { reloadingNothing, touchedKeys } from '../../../lib/mutation';
-import { routinesKey, tasksQueryKey } from '../../../lib/query-keys';
+import { reloadingNothing, touchedKeys } from '../../../api/mutation';
+import { routinesKey, tasksQueryKey } from '../../../api/query-keys';
 import type { RoutinePatchValues } from '../api';
 import { ruleOf } from './routine-format';
 
@@ -55,7 +55,8 @@ export function routinePatch(changes: RoutinePanelChanges, saved: PatchedRoutine
     const opensOn = 'opensOn' in patch ? (patch.opensOn as RoutineOpens | null) : readOpens(saved.opensOn);
     const cases = (patch.cases ?? saved.cases ?? []) as unknown[];
     const recurrence = (patch.recurrence as Recurrence | undefined) ?? ruleOf(saved);
-    if (opensOn && (cases.length || !recurrence || !opensFits(opensOn, recurrence.frequency))) patch.opensOn = null;
+    // Its cases each keep theirs; one not fitting the frequency is sent as it is (the API refuses it, its error said).
+    if (opensOn && (cases.length || !recurrence)) patch.opensOn = null;
   }
   return patch as RoutinePatchValues;
 }

@@ -166,7 +166,7 @@ Section « Client et dates » :
 - « Valable jusqu’au » (devis) ou « Échéance » ;
 - « Période de la prestation » (un seul champ, chaque bout facultatif).
 
-Section « Contenu » : « Objet », « Libellé de la référence », « Référence du client », « Introduction », lignes, « Conclusion ».
+Section « Contenu » : « Objet » (le champ de libellé commun, facultatif), « Libellé de la référence », « Référence du client », « Introduction » (markdown), lignes, « Conclusion » (markdown) ; un document définitif les montre rendus, sans éditeur.
 
 Lignes (voir aussi [Règles de calcul](../../business-rules/finances/accounting.md#lignes-et-totaux)) :
 

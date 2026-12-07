@@ -14,7 +14,7 @@ import { ShowArchivedSwitch } from '../filters/ShowArchivedSwitch';
 import { ListCard } from '../items/ListCard';
 import { ArchivedBadge } from '../feedback/ArchivedBadge';
 import { useReorderSettingsItems } from './settings-api';
-import { useLiveSource } from '../../lib/live-value';
+import { useLiveSource } from '../../hooks/use-live-value';
 import { SettingsItemForm, type SettingsItem, type SettingsItemKind, type SettingsItemValues } from './SettingsItemForm';
 import { SettingsSection } from './SettingsSection';
 import { SubSection } from '../page/SubSection';

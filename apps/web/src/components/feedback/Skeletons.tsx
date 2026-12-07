@@ -38,6 +38,7 @@ export function TextSkeleton({ lines = 3, title = false }: { lines?: number; tit
         </div>
       )}
       {Array.from({ length: lines }, (_, index) => (
+        // eslint-disable-next-line no-restricted-syntax -- placeholders, no data: its place is its key.
         <Line key={index} width={index === lines - 1 && lines > 1 ? '60%' : '100%'} />
       ))}
     </Stack>
@@ -112,6 +113,7 @@ export function FormSkeleton({ fields = 4 }: { fields?: number }) {
   return (
     <Stack gap={0} aria-label="Chargement">
       {Array.from({ length: fields }, (_, index) => (
+        // eslint-disable-next-line no-restricted-syntax -- placeholders, no data: its place is its key.
         <div key={index} className={classes.field}>
           <Line width="24%" />
           <Skeleton height={steps(1.5)} radius="sm" />

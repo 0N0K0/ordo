@@ -4,6 +4,7 @@ import { Group, TextInput } from '@mantine/core';
 import type { LabelledEmail, Phone } from '@ordo/shared';
 import { EnvelopeSimpleIcon, PhoneIcon, type Icon } from '@phosphor-icons/react';
 import { RemoveButton } from '../actions/RemoveButton';
+import { useItemKeys } from '../../hooks/use-item-keys';
 
 /** Lists of ways to reach a person or an organization, by kind: what an entry holds. */
 interface ContactEntries {
@@ -63,6 +64,7 @@ export function ContactListField<K extends ContactListKind>({ kind, value, onCha
   const words = KINDS[kind];
   const key = words.key as string;
   const ValueIcon = words.icon;
+  const entryKeys = useItemKeys<ContactEntries[K]>().keysOf(value);
   /**
    * Changes a part of an entry.
    * @param {number} index Entry.
@@ -74,7 +76,7 @@ export function ContactListField<K extends ContactListKind>({ kind, value, onCha
   return (
     <LabeledField label={words.label}>
       {value.map((entry, index) => (
-        <Group key={index} gap="xs" wrap="nowrap" align="flex-start">
+        <Group key={entryKeys[index]} gap="xs" wrap="nowrap" align="flex-start">
           <TextInput
             aria-label={`${words.labelOf} ${index + 1}`}
             placeholder={words.labelPlaceholder}

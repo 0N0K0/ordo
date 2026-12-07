@@ -8,7 +8,6 @@ import {
   hoursSlotsOn,
   changedScheduleSlot,
   countedSchedules,
-  fromLegacySchedule,
   plannedSlots,
   readScheduleCases,
   prunedScheduleExceptions,
@@ -224,20 +223,6 @@ describe('stored schedules', () => {
     expect(slotDays(schedule([converted], { startDate: '2026-11-04' }), '2026-11-01', '2026-11-30')).toEqual(['2026-11-16', '2026-11-30']);
   });
 
-  it('the former format: weekdays with the same hours make one case, pauses become exceptions without cases', () => {
-    const legacy = fromLegacySchedule({
-      startDate: '2026-11-02',
-      intervalWeeks: 1,
-      slots: [
-        { weekday: 1, start: '09:00', end: '12:00' },
-        { weekday: 3, start: '09:00', end: '12:00' },
-        { weekday: 5, start: '14:00', end: '18:00' },
-      ],
-      pauses: [{ from: '2026-11-10', to: '2026-11-12' }],
-    });
-    expect(legacy.cases.map((item) => item.rule?.weekdays)).toEqual([[1, 3], [5]]);
-    expect(legacy.exceptions).toEqual([{ date: '2026-11-10', to: '2026-11-12', kind: 'NONE' as const, cases: [] }]);
-  });
 });
 
 describe('changedScheduleSlot', () => {

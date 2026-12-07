@@ -16,7 +16,7 @@ import { CountdownList } from '../../countdowns/components/CountdownList';
 import { SavedCountdownsSettings } from '../../countdowns/components/SavedCountdownsSettings';
 import { PageTabs } from '../../../components/tabs/PageTabs';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
-import { useIsBelowDesktop } from '../../../lib/use-is-phone';
+import { useIsBelowDesktop } from '../../../hooks/use-is-phone';
 import { UpcomingReminderList } from '../components/UpcomingReminderList';
 
 /** Columns of the page, side by side on a large screen, tabs on a narrow one. */

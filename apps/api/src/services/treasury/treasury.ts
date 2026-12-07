@@ -25,7 +25,7 @@ import {
 import { prisma } from '../../db';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { Prisma, type TreasuryAccount, type TreasuryEntry } from '../../generated/prisma/client';
-import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { documentBalances, importedBalances, syncPaymentStatus } from '../accounting/document-tracking';
 import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
@@ -66,17 +66,21 @@ export async function accountBalances(accounts: TreasuryAccount[], date: string)
   return accounts.map((account) => (date < formatDay(account.openingDate) ? 0 : decimalCents(account.openingBalance) + decimalCents(sumOfAccount.get(account.id) ?? null)));
 }
 
+/** Refusal of a label another account of the workspace has (archived ones included). */
+const ACCOUNT_LABEL_TAKEN = 'Un compte porte déjà ce libellé.';
+
 /**
- * Creates an account at the end of the list.
+ * Creates an account at the end of the list; a label another account has is refused (« Un compte porte déjà ce
+ * libellé. »).
  * @param {TreasuryAccountInput} input Account.
  * @returns {Promise<TreasuryAccount>} Account.
  */
 export async function createAccount(input: TreasuryAccountInput): Promise<TreasuryAccount> {
   const data = parseInput(treasuryAccountSchema, input);
   const position = await nextPositionIn('treasuryAccount');
-  return prisma.treasuryAccount.create({
-    data: { label: data.label, openingBalance: toDecimal(data.openingBalance), openingDate: parseDay(data.openingDate), position },
-  });
+  return prisma.treasuryAccount
+    .create({ data: { label: data.label, openingBalance: toDecimal(data.openingBalance), openingDate: parseDay(data.openingDate), position } })
+    .catch((error: unknown) => rethrowUnique(error, ACCOUNT_LABEL_TAKEN));
 }
 
 /**
@@ -90,14 +94,16 @@ export async function updateAccount(id: string, changes: Partial<TreasuryAccount
   const account = await findActive(prisma.treasuryAccount, id, 'Compte');
   const stored = { label: account.label, openingBalance: fromDecimal(account.openingBalance), openingDate: formatDay(account.openingDate) };
   const { given } = checkedPatch(treasuryAccountSchema, stored, changes);
-  return prisma.treasuryAccount.update({
-    where: { id },
-    data: {
-      label: given.label,
-      openingBalance: given.openingBalance === undefined ? undefined : toDecimal(given.openingBalance),
-      openingDate: given.openingDate === undefined ? undefined : parseDay(given.openingDate),
-    },
-  });
+  return prisma.treasuryAccount
+    .update({
+      where: { id },
+      data: {
+        label: given.label,
+        openingBalance: given.openingBalance === undefined ? undefined : toDecimal(given.openingBalance),
+        openingDate: given.openingDate === undefined ? undefined : parseDay(given.openingDate),
+      },
+    })
+    .catch((error: unknown) => rethrowUnique(error, ACCOUNT_LABEL_TAKEN));
 }
 
 /**

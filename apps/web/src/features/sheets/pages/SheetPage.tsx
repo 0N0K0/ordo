@@ -217,7 +217,7 @@ export function SheetPage() {
               label: product?.label ?? text,
               categoryId: product?.categoryId ?? null,
               quantity: null,
-              unit: product?.unit ?? null,
+              unitId: product?.unitId ?? null,
               note: null,
               consumable: product?.consumable ?? true,
               ...fields,
@@ -338,7 +338,7 @@ export function SheetPage() {
               onSave={(quantity) => bulk('quantity')(item, { quantity })}
             />
           ),
-          unit: <UnitCell value={item.unit ?? null} readOnly={locked} label={cellLabelOf('unit', item, 'Unité')} onSave={(unit) => bulk('unit')(item, { unit })} />,
+          unit: <UnitCell value={item.unitId ?? null} readOnly={locked} label={cellLabelOf('unit', item, 'Unité')} onSave={(unitId) => bulk('unit')(item, { unitId })} />,
           consumable: (
             <StateButton {...CONSUMABLE_STATES} value={item.consumable} readOnly={locked} label={cellLabelOf('consumable', item, 'Consommable')} onChange={(consumable) => bulk('consumable')(item, { consumable })} />
           ),

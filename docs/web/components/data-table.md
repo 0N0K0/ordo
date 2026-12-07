@@ -230,7 +230,7 @@ Comportement interne notable :
 
 ### `table-height.ts`
 
-`useTableHeight()` — `[ref, maxHeight]` de la zone de défilement : compte les tableaux de la page (ceux d’un panneau ou d’une modale ne comptent pas) ; seul et sans contenu dessous (tolérance 48 px), toute la hauteur restante (240 px au moins) ; sinon `calc(100dvh - en-tête - --onoko-view-tabs-height - --onoko-table-toolbar-height - 2rem)`. S’appuie sur `useRoomBelow` (`lib/fill-height`).
+`useTableHeight()` — `[ref, maxHeight]` de la zone de défilement : compte les tableaux de la page (ceux d’un panneau ou d’une modale ne comptent pas) ; seul et sans contenu dessous (tolérance 48 px), toute la hauteur restante (240 px au moins) ; sinon `calc(100dvh - en-tête - --onoko-view-tabs-height - --onoko-table-toolbar-height - 2rem)`. S’appuie sur `useRoomBelow` (`hooks/use-fill-height`).
 
 ### `table-export.ts`
 
@@ -515,5 +515,5 @@ Classes : `.root`, `.input` (texte aligné par `--cell-text-align`), `.chipTrigg
 ## Voir aussi
 
 - [Filtres](filters.md), [Onglets](tabs.md), [Glisser-déposer](dnd.md), [Arbres](tree.md), [Actions](actions.md), [Dialogues](dialogs.md), [Retour visuel](feedback.md).
-- [lib](../lib.md) : `archive`, `download`, `format`, `periods`, `search-params`, `fill-height`, `notify`.
+- [lib](../lib.md) : `archive`, `download`, `format`, `periods`, `notify` ; [hooks](../hooks.md) : `use-search-params`, `use-fill-height`.
 - [Ordre](../../business-rules/cross-cutting/ordering.md), [Archivage](../../business-rules/cross-cutting/archiving.md), [Dates](../../business-rules/cross-cutting/dates.md).

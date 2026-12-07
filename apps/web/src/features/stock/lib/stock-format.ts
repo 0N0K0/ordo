@@ -11,7 +11,7 @@ export const stockItemInput = (item: StockItem, change: Partial<NewStockItemInpu
   productId: item.productId ?? null,
   label: item.label,
   categoryId: item.categoryId ?? null,
-  unit: item.unit ?? null,
+  unitId: item.unitId ?? null,
   locationId: item.locationId ?? null,
   note: item.note ?? null,
   perishable: item.perishable,

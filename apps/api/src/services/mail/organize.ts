@@ -4,10 +4,11 @@ import { prisma } from '../../db';
 import { assertActive, assertNotArchived } from '../core/archive';
 import type { MailLabel } from '../../generated/prisma/client';
 import { clientError, notFound, parseInput } from '../../graphql/errors';
-import { INBOX, isInbox, withImap, withMailbox } from './imap';
+import { INBOX, isInbox, isSelectable, withImap, withMailbox } from './imap';
 import { DONE_KEYWORD, labelKeyword, messageIdsOf, takesKeywords } from './keywords';
 import { assertExists } from '../core/lookup';
 import { createLabelService } from '../core/labels';
+import { deleteMailComments } from '../core/comments';
 
 /** Keywords of the spam state, as most clients and servers read them. */
 const JUNK = '$Junk';
@@ -211,20 +212,46 @@ export async function moveFolder(accountId: string, path: string, parent: string
 }
 
 /**
- * Deletes a folder, its sub-folders and the mails in them. Special folders cannot be deleted.
+ * Deletes a folder, its sub-folders and the mails in them, for good, with their comments (`forgetMailComments`). Special
+ * folders cannot be deleted.
  * @param {string} accountId Account.
  * @param {string} path Folder path.
  * @returns {Promise<void>}
  */
 export async function deleteFolder(accountId: string, path: string): Promise<void> {
   await assertNotArchived('MAIL_ACCOUNT', accountId);
-  await withImap(accountId, async (client) => {
-    const folder = userFolder(await client.list(), path, 'Les dossiers spéciaux ne se suppriment pas.');
-    // Its sub-folders first, the deepest first (servers refuse or keep them otherwise).
-    const descendants = (await client.list()).filter((item) => item.path.startsWith(`${path}${folder.delimiter}`)).sort((a, b) => b.path.length - a.path.length);
-    for (const descendant of descendants) await client.mailboxDelete(descendant.path);
-    await client.mailboxDelete(path);
-  });
+  // Only read when some mail has comments: the mails of the folders are deleted for good with them.
+  const commented = (await prisma.comment.count({ where: { mailMessageId: { not: null } } })) > 0;
+  // The mails of the folders already deleted, their comments forgotten even when a later folder is refused.
+  const gone: string[] = [];
+  try {
+    await withImap(accountId, async (client) => {
+      const folders = await client.list();
+      const folder = userFolder(folders, path, 'Les dossiers spéciaux ne se suppriment pas.');
+      // Its sub-folders first, the deepest first (servers refuse or keep them otherwise).
+      const descendants = folders.filter((item) => item.path.startsWith(`${path}${folder.delimiter}`)).sort((a, b) => b.path.length - a.path.length);
+      for (const deleted of [...descendants, folder]) {
+        // A folder that only holds others (`\Noselect`) has no mails, and cannot be opened.
+        const ids = commented && isSelectable(deleted) ? await withMailbox(client, deleted.path, async () => [...(await messageIdsOf(client, (await client.search({ all: true }, { uid: true })) || [])).values()]) : [];
+        await client.mailboxDelete(deleted.path);
+        gone.push(...ids);
+      }
+    });
+  } finally {
+    await forgetMailComments(gone);
+  }
+}
+
+/**
+ * Deletes the comments of mails deleted for good, except those of a mail a project keeps a copy of (shown there).
+ * @param {string[]} messageIds Message-IDs of the mails deleted for good.
+ * @returns {Promise<void>}
+ */
+export async function forgetMailComments(messageIds: string[]): Promise<void> {
+  if (!messageIds.length) return;
+  const copies = await prisma.mailMessage.findMany({ where: { messageId: { in: messageIds } }, select: { messageId: true } });
+  const kept = new Set(copies.map((copy) => copy.messageId));
+  await deleteMailComments(messageIds.filter((id) => !kept.has(id)));
 }
 
 /** Flags of the mails: a label of TEXT_MAX characters like the other labels, unique in the workspace. */

@@ -7,7 +7,7 @@ import { ScheduleLookEditor } from '../components/ScheduleLookEditor';
 import { UnavailableSwitch } from '../components/UnavailableSwitch';
 import { withLossConfirmation } from '../../time/lib/confirm-loss';
 import { subscribersArchiveRisk } from '../lib/layer-label';
-import { calendarQueryKey, SLOT_DEPENDENT_KEYS, treasuryKey } from '../../../lib/query-keys';
+import { calendarQueryKey, SLOT_DEPENDENT_KEYS, treasuryKey } from '../../../api/query-keys';
 
 /**
  * Categories of the calendar, for their settings list and their form (a creation from a select too): label, color

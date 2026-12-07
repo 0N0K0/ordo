@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { graphql } from '../../../graphql';
 import type { WatchedUnreadMailsQuery } from '../../../graphql/graphql';
-import { execute, executeIn } from '../../../lib/graphql-client';
+import { execute, executeIn } from '../../../api/graphql-client';
 import { playRingtone } from '../../../lib/alarm-sound';
 import { claim, systemNotification, type RingLink } from '../../alarms/lib/ringing';
 import { notifyInfo } from '../../../lib/notify';

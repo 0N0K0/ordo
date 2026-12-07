@@ -1,7 +1,7 @@
 import type { SheetInput } from '@ordo/shared';
 import type { QueryKey } from '@tanstack/react-query';
-import { touchedKeys } from '../../../lib/mutation';
-import { sheetListsKey } from '../../../lib/query-keys';
+import { touchedKeys } from '../../../api/mutation';
+import { sheetListsKey } from '../../../api/query-keys';
 
 /**
  * Queries a change of some fields of a sheet reloads besides the sheet written from its answer (its page, the lists):

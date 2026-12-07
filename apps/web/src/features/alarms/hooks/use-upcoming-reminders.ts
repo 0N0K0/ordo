@@ -3,7 +3,7 @@ import { REMINDER_LOOKAHEAD_DAYS, reminderDayRange, UPCOMING_REMINDER_DAYS, upco
 import { useCalendarEvents, type EventOccurrence } from '../../calendar/api';
 import { useRoutinesData, type Routine } from '../../routines/api';
 import { useTasksData, type Task } from '../../tasks/api';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { useRingSources } from './use-ring-sources';
 
 /** A reminder to come of the workspace open: of an event occurrence, a task or a routine. */

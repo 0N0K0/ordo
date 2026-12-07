@@ -1,6 +1,6 @@
-import { calendarQueryKey, SLOT_DEPENDENT_KEYS, birthdaysQueryKey, tasksQueryKey } from '../../../lib/query-keys';
+import { calendarQueryKey, SLOT_DEPENDENT_KEYS, birthdaysQueryKey, tasksQueryKey } from '../../../api/query-keys';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
-import { patchQuery, reloadingNothing, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, reloadingNothing, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import { countedSchedules, reminderDayRange, readScheduleCases, readScheduleExceptions, slotSchedules, type Recurrence, type ScheduleDisplay, type ScheduleSubscriptionLook, type WorkScheduleInput, type WorkScheduleRule } from '@ordo/shared';
@@ -21,7 +21,7 @@ import type {
   SubscribableCalendarsQuery,
   WorkSchedulesQuery,
 } from '../../../graphql/graphql';
-import { execute, executeIn } from '../../../lib/graphql-client';
+import { execute, executeIn } from '../../../api/graphql-client';
 import { withLossConfirmation } from '../../time/lib/confirm-loss';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
 import { treasuryKey } from '../../treasury/api';

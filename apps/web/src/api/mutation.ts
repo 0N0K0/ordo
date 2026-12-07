@@ -1,7 +1,7 @@
 import { movedTo } from '@ordo/shared';
 import { hashKey, partialMatchKey, useMutation, useQueryClient, type MutationOptions, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
-import { patchedById, replacedById } from './sets';
+import { patchedById, replacedById } from '../lib/sets';
 
 /** What a mutation refreshes once done, and what it shows before. */
 interface InvalidatingOptions<V, R = unknown> {

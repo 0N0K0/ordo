@@ -6,7 +6,7 @@ import { SectionHeader } from '../../../components/page/SectionHeader';
 import { NO_TARGETS } from '../../../components/markdown/remark-references';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { MarkdownView } from '../../../components/markdown/MarkdownView';
-import { useSetParams, useSearchParam } from '../../../lib/search-params';
+import { useSetParams, useSearchParam } from '../../../hooks/use-search-params';
 import { ancestorsOf, mapById, subtreeOf } from '@ordo/shared';
 import { ItemBadge } from '../../../components/items/ItemBadge';
 import { TaskSettings } from '../../tasks/components/TaskSettings';

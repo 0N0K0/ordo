@@ -189,6 +189,8 @@ Le moteur commun de l’héritage des sous-tâches et sous-routines (`effectiveT
 | `changedInheritance(current, change)` | Liste des champs hérités après un changement : champs à hériter ajoutés, champs donnés ou vidés retirés ; vide sans parent. |
 | `inheritedFieldsGiven(input, keys)` | Champs auxquels une entrée partielle donne une valeur (`null` compris ; une liste vide d’ajouts ou de retraits ne compte pas). |
 | `emptyInheritedFields(item, columns)` | Champs sans aucune valeur propre (chacune de leurs colonnes vide) : ceux qu’un élément du premier niveau hérite quand il est rangé sous un parent après coup. |
+| `sameInheritedValue(a, b)` | Deux valeurs d’un champ, les mêmes telles qu’affichées : listes sans leur ordre, objets sans l’ordre de leurs clés (ni leurs valeurs vides), dates par leur instant, vide égal à vide. |
+| `fieldsEqualToInherited(item, columns, inheritedOf, groups?)` | Champs d’un sous-élément dont la valeur propre est celle qu’il hériterait (`inheritedOf` : ses valeurs le champ hérité) ; un groupe (la répétition d’une routine) seulement si chacun de ses champs l’est. Utilisé par `inheritEqualTaskValues` et `inheritEqualRoutineValues` (API). |
 | `inheritedView(item, effective, columns)` | Copie de l’élément pour un écran : chaque champ hérité prend les colonnes de ses valeurs suivies (`effective` de l’API), ses champs propres restent (web : `inheritedRow`, `taskRow`, `routineRow`). |
 
 ## `collections.ts` — listes

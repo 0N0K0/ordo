@@ -13,6 +13,7 @@ import {
   dateStyle,
   daysBetween,
   dayText,
+  shortDayText,
   // eslint-disable-next-line no-restricted-imports -- fmt.moneyCents is the shared formatMoney.
   formatMoney,
   formatNumber,
@@ -33,7 +34,7 @@ export const day = dayText;
 export const dayInWords = longDayText;
 
 /** « 13 nov. »: a date of the year around, a chart axis. */
-export const dayShort = dateStyle({ day: 'numeric', month: 'short' });
+export const dayShort = shortDayText;
 
 /** « ven. 13 nov. »: a day to plan, when its weekday matters (agenda, routines, home). */
 export const weekday = weekdayText;

@@ -1,11 +1,11 @@
 import { groupBy, joinedKey, sumOf } from '../core/collections';
 import { minutesToTime, timeToMinutes } from '../dates/times';
 import { DAY_MINUTES, type TimeSlotEnd } from '../dates/time-slot';
-import { hoursLengthLimits, limitKey, limitsError, newLimitBreak, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
+import { hoursLengthLimits, lastsWeeksOrMonths, limitKey, limitsError, newLimitBreak, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, requiredText, shortTextSchema, UserError } from '../core/rules';
 import { addDays, daysBetween, monthOfDay, weekdayOfDate, yearOfDay } from '../dates/days';
-import { hasOccurrenceAfter, hasOccurrenceBefore, lastOccurrenceTakingPlace, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, rhythmInterval, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, spanEnd, type Duration, type Recurrence } from '../dates/recurrence';
+import { hasOccurrenceAfter, hasOccurrenceBefore, lastOccurrenceTakingPlace, lastShownOccurrence, occurrenceDates, DEFAULT_RECURRENCE, isLastDayRule, movedWeekdays, ONE_DAY, proposedMovedRule, rhythmInterval, RuleChoiceRequired, ruleMovedTo, shiftedRulePieces, spanEnd, storedRhythmValue, type Duration, type Recurrence } from '../dates/recurrence';
 import { caseFrom, caseSpanOn, caseSpans, caseUntil, periodCase, repetitionCaseSchema, storedRepetitionCaseSchema, type RepetitionCase } from '../dates/repetition';
 import { byExceptionDays, exceptionEnd, exceptionTakenRefusal, MAX_RULE_EXCEPTIONS, refineExceptionShapes, withDayApart, ruleExceptions, ruleExceptionSchema, skippedDays, skippedExceptions, withExceptions, withoutExceptions, shiftedException, type RuleExceptionKind } from '../dates/rule-exceptions';
 import { colorSchema } from '../core/workspace';
@@ -483,6 +483,23 @@ export const scheduleExceptionsSchema = z
     refineExceptionShapes(exceptions, context);
   });
 
+/** Refusal of hours on a case lasting weeks or months (its occurrences are whole days). */
+export const WHOLE_DAYS_ERROR = 'Une durée en semaines ou en mois dure des journées entières.';
+
+/**
+ * Refuses hours on cases lasting weeks or months (their occurrences are whole days): the hours stay, their error said
+ * under them, until « Journée entière » is ticked. The same for the créneaux and the « Horaires » of a task.
+ * @param {readonly { rule?: { duration?: Duration | null } | null, times: { allDay: boolean } }[]} cases Cases.
+ * @param {z.RefinementCtx} context Refinement context.
+ * @param {(string | number)[]} path Path of the cases.
+ * @returns {void}
+ */
+export function refineWholeDays(cases: readonly { rule?: { duration?: Duration | null } | null; times: { allDay: boolean } }[], context: z.RefinementCtx, path: (string | number)[]): void {
+  cases.forEach((item, index) => {
+    if (lastsWeeksOrMonths(item.rule?.duration) && !item.times.allDay) context.addIssue({ code: 'custom', path: [...path, index, 'times'], message: WHOLE_DAYS_ERROR });
+  });
+}
+
 /** Planned time slots: a label, a kind, a period, its cases, and exceptions (days or periods « supprimées » or « modifiées »). */
 export const workScheduleSchema = z
   .object({
@@ -502,6 +519,7 @@ export const workScheduleSchema = z
   })
   .superRefine((schedule, context) => {
     if (!endsAfter(schedule.startDate, schedule.endDate)) context.addIssue({ code: 'custom', path: ['endDate'], message: END_AFTER_START });
+    refineWholeDays(schedule.cases, context, ['cases']);
   });
 export type WorkScheduleInput = z.input<typeof workScheduleSchema>;
 
@@ -1140,7 +1158,8 @@ export function readScheduleCases(value: unknown, periodStart: string): Schedule
       const converted = legacy.success && scheduleCaseRepetition(legacy.data, periodStart);
       return converted ? [daysInHours(converted, periodStart)] : [];
     }
-    const parsed = storedScheduleCaseSchema.safeParse(item);
+    // Anything of an exception left in its stored rule set aside.
+    const parsed = storedScheduleCaseSchema.safeParse(item && typeof item === 'object' && 'rule' in item ? { ...item, rule: storedRhythmValue(item.rule) } : item);
     const read = parsed.success && periodCase(parsed.data, periodStart);
     return read ? [daysInHours(read, periodStart)] : [];
   });
@@ -1210,61 +1229,6 @@ export function readScheduleExceptions(value: unknown): ScheduleException[] {
       return [scheduleException({ ...period, cases: kind === 'NONE' ? [] : readScheduleCases(stored ?? [], period.date) })];
     })
     .sort(byExceptionDays);
-}
-
-/** Former format of a schedule (slots per weekday every n weeks, pauses), read to convert it. */
-const legacySlotSchema = z.object({ weekday: z.number().int().min(1).max(7), start: timeOfDaySchema, end: timeOfDaySchema, allDay: z.boolean().default(false) });
-const legacyPauseSchema = z.object({ from: daySchema(), to: daySchema(), label: z.string().default('') });
-
-/**
- * Cases and exceptions of a schedule stored in the former format: the weekdays with the same hours become one
- * case (every n weeks from the first week), the pauses periods of occurrences « supprimées ».
- * @param {{ startDate: string, intervalWeeks: number, slots: unknown, pauses: unknown }} legacy Former fields.
- * @returns {{ cases: ScheduleCase[], exceptions: ScheduleException[] }} Cases and exceptions.
- */
-export function fromLegacySchedule(legacy: { startDate: string; intervalWeeks: number; slots: unknown; pauses: unknown }): { cases: ScheduleCase[]; exceptions: ScheduleException[] } {
-  const slots = z.array(legacySlotSchema).safeParse(legacy.slots);
-  const pauses = z.array(legacyPauseSchema).safeParse(legacy.pauses);
-  const byWeekday = groupBy(slots.success ? slots.data : [], (slot) => slot.weekday);
-  // Weekdays with the same hours (or both whole days) make one case.
-  const byHours = new Map<string, { weekdays: number[]; allDay: boolean; ranges: TimeRange[] }>();
-  for (const [weekday, daySlots] of [...byWeekday].sort(([a], [b]) => a - b)) {
-    const allDay = daySlots.some((slot) => slot.allDay);
-    const ranges = allDay ? [] : daySlots.map(({ start, end }) => ({ start, end })).sort((a, b) => a.start.localeCompare(b.start));
-    const key = allDay ? 'all' : ranges.map((range) => `${range.start}-${range.end}`).join(',');
-    const group = byHours.get(key) ?? { weekdays: [] as number[], allDay, ranges: ranges as TimeRange[] };
-    group.weekdays.push(weekday);
-    byHours.set(key, group);
-  }
-  return {
-    cases: [...byHours.values()].flatMap((group) => {
-      const converted = scheduleCaseRepetition(
-        {
-          pattern: 'WEEKLY' as const,
-          weekdays: group.weekdays,
-          every: Math.max(1, legacy.intervalWeeks),
-          from: null,
-          monthlyMode: 'DAY' as const,
-          monthDay: 1,
-          position: 1,
-          weekday: 1,
-          month: 1,
-          week: 1,
-          toDay: null,
-          toMonth: null,
-          toWeek: null,
-          days: 1,
-          allDay: group.allDay,
-          ranges: group.ranges,
-          since: null,
-          until: null,
-        },
-        legacy.startDate,
-      );
-      return converted ? [converted] : [];
-    }),
-    exceptions: (pauses.success ? pauses.data : []).filter((pause) => pause.to >= pause.from).map((pause) => scheduleException({ date: pause.from, to: pause.to, reason: pause.label })),
-  };
 }
 
 /**

@@ -1,3 +1,4 @@
+import { LabelField } from '../../../components/inputs/LabelField';
 import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 import { Checkbox, Fieldset, FileInput, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
@@ -5,7 +6,7 @@ import { ACCOUNTING_DOCUMENT_TYPES, type AccountingDocumentType, importedDocumen
 import { FilePdfIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import { parisToday } from '../../../lib/dates';
 import { useAppForm, useFieldSave, formCallbacks } from '../../../lib/form';
-import { useCachedItem } from '../../../lib/mutation';
+import { useCachedItem } from '../../../api/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { accountingQueryKey } from '../api';
 
@@ -151,7 +152,7 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
               {...form.getInputProps('type')}
             />
             <TextInput label="Numéro" required data-autofocus={document ? undefined : true} {...form.getInputProps('number')} />
-            <TextInput label="Objet" {...form.getInputProps('label')} />
+            <LabelField label="Objet" required={false} sticky={false} {...form.getInputProps('label')} />
             <DateField label="Date" required {...form.getInputProps('issueDate')} />
             <DateField label={values.type === 'QUOTE' ? 'Valable jusqu’au' : 'Échéance'} clearable {...form.getInputProps('dueDate')} />
             <Select label="Devise" data={['EUR', 'CHF', 'USD', 'GBP', 'CAD']} allowDeselect={false} {...form.getInputProps('currency')} />

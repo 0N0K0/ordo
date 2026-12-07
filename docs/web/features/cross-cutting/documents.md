@@ -7,7 +7,7 @@ Tous les fichiers de `apps/web/src/features/documents/` : les documents de l’a
 | Export                        | Rôle                                                                                                                                                                       | Utilisé par                                              |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | `LinkedDocument`              | Document de l’application qui peut être lié (type GraphQL `LinkedDocument`, fragment `LinkedDocumentFields`) : `id`, `source` (`LIBRARY` / `PROJECT`), `kind` (`FILE` / `LINK`), `label`, `url`, `projectId`, `place` (dossier ou projet). | `DocumentsPicker`, `DocumentsField`                      |
-| `useDocumentOptions(enabled?)` | Documents qui peuvent être liés (`documentOptions`) : la bibliothèque, puis les documents des projets ; clé `documentOptionsKey` (`lib/query-keys`).                       | `DocumentsField`, `EventForm`, `EntryForm`, `useEntryEnv` |
+| `useDocumentOptions(enabled?)` | Documents qui peuvent être liés (`documentOptions`) : la bibliothèque, puis les documents des projets ; clé `documentOptionsKey` (`api/query-keys`).                       | `DocumentsField`, `EventForm`, `EntryForm`, `useEntryEnv` |
 
 Interne : `DocumentOptionsDocument`. Le fragment `LinkedDocumentFields` sert aussi aux pièces des mouvements et des lignes (`features/treasury/api`).
 

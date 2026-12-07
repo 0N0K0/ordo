@@ -7,7 +7,7 @@ import { isArchivedTaskRow, matchTasks, taskTableRows, viewUses } from '../../ta
 import { useDefaultTableView, useViewRows, type DefaultTableView } from '../../../components/data-table/views/use-default-view';
 import { useTaskColumns } from '../../tasks/hooks/use-task-columns';
 import { useTimeEntriesSince } from '../../time/api';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { myTasksFilter } from '../../tasks/lib/my-tasks';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import * as fmt from '../../../lib/format';

@@ -1,17 +1,17 @@
 import type { ShoppingDeliveryInput, ShoppingItemInput } from '@ordo/shared';
 import type { QueryKey } from '@tanstack/react-query';
-import { touchedKeys } from '../../../lib/mutation';
-import { shoppingDataKey, shoppingListsKey } from '../../../lib/query-keys';
+import { touchedKeys } from '../../../api/mutation';
+import { shoppingDataKey, shoppingListsKey, shoppingUnitUsageKey } from '../../../api/query-keys';
 
 /**
  * Queries a change of some fields of an item of a list reloads besides the item written from its answer: its date or
- * whether it perishes, the products (the date of its product, that of its last purchase); the others, nothing (its
- * product keeps its own fields).
+ * whether it perishes, the products (the date of its product, that of its last purchase); its unit, the usage of the
+ * units; the others, nothing (its product keeps its own fields).
  * @param {Partial<ShoppingItemInput>} input Fields sent.
  * @returns {QueryKey[]} Keys.
  */
 export function itemTouchedKeys(input: Partial<ShoppingItemInput>): QueryKey[] {
-  return touchedKeys(input, { expiresAt: [shoppingDataKey], perishable: [shoppingDataKey] }, []);
+  return touchedKeys(input, { expiresAt: [shoppingDataKey], perishable: [shoppingDataKey], unitId: [shoppingUnitUsageKey] }, []);
 }
 
 /**

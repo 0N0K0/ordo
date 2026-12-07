@@ -8,7 +8,7 @@ import { useAppForm, formCallbacks } from '../../../lib/form';
 import { useResetPassword } from '../api';
 import { AuthHeader } from './AuthLayout';
 import { NewPasswordFields } from '../components/NewPasswordFields';
-import { useSearchParam } from '../../../lib/search-params';
+import { useSearchParam } from '../../../hooks/use-search-params';
 import { AUTH_PATHS } from '../../../app/pages';
 import { ActionButton } from '../../../components/actions/ActionButton';
 

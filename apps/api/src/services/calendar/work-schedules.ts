@@ -5,7 +5,6 @@ import {
   defaultScheduleKindSchema,
   formatDay,
   formatOptionalDay,
-  fromLegacySchedule,
   normalizedReminders,
   parseDay,
   parseOptionalDay,
@@ -53,21 +52,14 @@ import { NOTHING_AFTER, type AfterSave } from '../core/occurrence-rows';
  */
 export function scheduleRule(schedule: WorkSchedule & { type?: { archivedAt: Date | null } | null }): WorkScheduleRule {
   const startDate = formatDay(schedule.startDate);
-  // Cases of the former form converted (their rhythms count from the start of the period).
-  const cases = readScheduleCases(schedule.cases, startDate);
-  const current = cases.length ? { cases, exceptions: readScheduleExceptions(schedule.exceptions) } : null;
   return {
     id: schedule.id,
     label: schedule.label,
     startDate,
     endDate: formatOptionalDay(schedule.endDate),
-    ...(current ??
-      fromLegacySchedule({
-        startDate,
-        intervalWeeks: schedule.intervalWeeks,
-        slots: schedule.slots,
-        pauses: schedule.pauses,
-      })),
+    // Cases of the former forms converted (their rhythms count from the start of the period).
+    cases: readScheduleCases(schedule.cases, startDate),
+    exceptions: readScheduleExceptions(schedule.exceptions),
     typeId: schedule.typeId,
     ephemeris: schedule.ephemeris,
     unavailable: schedule.unavailable,
@@ -174,9 +166,6 @@ async function scheduleData(input: WorkScheduleInput, currentTypeId: string | nu
     exceptions: toJson(prunedScheduleExceptions({ id: '', label: schedule.label, startDate: schedule.startDate, endDate: schedule.endDate ?? null, cases: schedule.cases, exceptions: schedule.exceptions })),
     // Omitted: left unchanged (a change of its hours from the calendar).
     ...(schedule.reminders && { reminders: toJson(normalizedReminders(schedule.reminders)) }),
-    intervalWeeks: 1,
-    slots: [],
-    pauses: [],
   };
 }
 

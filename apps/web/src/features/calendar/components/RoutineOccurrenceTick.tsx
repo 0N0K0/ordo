@@ -1,5 +1,5 @@
 import { Group, Text } from '@mantine/core';
-import { useToday } from '../../../lib/use-now';
+import { useToday } from '../../../hooks/use-now';
 import * as fmt from '../../../lib/format';
 import { RoutineTickButton } from '../../routines/components/RoutineTick';
 import { ROUTINE_DONE_STATES } from '../../routines/lib/routine-columns';

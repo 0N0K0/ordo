@@ -23,6 +23,17 @@ export type ScheduleRow = { schedule: WorkSchedule; state: ScheduleState; except
 export const NO_KIND = 'none';
 /** Kind of the éphémérides without kind (there is no default kind of éphémérides). */
 export const NO_KIND_LABEL = 'Sans type';
+/** Kind filter value of the éphémérides without kind, in the table of both natures (the créneaux without kind: `NO_KIND`). */
+export const NO_EPHEMERIS_KIND = 'none-ephemeris';
+
+/**
+ * Nature of a schedule, as the column « Nature » names it: its cell (`label`), its filter and its groups (`group`); the
+ * values kept in the saved views' filters.
+ */
+const NATURES = [
+  { value: 'SLOT', label: 'Créneau', group: 'Créneaux', ephemeris: false },
+  { value: 'EPHEMERIS', label: 'Éphéméride', group: 'Éphémérides', ephemeris: true },
+] as const;
 
 /**
  * State of a schedule on a day: current, upcoming or past.
@@ -46,42 +57,81 @@ export function scheduleRows(schedules: readonly WorkSchedule[], today: string):
   return schedules.map((schedule) => ({ schedule, state: scheduleState(schedule, today), exceptions: readScheduleExceptions(schedule.exceptions) }));
 }
 
-/** Columns of the table of the créneaux or of the éphémérides, with what they read. */
+/** Columns of the table of the créneaux, of the éphémérides or of both, with what they read. */
 interface ScheduleColumns {
   columns: DataColumn<ScheduleRow>[];
-  /** Schedules of that nature. */
+  /** Schedules of that nature (of both: all). */
   schedules: WorkSchedule[] | undefined;
-  /** Kinds of that nature. */
+  /** Kinds of that nature (of both: all). */
   types: ScheduleType[] | undefined;
   /** Kind of the créneaux without kind. */
   defaultKind: ReturnType<typeof useDefaultScheduleKind>['data'];
   /** Every kind, by id. */
   typeById: Map<string, ScheduleType>;
-  /** Name of the schedules without kind. */
-  defaultLabel: string;
+  /**
+   * Name of the schedules of a nature without kind: the working hours for the créneaux, « Sans type » for the
+   * éphémérides.
+   * @param {boolean} ephemeris An éphéméride.
+   * @returns {string} Name.
+   */
+  defaultLabelOf: (ephemeris: boolean) => string;
 }
 
 /**
- * Columns of the table of the créneaux, or of the éphémérides, with their kinds and comments: in the table, and in the
- * settings of the calendar.
- * @param {boolean} ephemeris The éphémérides instead of the créneaux.
+ * Columns of the table of the créneaux and éphémérides (`null`: both, with their nature), or of one nature (the
+ * filters of the calendar), with their kinds and comments: in the table, and in the settings of the calendar.
+ * @param {boolean | null} [nature=null] The éphémérides (true), the créneaux (false) or both (null). Optional.
  * @returns {ScheduleColumns} Columns, with the schedules and kinds they read.
  */
-export function useScheduleColumns(ephemeris: boolean): ScheduleColumns {
+export function useScheduleColumns(nature: boolean | null = null): ScheduleColumns {
   const { data: allSchedules } = useWorkSchedules();
-  const schedules = allSchedules?.filter((schedule) => schedule.ephemeris === ephemeris);
+  const schedules = nature === null ? allSchedules : allSchedules?.filter((schedule) => schedule.ephemeris === nature);
   const { data: allTypes } = useScheduleTypes();
-  const types = allTypes?.filter((type) => type.ephemeris === ephemeris);
+  const types = nature === null ? allTypes : allTypes?.filter((type) => type.ephemeris === nature);
   const { data: defaultKind } = useDefaultScheduleKind();
   const typeById = mapById(allTypes ?? []);
-  // Without kind: the working hours for the créneaux, no kind for the éphémérides.
-  const defaultLabel = ephemeris ? NO_KIND_LABEL : (defaultKind?.label ?? DEFAULT_SCHEDULE_KIND_LABEL);
-  const kindLabel = (schedule: WorkSchedule) => (schedule.typeId ? (typeById.get(schedule.typeId)?.label ?? '') : defaultLabel);
+  /**
+   * Name of the schedules of a nature without kind.
+   * @param {boolean} ephemeris An éphéméride.
+   * @returns {string} Name.
+   */
+  const defaultLabelOf = (ephemeris: boolean) => (ephemeris ? NO_KIND_LABEL : (defaultKind?.label ?? DEFAULT_SCHEDULE_KIND_LABEL));
+  /**
+   * Filter value of the schedules of a nature without kind: in the table of both natures one value for each (the
+   * éphémérides alone, in the filters of the calendar, keep `NO_KIND`).
+   * @param {boolean} ephemeris An éphéméride.
+   * @returns {string} Value.
+   */
+  const noKindOf = (ephemeris: boolean) => (nature === null && ephemeris ? NO_EPHEMERIS_KIND : NO_KIND);
+  const noKindOptions = (nature === null ? [false, true] : [nature]).map((ephemeris) => ({ value: noKindOf(ephemeris), label: defaultLabelOf(ephemeris) }));
+  /**
+   * Name of the kind of a schedule.
+   * @param {WorkSchedule} schedule Schedule.
+   * @returns {string} Name.
+   */
+  const kindLabel = (schedule: WorkSchedule) => (schedule.typeId ? (typeById.get(schedule.typeId)?.label ?? '') : defaultLabelOf(schedule.ephemeris));
   const scheduleComments = useCommentCounts(
     'SCHEDULE',
     (schedules ?? []).map((schedule) => schedule.id),
   );
+  /**
+   * Nature of a schedule (`NATURES`).
+   * @param {WorkSchedule} schedule Schedule.
+   * @returns {(typeof NATURES)[number]} Nature.
+   */
+  const natureOf = (schedule: WorkSchedule) => NATURES.find((item) => item.ephemeris === schedule.ephemeris)!;
+  const natureColumn: DataColumn<ScheduleRow> = {
+    id: 'nature',
+    required: true,
+    label: 'Nature',
+    size: 120,
+    sortValue: ({ schedule }) => natureOf(schedule).label,
+    text: ({ schedule }) => natureOf(schedule).label,
+    filter: { kind: 'choice', value: ({ schedule }) => natureOf(schedule).value, options: NATURES.map(({ value, group }) => ({ value, label: group })) },
+    groupable: true,
+  };
   const columns: DataColumn<ScheduleRow>[] = [
+    ...(nature === null ? [natureColumn] : []),
     { id: 'label', required: true, label: 'Libellé', size: 220, locked: true, bulk: true, sortValue: ({ schedule }) => schedule.label, text: ({ schedule }) => schedule.label },
     {
       id: 'type',
@@ -93,8 +143,8 @@ export function useScheduleColumns(ephemeris: boolean): ScheduleColumns {
       text: ({ schedule }) => kindLabel(schedule),
       filter: {
         kind: 'choice',
-        value: ({ schedule }) => schedule.typeId ?? NO_KIND,
-        options: [{ value: NO_KIND, label: defaultLabel }, ...itemChoices(types ?? [])],
+        value: ({ schedule }) => schedule.typeId ?? noKindOf(schedule.ephemeris),
+        options: [...noKindOptions, ...itemChoices(types ?? [])],
       },
       groupable: true,
     },
@@ -129,5 +179,5 @@ export function useScheduleColumns(ephemeris: boolean): ScheduleColumns {
     stateColumn<ScheduleRow, ScheduleState>({ id: 'state', required: true, label: 'État', size: 110, states: SCHEDULE_STATES, value: ({ state: rowState }) => rowState, groupable: true }),
     commentColumn<ScheduleRow>(scheduleComments, ({ schedule }) => schedule.id),
   ];
-  return { columns, schedules, types, defaultKind, typeById, defaultLabel };
+  return { columns, schedules, types, defaultKind, typeById, defaultLabelOf };
 }

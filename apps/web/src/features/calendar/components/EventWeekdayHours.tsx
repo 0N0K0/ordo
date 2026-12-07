@@ -6,7 +6,7 @@ import { DayChips } from '../../../components/inputs/DayChips';
 import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
-import { useItemKeys } from '../../../lib/use-item-keys';
+import { useItemKeys } from '../../../hooks/use-item-keys';
 
 /** First hours of an event: those of the days no other line chooses. */
 interface FirstHours {

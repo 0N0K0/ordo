@@ -34,7 +34,7 @@ export function StockItemForm({ locationId = null, onDone }: { locationId?: stri
   const products = unarchived(data?.shoppingProducts ?? []);
   const byName = new Map(products.map((product) => [product.label, product]));
   const form = useAppForm<Values>({
-    initialValues: { productId: null, label: '', categoryId: null, unit: null, locationId, note: null, perishable: false, memberIds: [], relationIds: [], quantity: null, expiresAt: null },
+    initialValues: { productId: null, label: '', categoryId: null, unitId: null, locationId, note: null, perishable: false, memberIds: [], relationIds: [], quantity: null, expiresAt: null },
     schema: newStockItemSchema,
   });
   const values = form.getValues();
@@ -57,7 +57,7 @@ export function StockItemForm({ locationId = null, onDone }: { locationId?: stri
                 productId: product.id,
                 label,
                 categoryId: product.categoryId ?? null,
-                unit: product.unit ?? null,
+                unitId: product.unitId ?? null,
                 perishable: product.perishable,
                 locationId: values.locationId ?? product.stockLocationId ?? null,
               });
@@ -71,7 +71,7 @@ export function StockItemForm({ locationId = null, onDone }: { locationId?: stri
         </SimpleGrid>
         <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="sm">
           <QuantityInput label="Quantité" min={0} allowNegative={false} {...optionalNumberProps(form, 'quantity')} />
-          <UnitField current={values.unit} {...form.getInputProps('unit')} value={values.unit} />
+          <UnitField current={values.unitId} {...form.getInputProps('unitId')} value={values.unitId} />
           <Checkbox mt="xl" label="Périssable" description="Par lots datés" {...form.getInputProps('perishable', { type: 'checkbox' })} />
         </SimpleGrid>
         {values.perishable && <DateField label="Date de péremption" placeholder="Aucune" clearable {...form.getInputProps('expiresAt')} />}

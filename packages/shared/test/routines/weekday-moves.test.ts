@@ -72,7 +72,7 @@ function movesOf(seed: number, wanted: number, { single = false, longPauses = fa
     if (old.length < 6) continue;
     if (random(2)) {
       const [from, to] = [old[4 + random(2)], addDays(old[4], longPauses ? random(730) : random(10))].sort();
-      weekly = rule({ ...weekly, exceptions: skippedExceptions([old[2 + random(3)]]), pauses: [{ from, to }] });
+      weekly = rule({ ...weekly, exceptions: skippedExceptions([old[2 + random(3)]]), daysOff: [{ from, to }] });
     }
     const occurrences = occurrenceDates(weekly, start, start, LAST);
     if (occurrences.length < 4) continue;
@@ -213,7 +213,7 @@ describe('one weekday of several moved alone: the cases found', () => {
 
   it('a former ten-year pause holding a moved occurrence: its days of the weekday moved go with it', () => {
     // Mondays and Thursdays from Monday 2026-11-02, paused from 11-10 for ten years; the Mondays moved to Wednesdays.
-    const weekly = rule({ frequency: 'WEEKLY', weekdays: [1, 4], pauses: [{ from: '2026-11-10', to: '2036-11-10' }] });
+    const weekly = rule({ frequency: 'WEEKLY', weekdays: [1, 4], daysOff: [{ from: '2026-11-10', to: '2036-11-10' }] });
     const piece = shiftedRoutinePiece(weekly, '2026-11-02', '2026-11-02', '2026-11-04', false);
     // Its paused Mondays stay away on their Wednesdays, its Thursdays stay where they were.
     expect([...skippedDays(piece.recurrence)]).toContain('2036-11-12');
@@ -229,11 +229,11 @@ describe('one weekday of several moved alone: the cases found', () => {
     expect(occurrenceDates(piece.recurrence, piece.start, piece.start, SEEN)).toEqual(['2026-11-13', '2026-11-20', '2026-11-27']);
   });
 
-  it('former pauses: a paused occurrence stays away once moved, a moved one landing on a paused day of the other weekdays is not lost', () => {
+  it('days deleted far ahead: one stays away once moved, a moved one landing on a deleted day of the other weekdays is not lost', () => {
     const weekly = rule({ frequency: 'WEEKLY', weekdays: [1, 4] });
-    for (const pauses of [[{ from: '2027-11-08', to: '2027-11-08' }], [{ from: '2027-11-09', to: '2027-11-09' }]]) {
+    for (const deleted of ['2027-11-08', '2027-11-09']) {
       for (const until of [null, '2028-01-01']) {
-        const move: Move = { weekly: rule({ ...weekly, pauses, until }), start: '2026-11-02', date: '2026-11-09', to: '2026-11-10' };
+        const move: Move = { weekly: rule({ ...weekly, daysOff: [{ from: deleted, to: deleted }], until }), start: '2026-11-02', date: '2026-11-09', to: '2026-11-10' };
         const piece = shiftedRoutinePiece(move.weekly, move.start, move.date, move.to, false);
         expect(occurrenceDates(piece.recurrence, piece.start, piece.start, SEEN), JSON.stringify(move)).toEqual(expectedOf(move, false));
       }

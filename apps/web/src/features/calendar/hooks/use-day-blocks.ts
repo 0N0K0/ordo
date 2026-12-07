@@ -13,7 +13,7 @@ import {
 } from '@ordo/shared';
 import { createContext, useContext, useDeferredValue, useEffect, useMemo } from 'react';
 import { parisParts } from '../../../lib/dates';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { useRoutineOccurrences, useRoutinesData, type Routine, type RoutineOccurrence } from '../../routines/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useCalendarEvents, type EventOccurrence } from '../api';
