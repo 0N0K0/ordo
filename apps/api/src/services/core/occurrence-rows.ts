@@ -16,7 +16,12 @@ interface OccurrenceRowModel {
   /** Column of the day. Optional. Default = `occurrenceDate`. */
   day?: 'occurrenceDate' | 'date';
   /** One row per occurrence (and per value of these columns): a row whose new day is taken stays. Optional. Default = several rows per occurrence. */
-  unique?: readonly ('eventId')[];
+  unique?: readonly ('eventId' | 'timeEntryId')[];
+  /**
+   * A row whose new day is taken is deleted instead of staying (a link of a time already on that occurrence: the
+   * same link twice). Optional. Default = it stays.
+   */
+  dropClash?: boolean;
 }
 
 /**
@@ -24,7 +29,7 @@ interface OccurrenceRowModel {
  * its links with events.
  */
 const OCCURRENCE_ROWS: Record<'eventId' | 'routineId', readonly OccurrenceRowModel[]> = {
-  eventId: [{ model: 'comment' }, { model: 'timeEntryEvent' }, { model: 'checklist', unique: [] }],
+  eventId: [{ model: 'comment' }, { model: 'timeEntryEvent', unique: ['timeEntryId'], dropClash: true }, { model: 'checklist', unique: [] }],
   routineId: [{ model: 'comment' }, { model: 'checklist', unique: [] }, { model: 'calendarEventRoutine', day: 'date', unique: ['eventId'] }],
 };
 
@@ -35,6 +40,7 @@ export type OccurrenceOwner = keyof typeof OCCURRENCE_ROWS;
 interface OccurrenceRowDelegate {
   findMany(args: { where: Record<string, unknown>; select: Record<string, true> }): PromiseLike<Record<string, unknown>[]>;
   updateMany(args: { where: { id: { in: string[] } }; data: Record<string, unknown> }): PromiseLike<unknown>;
+  deleteMany(args: { where: { id: { in: string[] } } }): PromiseLike<unknown>;
 }
 
 /**
@@ -59,7 +65,7 @@ export async function remapOccurrenceRows(
   map: (date: string | null) => string | null | undefined,
   { to = id, client = prisma, only }: { to?: string; client?: object; only?: ReadonlySet<string> } = {},
 ): Promise<void> {
-  for (const { model, day = 'occurrenceDate', unique } of OCCURRENCE_ROWS[owner]) {
+  for (const { model, day = 'occurrenceDate', unique, dropClash = false } of OCCURRENCE_ROWS[owner]) {
     const delegate = modelDelegate<OccurrenceRowDelegate>(model, client);
     const columns = unique ?? [];
     const rows = await delegate.findMany({ where: { [owner]: id }, select: { id: true, [day]: true, ...Object.fromEntries(columns.map((column) => [column, true])) } });
@@ -86,6 +92,7 @@ export async function remapOccurrenceRows(
     for (const [index, { row, after }] of ordered.entries()) {
       if (unique) {
         if (placed[index]) await delegate.updateMany({ where: { id: { in: [row.id as string] } }, data: { [owner]: to, [day]: parseOptionalDay(after) } });
+        else if (dropClash) await delegate.deleteMany({ where: { id: { in: [row.id as string] } } });
         continue;
       }
       groups.set(after, [...(groups.get(after) ?? []), row.id as string]);

@@ -116,7 +116,7 @@ Source : `setSheetLinks`, `ownerScope`.
 Source : `checklist`, `resetChecklist`, `addSheetToChecklist`, `addChecklistItem`, `updateChecklistItem`, `setChecklistItemsChecked`, `deleteChecklistItem`.
 
 - Propriétaire : une routine ou un évènement avec une date d'occurrence (sinon « Date de l'occurrence requise. »), ou une tâche ; aucun : « Une routine, un évènement ou une tâche. ».
-- Une seule liste par occurrence de routine, par occurrence d'évènement (contraintes d'unicité), et par tâche.
+- Une seule liste par occurrence de routine, par occurrence d'évènement, par évènement unique et par tâche (contraintes d'unicité de la base) ; celle d'un évènement unique est sur sa seule occurrence, sans jour (`checklistDay`, comme ses commentaires) : son jour changé, la même liste reste ; faite en même temps par deux requêtes : la seconde reprend celle de la première.
 - Faite à la première demande (`checklist`) à partir des fiches non archivées du propriétaire : éléments multipliés et additionnés par clé (même produit, ou même libellé et unité), sources notées, consommable si l'une des parts l'est, dans l'ordre des fiches. Sans fiche attachée : pas de liste (`null`). Si deux requêtes la créent en même temps, la première créée est renvoyée.
 - Refaire (`resetChecklist`) : tous ses éléments sont supprimés et recréés depuis les fiches actuelles (coches et changements perdus).
 - Ajouter une fiche : fiche non archivée ; éléments additionnés à ceux de la liste de même clé (cochés ou non), sinon ajoutés en dernier.

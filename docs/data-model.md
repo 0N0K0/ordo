@@ -169,7 +169,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 - **Définition** : temps mesuré (chrono) ou saisi, sur un projet, des tâches, des routines ou un évènement, partagé à parts égales entre eux.
 - **Où** : `TimeEntry`, `TimeEntryEvent` (`services/tasks/time-entries.ts`).
 - **Forme** : `startedAt`, `endedAt` (nul : chrono en cours), `pausedAt`, `pausedSeconds`, `duration`, `projectId`, `documentId` (facture qui l’a repris) ; tâches et routines en tables de liaison.
-- **Invariants** : un projet ou une facture supprimés le laissent sans eux (`SetNull`).
+- **Invariants** : un projet ou une facture supprimés le laissent sans eux (`SetNull`) ; un temps lié une fois au plus à une occurrence d’un évènement, ou à un évènement unique (contraintes de la base, `TimeEntryEvent`).
 - **Règles** : [Temps passé et chrono](business-rules/activities/time.md).
 
 ### Alarme, sonnerie, appareil
@@ -226,7 +226,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 - **Définition** : une **fiche** rassemble des produits et éléments utilisés ensemble (une recette, une valise) ; ajoutée à une liste d’achats ou faite **liste à cocher** pour une routine, un évènement ou une tâche.
 - **Où** : `Sheet`, `SheetItem`, `SheetLink`, `Checklist`, `ChecklistItem` (`services/shopping/sheets.ts`) ; `SheetCategory` (liste de réglages).
 - **Forme** : lien : `sheetId`, `multiplier`, une cible parmi `routineId`, `eventId`, `taskId`. Liste à cocher : une cible, `occurrenceDate` ; élément coché : `checkedAt`, `sources` JSON `[{ sheetId, label, quantity }]`.
-- **Invariants** : une liste à cocher par routine (ou évènement) et occurrence ; supprimer la fiche ou la cible supprime ses liens (cascade) ; une seule cible par lien et par liste (vérifié par le service).
+- **Invariants** : une liste à cocher par routine (ou évènement) et occurrence, par évènement unique et par tâche (contraintes de la base, un index partiel pour l’évènement unique) ; supprimer la fiche ou la cible supprime ses liens (cascade) ; une seule cible par lien et par liste (vérifié par le service).
 - **Règles** : [Fiches](business-rules/supplies/sheets.md).
 
 ## Finances

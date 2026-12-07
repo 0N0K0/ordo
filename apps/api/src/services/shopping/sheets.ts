@@ -6,7 +6,6 @@ import {
   itemNoteSchema,
   mapById,
   MARKDOWN_MAX,
-  parseDay,
   parseOptionalDay,
   productKey,
   quantitySchema,
@@ -599,11 +598,26 @@ export async function copiedEventSheetLinks(
 // Checklists -----------------------------------------------------------------------------------------------------
 
 /**
- * Where clause of the checklist of an owner (and its occurrence).
+ * Occurrence the checklist of an owner is on: the day of an occurrence of a routine or of a recurring event; none for a
+ * one-off event (its single occurrence, as its comments: whatever day is given, its list stays when its date changes)
+ * nor for a task.
  * @param {SheetOwner} owner Owner.
+ * @returns {Promise<Date | null>} Occurrence.
+ */
+async function checklistDay(owner: SheetOwner): Promise<Date | null> {
+  if ('routineId' in owner) return parseOptionalDay(owner.occurrenceDate);
+  if (!('eventId' in owner)) return null;
+  const event = await prisma.calendarEvent.findUnique({ where: { id: owner.eventId }, select: { recurrence: true } });
+  return parseOptionalDay(event?.recurrence ? owner.occurrenceDate : null);
+}
+
+/**
+ * Where clause of the checklist of an owner on its occurrence (`checklistDay`).
+ * @param {SheetOwner} owner Owner.
+ * @param {Date | null} occurrence Its occurrence.
  * @returns {Prisma.ChecklistWhereInput} Where clause.
  */
-const listWhere = (owner: SheetOwner): Prisma.ChecklistWhereInput => ({ ...ownerScope(owner), ...('occurrenceDate' in owner ? { occurrenceDate: parseDay(owner.occurrenceDate) } : {}) });
+const listWhere = (owner: SheetOwner, occurrence: Date | null): Prisma.ChecklistWhereInput => ({ ...ownerScope(owner), ...('taskId' in owner ? {} : { occurrenceDate: occurrence }) });
 
 /**
  * Items of sheets summed into rows of a checklist (same product, or same label and unit, make one row).
@@ -654,19 +668,19 @@ function summedRows(parts: SheetPart[]) {
  * @returns {Promise<Checklist | null>} Checklist.
  */
 export async function checklist(owner: SheetOwner): Promise<Checklist | null> {
-  const existing = await prisma.checklist.findFirst({ where: listWhere(owner) });
+  const occurrence = await checklistDay(owner);
+  const existing = await prisma.checklist.findFirst({ where: listWhere(owner, occurrence) });
   if (existing) return existing;
   const ownerOnly = ownerScope(owner);
   await assertOwner(ownerOnly);
   // The archived sheets do not fill checklists anymore.
   const parts = await sheetPartsOf(ownerOnly);
   if (!parts) return null;
-  const occurrence = parseOptionalDay('occurrenceDate' in owner ? owner.occurrenceDate : null);
   try {
     return await prisma.checklist.create({ data: { ...ownerOnly, occurrenceDate: occurrence, items: { create: summedRows(parts) } } });
   } catch (error) {
     // Made at the same time by another request: that one.
-    if (isUniqueConflict(error)) return prisma.checklist.findFirst({ where: listWhere(owner) });
+    if (isUniqueConflict(error)) return prisma.checklist.findFirst({ where: listWhere(owner, occurrence) });
     throw error;
   }
 }

@@ -1401,6 +1401,9 @@ model TimeEntryEvent {
   workspaceId    String        @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace      Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  /// A time on an occurrence once; on a one-off event (occurrenceDate null): once too, by the partial index
+  /// "TimeEntryEvent_one_off_key" of the migrations (not expressible here).
+  @@unique([timeEntryId, eventId, occurrenceDate])
   @@index([timeEntryId])
   @@index([eventId])
   @@index([workspaceId])
@@ -3323,8 +3326,11 @@ model Checklist {
   workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([routineId, occurrenceDate])
+  /// One per occurrence of an event; a one-off event (occurrenceDate null): one too, by the partial index
+  /// "Checklist_eventId_single_key" of the migrations (not expressible here).
   @@unique([eventId, occurrenceDate])
-  @@index([taskId])
+  /// One per task.
+  @@unique([taskId])
   @@index([workspaceId])
 }
 
