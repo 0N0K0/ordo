@@ -34,7 +34,7 @@ Source : `stock.ts` (« Items »), `stockItemSchema`, `newStockItemSchema`.
 | `locationId`               | Emplacement existant (« Emplacement introuvable. »), non nouvellement archivé.                                             |
 | `note`                     | Markdown, 65 536 caractères (« Texte trop long. »), blanc → null.                                                          |
 | `perishable`               | Requis : géré par lots datés.                                                                                              |
-| `memberIds`, `relationIds` | 100 au plus chacun ; bénéficiaires (tout contributeur, toute relation, voir [Personnes](../cross-cutting/people.md)).      |
+| `memberIds`, `relationIds` | 50 au plus chacun (`BENEFICIARIES_MAX`, comme les produits, éléments et éléments de fiche) ; bénéficiaires (tout contributeur, toute relation, voir [Personnes](../cross-cutting/people.md)).      |
 | `quantity`, `expiresAt`    | Création seulement : quantité de départ (0 à 999 999) et date du premier lot.                                              |
 
 - Création : en dernier ; si une quantité de départ est donnée, elle entre par un mouvement « Inventaire » (`COUNT`) noté « Quantité de départ », dans un lot daté si l'article est périssable.
@@ -55,7 +55,7 @@ Types (`STOCK_MOVEMENT_KINDS`, noms `STOCK_MOVEMENT_LABELS`) :
 | `LOSS`        | « Perte »        | Sortie à la main.                                                                       |
 | `CORRECTION`  | « Correction »   | Quantité d'un lot changée à la main ; reprise d'un achat ou d'une consommation annulés. |
 
-Un mouvement est signé (positif : entrée, négatif : sortie), daté de sa création, avec son lot (vidé si le lot a disparu), sa note et sa source : élément de liste d'achats, fiche, élément de liste à cocher, ou inventaire. Source affichée (`source`) : « Liste « X » », « Fiche « X » », « Liste à cocher », « Inventaire ». La requête `stockMovements` renvoie les 2000 plus récents (d'un article, ou de tous).
+Un mouvement est signé (positif : entrée, négatif : sortie), daté de sa création, avec son lot (vidé si le lot a disparu) et la date de ce lot à ce moment (`lotExpiresAt`, gardée quand le lot disparaît), sa note et sa source : élément de liste d'achats, fiche, élément de liste à cocher, ou inventaire. Source affichée (`source`) : « Liste « X » », « Fiche « X » », « Liste à cocher », « Inventaire ». La requête `stockMovements` renvoie les 2000 plus récents (d'un article, ou de tous).
 
 ### Entrée (`addIn`)
 
@@ -80,7 +80,7 @@ Une quantité sort du lot donné (« Lot introuvable. » s'il n'est pas à l'art
 
 ### Date d'un lot
 
-`setStockLotExpiry(id, expiresAt)` : « Lot introuvable. » ; refusé si l'article est archivé.
+`setStockLotExpiry(id, expiresAt)` : « Lot introuvable. » ; refusé si l'article est archivé ; les mouvements du lot prennent sa nouvelle date (`lotExpiresAt`).
 
 ## Inventaires
 
@@ -125,7 +125,7 @@ Parmi les articles **non archivés** du même produit (ou, sans produit, de mêm
 ### Ajout automatique et reprise (`syncPurchaseStock`)
 
 - Élément coché acheté (sur la liste ou par la réception d'une livraison) : si sa référence est suivie en stock **et** en ajout automatique, et que l'élément n'a encore aucun mouvement de stock (un ajout à la main par « Ajouter au stock » compte : l'achat n'entre pas deux fois), il entre : sa quantité (1 sans quantité ou à 0), à l'emplacement de la référence, à la date de l'élément.
-- Élément décoché : les mouvements ajoutés automatiquement pour cet élément sont repris : les entrées ressortent (des lots qui périment le plus tôt), les sorties rentrent dans leur lot ; ces mouvements sont supprimés, sans correction écrite : rien ne reste dans l'historique (une correction saisie à la main reste). Ceux ajoutés à la main par « Ajouter au stock » (`manual`) restent : l'achat a bien eu lieu. Les mouvements d'avant cette distinction ne se distinguent pas : ils sont tous repris.
+- Élément décoché : les mouvements ajoutés automatiquement pour cet élément sont repris : les entrées ressortent de leur lot (ce qu'il n'a plus, des lots qui périment le plus tôt), les sorties rentrent dans leur lot, ou, s'il a disparu, dans un lot de sa date (`lotExpiresAt`) ; ces mouvements sont supprimés, sans correction écrite : rien ne reste dans l'historique (une correction saisie à la main reste). Ceux ajoutés à la main par « Ajouter au stock » (`manual`) restent : l'achat a bien eu lieu. Les mouvements d'avant cette distinction ne se distinguent pas : ils sont tous repris.
 
 ### Quantité en stock d'une référence
 
@@ -137,7 +137,7 @@ Voir aussi [Fiches](sheets.md).
 
 - Sortie d'une référence (`consumeProduct`) : prend sur tous ses articles non archivés, en commençant par l'article dont le premier lot périme le plus tôt, puis lot par lot comme une sortie ; partielle si le stock manque.
 - Utiliser une fiche (`useSheet(sheetId, multiplier)`) : multiplicateur > 0 (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; fiche archivée refusée (« Fiche introuvable. » si absente). Chaque élément consommable, lié à une référence et avec une quantité sort quantité × multiplicateur (mouvement « Consommation » lié à la fiche). Renvoie le nombre d'éléments sortis et les libellés de ceux qui manquaient (`short`).
-- Liste à cocher (`syncChecklistStock`) : élément consommable, lié à une référence, avec une quantité. Coché : sort sa quantité (une seule fois, s'il n'a pas déjà de mouvement). Décoché : repris comme un achat décoché.
+- Liste à cocher (`syncChecklistStock`) : élément consommable, lié à une référence, avec une quantité. Coché : sort sa quantité (une seule fois, s'il n'a pas déjà de mouvement). Décoché, retiré, liste refaite, ou modifié coché (produit, quantité, consommable) : ce qu'il avait sorti est repris comme un achat décoché (`releaseChecklistStock`), quoi qu'il soit devenu.
 
 ## Commentaires et archivage
 

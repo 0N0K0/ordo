@@ -3142,6 +3142,9 @@ model StockMovement {
   item            StockItem         @relation(fields: [itemId], references: [id], onDelete: Cascade)
   lotId           String?
   lot             StockLot?         @relation(fields: [lotId], references: [id], onDelete: SetNull)
+  /// Date of its lot when it was made (a perishable item): what it took is given back to a lot of that date once the
+  /// lot is gone (emptied, removed).
+  lotExpiresAt    DateTime?         @db.Date
   kind            StockMovementKind
   /// Signed: positive in, negative out.
   quantity        Decimal           @db.Decimal(12, 3)
@@ -3379,7 +3382,7 @@ model ChecklistItem {
   /// Sheets it comes from, with their share of its quantity: [{ sheetId, label, quantity }].
   sources        Json              @default("[]")
   /// Taken from the stock when ticked (given back when unticked).
-  consumable     Boolean           @default(false)
+  consumable     Boolean           @default(true)
   checkedAt      DateTime?
   stockMovements StockMovement[]
   position       Int               @default(0)

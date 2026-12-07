@@ -1,6 +1,6 @@
 import type { SheetCategoryInput, SheetInput, SheetItemInput, SheetLinkInput } from '@ordo/shared';
 import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
-import { sheetKey, sheetListsKey, sheetsKey } from '../../../api/query-keys';
+import { sheetKey, sheetListsKey, sheetsKey, stockKey } from '../../../api/query-keys';
 import { sheetTouchedKeys } from '../lib/touched-keys';
 import { shoppingKey } from '../../shopping/api';
 import { useQuery } from '@tanstack/react-query';
@@ -327,12 +327,13 @@ export function useChecklist(owner: (SheetOwner & { occurrenceDate?: string | nu
 }
 
 /**
- * Mutation refreshing the sheets, the checklists and the shopping lists once done.
+ * Mutation refreshing the sheets, the checklists, the shopping lists and the stock once done (a checklist ticked, made
+ * again, changed or an item removed moves the stock).
  * @param {(variables: V) => Promise<R>} fn Mutation.
  * @returns {object} Mutation.
  */
 function useSheetMutation<V, R>(fn: (variables: V) => Promise<R>) {
-  return useInvalidatingMutation(fn, { invalidate: [sheetsKey, shoppingKey] });
+  return useInvalidatingMutation(fn, { invalidate: [sheetsKey, shoppingKey, stockKey] });
 }
 
 /**

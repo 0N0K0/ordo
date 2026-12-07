@@ -4917,7 +4917,12 @@ export type DeleteShoppingItemMutation = { deleteShoppingItem: boolean };
 export type ShoppingUnitUsageQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ShoppingUnitUsageQuery = { shoppingUnitUsage: Array<{ unitId: string, count: number }> };
+export type ShoppingUnitUsageQuery = { shoppingUnitUsage: Array<{ id: string, count: number }> };
+
+export type ShoppingCategoryUsageQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type ShoppingCategoryUsageQuery = { shoppingCategoryUsage: Array<{ id: string, count: number }> };
 
 export type StockLocationsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -11964,11 +11969,19 @@ export const DeleteShoppingItemDocument = new TypedDocumentString(`
 export const ShoppingUnitUsageDocument = new TypedDocumentString(`
     query ShoppingUnitUsage {
   shoppingUnitUsage {
-    unitId
+    id
     count
   }
 }
     `) as unknown as TypedDocumentString<ShoppingUnitUsageQuery, ShoppingUnitUsageQueryVariables>;
+export const ShoppingCategoryUsageDocument = new TypedDocumentString(`
+    query ShoppingCategoryUsage {
+  shoppingCategoryUsage {
+    id
+    count
+  }
+}
+    `) as unknown as TypedDocumentString<ShoppingCategoryUsageQuery, ShoppingCategoryUsageQueryVariables>;
 export const StockLocationsDocument = new TypedDocumentString(`
     query StockLocations {
   stockLocations {

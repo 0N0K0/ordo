@@ -403,7 +403,8 @@ type Documents = {
     "\n  mutation SetShoppingItemPurchased($id: ID!, $purchased: Boolean!) {\n    setShoppingItemPurchased(id: $id, purchased: $purchased)\n  }\n": typeof types.SetShoppingItemPurchasedDocument,
     "\n  mutation SaveShoppingItemToBase($id: ID!, $baseListId: ID!) {\n    saveShoppingItemToBase(id: $id, baseListId: $baseListId)\n  }\n": typeof types.SaveShoppingItemToBaseDocument,
     "\n  mutation DeleteShoppingItem($id: ID!) {\n    deleteShoppingItem(id: $id)\n  }\n": typeof types.DeleteShoppingItemDocument,
-    "\n  query ShoppingUnitUsage {\n    shoppingUnitUsage {\n      unitId\n      count\n    }\n  }\n": typeof types.ShoppingUnitUsageDocument,
+    "\n  query ShoppingUnitUsage {\n    shoppingUnitUsage {\n      id\n      count\n    }\n  }\n": typeof types.ShoppingUnitUsageDocument,
+    "\n  query ShoppingCategoryUsage {\n    shoppingCategoryUsage {\n      id\n      count\n    }\n  }\n": typeof types.ShoppingCategoryUsageDocument,
     "\n  query StockLocations {\n    stockLocations {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": typeof types.StockLocationsDocument,
     "\n  query StockItems {\n    stockItems {\n      id\n      archived\n      productId\n      label\n      categoryId\n      unitId\n      unit\n      locationId\n      note\n      perishable\n      position\n      createdAt\n      updatedAt\n      quantity\n      consumable\n      memberIds\n      relationIds\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n": typeof types.StockItemsDocument,
     "\n  query StockMovements($itemId: ID) {\n    stockMovements(itemId: $itemId) {\n      id\n      itemId\n      itemLabel\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n": typeof types.StockMovementsDocument,
@@ -935,7 +936,8 @@ const documents: Documents = {
     "\n  mutation SetShoppingItemPurchased($id: ID!, $purchased: Boolean!) {\n    setShoppingItemPurchased(id: $id, purchased: $purchased)\n  }\n": types.SetShoppingItemPurchasedDocument,
     "\n  mutation SaveShoppingItemToBase($id: ID!, $baseListId: ID!) {\n    saveShoppingItemToBase(id: $id, baseListId: $baseListId)\n  }\n": types.SaveShoppingItemToBaseDocument,
     "\n  mutation DeleteShoppingItem($id: ID!) {\n    deleteShoppingItem(id: $id)\n  }\n": types.DeleteShoppingItemDocument,
-    "\n  query ShoppingUnitUsage {\n    shoppingUnitUsage {\n      unitId\n      count\n    }\n  }\n": types.ShoppingUnitUsageDocument,
+    "\n  query ShoppingUnitUsage {\n    shoppingUnitUsage {\n      id\n      count\n    }\n  }\n": types.ShoppingUnitUsageDocument,
+    "\n  query ShoppingCategoryUsage {\n    shoppingCategoryUsage {\n      id\n      count\n    }\n  }\n": types.ShoppingCategoryUsageDocument,
     "\n  query StockLocations {\n    stockLocations {\n      id\n      archived\n      label\n      color\n      iconUrl\n      parentId\n      position\n    }\n  }\n": types.StockLocationsDocument,
     "\n  query StockItems {\n    stockItems {\n      id\n      archived\n      productId\n      label\n      categoryId\n      unitId\n      unit\n      locationId\n      note\n      perishable\n      position\n      createdAt\n      updatedAt\n      quantity\n      consumable\n      memberIds\n      relationIds\n      lots {\n        id\n        quantity\n        expiresAt\n        createdAt\n      }\n    }\n  }\n": types.StockItemsDocument,
     "\n  query StockMovements($itemId: ID) {\n    stockMovements(itemId: $itemId) {\n      id\n      itemId\n      itemLabel\n      lotId\n      kind\n      quantity\n      date\n      note\n      source\n      shoppingListId\n      sheetId\n      countId\n    }\n  }\n": types.StockMovementsDocument,
@@ -2634,7 +2636,11 @@ export function graphql(source: "\n  mutation DeleteShoppingItem($id: ID!) {\n  
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query ShoppingUnitUsage {\n    shoppingUnitUsage {\n      unitId\n      count\n    }\n  }\n"): typeof import('./graphql').ShoppingUnitUsageDocument;
+export function graphql(source: "\n  query ShoppingUnitUsage {\n    shoppingUnitUsage {\n      id\n      count\n    }\n  }\n"): typeof import('./graphql').ShoppingUnitUsageDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ShoppingCategoryUsage {\n    shoppingCategoryUsage {\n      id\n      count\n    }\n  }\n"): typeof import('./graphql').ShoppingCategoryUsageDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

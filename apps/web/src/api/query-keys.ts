@@ -81,6 +81,9 @@ export const shoppingDataKey = [...shoppingKey, 'data'];
 /** Key of the rows in each unit of quantity (shopping, stock, sheets, checklists), refreshed with the shopping. */
 export const shoppingUnitUsageKey = [...shoppingKey, 'unit-usage'];
 
+/** Rows in each category of the products, everywhere (`useCategoryUsage`). */
+export const shoppingCategoryUsageKey = [...shoppingKey, 'category-usage'];
+
 /** Key of the shopping lists (all, or those of a task), with their items and deliveries (a delivery saves them too). */
 export const shoppingListsKey = [...shoppingKey, 'lists'];
 

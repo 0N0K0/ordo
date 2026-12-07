@@ -15,14 +15,14 @@ import {
   shoppingProductSchema,
   shoppingShares,
   type ShoppingStoreInput,
+  sumOf,
 } from '@ordo/shared';
 import { treeListService } from '../core/trees';
 import { createLabelService } from '../core/labels';
 import { prisma } from '../../db';
-import { syncPurchaseStock } from './stock';
+import { purchaseEffects, syncExpiry } from './stock';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
 import {
-  Prisma,
   type ShoppingBaseList,
   type ShoppingCategory,
   type ShoppingItem,
@@ -352,16 +352,35 @@ export async function moveProducts(ids: string[], baseListId: string): Promise<n
  */
 const shoppingUnits = createLabelService<ShoppingUnit>('shoppingUnit', { notFound: 'Unité', conflict: 'Une unité porte déjà ce libellé.' });
 
+/** Rows in a setting of the articles (a unit, a category): how many of each kind are in it. */
+export interface ShoppingUsage {
+  id: string;
+  count: number;
+}
+
+/**
+ * Rows in each setting, their counts by kind added up.
+ * @param {{ id: string, _count: Record<string, number> }[]} rows Settings with their counts.
+ * @returns {ShoppingUsage[]} Count of each.
+ */
+const usageOf = (rows: { id: string; _count: Record<string, number> }[]): ShoppingUsage[] => rows.map(({ id, _count }) => ({ id, count: sumOf(Object.values(_count), (count) => count) }));
+
 /**
  * Rows in each unit: products, items of shopping lists, of the stock, of sheets and of checklists (archived ones
  * included).
- * @returns {Promise<{ unitId: string, count: number }[]>} Count of each unit.
+ * @returns {Promise<ShoppingUsage[]>} Count of each unit.
  */
-export async function unitUsage(): Promise<{ unitId: string; count: number }[]> {
-  const units = await prisma.shoppingUnit.findMany({
-    select: { id: true, _count: { select: { products: true, shoppingItems: true, stockItems: true, sheetItems: true, checklistItems: true } } },
-  });
-  return units.map(({ id, _count: count }) => ({ unitId: id, count: count.products + count.shoppingItems + count.stockItems + count.sheetItems + count.checklistItems }));
+export async function unitUsage(): Promise<ShoppingUsage[]> {
+  return usageOf(await prisma.shoppingUnit.findMany({ select: { id: true, _count: { select: { products: true, shoppingItems: true, stockItems: true, sheetItems: true, checklistItems: true } } } }));
+}
+
+/**
+ * Rows in each category, everywhere a category is given: products, items of shopping lists, of the stock, of sheets
+ * and of checklists (archived ones included).
+ * @returns {Promise<ShoppingUsage[]>} Count of each category.
+ */
+export async function categoryUsage(): Promise<ShoppingUsage[]> {
+  return usageOf(await prisma.shoppingCategory.findMany({ select: { id: true, _count: { select: { products: true, items: true, stockItems: true, sheetItems: true, checklistItems: true } } } }));
 }
 
 /**
@@ -684,30 +703,9 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
   const now = new Date();
   return prisma.$transaction(async (tx) => {
     const updated = await tx.shoppingItem.update({ where: { id }, data: { purchasedAt: purchased ? (item.purchasedAt ?? now) : null } });
-    // A reference followed in stock that goes there by itself is added (taken back when unticked).
-    await syncPurchaseStock(tx, id, purchased);
-    if (item.productId) {
-      await tx.shoppingProduct.update({
-        where: { id: item.productId },
-        data: purchased ? { missing: false, lastPurchasedAt: now, ...(item.unitPrice !== null ? { lastPrice: item.unitPrice } : {}) } : { missing: true },
-      });
-      await syncExpiry(tx, item.productId);
-    }
+    await purchaseEffects(tx, item, purchased, now);
     return updated;
   });
-}
-
-/**
- * Sets the date of a product to the one of its last purchase: the latest date among its items bought on the list of
- * its last purchase (the same product may be there several times, with other dates).
- * @param {Prisma.TransactionClient} tx Transaction.
- * @param {string} productId Product.
- * @returns {Promise<void>}
- */
-async function syncExpiry(tx: Prisma.TransactionClient, productId: string): Promise<void> {
-  const last = await tx.shoppingItem.findFirst({ where: { productId, purchasedAt: { not: null } }, orderBy: { purchasedAt: 'desc' }, select: { listId: true } });
-  const { _max } = last ? await tx.shoppingItem.aggregate({ where: { productId, listId: last.listId, purchasedAt: { not: null } }, _max: { expiresAt: true } }) : { _max: { expiresAt: null } };
-  await tx.shoppingProduct.update({ where: { id: productId }, data: { expiresAt: _max.expiresAt } });
 }
 
 /**

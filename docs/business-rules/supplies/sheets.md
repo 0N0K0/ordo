@@ -13,7 +13,7 @@ Règles des fiches (listes d'éléments réutilisables), de leurs catégories, d
 | `Checklist`     | Liste à cocher d'une occurrence de routine ou d'évènement (`occurrenceDate`), ou d'une tâche.                                                                                                     |
 | `ChecklistItem` | Élément d'une liste à cocher : produit ou libellé, catégorie, quantité, unité, note, sources, consommable, `checkedAt`.                                                                           |
 
-Une fiche « consommable » (recette) est consommée quand elle sert ; un élément non consommable (valise) revient. Un élément est consommable par défaut (schéma et GraphQL) ; dans une liste à cocher, une ligne faite depuis les fiches l'est si l'une de ses parts l'est. Écran (ajout à la main d’un élément non consommable) : voir [Fiches](../../features/supplies/sheets.md#liste-à-cocher).
+Une fiche « consommable » (recette) est consommée quand elle sert ; un élément non consommable (valise) revient. Un élément est consommable par défaut (schéma, GraphQL et base, élément ajouté à la main dans une liste à cocher compris) ; dans une liste à cocher, une ligne faite depuis les fiches l'est si l'une de ses parts l'est.
 
 ## Validation
 
@@ -56,7 +56,7 @@ Source : `createSheet`, `updateSheet`, `duplicateSheet`, `deleteSheet`.
 - Modification (`updateSheet`, `SheetPatch`) : les champs changés seulement (nom, note, projet, catégories), vérifiés comme la fiche entière ; le projet et les catégories ne sont vérifiés que donnés (le projet ou les catégories qu’elle a restent valables, même archivés), seuls les champs donnés sont écrits ; rend la fiche.
 - Fiche archivée : lecture seule (« Fiche » archivée refusée à la modification, à l'ajout, au changement et au retrait d'éléments, à la duplication, à l'usage). L'archivage passe par la mutation commune `setArchived` (type `SHEET`) : voir [Archivage](../cross-cutting/archiving.md).
 - Minuteurs enregistrés (`savedCountdownIds`) : ceux de l’espace que la fiche lance (20 au plus), changés par `setSavedCountdownLinks` (pas par `updateSheet`), refusé pour une fiche archivée ; voir [Alarmes](../activities/alarms.md#minuteurs-enregistrés).
-- Duplication : « … (copie) » (coupé pour tenir dans 250 caractères, `copyName`), mêmes note, projet, catégories, minuteurs enregistrés, éléments (tous leurs champs, bénéficiaires compris, même ordre), en dernière de la liste ; les commentaires ne sont pas copiés.
+- Duplication : « … (copie) » (coupé pour tenir dans 250 caractères, `copyName`), mêmes note, projet, catégories (gardés même archivés : ils sont déjà les siens), minuteurs enregistrés, éléments (tous leurs champs, bénéficiaires compris, même ordre), en dernière de la liste, en une seule transaction ; les commentaires ne sont pas copiés.
 - Suppression : ses éléments (et leurs commentaires) et ses rattachements aux routines, évènements et tâches partent avec elle ; les listes d'achats et listes à cocher déjà faites gardent leurs éléments (leurs sources gardent le libellé de la fiche).
 - Requête `sheets(projectId?)` : toutes, ou celles d'un projet, dans l'ordre ; `usedBy` = nombre de rattachements.
 
@@ -118,9 +118,10 @@ Source : `checklist`, `resetChecklist`, `addSheetToChecklist`, `addChecklistItem
 - Propriétaire : une routine ou un évènement avec une date d'occurrence (sinon « Date de l'occurrence requise. »), ou une tâche ; aucun : « Une routine, un évènement ou une tâche. ».
 - Une seule liste par occurrence de routine, par occurrence d'évènement, par évènement unique et par tâche (contraintes d'unicité de la base) ; celle d'un évènement unique est sur sa seule occurrence, sans jour (`checklistDay`, comme ses commentaires) : son jour changé, la même liste reste ; faite en même temps par deux requêtes : la seconde reprend celle de la première.
 - Faite à la première demande (`checklist`) à partir des fiches non archivées du propriétaire : éléments multipliés et additionnés par clé (même produit, ou même libellé et unité), sources notées, consommable si l'une des parts l'est, dans l'ordre des fiches. Sans fiche attachée : pas de liste (`null`). Si deux requêtes la créent en même temps, la première créée est renvoyée.
-- Refaire (`resetChecklist`) : tous ses éléments sont supprimés et recréés depuis les fiches actuelles (coches et changements perdus).
-- Ajouter une fiche : fiche non archivée ; éléments additionnés à ceux de la liste de même clé (cochés ou non), sinon ajoutés en dernier.
+- Refaire (`resetChecklist`) : ce que ses éléments cochés avaient sorti du stock est rendu, puis tous ses éléments sont supprimés et recréés depuis les fiches actuelles (coches et changements perdus).
+- Ajouter une fiche : fiche non archivée ; éléments additionnés à ceux de la liste de même clé (cochés ou non ; consommable si l'une des parts l'est, comme à la création), sinon ajoutés en dernier. Une ligne déjà cochée : le complément sort aussitôt du stock (ce qu'elle avait sorti rendu, puis sa nouvelle quantité sortie).
 - Élément ajouté à la main : schéma d'un élément de fiche (seuls produit, libellé, catégorie, quantité, unité, note, consommable sont gardés) ; produit et catégorie vérifiés.
 - Cocher / décocher (`setChecklistItemsChecked`) : `checkedAt` mis à maintenant ou effacé ; dans la même transaction, chaque élément consommable de produit avec quantité est retiré du stock à la coche (une seule fois : pas de nouveau retrait s'il a déjà un mouvement) et rendu au décochage.
-- Retirer un élément : supprimé.
+- Retirer un élément : ce qu'il avait sorti du stock est rendu, puis il est supprimé.
+- Modifier un élément coché : si son produit, sa quantité ou « consommable » change, ce qu'il avait sorti du stock est rendu, puis ce qu'il sort maintenant sort (de 2 à 3 piles : une de plus).
 - Les listes à cocher ne sont pas archivables ; elles sont en lecture seule avec leur propriétaire archivé (routine, évènement, tâche) : refaire, ajouter une fiche ou un élément, modifier, cocher, décocher et retirer sont refusés (« Élément archivé : restaurez-le pour le modifier. »). La première demande (`checklist`) fait encore la liste d'un propriétaire archivé, pour la lire.
