@@ -1213,61 +1213,6 @@ export function readScheduleExceptions(value: unknown): ScheduleException[] {
     .sort(byExceptionDays);
 }
 
-/** Former format of a schedule (slots per weekday every n weeks, pauses), read to convert it. */
-const legacySlotSchema = z.object({ weekday: z.number().int().min(1).max(7), start: timeOfDaySchema, end: timeOfDaySchema, allDay: z.boolean().default(false) });
-const legacyPauseSchema = z.object({ from: daySchema(), to: daySchema(), label: z.string().default('') });
-
-/**
- * Cases and exceptions of a schedule stored in the former format: the weekdays with the same hours become one
- * case (every n weeks from the first week), the pauses periods of occurrences « supprimées ».
- * @param {{ startDate: string, intervalWeeks: number, slots: unknown, pauses: unknown }} legacy Former fields.
- * @returns {{ cases: ScheduleCase[], exceptions: ScheduleException[] }} Cases and exceptions.
- */
-export function fromLegacySchedule(legacy: { startDate: string; intervalWeeks: number; slots: unknown; pauses: unknown }): { cases: ScheduleCase[]; exceptions: ScheduleException[] } {
-  const slots = z.array(legacySlotSchema).safeParse(legacy.slots);
-  const pauses = z.array(legacyPauseSchema).safeParse(legacy.pauses);
-  const byWeekday = groupBy(slots.success ? slots.data : [], (slot) => slot.weekday);
-  // Weekdays with the same hours (or both whole days) make one case.
-  const byHours = new Map<string, { weekdays: number[]; allDay: boolean; ranges: TimeRange[] }>();
-  for (const [weekday, daySlots] of [...byWeekday].sort(([a], [b]) => a - b)) {
-    const allDay = daySlots.some((slot) => slot.allDay);
-    const ranges = allDay ? [] : daySlots.map(({ start, end }) => ({ start, end })).sort((a, b) => a.start.localeCompare(b.start));
-    const key = allDay ? 'all' : ranges.map((range) => `${range.start}-${range.end}`).join(',');
-    const group = byHours.get(key) ?? { weekdays: [] as number[], allDay, ranges: ranges as TimeRange[] };
-    group.weekdays.push(weekday);
-    byHours.set(key, group);
-  }
-  return {
-    cases: [...byHours.values()].flatMap((group) => {
-      const converted = scheduleCaseRepetition(
-        {
-          pattern: 'WEEKLY' as const,
-          weekdays: group.weekdays,
-          every: Math.max(1, legacy.intervalWeeks),
-          from: null,
-          monthlyMode: 'DAY' as const,
-          monthDay: 1,
-          position: 1,
-          weekday: 1,
-          month: 1,
-          week: 1,
-          toDay: null,
-          toMonth: null,
-          toWeek: null,
-          days: 1,
-          allDay: group.allDay,
-          ranges: group.ranges,
-          since: null,
-          until: null,
-        },
-        legacy.startDate,
-      );
-      return converted ? [converted] : [];
-    }),
-    exceptions: (pauses.success ? pauses.data : []).filter((pause) => pause.to >= pause.from).map((pause) => scheduleException({ date: pause.from, to: pause.to, reason: pause.label })),
-  };
-}
-
 /**
  * How slots show in the week and the day: their hours in the background, the whole day in the background, a thin
  * line on the left of their hours, or nothing (the bar at the top aside).

@@ -107,7 +107,7 @@ type Documents = {
     "\n  mutation RingAlarm($input: AlarmRingInput!) {\n    ringAlarm(input: $input) {\n      ...AlarmRingFields\n    }\n  }\n": typeof types.RingAlarmDocument,
     "\n  mutation SnoozeAlarmRing($key: String!) {\n    snoozeAlarmRing(key: $key) {\n      ...AlarmRingFields\n    }\n  }\n": typeof types.SnoozeAlarmRingDocument,
     "\n  mutation StopAlarmRing($key: String!) {\n    stopAlarmRing(key: $key)\n  }\n": typeof types.StopAlarmRingDocument,
-    "\n  fragment AlarmFields on Alarm {\n    id\n    label\n    note\n    type\n    startDate\n    time\n    frequency\n    interval\n    weekdays\n    endDate\n    recurrence\n    exceptions\n    minutes\n    projectId\n    taskId\n    enabled\n    lastFiredAt\n    createdAt\n  }\n": typeof types.AlarmFieldsFragmentDoc,
+    "\n  fragment AlarmFields on Alarm {\n    id\n    label\n    note\n    type\n    startDate\n    time\n    recurrence\n    exceptions\n    minutes\n    projectId\n    taskId\n    enabled\n    lastFiredAt\n    createdAt\n  }\n": typeof types.AlarmFieldsFragmentDoc,
     "\n  query Alarms {\n    alarms {\n      ...AlarmFields\n    }\n  }\n": typeof types.AlarmsDocument,
     "\n  mutation CreateAlarm($input: AlarmInput!) {\n    createAlarm(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateAlarmDocument,
     "\n  mutation PatchAlarm($id: ID!, $input: AlarmPatch!) {\n    patchAlarm(id: $id, input: $input) {\n      ...AlarmFields\n    }\n  }\n": typeof types.PatchAlarmDocument,
@@ -639,7 +639,7 @@ const documents: Documents = {
     "\n  mutation RingAlarm($input: AlarmRingInput!) {\n    ringAlarm(input: $input) {\n      ...AlarmRingFields\n    }\n  }\n": types.RingAlarmDocument,
     "\n  mutation SnoozeAlarmRing($key: String!) {\n    snoozeAlarmRing(key: $key) {\n      ...AlarmRingFields\n    }\n  }\n": types.SnoozeAlarmRingDocument,
     "\n  mutation StopAlarmRing($key: String!) {\n    stopAlarmRing(key: $key)\n  }\n": types.StopAlarmRingDocument,
-    "\n  fragment AlarmFields on Alarm {\n    id\n    label\n    note\n    type\n    startDate\n    time\n    frequency\n    interval\n    weekdays\n    endDate\n    recurrence\n    exceptions\n    minutes\n    projectId\n    taskId\n    enabled\n    lastFiredAt\n    createdAt\n  }\n": types.AlarmFieldsFragmentDoc,
+    "\n  fragment AlarmFields on Alarm {\n    id\n    label\n    note\n    type\n    startDate\n    time\n    recurrence\n    exceptions\n    minutes\n    projectId\n    taskId\n    enabled\n    lastFiredAt\n    createdAt\n  }\n": types.AlarmFieldsFragmentDoc,
     "\n  query Alarms {\n    alarms {\n      ...AlarmFields\n    }\n  }\n": types.AlarmsDocument,
     "\n  mutation CreateAlarm($input: AlarmInput!) {\n    createAlarm(input: $input) {\n      id\n    }\n  }\n": types.CreateAlarmDocument,
     "\n  mutation PatchAlarm($id: ID!, $input: AlarmPatch!) {\n    patchAlarm(id: $id, input: $input) {\n      ...AlarmFields\n    }\n  }\n": types.PatchAlarmDocument,
@@ -1450,7 +1450,7 @@ export function graphql(source: "\n  mutation StopAlarmRing($key: String!) {\n  
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment AlarmFields on Alarm {\n    id\n    label\n    note\n    type\n    startDate\n    time\n    frequency\n    interval\n    weekdays\n    endDate\n    recurrence\n    exceptions\n    minutes\n    projectId\n    taskId\n    enabled\n    lastFiredAt\n    createdAt\n  }\n"): typeof import('./graphql').AlarmFieldsFragmentDoc;
+export function graphql(source: "\n  fragment AlarmFields on Alarm {\n    id\n    label\n    note\n    type\n    startDate\n    time\n    recurrence\n    exceptions\n    minutes\n    projectId\n    taskId\n    enabled\n    lastFiredAt\n    createdAt\n  }\n"): typeof import('./graphql').AlarmFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

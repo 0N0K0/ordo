@@ -116,10 +116,6 @@ graphql(`
     type
     startDate
     time
-    frequency
-    interval
-    weekdays
-    endDate
     recurrence
     exceptions
     minutes

@@ -1,5 +1,5 @@
 import { done } from '../errors';
-import { ALARM_FREQUENCIES, ALARM_TYPES, type AlarmInput } from '@ordo/shared';
+import { ALARM_TYPES, type AlarmInput } from '@ordo/shared';
 import { prisma } from '../../db';
 import * as alarms from '../../services/tasks/alarms';
 import * as timeEntries from '../../services/tasks/time-entries';
@@ -66,7 +66,6 @@ builder.prismaObject('TimeEntryEvent', {
 });
 
 const AlarmTypeEnum = builder.enumType('AlarmType', { values: ALARM_TYPES });
-const AlarmFrequencyEnum = builder.enumType('AlarmFrequency', { values: ALARM_FREQUENCIES });
 
 builder.prismaObject('Alarm', {
   fields: (t) => ({
@@ -76,11 +75,7 @@ builder.prismaObject('Alarm', {
     type: t.field({ type: AlarmTypeEnum, resolve: (alarm) => alarm.type }),
     startDate: t.expose('startDate', { type: 'Date', nullable: true }),
     time: t.exposeString('time', { nullable: true }),
-    frequency: t.field({ type: AlarmFrequencyEnum, resolve: (alarm) => alarm.frequency }),
-    interval: t.exposeInt('interval'),
-    weekdays: t.exposeIntList('weekdays'),
-    endDate: t.expose('endDate', { type: 'Date', nullable: true }),
-    recurrence: t.field({ type: 'JSON', nullable: true, description: 'Repetition in the common form, its rhythm alone; null: frequency, interval, weekdays and endDate.', resolve: (alarm) => alarm.recurrence ?? null }),
+    recurrence: t.field({ type: 'JSON', nullable: true, description: 'Repetition in the common form, its rhythm alone; null: it rings once.', resolve: (alarm) => alarm.recurrence ?? null }),
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind, startDate?, time? }].', resolve: (alarm) => alarm.exceptions }),
     minutes: t.exposeInt('minutes', { nullable: true }),
     projectId: t.exposeID('projectId', { nullable: true }),
@@ -154,10 +149,6 @@ const AlarmInput = builder.inputType('AlarmInput', {
     type: t.field({ type: AlarmTypeEnum, required: true }),
     startDate: t.field({ type: 'Date' }),
     time: t.string({ description: 'HH:MM, local time.' }),
-    frequency: t.field({ type: AlarmFrequencyEnum, required: true }),
-    interval: t.int({ required: true }),
-    weekdays: t.intList({ required: true, description: '1 (Monday) to 7 (Sunday).' }),
-    endDate: t.field({ type: 'Date' }),
     recurrence: t.field({ type: 'JSON', description: 'Repetition in the common form, its rhythm alone; null: it rings once.' }),
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has (none for a new one).' }),
     minutes: t.int(),
@@ -175,10 +166,6 @@ const AlarmPatch = builder.inputType('AlarmPatch', {
     type: t.field({ type: AlarmTypeEnum }),
     startDate: t.field({ type: 'Date' }),
     time: t.string({ description: 'HH:MM, local time.' }),
-    frequency: t.field({ type: AlarmFrequencyEnum }),
-    interval: t.int(),
-    weekdays: t.intList({ description: '1 (Monday) to 7 (Sunday).' }),
-    endDate: t.field({ type: 'Date' }),
     recurrence: t.field({ type: 'JSON', description: 'Repetition in the common form, its rhythm alone; null: it rings once.' }),
     exceptions: t.field({ type: 'JSON', description: 'Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has.' }),
     minutes: t.int(),
@@ -189,7 +176,7 @@ const AlarmPatch = builder.inputType('AlarmPatch', {
 });
 
 /** Fields of an alarm that are never empty: null in a patch leaves them as they are. */
-const ALARM_REQUIRED = new Set(['label', 'type', 'frequency', 'interval', 'weekdays', 'enabled', 'exceptions']);
+const ALARM_REQUIRED = new Set(['label', 'type', 'enabled', 'exceptions']);
 
 /**
  * Alarm input with omitted optional fields as null.
@@ -201,7 +188,6 @@ const alarmInput = (input: typeof AlarmInput.$inferInput) => ({
   note: input.note ?? null,
   startDate: input.startDate ?? null,
   time: input.time ?? null,
-  endDate: input.endDate ?? null,
   recurrence: (input.recurrence ?? null) as AlarmInput['recurrence'],
   exceptions: (input.exceptions ?? undefined) as AlarmInput['exceptions'],
   minutes: input.minutes ?? null,

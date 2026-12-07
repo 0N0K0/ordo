@@ -84,7 +84,6 @@ Aucun pour l’instant.
 ### Une notion à deux endroits
 
 - **Commentaires des tâches à part :** les commentaires d’une tâche sont dans `TaskComment`, ceux des autres éléments dans `Comment` (`services/tasks/tasks.ts`, `services/core/comments.ts`).
-- **Colonnes de départ des vues des tâches :** `Workspace.taskColumns` n’est plus lue, la notion vit dans `tableColumns` (« tasks ») (`apps/api/prisma/schema.prisma`).
 - **Colonnes qui ne servent plus :** `Workspace.birthdayDayDisplay`, `birthdayDayBar`, `birthdayMonthDisplay`, `ShoppingUnit.color` (`apps/api/prisma/schema.prisma`).
 
 ### Notion écrite hors des services de son domaine
@@ -132,13 +131,11 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 
 ### Ancienne forme lue au lieu d’une migration
 
-- **Créneaux d’avant les cas :** `WorkSchedule.intervalWeeks`, `slots` et `pauses` sont encore lus et convertis à chaque lecture d’un créneau qui n’a pas de cas (`scheduleRule`, `fromLegacySchedule`, `services/calendar/work-schedules.ts`).
 - **Créneaux suivis par une routine :** `Routine.scheduleIds` / `excludedScheduleIds` sont lus comme sa condition de créneaux quand elle n’en a pas (`storedCondition`, `storedRhythm`, `services/routines/routine-occurrences.ts`) ; `scheduleId` / `scheduleAnchor` (créneau suivi) sont aussi l’ancienne forme, gardée et lue (`ROUTINE_ANCHORS`, `packages/shared/src/routines/routines.ts`).
 - **Fenêtre d’une routine :** `Routine.fromTime` / `dueTime` sont lus comme son moment unique quand elle n’a pas de moments (`packages/shared/src/routines/routine-inheritance.ts`, `routines.ts`).
 - **« Ouverture » d’une routine :** les anciennes valeurs texte `"DD"` et `"MM-DD"` de `opensOn` sont encore lues (`readOpens`, `packages/shared/src/routines/routines.ts`).
 - **Cas d’une routine avec leur propre fin :** un cas gardé avec `until` est lu et converti, réécrit seulement au prochain enregistrement (`readRoutineCases`, `packages/shared/src/routines/routines.ts`).
 - **Moment d’une routine avec une seule heure :** lu comme 30 minutes depuis elle ou jusqu’à elle (`routineSlotSchema`, `packages/shared/src/routines/routines.ts`).
-- **Alarmes d’avant la répétition commune :** sans `recurrence`, une alarme est lue depuis ses anciennes colonnes `frequency`, `interval`, `weekdays`, `endDate` (`services/tasks/alarms.ts`).
 - **Commentaires sans occurrence :** les commentaires de routines et d’évènements écrits avant les occurrences sont rangés à leur occurrence à la lecture (`placeLegacyComments`, `services/core/comments.ts`, appelé par `services/routines/routines.ts` et `services/calendar/calendar-events.ts`).
 - **Vues de tableaux :** les anciennes colonnes de libellé et valeurs de filtre sont converties à la lecture (`legacyLabelColumn`, `withFilterValues`, `packages/shared/src/tables/table-layout.ts`).
 - **Cas de la plus ancienne forme (`pattern`) :** encore lus (voir [Début des cas](#début-des-cas)).

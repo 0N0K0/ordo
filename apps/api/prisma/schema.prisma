@@ -22,8 +22,6 @@ model Workspace {
   position                  Int                        @default(0)
   /// Notifications this workspace still gives while another one is open.
   notifyElsewhere           NotificationSource[]       @default([])
-  /// Unused: the columns new task views start with are under « tasks » in tableColumns.
-  taskColumns               Json?
   /// Columns new views of each data table start with, by table key: { [tableKey]: { columnOrder, hiddenColumns } };
   /// a table left out (or none at all): the app's.
   tableColumns              Json?
@@ -1418,49 +1416,35 @@ enum AlarmType {
   TRACKING_DURATION
 }
 
-enum AlarmFrequency {
-  ONCE
-  DAILY
-  WEEKLY
-  MONTHLY
-}
-
 /// Alarm rung by the app while it is open. Schedules are in the user's local time.
 model Alarm {
-  id          String         @id @default(cuid())
+  id          String    @id @default(cuid())
   label       String
   note        String?
-  type        AlarmType      @default(REMINDER)
+  type        AlarmType @default(REMINDER)
   /// First day of the schedule (REMINDER, NOT_TRACKING).
-  startDate   DateTime?      @db.Date
+  startDate   DateTime? @db.Date
   /// Local time of day, HH:MM (REMINDER, NOT_TRACKING).
   time        String?
-  frequency   AlarmFrequency @default(ONCE)
-  /// Every n days / weeks / months.
-  interval    Int            @default(1)
-  /// Weekdays of a weekly schedule, 1 (Monday) to 7 (Sunday); empty: the start date's weekday.
-  weekdays    Int[]
-  /// Last day of the schedule, included.
-  endDate     DateTime?      @db.Date
-  /// Repetition in the common form, its rhythm alone (frequency, days, end); none: frequency, interval, weekdays, endDate.
+  /// Repetition in the common form, its rhythm alone (frequency, days, end); none: it rings once.
   recurrence  Json?
   /// Exceptions of its repetition (never in the rule): [{ date, to?, kind: NONE | CANCELLED | MOVED, startDate?, time? }].
-  exceptions  Json           @default("[]")
+  exceptions  Json      @default("[]")
   /// Tracking time between two rings (TRACKING_DURATION).
   minutes     Int?
   /// A deleted project leaves its alarms without project.
   projectId   String?
-  project     Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
   taskId      String?
-  task        Task?          @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  enabled     Boolean        @default(true)
+  task        Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  enabled     Boolean   @default(true)
   /// Last time it rang: occurrences up to then are done.
   lastFiredAt DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String         @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
 }
@@ -1908,43 +1892,37 @@ model WorkScheduleSubscription {
 }
 
 model WorkSchedule {
-  id            String        @id @default(cuid())
-  label         String
+  id          String        @id @default(cuid())
+  label       String
   /// Kind of time it plans ("Travail", "Garde des enfants"…); none: working hours (or, an éphéméride, no kind).
-  typeId        String?
-  type          ScheduleType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
+  typeId      String?
+  type        ScheduleType? @relation(fields: [typeId], references: [id], onDelete: SetNull)
   /// An éphéméride (holidays, birthday…), not a créneau: that of its kind when it has one. Never in the free time nor
   /// the working hours.
-  ephemeris     Boolean       @default(false)
+  ephemeris   Boolean       @default(false)
   /// « Indisponible » in its workspace: nothing is scheduled during its slots; that of its kind when it has one.
-  unavailable   Boolean       @default(false)
-  startDate     DateTime      @db.Date
-  endDate       DateTime?     @db.Date
-  /// Former format (until cases): every n weeks, counted from the week of `startDate`.
-  intervalWeeks Int           @default(1)
-  /// Former format: [{ weekday, start, end, allDay }], read to convert a schedule saved before cases.
-  slots         Json          @default("[]")
-  /// Former format: [{ from, to, label }], pauses become exceptions without cases.
-  pauses        Json          @default("[]")
+  unavailable Boolean       @default(false)
+  startDate   DateTime      @db.Date
+  endDate     DateTime?     @db.Date
   /// Cases: which days (every day, weekdays every n weeks, every n days, monthly, yearly) and which hours.
-  cases         Json          @default("[]")
+  cases       Json          @default("[]")
   /// Exceptions, never in the rules of the cases: [{ date, to?, kind, label, cases }], a day or a period (dates
   /// included); NONE: occurrences « supprimées » (no slot), MOVED: « modifiées », its own cases instead of the general ones.
-  exceptions    Json          @default("[]")
+  exceptions  Json          @default("[]")
   /// Reminders of an éphéméride, [{ before, at, days }] as those of the events; a créneau has none (kept
   /// without ringing when an éphéméride becomes one).
-  reminders     Json          @default("[]")
+  reminders   Json          @default("[]")
   /// Archived: hidden by default and read only until restored.
-  archivedAt    DateTime?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  archivedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
   /// Routines following it.
-  routines      Routine[]
+  routines    Routine[]
   /// Comments (markdown).
-  comments      Comment[]
+  comments    Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId   String        @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String        @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
 }
@@ -3434,8 +3412,6 @@ model Routine {
   startDate            DateTime               @db.Date
   /// Repetition (the shared recurrence rule of the events and tasks).
   recurrence           Json
-  /// Time to spend on it, in minutes.
-  estimate             Int?
   /// Time window to do it in ("HH:MM", Paris time), e.g. dropping the children at school between 8:20 and 8:30:
   /// from fromTime (null: from the start of the day) to dueTime at the latest (null: until the end of the day).
   fromTime             String?

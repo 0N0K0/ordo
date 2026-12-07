@@ -193,7 +193,7 @@ Source : `apps/api/src/services/calendar/work-schedules.ts`, schémas dans `pack
 
 ### Enregistrement
 
-- Le format `intervalWeeks`, `slots`, `pauses` est vidé à chaque enregistrement ; il n’est que lu et converti (`fromLegacySchedule` : jours ayant les mêmes horaires → un cas toutes les n semaines ; pauses → périodes d’occurrences supprimées). La forme des cas `pattern`, `every`… est aussi convertie à la lecture (`readScheduleCases`). Les éléments stockés invalides sont ignorés à la lecture.
+- La forme des cas `pattern`, `every`… est aussi convertie à la lecture (`readScheduleCases`). Les éléments stockés invalides sont ignorés à la lecture.
 - Modification refusée si le créneau est archivé.
 - Suppression : définitive (« Créneau de travail » introuvable sinon). Les évènements ne sont pas touchés.
 - Création, modification et suppression prennent `confirmLoss` : les occurrences de routines (de cet espace, et des autres espaces de l’utilisateur qui citent ce créneau ou un type de cet espace, ou rendent indisponible un type de cet espace ; toutes les routines quand un créneau indisponible compte) qu’elles font disparaître (plus aucun moment permis, celles cochées gardées ; une sous-routine qui hérite de la condition ou des cas de sa parente est comptée sur ceux-ci) perdent leurs commentaires une fois confirmé (voir [Routines](routines.md#créneaux-de-lagenda-conditionwindows-windowsallowed)) ; vérifié après la validation du créneau, avant son enregistrement (`ScheduleChangeSettler`).

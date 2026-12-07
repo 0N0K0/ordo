@@ -172,10 +172,6 @@ describe('alarms', () => {
     type: 'REMINDER' as const,
     startDate: '2026-11-23',
     time: '09:00',
-    frequency: 'ONCE' as const,
-    interval: 1,
-    weekdays: [],
-    endDate: null,
     minutes: null,
     projectId: null,
     taskId: null,
@@ -190,21 +186,21 @@ describe('alarms', () => {
     expect(alarmInputSchema.safeParse({ ...alarm, type: 'TRACKING_DURATION', startDate: null, time: null, minutes: 30 }).success).toBe(true);
   });
 
-  it('the end follows the start', () => {
-    expect(alarmInputSchema.safeParse({ ...alarm, endDate: '2026-11-22' }).error?.issues[0].message).toBe('La fin doit suivre le début.');
+  it('the end of its repetition follows its first day', () => {
+    const ending = (until: string) => alarmInputSchema.safeParse({ ...alarm, recurrence: rule({ frequency: 'DAILY', until }) });
+    expect(ending('2026-11-22').error?.issues[0]).toMatchObject({ path: ['recurrence', 'until'], message: 'La fin doit suivre le début.' });
+    expect(ending('2026-11-23').success).toBe(true);
   });
 
-  it('alarmRule: the common repetition when valid, else the former fields (ONCE: none)', () => {
+  it('alarmRule: the common repetition when valid, else none (it rings once)', () => {
     expect(alarmRule({ ...alarm })).toBeNull();
-    expect(alarmRule({ ...alarm, frequency: 'WEEKLY', interval: 0, weekdays: [1, 3], endDate: '2026-12-31' })).toMatchObject({ frequency: 'WEEKLY', interval: 1, weekdays: [1, 3], until: '2026-12-31' });
-    expect(alarmRule({ ...alarm, frequency: 'DAILY', weekdays: [1] })?.weekdays).toEqual([]);
     const recurrence = rule({ frequency: 'MONTHLY' });
     expect(alarmRule({ ...alarm, recurrence })).toEqual(recurrence);
-    expect(alarmRule({ ...alarm, frequency: 'DAILY', recurrence: { frequency: 'NOPE' } })?.frequency).toBe('DAILY');
+    expect(alarmRule({ ...alarm, recurrence: { frequency: 'NOPE' } })).toBeNull();
   });
 
   it('rings at the Paris time, across the change of time', () => {
-    const daily = { ...alarm, frequency: 'DAILY' as const };
+    const daily = { ...alarm, recurrence: rule({ frequency: 'DAILY' }) };
     // 09:00 in Paris: 08:00 UTC before the change of 2026-10-25, then 08:00 UTC after it (UTC+1).
     expect(nextOccurrence({ ...daily, startDate: '2026-10-23' }, new Date('2026-10-24T08:00:00Z'))?.toISOString()).toBe('2026-10-25T08:00:00.000Z');
     expect(previousOccurrence({ ...daily, startDate: '2026-10-23' }, new Date('2026-10-24T08:00:00Z'))?.toISOString()).toBe('2026-10-24T07:00:00.000Z');
@@ -224,7 +220,7 @@ describe('alarms', () => {
   });
 
   it('stops after the end of its rule', () => {
-    const weekly = { ...alarm, frequency: 'WEEKLY' as const, weekdays: [1], endDate: '2026-11-30' };
+    const weekly = { ...alarm, recurrence: rule({ frequency: 'WEEKLY', weekdays: [1], until: '2026-11-30' }) };
     expect(nextOccurrence(weekly, new Date('2026-11-23T09:00:00Z'))?.toISOString()).toBe('2026-11-30T08:00:00.000Z');
     expect(nextOccurrence(weekly, new Date('2026-11-30T09:00:00Z'))).toBeNull();
   });

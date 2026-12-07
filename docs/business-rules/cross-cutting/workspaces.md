@@ -90,7 +90,6 @@ Source : `tableColumnDefaults(tableKey)` / `setTableColumnDefaults(tableKey, inp
 - Stocké dans `Workspace.tableColumns`, une valeur par clé de tableau ; 200 tableaux au plus (« Trop de tableaux ont des colonnes par défaut. »).
 - « Colonnes par défaut » des options d’une vue lui redonne ces colonnes (ordre et colonnes masquées, largeurs effacées), celles de l’application si le tableau n’en a pas ; les colonnes ajoutées à l’application depuis le réglage viennent à la fin, masquées si elles le sont par défaut ; une colonne verrouillée reste affichée.
 - Les vues déjà créées gardent leurs colonnes ; l’ancien identifiant de la colonne du libellé (`title` / `name`, `LEGACY_LABEL_COLUMNS`) est relu comme `label`.
-- Les colonnes par défaut des tâches d’avant (`Workspace.taskColumns`, qui n’est plus lu) sont celles du tableau `tasks`.
 
 Inventaire des tableaux et des paramètres où chacun se règle : [Paramètres](../../features/cross-cutting/settings.md#colonnes-des-nouvelles-vues).
 

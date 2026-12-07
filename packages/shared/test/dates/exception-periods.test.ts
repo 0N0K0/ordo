@@ -26,7 +26,7 @@ describe('a period of exceptions: « supprimées », « annulées » or « modif
   });
 
   it('alarms: a period « annulée » does not ring (shown, flagged), a period « modifiée » rings at its other time', () => {
-    const alarm = { startDate: '2026-11-02', time: '07:00', frequency: 'WEEKLY' as const, interval: 1, weekdays: [1], endDate: null, recurrence: MONDAYS };
+    const alarm = { startDate: '2026-11-02', time: '07:00', recurrence: MONDAYS };
     const cancelled = alarmOccurrencesBetween({ ...alarm, exceptions: [{ date: '2026-11-09', to: '2026-11-16', kind: 'CANCELLED', reason: 'Vacances' }] }, '2026-11-02', '2026-11-23');
     expect(cancelled.map((item) => [item.date, item.cancelled])).toEqual([
       ['2026-11-02', false],

@@ -9,7 +9,7 @@ import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ProjectSelect, TaskSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { timeTasks } from '../../time/lib/time-tasks';
-import { legacyFields, type AlarmTiming } from '../lib/alarm-labels';
+import { type AlarmTiming } from '../lib/alarm-labels';
 import { alarmPatch, alarmRepetitionInput } from '../lib/alarm-input';
 import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
 import { openAlarmExceptions } from '../lib/open-alarm-exceptions';
@@ -87,15 +87,13 @@ function alarmFormValues(alarm: Alarm): AlarmFormValues {
 const alarmInputOf = (values: AlarmFormValues): AlarmInput => ({
   ...values,
   ...alarmRepetitionInput(values.recurrence),
-  ...legacyFields(values.recurrence),
   note: values.note || null,
   minutes: values.type === 'TRACKING_DURATION' ? values.minutes : null,
 });
 
 /**
- * Schema of the form: the input of the alarm checked as it is sent (`alarmInputOf`). The API schema alone wants the
- * former repetition fields (frequency, interval, weekdays, end) the form does not hold, computed only when sent: it
- * failed on them unseen, and « Créer l'alarme » did nothing.
+ * Schema of the form: the input of the alarm checked as it is sent (`alarmInputOf`: its repetition's rhythm and its
+ * exceptions apart, as the API checks them).
  */
 const alarmFormSchema = z.preprocess((values) => alarmInputOf(values as AlarmFormValues), alarmInputSchema);
 
@@ -142,7 +140,7 @@ function AlarmTimingFields({ value, onChange, onCommit, error }: { value: AlarmT
 }
 
 /**
- * Alarm creation / edition: label, type, schedule (date, time, repetition, weekdays, end) or tracking
+ * Alarm creation / edition: label, type, schedule (date, time, repetition) or tracking
  * duration, optional project or task, note. A new alarm is a form with « Créer l’alarme »; an existing one, its panel,
  * saves each field as soon as it changes (texts and the minutes on leaving them, `useFieldSave`).
  * @param {AlarmFormProps} props Component props.

@@ -106,19 +106,10 @@ export type AccountingUnit =
   | 'MONTH'
   | 'UNIT';
 
-export type AlarmFrequency =
-  | 'DAILY'
-  | 'MONTHLY'
-  | 'ONCE'
-  | 'WEEKLY';
-
 export type AlarmInput = {
   enabled: boolean;
-  endDate?: string | null | undefined;
   /** Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has (none for a new one). */
   exceptions?: unknown;
-  frequency: AlarmFrequency;
-  interval: number;
   label: string;
   minutes?: number | null | undefined;
   note?: string | null | undefined;
@@ -130,18 +121,13 @@ export type AlarmInput = {
   /** HH:MM, local time. */
   time?: string | null | undefined;
   type: AlarmType;
-  /** 1 (Monday) to 7 (Sunday). */
-  weekdays: Array<number>;
 };
 
 /** Changes of an alarm (omitted fields unchanged; null empties the fields that may be empty). */
 export type AlarmPatch = {
   enabled?: boolean | null | undefined;
-  endDate?: string | null | undefined;
   /** Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has. */
   exceptions?: unknown;
-  frequency?: AlarmFrequency | null | undefined;
-  interval?: number | null | undefined;
   label?: string | null | undefined;
   minutes?: number | null | undefined;
   note?: string | null | undefined;
@@ -153,8 +139,6 @@ export type AlarmPatch = {
   /** HH:MM, local time. */
   time?: string | null | undefined;
   type?: AlarmType | null | undefined;
-  /** 1 (Monday) to 7 (Sunday). */
-  weekdays?: Array<number> | null | undefined;
 };
 
 export type AlarmRingInput = {
@@ -2788,12 +2772,12 @@ export type StopAlarmRingMutationVariables = Exact<{
 
 export type StopAlarmRingMutation = { stopAlarmRing: boolean };
 
-export type AlarmFieldsFragment = { id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, frequency: AlarmFrequency, interval: number, weekdays: Array<number>, endDate: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string };
+export type AlarmFieldsFragment = { id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string };
 
 export type AlarmsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type AlarmsQuery = { alarms: Array<{ id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, frequency: AlarmFrequency, interval: number, weekdays: Array<number>, endDate: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string }> };
+export type AlarmsQuery = { alarms: Array<{ id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string }> };
 
 export type CreateAlarmMutationVariables = Exact<{
   input: AlarmInput;
@@ -2808,7 +2792,7 @@ export type PatchAlarmMutationVariables = Exact<{
 }>;
 
 
-export type PatchAlarmMutation = { patchAlarm: { id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, frequency: AlarmFrequency, interval: number, weekdays: Array<number>, endDate: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string } };
+export type PatchAlarmMutation = { patchAlarm: { id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string } };
 
 export type DeleteAlarmMutationVariables = Exact<{
   id: string | number;
@@ -5890,7 +5874,7 @@ export type DeleteWorkspaceMutation = { deleteWorkspace: boolean };
 export type ElsewhereAlarmsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ElsewhereAlarmsQuery = { alarms: Array<{ id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, frequency: AlarmFrequency, interval: number, weekdays: Array<number>, endDate: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string, task: { id: string, number: number | null, label: string, projectId: string | null } | null, project: { id: string, label: string } | null }>, projects: Array<{ id: string, label: string, parentId: string | null }>, runningTimeEntries: Array<{ id: string, projectId: string | null, taskIds: Array<string>, startedAt: string, endedAt: string | null, pausedAt: string | null, pausedSeconds: number, duration: number | null }> };
+export type ElsewhereAlarmsQuery = { alarms: Array<{ id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string, task: { id: string, number: number | null, label: string, projectId: string | null } | null, project: { id: string, label: string } | null }>, projects: Array<{ id: string, label: string, parentId: string | null }>, runningTimeEntries: Array<{ id: string, projectId: string | null, taskIds: Array<string>, startedAt: string, endedAt: string | null, pausedAt: string | null, pausedSeconds: number, duration: number | null }> };
 
 export type ElsewhereRemindersQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -6262,10 +6246,6 @@ export const AlarmFieldsFragmentDoc = new TypedDocumentString(`
   type
   startDate
   time
-  frequency
-  interval
-  weekdays
-  endDate
   recurrence
   exceptions
   minutes
@@ -8418,10 +8398,6 @@ export const AlarmsDocument = new TypedDocumentString(`
   type
   startDate
   time
-  frequency
-  interval
-  weekdays
-  endDate
   recurrence
   exceptions
   minutes
@@ -8451,10 +8427,6 @@ export const PatchAlarmDocument = new TypedDocumentString(`
   type
   startDate
   time
-  frequency
-  interval
-  weekdays
-  endDate
   recurrence
   exceptions
   minutes
@@ -14010,10 +13982,6 @@ export const ElsewhereAlarmsDocument = new TypedDocumentString(`
   type
   startDate
   time
-  frequency
-  interval
-  weekdays
-  endDate
   recurrence
   exceptions
   minutes

@@ -22,9 +22,6 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     ephemeris: false,
     unavailable: false,
     reminders: [],
-    intervalWeeks: 1,
-    slots: [],
-    pauses: [],
     archivedAt: null,
   },
   scheduleType: { id: 'kind', label: 'Travail', color: '#123456', ephemeris: false, unavailable: false, budgetContext: false, sharedContext: false, archivedAt: null, position: 0 },
@@ -38,10 +35,6 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     type: 'REMINDER',
     startDate: new Date('2026-12-10T00:00:00Z'),
     time: '10:00',
-    frequency: 'ONCE',
-    interval: 1,
-    weekdays: [],
-    endDate: null,
     recurrence: null,
     exceptions: [],
     minutes: null,
@@ -133,18 +126,6 @@ describe('save of one field of a schedule, a list of the calendar, an alarm: the
     }
   });
 
-  it('a schedule of the former form renamed: written in the common form (its cases, no more slots), its slots read the same', async () => {
-    const schedule = ROWS.workSchedule;
-    ROWS.workSchedule = { ...(schedule as Record<string, unknown>), cases: [], slots: [{ weekday: 1, start: '09:00', end: '12:00' }], pauses: [], intervalWeeks: 1 };
-    try {
-      const settle = vi.fn(async () => async () => undefined);
-      const { written } = await saveOf('workSchedule', () => updateWorkSchedule('schedule', { label: 'Semaine d’hiver' }, settle));
-      expect(written).toEqual(expect.arrayContaining(['label', 'cases', 'slots']));
-    } finally {
-      ROWS.workSchedule = schedule;
-    }
-  });
-
   it('a calendar category label, a calendar label, a kind label', async () => {
     counter.reset();
     await runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateCalendarCategory('category', { label: 'Amis' }));
@@ -167,7 +148,6 @@ describe('save of one field of a schedule, a list of the calendar, an alarm: the
     const alarm = ROWS.alarm;
     ROWS.alarm = {
       ...(alarm as Record<string, unknown>),
-      frequency: 'DAILY',
       // Stored as the API stores it: its rhythm alone, its exceptions apart.
       recurrence: ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'DAILY' }).recurrence,
       exceptions: [{ date: '2026-12-12', kind: 'CANCELLED' }],

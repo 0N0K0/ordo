@@ -4,7 +4,7 @@ Règles des alarmes (validation, programmation, occurrences, sonneries) et des r
 
 ## Modèle
 
-`Alarm` (`apps/api/prisma/schema.prisma`) : `label`, `note`, `type` (`REMINDER`, `NOT_TRACKING`, `TRACKING_DURATION`), `startDate`, `time` (`HH:MM` de Paris), anciens champs de répétition `frequency` (`ONCE`, `DAILY`, `WEEKLY`, `MONTHLY`), `interval`, `weekdays`, `endDate`, la répétition commune `recurrence` (JSON, son rythme seul), ses exceptions `exceptions` (JSON), `minutes`, `projectId`, `taskId`, `enabled`, `lastFiredAt`. Les dates et heures sont celles de **Paris**, pour l’app comme pour le serveur qui sonne hors de l’app : mêmes instants, mêmes clés.
+`Alarm` (`apps/api/prisma/schema.prisma`) : `label`, `note`, `type` (`REMINDER`, `NOT_TRACKING`, `TRACKING_DURATION`), `startDate`, `time` (`HH:MM` de Paris), la répétition commune `recurrence` (JSON, son rythme seul ; aucune : elle sonne une fois), ses exceptions `exceptions` (JSON), `minutes`, `projectId`, `taskId`, `enabled`, `lastFiredAt`. Les dates et heures sont celles de **Paris**, pour l’app comme pour le serveur qui sonne hors de l’app : mêmes instants, mêmes clés.
 
 Supprimer la tâche supprime ses alarmes (`onDelete: Cascade`) ; la transformer en routine les garde, sans tâche (une routine n'a pas d'alarme) ; supprimer le projet les garde, sans projet, avec leur tâche (`onDelete: SetNull`).
 
@@ -14,23 +14,18 @@ Supprimer la tâche supprime ses alarmes (`onDelete: Cascade`) ; la transformer 
 | ------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `label`      | Requis, 250 caractères (`TEXT_MAX`)                            | « Le libellé est requis. », « 250 caractères maximum. »                   |
 | `note`       | Texte multiligne, 4 000 caractères ; vide → null                | « 4 000 caractères maximum. »                                             |
-| `interval`   | Entier 1 à 365                                                  | « Au moins 1. », « 365 maximum. »                                         |
-| `weekdays`   | 0 à 7 valeurs de 1 (lundi) à 7                                  | —                                                                         |
-| `recurrence` | Règle commune (son rythme seul) ou null (voir [Dates](../cross-cutting/dates.md)) | —                                                       |
+| `recurrence` | Règle commune (son rythme seul) ou null : elle sonne une fois (voir [Dates](../cross-cutting/dates.md)) ; sa fin (`until`) pas avant `startDate` | « La fin doit suivre le début. » |
 | `exceptions` | Exceptions de la répétition, à part (`itemExceptionsSchema`) ; omises : celles rangées | « 5000 exceptions au plus. », « 500 occurrences modifiées au plus. » |
 | `minutes`    | Entier 1 à 1 440, requis pour `TRACKING_DURATION`               | « Au moins 1 minute. », « 24 heures maximum. », « La durée est requise. » |
 | `startDate`  | Requise hors `TRACKING_DURATION`                                | « La date est requise. »                                                  |
 | `time`       | `HH:MM`, requise hors `TRACKING_DURATION`                       | « L’heure est requise. »                                                  |
-| `endDate`    | Après `startDate`                                               | « La fin doit suivre le début. »                                          |
 
 ## Enregistrement (`parseAlarm`)
 
 - Projet : existant et non archivé, sauf s’il est déjà celui de l’alarme (`assertActive`, voir [Archivage](../cross-cutting/archiving.md)).
 - Tâche : doit exister (« Tâche » introuvable).
-- Les champs qui ne s’appliquent pas au type sont effacés : pour `TRACKING_DURATION`, date, heure, fin et répétition à vide ; pour les autres, `minutes` à vide.
-- `weekdays` : gardés (dédoublonnés et triés) seulement pour `frequency = WEEKLY`.
+- Les champs qui ne s’appliquent pas au type sont effacés : pour `TRACKING_DURATION`, date, heure et répétition à vide ; pour les autres, `minutes` à vide.
 - `recurrence` : null pour `TRACKING_DURATION` ou sans répétition ; sinon son rythme seul, ses exceptions dans `exceptions` (`repetitionData`, `apps/api/src/services/core/repetition.ts`) : celles envoyées, sinon celles rangées, retirées quand elles ne sont plus des jours de la règle ; aucune sans répétition.
-- L’interface envoie aussi les anciens champs dérivés de la répétition (`legacyFields` : fréquence, intervalle, jours, fin ; `YEARLY` envoyé comme `MONTHLY`) pour les anciens clients.
 - Modification (`patchAlarm`, les champs changés seulement, vérifiés comme l’alarme entière ; ses exceptions gardées sauf données) : quand sa programmation change (type, date, heure, répétition, exceptions, minutes, activée ou non), `lastFiredAt` est remis à maintenant : elle repart de zéro, les occurrences déjà passées ne sonnent pas ; son libellé, sa description, son projet ou sa tâche changés ne touchent pas à `lastFiredAt`.
 - Suppression : définitive (« Alarme » introuvable sinon).
 - Liste (`alarms`) : triée par `startDate`, `time`, `createdAt` croissants.
@@ -39,7 +34,7 @@ Supprimer la tâche supprime ses alarmes (`onDelete: Cascade`) ; la transformer 
 
 Source : `packages/shared/src/tasks/time.ts`.
 
-- Règle d’une alarme (`alarmRule`) : sa répétition commune si elle est valide, lue avec ses exceptions (`storedRepetition`) ; sinon ses anciens champs (`ONCE` : aucune, sonne une fois ; sinon fréquence, intervalle ≥ 1, jours pour l’hebdomadaire, fin `endDate`).
+- Règle d’une alarme (`alarmRule`) : sa répétition commune si elle est valide, lue avec ses exceptions (`storedRepetition`) ; aucune, ou une répétition enregistrée illisible : elle sonne une fois.
 - Sans règle, elle sonne le jour de `startDate` seulement, à `time`.
 - Exceptions (voir [Dates](../cross-cutting/dates.md#répétitions)) : toutes dans sa colonne `exceptions`, jamais dans la règle, une par jour de la règle (« Le 5 août 2026 a déjà une exception : changez-la ou choisissez d’autres jours. ») : « supprimée » (pas d’occurrence), « annulée » et « modifiée », un jour ou une période (une période modifiée change l’heure seule, jamais le jour), avec un motif facultatif. Une annulée ne prend aucune place dans son nombre de fois : « tous les jours, 3 fois » avec le deuxième annulé sonne trois fois, le deuxième montré barré. Annulée, l’occurrence reste affichée, barrée, et ne sonne pas (annulée après avoir été déplacée, elle garde son autre jour et son autre heure) ; modifiée, elle sonne à son autre jour (`startDate`) et à son autre heure (`time`), même après la fin de la règle ; sa clé de sonnerie est son nouvel instant. Une alarme sans répétition n’a pas d’exception. À l’enregistrement, celles qui ne sont plus des jours de la règle sont retirées (`prunedExceptions`) ; un jour à la fois « supprimée » et modifié reste « supprimée ». 500 occurrences modifiées au plus (« 500 occurrences modifiées au plus. »).
 - `alarmOccurrencesBetween(schedule, from, to)` : occurrences qui sonnent dans ces jours (Paris), dans l’ordre : les jours de la règle et celles modifiées vers l’un d’eux ; les annulées comprises (marquées), pas celles déplacées ailleurs.

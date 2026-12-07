@@ -409,10 +409,6 @@ export interface DueAlarmFields {
   minutes: number | null;
   startDate: string | null;
   time: string | null;
-  frequency: 'ONCE' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
-  interval: number;
-  weekdays: number[];
-  endDate: string | null;
   recurrence?: unknown;
   /** Exceptions of its repetition, kept with the alarm (JSON as stored). */
   exceptions: unknown;
