@@ -172,6 +172,7 @@ import {
   withinWindows,
   momentEndOn,
   sameRoutineTiming,
+  assertTimingReadable,
 } from './routine-occurrences';
 import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, loadRoutineInheritance, assertNotBoundByParent, ownMovesData, parentExceptions, syncInheritedRoutineProjects, type StoredInheritingRoutine } from './routine-inheritance';
 import { assertRhythmsOnly } from '../core/repetition';
@@ -1137,6 +1138,9 @@ export async function createRoutine(input: RoutineInput, copyOf: string | null =
  * @returns {Promise<Routine>} Routine.
  */
 async function insertRoutine(input: RoutineInput, copyOf: string | null): Promise<Routine> {
+  // A copy takes the « quand » of its source (and of its parents): a part of it unreadable would be left out.
+  const source = copyOf ? await prisma.routine.findUnique({ where: { id: copyOf }, select: { parentId: true, cases: true, moments: true, moves: true } }) : null;
+  if (source) assertTimingReadable(source, ...(await ancestorTimings(source.parentId)));
   const data = await parseRoutine(input, undefined, { copyOf });
   const position = await nextPositionIn('routine');
   const moves = await savedExceptions(null, data);
@@ -1216,10 +1220,32 @@ function findRoutine(id: string): Promise<Routine> {
  */
 async function reparentedInput(found: Routine, given: RoutineInput): Promise<{ input: RoutineInput; unparented: boolean }> {
   const unparented = found.parentId !== null && !given.parentId;
-  if (unparented) return { input: { ...given, ...(await inheritedInputOf(found.id)), inheritedFields: [] }, unparented };
+  if (unparented) {
+    // What it inherits is copied into it: a part of its parents unreadable would be lost.
+    assertTimingReadable(...(await ancestorTimings(found.parentId)));
+    return { input: { ...given, ...(await inheritedInputOf(found.id)), inheritedFields: [] }, unparented };
+  }
   const adopted = found.parentId === null && given.parentId ? emptyRoutineFields(given as unknown as InheritingRoutine) : [];
   if (!adopted.length) return { input: given, unparented };
   return { input: { ...given, inheritedFields: ROUTINE_INHERITABLE_FIELDS.filter((field) => adopted.includes(field) || new Set(given.inheritedFields ?? []).has(field)) }, unparented };
+}
+
+/**
+ * Stored « quand » of the parents of a routine, from its parent up (what it inherits is read from them).
+ * @param {string | null} parentId Its parent (none: no parent).
+ * @returns {Promise<Pick<Routine, 'cases' | 'moments' | 'moves'>[]>} Parents' stored cases, moments and exceptions.
+ */
+async function ancestorTimings(parentId: string | null): Promise<Pick<Routine, 'cases' | 'moments' | 'moves'>[]> {
+  const timings: Pick<Routine, 'cases' | 'moments' | 'moves'>[] = [];
+  const seen = new Set<string>();
+  for (let id = parentId; id && !seen.has(id); ) {
+    seen.add(id);
+    const parent = await prisma.routine.findUnique({ where: { id }, select: { parentId: true, cases: true, moments: true, moves: true } });
+    if (!parent) break;
+    timings.push(parent);
+    id = parent.parentId;
+  }
+  return timings;
 }
 
 /**
@@ -1368,6 +1394,8 @@ const idsChanged = (before: readonly string[], after: readonly string[]): boolea
  */
 async function writtenRoutine({ current, data, moves }: CheckedRoutine, options: Pick<RoutineSaveOptions, 'movedWith' | 'touched'>): Promise<number> {
   const { id } = current;
+  // Its « quand » rewritten: a stored part unreadable would be lost.
+  if (touches(options, WHEN_KEYS)) assertTimingReadable(current);
   const stored = data.stored;
   /**
    * Whether a list of links of the routine changes (every one for a routine not loaded).
@@ -2449,6 +2477,8 @@ function assertAtInWindow(at: string | null | undefined, window: { fromTime: str
  * @returns {Promise<string>} Day that identifies it now.
  */
 async function saveMoves(routine: Routine, { before, moves, dead = [] }: { before: readonly RoutineException[]; moves: readonly RoutineException[]; dead?: readonly RoutineException[] }, date: string): Promise<string> {
+  // Its exceptions rewritten: a stored part unreadable would be lost.
+  assertTimingReadable(routine);
   const from = movedFrom(before, date);
   const move = moves.find((item) => item.date === from);
   // Back on its day, or cancelled: the day of its rule.
@@ -2550,6 +2580,8 @@ function restoredMove(routine: RoutineTiming, schedules: ScheduleContext, moves:
 export async function removeRoutineMove(id: string, from: string, comments: readonly CommentSnapshot[] = [], undo = false, to: string | null = null): Promise<void> {
   const found = await findRoutine(id);
   refuseArchived(found);
+  // Its exceptions rewritten: a stored part unreadable would be lost.
+  assertTimingReadable(found);
   await placeLegacyRoutineComments([id]);
   const schedules = await loadScheduleContext();
   // Its exceptions as it goes (its parent's, inherited): those left are its own.
@@ -2760,6 +2792,8 @@ export async function changeRoutineOccurrence(
   movedRule: Recurrence | null = null,
 ): Promise<string> {
   const found = await changeableOccurrence(id, date);
+  // Its exceptions (and, for the following ones, its « quand ») rewritten: a stored part unreadable would be lost.
+  assertTimingReadable(found);
   await placeLegacyRoutineComments([id]);
   const schedules = await loadScheduleContext();
   // Its « quand » as it goes (its parent's, inherited): what the change starts from, its own from then on.
@@ -2957,6 +2991,8 @@ const NOTHING_BEFORE_REFUSAL = 'Aucune occurrence avant celle-ci : supprimez la 
  */
 export async function deleteRoutineOccurrence(id: string, date: string, scope: 'THIS' | 'FOLLOWING'): Promise<RoutineOccurrenceDeletion> {
   const found = await changeableOccurrence(id, date);
+  // Its exceptions (and, for the following ones, its « quand ») rewritten: a stored part unreadable would be lost.
+  assertTimingReadable(found);
   const schedules = await loadScheduleContext();
   // Its « quand » as it goes (its parent's, inherited): what the deletion starts from, its own from then on.
   const routine = occurrenceTiming(found, schedules);
