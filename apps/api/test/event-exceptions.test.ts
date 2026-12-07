@@ -2,7 +2,7 @@ import { calendarEventInputSchema, DEFAULT_RECURRENCE, eventRings, occurrenceDat
 import { describe, expect, it } from 'vitest';
 import type { CalendarEventException } from '../src/generated/prisma/client';
 import { RULE_WITH_EXCEPTIONS_REFUSAL, assertRhythmsOnly } from '../src/services/core/repetition';
-import { eventRule, exceptionRowOn, toOccurrence, type EventWithRelations } from '../src/services/calendar/calendar-events';
+import { eventRule, exceptionRowOn, exceptionRowsByDay, toOccurrence, type EventWithRelations } from '../src/services/calendar/calendar-events';
 import { eventLines, type ExportedEvent } from '../src/services/calendar/calendar-ics';
 
 /**
@@ -240,5 +240,18 @@ describe('exceptions of an event, in its table only', () => {
     expect(calendarEventInputSchema.safeParse({ ...input, recurrence: { ...DEFAULT_RECURRENCE, weekdays: [1], exceptions: ['2026-11-09'] } }).success).toBe(false);
     const rhythm = calendarEventInputSchema.parse({ ...input, recurrence: { ...DEFAULT_RECURRENCE, weekdays: [1] } });
     expect(() => assertRhythmsOnly([rhythm.recurrence])).not.toThrow();
+  });
+});
+
+describe('exceptionRowsByDay', () => {
+  it('finds the row of a day by its day, else the period it is in, as exceptionRowOn', () => {
+    const rows = [exception('2026-11-09', { to: parseDay('2026-11-20'), calledOff: true }), exception('2026-11-16', { cancelled: true }), exception('2026-11-30', {})];
+    const rowOn = exceptionRowsByDay(rows);
+    for (const day of ['2026-11-02', '2026-11-09', '2026-11-12', '2026-11-16', '2026-11-20', '2026-11-23', '2026-11-30']) {
+      expect(rowOn(day)?.id, day).toBe(exceptionRowOn(rows, day)?.id);
+    }
+    expect(rowOn('2026-11-16')?.cancelled).toBe(true);
+    expect(rowOn('2026-11-12')?.calledOff).toBe(true);
+    expect(rowOn('2026-11-23')).toBeUndefined();
   });
 });

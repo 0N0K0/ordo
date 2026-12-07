@@ -262,7 +262,24 @@ type ExceptionRow = { date: Date; to: Date | null; reason: string | null; cancel
  * @returns {R | undefined} Row.
  */
 export function exceptionRowOn<R extends { date: Date; to: Date | null }>(rows: readonly R[], date: string): R | undefined {
-  return rows.find((row) => formatDay(row.date) === date && !row.to) ?? rows.find((row) => row.to !== null && formatDay(row.date) <= date && date <= formatDay(row.to));
+  return exceptionRowsByDay(rows)(date);
+}
+
+/**
+ * Exception rows of an event indexed once (`exceptionRowOn` for many days): the row of a day found by its day, those of
+ * a period among the periods only.
+ * @template {{ date: Date, to: Date | null }} R
+ * @param {readonly R[]} rows Exception rows of the event.
+ * @returns {(date: string) => R | undefined} Row of a day: its own, else the period it is in.
+ */
+export function exceptionRowsByDay<R extends { date: Date; to: Date | null }>(rows: readonly R[]): (date: string) => R | undefined {
+  const days = new Map<string, R>();
+  const periods: { row: R; from: string; to: string }[] = [];
+  for (const row of rows) {
+    if (row.to) periods.push({ row, from: formatDay(row.date), to: formatDay(row.to) });
+    else if (!days.has(formatDay(row.date))) days.set(formatDay(row.date), row);
+  }
+  return (date) => days.get(date) ?? periods.find((period) => period.from <= date && date <= period.to)?.row;
 }
 
 /**
@@ -1668,13 +1685,25 @@ export async function goneOccurrences(id: string, scope: EventScope, occurrenceD
 /**
  * Deletes an event, or for a recurring one: one occurrence, it and the following ones, or the whole series. The times
  * left with nothing attached are deleted first (billed ones kept), the times on the
- * occurrences deleted leave them, and their comments, checklists and the routine links of their days are deleted.
+ * occurrences deleted leave them, and their comments, checklists and the routine links of their days are deleted. All
+ * or nothing: a day of a period standing apart from it first is undone with the rest.
  * @param {string} id Event id.
  * @param {EventScope} scope Scope.
  * @param {string | null} [occurrenceDate] Occurrence. Optional for a one-off event.
  * @returns {Promise<void>}
  */
-export async function deleteCalendarEvent(id: string, scope: EventScope, occurrenceDate?: string | null): Promise<void> {
+export function deleteCalendarEvent(id: string, scope: EventScope, occurrenceDate?: string | null): Promise<void> {
+  return inTransaction(() => deletedCalendarEvent(id, scope, occurrenceDate));
+}
+
+/**
+ * Deletes an event or some of its occurrences (`deleteCalendarEvent`), in its transaction.
+ * @param {string} id Event id.
+ * @param {EventScope} scope Scope.
+ * @param {string | null} [occurrenceDate] Occurrence. Optional for a one-off event.
+ * @returns {Promise<void>}
+ */
+async function deletedCalendarEvent(id: string, scope: EventScope, occurrenceDate?: string | null): Promise<void> {
   const event = await findEvent(id);
   const occurrence = occurrenceOf(event, occurrenceDate);
   const gone = await goneOccurrences(id, scope, occurrenceDate);
@@ -2079,16 +2108,19 @@ function seriesOccurrences(event: EventWithRelations, from: string, to: string):
   // Moved occurrences may come from a little outside the period.
   const longest = Math.max(span, rule?.duration ? maxSpanDays(rule.duration) : 0);
   const near: (string | null)[] = rule ? occurrenceDates(rule, formatDay(event.startDate), addDays(from, -longest - 62), addDays(to, 62)) : [null];
+  const nearDays = new Set(near);
+  // Each day's exception row found by its day (the rows read once).
+  const rowOn = exceptionRowsByDay(event.exceptions);
   // Occurrences moved alone into the period from further away (one of the rule's days).
   const far = rule
     ? event.exceptions
         .filter((change) => !change.cancelled && change.startDate && formatDay(change.startDate) <= to && formatDay(change.endDate ?? change.startDate) >= from)
         .map((change) => formatDay(change.date))
-        .filter((date) => !near.includes(date) && occursOn(rule, formatDay(event.startDate), date))
+        .filter((date) => !nearDays.has(date) && occursOn(rule, formatDay(event.startDate), date))
     : [];
   const dates = [...near, ...far];
   for (const date of dates) {
-    const change = date ? exceptionRowOn(event.exceptions, date) : undefined;
+    const change = date ? rowOn(date) : undefined;
     if (change?.cancelled) continue;
     const occurrence = toOccurrence(event, date, change);
     if (archived && occurrence.startDate >= archived) continue;
@@ -2199,7 +2231,21 @@ async function findEventWithRelations(id: string): Promise<EventWithRelations> {
  * @param {boolean} [confirmLoss] Loss confirmed (true), to confirm (false). Optional. Default = no question (internal change).
  * @returns {Promise<void>}
  */
-export async function setEventCalledOff(id: string, scope: EventScope, occurrenceDate: string | null | undefined, calledOff: boolean, confirmLoss?: boolean): Promise<void> {
+export function setEventCalledOff(id: string, scope: EventScope, occurrenceDate: string | null | undefined, calledOff: boolean, confirmLoss?: boolean): Promise<void> {
+  // All or nothing: a day of a period standing apart from it first is undone with the rest (a loss unconfirmed).
+  return inTransaction(() => calledOffEvent(id, scope, occurrenceDate, calledOff, confirmLoss));
+}
+
+/**
+ * Cancels or restores an event or some of its occurrences (`setEventCalledOff`), in its transaction.
+ * @param {string} id Event id.
+ * @param {EventScope} scope Scope.
+ * @param {string | null | undefined} occurrenceDate Occurrence. Optional for a one-off event.
+ * @param {boolean} calledOff Cancelled (true) or restored (false).
+ * @param {boolean} [confirmLoss] Loss confirmed (true), to confirm (false). Optional.
+ * @returns {Promise<void>}
+ */
+async function calledOffEvent(id: string, scope: EventScope, occurrenceDate: string | null | undefined, calledOff: boolean, confirmLoss?: boolean): Promise<void> {
   const event = await findEventWithRelations(id);
   await assertEventWritable(event);
   const occurrence = occurrenceOf(event, occurrenceDate);
