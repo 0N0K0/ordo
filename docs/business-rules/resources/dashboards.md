@@ -136,8 +136,8 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 
 ### Trésorerie (`finance-records.ts`)
 
-- Mouvements réels de la période ; avec `includeForecast`, les mouvements attendus de la projection (prévisions, factures à encaisser, avoirs à rembourser, documents importés à régler, factures récurrentes à venir), leur contexte étant celui planifié ce jour-là.
-- Écriture ventilée : une part par ligne (sa date propre si elle en a une, sa catégorie, son projet, son membre ou sa relation, son contexte) et une part pour le reste non ventilé (contexte planifié du jour).
+- Mouvements réels de la période ; avec `includeForecast`, les mouvements attendus de la projection (prévisions, factures à encaisser, avoirs à rembourser, documents importés à régler, factures récurrentes à venir), sans contexte (« Quotidien »).
+- Écriture ventilée : une part par ligne (sa date propre si elle en a une, sa catégorie, son projet, son membre ou sa relation, son contexte) et une part pour le reste non ventilé (sans contexte : « Quotidien »).
 - Mouvements liés : entrées et sorties liées d’une même tranche (toute la période pour un anneau) se compensent, part par part (`offsetLinkedMovements`) ; un mouvement entièrement compensé disparaît. Pas de compensation pour la mesure « Nombre ».
 - Filtre de catégorie : par chemin complet, une catégorie inclut ses sous-catégories ; les anciens filtres par nom restent compris.
 - `income` = part positive, `expense` = part négative en positif, `amount` = montant signé.

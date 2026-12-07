@@ -3769,6 +3769,13 @@ export type ProjectMailsQueryVariables = Exact<{
 
 export type ProjectMailsQuery = { projectMails: Array<{ id: string, projectId: string, accountId: string | null, messageId: string, inReplyTo: string | null, references: Array<string>, subject: string, date: string, html: string | null, text: string | null, sent: boolean, from: Array<{ name: string | null, address: string }>, to: Array<{ name: string | null, address: string }>, cc: Array<{ name: string | null, address: string }>, attachments: Array<{ id: string, filename: string, size: number, inline: boolean, url: string }> }> };
 
+export type KeptProjectMailsQueryVariables = Exact<{
+  projectId: string | number;
+}>;
+
+
+export type KeptProjectMailsQuery = { keptProjectMails: Array<string> };
+
 export type TestMailAccountMutationVariables = Exact<{
   input: MailAccountInput;
   id?: string | number | null | undefined;
@@ -5574,7 +5581,7 @@ export type TreasuryRelationFieldsFragment = { id: string, archived: boolean, na
 export type TreasurySettingsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type TreasurySettingsQuery = { treasuryCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, direction: TreasuryDirection, parentId: string | null, position: number, entryCount: number }>, treasuryPaymentMethods: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number, incoming: boolean, outgoing: boolean, entryCount: number }>, treasuryCounterparties: Array<{ id: string, name: string, color: string | null, iconUrl: string | null, position: number, note: string | null, archived: boolean, entryCount: number }>, treasuryMembers: Array<{ id: string, name: string, handle: string, avatarUrl: string | null, isMe: boolean }>, treasuryContexts: Array<{ id: string, scheduleTypeId: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number, workspaceLabel: string | null }>, treasuryRelations: Array<{ id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, budgetCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }>, treasuryContextEphemerides: Array<{ contextId: string, schedule: { id: string, label: string, startDate: string, endDate: string | null, cases: unknown, exceptions: unknown } }> };
+export type TreasurySettingsQuery = { treasuryCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, direction: TreasuryDirection, parentId: string | null, position: number, entryCount: number }>, treasuryPaymentMethods: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number, incoming: boolean, outgoing: boolean, entryCount: number }>, treasuryCounterparties: Array<{ id: string, name: string, color: string | null, iconUrl: string | null, position: number, note: string | null, archived: boolean, entryCount: number }>, treasuryMembers: Array<{ id: string, name: string, handle: string, avatarUrl: string | null, isMe: boolean }>, treasuryContexts: Array<{ id: string, scheduleTypeId: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number, workspaceLabel: string | null }>, treasuryRelations: Array<{ id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, budgetCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }> };
 
 export type TreasuryEntrySearchQueryVariables = Exact<{
   text: string;
@@ -10117,6 +10124,11 @@ export const ProjectMailsDocument = new TypedDocumentString(`
     url
   }
 }`) as unknown as TypedDocumentString<ProjectMailsQuery, ProjectMailsQueryVariables>;
+export const KeptProjectMailsDocument = new TypedDocumentString(`
+    query KeptProjectMails($projectId: ID!) {
+  keptProjectMails(projectId: $projectId)
+}
+    `) as unknown as TypedDocumentString<KeptProjectMailsQuery, KeptProjectMailsQueryVariables>;
 export const TestMailAccountDocument = new TypedDocumentString(`
     mutation TestMailAccount($input: MailAccountInput!, $id: ID) {
   testMailAccount(input: $input, id: $id)
@@ -13490,17 +13502,6 @@ export const TreasurySettingsDocument = new TypedDocumentString(`
   }
   treasuryRelations {
     ...TreasuryRelationFields
-  }
-  treasuryContextEphemerides {
-    contextId
-    schedule {
-      id
-      label
-      startDate
-      endDate
-      cases
-      exceptions
-    }
   }
 }
     fragment ReminderFields on Reminder {

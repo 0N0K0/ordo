@@ -4209,6 +4209,11 @@ type Query {
   invoiceTreasuryCategories: InvoiceTreasuryCategories!
 
   """
+  Copies of the mails of a project kept in Ordo only (no mail account, or the mail gone from the server): shown from their copy.
+  """
+  keptProjectMails(projectId: ID!): [ID!]!
+
+  """
   Date (YYYY-MM-DD) of the latest document of a type, final or imported, `documentId` left out: none can be dated before.
   """
   latestDocumentDate(documentId: ID, type: AccountingDocumentType!): String
@@ -4500,11 +4505,6 @@ type Query {
   treasuryBudgetReport(from: String!, to: String!): [TreasuryBudgetReportRow!]!
   treasuryBudgets: [TreasuryBudget!]!
   treasuryCategories: [TreasuryCategory!]!
-
-  """
-  Éphémérides of the kinds of the contexts (archived ones too): their periods.
-  """
-  treasuryContextEphemerides: [TreasuryContextEphemeris!]!
 
   """
   Contexts of this workspace (its kinds « Sert de contexte au budget », and those shared by the other workspaces), in the order of their kinds.
@@ -7235,16 +7235,6 @@ type TreasuryContext {
   Workspace of a kind shared by another workspace; none: a kind of this one.
   """
   workspaceLabel: String
-}
-
-"""
-Éphéméride of the kind of a context: one of its periods (the lines dated on its days get the context proposed).
-"""
-type TreasuryContextEphemeris {
-  contextId: ID!
-
-  """The éphéméride (of another workspace for a shared context)."""
-  schedule: WorkSchedule!
 }
 
 type TreasuryCounterparty {
