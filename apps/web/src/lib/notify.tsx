@@ -36,6 +36,7 @@ function toastBody(id: string, lines: (string | null | undefined | false)[], act
   return (
     <Stack gap={4}>
       {lines.filter(Boolean).map((line, index) => (
+        // eslint-disable-next-line no-restricted-syntax -- lines of a toast, read only: its place is its key.
         <Text key={index} size="sm" style={{ whiteSpace: 'pre-wrap' }}>
           {line}
         </Text>

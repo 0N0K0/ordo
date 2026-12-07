@@ -1,5 +1,9 @@
 # Adresses (composants communs)
 
-Le dossier `apps/web/src/components/address/` existe mais est vide à ce jour : il ne contient aucun composant.
+Le champ d'une adresse postale, le même pour toutes : un client, ses services, la société. La recherche d'un lieu sur la carte est à part, dans `features/geo` (`AddressInput`, `pickedAddress`) : voir [Code web : géographie](../features/cross-cutting/geo.md) et [Fonctionnalités : géographie](../../features/cross-cutting/geo.md).
 
-Le champ d'adresse et la carte vivent dans la feature géographique : `features/geo` (notamment `features/geo/components/AddressInput.tsx` et `features/geo/api` avec `pickedAddress`). Voir [Code web : géographie](../features/cross-cutting/geo.md) et [Fonctionnalités : géographie](../../features/cross-cutting/geo.md).
+## `AddressFields.tsx`
+
+| Export                                                        | Rôle                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AddressFields({ legend, value, onChange, errors, onBlur? })` | Adresse postale (`Address` de `@ordo/shared`) : jusqu’à 4 lignes, chacune sa clé stable (`useItemKeys` de [lib](../lib.md#texte-liens-ensembles-clés) : retirer une ligne ne donne pas sa saisie à la suivante), code postal, ville, région, pays (`COUNTRY_OPTIONS`). `onBlur` : un champ quitté, une ligne retirée, un pays choisi (l’adresse est alors enregistrée). `CompanyForm`, `ClientPartyForms`. Les téléphones : `ContactListField` `kind="phones"` (voir [Champs](inputs.md#contactlistfield)). |

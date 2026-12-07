@@ -389,6 +389,7 @@ export function WorkSchedulesManager({ ephemeris = false }: { ephemeris?: boolea
                         // Each exception, then its cases one under the other.
                         // eslint-disable-next-line no-restricted-syntax -- a tooltip of a table cell, with the cases of each exception.
                         label={exceptions.map((exception, index) => (
+                          // eslint-disable-next-line no-restricted-syntax -- lines of a tooltip, read only: its place is its key.
                           <Stack key={index} gap={0}>
                             <Text size="xs">
                               {scheduleExceptionText(exception)}

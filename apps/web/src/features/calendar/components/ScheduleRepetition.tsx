@@ -34,6 +34,7 @@ import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { PeriodExceptions } from '../../../components/recurrence/PeriodExceptions';
 import { changedScheduleException, hoursDayAdding } from '../lib/schedule-exceptions';
+import { useItemKeys } from '../../../lib/use-item-keys';
 
 /** Period, cases and exceptions of a schedule: everything about how it repeats. */
 interface ScheduleRepetitionValue {
@@ -57,6 +58,7 @@ const WHOLE_DAYS_ERROR = 'Une durée en semaines ou en mois dure des journées e
 function ScheduleTimesFields({ value, onChange, index, rule }: { value: ScheduleTimes; onChange: (value: ScheduleTimes) => void; index: number; rule: Recurrence | null }) {
   const wholeDays = lastsWeeksOrMonths(rule?.duration);
   const choices = rangeDayChoices(rule);
+  const rangeKeys = useItemKeys<TimeRange>().keysOf(value.ranges);
   /**
    * Changes a range.
    * @param {number} position Range.
@@ -80,7 +82,7 @@ function ScheduleTimesFields({ value, onChange, index, rule }: { value: Schedule
         <Stack gap={4}>
           {/* eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields. */}
           {value.ranges.map((range, position) => (
-            <Stack key={position} gap={4}>
+            <Stack key={rangeKeys[position]} gap={4}>
               <Group gap={6} wrap="nowrap" align="flex-end">
                 <TimeSlotFields name={`cas ${index + 1}`} value={rangeSpan(range)} onChange={(slot) => setRange(position, rangeOf(slot.start, slot.end, range))} />
                 {/* eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields. */}

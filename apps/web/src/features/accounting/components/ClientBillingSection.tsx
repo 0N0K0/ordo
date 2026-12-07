@@ -9,7 +9,7 @@ import { Anchor, Badge, Group, SimpleGrid, Stack, Text } from '@mantine/core';
 import { addressLines, contactName, hasAddress, readPhones, type Address } from '@ordo/shared';
 import { ContactLines } from '../../../components/people/ContactLines';
 import { EyeIcon, PencilSimpleIcon, PlusIcon, TrashIcon, UserPlusIcon } from '@phosphor-icons/react';
-import { countryName } from '../lib/countries';
+import { countryName } from '../../../lib/countries';
 
 import { useClientBilling, useClientPartyMutations, type ClientBilling, type ClientContact, type ClientService } from '../api';
 import { ClientContactForm, ClientDetailsForm, ClientServiceForm } from './ClientPartyForms';

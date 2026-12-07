@@ -88,6 +88,7 @@ export function StackedLines({ lines, size = 'sm', c, empty = null, wrap, fold =
   return (
     <StackedValues wrap={wrap} fold={fold} gap={gap}>
       {lines.map((line, index) => (
+        // eslint-disable-next-line no-restricted-syntax -- lines of a cell, read only: its place is its key.
         <Text key={index} component="div" size={size} c={c} truncate title={line} maw="100%">
           {line}
         </Text>

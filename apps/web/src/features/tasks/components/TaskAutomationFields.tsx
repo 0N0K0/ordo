@@ -30,6 +30,7 @@ import { FRENCH_NUMBER_FORMAT, optionalNumber } from '../../../components/inputs
 import { parisToday } from '../../../lib/dates';
 import { useTaskColumns } from '../hooks/use-task-columns';
 import type { TaskContext } from '../hooks/use-task-context';
+import { useItemKeys } from '../../../lib/use-item-keys';
 
 /** Trigger of a rule, as its form holds it. */
 export interface TriggerValues {
@@ -150,6 +151,7 @@ export function TaskAutomationFields({ values, errors, context, onChange }: Task
   const columns = useTaskColumns(context, parisToday(), { doable: false });
   const fields = tableFilterFields(columns.filter((column) => (TASK_AUTOMATION_FILTER_FIELDS as readonly string[]).includes(column.id)));
   const { trigger, actions } = values;
+  const actionKeys = useItemKeys<ActionValues>().keysOf(actions);
   const errorOf = (path: string) => (typeof errors[path] === 'string' ? (errors[path] as string) : undefined);
   /**
    * Changes the trigger.
@@ -225,7 +227,7 @@ export function TaskAutomationFields({ values, errors, context, onChange }: Task
             const onField = TASK_AUTOMATION_FIELD_ACTIONS.includes(action.kind);
             const listOnly = action.kind === 'ADD' || action.kind === 'REMOVE';
             return (
-              <Group key={index} gap="xs" align="flex-start" wrap="nowrap">
+              <Group key={actionKeys[index]} gap="xs" align="flex-start" wrap="nowrap">
                 <Stack gap="xs" style={{ flex: 1 }}>
                   <Group gap="xs" align="flex-start" grow>
                     <Select

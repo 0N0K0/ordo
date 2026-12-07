@@ -273,7 +273,7 @@ Les deux sont utilisés par `DocumentsTable`.
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `CompanySettings()` (export) | Onglet « Ma société » : profil (`CompanyForm`) et `NumberingSettings`. `AccountingPage`.                                         |
 | `companyValues(profile)`     | Valeurs du formulaire.                                                                                                           |
-| `CompanyForm({ profile })`   | Profil (`companyProfileSchema`) : identité et logo, adresse (`AddressFields` par `fieldProps`), coordonnées, TVA, RIB, conditions par défaut ; enregistré champ par champ, les champs changés seulement (`useFieldSave` avec `ON_BLUR`, `SaveStatus`), sans bouton. |
+| `CompanyForm({ profile })`   | Profil (`companyProfileSchema`) : identité et logo, adresse (`AddressFields` de [components/address](../../components/address.md), par `fieldProps`), coordonnées, TVA, RIB, conditions par défaut ; enregistré champ par champ, les champs changés seulement (`useFieldSave` avec `ON_BLUR`, `SaveStatus`), sans bouton. |
 | `NumberingSettings()`        | Prochain numéro de chaque type pour une année, aperçu (`documentNumber`), « Enregistrer » par type : la seule exception voulue à l’enregistrement champ par champ, un compteur de numéros se change par une validation délibérée, pas en tapant.                                        |
 
 ### `components/DocumentStatusSettings.tsx`
@@ -289,7 +289,7 @@ Les deux sont utilisés par `DocumentsTable`.
 | Élément                                       | Rôle                                                                                                                                                                                 |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ClientBillingSection({ clientId, readOnly? })` (export) | Section « Facturation » d’un client : carte du client, contacts sans service, cartes des services ; interrupteur « Afficher les archivés » (contacts archivés masqués par défaut, `useArchivedToggle`), boutons « Coordonnées », « Nouveau service », « Nouveau contact ». `readOnly` (client archivé) : panneaux en lecture seule (« Voir »), ni ajout ni suppression ; donné aux panneaux comme source suivie (`useLiveSource`, interface interne `RowReadOnly` de `ContactRow` / `ServiceCard`) : un panneau ouvert passe en lecture seule quand le client est archivé ailleurs. `ClientPage`. |
-| `ContactInfo`                                 | Adresse (`addressLines`, `countryName`), email et téléphones (`ContactLines`), site (lien seulement en http(s)).                                                                                        |
+| `ContactInfo`                                 | Adresse (`addressLines`, `countryName` de [lib](../../lib.md#texte-liens-ensembles-clés)), email et téléphones (`ContactLines`), site (lien seulement en http(s)).                                                                                        |
 | `ContactRow`                                  | Un contact : « Modifier » / « Voir » (`openContactForm`), « Archiver » / « Restaurer » (`archiveEntry`, `useSlotSourceArchiving('CLIENT_CONTACT')` : son contributeur le suit, une confirmation de perte ; pas sur un client archivé), supprimer (confirmation ; aussi un contact archivé, pas sur un client archivé) ; archivé : badge, lecture seule. |
 | `ServiceCard`                                 | Un service et ses contacts (ceux montrés) ; ajouter un contact, modifier, supprimer.                                                                                                                |
 
@@ -305,12 +305,6 @@ Les deux sont utilisés par `DocumentsTable`.
 | `DetailsValues`, `ServiceValues`, `ContactValues`, `PartyPanelProps`                    | Valeurs des formulaires ; `readOnly` (client archivé) : `LiveSource<boolean>` lue par `useLiveValue`, suivie le panneau ouvert.                                                                      |
 
 Utilisés par `ClientBillingSection` et `openContactForm`.
-
-### `components/AddressFields.tsx`
-
-| Export                                               | Rôle                                                                                                                         |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `AddressFields({ legend, value, onChange, errors, onBlur? })` | Adresse postale : jusqu’à 4 lignes, code postal, ville, région, pays (`COUNTRY_OPTIONS`). `onBlur` : un champ quitté, une ligne retirée, un pays choisi (l’adresse est alors enregistrée). `CompanyForm`, `ClientPartyForms`. Les téléphones : `ContactListField` `kind="phones"` (`components/inputs`, voir [Champs](../../components/inputs.md#contactlistfield)). |
 
 ### `components/ProjectBillingPanel.tsx`
 
@@ -448,13 +442,6 @@ Logique pure, testée sans navigateur (clés de `lib/query-keys`).
 | `timeLines(entries, options)` | Lignes facturant du temps (voir [Règles](../../../business-rules/finances/accounting.md#temps-facturé)). `TimeBillingForm`. |
 
 Internes : `TimeLineOptions`, `quantityOf` (heures ou jours, arrondi au quart d’heure), `doneList` (descriptions en liste markdown).
-
-### `lib/countries.ts`
-
-| Export              | Rôle                                               |
-| ------------------- | -------------------------------------------------- |
-| `countryName(code)` | Nom français d’un code pays (`Intl.DisplayNames`). |
-| `COUNTRY_OPTIONS`   | Pays ISO 3166-1 triés par nom. `AddressFields`.    |
 
 ### `lib/remove-attachment.ts`
 

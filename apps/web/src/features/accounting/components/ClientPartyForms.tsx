@@ -1,6 +1,6 @@
 import { Fieldset, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { clientContactSchema, clientDetailsSchema, clientServiceSchema, type Address, type Phone } from '@ordo/shared';
-import { AddressFields } from './AddressFields';
+import { AddressFields } from '../../../components/address/AddressFields';
 import { ContactListField } from '../../../components/inputs/ContactListField';
 import { useAppForm, useFieldSave, formCallbacks, nestedErrors } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';

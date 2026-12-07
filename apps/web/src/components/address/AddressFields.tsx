@@ -1,9 +1,10 @@
-import { AddItemButton } from '../../../components/actions/AddItemButton';
+import { AddItemButton } from '../actions/AddItemButton';
 import { Fieldset, Group, Select, SimpleGrid, Stack, TextInput } from '@mantine/core';
 import { EMPTY_ADDRESS, type Address } from '@ordo/shared';
 
-import { COUNTRY_OPTIONS } from '../lib/countries';
-import { RemoveButton } from '../../../components/actions/RemoveButton';
+import { COUNTRY_OPTIONS } from '../../lib/countries';
+import { useItemKeys } from '../../lib/use-item-keys';
+import { RemoveButton } from '../actions/RemoveButton';
 
 interface AddressFieldsProps {
   legend: string;
@@ -16,13 +17,17 @@ interface AddressFieldsProps {
 }
 
 /**
- * Postal address fields in the order of international conventions: up to four street lines, postal code
- * and city, region, country. Empty: no address. `onBlur` tells when the address is complete enough to be saved.
+ * Postal address fields in the order of international conventions: up to four street lines (each one a stable key,
+ * `useItemKeys`), postal code and city, region, country; the same for every address (a client, its services, the
+ * company). Empty: no address. `onBlur` tells when the address is complete enough to be saved.
  * @param {AddressFieldsProps} props Component props.
  * @returns {JSX.Element} Fields.
  */
 export function AddressFields({ legend, value, onChange, errors = {}, onBlur }: AddressFieldsProps) {
   const address = value ?? EMPTY_ADDRESS;
+  // Each line its key, moved up with it when a line above is removed (two lines may read the same).
+  const lineKeys = useItemKeys<string>();
+  const keys = lineKeys.keysOf(address.lines);
   /**
    * Changes some fields of the address.
    * @param {Partial<Address>} changes Changes.
@@ -42,7 +47,7 @@ export function AddressFields({ legend, value, onChange, errors = {}, onBlur }: 
     <Fieldset legend={legend}>
       <Stack gap="xs">
         {address.lines.map((line, index) => (
-          <Group key={index} gap="xs" wrap="nowrap" align="flex-end">
+          <Group key={keys[index]} gap="xs" wrap="nowrap" align="flex-end">
             <TextInput
               label={index === 0 ? 'Adresse' : undefined}
               aria-label={`Ligne d’adresse ${index + 1}`}
@@ -53,7 +58,11 @@ export function AddressFields({ legend, value, onChange, errors = {}, onBlur }: 
               style={{ flex: 1 }}
             />
             {address.lines.length > 1 && (
-              <RemoveButton label="Retirer" mb={4} aria-label={`Retirer la ligne ${index + 1}`} onClick={() => updateNow({ lines: address.lines.filter((_, position) => position !== index) })} />
+              <RemoveButton label="Retirer" mb={4} aria-label={`Retirer la ligne ${index + 1}`} onClick={() => {
+                  lineKeys.removedAt(index);
+                  updateNow({ lines: address.lines.filter((_, position) => position !== index) });
+                }}
+              />
             )}
           </Group>
         ))}

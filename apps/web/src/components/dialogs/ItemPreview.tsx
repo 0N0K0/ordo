@@ -34,6 +34,7 @@ function PreviewLines({ lines }: { lines: readonly PreviewLine[] }) {
   return (
     <dl className={classes.lines}>
       {lines.map((line, index) => (
+        // eslint-disable-next-line no-restricted-syntax -- lines of a preview, read only: its place is its key.
         <div key={`${line.label ?? ''}-${index}`} className={classes.line}>
           {line.label && (
             <Text component="dt" size="sm" c="dimmed" className={classes.label}>
@@ -44,11 +45,13 @@ function PreviewLines({ lines }: { lines: readonly PreviewLine[] }) {
             <Stack gap={2}>
               {line.values.map((value, position) =>
                 line.yesNo ? (
+                  // eslint-disable-next-line no-restricted-syntax -- values of a preview, read only: its place is its key.
                   <Group key={`${value}-${position}`} gap={6} wrap="nowrap">
                     <YesNoIcon value={line.yesNo.value} labels={line.yesNo.labels} icons={line.yesNo.icons} size={16} decorative />
                     <Text size="sm">{value}</Text>
                   </Group>
                 ) : (
+                  // eslint-disable-next-line no-restricted-syntax -- values of a preview, read only: its place is its key.
                   <Text key={`${value}-${position}`} size="sm">
                     {value}
                   </Text>
@@ -83,11 +86,13 @@ export function ItemPreview({ status, badges, groups, description, targets, comm
         <Group gap="xs" wrap="wrap">
           {status}
           {mentions.map((mention, index) => (
+            // eslint-disable-next-line no-restricted-syntax -- mentions of a preview, read only: its place is its key.
             <Fragment key={index}>{mention}</Fragment>
           ))}
         </Group>
       )}
       {head.map((group, index) => (
+        // eslint-disable-next-line no-restricted-syntax -- lines of a preview, read only: its place is its key.
         <PreviewLines key={index} lines={group.lines} />
       ))}
       {description?.trim() && <MarkdownView targets={targets}>{description}</MarkdownView>}

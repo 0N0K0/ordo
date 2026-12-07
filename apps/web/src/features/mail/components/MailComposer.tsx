@@ -21,6 +21,7 @@ import { DialogFooter } from '../../../components/dialogs/DialogFooter';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { accountLabel } from '../lib/mail-format';
 import { FoldHeading } from '../../../components/actions/FoldHeading';
+import { useItemKeys } from '../../../lib/use-item-keys';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Delay after the last change before the draft is saved. */
@@ -104,6 +105,7 @@ export function MailComposer({ options, onDone }: { options: ComposeOptions; onD
   const [body, setBody] = useState(options.body ?? '');
   const [withSignature, setWithSignature] = useState(options.withSignature ?? true);
   const [files, setFiles] = useState<File[]>(options.files ?? []);
+  const fileKeys = useItemKeys<File>().keysOf(files);
   const [sourceFiles, setSourceFiles] = useState<SourceFiles | null>(options.sourceFiles ?? null);
   const [showQuote, setShowQuote] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>(options.draft ? { status: 'saved', at: new Date() } : { status: 'idle' });
@@ -421,7 +423,7 @@ export function MailComposer({ options, onDone }: { options: ComposeOptions; onD
             />
           ))}
           {files.map((file, index) => (
-            <FileBadge key={`${file.name}-${index}`} filename={file.name} size={file.size} onRemove={() => setFiles(files.filter((_, item) => item !== index))} />
+            <FileBadge key={fileKeys[index]} filename={file.name} size={file.size} onRemove={() => setFiles(files.filter((_, item) => item !== index))} />
           ))}
         </Group>
       )}

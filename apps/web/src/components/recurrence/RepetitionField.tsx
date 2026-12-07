@@ -64,6 +64,7 @@ export function RepetitionField<V>({ value, onChange, describe, editor, valid, l
         <Stack gap={2} style={{ minWidth: 0 }}>
           {lines.length ? (
             lines.map((line, index) => (
+              // eslint-disable-next-line no-restricted-syntax -- lines of a summary, read only: its place is its key.
               <Text key={index} size="sm">
                 {line}
               </Text>

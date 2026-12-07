@@ -4,7 +4,7 @@ import { Autocomplete, Avatar, Fieldset, FileButton, Group, NumberInput, Select,
 import { companyProfileSchema, DOCUMENT_PREFIXES, documentNumber, LATE_INTEREST_PRESETS, PAYMENT_METHOD_PRESETS, PAYMENT_TERMS_PRESETS, type CompanyProfileInput } from '@ordo/shared';
 import { UploadSimpleIcon, FloppyDiskIcon, TrashIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { AddressFields } from './AddressFields';
+import { AddressFields } from '../../../components/address/AddressFields';
 import { useAppForm, useFieldSave, nestedErrors } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ON_ERROR, toastCallbacks } from '../../../lib/notify';

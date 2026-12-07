@@ -61,6 +61,7 @@ import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { SlotTimesFields } from './SlotTimesFields';
 import { DayChips } from '../../../components/inputs/DayChips';
 import { ROUTINE_REPETITION_KEYS } from '../lib/routine-inheritance';
+import { useItemKeys } from '../../../lib/use-item-keys';
 
 /** Time and place fields of a routine. */
 interface RoutineScheduleValues {
@@ -122,6 +123,7 @@ function MomentsEditor({
   allowEmpty?: boolean;
   onCommit?: () => void;
 }) {
+  const momentKeys = useItemKeys<RoutineSlot>().keysOf(moments);
   /**
    * Changes a moment.
    * @param {number} position Its index.
@@ -141,7 +143,7 @@ function MomentsEditor({
   return (
     <LabeledField label="Moments de la journée">
       {moments.map((moment, position) => (
-        <Stack key={position} gap={4}>
+        <Stack key={momentKeys[position]} gap={4}>
           <Group gap={6} wrap="nowrap">
             <SlotTimesFields value={moment} onChange={(times) => update(position, times)} name={`moment ${position + 1}, cas ${index + 1}`} onBlur={onCommit} />
             <Checkbox
@@ -295,11 +297,12 @@ const changedRoutineException = (exception: RoutineException, changes: PeriodExc
  */
 function RoutineChangedTimes({ exception, moments, onChange }: { exception: RoutineException; moments: readonly RoutineSlot[]; onChange: (exception: RoutineException) => void }) {
   const times = exception.times ?? momentTimes(moments);
+  const timeKeys = useItemKeys<(typeof times)[number]>().keysOf(times);
   return (
     <LabeledField label="Horaires">
       {times.map((item, index) => (
         <SlotTimesFields
-          key={index}
+          key={timeKeys[index]}
           sameDay
           name={`moment ${index + 1}`}
           value={item ?? { fromTime: null, dueTime: null }}

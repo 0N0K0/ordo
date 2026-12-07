@@ -18,6 +18,7 @@ import { useRoutineMoveEntries } from '../hooks/use-routine-exceptions';
 import { SlotTimesFields } from './SlotTimesFields';
 import { OccurrenceOpening } from './OccurrenceOpening';
 import { ActionButton } from '../../../components/actions/ActionButton';
+import { useItemKeys } from '../../../lib/use-item-keys';
 
 /** Days of occurrences offered before and after today, or the occurrence given when out of them (the query covers 100 days at most). */
 const PAST_DAYS = 30;
@@ -68,11 +69,13 @@ export function RoutineMoveForm({ routineId, date: firstDate, onDone }: { routin
   const move = useRoutineMove();
   const { moveOccurrence, deleteOccurrence } = useRoutineMutations();
   const moveEntries = useRoutineMoveEntries(routine);
+  const timeKeyList = useItemKeys<Times[number]>();
   if (!routine) return <Text size="sm">Cette routine n’existe plus.</Text>;
   const moved = moveTo(routine, date);
   const target = to ?? (due ? addDays(due, 1) : null);
   const original = timesOf(occurrence);
   const times = edited ?? original;
+  const timeKeys = timeKeyList.keysOf(times);
   const timesChanged = times.some((item, index) => item.fromTime !== original[index]?.fromTime || item.dueTime !== original[index]?.dueTime);
   const options = [...new Set([...(movable ? [movable] : []), ...occurrences.map((item) => item.date)])].sort().map((day) => {
     const item = occurrences.find((other) => other.date === day);
@@ -142,7 +145,7 @@ export function RoutineMoveForm({ routineId, date: firstDate, onDone }: { routin
             />
             <LabeledField label="Horaires">
               {times.map((item, index) => (
-                <Group key={index} gap={6} wrap="nowrap">
+                <Group key={timeKeys[index]} gap={6} wrap="nowrap">
                   <SlotTimesFields sameDay value={item} onChange={({ fromTime, dueTime }) => changeTimes(index, { fromTime, dueTime })} name={`moment ${index + 1}`} />
                 </Group>
               ))}

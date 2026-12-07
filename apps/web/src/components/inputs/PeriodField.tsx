@@ -231,6 +231,7 @@ export function PeriodField({
     return <Input.Placeholder>{placeholder}</Input.Placeholder>;
   };
 
+  // eslint-disable-next-line no-restricted-syntax -- one note per bound, fixed: its place is its key.
   const notes = inheritance?.map((bound, index) => bound && <InheritanceNote key={index} {...bound} about={bounds[index]} readOnly={readOnly} />);
   const clearAll = !readOnly && !disabled && !required && (start || end) && !opened;
 

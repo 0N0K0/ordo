@@ -674,6 +674,11 @@ const RESTRICTED_SYNTAX = [
     selector: "NewExpression[callee.name='WeakMap']",
     message: 'Utiliser useItemKeys() (lib/use-item-keys) : clés stables des éléments d’une liste modifiée sur place.',
   },
+  {
+    selector:
+      "JSXAttribute[name.name='key'] > JSXExpressionContainer Identifier[name=/^(i|idx|index|pos|position)$/]:not(MemberExpression > Identifier.property)",
+    message: 'Utiliser useItemKeys() (lib/use-item-keys) : une ligne d’une liste modifiée sur place a une clé stable, jamais sa position (une liste en lecture seule le dit en exception).',
+  },
   // Tab of a page: unknown tabs fall back (usePageTab).
   {
     selector: "CallExpression[callee.property.name='get'][arguments.0.value='tab']",
