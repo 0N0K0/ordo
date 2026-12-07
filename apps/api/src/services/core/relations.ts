@@ -7,6 +7,18 @@ export function connectIds(ids: Iterable<string>): { id: string }[] {
   return [...new Set(ids)].map((id) => ({ id }));
 }
 
+/** Id of a related row, the only thing read of it (`include: { categories: ID_ONLY }`). */
+export const ID_ONLY = { select: { id: true } } as const;
+
+/**
+ * Ids of related rows (read with `ID_ONLY`).
+ * @param {readonly { id: string }[]} rows Rows.
+ * @returns {string[]} Ids.
+ */
+export function idsOf(rows: readonly { id: string }[]): string[] {
+  return rows.map((row) => row.id);
+}
+
 /**
  * Two ids of a symmetric link (« relative à ») in the order it is stored: the smaller first, so a pair is kept once.
  * @param {string} a One id.

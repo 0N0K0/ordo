@@ -109,15 +109,15 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Mode de règlement | `paymentMethods` (document) | Moyens acceptés, imprimés sur un document. | — |
 | Mouvement | `TreasuryEntry` | Argent entré ou sorti d’un compte, réel ou prévu. | « écriture », « opération », « transaction » |
 | Réel / Prévu, prévision | `ACTUAL` / `FORECAST` | État d’un mouvement. | — |
-| Entrées / Sorties | `IN` / `OUT` | Sens d’un mouvement ou d’une catégorie. | « recettes », « dépenses » |
-| Répartition, ligne | `TreasuryEntryLine` | Part d’un mouvement par bénéficiaire, catégorie et contexte. | — |
+| Entrées / Sorties | `IN` / `OUT` | Sens d’un mouvement ou d’un budget (le signe de son montant) ; une catégorie n’en a pas. | « recettes », « dépenses » |
+| Répartition, ligne | `TreasuryEntryLine` | Part d’un mouvement par bénéficiaire, catégories et contexte. | — |
 | Règlement | `TreasuryAllocation` | Part d’un mouvement réel qui paie une facture ou rembourse un avoir. | — |
 | Opération (d’un relevé) | ligne d’un relevé à importer | Ligne d’un relevé bancaire, avant d’être un mouvement. | « mouvement » pour elle |
 | Compte | `TreasuryAccount` | Compte bancaire ou caisse. | — |
-| Catégorie | `TreasuryCategory` | Catégorie des mouvements, entrées ou sorties, en arbre. | — |
+| Catégorie | `TreasuryCategory` | Catégorie des mouvements, des lignes et des budgets, en un seul arbre pour les entrées comme les sorties ; chacun en a plusieurs, qui se combinent (« Équipement + Informatique »). Détail d’une catégorie (graphiques) : une part par combinaison de ses autres catégories. | — |
 | Moyen de paiement | `TreasuryPaymentMethod` | Virement, carte, chèque… | « mode de paiement » |
 | Tiers | `TreasuryCounterparty` | Payeur ou bénéficiaire qui n’est pas un client. | « contrepartie » dans l’interface |
-| Budget | `TreasuryBudget` | Montant prévu d’un mois pour un bénéficiaire, un contexte et une catégorie. | — |
+| Budget | `TreasuryBudget` | Montant prévu d’un mois (signé : sorties permises ou entrées attendues) pour un bénéficiaire, un contexte et un ensemble de catégories ; il compte les mouvements qui les ont toutes. | — |
 | Contexte | `TreasuryContext` | Type d’éphémérides qui sert de contexte au budget (« Vacances »). | — |
 
 ## Ressources

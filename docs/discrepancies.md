@@ -5,7 +5,7 @@
 ## Incohérences entre le web et l’API
 
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version).
-- **Règlement depuis un document :** `recordPayment` (`services/accounting/document-tracking.ts`) crée le mouvement sans les refus de `createEntry` (`assertNoNewArchived`, `services/treasury/treasury.ts`) : catégorie réglée archivée acceptée, catégorie de repli « Ventes » / « Remboursements clients » cherchée sans filtre d’archivage, projet et client archivés du document recopiés. Règles : [Trésorerie](business-rules/finances/treasury.md).
+- **Règlement depuis un document :** `recordPayment` (`services/accounting/document-tracking.ts`) crée le mouvement sans les refus de `createEntry` (`assertNoNewArchived`, `services/treasury/treasury.ts`) : catégories réglées archivées acceptées, projet et client archivés du document recopiés. Règles : [Trésorerie](business-rules/finances/treasury.md).
 - **Moyen de paiement archivé proposé :** le formulaire de paiement filtre les moyens par sens seulement et peut présélectionner par nom un moyen archivé (`features/accounting/components/PaymentForm.tsx`), que l’API refuse ensuite (`services/accounting/document-tracking.ts`).
 - **Factures récurrentes hebdomadaires :** « pas d’hebdomadaire » n’est tenu que par le formulaire (`RecurringForm.tsx`, `weekly={false}`) ; `recurringInvoiceSchema` accepte toute répétition (`packages/shared/src/accounting/accounting-documents.ts`, `services/accounting/recurring-invoices.ts`).
 - **Référence archivée :** sur un produit d’une référence archivée, l’API accepte « Manquant » (`services/shopping/shopping.ts`), le déplacement, les réglages de stock (`services/shopping/stock.ts`, `setProductStock`), l’ajout à une liste ou à une fiche (`services/shopping/sheets.ts`) et les commentaires (`services/core/comments.ts`) ; seul `updateProduct` refuse. Le web met la référence en lecture seule (`features/shopping/components/BaseList.tsx`). Règles : [Achats](business-rules/supplies/shopping.md).
@@ -189,7 +189,6 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 ### Position au lieu d’un identifiant
 
 - **Coche d’un moment de routine :** `RoutineCheck.slot` est le rang du moment dans le cas du jour ; ajouter, retirer ou déplacer un moment fait changer de moment les coches déjà faites (`services/routines/routines.ts`, `setDone`).
-- **Filtre de catégories d’un graphique de trésorerie :** des chemins de libellés (« Sorties › Logement »), pas des ids (`treasury.categories`, `packages/shared/src/dashboards/dashboards.ts`) : renommer une catégorie la sort des filtres sans rien dire.
 
 ### Ancienne forme lue au lieu d’une migration
 
@@ -201,7 +200,7 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Commentaires sans occurrence :** les commentaires de routines et d’évènements écrits avant les occurrences sont rangés à leur occurrence à la lecture (`placeLegacyComments`, `services/core/comments.ts`, appelé par `services/routines/routines.ts` et `services/calendar/calendar-events.ts`).
 - **Vues de tableaux :** les anciennes colonnes de libellé et valeurs de filtre sont converties à la lecture (`legacyLabelColumn`, `withFilterValues`, `packages/shared/src/tables/table-layout.ts`).
 - **Cas de la plus ancienne forme (`pattern`) :** encore lus (voir [Début des cas](#début-des-cas)).
-- **Filtres des graphiques :** les anciens filtres de catégories de trésorerie par nom (`source-filters.tsx`, `lib/finance-records.ts`, `features/treasury/lib/categories.ts`) et les anciens champs et opérateurs des filtres de tâches (`in`, `inTree`, `notIn`, sprints relatifs ; `packages/shared/src/dashboards/task-filter-translation.ts`) sont traduits à la lecture, et [Tableaux de bord](business-rules/resources/dashboards.md) le décrit comme une règle.
+- **Filtres des graphiques :** les anciens champs et opérateurs des filtres de tâches (`in`, `inTree`, `notIn`, sprints relatifs ; `packages/shared/src/dashboards/task-filter-translation.ts`) sont traduits à la lecture, et [Tableaux de bord](business-rules/resources/dashboards.md) le décrit comme une règle.
 
 ### Contrainte tenue par le service seulement
 
@@ -212,6 +211,7 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Libellé unique d’un calendrier :** vérifié par le service, sans index (`assertLabelFree`, `services/calendar/calendars.ts`).
 - **Libellé unique d’un lieu de premier niveau :** `@@unique([workspaceId, parentId, label])` ne le tient pas (`parentId` nul), vérifié par le service (`services/core/geo.ts`).
 - **« L’un ou l’autre » de la trésorerie :** client ou tiers d’un mouvement, membre ou relation d’une ligne et d’un budget, prêt avec une relation seulement, règlement sur un mouvement réel seulement : tenus par zod (`packages/shared/src/accounting/treasury.ts`), aucune contrainte `CHECK` en base ([Modèle de données](data-model.md)).
+- **Budget sans catégorie :** un budget a au moins une catégorie (`treasuryBudgetSchema`), ce que la base ne peut pas dire d’une table de liaison (`_TreasuryBudgetCategories`) : seul le service le tient, et supprime le budget dont la seule catégorie est supprimée (`deleteCategory`, `services/treasury/treasury-settings.ts`).
 - **Origine d’un mouvement de stock :** une au plus parmi `shoppingItemId`, `sheetId`, `checklistItemId`, `countId` (`StockMovement`, `MoveSource` de `services/shopping/stock.ts`).
 - **Un lien par contributeur :** membre, relation ou contact, un seul (`assertNoOtherLink`, `services/people/contributor-links.ts`) ; le schéma permet `teamMember` avec `contactId`, ou avec une relation ([Modèle de données](data-model.md)).
 - **Un abonnement aux créneaux sans type :** `@@unique([workspaceId, sourceWorkspaceId, typeId])` ne bloque pas les doublons à `typeId` nul, le service le vérifie (`services/calendar/work-schedules.ts`) ; un index unique partiel le tiendrait, comme `Checklist_eventId_single_key`.

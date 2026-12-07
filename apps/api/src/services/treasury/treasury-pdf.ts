@@ -1,6 +1,7 @@
 import {
   addDays,
   capitalize,
+  collator,
   countOf,
   daySchema,
   endAfter,
@@ -26,6 +27,7 @@ import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { accountBalances } from './treasury';
 import { issuerName, PDF_TABLE, PDF_TEXT, REPORT_MARGIN, startReport, writeHeading } from '../core/pdf-report';
 import { decimalCents, fromDecimal } from '../core/decimal';
+import { ID_ONLY, idsOf } from '../core/relations';
 
 /** Period (and account) of a statement. */
 const statementSchema = z
@@ -79,7 +81,8 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
     where: { status: 'ACTUAL', accountId: { in: accounts.map((account) => account.id) }, date: { gte: parseDay(from), lte: parseDay(to) } },
     include: {
       account: { select: { label: true } },
-      category: { select: { id: true } },
+      categories: ID_ONLY,
+      context: { select: { scheduleType: { select: { label: true } } } },
       method: { select: { label: true } },
       client: { select: { name: true } },
       counterparty: { select: { name: true } },
@@ -94,7 +97,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
           label: true,
           mode: true,
           value: true,
-          categoryId: true,
+          categories: ID_ONLY,
           loan: true,
           date: true,
           member: { select: { name: true } },
@@ -111,11 +114,15 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
   const categories = await prisma.treasuryCategory.findMany({ select: { id: true, label: true, parentId: true } });
   const categoryById = mapById(categories);
   /**
-   * Full path of a category.
-   * @param {string | null} id Category id.
-   * @returns {string} Path, empty without category.
+   * Full paths of some categories, one under the other.
+   * @param {readonly { id: string }[]} rows Categories.
+   * @returns {string} Paths, empty without category.
    */
-  const categoryPath = (id: string | null) => pathOf(categoryById, id, (category) => category.label);
+  const categoryPaths = (rows: readonly { id: string }[]) =>
+    idsOf(rows)
+      .map((id) => pathOf(categoryById, id, (category) => category.label))
+      .sort(collator.compare)
+      .join('\n');
 
   const openingDates = new Map(accounts.map((account) => [account.id, formatDay(account.openingDate)]));
   const counted = (entry: (typeof entries)[number]) => formatDay(entry.date) >= (openingDates.get(entry.accountId) ?? '');
@@ -153,7 +160,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
     { label: 'Valeur', width: 52, align: 'left' },
     { label: 'Libellé', width: 0, align: 'left' },
     { label: 'Émetteur / destinataire', width: 100, align: 'left' },
-    { label: 'Catégorie', width: 110, align: 'left' },
+    { label: 'Catégories', width: 110, align: 'left' },
     { label: 'Moyen', width: 58, align: 'left' },
     ...(several ? [{ label: 'Compte', width: 72, align: 'left' as const }] : []),
     { label: 'Débit', width: 62, align: 'right' },
@@ -284,6 +291,8 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
     const supports = [...entry.libraryDocuments.map((item) => item.title), ...entry.projectResources.map((item) => item.label)];
     const documents = entry.allocations.map((allocation) => allocation.document?.number ?? (allocation.importedDocument ? `${allocation.importedDocument.number} (importé)` : '')).filter(Boolean);
     const details = [
+      // The context of a whole entry (those of a split one are on its lines).
+      entry.context ? `Contexte : ${entry.context.scheduleType.label}` : '',
       documents.length ? `Règle ${documents.join(', ')}` : '',
       linked.length ? `Lié à : ${linked.join(' ; ')}` : '',
       supports.length ? `Pièces : ${supports.join(' ; ')}` : '',
@@ -296,7 +305,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
       printedDay(entry.valueDate),
       entry.label,
       entry.client?.name ?? entry.counterparty?.name ?? '',
-      categoryPath(entry.category?.id ?? null),
+      categoryPaths(entry.categories),
       entry.method?.label ?? '',
       ...(several ? [entry.account.label] : []),
       amounts[index] < 0 ? money(-amounts[index]) : '',
@@ -354,7 +363,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
             ]
               .filter(Boolean)
               .join(' · ') || 'Ligne',
-          category: categoryPath(line.categoryId),
+          category: categoryPaths(line.categories),
           amount: split.amounts[lineIndex],
         })),
         ...(split.remainder ? [{ text: 'Non réparti', category: '', amount: split.remainder }] : []),
@@ -363,7 +372,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
         const subCells = cells.map((_, cellIndex) => {
           const column = fixed[cellIndex];
           if (cellIndex === labelIndex) return `↳ ${part.text}`;
-          if (column.label === 'Catégorie') return part.category;
+          if (column.label === 'Catégories') return part.category;
           if (column.label === 'Débit') return part.amount < 0 ? money(-part.amount) : '';
           if (column.label === 'Crédit') return part.amount > 0 ? money(part.amount) : '';
           return '';

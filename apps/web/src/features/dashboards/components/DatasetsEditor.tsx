@@ -10,6 +10,7 @@ import {
   isTimeDimension,
   MAIN_DATASET,
   SOURCE_GROUP_DIMENSIONS,
+  CATEGORY_DETAIL,
   SOURCE_MEASURES,
   SERIES_TYPES,
   SOURCE_TIME_DIMENSIONS,
@@ -222,7 +223,13 @@ export function DatasetsEditor({ config, change, context }: DatasetsEditorProps)
                       value={dataset.series}
                       onChange={(series) => setDataset(index, { series: (series as ChartDataset['series']) ?? null })}
                     />
-                    <SourceFilters source={dataset.source} config={dataset} context={context} change={(changes, typing) => setDataset(index, changes, typing)} />
+                    <SourceFilters
+                      source={dataset.source}
+                      config={dataset}
+                      detail={config.dimension === CATEGORY_DETAIL || dataset.series === CATEGORY_DETAIL}
+                      context={context}
+                      change={(changes, typing) => setDataset(index, changes, typing)}
+                    />
                   </Stack>
                 </Accordion.Panel>
               </Accordion.Item>

@@ -1,18 +1,16 @@
-import { EVERYDAY_CONTEXT } from '@ordo/shared';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 import { LATE_GROUP_LABELS, multiValues, WARNING_YES_ICONS, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
 import { monthColumn } from '../../../components/data-table/table/month-column';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
-import { itemChoices } from '../../../components/items/item-look';
 import { signedText } from '../../../components/money/signed-text';
 import { memberOrRelationKey, personKey, ME_KEY } from '../../../components/people/people-keys';
 import { meName, personName, type RelationWords } from '../../../components/people/people-options';
 import * as fmt from '../../../lib/format';
-import { taggedKey } from '../../../lib/tagged-key';
 import { IMPORTED_LOOK } from '../../accounting/lib/labels';
 import { commentColumn } from '../../comments/lib/comment-column';
 import type { ForecastEntry, ProjectionItem, TreasuryEntry } from '../api';
-import { categoryChoices } from './categories';
+import { categoriesColumn } from './categories';
+import { contextColumn } from './contexts';
 import { entryFieldColumns } from './entry-columns';
 import type { AnyEntry, EntryEnv } from './entry-env';
 import type { LineValues } from './lines';
@@ -190,8 +188,6 @@ export const whomKey = (line: LineValues) => memberOrRelationKey(line) ?? ME;
 export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
   const me = env.settings?.treasuryMembers.find((member) => member.isMe);
   const whomName = (row: LineRow) => (whomKey(row.line) === ME ? meName(me) : (env.names.get(whomKey(row.line)) ?? ''));
-  const contextName = (row: LineRow) => (row.line.contextId ? (env.names.get(taggedKey('context', row.line.contextId)) ?? '') : EVERYDAY_CONTEXT);
-  const categoryLabel = (row: LineRow) => (row.line.categoryId ? (env.paths.get(row.line.categoryId) ?? '') : '');
   const projectLabelOf = (row: LineRow) => (row.line.projectId ? (env.projectLabels.get(row.line.projectId) ?? '') : '');
   const whomChoices = [
     ...(env.settings?.treasuryMembers ?? []).map((member) => ({ value: member.isMe ? ME : personKey('member', member.id), label: personName(member) })),
@@ -211,35 +207,8 @@ export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
       filter: { kind: 'choice', value: (row) => whomKey(row.line), options: whomChoices },
       groupable: true,
     },
-    {
-      id: 'category',
-      bulk: true,
-      label: 'Catégorie',
-      size: 180,
-      sortValue: (row) => categoryLabel(row) || null,
-      text: categoryLabel,
-      filter: {
-        kind: 'choice',
-        value: (row) => row.line.categoryId,
-        options: categoryChoices(env.settings?.treasuryCategories ?? []),
-      },
-      groupable: true,
-    },
-    {
-      id: 'context',
-      bulk: true,
-      required: true,
-      label: 'Contexte',
-      size: 160,
-      sortValue: contextName,
-      text: contextName,
-      filter: {
-        kind: 'choice',
-        value: (row) => row.line.contextId ?? ME,
-        options: [{ value: ME, label: EVERYDAY_CONTEXT }, ...itemChoices(env.settings?.treasuryContexts ?? [])],
-      },
-      groupable: true,
-    },
+    categoriesColumn<LineRow>(env.settings?.treasuryCategories ?? [], env.paths, (row) => row.line.categoryIds),
+    contextColumn<LineRow>(env.settings?.treasuryContexts ?? [], (row) => [row.line.contextId], { required: true }),
     { id: 'mode', bulk: true, label: 'Unité', size: 80, sortValue: (row) => row.line.mode, text: (row) => (row.line.mode === 'PERCENT' ? '%' : '€'), filter: false },
     { id: 'value', bulk: true, label: 'Valeur', size: 110, numeric: true, sortValue: (row) => row.line.value, text: (row) => fmt.number(row.line.value, 4), filter: false },
     {

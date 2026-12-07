@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { documentTouchedKeys, importedTouchedKeys } from '../src/features/accounting/lib/document-patch';
 import { entryPatch } from '../src/features/treasury/lib/entry-patch';
 import { budgetTouchedKeys, entryTouchedKeys, relationTouchedKeys } from '../src/features/treasury/lib/touched-keys';
-import type { EntryValues } from '../src/features/treasury/lib/entry-values';
-import type { LineValues } from '../src/features/treasury/lib/lines';
+import { linesChange, type EntryValues } from '../src/features/treasury/lib/entry-values';
+import { newSplitLine, type LineValues } from '../src/features/treasury/lib/lines';
 import {
   accountingDocumentKey,
   accountingQueryKey,
@@ -17,6 +17,9 @@ import {
   treasurySettingsKey,
 } from '../src/api/query-keys';
 
+
+vi.mock('../src/features/workspaces/api', () => ({ useActiveWorkspace: () => ({}) }));
+
 /** An actual entry of money out, not split, as its form edits it. */
 const VALUES: EntryValues = {
   accountId: 'account',
@@ -26,7 +29,8 @@ const VALUES: EntryValues = {
   label: 'Courses',
   direction: 'OUT',
   amount: 40,
-  categoryId: null,
+  categoryIds: [],
+  contextId: null,
   methodId: null,
   clientId: null,
   counterpartyId: null,
@@ -50,8 +54,26 @@ describe('patch of an entry from its panel or a cell: the fields changed only', 
     expect(entryPatch({ amount: 50 }, VALUES)).toEqual({ amount: -50 });
   });
 
-  it('its direction, not split: its amount signed again, its lines left alone', () => {
-    expect(entryPatch({ direction: 'IN', categoryId: null }, VALUES)).toEqual({ amount: 40, categoryId: null });
+  it('its direction, not split: its amount signed again, its lines and categories left alone', () => {
+    expect(entryPatch({ direction: 'IN' }, { ...VALUES, categoryIds: ['a'] })).toEqual({ amount: 40 });
+  });
+
+  it('its categories: the set alone, one field', () => {
+    expect(entryPatch({ categoryIds: ['a', 'b'] }, VALUES)).toEqual({ categoryIds: ['a', 'b'] });
+  });
+
+  it('its context: the context alone', () => {
+    expect(entryPatch({ contextId: 'holidays' }, VALUES)).toEqual({ contextId: 'holidays' });
+  });
+
+  it('split: its categories and context go to the lines that have none, the entry keeps none', () => {
+    const own = newSplitLine({ value: 10, contextId: 'fair', categoryIds: ['b'] });
+    const change = linesChange({ ...VALUES, categoryIds: ['a'], contextId: 'holidays' }, [newSplitLine({ value: 30 }), own], []);
+    expect(change.lines?.map((line) => [line.categoryIds, line.contextId])).toEqual([
+      [['a'], 'holidays'],
+      [['b'], 'fair'],
+    ]);
+    expect([change.categoryIds, change.contextId]).toEqual([[], null]);
   });
 
   it('its direction, split: its lines as saved signed again with it', () => {
@@ -64,7 +86,7 @@ describe('patch of an entry from its panel or a cell: the fields changed only', 
       relationId: null,
       loan: false,
       date: null,
-      categoryId: null,
+      categoryIds: [],
       contextId: null,
       projectId: null,
       libraryDocumentIds: [],
@@ -109,6 +131,7 @@ describe('what a patch of a finance item reloads besides the item written from i
   it('a budget: the budgets; its member or relation, the settings too (the budgets of a relation counted)', () => {
     expect(budgetTouchedKeys({ amount: 300 })).toEqual([treasuryBudgetsKey]);
     expect(budgetTouchedKeys({ relationId: 'granny', memberId: null })).toEqual([treasuryBudgetsKey, treasurySettingsKey]);
+    expect(budgetTouchedKeys({ categoryIds: ['a'] })).toEqual([treasuryBudgetsKey, treasurySettingsKey]);
   });
 
   it('a relation: its note nothing; its name the birthdays and the loans; its birth date what follows the people', () => {

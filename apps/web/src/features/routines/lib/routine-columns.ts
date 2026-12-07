@@ -1,6 +1,6 @@
 import { beneficiaryKeys } from '../../beneficiaries/hooks/use-beneficiaries';
 import { ROUTINE_REPETITIONS, conditionReferences, formatDuration, occurrenceKey, readSlotCondition, type RoutineCase, type RoutineState } from '@ordo/shared';
-import { categoryOptions, categoryPaths, categoryTree } from '../../../components/tree/category-tree';
+import { categoryGroups, categoryOptions, categoryPaths, categoryTree } from '../../../components/tree/category-tree';
 import { BADGE_COLUMN, DURATION_COLUMN, multiValues, TIME_COLUMN, WARNING_YES_ICONS, withArchived, type DataColumn, DONE_STATES } from '../../../components/data-table/table/data-table';
 import * as fmt from '../../../lib/format';
 import { commentColumn } from '../../comments/lib/comment-column';
@@ -238,7 +238,7 @@ export function routineColumns(env: RoutineEnv): DataColumn<Routine>[] {
       sortValue: (routine) => (routine.categoryIds.length ? Math.min(...routine.categoryIds.map((id) => categoryRank.get(id) ?? LAST_RANK)) : null),
       ...multiValues((routine) => routine.categoryIds.map((id) => categoryLabel.get(id) ?? '').filter(Boolean)),
       filter: { kind: 'choices', value: (routine) => routine.categoryIds, options: withArchived(categoryOptions(categories), categories) },
-      groupTree: categories.map((category) => ({ key: category.id, label: category.label, color: category.color, parentKey: category.parentId })),
+      groupTree: categoryGroups(categories),
     },
     // The lists of the tasks, shown as theirs.
     labelColumn('priority', 'Priorité', (routine) => routine.priorityId ?? null, context.priorities),

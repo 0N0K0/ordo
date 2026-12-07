@@ -356,7 +356,7 @@ export async function seedAccounting(pro: DemoPro, refs: Refs, settings: Treasur
         date: imported.paidOn,
         label: `Règlement ${imported.number}`,
         amount: imported.net + imported.vat,
-        categoryId: settings.category('Prestations', 'IN'),
+        categoryIds: settings.categoryIds('Prestations'),
         methodId: idOf(settings.methods, 'Virement', 'moyen de paiement'),
         clientId: imported.client ? idOf(refs.clients, imported.client, 'client') : null,
         allocations: [{ documentId: null, importedDocumentId: document.id, amount: imported.net + imported.vat }],

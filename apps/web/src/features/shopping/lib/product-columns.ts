@@ -1,6 +1,6 @@
 import { itemChoices } from '../../../components/items/item-look';
 import { withArchived, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
-import { categoryOptions, categoryPaths, categoryTree, type TreeCategory } from '../../../components/tree/category-tree';
+import { categoryGroups, categoryOptions, categoryPaths, type TreeCategory } from '../../../components/tree/category-tree';
 import * as fmt from '../../../lib/format';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 
@@ -67,7 +67,7 @@ export function categoryColumn<T extends { categoryId?: string | null }>(categor
     text: categoryOf,
     filter: { kind: 'choice', value: (item) => item.categoryId ?? null, options: withArchived(categoryOptions(categories), categories) },
     groupable: true,
-    groupTree: categoryTree(categories).map(({ category, color }) => ({ key: category.id, label: category.label, color, parentKey: category.parentId ?? null })),
+    groupTree: categoryGroups(categories),
     groupNoneLabel: 'Sans catégorie',
     ...options,
   };

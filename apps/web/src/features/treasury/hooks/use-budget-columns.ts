@@ -1,7 +1,4 @@
-import { directedAmountText, directedValue } from '../lib/direction';
-import { EVERYDAY_CONTEXT } from '@ordo/shared';
 import type { DataColumn } from '../../../components/data-table/table/data-table';
-import { itemChoices } from '../../../components/items/item-look';
 import { signedText } from '../../../components/money/signed-text';
 import { memberOrRelationKey, personKey, ME_KEY } from '../../../components/people/people-keys';
 import { meName, personName } from '../../../components/people/people-options';
@@ -9,10 +6,11 @@ import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
 import { commentColumn } from '../../comments/lib/comment-column';
 import { useTreasurySettings, type BudgetReportRow, type TreasuryBudget } from '../api';
-import { categoryChoices, categoryPaths } from '../lib/categories';
+import { categoriesColumn, categoryPaths } from '../lib/categories';
+import { contextColumn } from '../lib/contexts';
 
-/** Key of a budget (or of a row of the report): for whom, context, category. */
-export type KeyRow = { memberId?: string | null; relationId?: string | null; contextId?: string | null; categoryId?: string | null };
+/** Key of a budget (or of a row of the report): for whom, context, categories (a set). */
+export type KeyRow = { memberId?: string | null; relationId?: string | null; contextId?: string | null; categoryIds: string[] };
 
 /**
  * Repetition of a budget, told in words.
@@ -39,18 +37,10 @@ export function useBudgetColumns(budgets: readonly TreasuryBudget[]) {
   const { data: settings } = useTreasurySettings();
   const categories = settings?.treasuryCategories ?? [];
   const paths = categoryPaths(categories);
-  const directionOf = new Map(categories.map((category) => [category.id, category.direction]));
   const memberName = new Map((settings?.treasuryMembers ?? []).map((member) => [member.id, personName(member)]));
   const me = settings?.treasuryMembers.find((member) => member.isMe);
   const contextName = new Map((settings?.treasuryContexts ?? []).map((item) => [item.id, item.label]));
   const relationName = new Map((settings?.treasuryRelations ?? []).map((relation) => [relation.id, relation.name]));
-  /**
-   * What a row used of its budget: money out for a category of money out, money in otherwise.
-   * @param {BudgetReportRow} row Row.
-   * @param {'actual' | 'forecast'} kind Actual or forecast.
-   * @returns {number} Amount (positive: used).
-   */
-  const used = (row: BudgetReportRow, kind: 'actual' | 'forecast') => (row.categoryId && directionOf.get(row.categoryId) === 'IN' ? row[kind] : -row[kind]);
   // "Me" (no member nor relation), and the everyday context, in the filters: ME_KEY.
   const whoKey = (row: { memberId?: string | null; relationId?: string | null }) => memberOrRelationKey({ relationId: row.relationId, memberId: row.memberId !== me?.id ? row.memberId : null });
   const whoChoices = [
@@ -59,46 +49,24 @@ export function useBudgetColumns(budgets: readonly TreasuryBudget[]) {
     ...(settings?.treasuryRelations ?? []).map((relation) => ({ value: personKey('relation', relation.id), label: relation.name, archived: relation.archived })),
   ];
   /**
-   * Direction of the category of a row (its amounts written in it); none without category.
+   * What is left of the budget of a row, signed as the budget: money out still allowed (negative), money in still
+   * expected (positive); an overrun the other way.
    * @param {BudgetReportRow} row Row.
-   * @returns {TreasuryDirection | undefined} Direction.
-   */
-  const directionOfRow = (row: BudgetReportRow) => (row.categoryId ? directionOf.get(row.categoryId) : undefined);
-  /**
-   * An amount of a row signed by the direction of its category (`directedValue`): what its columns show, sort, filter
-   * and total (money in less money out).
-   * @param {BudgetReportRow} row Row.
-   * @param {number} value Amount.
    * @returns {number} Signed amount.
    */
-  const signedOf = (row: BudgetReportRow, value: number) => directedValue(directionOfRow(row), value);
+  const leftOf = (row: BudgetReportRow) => row.budget - row.actual - row.forecast;
   /**
-   * What is out of budget, signed: spent (money out) or received (money in) by the direction of its category, as the
-   * budgets count it; without category, as it is.
+   * Share of the budget of a row used (actual and forecast, net): 1 for all of it.
    * @param {BudgetReportRow} row Row.
-   * @param {'actual' | 'forecast'} kind Actual or forecast.
-   * @returns {number} Signed amount.
+   * @returns {number} Ratio (0 without budget).
    */
-  const outsideUsed = (row: BudgetReportRow, kind: 'actual' | 'forecast') => (row.categoryId && directionOf.has(row.categoryId) ? signedOf(row, used(row, kind)) : row[kind]);
-  /**
-   * Amount out of budget, written signed (+ received, − spent).
-   * @param {BudgetReportRow} row Row.
-   * @param {'actual' | 'forecast'} kind Actual or forecast.
-   * @returns {string} Text.
-   */
-  const outsideText = (row: BudgetReportRow, kind: 'actual' | 'forecast') => signedText(outsideUsed(row, kind));
+  const usedRatio = (row: BudgetReportRow) => (row.budget ? (row.actual + row.forecast) / row.budget : 0);
   /**
    * Who a budget is for, as shown and sorted: a relation, a member, else « Moi ».
    * @param {KeyRow} row Row.
    * @returns {string} Name.
    */
   const whoText = (row: KeyRow) => (row.relationId ? (relationName.get(row.relationId) ?? '') : row.memberId ? (memberName.get(row.memberId) ?? 'Ancien membre') : meName(me));
-  /**
-   * Context of a budget, as shown and sorted: its own, else the everyday one.
-   * @param {KeyRow} row Row.
-   * @returns {string} Name.
-   */
-  const contextText = (row: KeyRow) => (row.contextId ? (contextName.get(row.contextId) ?? '') : EVERYDAY_CONTEXT);
   /**
    * Columns of the key of a budget, sorted by their names.
    * @returns {DataColumn<R>[]} Columns.
@@ -116,108 +84,49 @@ export function useBudgetColumns(budgets: readonly TreasuryBudget[]) {
       filter: { kind: 'choice', value: (row) => whoKey(row) ?? ME_KEY, options: whoChoices },
       groupable: true,
     },
-    {
-      id: 'context',
-      bulk: true,
-      required: true,
-      label: 'Contexte',
-      size: 160,
-      sortValue: contextText,
-      text: contextText,
-      filter: { kind: 'choice', value: (row) => row.contextId ?? ME_KEY, options: [{ value: ME_KEY, label: EVERYDAY_CONTEXT }, ...itemChoices(settings?.treasuryContexts ?? [])] },
-      groupable: true,
-    },
-    {
-      id: 'category',
-      bulk: true,
-      label: 'Catégorie',
-      size: 220,
-      locked: true,
-      sortValue: (row) => (row.categoryId ? (paths.get(row.categoryId) ?? '') : null),
-      text: (row) => (row.categoryId ? (paths.get(row.categoryId) ?? '') : 'Sans catégorie'),
-      filter: { kind: 'choice', value: (row) => row.categoryId ?? null, options: categoryChoices(categories) },
-      groupable: true,
-    },
+    contextColumn<R>(settings?.treasuryContexts ?? [], (row) => [row.contextId ?? null], { required: true }),
+    categoriesColumn<R>(settings?.treasuryCategories ?? [], paths, (row) => row.categoryIds, { locked: true, size: 220 }),
   ];
+  /**
+   * Column of a signed amount of a row (money in « + », money out « − »), sorted, filtered and totalled by it.
+   * @param {string} id Column id.
+   * @param {string} label Name.
+   * @param {(row: R) => number} value Signed amount of a row.
+   * @param {Partial<DataColumn<R>>} [options] Fields of its own (its size, `bulk`…). Optional.
+   * @returns {DataColumn<R>} Column.
+   */
+  const amountColumn = <R>(id: string, label: string, value: (row: R) => number, options: Partial<DataColumn<R>> = {}): DataColumn<R> => ({
+    id,
+    label,
+    required: true,
+    size: 130,
+    numeric: true,
+    sortValue: value,
+    text: (row) => signedText(value(row)),
+    filter: { kind: 'number', value },
+    formatTotal: (total) => signedText(total),
+    ...options,
+  });
   const reportColumns: DataColumn<BudgetReportRow>[] = [
     ...keyColumns<BudgetReportRow>(),
-    {
-      id: 'budget',
-      label: 'Montant du budget',
-      required: true,
-      size: 140,
-      numeric: true,
-      sortValue: (row) => signedOf(row, row.budget),
-      text: (row) => signedText(signedOf(row, row.budget)),
-      filter: { kind: 'number', value: (row) => signedOf(row, row.budget) },
-      formatTotal: (total) => signedText(total),
-    },
-    {
-      id: 'actual',
-      label: 'Montant réel',
-      required: true,
-      size: 130,
-      numeric: true,
-      sortValue: (row) => signedOf(row, used(row, 'actual')),
-      text: (row) => signedText(signedOf(row, used(row, 'actual'))),
-      filter: { kind: 'number', value: (row) => signedOf(row, used(row, 'actual')) },
-      formatTotal: (total) => signedText(total),
-    },
-    {
-      id: 'forecast',
-      label: 'Montant prévu',
-      required: true,
-      size: 130,
-      numeric: true,
-      sortValue: (row) => signedOf(row, used(row, 'forecast')),
-      text: (row) => signedText(signedOf(row, used(row, 'forecast'))),
-      filter: { kind: 'number', value: (row) => signedOf(row, used(row, 'forecast')) },
-      formatTotal: (total) => signedText(total),
-    },
-    {
-      id: 'left',
-      label: 'Montant restant',
-      required: true,
-      size: 140,
-      numeric: true,
-      sortValue: (row) => signedOf(row, row.budget - used(row, 'actual') - used(row, 'forecast')),
-      text: (row) => signedText(signedOf(row, row.budget - used(row, 'actual') - used(row, 'forecast'))),
-      filter: { kind: 'number', value: (row) => signedOf(row, row.budget - used(row, 'actual') - used(row, 'forecast')) },
-      formatTotal: (total) => signedText(total),
-    },
+    amountColumn<BudgetReportRow>('budget', 'Montant du budget', (row) => row.budget, { size: 140 }),
+    // A part counts in every budget covering it: these columns have no total (it would count it several times).
+    amountColumn<BudgetReportRow>('actual', 'Montant réel', (row) => row.actual, { noTotal: true }),
+    amountColumn<BudgetReportRow>('forecast', 'Montant prévu', (row) => row.forecast, { noTotal: true }),
+    amountColumn<BudgetReportRow>('left', 'Montant restant', leftOf, { size: 140, noTotal: true }),
     {
       id: 'progress',
       label: 'Avancement',
       size: 160,
-      sortValue: (row) => (row.budget ? (used(row, 'actual') + used(row, 'forecast')) / row.budget : 0),
-      text: (row) => fmt.percent(row.budget ? ((used(row, 'actual') + used(row, 'forecast')) / row.budget) * 100 : 0, 0),
+      sortValue: usedRatio,
+      text: (row) => fmt.percent(usedRatio(row) * 100, 0),
       filter: false,
     },
   ];
   const outsideColumns: DataColumn<BudgetReportRow>[] = [
     ...keyColumns<BudgetReportRow>(),
-    {
-      id: 'actual',
-      label: 'Montant réel',
-      required: true,
-      size: 130,
-      numeric: true,
-      sortValue: (row) => outsideUsed(row, 'actual'),
-      text: (row) => outsideText(row, 'actual'),
-      filter: { kind: 'number', value: (row) => outsideUsed(row, 'actual') },
-      formatTotal: (total) => signedText(total),
-    },
-    {
-      id: 'forecast',
-      label: 'Montant prévu',
-      required: true,
-      size: 130,
-      numeric: true,
-      sortValue: (row) => outsideUsed(row, 'forecast'),
-      text: (row) => outsideText(row, 'forecast'),
-      filter: { kind: 'number', value: (row) => outsideUsed(row, 'forecast') },
-      formatTotal: (total) => signedText(total),
-    },
+    amountColumn<BudgetReportRow>('actual', 'Montant réel', (row) => row.actual),
+    amountColumn<BudgetReportRow>('forecast', 'Montant prévu', (row) => row.forecast),
   ];
   const budgetComments = useCommentCounts(
     'BUDGET',
@@ -234,18 +143,7 @@ export function useBudgetColumns(budgets: readonly TreasuryBudget[]) {
       text: (budget: TreasuryBudget) => monthCellText(budget.month),
       filter: { kind: 'date', value: (budget: TreasuryBudget) => `${budget.month}-01` },
     },
-    {
-      id: 'amount',
-      bulk: true,
-      required: true,
-      label: 'Montant',
-      size: 130,
-      numeric: true,
-      sortValue: (budget) => directedValue(directionOf.get(budget.categoryId), budget.amount),
-      text: (budget) => directedAmountText(directionOf.get(budget.categoryId), budget.amount),
-      filter: { kind: 'number', value: (budget) => directedValue(directionOf.get(budget.categoryId), budget.amount) },
-      formatTotal: (total) => signedText(total),
-    },
+    amountColumn<TreasuryBudget>('amount', 'Montant', (budget) => budget.amount, { bulk: true }),
     ...keyColumns<TreasuryBudget>(),
     {
       id: 'repeat',
@@ -268,5 +166,5 @@ export function useBudgetColumns(budgets: readonly TreasuryBudget[]) {
     },
     commentColumn<TreasuryBudget>(budgetComments, (budget) => budget.id),
   ];
-  return { reportColumns, outsideColumns, definedColumns, paths, directionOf, memberName, me, contextName, relationName, used, whoKey, whoChoices, outsideText };
+  return { reportColumns, outsideColumns, definedColumns, paths, memberName, me, contextName, relationName, leftOf, usedRatio, whoKey, whoChoices };
 }

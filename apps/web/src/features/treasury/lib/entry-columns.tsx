@@ -1,17 +1,19 @@
 import { Text } from '@mantine/core';
 import { itemChoices, itemSelectProps } from '../../../components/items/item-look';
 import type { ReactNode } from 'react';
-import { EditableDate, EditableSelect } from '../../../components/data-table/cells/EditableCells';
+import { EditableDate, EditableMultiSelect, EditableSelect } from '../../../components/data-table/cells/EditableCells';
 import { multiValues, type DataColumn } from '../../../components/data-table/table/data-table';
 import { applyDiff } from '../../../components/data-table/selection/bulk-edit';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
-import { categoryChoices, categoryOptions } from './categories';
-import { DocumentsCell, LinksCell, PayerCell, ProjectCell, RecurrenceCell } from '../components/entry-cells';
+import { categoriesColumn, categoryOptions, categorySetItems, categorySetPaths } from './categories';
+import { ContextCell, DocumentsCell, LinksCell, PayerCell, ProjectCell, RecurrenceCell } from '../components/entry-cells';
+import { contextColumn } from './contexts';
+import { taggedKey } from '../../../lib/tagged-key';
+import { EVERYDAY_CONTEXT } from '@ordo/shared';
 import { entryLinks, linkedLabels, payerKey, recurrenceText, type AnyEntry, type EntryEnv, type EntrySave } from './entry-env';
 import { monthColumn } from '../../../components/data-table/table/month-column';
-import { directionOf } from '@ordo/shared';
 
 /** Value of the rows without a value in a choice filter. */
 const NONE = 'none';
@@ -19,13 +21,23 @@ const NONE = 'none';
 /**
  * Categories or projects of an entry: its own, or those of its lines.
  * @param {AnyEntry | undefined} entry Entry (none: none).
- * @param {'categoryId' | 'projectId'} field Field read.
- * @returns {string[]} Ids.
+ * @param {'categoryIds' | 'projectId'} field Field read.
+ * @returns {string[]} Ids, each once.
  */
-const entryRefs = (entry: AnyEntry | undefined, field: 'categoryId' | 'projectId'): string[] => {
+const entryRefs = (entry: AnyEntry | undefined, field: 'categoryIds' | 'projectId'): string[] => {
   if (!entry) return [];
-  if (!entry.lines.length) return entry[field] ? [entry[field]] : [];
-  return [...new Set(entry.lines.flatMap((line) => (line[field] ? [line[field]] : [])))];
+  const own = (item: { categoryIds: string[]; projectId?: string | null }) => (field === 'categoryIds' ? item.categoryIds : item.projectId ? [item.projectId] : []);
+  return [...new Set(entry.lines.length ? entry.lines.flatMap(own) : own(entry))];
+};
+
+/**
+ * Contexts of an entry: its own, or those of its lines (split); null: everyday spending.
+ * @param {AnyEntry | undefined} entry Entry (none: none).
+ * @returns {(string | null)[]} Contexts, each once.
+ */
+const entryContexts = (entry: AnyEntry | undefined): (string | null)[] => {
+  if (!entry) return [];
+  return [...new Set(entry.lines.length ? entry.lines.map((line) => line.contextId ?? null) : [entry.contextId ?? null])];
 };
 
 /**
@@ -49,8 +61,6 @@ export function entryFieldColumns<R>(
   env: EntryEnv,
   options: { payerName: (row: R) => string; recurrence?: boolean; allEntries?: boolean },
 ): DataColumn<R>[] {
-  const categoryNames = (row: R) => entryRefs(entryOf(row), 'categoryId').map((id) => env.paths.get(id) ?? '');
-  const categoryText = (row: R) => categoryNames(row).join(', ');
   const projectNames = (row: R) => entryRefs(entryOf(row), 'projectId').map((id) => env.projectLabels.get(id) ?? '');
   const projectText = (row: R) => projectNames(row).join(', ');
   const documentNames = (row: R) => {
@@ -111,21 +121,9 @@ export function entryFieldColumns<R>(
       },
       groupable: true,
     },
-    {
-      id: 'category',
-      bulk: true,
-      label: 'Catégories',
-      size: 180,
-      sortValue: (row) => categoryText(row) || null,
-      values: categoryNames,
-      text: categoryText,
-      filter: {
-        kind: 'choices',
-        value: (row) => entryRefs(entryOf(row), 'categoryId'),
-        options: categoryChoices(env.settings?.treasuryCategories ?? []),
-      },
-      groupable: true,
-    },
+    categoriesColumn<R>(env.settings?.treasuryCategories ?? [], env.paths, (row) => entryRefs(entryOf(row), 'categoryIds')),
+    // Its own context, or those of its lines (split); none: « Quotidien ».
+    contextColumn<R>(env.settings?.treasuryContexts ?? [], (row) => entryContexts(entryOf(row))),
     {
       id: 'method',
       bulk: true,
@@ -227,7 +225,6 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
   const valueDate = entry.valueDate ?? entry.date;
   const categories = env.settings?.treasuryCategories ?? [];
   const methods = env.settings?.treasuryPaymentMethods ?? [];
-  const direction = (row: AnyEntry) => directionOf(row.amount);
   return {
     account: (
       <EditableSelect
@@ -240,18 +237,23 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
     valueDate: <EditableDate value={valueDate} label={labelOf('valueDate', 'Date de valeur')} nullable onSave={(next) => save('valueDate')(entry, { valueDate: next })} />,
     payer: <PayerCell entry={entry} env={env} label={labelOf('payer', entry.amount < 0 ? 'Destinataire' : 'Émetteur')} save={save('payer')} />,
     category: split ? (
-      onLines(entryRefs(entry, 'categoryId').map((id) => env.paths.get(id) ?? ''))
+      onLines(categorySetPaths(env.paths, entryRefs(entry, 'categoryIds')))
     ) : (
-      <EditableSelect
-        value={entry.categoryId ?? null}
-        label={labelOf('category', 'Catégorie')}
-        nullable
-        {...treeSelectProps(categoryOptions(categories, direction(entry), undefined, entry.categoryId))}
-        // A category of money out goes to money out only (and in to in).
-        onSave={(categoryId) =>
-          save('category')(entry, (row) => (row.lines.length || (categoryId && categories.find((item) => item.id === categoryId)?.direction !== direction(row)) ? {} : { categoryId }))
-        }
+      <EditableMultiSelect
+        value={entry.categoryIds}
+        label={labelOf('category', 'Catégories')}
+        items={categorySetItems(env.paths, entry.categoryIds)}
+        {...treeSelectProps(categoryOptions(categories, undefined, entry.categoryIds))}
+        nothingFoundMessage="Aucune catégorie (ajoutez-en dans les paramètres)"
+        // On a selection: the categories added are added to each entry, those removed removed (a split one left as it is).
+        onSave={(categoryIds) => save('category')(entry, (row) => (row.lines.length ? {} : { categoryIds: applyDiff(row.categoryIds, entry.categoryIds, categoryIds) }))}
       />
+    ),
+    context: split ? (
+      onLines(entryContexts(entry).map((id) => (id ? (env.names.get(taggedKey('context', id)) ?? '') : EVERYDAY_CONTEXT)))
+    ) : (
+      // On a selection: given to each entry not split.
+      <ContextCell value={entry.contextId ?? null} env={env} label={labelOf('context', 'Contexte')} onSave={(contextId) => save('context')(entry, (row) => (row.lines.length ? {} : { contextId }))} />
     ),
     method: (
       <EditableSelect

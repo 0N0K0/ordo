@@ -295,10 +295,9 @@ export function persoScenario(today: string, pay: { start: string }): DemoPerso 
         { key: 'savings', label: 'Livret A', opening: 8000, openedOn: on(-120) },
       ],
       categories: [
-        ...['Salaires', 'Allocations', 'Cadeaux reçus'].map((label) => ({ label, direction: 'IN' as const })),
-        ...['Logement', 'Alimentation', 'Enfants', 'Loisirs', 'Santé', 'Cadeaux'].map((label) => ({ label, direction: 'OUT' as const })),
-        ...['Loyer', 'Énergie'].map((label) => ({ label, direction: 'OUT' as const, parent: 'Logement' })),
-        ...['Cantine', 'Activités'].map((label) => ({ label, direction: 'OUT' as const, parent: 'Enfants' })),
+        ...['Salaires', 'Allocations', 'Cadeaux reçus', 'Logement', 'Alimentation', 'Enfants', 'Loisirs', 'Santé', 'Cadeaux'].map((label) => ({ label })),
+        ...['Loyer', 'Énergie'].map((label) => ({ label, parent: 'Logement' })),
+        ...['Cantine', 'Activités'].map((label) => ({ label, parent: 'Enfants' })),
       ],
       methods: [
         { label: 'Carte', incoming: false, outgoing: true },

@@ -1,5 +1,7 @@
 import { SignedAmount } from '../../../components/money/SignedAmount';
-import { useCategoryCreators } from '../hooks/use-settings-items';
+import { signedText } from '../../../components/money/signed-text';
+import { StackedLines } from '../../../components/data-table/cells/StackedValues';
+import { useCategoryCreator } from '../hooks/use-settings-items';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { openFormPanel } from '../../../components/panels/panels';
 import { memberOrRelation, memberOrRelationKey, memberRelationOptions, personKey, ME_KEY } from '../../../components/people/people-keys';
@@ -11,14 +13,14 @@ import { TableSkeleton } from '../../../components/feedback/Skeletons';
 import { Badge, Fieldset, Group, Progress, SegmentedControl, Select, SimpleGrid, Stack, Text, Tooltip } from '@mantine/core';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { MonthField } from '../../../components/inputs/MonthField';
-import { EVERYDAY_CONTEXT, joinedKey, treasuryBudgetSchema } from '@ordo/shared';
+import { categorySetKey, directionOf, EVERYDAY_CONTEXT, joinedKey, toCents, treasuryBudgetSchema, type TreasuryBudgetInput } from '@ordo/shared';
 import { ChartPieSliceIcon, PencilSimpleIcon, PlusIcon, WarningIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { archiveEntry, unarchived, useSetArchived } from '../../../lib/archive';
 import { useState, type ReactNode } from 'react';
 import { DataTable } from '../../../components/data-table/table/DataTable';
-import { bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
-import { EditableNumber, EditableSelect } from '../../../components/data-table/cells/EditableCells';
+import { applyDiff, bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
+import { EditableMultiSelect, EditableNumber, EditableSelect } from '../../../components/data-table/cells/EditableCells';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { parisToday, monthOfDay } from '../../../lib/dates';
@@ -26,14 +28,13 @@ import { useAppForm, useFieldSave, formCallbacks } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ON_ERROR } from '../../../lib/notify';
 import { treasuryKey, useTreasuryBudgetMutations, useTreasuryBudgets, useTreasurySettings, type TreasuryBudget } from '../api';
-import { categoryOptions } from '../lib/categories';
+import { categoryOptions, categorySetItems, categorySetPaths } from '../lib/categories';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
-import { DirectionBadge } from './DirectionBadge';
 import { monthCellText, repeatLabel, useBudgetColumns, type KeyRow } from '../hooks/use-budget-columns';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { Comments } from '../../comments/components/Comments';
-import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
+import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { archiveItemsAction, deleteItemsAction, duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { useQueryClient } from '@tanstack/react-query';
 import { cachedItem, useCachedItem } from '../../../api/mutation';
@@ -41,7 +42,7 @@ import { selectedLabel } from '../../../components/data-table/selection/selectio
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { meName, relationNoun } from '../../../components/people/people-options';
 import { dateRangeProps, followBounds, formRange } from '../../../components/inputs/date-range';
-import { directedAmountText, directedValue, DIRECTION_COLORS, DIRECTION_PLURALS } from '../lib/direction';
+import { DIRECTION_PLURALS } from '../lib/direction';
 import { CountInput } from '../../../components/inputs/CountInput';
 
 /** Repetitions of a budget: that month only, every X months, or every year (12 months). */
@@ -100,19 +101,22 @@ interface BudgetValues extends Record<string, unknown> {
   memberId: string | null;
   relationId: string | null;
   contextId: string | null;
-  categoryId: string;
+  /** At least one. */
+  categoryIds: string[];
+  /** Money out allowed, or money in expected: the sign of the amount saved. */
+  direction: 'IN' | 'OUT';
+  /** Positive as typed; signed by the direction when saved. */
   amount: number;
   repeatEvery: number | null;
   repeatUntil: string | null;
 }
 
 /**
- * Key of a row of the reports: for whom, context, category.
- * @param {{ memberId?: string | null, relationId?: string | null, contextId?: string | null, categoryId?: string | null }} row Row.
+ * Key of a row of the reports: for whom, context, set of categories.
+ * @param {KeyRow} row Row.
  * @returns {string} Key.
  */
-const budgetKeyOf = (row: { memberId?: string | null; relationId?: string | null; contextId?: string | null; categoryId?: string | null }): string =>
-  joinedKey(row.memberId, row.relationId, row.contextId, row.categoryId);
+const budgetKeyOf = (row: KeyRow): string => joinedKey(row.memberId, row.relationId, row.contextId, categorySetKey(row.categoryIds));
 
 /**
  * Values of a budget saved, for its form or a change of one field.
@@ -124,23 +128,39 @@ const budgetValues = (budget: TreasuryBudget): BudgetValues => ({
   memberId: budget.memberId ?? null,
   relationId: budget.relationId ?? null,
   contextId: budget.contextId ?? null,
-  categoryId: budget.categoryId,
-  amount: budget.amount,
+  categoryIds: budget.categoryIds,
+  direction: directionOf(budget.amount),
+  amount: Math.abs(budget.amount),
   repeatEvery: budget.repeatEvery ?? null,
   repeatUntil: budget.repeatUntil ?? null,
 });
 
 /**
- * Changes of a budget as saved: « Moi » is no member at all (none); a budget of a single month ends with it.
+ * Changes of a budget as saved: « Moi » is no member at all (none); a budget of a single month ends with it; its amount
+ * signed by its direction (sent when either changes: the values of the budget give both); the direction itself is no
+ * field of the budget.
  * @param {Partial<BudgetValues>} changes Fields changed.
  * @param {string | undefined} meId Contributor of the app user.
- * @returns {Partial<BudgetValues>} Changes saved.
+ * @param {BudgetValues} [values] Values of the budget once changed (an amount changed in a cell, signed already, without). Optional.
+ * @returns {Partial<TreasuryBudgetInput>} Changes saved.
  */
-const budgetChanges = (changes: Partial<BudgetValues>, meId: string | undefined): Partial<BudgetValues> => ({
-  ...changes,
-  ...(changes.memberId !== undefined && { memberId: changes.memberId === meId ? null : changes.memberId }),
-  ...(changes.repeatEvery === null && { repeatUntil: null }),
-});
+const budgetChanges = (changes: Partial<BudgetValues>, meId: string | undefined, values?: BudgetValues): Partial<TreasuryBudgetInput> => {
+  const fields = Object.fromEntries(Object.entries(changes).filter(([field]) => field !== 'direction')) as Partial<TreasuryBudgetInput>;
+  return {
+    ...fields,
+    ...(values && (changes.amount !== undefined || changes.direction !== undefined) && { amount: (values.direction === 'OUT' ? -1 : 1) * values.amount }),
+    ...(changes.memberId !== undefined && { memberId: changes.memberId === meId ? null : changes.memberId }),
+    ...(changes.repeatEvery === null && { repeatUntil: null }),
+  };
+};
+
+/**
+ * A whole budget as saved (a new one, a copy): its values signed by their direction (`budgetChanges`).
+ * @param {BudgetValues} values Values.
+ * @param {string | undefined} meId Contributor of the app user.
+ * @returns {TreasuryBudgetInput} Budget.
+ */
+const budgetInput = (values: BudgetValues, meId: string | undefined): TreasuryBudgetInput => budgetChanges(values, meId, values) as TreasuryBudgetInput;
 
 /**
  * Budgets of the data of a treasury query (those of the budgets of some months).
@@ -153,8 +173,8 @@ const budgetsOf = (data: unknown) => (data && typeof data === 'object' && 'treas
 type TreasuryBudgetsData = { treasuryBudgets: TreasuryBudget[] };
 
 /**
- * Budget form: money out or in, month, member (none: me), context (none: everyday), category of that direction,
- * amount, repetition. A new budget is a form with « Créer »; an existing one, its panel, saves each field as soon as it
+ * Budget form: money out or in (the sign of its amount), month, member (none: me), context (none: everyday),
+ * categories (at least one), amount, repetition. A new budget is a form with « Créer »; an existing one, its panel, saves each field as soon as it
  * changes, that field only (the amount and the number of months on leaving them, `useFieldSave`), the one of the cache
  * followed; archived, it is read only.
  * @param {{ budget?: TreasuryBudget, defaults?: Partial<BudgetValues>, onDone: () => void }} props Component props.
@@ -172,8 +192,9 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
       memberId: budget?.memberId ?? null,
       relationId: budget?.relationId ?? null,
       contextId: budget?.contextId ?? null,
-      categoryId: budget?.categoryId ?? '',
-      amount: budget?.amount ?? 0,
+      categoryIds: budget?.categoryIds ?? [],
+      direction: budget ? directionOf(budget.amount) : 'OUT',
+      amount: Math.abs(budget?.amount ?? 0),
       // A new budget comes back every month; one of a single month stays so.
       repeatEvery: budget ? budget.repeatEvery : 1,
       repeatUntil: budget?.repeatUntil ?? null,
@@ -186,7 +207,7 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
   const current = budget && (cached ?? budget);
   const readOnly = Boolean(current?.archived);
   const { form, saving, commit } = useFieldSave(base, {
-    save: budget ? (changes) => update.mutateAsync({ id: budget.id, input: budgetChanges(changes, me?.id) }) : null,
+    save: budget ? (changes) => update.mutateAsync({ id: budget.id, input: budgetChanges(changes, me?.id, { ...base.getValues(), ...changes }) }) : null,
     schema: treasuryBudgetSchema,
     saved: current && budgetValues(current),
     onBlur: ['amount', 'repeatEvery'],
@@ -194,25 +215,24 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
   });
   const values = form.values;
   const months = dateRangeProps(formRange(form, 'month', 'repeatUntil'), { month: true });
-  // Money out or in: the direction of the category, unless chosen first (none chosen: money out).
-  const [chosenDirection, setDirection] = useState<'OUT' | 'IN' | null>(null);
   // Kept apart from the months: « every 12 months » chosen as such stays so while edited.
   const [repeatMode, setRepeatMode] = useState(() => {
     const every = budget ? budget.repeatEvery : 1;
     return !every ? 'ONCE' : every === 12 ? 'YEAR' : 'MONTHS';
   });
-  const direction = chosenDirection ?? (categories.find((category) => category.id === values.categoryId)?.direction as 'OUT' | 'IN' | undefined) ?? 'OUT';
-  const createCategory = useCategoryCreators(categories);
+  const direction = values.direction;
+  const createCategory = useCategoryCreator(categories);
 
   return (
     <Stack gap="lg">
       {/* A new budget only: an existing one is saved field by field (Enter saves the amount typed). */}
-      <form noValidate onSubmit={form.onSubmit((input) => create.mutate(budgetChanges(input, me?.id) as BudgetValues, formCallbacks(form, 'Budget créé.', onDone)))}>
+      <form noValidate onSubmit={form.onSubmit((input) => create.mutate(budgetInput(input, me?.id), formCallbacks(form, 'Budget créé.', onDone)))}>
         <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
           <Stack gap="sm">
             {budget && !readOnly && <SaveStatus saving={saving} />}
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
               <MonthField label={values.repeatEvery ? 'À partir de' : 'Mois'} required {...months.start} />
+              {/* Typed positive, saved signed by the direction. */}
               <AmountInput label={direction === 'OUT' ? 'Sorties prévues' : 'Entrées prévues'} required min={0} prefix={direction === 'OUT' ? '− ' : '+ '} {...form.getInputProps('amount')} />
             </SimpleGrid>
             <SegmentedControl
@@ -223,21 +243,22 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
                 { value: 'IN', label: DIRECTION_PLURALS.IN },
               ]}
               value={direction}
+              // The amount changes its sign (saved at once, the amount only); without an amount yet, nothing is sent (the
+              // amount typed then is signed by it).
               onChange={(value) => {
-                setDirection(value as 'OUT' | 'IN');
-                // A category of the other direction no longer fits.
-                if (categories.find((category) => category.id === values.categoryId)?.direction !== value) form.setFieldValue('categoryId', '');
+                form.setFieldValue('direction', value as 'OUT' | 'IN');
+                if (values.amount) commit(['direction']);
               }}
             />
-            <CreatableSelect
-              label="Catégorie"
+            <BatchMultiSelect
+              label="Catégories"
               required
               searchable
-              onCreate={createCategory[direction]}
-              {...treeSelectProps(categoryOptions(categories, direction, undefined, budget?.categoryId))}
-              nothingFoundMessage={direction === 'OUT' ? 'Aucune catégorie de sortie' : 'Aucune catégorie d’entrée'}
-              description="Le budget couvre aussi ses sous-catégories qui n’ont pas le leur."
-              {...form.getInputProps('categoryId')}
+              onCreate={createCategory}
+              {...treeSelectProps(categoryOptions(categories, undefined, budget?.categoryIds))}
+              nothingFoundMessage="Aucune catégorie : tapez un libellé pour la créer"
+              description="Le budget compte les mouvements qui ont toutes ces catégories (et d’autres, ou non) ; pas ceux de leurs sous-catégories."
+              {...form.getInputProps('categoryIds')}
             />
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
               <Select
@@ -300,11 +321,11 @@ type Dialog = { budget?: TreasuryBudget; defaults?: Partial<BudgetValues> };
 const NO_BUDGETS: TreasuryBudget[] = [];
 
 /**
- * Budgets: those of a month compared with its actual and forecast movements (what is spent, or received, and what
- * is left), what is out of budget (no budget for its member, context and category), and the budgets defined.
- * A movement without lines is mine, a budget without member is mine; a budget covers the sub-categories of its
- * category that have none of their own. Archived budgets are hidden unless the view includes them, read only, and do not
- * count (their movements are out of budget).
+ * Budgets: those of a month compared with its actual and forecast movements, net (what is spent, or received, and
+ * what is left), what is out of budget (no budget for its member, context and categories), and the budgets defined.
+ * A movement without lines is mine, a budget without member is mine; a budget counts the movements having all its
+ * categories (not those of their sub-categories). Archived budgets are hidden unless the view includes them, read
+ * only, and do not count (their movements are out of budget).
  * @returns {JSX.Element} Panel.
  */
 export function BudgetsPanel() {
@@ -341,7 +362,7 @@ export function BudgetsPanel() {
    */
   const saveBudget = (budget: TreasuryBudget, change: Partial<BudgetValues>) => update.mutate({ id: budget.id, input: budgetChanges(change, undefined) }, ON_ERROR);
   const categories = settings?.treasuryCategories ?? [];
-  const { reportColumns, outsideColumns, definedColumns, paths, directionOf, memberName, me, contextName, relationName, used, whoKey, whoChoices, outsideText } = useBudgetColumns(data?.treasuryBudgets ?? NO_BUDGETS);
+  const { reportColumns, outsideColumns, definedColumns, paths, memberName, me, contextName, relationName, leftOf, usedRatio, whoKey, whoChoices } = useBudgetColumns(data?.treasuryBudgets ?? NO_BUDGETS);
   const rows = data?.treasuryBudgetReport ?? [];
   const budgeted = rows.filter((row) => row.budgeted);
   const outside = rows.filter((row) => !row.budgeted);
@@ -353,6 +374,12 @@ export function BudgetsPanel() {
   const openBudget = (dialog: Dialog) =>
     openFormPanel(dialog.budget ? 'Modifier le budget' : 'Nouveau budget', (close) => <BudgetForm budget={dialog.budget} defaults={dialog.defaults} onDone={close} />);
 
+  /**
+   * Name of a budget: the paths of its categories.
+   * @param {TreasuryBudget} budget Budget.
+   * @returns {string} Name.
+   */
+  const budgetName = (budget: TreasuryBudget) => categorySetPaths(paths, budget.categoryIds).join(' + ') || 'Budget';
   // Archived relations, offered only where they are the value already.
   const archivedWho = new Set((settings?.treasuryRelations ?? []).filter((relation) => relation.archived).map((relation) => personKey('relation', relation.id)));
   /**
@@ -378,18 +405,10 @@ export function BudgetsPanel() {
       </>
     ),
     context: row.contextId ? (contextName.get(row.contextId) ?? '') : EVERYDAY_CONTEXT,
-    category: (
-      <>
-        {row.categoryId ? (
-          // The direction of a budget is that of its category.
-          <Group gap={6} wrap="nowrap">
-            {paths.get(row.categoryId) ?? ''}
-            <DirectionBadge direction={directionOf.get(row.categoryId)} />
-          </Group>
-        ) : (
-          <Text c="dimmed">Sans catégorie</Text>
-        )}
-      </>
+    category: row.categoryIds.length ? (
+      <StackedLines lines={categorySetPaths(paths, row.categoryIds)} />
+    ) : (
+      <Text c="dimmed">Sans catégorie</Text>
     ),
   });
   const reportView = useDataView({
@@ -414,7 +433,7 @@ export function BudgetsPanel() {
   });
 
   // Archived budgets are read only.
-  const cellLabelOf = bulkCellLabels(definedView, (budget: TreasuryBudget) => (budget.categoryId ? (paths.get(budget.categoryId) ?? 'Budget') : 'Sans catégorie'));
+  const cellLabelOf = bulkCellLabels(definedView, (budget: TreasuryBudget) => budgetName(budget));
   const bulk = bulkSaver<TreasuryBudget, Partial<BudgetValues>>(definedView, (budget, change) => !budget.archived && Object.keys(change).length > 0 && saveBudget(budget, change));
 
   return (
@@ -437,29 +456,26 @@ export function BudgetsPanel() {
             verticalSpacing={6}
             getKey={budgetKeyOf}
             cells={(row) => {
-              const actual = used(row, 'actual');
-              const forecast = used(row, 'forecast');
-              const left = row.budget - actual - forecast;
-              const ratio = row.budget ? ((actual + forecast) / row.budget) * 100 : 0;
-              const actualRatio = row.budget ? (actual / row.budget) * 100 : 0;
+              const left = leftOf(row);
+              const ratio = usedRatio(row) * 100;
+              const actualRatio = row.budget ? (row.actual / row.budget) * 100 : 0;
               // Money in beyond its budget is good news; money out beyond it is not.
-              const direction = row.categoryId !== null ? directionOf.get(row.categoryId) : undefined;
-              const income = direction === 'IN';
-              const over = left < 0;
+              const income = row.budget > 0;
+              const over = ratio > 100;
               const barColor = income ? (ratio >= 100 ? 'green' : 'blue') : ratio > 100 ? 'red' : ratio > 80 ? 'orange' : 'blue';
               return {
                 ...keyContent(row),
-                budget: <SignedAmount inherit value={directedValue(direction, row.budget)} />,
-                actual: <SignedAmount inherit value={directedValue(direction, actual)} />,
-                forecast: forecast ? (
-                  <SignedAmount inherit value={directedValue(direction, forecast)} />
+                budget: <SignedAmount inherit value={row.budget} />,
+                actual: <SignedAmount inherit value={row.actual} />,
+                forecast: row.forecast ? (
+                  <SignedAmount inherit value={row.forecast} />
                 ) : (
                   <Text span inherit c="dimmed">
                     —
                   </Text>
                 ),
-                // What is left, in the direction of the category; an overrun the other way (and by the bar).
-                left: <SignedAmount inherit value={directedValue(direction, left)} />,
+                // What is left, signed as the budget; an overrun the other way (and by the bar).
+                left: <SignedAmount inherit value={left} />,
                 progress: (
                   <>
                     <Tooltip label={`${fmt.percent(ratio, 0)} (réel ${fmt.percent(actualRatio, 0)})${over ? (income ? ' · au-delà du budget' : ' · budget dépassé') : ''}`}>
@@ -492,10 +508,10 @@ export function BudgetsPanel() {
             getKey={budgetKeyOf}
             cells={(row) => ({
               ...keyContent(row),
-              actual: outsideText(row, 'actual'),
+              actual: signedText(row.actual),
               forecast: (
                 <Text span inherit c="dimmed">
-                  {row.forecast ? outsideText(row, 'forecast') : '—'}
+                  {row.forecast ? signedText(row.forecast) : '—'}
                 </Text>
               ),
             })}
@@ -503,7 +519,9 @@ export function BudgetsPanel() {
               <RowActions
                 about="ces mouvements"
                 primary={
-                  row.categoryId && {
+                  // A budget needs categories and an amount: none for a net of zero.
+                  row.categoryIds.length > 0 &&
+                  toCents(row.actual + row.forecast) !== 0 && {
                     label: 'Créer le budget',
                     icon: <PlusIcon aria-hidden />,
                     onClick: () =>
@@ -513,7 +531,8 @@ export function BudgetsPanel() {
                           memberId: row.memberId === me?.id ? null : (row.memberId ?? null),
                           relationId: row.relationId ?? null,
                           contextId: row.contextId ?? null,
-                          categoryId: row.categoryId ?? '',
+                          categoryIds: row.categoryIds,
+                          direction: directionOf(row.actual + row.forecast),
                           amount: Math.abs(row.actual + row.forecast),
                         },
                       }),
@@ -548,7 +567,7 @@ export function BudgetsPanel() {
                         <ArchivedBadge size="xs" />
                       </Group>
                     ),
-                    amount: directedAmountText(directionOf.get(budget.categoryId), budget.amount),
+                    amount: signedText(budget.amount),
                     repeat: repeatLabel(budget.repeatEvery ?? null),
                     until: budget.repeatEvery ? (budget.repeatUntil ? monthCellText(budget.repeatUntil) : 'Sans fin') : monthCellText(budget.month),
                   }
@@ -609,29 +628,36 @@ export function BudgetsPanel() {
                       />
                     ),
                     category: (
-                      <EditableSelect
-                        value={budget.categoryId}
-                        label={cellLabelOf('category', budget, 'Catégorie')}
-                        {...treeSelectProps([...categoryOptions(categories, 'OUT', undefined, budget.categoryId), ...categoryOptions(categories, 'IN', undefined, budget.categoryId)])}
-                        onSave={(categoryId) => categoryId && bulk('category')(budget, { categoryId })}
+                      <EditableMultiSelect
+                        value={budget.categoryIds}
+                        label={cellLabelOf('category', budget, 'Catégories')}
+                        items={categorySetItems(paths, budget.categoryIds)}
+                        {...treeSelectProps(categoryOptions(categories, undefined, budget.categoryIds))}
+                        nothingFoundMessage="Aucune catégorie (ajoutez-en dans les paramètres)"
+                        // On a selection: the categories added are added to each budget, those removed removed (a budget keeps one at least).
+                        onSave={(categoryIds) =>
+                          bulk('category')(budget, (row) => {
+                            const next = applyDiff(row.categoryIds, budget.categoryIds, categoryIds);
+                            return next.length ? { categoryIds: next } : {};
+                          })
+                        }
                       />
                     ),
-                    // Money out budgeted below zero, money in above: the amount is typed positive.
+                    // Money out budgeted below zero, money in above: typed signed.
                     amount: (
-                      <Text span inherit c={DIRECTION_COLORS[directionOf.get(budget.categoryId) ?? 'OUT']}>
-                        <EditableNumber
-                          amount
-                          value={budget.amount}
-                          label={cellLabelOf('amount', budget, 'Montant')}
-                          validate={(amount) => (amount > 0 ? null : 'Montant positif attendu.')}
-                          onSave={(amount) => amount !== null && bulk('amount')(budget, { amount })}
-                        />
-                      </Text>
+                      <EditableNumber
+                        amount
+                        signed
+                        value={budget.amount}
+                        label={cellLabelOf('amount', budget, 'Montant')}
+                        validate={(amount) => (amount !== 0 ? null : 'Le montant ne peut pas être nul.')}
+                        onSave={(amount) => amount !== null && bulk('amount')(budget, { amount })}
+                      />
                     ),
                   }
             }
             actions={(budget) => {
-              const archiveItem = archiveEntry({ archived: budget.archived, type: 'Budget', label: paths.get(budget.categoryId) ?? '' }, setArchived, budget.id);
+              const archiveItem = archiveEntry({ archived: budget.archived, type: 'Budget', label: budgetName(budget) }, setArchived, budget.id);
               return (
                 <RowActions
                   about="le budget"
@@ -641,7 +667,7 @@ export function BudgetsPanel() {
                     !budget.archived &&
                       rowMenuEntry(
                         duplicateRowsAction([budget], {
-                          duplicate: (source) => create.mutateAsync(budgetValues(source)),
+                          duplicate: (source) => create.mutateAsync(budgetInput(budgetValues(source), undefined)),
                           done: 'Budget dupliqué.',
                           open: (id) => {
                             const copy = cachedItem(queryClient, treasuryKey, id, (budgets: { treasuryBudgets?: TreasuryBudget[] }) => budgets?.treasuryBudgets);

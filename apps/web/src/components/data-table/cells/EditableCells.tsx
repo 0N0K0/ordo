@@ -297,6 +297,8 @@ interface CellMultiSelectProps {
   filter?: OptionsFilter;
   /** Shown when the search finds nothing. Optional. */
   nothingFoundMessage?: string;
+  /** What is typed can be created (its form): gives the id created, chosen with the others. Optional. */
+  onCreate?: (label: string) => Promise<string | null | undefined>;
   onSave: (value: string[]) => void;
   /** Its list closed (from `StackedMultiCell`). */
   onDropdownClose: () => void;
@@ -308,7 +310,7 @@ interface CellMultiSelectProps {
  * @param {CellMultiSelectProps} props Component props.
  * @returns {JSX.Element} Multi-select.
  */
-export function CellMultiSelect({ value, label, data, renderOption, filter, nothingFoundMessage, onSave, onDropdownClose }: CellMultiSelectProps) {
+export function CellMultiSelect({ value, label, data, renderOption, filter, nothingFoundMessage, onCreate, onSave, onDropdownClose }: CellMultiSelectProps) {
   return (
     // eslint-disable-next-line no-restricted-syntax -- CellMultiSelect itself.
     <BatchMultiSelect
@@ -320,6 +322,7 @@ export function CellMultiSelect({ value, label, data, renderOption, filter, noth
       renderOption={renderOption}
       filter={filter}
       nothingFoundMessage={nothingFoundMessage}
+      onCreate={onCreate}
       value={value}
       onChange={(next) => onSave(next)}
       onDropdownClose={onDropdownClose}

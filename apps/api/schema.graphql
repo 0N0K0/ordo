@@ -2055,11 +2055,11 @@ enum InheritState {
 }
 
 type InvoiceTreasuryCategories {
-  """Money out: refunds of credit notes."""
-  creditNoteCategoryId: ID
+  """Money out: refunds of credit notes (a set)."""
+  creditNoteCategoryIds: [ID!]!
 
-  """Money in: payments of invoices."""
-  invoiceCategoryId: ID
+  """Money in: payments of invoices (a set)."""
+  invoiceCategoryIds: [ID!]!
 }
 
 """Link of an event, a task or a routine."""
@@ -3087,7 +3087,7 @@ type Mutation {
   moveTaskView(id: ID!, index: Int!): Boolean!
 
   """
-  Moves a category under another one of the same direction (parentId), or to the top level (parentId null), at an index among its siblings (last without).
+  Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).
   """
   moveTreasuryCategory(id: ID!, index: Int, parentId: ID): Boolean!
   moveWorkspace(id: ID!, index: Int!): Boolean!
@@ -3333,9 +3333,9 @@ type Mutation {
   setImportedDocumentTrackingStatus(id: ID!, statusId: ID): Boolean!
 
   """
-  Treasury categories of the payments of invoices (money in) and of the refunds of credit notes (money out); null: none.
+  Treasury categories of the payments of invoices (money in) and of the refunds of credit notes (money out), each a set; omitted: unchanged, empty: none.
   """
-  setInvoiceTreasuryCategories(creditNoteCategoryId: ID, invoiceCategoryId: ID): Boolean!
+  setInvoiceTreasuryCategories(creditNoteCategoryIds: [ID!], invoiceCategoryIds: [ID!]): Boolean!
   setMailSeen(accountId: ID!, folder: String!, seen: Boolean!, uids: [Int!]!): Boolean!
   setMailSignature(id: ID!, signature: String!): MailAccount!
   setProductStock(id: ID!, input: ProductStockInput!): Boolean!
@@ -7091,14 +7091,21 @@ type TreasuryBalancePoint {
 }
 
 """
-Budget of a month (possibly repeated) for a member (none: the app user), a context (none: everyday) and a category.
+Budget of a month (possibly repeated) for a member (none: the app user), a context (none: everyday) and a set of categories.
 """
 type TreasuryBudget {
+  """
+  Signed: negative for money out allowed, positive for money in expected.
+  """
   amount: Float!
 
   """Archived: hidden by default, read only."""
   archived: Boolean!
-  categoryId: ID!
+
+  """
+  Its categories (at least one): it counts the movements having all of them.
+  """
+  categoryIds: [ID!]!
   contextId: ID
   id: ID!
   memberId: ID
@@ -7115,8 +7122,11 @@ type TreasuryBudget {
 }
 
 input TreasuryBudgetInput {
+  """
+  Signed: negative for money out allowed, positive for money in expected.
+  """
   amount: Float!
-  categoryId: ID!
+  categoryIds: [ID!]!
   contextId: ID
   memberId: ID
 
@@ -7133,8 +7143,11 @@ input TreasuryBudgetInput {
 Changes of a budget and of its repetitions (omitted fields unchanged; null empties the fields that may be empty).
 """
 input TreasuryBudgetPatch {
+  """Signed."""
   amount: Float
-  categoryId: ID
+
+  """At least one."""
+  categoryIds: [ID!]
 
   """Null: everyday spending."""
   contextId: ID
@@ -7160,12 +7173,18 @@ type TreasuryBudgetReportRow {
   """Signed sum of the actual movements."""
   actual: Float!
 
-  """Positive."""
+  """
+  Signed: negative for money out allowed, positive for money in expected (0 out of budget).
+  """
   budget: Float!
 
   """False: out of budget."""
   budgeted: Boolean!
-  categoryId: ID
+
+  """
+  Categories of the budget, or of what is out of budget (a set, possibly empty).
+  """
+  categoryIds: [ID!]!
   contextId: ID
 
   """Signed sum of the forecast movements."""
@@ -7177,27 +7196,39 @@ type TreasuryBudgetReportRow {
   relationId: ID
 }
 
+"""
+Category of the treasury entries, lines and budgets (one tree, for money in and out alike).
+"""
 type TreasuryCategory {
   """Archived: hidden by default, read only."""
   archived: Boolean!
+
+  """Budgets having it."""
+  budgetCount: Int!
   color: String
-  direction: TreasuryDirection!
+
+  """Entries having it."""
   entryCount: Int!
 
   """Image shown as its avatar (none: its initials on its color)."""
   iconUrl: String
   id: ID!
   label: String!
+
+  """Lines of split entries having it."""
+  lineCount: Int!
   parentId: ID
 
   """Manual order among its siblings."""
   position: Int!
+
+  """Budgets it is the only category of: deleted with it."""
+  soleBudgetCount: Int!
 }
 
 input TreasuryCategoryInput {
   """Hex color; empty clears it, omitted leaves it."""
   color: String
-  direction: TreasuryDirection!
   label: String!
   parentId: ID
 }
@@ -7207,9 +7238,6 @@ Changes of a category (omitted fields unchanged: a parent omitted keeps it where
 """
 input TreasuryCategoryPatch {
   color: String
-
-  """Its sub-categories follow; refused while entries use them."""
-  direction: TreasuryDirection
   label: String
   parentId: ID
 }
@@ -7220,12 +7248,21 @@ Context of spending (not in a tree; a line without context is everyday spending)
 type TreasuryContext {
   """Its kind is archived."""
   archived: Boolean!
+
+  """Budgets having it."""
+  budgetCount: Int!
   color: String!
+
+  """Entries (not split) having it."""
+  entryCount: Int!
 
   """Image of its kind (none: its initials on its color)."""
   iconUrl: String
   id: ID!
   label: String!
+
+  """Lines of split entries having it."""
+  lineCount: Int!
   position: Int!
 
   """Kind of éphémérides it is."""
@@ -7264,11 +7301,6 @@ input TreasuryCounterpartyPatch {
   note: String
 }
 
-enum TreasuryDirection {
-  IN
-  OUT
-}
-
 type TreasuryEntry {
   accountId: ID!
   accountLabel: String!
@@ -7277,8 +7309,15 @@ type TreasuryEntry {
 
   """Archived: hidden by default, read only."""
   archived: Boolean!
-  categoryId: ID
+
+  """Its categories, a set (a split entry has them on its lines)."""
+  categoryIds: [ID!]!
   clientId: ID
+
+  """
+  Its context; none: everyday spending (a split entry has its contexts on its lines).
+  """
+  contextId: ID
   counterpartyId: ID
 
   """Execution date."""
@@ -7338,8 +7377,15 @@ input TreasuryEntryInput {
 
   """Signed: money in positive, money out negative."""
   amount: Float!
-  categoryId: ID
+
+  """Its categories, a set (none on a split entry: on its lines)."""
+  categoryIds: [ID!]
   clientId: ID
+
+  """
+  Its context; none: everyday spending (none on a split entry: on its lines).
+  """
+  contextId: ID
   counterpartyId: ID
   date: Date!
 
@@ -7372,10 +7418,11 @@ input TreasuryEntryInput {
 }
 
 """
-Part of a split entry: for a member, in a category and a context (none: everyday spending).
+Part of a split entry: for a member, in categories and a context (none: everyday spending).
 """
 type TreasuryEntryLine {
-  categoryId: ID
+  """Its categories, a set."""
+  categoryIds: [ID!]!
   contextId: ID
 
   """Own day of the line (deferred debit card); none: the day of the entry."""
@@ -7408,7 +7455,7 @@ type TreasuryEntryLine {
 }
 
 input TreasuryEntryLineInput {
-  categoryId: ID
+  categoryIds: [ID!]
   contextId: ID
   date: Date
 
@@ -7442,8 +7489,15 @@ input TreasuryEntryPatch {
 
   """Signed: money in positive, money out negative."""
   amount: Float
-  categoryId: ID
+
+  """Its categories, a set (none on a split entry: on its lines)."""
+  categoryIds: [ID!]
   clientId: ID
+
+  """
+  Its context; none: everyday spending (none on a split entry: on its lines).
+  """
+  contextId: ID
   counterpartyId: ID
   date: Date
 
@@ -7590,8 +7644,22 @@ type TreasuryProjectionItem {
   """
   occurrenceDate: String
   overdue: Boolean!
+
+  """
+  Its amount by context: an entry not split in its own, a split one by its lines (what they leave in none), a document in none.
+  """
+  parts: [TreasuryProjectionPart!]!
   payerName: String
   recurringInvoiceId: ID
+}
+
+"""Part of an expected movement in a context, as the budgets count it."""
+type TreasuryProjectionPart {
+  """Signed."""
+  amount: Float!
+
+  """None: everyday spending."""
+  contextId: ID
 }
 
 """

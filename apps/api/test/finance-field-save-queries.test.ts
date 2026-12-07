@@ -6,7 +6,7 @@ import { updateDocument } from '../src/services/accounting/accounting-documents'
 import { updateImportedDocument } from '../src/services/accounting/imported-documents';
 import { updateAccount, updateEntry } from '../src/services/treasury/treasury';
 import { updateBudget } from '../src/services/treasury/treasury-budgets';
-import { updateCategory, updatePaymentMethod } from '../src/services/treasury/treasury-settings';
+import { deleteCategory, updateCategory, updatePaymentMethod } from '../src/services/treasury/treasury-settings';
 import { saveRelation } from '../src/services/treasury/treasury-team';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
@@ -30,7 +30,8 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     valueDate: new Date('2026-11-02T00:00:00Z'),
     label: 'Règlement',
     amount: decimal(120),
-    categoryId: null,
+    categories: [],
+    contextId: null,
     methodId: null,
     clientId: null,
     counterpartyId: null,
@@ -48,7 +49,8 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     lines: [],
     realizations: [],
   },
-  treasuryCategory: { id: 'category', label: 'Ventes', color: null, direction: 'IN', parentId: null, archivedAt: null, position: 0 },
+  treasuryCategory: { id: 'category', label: 'Ventes', color: null, parentId: null, archivedAt: null, position: 0 },
+  treasuryContext: { id: 'context', scheduleType: { archivedAt: null } },
   treasuryAccount: { id: 'account', label: 'Courant', openingBalance: decimal(0), openingDate: new Date('2026-01-01T00:00:00Z'), archivedAt: null },
   treasuryPaymentMethod: { id: 'method', label: 'Virement', incoming: true, outgoing: true, archivedAt: null },
   treasuryBudget: {
@@ -57,8 +59,8 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     memberId: null,
     relationId: null,
     contextId: null,
-    categoryId: 'category',
-    amount: decimal(300),
+    categories: [{ id: 'category' }],
+    amount: decimal(-300),
     repeatEvery: 1,
     repeatUntil: null,
     archivedAt: null,
@@ -165,8 +167,6 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     referenceLabel: 'Référence dossier',
     quoteValidityDays: 30,
     updatedAt: new Date('2026-11-01T00:00:00Z'),
-    invoiceCategoryId: null,
-    creditNoteCategoryId: null,
   },
 };
 
@@ -230,10 +230,10 @@ describe('save of one field of a finance item: the queries it sends, the fields 
     expect(written).toEqual(['amount']);
   });
 
-  it('an entry category: its direction checked, the category only written', async () => {
-    const { queries, written } = await saveOf('treasuryEntry', () => updateEntry('entry', { categoryId: 'category' }));
-    expect(queries).toContain('treasuryCategory.findUnique');
-    expect(written).toEqual(['categoryId']);
+  it('the categories of an entry: checked in one query (whatever its direction), the set only written', async () => {
+    const { queries, written } = await saveOf('treasuryEntry', () => updateEntry('entry', { categoryIds: ['category'] }));
+    expect(queries.filter((query) => query.startsWith('treasuryCategory.'))).toEqual(['treasuryCategory.findMany']);
+    expect(written).toEqual(['categories']);
   });
 
   it('the documents an entry settles: rewritten, their payment status follows', async () => {
@@ -242,14 +242,29 @@ describe('save of one field of a finance item: the queries it sends, the fields 
     expect(syncPaymentStatus).toHaveBeenCalledWith(['paid', 'paid']);
   });
 
-  it('an entry of money in given a category of money out: refused as the whole entry', async () => {
+  it('an archived category newly given to an entry: refused; one it had already: kept', async () => {
     const category = ROWS.treasuryCategory;
-    ROWS.treasuryCategory = { ...(category as Record<string, unknown>), direction: 'OUT' };
+    const entry = ROWS.treasuryEntry;
+    ROWS.treasuryCategory = { ...(category as Record<string, unknown>), archivedAt: new Date('2026-11-01T00:00:00Z') };
     try {
-      await expect(runInWorkspace({ id: 'workspace', kind: 'PRO' }, () => updateEntry('entry', { categoryId: 'category' }))).rejects.toThrow();
+      await expect(runInWorkspace({ id: 'workspace', kind: 'PRO' }, () => updateEntry('entry', { categoryIds: ['category'] }))).rejects.toThrow('Élément archivé');
+      ROWS.treasuryEntry = { ...(entry as Record<string, unknown>), categories: [{ id: 'category' }] };
+      expect((await saveOf('treasuryEntry', () => updateEntry('entry', { categoryIds: ['category'] }))).written).toEqual(['categories']);
     } finally {
       ROWS.treasuryCategory = category;
+      ROWS.treasuryEntry = entry;
     }
+  });
+
+  it('the context of an entry: checked (this workspace, not archived), the context only written', async () => {
+    const { queries, written } = await saveOf('treasuryEntry', () => updateEntry('entry', { contextId: 'context' }));
+    expect(queries).toContain('treasuryContext.findMany');
+    expect(written).toEqual(['contextId']);
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PRO' }, () => updateEntry('entry', { contextId: 'unknown' }))).rejects.toThrow('Contexte introuvable.');
+  });
+
+  it('a category missing: refused under the field', async () => {
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PRO' }, () => updateEntry('entry', { categoryIds: ['unknown'] }))).rejects.toThrow('introuvable');
   });
 
   it('an invoice label: its lines kept, its totals not computed again', async () => {
@@ -308,6 +323,21 @@ describe('save of one field of a finance item: the queries it sends, the fields 
     expect(written).toEqual(['amount']);
   });
 
+  it('the categories of a budget: checked, the set only written; none: refused', async () => {
+    const { written } = await saveOf('treasuryBudget', () => updateBudget('budget', { categoryIds: ['category'] }));
+    expect(written).toEqual(['categories']);
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PRO' }, () => updateBudget('budget', { categoryIds: [] }))).rejects.toThrow('Certains champs sont invalides.');
+  });
+
+  it('a category deleted: the budgets it was the only category of deleted first, the others keep theirs', async () => {
+    counter.reset();
+    await runInWorkspace({ id: 'workspace', kind: 'PRO' }, () => deleteCategory('category'));
+    const budgets = counter.queries.find((query) => query.model === 'treasuryBudget' && query.operation === 'deleteMany');
+    expect(budgets?.args).toEqual({ where: { categories: { some: { id: 'category' }, every: { id: 'category' } } } });
+    const operations = counter.queries.map((query) => `${query.model}.${query.operation}`);
+    expect(operations.indexOf('treasuryBudget.deleteMany')).toBeLessThan(operations.indexOf('treasuryCategory.delete'));
+  });
+
   it('a budget made of a single month: its end written with its repetition', async () => {
     expect((await saveOf('treasuryBudget', () => updateBudget('budget', { repeatEvery: null }))).written.sort()).toEqual(['repeatEvery', 'repeatUntil']);
   });
@@ -325,6 +355,7 @@ describe('save of one field of a finance item: the queries it sends, the fields 
     expect(method.queries).not.toContain('treasuryEntry.count');
     expect(method.written).toEqual(['label']);
     const category = await saveOf('treasuryCategory', () => updateCategory('category', { label: 'Prestations' }));
-    expect(category.written).toEqual(expect.arrayContaining(['label', 'direction']));
+    expect(category.written).toContain('label');
+    expect(category.written).not.toContain('direction');
   });
 });

@@ -1,70 +1,87 @@
-import { withArchived, type ColumnChoice } from '../../../components/data-table/table/data-table';
-import { lineageOf, LEVEL } from '@ordo/shared';
-import type { TreasuryDirection } from '@ordo/shared';
-import { categoryOptions as treeCategoryOptions, categoryTree as treeCategoryTree, type PlacedCategory } from '../../../components/tree/category-tree';
+import { multiValues, withArchived, type ColumnChoice, type DataColumn } from '../../../components/data-table/table/data-table';
+import { categoryGroups, categoryOptions as treeCategoryOptions } from '../../../components/tree/category-tree';
 import { type TreeOption } from '../../../components/tree/tree-select';
 import type { TreasuryCategory } from '../api';
 import { unarchived } from '../../../lib/archive';
+import { collator } from '../../../lib/text';
 
-export { categoryPaths } from '../../../components/tree/category-tree';
-
-/**
- * Categories of a direction in tree order (each category followed by its sub-categories, in their manual order then by
- * name), as the generic tree.
- * @param {readonly TreasuryCategory[]} categories All categories.
- * @param {TreasuryDirection} [direction] Direction kept; both when omitted. Optional.
- * @returns {PlacedCategory<TreasuryCategory>[]} Placed categories.
- */
-export function categoryTree(categories: readonly TreasuryCategory[], direction?: TreasuryDirection): PlacedCategory<TreasuryCategory>[] {
-  return treeCategoryTree(categories.filter((category) => !direction || category.direction === direction));
-}
+export { categoryPaths, categoryTree } from '../../../components/tree/category-tree';
 
 /**
- * Select options of the categories of a direction, in tree order (treeSelectProps), as the generic tree. Archived
- * categories are not offered (greyed out above sub-categories offered), except the current value(s).
+ * Select options of the categories, in tree order (treeSelectProps), as the generic tree. Archived categories are not
+ * offered (greyed out above sub-categories offered), except the current value(s).
  * @param {readonly TreasuryCategory[]} categories All categories.
- * @param {TreasuryDirection} direction Direction.
  * @param {string} [exclude] Category left out with its sub-categories (a category cannot be its own parent). Optional.
  * @param {string | readonly (string | null | undefined)[] | null} [keep] Current value(s), offered even when archived. Optional.
  * @returns {TreeOption[]} Options.
  */
-export function categoryOptions(categories: readonly TreasuryCategory[], direction: TreasuryDirection, exclude?: string, keep?: string | readonly (string | null | undefined)[] | null): TreeOption[] {
+export function categoryOptions(categories: readonly TreasuryCategory[], exclude?: string, keep?: string | readonly (string | null | undefined)[] | null): TreeOption[] {
   const offered = new Set(unarchived(categories, keep).map((category) => category.id));
-  return treeCategoryOptions(
-    categories.filter((category) => category.direction === direction),
-    exclude,
-    (id) => offered.has(id),
-  );
+  return treeCategoryOptions(categories, exclude, (id) => offered.has(id));
 }
 
 /**
- * Choices of a column filter on the categories, spending then income, in tree order: all of them (archived ones keep
- * their labels), the archived flagged so the filter offers them only while they are in it.
+ * Choices of a column filter on the categories, in tree order: all of them (archived ones keep their labels), the
+ * archived flagged so the filter offers them only while they are in it.
  * @param {readonly TreasuryCategory[]} categories All categories.
  * @returns {ColumnChoice[]} Choices.
  */
 export function categoryChoices(categories: readonly TreasuryCategory[]): ColumnChoice[] {
-  const all = categories.map((category) => category.id);
-  return withArchived([...categoryOptions(categories, 'OUT', undefined, all), ...categoryOptions(categories, 'IN', undefined, all)], categories);
+  return withArchived(
+    categoryOptions(
+      categories,
+      undefined,
+      categories.map((category) => category.id),
+    ),
+    categories,
+  );
 }
 
 /**
- * Full paths of a category and of its parents, from the category up (« A › B », « A »).
- * @param {Map<string, TreasuryCategory>} byId Categories by id.
- * @param {string | null} id Category id.
+ * Some categories (a set) with their full paths, sorted by path: what a cell lists, one under the other.
+ * @param {ReadonlyMap<string, string>} paths Full path of each category, by id (`categoryPaths`).
+ * @param {readonly string[]} ids Categories.
+ * @returns {{ id: string, label: string }[]} Categories known, each once.
+ */
+export function categorySetItems(paths: ReadonlyMap<string, string>, ids: readonly string[]): { id: string; label: string }[] {
+  return [...new Set(ids)]
+    .map((id) => ({ id, label: paths.get(id) ?? '' }))
+    .filter((item) => item.label)
+    .sort((a, b) => collator.compare(a.label, b.label));
+}
+
+/**
+ * Full paths of some categories (a set), sorted (`categorySetItems`).
+ * @param {ReadonlyMap<string, string>} paths Full path of each category, by id (`categoryPaths`).
+ * @param {readonly string[]} ids Categories.
  * @returns {string[]} Paths.
  */
-export function categoryPathLineage(byId: ReadonlyMap<string, TreasuryCategory>, id: string | null): string[] {
-  const names = categoryLineage(byId, id).reverse();
-  return names.map((_, index) => names.slice(0, index + 1).join(LEVEL)).reverse();
+export function categorySetPaths(paths: ReadonlyMap<string, string>, ids: readonly string[]): string[] {
+  return categorySetItems(paths, ids).map((item) => item.label);
 }
 
 /**
- * Names of a category and of its parents, from the category up.
- * @param {Map<string, TreasuryCategory>} byId Categories by id.
- * @param {string | null} id Category id.
- * @returns {string[]} Names.
+ * Column « Catégories » of a table of the treasury (entries, lines, budgets): the categories of a row one under the
+ * other (by path), sorted by them, filtered on several (a row matches when it has one of those chosen), grouped in
+ * their tree (a row in each of its groups; none: « Sans catégorie »), changed on a selection (`bulk`).
+ * @param {readonly TreasuryCategory[]} categories All categories.
+ * @param {ReadonlyMap<string, string>} paths Full path of each category, by id (`categoryPaths`).
+ * @param {(row: R) => readonly string[]} idsOf Categories of a row.
+ * @param {Partial<DataColumn<R>>} [options] Fields of its own (its id, `locked`…). Optional.
+ * @returns {DataColumn<R>} Column.
  */
-export function categoryLineage(byId: ReadonlyMap<string, TreasuryCategory>, id: string | null): string[] {
-  return lineageOf(byId, id).map((category) => category.label);
+export function categoriesColumn<R>(categories: readonly TreasuryCategory[], paths: ReadonlyMap<string, string>, idsOf: (row: R) => readonly string[], options: Partial<DataColumn<R>> = {}): DataColumn<R> {
+  const names = (row: R) => categorySetPaths(paths, idsOf(row));
+  return {
+    id: 'category',
+    bulk: true,
+    label: 'Catégories',
+    size: 180,
+    sortValue: (row) => names(row).join(', ') || null,
+    ...multiValues(names),
+    filter: { kind: 'choices', value: (row) => [...idsOf(row)], options: categoryChoices(categories) },
+    groupTree: categoryGroups(categories),
+    groupNoneLabel: 'Sans catégorie',
+    ...options,
+  };
 }
