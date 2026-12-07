@@ -2,14 +2,13 @@ import {
   DEFAULT_SCHEDULE_DISPLAY,
   treasuryContextSchema,
   treasuryRelationSchema,
-  type ContextEphemeris,
   type TreasuryContextInput,
   type TreasuryRelationInput,
   personNameSchema,
 } from '@ordo/shared';
-import { prisma, unscopedPrisma } from '../../db';
-import { type Contributor, type TreasuryContext, type TreasuryRelation, type WorkSchedule } from '../../generated/prisma/client';
-import { scheduleRule, scheduleTypes } from '../calendar/work-schedules';
+import { prisma } from '../../db';
+import { type Contributor, type TreasuryContext, type TreasuryRelation } from '../../generated/prisma/client';
+import { scheduleTypes } from '../calendar/work-schedules';
 import { currentWorkspaceId } from '../../workspace-context';
 import { clientError, fieldError, isUniqueConflict, orNotFound, parseField, parseInput } from '../../graphql/errors';
 import { createContributor, freeHandle } from '../projects/contributors';
@@ -109,19 +108,6 @@ export async function saveContext(id: string | null, input: TreasuryContextInput
   if (context.scheduleType.workspaceId !== currentWorkspaceId()) throw clientError('BAD_USER_INPUT', 'Ce contexte est partagé par un autre espace : modifiez-le dans son agenda.');
   await scheduleTypes.update(context.scheduleTypeId, data);
   return context;
-}
-
-/**
- * Éphémérides of the contexts of this workspace (those of their kinds, of other workspaces too for a shared one,
- * archived ones included): the periods of the contexts, what `contextPlanner` proposes from.
- * @returns {Promise<(ContextEphemeris & { schedule: WorkSchedule })[]>} Éphémérides (rule and row), with their context here.
- */
-export async function contextEphemerides(): Promise<(ContextEphemeris & { schedule: WorkSchedule })[]> {
-  const contexts = await prisma.treasuryContext.findMany({ select: { id: true, scheduleTypeId: true } });
-  if (!contexts.length) return [];
-  const contextOf = new Map(contexts.map((context) => [context.scheduleTypeId, context.id]));
-  const schedules = await unscopedPrisma.workSchedule.findMany({ where: { typeId: { in: [...contextOf.keys()] }, ephemeris: true }, orderBy: [{ startDate: 'asc' }, { createdAt: 'asc' }] });
-  return schedules.map((schedule) => ({ contextId: contextOf.get(schedule.typeId!)!, rule: scheduleRule(schedule), schedule }));
 }
 
 /**

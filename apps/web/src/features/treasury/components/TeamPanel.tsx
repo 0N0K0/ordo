@@ -225,7 +225,7 @@ function Contexts() {
       <SettingsList
         {...kind}
         title="Contextes"
-        description={`Une même dépense ne compte pas pareil en vacances ou au quotidien. Une ligne sans contexte est du « ${EVERYDAY_CONTEXT} ». Chaque contexte est un type d’éphémérides de l’agenda : les lignes des mouvements datés pendant l’une de ses éphémérides prennent ce contexte (modifiable).`}
+        description={`Une même dépense ne compte pas pareil en vacances ou au quotidien. Une ligne sans contexte est du « ${EVERYDAY_CONTEXT} ». Chaque contexte est un type d’éphémérides de l’agenda ; vous le choisissez vous-même sur chaque ligne.`}
         noun="le contexte"
         items={(types ?? []).filter((type) => type.budgetContext)}
         headerActions={

@@ -8,7 +8,6 @@ import {
   monthOfDay,
   parseDay,
   parseOptionalDay,
-  contextPlanner,
   splitAmounts,
   type TreasuryBudgetInput,
   treasuryBudgetSchema,
@@ -19,7 +18,6 @@ import { parisToday } from '../../today';
 import type { TreasuryBudget } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
 import { assertContextsActive } from './treasury-contexts';
-import { contextEphemerides } from './treasury-team';
 import { occurringForecast, REALIZED_DAYS, treasuryProjection } from './treasury';
 import { assertExists, deleteOrNotFound } from '../core/lookup';
 import { assertActive, findActive } from '../core/archive';
@@ -152,14 +150,11 @@ export async function deleteBudget(id: string): Promise<void> {
  */
 export async function budgetReport(from: string, to: string, meId: string | null, today: string = parisToday()): Promise<BudgetReportRow[]> {
   const me = meId ?? 'me';
-  const [budgets, categories, ephemerides] = await Promise.all([
+  const [budgets, categories] = await Promise.all([
     prisma.treasuryBudget.findMany({ where: { archivedAt: null, month: { lte: parseDay(`${to}-01`) } } }),
     prisma.treasuryCategory.findMany({ select: { id: true, parentId: true } }),
-    contextEphemerides(),
   ]);
   const parentOf = new Map(categories.map((category) => [category.id, category.parentId]));
-  // The context of a day: that of its éphémérides; none when several contexts cover it.
-  const planned = contextPlanner(ephemerides);
   const keyOf = (month: string, key: Key) => joinedKey(month, key.memberId, key.relationId, key.contextId, key.categoryId);
   /**
    * Who a budget or a line is for: its relation, or its member (the app user when none).
@@ -233,19 +228,20 @@ export async function budgetReport(from: string, to: string, meId: string | null
         (line, index) =>
           !line.loan && add(line.date && kind === 'actual' ? formatDay(line.date) : day, { ...whom(line), contextId: line.contextId, categoryId: line.categoryId }, amounts[index], kind),
       );
-      // What the lines leave, or the whole entry: the app user's, in the context planned that day.
-      add(day, { memberId: me, relationId: null, contextId: planned(day), categoryId: lines.length ? null : entry.categoryId }, remainder, kind);
+      // What the lines leave, or the whole entry: the app user's, without context (everyday spending).
+      // A context is only ever chosen by the user: what no line gives one counts as everyday spending.
+      add(day, { memberId: me, relationId: null, contextId: null, categoryId: lines.length ? null : entry.categoryId }, remainder, kind);
     }
   }
   // What is expected of the invoices (due on final and imported ones, coming recurring ones) and credit notes, in
-  // the categories set for them: forecast of the app user, in the context planned that day (overdue: today).
+  // the categories set for them: forecast of the app user, without context (overdue: today).
   const company = await invoiceCategories();
   if (today <= lastDayOfMonth(to)) {
     const { items } = await treasuryProjection(today, today, lastDayOfMonth(to));
     for (const item of items) {
       if (item.kind === 'FORECAST' || item.kind === 'ACTUAL') continue;
       const categoryId = item.amount < 0 ? company.creditNoteCategoryId : company.invoiceCategoryId;
-      add(item.date, { memberId: me, relationId: null, contextId: planned(item.date), categoryId }, item.amount, 'forecast');
+      add(item.date, { memberId: me, relationId: null, contextId: null, categoryId }, item.amount, 'forecast');
     }
   }
   return [...rows.values()].sort((a, b) => a.month.localeCompare(b.month) || Number(b.budgeted) - Number(a.budgeted));

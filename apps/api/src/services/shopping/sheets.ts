@@ -30,7 +30,7 @@ import { clientError, isUniqueConflict, notFound, orNotFound, parseInput } from 
 import { BY_POSITION, BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
 import { copyOf, findEditableList } from './shopping';
 import { assertPeople, peopleData, peopleIds, withPeople } from './people';
-import { syncChecklistStock } from './stock';
+import { releaseChecklistStock, syncChecklistStock } from './stock';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, assertNotArchived, assertActive, refuseArchived, activeIds, findActive } from '../core/archive';
 import { assertActiveRefs, type ShoppingRefs } from './refs';
@@ -145,13 +145,21 @@ async function assertCategories(ids: string[], current: string[] = []): Promise<
  * @returns {Promise<Sheet>} Sheet.
  */
 export async function createSheet(input: SheetInput): Promise<Sheet> {
+  const data = await newSheetData(input);
+  return prisma.sheet.create({ data: { ...data, position: await nextPositionIn('sheet') } });
+}
+
+/**
+ * Columns of a new sheet, checked: its project and categories not archived, but those kept (already its own, a copy).
+ * @param {SheetInput} input Sheet.
+ * @param {{ projectId: string | null, categoryIds: string[] } | null} [kept] Project and categories kept even archived. Optional. Default = none.
+ * @returns {Promise<object>} Columns, without position.
+ */
+async function newSheetData(input: SheetInput, kept: { projectId: string | null; categoryIds: string[] } | null = null) {
   const data = parseInput(sheetSchema, input);
-  await assertActive(prisma.project, data.projectId, 'Projet', { field: 'projectId' });
-  const categories = await assertCategories(data.categoryIds);
-  const position = await nextPositionIn('sheet');
-  return prisma.sheet.create({
-    data: { label: data.label, note: data.note || null, projectId: data.projectId, position, categories: { connect: connectIds(categories) } },
-  });
+  await assertActive(prisma.project, data.projectId, 'Projet', { keep: kept?.projectId, field: 'projectId' });
+  const categories = await assertCategories(data.categoryIds, kept?.categoryIds);
+  return { label: data.label, note: data.note || null, projectId: data.projectId, categories: { connect: connectIds(categories) } };
 }
 
 /**
@@ -176,19 +184,22 @@ export async function updateSheet(id: string, changes: Partial<SheetInput>): Pro
 }
 
 /**
- * Copies a sheet (« (copie) ») with its items, last of the list.
+ * Copies a sheet (« (copie) ») with its items and saved timers, last of the list, in one go; its project and categories
+ * are kept even archived.
  * @param {string} id Sheet.
  * @returns {Promise<Sheet>} Copy.
  */
 export async function duplicateSheet(id: string): Promise<Sheet> {
   const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id }, include: { items: { orderBy: BY_POSITION, include: withPeople }, categories: { select: { id: true } } } }), 'Fiche');
   refuseArchived(sheet);
-  const copy = await createSheet({ label: copyName(sheet.label), note: sheet.note, projectId: sheet.projectId, categoryIds: sheet.categories.map((category) => category.id) });
-  // Its saved timers go with it.
-  await prisma.sheet.update({ where: { id: copy.id }, data: { savedCountdowns: await linkedSavedCountdowns('SHEET', id) } });
-  await prisma.$transaction(
-    sheet.items.map((item) =>
-      prisma.sheetItem.create({
+  const categoryIds = sheet.categories.map((category) => category.id);
+  // Its project and categories go with it, even archived (they are already its own).
+  const data = await newSheetData({ label: copyName(sheet.label), note: sheet.note, projectId: sheet.projectId, categoryIds }, { projectId: sheet.projectId, categoryIds });
+  // The sheet, its saved timers and its items at once: a copy is whole or not made.
+  return prisma.$transaction(async (tx) => {
+    const copy = await tx.sheet.create({ data: { ...data, position: await nextPositionIn('sheet', {}, tx), savedCountdowns: await linkedSavedCountdowns('SHEET', id, tx) } });
+    for (const item of sheet.items)
+      await tx.sheetItem.create({
         data: {
           sheetId: copy.id,
           productId: item.productId,
@@ -207,10 +218,9 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
           members: { connect: item.members },
           relations: { connect: item.relations },
         },
-      }),
-    ),
-  );
-  return copy;
+      });
+    return copy;
+  });
 }
 
 /**
@@ -373,6 +383,27 @@ function withSource(sources: SheetSource[], part: SheetPart): SheetSource[] {
     : [...sources, { sheetId: part.sheetId, label: part.sheetLabel, quantity: part.quantity }];
 }
 
+/**
+ * A part of a sheet added to a row that has the same product (or the same label and unit): its quantity added, the sheet
+ * noted with its share. The one sum of the lists made of sheets (checklists, shopping lists).
+ * @param {{ quantity: number | null, sources: SheetSource[] }} row Row.
+ * @param {SheetPart} part Part.
+ * @returns {{ quantity: number | null, sources: SheetSource[] }} Quantity and sources of the row.
+ */
+const summedPart = (row: { quantity: number | null; sources: SheetSource[] }, part: SheetPart): { quantity: number | null; sources: SheetSource[] } => ({
+  quantity: addQuantities(row.quantity, part.quantity),
+  sources: withSource(row.sources, part),
+});
+
+/**
+ * `summedPart` of a stored row (its quantity and its JSON sources as the database keeps them).
+ * @param {Prisma.Decimal | null} quantity Quantity stored.
+ * @param {Prisma.JsonValue} sources Sources stored.
+ * @param {SheetPart} part Part.
+ * @returns {{ quantity: number | null, sources: SheetSource[] }} Quantity and sources of the row.
+ */
+const storedSum = (quantity: Prisma.Decimal | null, sources: Prisma.JsonValue, part: SheetPart) => summedPart({ quantity: fromDecimal(quantity), sources: readSheetSources(sources) }, part);
+
 // Shopping lists ----------------------------------------------------------------------------------------------------
 
 /**
@@ -399,11 +430,12 @@ export async function addSheetToShoppingList(listId: string, sheetId: string, mu
       const key = productKey(part);
       const item = byKey.get(key);
       if (item) {
+        const sum = storedSum(item.quantity, item.sheetSources, part);
         const updated = await tx.shoppingItem.update({
           where: { id: item.id },
           data: {
-            quantity: toDecimal(addQuantities(fromDecimal(item.quantity), part.quantity)),
-            sheetSources: toJson(withSource(readSheetSources(item.sheetSources), part)),
+            quantity: toDecimal(sum.quantity),
+            sheetSources: toJson(sum.sources),
             // Optional only while every sheet it comes from says so.
             optional: item.optional && part.optional,
           },
@@ -631,8 +663,8 @@ function summedRows(parts: SheetPart[]) {
     const key = productKey(part);
     const row = rows.get(key);
     if (row) {
-      row.quantity = addQuantities(row.quantity, part.quantity);
-      row.sources = withSource(row.sources, part);
+      Object.assign(row, summedPart(row, part));
+      // Used up when one of its parts is.
       row.consumable ||= part.consumable;
     } else
       rows.set(key, {
@@ -684,7 +716,8 @@ export async function checklist(owner: SheetOwner): Promise<Checklist | null> {
 }
 
 /**
- * Makes a checklist again from the sheets of its owner (ticks and changes lost).
+ * Makes a checklist again from the sheets of its owner (ticks and changes lost; what its ticked items took out of the
+ * stock given back).
  * @param {string} id Checklist.
  * @returns {Promise<Checklist>} Checklist.
  */
@@ -693,6 +726,8 @@ export async function resetChecklist(id: string): Promise<Checklist> {
   await assertChecklistsOpen({ id });
   const parts = (await sheetPartsOf(ownerScope(list))) ?? [];
   return prisma.$transaction(async (tx) => {
+    // What its ticked items took out of the stock is given back.
+    await releaseChecklistStock(tx, (await tx.checklistItem.findMany({ where: { listId: id }, select: { id: true } })).map((item) => item.id));
     await tx.checklistItem.deleteMany({ where: { listId: id } });
     return tx.checklist.update({ where: { id }, data: { items: { create: summedRows(parts) } } });
   });
@@ -718,13 +753,17 @@ export async function addSheetToChecklist(id: string, sheetId: string, multiplie
       const key = productKey(part);
       const item = byKey.get(key);
       if (item) {
+        const sum = storedSum(item.quantity, item.sources, part);
         byKey.set(
           key,
-          await tx.checklistItem.update({
-            where: { id: item.id },
-            data: { quantity: toDecimal(addQuantities(fromDecimal(item.quantity), part.quantity)), sources: toJson(withSource(readSheetSources(item.sources), part)) },
-          }),
+          // Used up when one of its parts is, as when the list is made.
+          await tx.checklistItem.update({ where: { id: item.id }, data: { quantity: toDecimal(sum.quantity), sources: toJson(sum.sources), consumable: item.consumable || part.consumable } }),
         );
+        // Ticked already: what it now takes out of the stock follows (the complement goes out).
+        if (item.checkedAt) {
+          await releaseChecklistStock(tx, [item.id]);
+          await syncChecklistStock(tx, [item.id], true);
+        }
       } else {
         byKey.set(
           key,
@@ -774,7 +813,7 @@ export async function addChecklistItem(listId: string, input: SheetItemInput): P
 }
 
 /**
- * Changes an item of a checklist.
+ * Changes an item of a checklist; ticked, the stock follows a change of its product, quantity or « consommable ».
  * @param {string} id Item.
  * @param {SheetItemInput} input Item.
  * @returns {Promise<ChecklistItem>} Item.
@@ -784,7 +823,15 @@ export async function updateChecklistItem(id: string, input: SheetItemInput): Pr
   await assertChecklistsOpen({ id: current.listId });
   const data = parseInput(checklistItemSchema, input);
   await assertProducts([data], current);
-  return prisma.checklistItem.update({ where: { id }, data: itemFields(data) });
+  const stockFields = current.productId !== data.productId || fromDecimal(current.quantity) !== data.quantity || current.consumable !== data.consumable;
+  if (!current.checkedAt || !stockFields) return prisma.checklistItem.update({ where: { id }, data: itemFields(data) });
+  // Ticked: what it took out of the stock is given back, then what it now takes goes out.
+  return prisma.$transaction(async (tx) => {
+    await releaseChecklistStock(tx, [id]);
+    const updated = await tx.checklistItem.update({ where: { id }, data: itemFields(data) });
+    await syncChecklistStock(tx, [id], true);
+    return updated;
+  });
 }
 
 /**
@@ -803,11 +850,15 @@ export async function setChecklistItemsChecked(ids: string[], checked: boolean):
 }
 
 /**
- * Removes an item of a checklist.
+ * Removes an item of a checklist (what it took out of the stock given back).
  * @param {string} id Item.
  * @returns {Promise<void>}
  */
 export async function deleteChecklistItem(id: string): Promise<void> {
   await assertChecklistsOpen({ id: (await findListItem(id)).listId });
-  await prisma.checklistItem.delete({ where: { id } });
+  await prisma.$transaction(async (tx) => {
+    // What it took out of the stock is given back.
+    await releaseChecklistStock(tx, [id]);
+    await tx.checklistItem.delete({ where: { id } });
+  });
 }

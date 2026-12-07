@@ -38,12 +38,10 @@ import { ReminderRef } from '../reminder-fields';
 import { BIRTH_DATE_DESCRIPTION, personDetailsInputFields } from '../person-fields';
 import { currentWorkspace, currentWorkspaceId } from '../../workspace-context';
 import { iconUrl } from '../../services/core/icons';
-import type { ContextEphemeris } from '@ordo/shared';
 import { BY_POSITION, BY_POSITION_NAME } from '../../services/core/ordering';
-import type { TreasuryAccount, WorkSchedule } from '../../generated/prisma/client';
+import type { TreasuryAccount } from '../../generated/prisma/client';
 import { batchedBy } from '../batch';
 import { builder, type InputFields } from '../builder';
-import { WorkScheduleRef } from './calendar';
 import { LabelColorInput } from '../label-inputs';
 import { parisToday } from '../../today';
 import { fromDecimal } from '../../services/core/decimal';
@@ -155,14 +153,6 @@ builder.prismaObject('TreasuryContext', {
       select: { scheduleType: { select: { workspaceId: true, workspace: { select: { label: true } } } } },
       resolve: (context) => (context.scheduleType.workspaceId === currentWorkspaceId() ? null : context.scheduleType.workspace.label),
     }),
-  }),
-});
-
-const ContextEphemerisRef = builder.objectRef<ContextEphemeris & { schedule: WorkSchedule }>('TreasuryContextEphemeris').implement({
-  description: 'Éphéméride of the kind of a context: one of its periods (the lines dated on its days get the context proposed).',
-  fields: (t) => ({
-    contextId: t.exposeID('contextId'),
-    schedule: t.field({ type: WorkScheduleRef, description: 'The éphéméride (of another workspace for a shared context).', resolve: (item) => item.schedule }),
   }),
 });
 
@@ -884,11 +874,6 @@ builder.queryFields((t) => ({
     type: ['TreasuryContext'],
     description: 'Contexts of this workspace (its kinds « Sert de contexte au budget », and those shared by the other workspaces), in the order of their kinds.',
     resolve: (query) => prisma.treasuryContext.findMany({ ...query, orderBy: BY_POSITION.map((order) => ({ scheduleType: order })) }),
-  }),
-  treasuryContextEphemerides: t.field({
-    type: [ContextEphemerisRef],
-    description: 'Éphémérides of the kinds of the contexts (archived ones too): their periods.',
-    resolve: () => team.contextEphemerides(),
   }),
   overdueInvoices: t.prismaField({
     type: ['AccountingDocument'],

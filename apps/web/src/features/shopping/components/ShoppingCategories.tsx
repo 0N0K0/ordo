@@ -1,29 +1,20 @@
 import { Badge } from '@mantine/core';
-import { countBy } from '@ordo/shared';
 import { SettingsList } from '../../../components/settings/SettingsList';
-import { useSheets } from '../../sheets/api';
-import { useStockItems } from '../../stock/api';
-import { useShoppingData, useShoppingLists, useShoppingMutations } from '../api';
+import { useCategoryUsage, useShoppingData, useShoppingMutations } from '../api';
 import { useShoppingCategoryItems } from '../hooks/use-settings-items';
 
 /**
  * Categories of the products, as a tree: add a category or a sub-category, edit (name, color — the one of its parent
  * by default —, image, parent and base lists it is offered in), delete, put one under another by drag and drop. Each
- * one counts the products, items of lists, items of sheets and articles of the stock in it. In the settings of the
- * shopping, of the sheets and of the stock.
+ * one counts the rows in it, everywhere (`useCategoryUsage`: products, items of lists, of sheets, of checklists and
+ * articles of the stock). In the settings of the shopping, of the sheets and of the stock.
  * @returns {JSX.Element} Manager.
  */
 export function ShoppingCategories() {
   const { deleteCategory, moveCategory } = useShoppingMutations();
   const kind = useShoppingCategoryItems();
   const { data } = useShoppingData();
-  const { data: lists } = useShoppingLists();
-  const { data: sheets } = useSheets();
-  const { data: stockItems } = useStockItems();
-  const usage = countBy(
-    [...(data?.shoppingProducts ?? []), ...(lists ?? []).flatMap((list) => list.items), ...(sheets ?? []).flatMap((sheet) => sheet.items), ...(stockItems ?? [])],
-    (row) => row.categoryId,
-  );
+  const { data: usage } = useCategoryUsage();
   const baseListNames = new Map((data?.shoppingBaseLists ?? []).map((baseList) => [baseList.id, baseList.label]));
   return (
     <SettingsList

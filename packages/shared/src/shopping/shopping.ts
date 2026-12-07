@@ -23,6 +23,12 @@ const priceSchema = z.number({ error: 'Montant attendu.' }).min(0, 'Le prix ne p
 export type ShoppingStoreInput = LabelFormValues;
 
 /** Category of products, in a tree. */
+/** Most members, and most relations, an article is for (a product, an item of a list, of a sheet, of the stock). */
+export const BENEFICIARIES_MAX = 50;
+
+/** Members or relations an article is for: `BENEFICIARIES_MAX` at most. */
+export const beneficiariesSchema = z.array(z.string()).max(BENEFICIARIES_MAX);
+
 export const shoppingCategorySchema = z.object({
   label: requiredText(),
   color: optionalColorSchema,
@@ -43,9 +49,9 @@ const shoppingFields = {
   unitId: unitIdSchema,
   unitPrice: priceSchema,
   /** Members of the team or household it is for. */
-  memberIds: z.array(z.string()).max(50).default([]),
+  memberIds: beneficiariesSchema.default([]),
   /** Relations (out of the team or household) it is for. */
-  relationIds: z.array(z.string()).max(50).default([]),
+  relationIds: beneficiariesSchema.default([]),
   /** Perishable: kept in a storage mode until a "best before" date (both ignored otherwise). */
   perishable: z.boolean().default(false),
   storageId: z.string().nullable().default(null),

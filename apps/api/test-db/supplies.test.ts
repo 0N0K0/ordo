@@ -80,7 +80,7 @@ describe('unités', () => {
       const checklist = await prisma.checklist.create({ data: {} });
       await prisma.checklistItem.create({ data: { listId: checklist.id, label: 'Thé', unitId: unit.id } });
     });
-    expect(await inWorkspace(unitUsage)).toEqual([{ unitId: unit.id, count: 5 }]);
+    expect(await inWorkspace(unitUsage)).toEqual([{ id: unit.id, count: 5 }]);
 
     await inWorkspace(() => updateUnit(unit.id, { label: 'poche' }));
     const units = () =>
@@ -96,7 +96,7 @@ describe('unités', () => {
         ).flatMap((rows) => rows.map((row) => row.unit?.label ?? null)),
       );
     expect(await units()).toEqual(['poche', 'poche', 'poche', 'poche', 'poche']);
-    expect(await inWorkspace(unitUsage)).toEqual([{ unitId: unit.id, count: 5 }]);
+    expect(await inWorkspace(unitUsage)).toEqual([{ id: unit.id, count: 5 }]);
 
     await inWorkspace(() => deleteUnit(unit.id));
     expect(await units()).toEqual([null, null, null, null, null]);

@@ -12,7 +12,6 @@ import { changedAmountOn, itemExceptionsSchema } from '../dates/rule-exceptions'
 import { daySchema, isRealDay } from '../dates/times';
 import { colorSchema, optionalColorSchema } from '../core/workspace';
 import { twoDigits } from '../core/numbers';
-import { plannedSlots, type WorkScheduleRule } from '../calendar/work-schedules';
 import { personDetailsChangesSchema } from '../people/person-details';
 
 /** Documents a tracking status applies to: quotes or invoices. */
@@ -173,35 +172,6 @@ export const treasuryContextSchema = z.object({
 /** Name of the absence of context: everyday spending. */
 export const EVERYDAY_CONTEXT = 'Quotidien';
 export type TreasuryContextInput = z.input<typeof treasuryContextSchema>;
-
-/** Éphéméride of a kind that is a context of the budget: one of the periods of that context. */
-export interface ContextEphemeris {
-  contextId: string;
-  rule: WorkScheduleRule;
-}
-
-/**
- * Context proposed on a day, from the éphémérides of the contexts (they replace the planned periods): the
- * context of the éphémérides with slots that day (whole day or hours) when they all are of one context (several of it
- * still are one), none when several contexts cover the day (two contexts at once: the user chooses) or
- * none does (everyday spending). The answer of each day is kept.
- * @param {readonly ContextEphemeris[]} ephemerides Éphémérides of the contexts.
- * @returns {(date: string) => string | null} Context id of a day.
- */
-export function contextPlanner(ephemerides: readonly ContextEphemeris[]): (date: string) => string | null {
-  const byDay = new Map<string, string | null>();
-  return (date) => {
-    if (!byDay.has(date)) {
-      const covering = new Set(
-        ephemerides
-          .filter(({ rule }) => rule.startDate <= date && (!rule.endDate || date <= rule.endDate) && plannedSlots([rule], date, date).length > 0)
-          .map(({ contextId }) => contextId),
-      );
-      byDay.set(date, covering.size === 1 ? [...covering][0] : null);
-    }
-    return byDay.get(date) ?? null;
-  };
-}
 
 const monthSchema = z.string().regex(/^\d{4}-\d{2}$/, 'Mois invalide.');
 

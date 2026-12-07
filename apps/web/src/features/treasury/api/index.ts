@@ -45,8 +45,6 @@ export function counterpartyItems(counterparties: readonly TreasuryCounterparty[
 export type TreasuryMember = TreasurySettingsQuery['treasuryMembers'][number];
 export type TreasuryContext = TreasurySettingsQuery['treasuryContexts'][number];
 export type TreasuryRelation = TreasurySettingsQuery['treasuryRelations'][number];
-/** Éphéméride of the kind of a context: one of its periods. */
-export type TreasuryContextEphemeris = TreasurySettingsQuery['treasuryContextEphemerides'][number];
 export type TreasuryEntryLine = TreasuryEntry['lines'][number];
 
 export { treasuryKey, treasurySettingsKey };
@@ -285,17 +283,6 @@ const SettingsDocument = graphql(`
     }
     treasuryRelations {
       ...TreasuryRelationFields
-    }
-    treasuryContextEphemerides {
-      contextId
-      schedule {
-        id
-        label
-        startDate
-        endDate
-        cases
-        exceptions
-      }
     }
   }
 `);
