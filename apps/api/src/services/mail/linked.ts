@@ -3,14 +3,14 @@ import type { ParsedMail } from 'mailparser';
 import { simpleParser } from 'mailparser';
 import { prisma } from '../../db';
 import type { MailMessage } from '../../generated/prisma/client';
-import { errorMessage } from '../../graphql/errors';
+import { errorMessage, orNotFound } from '../../graphql/errors';
 import { attachmentData, attachmentUrl } from '../core/attachments';
 import { isInbox, withImap, withMailbox } from './imap';
 import { findSpecialFolder } from './organize';
 import { bareMessageId, fetchParsed, messageHtml, parsedAddresses } from './reader';
 import { schedulePerWorkspace } from '../workspaces/workspaces';
 import { deleteOrNotFound } from '../core/lookup';
-import { assertActive } from '../core/archive';
+import { assertActive, refuseArchived } from '../core/archive';
 import { NO_SUBJECT, UNNAMED_FILE } from '@ordo/shared';
 
 /**
@@ -91,11 +91,14 @@ export async function linkMessage(accountId: string, folder: string, uid: number
 }
 
 /**
- * Unlinks a mail from its project (the copy is deleted; the mail stays in its mailbox).
+ * Unlinks a mail from its project (the copy is deleted; the mail stays in its mailbox); refused in an archived project
+ * (read only).
  * @param {string} id Copy id.
  * @returns {Promise<void>}
  */
 export async function unlinkMail(id: string): Promise<void> {
+  const copy = await orNotFound(prisma.mailMessage.findUnique({ where: { id }, select: { project: { select: { archivedAt: true } } } }), 'Mail');
+  refuseArchived(copy.project);
   await deleteOrNotFound(prisma.mailMessage, id, 'Mail');
 }
 
@@ -111,16 +114,26 @@ export async function conversationProjects(references: string[], projectId: stri
 }
 
 /**
- * Stores a mail sent from Ordo in the projects of its conversation.
+ * Stores a mail sent from Ordo in the projects of its conversation; the copy into one project that fails (deleted
+ * meanwhile…) is logged and leaves the others.
  * @param {Buffer} raw Raw sent message.
  * @param {string} accountId Sending account.
  * @param {string[]} projectIds Projects.
- * @returns {Promise<void>}
+ * @returns {Promise<string[]>} Projects it was copied into.
  */
-export async function copySentToProjects(raw: Buffer, accountId: string, projectIds: string[]): Promise<void> {
-  if (projectIds.length === 0) return;
+export async function copySentToProjects(raw: Buffer, accountId: string, projectIds: string[]): Promise<string[]> {
+  if (projectIds.length === 0) return [];
   const parsed = await simpleParser(raw);
-  for (const projectId of projectIds) await copyToProject(parsed, { projectId, accountId, sent: true });
+  const copied: string[] = [];
+  for (const projectId of projectIds) {
+    try {
+      await copyToProject(parsed, { projectId, accountId, sent: true });
+      copied.push(projectId);
+    } catch (error) {
+      console.warn('Copie dans un projet impossible.', error);
+    }
+  }
+  return copied;
 }
 
 let following = false;

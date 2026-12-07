@@ -276,6 +276,22 @@ const SaveDraftInput = builder.inputType('SaveMailDraftInput', {
   }),
 });
 
+const MailDeletion = builder.objectRef<reader.MailDeletion>('MailDeletion').implement({
+  fields: (t) => ({
+    forGood: t.exposeBoolean('forGood'),
+    lostComments: t.exposeInt('lostComments'),
+  }),
+});
+
+const TrashedMails = builder.objectRef<reader.TrashedMails>('TrashedMails').implement({
+  fields: (t) => ({
+    count: t.exposeInt('count'),
+    uids: t.exposeIntList('uids'),
+    uidValidity: t.exposeString('uidValidity', { nullable: true }),
+    messageIds: t.exposeStringList('messageIds'),
+  }),
+});
+
 const SavedDraft = builder.objectRef<drafts.SavedDraft>('SavedMailDraft').implement({
   fields: (t) => ({
     accountId: t.exposeID('accountId'),
@@ -439,6 +455,22 @@ builder.queryFields((t) => ({
     args: { projectId: t.arg.id({ required: true }) },
     resolve: (query, _root, { projectId }) => prisma.mailMessage.findMany({ ...query, where: { projectId }, orderBy: { date: 'desc' } }),
   }),
+  mailDeletion: t.field({
+    type: MailDeletion,
+    description: 'What deleting mails would do: moved to the trash, or deleted for good with some comments.',
+    args: { accountId: t.arg.id({ required: true }), folder: t.arg.string({ required: true }), uids: t.arg.intList({ required: true }) },
+    resolve: (_root, { accountId, folder, uids }) => reader.mailDeletion(accountId, folder, uids),
+  }),
+  mailFolderLostComments: t.int({
+    description: 'Number of comments lost with a folder deleted (its mails and those of its sub-folders).',
+    args: { accountId: t.arg.id({ required: true }), path: t.arg.string({ required: true }) },
+    resolve: (_root, { accountId, path }) => organize.folderLostComments(accountId, path),
+  }),
+  keptProjectMails: t.idList({
+    description: 'Copies of the mails of a project kept in Ordo only (no mail account, or the mail gone from the server): shown from their copy.',
+    args: { projectId: t.arg.id({ required: true }) },
+    resolve: (_root, { projectId }) => searches.keptMailCopies(projectId),
+  }),
 }));
 
 builder.mutationFields((t) => {
@@ -546,10 +578,22 @@ builder.mutationFields((t) => {
       args: { id: t.arg.id({ required: true }) },
       resolve: (_root, { id }) => done(scheduled.cancelScheduled(id)),
     }),
-    deleteMails: t.boolean({
-      description: 'Moves mails to the trash (deletes them for good from the trash).',
+    deleteMails: t.field({
+      type: TrashedMails,
+      description: 'Moves mails to the trash (deletes them for good from the trash); returns those moved to the trash, to put them back.',
       args: mailsArgs(),
-      resolve: (_root, { accountId, folder, uids }) => done(reader.deleteMessages(accountId, folder, uids)),
+      resolve: (_root, { accountId, folder, uids }) => reader.deleteMessages(accountId, folder, uids),
+    }),
+    restoreMails: t.int({
+      description: 'Puts mails moved to the trash back into the folder they come from (a deletion undone); returns how many.',
+      args: {
+        accountId: t.arg.id({ required: true }),
+        folder: t.arg.string({ required: true }),
+        uids: t.arg.intList({ required: true }),
+        uidValidity: t.arg.string(),
+        messageIds: t.arg.stringList({ required: true }),
+      },
+      resolve: (_root, { accountId, folder, uids, uidValidity, messageIds }) => reader.restoreMessages(accountId, folder, { uids, uidValidity: uidValidity ?? null, messageIds }),
     }),
     linkMail: t.prismaField({
       type: 'MailMessage',

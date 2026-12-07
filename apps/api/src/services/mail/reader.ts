@@ -5,8 +5,8 @@ import { prisma } from '../../db';
 import { assertNotArchived } from '../core/archive';
 import { clientError, notFound } from '../../graphql/errors';
 import { folderLabel, INBOX, isInbox, isSelectable, selectableFolders, withImap, withMailbox } from './imap';
-import { findSpecialFolder, forgetMailComments } from './organize';
-import { DONE_KEYWORD, keywordLabel, messageIdsOf, takesKeywords } from './keywords';
+import { findSpecialFolder, forgetMailComments, lostMailComments, trashFor } from './organize';
+import { DONE_KEYWORD, keywordLabel, messageIdsOf, takesKeywords, uidsByMessageIds } from './keywords';
 import { sanitizeMailHtml } from './sanitize';
 
 export const PAGE_SIZE = 50;
@@ -464,29 +464,107 @@ export async function setSeen(accountId: string, folder: string, uids: number[],
   });
 }
 
+/** Mails moved to the trash, as found there to put them back. */
+export interface TrashedMails {
+  /** Mails moved to the trash (0 when deleted for good). */
+  count: number;
+  /** Their UIDs in the trash (servers with UIDPLUS), else none. */
+  uids: number[];
+  /** UIDVALIDITY of the trash those UIDs belong to, or null. */
+  uidValidity: string | null;
+  /** Their Message-IDs (those that have one): found by them without UIDs. */
+  messageIds: string[];
+}
+
 /**
  * Deletes messages: moved to the trash, or removed for good when already in it (or without a trash), with their
  * comments (`forgetMailComments`).
  * @param {string} accountId Account.
  * @param {string} folder Folder path.
  * @param {number[]} uids Message UIDs.
- * @returns {Promise<void>}
+ * @returns {Promise<TrashedMails>} The mails moved to the trash, to put them back (none when deleted for good).
  */
-export async function deleteMessages(accountId: string, folder: string, uids: number[]): Promise<void> {
+export async function deleteMessages(accountId: string, folder: string, uids: number[]): Promise<TrashedMails> {
   await assertNotArchived('MAIL_ACCOUNT', accountId);
-  const gone = await withImap(accountId, async (client) => {
-    const trash = await findSpecialFolder(client, '\\Trash');
+  const { trashed, gone } = await withImap(accountId, async (client) => {
+    const trash = await trashFor(client, folder);
     return withMailbox(client, folder, async () => {
-      if (trash && trash !== folder) {
-        await client.messageMove(uids, trash, { uid: true });
-        return [];
+      const ids = [...(await messageIdsOf(client, uids)).values()];
+      if (trash) {
+        const moved = await client.messageMove(uids, trash, { uid: true });
+        // Their new UIDs in the trash, when the server tells them (UIDPLUS).
+        const map = moved ? moved.uidMap : undefined;
+        const trashUids = map ? uids.map((uid) => map.get(uid)).filter((uid): uid is number => uid !== undefined) : [];
+        const uidValidity = moved && trashUids.length && moved.uidValidity !== undefined ? String(moved.uidValidity) : null;
+        return { trashed: { count: uids.length, uids: uidValidity ? trashUids : [], uidValidity, messageIds: ids }, gone: [] };
       }
-      const ids = await messageIdsOf(client, uids);
       await client.messageDelete(uids, { uid: true });
-      return [...ids.values()];
+      return { trashed: { count: 0, uids: [], uidValidity: null, messageIds: [] }, gone: ids };
     });
   });
   await forgetMailComments(gone);
+  return trashed;
+}
+
+/** What deleting mails does: moved to the trash, or deleted for good with some comments. */
+export interface MailDeletion {
+  /** Deleted for good (they are in the trash, or the account has none). */
+  forGood: boolean;
+  /** Comments lost with them (deleted for good only). */
+  lostComments: number;
+}
+
+/**
+ * What deleting mails would do (asked before a deletion for good, to confirm it).
+ * @param {string} accountId Account.
+ * @param {string} folder Folder path.
+ * @param {number[]} uids Message UIDs.
+ * @returns {Promise<MailDeletion>} Deletion.
+ */
+export async function mailDeletion(accountId: string, folder: string, uids: number[]): Promise<MailDeletion> {
+  const ids = await withImap(accountId, async (client) => ((await trashFor(client, folder)) ? null : withMailbox(client, folder, () => messageIdsOf(client, uids))));
+  return ids ? { forGood: true, lostComments: await lostMailComments([...ids.values()]) } : { forGood: false, lostComments: 0 };
+}
+
+/**
+ * UIDs in the open trash of mails moved there: by their UIDs when the trash is still the same (UIDVALIDITY), those
+ * still there; else by their Message-ID, exactly (an IMAP search of a header matches a part of it), the latest one of
+ * each Message-ID only.
+ * @param {ImapFlow} client Client with the trash open.
+ * @param {Pick<TrashedMails, 'uids' | 'uidValidity' | 'messageIds'>} mails Mails moved to the trash.
+ * @returns {Promise<number[]>} UIDs.
+ */
+async function trashedUids(client: ImapFlow, { uids, uidValidity, messageIds }: Pick<TrashedMails, 'uids' | 'uidValidity' | 'messageIds'>): Promise<number[]> {
+  const mailbox = client.mailbox;
+  const current = mailbox && typeof mailbox === 'object' ? String(mailbox.uidValidity) : null;
+  if (uids.length && uidValidity !== null && uidValidity === current) return ((await client.search({ uid: uids.join(',') }, { uid: true })) || []) as number[];
+  const wanted = new Set(messageIds);
+  const latest = new Map<string, number>();
+  for (const [uid, id] of await messageIdsOf(client, await uidsByMessageIds(client, messageIds))) if (wanted.has(id) && uid > (latest.get(id) ?? 0)) latest.set(id, uid);
+  return [...latest.values()];
+}
+
+/**
+ * Puts mails moved to the trash back into a folder (a deletion undone): found by their UIDs in the trash, else by
+ * their Message-IDs (`trashedUids`).
+ * @param {string} accountId Account.
+ * @param {string} folder Folder they come from.
+ * @param {Pick<TrashedMails, 'uids' | 'uidValidity' | 'messageIds'>} mails Mails moved to the trash (as `deleteMessages` gives them).
+ * @returns {Promise<number>} Mails put back (those no longer in the trash left out).
+ */
+export async function restoreMessages(accountId: string, folder: string, mails: Pick<TrashedMails, 'uids' | 'uidValidity' | 'messageIds'>): Promise<number> {
+  await assertNotArchived('MAIL_ACCOUNT', accountId);
+  if (!mails.uids.length && !mails.messageIds.length) return 0;
+  return withImap(accountId, async (client) => {
+    if (!(await client.list()).some((item) => item.path === folder)) throw notFound('Dossier');
+    const trash = await findSpecialFolder(client, '\\Trash');
+    if (!trash) throw notFound('Corbeille');
+    return withMailbox(client, trash, async () => {
+      const uids = await trashedUids(client, mails);
+      if (uids.length) await client.messageMove(uids, folder, { uid: true });
+      return uids.length;
+    });
+  });
 }
 
 /** Refusal of a comment on a draft. */

@@ -293,6 +293,6 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : **boîte mail** lue en IMAP et envoyant en SMTP ; mail **lié** à un projet (copie gardée) ; **dossier de recherche** ; **drapeau** ; **envoi programmé**.
 - **Où** : `MailAccount` (`services/mail/accounts.ts`), `MailMessage` et `MailFolderCursor` (`services/mail/linked.ts`), `MailSearch` (`services/mail/searches.ts`), `MailLabel` (liste de réglages, `services/mail/organize.ts`), `MailMark` (`services/mail/organize.ts`), `ScheduledMail` (`services/mail/scheduled.ts`).
-- **Forme** : boîte : serveurs, mots de passe chiffrés ; mail lié : `projectId`, `messageId`, `to` / `cc` JSON ; dossier de recherche : `criteria` JSON `{ accountIds, scope, state, labelIds, unread, text }` ; envoi programmé : `status` (`PENDING`, `SENDING`, `SENT`, `FAILED`), `sendAt`.
+- **Forme** : boîte : serveurs, mots de passe chiffrés ; mail lié : `projectId`, `messageId`, `to` / `cc` JSON ; dossier de recherche : `criteria` JSON `{ accountIds, scope, state, labelIds, unread, text }` ; envoi programmé : `status` (`PENDING`, `SENDING`, `SENT`, `FAILED`), `sendAt`, `projectId` (clé étrangère, vidée quand le projet est supprimé : l’envoi part sans projet).
 - **Invariants** : un mail lié une fois par projet (`@@unique([projectId, messageId])`) ; une marque par boîte et message ; un curseur par boîte et dossier ; drapeau unique par libellé dans l’espace.
 - **Règles** : [Mails](business-rules/resources/mail.md).

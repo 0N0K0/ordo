@@ -4,9 +4,9 @@ import { nextPositionIn } from '../core/ordering';
 import type { MailSearch } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
 import { folderLabel, isInbox, selectableFolders, withImap, withMailbox } from './imap';
-import { DONE_KEYWORD, labelKeyword, messageIdsOf, takesKeywords } from './keywords';
+import { DONE_KEYWORD, labelKeyword, messageIdsOf, takesKeywords, uidsByMessageIds } from './keywords';
 import { PAGE_SIZE, sortedUids, SUMMARY_FETCH, toSummary, type MailSummary } from './reader';
-import { assertActive } from '../core/archive';
+import { activeIds, assertActive } from '../core/archive';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
 
@@ -14,8 +14,6 @@ import { checkedPatch } from '../core/patch';
 const SKIPPED = new Set(['\\Trash', '\\Junk', '\\Drafts', '\\Sent']);
 /** Folders a search of the mails of a project does not look into: its sent mails are part of it. */
 const SKIPPED_FOR_PROJECT = new Set(['\\Trash', '\\Junk', '\\Drafts']);
-/** Message-IDs looked for in one IMAP search. */
-const IDS_PER_SEARCH = 25;
 
 /** Order of the mails found: latest first by default. */
 interface SearchSort {
@@ -53,6 +51,17 @@ function parseSearch(input: MailSearchInput): { label: string; criteria: MailSea
 }
 
 /**
+ * Checks the boxes and flags a search folder looks in: they exist and are not archived, but those it already had.
+ * @param {MailSearchCriteria} criteria Criteria.
+ * @param {MailSearchCriteria | null} [kept] Criteria it had. Optional. Default = none.
+ * @returns {Promise<void>}
+ */
+async function assertSearchRefs(criteria: MailSearchCriteria, kept: MailSearchCriteria | null = null): Promise<void> {
+  await activeIds(prisma.mailAccount, criteria.accountIds, 'Boîte mail', { keep: kept?.accountIds, field: 'accountIds' });
+  await activeIds(prisma.mailLabel, criteria.labelIds, 'Drapeau', { keep: kept?.labelIds, field: 'labelIds' });
+}
+
+/**
  * Creates a search folder at the end of the list; its project, if any, must exist and not be archived.
  * @param {MailSearchInput} input Search.
  * @returns {Promise<MailSearch>} Search.
@@ -60,6 +69,7 @@ function parseSearch(input: MailSearchInput): { label: string; criteria: MailSea
 export async function createSearch(input: MailSearchInput): Promise<MailSearch> {
   const { label, criteria } = parseSearch(input);
   await assertActive(prisma.project, criteria.projectId, 'Projet');
+  await assertSearchRefs(criteria);
   const position = await nextPositionIn('mailSearch');
   return prisma.mailSearch.create({ data: { label, criteria, position } });
 }
@@ -79,6 +89,8 @@ export async function updateSearch(id: string, changes: Partial<MailSearchInput>
   const { label, ...criteria } = values as MailSearchCriteria & { label: string };
   // The project it already had stays valid, even archived or deleted.
   if (criteria.projectId !== stored.projectId) await assertActive(prisma.project, criteria.projectId, 'Projet');
+  // Its boxes and flags: those it already had stay valid even archived.
+  await assertSearchRefs(criteria, stored);
   const fields = Object.keys(given);
   return prisma.mailSearch.update({ where: { id }, data: { ...(fields.includes('label') && { label }), ...(fields.some((field) => field !== 'label') && { criteria }) } });
 }
@@ -130,13 +142,9 @@ async function searchFolder(
         ...(keywords && criteria.state === 'todo' ? { unKeyword: DONE_KEYWORD } : {}),
         ...(keywords && criteria.labelIds.length ? { or: criteria.labelIds.map((id) => ({ keyword: labelKeyword(id) })) } : {}),
       });
-      // The mails of a project, by their Message-ID header (a few at a time: one "or" per search).
+      // The mails of a project, by their Message-ID header.
       if (messageIds && uids.size) {
-        const linked = new Set<number>();
-        for (let start = 0; start < messageIds.length; start += IDS_PER_SEARCH) {
-          const headers = messageIds.slice(start, start + IDS_PER_SEARCH).map((id) => ({ header: { 'message-id': id } }));
-          for (const uid of await search(headers.length > 1 ? { or: headers } : headers[0]!)) linked.add(uid);
-        }
+        const linked = new Set(await uidsByMessageIds(client, messageIds));
         uids = new Set([...uids].filter((uid) => linked.has(uid)));
       }
       // The text, searched apart (one "or" per search).
@@ -250,4 +258,36 @@ async function runSearch(criteria: MailSearchCriteria, page: number, sort: Searc
     return (sort.ascending ? order : -order) || compareMailDates(dateKey(a), dateKey(b));
   });
   return { messages: all.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE), total: all.length };
+}
+
+/**
+ * Copies of the mails of a project kept in Ordo only: without mail account (removed), of an archived account (not read
+ * for the project's list, as in `runSearch`), or whose mail is no longer in any folder of its account (deleted on the server; an account out of reach keeps its mails as found). The project's
+ * « Mails » tab shows them from their copy.
+ * @param {string} projectId Project.
+ * @returns {Promise<string[]>} Ids of the copies.
+ */
+export async function keptMailCopies(projectId: string): Promise<string[]> {
+  const copies = await prisma.mailMessage.findMany({ where: { projectId }, select: { id: true, accountId: true, messageId: true, account: { select: { archivedAt: true } } } });
+  // The boxes read for the project's list: an archived one is not (its copies are kept, shown from them).
+  const byAccount = new Map<string, string[]>();
+  for (const copy of copies) if (copy.accountId && !copy.account?.archivedAt) byAccount.set(copy.accountId, [...(byAccount.get(copy.accountId) ?? []), copy.messageId]);
+  const found = new Set<string>();
+  await Promise.all(
+    [...byAccount].map(async ([accountId, messageIds]) => {
+      try {
+        await withImap(accountId, async (client) => {
+          for (const folder of selectableFolders(await client.list()).filter((item) => !SKIPPED_FOR_PROJECT.has(item.specialUse ?? '')))
+            await withMailbox(client, folder.path, async () => {
+              for (const id of (await messageIdsOf(client, await uidsByMessageIds(client, messageIds))).values()) found.add(`${accountId}:${id}`);
+            });
+        });
+      } catch (error) {
+        // Out of reach: its mails are taken as still there (not shown twice once it answers again).
+        console.warn('Copies gardées : boîte injoignable.', error);
+        for (const id of messageIds) found.add(`${accountId}:${id}`);
+      }
+    }),
+  );
+  return copies.filter((copy) => !copy.accountId || copy.account?.archivedAt || !found.has(`${copy.accountId}:${copy.messageId}`)).map((copy) => copy.id);
 }

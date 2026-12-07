@@ -13,7 +13,7 @@ Voir aussi [Mails (fonctionnalités)](../../features/resources/mail.md), [Archiv
 | `MailLabel`        | Drapeau : libellé, couleur, image, position, `archivedAt`. Unique par espace (`@@unique([workspaceId, label])`).                       |
 | `MailSearch`       | Dossier de recherche : libellé, critères (JSON), position.                                                                             |
 | `MailMark`         | Drapeaux et état « traité » d’un mail gardés dans Ordo (serveurs sans mots-clés), clé `(accountId, messageId)`.                        |
-| `ScheduledMail`    | Envoi programmé : message construit (`raw`, `copy`), destinataires, références, projet, statut, erreur.                                |
+| `ScheduledMail`    | Envoi programmé : message construit (`raw`, `copy`), destinataires, références, projet (clé étrangère), statut, erreur. |
 | `MailFolderCursor` | Point de reprise du suivi des conversations par dossier : `uidValidity`, `lastUid`.                                                    |
 
 Tout est rangé par espace (`workspaceId`) : chaque espace a ses boîtes, drapeaux, recherches et envois. Les mails eux-mêmes ne sont pas stockés : ils sont lus en direct sur le serveur.
@@ -21,7 +21,7 @@ Tout est rangé par espace (`workspaceId`) : chaque espace a ses boîtes, drapea
 Cascades à la suppression (Prisma) :
 
 - Boîte supprimée : ses `MailMark`, `ScheduledMail` et `MailFolderCursor` sont supprimés ; ses copies `MailMessage` sont **gardées** (`accountId` passe à null).
-- Projet supprimé : ses copies `MailMessage` sont supprimées (et leurs pièces jointes).
+- Projet supprimé : ses copies `MailMessage` sont supprimées (et leurs pièces jointes) ; ses envois programmés partent quand même, sans projet (`projectId` passe à null).
 - Espace supprimé : tout est supprimé.
 
 ## Boîtes mail
@@ -66,8 +66,8 @@ Source : `apps/api/src/services/mail/accounts.ts`, `secret.ts`, schéma `mailAcc
 
 Lecture seule, et plus utilisée :
 
-- refusée (« Élément archivé : restaurez-le pour le modifier. ») pour : modifier, signature, déplacer dans la liste, envoyer, programmer, enregistrer ou supprimer un brouillon, marquer lu / non lu, poser drapeaux ou état « traité », spam, déplacer des mails, supprimer des mails, créer / renommer / déplacer / supprimer des dossiers, annuler un envoi programmé ;
-- exclue des compteurs (`todoMailCount`, `unreadMailCount`), du suivi des conversations, des recherches « toutes les boîtes » (elle n’est cherchée que si elle est nommée dans les critères) ;
+- refusée (« Élément archivé : restaurez-le pour le modifier. ») pour : modifier, signature, déplacer dans la liste, envoyer, programmer, enregistrer ou supprimer un brouillon, marquer lu / non lu, poser drapeaux ou état « traité », spam, déplacer des mails, supprimer des mails ou les remettre de la corbeille, créer / renommer / déplacer / supprimer des dossiers, annuler un envoi programmé ;
+- exclue des compteurs (`todoMailCount`, `unreadMailCount`), du suivi des conversations, des recherches « toutes les boîtes » (elle n’est cherchée que si elle est nommée dans les critères) ; elle ne peut plus être nouvellement choisie dans un dossier de recherche ;
 - ses envois programmés en attente ne partent pas tant qu’elle n’est pas restaurée ; un envoi forcé (« Envoyer maintenant ») échoue et passe en `FAILED`.
 
 ## Connexion IMAP
@@ -141,7 +141,10 @@ Source : `apps/api/src/services/mail/reader.ts`.
 ### Lu / non lu, suppression
 
 - `setMailSeen` : ajoute ou retire `\Seen`.
-- `deleteMails` : déplace dans la corbeille ; si les mails sont déjà dans la corbeille, ou si la boîte n’en a pas, ils sont **supprimés définitivement**. Les copies rattachées aux projets restent. Les commentaires d’un mail supprimé pour de bon partent avec lui (`forgetMailComments`), sauf si une copie du mail est rattachée à un projet (ils s’y montrent encore).
+- `deleteMails` : déplace dans la corbeille ; si les mails sont déjà dans la corbeille, ou si la boîte n’en a pas, ils sont **supprimés définitivement**. Les copies rattachées aux projets restent. Les commentaires d’un mail supprimé pour de bon partent avec lui (`forgetMailComments`), sauf si une copie du mail est rattachée à un projet (ils s’y montrent encore). Renvoie ce qui est mis à la corbeille, pour l’y retrouver (`TrashedMails`) : le nombre de mails (0 pour une suppression définitive), leurs nouveaux UID dans la corbeille avec son UIDVALIDITY quand le serveur les donne (extension UIDPLUS), et leurs Message-ID (ceux qui en ont un).
+- `restoreMails` (boîte, dossier d’origine, et ce que `deleteMails` a rendu) : remet dans leur dossier les mails mis à la corbeille (une suppression annulée) et renvoie leur nombre. Ils sont retrouvés par leurs UID dans la corbeille quand elle a encore le même UIDVALIDITY (ceux qui n’y sont plus laissés de côté) ; sinon par leur Message-ID, à l’identique (la recherche IMAP d’un en-tête trouve aussi un Message-ID qui le contient : « 1@x.org » dans « 11@x.org »), et un seul mail par Message-ID, le dernier arrivé. Un mail sans Message-ID, sur un serveur sans UIDPLUS, ne peut pas être remis. Refusée sur une boîte archivée ; dossier disparu : « Dossier » introuvable ; boîte sans corbeille : « Corbeille » introuvable ; aucun mail retrouvé : 0.
+- `mailDeletion` (boîte, dossier, mails) : ce que ferait la suppression, demandé juste avant : `forGood` (dans la corbeille, ou boîte sans corbeille) et `lostComments`, le nombre de commentaires qui partiraient avec eux (ceux des mails gardés par un projet restent ; 0 pour une mise à la corbeille).
+- `mailFolderLostComments` (boîte, dossier) : le nombre de commentaires qui partiraient avec un dossier supprimé, ses sous-dossiers et leurs mails (même règle).
 
 ### Compteurs
 
@@ -214,7 +217,7 @@ Valeurs d’une nouvelle recherche (`EMPTY_MAIL_SEARCH`) : toutes les boîtes, r
 
 ### Dossiers de recherche (`MailSearch`)
 
-- Libellé requis, 250 caractères maximum ; critères validés comme ci-dessus.
+- Libellé requis, 250 caractères maximum ; critères validés comme ci-dessus. Ses boîtes et ses drapeaux doivent exister dans l’espace (« Boîte mail » introuvable, « Drapeau » introuvable) et ne pas être archivés (« Élément archivé… ») ; en modification, ceux qu’il avait déjà restent acceptés, même archivés.
 - Dossier créé depuis les mails d’un projet : il garde `projectId` et ne montre que les mails de ce projet. À la création, le projet doit exister dans l’espace (« Projet » introuvable) et ne pas être archivé (« Élément archivé… », erreur sans champ ; écran : voir [Onglet « Mails » d’un projet](../../features/resources/mail.md#onglet--mails--dun-projet)) ; en modification, le projet qu’il avait reste accepté, même archivé ou supprimé. Projet supprimé : le dossier ne trouve plus rien.
 - Créé en fin de liste ; modification ou suppression d’un dossier inconnu : « Dossier de recherche » introuvable.
 - Modification (`updateMailSearch`) : les champs changés seulement (`MailSearchPatch`), vérifiés comme le dossier entier ; le libellé et les critères (une colonne, réécrite entière quand l’un change) ne sont écrits que donnés ; rend le dossier.
@@ -243,9 +246,9 @@ Sources : `apps/api/src/services/mail/compose.ts`, `sender.ts`.
 2. Envoi SMTP de `raw` à tous les destinataires (À, Cc, Cci). Échec : « Envoi impossible (…). ».
 3. À partir d’ici, le mail est parti : les échecs suivants ne sont plus des erreurs pour l’utilisateur.
 4. Si `saveSent` : copie dans le dossier Envoyés (trouvé par drapeau ou par nom ; pas de copie sans dossier Envoyés), marquée lue.
-5. Copie dans les projets : le projet d’origine, plus les projets ayant une copie d’un mail cité dans les références (conversation). Voir [Rattachement](#rattachement-aux-projets).
+5. Copie dans les projets : le projet d’origine, plus les projets ayant une copie d’un mail cité dans les références (conversation), même archivés (voir [Archivage](../cross-cutting/archiving.md)). Projet par projet : une copie qui échoue (projet supprimé entre-temps…) est journalisée (« Copie dans un projet impossible. ») et laisse les autres ; un échec avant (projets de la conversation illisibles) est journalisé (« Copie dans les projets impossible. ») et le mail n’est rattaché à aucun projet. Jamais une erreur du mail parti (il serait renvoyé). Voir [Rattachement](#rattachement-aux-projets).
 6. Suppression du brouillon d’origine (échec ignoré).
-7. Renvoie les projets auxquels le mail a été rattaché.
+7. Renvoie les projets auxquels le mail a vraiment été rattaché.
 
 ## Brouillons
 
@@ -282,7 +285,7 @@ Source : `apps/api/src/services/mail/scheduled.ts`.
 ### Envoi (`sendScheduledMail` et la tâche de fond)
 
 - Le mail est d’abord réservé (`PENDING` ou `FAILED` → `SENDING`) ; s’il ne l’est pas (déjà envoyé, en cours, inconnu) : « Envoi programmé » introuvable.
-- Envoi comme un envoi normal (SMTP, Envoyés, projets), avec la boîte active requise ; succès → `SENT`, échec → `FAILED` avec le message.
+- Envoi comme un envoi normal (SMTP, Envoyés, projets), avec la boîte active requise ; succès → `SENT` (même si la copie dans les projets échoue : le mail est parti ; si l’écriture de `SENT` elle-même échoue, elle est journalisée (« Envoi programmé parti, statut non enregistré. ») et l’envoi reste `SENDING`, jamais `FAILED` : il passe en échec « Envoi interrompu (redémarrage)… » au prochain démarrage, sans être renvoyé), échec → `FAILED` avec le message écrit pour l’utilisateur (« Envoi impossible (…). », « Élément archivé… »), sinon « Envoi impossible. » (l’erreur journalisée, jamais montrée ; `userErrorMessage`, voir [Erreurs](../cross-cutting/errors.md)).
 - `scheduledMails` liste les `PENDING`, `SENDING` et `FAILED`, par heure d’envoi.
 
 ### Annulation (`cancelScheduledMail`)
@@ -309,21 +312,24 @@ Source : `apps/api/src/services/mail/linked.ts`.
 ### Actions
 
 - `linkMail` : projet actif requis (« Élément archivé… » sinon) ; lit le mail sur le serveur et le copie.
-- `unlinkMail` : supprime la copie et ses pièces jointes ; le mail reste dans la boîte.
+- `unlinkMail` : supprime la copie et ses pièces jointes ; le mail reste dans la boîte. Refusé dans un projet archivé (« Élément archivé… », en lecture seule) ; copie inconnue : « Mail » introuvable.
 - `projectMails` : copies d’un projet, de la plus récente à la plus ancienne. Écran (mails du projet lus en direct) : voir [Onglet « Mails » d’un projet](../../features/resources/mail.md#onglet--mails--dun-projet).
+- `keptProjectMails` : les copies d’un projet gardées dans Ordo seulement, lues depuis leur copie : sans boîte (retirée d’Ordo), d’une boîte archivée (pas lue pour la liste du projet, comme la recherche), ou dont le mail n’est plus dans aucun dossier de sa boîte lu pour le projet (supprimé du serveur, ou dans la corbeille, les indésirables, les brouillons ; cherché par son Message-ID). Une boîte injoignable garde ses mails comme présents (journal « Copies gardées : boîte injoignable. »), pour ne pas les montrer deux fois.
+- Projet archivé : il ne verrouille que ce qu’Ordo garde pour lui : ses copies (rattacher `linkMail`, détacher `unlinkMail`), les commentaires de ses mails (en lecture seule à l’écran), et les mails écrits depuis lui (`sendMail`, `scheduleMail`, `saveMailDraft` refusés avec ce projet). Les actions sur le mail dans sa boîte restent permises depuis son onglet, le mail appartenant à la boîte et non au projet : supprimer (`deleteMails`, `restoreMails`), lu / non lu, état « traité », drapeaux, spam (seule la boîte archivée les refuse).
+- Projet archivé : il reçoit encore les copies ajoutées sans l’utilisateur (suivi des conversations, envoi dans une conversation qu’il garde), exception écrite dans [Archivage](../cross-cutting/archiving.md) ; seul le projet choisi à l’écriture est refusé archivé.
 
 ### Suivi des conversations (tâche de fond)
 
 - 30 s après le démarrage, puis toutes les 5 minutes, pour chaque espace (une seule exécution à la fois).
 - Pour chaque boîte non archivée, la réception et le dossier Envoyés (par drapeau, sinon par nom) sont lus depuis le dernier UID vu (`MailFolderCursor`). Premier passage, ou dossier reconstruit (`uidValidity` changé) : les 200 derniers mails sont examinés.
-- Un nouveau mail dont In-Reply-To ou References cite un mail rattaché rejoint les projets de ce mail (sauf ceux qui en ont déjà une copie). `sent` vaut vrai s’il vient d’Envoyés.
+- Un nouveau mail dont In-Reply-To ou References cite un mail rattaché rejoint les projets de ce mail (sauf ceux qui en ont déjà une copie), même archivés. `sent` vaut vrai s’il vient d’Envoyés.
 - Une boîte injoignable est ignorée (journal) sans arrêter les autres.
 
 ## Commentaires sur un mail
 
 Source : `apps/api/src/services/core/comments.ts`.
 
-- Cible `MAIL`, identifiée par le Message-ID (le mail n’est pas stocké) ; un identifiant vide : « Élément » introuvable. Pas de verrou d’archivage.
+- Cible `MAIL`, identifiée par le Message-ID (le mail n’est pas stocké) ; un identifiant vide : « Élément » introuvable. Pas de verrou d’archivage. L’écran les montre en lecture seule dans l’onglet « Mails » d’un projet archivé, et sous une copie gardée dans Ordo (l’ajout demande l’emplacement du mail sur son serveur) ; voir [Onglet « Mails » d’un projet](../../features/resources/mail.md#onglet--mails--dun-projet).
 - Ajout : l’emplacement du mail sur son serveur est requis (argument `mail` : boîte, dossier, numéro ; absent : « Emplacement du mail manquant. ») ; l’API y lit le mail et vérifie que son Message-ID est celui donné (`assertMailAt`), sinon « Élément introuvable. ». Un brouillon (dossier `\Drafts`) n’en prend pas : « Un brouillon ne prend pas de commentaires : commentez le mail une fois envoyé. » (`DRAFT_COMMENTS` ; chaque enregistrement lui donne un autre Message-ID, ses commentaires seraient perdus). Écran : voir [Lecture d’un mail](../../features/resources/mail.md#lecture-dun-mail).
 - Suppression : supprimés quand le mail l’est pour de bon (depuis la corbeille, dans une boîte sans corbeille, un brouillon supprimé, un dossier supprimé avec ses mails ; un dossier qui ne fait que contenir les autres, `\Noselect`, n’a pas de mails), sauf si une copie du mail est rattachée à un projet. Les commentaires des mails déjà supprimés le sont même si un dossier suivant est refusé par le serveur.
 - Limites : un même Message-ID présent dans un autre dossier de la boîte (une copie envoyée à soi-même, les libellés de Gmail) perd ses commentaires quand une de ses copies est supprimée pour de bon ; les commentaires d’un mail supprimé du serveur alors qu’un projet en gardait une copie restent quand cette copie est détachée (rien ne dit alors si le mail est encore sur le serveur). Voir [Commentaires](../cross-cutting/comments.md).

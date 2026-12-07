@@ -104,3 +104,9 @@ export const mailQueryKey = ['mail'] as const;
 
 /** Key of the mails found by a search folder or an advanced search. */
 export const mailSearchResultsKey = [...mailQueryKey, 'search-results'];
+
+/**
+ * Key of the copies of a project kept in Ordo only (`keptProjectMails`): apart from `mailQueryKey`, every folder of the
+ * boxes read to find them, so reloaded only by what moves a mail out of a box or back, or changes a copy.
+ */
+export const keptMailsKey = ['mail-kept'] as const;

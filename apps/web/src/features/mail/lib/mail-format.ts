@@ -1,4 +1,6 @@
 import * as fmt from '../../../lib/format';
+import { countOf, plural } from '../../../lib/text';
+import { lostOnDeleteText } from '../../time/lib/lost-on-delete';
 import { parisDay, parisToday, yearOfDay } from '../../../lib/dates';
 import type { YesNoStates } from '../../../components/data-table/table/data-table';
 
@@ -96,4 +98,48 @@ export function prefixedSubject(subject: string, prefix: 'Re' | 'Tr'): string {
 export function movedMailsMessage(count: number, folder: string): string {
   // eslint-disable-next-line no-restricted-syntax -- movedMailsMessage itself.
   return `${count > 1 ? `${count} mails déplacés` : 'Mail déplacé'} dans « ${folder} ».`;
+}
+
+/**
+ * Risks of a deletion of mails for good: those deleted for good (already in the trash, or an account without trash),
+ * the others moved to the trash, and the comments lost.
+ * @param {number} count Mails deleted.
+ * @param {number} forGood Those deleted for good.
+ * @param {number} comments Comments lost with them.
+ * @returns {string} Sentences.
+ */
+export function mailsForGoodRisks(count: number, forGood: number, comments: number): string {
+  const others = count - forGood;
+  return [
+    `${countOf(forGood, 'mail')} ${plural(forGood, 'sera supprimé', 'seront supprimés')} définitivement du serveur (déjà dans la corbeille, ou boîte sans corbeille). Les copies rattachées à des projets sont conservées.`,
+    others ? `${plural(others, 'L’autre sera placé', `Les ${others} autres seront placés`)} dans la corbeille.` : '',
+    lostOnDeleteText({ times: 0, comments }),
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * Toast of mails moved to the trash: how many, and those « Annuler » cannot put back (without Message-ID, on a server
+ * that does not tell their place in the trash).
+ * @param {number} count Mails moved to the trash.
+ * @param {number} restorable Those « Annuler » can put back.
+ * @returns {string} Message.
+ */
+export function trashedMailsMessage(count: number, restorable: number): string {
+  const base = count === 1 ? 'Mail mis à la corbeille.' : `${count} mails mis à la corbeille.`;
+  const lost = count - restorable;
+  return lost > 0 ? `${base} ${countOf(lost, 'mail')} sans identifiant ne ${plural(lost, 'peut', 'peuvent')} pas être remis par « Annuler ».` : base;
+}
+
+/**
+ * Toast of mails put back from the trash, or of a partial put back (some no longer in the trash).
+ * @param {number} restored Mails put back.
+ * @param {number} expected Mails asked for.
+ * @returns {{ complete: boolean, message: string }} Message, and whether every mail was put back.
+ */
+export function restoredMailsMessage(restored: number, expected: number): { complete: boolean; message: string } {
+  if (restored >= expected) return { complete: true, message: restored === 1 ? 'Mail remis dans son dossier.' : `${restored} mails remis dans leur dossier.` };
+  const missing = expected - restored;
+  return { complete: false, message: `${countOf(restored, 'mail')} ${plural(restored, 'remis', 'remis')} dans ${plural(restored, 'son', 'leur')} dossier ; ${countOf(missing, 'mail')} ${plural(missing, 'n’était', 'n’étaient')} plus dans la corbeille.` };
 }

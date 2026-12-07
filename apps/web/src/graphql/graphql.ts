@@ -3841,7 +3841,35 @@ export type DeleteMailsMutationVariables = Exact<{
 }>;
 
 
-export type DeleteMailsMutation = { deleteMails: boolean };
+export type DeleteMailsMutation = { deleteMails: { count: number, uids: Array<number>, uidValidity: string | null, messageIds: Array<string> } };
+
+export type RestoreMailsMutationVariables = Exact<{
+  accountId: string | number;
+  folder: string;
+  uids: Array<number> | number;
+  uidValidity?: string | null | undefined;
+  messageIds: Array<string> | string;
+}>;
+
+
+export type RestoreMailsMutation = { restoreMails: number };
+
+export type MailDeletionQueryVariables = Exact<{
+  accountId: string | number;
+  folder: string;
+  uids: Array<number> | number;
+}>;
+
+
+export type MailDeletionQuery = { mailDeletion: { forGood: boolean, lostComments: number } };
+
+export type MailFolderLostCommentsQueryVariables = Exact<{
+  accountId: string | number;
+  path: string;
+}>;
+
+
+export type MailFolderLostCommentsQuery = { mailFolderLostComments: number };
 
 export type LinkMailMutationVariables = Exact<{
   accountId: string | number;
@@ -10207,9 +10235,38 @@ export const SetMailSeenDocument = new TypedDocumentString(`
     `) as unknown as TypedDocumentString<SetMailSeenMutation, SetMailSeenMutationVariables>;
 export const DeleteMailsDocument = new TypedDocumentString(`
     mutation DeleteMails($accountId: ID!, $folder: String!, $uids: [Int!]!) {
-  deleteMails(accountId: $accountId, folder: $folder, uids: $uids)
+  deleteMails(accountId: $accountId, folder: $folder, uids: $uids) {
+    count
+    uids
+    uidValidity
+    messageIds
+  }
 }
     `) as unknown as TypedDocumentString<DeleteMailsMutation, DeleteMailsMutationVariables>;
+export const RestoreMailsDocument = new TypedDocumentString(`
+    mutation RestoreMails($accountId: ID!, $folder: String!, $uids: [Int!]!, $uidValidity: String, $messageIds: [String!]!) {
+  restoreMails(
+    accountId: $accountId
+    folder: $folder
+    uids: $uids
+    uidValidity: $uidValidity
+    messageIds: $messageIds
+  )
+}
+    `) as unknown as TypedDocumentString<RestoreMailsMutation, RestoreMailsMutationVariables>;
+export const MailDeletionDocument = new TypedDocumentString(`
+    query MailDeletion($accountId: ID!, $folder: String!, $uids: [Int!]!) {
+  mailDeletion(accountId: $accountId, folder: $folder, uids: $uids) {
+    forGood
+    lostComments
+  }
+}
+    `) as unknown as TypedDocumentString<MailDeletionQuery, MailDeletionQueryVariables>;
+export const MailFolderLostCommentsDocument = new TypedDocumentString(`
+    query MailFolderLostComments($accountId: ID!, $path: String!) {
+  mailFolderLostComments(accountId: $accountId, path: $path)
+}
+    `) as unknown as TypedDocumentString<MailFolderLostCommentsQuery, MailFolderLostCommentsQueryVariables>;
 export const LinkMailDocument = new TypedDocumentString(`
     mutation LinkMail($accountId: ID!, $folder: String!, $uid: Int!, $projectId: ID!) {
   linkMail(

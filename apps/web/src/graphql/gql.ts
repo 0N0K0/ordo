@@ -258,7 +258,10 @@ type Documents = {
     "\n  mutation DeleteMailAccount($id: ID!) {\n    deleteMailAccount(id: $id)\n  }\n": typeof types.DeleteMailAccountDocument,
     "\n  mutation MoveMailAccount($id: ID!, $index: Int!) {\n    moveMailAccount(id: $id, index: $index)\n  }\n": typeof types.MoveMailAccountDocument,
     "\n  mutation SetMailSeen($accountId: ID!, $folder: String!, $uids: [Int!]!, $seen: Boolean!) {\n    setMailSeen(accountId: $accountId, folder: $folder, uids: $uids, seen: $seen)\n  }\n": typeof types.SetMailSeenDocument,
-    "\n  mutation DeleteMails($accountId: ID!, $folder: String!, $uids: [Int!]!) {\n    deleteMails(accountId: $accountId, folder: $folder, uids: $uids)\n  }\n": typeof types.DeleteMailsDocument,
+    "\n  mutation DeleteMails($accountId: ID!, $folder: String!, $uids: [Int!]!) {\n    deleteMails(accountId: $accountId, folder: $folder, uids: $uids) {\n      count\n      uids\n      uidValidity\n      messageIds\n    }\n  }\n": typeof types.DeleteMailsDocument,
+    "\n  mutation RestoreMails($accountId: ID!, $folder: String!, $uids: [Int!]!, $uidValidity: String, $messageIds: [String!]!) {\n    restoreMails(accountId: $accountId, folder: $folder, uids: $uids, uidValidity: $uidValidity, messageIds: $messageIds)\n  }\n": typeof types.RestoreMailsDocument,
+    "\n  query MailDeletion($accountId: ID!, $folder: String!, $uids: [Int!]!) {\n    mailDeletion(accountId: $accountId, folder: $folder, uids: $uids) {\n      forGood\n      lostComments\n    }\n  }\n": typeof types.MailDeletionDocument,
+    "\n  query MailFolderLostComments($accountId: ID!, $path: String!) {\n    mailFolderLostComments(accountId: $accountId, path: $path)\n  }\n": typeof types.MailFolderLostCommentsDocument,
     "\n  mutation LinkMail($accountId: ID!, $folder: String!, $uid: Int!, $projectId: ID!) {\n    linkMail(accountId: $accountId, folder: $folder, uid: $uid, projectId: $projectId) {\n      id\n    }\n  }\n": typeof types.LinkMailDocument,
     "\n  mutation UnlinkMail($id: ID!) {\n    unlinkMail(id: $id)\n  }\n": typeof types.UnlinkMailDocument,
     "\n  query MailDraft($accountId: ID!, $folder: String!, $uid: Int!) {\n    mailDraft(accountId: $accountId, folder: $folder, uid: $uid) {\n      accountId\n      folder\n      uid\n      to {\n        address\n      }\n      cc {\n        address\n      }\n      bcc {\n        address\n      }\n      subject\n      html\n      text\n      inReplyTo\n      references\n      projectId\n      attachments {\n        index\n        filename\n        size\n        inline\n      }\n    }\n  }\n": typeof types.MailDraftDocument,
@@ -792,7 +795,10 @@ const documents: Documents = {
     "\n  mutation DeleteMailAccount($id: ID!) {\n    deleteMailAccount(id: $id)\n  }\n": types.DeleteMailAccountDocument,
     "\n  mutation MoveMailAccount($id: ID!, $index: Int!) {\n    moveMailAccount(id: $id, index: $index)\n  }\n": types.MoveMailAccountDocument,
     "\n  mutation SetMailSeen($accountId: ID!, $folder: String!, $uids: [Int!]!, $seen: Boolean!) {\n    setMailSeen(accountId: $accountId, folder: $folder, uids: $uids, seen: $seen)\n  }\n": types.SetMailSeenDocument,
-    "\n  mutation DeleteMails($accountId: ID!, $folder: String!, $uids: [Int!]!) {\n    deleteMails(accountId: $accountId, folder: $folder, uids: $uids)\n  }\n": types.DeleteMailsDocument,
+    "\n  mutation DeleteMails($accountId: ID!, $folder: String!, $uids: [Int!]!) {\n    deleteMails(accountId: $accountId, folder: $folder, uids: $uids) {\n      count\n      uids\n      uidValidity\n      messageIds\n    }\n  }\n": types.DeleteMailsDocument,
+    "\n  mutation RestoreMails($accountId: ID!, $folder: String!, $uids: [Int!]!, $uidValidity: String, $messageIds: [String!]!) {\n    restoreMails(accountId: $accountId, folder: $folder, uids: $uids, uidValidity: $uidValidity, messageIds: $messageIds)\n  }\n": types.RestoreMailsDocument,
+    "\n  query MailDeletion($accountId: ID!, $folder: String!, $uids: [Int!]!) {\n    mailDeletion(accountId: $accountId, folder: $folder, uids: $uids) {\n      forGood\n      lostComments\n    }\n  }\n": types.MailDeletionDocument,
+    "\n  query MailFolderLostComments($accountId: ID!, $path: String!) {\n    mailFolderLostComments(accountId: $accountId, path: $path)\n  }\n": types.MailFolderLostCommentsDocument,
     "\n  mutation LinkMail($accountId: ID!, $folder: String!, $uid: Int!, $projectId: ID!) {\n    linkMail(accountId: $accountId, folder: $folder, uid: $uid, projectId: $projectId) {\n      id\n    }\n  }\n": types.LinkMailDocument,
     "\n  mutation UnlinkMail($id: ID!) {\n    unlinkMail(id: $id)\n  }\n": types.UnlinkMailDocument,
     "\n  query MailDraft($accountId: ID!, $folder: String!, $uid: Int!) {\n    mailDraft(accountId: $accountId, folder: $folder, uid: $uid) {\n      accountId\n      folder\n      uid\n      to {\n        address\n      }\n      cc {\n        address\n      }\n      bcc {\n        address\n      }\n      subject\n      html\n      text\n      inReplyTo\n      references\n      projectId\n      attachments {\n        index\n        filename\n        size\n        inline\n      }\n    }\n  }\n": types.MailDraftDocument,
@@ -2058,7 +2064,19 @@ export function graphql(source: "\n  mutation SetMailSeen($accountId: ID!, $fold
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation DeleteMails($accountId: ID!, $folder: String!, $uids: [Int!]!) {\n    deleteMails(accountId: $accountId, folder: $folder, uids: $uids)\n  }\n"): typeof import('./graphql').DeleteMailsDocument;
+export function graphql(source: "\n  mutation DeleteMails($accountId: ID!, $folder: String!, $uids: [Int!]!) {\n    deleteMails(accountId: $accountId, folder: $folder, uids: $uids) {\n      count\n      uids\n      uidValidity\n      messageIds\n    }\n  }\n"): typeof import('./graphql').DeleteMailsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation RestoreMails($accountId: ID!, $folder: String!, $uids: [Int!]!, $uidValidity: String, $messageIds: [String!]!) {\n    restoreMails(accountId: $accountId, folder: $folder, uids: $uids, uidValidity: $uidValidity, messageIds: $messageIds)\n  }\n"): typeof import('./graphql').RestoreMailsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query MailDeletion($accountId: ID!, $folder: String!, $uids: [Int!]!) {\n    mailDeletion(accountId: $accountId, folder: $folder, uids: $uids) {\n      forGood\n      lostComments\n    }\n  }\n"): typeof import('./graphql').MailDeletionDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query MailFolderLostComments($accountId: ID!, $path: String!) {\n    mailFolderLostComments(accountId: $accountId, path: $path)\n  }\n"): typeof import('./graphql').MailFolderLostCommentsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

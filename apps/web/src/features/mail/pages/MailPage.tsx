@@ -1,7 +1,7 @@
 import { MailHeaderActions } from '../components/MailHeaderActions';
 import { PAGES, SETTINGS_PARAM } from '../../../app/pages';
 import { MailListControls } from '../components/MailListControls';
-import { MAIL_SORTS, type DoneFilter } from '../lib/mail-list';
+import { MAIL_SORTS, MAIL_SORTS_ACROSS, type DoneFilter } from '../lib/mail-list';
 import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
 import { useSetParams } from '../../../hooks/use-search-params';
 import { countOf } from '../../../lib/text';
@@ -10,7 +10,7 @@ import { PageHeader } from '../../../components/page/PageHeader';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { Badge, Box, Grid, NavLink, Paper, Stack, Text } from '@mantine/core';
-import { mapById, joinedKey } from '@ordo/shared';
+import { mapById, joinedKey, type MailSearchSortBy } from '@ordo/shared';
 
 import { ClockCountdownIcon, EnvelopeSimpleIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useState } from 'react';
@@ -73,6 +73,9 @@ export function MailPage() {
   const searchId = params.get('search');
   const sortParam = MAIL_SORTS.find((item) => item.value === params.get('sort'))?.value ?? 'date-desc';
   const [sortBy, sortDirection] = sortParam.split('-') as [string, string];
+  // An advanced search is sorted the same, but not on the size (mails read across folders).
+  const advancedSort = MAIL_SORTS_ACROSS.find((item) => item.value === sortParam)?.value ?? 'date-desc';
+  const [advancedBy, advancedDirection] = advancedSort.split('-') as [MailSearchSortBy, string];
   const doneFilter = (['todo', 'done'].includes(params.get('state') ?? '') ? params.get('state') : 'all') as DoneFilter;
   const messages = useMailMessages(
     accountId && !scheduledView && !searchId && !advanced ? { accountId, folder, page: page - 1, search: debouncedSearch, state: doneFilter, sort: sortBy, ascending: sortDirection === 'asc' } : null,
@@ -204,8 +207,7 @@ export function MailPage() {
                   {advancedOpen && (
                     <Box p="xs" className={classes.listHeader}>
                       <AdvancedSearchPanel
-                        accountId={accountId}
-                        folder={folder}
+                        place={{ accountId, folder }}
                         value={advanced}
                         onSearch={(criteria) => update({ adv: JSON.stringify(criteria), page: null, uid: null })}
                         onClear={() => mailSearch.setAdvanced(null, { page: null, uid: null })}
@@ -213,7 +215,10 @@ export function MailPage() {
                       />
                     </Box>
                   )}
-                  <MailSearchList query={{ criteria: advanced }} open={uid !== null ? { accountId, folder, uid } : null} {...searchListProps} />
+                  <Box px="xs" pb="xs" className={classes.listHeader}>
+                    <MailListControls sorts={MAIL_SORTS_ACROSS} sort={advancedSort} onSort={(value) => update({ sort: value === 'date-desc' ? null : value, page: null })} done={doneFilter} />
+                  </Box>
+                  <MailSearchList query={{ criteria: advanced, sort: advancedBy, ascending: advancedDirection === 'asc' }} open={uid !== null ? { accountId, folder, uid } : null} {...searchListProps} />
                 </>
               ) : searchId ? (
                 <MailSearchList query={{ id: searchId }} open={accountId && uid !== null ? { accountId, folder, uid } : null} {...searchListProps} />
@@ -230,8 +235,7 @@ export function MailPage() {
                       />
                       {advancedOpen && accountId && (
                         <AdvancedSearchPanel
-                          accountId={accountId}
-                          folder={folder}
+                          place={{ accountId, folder }}
                           value={null}
                           onSearch={(criteria) => update({ adv: JSON.stringify(criteria), page: null, uid: null })}
                           onClear={() => mailSearch.setAdvancedOpen(false)}

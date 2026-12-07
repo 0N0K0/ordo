@@ -2254,6 +2254,11 @@ input MailAttachmentsFromInput {
   uid: Int!
 }
 
+type MailDeletion {
+  forGood: Boolean!
+  lostComments: Int!
+}
+
 type MailDraft {
   accountId: ID!
   attachments: [MailAttachmentInfo!]!
@@ -2837,8 +2842,10 @@ type Mutation {
   deleteMailLabel(id: ID!): Boolean!
   deleteMailSearch(id: ID!): Boolean!
 
-  """Moves mails to the trash (deletes them for good from the trash)."""
-  deleteMails(accountId: ID!, folder: String!, uids: [Int!]!): Boolean!
+  """
+  Moves mails to the trash (deletes them for good from the trash); returns those moved to the trash, to put them back.
+  """
+  deleteMails(accountId: ID!, folder: String!, uids: [Int!]!): TrashedMails!
   deleteMilestone(id: ID!): Boolean!
 
   """Deletes a saved place (events keep their address)."""
@@ -3218,6 +3225,11 @@ type Mutation {
   """
   resetChecklist(id: ID!): Boolean!
   resetPassword(password: String!, token: String!): Boolean!
+
+  """
+  Puts mails moved to the trash back into the folder they come from (a deletion undone); returns how many.
+  """
+  restoreMails(accountId: ID!, folder: String!, messageIds: [String!]!, uidValidity: String, uids: [Int!]!): Int!
 
   """
   Resumes the iteration sync of a link stopped after a write GitHub did not keep as sent.
@@ -4256,8 +4268,18 @@ type Query {
     sort: String
   ): MailSearchPage!
 
+  """
+  What deleting mails would do: moved to the trash, or deleted for good with some comments.
+  """
+  mailDeletion(accountId: ID!, folder: String!, uids: [Int!]!): MailDeletion!
+
   """Opens a draft to go on writing it."""
   mailDraft(accountId: ID!, folder: String!, uid: Int!): MailDraft!
+
+  """
+  Number of comments lost with a folder deleted (its mails and those of its sub-folders).
+  """
+  mailFolderLostComments(accountId: ID!, path: String!): Int!
   mailFolders(accountId: ID!): [MailFolder!]!
   mailLabels: [MailLabel!]!
 
@@ -7023,6 +7045,13 @@ input TimerInput {
   projectId: ID
   routineIds: [ID!]
   taskIds: [ID!]!
+}
+
+type TrashedMails {
+  count: Int!
+  messageIds: [String!]!
+  uidValidity: String
+  uids: [Int!]!
 }
 
 enum TravelMode {
