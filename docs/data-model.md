@@ -194,7 +194,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : une **référence** (liste type) regroupe les produits achetés ensemble ; un **produit** est ce qu’on achète d’habitude, marqué manquant quand il faut le racheter.
 - **Où** : `ShoppingBaseList` (liste de réglages), `ShoppingProduct` (`services/shopping/shopping.ts`).
-- **Forme** : produit : `baseListId`, `label`, `categoryId`, `storeId`, `quantity`, `unit` (texte), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `missing`, `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
+- **Forme** : produit : `baseListId`, `label`, `categoryId`, `storeId`, `quantity`, `unitId` (clé étrangère vers `ShoppingUnit`), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `missing`, `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
 - **Invariants** : supprimé avec sa référence (cascade).
 - **Règles** : [Achats](business-rules/supplies/shopping.md).
 
@@ -210,7 +210,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : listes de réglages des produits et éléments ; la catégorie est en arbre.
 - **Où** : `ShoppingCategory`, `ShoppingStore`, `ShoppingStorage`, `ShoppingUnit` (listes de réglages ; unités par défaut posées par `services/workspaces/workspaces.ts`).
-- **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; une unité est gardée en texte par les produits, les éléments des listes d’achats, les articles du stock, les éléments des fiches et des listes à cocher (la renommer la renomme chez eux tous, la supprimer la leur retire).
+- **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; les produits, les éléments des listes d’achats, les articles du stock, les éléments des fiches et des listes à cocher désignent leur unité par une clé étrangère (`unitId`, `SetNull` : la supprimer la leur retire).
 - **Règles** : [Achats](business-rules/supplies/shopping.md).
 
 ### Stock : emplacement, article, lot, mouvement, inventaire

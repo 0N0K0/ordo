@@ -3,6 +3,7 @@ import { touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
 import { deliveryTouchedKeys } from '../../shopping/lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { patchLists, shoppingKey, shoppingListsKey } from '../../shopping/api';
+import { stockKey } from '../../../lib/query-keys';
 import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { StockCountsQuery, StockItemsQuery, StockLocationsQuery, StockMovementsQuery } from '../../../graphql/graphql';
@@ -14,7 +15,7 @@ export type StockLot = StockItem['lots'][number];
 export type StockMovement = StockMovementsQuery['stockMovements'][number];
 export type StockCount = StockCountsQuery['stockCounts'][number];
 
-export const stockKey = ['stock'] as const;
+export { stockKey };
 /** Key of the places of the stock. */
 const stockLocationsKey = [...stockKey, 'locations'];
 
@@ -40,6 +41,7 @@ const StockItemsDocument = graphql(`
       productId
       label
       categoryId
+      unitId
       unit
       locationId
       note

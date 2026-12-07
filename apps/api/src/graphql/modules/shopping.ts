@@ -44,7 +44,6 @@ interface BoughtShape {
   url: string | null;
   note: string | null;
   quantity: Parameters<typeof fromDecimal>[0];
-  unit: string | null;
   unitPrice: Parameters<typeof fromDecimal>[0];
   perishable: boolean;
   storageId: string | null;
@@ -62,7 +61,6 @@ const boughtFields = (t: PothosSchemaTypes.FieldBuilder<BuilderTypes, BoughtShap
   url: t.exposeString('url', { nullable: true }),
   note: t.exposeString('note', { nullable: true }),
   quantity: t.float({ nullable: true, resolve: (item) => fromDecimal(item.quantity) }),
-  unit: t.exposeString('unit', { nullable: true }),
   unitPrice: t.float({ nullable: true, resolve: (item) => fromDecimal(item.unitPrice) }),
   perishable: t.exposeBoolean('perishable'),
   storageId: t.exposeID('storageId', { nullable: true }),
@@ -79,6 +77,8 @@ builder.prismaObject('ShoppingProduct', {
     autoStock: t.exposeBoolean('autoStock', { description: 'Added to the stock by itself once bought (else proposed).' }),
     stockLocationId: t.exposeID('stockLocationId', { nullable: true, description: 'Place it goes to in the stock.' }),
     ...boughtFields(t as unknown as Parameters<typeof boughtFields>[0]),
+    unitId: t.exposeID('unitId', { nullable: true }),
+    unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
     expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true, description: 'Expiry of the last purchase (the latest of its items), for information: the stock keeps the dates of its lots.' }),
     missing: t.exposeBoolean('missing'),
     lastPurchasedAt: t.expose('lastPurchasedAt', { type: 'DateTime', nullable: true }),
@@ -96,6 +96,8 @@ builder.prismaObject('ShoppingItem', {
     productId: t.exposeID('productId', { nullable: true }),
     label: t.exposeString('label'),
     ...boughtFields(t as unknown as Parameters<typeof boughtFields>[0]),
+    unitId: t.exposeID('unitId', { nullable: true }),
+    unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
     expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true }),
     purchasedAt: t.expose('purchasedAt', { type: 'DateTime', nullable: true }),
     optional: t.exposeBoolean('optional', { description: 'Not needed: bought if possible (the list is done without it).' }),
@@ -369,6 +371,6 @@ builder.mutationFields((t) => ({
 labelMutations('ShoppingStore', shopping.shoppingStores);
 labelMutations('ShoppingStorage', shopping.shoppingStorages);
 labelMutations('ShoppingUnit', { create: shopping.createUnit, update: shopping.updateUnit, remove: shopping.deleteUnit }, LABEL_COLOR_INPUTS, {
-  update: 'Renames a unit; the products and items in it follow.',
-  delete: 'Deletes a unit; the products and items in it are left without one.',
+  update: 'Renames a unit; the lines in it show its new label.',
+  delete: 'Deletes a unit; the lines in it are left without one (their quantity kept).',
 });

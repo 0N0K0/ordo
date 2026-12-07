@@ -16,14 +16,14 @@ Source : `packages/shared/src/shopping/shopping.ts`.
 | Libellé d'une catégorie                           | Requis, 250 caractères                                                   | idem                                                                              |
 | Libellé d'un magasin, mode de conservation, unité | Requis, 250 caractères (`labelFormSchema`)                               | idem                                                                              |
 | Quantité                                          | Nombre, 0 à 999 999, facultative                                         | « Nombre attendu. », « Quantité positive attendue. », « Quantité trop grande. »   |
-| Unité                                             | Texte facultatif, 250 caractères (`unitSchema`) ; vide → null            | « 250 caractères maximum. »                                                       |
+| Unité                                             | Identifiant d'une unité des paramètres, facultatif (`unitIdSchema`) ; archivée : refusée si nouvellement choisie | « Élément archivé : restaurez-le pour le modifier. » |
 | Note (description)                                | Markdown facultatif, 65 536 caractères (`itemNoteSchema`) ; blanc → null | « Texte trop long. »                                                              |
 | Prix unitaire                                     | 0 à 9 999 999, facultatif                                                | « Montant attendu. », « Le prix ne peut pas être négatif. », « Prix trop grand. » |
 | Lien                                              | URL http ou https, ou vide (→ null)                                      | « Lien invalide (http ou https). »                                                |
 | Bénéficiaires                                     | 50 membres et 50 relations au plus                                       | —                                                                                 |
 | Date de péremption                                | `YYYY-MM-DD` ou null                                                     | —                                                                                 |
 
-Ces limites (unité, note, quantité) sont les mêmes pour les fiches et le stock, par les mêmes schémas (`unitSchema`, `itemNoteSchema`, `quantitySchema`, `packages/shared/src/shopping/shopping.ts`).
+Ces limites (unité, note, quantité) sont les mêmes pour les fiches et le stock, par les mêmes schémas (`unitIdSchema`, `itemNoteSchema`, `quantitySchema`, `packages/shared/src/shopping/shopping.ts`).
 
 Stockage : quantité en décimal (12, 3), prix en décimal (14, 4).
 
@@ -50,14 +50,14 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 ### Unités
 
 - Même service de libellés, libellé unique (« Une unité porte déjà ce libellé. »), couleur inutilisée (`gray` par défaut).
-- Les produits, les éléments des listes d'achats, les articles du stock, les éléments des fiches et les éléments des listes à cocher gardent l'unité **en texte** (`UNIT_HOLDERS`). Renommer une unité renomme ce texte partout où il était (même transaction).
-- Supprimer une unité la retire de tout ce qui l'avait (leur quantité reste).
-- Usage d'une unité (`unitUsage`, requête `shoppingUnitUsage`) : le nombre de lignes de ces cinq sortes qui l'ont (archivées comprises), par son libellé.
+- Les produits, les éléments des listes d'achats, les articles du stock, les éléments des fiches et les éléments des listes à cocher désignent leur unité par son identifiant (`unitId`, clé étrangère) ; l'API donne aussi son libellé (`unit`). Renommer une unité : toutes ses lignes montrent le nouveau libellé, rien n'est réécrit.
+- Supprimer une unité la retire de tout ce qui l'avait (`onDelete: SetNull` ; leur quantité reste).
+- Usage d'une unité (`unitUsage`, requête `shoppingUnitUsage`) : le nombre de lignes de ces cinq sortes qui la désignent (archivées comprises).
 - Un nouvel espace commence avec les unités `DEFAULT_SHOPPING_UNITS` (« pièce », « kg », « g », « L », « cl », « boîte », « paquet », « bouteille », « sachet », « lot », « rouleau », « carton », « paire »), si l'espace n'en a aucune (`services/workspaces/workspaces.ts`).
 
 ### Archivage des paramètres
 
-Catégories, magasins, modes, unités, références et emplacements sont des listes de paramètres archivables par la mutation générique ([Archivage](../cross-cutting/archiving.md)). Règle commune des valeurs choisies (`services/shopping/refs.ts`, `assertActiveRefs`) : une catégorie, un magasin, un mode, un emplacement, une référence ou une unité **archivés** sont refusés quand on les choisit de nouveau, mais restent valables sur un élément qui les a déjà. Pour l'unité, le test se fait par libellé : une unité changée vers une unité archivée est refusée.
+Catégories, magasins, modes, unités, références et emplacements sont des listes de paramètres archivables par la mutation générique ([Archivage](../cross-cutting/archiving.md)). Règle commune des valeurs choisies (`services/shopping/refs.ts`, `assertActiveRefs`) : une catégorie, un magasin, un mode, un emplacement, une référence ou une unité **archivés** sont refusés quand on les choisit de nouveau, mais restent valables sur un élément qui les a déjà. L'unité suit la même règle, par son identifiant (`SHOPPING_UNIT`), et doit être une unité de l'espace (« Unité introuvable. »).
 
 ## Références (listes types)
 

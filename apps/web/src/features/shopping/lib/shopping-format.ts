@@ -10,18 +10,15 @@ import type { ShoppingCategory, ShoppingStore } from '../api';
 import * as fmt from '../../../lib/format';
 import { unarchived } from '../../../lib/archive';
 
-/** Units offered (any other can be typed). */
 /**
- * Units of quantity offered (those of the shopping settings), with the current one even when it is no longer among
- * them.
- * @param {readonly { label: string }[]} units Units of the settings, in their order.
- * @param {string | null | undefined} [current] Unit of the product or item. Optional.
- * @returns {string[]} Units.
+ * Units of quantity offered (those of the shopping settings, archived ones apart), with the current one even when
+ * archived.
+ * @param {readonly { id: string, label: string, archived: boolean }[]} units Units of the settings, in their order.
+ * @param {string | null | undefined} [current] Unit of the product or item (its id). Optional.
+ * @returns {{ value: string, label: string }[]} Options.
  */
-export const unitOptions = (units: readonly { label: string }[], current?: string | null) => {
-  const names = units.map((unit) => unit.label);
-  return current && !names.includes(current) ? [current, ...names] : names;
-};
+export const unitOptions = (units: readonly { id: string; label: string; archived: boolean }[], current?: string | null) =>
+  unarchived(units, current).map((unit) => ({ value: unit.id, label: unit.label }));
 
 /** Fields shared by a product of a base list and an item of a list, as shown in a table. */
 export interface ShoppingFields {
@@ -32,6 +29,7 @@ export interface ShoppingFields {
   url?: string | null;
   note?: string | null;
   quantity?: number | null;
+  unitId?: string | null;
   unit?: string | null;
   unitPrice?: number | null;
   memberIds: string[];
@@ -72,7 +70,7 @@ export const blankInput = (label: string, place: Partial<Omit<ShoppingItemInput,
   url: null,
   note: null,
   quantity: null,
-  unit: null,
+  unitId: null,
   unitPrice: null,
   memberIds: [],
   relationIds: [],

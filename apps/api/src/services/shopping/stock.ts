@@ -114,7 +114,7 @@ async function assertItemRefs(data: StockItemInput, current?: StockItem | null):
   await assertExists(prisma.shoppingProduct, data.productId, 'Produit');
   await assertExists(prisma.shoppingCategory, data.categoryId, 'Catégorie');
   await assertExists(prisma.stockLocation, data.locationId, 'Emplacement');
-  await assertActiveRefs({ productId: data.productId, categoryId: data.categoryId, locationId: data.locationId, unit: data.unit || null }, current);
+  await assertActiveRefs({ productId: data.productId, categoryId: data.categoryId, locationId: data.locationId, unitId: data.unitId || null }, current);
   await assertPeople(data);
 }
 
@@ -127,7 +127,7 @@ const itemFields = (data: StockItemInput) => ({
   productId: data.productId,
   label: data.label,
   categoryId: data.categoryId,
-  unit: data.unit || null,
+  unitId: data.unitId || null,
   locationId: data.locationId,
   note: data.note?.trim() || null,
   perishable: data.perishable,
@@ -336,13 +336,13 @@ export async function setProductStock(id: string, input: ProductStockInput): Pro
  * Item of the stock a reference (or a label and unit) goes to: the one at the place asked, else the first one, else a
  * new one made of it (the archived ones are left as they are).
  * @param {Tx} tx Transaction.
- * @param {{ productId: string | null, label: string, unit: string | null, categoryId: string | null, perishable: boolean, memberIds: string[], relationIds: string[] }} source What is stored.
+ * @param {{ productId: string | null, label: string, unitId: string | null, categoryId: string | null, perishable: boolean, memberIds: string[], relationIds: string[] }} source What is stored.
  * @param {string | null} locationId Place asked.
  * @returns {Promise<StockItem>} Item.
  */
 async function itemFor(
   tx: Tx,
-  source: { productId: string | null; label: string; unit: string | null; categoryId: string | null; perishable: boolean; memberIds: string[]; relationIds: string[] },
+  source: { productId: string | null; label: string; unitId: string | null; categoryId: string | null; perishable: boolean; memberIds: string[]; relationIds: string[] },
   locationId: string | null,
 ): Promise<StockItem> {
   const same = source.productId
@@ -354,7 +354,7 @@ async function itemFor(
     data: {
       productId: source.productId,
       label: source.label,
-      unit: source.unit,
+      unitId: source.unitId,
       categoryId: source.categoryId,
       locationId,
       perishable: source.perishable,
@@ -393,7 +393,7 @@ async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, l
     {
       productId: bought.productId,
       label: bought.label,
-      unit: bought.unit,
+      unitId: bought.unitId,
       categoryId: bought.categoryId,
       perishable: bought.perishable,
       ...peopleIds(bought),

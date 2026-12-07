@@ -31,7 +31,7 @@ import { relationNoun } from '../../../components/people/people-options';
 import { optionalNumberProps } from '../../../components/inputs/number-format';
 import { LabelField } from '../../../components/inputs/LabelField';
 
-type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 'note' | 'unit' | 'perishable' | 'storageId' | 'expiresAt'> & {
+type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 'note' | 'unitId' | 'perishable' | 'storageId' | 'expiresAt'> & {
   perishable: boolean;
   storageId: string | null;
   expiresAt: string | null;
@@ -39,7 +39,7 @@ type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 
   unitPrice: number | null;
   url: string;
   note: string;
-  unit: string | null;
+  unitId: string | null;
   memberIds: string[];
   relationIds: string[];
 };
@@ -69,7 +69,7 @@ const shoppingFormValues = (target: ShoppingFormProps['target'], current?: Shopp
   url: current?.url ?? '',
   note: current?.note ?? '',
   quantity: current?.quantity ?? null,
-  unit: current?.unit ?? null,
+  unitId: current?.unitId ?? null,
   unitPrice: current?.unitPrice ?? null,
   memberIds: current?.memberIds ?? [],
   relationIds: current?.relationIds ?? [],
@@ -200,7 +200,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, xs: 3 }}>
               <QuantityInput label="Quantité" min={0} allowNegative={false} {...optionalNumberProps(form, 'quantity')} />
-              <UnitField current={edited?.unit} {...form.getInputProps('unit')} value={values.unit} />
+              <UnitField current={edited?.unitId} {...form.getInputProps('unitId')} value={values.unitId ?? null} />
               <AmountInput label="Prix unitaire estimé" min={0} allowNegative={false} {...optionalNumberProps(form, 'unitPrice')} />
             </SimpleGrid>
             <Checkbox label="Périssable" description="À conserver d’une certaine façon, jusqu’à une date de péremption." {...form.getInputProps('perishable', { type: 'checkbox' })} />

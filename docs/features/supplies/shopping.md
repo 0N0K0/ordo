@@ -12,7 +12,7 @@ Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les réf�
 | « Élément »                   | `ShoppingItem`                  | Ligne d'une liste : copie d'un produit d'une référence, ou élément « hors références ». |
 | « Catégorie »                 | `ShoppingCategory`              | Classement des produits, en arbre ; peut être réservée à certaines références.          |
 | « Magasin »                   | `ShoppingStore`                 | Magasin ou fournisseur où l'on achète.                                                  |
-| « Unité »                     | `ShoppingUnit`                  | Unité de quantité (« kg », « boîte »…), gardée en texte sur les produits.               |
+| « Unité »                     | `ShoppingUnit`                  | Unité de quantité (« kg », « boîte »…), désignée par les produits et éléments (renommée : partout).               |
 | « Mode de conservation »      | `ShoppingStorage`               | Comment se conserve un produit périssable (frais, congélation…).                        |
 | « Livraison »                 | `ShoppingDelivery`              | Colis ou retrait d'une commande à distance.                                             |
 

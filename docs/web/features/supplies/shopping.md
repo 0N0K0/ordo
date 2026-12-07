@@ -90,7 +90,7 @@ Cellules modifiables des tables de produits. (partagé avec les fiches et le sto
 
 | Export                                                                            | Rôle                                                                                                 | Utilisé par                                                  |
 | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `UnitCell({ value, label, readOnly?, onSave })`                                   | Choix d'une unité des paramètres (non archivées, l'actuelle gardée).                                 | `ShoppingTable`, `StockTable`, `SheetPage`, `ChecklistPanel` |
+| `UnitCell({ value, label, readOnly?, onSave })`                                   | Choix d'une unité des paramètres, par son identifiant (non archivées, l'actuelle gardée ; `unitOptions`).                                 | `ShoppingTable`, `StockTable`, `SheetPage`, `ChecklistPanel` |
 | `StoreCell({ value, stores, label, readOnly?, onSave })`                          | Choix d'un magasin ou aucun.                                                                         | `ShoppingTable`, `SheetPage`                                 |
 | `PeopleCell({ memberIds, relationIds, label, readOnly?, onSave })`                | Multi-choix des bénéficiaires (`usePeople`).                                                         | `ShoppingTable`, `SheetPage`                                 |
 | `ConservationCell({ perishable, storageId, storages, label, readOnly?, onSave })` | « Non périssable », « Périssable » ou un mode (groupe « Périssable, à conserver »).                  | `ShoppingTable`, `SheetPage`                                 |
@@ -110,7 +110,7 @@ Interfaces internes : `UnitCellProps`, `StoreCellProps`, `PeopleCellProps`, `Con
 
 Champs de formulaire partagés par les achats et le stock.
 
-- `UnitField({ value, onChange, current?, ...SelectProps })` : unité (`CreatableSelect`) parmi les unités non archivées (l'actuelle gardée) ; une unité tapée absente est créée dans les paramètres (`createSettingsItem`). Utilisé par `ShoppingForm`, `StockItemForm`.
+- `UnitField({ value, onChange, current?, ...SelectProps })` : unité, par son identifiant (`CreatableSelect`), parmi les unités non archivées (l'actuelle gardée) ; une unité tapée absente est créée dans les paramètres (`createSettingsItem`). Utilisé par `ShoppingForm`, `StockItemForm`.
 - `ShoppingCategoryField({ value, onChange, current?, baseListId?, ...SelectProps })` : catégorie en arbre (celles de la référence si `baseListId`), créable (à la racine, rattachée à la référence). Utilisé par `ShoppingForm`, `StockItemForm`.
 - Interfaces internes : `UnitFieldProps`, `ShoppingCategoryFieldProps`.
 
@@ -221,7 +221,7 @@ Fonctions de mise en forme et de calcul des produits et éléments. (partagé)
 | Export                                              | Rôle                                                                                                                                                                                              | Utilisé par                                                 |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `taskShoppingLists(lists, taskId)` | Listes d’achats d’une tâche, archivées masquées : « Achats » de `TaskShopping` et compte de « Ressources » du panneau de la tâche. |
-| `unitOptions(units, current?)`                      | Noms des unités proposées, l'actuelle en tête si elle n'y est plus.                                                                                                                               | `UnitField`, `UnitCell`                                     |
+| `unitOptions(units, current?)` | Unités proposées (`{ value: id, label }`), les archivées à part, l'actuelle gardée même archivée. | `UnitField`, `UnitCell` |
 | `ShoppingFields` (interface)                        | Champs communs d'un produit et d'un élément tels qu'affichés.                                                                                                                                     | `ShoppingTable`, `shopping-columns`                         |
 | `leftToBuy(items)`                                  | Éléments non achetés et non facultatifs.                                                                                                                                                          | `ShoppingPage`, `LifeCards` (accueil)                       |
 | `shoppingProgress(items)`                           | `{ bought, total }` des éléments requis.                                                                                                                                                          | `ShoppingProgressBadge`, `ShoppingPage`, `ShoppingListPage` |
@@ -265,7 +265,7 @@ Colonnes de produits partagées par achats, stock, fiches et listes à cocher. (
 | Export                                 | Rôle                                                                  | Utilisé par                                                                |
 | -------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `quantityColumn(options?)`             | « Quantité », numérique.                                              | `itemColumns`, `StockTable`, `SheetPage`, `ChecklistPanel`                 |
-| `unitColumn(options?)`                 | « Unité ».                                                            | idem                                                                       |
+| `unitColumn(units, options?)` | « Unité » : son libellé ; filtre et groupes par unité (son identifiant, l'ordre des paramètres, « Sans unité »). | idem |
 | `categoryColumn(categories, options?)` | « Catégorie » : chemin complet, filtre en arbre (archivées marquées), groupée en arbre (`groupTree`, couleur héritée), « Sans catégorie ». | idem                                                                       |
 | `consumableColumn(options?)`           | « Consommable », colonne oui / non (`booleanColumn`, « Consommable » / « Permanent »). | `useStockItemColumns`, `useSheetItemColumns`, `useChecklistColumns`, `useBaseListColumns` |
 | `CONSUMABLE_STATES`                    | États de « Consommable » (colonne et bouton d'état) : « Consommable » / « Permanent », « Marquer comme consommable » / « Marquer comme permanent ». | `BaseList`, `SheetPage`, `ChecklistPanel` |

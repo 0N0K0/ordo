@@ -52,6 +52,7 @@ const SheetsDocument = graphql(`
         label
         categoryId
         quantity
+        unitId
         unit
         note
         consumable
@@ -86,6 +87,7 @@ const SheetDocument = graphql(`
         label
         categoryId
         quantity
+        unitId
         unit
         note
         consumable
@@ -139,6 +141,7 @@ const ChecklistDocument = graphql(`
         label
         categoryId
         quantity
+        unitId
         unit
         note
         consumable

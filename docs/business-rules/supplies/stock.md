@@ -30,7 +30,7 @@ Source : `stock.ts` (« Items »), `stockItemSchema`, `newStockItemSchema`.
 | `label`                    | Requis, 250 caractères.                                                                                                    |
 | `productId`                | Référence (produit des achats) facultative : doit exister (« Produit introuvable. ») et ne pas être nouvellement archivée. |
 | `categoryId`               | Catégorie des achats, existante (« Catégorie introuvable. »), non nouvellement archivée.                                   |
-| `unit`                     | 250 caractères, vide → null ; unité archivée refusée si elle change.                                                       |
+| `unitId`                   | Une unité de l'espace (« Unité introuvable. » sinon), vide → null ; unité archivée refusée si elle change.                 |
 | `locationId`               | Emplacement existant (« Emplacement introuvable. »), non nouvellement archivé.                                             |
 | `note`                     | Markdown, 65 536 caractères (« Texte trop long. »), blanc → null.                                                          |
 | `perishable`               | Requis : géré par lots datés.                                                                                              |
@@ -112,7 +112,7 @@ Référence absente : « Produit introuvable. » ; archivée : refusée.
 
 ### Article qui reçoit un achat (`itemFor`)
 
-Parmi les articles **non archivés** du même produit (ou, sans produit, de même libellé et unité, casse, accents et espaces ignorés : `productKey`) :
+Parmi les articles **non archivés** du même produit (ou, sans produit, de même libellé, casse, accents et espaces ignorés, et de même unité : `productKey`) :
 
 - celui de l'emplacement demandé ;
 - sans emplacement demandé : celui sans emplacement, sinon le premier (ordre manuel) ;

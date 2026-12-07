@@ -22,7 +22,6 @@ import {
   type SheetSource,
   shoppingItemSchema,
   timesSheet,
-  unitSchema,
 } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
@@ -53,7 +52,7 @@ interface SheetPart {
   label: string;
   categoryId: string | null;
   quantity: number | null;
-  unit: string | null;
+  unitId: string | null;
   note: string | null;
   consumable: boolean;
   /** As the items of the shopping lists. */
@@ -79,7 +78,7 @@ async function assertProducts(items: SheetItemInput[], current?: ShoppingRefs | 
   const categories = [...new Set(items.flatMap((item) => (item.categoryId ? [item.categoryId] : [])))];
   await assertAllExist(prisma.shoppingCategory, categories, 'Catégorie');
   for (const item of items)
-    await assertActiveRefs({ productId: item.productId, categoryId: item.categoryId, storeId: item.storeId, storageId: item.perishable ? item.storageId : null, unit: item.unit || null }, current);
+    await assertActiveRefs({ productId: item.productId, categoryId: item.categoryId, storeId: item.storeId, storageId: item.perishable ? item.storageId : null, unitId: item.unitId || null }, current);
 }
 
 /**
@@ -108,7 +107,7 @@ const itemFields = (item: SheetItemInput) => ({
   label: item.label,
   categoryId: item.categoryId,
   quantity: toDecimal(item.quantity),
-  unit: item.unit || null,
+  unitId: item.unitId || null,
   note: item.note?.trim() || null,
   consumable: item.consumable,
 });
@@ -196,7 +195,7 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
           label: item.label,
           categoryId: item.categoryId,
           quantity: item.quantity,
-          unit: item.unit,
+          unitId: item.unitId,
           note: item.note,
           consumable: item.consumable,
           storeId: item.storeId,
@@ -260,7 +259,7 @@ export async function addSheetProducts(sheetId: string, productIds: string[]): P
           label: product.label,
           categoryId: product.categoryId,
           quantity: product.quantity,
-          unit: product.unit,
+          unitId: product.unitId,
           consumable: product.consumable,
           storeId: product.storeId,
           url: product.url,
@@ -323,7 +322,7 @@ async function partsOf(links: SheetLinkInput[]): Promise<SheetPart[]> {
       label: item.label,
       categoryId: item.categoryId,
       quantity: timesSheet(fromDecimal(item.quantity), link.multiplier),
-      unit: item.unit,
+      unitId: item.unitId,
       note: item.note,
       consumable: item.consumable,
       storeId: item.storeId,
@@ -340,7 +339,7 @@ async function partsOf(links: SheetLinkInput[]): Promise<SheetPart[]> {
 const QUANTITY_MAX = 999_999;
 
 /**
- * Part as a shopping item takes it: its label, note and unit cut to the text sizes (texts saved before
+ * Part as a shopping item takes it: its label and note cut to the text sizes (texts saved before
  * them may be longer), its quantity capped, then checked by the shopping item schemas.
  * @param {SheetPart} part Part.
  * @returns {SheetPart} Part that fits a shopping item.
@@ -357,7 +356,6 @@ function fitForShopping(part: SheetPart): SheetPart {
     ...part,
     label: parseInput(shoppingItemSchema.shape.label, cut(part.label)),
     note: parseInput(itemNoteSchema, cut(part.note, MARKDOWN_MAX)),
-    unit: parseInput(unitSchema, cut(part.unit)),
     quantity: part.quantity === null ? null : parseInput(quantitySchema, Math.min(part.quantity, QUANTITY_MAX)),
   };
 }
@@ -395,7 +393,7 @@ export async function addSheetToShoppingList(listId: string, sheetId: string, mu
   const productById = mapById(products);
   return prisma.$transaction(async (tx) => {
     const items = await tx.shoppingItem.findMany({ where: { listId, purchasedAt: null } });
-    const byKey = new Map(items.map((item) => [productKey({ productId: item.productId, label: item.label, unit: item.unit }), item]));
+    const byKey = new Map(items.map((item) => [productKey({ productId: item.productId, label: item.label, unitId: item.unitId }), item]));
     let position = await nextPositionIn('shoppingItem', { listId }, tx);
     for (const part of parts) {
       const key = productKey(part);
@@ -423,7 +421,7 @@ export async function addSheetToShoppingList(listId: string, sheetId: string, mu
               categoryId: part.categoryId ?? product.categoryId,
               note: part.note ?? product.note,
               quantity: toDecimal(part.quantity),
-              unit: part.unit ?? product.unit,
+              unitId: part.unitId ?? product.unitId,
               // The fields of the sheet item, those of the product without them.
               storeId: part.storeId ?? product.storeId,
               url: part.url ?? product.url,
@@ -441,7 +439,7 @@ export async function addSheetToShoppingList(listId: string, sheetId: string, mu
               categoryId: part.categoryId,
               note: part.note,
               quantity: toDecimal(part.quantity),
-              unit: part.unit,
+              unitId: part.unitId,
               storeId: part.storeId,
               url: part.url,
               perishable: part.perishable,
@@ -627,7 +625,7 @@ const listWhere = (owner: SheetOwner, occurrence: Date | null): Prisma.Checklist
 function summedRows(parts: SheetPart[]) {
   const rows = new Map<
     string,
-    { productId: string | null; label: string; categoryId: string | null; quantity: number | null; unit: string | null; note: string | null; consumable: boolean; sources: SheetSource[] }
+    { productId: string | null; label: string; categoryId: string | null; quantity: number | null; unitId: string | null; note: string | null; consumable: boolean; sources: SheetSource[] }
   >();
   for (const part of parts) {
     const key = productKey(part);
@@ -642,7 +640,7 @@ function summedRows(parts: SheetPart[]) {
         label: part.label,
         categoryId: part.categoryId,
         quantity: part.quantity,
-        unit: part.unit,
+        unitId: part.unitId,
         note: part.note,
         consumable: part.consumable,
         sources: withSource([], part),
@@ -653,7 +651,7 @@ function summedRows(parts: SheetPart[]) {
     label: row.label,
     categoryId: row.categoryId,
     quantity: toDecimal(row.quantity),
-    unit: row.unit,
+    unitId: row.unitId,
     note: row.note,
     consumable: row.consumable,
     sources: toJson(row.sources),
@@ -737,7 +735,7 @@ export async function addSheetToChecklist(id: string, sheetId: string, multiplie
               label: part.label,
               categoryId: part.categoryId,
               quantity: toDecimal(part.quantity),
-              unit: part.unit,
+              unitId: part.unitId,
               note: part.note,
               consumable: part.consumable,
               sources: toJson(withSource([], part)),

@@ -1004,7 +1004,10 @@ type ChecklistItem {
   productId: ID
   quantity: Float
   sources: [SheetSource!]!
+
+  """Label of its unit (none: no unit)."""
   unit: String
+  unitId: ID
 }
 
 type Client {
@@ -2883,7 +2886,9 @@ type Mutation {
   deleteShoppingStorage(id: ID!): Boolean!
   deleteShoppingStore(id: ID!): Boolean!
 
-  """Deletes a unit; the products and items in it are left without one."""
+  """
+  Deletes a unit; the lines in it are left without one (their quantity kept).
+  """
   deleteShoppingUnit(id: ID!): Boolean!
   deleteSprint(id: ID!): Boolean!
   deleteStockItem(id: ID!): Boolean!
@@ -3709,7 +3714,7 @@ type Mutation {
   updateShoppingStorage(id: ID!, input: LabelColorPatch!): ShoppingStorage!
   updateShoppingStore(id: ID!, input: LabelColorPatch!): ShoppingStore!
 
-  """Renames a unit; the products and items in it follow."""
+  """Renames a unit; the lines in it show its new label."""
   updateShoppingUnit(id: ID!, input: LabelColorPatch!): ShoppingUnit!
 
   """
@@ -5711,7 +5716,10 @@ type SheetItem {
   relationIds: [ID!]!
   storageId: ID
   storeId: ID
+
+  """Label of its unit (none: no unit)."""
   unit: String
+  unitId: ID
   url: String
 }
 
@@ -5729,7 +5737,9 @@ input SheetItemInput {
   relationIds: [ID!]
   storageId: ID
   storeId: ID
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
   url: String
 }
 
@@ -5900,7 +5910,10 @@ type ShoppingItem {
   sheetSources: [SheetSource!]!
   storageId: ID
   storeId: ID
+
+  """Label of its unit (none: no unit)."""
   unit: String
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -5919,7 +5932,9 @@ input ShoppingItemInput {
   relationIds: [ID!]!
   storageId: ID
   storeId: ID
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -5941,7 +5956,9 @@ input ShoppingItemPatch {
   relationIds: [ID!]
   storageId: ID
   storeId: ID
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -6016,7 +6033,10 @@ type ShoppingProduct {
   stockTracked: Boolean!
   storageId: ID
   storeId: ID
+
+  """Label of its unit (none: no unit)."""
   unit: String
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -6034,7 +6054,9 @@ input ShoppingProductInput {
   relationIds: [ID!]!
   storageId: ID
   storeId: ID
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -6055,7 +6077,9 @@ input ShoppingProductPatch {
   relationIds: [ID!]
   storageId: ID
   storeId: ID
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -6192,7 +6216,10 @@ type StockItem {
   """Quantity of its lots."""
   quantity: Float!
   relationIds: [ID!]!
+
+  """Label of its unit (none: no unit)."""
   unit: String
+  unitId: ID
   updatedAt: DateTime!
 }
 
@@ -6211,7 +6238,9 @@ input StockItemInput {
   """New item: its quantity to start with."""
   quantity: Float
   relationIds: [ID!]!
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
 }
 
 """Place things are kept (Frigo, Congélateur…), in a tree."""

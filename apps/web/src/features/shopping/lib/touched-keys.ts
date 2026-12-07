@@ -11,7 +11,7 @@ import { shoppingDataKey, shoppingListsKey, shoppingUnitUsageKey } from '../../.
  * @returns {QueryKey[]} Keys.
  */
 export function itemTouchedKeys(input: Partial<ShoppingItemInput>): QueryKey[] {
-  return touchedKeys(input, { expiresAt: [shoppingDataKey], perishable: [shoppingDataKey], unit: [shoppingUnitUsageKey] }, []);
+  return touchedKeys(input, { expiresAt: [shoppingDataKey], perishable: [shoppingDataKey], unitId: [shoppingUnitUsageKey] }, []);
 }
 
 /**

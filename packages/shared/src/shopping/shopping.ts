@@ -1,6 +1,6 @@
 import { round2, toCents } from '../accounting/accounting-documents';
 import { z } from 'zod';
-import { markdownSchema, optionalText, requiredText } from '../core/rules';
+import { markdownSchema, requiredText } from '../core/rules';
 import { nameKey } from '../core/text';
 import { joinedKey } from '../core/collections';
 import { dateSchema, optionalColorSchema, type LabelFormValues } from '../core/workspace';
@@ -13,7 +13,8 @@ const linkSchema = z
 /** Quantity of a product (sheet, stock or shopping item): 0 or more. */
 export const quantitySchema = z.number({ error: 'Nombre attendu.' }).min(0, 'Quantité positive attendue.').max(999_999, 'Quantité trop grande.');
 /** Unit of a product (sheet, stock or shopping item): may be left empty (null). */
-export const unitSchema = optionalText();
+/** Unit of quantity of a line (a product, an item of a list, of a sheet, of a checklist, of the stock): its id; none: no unit. */
+export const unitIdSchema = z.string().nullable().default(null);
 /** Note of a product (sheet, stock or shopping item, markdown): may be left empty (null). */
 export const itemNoteSchema = markdownSchema;
 const priceSchema = z.number({ error: 'Montant attendu.' }).min(0, 'Le prix ne peut pas être négatif.').max(9_999_999, 'Prix trop grand.').nullable();
@@ -39,7 +40,7 @@ const shoppingFields = {
   url: linkSchema,
   note: itemNoteSchema,
   quantity: quantitySchema.nullable(),
-  unit: unitSchema,
+  unitId: unitIdSchema,
   unitPrice: priceSchema,
   /** Members of the team or household it is for. */
   memberIds: z.array(z.string()).max(50).default([]),
@@ -111,11 +112,11 @@ export const DEFAULT_SHOPPING_UNITS = ['pièce', 'kg', 'g', 'L', 'cl', 'boîte',
 
 /**
  * Key of what a product line holds, the same in the sheets, the shopping lists and the stock: its product, or else its
- * label and unit (case, accents and spaces aside, as `sameName`). Two lines of the same key are the same product (summed, stored together).
- * @param {{ productId?: string | null, label: string, unit?: string | null }} item Item.
+ * label (case, accents and spaces aside, as `sameName`) and unit. Two lines of the same key are the same product (summed, stored together).
+ * @param {{ productId?: string | null, label: string, unitId?: string | null }} item Item.
  * @returns {string} Key.
  */
-export function productKey(item: { productId?: string | null; label: string; unit?: string | null }): string {
+export function productKey(item: { productId?: string | null; label: string; unitId?: string | null }): string {
   if (item.productId) return `p:${item.productId}`;
-  return `l:${joinedKey(nameKey(item.label), nameKey(item.unit))}`;
+  return `l:${joinedKey(nameKey(item.label), item.unitId ?? '')}`;
 }

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { optionalPlainText, requiredText } from '../core/rules';
 import { colorSchema } from '../core/workspace';
-import { itemNoteSchema, quantitySchema, shoppingItemSchema, unitSchema } from './shopping';
+import { itemNoteSchema, quantitySchema, shoppingItemSchema, unitIdSchema } from './shopping';
 
 const shopping = shoppingItemSchema.shape;
 
@@ -14,7 +14,7 @@ export const sheetItemSchema = z.object({
   /** Category of the shopping products. */
   categoryId: z.string().nullable(),
   quantity: quantitySchema.nullable(),
-  unit: unitSchema,
+  unitId: unitIdSchema,
   /** Description (markdown). */
   note: itemNoteSchema,
   /** Used up when the sheet is used (taken from the stock); a checklist item: taken when ticked. */
