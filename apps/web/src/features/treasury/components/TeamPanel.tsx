@@ -229,7 +229,7 @@ function Contexts() {
         noun="le contexte"
         items={(types ?? []).filter((type) => type.budgetContext)}
         headerActions={
-          <ActionButton priority="secondary" icon={<CalendarStarIcon aria-hidden />} hint="Les éphémérides, périodes des contextes" onClick={() => openSchedulesManager(true, perso)}>
+          <ActionButton priority="secondary" icon={<CalendarStarIcon aria-hidden />} hint="Les éphémérides, périodes des contextes" onClick={() => openSchedulesManager(perso, true)}>
             Périodes
           </ActionButton>
         }

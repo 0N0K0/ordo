@@ -42,7 +42,7 @@ import {
   weekLength,
   type TaskSpanKind,
 } from '@ordo/shared';
-import { CalendarDotsIcon, CalendarPlusIcon, CalendarStarIcon, ClockIcon, FilePdfIcon, PlusIcon } from '@phosphor-icons/react';
+import { CalendarDotsIcon, CalendarPlusIcon, ClockIcon, FilePdfIcon, PlusIcon } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
@@ -71,7 +71,7 @@ import {
 } from '../api';
 import { askScope } from '../../../components/recurrence/ask-scope';
 import { useCalendarEdits, type RoutineOccurrenceRef } from '../hooks/calendar-edits';
-import { EPHEMERIDES_TITLE, schedulesTitle, unavailableWarning } from '../lib/schedule-text';
+import { schedulesAndEphemeridesTitle, unavailableWarning } from '../lib/schedule-text';
 import classes from './CalendarPage.module.css';
 import { downloadCalendarPdf, pdfItems } from '../lib/calendar-pdf';
 import { newEventDefaults, scopedInput } from '../lib/event-input';
@@ -868,13 +868,12 @@ export function CalendarPage() {
             checked={editingSlots}
             onChange={setEditingSlots}
           />
-          {/* A new event, or the managers of the créneaux and the éphémérides. */}
+          {/* A new event, or the table of the créneaux and the éphémérides. */}
           <ActionButton
             icon={<PlusIcon aria-hidden />}
             menu={[
               { label: 'Évènement', icon: <CalendarPlusIcon aria-hidden />, onClick: () => openEvent(), disabled: !context },
-              { label: schedulesTitle(perso), icon: <ClockIcon aria-hidden />, onClick: () => openSchedulesManager(false, perso) },
-              { label: EPHEMERIDES_TITLE, icon: <CalendarStarIcon aria-hidden />, onClick: () => openSchedulesManager(true, perso) },
+              { label: schedulesAndEphemeridesTitle(perso), icon: <ClockIcon aria-hidden />, onClick: () => openSchedulesManager(perso) },
             ]}
           >
             Ajouter

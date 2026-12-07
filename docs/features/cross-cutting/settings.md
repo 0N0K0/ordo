@@ -202,7 +202,7 @@ Chaque tableau de données a, pour tout l’espace, les colonnes (ordre et colon
 | `sheets` (« Fiches »), `sheet-items` (« Une fiche »), `checklist` (« Listes à cocher ») | Paramètres des fiches ; projet, onglet « Fiches » |
 | `stock`, `stock-lots`, `stock-movements`, `stock-item-movements`, `stock-counts`, `stock-count` | Paramètres de l’inventaire |
 | `time-log` (« Temps passé ») | Paramètres des chronos ; projet, onglet « Temps » |
-| `work-schedules` (créneaux), `ephemerides` | Paramètres de l’agenda, onglet « Paramètres » |
+| `work-schedules` (créneaux et éphémérides) | Paramètres de l’agenda, onglet « Paramètres » |
 | `treasury-forecast`, `treasury-entries`, `treasury-entry-lines`, `treasury-budget-report`, `treasury-budget-outside`, `treasury-budgets`, `treasury-loans` | Paramètres de la trésorerie |
 | `documents-quote`, `documents-invoice`, `documents-deposit-invoice`, `documents-credit-note`, `documents-to-send`, `overdue-invoices`, `recurring-invoices`, `catalog`, `time-billing` | Paramètres de la facturation, onglet « Colonnes » (PRO) |
 | `project-documents` (« Documents d’un projet ou d’un client ») | Paramètres de la facturation, onglet « Colonnes » ; projet, onglet « Facturation » |
