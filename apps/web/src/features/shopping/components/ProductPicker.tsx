@@ -11,6 +11,7 @@ import { useShoppingData, useShoppingMutations, type ShoppingList } from '../api
 import { collator, countOf, plural, normalize } from '../../../lib/text';
 import { unarchived } from '../../../lib/archive';
 import { ActionButton } from '../../../components/actions/ActionButton';
+import { offeredProducts } from '../lib/shopping-format';
 
 /**
  * Products of the base lists to add to a list: searched, filtered by base list or missing, checked then added in one go
@@ -29,15 +30,11 @@ export function ProductPicker({ list, onDone }: { list: ShoppingList; onDone: ()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   // The archived base lists and products are not offered.
   const baseLists = unarchived(data?.shoppingBaseLists ?? []);
-  const offeredLists = new Set(baseLists.map((baseList) => baseList.id));
   const inList = new Set(list.items.map((item) => item.productId).filter(Boolean));
   const pathOf = categoryPaths(data?.shoppingCategories ?? []);
   const needle = normalize(search.trim());
-  const products = unarchived(data?.shoppingProducts ?? [])
-    .filter(
-      (product) =>
-        offeredLists.has(product.baseListId) && (!baseListId || product.baseListId === baseListId) && (!onlyMissing || product.missing) && (!needle || normalize(product.label).includes(needle)),
-    )
+  const products = offeredProducts(data)
+    .filter((product) => (!baseListId || product.baseListId === baseListId) && (!onlyMissing || product.missing) && (!needle || normalize(product.label).includes(needle)))
     .sort((a, b) => collator.compare(a.label, b.label));
   const addable = products.filter((product) => !inList.has(product.id));
   const groups = baseLists.map((baseList) => ({ baseList, products: products.filter((product) => product.baseListId === baseList.id) })).filter((group) => group.products.length > 0);

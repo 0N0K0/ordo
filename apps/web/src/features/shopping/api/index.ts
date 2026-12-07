@@ -1,4 +1,4 @@
-import { sheetsKey, shoppingDataKey, shoppingKey, shoppingListsKey, shoppingUnitUsageKey, stockKey } from '../../../api/query-keys';
+import { sheetsKey, shoppingCategoryUsageKey, shoppingDataKey, shoppingKey, shoppingListsKey, shoppingUnitUsageKey, stockKey } from '../../../api/query-keys';
 import { itemTouchedKeys, listTouchedKeys } from '../lib/touched-keys';
 import { treasuryKey } from '../../treasury/api';
 import type { QueryClient } from '@tanstack/react-query';
@@ -381,10 +381,26 @@ export function useShoppingData() {
   return useQuery({ queryKey: shoppingDataKey, queryFn: () => execute(ShoppingDataDocument) });
 }
 
+/**
+ * Count of each unit or category, by its id.
+ * @param {{ id: string, count: number }[]} usage Rows in each.
+ * @returns {Map<string, number>} Count by id.
+ */
+const usageMap = (usage: readonly { id: string; count: number }[]): Map<string, number> => new Map(usage.map((item) => [item.id, item.count]));
+
 const ShoppingUnitUsageDocument = graphql(`
   query ShoppingUnitUsage {
     shoppingUnitUsage {
-      unitId
+      id
+      count
+    }
+  }
+`);
+
+const ShoppingCategoryUsageDocument = graphql(`
+  query ShoppingCategoryUsage {
+    shoppingCategoryUsage {
+      id
       count
     }
   }
@@ -395,11 +411,18 @@ const ShoppingUnitUsageDocument = graphql(`
  * @returns {UseQueryResult} Query state: count by unit id.
  */
 export function useUnitUsage() {
-  return useQuery({
-    queryKey: shoppingUnitUsageKey,
-    queryFn: async () => new Map((await execute(ShoppingUnitUsageDocument)).shoppingUnitUsage.map((usage) => [usage.unitId, usage.count])),
-  });
+  return useQuery({ queryKey: shoppingUnitUsageKey, queryFn: async () => usageMap((await execute(ShoppingUnitUsageDocument)).shoppingUnitUsage) });
 }
+
+/**
+ * Rows in each category of the products, everywhere a category is given (products, items of shopping lists, of the
+ * stock, of sheets and of checklists).
+ * @returns {UseQueryResult} Query state: count by category id.
+ */
+export function useCategoryUsage() {
+  return useQuery({ queryKey: shoppingCategoryUsageKey, queryFn: async () => usageMap((await execute(ShoppingCategoryUsageDocument)).shoppingCategoryUsage) });
+}
+
 
 /**
  * Shopping lists, latest first: all, or those of a task.
@@ -551,7 +574,7 @@ export function useShoppingMutations() {
     // Some fields of a product, shown at once: the product written from the answer; its unit, the usage of the units
     // reloaded (the lists keep their copy).
     updateProduct: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingProductInput> }) => (await execute(UpdateProduct, variables)).updateShoppingProduct, {
-      invalidate: ({ input }) => touchedKeys(input, { unitId: [shoppingUnitUsageKey] }, []),
+      invalidate: ({ input }) => touchedKeys(input, { unitId: [shoppingUnitUsageKey], categoryId: [shoppingCategoryUsageKey] }, []),
       holds: [shoppingDataKey],
       optimistic: (client, { id, input }) => patchProducts(client, (product) => (product.id === id ? { ...product, ...cached(input, client) } : null)),
       written: (client, saved) => patchProducts(client, (product) => (product.id === saved.id ? saved : null)),

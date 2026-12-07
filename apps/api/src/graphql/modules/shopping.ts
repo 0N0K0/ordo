@@ -21,9 +21,9 @@ labelObject('ShoppingStorage', { description: 'Storage mode of perishable produc
 
 labelObject('ShoppingUnit', { description: 'Unit of quantity of the products and items (shopping, stock, sheets, checklists) (« kg », « boîte »…); they keep it as text.', colorDescription: 'Unused.' });
 
-const UnitUsageRef = builder.objectRef<{ unitId: string; count: number }>('ShoppingUnitUsage').implement({
-  description: 'Rows in a unit: products, items of shopping lists, of the stock, of sheets and of checklists.',
-  fields: (t) => ({ unitId: t.exposeID('unitId'), count: t.exposeInt('count') }),
+const UsageRef = builder.objectRef<shopping.ShoppingUsage>('ShoppingUsage').implement({
+  description: 'Rows in a unit or a category: products, items of shopping lists, of the stock, of sheets and of checklists.',
+  fields: (t) => ({ id: t.exposeID('id', { description: 'The unit or the category.' }), count: t.exposeInt('count') }),
 });
 
 labelObject('ShoppingStore', { description: 'Store (or supplier) a product is bought at.' });
@@ -224,9 +224,14 @@ builder.queryFields((t) => ({
     resolve: (query) => prisma.shoppingUnit.findMany({ ...query, orderBy: BY_POSITION }),
   }),
   shoppingUnitUsage: t.field({
-    type: [UnitUsageRef],
+    type: [UsageRef],
     description: 'Rows in each unit (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).',
     resolve: () => shopping.unitUsage(),
+  }),
+  shoppingCategoryUsage: t.field({
+    type: [UsageRef],
+    description: 'Rows in each category (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).',
+    resolve: () => shopping.categoryUsage(),
   }),
   shoppingStorages: t.prismaField({
     type: ['ShoppingStorage'],

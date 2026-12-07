@@ -181,7 +181,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
                 onCreate={(label) =>
                   mutations.addChecklistItem.mutateAsync({
                     listId: list.id,
-                    input: { productId: null, label, categoryId: null, quantity: null, unitId: null, note: null, consumable: false, ...fields },
+                    input: { productId: null, label, categoryId: null, quantity: null, unitId: null, note: null, consumable: true, ...fields },
                   })
                 }
               />

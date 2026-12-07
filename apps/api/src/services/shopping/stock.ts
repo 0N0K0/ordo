@@ -213,7 +213,7 @@ async function addIn(tx: Tx, item: StockItem, quantity: number, expiresAt: strin
   const target = lot
     ? await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundQuantity(fromDecimal(lot.quantity) + quantity)) } })
     : await tx.stockLot.create({ data: { itemId: item.id, quantity: toDecimal(roundQuantity(quantity)), expiresAt: date } });
-  if (source) await tx.stockMovement.create({ data: { ...source, itemId: item.id, lotId: target.id, quantity: toDecimal(roundQuantity(quantity)) } });
+  if (source) await tx.stockMovement.create({ data: { ...source, itemId: item.id, lotId: target.id, lotExpiresAt: target.expiresAt, quantity: toDecimal(roundQuantity(quantity)) } });
 }
 
 /**
@@ -238,7 +238,7 @@ async function takeOut(tx: Tx, itemId: string, quantity: number, lotId: string |
     left = roundQuantity(left - taken);
     if (roundQuantity(available - taken) <= 0) await tx.stockLot.delete({ where: { id: lot.id } });
     else await tx.stockLot.update({ where: { id: lot.id }, data: { quantity: toDecimal(roundQuantity(available - taken)) } });
-    if (source) await tx.stockMovement.create({ data: { ...source, itemId, lotId: roundQuantity(available - taken) <= 0 ? null : lot.id, quantity: toDecimal(-taken) } });
+    if (source) await tx.stockMovement.create({ data: { ...source, itemId, lotId: roundQuantity(available - taken) <= 0 ? null : lot.id, lotExpiresAt: lot.expiresAt, quantity: toDecimal(-taken) } });
   }
   return roundQuantity(quantity - left);
 }
@@ -272,7 +272,9 @@ export async function moveStock(input: StockMoveInput): Promise<number> {
 export async function setLotExpiry(id: string, expiresAt: string | null): Promise<void> {
   const lot = await orNotFound(prisma.stockLot.findUnique({ where: { id }, select: { itemId: true } }), 'Lot');
   await assertNotArchived('STOCK_ITEM', lot.itemId);
-  await prisma.stockLot.update({ where: { id }, data: { expiresAt: parseOptionalDay(expiresAt) } });
+  const date = parseOptionalDay(expiresAt);
+  // Its movements keep its date: once it is gone, what they took goes back to a lot of this date.
+  await prisma.$transaction([prisma.stockLot.update({ where: { id }, data: { expiresAt: date } }), prisma.stockMovement.updateMany({ where: { lotId: id }, data: { lotExpiresAt: date } })]);
 }
 
 /** Message of the error refusing an inventory that counts an item out of the place counted. */
@@ -423,19 +425,57 @@ export async function syncPurchaseStock(tx: Tx, shoppingItemId: string, purchase
 }
 
 /**
+ * Sets the date of a product to the one of its last purchase: the latest date among its items bought on the list of
+ * its last purchase (the same product may be there several times, with other dates).
+ * @param {Prisma.TransactionClient} tx Transaction.
+ * @param {string} productId Product.
+ * @returns {Promise<void>}
+ */
+export async function syncExpiry(tx: Prisma.TransactionClient, productId: string): Promise<void> {
+  const last = await tx.shoppingItem.findFirst({ where: { productId, purchasedAt: { not: null } }, orderBy: { purchasedAt: 'desc' }, select: { listId: true } });
+  const { _max } = last ? await tx.shoppingItem.aggregate({ where: { productId, listId: last.listId, purchasedAt: { not: null } }, _max: { expiresAt: true } }) : { _max: { expiresAt: null } };
+  await tx.shoppingProduct.update({ where: { id: productId }, data: { expiresAt: _max.expiresAt } });
+}
+
+/**
+ * What buying an item does (ticked on its list, or its delivery received), the same everywhere: a reference followed
+ * in stock that goes there by itself is added (taken back when unticked); its product is no longer missing and keeps
+ * the date and the price (missing again when unticked), its date that of its last purchase.
+ * @param {Tx} tx Transaction.
+ * @param {{ id: string, productId: string | null, unitPrice: Prisma.Decimal | null }} item Item of a shopping list.
+ * @param {boolean} purchased Bought or not.
+ * @param {Date} now Moment of the purchase.
+ * @returns {Promise<void>}
+ */
+export async function purchaseEffects(tx: Tx, item: { id: string; productId: string | null; unitPrice: Prisma.Decimal | null }, purchased: boolean, now: Date): Promise<void> {
+  await syncPurchaseStock(tx, item.id, purchased);
+  if (!item.productId) return;
+  await tx.shoppingProduct.update({
+    where: { id: item.productId },
+    data: purchased ? { missing: false, lastPurchasedAt: now, ...(item.unitPrice !== null ? { lastPrice: item.unitPrice } : {}) } : { missing: true },
+  });
+  await syncExpiry(tx, item.productId);
+}
+
+/**
  * Takes back what movements of a source did (an item unticked): their quantities given back (or taken back) to their
- * lots, the movements removed, no correction written (what was never done leaves no trace; a correction typed by hand
+ * own lots, or to a lot of the same date once theirs is gone, the movements removed, no correction written (what was never done leaves no trace; a correction typed by hand
  * stays). Those added by hand from a purchase are left out by the caller (`manual: false`).
  * @param {Tx} tx Transaction.
  * @param {{ shoppingItemId?: string, checklistItemId?: string, manual?: boolean }} where Source.
  * @returns {Promise<void>}
  */
 async function takeBack(tx: Tx, where: { shoppingItemId?: string; checklistItemId?: string; manual?: boolean }): Promise<void> {
-  const movements = await tx.stockMovement.findMany({ where, include: { item: true } });
+  const movements = await tx.stockMovement.findMany({ where, include: { item: true, lot: { select: { id: true } } } });
   for (const movement of movements) {
     const quantity = fromDecimal(movement.quantity);
-    if (quantity > 0) await takeOut(tx, movement.itemId, quantity, null, null);
-    else await addIn(tx, movement.item, -quantity, null, movement.lotId, null);
+    // Its own lot while it is there; gone (emptied, removed), a lot of its date.
+    const lotId = movement.lot?.id ?? null;
+    if (quantity > 0) {
+      // What its lot no longer holds (used since) comes from the lots that expire first.
+      const taken = await takeOut(tx, movement.itemId, quantity, lotId, null);
+      if (lotId && taken < quantity) await takeOut(tx, movement.itemId, roundQuantity(quantity - taken), null, null);
+    } else await addIn(tx, movement.item, -quantity, formatOptionalDay(movement.lotExpiresAt), lotId, null);
   }
   await tx.stockMovement.deleteMany({ where: { id: { in: movements.map((movement) => movement.id) }, ...where } });
 }
@@ -506,12 +546,23 @@ export async function useSheet(sheetId: string, multiplier: number): Promise<{ t
  * @returns {Promise<void>}
  */
 export async function syncChecklistStock(tx: Tx, ids: string[], checked: boolean): Promise<void> {
+  if (!checked) return releaseChecklistStock(tx, ids);
   const items = await tx.checklistItem.findMany({ where: { id: { in: ids }, consumable: true, productId: { not: null }, quantity: { not: null } } });
-  for (const item of items) {
-    if (!checked) await takeBack(tx, { checklistItemId: item.id });
-    else if (!(await tx.stockMovement.count({ where: { checklistItemId: item.id } })))
+  for (const item of items)
+    if (!(await tx.stockMovement.count({ where: { checklistItemId: item.id } })))
       await consumeProduct(tx, item.productId!, fromDecimal(item.quantity) ?? 0, { kind: 'CONSUMPTION', checklistItemId: item.id });
-  }
+}
+
+/**
+ * Gives back to the stock what items of checklists took out of it (unticked, removed, made again, changed while ticked),
+ * whatever they are now.
+ * @param {Tx} tx Transaction.
+ * @param {string[]} ids Items of checklists.
+ * @returns {Promise<void>}
+ */
+export async function releaseChecklistStock(tx: Tx, ids: string[]): Promise<void> {
+  const taken = await tx.stockMovement.findMany({ where: { checklistItemId: { in: ids } }, distinct: ['checklistItemId'], select: { checklistItemId: true } });
+  for (const { checklistItemId } of taken) await takeBack(tx, { checklistItemId: checklistItemId! });
 }
 
 // Remote orders ----------------------------------------------------------------------------------------------------
@@ -630,12 +681,8 @@ export async function setDeliveryReceived(id: string, received: boolean): Promis
     await tx.shoppingDelivery.update({ where: { id }, data: { receivedAt: received ? (delivery.receivedAt ?? now) : null } });
     if (!received) return [];
     const ids = delivery.items.map((item) => item.id);
-    for (const itemId of ids) {
-      const item = await tx.shoppingItem.update({ where: { id: itemId }, data: { purchasedAt: now } });
-      if (item.productId)
-        await tx.shoppingProduct.update({ where: { id: item.productId }, data: { missing: false, lastPurchasedAt: now, ...(item.unitPrice !== null ? { lastPrice: item.unitPrice } : {}) } });
-      await syncPurchaseStock(tx, itemId, true);
-    }
+    // Each item bought, as when it is ticked.
+    for (const itemId of ids) await purchaseEffects(tx, await tx.shoppingItem.update({ where: { id: itemId }, data: { purchasedAt: now } }), true, now);
     return ids;
   });
 }

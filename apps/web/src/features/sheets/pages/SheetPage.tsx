@@ -28,7 +28,7 @@ import { useShoppingData } from '../../shopping/api';
 import { ProjectSelect } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { sheetsKey, useSheet, useSheetCategories, useSheetMutations, type SheetDetail, type SheetDetailItem } from '../api';
-import { archiveEntry, unarchived, useSetArchived } from '../../../lib/archive';
+import { archiveEntry, useSetArchived } from '../../../lib/archive';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { itemGroupFields, sheetInput, sheetItemInput } from '../lib/sheet-format';
 import { AddRowField } from '../../../components/data-table/cells/AddRowField';
@@ -50,6 +50,7 @@ import { useCountdownMenuEntries } from '../../countdowns/hooks/use-saved-countd
 import { sheetCountdownItem } from '../lib/sheet-countdowns';
 import { deleteSheetsAction } from '../lib/delete-sheets';
 import { LabelField } from '../../../components/inputs/LabelField';
+import { offeredProducts } from '../../shopping/lib/shopping-format';
 
 type ItemChange = Partial<Omit<SheetItemInput, 'id'>>;
 
@@ -63,8 +64,8 @@ function SheetProductsForm({ sheetId, onDone }: { sheetId: string; onDone: () =>
   const { addProducts } = useSheetMutations();
   const [ids, setIds] = useState<string[]>([]);
   const baseNames = new Map((data?.shoppingBaseLists ?? []).map((baseList) => [baseList.id, baseList.label]));
-  // The archived references are not offered.
-  const products = unarchived(data?.shoppingProducts ?? []);
+  // The archived products, and those of an archived reference, are not offered (as on a list).
+  const products = offeredProducts(data);
   const groups = [...new Set(products.map((product) => product.baseListId))].map((baseListId) => ({
     group: baseNames.get(baseListId) ?? '',
     items: products.filter((product) => product.baseListId === baseListId).map((product) => ({ value: product.id, label: product.label })),
@@ -176,9 +177,8 @@ export function SheetPage() {
   const mutations = useSheetMutations();
   const setArchived = useSetArchived('SHEET', [sheetsKey]);
   const countdownEntries = useCountdownMenuEntries();
-  const products = shopping?.shoppingProducts ?? [];
-  // The archived references are not offered (but the current one).
-  const offeredProducts = unarchived(products);
+  // Neither archived nor of an archived reference (as on a list; the current one kept in its cell).
+  const offered = offeredProducts(shopping);
   const shoppingCategories = shopping?.shoppingCategories ?? [];
   const columns = useSheetItemColumns(sheet);
   const view = useDataView({ tableKey: 'sheet-items', getKey: (item) => item.id, columns, rows: sheet?.items ?? [], title: sheet?.label ?? 'Fiche' });
@@ -209,7 +209,7 @@ export function SheetPage() {
         where={`dans ${group?.label ?? 'la fiche'}`}
         schema={sheetItemSchema.shape.label}
         onCreate={(text) => {
-          const product = offeredProducts.find((other) => sameName(other.label, text));
+          const product = offered.find((other) => sameName(other.label, text));
           return mutations.addItem.mutateAsync({
             sheetId: sheet.id,
             input: {
@@ -315,7 +315,7 @@ export function SheetPage() {
               readOnly={locked}
               label={cellLabelOf('product', item, 'Référence')}
               nullable
-              data={unarchived(products, item.productId).map((product) => ({ value: product.id, label: product.label }))}
+              data={offeredProducts(shopping, item.productId).map((product) => ({ value: product.id, label: product.label }))}
               onSave={(productId) => bulk('product')(item, { productId })}
             />
           ),

@@ -29,6 +29,7 @@ Hooks :
 
 - `useShoppingData()` : requête `shoppingDataKey` (`[...shoppingKey, 'data']`). Utilisé partout dans les achats, le stock, les fiches (`SheetPage`, `ChecklistPanel`, `SheetsSettings`), l'accueil (`LifeCards`). (partagé)
 - `useUnitUsage()` : requête `shoppingUnitUsageKey` (`shoppingUnitUsage`) : nombre d’éléments dans chaque unité, partout (produits, listes d’achats, stock, fiches, listes à cocher), en `Map` par id d’unité. Utilisé par `ShoppingUnits`.
+- `useCategoryUsage()` : requête `shoppingCategoryUsageKey` (`shoppingCategoryUsage`) : nombre de lignes dans chaque catégorie, partout, en `Map` par id de catégorie (interne `usageMap`, commun aux deux). Utilisé par `ShoppingCategories`.
 - `useShoppingLists(taskId = null)` : requête `[...shoppingListsKey, taskId]`, toutes les listes ou celles d'une tâche. Utilisé aussi par les tâches (`TaskBoard`, `use-task-columns`), les fiches et l'accueil. (partagé)
 - `useShoppingMutations()` : objet de mutations (toutes invalident `shoppingKey`, sauf `updateProduct`, `updateList` et `updateItem` : les champs changés seulement, l'élément rendu écrit dans le cache, rechargé ce que ces champs changent) :
   - catégories : `createCategory`, `updateCategory` (les champs changés ; ne recharge que les données des achats, `shoppingDataKey`, d'où les listes, les fiches et le stock la lisent), `deleteCategory`, `moveCategory` (optimiste, `moveInTree`) ;
@@ -161,7 +162,7 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/ShoppingCategories.tsx`
 
-- `ShoppingCategories()` : `SettingsList` en arbre des catégories (glisser-déposer → `moveCategory`, suppression → `deleteCategory`), badges des références de chaque catégorie ; usage compté sur les produits, les éléments des listes et des fiches (`useSheets`) et les articles du stock (`useStockItems`). Utilisé par `ShoppingSettings`, `features/sheets/components/SheetsSettings.tsx` et `StockSettings` (`features/stock/pages/StockPage.tsx`). (partagé)
+- `ShoppingCategories()` : `SettingsList` en arbre des catégories (glisser-déposer → `moveCategory`, suppression → `deleteCategory`), badges des références de chaque catégorie ; usage de chaque catégorie partout (`useCategoryUsage`). Utilisé par `ShoppingSettings`, `features/sheets/components/SheetsSettings.tsx` et `StockSettings` (`features/stock/pages/StockPage.tsx`). (partagé)
 
 ### `components/ShoppingUnits.tsx`
 
@@ -223,6 +224,7 @@ Fonctions de mise en forme et de calcul des produits et éléments. (partagé)
 | `taskShoppingLists(lists, taskId)` | Listes d’achats d’une tâche, archivées masquées : « Achats » de `TaskShopping` et compte de « Ressources » du panneau de la tâche. |
 | `unitOptions(units, current?)` | Unités proposées (`{ value: id, label }`), les archivées à part, l'actuelle gardée même archivée. | `UnitField`, `UnitCell` |
 | `ShoppingFields` (interface)                        | Champs communs d'un produit et d'un élément tels qu'affichés.                                                                                                                                     | `ShoppingTable`, `shopping-columns`                         |
+| `offeredProducts(data)` | Produits proposés à l’ajout dans une liste ou une fiche : ni archivés, ni d’une référence archivée. `ProductPicker`, `SheetProductsForm`. |
 | `leftToBuy(items)`                                  | Éléments non achetés et non facultatifs.                                                                                                                                                          | `ShoppingPage`, `LifeCards` (accueil)                       |
 | `shoppingProgress(items)`                           | `{ bought, total }` des éléments requis.                                                                                                                                                          | `ShoppingProgressBadge`, `ShoppingPage`, `ShoppingListPage` |
 | `blankInput(label, place)`                          | Saisie d'un nouveau produit ou élément avec seulement un libellé, dans un groupe.                                                                                                                 | `BaseList`, `ShoppingListPage`                              |

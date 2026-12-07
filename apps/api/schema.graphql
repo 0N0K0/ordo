@@ -4209,6 +4209,11 @@ type Query {
   invoiceTreasuryCategories: InvoiceTreasuryCategories!
 
   """
+  Copies of the mails of a project kept in Ordo only (no mail account, or the mail gone from the server): shown from their copy.
+  """
+  keptProjectMails(projectId: ID!): [ID!]!
+
+  """
   Date (YYYY-MM-DD) of the latest document of a type, final or imported, `documentId` left out: none can be dated before.
   """
   latestDocumentDate(documentId: ID, type: AccountingDocumentType!): String
@@ -4388,6 +4393,11 @@ type Query {
   """Categories of the shopping products (a tree)."""
   shoppingCategories: [ShoppingCategory!]!
 
+  """
+  Rows in each category (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).
+  """
+  shoppingCategoryUsage: [ShoppingUsage!]!
+
   """Shopping lists, latest first: all, or those of a task."""
   shoppingLists(taskId: ID): [ShoppingList!]!
 
@@ -4401,7 +4411,7 @@ type Query {
   """
   Rows in each unit (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).
   """
-  shoppingUnitUsage: [ShoppingUnitUsage!]!
+  shoppingUnitUsage: [ShoppingUsage!]!
 
   """Units of quantity, in their order."""
   shoppingUnits: [ShoppingUnit!]!
@@ -4495,11 +4505,6 @@ type Query {
   treasuryBudgetReport(from: String!, to: String!): [TreasuryBudgetReportRow!]!
   treasuryBudgets: [TreasuryBudget!]!
   treasuryCategories: [TreasuryCategory!]!
-
-  """
-  Éphémérides of the kinds of the contexts (archived ones too): their periods.
-  """
-  treasuryContextEphemerides: [TreasuryContextEphemeris!]!
 
   """
   Contexts of this workspace (its kinds « Sert de contexte au budget », and those shared by the other workspaces), in the order of their kinds.
@@ -6128,11 +6133,13 @@ type ShoppingUnit {
 }
 
 """
-Rows in a unit: products, items of shopping lists, of the stock, of sheets and of checklists.
+Rows in a unit or a category: products, items of shopping lists, of the stock, of sheets and of checklists.
 """
-type ShoppingUnitUsage {
+type ShoppingUsage {
   count: Int!
-  unitId: ID!
+
+  """The unit or the category."""
+  id: ID!
 }
 
 """Period of a project the tasks of its project tree are planned in."""
@@ -7228,16 +7235,6 @@ type TreasuryContext {
   Workspace of a kind shared by another workspace; none: a kind of this one.
   """
   workspaceLabel: String
-}
-
-"""
-Éphéméride of the kind of a context: one of its periods (the lines dated on its days get the context proposed).
-"""
-type TreasuryContextEphemeris {
-  contextId: ID!
-
-  """The éphéméride (of another workspace for a shared context)."""
-  schedule: WorkSchedule!
 }
 
 type TreasuryCounterparty {

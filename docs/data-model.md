@@ -217,7 +217,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : un **article** est suivi en stock (un produit, ou un article propre), rangé à un **emplacement** ; sa quantité est celle de ses **lots** ; chaque changement est un **mouvement** ; un **inventaire** compte les quantités un jour.
 - **Où** : `StockLocation` (liste de réglages, en arbre), `StockItem`, `StockLot`, `StockMovement`, `StockCount` (`services/shopping/stock.ts`).
-- **Forme** : lot : `quantity`, `expiresAt` ; mouvement : `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, origine (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId`), `manual` (un achat ajouté à la main, gardé quand l’élément est décoché).
+- **Forme** : lot : `quantity`, `expiresAt` ; mouvement : `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, `lotExpiresAt` (date de son lot à ce moment, gardée quand le lot disparaît), origine (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId`), `manual` (un achat ajouté à la main, gardé quand l’élément est décoché).
 - **Invariants** : lots et mouvements partent avec leur article (cascade).
 - **Règles** : [Stock](business-rules/supplies/stock.md).
 
@@ -225,7 +225,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : une **fiche** rassemble des produits et éléments utilisés ensemble (une recette, une valise) ; ajoutée à une liste d’achats ou faite **liste à cocher** pour une routine, un évènement ou une tâche.
 - **Où** : `Sheet`, `SheetItem`, `SheetLink`, `Checklist`, `ChecklistItem` (`services/shopping/sheets.ts`) ; `SheetCategory` (liste de réglages).
-- **Forme** : lien : `sheetId`, `multiplier`, une cible parmi `routineId`, `eventId`, `taskId`. Liste à cocher : une cible, `occurrenceDate` ; élément coché : `checkedAt`, `sources` JSON `[{ sheetId, label, quantity }]`.
+- **Forme** : lien : `sheetId`, `multiplier`, une cible parmi `routineId`, `eventId`, `taskId`. Liste à cocher : une cible, `occurrenceDate` ; élément : `consumable` (oui par défaut), `checkedAt`, `sources` JSON `[{ sheetId, label, quantity }]`.
 - **Invariants** : une liste à cocher par routine (ou évènement) et occurrence, par évènement unique et par tâche (contraintes de la base, un index partiel pour l’évènement unique) ; supprimer la fiche ou la cible supprime ses liens (cascade) ; une seule cible par lien et par liste (vérifié par le service).
 - **Règles** : [Fiches](business-rules/supplies/sheets.md).
 

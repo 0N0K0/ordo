@@ -1,8 +1,5 @@
 import { signedText } from '../../../components/money/signed-text';
-import { type ContextEphemeris, type TreasuryLineMode, LEVEL, contextPlanner, round2 } from '@ordo/shared';
-import { scheduleRules } from '../../calendar/api';
-import { archivedIds } from '../../../lib/archive';
-import type { TreasurySettings } from '../api';
+import { type TreasuryLineMode, LEVEL, round2 } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { taggedKey } from '../../../lib/tagged-key';
 
@@ -109,29 +106,6 @@ export type LinkCandidate = LineLink & { accountLabel: string };
  * @returns {string} "line:<id>" or "entry:<id>".
  */
 export const linkKey = (link: Pick<LineLink, 'kind' | 'id'>) => taggedKey(link.kind, link.id);
-
-/**
- * Context planned on a day, proposed to a new line: that of the éphémérides of the contexts (`contextPlanner`;
- * an archived context is not proposed any more; none when several contexts cover the day, the user chooses).
- * @param {TreasurySettings | undefined} settings Settings of the treasury (contexts and their éphémérides).
- * @param {string} date Day of the entry.
- * @returns {string | null} Context, none for everyday spending.
- */
-export function plannedLineContext(settings: TreasurySettings | undefined, date: string): string | null {
-  return contextPlanner(settingsContextEphemerides(settings))(date);
-}
-
-/**
- * Éphémérides of the contexts, as `contextPlanner` reads them: those of the archived contexts left out unless asked.
- * @param {TreasurySettings | undefined} settings Settings of the treasury (contexts and their éphémérides).
- * @param {boolean} [withArchived] Those of the archived contexts too. Optional. Default = left out.
- * @returns {ContextEphemeris[]} Éphémérides.
- */
-export function settingsContextEphemerides(settings: TreasurySettings | undefined, withArchived = false): ContextEphemeris[] {
-  const archived = withArchived ? new Set<string>() : archivedIds(settings?.treasuryContexts ?? []);
-  const ephemerides = (settings?.treasuryContextEphemerides ?? []).filter((item) => !archived.has(item.contextId));
-  return scheduleRules(ephemerides.map((item) => item.schedule)).map((rule, index) => ({ contextId: ephemerides[index].contextId, rule }));
-}
 
 /**
  * Lines splitting an entry equally between the members: one line in % each, the last one taking what rounding leaves.

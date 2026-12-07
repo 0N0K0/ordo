@@ -62,7 +62,7 @@ Vue `sheet-items`. Chaque cellule se modifie sur place, et sur une sélection de
 
 - Recherche : « Rechercher (élément, description) ».
 - Ligne d'ajout « Ajouter un élément dans … » : un libellé puis Entrée ; s'il correspond au nom d'un produit des références, l'élément devient ce produit (catégorie, unité, consommable). Dans un groupe, l'élément prend la valeur du groupe (catégorie, unité, magasin, consommable, facultatif, conservation, bénéficiaires) ; pas de ligne dans les groupes où c'est impossible (« avec référence »…).
-- « Depuis les références » : panneau « Ajouter des produits des références », produits groupés par liste de base ; toast « 3 éléments ajoutés. ».
+- « Depuis les références » : panneau « Ajouter des produits des références », produits groupés par liste de base (ni archivés, ni d’une référence archivée, comme pour une liste d’achats) ; toast « 3 éléments ajoutés. ».
 - Menu d'un élément : « Commentaires » (panneau), « Retirer » (confirmation : « « … » sera retiré de la fiche, avec ses commentaires. Les listes déjà faites le gardent. »).
 - Sélection : « Retirer » (« 3 éléments seront retirés de la fiche. »).
 - État vide : « Aucun élément : tapez-en un ci-dessous, ou ajoutez des produits des références. » (« Aucun élément. » si archivée).
@@ -103,7 +103,7 @@ Une liste par occurrence de routine ou d'évènement, une par tâche. Faite à l
 - « Ajouter une fiche » : même panneau que pour les listes d'achats (sans retrait), éléments additionnés à ceux de la liste.
 - « Refaire depuis les fiches » (confirmation : « La liste sera refaite à partir des fiches : ce qui est coché, ajouté ou modifié dans cette liste sera perdu. », toast « Liste refaite. »).
 - Tableau (vue `checklist`) : « Fait » (bouton d’état : rond gris vide « À collecter », rond vert coché « Collecté », la colonne en lecture seule les mêmes en carré ; infobulle « Marquer comme collecté » / « Marquer comme à collecter » ; groupes « Collectés » / « À collecter »), « Élément », « Quantité », « Unité », « Catégorie », « Consommable » (masquée ; bouton d’état « Consommable » / « Permanent » ; consommable, un élément de référence est retiré du stock quand il est coché et rendu quand il est décoché), « Description » (masquée ; markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Fiches » (d'où vient l'élément ; filtre, regroupement). Les lignes faites sont marquées comme telles.
-- Ligne d'ajout « Ajouter un élément dans … » (élément non consommable par défaut, valeur du groupe reprise).
+- Ligne d'ajout « Ajouter un élément dans … » (élément consommable par défaut, valeur du groupe reprise).
 - « Retirer » un élément (menu, sans confirmation) ou une sélection (avec confirmation).
 - Sans fiche attachée : « Aucune fiche : ajoutez-en pour faire la liste à cocher. » et le champ des fiches.
 
@@ -112,8 +112,8 @@ Une liste par occurrence de routine ou d'évènement, une par tâche. Faite à l
 « Paramètres des fiches » :
 
 - « Catégories de fiches » : « Classent les fiches (recettes, valises, trousses…) : une fiche peut en avoir plusieurs. » Libellé (250 caractères au plus, unique) et couleur ; usage affiché ; supprimer une catégorie la retire des fiches. Voir [Paramètres](../cross-cutting/settings.md).
-- Les catégories des éléments (celles des achats, aussi dans les paramètres des achats et de l’inventaire), avec leur usage par produits, éléments de listes et de fiches et articles du stock.
-- Les unités (celles des achats, aussi dans les paramètres des achats et de l’inventaire), avec leur usage par produits et éléments des listes.
+- Les catégories des éléments (celles des achats, aussi dans les paramètres des achats et de l’inventaire), avec leur usage partout (produits, listes d’achats, stock, fiches, listes à cocher).
+- Les unités (celles des achats, aussi dans les paramètres des achats et de l’inventaire), avec leur usage partout (produits, listes d’achats, stock, fiches, listes à cocher).
 - En dernier, « Colonnes des nouvelles vues » des tableaux « Fiches », « Une fiche » et « Listes à cocher » (la liste à cocher d’une tâche, d’une routine ou d’un évènement) ([Colonnes des nouvelles vues](../cross-cutting/settings.md#colonnes-des-nouvelles-vues)).
 
 ## PRO et PERSO

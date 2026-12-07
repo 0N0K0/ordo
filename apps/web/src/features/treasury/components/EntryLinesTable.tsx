@@ -17,7 +17,7 @@ import { DocumentsCell, LinksCell, ProjectCell } from './entry-cells';
 import type { AnyEntry, EntryEnv, EntryUpdate } from '../lib/entry-env';
 import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { entryValues, linesChange } from '../lib/entry-values';
-import { categoryForDirection, equalShares, linkKey, newSplitLine, plannedLineContext, valueInMode, type LineLink, type LineValues } from '../lib/lines';
+import { categoryForDirection, equalShares, linkKey, newSplitLine, valueInMode, type LineLink, type LineValues } from '../lib/lines';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 import { relationWords } from '../../../components/people/people-options';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -67,11 +67,11 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
   };
 
   /**
-   * Adds a line: what is not split yet, for me, in the context planned that day.
+   * Adds a line: what is not split yet, for me, without context (the user chooses it).
    * @returns {void}
    */
   const addLine = () =>
-    setLines([...values.lines, newSplitLine({ value: fromCents(left), memberId: members.find((member) => member.isMe)?.id ?? null, contextId: plannedLineContext(env.settings, entry.date) })]);
+    setLines([...values.lines, newSplitLine({ value: fromCents(left), memberId: members.find((member) => member.isMe)?.id ?? null, contextId: null })]);
 
   /**
    * Removes a line, once confirmed: its amount is not split any more, its documents and links go with it.
@@ -91,7 +91,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
    * @returns {void}
    */
   const splitEqually = () => {
-    const shares = () => setLines(equalShares(members, plannedLineContext(env.settings, entry.date)));
+    const shares = () => setLines(equalShares(members, null));
     if (values.lines.length === 0) return shares();
     confirmDestructive({
       title: 'Répartir à parts égales',

@@ -7,8 +7,6 @@ import {
   EVERYDAY_CONTEXT,
   mapById,
   offsetLinkedMovements,
-  contextPlanner,
-  type ContextEphemeris,
   round2,
   splitAmounts,
   fromCents,
@@ -324,7 +322,6 @@ interface ChartMovement {
  * @param {TreasuryMember[]} input.members Members of the team or household.
  * @param {TreasuryRelation[]} input.relations Relations (people out of the team or household).
  * @param {TreasuryContext[]} input.contexts Contexts.
- * @param {ContextEphemeris[]} input.ephemerides Éphémérides of the contexts (their periods).
  * @param {TreasuryProjection | null} input.projection Projection (expected movements and balance).
  * @param {TreasuryAccount[]} input.accounts Accounts.
  * @param {ChartConfig} input.config Configuration.
@@ -339,7 +336,6 @@ export function treasuryChartData({
   members,
   relations,
   contexts,
-  ephemerides,
   projection,
   accounts,
   config,
@@ -352,7 +348,6 @@ export function treasuryChartData({
   members: TreasuryMember[];
   relations: TreasuryRelation[];
   contexts: TreasuryContext[];
-  ephemerides: ContextEphemeris[];
   projection: TreasuryProjection | null;
   accounts: TreasuryAccount[];
   config: ChartConfig;
@@ -362,8 +357,6 @@ export function treasuryChartData({
 }): ChartData {
   if (config.measure === 'balance') return balanceChartData(projection, config, today);
   const filter = config.treasury;
-  // None on a day several contexts cover.
-  const plannedOn = contextPlanner(ephemerides);
   const expected: ChartMovement[] =
     filter.includeForecast && projection
       ? projection.items
@@ -377,7 +370,7 @@ export function treasuryChartData({
             accountId: item.accountId ?? null,
             projectId: null,
             memberId: null,
-            contextId: plannedOn(item.date),
+            contextId: null,
             forecast: true,
           }))
       : [];
@@ -420,7 +413,7 @@ export function treasuryChartData({
     if (remainder !== 0 || !entry.lines.length) {
       own.push({
         id: taggedKey('entry', entry.id),
-        movement: { ...base, ...category(entry.categoryId ?? null), amount: fromCents(remainder), projectId: entry.projectId ?? null, memberId: null, contextId: plannedOn(date) },
+        movement: { ...base, ...category(entry.categoryId ?? null), amount: fromCents(remainder), projectId: entry.projectId ?? null, memberId: null, contextId: null },
         linkedIds: [...entry.linkedEntries.map((linked) => taggedKey('entry', linked.id)), ...entry.linkedByLines.map((linked) => taggedKey('line', linked.id))],
       });
     }

@@ -41,6 +41,21 @@ export interface ShoppingFields {
 }
 
 /**
+ * Products offered to add to a list or a sheet, or to choose for an item: neither archived nor of an archived
+ * reference, but the one already chosen.
+ * @param {{ shoppingProducts: readonly T[], shoppingBaseLists: readonly { id: string, archived: boolean }[] } | undefined} data Shopping data.
+ * @param {string | null} [keep] Product already chosen, kept. Optional. Default = none.
+ * @returns {T[]} Products.
+ */
+export function offeredProducts<T extends { id: string; baseListId: string; archived: boolean }>(
+  data: { shoppingProducts: readonly T[]; shoppingBaseLists: readonly { id: string; archived: boolean }[] } | undefined,
+  keep: string | null = null,
+): T[] {
+  const offered = new Set(unarchived(data?.shoppingBaseLists ?? []).map((baseList) => baseList.id));
+  return unarchived(data?.shoppingProducts ?? [], keep).filter((product) => product.id === keep || offered.has(product.baseListId));
+}
+
+/**
  * Items of a list still to buy: not bought, and not optional (bought if possible).
  * @param {readonly T[]} items Items.
  * @returns {T[]} Items.

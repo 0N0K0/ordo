@@ -201,7 +201,7 @@ Panneau « Commande à distance » (`OrderPanel`) :
 
 Barre latérale « Paramètres des achats » (pages `/shopping` et `/shopping/:id`, et paramètres d’un projet depuis son onglet « Achats » ; les catégories et les unités aussi dans les paramètres des fiches et de l’inventaire) :
 
-- « Catégories » : arbre ; glisser une catégorie sur une autre pour l'y ranger ; une sous-catégorie sans couleur prend celle de sa parente ; champ « Références » (aucune : toutes ; une sous-catégorie sans liste prend celles de sa parente) ; badges des références de chaque catégorie ; nombre de produits, éléments des listes et des fiches et articles du stock qui l'utilisent.
+- « Catégories » : arbre ; glisser une catégorie sur une autre pour l'y ranger ; une sous-catégorie sans couleur prend celle de sa parente ; champ « Références » (aucune : toutes ; une sous-catégorie sans liste prend celles de sa parente) ; badges des références de chaque catégorie ; nombre de lignes qui l'utilisent, partout (produits, listes d’achats, stock, fiches, listes à cocher), comme les unités.
 - « Magasins » : nom, couleur, image ; usage en nombre de produits et éléments.
 - « Unités » : nom et image, sans couleur ; usage en nombre d’éléments qui l’ont, partout (produits, listes d’achats, stock, fiches, listes à cocher) ; « Renommer une unité la renomme partout : achats, stock, fiches et listes à cocher. » ; un nouvel espace commence avec « pièce », « kg », « g », « L », « cl », « boîte », « paquet », « bouteille », « sachet », « lot », « rouleau », « carton », « paire ».
 - « Modes de conservation » : « Comment se conservent les produits périssables : frais, congélation, à l'abri de la lumière… ».
