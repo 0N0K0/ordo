@@ -11,6 +11,7 @@ import {
   hoursLimits,
   hoursOverDaysKept,
   lastsWeeksOrMonths,
+  WHOLE_DAYS_ERROR,
   nextRange,
   rangeDaysInRule,
   rangeShownDays,
@@ -43,9 +44,6 @@ interface ScheduleRepetitionValue {
   cases: ScheduleCase[];
   exceptions: ScheduleException[];
 }
-
-/** Error of hours saved on a case whose occurrences last weeks or months. */
-const WHOLE_DAYS_ERROR = 'Une durée en semaines ou en mois dure des journées entières.';
 
 /**
  * Hours of a case: the whole day, or time ranges (each `TimeSlotFields`: its end on its day or a later one), each on the
@@ -112,7 +110,6 @@ const SCHEDULE_TIMES: RepetitionTimes<ScheduleTimes> = {
   render: (times, onChange, index, rule) => <ScheduleTimesFields value={times} onChange={onChange} index={index} rule={rule} />,
   describe: describeScheduleTimes,
   empty: defaultScheduleTimes,
-  withDuration: (times, duration) => (lastsWeeksOrMonths(duration) ? { allDay: true, ranges: [] } : times),
   // Its duration in days lives in each of its hours: the rule has one for the whole day only (or a case saved with
   // hours each day of a duration that cannot be written otherwise, kept).
   durationUnits: (times, rule) => (times.allDay || hoursOverDaysKept({ start: null, rule, times }) ? DURATION_UNITS : []),

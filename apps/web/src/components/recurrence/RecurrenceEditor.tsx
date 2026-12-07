@@ -28,6 +28,7 @@ import { useState } from 'react';
 import { MonthDayField } from './MonthDayField';
 import { describeRecurrence } from './describe-recurrence';
 import { plural } from '../../lib/text';
+import { CountInput } from '../inputs/CountInput';
 
 const FREQUENCIES: { value: RecurrenceFrequency | 'NONE'; label: string }[] = [
   { value: 'NONE', label: 'Ne se répète pas' },
@@ -184,7 +185,7 @@ export function RecurrenceEditor({ value, onChange, start, withinPortal = true, 
       />
       {end === 'UNTIL' && <DateField label="Jusqu’au" minDate={start} value={rule.until} onChange={(until) => until && choose({ until })} popoverProps={comboboxProps} />}
       {end === 'COUNT' && (
-        <NumberInput label="Nombre de fois" min={1} max={9999} w={140} value={rule.count ?? 1} onChange={(count) => update({ count: typeof count === 'number' ? count : 1 })} onBlur={onCommit} />
+        <CountInput label="Nombre de fois" min={1} max={9999} w={140} value={rule.count ?? 1} onChange={(count) => update({ count })} onBlur={onCommit} />
       )}
     </Group>
   );
@@ -237,17 +238,17 @@ export function RecurrenceEditor({ value, onChange, start, withinPortal = true, 
           />
         )}
         {rule && !(rule.frequency === 'WEEKLY' && rule.weekParity) && (
-          <NumberInput
+          <CountInput
             label="Tous les"
             suffix={` ${plural(rule.interval, ...UNITS[rule.frequency])}`}
             min={limits?.minInterval[rule.frequency] ?? 1}
             // A rule saved below it keeps its value: its error says so.
-            clampBehavior={limits ? 'none' : 'blur'}
+            unbounded={Boolean(limits)}
             max={999}
             w={150}
             error={limitError?.field === 'interval' ? limitError.message : undefined}
             value={rule.interval}
-            onChange={(interval) => update({ interval: typeof interval === 'number' ? Math.min(999, Math.max(1, Math.round(interval))) : 1 })}
+            onChange={(interval) => update({ interval })}
             onBlur={onCommit}
           />
         )}
@@ -338,7 +339,7 @@ export function RecurrenceEditor({ value, onChange, start, withinPortal = true, 
             {rule.monthlyMode === 'WEEK' && (
               <>
                 {weekdaySelect}
-                <NumberInput
+                <CountInput
                   size="xs"
                   w={130}
                   min={1}
@@ -346,7 +347,7 @@ export function RecurrenceEditor({ value, onChange, start, withinPortal = true, 
                   prefix="semaine "
                   aria-label="Semaine de l’année"
                   value={values.week}
-                  onChange={(week) => update({ ...values, week: Math.min(53, Math.max(1, Number(week) || 1)) })}
+                  onChange={(week) => update({ ...values, week })}
                   onBlur={onCommit}
                 />
               </>

@@ -670,6 +670,13 @@ const RESTRICTED_SYNTAX = [
   },
   // Stable keys of the items of a list edited in place: one hook (useItemKeys), never their position nor a WeakMap of
   // its own.
+  // Nothing typed is changed while typing: a number brought within bounds (or an empty one given a value) once the field
+  // is left, by its brick (`CountInput`, `DecimalInput`).
+  {
+    selector:
+      "JSXAttribute[name.name='onChange'] CallExpression[callee.object.name='Math'][callee.property.name=/^(min|max|round|floor|ceil)$/], JSXAttribute[name.name='onChange'] LogicalExpression[operator=/^(\\|\\||\\?\\?)$/] > CallExpression.left[callee.name=/^(Number|parseInt|parseFloat)$/], JSXAttribute[name.name='onChange'] LogicalExpression[operator=/^(\\|\\||\\?\\?)$/] > UnaryExpression.left[operator='+']",
+    message: 'Utiliser CountInput (components/inputs/CountInput) ou DecimalInput : une saisie n’est jamais bornée ni remplacée pendant la frappe, seulement en quittant le champ.',
+  },
   {
     selector: "NewExpression[callee.name='WeakMap']",
     message: 'Utiliser useItemKeys() (lib/use-item-keys) : clés stables des éléments d’une liste modifiée sur place.',

@@ -21,7 +21,7 @@ export function SheetUseForm({ sheetId, label, onDone }: { sheetId: string; labe
       <Text size="sm" c="dimmed">
         Les éléments consommables de « {label} » qui sont des références suivies en stock en sont retirés, en commençant par les lots qui périment le plus tôt.
       </Text>
-      <MultiplierInput label="Combien de fois" w={160} value={multiplier} onChange={(value) => setMultiplier(Number(value) || 1)} data-autofocus />
+      <MultiplierInput label="Combien de fois" w={160} value={multiplier} onChange={(value) => typeof value === 'number' && value >= 0.25 && value <= 999 && setMultiplier(value)} data-autofocus />
       <FormActions
         onCancel={onDone}
         submitLabel="Utiliser"

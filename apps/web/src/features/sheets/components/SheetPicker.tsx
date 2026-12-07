@@ -48,7 +48,7 @@ export function SheetPicker({ onAdd, present = [], onRemove, onDone }: SheetPick
           style={{ flex: 1 }}
           data-autofocus
         />
-        <MultiplierInput label="Fois" w={100} step={1} value={multiplier} onChange={(value) => setMultiplier(Number(value) || 1)} />
+        <MultiplierInput label="Fois" w={100} step={1} value={multiplier} onChange={(value) => typeof value === 'number' && value >= 0.25 && value <= 999 && setMultiplier(value)} />
       </Group>
       {present.length > 0 && onRemove && (
         <LabeledField label="Fiches de la liste">

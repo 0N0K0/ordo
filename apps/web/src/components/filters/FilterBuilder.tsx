@@ -14,6 +14,7 @@ import { optionalNumber, FRENCH_NUMBER_FORMAT } from '../inputs/number-format';
 import { YesNoIcon } from '../data-table/cells/YesNoIcon';
 import { useCellDraft } from '../data-table/cells/cell-field';
 import type { YesNoIcons, YesNoLabels } from '../data-table/table/data-table';
+import { countLeft } from '../inputs/number-format';
 
 // Dropdowns render inside the filter popover: in a portal, picking an option would count as a click
 // outside the popover and close it.
@@ -57,7 +58,7 @@ function useTypedField<D>(commit: (typed: D) => void): TypedField<D> {
  */
 function DaysInput({ days, onChange }: { days: number; onChange: (days: number) => void }) {
   const typed = useTypedField<string | number>((next) => {
-    const count = Math.max(1, Number(next) || 1);
+    const count = countLeft(next, { min: 1, max: 3650, fallback: 1 });
     if (count !== days) onChange(count);
   });
   return (

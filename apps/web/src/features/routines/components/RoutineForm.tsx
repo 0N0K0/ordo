@@ -7,7 +7,6 @@ import { alarmSummary } from '../../../components/inputs/reminder-presets';
 import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
 import { Group, Select } from '@mantine/core';
 import {
-  opensFits,
   readOpens,
   readSlotCondition,
   type ItemLink,
@@ -199,7 +198,8 @@ function routineFormValues(routine: Routine): RoutineFormValues {
  * @returns {RoutineInput} Input.
  */
 function formInput(values: RoutineFormValues, inheritedFields: RoutineInheritableField[]): RoutineInput {
-  const opensOn = values.opensOn && !values.cases.length && opensFits(values.opensOn, values.recurrence.frequency) ? values.opensOn : null;
+  // With cases, each case keeps its own; one not fitting the frequency is sent as it is (refused, its error said).
+  const opensOn = values.cases.length ? null : values.opensOn;
   return { ...values, description: values.description || null, opensOn, inheritedFields };
 }
 

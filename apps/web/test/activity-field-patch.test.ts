@@ -33,9 +33,9 @@ describe('patch of a routine from its panel: the fields changed only', () => {
     expect(routinePatch({ moments, fromTime: '07:00', dueTime: '08:00' }, SAVED)).toEqual({ moments });
   });
 
-  it('a repetition its « Ouverture » no longer fits: the « Ouverture » taken away with it; one it fits: kept', () => {
+  it('a repetition its « Ouverture » no longer fits: the « Ouverture » kept (the API refuses it, its error said); one it fits: kept', () => {
     const daily = { ...DEFAULT_RECURRENCE, frequency: 'DAILY' as const };
-    expect(routinePatch({ recurrence: daily }, SAVED)).toEqual({ recurrence: daily, opensOn: null });
+    expect(routinePatch({ recurrence: daily }, SAVED)).toEqual({ recurrence: daily });
     const monthly = { ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' as const, interval: 2 };
     expect(routinePatch({ recurrence: monthly }, SAVED)).toEqual({ recurrence: monthly });
   });

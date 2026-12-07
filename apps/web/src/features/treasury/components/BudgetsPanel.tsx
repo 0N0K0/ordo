@@ -8,7 +8,7 @@ import { itemSelectProps } from '../../../components/items/item-look';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 
-import { Badge, Fieldset, Group, Progress, SegmentedControl, Select, SimpleGrid, Stack, Text, Tooltip, NumberInput } from '@mantine/core';
+import { Badge, Fieldset, Group, Progress, SegmentedControl, Select, SimpleGrid, Stack, Text, Tooltip } from '@mantine/core';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { MonthField } from '../../../components/inputs/MonthField';
 import { EVERYDAY_CONTEXT, joinedKey, treasuryBudgetSchema } from '@ordo/shared';
@@ -42,6 +42,7 @@ import { FormActions } from '../../../components/dialogs/FormActions';
 import { meName, relationNoun } from '../../../components/people/people-options';
 import { dateRangeProps, followBounds, formRange } from '../../../components/inputs/date-range';
 import { directedAmountText, directedValue, DIRECTION_COLORS, DIRECTION_PLURALS } from '../lib/direction';
+import { CountInput } from '../../../components/inputs/CountInput';
 
 /** Repetitions of a budget: that month only, every X months, or every year (12 months). */
 const REPEAT_MODES = [
@@ -270,14 +271,13 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
                 }}
               />
               {repeatMode === 'MONTHS' && (
-                <NumberInput
+                <CountInput
                   label="Tous les"
                   suffix=" mois"
                   min={1}
                   max={24}
-                  allowDecimal={false}
                   value={values.repeatEvery ?? 1}
-                  onChange={(value) => form.setFieldValue('repeatEvery', Math.min(24, Math.max(1, Number(value) || 1)))}
+                  onChange={(value) => form.setFieldValue('repeatEvery', value)}
                   onBlur={() => commit(['repeatEvery'])}
                   error={form.errors.repeatEvery}
                 />

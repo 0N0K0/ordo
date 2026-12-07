@@ -398,6 +398,8 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
                       error={form.errors[`allocations.${index}`]}
                       onChange={(key) => {
                         const option = settleable.find((item) => item.value === key);
+                        // A document chosen (nothing typed): the amount it settles proposed with it.
+                        // eslint-disable-next-line no-restricted-syntax -- a choice in a list, the amount it brings.
                         const amount = option ? Math.min(option.balance, Math.max(0, values.amount - allocated + allocation.amount)) || option.balance : allocation.amount;
                         // An empty entry takes the amount and the name of the document it settles (saved with it).
                         changeTogether({

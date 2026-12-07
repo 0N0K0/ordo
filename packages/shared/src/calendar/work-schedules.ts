@@ -1,7 +1,7 @@
 import { groupBy, joinedKey, sumOf } from '../core/collections';
 import { minutesToTime, timeToMinutes } from '../dates/times';
 import { DAY_MINUTES, type TimeSlotEnd } from '../dates/time-slot';
-import { hoursLengthLimits, limitKey, limitsError, newLimitBreak, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
+import { hoursLengthLimits, lastsWeeksOrMonths, limitKey, limitsError, newLimitBreak, repetitionLimits, type RepetitionLimitError, type RepetitionLimits } from '../dates/repetition-limits';
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, requiredText, shortTextSchema, UserError } from '../core/rules';
 import { addDays, daysBetween, monthOfDay, weekdayOfDate, yearOfDay } from '../dates/days';
@@ -483,6 +483,23 @@ export const scheduleExceptionsSchema = z
     refineExceptionShapes(exceptions, context);
   });
 
+/** Refusal of hours on a case lasting weeks or months (its occurrences are whole days). */
+export const WHOLE_DAYS_ERROR = 'Une durée en semaines ou en mois dure des journées entières.';
+
+/**
+ * Refuses hours on cases lasting weeks or months (their occurrences are whole days): the hours stay, their error said
+ * under them, until « Journée entière » is ticked. The same for the créneaux and the « Horaires » of a task.
+ * @param {readonly { rule?: { duration?: Duration | null } | null, times: { allDay: boolean } }[]} cases Cases.
+ * @param {z.RefinementCtx} context Refinement context.
+ * @param {(string | number)[]} path Path of the cases.
+ * @returns {void}
+ */
+export function refineWholeDays(cases: readonly { rule?: { duration?: Duration | null } | null; times: { allDay: boolean } }[], context: z.RefinementCtx, path: (string | number)[]): void {
+  cases.forEach((item, index) => {
+    if (lastsWeeksOrMonths(item.rule?.duration) && !item.times.allDay) context.addIssue({ code: 'custom', path: [...path, index, 'times'], message: WHOLE_DAYS_ERROR });
+  });
+}
+
 /** Planned time slots: a label, a kind, a period, its cases, and exceptions (days or periods « supprimées » or « modifiées »). */
 export const workScheduleSchema = z
   .object({
@@ -502,6 +519,7 @@ export const workScheduleSchema = z
   })
   .superRefine((schedule, context) => {
     if (!endsAfter(schedule.startDate, schedule.endDate)) context.addIssue({ code: 'custom', path: ['endDate'], message: END_AFTER_START });
+    refineWholeDays(schedule.cases, context, ['cases']);
   });
 export type WorkScheduleInput = z.input<typeof workScheduleSchema>;
 

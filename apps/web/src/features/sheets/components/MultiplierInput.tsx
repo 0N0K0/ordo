@@ -2,7 +2,8 @@ import type { NumberInputProps } from '@mantine/core';
 import { DecimalInput } from '../../../components/inputs/DecimalInput';
 
 /**
- * How many times a sheet is used (« × 2 »): from 0,25 to 999, up to 2 decimals.
+ * How many times a sheet is used (« × 2 »): from 0,25 to 999, up to 2 decimals; what is typed stays as typed, a field
+ * left empty or at 0 shows again the last number given (`DecimalInput`).
  * @param {NumberInputProps} props Number field props.
  * @returns {JSX.Element} Field.
  */
