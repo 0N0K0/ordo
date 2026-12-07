@@ -6,7 +6,7 @@ import { useLocalStorage } from '@mantine/hooks';
 import type { ExportScheme } from '../lib/chart-image';
 import * as fmt from '../../../lib/format';
 import { FormActions } from '../../../components/dialogs/FormActions';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 
 /** Settings of an image export. */
 interface ImageExportSettings {

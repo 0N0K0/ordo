@@ -19,7 +19,7 @@ Types (déduits des requêtes générées) :
 
 Constantes et documents :
 
-- `shoppingKey` (`['shopping']`) : clé de toutes les requêtes des achats ; invalidée par les mutations des achats, du stock (`features/stock/api`) et des fiches (`features/sheets/api`). `shoppingListsKey` (`[...shoppingKey, 'lists']`) : les listes, avec leurs éléments et livraisons. Déclarées dans `lib/query-keys` (avec `shoppingDataKey`, interne ici). (partagé)
+- `shoppingKey` (`['shopping']`) : clé de toutes les requêtes des achats ; invalidée par les mutations des achats, du stock (`features/stock/api`) et des fiches (`features/sheets/api`). `shoppingListsKey` (`[...shoppingKey, 'lists']`) : les listes, avec leurs éléments et livraisons. Déclarées dans `api/query-keys` (avec `shoppingDataKey`, interne ici). (partagé)
 - Fragments : `ShoppingProductFields`, `ShoppingItemFields`, `ShoppingDeliveryFields` : un produit, un élément, une livraison, tels que les requêtes les lisent et que leurs modifications les rendent.
 - `ShoppingDataDocument` (interne) : `query ShoppingData` — catégories, modes, unités, magasins, références, produits (avec réglages de stock).
 - `ShoppingListsDocument` (interne) : `query ShoppingLists($taskId)` — listes, leur mouvement, livraisons et éléments (avec `sheetSources`).
@@ -28,6 +28,7 @@ Constantes et documents :
 Hooks :
 
 - `useShoppingData()` : requête `shoppingDataKey` (`[...shoppingKey, 'data']`). Utilisé partout dans les achats, le stock, les fiches (`SheetPage`, `ChecklistPanel`, `SheetsSettings`), l'accueil (`LifeCards`). (partagé)
+- `useUnitUsage()` : requête `shoppingUnitUsageKey` (`shoppingUnitUsage`) : nombre d’éléments dans chaque unité, partout (produits, listes d’achats, stock, fiches, listes à cocher), en `Map` par id d’unité. Utilisé par `ShoppingUnits`.
 - `useShoppingLists(taskId = null)` : requête `[...shoppingListsKey, taskId]`, toutes les listes ou celles d'une tâche. Utilisé aussi par les tâches (`TaskBoard`, `use-task-columns`), les fiches et l'accueil. (partagé)
 - `useShoppingMutations()` : objet de mutations (toutes invalident `shoppingKey`, sauf `updateProduct`, `updateList` et `updateItem` : les champs changés seulement, l'élément rendu écrit dans le cache, rechargé ce que ces champs changent) :
   - catégories : `createCategory`, `updateCategory` (les champs changés ; ne recharge que les données des achats, `shoppingDataKey`, d'où les listes, les fiches et le stock la lisent), `deleteCategory`, `moveCategory` (optimiste, `moveInTree`) ;
@@ -89,7 +90,7 @@ Cellules modifiables des tables de produits. (partagé avec les fiches et le sto
 
 | Export                                                                            | Rôle                                                                                                 | Utilisé par                                                  |
 | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `UnitCell({ value, label, readOnly?, onSave })`                                   | Choix d'une unité des paramètres (non archivées, l'actuelle gardée).                                 | `ShoppingTable`, `StockTable`, `SheetPage`, `ChecklistPanel` |
+| `UnitCell({ value, label, readOnly?, onSave })`                                   | Choix d'une unité des paramètres, par son identifiant (non archivées, l'actuelle gardée ; `unitOptions`).                                 | `ShoppingTable`, `StockTable`, `SheetPage`, `ChecklistPanel` |
 | `StoreCell({ value, stores, label, readOnly?, onSave })`                          | Choix d'un magasin ou aucun.                                                                         | `ShoppingTable`, `SheetPage`                                 |
 | `PeopleCell({ memberIds, relationIds, label, readOnly?, onSave })`                | Multi-choix des bénéficiaires (`usePeople`).                                                         | `ShoppingTable`, `SheetPage`                                 |
 | `ConservationCell({ perishable, storageId, storages, label, readOnly?, onSave })` | « Non périssable », « Périssable » ou un mode (groupe « Périssable, à conserver »).                  | `ShoppingTable`, `SheetPage`                                 |
@@ -109,7 +110,7 @@ Interfaces internes : `UnitCellProps`, `StoreCellProps`, `PeopleCellProps`, `Con
 
 Champs de formulaire partagés par les achats et le stock.
 
-- `UnitField({ value, onChange, current?, ...SelectProps })` : unité (`CreatableSelect`) parmi les unités non archivées (l'actuelle gardée) ; une unité tapée absente est créée dans les paramètres (`createSettingsItem`). Utilisé par `ShoppingForm`, `StockItemForm`.
+- `UnitField({ value, onChange, current?, ...SelectProps })` : unité, par son identifiant (`CreatableSelect`), parmi les unités non archivées (l'actuelle gardée) ; une unité tapée absente est créée dans les paramètres (`createSettingsItem`). Utilisé par `ShoppingForm`, `StockItemForm`.
 - `ShoppingCategoryField({ value, onChange, current?, baseListId?, ...SelectProps })` : catégorie en arbre (celles de la référence si `baseListId`), créable (à la racine, rattachée à la référence). Utilisé par `ShoppingForm`, `StockItemForm`.
 - Interfaces internes : `UnitFieldProps`, `ShoppingCategoryFieldProps`.
 
@@ -164,7 +165,7 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/ShoppingUnits.tsx`
 
-- `ShoppingUnits()` : `SettingsList` « Unités » (`useUnitItems`), usage par libellé sur les produits et les éléments des listes. Utilisé par `ShoppingSettings`, `SheetsSettings` et `StockSettings`. Garde eslint : une `SettingsList` titrée « Unités » ailleurs est refusée. (partagé)
+- `ShoppingUnits()` : `SettingsList` « Unités » (`useUnitItems`), usage de chaque unité partout (`useUnitUsage` : produits, éléments des listes d’achats, articles du stock, éléments des fiches et des listes à cocher). Utilisé par `ShoppingSettings`, `SheetsSettings` et `StockSettings`. Garde eslint : une `SettingsList` titrée « Unités » ailleurs est refusée. (partagé)
 
 ### `components/TaskShopping.tsx`
 
@@ -220,7 +221,7 @@ Fonctions de mise en forme et de calcul des produits et éléments. (partagé)
 | Export                                              | Rôle                                                                                                                                                                                              | Utilisé par                                                 |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `taskShoppingLists(lists, taskId)` | Listes d’achats d’une tâche, archivées masquées : « Achats » de `TaskShopping` et compte de « Ressources » du panneau de la tâche. |
-| `unitOptions(units, current?)`                      | Noms des unités proposées, l'actuelle en tête si elle n'y est plus.                                                                                                                               | `UnitField`, `UnitCell`                                     |
+| `unitOptions(units, current?)` | Unités proposées (`{ value: id, label }`), les archivées à part, l'actuelle gardée même archivée. | `UnitField`, `UnitCell` |
 | `ShoppingFields` (interface)                        | Champs communs d'un produit et d'un élément tels qu'affichés.                                                                                                                                     | `ShoppingTable`, `shopping-columns`                         |
 | `leftToBuy(items)`                                  | Éléments non achetés et non facultatifs.                                                                                                                                                          | `ShoppingPage`, `LifeCards` (accueil)                       |
 | `shoppingProgress(items)`                           | `{ bought, total }` des éléments requis.                                                                                                                                                          | `ShoppingProgressBadge`, `ShoppingPage`, `ShoppingListPage` |
@@ -264,7 +265,7 @@ Colonnes de produits partagées par achats, stock, fiches et listes à cocher. (
 | Export                                 | Rôle                                                                  | Utilisé par                                                                |
 | -------------------------------------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `quantityColumn(options?)`             | « Quantité », numérique.                                              | `itemColumns`, `StockTable`, `SheetPage`, `ChecklistPanel`                 |
-| `unitColumn(options?)`                 | « Unité ».                                                            | idem                                                                       |
+| `unitColumn(units, options?)` | « Unité » : son libellé ; filtre et groupes par unité (son identifiant, l'ordre des paramètres, « Sans unité »). | idem |
 | `categoryColumn(categories, options?)` | « Catégorie » : chemin complet, filtre en arbre (archivées marquées), groupée en arbre (`groupTree`, couleur héritée), « Sans catégorie ». | idem                                                                       |
 | `consumableColumn(options?)`           | « Consommable », colonne oui / non (`booleanColumn`, « Consommable » / « Permanent »). | `useStockItemColumns`, `useSheetItemColumns`, `useChecklistColumns`, `useBaseListColumns` |
 | `CONSUMABLE_STATES`                    | États de « Consommable » (colonne et bouton d'état) : « Consommable » / « Permanent », « Marquer comme consommable » / « Marquer comme permanent ». | `BaseList`, `SheetPage`, `ChecklistPanel` |
@@ -298,7 +299,7 @@ Clés de conservation (filtres, regroupement, cellule). (partagé)
 
 ### `lib/touched-keys.ts`
 
-Requêtes que recharge une modification, en plus de l'élément écrit depuis la réponse (logique pure, testée sans navigateur ; clés de `lib/query-keys`).
+Requêtes que recharge une modification, en plus de l'élément écrit depuis la réponse (logique pure, testée sans navigateur ; clés de `api/query-keys`).
 
 - `itemTouchedKeys(input)` : un élément d'une liste : sa date ou « périssable », les produits (la date de son produit, celle de son dernier achat) ; les autres champs, rien. Utilisé par `useShoppingMutations` (`updateItem`).
 - `listTouchedKeys({ label?, taskIds? })` : une liste : ses tâches, les listes (celles de chaque tâche) ; son libellé, rien. Utilisé par `useShoppingMutations` (`updateList`).

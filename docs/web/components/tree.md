@@ -5,7 +5,7 @@ Arbres d’éléments (catégories, statuts, projets…) : mise en ordre, chemin
 ## Principes
 
 - Ordre des frères : position manuelle (`position`), puis libellé (comparaison `collator`, `lib/text`).
-- Chemin d’un élément : les libellés de ses parents séparés par `LEVEL` (« › », `@ordo/shared`).
+- Chemin d’un élément : les libellés de ses parents séparés par `LEVEL` (« › », `@ordo/shared`). Tout élément d’un arbre s’affiche par son chemin complet, dans les choix comme dans les cellules : « Maison › Étage › Chambre » (`pathOf`).
 - Couleur héritée : un élément sans couleur prend celle de son plus proche parent qui en a une.
 - Un élément ne peut pas être déposé sur lui-même ni sous un de ses descendants.
 - Glisser sur une ligne : tiers haut → avant, tiers bas → après, milieu → dedans (en dernier). Au clavier : dedans. Liste plate : moitié haute → avant, moitié basse → après.

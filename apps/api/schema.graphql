@@ -245,15 +245,12 @@ type AddressSuggestion {
 type Alarm {
   createdAt: DateTime!
   enabled: Boolean!
-  endDate: Date
 
   """
   Exceptions of its repetition, kept apart from the rule: [{ date, to?, kind, startDate?, time? }].
   """
   exceptions: JSON!
-  frequency: AlarmFrequency!
   id: ID!
-  interval: Int!
   label: String!
   lastFiredAt: DateTime
   minutes: Int
@@ -261,35 +258,22 @@ type Alarm {
   project: Project
   projectId: ID
 
-  """
-  Repetition in the common form, its rhythm alone; null: frequency, interval, weekdays and endDate.
-  """
+  """Repetition in the common form, its rhythm alone; null: it rings once."""
   recurrence: JSON
   startDate: Date
   task: Task
   taskId: ID
   time: String
   type: AlarmType!
-  weekdays: [Int!]!
-}
-
-enum AlarmFrequency {
-  DAILY
-  MONTHLY
-  ONCE
-  WEEKLY
 }
 
 input AlarmInput {
   enabled: Boolean!
-  endDate: Date
 
   """
   Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has (none for a new one).
   """
   exceptions: JSON
-  frequency: AlarmFrequency!
-  interval: Int!
   label: String!
   minutes: Int
   note: String
@@ -303,9 +287,6 @@ input AlarmInput {
   """HH:MM, local time."""
   time: String
   type: AlarmType!
-
-  """1 (Monday) to 7 (Sunday)."""
-  weekdays: [Int!]!
 }
 
 """
@@ -313,14 +294,11 @@ Changes of an alarm (omitted fields unchanged; null empties the fields that may 
 """
 input AlarmPatch {
   enabled: Boolean
-  endDate: Date
 
   """
   Exceptions of its repetition: [{ date, to?, kind, startDate?, time? }]; omitted: those it has.
   """
   exceptions: JSON
-  frequency: AlarmFrequency
-  interval: Int
   label: String
   minutes: Int
   note: String
@@ -334,9 +312,6 @@ input AlarmPatch {
   """HH:MM, local time."""
   time: String
   type: AlarmType
-
-  """1 (Monday) to 7 (Sunday)."""
-  weekdays: [Int!]
 }
 
 """
@@ -1029,7 +1004,10 @@ type ChecklistItem {
   productId: ID
   quantity: Float
   sources: [SheetSource!]!
+
+  """Label of its unit (none: no unit)."""
   unit: String
+  unitId: ID
 }
 
 type Client {
@@ -2500,6 +2478,11 @@ type Mutation {
     body: String!
     id: String!
 
+    """
+    Place of a mail on its server (required for a mail): it must be the mail the Message-ID names.
+    """
+    mail: MailLocationInput
+
     """Occurrence of a routine or a recurring event (required for them)."""
     occurrenceDate: Date
     target: CommentTarget!
@@ -2903,7 +2886,9 @@ type Mutation {
   deleteShoppingStorage(id: ID!): Boolean!
   deleteShoppingStore(id: ID!): Boolean!
 
-  """Deletes a unit; the products and items in it are left without one."""
+  """
+  Deletes a unit; the lines in it are left without one (their quantity kept).
+  """
   deleteShoppingUnit(id: ID!): Boolean!
   deleteSprint(id: ID!): Boolean!
   deleteStockItem(id: ID!): Boolean!
@@ -3729,7 +3714,7 @@ type Mutation {
   updateShoppingStorage(id: ID!, input: LabelColorPatch!): ShoppingStorage!
   updateShoppingStore(id: ID!, input: LabelColorPatch!): ShoppingStore!
 
-  """Renames a unit; the products and items in it follow."""
+  """Renames a unit; the lines in it show its new label."""
   updateShoppingUnit(id: ID!, input: LabelColorPatch!): ShoppingUnit!
 
   """
@@ -4412,6 +4397,11 @@ type Query {
   """Storage modes of the perishable products."""
   shoppingStorages: [ShoppingStorage!]!
   shoppingStores: [ShoppingStore!]!
+
+  """
+  Rows in each unit (products, items of shopping lists, of the stock, of sheets and of checklists, archived ones included).
+  """
+  shoppingUnitUsage: [ShoppingUnitUsage!]!
 
   """Units of quantity, in their order."""
   shoppingUnits: [ShoppingUnit!]!
@@ -5726,7 +5716,10 @@ type SheetItem {
   relationIds: [ID!]!
   storageId: ID
   storeId: ID
+
+  """Label of its unit (none: no unit)."""
   unit: String
+  unitId: ID
   url: String
 }
 
@@ -5744,7 +5737,9 @@ input SheetItemInput {
   relationIds: [ID!]
   storageId: ID
   storeId: ID
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
   url: String
 }
 
@@ -5915,7 +5910,10 @@ type ShoppingItem {
   sheetSources: [SheetSource!]!
   storageId: ID
   storeId: ID
+
+  """Label of its unit (none: no unit)."""
   unit: String
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -5934,7 +5932,9 @@ input ShoppingItemInput {
   relationIds: [ID!]!
   storageId: ID
   storeId: ID
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -5956,7 +5956,9 @@ input ShoppingItemPatch {
   relationIds: [ID!]
   storageId: ID
   storeId: ID
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -6009,7 +6011,9 @@ type ShoppingProduct {
   """Used up (taken from the stock by sheets and checklists)."""
   consumable: Boolean!
 
-  """Date of the last purchase: once past, the product is marked missing."""
+  """
+  Expiry of the last purchase (the latest of its items), for information: the stock keeps the dates of its lots.
+  """
   expiresAt: Date
   id: ID!
   label: String!
@@ -6029,7 +6033,10 @@ type ShoppingProduct {
   stockTracked: Boolean!
   storageId: ID
   storeId: ID
+
+  """Label of its unit (none: no unit)."""
   unit: String
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -6047,7 +6054,9 @@ input ShoppingProductInput {
   relationIds: [ID!]!
   storageId: ID
   storeId: ID
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -6068,7 +6077,9 @@ input ShoppingProductPatch {
   relationIds: [ID!]
   storageId: ID
   storeId: ID
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
   unitPrice: Float
   url: String
 }
@@ -6100,7 +6111,7 @@ type ShoppingStore {
 }
 
 """
-Unit of quantity of the products and items (« kg », « boîte »…); they keep it as text.
+Unit of quantity of the products and items (shopping, stock, sheets, checklists) (« kg », « boîte »…); they keep it as text.
 """
 type ShoppingUnit {
   """Archived: hidden by default, read only."""
@@ -6114,6 +6125,14 @@ type ShoppingUnit {
   id: ID!
   label: String!
   position: Int!
+}
+
+"""
+Rows in a unit: products, items of shopping lists, of the stock, of sheets and of checklists.
+"""
+type ShoppingUnitUsage {
+  count: Int!
+  unitId: ID!
 }
 
 """Period of a project the tasks of its project tree are planned in."""
@@ -6197,7 +6216,10 @@ type StockItem {
   """Quantity of its lots."""
   quantity: Float!
   relationIds: [ID!]!
+
+  """Label of its unit (none: no unit)."""
   unit: String
+  unitId: ID
   updatedAt: DateTime!
 }
 
@@ -6216,7 +6238,9 @@ input StockItemInput {
   """New item: its quantity to start with."""
   quantity: Float
   relationIds: [ID!]!
-  unit: String
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
 }
 
 """Place things are kept (Frigo, Congélateur…), in a tree."""

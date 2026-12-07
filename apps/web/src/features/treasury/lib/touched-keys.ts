@@ -1,6 +1,6 @@
 import type { TreasuryBudgetInput, TreasuryEntryInput } from '@ordo/shared';
 import type { QueryKey } from '@tanstack/react-query';
-import { reloadingNothing, touchedKeys } from '../../../lib/mutation';
+import { reloadingNothing, touchedKeys } from '../../../api/mutation';
 import {
   accountingDocumentKey,
   accountingQueryKey,
@@ -10,7 +10,7 @@ import {
   treasuryLoansKey,
   treasuryProjectionKey,
   treasurySettingsKey,
-} from '../../../lib/query-keys';
+} from '../../../api/query-keys';
 import type { RelationValues } from '../api';
 
 /**

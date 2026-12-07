@@ -1,4 +1,4 @@
-import { useSearchParam } from '../../../lib/search-params';
+import { useSearchParam } from '../../../hooks/use-search-params';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { Checkbox, Stack, Text } from '@mantine/core';
 import { useState } from 'react';

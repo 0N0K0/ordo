@@ -6,7 +6,7 @@ import { mailAccountFormSchema, PASSWORD_AGAIN, passwordsToRetype, type MailAcco
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { showFormError, useAppForm, formCallbacks, useFieldSave } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
-import { GraphQLRequestError } from '../../../lib/graphql-client';
+import { GraphQLRequestError } from '../../../api/graphql-client';
 import { useMailAccountMutations, useMailAccounts, type MailAccount } from '../api';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { ActionButton } from '../../../components/actions/ActionButton';

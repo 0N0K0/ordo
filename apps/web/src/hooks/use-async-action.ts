@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { notifyFailure, notifySuccess } from './notify';
+import { notifyFailure, notifySuccess } from '../lib/notify';
 
 interface AsyncActionOptions<T> {
   /** Success toast once done. Optional. Default = none. */

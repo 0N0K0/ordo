@@ -87,6 +87,11 @@ export function peopleChanges(changes: readonly PeopleChange[]): PeopleChange {
  * @returns {PersonBirthday[]} Birthdays, by name.
  */
 function birthdaysOf({ contributors, relations }: BirthdayRows): PersonBirthday[] {
+  /**
+   * Whether a person has a birth date that reads.
+   * @param {BirthdayRow} row Person.
+   * @returns {boolean} A birth date.
+   */
   const valid = (row: BirthdayRow): row is BirthdayRow & { birthDate: string } => readBirthDate(row.birthDate) !== null;
   const contributorOf = new Map(contributors.map((contributor) => [contributor.id, contributor]));
   /**
@@ -127,6 +132,11 @@ export async function birthdays({ archived = false, change }: { archived?: boole
     prisma.contributor.findMany({ select: { ...select, teamMember: true, userId: true } }),
     prisma.treasuryRelation.findMany({ select: { ...select, contributorId: true } }),
   ]);
+  /**
+   * People as read for their birthdays: archived or not.
+   * @param {{ archivedAt: Date | null }[]} items Rows.
+   * @returns {BirthdayRow[]} People.
+   */
   const rows = (items: { archivedAt: Date | null }[]) => items.map(({ archivedAt, ...item }) => ({ ...item, archived: archivedAt !== null }) as BirthdayRow);
   const people = {
     contributors: rows(contributors.map(({ teamMember, userId, ...contributor }) => ({ ...contributor, member: isMember({ teamMember, userId }) }))),

@@ -134,8 +134,7 @@ describe('recurring invoices: issued by hand only', () => {
   });
 
   it('a failure on the second invoice of a day removes the first one: nothing is issued twice', async () => {
-    const twice = ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY', exceptions: [{ date: '2027-01-01', kind: 'MOVED', startDate: '2026-12-01' }] });
-    fake.row = stored({ exceptions: twice.exceptions });
+    fake.row = stored({ exceptions: [{ date: '2027-01-01', kind: 'MOVED', startDate: '2026-12-01' }] });
     fake.failAfter = 1;
     await expect(issueRecurringInvoice('recurring', '2026-12-01', '2027-01-15')).rejects.toThrow('Échec');
     expect(fake.deleted).toEqual(['invoice-1']);
@@ -158,8 +157,7 @@ describe('recurring invoices: issued by hand only', () => {
   });
 
   it('issues two drafts when two occurrences are issued the same day', async () => {
-    const twice = ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY', exceptions: [{ date: '2027-01-01', kind: 'MOVED', startDate: '2026-12-01' }] });
-    fake.row = stored({ exceptions: twice.exceptions });
+    fake.row = stored({ exceptions: [{ date: '2027-01-01', kind: 'MOVED', startDate: '2026-12-01' }] });
     // Both dated after the latest final invoice.
     fake.latest = '2026-12-20';
     expect(await issueRecurringInvoice('recurring', '2026-12-01', '2027-01-15')).toEqual(['invoice-1', 'invoice-2']);

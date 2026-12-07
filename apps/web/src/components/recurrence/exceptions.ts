@@ -1,6 +1,5 @@
-import { dayOfMonthOf, exceptionEnd, occurrenceDates, ruleExceptions, RULE_EXCEPTION_WORDS, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException, type RuleExceptionKind } from '@ordo/shared';
+import { exceptionEnd, periodInWords, occurrenceDates, ruleExceptions, RULE_EXCEPTION_WORDS, withSkippedDays, type Recurrence, type RepetitionCase, type RuleException, type RuleExceptionKind } from '@ordo/shared';
 import * as fmt from '../../lib/format';
-import { monthOfDay, yearOfDay } from '../../lib/dates';
 import type { ExceptionsAdd } from './ExceptionsList';
 import type { PeriodExceptionChange } from './PeriodExceptions';
 
@@ -73,20 +72,6 @@ export const inheritedExceptionLine = <E extends ExceptionLine>(line: E): E => (
  * @returns {E[]} Sorted.
  */
 export const byExceptionDay = <E extends { day: string }>(lines: readonly E[]): E[] => [...lines].sort((a, b) => a.day.localeCompare(b.day));
-
-/**
- * A period in words, its year (and month) said once, the same everywhere: « le 8 nov. 2026 », « du 1 au 10 août
- * 2026 », « du 28 oct. au 3 nov. 2026 », « du 28 déc. 2026 au 3 janv. 2027 ».
- * @param {string} from First day.
- * @param {string} to Last day, included.
- * @returns {string} Text.
- */
-export function periodInWords(from: string, to: string): string {
-  if (from === to) return `le ${fmt.day(from)}`;
-  // eslint-disable-next-line no-restricted-syntax -- the brick the rule points to.
-  if (monthOfDay(from) === monthOfDay(to)) return `du ${dayOfMonthOf(from)} au ${fmt.day(to)}`;
-  return `du ${yearOfDay(from) === yearOfDay(to) ? fmt.dayShort(from) : fmt.day(from)} au ${fmt.day(to)}`;
-}
 
 /**
  * Exceptions « supprimée » of rules (a rule, or the rules of cases), in words (`exceptionInWords`): a day or a period

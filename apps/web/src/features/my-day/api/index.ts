@@ -2,8 +2,8 @@ import { readMyDaySettings, type MyDaySettings } from '@ordo/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { graphql } from '../../../graphql';
-import { execute } from '../../../lib/graphql-client';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { execute } from '../../../api/graphql-client';
+import { useInvalidatingMutation } from '../../../api/mutation';
 import { onMutationError } from '../../../lib/notify';
 
 graphql(`

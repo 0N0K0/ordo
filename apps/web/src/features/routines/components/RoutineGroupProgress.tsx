@@ -1,6 +1,6 @@
 import { windowText, type RoutineGroupState } from '@ordo/shared';
-import { ProgressBadge } from './ProgressBadge';
-import { countOf } from '../../lib/text';
+import { ProgressBadge } from '../../../components/feedback/ProgressBadge';
+import { countOf } from '../../../lib/text';
 
 interface RoutineGroupProgressProps {
   /** Its state that day (`routineGroupStatesOn`). */

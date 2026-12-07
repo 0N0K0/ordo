@@ -1,7 +1,8 @@
-import { Group, NumberInput, Select, Stack } from '@mantine/core';
+import { Group, Select, Stack } from '@mantine/core';
 import { MonthDayField } from '../../../components/recurrence/MonthDayField';
 import { monthOptions, OPENS_UNITS, positionOptions, weekdayOptions, type OpensUnit, type Recurrence, type RoutineOpens, type RoutineOpensMode } from '@ordo/shared';
 import { plural } from '../../../lib/text';
+import { CountInput } from '../../../components/inputs/CountInput';
 
 interface OpensOnInputProps {
   /** Frequency of the rule it belongs to: a day of the month or of the year only for a monthly or yearly one. */
@@ -135,20 +136,12 @@ export function OpensOnInput({ frequency, value, onChange, onCommit, error }: Op
       {value?.mode === 'WEEK' && mode === 'WEEK' && (
         <Group gap="sm" align="flex-start" grow>
           {weekdaySelect}
-          <NumberInput
-            label={yearly ? 'Semaine de l’année' : 'Semaine du mois'}
-            min={1}
-            max={yearly ? 53 : 6}
-            allowDecimal={false}
-            value={value.week}
-            onChange={(next) => change({ week: Math.min(yearly ? 53 : 6, Math.max(1, Number(next) || 1)) })}
-            onBlur={onCommit}
-          />
+          <CountInput label={yearly ? 'Semaine de l’année' : 'Semaine du mois'} min={1} max={yearly ? 53 : 6} value={value.week} onChange={(week) => change({ week })} onBlur={onCommit} />
         </Group>
       )}
       {value?.mode === 'BEFORE' && (
         <Group gap="sm" align="flex-end" wrap="nowrap">
-          <NumberInput label="Avant l’échéance" w={110} min={1} max={366} allowDecimal={false} value={value.days} onChange={(next) => change({ days: Math.min(366, Math.max(1, Number(next) || 1)) })} onBlur={onCommit} />
+          <CountInput label="Avant l’échéance" w={110} min={1} max={366} value={value.days} onChange={(days) => change({ days })} onBlur={onCommit} />
           <Select
             aria-label="Unité de l’ouverture"
             w={140}

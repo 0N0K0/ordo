@@ -1,6 +1,6 @@
 import { itemWindowsOn, readSlotCondition, routineDayEntries } from '@ordo/shared';
 import { useMemo } from 'react';
-import { useToday } from '../../../lib/use-now';
+import { useToday } from '../../../hooks/use-now';
 import { useSlotRules } from '../../calendar/hooks/use-slot-rules';
 import { useRoutineOccurrences, useRoutinesData } from '../api';
 

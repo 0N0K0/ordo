@@ -139,7 +139,7 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | « Catégories »            | Catégories des produits, en arborescence (aussi dans les paramètres des fiches et de l’inventaire) ; une catégorie peut être réservée à certaines références ; son usage compte les produits, les éléments des listes et des fiches et les articles du stock. |
 | « Magasins »              | « Où vous achetez les produits. » (PERSO) / « Magasins et fournisseurs des produits. » (PRO).                                   |
-| « Unités »                | Unités de quantité (aussi dans les paramètres des fiches et de l’inventaire) ; renommer une unité la renomme dans les produits et les listes. |
+| « Unités »                | Unités de quantité (aussi dans les paramètres des fiches et de l’inventaire) ; renommer une unité la renomme partout : achats, stock, fiches et listes à cocher. |
 | « Modes de conservation » | Frais, congélation, à l’abri de la lumière…                                                                                     |
 | « Colonnes des nouvelles vues : … » | En dernier : « Références », « Listes », « Une liste ». |
 
@@ -192,7 +192,7 @@ Onglets d’un projet sans paramètres de l’espace : « Aperçu » et « Resso
 
 ## Colonnes des nouvelles vues
 
-Chaque tableau de données a, pour tout l’espace, les colonnes (ordre et colonnes masquées) avec lesquelles démarrent ses nouvelles vues, premières vues comprises ; les vues existantes gardent les leurs. Le réglage est le même pour la page et pour les projets. Il se règle dans la section « Colonnes des nouvelles vues » (« Colonnes des nouvelles vues : <tableau> » quand un panneau en a plusieurs), toujours en dernier dans le panneau : la liste des colonnes, limitée en hauteur, défile ; on coche les colonnes affichées et on les glisse dans l’ordre voulu ; « Colonnes par défaut », sous la liste, revient aux colonnes de l’application. Dans les options d’une vue d’un tableau, « Colonnes par défaut » revient à ces colonnes des nouvelles vues (celles de l’application si aucune n’est choisie pour ce tableau) et efface les largeurs. Règles : [Espaces](../../business-rules/cross-cutting/workspaces.md#colonnes-par-défaut-des-nouvelles-vues).
+Chaque tableau de données a, pour tout l’espace, les colonnes (ordre et colonnes masquées) avec lesquelles démarrent ses nouvelles vues, premières vues comprises ; les vues existantes gardent les leurs. Le réglage est le même pour la page et pour les projets. Il se règle dans la section « Colonnes des nouvelles vues » (« Colonnes des nouvelles vues : <tableau> » quand un panneau en a plusieurs), toujours en dernier dans le panneau : la liste des colonnes, limitée en hauteur, défile ; on coche les colonnes affichées et on les glisse dans l’ordre voulu ; « Colonnes par défaut », sous la liste, revient aux colonnes de l’application. Dans les options d’une vue d’un tableau, « Colonnes par défaut » revient à ces colonnes des nouvelles vues (ordre et colonnes masquées ; celles de l’application si aucune n’est choisie pour ce tableau) et efface les largeurs ; les colonnes ajoutées à l’application depuis le réglage viennent à la fin, masquées si elles le sont par défaut ; une colonne verrouillée reste affichée. Règles : [Espaces](../../business-rules/cross-cutting/workspaces.md#colonnes-par-défaut-des-nouvelles-vues).
 
 | Tableau (`tableKey`) | Où il se règle |
 | --- | --- |
@@ -202,7 +202,7 @@ Chaque tableau de données a, pour tout l’espace, les colonnes (ordre et colon
 | `sheets` (« Fiches »), `sheet-items` (« Une fiche »), `checklist` (« Listes à cocher ») | Paramètres des fiches ; projet, onglet « Fiches » |
 | `stock`, `stock-lots`, `stock-movements`, `stock-item-movements`, `stock-counts`, `stock-count` | Paramètres de l’inventaire |
 | `time-log` (« Temps passé ») | Paramètres des chronos ; projet, onglet « Temps » |
-| `work-schedules` (créneaux), `ephemerides` | Paramètres de l’agenda, onglet « Paramètres » |
+| `work-schedules` (créneaux et éphémérides) | Paramètres de l’agenda, onglet « Paramètres » |
 | `treasury-forecast`, `treasury-entries`, `treasury-entry-lines`, `treasury-budget-report`, `treasury-budget-outside`, `treasury-budgets`, `treasury-loans` | Paramètres de la trésorerie |
 | `documents-quote`, `documents-invoice`, `documents-deposit-invoice`, `documents-credit-note`, `documents-to-send`, `overdue-invoices`, `recurring-invoices`, `catalog`, `time-billing` | Paramètres de la facturation, onglet « Colonnes » (PRO) |
 | `project-documents` (« Documents d’un projet ou d’un client ») | Paramètres de la facturation, onglet « Colonnes » ; projet, onglet « Facturation » |

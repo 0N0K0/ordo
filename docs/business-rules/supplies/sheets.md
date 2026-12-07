@@ -13,7 +13,7 @@ Règles des fiches (listes d'éléments réutilisables), de leurs catégories, d
 | `Checklist`     | Liste à cocher d'une occurrence de routine ou d'évènement (`occurrenceDate`), ou d'une tâche.                                                                                                     |
 | `ChecklistItem` | Élément d'une liste à cocher : produit ou libellé, catégorie, quantité, unité, note, sources, consommable, `checkedAt`.                                                                           |
 
-Une fiche « consommable » (recette) est consommée quand elle sert ; un élément non consommable (valise) revient. Un élément est consommable par défaut (schéma et GraphQL) ; dans une liste à cocher, une ligne faite depuis les fiches l'est si l'une de ses parts l'est, et le web ajoute les éléments saisis à la main comme non consommables.
+Une fiche « consommable » (recette) est consommée quand elle sert ; un élément non consommable (valise) revient. Un élément est consommable par défaut (schéma et GraphQL) ; dans une liste à cocher, une ligne faite depuis les fiches l'est si l'une de ses parts l'est. Écran (ajout à la main d’un élément non consommable) : voir [Fiches](../../features/supplies/sheets.md#liste-à-cocher).
 
 ## Validation
 
@@ -35,7 +35,7 @@ Fiche (`sheetSchema`) :
 | `label`                    | Requis, 250 caractères au plus.                                                                                        |
 | `productId`, `categoryId`  | Doivent exister (« Produit », « Catégorie ») ; non archivés, sauf ceux déjà sur l'élément.                             |
 | `quantity`                 | Nombre (« Nombre attendu. »), ≥ 0 (« Quantité positive attendue. »), ≤ 999 999 (« Quantité trop grande. »), ou `null`. |
-| `unit`                     | 250 caractères au plus (`unitSchema`), vide = `null` ; unité archivée refusée si nouvelle.                             |
+| `unitId`                   | Une unité de l'espace (`unitIdSchema` ; « Unité introuvable. » sinon), vide = `null` ; unité archivée refusée si nouvelle. |
 | `note`                     | Markdown, 65 536 caractères au plus (`itemNoteSchema`), vide = `null`.                                                 |
 | `consumable`               | Vrai par défaut (élément de fiche).                                                                                    |
 | `storeId`                  | Magasin non archivé (sauf déjà en place).                                                                              |
@@ -46,7 +46,7 @@ Fiche (`sheetSchema`) :
 
 Catégorie de fiches (`sheetCategorySchema`) : libellé requis, 250 caractères au plus, unique dans l'espace (« Une catégorie porte déjà ce libellé. ») ; couleur `#rrggbb` requise (« Couleur invalide (format #rrggbb). »).
 
-Multiplicateur (`sheetMultiplierSchema`) : strictement positif (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. »). Le web propose de 0,25 à 999 avec 2 décimales.
+Multiplicateur (`sheetMultiplierSchema`) : strictement positif (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. »). Écran : voir [Fiches](../../features/supplies/sheets.md#utiliser-une-fiche).
 
 ## Fiches
 
@@ -81,8 +81,8 @@ Source : `sheetCategories = createLabelService('sheetCategory', …)` ; mutation
 Source : `addSheetToShoppingList`, `removeSheetFromShoppingList`, `fitForShopping`, `withSource`.
 
 - La liste ne doit être ni archivée (« Élément archivé : restaurez-le pour le modifier. ») ni close (« Liste clôturée : rouvrez-la, ou rouvrez l’une de ses tâches, pour changer ses éléments. », voir [Clôture](shopping.md#clôture)), la fiche non archivée.
-- Chaque élément est multiplié (`timesSheet`, arrondi au millième) puis adapté aux limites des achats : libellé et unité coupés à 250 caractères, note à 65 536 (textes enregistrés avant ces limites), quantité plafonnée à 999 999.
-- Clé d'addition (`productKey`) : le produit, sinon le libellé et l'unité normalisés (`nameKey` : sans casse, accents ni espaces en trop). Un élément de la liste **pas encore acheté** de même clé voit sa quantité augmentée et la part de la fiche notée dans ses sources (`sheetSources` : `[{ sheetId, label, quantity }]`) ; il ne reste facultatif que si toutes ses fiches le disent.
+- Chaque élément est multiplié (`timesSheet`, arrondi au millième) puis adapté aux limites des achats : libellé coupé à 250 caractères, note à 65 536 (textes enregistrés avant ces limites), quantité plafonnée à 999 999.
+- Clé d'addition (`productKey`) : le produit, sinon le libellé normalisé (`nameKey` : sans casse, accents ni espaces en trop) et l'unité. Un élément de la liste **pas encore acheté** de même clé voit sa quantité augmentée et la part de la fiche notée dans ses sources (`sheetSources` : `[{ sheetId, label, quantity }]`) ; il ne reste facultatif que si toutes ses fiches le disent.
 - Sinon un nouvel élément est créé en dernier : avec un produit, ses champs (ceux de l'élément de fiche en priorité) ; sans produit, ceux de l'élément de fiche.
 - Renvoie le nombre d'éléments de la fiche.
 - Retirer une fiche d'une liste : sa part est retirée des quantités (jamais en dessous de 0) et de ses sources ; un élément qu'elle seule apportait, pas encore acheté, sans quantité restante, est supprimé.
@@ -116,7 +116,7 @@ Source : `setSheetLinks`, `ownerScope`.
 Source : `checklist`, `resetChecklist`, `addSheetToChecklist`, `addChecklistItem`, `updateChecklistItem`, `setChecklistItemsChecked`, `deleteChecklistItem`.
 
 - Propriétaire : une routine ou un évènement avec une date d'occurrence (sinon « Date de l'occurrence requise. »), ou une tâche ; aucun : « Une routine, un évènement ou une tâche. ».
-- Une seule liste par occurrence de routine, par occurrence d'évènement (contraintes d'unicité), et par tâche.
+- Une seule liste par occurrence de routine, par occurrence d'évènement, par évènement unique et par tâche (contraintes d'unicité de la base) ; celle d'un évènement unique est sur sa seule occurrence, sans jour (`checklistDay`, comme ses commentaires) : son jour changé, la même liste reste ; faite en même temps par deux requêtes : la seconde reprend celle de la première.
 - Faite à la première demande (`checklist`) à partir des fiches non archivées du propriétaire : éléments multipliés et additionnés par clé (même produit, ou même libellé et unité), sources notées, consommable si l'une des parts l'est, dans l'ordre des fiches. Sans fiche attachée : pas de liste (`null`). Si deux requêtes la créent en même temps, la première créée est renvoyée.
 - Refaire (`resetChecklist`) : tous ses éléments sont supprimés et recréés depuis les fiches actuelles (coches et changements perdus).
 - Ajouter une fiche : fiche non archivée ; éléments additionnés à ceux de la liste de même clé (cochés ou non), sinon ajoutés en dernier.

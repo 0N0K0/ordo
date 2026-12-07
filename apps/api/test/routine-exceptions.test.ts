@@ -94,7 +94,7 @@ describe('the rule keeps its rhythm alone', () => {
   });
 
   it('a rule sent with exceptions (a page opened before the update) is refused', () => {
-    const sent = recurrenceSchema.parse({ ...MONDAYS_5, exceptions: ['2026-11-09'] });
+    const sent = recurrenceSchema.parse({ ...MONDAYS_5, exceptions: [{ date: '2026-11-09', kind: 'NONE' }] });
     expect(() => assertRhythmsOnly([sent])).toThrow(RULE_WITH_EXCEPTIONS_REFUSAL);
     expect(() => assertRhythmsOnly([MONDAYS_5])).not.toThrow();
   });

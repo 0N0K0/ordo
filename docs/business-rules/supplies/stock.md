@@ -30,7 +30,7 @@ Source : `stock.ts` (« Items »), `stockItemSchema`, `newStockItemSchema`.
 | `label`                    | Requis, 250 caractères.                                                                                                    |
 | `productId`                | Référence (produit des achats) facultative : doit exister (« Produit introuvable. ») et ne pas être nouvellement archivée. |
 | `categoryId`               | Catégorie des achats, existante (« Catégorie introuvable. »), non nouvellement archivée.                                   |
-| `unit`                     | 250 caractères, vide → null ; unité archivée refusée si elle change.                                                       |
+| `unitId`                   | Une unité de l'espace (« Unité introuvable. » sinon), vide → null ; unité archivée refusée si elle change.                 |
 | `locationId`               | Emplacement existant (« Emplacement introuvable. »), non nouvellement archivé.                                             |
 | `note`                     | Markdown, 65 536 caractères (« Texte trop long. »), blanc → null.                                                          |
 | `perishable`               | Requis : géré par lots datés.                                                                                              |
@@ -87,7 +87,7 @@ Une quantité sort du lot donné (« Lot introuvable. » s'il n'est pas à l'art
 `recordStockCount` (`stockCountSchema`) :
 
 - Au moins une ligne (« Comptez au moins un article. »), 2000 au plus ; quantité comptée 0 à 999 999 ; note markdown de 65 536 caractères (`markdownSchema`, « Texte trop long. »), blanche → null, enregistrée telle qu'écrite.
-- Emplacement facultatif (aucun : tout le stock), existant et non archivé. Avec un emplacement, chaque article compté doit être dans cet emplacement ou dans l'un de ses sous-emplacements (comme le filtre l'interface) : sinon « Un article compté n’est pas dans cet emplacement (ni dans l’un de ses sous-emplacements). » (sous `lines`) ; un article sans emplacement ne se compte que dans tout le stock.
+- Emplacement facultatif (aucun : tout le stock), existant et non archivé. Avec un emplacement, chaque article compté doit être dans cet emplacement ou dans l'un de ses sous-emplacements : sinon « Un article compté n’est pas dans cet emplacement (ni dans l’un de ses sous-emplacements). » (sous `lines`) ; un article sans emplacement ne se compte que dans tout le stock.
 - Tous les articles doivent exister (« Article introuvable. ») et aucun n'être archivé.
 - Pour chaque ligne, l'écart compté − attendu :
   - positif : entre dans le lot à la date la plus tardive (un nouveau lot sans date s'il n'y a aucun lot) ;
@@ -112,7 +112,7 @@ Référence absente : « Produit introuvable. » ; archivée : refusée.
 
 ### Article qui reçoit un achat (`itemFor`)
 
-Parmi les articles **non archivés** du même produit (ou, sans produit, de même libellé et unité, casse, accents et espaces ignorés : `productKey`) :
+Parmi les articles **non archivés** du même produit (ou, sans produit, de même libellé, casse, accents et espaces ignorés, et de même unité : `productKey`) :
 
 - celui de l'emplacement demandé ;
 - sans emplacement demandé : celui sans emplacement, sinon le premier (ordre manuel) ;
@@ -120,16 +120,16 @@ Parmi les articles **non archivés** du même produit (ou, sans produit, de mêm
 
 ### Ajout d'un achat (`addStockPurchase`)
 
-`stockPurchaseSchema` : élément de liste (« Élément introuvable. »), quantité > 0 (« Quantité positive attendue. »), emplacement facultatif existant et non archivé, date facultative (sinon celle de l'élément). L'entrée est un mouvement « Achat » lié à l'élément.
+`stockPurchaseSchema` : élément de liste (« Élément introuvable. »), quantité > 0 (« Quantité positive attendue. »), emplacement facultatif existant et non archivé, date facultative (sinon celle de l'élément). L'entrée est un mouvement « Achat » lié à l'élément, ajouté à la main (`manual`) : décocher l'élément ne le reprend pas.
 
 ### Ajout automatique et reprise (`syncPurchaseStock`)
 
-- Élément coché acheté (sur la liste ou par la réception d'une livraison) : si sa référence est suivie en stock **et** en ajout automatique, et que l'élément n'a encore aucun mouvement de stock, il entre : sa quantité (1 sans quantité ou à 0), à l'emplacement de la référence, à la date de l'élément.
-- Élément décoché : tous les mouvements liés à cet élément (automatiques ou ajoutés à la main par « Ajouter au stock ») sont repris : les entrées ressortent (des lots qui périment le plus tôt), les sorties rentrent dans leur lot ; ces mouvements sont supprimés, ainsi que les corrections « Annulé » créées dans la dernière minute pour les mêmes articles : rien ne reste dans l'historique.
+- Élément coché acheté (sur la liste ou par la réception d'une livraison) : si sa référence est suivie en stock **et** en ajout automatique, et que l'élément n'a encore aucun mouvement de stock (un ajout à la main par « Ajouter au stock » compte : l'achat n'entre pas deux fois), il entre : sa quantité (1 sans quantité ou à 0), à l'emplacement de la référence, à la date de l'élément.
+- Élément décoché : les mouvements ajoutés automatiquement pour cet élément sont repris : les entrées ressortent (des lots qui périment le plus tôt), les sorties rentrent dans leur lot ; ces mouvements sont supprimés, ainsi que les corrections « Annulé » que cette reprise vient de créer (celles d'une reprise d'avant restent) : rien ne reste dans l'historique. Ceux ajoutés à la main par « Ajouter au stock » (`manual`) restent : l'achat a bien eu lieu. Les mouvements d'avant cette distinction ne se distinguent pas : ils sont tous repris.
 
 ### Quantité en stock d'une référence
 
-`productStock` : somme des lots de tous les articles liés à chaque référence (archivés compris). Affichée dans la colonne « En stock » des listes d'achats.
+`productStock` : somme des lots de tous les articles liés à chaque référence (archivés compris). Écran : voir [Inventaire](../../features/supplies/stock.md#lien-avec-les-achats).
 
 ## Fiches et listes à cocher
 

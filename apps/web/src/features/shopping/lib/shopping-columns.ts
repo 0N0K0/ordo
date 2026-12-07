@@ -31,6 +31,8 @@ interface ItemNames {
   stores: readonly ShoppingStore[];
   /** Ways of keeping. Optional. */
   storages?: readonly { id: string; label: string; archived?: boolean }[];
+  /** Units of quantity, in their order. */
+  units: readonly { id: string; label: string; archived?: boolean }[];
   /** Names of the members and relations. */
   members: ReadonlyMap<string, string>;
   relations: ReadonlyMap<string, string>;
@@ -67,7 +69,7 @@ export function itemColumns<T extends ShoppingFields>(names: ItemNames, extra: D
       groupNoneLabel: NO_GROUP_NAME.store,
     },
     quantityColumn<T>({ size: 88 }),
-    unitColumn<T>({ size: 100 }),
+    unitColumn<T>(names.units, { size: 100 }),
     {
       id: 'unitPrice',
       bulk: true,

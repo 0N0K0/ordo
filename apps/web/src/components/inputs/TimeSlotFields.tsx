@@ -53,11 +53,14 @@ export function TimeSlotFields({ value, onChange, name, sameDay = false, onCommi
   const [left, setLeft] = useState(false);
   // A time being typed (each digit is a change: « 2 » of « 21:00 » reads 02:00): applied once its field is left.
   const [typed, setTyped] = useState<{ field: 'start' | 'end'; time: string } | null>(null);
-  // With a longest duration: a duration typed that the slot cannot take (none, or longer), held until the field is left.
+  // A duration typed that the slot cannot take (none or longer than its longest one; on its day only, past 23:59), held
+  // until the field is left.
   const [held, setHeld] = useState<number | null>(null);
   // On its day only, the end is the one typed, even before the start (its error shown).
   const end = sameDay ? { time: minutesToTime(Math.min(DAY_MINUTES - 1, Math.max(0, timeToMinutes(value.start) + value.minutes))), days: 0 } : timeSlotEnd(value.start, value.minutes);
   const invalid = (held ?? value.minutes) <= 0;
+  // On its day only: the longest duration from its start, up to 23:59.
+  const sameDayMinutes = DAY_MINUTES - 1 - timeToMinutes(value.start);
   /**
    * Gives a duration, its end recomputed.
    * @param {string} start Start.
@@ -98,8 +101,8 @@ export function TimeSlotFields({ value, onChange, name, sameDay = false, onCommi
    * @returns {void}
    */
   const leave = () => {
-    // A longer duration held: cut to the longest one; none: kept with its error.
-    if (held !== null && maxMinutes !== undefined && held > maxMinutes) setDuration(value.start, maxMinutes);
+    // A longer duration held: cut to the longest one (on its day only, to 23:59); none: kept with its error.
+    if (held !== null && held > 0 && (held > (maxMinutes ?? Infinity) || (sameDay && held > sameDayMinutes))) setDuration(value.start, held);
     if (typed?.field === 'start') setStart(typed.time);
     if (typed?.field === 'end') setEnd({ time: typed.time, days: sameDay ? 0 : end.days });
     setTyped(null);
@@ -120,7 +123,9 @@ export function TimeSlotFields({ value, onChange, name, sameDay = false, onCommi
           maxHours={sameDay ? 23 : undefined}
           required
           value={held ?? value.minutes}
-          onChange={(minutes) => (maxMinutes !== undefined && ((minutes ?? 0) <= 0 || (minutes ?? 0) > maxMinutes) ? setHeld(minutes ?? 0) : setDuration(value.start, minutes ?? 0))}
+          onChange={(minutes) =>
+            (maxMinutes !== undefined && ((minutes ?? 0) <= 0 || (minutes ?? 0) > maxMinutes)) || (sameDay && (minutes ?? 0) > sameDayMinutes) ? setHeld(minutes ?? 0) : setDuration(value.start, minutes ?? 0)
+          }
           onBlur={leave}
         />
       )}

@@ -1,7 +1,7 @@
 import { openFile } from '../../files/lib/open-file';
 
 import { paidOnReceipt, reminderMail, type AccountingDocumentType } from '@ordo/shared';
-import { apiFetch } from '../../../lib/api-fetch';
+import { apiFetch } from '../../../api/api-fetch';
 import { fileName } from '../../../lib/download';
 import type { ComposeOptions } from '../../mail/lib/compose-options';
 import { escapeHtml } from '../../mail/lib/mail-format';

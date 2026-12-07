@@ -3,7 +3,7 @@ import { labelFormSchema, STATUS_CATEGORIES_BY_SCOPE, type DocumentStatusCategor
 import { listMutations } from '../../../components/settings/settings-api';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import { useDocumentStatusMutations, useDocumentStatuses, type DocumentStatus } from '../api/tracking';
-import { accountingQueryKey } from '../../../lib/query-keys';
+import { accountingQueryKey } from '../../../api/query-keys';
 
 const DESCRIPTIONS: Record<DocumentStatusScope, string> = {
   QUOTE:

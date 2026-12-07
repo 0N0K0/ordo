@@ -16,14 +16,14 @@ Source : `packages/shared/src/shopping/shopping.ts`.
 | Libellé d'une catégorie                           | Requis, 250 caractères                                                   | idem                                                                              |
 | Libellé d'un magasin, mode de conservation, unité | Requis, 250 caractères (`labelFormSchema`)                               | idem                                                                              |
 | Quantité                                          | Nombre, 0 à 999 999, facultative                                         | « Nombre attendu. », « Quantité positive attendue. », « Quantité trop grande. »   |
-| Unité                                             | Texte facultatif, 250 caractères (`unitSchema`) ; vide → null            | « 250 caractères maximum. »                                                       |
+| Unité                                             | Identifiant d'une unité des paramètres, facultatif (`unitIdSchema`) ; archivée : refusée si nouvellement choisie | « Élément archivé : restaurez-le pour le modifier. » |
 | Note (description)                                | Markdown facultatif, 65 536 caractères (`itemNoteSchema`) ; blanc → null | « Texte trop long. »                                                              |
 | Prix unitaire                                     | 0 à 9 999 999, facultatif                                                | « Montant attendu. », « Le prix ne peut pas être négatif. », « Prix trop grand. » |
 | Lien                                              | URL http ou https, ou vide (→ null)                                      | « Lien invalide (http ou https). »                                                |
 | Bénéficiaires                                     | 50 membres et 50 relations au plus                                       | —                                                                                 |
 | Date de péremption                                | `YYYY-MM-DD` ou null                                                     | —                                                                                 |
 
-Ces limites (unité, note, quantité) sont les mêmes pour les fiches et le stock, par les mêmes schémas (`unitSchema`, `itemNoteSchema`, `quantitySchema`, `packages/shared/src/shopping/shopping.ts`).
+Ces limites (unité, note, quantité) sont les mêmes pour les fiches et le stock, par les mêmes schémas (`unitIdSchema`, `itemNoteSchema`, `quantitySchema`, `packages/shared/src/shopping/shopping.ts`).
 
 Stockage : quantité en décimal (12, 3), prix en décimal (14, 4).
 
@@ -36,7 +36,7 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 - Créée en dernier parmi ses sœurs ; déplacée sous un autre parent, elle passe en dernier. Déplacement (`moveShoppingCategory`) sous un parent ou à la racine, à un index (dernier sans index), en gardant nom, couleur et références.
 - Le parent doit exister (« Catégorie parente introuvable. ») et ne pas être la catégorie ni une descendante (« Une catégorie ne peut pas être rangée sous elle-même. », sous `parentId`).
 - Rien de nouveau sous un parent archivé (le parent actuel reste valable). Une catégorie archivée ne se modifie ni ne se déplace.
-- Couleur facultative (`#rrggbb`) ; sans couleur, une sous-catégorie prend celle de sa parente (affichage).
+- Couleur facultative (`#rrggbb`) ; l’affichage d’une sous-catégorie sans couleur : voir [Paramètres des achats](../../features/supplies/shopping.md#paramètres-des-achats).
 - Modification (`updateShoppingCategory`, `ShoppingCategoryPatch`) : les champs changés seulement, vérifiés comme la catégorie entière (voir [Ordre](../cross-cutting/ordering.md)).
 - `baseListIds` (100 au plus) : références où elle est proposée. Aucune : toutes. Une sous-catégorie sans référence prend celles de son ancêtre le plus proche qui en a. Une référence archivée ne peut plus être choisie (« Référence introuvable. » si elle n'existe pas) ; celles déjà là restent.
 - Suppression : ses sous-catégories remontent d'un niveau (sous son parent), ses produits, éléments, éléments de fiches, de listes à cocher et articles du stock restent sans catégorie.
@@ -50,13 +50,14 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 ### Unités
 
 - Même service de libellés, libellé unique (« Une unité porte déjà ce libellé. »), couleur inutilisée (`gray` par défaut).
-- Les produits et éléments gardent l'unité **en texte**. Renommer une unité renomme ce texte sur tous les produits et éléments des listes qui l'avaient (même transaction).
-- Supprimer une unité vide l'unité des produits et éléments qui l'avaient (leur quantité reste).
+- Les produits, les éléments des listes d'achats, les articles du stock, les éléments des fiches et les éléments des listes à cocher désignent leur unité par son identifiant (`unitId`, clé étrangère) ; l'API donne aussi son libellé (`unit`). Renommer une unité : toutes ses lignes montrent le nouveau libellé, rien n'est réécrit.
+- Supprimer une unité la retire de tout ce qui l'avait (`onDelete: SetNull` ; leur quantité reste).
+- Usage d'une unité (`unitUsage`, requête `shoppingUnitUsage`) : le nombre de lignes de ces cinq sortes qui la désignent (archivées comprises).
 - Un nouvel espace commence avec les unités `DEFAULT_SHOPPING_UNITS` (« pièce », « kg », « g », « L », « cl », « boîte », « paquet », « bouteille », « sachet », « lot », « rouleau », « carton », « paire »), si l'espace n'en a aucune (`services/workspaces/workspaces.ts`).
 
 ### Archivage des paramètres
 
-Catégories, magasins, modes, unités, références et emplacements sont des listes de paramètres archivables par la mutation générique ([Archivage](../cross-cutting/archiving.md)). Règle commune des valeurs choisies (`services/shopping/refs.ts`, `assertActiveRefs`) : une catégorie, un magasin, un mode, un emplacement, une référence ou une unité **archivés** sont refusés quand on les choisit de nouveau, mais restent valables sur un élément qui les a déjà. Pour l'unité, le test se fait par libellé : une unité changée vers une unité archivée est refusée.
+Catégories, magasins, modes, unités, références et emplacements sont des listes de paramètres archivables par la mutation générique ([Archivage](../cross-cutting/archiving.md)). Règle commune des valeurs choisies (`services/shopping/refs.ts`, `assertActiveRefs`) : une catégorie, un magasin, un mode, un emplacement, une référence ou une unité **archivés** sont refusés quand on les choisit de nouveau, mais restent valables sur un élément qui les a déjà. L'unité suit la même règle, par son identifiant (`SHOPPING_UNIT`), et doit être une unité de l'espace (« Unité introuvable. »).
 
 ## Références (listes types)
 
@@ -81,7 +82,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 - `setShoppingProductsMissing(ids, missing)` : tous les produits doivent exister et ne pas être archivés.
 - Cocher acheté un élément issu d'un produit : le produit n'est plus manquant, `lastPurchasedAt` = maintenant, `lastPrice` = prix unitaire de l'élément (s'il en a un). Décocher : le produit redevient manquant (sa date et son prix de dernier achat restent).
-- Date du produit (`expiresAt`) : recalculée à chaque achat ou modification d'un élément acheté : la date la plus tardive parmi les éléments achetés de ce produit **sur la liste de son dernier achat** (null sans achat). Elle est pour information ; le stock garde les dates de ses lots. La description GraphQL annonce « once past, the product is marked missing », mais aucun code ni tâche de fond ne le fait.
+- Date du produit (`expiresAt`) : recalculée à chaque achat ou modification d'un élément acheté : la date la plus tardive parmi les éléments achetés de ce produit **sur la liste de son dernier achat** (null sans achat). Elle est pour information ; le stock garde les dates de ses lots. Une date passée ne marque pas le produit manquant : un produit périmé n'est pas forcément manquant.
 
 ### Déplacement vers une autre référence
 
@@ -105,7 +106,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 - Tâches : doivent exister et ne pas être archivées (« Tâche introuvable. »).
 - Références : doivent exister et ne pas être archivées (« Référence introuvable. »).
 - La liste reçoit une copie de chaque produit **manquant et non archivé** des références choisies, triés par libellé : libellé, catégorie, magasin, lien, note, quantité, unité, prix, périssable, mode, bénéficiaires, lien `productId`. La date de péremption n'est pas copiée.
-- L'interface ne passe que les références qui ont des manquants ; depuis un projet, elle exige une tâche du projet (« Choisissez une tâche du projet : la liste y apparaît par ses tâches. ») — règle de l'interface, pas de l'API.
+- Une tâche du projet (depuis un projet) et le choix des seules références qui ont des manquants sont demandés par le formulaire, pas par l’API : voir [Nouvelle liste](../../features/supplies/shopping.md#nouvelle-liste).
 
 ### Modification d'une liste
 
@@ -193,7 +194,7 @@ Source : `apps/api/src/services/shopping/stock.ts` (« Remote orders »), `packa
 - Création en dernier parmi les livraisons de la liste ; création refusée si la liste est archivée ; modification, suppression et réception refusées si la liste est archivée (« Livraison introuvable. » si absente).
 - Modification (`updateShoppingDelivery`, `ShoppingDeliveryPatch`) : les champs changés seulement, vérifiés comme la livraison entière (fenêtre, lieu) ; seules leurs colonnes sont écrites (le point avec l'adresse), ses éléments seulement quand ils sont donnés ; rend la livraison.
 - Suppression : ses éléments restent sur la liste, sans livraison.
-- Réception (`setShoppingDeliveryReceived(id, true)`) : `receivedAt` (garde une date déjà mise) ; chaque élément non encore acheté de la livraison est coché acheté (même effets qu'un achat : produit, stock automatique). Renvoie les éléments cochés maintenant (l'interface propose de les mettre en stock). Annuler la réception vide seulement `receivedAt` : les éléments restent achetés.
+- Réception (`setShoppingDeliveryReceived(id, true)`) : `receivedAt` (garde une date déjà mise) ; chaque élément non encore acheté de la livraison est coché acheté (même effets qu'un achat : produit, stock automatique). Renvoie les éléments cochés maintenant (écran : voir [Inventaire](../../features/supplies/stock.md#lien-avec-les-achats)). Annuler la réception vide seulement `receivedAt` : les éléments restent achetés.
 
 ## Commentaires
 

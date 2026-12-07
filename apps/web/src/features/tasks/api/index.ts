@@ -1,8 +1,8 @@
-import { tasksQueryKey, doableTasksKey, birthdaysQueryKey } from '../../../lib/query-keys';
+import { tasksQueryKey, doableTasksKey, birthdaysQueryKey } from '../../../api/query-keys';
 import type { ContributorLinkValues, TaskBulkChanges, TaskCloseReason, TaskInput, TaskLinksLost, TaskWaitReason } from '@ordo/shared';
 import { accountingQueryKey } from '../../accounting/api';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
-import { moveToIndex, patchQuery, touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { moveToIndex, patchQuery, touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { replacedById } from '../../../lib/sets';
 import { byPosition, movedTo } from '@ordo/shared';
 import { graphql } from '../../../graphql';
@@ -18,7 +18,7 @@ import type {
   TaskStatusCategory,
   TypedDocumentString,
 } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 import { withLossConfirmation } from '../../time/lib/confirm-loss';
 import { routinesKey } from '../../routines/api';
 import { taskRow } from '../lib/task-inheritance';

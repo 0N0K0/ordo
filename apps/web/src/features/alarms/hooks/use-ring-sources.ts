@@ -8,7 +8,7 @@ import { useTasksData } from '../../tasks/api';
 import { useRunningTimers } from '../../time/api';
 import { useAlarms } from '../api';
 import { nextRingAt } from '../lib/next-ring';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 
 /**
  * What the alarm center rings from (alarm center, navigation badge « Alarmes »): the alarms, the running timers, the

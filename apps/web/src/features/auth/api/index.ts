@@ -2,8 +2,8 @@ import type { RingSettings } from '@ordo/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { AccountUserFragment } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { execute } from '../../../api/graphql-client';
+import { useInvalidatingMutation } from '../../../api/mutation';
 
 export type AccountUser = AccountUserFragment;
 

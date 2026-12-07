@@ -1,4 +1,4 @@
-import { useSearchParam } from '../../../lib/search-params';
+import { useSearchParam } from '../../../hooks/use-search-params';
 import { formCallbacks } from '../../../lib/form';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
 import { PAGES, SETTINGS_PARAM, documentPath } from '../../../app/pages';
@@ -65,6 +65,7 @@ import { selectedLabel } from '../../../components/data-table/selection/selectio
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { SignedAmount, SignedAmountCell } from '../../../components/money/SignedAmount';
+import { signedColor } from '../../../components/money/signed-text';
 import { useDeleteEntries, useDeleteForecastOccurrence } from '../hooks/use-delete-entries';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { useRecurringInvoices } from '../../accounting/api/documents';
@@ -105,12 +106,12 @@ function RealizeForm({ item, onDone }: { item: ProjectionItem; onDone: () => voi
 }
 
 /**
- * Key figure of the treasury: an amount (red below zero).
+ * Key figure of the treasury: an amount (orange below zero, as money out).
  * @param {{ label: string, value: number, hint?: string, color?: string }} props Component props.
  * @returns {JSX.Element} Tile.
  */
 function AmountTile({ label, value, hint, color }: { label: string; value: number; hint?: string; color?: string }) {
-  return <StatTile label={label} value={fmt.money(value)} hint={hint} valueColor={color ?? (value < 0 ? 'red' : undefined)} />;
+  return <StatTile label={label} value={fmt.money(value)} hint={hint} valueColor={color ?? (value < 0 ? signedColor(value) : undefined)} />;
 }
 
 type Dialog = { kind: 'entry'; entry?: TreasuryEntry | ForecastEntry; status?: 'ACTUAL' | 'FORECAST' } | { kind: 'realize'; item: ProjectionItem } | null;

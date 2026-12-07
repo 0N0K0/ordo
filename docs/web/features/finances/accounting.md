@@ -19,7 +19,7 @@ Tous les fichiers de `apps/web/src/features/accounting/` (api, pages, components
 
 ## api
 
-Requêtes et mutations GraphQL (via `execute` de `lib/graphql-client` et TanStack Query). Toutes les clés commencent par `accountingQueryKey` ; les mutations passent par `useAccountingMutation`, qui invalide toute la facturation (voir [Bibliothèque web](../../lib.md)).
+Requêtes et mutations GraphQL (via `execute` de `api/graphql-client` et TanStack Query). Toutes les clés commencent par `accountingQueryKey` ; les mutations passent par `useAccountingMutation`, qui invalide toute la facturation (voir [API web](../../api.md)).
 
 ### `api/index.ts`
 
@@ -273,7 +273,7 @@ Les deux sont utilisés par `DocumentsTable`.
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `CompanySettings()` (export) | Onglet « Ma société » : profil (`CompanyForm`) et `NumberingSettings`. `AccountingPage`.                                         |
 | `companyValues(profile)`     | Valeurs du formulaire.                                                                                                           |
-| `CompanyForm({ profile })`   | Profil (`companyProfileSchema`) : identité et logo, adresse (`AddressFields` par `fieldProps`), coordonnées, TVA, RIB, conditions par défaut ; enregistré champ par champ, les champs changés seulement (`useFieldSave` avec `ON_BLUR`, `SaveStatus`), sans bouton. |
+| `CompanyForm({ profile })`   | Profil (`companyProfileSchema`) : identité et logo, adresse (`AddressFields` de [components/address](../../components/address.md), par `fieldProps`), coordonnées, TVA, RIB, conditions par défaut ; enregistré champ par champ, les champs changés seulement (`useFieldSave` avec `ON_BLUR`, `SaveStatus`), sans bouton. |
 | `NumberingSettings()`        | Prochain numéro de chaque type pour une année, aperçu (`documentNumber`), « Enregistrer » par type : la seule exception voulue à l’enregistrement champ par champ, un compteur de numéros se change par une validation délibérée, pas en tapant.                                        |
 
 ### `components/DocumentStatusSettings.tsx`
@@ -289,7 +289,7 @@ Les deux sont utilisés par `DocumentsTable`.
 | Élément                                       | Rôle                                                                                                                                                                                 |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ClientBillingSection({ clientId, readOnly? })` (export) | Section « Facturation » d’un client : carte du client, contacts sans service, cartes des services ; interrupteur « Afficher les archivés » (contacts archivés masqués par défaut, `useArchivedToggle`), boutons « Coordonnées », « Nouveau service », « Nouveau contact ». `readOnly` (client archivé) : panneaux en lecture seule (« Voir »), ni ajout ni suppression ; donné aux panneaux comme source suivie (`useLiveSource`, interface interne `RowReadOnly` de `ContactRow` / `ServiceCard`) : un panneau ouvert passe en lecture seule quand le client est archivé ailleurs. `ClientPage`. |
-| `ContactInfo`                                 | Adresse (`addressLines`, `countryName`), email et téléphones (`ContactLines`), site (lien seulement en http(s)).                                                                                        |
+| `ContactInfo`                                 | Adresse (`addressLines`, `countryName` de [lib](../../lib.md#texte-liens-ensembles)), email et téléphones (`ContactLines`), site (lien seulement en http(s)).                                                                                        |
 | `ContactRow`                                  | Un contact : « Modifier » / « Voir » (`openContactForm`), « Archiver » / « Restaurer » (`archiveEntry`, `useSlotSourceArchiving('CLIENT_CONTACT')` : son contributeur le suit, une confirmation de perte ; pas sur un client archivé), supprimer (confirmation ; aussi un contact archivé, pas sur un client archivé) ; archivé : badge, lecture seule. |
 | `ServiceCard`                                 | Un service et ses contacts (ceux montrés) ; ajouter un contact, modifier, supprimer.                                                                                                                |
 
@@ -305,12 +305,6 @@ Les deux sont utilisés par `DocumentsTable`.
 | `DetailsValues`, `ServiceValues`, `ContactValues`, `PartyPanelProps`                    | Valeurs des formulaires ; `readOnly` (client archivé) : `LiveSource<boolean>` lue par `useLiveValue`, suivie le panneau ouvert.                                                                      |
 
 Utilisés par `ClientBillingSection` et `openContactForm`.
-
-### `components/AddressFields.tsx`
-
-| Export                                               | Rôle                                                                                                                         |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `AddressFields({ legend, value, onChange, errors, onBlur? })` | Adresse postale : jusqu’à 4 lignes, code postal, ville, région, pays (`COUNTRY_OPTIONS`). `onBlur` : un champ quitté, une ligne retirée, un pays choisi (l’adresse est alors enregistrée). `CompanyForm`, `ClientPartyForms`. Les téléphones : `ContactListField` `kind="phones"` (`components/inputs`, voir [Champs](../../components/inputs.md#contactlistfield)). |
 
 ### `components/ProjectBillingPanel.tsx`
 
@@ -395,7 +389,7 @@ Colonnes des tableaux de la facturation qui ne dépendent pas des données, lues
 
 ### `lib/document-patch.ts`
 
-Logique pure, testée sans navigateur (clés de `lib/query-keys`).
+Logique pure, testée sans navigateur (clés de `api/query-keys`).
 
 - `documentTouchedKeys(input)` : requêtes que recharge un patch de document en plus du document écrit depuis la réponse : ses textes, mentions, service, contact, acompte et jours de prestation, rien ; le temps qu’il facture, les temps et la facturation ; les autres (client, projet, dates, lignes, remise, TVA), la facturation (ce qui est dû, la trésorerie). Utilisé par `useDocumentMutations().update`.
 - `importedTouchedKeys(input)` : de même pour un document importé : sa note, rien ; son numéro, son objet et le nom libre de son client, le prévisionnel et les mouvements qui le règlent (`TREASURY_ENTRY_KEYS` : leurs règlements le montrent) ; les autres, la facturation. Utilisé par `useImportedDocumentMutations().update`.
@@ -445,16 +439,9 @@ Logique pure, testée sans navigateur (clés de `lib/query-keys`).
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `TimeGrouping` (type)         | `TOTAL`, `DAY`, `TASK`, `ENTRY`.                                                                                            |
 | `BillableTime` (interface)    | Temps à facturer : jour (à Paris, `parisDay`), secondes, description, tâches.                                               |
-| `timeLines(entries, options)` | Lignes facturant du temps (voir [Règles](../../../business-rules/finances/accounting.md#temps-facturé)). `TimeBillingForm`. |
+| `timeLines(entries, options)` | Lignes facturant du temps : temps regroupés (en tout, par jour, par tâche — un temps à plusieurs tâches est partagé à parts égales —, par temps), en heures (2 décimales, arrondi au quart d’heure supérieur en option) ou en jours (3 décimales, heures par jour) ; les descriptions deviennent une liste markdown sans doublon. Règles du temps facturé : [Règles](../../../business-rules/finances/accounting.md#temps-facturé). `TimeBillingForm`. |
 
 Internes : `TimeLineOptions`, `quantityOf` (heures ou jours, arrondi au quart d’heure), `doneList` (descriptions en liste markdown).
-
-### `lib/countries.ts`
-
-| Export              | Rôle                                               |
-| ------------------- | -------------------------------------------------- |
-| `countryName(code)` | Nom français d’un code pays (`Intl.DisplayNames`). |
-| `COUNTRY_OPTIONS`   | Pays ISO 3166-1 triés par nom. `AddressFields`.    |
 
 ### `lib/remove-attachment.ts`
 

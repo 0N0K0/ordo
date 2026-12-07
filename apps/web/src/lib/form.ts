@@ -1,6 +1,6 @@
 import { schemaResolver, useForm, type UseFormReturnType } from '@mantine/form';
 import { useEffect, useRef, useState } from 'react';
-import { GraphQLRequestError } from './graphql-client';
+import { GraphQLRequestError } from '../api/graphql-client';
 import { notifyFailure, notifyProgress, notifySuccess, type ProgressToast } from './notify';
 import { usePanelFlush } from '../components/panels/panels';
 

@@ -1,9 +1,11 @@
+import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
+import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 
 import { openFormPanel } from '../../../components/panels/panels';
-import { Fieldset, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea } from '@mantine/core';
+import { Fieldset, Group, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { ACCOUNTING_UNITS, catalogItemSchema, UNIT_LABELS, type CatalogItemInput } from '@ordo/shared';
 import { PackageIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
@@ -90,7 +92,7 @@ function CatalogItemForm({ item, onDone }: { item?: CatalogItem; onDone: () => v
               {...form.getInputProps('kind')}
               onChange={(kind) => form.setValues({ kind: kind as CatalogItemInput['kind'], ...(kind === 'DISBURSEMENT' && { vatRate: 0, unit: 'FLAT' }) })}
             />
-            <Textarea label="Description" description="Reprise dans la ligne (markdown)." autosize minRows={2} {...form.getInputProps('description')} />
+            <MarkdownEditor label="Description" minRows={2} suggestions={NO_SUGGESTIONS} {...form.getInputProps('description')} value={form.getValues().description ?? ''} />
             <SimpleGrid cols={{ base: 1, sm: disbursement ? 2 : 3 }} spacing="sm">
               <Select label="Unité" allowDeselect={false} data={ACCOUNTING_UNITS.map((unit) => ({ value: unit, label: UNIT_LABELS[unit].label }))} {...form.getInputProps('unit')} />
               <AmountInput label="Prix unitaire HT" {...form.getInputProps('unitPrice')} />

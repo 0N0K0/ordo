@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { endAfter, markdownSchema, optionalText, requiredText } from '../core/rules';
 import { daySchema } from '../dates/times';
 import { optionalColorSchema } from '../core/workspace';
-import { itemNoteSchema, quantitySchema as quantity, unitSchema } from './shopping';
+import { itemNoteSchema, quantitySchema as quantity, unitIdSchema } from './shopping';
 
 /** Place things are kept (Frigo, Congélateur…), in a tree. */
 export const stockLocationSchema = z.object({
@@ -17,7 +17,7 @@ export const stockItemSchema = z.object({
   productId: z.string().nullable(),
   label: requiredText(),
   categoryId: z.string().nullable(),
-  unit: unitSchema,
+  unitId: unitIdSchema,
   locationId: z.string().nullable(),
   note: itemNoteSchema,
   perishable: z.boolean(),

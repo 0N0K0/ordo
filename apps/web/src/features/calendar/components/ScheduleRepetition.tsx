@@ -11,6 +11,7 @@ import {
   hoursLimits,
   hoursOverDaysKept,
   lastsWeeksOrMonths,
+  WHOLE_DAYS_ERROR,
   nextRange,
   rangeDaysInRule,
   rangeShownDays,
@@ -34,6 +35,7 @@ import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { PeriodExceptions } from '../../../components/recurrence/PeriodExceptions';
 import { changedScheduleException, hoursDayAdding } from '../lib/schedule-exceptions';
+import { useItemKeys } from '../../../hooks/use-item-keys';
 
 /** Period, cases and exceptions of a schedule: everything about how it repeats. */
 interface ScheduleRepetitionValue {
@@ -42,9 +44,6 @@ interface ScheduleRepetitionValue {
   cases: ScheduleCase[];
   exceptions: ScheduleException[];
 }
-
-/** Error of hours saved on a case whose occurrences last weeks or months. */
-const WHOLE_DAYS_ERROR = 'Une durée en semaines ou en mois dure des journées entières.';
 
 /**
  * Hours of a case: the whole day, or time ranges (each `TimeSlotFields`: its end on its day or a later one), each on the
@@ -57,6 +56,7 @@ const WHOLE_DAYS_ERROR = 'Une durée en semaines ou en mois dure des journées e
 function ScheduleTimesFields({ value, onChange, index, rule }: { value: ScheduleTimes; onChange: (value: ScheduleTimes) => void; index: number; rule: Recurrence | null }) {
   const wholeDays = lastsWeeksOrMonths(rule?.duration);
   const choices = rangeDayChoices(rule);
+  const rangeKeys = useItemKeys<TimeRange>().keysOf(value.ranges);
   /**
    * Changes a range.
    * @param {number} position Range.
@@ -80,7 +80,7 @@ function ScheduleTimesFields({ value, onChange, index, rule }: { value: Schedule
         <Stack gap={4}>
           {/* eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields. */}
           {value.ranges.map((range, position) => (
-            <Stack key={position} gap={4}>
+            <Stack key={rangeKeys[position]} gap={4}>
               <Group gap={6} wrap="nowrap" align="flex-end">
                 <TimeSlotFields name={`cas ${index + 1}`} value={rangeSpan(range)} onChange={(slot) => setRange(position, rangeOf(slot.start, slot.end, range))} />
                 {/* eslint-disable-next-line no-restricted-syntax -- the editor of the hours, each one a TimeSlotFields. */}
@@ -110,7 +110,6 @@ const SCHEDULE_TIMES: RepetitionTimes<ScheduleTimes> = {
   render: (times, onChange, index, rule) => <ScheduleTimesFields value={times} onChange={onChange} index={index} rule={rule} />,
   describe: describeScheduleTimes,
   empty: defaultScheduleTimes,
-  withDuration: (times, duration) => (lastsWeeksOrMonths(duration) ? { allDay: true, ranges: [] } : times),
   // Its duration in days lives in each of its hours: the rule has one for the whole day only (or a case saved with
   // hours each day of a duration that cannot be written otherwise, kept).
   durationUnits: (times, rule) => (times.allDay || hoursOverDaysKept({ start: null, rule, times }) ? DURATION_UNITS : []),

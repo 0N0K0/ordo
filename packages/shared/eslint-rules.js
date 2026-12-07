@@ -86,6 +86,13 @@ export const PARIS_TIME_RULES = [
 /** Repetitions: the pattern of a rule (its rhythm alone) comes from one brick. */
 export const RECURRENCE_RULES = [
   {
+    // { ...DEFAULT_RECURRENCE, exceptions: [{ date, kind }] }, { ...DEFAULT_RECURRENCE, pauses: […] }: an exception
+    // written into a rule.
+    selector:
+      "ObjectExpression:has(> SpreadElement[argument.name='DEFAULT_RECURRENCE']) > :matches(Property[key.name=/^(changed|pauses)$/], Property[key.name='exceptions'][value.type='ArrayExpression'][value.elements.length>0], Property[key.name='exceptions'][value.type='CallExpression'][value.callee.name=/^(skippedExceptions|normalizedExceptions|ruleExceptions|exceptionsOfKind)$/])",
+    message: 'Une règle ne porte jamais d’exception : son élément les garde à part, lue avec withExceptions(rule, exceptions) / storedRepetition (@ordo/shared).',
+  },
+  {
     // slots.every((slot, index) => ticked.has(index) || slot.optional): « faite » written by hand.
     selector: "CallExpression[callee.property.name='every'] LogicalExpression[operator='||'] > MemberExpression[property.name='optional']",
     message: 'Occurrence d’une routine faite : momentsDone(slots, ticked) (@ordo/shared), un moment possible aucun jour de l’occurrence ne compte pas.',
@@ -176,6 +183,11 @@ export const SHARED_SYNTAX_RULES = [
   {
     selector: "CallExpression[callee.name='Number'] > CallExpression.arguments[callee.property.name='slice'][arguments.0.value=8]",
     message: 'Utiliser dayOfMonthOf(day) (@ordo/shared).',
+  },
+  // A period in words: one brick, its year (and month) said once.
+  {
+    selector: "TemplateLiteral[quasis.0.value.raw=/(^|\\s)[Dd]u $/][quasis.1.value.raw=/^ au /]:matches([expressions.0.callee.property.name=/^day/], [expressions.0.callee.name=/^day/])",
+    message: 'Une période en mots : periodInWords(from, to) (@ordo/shared), « du 1 au 10 août 2026 ».',
   },
   // Same name: case and accents aside, as the search.
   {

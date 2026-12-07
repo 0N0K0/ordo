@@ -9,10 +9,10 @@ import { createSettingsItem, itemCreator } from '../../../components/settings/cr
 import { categoriesForBaseList, unitOptions } from '../lib/shopping-format';
 
 interface UnitFieldProps extends Omit<SelectProps, 'data' | 'value' | 'onChange'> {
-  /** Unit chosen (its name); none: null or ''. */
+  /** Unit chosen (its id); none: null or ''. */
   value: string | null;
-  onChange: (unit: string | null) => void;
-  /** Unit saved, offered even when archived or no longer in the settings. Optional. */
+  onChange: (unitId: string | null) => void;
+  /** Unit saved (its id), offered even when archived. Optional. */
   current?: string | null;
 }
 
@@ -30,14 +30,13 @@ export function UnitField({ value, onChange, current, ...props }: UnitFieldProps
       label="Unité"
       description="Tapez une unité absente pour l’ajouter aux paramètres des achats."
       placeholder="Aucune"
-      // A unit is kept by its name.
-      onCreate={async (name) => (await createSettingsItem('Nouvelle unité', units, name))?.label ?? null}
-      data={unitOptions(unarchived(data?.shoppingUnits ?? []), current)}
+      onCreate={async (name) => (await createSettingsItem('Nouvelle unité', units, name))?.id ?? null}
+      data={unitOptions(data?.shoppingUnits ?? [], current)}
       searchable
       clearable
       {...props}
       value={value || null}
-      onChange={(unit) => onChange(unit || null)}
+      onChange={(unitId) => onChange(unitId || null)}
     />
   );
 }

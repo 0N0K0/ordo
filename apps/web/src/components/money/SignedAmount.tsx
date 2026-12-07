@@ -2,7 +2,7 @@ import { Text, type TextProps } from '@mantine/core';
 import { EditableNumber } from '../data-table/cells/EditableCells';
 import * as fmt from '../../lib/format';
 import { directionOf } from '@ordo/shared';
-import { signedText } from './signed-text';
+import { signedColor, signedText } from './signed-text';
 
 interface SignedAmountProps extends TextProps {
   /** Signed amount, in euros (or a signed quantity, with its `format`). */
@@ -12,14 +12,13 @@ interface SignedAmountProps extends TextProps {
 }
 
 /**
- * Signed amount of a movement, on one line: money in green with its « + », money out in red.
+ * Signed amount of a movement, on one line: money in green with its « + », money out in orange with its « − ».
  * @param {SignedAmountProps} props Component props (and those of the text).
  * @returns {JSX.Element} Amount.
  */
 export function SignedAmount({ value, format = fmt.money, ...props }: SignedAmountProps) {
   return (
-    // eslint-disable-next-line no-restricted-syntax -- SignedAmount itself.
-    <Text span size="sm" ff="monospace" c={value < 0 ? 'red' : 'green'} style={{ whiteSpace: 'nowrap' }} {...props}>
+    <Text span size="sm" ff="monospace" c={signedColor(value)} style={{ whiteSpace: 'nowrap' }} {...props}>
       {signedText(value, format)}
     </Text>
   );
@@ -34,14 +33,13 @@ interface SignedAmountCellProps {
 }
 
 /**
- * Signed amount of a movement typed in place (a « - » for money out), in green or red as its sign.
+ * Signed amount of a movement typed in place (a « - » for money out), in green or orange as its sign.
  * @param {SignedAmountCellProps} props Component props.
  * @returns {JSX.Element} Cell.
  */
 export function SignedAmountCell({ value, label, onSave }: SignedAmountCellProps) {
   return (
-    // eslint-disable-next-line no-restricted-syntax -- SignedAmountCell itself.
-    <Text span inherit c={value < 0 ? 'red' : 'green'}>
+    <Text span inherit c={signedColor(value)}>
       <EditableNumber
         amount
         value={value}

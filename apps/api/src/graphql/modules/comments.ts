@@ -1,4 +1,4 @@
-import { done } from '../errors';
+import { clientError, done } from '../errors';
 import { prisma } from '../../db';
 import * as comments from '../../services/core/comments';
 import { builder } from '../builder';
@@ -6,6 +6,8 @@ import { reloaded } from '../reload';
 import { readOccurrenceKey } from '@ordo/shared';
 import { placeLegacyEventComments } from '../../services/calendar/calendar-events';
 import { placeLegacyRoutineComments } from '../../services/routines/routines';
+import { assertMailAt } from '../../services/mail/reader';
+import { MailLocationInput } from './mail';
 
 /** Placing of the comments written before they were on occurrences, by kind of item. */
 const PLACE_LEGACY: Partial<Record<comments.CommentTarget, (ids: readonly string[]) => Promise<void>>> = { ROUTINE: placeLegacyRoutineComments, EVENT: placeLegacyEventComments };
@@ -73,8 +75,15 @@ builder.mutationFields((t) => ({
       id: t.arg.string({ required: true }),
       body: t.arg.string({ required: true }),
       occurrenceDate: t.arg({ type: 'Date', description: 'Occurrence of a routine or a recurring event (required for them).' }),
+      mail: t.arg({ type: MailLocationInput, description: 'Place of a mail on its server (required for a mail): it must be the mail the Message-ID names.' }),
     },
-    resolve: async (query, _root, { target, id, body, occurrenceDate }) => reloaded(prisma.comment, query, comments.addComment(target, id, body, occurrenceDate ?? null)),
+    resolve: async (query, _root, { target, id, body, occurrenceDate, mail }) => {
+      if (target === 'MAIL') {
+        if (!mail) throw clientError('BAD_USER_INPUT', 'Emplacement du mail manquant.');
+        await assertMailAt(mail, id);
+      }
+      return reloaded(prisma.comment, query, comments.addComment(target, id, body, occurrenceDate ?? null));
+    },
   }),
   updateComment: t.prismaField({
     type: 'Comment',

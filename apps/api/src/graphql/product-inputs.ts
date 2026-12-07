@@ -19,7 +19,7 @@ export function productInputFields<People extends boolean, Perishable extends bo
   return {
     categoryId: t.id(),
     quantity: t.float(),
-    unit: t.string(),
+    unitId: t.id({ description: 'Unit of its quantity (none: no unit).' }),
     note: t.string(),
     memberIds: t.idList({ required: required.people }),
     relationIds: t.idList({ required: required.people }),
@@ -40,7 +40,7 @@ export function purchaseInputFields(t: InputFields) {
 interface ProductInputValues {
   categoryId?: string | null;
   quantity?: number | null;
-  unit?: string | null;
+  unitId?: string | null;
   note?: string | null;
   memberIds?: string[] | null;
   relationIds?: string[] | null;
@@ -56,7 +56,7 @@ export function productInput(input: ProductInputValues) {
   return {
     categoryId: input.categoryId || null,
     quantity: input.quantity ?? null,
-    unit: input.unit ?? null,
+    unitId: input.unitId || null,
     note: input.note ?? null,
     memberIds: input.memberIds ?? [],
     relationIds: input.relationIds ?? [],
@@ -74,18 +74,19 @@ export function purchaseInput(input: { storeId?: string | null; url?: string | n
 }
 
 /** Fields of a product a null empties (the others: unchanged), in a patch of a shopping product or item. */
-export const PRODUCT_EMPTIED = ['categoryId', 'storeId', 'url', 'note', 'quantity', 'unit', 'unitPrice', 'storageId', 'expiresAt'] as const;
+export const PRODUCT_EMPTIED = ['categoryId', 'storeId', 'url', 'note', 'quantity', 'unitId', 'unitPrice', 'storageId', 'expiresAt'] as const;
 
 /**
  * Ids of a product patch as the services read them: an empty id given is none (null), as in a whole input.
  * @param {T} changes Patch (`patchOf`).
  * @returns {T} Patch.
  */
-export function productIdsPatch<T extends { categoryId?: string | null; storeId?: string | null; storageId?: string | null }>(changes: T): T {
+export function productIdsPatch<T extends { categoryId?: string | null; storeId?: string | null; storageId?: string | null; unitId?: string | null }>(changes: T): T {
   return {
     ...changes,
     ...(changes.categoryId !== undefined && { categoryId: changes.categoryId || null }),
     ...(changes.storeId !== undefined && { storeId: changes.storeId || null }),
     ...(changes.storageId !== undefined && { storageId: changes.storageId || null }),
+    ...(changes.unitId !== undefined && { unitId: changes.unitId || null }),
   };
 }

@@ -3,7 +3,7 @@ import { notifications } from '@mantine/notifications';
 import { STALE_PAGE_CODE } from '@ordo/shared';
 import { ArrowCounterClockwiseIcon, ArrowRightIcon, ArrowsClockwiseIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
-import { GraphQLRequestError } from './graphql-client';
+import { GraphQLRequestError } from '../api/graphql-client';
 import { reloadApp } from './reload-app';
 import { FEEDBACK_COLORS } from '../components/feedback/feedback-colors';
 import { ErrorFeedbackIcon, InfoFeedbackIcon, SuccessFeedbackIcon, WarningFeedbackIcon } from '../components/feedback/feedback-icons';
@@ -36,6 +36,7 @@ function toastBody(id: string, lines: (string | null | undefined | false)[], act
   return (
     <Stack gap={4}>
       {lines.filter(Boolean).map((line, index) => (
+        // eslint-disable-next-line no-restricted-syntax -- lines of a toast, read only: its place is its key.
         <Text key={index} size="sm" style={{ whiteSpace: 'pre-wrap' }}>
           {line}
         </Text>

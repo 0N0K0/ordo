@@ -1,13 +1,12 @@
 import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { useRef } from 'react';
-import { formatDuration, readDeadTimes, readReminders, type DeadTime, type Reminder, type RoutineException } from '@ordo/shared';
+import { formatDuration, readDeadTimes, readReminders, ROUTINE_REPETITION_FIELDS, type DeadTime, type Reminder, type RoutineException } from '@ordo/shared';
 import { countOf, removedLinksNote } from '../../../lib/text';
 import { summaryLabels } from '../../../components/actions/fold-summary';
 import { alarmSummary } from '../../../components/inputs/reminder-presets';
 import { NO_SUGGESTIONS, NO_TARGETS } from '../../../components/markdown/remark-references';
 import { Group, Select } from '@mantine/core';
 import {
-  opensFits,
   readOpens,
   readSlotCondition,
   type ItemLink,
@@ -65,11 +64,11 @@ import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { DeadTimesField } from '../../countdowns/components/DeadTimesField';
 import { useCountdownMenuEntries } from '../../countdowns/hooks/use-saved-countdowns';
 import { SavedCountdownsField } from '../../countdowns/components/SavedCountdownsField';
-import { routinesKey } from '../../../lib/query-keys';
+import { routinesKey } from '../../../api/query-keys';
 import { routineCountdownItem } from '../lib/routine-countdowns';
 import { formInheritance } from '../../../components/inheritance/form-inheritance';
 import { InheritedField } from '../../../components/inheritance/InheritedField';
-import { ROUTINE_FIELD_LABELS, ROUTINE_REPETITION_FIELDS, ROUTINE_REPETITION_KEYS, routineParentName } from '../lib/routine-inheritance';
+import { ROUTINE_FIELD_LABELS, ROUTINE_REPETITION_KEYS, routineParentName } from '../lib/routine-inheritance';
 
 interface RoutineFormValues extends Record<string, unknown> {
   label: string;
@@ -199,7 +198,8 @@ function routineFormValues(routine: Routine): RoutineFormValues {
  * @returns {RoutineInput} Input.
  */
 function formInput(values: RoutineFormValues, inheritedFields: RoutineInheritableField[]): RoutineInput {
-  const opensOn = values.opensOn && !values.cases.length && opensFits(values.opensOn, values.recurrence.frequency) ? values.opensOn : null;
+  // With cases, each case keeps its own; one not fitting the frequency is sent as it is (refused, its error said).
+  const opensOn = values.cases.length ? null : values.opensOn;
   return { ...values, description: values.description || null, opensOn, inheritedFields };
 }
 

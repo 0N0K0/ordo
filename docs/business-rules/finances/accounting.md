@@ -61,7 +61,7 @@ Une ligne (`accountingLineSchema`) :
 - remise : valeur ≥ 0 (« La remise ne peut pas être négative. »), au plus 100 en % ;
 - `deductedDocumentId` : seulement gardé sur une déduction (`linesData`).
 
-Une ligne **vierge**, laissée telle qu’ajoutée (sans libellé, description, prix, remise ni déduction, quantité 1 ; son type, son unité et sa TVA ne sont que des défauts : `isBlankLine`), est ignorée : pas d’erreur « Le libellé est requis. », elle n’est pas enregistrée (retirée par le web avant l’envoi et par l’API à la création et à la modification, `withoutBlankLines`) et ne retient pas les autres lignes. Une ligne commencée mais invalide garde son erreur dessous et retient l’enregistrement des lignes.
+Une ligne **vierge**, laissée telle qu’ajoutée (sans libellé, description, prix, remise ni déduction, quantité 1 ; son type, son unité et sa TVA ne sont que des défauts : `isBlankLine`), est ignorée : pas d’erreur « Le libellé est requis. », elle n’est pas enregistrée (retirée par l’API à la création et à la modification, `withoutBlankLines` ; l’éditeur aussi : voir [Code web de la facturation](../../web/features/finances/accounting.md#componentsdocumenteditortsx)) et ne retient pas les autres lignes. Une ligne commencée mais invalide garde son erreur dessous et retient l’enregistrement des lignes.
 
 Stockage : quantité 3 décimales, prix et remises 4 décimales, taux 2 décimales, totaux 2 décimales ; la devise est `EUR` par défaut (schéma Prisma).
 
@@ -129,7 +129,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 - pas déjà facturé ailleurs (« Une partie de ce temps est déjà facturée (« F2600042 »). ») ;
 - à l’enregistrement, les temps donnés sont liés au document et ceux retirés détachés (dans une transaction). Supprimer le document détache ses temps (`onDelete: SetNull`).
 
-Côté web, `timeLines` regroupe les temps (en tout, par jour, par tâche — un temps à plusieurs tâches est partagé à parts égales —, par temps), en heures (2 décimales, arrondi au quart d’heure supérieur en option) ou en jours (3 décimales, heures par jour) ; les descriptions deviennent une liste markdown sans doublon.
+Écran : voir [Facturer le temps passé](../../features/finances/accounting.md#facturer-le-temps-passé) ; le calcul des lignes : [`timeLines`](../../web/features/finances/accounting.md#libtime-linests).
 
 ## Validation et numérotation
 
@@ -214,7 +214,7 @@ Acomptes à déduire (`deductibleDeposits`, requête `deductibleDeposits`) : aco
 
 Destinataire (`billingRecipient` ; `billingRecipients` pour une liste, champ `billingEmail`) : email du contact, sinon du service, sinon du client.
 
-Factures à relancer (requête `overdueInvoices`) : factures et acomptes définitifs envoyés au moins `REMINDER_DELAY_DAYS` (15) jours avant (envoyée le 1er : relançable dès le 16) et encore dus, la date d’envoi comptant et non l’échéance ; triées par date d’envoi puis numéro. Le web retire les archivées.
+Factures à relancer (requête `overdueInvoices`) : factures et acomptes définitifs envoyés au moins `REMINDER_DELAY_DAYS` (15) jours avant (envoyée le 1er : relançable dès le 16) et encore dus, la date d’envoi comptant et non l’échéance ; triées par date d’envoi puis numéro. Écran : voir [Relances](../../features/finances/accounting.md#relances).
 
 Relance groupée (`sendReminders`, `apps/api/src/services/accounting/reminders.ts`) :
 
@@ -298,14 +298,15 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 - téléphones : 10 au plus, libellé 250, numéro de 3 à 30 caractères (« Numéro invalide. ») ;
 - email (« Adresse email invalide. ») et site http(s) (« Adresse invalide (http ou https). ») ; vides → null ;
 - SIREN 9 chiffres avec clé de Luhn (« SIREN invalide (9 chiffres). »), SIRET 14 chiffres avec clé de Luhn sauf établissements de La Poste (`356000000…`) (« SIRET invalide (14 chiffres). ») ; espaces retirés ;
-- le SIREN ou le SIRET d’un client société (`COMPANY`, « Professionnel » ; un particulier n’en a pas, rien n’est exigé pour lui) est une mention obligatoire de tous les documents comptables (devis, factures, factures d’acompte, avoirs) : au moins le SIREN, ou le SIRET ; un document émis ne se modifie pas (une mention manquante se corrige par un avoir puis un nouveau document) ;
+- le SIREN ou le SIRET d’un client société (`COMPANY`, « Professionnel » ; un particulier n’en a pas, rien n’est exigé pour lui) est une mention obligatoire de tous les documents comptables (devis, factures, factures d’acompte, avoirs) : au moins le SIREN, ou le SIRET ; la validation d’un document pour un client société qui n’a ni l’un ni l’autre est refusée (« Ajoutez le SIREN ou le SIRET du client (sa fiche) avant de valider. », `finalizeDocument`) ; un document émis ne se modifie pas (une mention manquante se corrige par un avoir puis un nouveau document) ;
 - service : libellé obligatoire (250), adresse, email, téléphones ; position en fin de liste ;
 - contact : prénom obligatoire (« Le prénom est requis. »), nom (règle des noms de personne), email, fonction (250), téléphones, service facultatif du même client ;
 - modifications (`updateClientDetails`, `updateClientService`, `updateClientContact`, `ClientDetailsPatch`, `ClientServicePatch`, `ClientContactPatch`) : seuls les champs changés sont envoyés, vérifiés comme les coordonnées, le service ou le contact entiers (le service d’un contact relu seulement quand il est donné), seuls eux écrits (le type d’un client avec les noms ou identifiants qu’il retire), l’élément enregistré rendu ;
-- toute modification est refusée sur un client archivé ou un contact archivé ; un contact archivé reste supprimable (menu « … » de sa ligne), pas un contact d’un client archivé ; supprimer un service garde ses contacts (rattachés au client) ; un contact ou un service supprimé est retiré des documents (`SetNull`) ;
+- toute modification est refusée sur un client archivé ou un contact archivé ; un contact archivé reste supprimable, pas un contact d’un client archivé ; supprimer un service garde ses contacts (rattachés au client) ; un contact ou un service supprimé est retiré des documents (`SetNull`) ;
 - un client ayant des documents ne peut pas être supprimé (relation `Restrict` du schéma).
 - un contact peut être aussi un contributeur (un au plus, `Contributor.contactId`, choisi dans la fiche du contributeur) : le contributeur a alors son adresse et ses téléphones, sans anniversaire (voir [Personnes](../cross-cutting/people.md#lien-dun-contributeur)) ; le contact lui-même ne change pas ; supprimé, le contributeur reste, sans lien.
-- archivage d’un contact (`setArchived(CLIENT_CONTACT)`, menu « … » de sa ligne dans la fiche client) : masqué par défaut (« Afficher les archivés »), en lecture seule jusqu’à sa restauration, plus proposé comme nouveau choix (contact d’un document, lien d’un contributeur ; celui déjà choisi reste) ; archivé et restauré avec son contributeur, dans les deux sens, jamais avec le client ; tant que le client est archivé, le contact n'est pas restauré, ni par son contributeur : « Restaurez d’abord le client. ». Archiver un client archive ses contacts actifs et leurs contributeurs ; le restaurer restaure ceux archivés avec lui (voir [Archivage](../cross-cutting/archiving.md#client)).
+- archivage d’un contact (`setArchived(CLIENT_CONTACT)` ; écran : voir [Clients : section « Facturation »](../../features/finances/accounting.md#clients--section--facturation-)) : en lecture seule jusqu’à sa restauration, plus proposé comme nouveau choix (contact d’un document, lien d’un contributeur ; celui déjà choisi reste) ; archivé et restauré avec son contributeur, dans les deux sens, jamais avec le client ; tant que le client est archivé, le contact n'est pas restauré, ni par son contributeur : « Restaurez d’abord le client. ». Archiver un client archive ses contacts actifs et leurs contributeurs ; le restaurer restaure ceux archivés avec lui (voir [Archivage](../cross-cutting/archiving.md#client)).
+- Suppression d’un client qui a des documents comptables : refusée avant tout changement (« Ce client a des documents comptables : archivez-le plutôt. », `deleteClient`) ; ses documents le gardent (leur acheteur, leurs numéros).
 
 ## Profil de la société
 
@@ -327,14 +328,13 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 
 - PDF/A-3b, A4 ; titre = titre du document (+ « acquittée ») ;
 - brouillon et modèle : vendeur et acheteur actuels, filigrane « PROVISOIRE », « Provisoire » à la place du numéro ; définitif : vendeur et acheteur figés à la validation ;
-- en-tête : logo (ignoré s’il est illisible), nom, SIRET (sinon SIREN), code APE, TVA, adresse, « Contact : » ; à droite : type, « N° … », « Date », « Valable jusqu’au » (devis) ou « Échéance » (« À réception » si payable à réception), « Prestation », « Devis » ou « Facture d’origine », référence ; acheteur placé dans la fenêtre d’enveloppe (nom, SIRET sinon SIREN, service, « À l’attention de … », adresse ; pays omis pour la France), TVA dessous ;
-- objet, introduction (markdown), tableau des lignes avec en-tête répété : « Désignation », « Qté », « Unité », « PU HT », « Remise » (si une ligne en a), « TVA » (si applicable), « Total HT » (« Total ») ; débours notés « Débours, hors TVA » ;
+- en-tête : logo (ignoré s’il est illisible), nom, forme juridique et capital (« SASU au capital de 1 000 € »), immatriculation (« RCS Lyon 912 345 678 »), SIRET (sinon SIREN), code APE, TVA, adresse, « Contact : » ; à droite : type, « N° … », « Date », « Valable jusqu’au » (devis) ou « Échéance » (« À réception » si payable à réception), « Prestation », « Devis » ou « Facture d’origine », référence ; acheteur placé dans la fenêtre d’enveloppe (nom, SIRET sinon SIREN, service, « À l’attention de … », adresse ; pays omis pour la France), TVA dessous ;
+- objet, introduction (markdown : titres, listes et paragraphes, marques retirées ; un lien avec son adresse, un lien de l'app, fichier joint ou tâche, avec son texte seul), tableau des lignes avec en-tête répété : « Désignation », « Qté », « Unité », « PU HT », « Remise » (si une ligne en a), « TVA » (si applicable), « Total HT » (« Total ») ; débours notés « Débours, hors TVA » ;
 - totaux : « Sous-total HT », « Remise (x %) », « Déjà facturé », « Total HT », « TVA x % sur … », « Débours », « Total TTC » (« Net à payer » sans TVA, « Total de l’avoir ») ; sans TVA, la mention d’exonération (sinon « TVA non applicable ») ;
 - acquittée : section « Facture acquittée » avec « Réglée le … (moyen) » par paiement et « Pour acquit, le … » ; seulement pour une facture ou un acompte définitif (« Seule une facture validée peut être acquittée. ») entièrement réglé (« La facture n’est pas entièrement réglée : enregistrez d’abord son règlement. ») ;
 - conclusion, puis « Conditions » : « Mode de facturation » (devis), « Conditions de règlement », « Mode de règlement », « Acompte à la commande » (devis), « Intérêts de retard », « Indemnité forfaitaire pour frais de recouvrement en cas de retard : 40 € » (client professionnel, sauf avoir), autres mentions ; « Coordonnées bancaires » (titulaire, banque, IBAN, BIC) si le RIB est affiché et l’IBAN connu ;
 - devis : bloc « Bon pour accord » (« À ____, le __ / __ / ____ », « Signature et cachet ») ;
 - pied de page : « Facture N° … du … » (ou « provisoire ») et « page / total » ;
-- forme juridique, capital et immatriculation du profil ne sont pas imprimés.
 
 ## Factur-X
 

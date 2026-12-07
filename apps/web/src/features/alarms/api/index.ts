@@ -1,11 +1,11 @@
 import { countBy } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
-import { patchQuery, useInvalidatingMutation } from '../../../lib/mutation';
+import { patchQuery, useInvalidatingMutation } from '../../../api/mutation';
 import { replacedById } from '../../../lib/sets';
 import { useMemo } from 'react';
 import { graphql } from '../../../graphql';
 import type { AlarmFieldsFragment, AlarmInput, AlarmPatch, AlarmRingFieldsFragment, AlarmRingInput, PushConfigQuery, PushSubscriptionInput } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 
 export type Alarm = AlarmFieldsFragment;
 
@@ -116,10 +116,6 @@ graphql(`
     type
     startDate
     time
-    frequency
-    interval
-    weekdays
-    endDate
     recurrence
     exceptions
     minutes

@@ -28,7 +28,7 @@ Requête unique `ProjectTree` (clients, projets, catégories, statuts) mise en c
 | `useCreateProjectCategory()`, `useUpdateProjectCategory()`, `useDeleteProjectCategory()` | CRUD des catégories (`LabelColorInput` / `LabelColorPatch`).                                                                                                        |
 | `useCreateProjectStatus()`, `useUpdateProjectStatus()`, `useDeleteProjectStatus()`       | CRUD des statuts.                                                                                                                                                   |
 
-Internes : `useProjectTreeMutation` (mutation invalidant l’arbre, et les requêtes `also` données — `tasksQueryKey` pour `useDeleteProject` et `useDeleteClient`, dont les tâches sortent des projets —, avec un patch optimiste annulé en cas d’erreur, via `useInvalidatingMutation` et `patchQuery` de `lib/mutation` ; avec `written`, l’élément rendu écrit dans l’arbre et seules les requêtes que touchent ses champs rechargées, `touches`), `reposition` (place un élément à un index parmi des frères et renumérote), `ProjectInputValues`.
+Internes : `useProjectTreeMutation` (mutation invalidant l’arbre, et les requêtes `also` données — `tasksQueryKey` pour `useDeleteProject` et `useDeleteClient`, dont les tâches sortent des projets —, avec un patch optimiste annulé en cas d’erreur, via `useInvalidatingMutation` et `patchQuery` de `api/mutation` ; avec `written`, l’élément rendu écrit dans l’arbre et seules les requêtes que touchent ses champs rechargées, `touches`), `reposition` (place un élément à un index parmi des frères et renumérote), `ProjectInputValues`.
 
 ## `components/`
 

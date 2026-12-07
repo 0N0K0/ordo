@@ -61,6 +61,41 @@ export function ruleOf(routine: Pick<Routine, 'recurrence'>): Recurrence | null 
 }
 
 /**
+ * Whether a routine has times of its own to show and change (« À partir de », « Avant »): a single rule with one
+ * moment at most, neither cases nor a condition on schedules.
+ * @param {Routine} routine Routine.
+ * @returns {boolean} Times of its own.
+ */
+export const hasOwnTimes = (routine: Routine): boolean => !routine.slotCondition && !(routine.cases as unknown[] | null)?.length && ((routine.moments as unknown[] | null) ?? []).length <= 1;
+
+/** Rows of one moment of a routine (`momentRow`): their times are those of that moment. */
+const momentRows = new WeakSet<Routine>();
+
+/**
+ * A routine as one of its moments shows it (the block of that moment in the agenda): its times are those of the moment.
+ * @param {Routine} routine Routine.
+ * @param {{ fromTime: string | null, dueTime: string | null }} hours Hours of the moment, as shown.
+ * @returns {Routine} Row.
+ */
+export function momentRow(routine: Routine, { fromTime, dueTime }: { fromTime: string | null; dueTime: string | null }): Routine {
+  const row = { ...routine, fromTime, dueTime };
+  momentRows.add(row);
+  return row;
+}
+
+/**
+ * « À partir de » or « Avant » of a routine in words: its time; without times of its own, why (« Selon les créneaux »,
+ * « Selon les cas », « Plusieurs moments »); the row of one moment (`momentRow`), that moment's.
+ * @param {Routine} routine Routine.
+ * @param {'fromTime' | 'dueTime'} field Time.
+ * @returns {string} Text.
+ */
+export function timeOfDayText(routine: Routine, field: 'fromTime' | 'dueTime'): string {
+  if (momentRows.has(routine) || hasOwnTimes(routine)) return routine[field] ?? '';
+  return routine.slotCondition ? 'Selon les créneaux' : (routine.cases as unknown[] | null)?.length ? 'Selon les cas' : 'Plusieurs moments';
+}
+
+/**
  * Whether the current occurrence of a routine is ticked; never a routine that has sub-routines (a group, never ticked:
  * its ticks of before, kept, are not read).
  * @param {Routine} routine Routine.

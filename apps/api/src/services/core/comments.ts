@@ -78,6 +78,7 @@ export const onOccurrences = (target: CommentTarget): boolean => target !== 'MAI
  */
 async function assertTarget(target: CommentTarget, id: string, occurrenceDate?: string | null): Promise<Date | null> {
   if (target === 'MAIL') {
+    // The mail itself is checked on its server by the caller (`assertMailAt`): the mail services are not read here.
     if (!id.trim()) throw notFound('Élément');
     if (occurrenceDate) throw clientError('BAD_USER_INPUT', 'Cet élément n’a pas d’occurrences.');
     return null;
@@ -283,6 +284,15 @@ export async function addComment(target: CommentTarget, id: string, body: string
   const text = commentBody(body);
   const occurrence = await assertTarget(target, id, occurrenceDate ?? null);
   return prisma.comment.create({ data: { body: text, [COMMENT_TARGETS[target]]: id, occurrenceDate: occurrence } });
+}
+
+/**
+ * Deletes the comments of mails deleted for good (from the trash, or from an account without one; a draft deleted).
+ * @param {readonly string[]} messageIds Message-IDs of the mails.
+ * @returns {Promise<void>}
+ */
+export async function deleteMailComments(messageIds: readonly string[]): Promise<void> {
+  if (messageIds.length) await prisma.comment.deleteMany({ where: { mailMessageId: { in: [...messageIds] } } });
 }
 
 /**

@@ -188,6 +188,7 @@ export function TableOptions({ dirty = false, onSave, onRevert, display, columns
               </>
             )}
             {sections.map((section, index) => (
+              // eslint-disable-next-line no-restricted-syntax -- fixed sections of the menu: its place is its key.
               <Stack key={index} gap="sm">
                 {index > 0 && <Divider />}
                 {section}

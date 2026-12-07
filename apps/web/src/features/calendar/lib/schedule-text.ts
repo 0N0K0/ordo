@@ -16,6 +16,14 @@ export const schedulesTitle = (perso: boolean): string => (perso ? 'Créneaux' :
 export const EPHEMERIDES_TITLE = 'Éphémérides';
 
 /**
+ * Name of the créneaux and the éphémérides together (their table, their display in the calendar): « Créneaux de travail
+ * et éphémérides », « Créneaux et éphémérides » in a personal workspace.
+ * @param {boolean} perso Personal workspace.
+ * @returns {string} Name.
+ */
+export const schedulesAndEphemeridesTitle = (perso: boolean): string => `${schedulesTitle(perso)} et ${EPHEMERIDES_TITLE.toLowerCase()}`;
+
+/**
  * Warning of something placed during slots « Indisponible »: « Pendant « Sommeil » (indisponible). »; null when none.
  * @param {readonly string[]} names Names of the schedules « Indisponible » met (`SlotRules.unavailable`).
  * @returns {string | null} Warning.
@@ -92,3 +100,32 @@ export const scheduleExceptionLines = (exceptions: readonly ScheduleException[])
  */
 export const scheduleCasesApplicable = (cases: readonly ScheduleCase[]): boolean =>
   cases.every((item) => !scheduleCaseLimitError(item) && (item.times.allDay || !lastsWeeksOrMonths(item.rule?.duration)));
+
+/**
+ * Words of the deletion of schedules: those of their nature, « élément(s) » when they mix créneaux and éphémérides; the
+ * risks say that the créneaux of a professional workspace leave the planned time.
+ * @param {readonly { ephemeris?: boolean }[]} schedules Schedules (their nature).
+ * @param {boolean} perso Personal workspace (no planned time).
+ * @returns {{ noun: string, many: string, the: string, risks: (subject: string, one: boolean) => string }} Words.
+ */
+export function scheduleDeleteWords(schedules: readonly { ephemeris?: boolean }[], perso: boolean) {
+  const natures = new Set(schedules.map((schedule) => schedule.ephemeris ?? false));
+  const mixed = natures.size > 1;
+  const ephemeris = !mixed && natures.has(true);
+  /**
+   * What the deletion takes from the planned time.
+   * @param {boolean} one A single schedule.
+   * @returns {string} End of the first sentence.
+   */
+  const planned = (one: boolean) => {
+    if (perso || !natures.has(false)) return '';
+    return mixed ? ' : les créneaux ne compteront plus dans le temps prévu' : ` : ${one ? 'il ne comptera' : 'ils ne compteront'} plus dans le temps prévu`;
+  };
+  return {
+    noun: mixed ? 'élément' : ephemeris ? 'éphéméride' : 'créneau',
+    many: mixed ? 'éléments' : ephemeris ? 'éphémérides' : 'créneaux',
+    the: mixed ? 'l’élément' : ephemeris ? 'l’éphéméride' : 'le créneau',
+    risks: (subject: string, one: boolean) =>
+      `${subject} et ${one ? 'ses' : 'leurs'} exceptions seront supprimés définitivement${planned(one)}. Les autres espaces abonnés ne ${one ? 'le' : 'les'} verront plus. Les évènements ne sont pas touchés.`,
+  };
+}

@@ -1,6 +1,6 @@
 import { Fieldset, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { clientContactSchema, clientDetailsSchema, clientServiceSchema, type Address, type Phone } from '@ordo/shared';
-import { AddressFields } from './AddressFields';
+import { AddressFields } from '../../../components/address/AddressFields';
 import { ContactListField } from '../../../components/inputs/ContactListField';
 import { useAppForm, useFieldSave, formCallbacks, nestedErrors } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
@@ -9,7 +9,7 @@ import { FormSkeleton } from '../../../components/feedback/Skeletons';
 import { useClientBilling, useClientPartyMutations, type ClientBilling, type ClientContact, type ClientService } from '../api';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { CLIENT_KIND_LABELS } from '../lib/labels';
-import { useLiveValue, type LiveSource } from '../../../lib/live-value';
+import { useLiveValue, type LiveSource } from '../../../hooks/use-live-value';
 import { LabelField } from '../../../components/inputs/LabelField';
 
 interface DetailsValues extends Record<string, unknown> {

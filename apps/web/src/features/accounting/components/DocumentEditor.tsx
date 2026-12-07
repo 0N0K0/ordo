@@ -1,3 +1,6 @@
+import { LabelField } from '../../../components/inputs/LabelField';
+import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
+import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 import { openFile } from '../../files/lib/open-file';
 import { FileBadge } from '../../../components/items/FileBadge';
 import { IconAction } from '../../../components/actions/IconAction';
@@ -546,12 +549,12 @@ function Editor({ document }: { document: AccountingDocument }) {
               </SettingsSection>
 
               <SettingsSection title="Contenu">
-                <TextInput label="Objet" readOnly={locked} {...form.getInputProps('label')} />
+                <LabelField label="Objet" required={false} sticky={false} readOnly={locked} {...form.getInputProps('label')} />
                 <Group gap="sm" align="flex-end" grow>
                   <TextInput label="Libellé de la référence" readOnly={locked} {...form.getInputProps('referenceLabel')} />
                   <TextInput label="Référence du client" readOnly={locked} {...form.getInputProps('referenceValue')} />
                 </Group>
-                <Textarea label="Introduction" autosize minRows={2} readOnly={locked} {...form.getInputProps('introduction')} />
+                <MarkdownEditor label="Introduction" minRows={2} readOnly={locked} suggestions={NO_SUGGESTIONS} {...form.getInputProps('introduction')} value={form.getValues().introduction ?? ''} />
                 <Divider label="Lignes" labelPosition="left" />
                 <DocumentLinesEditor
                   lines={values.lines}
@@ -598,7 +601,7 @@ function Editor({ document }: { document: AccountingDocument }) {
                     )}
                   </Group>
                 )}
-                <Textarea label="Conclusion" autosize minRows={2} readOnly={locked} {...form.getInputProps('conclusion')} />
+                <MarkdownEditor label="Conclusion" minRows={2} readOnly={locked} suggestions={NO_SUGGESTIONS} {...form.getInputProps('conclusion')} value={form.getValues().conclusion ?? ''} />
               </SettingsSection>
 
               <SettingsSection title="Conditions et mentions">

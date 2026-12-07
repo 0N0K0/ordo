@@ -20,7 +20,7 @@ import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router/dom';
 import { UpdatePrompt } from './app/UpdatePrompt';
 import { WeekDatesProvider } from './app/WeekDatesProvider';
-import { queryClient } from './lib/query-client';
+import { queryClient } from './api/query-client';
 import { router } from './app/router';
 import { iconDefaults, theme } from './app/theme';
 

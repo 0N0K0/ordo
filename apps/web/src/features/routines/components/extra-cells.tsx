@@ -1,5 +1,5 @@
 import { DAY_REMINDER_KINDS, normalizedReminders, readReminders, REMINDER_KINDS, reminderKey, reminderOfKey, ROUTINE_REMINDER_ANCHORS } from '@ordo/shared';
-import { routineHasHoursOf } from '../../../lib/routine-hours';
+import { routineHasHoursOf } from '../lib/routine-hours';
 
 import { cellPicker } from '../../../components/data-table/cells/cell-field';
 import { Badge, Select, Stack, Text } from '@mantine/core';
@@ -17,7 +17,7 @@ import { OpensOnInput } from './OpensOnInput';
 import { opensText } from '../lib/opens-format';
 import { opensFits, readOpens, subtreeOf } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
-import { blockedRoutineIds, linkableRoutine, routineTreeOptions, ruleOf } from '../lib/routine-format';
+import { blockedRoutineIds, hasOwnTimes, linkableRoutine, routineTreeOptions, ruleOf, timeOfDayText } from '../lib/routine-format';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { RemindersSelect } from '../../../components/inputs/RemindersSelect';
 import { ChildrenCell } from '../../../components/data-table/cells/ChildrenCell';
@@ -29,7 +29,6 @@ import { useSetBlockedRoutines } from '../hooks/use-routine-blocks';
  * @param {Routine} routine Routine.
  * @returns {boolean} Own times.
  */
-const hasOwnTimes = (routine: Routine) => !routine.slotCondition && !(routine.cases as unknown[] | null)?.length && ((routine.moments as unknown[] | null) ?? []).length <= 1;
 
 /**
  * Parent routine cell: chosen in place (not itself nor one of its sub-routines).
@@ -84,7 +83,7 @@ export function TimeOfDayCell({ routine, field, readOnly = false }: { routine: R
   if (!ownTimes) {
     return (
       <Text size="xs" c="dimmed">
-        {routine.slotCondition ? 'Selon les créneaux' : (routine.cases as unknown[] | null)?.length ? 'Selon les cas' : 'Plusieurs moments'}
+        {timeOfDayText(routine, field)}
       </Text>
     );
   }

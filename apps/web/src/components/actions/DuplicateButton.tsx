@@ -1,5 +1,5 @@
 import { CopyIcon } from '@phosphor-icons/react';
-import { useAsyncAction } from '../../lib/use-async-action';
+import { useAsyncAction } from '../../hooks/use-async-action';
 import { duplicateItems, type DuplicateOptions } from '../data-table/selection/selection-actions';
 import { ActionButton } from './ActionButton';
 import { IconAction } from './IconAction';

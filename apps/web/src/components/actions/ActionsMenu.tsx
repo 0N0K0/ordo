@@ -153,10 +153,13 @@ export function ActionsMenu({
       <Menu.Dropdown onClick={inRow ? (event) => event.stopPropagation() : undefined} mah={maxHeight} style={maxHeight ? { overflowY: 'auto' } : undefined}>
         {menu.map((item, index) =>
           item === 'divider' ? (
+            // eslint-disable-next-line no-restricted-syntax -- entries of a menu, read only: its place is its key.
             <Menu.Divider key={`divider-${index}`} />
           ) : !isAction(item) ? (
+            // eslint-disable-next-line no-restricted-syntax -- entries of a menu, read only: its place is its key.
             <Menu.Label key={`section-${index}`}>{item.section}</Menu.Label>
           ) : (
+            // eslint-disable-next-line no-restricted-syntax -- entries of a menu, read only: its place is its key.
             <Fragment key={`${index}-${item.label}`}>
               <Menu.Item
                 leftSection={item.checked === undefined || item.icon ? item.icon : item.checked ? <CheckIcon aria-hidden /> : <span style={{ width: '1.25em' }} />}

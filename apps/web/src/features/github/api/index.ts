@@ -1,10 +1,10 @@
 import type { GithubLinkInput } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { useInvalidatingMutation } from '../../../api/mutation';
 import { githubLinkTouchedKeys } from '../lib/touched-keys';
 import { graphql } from '../../../graphql';
 import type { GithubBoardQuery, GithubLinkPatch, GithubProjectLinkQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 import { tasksQueryKey } from '../../tasks/api';
 
 export type GithubBoard = GithubBoardQuery['githubBoard'];

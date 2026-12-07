@@ -3,7 +3,7 @@ import { DateField } from '../../../components/inputs/DateField';
 import { SENDING_CHANNEL_LABELS, SENDING_CHANNELS, type SendingChannel } from '@ordo/shared';
 import { useState } from 'react';
 import { parisDay, parisToday } from '../../../lib/dates';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 import { FormActions } from '../../../components/dialogs/FormActions';
 
 interface SentFormProps {

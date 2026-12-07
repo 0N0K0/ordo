@@ -12,6 +12,7 @@ export function ItemLinks({ links }: { links: readonly ItemLink[] }) {
   return (
     <Stack gap={2}>
       {links.map((link, index) => (
+        // eslint-disable-next-line no-restricted-syntax -- links shown, read only: its place is its key.
         <Anchor key={`${index}-${link.url}`} href={link.url} {...EXTERNAL_LINK} size="sm" truncate>
           {link.label || link.url}
         </Anchor>

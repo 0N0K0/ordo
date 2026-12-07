@@ -1,7 +1,8 @@
-import { Group, NumberInput, Select } from '@mantine/core';
+import { Group, Select } from '@mantine/core';
 import { monthOptions, ONE_DAY, type Duration, type DurationUnit } from '@ordo/shared';
 import { plural } from '../../lib/text';
 import { MonthDayField } from './MonthDayField';
+import { CountInput } from '../inputs/CountInput';
 
 const UNIT_LABELS: Record<DurationUnit, string> = {
   DAYS: 'Pendant des jours',
@@ -55,7 +56,7 @@ export function DurationFields({ value, onChange, units, withinPortal = true, on
         onChange={(unit) => unit && choose({ ...ONE_DAY, unit: unit as DurationUnit, day: unit === 'TO_DAY' ? 1 : null, week: unit === 'TO_WEEK' ? 1 : null, month: unit === 'TO_MONTH' ? 1 : null })}
       />
       {(value.unit === 'DAYS' || value.unit === 'WEEKS' || value.unit === 'MONTHS') && (
-        <NumberInput
+        <CountInput
           size="xs"
           w={130}
           min={1}
@@ -63,7 +64,7 @@ export function DurationFields({ value, onChange, units, withinPortal = true, on
           suffix={` ${value.unit === 'DAYS' ? plural(value.count, 'jour') : value.unit === 'WEEKS' ? plural(value.count, 'semaine') : 'mois'}`}
           aria-label="Combien"
           value={value.count}
-          onChange={(count) => onChange({ ...value, count: Math.min(366, Math.max(1, Number(count) || 1)) })}
+          onChange={(count) => onChange({ ...value, count })}
           onBlur={onCommit}
         />
       )}
@@ -93,7 +94,7 @@ export function DurationFields({ value, onChange, units, withinPortal = true, on
           />
       )}
       {value.unit === 'TO_WEEK' && (
-        <NumberInput
+        <CountInput
           size="xs"
           w={130}
           min={1}
@@ -101,7 +102,7 @@ export function DurationFields({ value, onChange, units, withinPortal = true, on
           prefix="semaine "
           aria-label="Dernière semaine"
           value={value.week ?? 1}
-          onChange={(week) => onChange({ ...value, week: Math.min(53, Math.max(1, Number(week) || 1)) })}
+          onChange={(week) => onChange({ ...value, week })}
           onBlur={onCommit}
         />
       )}

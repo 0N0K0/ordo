@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useInvalidatingMutation } from '../../../lib/mutation';
+import { useInvalidatingMutation } from '../../../api/mutation';
 import { graphql } from '../../../graphql';
 import type { LibraryQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 
 export type DocumentFolder = LibraryQuery['documentFolders'][number];
 export type LibraryDocument = LibraryQuery['libraryDocuments'][number];

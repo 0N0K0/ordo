@@ -7,7 +7,7 @@ Squelette de l'application web : point d'entrée et fournisseurs, routeur, regis
 Charge les styles Mantine (en couches : core, notifications, dates, tiptap, charts), la langue `fr` de dayjs, puis les styles globaux (`styles/*.css`). Monte, dans cet ordre :
 
 1. `MantineProvider` (thème `theme`, `defaultColorScheme="auto"` : suit `prefers-color-scheme`) ;
-2. `QueryClientProvider` (`queryClient` de `lib/query-client`) ;
+2. `QueryClientProvider` (`queryClient` de `api/query-client`) ;
 3. `WeekDatesProvider` (sélecteurs de dates en français, semaines du lundi au dimanche) ;
 4. `IconContext.Provider` (`iconDefaults` des icônes Phosphor) ;
 5. `Notifications` en haut à droite (toasts, voir [lib/notify](lib.md#notifytsx)), `UpdatePrompt`, puis `RouterProvider` (`router`).
@@ -159,12 +159,12 @@ Règles de tout changement du web, en plus de `CLAUDE.md` ; les briques communes
 - `src/components/<groupe>/` : briques communes rangées par rôle, jamais par domaine (les briques génériques nommées d’après ce qu’elles manipulent, `address`, `comments`, `people`, `recurrence`, `inheritance`, `money`, restent ainsi) : `actions`, `address` (vide), `comments`, `data-table` (en sous-dossiers `cells`, `selection`, `table`, `toolbar`, `views`), `dialogs`, `dnd`, `feedback`, `filters`, `inheritance`, `inputs`, `items`, `markdown`, `money`, `page`, `panels`, `people`, `recurrence`, `settings`, `tabs`, `tree`. Voir `docs/web/components/`.
 - `src/lib/` : fonctions et hooks transverses (voir [lib](lib.md)).
 - `src/styles/` : styles globaux ; `src/graphql/` : code généré (codegen), ignoré par eslint.
-- Une brique commune (`components/`, `lib/`) ne dépend pas d'une feature (règle eslint `NO_FEATURES`), sauf exceptions déclarées : `lib/query-client.ts`, `lib/week.ts`, `components/people/people-options.ts`, `components/markdown/MarkdownRenderer.tsx`. Le sens des dépendances entre les dossiers est dans [Architecture](../architecture.md).
+- Une brique commune (`components/`, `api/`, `hooks/`, `lib/`) ne dépend pas d'une feature (règle eslint `NO_FEATURES`), sauf exceptions déclarées : `api/query-client.ts`, `lib/week.ts`, `components/people/people-options.ts`, `components/markdown/MarkdownRenderer.tsx`. Le sens des dépendances entre les dossiers est dans [Architecture](../architecture.md).
 - La bibliothèque de documents (`features/library`) sera réécrite : ne pas y toucher (règles `no-restricted-syntax` désactivées pour elle).
 
 ### Une brique par rôle
 
-- Chercher ce qui existe avant d'écrire (`components/**`, `lib/**`, `@ordo/shared`) ; à la deuxième copie, extraire une brique commune dans le dossier de son domaine, dans le même changement ; étendre une brique plutôt que d'en écrire une variante.
+- Chercher ce qui existe avant d'écrire (`components/**`, `api/**`, `hooks/**`, `lib/**`, `@ordo/shared`) ; à la deuxième copie, extraire une brique commune dans le dossier de son domaine, dans le même changement ; étendre une brique plutôt que d'en écrire une variante.
 - Chaque nouvelle brique qui remplace un motif écrit à la main reçoit la règle eslint qui interdit l'ancien motif.
 - Doublons : `npm run dup` (jscpd) ne doit pas signaler plus de copies qu'avant.
 - Tous les tableaux de données sont un seul `DataTable` (voir [Tableaux de données](components/data-table.md)).

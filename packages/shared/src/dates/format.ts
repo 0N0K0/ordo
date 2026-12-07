@@ -1,6 +1,6 @@
 import { LOCALE } from '../core/numbers';
 import { CALENDAR_DAY, monthOfDay, PARIS_ZONE, yearOfDay } from './days';
-import { dayOfMonthText } from './months';
+import { dayOfMonthOf, dayOfMonthText } from './months';
 
 /**
  * Day and month formats shared by the app and the API's PDFs: a calendar day (YYYY-MM-DD, or a month YYYY-MM) is shown as
@@ -30,6 +30,23 @@ export function dateStyle(options: Intl.DateTimeFormatOptions): (value: DateValu
 
 /** « 13 nov. 2026 »: a date in a table, a list, a text (the app's `fmt.day`, the rings pushed by the API). */
 export const dayText = dateStyle({ day: 'numeric', month: 'short', year: 'numeric' });
+
+/** « 13 nov. »: a day of the year around, a chart axis. */
+export const shortDayText = dateStyle({ day: 'numeric', month: 'short' });
+
+/**
+ * A period in words, its year (and month) said once, the same everywhere: « le 8 nov. 2026 », « du 1 au 10 août
+ * 2026 », « du 28 oct. au 3 nov. 2026 », « du 28 déc. 2026 au 3 janv. 2027 ».
+ * @param {string} from First day.
+ * @param {string} to Last day, included.
+ * @returns {string} Text.
+ */
+export function periodInWords(from: string, to: string): string {
+  if (from === to) return `le ${dayText(from)}`;
+  // eslint-disable-next-line no-restricted-syntax -- the brick the rule points to.
+  if (monthOfDay(from) === monthOfDay(to)) return `du ${dayOfMonthOf(from)} au ${dayText(to)}`;
+  return `du ${yearOfDay(from) === yearOfDay(to) ? shortDayText(from) : dayText(from)} au ${dayText(to)}`;
+}
 
 /** « ven. 13 nov. »: a day to plan, when its weekday matters (agenda, routines, home, the calendar PDF). */
 export const weekdayText = dateStyle({ weekday: 'short', day: 'numeric', month: 'short' });

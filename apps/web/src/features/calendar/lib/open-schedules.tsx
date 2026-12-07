@@ -1,17 +1,17 @@
 import { openFormPanel } from '../../../components/panels/panels';
 import type { WorkSchedule } from '../api';
 import { ScheduleForm, WorkSchedulesManager } from '../components/WorkSchedulesManager';
-import { EPHEMERIDES_TITLE, schedulesTitle } from './schedule-text';
+import { schedulesAndEphemeridesTitle } from './schedule-text';
 
 /**
- * Opens the table of the créneaux, or of the éphémérides, in the side panel: from the calendar, and the
- * éphémérides from the contexts of the treasury too (they are their periods).
- * @param {boolean} ephemeris The éphémérides.
+ * Opens the table of the créneaux and éphémérides in the side panel: from the calendar, and from the contexts of the
+ * treasury filtered on the éphémérides (they are their periods).
  * @param {boolean} perso Personal workspace (its créneaux are not « de travail »).
+ * @param {boolean} [ephemeridesOnly=false] Filtered on the éphémérides. Optional.
  * @returns {void}
  */
-export function openSchedulesManager(ephemeris: boolean, perso: boolean): void {
-  openFormPanel(ephemeris ? EPHEMERIDES_TITLE : schedulesTitle(perso), () => <WorkSchedulesManager ephemeris={ephemeris} />, 'lg');
+export function openSchedulesManager(perso: boolean, ephemeridesOnly = false): void {
+  openFormPanel(schedulesAndEphemeridesTitle(perso), () => <WorkSchedulesManager ephemeridesOnly={ephemeridesOnly} />, 'lg');
 }
 
 /**

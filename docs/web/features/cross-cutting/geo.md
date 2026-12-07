@@ -90,7 +90,7 @@ Utilisé par `EventLocation`, `LocationCell`, `PlacesManager`, `TravelCalculator
 
 ### `components/TravelField.tsx`
 
-`TravelField({ way: 'before' | 'after', ...NumberInputProps })` : `NumberInput` « Trajet aller » / « Trajet retour », suffixe « min », 0 à 1440, pas de 5, entier. Utilisé par `TravelTimes`.
+`TravelField({ way: 'before' | 'after', ...CountInputProps })` : `CountInput` « Trajet aller » ou « Trajet retour », en minutes de 0 à 1 440 (pas de 5), icône de voiture ; vidé, il vaut 0 en le quittant. Utilisé par `TravelTimes`.
 
 ### `components/TravelTimes.tsx`
 

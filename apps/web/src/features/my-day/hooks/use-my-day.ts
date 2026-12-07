@@ -27,7 +27,7 @@ import {
 import { useMemo } from 'react';
 import { unarchived } from '../../../lib/archive';
 import { parisMidnight, parisParts, parisToday } from '../../../lib/dates';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { useBirthdays, useCalendarCategories, useCalendarEvents, useCalendars, useScheduleSources, type EventOccurrence, type PersonBirthday } from '../../calendar/api';
 import { useCalendarFilters, type CalendarFilterSection } from '../../calendar/hooks/use-calendar-filters';
 import { useDayBlocks } from '../../calendar/hooks/use-day-blocks';

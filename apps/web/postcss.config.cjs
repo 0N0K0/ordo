@@ -1,4 +1,4 @@
-// Breakpoints of the app, shared with the code (lib/use-is-phone.ts): one value each.
+// Breakpoints of the app, shared with the code (hooks/use-is-phone.ts): one value each.
 const breakpoints = require('./src/styles/breakpoints.json');
 
 /**
@@ -18,7 +18,7 @@ module.exports = {
         'mantine-breakpoint-md': '62em',
         'mantine-breakpoint-lg': '75em',
         'mantine-breakpoint-xl': '88em',
-        // The tablet starts there (Mantine's sm, 768px); below, a phone. The same as useIsPhone (lib/use-is-phone.ts).
+        // The tablet starts there (Mantine's sm, 768px); below, a phone. The same as useIsPhone (hooks/use-is-phone.ts).
         'tablet-breakpoint': breakpoints.tablet,
         // The desktop of the design system (lg: 9 columns, 9 × 96 + 8 × 16 + 2 × 64 = 1120px): wider page margins.
         'desktop-breakpoint': breakpoints.desktop,

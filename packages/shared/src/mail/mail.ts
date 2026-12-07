@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, requiredText, shortTextSchema } from '../core/rules';
 import { daySchema } from '../dates/times';
+import { parisParts } from '../dates/days';
+import { parisInstant } from '../dates/reminders';
 
 /** Orders of the mails of a folder; a search sorts on all but the size. */
 export const MAIL_SORTS = ['date', 'correspondent', 'subject', 'size'] as const;
@@ -114,6 +116,31 @@ export function earliestSchedule(now: number = Date.now()): number {
  */
 export function canScheduleAt(sendAt: Date, now: number = Date.now()): boolean {
   return !Number.isNaN(sendAt.getTime()) && sendAt.getTime() >= earliestSchedule(now);
+}
+
+/** One hour, in ms: the hour lived twice when the clocks go back. */
+const HOUR_MS = 3_600_000;
+
+/**
+ * Instant to send a mail at a Paris day and time. A time lived twice (02:00 to 03:00 when the clocks go back) is its
+ * first passage while that one is still to come (`earliestSchedule`), else its second one; a time skipped when the
+ * clocks go forward (02:00 to 03:00) is the hour after it.
+ * @param {string} day YYYY-MM-DD.
+ * @param {string} time HH:MM.
+ * @param {number} [now=Date.now()] Now, in ms. Optional. Default = the current time.
+ * @returns {Date} Instant.
+ */
+export function scheduleInstant(day: string, time: string, now: number = Date.now()): Date {
+  const instant = parisInstant(day, time);
+  // Every instant read as this day and time in Paris: two for a time lived twice, in their order; none for a time
+  // skipped when the clocks go forward (the instant given, an hour later).
+  const passages = [-HOUR_MS, 0, HOUR_MS]
+    .map((shift) => new Date(instant.getTime() + shift))
+    .filter((candidate) => {
+      const lived = parisParts(candidate);
+      return lived.date === day && lived.time === time;
+    });
+  return passages.find((passage) => canScheduleAt(passage, now)) ?? passages.at(-1) ?? instant;
 }
 
 /** Subject shown for a mail without one. */

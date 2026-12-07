@@ -17,6 +17,7 @@ import {
   occurrencesBefore,
   proposedMovedRule,
   recurrenceSchema,
+  storedRhythmValue,
   rulePattern,
   rhythmInterval,
   RuleChoiceRequired,
@@ -55,11 +56,10 @@ const timeOfDay = timeOfDaySchema.nullable().default(null);
 export const DURATION_OVER_RANGE = 'La durée dépasse la plage.';
 
 /**
- * One time of the day a routine is done in a case (brushing teeth in the morning, at noon, in the evening): its range
- * (when it can be done) and its « Durée » (how long doing it takes), apart from each other.
+ * Fields of a time of the day of a routine, without the checks of its range and « Durée » (`routineSlotSchema`): what a
+ * stored one is read with (`storedRoutineSlotSchema`), a check added later never losing one already saved.
  */
-export const routineSlotSchema = z
-  .object({
+const routineSlotFields = z.object({
     /** Start and end time of its range (none: any time); saved before with only one of them: 30 min from it or up to it. */
     fromTime: timeOfDay,
     dueTime: timeOfDay,
@@ -75,11 +75,26 @@ export const routineSlotSchema = z
      * `momentStartDays`). Optional.
      */
     onWeekdays: chosenWeekdaysSchema.optional(),
-  })
+  });
+
+/**
+ * One time of the day a routine is done in a case (brushing teeth in the morning, at noon, in the evening): its range
+ * (when it can be done) and its « Durée » (how long doing it takes), apart from each other.
+ */
+export const routineSlotSchema = routineSlotFields
   // Without a length of its range, the end after the start (never a zero range).
   .refine((slot) => Boolean(slot.minutes) || !slot.fromTime || !slot.dueTime || slot.dueTime > slot.fromTime, { path: ['dueTime'], message: END_AFTER_START })
   .refine(momentDurationFits, { path: ['duration'], message: DURATION_OVER_RANGE });
 export type RoutineSlot = z.infer<typeof routineSlotSchema>;
+
+/**
+ * A time of the day as stored: its fields and an end after its start (always checked), the later checks of a save (its
+ * « Durée » within its range) not applied: they apply to the writes only.
+ */
+export const storedRoutineSlotSchema: z.ZodType<RoutineSlot, unknown> = routineSlotFields.refine(
+  (slot) => Boolean(slot.minutes) || !slot.fromTime || !slot.dueTime || slot.dueTime > slot.fromTime,
+  { path: ['dueTime'], message: END_AFTER_START },
+);
 
 const monthNumber = z.number().int().min(1).max(12);
 const weekdayNumber = z.number().int().min(1).max(7);
@@ -268,21 +283,51 @@ export const routineCaseSchema = refinedCase(z.object(routineCaseFields)).refine
 export type RoutineCase = z.infer<typeof routineCaseSchema>;
 export type RoutineCaseInput = z.input<typeof routineCaseSchema>;
 
-/** A case of a routine as stored: maybe with a last day of its own (`until`, its former period), only read (`readRoutineCases`). */
-const storedRoutineCaseSchema = refinedCase(z.object({ ...routineCaseFields, until: daySchema().nullable().default(null) }));
+/**
+ * A case of a routine as stored: maybe with a last day of its own (`until`, its former period), only read
+ * (`readRoutineCases`); its structure checked (a moment at least, one of them required, each ending after it starts),
+ * the later checks of a save (its « Ouverture », the days of its moments, the « Durée » of each) not applied: they apply
+ * to the writes only.
+ */
+const storedRoutineCaseSchema = z
+  .object({ ...routineCaseFields, slots: z.array(storedRoutineSlotSchema).min(1), until: daySchema().nullable().default(null) })
+  .refine((item) => item.slots.some((slot) => !slot.optional));
 
 /**
- * Stored cases of a routine as read (invalid ones: none): one stored with a last day of its own (its former period)
- * gets it as the end of its rule (`caseUntil`: a number of occurrences reduced to those up to it, an earlier end date
- * kept), written so on the next save; one without any occurrence up to it keeps none (its rule ends before its start).
+ * Stored cases of a routine readable one by one (`storedRoutineCaseSchema`): an unreadable one left out, the others
+ * kept; anything of an exception left in a stored rule set aside.
+ * @param {unknown} value Stored JSON.
+ * @returns {{ cases: z.infer<typeof storedRoutineCaseSchema>[], unreadable: number }} Cases read, and the count of those left out.
+ */
+function storedRoutineCases(value: unknown): { cases: z.infer<typeof storedRoutineCaseSchema>[]; unreadable: number } {
+  // A stored value that is not a list counts as one unreadable part (nothing at all: none).
+  if (!Array.isArray(value)) return { cases: [], unreadable: value === null || value === undefined ? 0 : 1 };
+  const cases = value.flatMap((item: unknown) => {
+    const parsed = storedRoutineCaseSchema.safeParse(item && typeof item === 'object' && 'recurrence' in item ? { ...item, recurrence: storedRhythmValue(item.recurrence) } : item);
+    return parsed.success ? [parsed.data] : [];
+  });
+  return { cases, unreadable: value.length - cases.length };
+}
+
+/**
+ * Number of the stored cases of a routine that cannot be read (left out by `readRoutineCases`): a save of its cases is
+ * refused while there is one, not to lose it.
+ * @param {unknown} value Stored JSON.
+ * @returns {number} Unreadable cases.
+ */
+export const unreadableRoutineCases = (value: unknown): number => storedRoutineCases(value).unreadable;
+
+/**
+ * Stored cases of a routine as read, one by one (an unreadable one left out, `unreadableRoutineCases`): one stored with
+ * a last day of its own (its former period) gets it as the end of its rule (`caseUntil`: a number of occurrences
+ * reduced to those up to it, an earlier end date kept), written so on the next save; one without any occurrence up to
+ * it keeps none (its rule ends before its start).
  * @param {unknown} value Stored JSON.
  * @param {string} start First date of the routine.
  * @returns {RoutineCase[]} Cases.
  */
 export function readRoutineCases(value: unknown, start: string): RoutineCase[] {
-  const parsed = z.array(storedRoutineCaseSchema).safeParse(value);
-  if (!parsed.success) return [];
-  return parsed.data.flatMap(({ until, ...item }) => {
+  return storedRoutineCases(value).cases.flatMap(({ until, ...item }) => {
     if (!until) return [item];
     const first = caseStart(item, start);
     const kept = caseUntil({ start: first, rule: item.recurrence, times: null }, until, start);

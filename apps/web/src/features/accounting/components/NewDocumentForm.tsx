@@ -4,7 +4,7 @@ import { agreed, type AccountingDocumentType } from '@ordo/shared';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { parisToday } from '../../../lib/dates';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 import { useProjectTree } from '../../projects/api';
 import { fetchNewDocumentDefaults, useDocumentMutations } from '../api/documents';
 import { isFeminineDocumentType, THE_DOCUMENT_TYPE } from '../lib/labels';

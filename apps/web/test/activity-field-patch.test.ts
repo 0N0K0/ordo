@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { itemMutations } from '../src/components/settings/settings-api';
 import { alarmPatch } from '../src/features/alarms/lib/alarm-input';
 import { routinePatch, routineTouchedKeys } from '../src/features/routines/lib/routine-patch';
-import { routinesKey, tasksQueryKey } from '../src/lib/query-keys';
+import { routinesKey, tasksQueryKey } from '../src/api/query-keys';
 
 /** A sub-routine as saved: its beneficiaries its own, its « quand » inherited, opening on the 15th of a monthly rule. */
 const SAVED = {
@@ -33,9 +33,9 @@ describe('patch of a routine from its panel: the fields changed only', () => {
     expect(routinePatch({ moments, fromTime: '07:00', dueTime: '08:00' }, SAVED)).toEqual({ moments });
   });
 
-  it('a repetition its « Ouverture » no longer fits: the « Ouverture » taken away with it; one it fits: kept', () => {
+  it('a repetition its « Ouverture » no longer fits: the « Ouverture » kept (the API refuses it, its error said); one it fits: kept', () => {
     const daily = { ...DEFAULT_RECURRENCE, frequency: 'DAILY' as const };
-    expect(routinePatch({ recurrence: daily }, SAVED)).toEqual({ recurrence: daily, opensOn: null });
+    expect(routinePatch({ recurrence: daily }, SAVED)).toEqual({ recurrence: daily });
     const monthly = { ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' as const, interval: 2 };
     expect(routinePatch({ recurrence: monthly }, SAVED)).toEqual({ recurrence: monthly });
   });

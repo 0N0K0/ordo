@@ -8,7 +8,7 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import * as fmt from '../../../lib/format';
 import { notifyError, notifySuccess, onMutationError } from '../../../lib/notify';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 import { pushQueryKey, usePushConfig, usePushMutations, type PushDevice } from '../../alarms/api';
 import { currentPushSubscription, pushSupported, subscribeThisDevice, unsubscribeThisDevice } from '../../alarms/lib/push';
 

@@ -10,7 +10,7 @@ import { treasuryEntrySchema, type TreasuryAllocationInput, sumOf } from '@ordo/
 
 import { useState } from 'react';
 import { useAppForm, useFieldSave, formCallbacks, nestedErrors } from '../../../lib/form';
-import { useCachedItem } from '../../../lib/mutation';
+import { useCachedItem } from '../../../api/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { useAccountingDocuments, useImportedDocuments } from '../../accounting/api/documents';
 import { useProjectTree } from '../../projects/api';
@@ -45,6 +45,7 @@ import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { taggedKey } from '../../../lib/tagged-key';
 import { LabelField } from '../../../components/inputs/LabelField';
+import { useItemKeys } from '../../../hooks/use-item-keys';
 
 /** Prefixes of the key of a document settled in a choice: made in Ordo, or imported. */
 const DOCUMENT_KEY = 'doc:';
@@ -151,6 +152,7 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
     readOnly,
   });
   const values = form.values;
+  const allocationKeys = useItemKeys<(typeof values.allocations)[number]>().keysOf(values.allocations);
   // Occurrences of a forecast realized by actual entries: among its exceptions, read only.
   const realized = current ? realizedLines(current, values.recurrence, values.date, openTreasuryEntry) : [];
 
@@ -385,7 +387,7 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
               <>
                 <Divider label={incoming ? 'Factures réglées' : 'Avoirs remboursés'} labelPosition="left" />
                 {values.allocations.map((allocation, index) => (
-                  <Group key={index} gap="xs" align="flex-end" wrap="nowrap">
+                  <Group key={allocationKeys[index]} gap="xs" align="flex-end" wrap="nowrap">
                     <Select
                       aria-label={`Document ${index + 1}`}
                       placeholder="Document"
@@ -396,6 +398,8 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
                       error={form.errors[`allocations.${index}`]}
                       onChange={(key) => {
                         const option = settleable.find((item) => item.value === key);
+                        // A document chosen (nothing typed): the amount it settles proposed with it.
+                        // eslint-disable-next-line no-restricted-syntax -- a choice in a list, the amount it brings.
                         const amount = option ? Math.min(option.balance, Math.max(0, values.amount - allocated + allocation.amount)) || option.balance : allocation.amount;
                         // An empty entry takes the amount and the name of the document it settles (saved with it).
                         changeTogether({

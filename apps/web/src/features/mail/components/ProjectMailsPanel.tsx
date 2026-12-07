@@ -10,7 +10,7 @@ import { EMPTY_MAIL_SEARCH, type MailSearchCriteria, type MailSearchSortBy } fro
 import { useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
 import { notifySuccess } from '../../../lib/notify';
-import { useFillHeight } from '../../../lib/fill-height';
+import { useFillHeight } from '../../../hooks/use-fill-height';
 import { AdvancedSearchHeader, AdvancedSearchPanel } from './AdvancedSearchPanel';
 import { useMailAccounts } from '../api';
 import classes from '../pages/MailPage.module.css';

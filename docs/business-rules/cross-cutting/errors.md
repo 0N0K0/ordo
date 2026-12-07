@@ -26,17 +26,17 @@ Toute erreur destinée à l'utilisateur est une `GraphQLError` créée par `clie
 
 Une page ouverte avant une mise à jour garde son code : elle peut ne plus lire les données telles qu'elles sont rangées depuis (une migration) et les renverrait fausses ou vides à l'enregistrement. Toute écriture d'une page d'une autre version que celle déployée est donc refusée, pour tous les domaines, au même endroit.
 
-- Chaque build du web a sa version (l'instant du build). Ses pages l'envoient dans l'en-tête `x-ordo-version` (`PAGE_VERSION_HEADER`) de chaque requête à l'API (`apiFetch`, voir [lib web](../../web/lib.md#api-fetchts)) ; le service worker envoie la sienne (`public/push-sw.js`).
+- Chaque build du web a sa version (l'instant du build). Ses pages l'envoient dans l'en-tête `x-ordo-version` (`PAGE_VERSION_HEADER`) de chaque requête à l'API (`apiFetch`, voir [API web](../../web/api.md#api-fetchts)) ; le service worker envoie la sienne (`public/push-sw.js`).
 - L'API connaît la version déployée avec elle : celle que la build du web écrit dans `apps/web/dist/version.json`, lue au démarrage (`deployedPageVersion`, `apps/api/src/page-version.ts`).
 - Une écriture dont la version est absente ou différente est refusée : `STALE_PAGE` (`STALE_PAGE_CODE`), « Cette page date d’avant une mise à jour : rechargez-la. » (`STALE_PAGE_MESSAGE`). Une page d'avant l'envoi des versions n'envoie pas l'en-tête : refusée aussi.
 - Écritures : les mutations GraphQL (`pageVersionPlugin`, refusées avant de s'exécuter) et les routes HTTP de toute méthode autre que GET et HEAD (`pageVersionRequired`, 409 ; les exports PDF envoyés en POST compris). Les lectures (requêtes GraphQL, GET, HEAD) restent permises, comme la connexion et la déconnexion (`login`, `logout` : elles ne changent aucune donnée, une page ancienne peut toujours se déconnecter).
 - Rien n'est vérifié en développement, ni quand l'API ne connaît pas de version (pas de `version.json` : un avertissement au démarrage).
 - Les tâches de fond (planificateurs) ne passent pas par une requête : non concernées.
-- Le web montre le refus dans un seul toast d'erreur persistant, quel que soit le nombre d'écritures refusées, avec « Recharger » (sur la version déployée, voir [lib web](../../web/lib.md#notifytsx)).
+- Écran : voir [lib web](../../web/lib.md#notifytsx) (`notifyFailure`, `formFailureMessage`).
 
 ## Erreurs rattachées à un champ
 
-L'extension `fields` porte un message par chemin de champ (`« label »`, `« lines.0.categoryId »`). Le web l'affiche sous le champ concerné ; sans `fields`, le message part en notification (toast d'erreur, persistant).
+L'extension `fields` porte un message par chemin de champ (`« label »`, `« lines.0.categoryId »`), à montrer sous le champ concerné ; une erreur sans `fields` n'est rattachée à aucun champ. Écran : voir [Règles d’expérience utilisateur](../../ux.md#jamais-bloqué).
 
 - `parseInput(schema, input)` : valide une entrée avec un schéma zod partagé ; en cas d'échec, `BAD_USER_INPUT` « Certains champs sont invalides. » avec le premier message de chaque champ (chemins joints par « . »).
 - `parseField(field, schema, value)` : même chose pour un seul champ.
@@ -66,6 +66,7 @@ L'extension `fields` porte un message par chemin de champ (`« label »`, `« li
 - `done(work)` : résultat `true` d'une mutation booléenne une fois le travail fini.
 - `sharedRefusal(error)` : une `UserError` d'un calcul partagé devient `BAD_USER_INPUT` avec son message (un `RuleChoiceRequired`, `RULE_CHOICE_REQUIRED` avec l'extension `movedRule`) ; toute autre erreur est rendue telle quelle (voir [Erreurs des calculs partagés](#erreurs-des-calculs-partagés)).
 - `rethrowTimeout(error, message)` : une transaction (`inTransaction`) qui a dépassé son délai (60 s, sauf délai donné) ou n'a pas pu commencer dans les 10 s (Prisma `P2028` d'une transaction expirée ou non commencée à temps, détectée par `isTransactionTimeout` ; tout est annulé) devient `BAD_USER_INPUT` avec le message donné ; toute autre erreur est relancée. Ainsi l'annulation d'un transfert : « L’annulation a pris trop de temps : rien n’a été changé. Réessayez avec moins de tâches. » (voir [Tâches](../activities/tasks.md#transfert-vers-un-autre-projet)) ; la suppression de tâches : « La suppression a pris trop de temps : rien n’a été supprimé. Réessayez avec moins de tâches. » (voir [Tâches](../activities/tasks.md#suppression)).
+- `IMPORT_TIMEOUT_REFUSAL` : « L’import a pris trop de temps : rien n’a été importé. », le refus d'un import trop long (tâches, relevés bancaires), passé à `rethrowTimeout`.
 - `errorMessage(error)` : texte d'une erreur quelconque (journaux, erreurs stockées comme `lastSyncError` GitHub).
 - `userErrorMessage(error, fallback, context)` : message d'une `GraphQLError` (écrit pour l'utilisateur), sinon le message de secours, l'erreur étant journalisée.
 - `unauthenticated()`, `tooManyRequests(retryAfter)` : erreurs prêtes à l'emploi.
@@ -94,5 +95,4 @@ L'extension `fields` porte un message par chemin de champ (`« label »`, `« li
 
 Une fonction partagée qui refuse avec un message destiné à l'utilisateur lève une `UserError` (`packages/shared/src/core/rules.ts`), jamais une `Error` simple (règle du lint de `packages/shared`). Ex. `changedScheduleSlot` : « Ce jour est en dehors de la période du créneau. », « La fin doit suivre le début. » (voir [calendar](../../shared/activities/calendar.md)) ; `shiftedRoutinePiece`, `cutRoutineBefore`, `weekdayMovedCase` : « Ce déplacement ne peut pas garder exactement les occurrences de la routine (trop d’exceptions, ou trop d’occurrences) : choisissez « Cette occurrence » pour la déplacer seule, ou simplifiez sa répétition. » (`INEXACT_MOVE_REFUSAL`, voir [Règles des routines](../activities/routines.md)).
 
-- Le web affiche son message (toast ou sous le champ, comme toute erreur).
 - L'API la transforme en une seule fois pour tous ses appelants (`sharedRefusal`, `apps/api/src/graphql/errors.ts`) : en `BAD_USER_INPUT` avec son message (le refus d'une répétition le dernier jour du mois déplacée sans sa nouvelle règle, `RuleChoiceRequired`, en `RULE_CHOICE_REQUIRED` avec la règle proposée), dans les réponses GraphQL (`maskError` de Yoga, `apps/api/src/index.ts`) comme dans les routes de fichiers (`sendServiceError`, 400). Un service n'a donc pas à l'attraper.

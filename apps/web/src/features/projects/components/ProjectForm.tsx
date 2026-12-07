@@ -1,6 +1,8 @@
+import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
+import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 import { unarchived } from '../../../lib/archive';
 import { ColorField } from '../../../components/inputs/ColorField';
-import { Fieldset, Select, SimpleGrid, Stack, Textarea } from '@mantine/core';
+import { Fieldset, Select, SimpleGrid, Stack } from '@mantine/core';
 import { projectFormSchema, type ProjectFormValues, subtreeOf } from '@ordo/shared';
 import { useAppForm, formCallbacks, useFieldSave } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
@@ -170,7 +172,7 @@ export function ProjectForm({ project, defaults, onDone }: ProjectFormProps) {
             error={form.errors.categoryIds as string | undefined}
           />
           <PeriodField label="Dates" {...formRange(form, 'startDate', 'endDate')} />
-          <Textarea label="Description" autosize minRows={3} maxRows={10} {...form.getInputProps('description')} />
+          <MarkdownEditor label="Description" minRows={3} suggestions={NO_SUGGESTIONS} {...form.getInputProps('description')} value={form.getValues().description ?? ''} />
           <IconField
             {...formIconProps(form, 'icon', 'removeIcon')}
             currentUrl={current?.iconUrl ?? null}

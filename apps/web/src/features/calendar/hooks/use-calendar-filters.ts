@@ -6,7 +6,7 @@ import type { DataColumn } from '../../../components/data-table/table/data-table
 import { filterRows, tableFilterFields } from '../../../components/data-table/table/table-engine';
 import type { FilterFields } from '../../../components/filters/FilterBuilder';
 import { parisToday } from '../../../lib/dates';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import type { Routine, RoutineCategory } from '../../routines/api';
 import { useRoutineColumns } from '../../routines/hooks/use-routine-columns';
 import { useTaskColumns } from '../../tasks/hooks/use-task-columns';

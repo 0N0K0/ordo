@@ -1,20 +1,34 @@
 import { parseDay, statementImportSchema, type StatementImportInput } from '@ordo/shared';
-import { prisma } from '../../db';
-import { parseInput } from '../../graphql/errors';
+import { inTransaction, prisma } from '../../db';
+import { IMPORT_TIMEOUT_REFUSAL, parseInput, rethrowTimeout } from '../../graphql/errors';
 import { realizeForecast } from './treasury';
 import { assertActive } from '../core/archive';
 import { toDecimal } from '../core/decimal';
 import { toJson } from '../core/json';
 
+/** Time an import may take before it is rolled back (a statement of a few thousand operations). */
+const STATEMENT_IMPORT_TIMEOUT = 120_000;
+
 /**
  * Imports the operations of a bank statement into an account (chosen and checked in the preview): each one
  * realizes its forecast, or becomes a new actual entry, to categorize or split afterwards. The column mapping is
- * kept on the account for its next statements.
+ * kept on the account for its next statements. All or nothing: one operation refused, none is imported.
  * @param {StatementImportInput} input Account, mapping and operations.
  * @returns {Promise<{ created: number, realized: number }>} Entries created and forecasts realized.
  */
 export async function importStatement(input: StatementImportInput): Promise<{ created: number; realized: number }> {
   const data = parseInput(statementImportSchema, input);
+  // All or nothing: an operation refused (a forecast realized elsewhere since the preview…) leaves the account as it
+  // was, so that the statement can be imported again without any entry twice.
+  return inTransaction(() => importedRows(data), STATEMENT_IMPORT_TIMEOUT).catch((error: unknown) => rethrowTimeout(error, IMPORT_TIMEOUT_REFUSAL));
+}
+
+/**
+ * Writes the operations of a statement (`importStatement`, in its transaction).
+ * @param {ReturnType<typeof statementImportSchema.parse>} data Account, mapping and operations, checked.
+ * @returns {Promise<{ created: number, realized: number }>} Entries created and forecasts realized.
+ */
+async function importedRows(data: ReturnType<typeof statementImportSchema.parse>): Promise<{ created: number; realized: number }> {
   await assertActive(prisma.treasuryAccount, data.accountId, 'Compte');
   if (data.mapping) await prisma.treasuryAccount.update({ where: { id: data.accountId }, data: { csvMapping: toJson(data.mapping) } });
   let created = 0;

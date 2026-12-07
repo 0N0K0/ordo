@@ -1,4 +1,4 @@
-import { chartConfigSchema, emptyTableFilter, type AlarmInput, type CalendarEventInput, type RoutineInput, type WorkScheduleInput, wholeDaysCase } from '@ordo/shared';
+import { chartConfigSchema, DEFAULT_LABEL_COLOR, emptyTableFilter, type AlarmInput, type CalendarEventInput, type RoutineInput, type WorkScheduleInput, wholeDaysCase } from '@ordo/shared';
 import type { z } from 'zod';
 import { Factory } from 'fishery';
 import { randomUUID } from 'node:crypto';
@@ -8,6 +8,7 @@ import { createCalendarEvent, type EventExceptionWritten } from '../../src/servi
 import { createCalendarCategory } from '../../src/services/calendar/calendar-categories';
 import { createWorkSchedule } from '../../src/services/calendar/work-schedules';
 import { createProject } from '../../src/services/projects/projects';
+import { createUnit } from '../../src/services/shopping/shopping';
 import { createRoutine } from '../../src/services/routines/routines';
 import { createAlarm } from '../../src/services/tasks/alarms';
 import { createTask, type TaskInput } from '../../src/services/tasks/tasks';
@@ -61,6 +62,29 @@ export const EMPTY_ENTRY = {
 /** Fields of a product or a shopping item the fixtures leave empty unless given. */
 // eslint-disable-next-line no-restricted-syntax -- the helpers themselves.
 export const EMPTY_ARTICLE = { url: null, note: null, quantity: null, unit: null, unitPrice: null };
+
+/**
+ * Unit of quantity of the fixtures, by its label: that of the workspace of the same name (case aside), else created
+ * (`createUnit`).
+ * @param {string | null | undefined} label Label (none: no unit).
+ * @returns {Promise<string | null>} Unit id.
+ */
+export async function unitIdOf(label: string | null | undefined): Promise<string | null> {
+  if (!label) return null;
+  const found = await prisma.shoppingUnit.findFirst({ where: { label: { equals: label, mode: 'insensitive' } }, select: { id: true } });
+  return found?.id ?? (await createUnit({ label, color: DEFAULT_LABEL_COLOR })).id;
+}
+
+/**
+ * An input of the fixtures written with the label of its unit (`unit`), as the services take it: its unit id.
+ * @template {{ unit?: string | null }} T
+ * @param {T} input Input.
+ * @returns {Promise<Omit<T, 'unit'> & { unitId: string | null }>} Input.
+ */
+export async function withUnitId<T extends { unit?: string | null }>(input: T): Promise<Omit<T, 'unit'> & { unitId: string | null }> {
+  const { unit, ...rest } = input;
+  return { ...rest, unitId: await unitIdOf(unit) };
+}
 
 /** Project created by the service (`createProject`): a root project without client nor dates, unless given. */
 export const projectFactory = Factory.define<Parameters<typeof createProject>[0], object, Project>(({ sequence, onCreate }) => {
@@ -151,10 +175,6 @@ export const alarmFactory = Factory.define<AlarmInput, object, Alarm>(({ sequenc
     type: 'REMINDER',
     startDate: parisToday(),
     time: '09:00',
-    frequency: 'ONCE',
-    interval: 1,
-    weekdays: [],
-    endDate: null,
     minutes: null,
     projectId: null,
     taskId: null,

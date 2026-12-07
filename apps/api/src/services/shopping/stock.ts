@@ -114,7 +114,7 @@ async function assertItemRefs(data: StockItemInput, current?: StockItem | null):
   await assertExists(prisma.shoppingProduct, data.productId, 'Produit');
   await assertExists(prisma.shoppingCategory, data.categoryId, 'Catégorie');
   await assertExists(prisma.stockLocation, data.locationId, 'Emplacement');
-  await assertActiveRefs({ productId: data.productId, categoryId: data.categoryId, locationId: data.locationId, unit: data.unit || null }, current);
+  await assertActiveRefs({ productId: data.productId, categoryId: data.categoryId, locationId: data.locationId, unitId: data.unitId || null }, current);
   await assertPeople(data);
 }
 
@@ -127,7 +127,7 @@ const itemFields = (data: StockItemInput) => ({
   productId: data.productId,
   label: data.label,
   categoryId: data.categoryId,
-  unit: data.unit || null,
+  unitId: data.unitId || null,
   locationId: data.locationId,
   note: data.note?.trim() || null,
   perishable: data.perishable,
@@ -187,6 +187,8 @@ interface MoveSource {
   kind: StockMovementKind;
   note?: string | null;
   shoppingItemId?: string | null;
+  /** Added by hand from an item of a shopping list (kept when it is unticked). */
+  manual?: boolean;
   sheetId?: string | null;
   checklistItemId?: string | null;
   countId?: string | null;
@@ -334,13 +336,13 @@ export async function setProductStock(id: string, input: ProductStockInput): Pro
  * Item of the stock a reference (or a label and unit) goes to: the one at the place asked, else the first one, else a
  * new one made of it (the archived ones are left as they are).
  * @param {Tx} tx Transaction.
- * @param {{ productId: string | null, label: string, unit: string | null, categoryId: string | null, perishable: boolean, memberIds: string[], relationIds: string[] }} source What is stored.
+ * @param {{ productId: string | null, label: string, unitId: string | null, categoryId: string | null, perishable: boolean, memberIds: string[], relationIds: string[] }} source What is stored.
  * @param {string | null} locationId Place asked.
  * @returns {Promise<StockItem>} Item.
  */
 async function itemFor(
   tx: Tx,
-  source: { productId: string | null; label: string; unit: string | null; categoryId: string | null; perishable: boolean; memberIds: string[]; relationIds: string[] },
+  source: { productId: string | null; label: string; unitId: string | null; categoryId: string | null; perishable: boolean; memberIds: string[]; relationIds: string[] },
   locationId: string | null,
 ): Promise<StockItem> {
   const same = source.productId
@@ -352,7 +354,7 @@ async function itemFor(
     data: {
       productId: source.productId,
       label: source.label,
-      unit: source.unit,
+      unitId: source.unitId,
       categoryId: source.categoryId,
       locationId,
       perishable: source.perishable,
@@ -371,7 +373,7 @@ async function itemFor(
 export async function addPurchase(input: StockPurchaseInput): Promise<void> {
   const data = parseInput(stockPurchaseSchema, input);
   await assertActive(prisma.stockLocation, data.locationId, 'Emplacement', { field: 'locationId' });
-  await prisma.$transaction((tx) => storePurchase(tx, data.shoppingItemId, data.quantity, data.locationId, data.expiresAt));
+  await prisma.$transaction((tx) => storePurchase(tx, data.shoppingItemId, data.quantity, data.locationId, data.expiresAt, true));
 }
 
 /**
@@ -381,23 +383,24 @@ export async function addPurchase(input: StockPurchaseInput): Promise<void> {
  * @param {number} quantity Quantity.
  * @param {string | null} locationId Place.
  * @param {string | null} expiresAt Date.
+ * @param {boolean} manual Added by hand (« Ajouter au stock »): kept when the item is unticked.
  * @returns {Promise<void>}
  */
-async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, locationId: string | null, expiresAt: string | null): Promise<void> {
+async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, locationId: string | null, expiresAt: string | null, manual: boolean): Promise<void> {
   const bought = await orNotFound(tx.shoppingItem.findUnique({ where: { id: shoppingItemId }, include: { members: { select: { id: true } }, relations: { select: { id: true } } } }), 'Élément');
   const item = await itemFor(
     tx,
     {
       productId: bought.productId,
       label: bought.label,
-      unit: bought.unit,
+      unitId: bought.unitId,
       categoryId: bought.categoryId,
       perishable: bought.perishable,
       ...peopleIds(bought),
     },
     locationId,
   );
-  await addIn(tx, item, quantity, expiresAt ?? formatOptionalDay(bought.expiresAt), null, { kind: 'PURCHASE', shoppingItemId });
+  await addIn(tx, item, quantity, expiresAt ?? formatOptionalDay(bought.expiresAt), null, { kind: 'PURCHASE', shoppingItemId, manual });
 }
 
 /**
@@ -410,32 +413,34 @@ async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, l
  */
 export async function syncPurchaseStock(tx: Tx, shoppingItemId: string, purchased: boolean): Promise<void> {
   if (!purchased) {
-    await takeBack(tx, { shoppingItemId });
+    await takeBack(tx, { shoppingItemId, manual: false });
     return;
   }
   const bought = await tx.shoppingItem.findUnique({ where: { id: shoppingItemId }, include: { product: true } });
   if (!bought?.product?.stockTracked || !bought.product.autoStock) return;
   if (await tx.stockMovement.count({ where: { shoppingItemId } })) return;
-  await storePurchase(tx, shoppingItemId, (fromDecimal(bought.quantity) ?? 0) || 1, bought.product.stockLocationId, null);
+  await storePurchase(tx, shoppingItemId, (fromDecimal(bought.quantity) ?? 0) || 1, bought.product.stockLocationId, null, false);
 }
 
 /**
  * Takes back what movements of a source did (an item unticked): their quantities given back (or taken back) to their
- * lots, the movements removed.
+ * lots, the movements removed. Those added by hand from a purchase are left out by the caller (`manual: false`).
  * @param {Tx} tx Transaction.
- * @param {{ shoppingItemId?: string, checklistItemId?: string }} where Source.
+ * @param {{ shoppingItemId?: string, checklistItemId?: string, manual?: boolean }} where Source.
  * @returns {Promise<void>}
  */
-async function takeBack(tx: Tx, where: { shoppingItemId?: string; checklistItemId?: string }): Promise<void> {
+async function takeBack(tx: Tx, where: { shoppingItemId?: string; checklistItemId?: string; manual?: boolean }): Promise<void> {
   const movements = await tx.stockMovement.findMany({ where, include: { item: true } });
+  // The movements written in this transaction are dated by its start (the default of the database).
+  const [{ since }] = await tx.$queryRaw<{ since: Date }[]>`SELECT now() AS since`;
   for (const movement of movements) {
     const quantity = fromDecimal(movement.quantity);
     if (quantity > 0) await takeOut(tx, movement.itemId, quantity, null, { kind: 'CORRECTION', note: 'Annulé' });
     else await addIn(tx, movement.item, -quantity, null, movement.lotId, { kind: 'CORRECTION', note: 'Annulé' });
   }
   await tx.stockMovement.deleteMany({ where: { id: { in: movements.map((movement) => movement.id) }, ...where } });
-  // The corrections of the take-back are not kept: what was never done leaves no trace.
-  await tx.stockMovement.deleteMany({ where: { kind: 'CORRECTION', note: 'Annulé', itemId: { in: movements.map((movement) => movement.itemId) }, date: { gte: new Date(Date.now() - 60_000) } } });
+  // The corrections of this take-back are not kept (what was never done leaves no trace); those of an earlier one stay.
+  await tx.stockMovement.deleteMany({ where: { kind: 'CORRECTION', note: 'Annulé', itemId: { in: movements.map((movement) => movement.itemId) }, date: { gte: since } } });
 }
 
 /**

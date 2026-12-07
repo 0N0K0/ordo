@@ -111,7 +111,7 @@ Source : `apps/api/src/services/projects/projects.ts`.
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Supprimés : jalons, sprints, lien GitHub, vues de tâches, tableaux de bord, temps passés sans tâche, ni routine, ni évènement, non facturés (supprimés avant par l'API : un temps a au moins un rattachement), copies de mails (`MailMessage`), ressources | Gardés sans projet : tâches (sorties avant par l'API), temps passés (sortis avant par l'API, avec leurs tâches, routines et évènements ; les facturés même sans rien), alarmes (avec leur tâche), routines, évènements, documents comptables, documents importés, mouvements et lignes de trésorerie, fiches |
 
-L'interface explique, dans la confirmation, que les tâches ne sont pas supprimées mais sortent du projet. Supprimer un client avec ses projets (`deleteClient(id, true)`) fait de même (`releaseProjects`).
+Écran (confirmation) : voir [Projets et clients](../../features/cross-cutting/projects.md#actions-et-confirmations). Supprimer un client avec ses projets (`deleteClient(id, true)`) fait de même (`releaseProjects`).
 
 ## Statuts et catégories de projet
 

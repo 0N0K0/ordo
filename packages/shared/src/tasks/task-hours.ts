@@ -1,7 +1,7 @@
 import { ruleCountsFromDay } from '../dates/recurrence';
 import { lastAllowedDay } from '../dates/days';
 import { z } from 'zod';
-import { hoursSlotsOn, OWN_CASES_START, ownHoursSchedule, prunedScheduleExceptions, rangeDaysInRule, readScheduleCases, readScheduleExceptions, scheduleCasesSchema, scheduleExceptionsSchema, type ScheduleCase, type ScheduleHours } from '../calendar/work-schedules';
+import { hoursSlotsOn, OWN_CASES_START, ownHoursSchedule, prunedScheduleExceptions, refineWholeDays, rangeDaysInRule, readScheduleCases, readScheduleExceptions, scheduleCasesSchema, scheduleExceptionsSchema, type ScheduleCase, type ScheduleHours } from '../calendar/work-schedules';
 
 /** Message of a case of the « Horaires » of a task whose rhythm counts from a day not chosen. */
 export const HOURS_START_REQUIRED = 'Choisissez son début : le rythme compte depuis ce jour.';
@@ -25,11 +25,12 @@ export const TASK_HOURS_DELETED_ONLY = 'Les horaires d’une tâche n’ont que 
  * time. Never shown in the agenda.
  */
 export const taskHoursSchema = z.object({
-  cases: scheduleCasesSchema.superRefine((cases, context) =>
+  cases: scheduleCasesSchema.superRefine((cases, context) => {
     cases.forEach((item, index) => {
       if (hoursCaseNeedsStart(item) && !item.start) context.addIssue({ code: 'custom', path: [index, 'start'], message: HOURS_START_REQUIRED });
-    }),
-  ),
+    });
+    refineWholeDays(cases, context, []);
+  }),
   exceptions: scheduleExceptionsSchema.superRefine((exceptions, context) =>
     exceptions.forEach((exception, index) => {
       if (exception.kind !== 'NONE') context.addIssue({ code: 'custom', path: [index, 'kind'], message: TASK_HOURS_DELETED_ONLY });

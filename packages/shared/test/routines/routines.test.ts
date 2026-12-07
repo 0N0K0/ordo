@@ -286,7 +286,7 @@ describe('shiftedRoutineRule: the rule going on from an occurrence changed', () 
   });
 
   it('all its occurrences moved: its end and exceptions move with them, as an event series', () => {
-    const daily = rule({ frequency: 'DAILY', interval: 2, until: '2026-12-31', exceptions: skippedExceptions(['2026-11-15']), pauses: [{ from: '2026-12-01', to: '2026-12-05' }] });
+    const daily = rule({ frequency: 'DAILY', interval: 2, until: '2026-12-31', exceptions: skippedExceptions(['2026-11-15']), daysOff: [{ from: '2026-12-01', to: '2026-12-05' }] });
     expect(shiftedRoutineRule(daily, '2026-11-01', '2026-11-11', '2026-11-13', false)).toMatchObject({
       until: '2027-01-02',
       exceptions: skippedExceptions(['2026-11-17', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07']),
@@ -311,7 +311,7 @@ describe('shiftedRoutineRule: the rule going on from an occurrence changed', () 
   });
 
   it('weekly on several listed days: only the exceptions of the weekday moved move (those of a former pause too)', () => {
-    const weekly = rule({ frequency: 'WEEKLY', weekdays: [1, 5], until: '2026-12-25', exceptions: skippedExceptions(['2026-11-16', '2026-11-20']), pauses: [{ from: '2026-12-07', to: '2026-12-11' }] });
+    const weekly = rule({ frequency: 'WEEKLY', weekdays: [1, 5], until: '2026-12-25', exceptions: skippedExceptions(['2026-11-16', '2026-11-20']), daysOff: [{ from: '2026-12-07', to: '2026-12-11' }] });
     const shifted = shiftedRoutineRule(weekly, '2026-11-02', '2026-11-13', '2026-11-14', false);
     expect(shifted).toMatchObject({ weekdays: [1, 6], until: '2026-12-26', exceptions: skippedExceptions(['2026-11-16', '2026-11-21', '2026-12-07', '2026-12-12']) });
     expect(occurrenceDates(shifted, '2026-11-02', '2026-11-14', '2026-11-22')).toEqual(['2026-11-14']);

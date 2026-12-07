@@ -1,4 +1,4 @@
-import { useSearchParam } from '../../../lib/search-params';
+import { useSearchParam } from '../../../hooks/use-search-params';
 import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { TaskProgress } from './TaskProgress';
 import { SubSection } from '../../../components/page/SubSection';
@@ -54,7 +54,7 @@ import { TaskRemindersField } from '../../../components/inputs/ItemReminders';
 import { DeadTimesField } from '../../countdowns/components/DeadTimesField';
 import { taskCountdownItem } from '../lib/task-countdowns';
 import { SavedCountdownsField } from '../../countdowns/components/SavedCountdownsField';
-import { tasksQueryKey } from '../../../lib/query-keys';
+import { tasksQueryKey } from '../../../api/query-keys';
 import { inheritedDateHint } from '../lib/inherited-dates';
 import { NO_TASK_DUE_DAY, TASK_DUE_SHIFT_REASON, taskExcludedDay } from '../lib/task-due';
 import { RealDueDate } from '../../../components/feedback/RealDueDate';

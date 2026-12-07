@@ -1,12 +1,13 @@
 import type { NewStockItemInput, ProductStockInput, ShoppingDeliveryInput, ShoppingOrderInput, StockCountInput, StockLocationInput, StockMoveInput, StockPurchaseInput } from '@ordo/shared';
-import { touchedKeys, useInvalidatingMutation } from '../../../lib/mutation';
+import { touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { deliveryTouchedKeys } from '../../shopping/lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { patchLists, shoppingKey, shoppingListsKey } from '../../shopping/api';
+import { stockKey } from '../../../api/query-keys';
 import { useQuery } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { StockCountsQuery, StockItemsQuery, StockLocationsQuery, StockMovementsQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 
 export type StockLocation = StockLocationsQuery['stockLocations'][number];
 export type StockItem = StockItemsQuery['stockItems'][number];
@@ -14,7 +15,7 @@ export type StockLot = StockItem['lots'][number];
 export type StockMovement = StockMovementsQuery['stockMovements'][number];
 export type StockCount = StockCountsQuery['stockCounts'][number];
 
-export const stockKey = ['stock'] as const;
+export { stockKey };
 /** Key of the places of the stock. */
 const stockLocationsKey = [...stockKey, 'locations'];
 
@@ -40,6 +41,7 @@ const StockItemsDocument = graphql(`
       productId
       label
       categoryId
+      unitId
       unit
       locationId
       note

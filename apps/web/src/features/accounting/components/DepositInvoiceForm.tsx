@@ -3,7 +3,7 @@ import { ClientSelect } from '../../projects/components/ClientSelect';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { parisToday } from '../../../lib/dates';
-import { useAsyncAction } from '../../../lib/use-async-action';
+import { useAsyncAction } from '../../../hooks/use-async-action';
 
 import { useAccountingDocuments, useDocumentMutations, useImportedDocuments } from '../api/documents';
 import * as fmt from '../../../lib/format';

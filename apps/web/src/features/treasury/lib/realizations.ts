@@ -1,5 +1,6 @@
 import { exceptionOn, type Recurrence } from '@ordo/shared';
-import { isRuleDay, periodInWords } from '../../../components/recurrence/exceptions';
+import { periodInWords } from '@ordo/shared';
+import { isRuleDay } from '../../../components/recurrence/exceptions';
 import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
 import * as fmt from '../../../lib/format';
 import type { AnyEntry } from './entry-env';

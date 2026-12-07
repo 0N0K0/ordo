@@ -1,3 +1,4 @@
+import { SignedAmount } from '../../../components/money/SignedAmount';
 import { useCategoryCreators } from '../hooks/use-settings-items';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { openFormPanel } from '../../../components/panels/panels';
@@ -7,7 +8,7 @@ import { itemSelectProps } from '../../../components/items/item-look';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 
-import { Badge, Fieldset, Group, Progress, SegmentedControl, Select, SimpleGrid, Stack, Text, Tooltip, NumberInput } from '@mantine/core';
+import { Badge, Fieldset, Group, Progress, SegmentedControl, Select, SimpleGrid, Stack, Text, Tooltip } from '@mantine/core';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { MonthField } from '../../../components/inputs/MonthField';
 import { EVERYDAY_CONTEXT, joinedKey, treasuryBudgetSchema } from '@ordo/shared';
@@ -35,12 +36,13 @@ import { Comments } from '../../comments/components/Comments';
 import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { archiveItemsAction, deleteItemsAction, duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { useQueryClient } from '@tanstack/react-query';
-import { cachedItem, useCachedItem } from '../../../lib/mutation';
+import { cachedItem, useCachedItem } from '../../../api/mutation';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { meName, relationNoun } from '../../../components/people/people-options';
 import { dateRangeProps, followBounds, formRange } from '../../../components/inputs/date-range';
-import { DIRECTION_PLURALS } from '../lib/direction';
+import { directedAmountText, directedValue, DIRECTION_COLORS, DIRECTION_PLURALS } from '../lib/direction';
+import { CountInput } from '../../../components/inputs/CountInput';
 
 /** Repetitions of a budget: that month only, every X months, or every year (12 months). */
 const REPEAT_MODES = [
@@ -269,14 +271,13 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
                 }}
               />
               {repeatMode === 'MONTHS' && (
-                <NumberInput
+                <CountInput
                   label="Tous les"
                   suffix=" mois"
                   min={1}
                   max={24}
-                  allowDecimal={false}
                   value={values.repeatEvery ?? 1}
-                  onChange={(value) => form.setFieldValue('repeatEvery', Math.min(24, Math.max(1, Number(value) || 1)))}
+                  onChange={(value) => form.setFieldValue('repeatEvery', value)}
                   onBlur={() => commit(['repeatEvery'])}
                   error={form.errors.repeatEvery}
                 />
@@ -442,24 +443,23 @@ export function BudgetsPanel() {
               const ratio = row.budget ? ((actual + forecast) / row.budget) * 100 : 0;
               const actualRatio = row.budget ? (actual / row.budget) * 100 : 0;
               // Money in beyond its budget is good news; money out beyond it is not.
-              const income = row.categoryId !== null && directionOf.get(row.categoryId) === 'IN';
+              const direction = row.categoryId !== null ? directionOf.get(row.categoryId) : undefined;
+              const income = direction === 'IN';
               const over = left < 0;
               const barColor = income ? (ratio >= 100 ? 'green' : 'blue') : ratio > 100 ? 'red' : ratio > 80 ? 'orange' : 'blue';
               return {
                 ...keyContent(row),
-                budget: fmt.money(row.budget),
-                actual: fmt.money(actual),
-                forecast: (
+                budget: <SignedAmount inherit value={directedValue(direction, row.budget)} />,
+                actual: <SignedAmount inherit value={directedValue(direction, actual)} />,
+                forecast: forecast ? (
+                  <SignedAmount inherit value={directedValue(direction, forecast)} />
+                ) : (
                   <Text span inherit c="dimmed">
-                    {forecast ? fmt.money(forecast) : '—'}
+                    —
                   </Text>
                 ),
-                left: (
-                  <Text span inherit c={over ? (income ? 'green' : 'red') : undefined} fw={over ? 600 : undefined}>
-                    {/* Income beyond its budget: what came in on top. */}
-                    {over && income ? `+${fmt.money(-left)}` : fmt.money(left)}
-                  </Text>
-                ),
+                // What is left, in the direction of the category; an overrun the other way (and by the bar).
+                left: <SignedAmount inherit value={directedValue(direction, left)} />,
                 progress: (
                   <>
                     <Tooltip label={`${fmt.percent(ratio, 0)} (réel ${fmt.percent(actualRatio, 0)})${over ? (income ? ' · au-delà du budget' : ' · budget dépassé') : ''}`}>
@@ -548,7 +548,7 @@ export function BudgetsPanel() {
                         <ArchivedBadge size="xs" />
                       </Group>
                     ),
-                    amount: `${directionOf.get(budget.categoryId) === 'IN' ? '+' : '−'}${fmt.money(budget.amount)}`,
+                    amount: directedAmountText(directionOf.get(budget.categoryId), budget.amount),
                     repeat: repeatLabel(budget.repeatEvery ?? null),
                     until: budget.repeatEvery ? (budget.repeatUntil ? monthCellText(budget.repeatUntil) : 'Sans fin') : monthCellText(budget.month),
                   }
@@ -618,7 +618,7 @@ export function BudgetsPanel() {
                     ),
                     // Money out budgeted below zero, money in above: the amount is typed positive.
                     amount: (
-                      <Text span inherit c={directionOf.get(budget.categoryId) === 'IN' ? 'green' : 'red'}>
+                      <Text span inherit c={DIRECTION_COLORS[directionOf.get(budget.categoryId) ?? 'OUT']}>
                         <EditableNumber
                           amount
                           value={budget.amount}

@@ -1,7 +1,7 @@
 // eslint-disable-next-line no-restricted-imports -- ColorField wraps ColorInput.
 import { ColorInput, type ColorInputProps } from '@mantine/core';
 import { useRef } from 'react';
-import { useColorSwatches } from '../../lib/use-color-swatches';
+import { useColorSwatches } from '../../hooks/use-color-swatches';
 
 /** Props of a color field: those of Mantine's `ColorInput` (but its palette), and when its color is chosen. */
 type ColorFieldProps = Omit<ColorInputProps, 'format' | 'swatches' | 'swatchesPerRow' | 'onChangeEnd'> & {

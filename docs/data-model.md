@@ -144,7 +144,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : tâche qui se répète selon une règle de calendrier, cochée une fois faite pour chaque occurrence ; en arbre (sous-routines qui héritent de leur parente).
 - **Où** : `Routine` (`services/routines/routines.ts` ; occurrences : `routine-occurrences.ts`, héritage : `routine-inheritance.ts`, tâche ↔ routine : `conversion.ts`) ; `RoutineCheck` (coches), `RoutineDependency` (« dépend de »), `RoutineRelation` (« relative à »), `RoutineCategory` (liste de réglages).
-- **Forme** : `label`, `parentId`, `inheritedFields`, `startDate`, `recurrence` JSON, `cases` JSON (cas de jours et de moments), `moves` JSON `[{ from, to }]` (occurrences déplacées), `moments` JSON `[{ fromTime, dueTime, optional }]`, `slotCondition` JSON, `opensOn` JSON (« Ouverture »), `reminders`, `deadTimes`, `links` JSON, `estimate`, `projectId` ; ancienne forme encore gardée et lue : `fromTime` / `dueTime` (fenêtre), `scheduleId` / `scheduleAnchor` (créneau suivi), `scheduleIds` / `excludedScheduleIds` (voir [Écarts relevés](discrepancies.md#ancienne-forme-lue-au-lieu-dune-migration)). `RoutineCheck` : `(routineId, date, slot)`, `doneAt`.
+- **Forme** : `label`, `parentId`, `inheritedFields`, `startDate`, `recurrence` JSON, `cases` JSON (cas de jours et de moments), `moves` JSON `[{ from, to }]` (occurrences déplacées), `moments` JSON `[{ fromTime, dueTime, optional }]`, `slotCondition` JSON, `opensOn` JSON (« Ouverture »), `reminders`, `deadTimes`, `links` JSON, `projectId` ; ancienne forme encore gardée et lue : `fromTime` / `dueTime` (fenêtre), `scheduleId` / `scheduleAnchor` (créneau suivi), `scheduleIds` / `excludedScheduleIds` (voir [Écarts relevés](discrepancies.md#ancienne-forme-lue-au-lieu-dune-migration)). `RoutineCheck` : `(routineId, date, slot)`, `doneAt`.
 - **Invariants** : une coche par routine, jour et moment ; « dépend de » et « relative à » une fois par paire, partis avec l’une des routines ; une sous-routine perd sa parente supprimée (`SetNull`).
 - **Règles** : [Routines](business-rules/activities/routines.md), [« Ma journée »](business-rules/activities/my-day.md).
 
@@ -169,7 +169,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 - **Définition** : temps mesuré (chrono) ou saisi, sur un projet, des tâches, des routines ou un évènement, partagé à parts égales entre eux.
 - **Où** : `TimeEntry`, `TimeEntryEvent` (`services/tasks/time-entries.ts`).
 - **Forme** : `startedAt`, `endedAt` (nul : chrono en cours), `pausedAt`, `pausedSeconds`, `duration`, `projectId`, `documentId` (facture qui l’a repris) ; tâches et routines en tables de liaison.
-- **Invariants** : un projet ou une facture supprimés le laissent sans eux (`SetNull`).
+- **Invariants** : un projet ou une facture supprimés le laissent sans eux (`SetNull`) ; un temps lié une fois au plus à une occurrence d’un évènement, ou à un évènement unique (contraintes de la base, `TimeEntryEvent`).
 - **Règles** : [Temps passé et chrono](business-rules/activities/time.md).
 
 ### Alarme, sonnerie, appareil
@@ -194,7 +194,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : une **référence** (liste type) regroupe les produits achetés ensemble ; un **produit** est ce qu’on achète d’habitude, marqué manquant quand il faut le racheter.
 - **Où** : `ShoppingBaseList` (liste de réglages), `ShoppingProduct` (`services/shopping/shopping.ts`).
-- **Forme** : produit : `baseListId`, `label`, `categoryId`, `storeId`, `quantity`, `unit` (texte), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `missing`, `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
+- **Forme** : produit : `baseListId`, `label`, `categoryId`, `storeId`, `quantity`, `unitId` (clé étrangère vers `ShoppingUnit`), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `missing`, `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
 - **Invariants** : supprimé avec sa référence (cascade).
 - **Règles** : [Achats](business-rules/supplies/shopping.md).
 
@@ -210,14 +210,14 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : listes de réglages des produits et éléments ; la catégorie est en arbre.
 - **Où** : `ShoppingCategory`, `ShoppingStore`, `ShoppingStorage`, `ShoppingUnit` (listes de réglages ; unités par défaut posées par `services/workspaces/workspaces.ts`).
-- **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; une unité est gardée en texte par les produits et éléments (la renommer la renomme chez eux).
+- **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; les produits, les éléments des listes d’achats, les articles du stock, les éléments des fiches et des listes à cocher désignent leur unité par une clé étrangère (`unitId`, `SetNull` : la supprimer la leur retire).
 - **Règles** : [Achats](business-rules/supplies/shopping.md).
 
 ### Stock : emplacement, article, lot, mouvement, inventaire
 
 - **Définition** : un **article** est suivi en stock (un produit, ou un article propre), rangé à un **emplacement** ; sa quantité est celle de ses **lots** ; chaque changement est un **mouvement** ; un **inventaire** compte les quantités un jour.
 - **Où** : `StockLocation` (liste de réglages, en arbre), `StockItem`, `StockLot`, `StockMovement`, `StockCount` (`services/shopping/stock.ts`).
-- **Forme** : lot : `quantity`, `expiresAt` ; mouvement : `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, origine (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId`).
+- **Forme** : lot : `quantity`, `expiresAt` ; mouvement : `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, origine (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId`), `manual` (un achat ajouté à la main, gardé quand l’élément est décoché).
 - **Invariants** : lots et mouvements partent avec leur article (cascade).
 - **Règles** : [Stock](business-rules/supplies/stock.md).
 
@@ -226,7 +226,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 - **Définition** : une **fiche** rassemble des produits et éléments utilisés ensemble (une recette, une valise) ; ajoutée à une liste d’achats ou faite **liste à cocher** pour une routine, un évènement ou une tâche.
 - **Où** : `Sheet`, `SheetItem`, `SheetLink`, `Checklist`, `ChecklistItem` (`services/shopping/sheets.ts`) ; `SheetCategory` (liste de réglages).
 - **Forme** : lien : `sheetId`, `multiplier`, une cible parmi `routineId`, `eventId`, `taskId`. Liste à cocher : une cible, `occurrenceDate` ; élément coché : `checkedAt`, `sources` JSON `[{ sheetId, label, quantity }]`.
-- **Invariants** : une liste à cocher par routine (ou évènement) et occurrence ; supprimer la fiche ou la cible supprime ses liens (cascade) ; une seule cible par lien et par liste (vérifié par le service).
+- **Invariants** : une liste à cocher par routine (ou évènement) et occurrence, par évènement unique et par tâche (contraintes de la base, un index partiel pour l’évènement unique) ; supprimer la fiche ou la cible supprime ses liens (cascade) ; une seule cible par lien et par liste (vérifié par le service).
 - **Règles** : [Fiches](business-rules/supplies/sheets.md).
 
 ## Finances

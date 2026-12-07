@@ -2,7 +2,7 @@ import { ArrowsClockwiseIcon, CheckSquareIcon } from '@phosphor-icons/react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { RowAction } from '../../../components/actions/ActionsMenu';
 import { notifySuccess, onMutationError } from '../../../lib/notify';
-import { useSearchParam } from '../../../lib/search-params';
+import { useSearchParam } from '../../../hooks/use-search-params';
 import { tasksQueryKey } from '../../tasks/api';
 import { TASK_PARAM, useTaskLink } from '../../tasks/hooks/use-task-link';
 import { fetchRoutine, useRoutineMutations } from '../api';

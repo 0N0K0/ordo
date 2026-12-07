@@ -17,7 +17,7 @@ Flux : PR vers `main` → CI → merge → déploiement staging. PR `main` → `
 - **glibc ancienne** : une dépendance avec module natif doit fournir un binaire compatible (d'où `@node-rs/argon2` plutôt que `argon2`).
 - **npm de cPanel inutilisable** : le `npm` de l'environnement Node de cPanel (`~/nodevenv/…`) installe dans son propre dossier et ignore les workspaces. On utilise le vrai npm : `/opt/alt/alt-nodejs24/root/usr/bin`. Ne jamais cliquer sur « Run NPM Install » dans cPanel.
 - **npm 11.19+** bloque les scripts d'installation des dépendances non listées dans `allowScripts` (`package.json` racine). Une nouvelle dépendance qui en a besoin doit y être ajoutée.
-- **Mise en veille** : Passenger endort l'app sans visite ; les tâches de fond (envois programmés, relances, synchro GitHub, sonneries hors de l'app) s'arrêtent alors. Voir [Garder l'app éveillée](#garder-lapp-éveillée).
+- **Mise en veille** : Passenger endort l'app sans visite ; les tâches de fond (envois programmés, synchro GitHub, sonneries hors de l'app ; les relances d'impayés s'envoient à la main) s'arrêtent alors. Voir [Garder l'app éveillée](#garder-lapp-éveillée).
 
 ## 1. Préparer cPanel (par environnement)
 

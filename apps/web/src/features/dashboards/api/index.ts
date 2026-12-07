@@ -1,11 +1,11 @@
 import { tasksQueryKey } from '../../tasks/api';
 import { joinedKey } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
-import { moveToIndex, useInvalidatingMutation } from '../../../lib/mutation';
+import { moveToIndex, useInvalidatingMutation } from '../../../api/mutation';
 import { patchedById, replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
 import type { DashboardsQuery, SprintTaskStatusesQuery } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
+import { execute } from '../../../api/graphql-client';
 
 /**
  * Key of a task in a sprint, in the map of `useSprintTaskStatuses`.

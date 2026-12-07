@@ -1,7 +1,7 @@
 import type { AccountingDocumentInput } from '@ordo/shared';
 import type { QueryKey } from '@tanstack/react-query';
-import { reloadingNothing, touchedKeys } from '../../../lib/mutation';
-import { accountingQueryKey, timeQueryKey, TREASURY_ENTRY_KEYS, treasuryProjectionKey } from '../../../lib/query-keys';
+import { reloadingNothing, touchedKeys } from '../../../api/mutation';
+import { accountingQueryKey, timeQueryKey, TREASURY_ENTRY_KEYS, treasuryProjectionKey } from '../../../api/query-keys';
 
 /**
  * Queries a change of some fields of a document reloads besides the document written from its answer: its texts,

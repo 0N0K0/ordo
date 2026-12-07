@@ -59,7 +59,7 @@ Interne : `LabelDocuments` (documents CRUD par type de libellé), `useTasksMutat
 | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `TaskAutomation`                 | Fragment `TaskAutomationFields` (nom, couleur, image, ordre, archivée, `enabled`, `trigger`, `condition`, `actions`). |
 | `TaskAutomationInput`, `TaskAutomationPatch` | Ré-exports des types GraphQL de création et de modification.                                |
-| `taskAutomationsQueryKey`        | Clé `['tasks', 'automations']` (déclarée dans `lib/query-keys`).                                        |
+| `taskAutomationsQueryKey`        | Clé `['tasks', 'automations']` (déclarée dans `api/query-keys`).                                        |
 | `useTaskAutomations()`           | Requête `taskAutomations` (ordre manuel, archivées comprises).                                          |
 | `useTaskAutomationMutations()`   | `{ create, update, remove }` : `createTaskAutomation`, `updateTaskAutomation`, `deleteTaskAutomation`. |
 

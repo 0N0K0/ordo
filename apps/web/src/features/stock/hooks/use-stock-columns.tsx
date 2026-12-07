@@ -125,7 +125,7 @@ export function useStockItemColumns(): DataColumn<StockItem>[] {
     },
     categoryColumn<StockItem>(categories),
     quantityColumn<StockItem>({ size: 110, bulk: false, required: true }),
-    unitColumn<StockItem>({ groupable: true }),
+    unitColumn<StockItem>(shopping?.shoppingUnits ?? [], { groupable: true }),
     {
       id: 'expiry',
       label: 'Date de péremption',

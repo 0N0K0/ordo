@@ -1,5 +1,5 @@
 import { confirmedDestructive } from '../../../components/dialogs/confirm-destructive';
-import { GraphQLRequestError } from '../../../lib/graphql-client';
+import { GraphQLRequestError } from '../../../api/graphql-client';
 import type { LostOnDelete } from '../api';
 import { lostOnDeleteText } from './lost-on-delete';
 

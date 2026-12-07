@@ -43,7 +43,7 @@ Source : `apps/api/src/services/mail/accounts.ts`, `secret.ts`, schéma `mailAcc
 | `saveSent`                     | Booléen.                                                                                  |
 
 - En modification, un mot de passe vide garde celui enregistré.
-- **Mot de passe lié au serveur** : si l’hôte, le port, l’identifiant ou le chiffrement IMAP (resp. SMTP) change, le mot de passe correspondant doit être ressaisi, sinon erreur sur le champ : « Saisissez à nouveau le mot de passe : le serveur, le port, l’identifiant ou le chiffrement a changé. ». But : ne jamais envoyer un mot de passe enregistré à un autre serveur. La même règle s’applique au test de connexion d’une boîte existante, et le panneau d’une boîte existante la vérifie avant d’enregistrer sa connexion (`passwordsToRetype`, partagé avec l’API).
+- **Mot de passe lié au serveur** : si l’hôte, le port, l’identifiant ou le chiffrement IMAP (resp. SMTP) change, le mot de passe correspondant doit être ressaisi, sinon erreur sur le champ : « Saisissez à nouveau le mot de passe : le serveur, le port, l’identifiant ou le chiffrement a changé. ». But : ne jamais envoyer un mot de passe enregistré à un autre serveur. La même règle s’applique au test de connexion d’une boîte existante (`passwordsToRetype`, partagé avec le web ; écran : voir [Paramètres des mails](../../features/resources/mail.md#paramètres-des-mails)).
 - Les mots de passe ne sont jamais renvoyés par l’API (`MailAccount` ne les expose pas).
 
 ### Chiffrement des mots de passe
@@ -110,7 +110,7 @@ Brouillons (« Drafts ») et Indésirables (« Junk ») sont créés s’ils man
 - Création : au premier niveau ou sous un parent (« Dossier parent » introuvable sinon).
 - Renommage : reste sous son parent. Refusé sur la réception et les dossiers spéciaux : « Les dossiers spéciaux ne se renomment pas. ».
 - Déplacement (avec ses sous-dossiers) : sous un autre dossier ou au premier niveau. Refusé sur les spéciaux (« Les dossiers spéciaux ne se déplacent pas. »), sous lui-même ou un de ses sous-dossiers (« Un dossier ne peut pas aller dans lui-même ou dans un de ses sous-dossiers. »), si un dossier du même nom existe à la destination (« Un dossier « X » existe déjà à cet endroit. »). Sans changement de parent : rien n’est fait.
-- Suppression : supprime le dossier, ses sous-dossiers (les plus profonds d’abord) et **tous leurs mails**, définitivement. Refusée sur les spéciaux : « Les dossiers spéciaux ne se suppriment pas. ».
+- Suppression : supprime le dossier, ses sous-dossiers (les plus profonds d’abord) et **tous leurs mails**, définitivement, avec leurs commentaires (sauf ceux d’un mail dont un projet garde une copie). Refusée sur les spéciaux : « Les dossiers spéciaux ne se suppriment pas. ».
 - Toutes ces actions renvoient le nouveau chemin (sauf la suppression).
 
 ## Lecture des mails
@@ -141,7 +141,7 @@ Source : `apps/api/src/services/mail/reader.ts`.
 ### Lu / non lu, suppression
 
 - `setMailSeen` : ajoute ou retire `\Seen`.
-- `deleteMails` : déplace dans la corbeille ; si les mails sont déjà dans la corbeille, ou si la boîte n’en a pas, ils sont **supprimés définitivement**. Les copies rattachées aux projets restent.
+- `deleteMails` : déplace dans la corbeille ; si les mails sont déjà dans la corbeille, ou si la boîte n’en a pas, ils sont **supprimés définitivement**. Les copies rattachées aux projets restent. Les commentaires d’un mail supprimé pour de bon partent avec lui (`forgetMailComments`), sauf si une copie du mail est rattachée à un projet (ils s’y montrent encore).
 
 ### Compteurs
 
@@ -205,7 +205,7 @@ Valeurs d’une nouvelle recherche (`EMPTY_MAIL_SEARCH`) : toutes les boîtes, r
 ### Exécution
 
 - Chaque boîte retenue est lue ; une boîte injoignable est ignorée (avertissement dans le journal), sans faire échouer la recherche.
-- Dans chaque dossier, seuls les **200 mails les plus récents** correspondant aux critères serveur sont retenus (sauf pour un projet : tous ses mails) ; triée du plus ancien au plus récent par date, une recherche retient au contraire les **200 plus anciens** (`searchKeepsOldest`) ; l’interface ne propose ce tri que pour les mails d’un projet, qui ne sont pas limités. Les autres tris (correspondant, objet) gardent les 200 plus récents. « Récent » se juge à la date du mail, comme dans la liste d’un dossier (en-tête Date, sinon date de réception), lue pour chaque mail correspondant du dossier.
+- Dans chaque dossier, seuls les **200 mails les plus récents** correspondant aux critères serveur sont retenus (sauf pour un projet : tous ses mails) ; triée du plus ancien au plus récent par date, une recherche retient au contraire les **200 plus anciens** (`searchKeepsOldest`) ; les mails d’un projet ne sont pas limités (écran : voir [Recherche](../../features/resources/mail.md#recherche) et [Onglet « Mails » d’un projet](../../features/resources/mail.md#onglet--mails--dun-projet)). Les autres tris (correspondant, objet) gardent les 200 plus récents. « Récent » se juge à la date du mail, comme dans la liste d’un dossier (en-tête Date, sinon date de réception), lue pour chaque mail correspondant du dossier.
 - Sans mots-clés sur le serveur, l’état et les drapeaux sont filtrés avec les marques gardées dans Ordo (sur au plus les 1 000 premiers mails du dossier dans le même ordre : les plus récents, ou les plus anciens).
 - « Avec pièce jointe » est filtré d’après la structure des mails retenus.
 - Recherche d’un projet : seulement les boîtes ayant des copies du projet ; dossiers sauf Corbeille, Indésirables, Brouillons (**les Envoyés compris**) ; les mails sont retrouvés par leur en-tête Message-ID (25 par requête). Sans copie : résultat vide.
@@ -215,7 +215,7 @@ Valeurs d’une nouvelle recherche (`EMPTY_MAIL_SEARCH`) : toutes les boîtes, r
 ### Dossiers de recherche (`MailSearch`)
 
 - Libellé requis, 250 caractères maximum ; critères validés comme ci-dessus.
-- Dossier créé depuis les mails d’un projet : il garde `projectId` et ne montre que les mails de ce projet. À la création, le projet doit exister dans l’espace (« Projet » introuvable) et ne pas être archivé (« Élément archivé… », en toast : le formulaire n’a pas de champ projet) ; en modification, le projet qu’il avait reste accepté, même archivé ou supprimé. Projet supprimé : le dossier ne trouve plus rien.
+- Dossier créé depuis les mails d’un projet : il garde `projectId` et ne montre que les mails de ce projet. À la création, le projet doit exister dans l’espace (« Projet » introuvable) et ne pas être archivé (« Élément archivé… », erreur sans champ ; écran : voir [Onglet « Mails » d’un projet](../../features/resources/mail.md#onglet--mails--dun-projet)) ; en modification, le projet qu’il avait reste accepté, même archivé ou supprimé. Projet supprimé : le dossier ne trouve plus rien.
 - Créé en fin de liste ; modification ou suppression d’un dossier inconnu : « Dossier de recherche » introuvable.
 - Modification (`updateMailSearch`) : les champs changés seulement (`MailSearchPatch`), vérifiés comme le dossier entier ; le libellé et les critères (une colonne, réécrite entière quand l’un change) ne sont écrits que donnés ; rend le dossier.
 - Rien n’est créé sur le serveur ; la suppression ne touche aucun mail.
@@ -265,7 +265,7 @@ Source : `apps/api/src/services/mail/scheduled.ts`.
 
 ### Programmation (`scheduleMail`)
 
-- Heure valide et au moins 30 secondes dans le futur, sinon « Choisissez un moment à venir. » (champ `sendAt` ; `canScheduleAt`, `SCHEDULE_IN_PAST` de `@ordo/shared`, la même règle dans le web, qui n’offre que les moments à venir).
+- Heure valide et au moins 30 secondes dans le futur, sinon « Choisissez un moment à venir. » (champ `sendAt` ; `canScheduleAt`, `SCHEDULE_IN_PAST` de `@ordo/shared` ; écran : voir [Programmer](../../features/resources/mail.md#programmer)).
 - Boîte active et projet actif requis.
 - Le message est construit **tout de suite** (fichiers compris), daté de son heure d’envoi, et gardé (`raw`, `copy`, destinataires, références, projet). Objet stocké : celui du mail, ou « (sans objet) ».
 - Le brouillon d’origine est supprimé.
@@ -310,7 +310,7 @@ Source : `apps/api/src/services/mail/linked.ts`.
 
 - `linkMail` : projet actif requis (« Élément archivé… » sinon) ; lit le mail sur le serveur et le copie.
 - `unlinkMail` : supprime la copie et ses pièces jointes ; le mail reste dans la boîte.
-- `projectMails` : copies d’un projet, de la plus récente à la plus ancienne. La page web lit en fait les mails en direct (recherche avec `projectId`).
+- `projectMails` : copies d’un projet, de la plus récente à la plus ancienne. Écran (mails du projet lus en direct) : voir [Onglet « Mails » d’un projet](../../features/resources/mail.md#onglet--mails--dun-projet).
 
 ### Suivi des conversations (tâche de fond)
 
@@ -323,7 +323,10 @@ Source : `apps/api/src/services/mail/linked.ts`.
 
 Source : `apps/api/src/services/core/comments.ts`.
 
-- Cible `MAIL`, identifiée par le Message-ID (le mail n’est pas stocké) ; un identifiant vide : « Élément » introuvable. Pas de verrou d’archivage. Voir [Commentaires](../cross-cutting/comments.md).
+- Cible `MAIL`, identifiée par le Message-ID (le mail n’est pas stocké) ; un identifiant vide : « Élément » introuvable. Pas de verrou d’archivage.
+- Ajout : l’emplacement du mail sur son serveur est requis (argument `mail` : boîte, dossier, numéro ; absent : « Emplacement du mail manquant. ») ; l’API y lit le mail et vérifie que son Message-ID est celui donné (`assertMailAt`), sinon « Élément introuvable. ». Un brouillon (dossier `\Drafts`) n’en prend pas : « Un brouillon ne prend pas de commentaires : commentez le mail une fois envoyé. » (`DRAFT_COMMENTS` ; chaque enregistrement lui donne un autre Message-ID, ses commentaires seraient perdus). Écran : voir [Lecture d’un mail](../../features/resources/mail.md#lecture-dun-mail).
+- Suppression : supprimés quand le mail l’est pour de bon (depuis la corbeille, dans une boîte sans corbeille, un brouillon supprimé, un dossier supprimé avec ses mails ; un dossier qui ne fait que contenir les autres, `\Noselect`, n’a pas de mails), sauf si une copie du mail est rattachée à un projet. Les commentaires des mails déjà supprimés le sont même si un dossier suivant est refusé par le serveur.
+- Limites : un même Message-ID présent dans un autre dossier de la boîte (une copie envoyée à soi-même, les libellés de Gmail) perd ses commentaires quand une de ses copies est supprimée pour de bon ; les commentaires d’un mail supprimé du serveur alors qu’un projet en gardait une copie restent quand cette copie est détachée (rien ne dit alors si le mail est encore sur le serveur). Voir [Commentaires](../cross-cutting/comments.md).
 
 ## Pièces jointes d’un mail lu
 
@@ -344,7 +347,7 @@ S’applique aux mails lus, aux copies des projets, aux mails envoyés et aux si
 - Gardés : styles et images.
 - Adresses permises : `http(s):`, `mailto:`, `tel:`, `cid:`, `data:image/` ; `/api/` seulement dans ce que l’utilisateur écrit (mail envoyé, signature). Un mail reçu ne peut pas faire appeler l’API par le navigateur : seules ses images intégrées (`cid:`) reçoivent, après nettoyage, leur adresse `/api/mail/…/attachment` (ou `/api/attachments/…` pour une copie de projet).
 - Les liens reçoivent `target="_blank"` et `rel="noopener noreferrer"`.
-- Côté web, le mail est en plus affiché dans un cadre isolé sans script, images et polices distantes bloquées (les images peuvent être affichées à la demande).
+- Affichage du mail (cadre isolé, images et polices distantes) : voir [Lecture d’un mail](../../features/resources/mail.md#lecture-dun-mail).
 
 ## Erreurs de connexion
 

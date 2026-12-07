@@ -1,3 +1,4 @@
+import { itemChoices } from '../../../components/items/item-look';
 import { withArchived, type DataColumn, type YesNoStates } from '../../../components/data-table/table/data-table';
 import { categoryOptions, categoryPaths, categoryTree, type TreeCategory } from '../../../components/tree/category-tree';
 import * as fmt from '../../../lib/format';
@@ -26,12 +27,24 @@ export function quantityColumn<T extends { quantity?: number | null }>(options: 
 }
 
 /**
- * « Unité » column of products.
+ * « Unité » column of products: its label shown, filtered and grouped by the unit (its id), in the order of the
+ * settings (the archived ones marked), the rows without unit in « Sans unité ».
+ * @param {readonly { id: string, label: string, archived?: boolean }[]} units Units of the settings, in their order.
  * @param {ColumnOptions<T>} [options] What the table changes. Optional.
  * @returns {DataColumn<T>} Column.
  */
-export function unitColumn<T extends { unit?: string | null }>(options: ColumnOptions<T> = {}): DataColumn<T> {
-  return { id: 'unit', label: 'Unité', size: 90, bulk: true, sortValue: (item) => item.unit ?? null, text: (item) => item.unit ?? '', ...options };
+export function unitColumn<T extends { unitId?: string | null; unit?: string | null }>(units: readonly { id: string; label: string; archived?: boolean }[], options: ColumnOptions<T> = {}): DataColumn<T> {
+  return {
+    id: 'unit',
+    label: 'Unité',
+    size: 90,
+    bulk: true,
+    sortValue: (item) => item.unit ?? null,
+    text: (item) => item.unit ?? '',
+    filter: { kind: 'choice', value: (item) => item.unitId ?? null, options: itemChoices(units) },
+    groupNoneLabel: 'Sans unité',
+    ...options,
+  };
 }
 
 /**

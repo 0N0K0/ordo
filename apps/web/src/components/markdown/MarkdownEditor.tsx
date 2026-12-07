@@ -22,6 +22,7 @@ import { notifyError, notifyFailure } from '../../lib/notify';
 import { completeReference, insertLink, isUrl, prefixLines, referenceAt, wrapSelection, type EditResult, type ReferenceToken } from './markdown-commands';
 import classes from './MarkdownEditor.module.css';
 import { MarkdownView } from './MarkdownView';
+import { LabeledField } from '../inputs/LabeledField';
 import { referenceLabel, taskShortRef, type ReferenceTargets, type ReferenceTask, referenceTargets } from './remark-references';
 import { countOf, normalize } from '../../lib/text';
 import { PersonOption } from '../people/people-rows';
@@ -53,6 +54,8 @@ interface MarkdownEditorProps {
   onSubmitShortcut?: () => void;
   /** The text field loses the focus (a value saved then). Optional. */
   onBlur?: () => void;
+  /** Shown as read only (a final document): its text rendered under its label, no editor. Optional. Default = false. */
+  readOnly?: boolean;
 }
 
 const MAX_SUGGESTIONS = 8;
@@ -100,7 +103,7 @@ const LIST_ITEM = /^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)\. |> )/;
  * @param {MarkdownEditorProps} props Component props.
  * @returns {JSX.Element} Editor.
  */
-export function MarkdownEditor({ value, onChange, suggestions, label, placeholder = 'Écrivez en markdown…', minRows = 6, autoFocus, error, onSubmitShortcut, onBlur }: MarkdownEditorProps) {
+export function MarkdownEditor({ value, onChange, suggestions, label, placeholder = 'Écrivez en markdown…', minRows = 6, autoFocus, error, onSubmitShortcut, onBlur, readOnly = false }: MarkdownEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const inputId = useId();
   const [tab, setTab] = useState<string | null>('write');
@@ -343,6 +346,17 @@ export function MarkdownEditor({ value, onChange, suggestions, label, placeholde
       return next;
     });
   };
+
+  // Read only: the text rendered, under its label.
+  if (readOnly) {
+    return (
+      <LabeledField label={label ?? null}>
+        <MarkdownView targets={targets} emptyText="—">
+          {value}
+        </MarkdownView>
+      </LabeledField>
+    );
+  }
 
   return (
     <div className={classes.root} data-error={error ? true : undefined}>

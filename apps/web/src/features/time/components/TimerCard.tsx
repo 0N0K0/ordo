@@ -14,7 +14,7 @@ import classes from './TimerCard.module.css';
 import { TimeSubjectsFields, type TimeSubjectsValue } from './TimeSubjectsFields';
 import { entryEventKeys, parseEventKeys } from '../lib/time-events';
 import { parisDay } from '../../../lib/dates';
-import { useNow } from '../../../lib/use-now';
+import { useNow } from '../../../hooks/use-now';
 import { TimerControls } from './TimerControls';
 import { useStartTimer } from '../hooks/use-start-timer';
 import { endTimerByHand } from '../hooks/use-stop-timer';

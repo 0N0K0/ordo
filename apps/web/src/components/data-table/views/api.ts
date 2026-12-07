@@ -2,8 +2,8 @@ import { readTableColumnDefaults, type TableColumnDefaults } from '@ordo/shared'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { graphql } from '../../../graphql';
 import type { ViewKind } from '../../../graphql/graphql';
-import { execute } from '../../../lib/graphql-client';
-import { moveToIndex, useInvalidatingMutation } from '../../../lib/mutation';
+import { execute } from '../../../api/graphql-client';
+import { moveToIndex, useInvalidatingMutation } from '../../../api/mutation';
 
 export type { ViewKind };
 

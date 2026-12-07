@@ -1,6 +1,6 @@
 import { Drawer, Text, type DrawerProps } from '@mantine/core';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { useIsPhone } from '../../lib/use-is-phone';
+import { useIsPhone } from '../../hooks/use-is-phone';
 import { SIDE_PANELS } from './panel-widths';
 import { closePanel, PanelFlushContext, useOpenPanels, type PanelFlush, type PanelSize } from './panels';
 import { ResizeHandle } from './ResizeHandle';

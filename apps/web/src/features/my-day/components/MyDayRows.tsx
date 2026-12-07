@@ -8,7 +8,7 @@ import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
 import { LateBadge } from '../../../components/feedback/LateBadge';
 import { TaskDayAlert } from '../../tasks/components/TaskDayAlert';
-import { RoutineGroupProgress } from '../../../components/feedback/RoutineGroupProgress';
+import { RoutineGroupProgress } from '../../routines/components/RoutineGroupProgress';
 import * as fmt from '../../../lib/format';
 import { EventTimerToggle } from '../../calendar/components/EventTimerToggle';
 import { useEventForm } from '../../calendar/hooks/use-event-form';

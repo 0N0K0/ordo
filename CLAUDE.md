@@ -28,7 +28,7 @@ A breach of these rules, of the glossary or of the dependency directions in the 
 
 The global rule « reuse before writing, never write the same thing twice » (`~/.claude/CLAUDE.md`) applies. In Ordo, the shared bricks are:
 
-- web: `apps/web/src/components/**`, `apps/web/src/lib/**`;
+- web: `apps/web/src/components/**`, `apps/web/src/api/**`, `apps/web/src/hooks/**`, `apps/web/src/lib/**`;
 - API: `apps/api/src/services/core/**`, `apps/api/src/graphql/*.ts`, `apps/api/src/routes/http.ts`;
 - shared: `packages/shared/src/**` (re-exported by `@ordo/shared`).
 

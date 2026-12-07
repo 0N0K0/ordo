@@ -10,10 +10,11 @@ import { EditableMultiSelect, EditableSelect } from '../../../components/data-ta
 import { rowPeopleKeys, rowPeopleOf, unitOptions, usePeople } from '../lib/shopping-format';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { cellCombobox, cellField } from '../../../components/data-table/cells/cell-field';
-import { unarchived, unarchivedOffered } from '../../../lib/archive';
+import { unarchivedOffered } from '../../../lib/archive';
 import { conservationKey, conservationOf, NOT_PERISHABLE, PERISHABLE, type Conservation } from '../lib/conservation';
 
 interface UnitCellProps {
+  /** Unit (its id); none: null. */
   value: string | null;
   label: string;
   readOnly?: boolean;
@@ -33,7 +34,7 @@ export function UnitCell({ value, label, readOnly = false, onSave }: UnitCellPro
       value={value}
       nullable
       readOnly={readOnly}
-      data={unitOptions(unarchived(data?.shoppingUnits ?? []), value).map((unit) => ({ value: unit, label: unit }))}
+      data={unitOptions(data?.shoppingUnits ?? [], value)}
       onSave={onSave}
     />
   );

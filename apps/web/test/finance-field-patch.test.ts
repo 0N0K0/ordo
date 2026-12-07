@@ -15,7 +15,7 @@ import {
   treasuryLoansKey,
   treasuryProjectionKey,
   treasurySettingsKey,
-} from '../src/lib/query-keys';
+} from '../src/api/query-keys';
 
 /** An actual entry of money out, not split, as its form edits it. */
 const VALUES: EntryValues = {

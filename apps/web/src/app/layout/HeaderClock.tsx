@@ -1,5 +1,5 @@
 import * as fmt from '../../lib/format';
-import { useNow } from '../../lib/use-now';
+import { useNow } from '../../hooks/use-now';
 import classes from './HeaderClock.module.css';
 
 /**

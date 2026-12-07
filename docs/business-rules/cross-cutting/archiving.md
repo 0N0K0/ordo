@@ -7,8 +7,9 @@ Voir aussi : [Erreurs](errors.md), [Nommage](naming.md), [tables](../../shared/c
 ## Principe
 
 - Un élément archivé porte une date `archivedAt` (non nulle). Il est **masqué par défaut** dans les listes et **en lecture seule** : champ GraphQL `archived` (« Archived: hidden by default, read only. »).
-- Les tableaux ont un interrupteur pour afficher aussi les archivés (`includeArchived` d'une vue), le même partout ; aucun tableau n'a de colonne ni de vue « Actifs / Archivés ».
-- Archiver et restaurer passent seulement par l'action d'archivage (`setArchived` ou la mutation propre du domaine) : aucun formulaire n'a de case « Archivé ». Côté web, « Archiver » et « Restaurer » ne sont jamais un bouton : ils sont dans le menu « … » de l'élément (ligne, en-tête de page de détail, liste de réglages).
+- Une vue d'un tableau peut demander aussi les archivés (`includeArchived`).
+- Archiver et restaurer passent seulement par l'action d'archivage (`setArchived` ou la mutation propre du domaine), jamais par un champ d'un formulaire d'enregistrement.
+- Écran (interrupteur « Afficher les archivés », « Archiver » / « Restaurer » dans le menu « … ») : voir [Règles d’expérience utilisateur](../../ux.md#annuler-plutôt-que-confirmer).
 - Archiver ne supprime rien ; restaurer remet `archivedAt` à `null`.
 
 ## Mutation générique `setArchived`
@@ -25,7 +26,7 @@ Voir aussi : [Erreurs](errors.md), [Nommage](naming.md), [tables](../../shared/c
 
 ## Lecture seule
 
-Toute modification d'un élément archivé, ou d'un sous-élément d'un élément archivé, est refusée en `BAD_USER_INPUT` : « Élément archivé : restaurez-le pour le modifier. » (`ARCHIVED_MESSAGE`), le seul message d'archivé, affiché en erreur sous le champ (sauf pour un élément archivé d'un autre espace, qui ne se restaure pas d'ici : voir [Erreurs](errors.md#messages)).
+Toute modification d'un élément archivé, ou d'un sous-élément d'un élément archivé, est refusée en `BAD_USER_INPUT` : « Élément archivé : restaurez-le pour le modifier. » (`ARCHIVED_MESSAGE`), le seul message d'archivé, rattaché au champ refusé (sauf pour un élément archivé d'un autre espace, qui ne se restaure pas d'ici : voir [Erreurs](errors.md#messages)).
 
 - `findActive(model, id, what)` : charge l'élément (« X introuvable. ») puis refuse s'il est archivé.
 - `refuseArchived(record, field?)` : refuse un élément déjà chargé.
@@ -43,7 +44,7 @@ Toute modification d'un élément archivé, ou d'un sous-élément d'un élémen
 
 Une valeur archivée ne peut plus être **nouvellement** choisie, mais les valeurs déjà présentes restent valides.
 
-- `assertNotArchived(target, id, { keep, field })`, `assertNoneArchived(target, ids, { keep, field })`, `activeIds(model, ids, what, { keep, field, missingField })` : les ids de `keep` (valeurs actuelles du champ) sont acceptés même archivés ; l'erreur s'affiche sous `field`.
+- `assertNotArchived(target, id, { keep, field })`, `assertNoneArchived(target, ids, { keep, field })`, `activeIds(model, ids, what, { keep, field, missingField })` : les ids de `keep` (valeurs actuelles du champ) sont acceptés même archivés ; l'erreur est rattachée à `field`.
 - S'applique partout : catégories, statuts, priorités, types, étiquettes, agendas, créneaux, contributeurs (assignés, bénéficiaires), relations, contacts (documents, lien d'un contributeur), projets et clients archivés, routines préalables, parents d'arbre, etc.
 - Annuler une action (« undo ») qui rend des valeurs anciennes accepte les valeurs archivées (paramètre `restoring` de certains services, ex. routines).
 
@@ -99,7 +100,7 @@ Les projets, tâches, routines, contacts et contributeurs utilisent un indicateu
 
 ## Archiver ou supprimer
 
-La suppression est distincte : elle est définitive et suit les règles de suppression de chaque domaine (voir les pages métier) et les cascades de la base (voir [Ordre](ordering.md) pour les arbres et les pages de domaine). Côté web, toute suppression passe par une confirmation destructive (« Cette action est irréversible. », ajoutée par `confirmDestructive`).
+La suppression est distincte : elle est définitive et suit les règles de suppression de chaque domaine (voir les pages métier) et les cascades de la base (voir [Ordre](ordering.md) pour les arbres et les pages de domaine). Écran (confirmation destructive) : voir [Règles d’expérience utilisateur](../../ux.md#annuler-plutôt-que-confirmer).
 
-- Un élément archivé **reste supprimable** : la suppression n'est pas une modification, et le web l'offre avec « Restaurer » sur un élément archivé (tableaux de bord, évènements, mouvements de trésorerie, listes, produits, articles, fiches, jalons, sprints, etc.). Les règles de suppression propres au domaine s'appliquent toujours (un document définitif ne se supprime jamais, un compte qui a des mouvements non plus…).
+- Un élément archivé **reste supprimable** : la suppression n'est pas une modification (tableaux de bord, évènements, mouvements de trésorerie, listes, produits, articles, fiches, jalons, sprints, etc.). Les règles de suppression propres au domaine s'appliquent toujours (un document définitif ne se supprime jamais, un compte qui a des mouvements non plus…).
 - Un **sous-élément** d'un élément archivé, lui, ne se supprime pas : c'est une modification de l'élément archivé (élément d'une liste archivée, article d'une fiche archivée, ressource d'un projet archivé, diagramme d'un tableau archivé, brouillon d'une boîte archivée, élément d'une liste à cocher d'un propriétaire archivé, contact d'un client archivé…).

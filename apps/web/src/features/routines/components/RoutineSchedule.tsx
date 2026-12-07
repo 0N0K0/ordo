@@ -11,6 +11,7 @@ import {
   momentWeekdaysOffered,
   rangeDayLabel,
   opensFits,
+  OPENS_MISFIT,
   opensLimits,
   readOpens,
   routineRuleLimitError,
@@ -61,6 +62,7 @@ import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { SlotTimesFields } from './SlotTimesFields';
 import { DayChips } from '../../../components/inputs/DayChips';
 import { ROUTINE_REPETITION_KEYS } from '../lib/routine-inheritance';
+import { useItemKeys } from '../../../hooks/use-item-keys';
 
 /** Time and place fields of a routine. */
 interface RoutineScheduleValues {
@@ -122,6 +124,7 @@ function MomentsEditor({
   allowEmpty?: boolean;
   onCommit?: () => void;
 }) {
+  const momentKeys = useItemKeys<RoutineSlot>().keysOf(moments);
   /**
    * Changes a moment.
    * @param {number} position Its index.
@@ -141,7 +144,7 @@ function MomentsEditor({
   return (
     <LabeledField label="Moments de la journée">
       {moments.map((moment, position) => (
-        <Stack key={position} gap={4}>
+        <Stack key={momentKeys[position]} gap={4}>
           <Group gap={6} wrap="nowrap">
             <SlotTimesFields value={moment} onChange={(times) => update(position, times)} name={`moment ${position + 1}, cas ${index + 1}`} onBlur={onCommit} />
             <Checkbox
@@ -175,7 +178,7 @@ function MomentsEditor({
 }
 
 /**
- * « Ouverture » kept while it fits the frequency of its rule (dropped when the repetition changed).
+ * « Ouverture » while it fits the frequency of its rule (none otherwise): what the moments are kept to (`momentsInOpening`).
  * @param {RoutineOpens | null} opens « Ouverture ».
  * @param {Recurrence | null} rule Rule.
  * @returns {RoutineOpens | null} « Ouverture ».
@@ -193,7 +196,14 @@ const routineTimes = (names: Map<string, string>): RepetitionTimes<RoutineTimes>
   settled: (times, rule) => ({ ...times, moments: momentsInOpening(times.moments, rule, fittingOpens(times.opens, rule)) }),
   render: (times, onChange, index, rule, onCommit) => (
     <Stack gap="sm">
-      <OpensOnInput frequency={rule?.frequency ?? 'DAILY'} value={times.opens} onChange={(opens) => onChange({ ...times, opens })} onCommit={onCommit} />
+      <OpensOnInput
+        frequency={rule?.frequency ?? 'DAILY'}
+        value={times.opens}
+        onChange={(opens) => onChange({ ...times, opens })}
+        onCommit={onCommit}
+        // Kept when the frequency changes, its error said until it is changed (the save refused).
+        error={times.opens && rule && !opensFits(times.opens, rule.frequency) ? OPENS_MISFIT : undefined}
+      />
       <MomentsEditor moments={times.moments} onChange={(moments) => onChange({ ...times, moments })} index={index} days={momentWeekdaysOffered(rule, times.opens)} onCommit={onCommit} />
       <SlotConditionBuilder
         item="routine"
@@ -242,11 +252,12 @@ function withEditedCases(value: RoutineRepetitionValue, cases: RepetitionCase<Ro
         recurrence: item.rule ?? DAILY,
         slots: item.times.moments,
         condition: item.times.condition,
-        opens: fittingOpens(item.times.opens, item.rule),
+        opens: item.times.opens,
       })),
     };
   const recurrence = cases[0]?.rule ?? value.recurrence;
-  const opensOn = fittingOpens(cases[0]?.times.opens ?? null, recurrence);
+  // Kept as chosen, its error said when it no longer fits the frequency (`OPENS_MISFIT`).
+  const opensOn = cases[0]?.times.opens ?? null;
   return {
     ...value,
     recurrence,
@@ -295,11 +306,12 @@ const changedRoutineException = (exception: RoutineException, changes: PeriodExc
  */
 function RoutineChangedTimes({ exception, moments, onChange }: { exception: RoutineException; moments: readonly RoutineSlot[]; onChange: (exception: RoutineException) => void }) {
   const times = exception.times ?? momentTimes(moments);
+  const timeKeys = useItemKeys<(typeof times)[number]>().keysOf(times);
   return (
     <LabeledField label="Horaires">
       {times.map((item, index) => (
         <SlotTimesFields
-          key={index}
+          key={timeKeys[index]}
           sameDay
           name={`moment ${index + 1}`}
           value={item ?? { fromTime: null, dueTime: null }}
@@ -375,7 +387,7 @@ function RoutineRepetitionEditor({
             moments: mode === 'CASES' ? [] : (draft.cases[0]?.slots ?? (draft.moments.length ? draft.moments : [ANY_TIME])),
             slotCondition: mode === 'CASES' ? null : (draft.cases[0]?.condition ?? draft.slotCondition),
             // Its « Ouverture » goes to the first case, and back.
-            opensOn: mode === 'CASES' ? null : draft.cases.length ? fittingOpens(readOpens(draft.cases[0]?.opens), draft.cases[0]?.recurrence ?? null) : draft.opensOn,
+            opensOn: mode === 'CASES' ? null : draft.cases.length ? readOpens(draft.cases[0]?.opens) : draft.opensOn,
           })
         }
         cases={editedCases(draft)}

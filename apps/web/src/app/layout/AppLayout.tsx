@@ -32,7 +32,7 @@ import { CountdownWidget } from '../../features/countdowns/components/CountdownW
 import { useResizablePanel } from '../../components/panels/use-resizable-panel';
 import { SETTINGS_PANEL, SIDEBAR_PANEL } from '../../components/panels/panel-widths';
 import { ResizeHandle } from '../../components/panels/ResizeHandle';
-import { useIsPhone } from '../../lib/use-is-phone';
+import { useIsPhone } from '../../hooks/use-is-phone';
 import { PAGES } from '../pages';
 import { DayBlocksProvider } from '../../features/calendar/components/DayBlocksProvider';
 

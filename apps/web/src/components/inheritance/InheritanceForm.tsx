@@ -1,7 +1,7 @@
 import { Input, SegmentedControl, Stack, Text } from '@mantine/core';
 import { useState } from 'react';
 import { FormActions } from '../dialogs/FormActions';
-import { useAsyncAction } from '../../lib/use-async-action';
+import { useAsyncAction } from '../../hooks/use-async-action';
 import { INHERITANCE_WORDS } from './inheritance';
 
 /** Choice for one field: unchanged, inherited again, emptied on purpose. */

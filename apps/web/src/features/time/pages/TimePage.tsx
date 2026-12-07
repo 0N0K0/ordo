@@ -1,6 +1,6 @@
 import { PAGES } from '../../../app/pages';
 import { SectionHeader } from '../../../components/page/SectionHeader';
-import { useSetParams, useSearchParam } from '../../../lib/search-params';
+import { useSetParams, useSearchParam } from '../../../hooks/use-search-params';
 import { PageHeader } from '../../../components/page/PageHeader';
 import { Badge, CloseButton, Group, Stack } from '@mantine/core';
 import { taskNumbered, useTaskContext } from '../../tasks/hooks/use-task-context';

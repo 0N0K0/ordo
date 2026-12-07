@@ -15,7 +15,7 @@ import { parisToday } from '../../today';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { automated } from '../tasks/task-automation-engine';
 import { firstOccurrence, occurrenceOn, occurrencesOf, placeLegacyRoutineComments, ROUTINE_LINKS, slotsOf } from './routines';
-import { LATEST_CHECKS, loadScheduleContext, storedCases, storedCondition, storedMoments, type RoutineTiming } from './routine-occurrences';
+import { assertTimingReadable, LATEST_CHECKS, loadScheduleContext, storedCases, storedCondition, storedMoments, type RoutineTiming } from './routine-occurrences';
 
 /** Largest « Ouverture » of a routine before its due day, in days (`routineOpensSchema`, mode BEFORE). */
 const MAX_OPENS_BEFORE = 366;
@@ -243,6 +243,8 @@ export const convertRoutineToTask = automated(async function convertRoutineToTas
     beneficiaryRelations: byIds(goesBy.beneficiaryRelationIds),
     categories: byIds(goesBy.categoryIds),
   };
+  // What it goes by becomes the task: a part of its « quand » unreadable would be left out.
+  assertTimingReadable(routine);
   // Its occurrence of now, as its panel shows it.
   const schedules = await loadScheduleContext();
   const { current, next } = occurrencesOf(routine, undefined, schedules);

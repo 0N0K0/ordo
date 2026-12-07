@@ -2,7 +2,7 @@ import { personNameSchema, optionalColorSchema } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import type { Client, Prisma } from '../../generated/prisma/client';
-import { parseInput } from '../../graphql/errors';
+import { clientError, parseInput } from '../../graphql/errors';
 import { isArchivedAs, findActive } from '../core/archive';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
@@ -104,15 +104,20 @@ export async function setClientArchived(id: string, archived: boolean): Promise<
   return updated;
 }
 
+/** Refusal of the deletion of a client that has accounting documents (they keep it). */
+export const CLIENT_WITH_DOCUMENTS = 'Ce client a des documents comptables : archivez-le plutôt.';
+
 /**
  * Deletes a client; its projects are either deleted (their tasks, their time and their alarms outlive them, `releaseProjects`) or moved to "no
- * client".
+ * client". A client with accounting documents is refused (`CLIENT_WITH_DOCUMENTS`), nothing changed: it is archived.
  * @param {string} id Client id.
  * @param {boolean} deleteProjects Whether to delete the projects too.
  * @returns {Promise<void>}
  */
 export const deleteClient = automated(async function deleteClient(id: string, deleteProjects: boolean): Promise<void> {
   const client = await findClient(id);
+  // Its documents keep it (their buyer, their numbers): refused before anything changes.
+  if (await prisma.accountingDocument.count({ where: { clientId: id } })) throw clientError('BAD_USER_INPUT', CLIENT_WITH_DOCUMENTS);
   const projects = await prisma.project.findMany({
     where: { clientId: id },
     orderBy: BY_POSITION,
