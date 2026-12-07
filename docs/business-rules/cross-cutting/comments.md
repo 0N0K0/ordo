@@ -91,7 +91,7 @@ Source : `placeLegacyComments` (`services/core/comments.ts`), `placeLegacyRoutin
 - `comments(target, id, occurrenceDate?)` : les commentaires de l’élément, du plus ancien au plus récent ; pour une routine ou un évènement, ceux de l’occurrence donnée (aucune : ceux d’un évènement unique). `Task.comments` : même ordre.
 - `commentCounts(target, ids)` : nombre de commentaires par élément demandé (0 compris), sans doublon ; pour `ROUTINE` et `EVENT`, les `ids` sont des clés d’occurrence (`occurrenceKey` : « id|AAAA-MM-JJ », l’identifiant seul pour un évènement unique).
 - `Task.commentCount` : nombre de commentaires de la tâche.
-- Les compteurs de l’API ne comptent **pas** la description. Dans les tableaux du web, une description remplie compte pour un commentaire (`commentTotal`) ; la colonne des commentaires montre l’icône et le nombre, dans tous les tableaux.
+- Les compteurs de l’API ne comptent **pas** la description. Écran (colonne « Commentaires », où une description remplie compte pour un) : voir [Commentaires](../../features/cross-cutting/comments.md#colonne--commentaires-).
 
 ## Commentaires de tâche et GitHub
 

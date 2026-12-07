@@ -107,7 +107,7 @@ Source : `packages/shared/src/dashboards/task-filter-translation.ts`. Les filtre
 
 ### Périodes calendaires (`calendarRange`)
 
-`month:0` = mois courant, `month:-1` = mois précédent, `month:AAAA-MM-JJ` = le mois de ce jour (idem trimestre, année). Le résultat est `[premier jour, lendemain du dernier jour]`. Dans l’éditeur, un diagramme de facturation ou de trésorerie avec une période glissante est ramené à l’année courante.
+`month:0` = mois courant, `month:-1` = mois précédent, `month:AAAA-MM-JJ` = le mois de ce jour (idem trimestre, année). Le résultat est `[premier jour, lendemain du dernier jour]`. Écran : voir [Éditeur de diagramme](../../features/resources/dashboards.md#champs).
 
 ## Règles de calcul (web)
 

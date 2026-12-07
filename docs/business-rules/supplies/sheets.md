@@ -13,7 +13,7 @@ Règles des fiches (listes d'éléments réutilisables), de leurs catégories, d
 | `Checklist`     | Liste à cocher d'une occurrence de routine ou d'évènement (`occurrenceDate`), ou d'une tâche.                                                                                                     |
 | `ChecklistItem` | Élément d'une liste à cocher : produit ou libellé, catégorie, quantité, unité, note, sources, consommable, `checkedAt`.                                                                           |
 
-Une fiche « consommable » (recette) est consommée quand elle sert ; un élément non consommable (valise) revient. Un élément est consommable par défaut (schéma et GraphQL) ; dans une liste à cocher, une ligne faite depuis les fiches l'est si l'une de ses parts l'est, et le web ajoute les éléments saisis à la main comme non consommables.
+Une fiche « consommable » (recette) est consommée quand elle sert ; un élément non consommable (valise) revient. Un élément est consommable par défaut (schéma et GraphQL) ; dans une liste à cocher, une ligne faite depuis les fiches l'est si l'une de ses parts l'est. Écran (ajout à la main d’un élément non consommable) : voir [Fiches](../../features/supplies/sheets.md#liste-à-cocher).
 
 ## Validation
 
@@ -46,7 +46,7 @@ Fiche (`sheetSchema`) :
 
 Catégorie de fiches (`sheetCategorySchema`) : libellé requis, 250 caractères au plus, unique dans l'espace (« Une catégorie porte déjà ce libellé. ») ; couleur `#rrggbb` requise (« Couleur invalide (format #rrggbb). »).
 
-Multiplicateur (`sheetMultiplierSchema`) : strictement positif (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. »). Le web propose de 0,25 à 999 avec 2 décimales.
+Multiplicateur (`sheetMultiplierSchema`) : strictement positif (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. »). Écran : voir [Fiches](../../features/supplies/sheets.md#utiliser-une-fiche).
 
 ## Fiches
 

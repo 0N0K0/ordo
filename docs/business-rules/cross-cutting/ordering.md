@@ -9,7 +9,7 @@ Voir aussi : [core](../../shared/cross-cutting/core.md), [tables](../../shared/c
 - Les éléments ordonnables ont un champ `position` (entier). L'ordre manuel est `BY_POSITION` : par position, puis par libellé à position égale, partout.
 - Listes de personnes (clients, tiers, dossiers de la bibliothèque) : par position puis par nom (`BY_POSITION_NAME`).
 - Listes sans libellé (liens de fiches, abonnements d'agenda, documents de la bibliothèque) : par position seule (`BY_POSITION_ONLY`).
-- Côté web, `byPosition` trie par position.
+- `byPosition` (code partagé) trie par position.
 
 ## Ajout
 
@@ -34,12 +34,12 @@ Arbres de réglages (`treeListService`) : catégories de routines, de courses, d
 - Le parent doit exister (« X parente introuvable. » selon le message du domaine) et ne peut pas être l'élément ni un de ses descendants (message de boucle du domaine, ex. « Une zone ne peut pas être dans elle-même. ») : `assertTreeParent`, via `isUnderOrSelf`.
 - Un parent archivé ne reçoit pas de nouvel enfant (les enfants existants restent).
 - `move(id, parentId, index)` : change de parent (si différent), puis place à l'index parmi les nouveaux frères ; sans index, l'élément reste en dernier.
-- Glisser-déposer d'un arbre de réglages ou de projets : position relative `BEFORE`, `AFTER` ou `INSIDE` (`TreePlace` du web).
+- Déplacement dans un arbre de réglages ou de projets par position relative : `BEFORE`, `AFTER` ou `INSIDE` (écran : glisser-déposer, voir [Arbres](../../web/components/tree.md#principes)).
 - Supprimer un élément d'arbre de réglages fait **remonter ses enfants** d'un niveau, sous son parent (`deleteTreeNode`). Exceptions : un lieu supprime ses zones (cascade de la base) ; un projet supprime tout son sous-arbre ; une tâche et une routine suppriment ou remontent leurs sous-éléments selon le choix (`deleteTreeItems`, voir [Tâches](../activities/tasks.md), [Routines](../activities/routines.md)).
 - Sélection dans un arbre (tâches, routines) : seuls les éléments du haut sont traités, un élément sous un autre sélectionné le suit (`topmostIds`).
 - Projets : profondeur maximale `MAX_PROJECT_DEPTH` = 5 niveaux.
 - Lieux : un lieu de premier niveau (avec adresse) ne devient jamais une zone et inversement (« Un lieu garde son adresse : il ne peut pas devenir une zone. », « Une zone n’a pas d’adresse : elle ne peut pas devenir un lieu. »).
-- Tout élément d'un arbre s'affiche par son chemin complet, dans les choix comme dans les cellules : « Maison › Étage › Chambre » (`pathOf`, séparateur `LEVEL`).
+- Chemin complet d'un élément d'arbre : `pathOf`, séparateur `LEVEL` (« Maison › Étage › Chambre ») ; écran : voir [Arbres](../../web/components/tree.md#principes).
 
 ## Ordre choisi à la main dans les tableaux
 

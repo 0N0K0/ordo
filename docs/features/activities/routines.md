@@ -76,6 +76,7 @@ Recherche : « Rechercher (libellé, description, lieu) ».
 - À venir : la date de la prochaine fois en gris (ou « — »).
 - Une flèche indique une occurrence reportée ou avancée ; l'infobulle donne « Prochaine fois : … » (ou « Plus d'occurrence à venir ») et le jour prévu à l'origine.
 - Une routine « à faire » dont un évènement occupe les assignés maintenant passe « à venir ».
+- L'échéance montrée est l'échéance réelle ; quand elle diffère de celle de la règle, l'infobulle le dit : « Échéance du mer. 2 déc., hors créneaux » (règle : [Échéance réelle](../../business-rules/activities/routines.md#échéance-réelle)).
 
 Les lignes faites et archivées sont estompées ; le libellé d'une routine faite est barré.
 
@@ -87,6 +88,7 @@ Les lignes faites et archivées sont estompées ; le libellé d'une routine fait
 - Une fois cochée, une horloge à côté du bouton, « Changer l’heure de réalisation » (infobulle « … (faite le 5 nov. à 08:12) »), ouvre le même formulaire à l'heure où elle a été faite, bouton « Changer l’heure » ; toast « Heure de réalisation changée. » avec « Annuler ».
 - Le même bouton, son formulaire et son horloge partout où une routine se coche : tableau, en-tête du panneau, carte de l'accueil, panneau de l'occurrence dans l'agenda, lignes de « Ma journée » (un jour passé, « Faite le » propose ce jour-là : à l'heure prévue du moment, sinon à l'heure de maintenant) ; « Marquer comme faite » d'un rappel qui sonne ouvre le même formulaire dans le panneau latéral (titre : la routine, et son moment quand elle en a plusieurs).
 - Le jour et l'heure acceptés : n'importe quel moment passé, même avant l'ouverture de l'occurrence.
+- Le bouton coche l'occurrence qu'il montre : l'occurrence en cours dans le tableau, le panneau, l'accueil et un rappel ; celle du jour affiché dans l'agenda et « Ma journée ». Les routines sont relues au retour du focus et au changement de jour à Paris (même une page restée ouverte sans le focus) : l'occurrence montrée, donc cochée, est celle du jour.
 - Deux occurrences dues le même jour : le bouton coche, décoche ou change celle qu'il montre, et « Annuler » la remet comme elle était.
 - L'horloge garde sa place quand la routine est à faire : le libellé ne bouge pas quand on la coche. Échap dans le calendrier du sélecteur ne ferme que lui ; Échap dans le formulaire le ferme sans cocher (le panneau dessous reste ouvert).
 - Une routine à plusieurs moments a un petit bouton d’état par moment (infobulle « Marquer comme faite (7:00–9:00) », « (fois 2) »…), chacun coché à part ; les moments facultatifs ont un contour en pointillés (« …, facultatif »).
@@ -136,6 +138,8 @@ Barre de sélection (« 3 routines sélectionnées ») : « Cocher » / « Déco
 ### Champs hérités
 
 Une sous-routine hérite de sa parente ([Héritage](../../business-rules/activities/routines.md#héritage)) : dans le tableau, la valeur héritée est grisée, en italique, avec l’infobulle « Hérité de « … » » (projet, catégories, priorité, assignés, bénéficiaires, lieu, créneaux, « Ouverture », première fois, répétition, horaires) ; dans le panneau et le formulaire de création, la valeur grisée avec « Hérité de « … » » et « Vider » dessous, « Vidé exprès » ou « Rétablir l’héritage » (enregistré aussitôt dans le panneau, en une fois : la valeur de la parente, même vide, et le champ de nouveau hérité) ; le « Quand » est grisé en bloc, « En partie hérité de « … » : répétition, moments » quand une partie seulement l’est, avec « Rétablir l’héritage ». Filtres, tris, groupes et export lisent la valeur héritée.
+
+Une valeur vide de la parente (aucune priorité, aucun projet, un moment sans heure) est reprise telle quelle par « Rétablir l’héritage » ; « Vider » (pas pour la première fois ni la répétition) laisse une priorité, un projet ou une heure à aucun (jamais un texte vide). Une occurrence liée par une exception de sa parente n'a pas d'action de modification (menu de la routine, « Ma journée », panneau de l'occurrence dans l'agenda : lecture seule, avec le message du refus) mais « Modifier dans la routine parente », qui ouvre la parente ; une occurrence dont la parente change seulement les heures garde ses actions (elles créent une exception à elle ce jour-là). Une nouvelle sous-routine montre les valeurs de sa parente grisées, sa première fois comprise, et les enregistre toutes héritées, exceptions comprises (aucune exception propre).
 
 Archiver une routine archive aussi ses sous-routines ; la restaurer restaure celles archivées avec elle, et ses parentes archivées (comme les tâches).
 

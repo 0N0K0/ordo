@@ -168,7 +168,7 @@ Une tâche d’une arborescence liée a un état GitHub (`githubState`, `githubT
 
 ### Envoyer sur GitHub
 
-`sendTasksToGithub(ids)` (« Envoyer sur GitHub », menu d’une tâche et barre de sélection) envoie sur demande des tâches pas sur GitHub, y compris celles que la synchronisation n’envoie pas (créées avant la liaison sans `pushExisting`, retirées du tableau, même après une nouvelle liaison à un autre tableau). Contrôles, tâche par tâche (`githubSendRefusal`, `githubSendable` de l’API), dans cet ordre :
+`sendTasksToGithub(ids)` (écran : voir [GitHub](../../features/cross-cutting/github.md#envoyer-sur-github)) envoie sur demande des tâches pas sur GitHub, y compris celles que la synchronisation n’envoie pas (créées avant la liaison sans `pushExisting`, retirées du tableau, même après une nouvelle liaison à un autre tableau). Contrôles, tâche par tâche (`githubSendRefusal`, `githubSendable` de l’API), dans cet ordre :
 
 | Cas                                                  | Message                                                                                                              |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |

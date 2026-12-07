@@ -11,7 +11,7 @@ Voir aussi : [Personnes](people.md), [Erreurs](errors.md), [Tâches de fond](bac
 - Un espace PRO ne devient personnel que s'il n'a ni clients, ni documents de facturation, ni documents importés : « Cet espace a des clients ou des documents de facturation : il ne peut pas devenir personnel. ».
 - Condition de créneaux des tâches et routines : la même en PRO et en PERSO, sans condition n'importe quand ; les heures de travail de l'espace PRO ne jouent pas sur ce qui est faisable (voir [Agenda](../activities/calendar.md#condition-de-créneaux-des-tâches-et-routines)).
 - Les factures récurrentes ne sont émises que dans les espaces PRO.
-- Mots du web : « équipe » en PRO, « foyer » en PERSO (membres, voir [Personnes](people.md)).
+- Mots : « équipe » en PRO, « foyer » en PERSO (membres, voir [Personnes](people.md) et [Nommage](naming.md#mots-employés)).
 
 ### Création, modification, suppression
 
@@ -33,7 +33,7 @@ Voir aussi : [Personnes](people.md), [Erreurs](errors.md), [Tâches de fond](bac
 
 - **Agendas** : un espace peut afficher en lecture seule un agenda d'un autre espace (abonnement, `CalendarSubscription`, unique par agenda) ; on ne s'abonne pas à son propre agenda (« Ce calendrier appartient déjà à cet espace. »).
 - **Créneaux** : un espace peut afficher en lecture seule un type de créneaux d'un autre espace, ou ses créneaux sans type (`WorkScheduleSubscription`) ; pas ses propres créneaux (« Ces créneaux appartiennent déjà à cet espace. ») ; couleur et affichage réglables côté abonné. Une condition de créneaux de tâche ou de routine peut citer les créneaux et types d'un autre espace, abonné ou non ; elle note un tel type `ws:<espace>:<type | default>` (comme les abonnements).
-- **Notifications d'ailleurs** : le web interroge les espaces non ouverts (toujours leurs alarmes et les rappels de leurs tâches, routines et évènements ; leurs nouveaux mails s'ils l'ont choisi) et affiche leurs notifications avec un lien vers l'espace (`ElsewhereNotifier`).
+- **Notifications d'ailleurs** : les espaces non ouverts notifient toujours leurs alarmes et les rappels de leurs tâches, routines et évènements, et leurs nouveaux mails s'ils l'ont choisi (réglage de l'espace). Écran : voir [Espaces](../../features/cross-cutting/workspaces.md#notifications-dun-espace-fermé).
 - Supprimer l'espace source supprime ses abonnements (cascade).
 
 ## Compte et utilisateurs

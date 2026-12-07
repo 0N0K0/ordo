@@ -36,7 +36,7 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 - Créée en dernier parmi ses sœurs ; déplacée sous un autre parent, elle passe en dernier. Déplacement (`moveShoppingCategory`) sous un parent ou à la racine, à un index (dernier sans index), en gardant nom, couleur et références.
 - Le parent doit exister (« Catégorie parente introuvable. ») et ne pas être la catégorie ni une descendante (« Une catégorie ne peut pas être rangée sous elle-même. », sous `parentId`).
 - Rien de nouveau sous un parent archivé (le parent actuel reste valable). Une catégorie archivée ne se modifie ni ne se déplace.
-- Couleur facultative (`#rrggbb`) ; sans couleur, une sous-catégorie prend celle de sa parente (affichage).
+- Couleur facultative (`#rrggbb`) ; l’affichage d’une sous-catégorie sans couleur : voir [Paramètres des achats](../../features/supplies/shopping.md#paramètres-des-achats).
 - Modification (`updateShoppingCategory`, `ShoppingCategoryPatch`) : les champs changés seulement, vérifiés comme la catégorie entière (voir [Ordre](../cross-cutting/ordering.md)).
 - `baseListIds` (100 au plus) : références où elle est proposée. Aucune : toutes. Une sous-catégorie sans référence prend celles de son ancêtre le plus proche qui en a. Une référence archivée ne peut plus être choisie (« Référence introuvable. » si elle n'existe pas) ; celles déjà là restent.
 - Suppression : ses sous-catégories remontent d'un niveau (sous son parent), ses produits, éléments, éléments de fiches, de listes à cocher et articles du stock restent sans catégorie.
@@ -106,7 +106,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 - Tâches : doivent exister et ne pas être archivées (« Tâche introuvable. »).
 - Références : doivent exister et ne pas être archivées (« Référence introuvable. »).
 - La liste reçoit une copie de chaque produit **manquant et non archivé** des références choisies, triés par libellé : libellé, catégorie, magasin, lien, note, quantité, unité, prix, périssable, mode, bénéficiaires, lien `productId`. La date de péremption n'est pas copiée.
-- L'interface ne passe que les références qui ont des manquants ; depuis un projet, elle exige une tâche du projet (« Choisissez une tâche du projet : la liste y apparaît par ses tâches. ») — règle de l'interface, pas de l'API.
+- Une tâche du projet (depuis un projet) et le choix des seules références qui ont des manquants sont demandés par le formulaire, pas par l’API : voir [Nouvelle liste](../../features/supplies/shopping.md#nouvelle-liste).
 
 ### Modification d'une liste
 
@@ -194,7 +194,7 @@ Source : `apps/api/src/services/shopping/stock.ts` (« Remote orders »), `packa
 - Création en dernier parmi les livraisons de la liste ; création refusée si la liste est archivée ; modification, suppression et réception refusées si la liste est archivée (« Livraison introuvable. » si absente).
 - Modification (`updateShoppingDelivery`, `ShoppingDeliveryPatch`) : les champs changés seulement, vérifiés comme la livraison entière (fenêtre, lieu) ; seules leurs colonnes sont écrites (le point avec l'adresse), ses éléments seulement quand ils sont donnés ; rend la livraison.
 - Suppression : ses éléments restent sur la liste, sans livraison.
-- Réception (`setShoppingDeliveryReceived(id, true)`) : `receivedAt` (garde une date déjà mise) ; chaque élément non encore acheté de la livraison est coché acheté (même effets qu'un achat : produit, stock automatique). Renvoie les éléments cochés maintenant (l'interface propose de les mettre en stock). Annuler la réception vide seulement `receivedAt` : les éléments restent achetés.
+- Réception (`setShoppingDeliveryReceived(id, true)`) : `receivedAt` (garde une date déjà mise) ; chaque élément non encore acheté de la livraison est coché acheté (même effets qu'un achat : produit, stock automatique). Renvoie les éléments cochés maintenant (écran : voir [Inventaire](../../features/supplies/stock.md#lien-avec-les-achats)). Annuler la réception vide seulement `receivedAt` : les éléments restent achetés.
 
 ## Commentaires
 

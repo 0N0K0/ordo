@@ -439,7 +439,7 @@ Logique pure, testée sans navigateur (clés de `lib/query-keys`).
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `TimeGrouping` (type)         | `TOTAL`, `DAY`, `TASK`, `ENTRY`.                                                                                            |
 | `BillableTime` (interface)    | Temps à facturer : jour (à Paris, `parisDay`), secondes, description, tâches.                                               |
-| `timeLines(entries, options)` | Lignes facturant du temps (voir [Règles](../../../business-rules/finances/accounting.md#temps-facturé)). `TimeBillingForm`. |
+| `timeLines(entries, options)` | Lignes facturant du temps : temps regroupés (en tout, par jour, par tâche — un temps à plusieurs tâches est partagé à parts égales —, par temps), en heures (2 décimales, arrondi au quart d’heure supérieur en option) ou en jours (3 décimales, heures par jour) ; les descriptions deviennent une liste markdown sans doublon. Règles du temps facturé : [Règles](../../../business-rules/finances/accounting.md#temps-facturé). `TimeBillingForm`. |
 
 Internes : `TimeLineOptions`, `quantityOf` (heures ou jours, arrondi au quart d’heure), `doneList` (descriptions en liste markdown).
 

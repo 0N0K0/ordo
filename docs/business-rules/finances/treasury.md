@@ -13,7 +13,7 @@ Source : `packages/shared/src/accounting/treasury.ts`.
 - Un mouvement, une opération importée ou une valeur de ligne ne peut pas être nul : « Le montant ne peut pas être nul. », « Montant nul. » (import), « La valeur ne peut pas être nulle. » (ligne).
 - Les calculs se font en centimes (`toCents`, `lineCents`, `splitAmounts`) ; l’API stocke des décimaux et renvoie des euros.
 - Les sens existants : `TREASURY_DIRECTIONS = ['IN', 'OUT']` (catégories, budgets).
-- Affichage : une entrée est toujours affichée comme une entrée, en vert avec « + », une sortie comme une sortie, en orange avec « − » (le signe distingue les deux pour qui distingue mal les couleurs ; l'orange d'un retard garde son badge et son triangle). Un total (pied de tableau, groupe, résumé) vaut entrées − sorties, signé. Les montants d'un budget d'une catégorie de sortie (budget, réel, prévu, restant) s'affichent en sortie, avec leur signe réel : un remboursement, ou ce qui manque à un budget dépassé, dans l'autre sens (« +50 € ») ; la barre d'avancement dit aussi le dépassement. Les quantités du stock et des achats suivent les mêmes couleurs et les mêmes signes.
+- Affichage des montants (couleurs, signes, totaux) : voir [Trésorerie](../../features/finances/treasury.md#montants-à-lécran).
 
 ## Comptes
 
@@ -30,7 +30,7 @@ Sources : `apps/api/src/services/treasury/treasury.ts`, schéma `treasuryAccount
 - Modification (`updateTreasuryAccount`) : refusée sur un compte archivé (« Élément archivé… ») ; seuls les champs changés sont envoyés (`TreasuryAccountPatch`), vérifiés comme le compte entier, seuls eux écrits.
 - Suppression : refusée s’il a des mouvements : « Ce compte a des mouvements : archivez-le plutôt. » (la base refuse aussi : `onDelete: Restrict`).
 - Solde d’un compte à un jour (`accountBalance` ; `accountBalances` pour plusieurs comptes en une requête) : 0 avant sa date d’ouverture ; sinon solde d’ouverture + somme des mouvements **réels** datés de la date d’ouverture à ce jour inclus. Les mouvements archivés comptent (argent réel), les prévisions non. Le champ GraphQL `balance` donne le solde d’aujourd’hui (heure de Paris).
-- Archivage : liste de paramètres `TREASURY_ACCOUNT` (date `archivedAt`), seulement par « Archiver » / « Restaurer » ; le formulaire du compte n’a pas de case « Archivé ».
+- Archivage : liste de paramètres `TREASURY_ACCOUNT` (date `archivedAt`), par la mutation générique seulement (voir [Archivage](../cross-cutting/archiving.md)) ; écran : voir [Paramètres de la trésorerie](../../features/finances/treasury.md#paramètres-de-la-trésorerie-barre-latérale).
 - Liste `treasuryAccounts` : non archivés d’abord, puis par position.
 - Un compte archivé n’est plus compté dans le solde global ni dans le prévisionnel ; il ne peut pas être donné à un nouveau mouvement (voir [Éléments archivés](#éléments-archivés-donnés-à-un-mouvement)) ni recevoir un import.
 
@@ -148,7 +148,7 @@ Source : `realizeForecast` (`treasury.ts`), mutation `realizeTreasuryForecast(id
 
 ## Prévisionnel
 
-Source : `treasuryProjection(today, from, until)` (`treasury.ts`). La page web demande `until` = au moins aujourd’hui + 365 jours.
+Source : `treasuryProjection(today, from, until)` (`treasury.ts`). Écran : voir [Onglet « Prévisionnel »](../../features/finances/treasury.md#onglet--prévisionnel-).
 
 ### Mouvements attendus (`items`)
 
@@ -164,7 +164,7 @@ Seuls les comptes **non archivés** sont pris en compte.
 
 - `occurrenceDate` : le jour de la règle d’une occurrence d’une prévision ou d’une facture récurrente (celui où s’écrit son exception) ; `null` pour les autres.
 - `payerName` : client ou tiers du mouvement, client du document (ou nom de client saisi sur un importé).
-- `archived` : le mouvement ou le document est archivé ; il compte quand même (argent réel), seule sa ligne est masquée côté web.
+- `archived` : le mouvement ou le document est archivé ; il compte quand même (argent réel) ; écran : voir [Actions du prévisionnel](../../features/finances/treasury.md#actions-du-prévisionnel).
 - Tri : par date attendue, puis montant décroissant.
 
 ### Solde et courbe
@@ -214,7 +214,7 @@ Source : `treasury-settings.ts`, schéma `treasuryCounterpartySchema`.
 - Émetteur ou destinataire qui n’est pas un client. Champs : `name` (nom de personne, requis, 250 caractères : « Le nom est requis. »), `note` (texte multiligne, 4 000).
 - Création en dernière position ; modification refusée s’il est archivé (seuls les champs changés sont envoyés, `TreasuryCounterpartyPatch`, vérifiés comme le tiers entier, seuls eux écrits) ; suppression : ses mouvements perdent leur émetteur ou destinataire.
 - Liste : non archivés d’abord, puis position et nom.
-- Archivage : liste de paramètres `TREASURY_COUNTERPARTY` (date `archivedAt`), seulement par « Archiver » / « Restaurer » ; pas de case « Archivé » dans le formulaire.
+- Archivage : liste de paramètres `TREASURY_COUNTERPARTY` (date `archivedAt`), par la mutation générique seulement (voir [Archivage](../cross-cutting/archiving.md)) ; écran : voir [Paramètres de la trésorerie](../../features/finances/treasury.md#paramètres-de-la-trésorerie-barre-latérale).
 
 ## Équipe ou foyer (membres)
 
@@ -250,7 +250,7 @@ Source : `treasury-team.ts` (`saveContext`, `contextEphemerides`), `treasury-con
 - Création depuis la trésorerie (`saveTreasuryContext` sans id, depuis la liste « Contextes » ou un champ de ligne) : un type d’éphémérides avec « Sert de contexte au budget », `label` requis (250 caractères), `color` requise, affichage par défaut ; libellé unique parmi les types de l’espace : « Un type porte déjà ce libellé. ». Modification (`saveTreasuryContext` avec id) : celle du type, refusée pour un contexte partagé par un autre espace (« Ce contexte est partagé par un autre espace : modifiez-le dans son agenda. ») et pour un type archivé.
 - Un contexte archivé (son type) n’est plus choisi, celui déjà sur la ligne ou le budget reste (« Élément archivé », `assertContextsActive`) ; un contexte inconnu de l’espace : « Contexte » introuvable.
 - Suppression depuis la liste « Contextes » de la trésorerie : elle retire seulement « Sert de contexte au budget » (et « Partagé entre espaces ») du type, par la même modification que son formulaire (`updateScheduleType`) : le type et ses éphémérides restent, et elle est refusée de la même façon tant qu’une ligne ou un budget a le contexte (`assertKindContextsKept`). Supprimer le type lui-même (réglages de l’agenda) supprime son contexte : ses éphémérides restent, sans type ; les lignes qui avaient le contexte n’en ont plus (`SetNull`), ses budgets sont supprimés (`TreasuryBudget.context` en `onDelete: Cascade`), dans tous les espaces s’il était partagé.
-- Contexte proposé un jour (`contextPlanner`) : celui des éphémérides de contexte qui ont des horaires ce jour-là (journée entière ou heures, répétition et exceptions comprises, éphémérides archivées comprises) quand elles sont toutes d’un seul contexte (deux éphémérides du même contexte n’en font qu’un) ; aucun quand plusieurs contextes couvrent le jour (ce sont deux contextes à la fois, une ligne n’en a qu’un, l’utilisateur choisit) ; aucun hors de toute éphéméride (« Quotidien »). Côté web, les contextes archivés ne sont pas proposés.
+- Contexte proposé un jour (`contextPlanner`) : celui des éphémérides de contexte qui ont des horaires ce jour-là (journée entière ou heures, répétition et exceptions comprises, éphémérides archivées comprises) quand elles sont toutes d’un seul contexte (deux éphémérides du même contexte n’en font qu’un) ; aucun quand plusieurs contextes couvrent le jour (ce sont deux contextes à la fois, une ligne n’en a qu’un, l’utilisateur choisit) ; aucun hors de toute éphéméride (« Quotidien »). Écran : voir [Répartition dépliée](../../features/finances/treasury.md#répartition-dépliée).
 - Comportement admis : un jour couvert par plusieurs contextes, ce qui est attribué automatiquement (le non réparti, le mouvement entier sans lignes, les attendus des factures et avoirs, ci-dessous) n’a pas de contexte et compte en « Quotidien », dans le rapport des budgets comme dans les diagrammes.
 - Changer ou supprimer une éphéméride ne modifie pas les lignes déjà enregistrées.
 - Migration `20261120180000_ephemerides` (données modifiées) : chaque contexte est devenu un type d’éphémérides « Sert de contexte au budget » de son espace (son libellé, suivi de « (contexte) » si un type de l’espace l’avait déjà ; sa couleur, son image, son archivage, placé après les types existants), la ligne du contexte (même id) liée à ce type ; chaque période planifiée est devenue une éphéméride journée entière de ce type, tous les jours de son premier à son dernier, au libellé du contexte, sa note devenant le premier commentaire de l’éphéméride ; les contextes sans période sont des types sans éphéméride ; la table des périodes est supprimée.
@@ -285,7 +285,7 @@ Source : `apps/api/src/services/treasury/treasury-budgets.ts`, schéma `treasury
 - Une part va au budget de son mois, bénéficiaire et contexte pour sa catégorie, ou pour la catégorie parente la plus proche qui en a un. Sans budget, elle est « hors budget » (`budgeted: false`), sous sa propre clé.
 - Ce qui est attendu des factures et avoirs (lignes du prévisionnel hors `FORECAST` / `ACTUAL`, à partir d’aujourd’hui) compte en prévu pour l’utilisateur, dans le contexte proposé ce jour-là (ses éphémérides, `contextPlanner`), dans la catégorie des factures (montant positif) ou des avoirs (négatif) réglée dans les paramètres. Seulement si aujourd’hui est au plus la fin de la période.
 - Lignes renvoyées : `budget` (positif), `actual` et `forecast` (sommes signées), triées par mois puis budgets avant hors budget. Les budgets archivés ne comptent pas : leurs mouvements sont hors budget.
-- Côté web, ce qui est « utilisé » se lit dans le sens de la catégorie (sorties en positif pour une catégorie de sortie).
+- Écran : voir [Onglet « Budgets »](../../features/finances/treasury.md#onglet--budgets-) et [Montants à l’écran](../../features/finances/treasury.md#montants-à-lécran).
 
 ## Prêts
 
@@ -328,7 +328,7 @@ Lecture (`readStatement`, partagée, faite côté web) :
 - Sinon : nouveau mouvement réel (date d’exécution et de valeur = date de l’opération, libellé, montant), sans catégorie, à catégoriser ou répartir ensuite.
 - Tout ou rien (une transaction, `inTransaction`, deux minutes au plus) : une opération refusée (une prévision réalisée ailleurs depuis l'aperçu…) annule tout l'import, rien n'est créé ni réalisé ; le relevé peut être importé de nouveau sans doublon ; un import trop long est annulé de même (« L’import a pris trop de temps : rien n’a été importé. »).
 - Résultat : `{ created, realized }`.
-- La détection des doublons (même montant à 3 jours près) et des prévisions (même montant à 7 jours près, du même compte) est faite côté web, pas par l’API.
+- La détection des doublons et des prévisions à réaliser est faite par l’écran, pas par l’API : voir [Import d’un relevé bancaire](../../features/finances/treasury.md#import-dun-relevé-bancaire-csv).
 
 ## Relevé PDF
 

@@ -122,7 +122,7 @@ Source : `setTasksClosed`.
 - Une tâche se ferme de deux façons : **« Terminée »** (« Fermer », `closeReason` `COMPLETED`, par défaut) ou **« Annulée »** (« Annuler », `NOT_PLANNED`, comme une issue GitHub fermée « not planned »). Fermer pose `closedAt` à maintenant ; une tâche déjà fermée **garde sa date de fermeture** et prend la nouvelle façon (une tâche terminée annulée ensuite). Rouvrir vide `closedAt` et `closeReason`, quelle que soit la façon.
 - Fermer, annuler ou rouvrir ne change pas le statut (les règles de l’espace peuvent le faire).
 - Une tâche fermée, terminée ou annulée, ne bloque plus les tâches qu’elle bloque, n’est jamais en retard et compte comme faite (avancement des jalons, sprints, sous-tâches).
-- Affichage : une tâche terminée est atténuée ; une tâche annulée est atténuée et **barrée** ; l’icône d’état les distingue (coche violette, cercle barré gris).
+- Écran (tâche terminée ou annulée atténuée, annulée barrée, icône d’état) : voir [Tâches › États particuliers](../../features/activities/tasks.md#états-particuliers).
 
 ## Historique des statuts
 
@@ -218,12 +218,8 @@ Source : `effectiveTask` (`packages/shared/src/tasks/task-inheritance.ts`, sur `
   - `updateTask` : `inherit` (champs hérités à nouveau, « Rétablir l’héritage ») et `clear` (champs vidés exprès, « Vider ») ; un champ auquel une valeur est donnée (`null` compris) devient propre.
   - `bulkUpdateTasks` : `inheritFields`, `clearFields`, même règle ; des assignés ajoutés ou retirés à des assignés hérités partent de ceux que la tâche suit, qui deviennent propres.
   - GitHub reçoit les valeurs suivies (priorité, jalon, assignés, héritées comprises) ; l’échéance seulement si elle a été saisie sur une tâche (la sienne, ou celle d’un parent dont elle hérite, en remontant la chaîne), jamais celle d’un jalon, d’un projet ou d’un sprint, même par un parent ; une valeur reçue de GitHub devient propre ; une sous-tâche détachée de son parent par GitHub perd son parent (ci-dessus), une tâche placée sous un parent par GitHub hérite de ses champs vides (voir [GitHub](../cross-cutting/github.md#correspondances-et-cas-particuliers)).
-- **Écrans** :
-  - Partout (cellules du tableau, panneau, formulaire de création), un champ hérité montre la valeur suivie, **grisée**, avec « Hérité de « #12 … » » sous le champ (en infobulle dans une cellule). Les dates héritées montrent celle du parent ; sans date du parent, la date du jalon, du projet ou du sprint reste affichée à la place du champ vide (« 12 nov. 2026 (jalon) »).
-  - Taper ou choisir une valeur rend le champ propre. « Vider » (sous un champ hérité, sauf le projet) le vide exprès : « Vidé exprès », sans valeur, pas grisé. « Rétablir l’héritage » (sous un champ propre ou vidé d’une sous-tâche) le refait hériter. Chaque action est enregistrée aussitôt, comme tout champ du panneau.
-  - Tableau : le menu « … » d’une sous-tâche et la barre des tâches cochées offrent « Héritage… » : un formulaire du panneau latéral donne, champ par champ, « Inchangé », « Rétablir l’héritage » ou « Vider » (`inheritFields` / `clearFields`), avec « Annuler » dans le toast (« Héritage changé pour 3 tâches. ») ; les tâches sans parent restent comme elles sont. Annuler une modification en masse d’un champ qui était hérité ou vidé le remet hérité ou vidé. Annuler « Héritage… » redonne à chaque champ son état d’avant, valeurs propres archivées depuis comprises (`updateTask` avec `restoring`), et un projet propre redevient propre avant d’être rendu par un transfert (ses sous-tâches qui étaient dans un autre projet que leur parent retournent dans le leur, niveau par niveau).
-  - Nouvelle sous-tâche : le formulaire montre les valeurs du parent grisées et envoie la liste des champs encore hérités (`inheritedFields`) ; choisir un autre parent reprend les siennes.
-  - Filtres, tris, groupes et export lisent la valeur suivie (`taskRow`).
+- **Annuler** une modification en masse d’un champ qui était hérité ou vidé le remet hérité ou vidé. Annuler « Héritage… » redonne à chaque champ son état d’avant, valeurs propres archivées depuis comprises (`updateTask` avec `restoring`), et un projet propre redevient propre avant d’être rendu par un transfert (ses sous-tâches qui étaient dans un autre projet que leur parent retournent dans le leur, niveau par niveau).
+- Écran (valeur suivie grisée, « Vider », « Rétablir l’héritage », « Héritage… », nouvelle sous-tâche) : voir [Tâches › Champs hérités](../../features/activities/tasks.md#champs-hérités).
 - **Validation** sur les valeurs suivies : arborescence de projets du parent, jalon et sprints de l’arborescence du projet suivi, assignés propres parmi les contributeurs du projet suivi.
 - **Lu partout où le champ compte** : « faisable maintenant » (ouverture, condition, horaires, assignés), avertissement d’un chrono hors des moments prévus (condition, horaires, assignés), rappels et notifications hors de l’app (dates), liens avec un évènement (assignés en commun), transformation en routine, dates suivies. La copie (« Dupliquer ») garde la liste : la copie hérite comme sa source.
 
@@ -275,7 +271,7 @@ Tâches ouvertes de l’espace dont le premier jour à faire (`isTaskOpenOn`, `t
 
 Une tâche ouverte qui n’est pas faisable a une raison, la première qui échoue dans cet ordre, tirée du même calcul : « pas encore à faire » (`NOT_OPEN`, premier jour à faire après aujourd’hui : « Ouverture », ou « Début » à venir après elle), « hors de ses horaires » (`OUTSIDE_HOURS`), « hors de ses créneaux » (`OUTSIDE_SLOTS`, la condition de créneaux), « indisponible » (`UNAVAILABLE`, un créneau « Indisponible » de l’espace tient le moment), « assigné occupé » (`ASSIGNEE_BUSY`, un évènement occupe un assigné). Les horaires sont testés avant la condition, la condition avant les créneaux indisponibles (`conditionBlockAt`). Libellés : `TASK_WAIT_REASON_LABELS`.
 
-Une tâche fermée n’est ni faisable maintenant ni plus tard : la colonne « Faisable maintenant » est vide pour elle (ni « oui » ni « non » ne la gardent, groupe « Sans valeur », vide à l’export) et la carte « Tâches » de l’accueil la laisse de côté. Les autres tâches se groupent en « Maintenant » (faisables) puis « Plus tard ».
+Une tâche fermée n’est ni faisable maintenant ni plus tard. Les autres tâches se groupent en « Maintenant » (faisables) puis « Plus tard ». Écran : voir [Tâches › Filtres](../../features/activities/tasks.md#filtres).
 
 ## Pas de récurrence
 
@@ -352,13 +348,13 @@ Source : `releaseProjectTasks` (par `releaseProjects`), appelé par `deleteProje
 
 ## Duplication
 
-Source : `duplicateTask` (« Dupliquer » : la copie est enregistrée tout de suite, puis son panneau s’ouvre ; ses valeurs : `copiedTaskValues`, `services/tasks/task-copy.ts`).
+Source : `duplicateTask` (« Dupliquer » : la copie est enregistrée tout de suite ; ses valeurs : `copiedTaskValues`, `services/tasks/task-copy.ts`).
 
 - Copie tous les champs (libellé, description, projet, statut, priorité, type, effort, « Durée », dates, « Ouverture » / « Échéance », rappels, temps morts, condition de créneaux, horaires, lieu et son point, liens, parent, jalon, sprints), les assignés, bénéficiaires, étiquettes, minuteurs enregistrés, documents (ceux de projet de sa propre arborescence) et les liens de blocage et de relation de sa propre arborescence de projets (un ancien lien hors d’elle, gardé tant que la tâche ne change pas d’arborescence, n’est pas copié). **Pas** les commentaires, ni l’état fermé, ni le lien GitHub.
 - La copie est ouverte ; une copie dont le statut est « Annulé » est fermée comme annulée par la [règle de l’espace](task-automations.md#règles-du-statut--annulé-), comme toute tâche créée avec ce statut.
 - La copie s’appelle « … (copie) » (`copyName`, 250 caractères au plus) ; elle est placée sous le même parent, à la fin de l’ordre manuel ; elle reçoit un nouveau numéro (base).
 - Avec `includeSubtasks`, le sous-arbre est copié niveau par niveau sous la copie (les sous-tâches copiées gardent leur libellé, assignés, bénéficiaires, étiquettes et sprints, pas leurs liens de blocage ou de relation). Les sous-tâches archivées ne sont pas copiées, ni les leurs.
-- Une tâche archivée n’est pas copiée (« Élément archivé : restaurez-le pour le modifier. ») : l’interface ne propose la duplication que sur les tâches non archivées.
+- Une tâche archivée n’est pas copiée (« Élément archivé : restaurez-le pour le modifier. »). Écran : voir [Tâches › Fermer, dupliquer, transférer, archiver, supprimer](../../features/activities/tasks.md#fermer-dupliquer-transférer-archiver-supprimer).
 
 ## Transformer en routine
 
