@@ -62,6 +62,8 @@ vi.mock('../src/services/accounting/accounting-documents', () => ({
   findDocument: async () => ({ id: 'template' }),
   // The model: issued on 10 November, due 30 days later.
   editableFields: async () => ({ issueDate: '2026-11-10', dueDate: '2026-12-10' }),
+  // A model without lines here: nothing to take out.
+  withoutDeductions: <T>(fields: T): T => fields,
   latestIssueDate: async () => fake.latest,
   createDocument: async (_type: string, fields: { issueDate: string; dueDate: string | null }) => {
     if (fake.changedMeanwhile) fake.row = { ...fake.row, nextDate: fake.changedMeanwhile };

@@ -112,7 +112,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 
 - Une facture d’acompte ne se crée pas directement : « Une facture d’acompte s’établit à partir d’un devis. » (mutation `createAccountingDocument`).
 - Client, service, contact, projet (`assertParties`) : un client, un contact ou un projet archivé est refusé, sauf s’il est déjà celui du document (ou copié d’un document source) ; « Ce service n’appartient pas au client. », « Ce contact n’appartient pas au client. ».
-- Déductions (`assertDeductions`) : chaque acompte déduit doit exister (« Facture d’acompte » introuvable), être une facture d’acompte définitive (« Seule une facture d’acompte validée peut être déduite. ») du même client (« Cette facture d’acompte est celle d’un autre client. »).
+- Déductions (`assertDeductions`) : chaque acompte déduit doit exister (« Facture d’acompte » introuvable), être une facture d’acompte définitive (« Seule une facture d’acompte validée peut être déduite. ») du même client (« Cette facture d’acompte est celle d’un autre client. ») ; le modèle d’une facture récurrente ne déduit pas d’acompte (« Une facture récurrente ne déduit pas d’acompte : il ne se déduit qu’une fois. », `TEMPLATE_DEDUCTION`, quand ses lignes changent) ; une facture émise d’un modèle n’en reprend aucune déduction. Ce qui reste d’un acompte n’est vérifié qu’à la validation : deux brouillons peuvent déduire le même acompte.
 - Chronologie (`assertChronology`) : un brouillon ne peut pas être daté avant le dernier document définitif du même type, documents importés compris : « La date ne peut pas précéder celle de la dernière facture (12/10/2026). » (« le dernier devis », « la dernière facture d’acompte », « le dernier avoir »). Un modèle de récurrente n’est pas contrôlé. La requête `latestDocumentDate` donne cette date au formulaire.
 - Modification (`updateDocument`) : brouillons et modèles seulement (« Un document définitif ne peut plus être modifié : corrigez-le par un avoir. ») ; refusée sur un document archivé, et sur le modèle d’une récurrente archivée. Seuls les champs changés sont envoyés (`updateAccountingDocument`, `AccountingDocumentPatch` ; les lignes sont un seul champ) ; l’API repart du document tel qu’enregistré avec ces champs et le vérifie comme le document entier (son schéma), mais ne fait les contrôles qui lisent la base que pour les champs donnés : client, service, contact et projet (`assertParties`) quand l’un d’eux est donné ; déductions quand les lignes ou le client le sont ; chronologie quand la date l’est (elle est de toute façon vérifiée à la validation) ; temps facturé quand il l’est. Elle n’écrit que les colonnes de ces champs (l’acompte, sa valeur et son type ensemble) ; les lignes, données, sont toutes remplacées ; les totaux ne sont recalculés et écrits que quand les lignes, la remise globale ou l’application de la TVA changent. Elle rend le document enregistré.
 - Suppression (`deleteDocument`) : brouillons seulement (« Seuls les brouillons peuvent être supprimés. ») et pas si d’autres documents ont été créés à partir de lui (« D’autres documents ont été créés à partir de ce brouillon. »). Lignes et pièces jointes sont supprimées avec lui (cascade). Un document définitif ne se supprime jamais ; il s’archive.
@@ -139,6 +139,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 - le nom de la société est requis (« Renseignez le nom de votre société (Paramètres › Société) avant de valider. ») ;
 - au moins une ligne chiffrée (« Le document n’a aucune ligne chiffrée. ») ;
 - total TTC positif ou nul (« Le total ne peut pas être négatif : établissez plutôt un avoir. ») ;
+- une facture (ou une facture d’acompte) ne déduit pas plus que ce qui reste de chaque acompte, par taux (celui que compte le document : aucun sans TVA), une fois comptées les déductions des documents définitifs (`assertDeductedLeft`, `deductibleDeposits` avec `finalOnly` : un autre brouillon ne la bloque pas ; vérifié dans la transaction de la validation, les acomptes déduits verrouillés : deux documents validés en même temps ne déduisent pas deux fois le même acompte ; un devis n’est pas vérifié) : « L’acompte F2600012 n’a plus que 200,00 € HT à déduire. » (« … au taux de 20 % de TVA. » quand il reste à plusieurs taux), « L’acompte F2600012 est déjà déduit en entier. » (`DEDUCTED_TOO_MUCH`), ou, quand il ne reste qu’à un autre taux, « L’acompte F2600012 n’a rien à déduire au taux de 20 % de TVA. » (`DEDUCTED_RATE_ABSENT`) ; un avoir rend ses déductions, il n’est pas vérifié ;
 - dans une transaction, la ligne `DocumentSequence` (espace, type, année de la date du document) est créée si besoin puis verrouillée (`FOR UPDATE`) : deux validations n’obtiennent jamais le même numéro ; la chronologie est revérifiée sous le verrou ;
 - compteur = max(prochain numéro enregistré, plus grand compteur déjà attribué + 1) ; au-delà de 99 999 : « Numérotation épuisée pour cette année. » ;
 - numéro (`documentNumber`) : préfixe + année sur deux chiffres + compteur sur cinq chiffres (« F2600042 ») ; unique par espace ;
@@ -148,7 +149,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 
 Compteur déjà attribué (`usedCounter`) : plus grand compteur des documents d’Ordo du type et de l’année, et des documents importés du même type dont le numéro suit le même format (« F26 » + 5 chiffres) : Ordo continue après eux.
 
-Réglage (`setSequenceStart`, mutation `setDocumentSequence`) : prochain numéro entier de 1 à 99 999 (« Numéro invalide (1 à 99 999). »), jamais en dessous des numéros attribués (« Les numéros jusqu’à N sont déjà attribués. »). `documentSequences(year)` renvoie pour chaque type le prochain numéro (au moins le minimum) et ce minimum (`apps/api/src/services/accounting/company.ts`).
+Réglage (`setSequenceStart`, mutation `setDocumentSequence`) : prochain numéro entier de 1 à 99 999 (« Numéro invalide (1 à 99 999). »), jamais en dessous des numéros attribués (« Les numéros jusqu’à N sont déjà attribués. »). Un numéro plus grand que le suivant laisse un trou dans la numérotation de l’année : il est accepté (la reprise d’une numérotation commencée ailleurs), l’écran avertit dès que des numéros de l’année sont déjà attribués. `documentSequences(year)` renvoie pour chaque type le prochain numéro (au moins le minimum) et ce minimum (`apps/api/src/services/accounting/company.ts`).
 
 ## Documents créés à partir d’un autre
 
@@ -158,7 +159,8 @@ Réglage (`setSequenceStart`, mutation `setDocumentSequence`) : prochain numéro
 - seuls : devis → facture ou facture d’acompte, facture ou acompte → avoir (« Ce document ne peut pas être créé à partir de celui-ci. ») ;
 - client, service, contact, projet, période de prestation, référence, TVA, remise générale sont copiés (client et projet gardés même archivés) ; date = celle donnée ;
 - facture depuis un devis : lignes du devis sans ses déductions, plus une déduction « Déjà facturé : F… » par document et par taux pour ce qui a déjà été facturé sur le devis (factures et acomptes définitifs moins leurs avoirs définitifs) ; une déduction d’acompte est liée à son acompte ; conditions, mode de règlement et intérêts de retard du devis repris, échéance recalculée ;
-- avoir : lignes de la facture, objet « Avoir sur la facture F… », conditions par défaut d’un avoir.
+- avoir : lignes de la facture, objet « Avoir sur la facture F… », conditions par défaut d’un avoir ; ses lignes restent modifiables et son total n’est pas plafonné à celui de la facture (un geste commercial), seul ce qui est dû au client l’est ([Paiements et soldes](#paiements-et-soldes)).
+- « Dupliquer » (`duplicateDocument`) : copie en brouillon du même type, sans ses déductions d’acompte (un acompte ne se déduit qu’une fois, `withoutDeductions`) ; le modèle d’une facture récurrente est copié de même.
 
 Montant déjà facturé sur un devis (`invoicedAmounts`, champ `invoicedNet`, calculé en une requête pour tous les devis d'une liste) : somme HT des factures et acomptes définitifs issus du devis moins leurs avoirs définitifs.
 
@@ -167,8 +169,8 @@ Montant déjà facturé sur un devis (`invoicedAmounts`, champ `invoicedNet`, ca
 `createDepositInvoice` (mutation `createDepositInvoice`) :
 
 - pourcentage strictement positif et au plus 100 (« Pourcentage d’acompte invalide (plus de 0 et jusqu’à 100 %). ») ; 30 % par défaut via `createDocumentFrom` ;
-- depuis un devis d’Ordo : définitif (« Une facture d’acompte s’établit à partir d’un devis validé. »), non archivé ; une ligne « Acompte de 30 % pour le devis D2600004 de 5 100,00 € HT du 12/10/2026 » (unité « Acompte ») au pourcentage du total HT ; un devis à plusieurs taux donne une ligne par taux (« Part soumise à la TVA à 20 % ») ; conditions du devis reprises ; objet du devis ou « Acompte — devis D… » ;
-- depuis un devis importé : il doit être un devis (« Une facture d’acompte s’établit à partir d’un devis. ») rattaché à un client (« Rattachez d’abord le devis importé à un client. »), non archivé ; une seule ligne au taux usuel le plus proche de TVA/HT (20, 10, 8,5, 5,5, 2,1, 0) ; TVA applicable si le devis a de la TVA ; lien `importedSourceId`.
+- depuis un devis d’Ordo : définitif (« Une facture d’acompte s’établit à partir d’un devis validé. »), non archivé ; une ligne « Acompte de 30 % pour le devis D2600004 de 5 100,00 € HT du 12/10/2026 » (unité « Acompte ») au pourcentage du total HT ; un devis à plusieurs taux donne une ligne par taux, dont la somme est le pourcentage de ses bases positives (`percentSplit` : le plus gros taux prend l’arrondi), le montant que l’écran annonce, sauf si une base est négative (« Part soumise à la TVA à 20 % ») ; conditions du devis reprises ; objet du devis ou « Acompte — devis D… » ;
+- depuis un devis importé : il doit être un devis (« Une facture d’acompte s’établit à partir d’un devis. ») rattaché à un client (« Rattachez d’abord le devis importé à un client. »), non archivé ; une seule ligne au taux usuel le plus proche de TVA/HT (`VAT_RATES` : 20, 10, 5,5, 2,1, 0, ceux que l’éditeur propose) ; TVA applicable si le devis a de la TVA ; lien `importedSourceId`.
 
 Acomptes à déduire (`deductibleDeposits`, requête `deductibleDeposits`) : acomptes définitifs du client, par taux, moins leurs avoirs définitifs et les déductions des autres documents (brouillons compris, le document en cours exclu) ; une déduction portée par un avoir définitif rend son montant ; seuls les restes positifs sont proposés, du plus ancien au plus récent.
 
@@ -182,7 +184,7 @@ Acomptes à déduire (`deductibleDeposits`, requête `deductibleDeposits`) : aco
 - les changements automatiques donnent le premier statut actif de la catégorie (`statusOf`), sinon un archivé, sinon le statut par défaut recréé ;
 - libellé et couleur suivent `labelFormSchema` ; libellé unique (« Un statut porte déjà ce libellé. ») ; voir [Nommage](../cross-cutting/naming.md) ;
 - le dernier statut d’une catégorie ne peut ni changer de catégorie ni être supprimé (« C’est le dernier statut de sa catégorie : il est nécessaire au suivi automatique. ») ;
-- supprimer un statut donne à ses documents (d’Ordo et importés) le premier autre statut de la même catégorie ;
+- supprimer un statut donne à ses documents (d’Ordo et importés) le premier autre statut actif de la même catégorie, sinon le premier archivé ;
 - un statut archivé reste celui de ses documents mais n’est plus donné (voir [Archivage](../cross-cutting/archiving.md)).
 
 ## Suivi automatique
@@ -272,7 +274,7 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 - client d’Ordo ou nom libre (250) requis (« Choisissez un client ou saisissez son nom. ») ; client et projet archivés refusés sauf s’ils sont déjà les siens ;
 - `label` (250), `note` (markdown, 65 536), totaux HT, TVA, TTC (de −99 999 999 à 99 999 999), devise ISO à trois lettres (« Devise invalide. ») ;
 - `settled` : réglé ou remboursé hors trésorerie, plus attendu ;
-- numéro unique par type dans l’espace (« Un document importé de ce type porte déjà ce numéro. ») ;
+- numéro unique par type dans l’espace (« Un document importé de ce type porte déjà ce numéro. »), jamais celui d’un document d’Ordo (« Ce numéro est déjà celui d’un document d’Ordo. », `NUMBER_GIVEN_BY_ORDO`, à l’import et quand le numéro change) ;
 - modification (`updateImportedDocument`, `ImportedDocumentPatch`) : seuls les champs changés sont envoyés, vérifiés comme le document entier (client et projet relus seulement quand ils sont donnés), seuls eux écrits ; le document enregistré est rendu ;
 - fichier facultatif ; en modification, un nouveau fichier remplace l’ancien (supprimé après coup ; en cas d’échec, le nouveau est supprimé) ; supprimer le document supprime son fichier ;
 - modification, projet, statut et envoi refusés sur un importé archivé ;
@@ -319,7 +321,7 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 - IBAN contrôlé (ISO 13616, modulo 97 : « IBAN invalide. »), BIC 8 ou 11 caractères (« BIC invalide (8 ou 11 caractères). ») ; espaces retirés, majuscules ;
 - conditions de règlement et intérêts de retard : 500 caractères chacun (mentions légales), mode de règlement 250 ;
 - défauts : conditions « À 30 jours », `paymentDays` 30 (0 à 365), mode « Virement bancaire », intérêts « Trois fois le taux d’intérêt légal », autres mentions « Pas d’escompte pour paiement anticipé. », libellé de référence « Référence dossier » (obligatoire, 250), validité des devis 30 jours (1 à 365) ;
-- logo : PNG ou JPEG seulement (« Logo en PNG ou JPEG uniquement. ») ; l’ancien logo est supprimé ;
+- logo : PNG ou JPEG seulement (« Logo en PNG ou JPEG uniquement. ») ; l’ancien logo est supprimé, sauf s’il est celui d’un document définitif : un document validé garde le logo de la société à sa validation (`AccountingDocument.logoId`) ;
 - catégories de trésorerie des paiements de factures et des remboursements d’avoirs : réglées depuis la trésorerie, absentes des documents imprimés.
 
 ## PDF
@@ -343,7 +345,7 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 - factures (380), acomptes (386) et avoirs (381) définitifs embarquent `factur-x.xml` (UN/CEFACT CII D16B, profil EN 16931, relation « Alternative ») et les métadonnées XMP ; pas les devis ni les brouillons ;
 - unités UN/ECE : `C62`, `HUR`, `DAY`, `MON`, `LS` ;
 - catégories de TVA : standard `S`, taux zéro `Z`, exonéré `E` (franchise `VATEX-FR-FRANCHISE` avec la mention, débours `VATEX-EU-79-C`) ;
-- les montants déjà facturés sont des lignes négatives ; la remise générale est une remise de document par taux, comme répartie par les totaux ; un avoir référence sa facture d’origine.
+- les montants déjà facturés sont des lignes négatives ; la remise générale est une remise de document par taux, comme répartie par les totaux ; seul un avoir référence un document précédent, sa facture d’origine (`InvoiceReferencedDocument`) ; une facture ou un acompte issu d’un devis ne cite pas le devis.
 
 ## Export ZIP
 

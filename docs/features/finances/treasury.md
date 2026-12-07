@@ -33,6 +33,8 @@ Ce que l’utilisateur peut faire dans la trésorerie : comptes bancaires, mouve
 
 ### Chiffres clés (4 tuiles)
 
+Dans un espace personnel (sans facturation), « À encaisser » et « En retard » ne sont pas affichées : deux tuiles.
+
 | Tuile                                 | Contenu                                                                                                                                                           |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | « Solde aujourd’hui »                 | Solde de tous les comptes ouverts aujourd’hui (orange si négatif) ; indice : nombre de comptes non archivés (« 2 comptes »).                                       |
@@ -67,7 +69,7 @@ Table unique (`DataTable`, clé de vue `treasury-forecast`, titre « Prévisionn
 | « Origine »          | Badge : « Prévision » (violet), « À venir » (gris, mouvement réel futur), « Facture » (bleu), « Avoir » (orange), « Importé » (cyan), « Récurrente » (sarcelle), centré, trié dans cet ordre. Filtre à choix, groupable.                                                                                                                                            |
 | « En retard »        | Masquée par défaut ; oui / non « En retard » / « Dans le délai » (triangle orange, coche verte), filtre et groupes de ces noms.                                                                                                                                                                                                                                                                                        |
 | Colonnes partagées   | « Compte », « Date de valeur », « Mois de valeur », « Émetteur / destinataire », « Catégories », « Moyen de paiement », « Projet », « Pièces justificatives », « Mouvements liés », « Répétition » (voir [Colonnes partagées des mouvements](#colonnes-partagées-des-mouvements)). Vides pour une ligne sans mouvement (facture due…). |
-| « Montant »          | Signé ; modifiable en place pour un mouvement ; total en pied. Filtre nombre.                                                                                                                                                                                                                                                          |
+| « Montant »          | Signé ; celui de l’occurrence pour une prévision répétée (son autre montant quand elle est modifiée, alors en lecture seule : il se change depuis le menu de l’occurrence) ; modifiable en place pour un mouvement ; total en pied. Filtre nombre.                                                                                                                                                                                                                                                          |
 
 Une catégorie, un moyen de paiement, un tiers, une relation ou un contexte créé à la volée s'ouvre dans le panneau latéral avec le même formulaire que dans les paramètres, couleur et image comprises, le libellé tapé déjà rempli.
 

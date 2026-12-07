@@ -64,7 +64,8 @@ export async function setCompanyLogo(file: File | null): Promise<CompanyProfile>
     logoId = stored.id;
   }
   const updated = await prisma.companyProfile.update({ where: { workspaceId: currentWorkspaceId() }, data: { logoId } });
-  await deleteAttachment(profile.logoId, true);
+  // The former logo stays while a final document prints it.
+  if (profile.logoId && !(await prisma.accountingDocument.count({ where: { logoId: profile.logoId } }))) await deleteAttachment(profile.logoId, true);
   return updated;
 }
 

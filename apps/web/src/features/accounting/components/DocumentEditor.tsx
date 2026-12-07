@@ -572,7 +572,8 @@ function Editor({ document }: { document: AccountingDocument }) {
                           Temps passé
                         </ActionButton>
                       )}
-                      {document.type === 'INVOICE' && (
+                      {/* A deposit is deducted once: never by the model of a recurring invoice. */}
+                      {document.type === 'INVOICE' && !isTemplate && (
                         <DeductDepositMenu
                           clientId={values.clientId || null}
                           documentId={document.id}

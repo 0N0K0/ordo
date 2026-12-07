@@ -17,6 +17,8 @@ import {
   parseDay,
   parseOptionalDay,
   percentOf,
+  percentSplit,
+  VAT_RATES,
   printedDay,
   sumOf,
   toCents,
@@ -42,6 +44,37 @@ import { assertService } from './client-parties';
 import { givenColumns, patchGives } from '../core/patch';
 
 export type DocumentWithLines = AccountingDocument & { lines: AccountingLine[] };
+
+/**
+ * Fields of a document without the lines that deduct a deposit invoice (a copy, the model of a recurring invoice: a
+ * deposit is deducted once).
+ * @param {AccountingDocumentInput} fields Fields.
+ * @returns {AccountingDocumentInput} Fields.
+ */
+export const withoutDeductions = (fields: AccountingDocumentInput): AccountingDocumentInput => ({ ...fields, lines: fields.lines.filter((line) => line.kind !== 'DEDUCTION') });
+
+/** Refusal of a deduction in the model of a recurring invoice. */
+export const TEMPLATE_DEDUCTION = 'Une facture récurrente ne déduit pas d’acompte : il ne se déduit qu’une fois.';
+
+/**
+ * Refusal of a draft that deducts more than what is left of a deposit invoice.
+ * @param {string} number Number of the deposit invoice.
+ * @param {number} left What is left to deduct (cents, excluding VAT).
+ * @param {number | null} [rate] VAT rate named (a deposit left at several rates). Optional. Default = none.
+ * @returns {string} Message.
+ */
+export const DEDUCTED_TOO_MUCH = (number: string, left: number, rate: number | null = null): string =>
+  left > 0
+    ? `L’acompte ${number} n’a plus que ${formatMoney(left)} HT à déduire${rate === null ? '' : ` au taux de ${formatPercent(rate, 3)} de TVA`}.`
+    : `L’acompte ${number} est déjà déduit en entier.`;
+
+/**
+ * Refusal of a draft that deducts a deposit invoice at a VAT rate it has nothing left at (something left at another).
+ * @param {string} number Number of the deposit invoice.
+ * @param {number} rate VAT rate of the deduction.
+ * @returns {string} Message.
+ */
+export const DEDUCTED_RATE_ABSENT = (number: string, rate: number): string => `L’acompte ${number} n’a rien à déduire au taux de ${formatPercent(rate, 3)} de TVA.`;
 
 /**
  * Line fields of a stored line (decimals as numbers).
@@ -359,6 +392,7 @@ export async function updateDocument(id: string, changes: Partial<AccountingDocu
   const touches = (...fields: (keyof AccountingDocumentInput)[]) => patchGives(given, fields);
   const fields = parseDocumentInput({ ...(await editableFields(document)), ...given });
   if (touches('clientId', 'serviceId', 'contactId', 'projectId')) await assertParties(fields, document);
+  if (document.status === 'TEMPLATE' && touches('lines') && fields.lines.some((line) => line.kind === 'DEDUCTION')) throw fieldError('lines', TEMPLATE_DEDUCTION);
   if (touches('lines', 'clientId')) await assertDeductions(fields.lines, fields.clientId);
   if (document.status === 'DRAFT' && touches('issueDate')) await assertChronology(document.type, fields.issueDate, id);
   const timeEntryIds = fields.timeEntryIds;
@@ -396,7 +430,8 @@ export async function deleteDocument(id: string): Promise<void> {
   await prisma.accountingDocument.delete({ where: { id } });
 }
 
-export type Seller = Omit<CompanyProfile, 'id' | 'updatedAt' | 'invoiceCategoryId' | 'creditNoteCategoryId'>;
+/** Seller as printed: the company profile without its links to other rows (its logo is the document's `logoId`). */
+export type Seller = Omit<CompanyProfile, 'id' | 'workspaceId' | 'updatedAt' | 'logoId' | 'invoiceCategoryId' | 'creditNoteCategoryId'>;
 export type Buyer = Awaited<ReturnType<typeof buyerSnapshot>>;
 
 /**
@@ -405,8 +440,8 @@ export type Buyer = Awaited<ReturnType<typeof buyerSnapshot>>;
  */
 export async function sellerSnapshot(): Promise<Seller> {
   const company = await getCompanyProfile();
-  // Treasury settings are no part of the documents.
-  const { id: _id, updatedAt: _updatedAt, invoiceCategoryId: _invoice, creditNoteCategoryId: _creditNote, ...fields } = company;
+  // Treasury settings are no part of the documents; the logo is kept by the document itself (`logoId`).
+  const { id: _id, workspaceId: _workspace, updatedAt: _updatedAt, logoId: _logo, invoiceCategoryId: _invoice, creditNoteCategoryId: _creditNote, ...fields } = company;
   return fields;
 }
 
@@ -436,13 +471,52 @@ export async function buyerSnapshot(document: AccountingDocument) {
   };
 }
 
+/**
+ * A draft validated deducts at most what is left of each deposit invoice, per VAT rate (as the documents count it: none
+ * without VAT), once the deductions of the final documents are counted (another draft does not block it); a credit note
+ * gives deductions back, it is not checked. Read in the transaction of the validation, under its lock: two invoices
+ * validated at the same time never deduct the same deposit twice.
+ * @param {DocumentWithLines} document Draft.
+ * @param {Prisma.TransactionClient} db Transaction.
+ * @returns {Promise<void>}
+ */
+async function assertDeductedLeft(document: DocumentWithLines, db: Prisma.TransactionClient): Promise<void> {
+  if (!isInvoice(document.type) || !document.clientId) return;
+  const deducted = new Map<string, Map<number, number>>();
+  for (const line of document.lines) {
+    if (line.kind !== 'DEDUCTION' || !line.deductedDocumentId) continue;
+    const rates = deducted.get(line.deductedDocumentId) ?? new Map<number, number>();
+    const rate = document.vatApplicable ? fromDecimal(line.vatRate) : 0;
+    rates.set(rate, (rates.get(rate) ?? 0) + toCents(fromDecimal(line.quantity) * fromDecimal(line.unitPrice)));
+    deducted.set(line.deductedDocumentId, rates);
+  }
+  if (!deducted.size) return;
+  // The deposits deducted are locked until the end of the validation: two documents validated at the same time (of any
+  // type or year) never deduct the same deposit twice.
+  await db.$queryRaw`SELECT "id" FROM "AccountingDocument" WHERE "id" = ANY(${[...deducted.keys()]}) FOR UPDATE`;
+  const left = new Map((await deductibleDeposits(document.clientId, document.id, true, db)).map((deposit) => [deposit.id, deposit] as const));
+  for (const [depositId, rates] of deducted) {
+    const deposit = left.get(depositId);
+    const leftOf = (rate: number) => deposit?.remaining.find((item) => item.rate === rate)?.base ?? 0;
+    for (const [rate, amount] of rates) {
+      if (amount <= leftOf(rate)) continue;
+      const number = deposit?.number ?? (await db.accountingDocument.findUnique({ where: { id: depositId }, select: { number: true } }))?.number ?? '';
+      // Something left at another rate only: the rate is the matter, not the amount.
+      if (!leftOf(rate) && deposit?.remaining.length) throw clientError('BAD_USER_INPUT', DEDUCTED_RATE_ABSENT(number, rate));
+      // Left at several rates: the one of the deduction named.
+      throw clientError('BAD_USER_INPUT', DEDUCTED_TOO_MUCH(number, leftOf(rate), (deposit?.remaining.length ?? 0) > 1 ? rate : null));
+    }
+  }
+}
+
 /** Refusal of a final document for a company client without its SIREN nor its SIRET (a mention it must print). */
 export const CLIENT_SIREN_REQUIRED = 'Ajoutez le SIREN ou le SIRET du client (sa fiche) avant de valider.';
 
 /**
  * Makes a draft final: the next number of its type and year is given (numbers follow each other without
- * gap), and the seller and buyer are frozen as printed. A final document cannot be changed any more. Refused for a
- * company client without SIREN nor SIRET (`CLIENT_SIREN_REQUIRED`).
+ * gap), and the seller, its logo (`logoId`) and the buyer are frozen as printed. A final document cannot be changed any
+ * more. Refused for a company client without SIREN nor SIRET (`CLIENT_SIREN_REQUIRED`), and for a draft that deducts
+ * more than what is left of a deposit invoice (`DEDUCTED_TOO_MUCH`, `DEDUCTED_RATE_ABSENT`).
  * @param {string} id Draft id.
  * @returns {Promise<AccountingDocument>} Final document.
  */
@@ -469,6 +543,7 @@ export async function finalizeDocument(id: string): Promise<AccountingDocument> 
       SELECT "nextNumber" FROM "DocumentSequence" WHERE "workspaceId" = ${currentWorkspaceId()} AND "type" = ${document.type}::"AccountingDocumentType" AND "year" = ${year} FOR UPDATE`;
     // Checked again under the lock: another document of the type may have been validated meanwhile.
     await assertChronology(document.type, formatDay(document.issueDate), id, tx);
+    await assertDeductedLeft(document, tx);
     const counter = Math.max(sequence.nextNumber, (await usedCounter(document.type, year)) + 1);
     if (counter > 99_999) throw clientError('BAD_USER_INPUT', 'Numérotation épuisée pour cette année.');
     await tx.documentSequence.update({ where: { workspaceId_type_year: { workspaceId: currentWorkspaceId(), type: document.type, year } }, data: { nextNumber: counter + 1 } });
@@ -480,6 +555,7 @@ export async function finalizeDocument(id: string): Promise<AccountingDocument> 
         counter,
         number: documentNumber(document.type, year, counter),
         seller: toJson(seller),
+        logoId: company.logoId,
         buyer: toJson(buyer),
         finalizedAt: new Date(),
         trackingStatusId: toSend.id,
@@ -638,9 +714,6 @@ function depositLine(percent: number, quote: { number: string | null; totalNet: 
   };
 }
 
-/** VAT rates an imported quote's rate is matched to (its own rate is only known from its totals). */
-const VAT_RATES = [20, 10, 8.5, 5.5, 2.1, 0];
-
 /**
  * Creates the draft of a deposit invoice from a quote, final in Ordo or imported: a percentage of the quote's
  * total excluding VAT, as one line « Acompte de N % pour le devis … de … HT du … ». A quote of Ordo with
@@ -667,7 +740,7 @@ export async function createDepositInvoice(input: { quoteId?: string | null; imp
     const lines =
       bases.length <= 1
         ? [depositLine(percent, reference, percentOf(totals.totalNet, percent), bases[0]?.rate ?? 0)]
-        : bases.map((item) => ({ ...depositLine(percent, reference, percentOf(item.base, percent), item.rate), description: `Part soumise à la TVA à ${formatPercent(item.rate, 3)}` }));
+        : percentSplit(sumOf(bases, (item) => item.base), bases, percent).map((item) => ({ ...depositLine(percent, reference, item.amount, item.rate), description: `Part soumise à la TVA à ${formatPercent(item.rate, 3)}` }));
     const defaults = await defaultFields('DEPOSIT_INVOICE', quote.clientId, issueDate);
     // A deposit keeps the terms agreed on its quote.
     const paymentTerms = quote.paymentTerms ?? defaults.paymentTerms;
@@ -698,7 +771,7 @@ export async function createDepositInvoice(input: { quoteId?: string | null; imp
   refuseArchived(imported);
   const totalNet = decimalCents(imported.totalNet);
   const totalVat = decimalCents(imported.totalVat);
-  // The rate of the quote, from its totals, matched to the nearest usual rate.
+  // The rate of the quote, from its totals, matched to the nearest usual rate (`VAT_RATES`, those the editor offers).
   const rate = totalNet > 0 ? (totalVat / totalNet) * 100 : 0;
   const vatRate = VAT_RATES.reduce((best, item) => (Math.abs(item - rate) < Math.abs(best - rate) ? item : best), VAT_RATES[0]);
   const defaults = await defaultFields('DEPOSIT_INVOICE', imported.clientId, issueDate);
@@ -724,11 +797,11 @@ export async function createDepositInvoice(input: { quoteId?: string | null; imp
 export async function duplicateDocument(id: string, issueDate: string): Promise<AccountingDocument> {
   const source = await findDocument(id);
   refuseArchived(source);
-  // A deposit invoice stays tied to its quote.
+  // A deposit invoice stays tied to its quote; a deposit is deducted once: the copy deducts none.
   const deposit = source.type === 'DEPOSIT_INVOICE';
   return createDocument(
     source.type,
-    { ...(await editableFields(source)), issueDate, dueDate: null },
+    withoutDeductions({ ...(await editableFields(source)), issueDate, dueDate: null }),
     { sourceId: deposit ? source.sourceId : null, importedSourceId: deposit ? source.importedSourceId : null },
   );
 }
@@ -819,21 +892,23 @@ export interface DeductibleDeposit {
 
 /**
  * Final deposit invoices of a client not deducted in full yet: their amounts excluding VAT per rate, less their
- * credit notes and the deductions of the other documents (drafts included, the document being edited left out;
- * final credit notes giving back those of the invoices they cancel).
+ * credit notes and the deductions of the other documents (drafts included unless `finalOnly`, the document being
+ * edited left out; final credit notes giving back those of the invoices they cancel).
  * @param {string} clientId Client.
  * @param {string | null} documentId Document being edited (its own deductions do not count).
+ * @param {boolean} [finalOnly] Only the deductions of final documents count (a draft validated). Optional. Default = false.
+ * @param {Prisma.TransactionClient} [db] Transaction read in (a validation, under its lock). Optional. Default = prisma.
  * @returns {Promise<DeductibleDeposit[]>} Deposits, oldest first.
  */
-export async function deductibleDeposits(clientId: string, documentId: string | null): Promise<DeductibleDeposit[]> {
-  const deposits = await prisma.accountingDocument.findMany({
+export async function deductibleDeposits(clientId: string, documentId: string | null, finalOnly = false, db: Prisma.TransactionClient = prisma): Promise<DeductibleDeposit[]> {
+  const deposits = await db.accountingDocument.findMany({
     where: { clientId, type: 'DEPOSIT_INVOICE', status: 'FINAL' },
     include: {
       lines: true,
       derived: { where: { status: 'FINAL', type: 'CREDIT_NOTE' }, include: { lines: true } },
       deductedBy: {
-        where: documentId ? { documentId: { not: documentId } } : {},
-        select: { quantity: true, unitPrice: true, vatRate: true, document: { select: { type: true, status: true } } },
+        where: { ...(documentId ? { documentId: { not: documentId } } : {}), ...(finalOnly ? { document: { status: 'FINAL' } } : {}) },
+        select: { quantity: true, unitPrice: true, vatRate: true, document: { select: { type: true, status: true, vatApplicable: true } } },
       },
     },
     orderBy: [{ issueDate: 'asc' }, { number: 'asc' }],
@@ -841,12 +916,14 @@ export async function deductibleDeposits(clientId: string, documentId: string | 
   return deposits.flatMap((deposit) => {
     const left = new Map<number, number>();
     for (const item of documentTotals(deposit).vat) left.set(item.rate, (left.get(item.rate) ?? 0) + item.base);
-    for (const credit of deposit.derived) for (const item of documentTotals(credit).vat) left.set(item.rate, (left.get(item.rate) ?? 0) - item.base);
+    // Its credit notes counted at its own rates (none without VAT), as its amounts are.
+    for (const credit of deposit.derived) for (const item of documentTotals({ ...credit, vatApplicable: deposit.vatApplicable }).vat) left.set(item.rate, (left.get(item.rate) ?? 0) - item.base);
     for (const line of deposit.deductedBy) {
       // A final credit note cancelling an invoice gives its deduction back; a draft one does not count yet.
       const credit = line.document.type === 'CREDIT_NOTE';
       if (credit && line.document.status !== 'FINAL') continue;
-      const rate = fromDecimal(line.vatRate);
+      // Its rate as its document counts it (none without VAT), as the deposit's own rates are.
+      const rate = line.document.vatApplicable ? fromDecimal(line.vatRate) : 0;
       const amount = toCents(fromDecimal(line.quantity) * fromDecimal(line.unitPrice));
       left.set(rate, (left.get(rate) ?? 0) + (credit ? amount : -amount));
     }

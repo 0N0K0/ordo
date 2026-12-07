@@ -71,6 +71,7 @@ import { occurrenceEntry } from '../../../components/actions/occurrence-entries'
 import { useRecurringInvoices } from '../../accounting/api/documents';
 import { useRecurringOccurrenceMenu } from '../../accounting/hooks/use-recurring-occurrence-menu';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
+import { useActiveWorkspace } from '../../workspaces/api';
 
 /** No account yet. */
 const NO_ACCOUNTS: TreasuryAccount[] = [];
@@ -143,6 +144,8 @@ export function TreasuryPage() {
   const until = periodLast > addDays(today, 365) ? periodLast : addDays(today, 365);
   const { data: accounts, isPending: accountsPending } = useTreasuryAccounts();
   const { data: projection, isPending: projectionPending } = useTreasuryProjection({ today, from, until });
+  // A personal workspace has no invoicing: nothing to cash in, no due date passed.
+  const { perso } = useActiveWorkspace();
   const { data: forecasts } = useForecastEntries();
   const deleteEntries = useDeleteEntries();
   const deleteForecastOccurrence = useDeleteForecastOccurrence();
@@ -285,15 +288,19 @@ export function TreasuryPage() {
   return (
     <Stack gap="md">
       {header}
-      <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="md">
+      <SimpleGrid cols={{ base: 1, xs: 2, md: perso ? 2 : 4 }} spacing="md">
         <AmountTile label="Solde aujourd’hui" value={projection?.balance ?? 0} hint={countOf(unarchived(accounts).length, 'compte')} />
-        <AmountTile label="À encaisser" value={receivable} hint="Factures validées non réglées" color="blue" />
-        <AmountTile
-          label="En retard"
-          value={sumOf(late, (item) => item.amount)}
-          hint={`${countOf(late.length, 'échéance')} ${plural(late.length, 'dépassée')}`}
-          color={late.length ? LATE_COLOR : undefined}
-        />
+        {!perso && (
+          <>
+            <AmountTile label="À encaisser" value={receivable} hint="Factures validées non réglées" color="blue" />
+            <AmountTile
+              label="En retard"
+              value={sumOf(late, (item) => item.amount)}
+              hint={`${countOf(late.length, 'échéance')} ${plural(late.length, 'dépassée')}`}
+              color={late.length ? LATE_COLOR : undefined}
+            />
+          </>
+        )}
         <AmountTile
           label={`${end?.forecast === false ? 'Solde au' : 'Solde prévu au'} ${end ? fmt.day(end.date) : '—'}`}
           value={end?.balance ?? 0}
@@ -501,7 +508,8 @@ export function TreasuryPage() {
                 ) : (
                   <Text size="sm">{item.payerName ?? ''}</Text>
                 ),
-                amount: entry ? (
+                // An occurrence with an amount of its own (its exception) shows it; it changes from its menu, as its date.
+                amount: entry && item.amount === entry.amount ? (
                   <SignedAmountCell value={entry.amount} label={forecastLabel('amount', row, 'Montant')} onSave={(change) => forecastSave(row)('amount')(entry, change)} />
                 ) : (
                   <SignedAmount value={item.amount} />
