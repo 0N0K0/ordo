@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useInvalidatingMutation } from '../../../lib/mutation';
 import { useMemo } from 'react';
 import { graphql } from '../../../graphql';
-import type { CommentTarget } from '../../../graphql/graphql';
+import type { CommentTarget, MailLocationInput } from '../../../graphql/graphql';
 import { execute } from '../../../lib/graphql-client';
 
 export type { CommentTarget };
@@ -29,8 +29,8 @@ const CommentCountsDocument = graphql(`
 `);
 
 const AddCommentDocument = graphql(`
-  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date) {
-    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate) {
+  mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {
+    addComment(target: $target, id: $id, body: $body, occurrenceDate: $occurrenceDate, mail: $mail) {
       id
     }
   }
@@ -90,7 +90,7 @@ export function useCommentCounts(target: CommentTarget, ids: readonly string[]):
 export function useCommentMutations() {
   const invalidate = [commentsKey];
   return {
-    add: useInvalidatingMutation((variables: { target: CommentTarget; id: string; body: string; occurrenceDate?: string | null }) => execute(AddCommentDocument, variables), {
+    add: useInvalidatingMutation((variables: { target: CommentTarget; id: string; body: string; occurrenceDate?: string | null; mail?: MailLocationInput | null }) => execute(AddCommentDocument, variables), {
       invalidate,
     }),
     update: useInvalidatingMutation((variables: { id: string; body: string }) => execute(UpdateCommentDocument, variables), { invalidate }),

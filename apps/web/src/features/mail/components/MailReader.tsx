@@ -246,7 +246,8 @@ export function MailReader({ accountId, folder, uid, isDraft, onDeleted, onManag
       )}
       <MailFiles files={files.map((file) => ({ key: String(file.index), name: file.filename, size: file.size, url: `${base}&index=${file.index}` }))} />
       <MailBody html={mail.html} text={mail.text} />
-      {mail.messageId && <Comments target="MAIL" id={mail.messageId} projectId={projectId ?? null} />}
+      {/* A draft takes no comments: it gets another Message-ID at each save. */}
+      {!isDraft && mail.messageId && <Comments target="MAIL" id={mail.messageId} mail={{ accountId, folder, uid }} projectId={projectId ?? null} />}
     </Stack>
   );
 }

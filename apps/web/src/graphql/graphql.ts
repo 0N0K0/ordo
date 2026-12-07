@@ -3266,6 +3266,7 @@ export type AddCommentMutationVariables = Exact<{
   id: string;
   body: string;
   occurrenceDate?: string | null | undefined;
+  mail?: MailLocationInput | null | undefined;
 }>;
 
 
@@ -9403,12 +9404,13 @@ export const CommentCountsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CommentCountsQuery, CommentCountsQueryVariables>;
 export const AddCommentDocument = new TypedDocumentString(`
-    mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date) {
+    mutation AddComment($target: CommentTarget!, $id: String!, $body: String!, $occurrenceDate: Date, $mail: MailLocationInput) {
   addComment(
     target: $target
     id: $id
     body: $body
     occurrenceDate: $occurrenceDate
+    mail: $mail
   ) {
     id
   }

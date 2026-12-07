@@ -2500,6 +2500,11 @@ type Mutation {
     body: String!
     id: String!
 
+    """
+    Place of a mail on its server (required for a mail): it must be the mail the Message-ID names.
+    """
+    mail: MailLocationInput
+
     """Occurrence of a routine or a recurring event (required for them)."""
     occurrenceDate: Date
     target: CommentTarget!

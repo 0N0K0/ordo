@@ -110,7 +110,7 @@ Brouillons (« Drafts ») et Indésirables (« Junk ») sont créés s’ils man
 - Création : au premier niveau ou sous un parent (« Dossier parent » introuvable sinon).
 - Renommage : reste sous son parent. Refusé sur la réception et les dossiers spéciaux : « Les dossiers spéciaux ne se renomment pas. ».
 - Déplacement (avec ses sous-dossiers) : sous un autre dossier ou au premier niveau. Refusé sur les spéciaux (« Les dossiers spéciaux ne se déplacent pas. »), sous lui-même ou un de ses sous-dossiers (« Un dossier ne peut pas aller dans lui-même ou dans un de ses sous-dossiers. »), si un dossier du même nom existe à la destination (« Un dossier « X » existe déjà à cet endroit. »). Sans changement de parent : rien n’est fait.
-- Suppression : supprime le dossier, ses sous-dossiers (les plus profonds d’abord) et **tous leurs mails**, définitivement. Refusée sur les spéciaux : « Les dossiers spéciaux ne se suppriment pas. ».
+- Suppression : supprime le dossier, ses sous-dossiers (les plus profonds d’abord) et **tous leurs mails**, définitivement, avec leurs commentaires (sauf ceux d’un mail dont un projet garde une copie). Refusée sur les spéciaux : « Les dossiers spéciaux ne se suppriment pas. ».
 - Toutes ces actions renvoient le nouveau chemin (sauf la suppression).
 
 ## Lecture des mails
@@ -141,7 +141,7 @@ Source : `apps/api/src/services/mail/reader.ts`.
 ### Lu / non lu, suppression
 
 - `setMailSeen` : ajoute ou retire `\Seen`.
-- `deleteMails` : déplace dans la corbeille ; si les mails sont déjà dans la corbeille, ou si la boîte n’en a pas, ils sont **supprimés définitivement**. Les copies rattachées aux projets restent.
+- `deleteMails` : déplace dans la corbeille ; si les mails sont déjà dans la corbeille, ou si la boîte n’en a pas, ils sont **supprimés définitivement**. Les copies rattachées aux projets restent. Les commentaires d’un mail supprimé pour de bon partent avec lui (`forgetMailComments`), sauf si une copie du mail est rattachée à un projet (ils s’y montrent encore).
 
 ### Compteurs
 
@@ -323,7 +323,10 @@ Source : `apps/api/src/services/mail/linked.ts`.
 
 Source : `apps/api/src/services/core/comments.ts`.
 
-- Cible `MAIL`, identifiée par le Message-ID (le mail n’est pas stocké) ; un identifiant vide : « Élément » introuvable. Pas de verrou d’archivage. Voir [Commentaires](../cross-cutting/comments.md).
+- Cible `MAIL`, identifiée par le Message-ID (le mail n’est pas stocké) ; un identifiant vide : « Élément » introuvable. Pas de verrou d’archivage.
+- Ajout : l’emplacement du mail sur son serveur est requis (argument `mail` : boîte, dossier, numéro ; absent : « Emplacement du mail manquant. ») ; l’API y lit le mail et vérifie que son Message-ID est celui donné (`assertMailAt`), sinon « Élément introuvable. ». Un brouillon (dossier `\Drafts`) n’en prend pas : « Un brouillon ne prend pas de commentaires : commentez le mail une fois envoyé. » (`DRAFT_COMMENTS` ; chaque enregistrement lui donne un autre Message-ID, ses commentaires seraient perdus) ; le lecteur n’en montre pas sous un brouillon.
+- Suppression : supprimés quand le mail l’est pour de bon (depuis la corbeille, dans une boîte sans corbeille, un brouillon supprimé, un dossier supprimé avec ses mails ; un dossier qui ne fait que contenir les autres, `\Noselect`, n’a pas de mails), sauf si une copie du mail est rattachée à un projet. Les commentaires des mails déjà supprimés le sont même si un dossier suivant est refusé par le serveur.
+- Limites : un même Message-ID présent dans un autre dossier de la boîte (une copie envoyée à soi-même, les libellés de Gmail) perd ses commentaires quand une de ses copies est supprimée pour de bon ; les commentaires d’un mail supprimé du serveur alors qu’un projet en gardait une copie restent quand cette copie est détachée (rien ne dit alors si le mail est encore sur le serveur). Voir [Commentaires](../cross-cutting/comments.md).
 
 ## Pièces jointes d’un mail lu
 

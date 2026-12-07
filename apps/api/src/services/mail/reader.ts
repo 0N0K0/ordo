@@ -3,9 +3,9 @@ import type { FetchMessageObject, ImapFlow, ListResponse, MessageAddressObject, 
 import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
 import { prisma } from '../../db';
 import { assertNotArchived } from '../core/archive';
-import { notFound } from '../../graphql/errors';
+import { clientError, notFound } from '../../graphql/errors';
 import { folderLabel, INBOX, isInbox, isSelectable, selectableFolders, withImap, withMailbox } from './imap';
-import { findSpecialFolder } from './organize';
+import { findSpecialFolder, forgetMailComments } from './organize';
 import { DONE_KEYWORD, keywordLabel, messageIdsOf, takesKeywords } from './keywords';
 import { sanitizeMailHtml } from './sanitize';
 
@@ -465,7 +465,8 @@ export async function setSeen(accountId: string, folder: string, uids: number[],
 }
 
 /**
- * Deletes messages: moved to the trash, or removed for good when already in it (or without a trash).
+ * Deletes messages: moved to the trash, or removed for good when already in it (or without a trash), with their
+ * comments (`forgetMailComments`).
  * @param {string} accountId Account.
  * @param {string} folder Folder path.
  * @param {number[]} uids Message UIDs.
@@ -473,14 +474,40 @@ export async function setSeen(accountId: string, folder: string, uids: number[],
  */
 export async function deleteMessages(accountId: string, folder: string, uids: number[]): Promise<void> {
   await assertNotArchived('MAIL_ACCOUNT', accountId);
-  await withImap(accountId, async (client) => {
+  const gone = await withImap(accountId, async (client) => {
     const trash = await findSpecialFolder(client, '\\Trash');
-    await withMailbox(client, folder, async () => {
-      if (trash && trash !== folder) await client.messageMove(uids, trash, { uid: true });
-      else await client.messageDelete(uids, { uid: true });
+    return withMailbox(client, folder, async () => {
+      if (trash && trash !== folder) {
+        await client.messageMove(uids, trash, { uid: true });
+        return [];
+      }
+      const ids = await messageIdsOf(client, uids);
+      await client.messageDelete(uids, { uid: true });
+      return [...ids.values()];
     });
   });
+  await forgetMailComments(gone);
 }
+
+/** Refusal of a comment on a draft. */
+export const DRAFT_COMMENTS = 'Un brouillon ne prend pas de commentaires : commentez le mail une fois envoyé.';
+
+/**
+ * Checks that the mail at a place of its server is the one a Message-ID names (a comment added to it): « Élément
+ * introuvable. » otherwise; a draft takes no comments (`DRAFT_COMMENTS`).
+ * @param {{ accountId: string, folder: string, uid: number }} location Place of the mail.
+ * @param {string} messageId Message-ID (without angle brackets).
+ * @returns {Promise<void>}
+ */
+export async function assertMailAt(location: { accountId: string; folder: string; uid: number }, messageId: string): Promise<void> {
+  const ids = await withImap(location.accountId, async (client) => {
+    // A draft gets another Message-ID at each save: its comments would be lost.
+    if ((await findSpecialFolder(client, '\\Drafts')) === location.folder) throw clientError('BAD_USER_INPUT', DRAFT_COMMENTS);
+    return withMailbox(client, location.folder, () => messageIdsOf(client, [location.uid]));
+  });
+  if (ids.get(location.uid) !== messageId) throw notFound('Élément');
+}
+
 
 /**
  * An attachment of a message on the server.

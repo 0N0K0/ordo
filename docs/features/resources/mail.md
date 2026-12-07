@@ -150,7 +150,7 @@ Contenu :
 
 - Pièces jointes (hors images intégrées) sous forme de badges : un PDF ou une image s’ouvre dans la visionneuse de l’app, un autre fichier se télécharge.
 - Corps HTML dans un cadre isolé (aucun script ne s’exécute, les liens s’ouvrent dans un nouvel onglet), à la hauteur de son contenu. Les polices distantes sont toujours bloquées, les images distantes aussi par défaut : bandeau « Images distantes bloquées (elles peuvent signaler l’ouverture du mail). » et bouton « Afficher les images ». Un mail texte s’affiche en texte ; un mail vide affiche « Ce mail est vide. ».
-- Commentaires du mail (fil de commentaires de l’app, attaché au Message-ID du mail), voir [Commentaires](../cross-cutting/comments.md).
+- Commentaires du mail (fil de commentaires de l’app, attaché au Message-ID du mail ; supprimés avec le mail quand il l’est pour de bon, sauf si un projet en garde une copie ; aucun sous un brouillon), voir [Commentaires](../cross-cutting/comments.md).
 
 États : squelette pendant le chargement ; « Mail introuvable. » ou le message d’erreur de l’API.
 
@@ -219,7 +219,7 @@ Le focus va sur « À » s’il est vide, sinon au début du corps.
 « Programmer » (mêmes conditions que « Envoyer ») ouvre « Envoyer plus tard » :
 
 - Heures de Paris, quel que soit le fuseau du navigateur : « Cet après-midi » (14 h, proposé seulement avant 13 h), « Demain matin » (8 h), « \<Premier jour de la semaine\> matin » (8 h, le prochain premier jour de semaine de l’espace, ex. « Lundi matin ») ; l’heure exacte est affichée à droite.
-- « Date et heure » libres (le jour et l’heure dans un seul sélecteur, à l’heure de Paris), puis « Programmer l’envoi ». Seuls les moments à venir se choisissent : les jours passés sont grisés et, aujourd’hui, les heures passées sont refusées (au plus tôt la minute qui suit dans 30 secondes, recalculé toutes les 30 secondes tant que « Envoyer plus tard » est ouvert) ; un moment devenu passé entre-temps est refusé au clic, « Choisissez un moment à venir. » sous le champ, comme l’API.
+- « Date et heure » libres (le jour et l’heure dans un seul sélecteur, à l’heure de Paris), puis « Programmer l’envoi ». Seuls les moments à venir se choisissent : les jours passés sont grisés et, aujourd’hui, les heures passées sont refusées (au plus tôt la minute qui suit dans 30 secondes, recalculé toutes les 30 secondes tant que « Envoyer plus tard » est ouvert) ; un moment devenu passé entre-temps est refusé au clic, « Choisissez un moment à venir. » sous le champ, comme l’API. Une heure vécue deux fois (de 2 h à 3 h, au passage à l’heure d’hiver) est son premier passage tant qu’il est à venir, sinon le second ; une heure sautée au passage à l’heure d’été (de 2 h à 3 h) part une heure plus tard.
 
 Toast « Envoi programmé le \<date courte et heure\>. ». Le mail est construit tout de suite (fichiers compris) et son brouillon est supprimé.
 

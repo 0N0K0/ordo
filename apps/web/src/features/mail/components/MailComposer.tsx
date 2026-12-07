@@ -1,6 +1,6 @@
 import { IconAction } from '../../../components/actions/IconAction';
 import { openModal } from '../../../components/panels/open-modal';
-import { addDays, canScheduleAt, earliestSchedule, SCHEDULE_IN_PAST, SCHEDULE_MIN_DELAY_MS, WEEKDAY_LABELS, weekdayOfDate, twoDigits } from '@ordo/shared';
+import { addDays, canScheduleAt, earliestSchedule, SCHEDULE_IN_PAST, SCHEDULE_MIN_DELAY_MS, scheduleInstant, WEEKDAY_LABELS, weekdayOfDate, twoDigits } from '@ordo/shared';
 import { parisInstant, parisParts, parisToday } from '../../../lib/dates';
 import { useNow } from '../../../lib/use-now';
 import { FileBadge } from '../../../components/items/FileBadge';
@@ -484,7 +484,7 @@ export function MailComposer({ options, onDone }: { options: ComposeOptions; onD
                   error={sendAtError}
                   popoverProps={{ withinPortal: false }}
                 />
-                <ActionButton size="xs" icon={<ClockIcon aria-hidden />} disabled={!sendAt} onClick={() => sendAt && scheduleChosen(parisInstant(sendAt.day, sendAt.time))}>
+                <ActionButton size="xs" icon={<ClockIcon aria-hidden />} disabled={!sendAt} onClick={() => sendAt && scheduleChosen(scheduleInstant(sendAt.day, sendAt.time))}>
                   Programmer l’envoi
                 </ActionButton>
               </Stack>
