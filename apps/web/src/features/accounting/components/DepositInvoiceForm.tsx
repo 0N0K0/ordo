@@ -1,3 +1,4 @@
+import { percentOf, toCents } from '@ordo/shared';
 import { Paper, Select, Stack, Text } from '@mantine/core';
 import { ClientSelect } from '../../projects/components/ClientSelect';
 import { useState } from 'react';
@@ -83,7 +84,8 @@ export function DepositInvoiceForm({ quoteId, importedQuoteId, clientId: initial
   const selected = quotes.find((quote) => quote.value === choice) ?? null;
   const offered = quotes.filter((quote) => !clientId || quote.clientId === clientId || quote.value === choice);
   const rate = percent ?? selected?.percent ?? 30;
-  const amount = selected ? Math.round(selected.totalNet * rate) : 0;
+  // As the API makes it: the percentage of the quote's amount excluding VAT, in cents.
+  const amount = selected ? percentOf(toCents(selected.totalNet), rate) : 0;
 
   const { run: submit, loading } = useAsyncAction(
     async () => {

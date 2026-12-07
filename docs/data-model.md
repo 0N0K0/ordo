@@ -235,7 +235,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : l’entreprise de l’utilisateur, imprimée sur les documents comptables, et la suite de numéros par type et année.
 - **Où** : `CompanyProfile`, `DocumentSequence` (`services/accounting/company.ts`).
-- **Forme** : identité légale, `address` JSON, coordonnées bancaires, conditions de paiement, catégories de trésorerie des factures et avoirs ; séquence `(workspaceId, type, year)` → prochain numéro.
+- **Forme** : identité légale, `address` JSON, `logoId` (fichier du logo, clé étrangère), coordonnées bancaires, conditions de paiement, catégories de trésorerie des factures et avoirs ; séquence `(workspaceId, type, year)` → prochain numéro.
 - **Invariants** : une fiche par espace ; une séquence par espace, type et année.
 - **Règles** : [Facturation](business-rules/finances/accounting.md).
 
@@ -243,8 +243,8 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : devis, facture, facture d’acompte ou avoir ; brouillon, définitif ou modèle ; ses lignes.
 - **Où** : `AccountingDocument`, `AccountingLine` (`services/accounting/accounting-documents.ts`) ; suivi : `DocumentStatus` (`services/accounting/document-statuses.ts`), `DocumentReminder` (`services/accounting/reminders.ts`, `document-tracking.ts`).
-- **Forme** : `type` (`QUOTE`, `INVOICE`, `DEPOSIT_INVOICE`, `CREDIT_NOTE`), `status` (`DRAFT`, `FINAL`, `TEMPLATE`), `number`, `year`, `counter`, `clientId`, `serviceId`, `contactId`, `projectId`, `sourceId` (document d’origine), totaux (`totalNet`, `totalVat`, `totalGross`), remise, acompte, `seller` / `buyer` JSON (vendeur et acheteur tels qu’imprimés, figés au passage en définitif), `trackingStatusId`. Ligne : `position`, `kind`, `label`, `quantity`, `unit`, `unitPrice`, `vatRate`, remise, `deductedDocumentId` (acompte déduit).
-- **Invariants** : numéro unique dans l’espace ; un client ou un document source utilisés ne se suppriment pas (`Restrict`) ; les lignes partent avec leur document ; statut de suivi unique par portée et libellé.
+- **Forme** : `type` (`QUOTE`, `INVOICE`, `DEPOSIT_INVOICE`, `CREDIT_NOTE`), `status` (`DRAFT`, `FINAL`, `TEMPLATE`), `number`, `year`, `counter`, `clientId`, `serviceId`, `contactId`, `projectId`, `sourceId` (document d’origine), totaux (`totalNet`, `totalVat`, `totalGross`), remise, acompte, `seller` / `buyer` JSON (vendeur et acheteur tels qu’imprimés, figés au passage en définitif, sans id d’une autre ligne), `logoId` (logo imprimé, celui de la société à la validation, clé étrangère), `trackingStatusId`. Ligne : `position`, `kind`, `label`, `quantity`, `unit`, `unitPrice`, `vatRate`, remise, `deductedDocumentId` (acompte déduit).
+- **Invariants** : numéro unique dans l’espace, jamais celui d’un document importé ; un client ou un document source utilisés ne se suppriment pas (`Restrict`) ; le logo d’un document définitif est gardé quand la société en change ; les lignes partent avec leur document ; statut de suivi unique par portée et libellé.
 - **Règles** : [Facturation](business-rules/finances/accounting.md).
 
 ### Facture récurrente, catalogue, document importé

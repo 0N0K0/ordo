@@ -1,7 +1,7 @@
 import { formatDay, formatOptionalDay, type ImportedDocumentInput, importedDocumentSchema as importSchema, parseDay, parseOptionalDay } from '@ordo/shared';
 import { prisma } from '../../db';
 import { type ImportedDocument } from '../../generated/prisma/client';
-import { parseInput, rethrowUnique } from '../../graphql/errors';
+import { fieldError, parseInput, rethrowUnique } from '../../graphql/errors';
 import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { scopedStatus } from './document-statuses';
 import { sendingData, sentStatus } from './document-tracking';
@@ -43,6 +43,18 @@ async function assertRefs({ clientId, projectId }: DocumentRefs, kept: DocumentR
   await assertActive(prisma.project, projectId, 'Projet', { keep: kept?.projectId, field: 'projectId' });
 }
 
+/** Refusal of an imported document numbered as a document of Ordo. */
+export const NUMBER_GIVEN_BY_ORDO = 'Ce numéro est déjà celui d’un document d’Ordo.';
+
+/**
+ * An imported document never takes the number of a document of Ordo (numbers follow each other without double).
+ * @param {string} number Number.
+ * @returns {Promise<void>}
+ */
+async function assertNumberFree(number: string): Promise<void> {
+  if (await prisma.accountingDocument.count({ where: { number } })) throw fieldError('number', NUMBER_GIVEN_BY_ORDO);
+}
+
 /**
  * Stores a PDF (or any file) for an imported document.
  * @param {File} file File.
@@ -62,6 +74,7 @@ export async function importDocument(input: ImportedDocumentInput, file: File | 
   requirePro('facturation');
   const data = parseInput(importSchema, input);
   await assertRefs(data);
+  await assertNumberFree(data.number);
   const attachmentId = file ? await storeFile(file) : null;
   try {
     return await prisma.importedDocument.create({ data: { ...importData(data), attachmentId } });
@@ -100,6 +113,7 @@ export async function updateImportedDocument(id: string, changes: Partial<Import
   };
   const { values } = checkedPatch(importSchema, stored, changes);
   if (patchGives(changes, ['clientId', 'projectId'])) await assertRefs(values, current);
+  if (patchGives(changes, ['number'])) await assertNumberFree(values.number);
   const attachmentId = file ? await storeFile(file) : undefined;
   let updated: ImportedDocument;
   try {
