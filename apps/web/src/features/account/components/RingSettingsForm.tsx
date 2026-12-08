@@ -2,7 +2,8 @@ import { NumberInput, SimpleGrid, Stack, Switch } from '@mantine/core';
 import { REPEAT_MINUTES_MAX, RING_MINUTES_MAX, ringSettingsSchema, type RingSettings } from '@ordo/shared';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { RingtoneSelect } from '../../../components/inputs/RingtoneSelect';
-import { useAppForm, useFieldSave } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { useUpdateRingSettings } from '../../auth/api';
 import { OutsideRings } from './OutsideRings';
 

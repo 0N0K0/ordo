@@ -11,14 +11,15 @@ import { RepetitionField } from '../../../components/recurrence/RepetitionField'
 import { RuleEditor } from '../../../components/recurrence/RepetitionEditor';
 import { describeRecurrence } from '../../../components/recurrence/describe-recurrence';
 import { ruleExceptionLines } from '../../../components/recurrence/exceptions';
-import { openForecastExceptions } from '../lib/open-forecast-exceptions';
-import { openTreasuryEntry } from '../lib/open-treasury-entry';
+import { openForecastExceptions } from './open-forecast-exceptions';
+import { openTreasuryEntry } from './open-treasury-entry';
 import { realizedForecastText, realizedLines } from '../lib/realizations';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { EntryLinkSelect, LinkBadge } from './entry-links';
 import { linkKey, shortLink, type LineLink } from '../lib/lines';
-import { type AnyEntry, type EntryDocument, type EntryEnv, type EntrySave } from '../lib/entry-env';
+import { type AnyEntry, type EntryDocument, type EntrySave } from '../lib/entry-env';
+import { type EntryEnv } from '../hooks/use-entry-env';
 import { payerKey, payerOfKey } from '../lib/payers';
 import { DocumentsPicker } from '../../documents/components/DocumentsPicker';
 import { FoldHeading } from '../../../components/actions/FoldHeading';

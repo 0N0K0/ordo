@@ -11,7 +11,9 @@ import { createInPanel } from '../../../components/settings/create-settings-item
 import { ContextForm } from './TeamPanel';
 
 import { useState } from 'react';
-import { useAppForm, useFieldSave, formCallbacks, nestedErrors } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
+import { formCallbacks, nestedErrors } from '../../../lib/form';
 import { useCachedItem } from '../../../api/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { useAccountingDocuments, useImportedDocuments } from '../../accounting/api/documents';
@@ -39,10 +41,10 @@ import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
-import { openForecastExceptions } from '../lib/open-forecast-exceptions';
+import { openForecastExceptions } from './open-forecast-exceptions';
 import { realizedLines } from '../lib/realizations';
 import { mirrorText, type EntryPrefill } from '../lib/compensation';
-import { openTreasuryEntry } from '../lib/open-treasury-entry';
+import { openTreasuryEntry } from './open-treasury-entry';
 import { RealizedForecastLink } from './entry-cells';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { Comments } from '../../comments/components/Comments';

@@ -7,7 +7,7 @@ import { undoableRepetitionSave } from '../../../components/recurrence/undoable-
 import * as fmt from '../../../lib/format';
 import { useAlarmMutations, type Alarm } from '../api';
 import { alarmPatch } from '../lib/alarm-input';
-import { openAlarmExceptions } from '../lib/open-alarm-exceptions';
+import { openAlarmExceptions } from '../components/open-alarm-exceptions';
 import { PencilSimpleIcon } from '@phosphor-icons/react';
 
 /**

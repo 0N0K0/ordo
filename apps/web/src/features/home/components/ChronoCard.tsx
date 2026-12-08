@@ -7,7 +7,7 @@ import { useAlarms } from '../../alarms/api';
 import { useAlarmForm } from '../../alarms/hooks/use-alarm-form';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useRunningTimers } from '../../time/api';
-import { openTimerForm } from '../../time/lib/open-timer-form';
+import { openTimerForm } from '../../time/components/open-timer-form';
 import { RunningTimer, TimerStartForm } from '../../time/components/TimerCard';
 import { HomeCard } from './HomeCard';
 import { CountdownList } from '../../countdowns/components/CountdownList';

@@ -3,7 +3,7 @@ import { ROUTINE_REPETITIONS, conditionReferences, formatDuration, occurrenceKey
 import { categoryGroups, categoryOptions, categoryPaths, categoryTree } from '../../../components/tree/category-tree';
 import { BADGE_COLUMN, DURATION_COLUMN, multiValues, TIME_COLUMN, WARNING_YES_ICONS, withArchived, type DataColumn, DONE_STATES } from '../../../components/data-table/table/data-table';
 import * as fmt from '../../../lib/format';
-import { commentColumn } from '../../comments/lib/comment-column';
+import { commentColumn } from '../../comments/components/comment-column';
 import type { Routine } from '../api';
 import { isDone, panelOccurrence, timeOfDayText, routineTreeOptions, currentRoutineState, waitingFor, blockedRoutineIds } from './routine-format';
 import { opensWords, REPETITION_LABELS, routineFrequency, ROUTINE_STATE_BADGES, type RoutineEnv } from './routine-view';

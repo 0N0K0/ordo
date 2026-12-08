@@ -1,13 +1,13 @@
 /* eslint-disable no-restricted-syntax -- rows written past the services on purpose: the database alone is tried. */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { prisma, unscopedPrisma } from '../src/db';
+import { prisma } from '../src/db';
 import { createAccount } from '../src/services/treasury/treasury';
 import { subscribeScheduleKind } from '../src/services/calendar/work-schedules';
 import { ringAlarm } from '../src/services/tasks/alarm-rings';
 import { startCountdown } from '../src/services/tasks/countdowns';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY, routineFactory, taskFactory, workspaceOf } from '../prisma/fixtures/factories';
-import { freshWorkspace } from './database';
+import { freshWorkspace, withDisposableUser } from './database';
 
 // Rules the database holds besides the services (`docs/data-model.md`): « one or the other » of the treasury, one
 // target of a sheet link and of a checklist, one origin at most of a stock movement, a contact never a member, one
@@ -147,17 +147,13 @@ describe('lien d’un élément vers lui-même', () => {
 
 describe('espace d’une sonnerie et d’un minuteur', () => {
   it('refuses an unknown workspace, keeps an existing one; deleted with its user', async () => {
-    // A user of the test alone (users are of the whole app): the account that administers it is never touched.
-    const user = await unscopedPrisma.user.create({ data: { username: `test-constraints-${Date.now()}`, email: `test-constraints-${Date.now()}@example.org`, passwordHash: '-' } });
-    try {
+    // A user of the test alone; its rings and timers go with it (cascade).
+    await withDisposableUser('test-constraints', async (user) => {
       const ring = { key: 'tests:constraints', title: 'Rappel', lines: [], dueAt: new Date() };
       await expect(ringAlarm(user.id, { ...ring, workspaceId: 'inconnu' })).rejects.toThrow('Espace introuvable.');
       await expect(startCountdown(user.id, { seconds: 60, workspaceId: 'inconnu' })).rejects.toThrow('Espace introuvable.');
       expect((await ringAlarm(user.id, { ...ring, workspaceId: workspace.id })).workspaceId).toBe(workspace.id);
       expect((await startCountdown(user.id, { seconds: 60, workspaceId: workspace.id })).workspaceId).toBe(workspace.id);
-    } finally {
-      // Its rings and timers go with it (cascade).
-      await unscopedPrisma.user.delete({ where: { id: user.id } });
-    }
+    });
   });
 });

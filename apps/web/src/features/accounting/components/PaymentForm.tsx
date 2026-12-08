@@ -7,7 +7,8 @@ import { DateField } from '../../../components/inputs/DateField';
 import { documentPaymentSchema } from '@ordo/shared';
 import { Link } from 'react-router';
 import { parisToday } from '../../../lib/dates';
-import { useAppForm, formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { formCallbacks } from '../../../lib/form';
 
 import { useTreasurySettings, type TreasuryAccount, type TreasuryPaymentMethod } from '../../treasury/api';
 import { useTrackingMutations } from '../api/tracking';

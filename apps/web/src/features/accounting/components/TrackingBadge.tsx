@@ -6,7 +6,7 @@ import type { AccountingDocumentType } from '@ordo/shared';
 
 import { unarchived } from '../../../lib/archive';
 import type { AccountingDocumentSummary } from '../api/documents';
-import { chooseTrackingStatus } from '../lib/sent-dialog';
+import { chooseTrackingStatus } from './sent-dialog';
 import { useDocumentStatuses, useTrackingMutations } from '../api/tracking';
 import { MenuCaret } from '../../../components/actions/MenuCaret';
 import { DRAFT_NAME } from '../lib/labels';

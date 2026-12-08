@@ -10,7 +10,7 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { BlockSkeleton } from '../../../components/feedback/Skeletons';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { openFormPanel } from '../../../components/panels/panels';
-import { Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Group, Paper, Stack, Text } from '@mantine/core';
 
 import { chartLabelSchema, dashboardLabelSchema, type ChartSource } from '@ordo/shared';
 import {
@@ -28,8 +28,8 @@ import {
   TextAaIcon,
   TrashIcon,
 } from '@phosphor-icons/react';
-import { SortableArea } from '../../../components/dnd/sortable';
-import { useSortableItem } from '../../../components/dnd/use-sortable-item';
+import { SortableGrid } from '../../../components/dnd/SortableGrid';
+import { useGridHandle } from '../../../components/dnd/grid-handle';
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -40,7 +40,9 @@ import { dashboardsKey, useDashboardMutations, useDashboards, type Dashboard, ty
 import { useQueryClient } from '@tanstack/react-query';
 import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { cachedItem } from '../../../api/mutation';
-import { ARCHIVED_MESSAGE, archiveEntry, useSetArchived, useArchivedToggle } from '../../../lib/archive';
+import { ARCHIVED_MESSAGE, archiveEntry } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
+import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ChartEditor } from './ChartEditor';
@@ -48,7 +50,8 @@ import { chartPng, chartSizeFor, downloadChartsPdf, type ExportScheme } from '..
 import { download, fileName } from '../../../lib/download';
 import { ImageExportForm } from './ImageExportForm';
 import { chartTable, downloadChartCsv, downloadChartTablePdf } from '../lib/chart-table';
-import { describeChart, useChartData, type ChartScope } from '../lib/chart-data';
+import { describeChart } from '../lib/chart-data';
+import { useChartData, type ChartScope } from '../hooks/use-chart-data';
 import { ChartView } from './ChartView';
 import { TransferChartForm } from './TransferChartForm';
 import { countLabel, parseConfig } from '../lib/aggregate';
@@ -88,7 +91,7 @@ function drawnChart(element: () => HTMLElement | null): Promise<HTMLElement> {
       const current = element();
       const svg = current?.querySelector('svg.recharts-surface');
       if (current && svg && svg.getBoundingClientRect().width > 0) resolve(current);
-      else if (performance.now() - started > 3000) reject(new Error('Le diagramme n’a pas pu être préparé pour l’impression.'));
+      else if (performance.now() - started > 3000) reject(new Error('Le graphique n’a pas pu être préparé pour l’impression.'));
       else requestAnimationFrame(check);
     };
     requestAnimationFrame(check);
@@ -118,7 +121,7 @@ interface ChartCardProps {
  * @returns {JSX.Element} Card.
  */
 function ChartCard({ chart, index, count, scope, context, dashboardLabel, captures, onEdit, readOnly = false }: ChartCardProps) {
-  const { ref: sortableRef, style: sortableItemStyle, dragging, handle } = useSortableItem(chart.id);
+  const handle = useGridHandle();
   const config = parseConfig(chart.config);
   const { data, isPending, error } = useChartData(config, scope, context);
   const { updateChart, duplicateChart, removeChart, moveChart } = useDashboardMutations();
@@ -197,29 +200,18 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
    */
   const confirmDelete = () => {
     confirmDestructive({
-      title: 'Supprimer le diagramme',
-      risks: `Le diagramme « ${chart.label} » sera supprimé définitivement. Les données affichées ne sont pas modifiées.`,
+      title: 'Supprimer le graphique',
+      risks: `Le graphique « ${chart.label} » sera supprimé définitivement. Les données affichées ne sont pas modifiées.`,
       run: () => removeChart.mutateAsync(chart.id),
-      done: 'Diagramme supprimé.',
+      done: 'Graphique supprimé.',
     });
   };
 
   return (
-    <Paper
-      ref={sortableRef}
-      withBorder
-      radius="md"
-      p="md"
-      shadow={dragging ? 'md' : undefined}
-      style={{
-        gridColumn: chart.wide ? '1 / -1' : undefined,
-        minWidth: 0,
-        ...sortableItemStyle,
-      }}
-    >
+    <Paper withBorder radius="md" p="md" shadow={handle?.dragging ? 'md' : undefined}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
-          {!readOnly && <DragHandle item={chart.label} {...handle} />}
+          {!readOnly && handle && <DragHandle item={chart.label} {...handle} />}
           <Stack gap={0} style={{ minWidth: 0, flex: 1 }}>
             <Text fw={600} truncate>
               {chart.label}
@@ -242,7 +234,7 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
                       label: 'Renommer',
                       icon: <TextAaIcon aria-hidden />,
                       onClick: () =>
-                        openLabelForm('Renommer le diagramme', {
+                        openLabelForm('Renommer le graphique', {
                           initial: chart.label,
                           schema: chartLabelSchema,
                           submitLabel: 'Renommer',
@@ -253,7 +245,7 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
                     rowMenuEntry(
                       duplicateRowsAction([chart], {
                         duplicate: (source) => duplicateChart.mutateAsync(source.id),
-                        done: 'Diagramme dupliqué.',
+                        done: 'Graphique dupliqué.',
                         open: (id) => {
                           const copy = cachedItem(queryClient, dashboardsKey, id, (dashboards: Dashboard[]) => dashboards.flatMap((dashboard) => dashboard.charts));
                           if (copy) onEdit(copy);
@@ -376,7 +368,7 @@ export function DashboardBoard({ projectId, title, archived = false }: Dashboard
   const confirmDelete = (dashboard: Dashboard) => {
     confirmDestructive({
       title: 'Supprimer le tableau de bord',
-      risks: `« ${dashboard.label} » et ${countWith(dashboard.charts.length, 'diagramme', ['son', 'ses'])} seront supprimés définitivement. Les données affichées ne sont pas modifiées.`,
+      risks: `« ${dashboard.label} » et ${countWith(dashboard.charts.length, 'graphique', ['son', 'ses'])} seront supprimés définitivement. Les données affichées ne sont pas modifiées.`,
       run: () => mutations.remove.mutateAsync(dashboard.id),
       done: 'Tableau de bord supprimé.',
     });
@@ -391,7 +383,7 @@ export function DashboardBoard({ projectId, title, archived = false }: Dashboard
   const openEditor = (chart?: DashboardChart, source: ChartSource = 'tasks') => {
     if (!context || !current) return;
     openFormPanel(
-      chart ? 'Modifier le diagramme' : 'Nouveau diagramme',
+      chart ? 'Modifier le graphique' : 'Nouveau graphique',
       (close) => <ChartEditor dashboardId={current.id} chart={chart} source={source} scope={scope} context={context} onDone={close} />,
       { size: 'lg' },
     );
@@ -406,7 +398,7 @@ export function DashboardBoard({ projectId, title, archived = false }: Dashboard
         .filter((capture) => capture !== undefined)
         .map((capture) => capture({ scheme: 'light', render: PRINT_SIZE })),
     );
-    await downloadChartsPdf({ title: `${title} — ${current.label}`, subtitle: `${countOf(charts.length, 'diagramme')} · exporté le ${fmt.exportDateTime(new Date())}`, charts });
+    await downloadChartsPdf({ title: `${title} — ${current.label}`, subtitle: `${countOf(charts.length, 'graphique')} · exporté le ${fmt.exportDateTime(new Date())}`, charts });
   });
 
   if (error) {
@@ -475,21 +467,24 @@ export function DashboardBoard({ projectId, title, archived = false }: Dashboard
               { label: 'Trésorerie', icon: <BankIcon aria-hidden />, onClick: () => openEditor(undefined, 'treasury') },
             ]}
           >
-            Nouveau diagramme
+            Nouveau graphique
           </ActionButton>
         </Group>
       </Group>
 
       {current.archived && !archived && <ArchivedNotice>Tableau de bord archivé : restaurez-le pour le modifier.</ArchivedNotice>}
       {current.charts.length === 0 ? (
-        <EmptyState icon={<ChartBarIcon aria-hidden />} message="Ce tableau de bord n’a pas encore de diagramme." />
+        <EmptyState icon={<ChartBarIcon aria-hidden />} message="Ce tableau de bord n’a pas encore de graphique." />
       ) : (
         // The dropped chart moves to its new place.
-        <SortableArea ids={current.charts.map((chart) => chart.id)} layout="grid" onMove={(id, _, index) => !archived && !current.archived && mutations.moveChart.mutate({ id, index }, ON_ERROR)}>
-          <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
-            {current.charts.map((chart, chartIndex) => (
+        <SortableGrid
+          cols={{ base: 1, lg: 2 }}
+          onMove={(id, _, index) => !archived && !current.archived && mutations.moveChart.mutate({ id, index }, ON_ERROR)}
+          items={current.charts.map((chart, chartIndex) => ({
+            id: chart.id,
+            wide: chart.wide,
+            node: (
               <ChartCard
-                key={chart.id}
                 chart={chart}
                 index={chartIndex}
                 count={current.charts.length}
@@ -500,9 +495,9 @@ export function DashboardBoard({ projectId, title, archived = false }: Dashboard
                 onEdit={(edited = chart) => openEditor(edited)}
                 readOnly={archived || current.archived}
               />
-            ))}
-          </SimpleGrid>
-        </SortableArea>
+            ),
+          }))}
+        />
       )}
     </Stack>
   );

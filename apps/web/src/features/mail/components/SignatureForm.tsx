@@ -1,4 +1,5 @@
-import { useAppForm, useFieldSave } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { Stack, Text } from '@mantine/core';
 import { signatureFormSchema } from '@ordo/shared';
 import { LazyRichEditor } from './LazyRichEditor';

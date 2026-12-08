@@ -57,6 +57,6 @@ Composants internes :
 
 ## `ShowArchivedSwitch.tsx`
 
-`ShowArchivedSwitch({ checked, onChange, count?, label? })` — interrupteur « Afficher les archivés » d’une liste, d’un tableau ou d’un tableau Kanban : les éléments archivés sont cachés tant qu’il est éteint. Masqué quand `count` vaut 0 (aucun archivé). `label` remplace le texte (« Afficher les archivées »). Ses props viennent de `useArchivedToggle(items)` (`lib/archive`, voir [lib](../lib.md)), qu’une règle eslint impose. L’état n’est pas enregistré dans la vue : il revient à « éteint » à chaque visite.
+`ShowArchivedSwitch({ checked, onChange, count?, label? })` — interrupteur « Afficher les archivés » d’une liste, d’un tableau ou d’un tableau Kanban : les éléments archivés sont cachés tant qu’il est éteint. Masqué quand `count` vaut 0 (aucun archivé). `label` remplace le texte (« Afficher les archivées »). Ses props viennent de `useArchivedToggle(items)` (`hooks/use-archived-toggle`, voir [hooks](../hooks.md#use-archived-togglets)), qu’une règle eslint impose. L’état n’est pas enregistré dans la vue : il revient à « éteint » à chaque visite.
 
 Utilisé par `DataViewBar`, `SettingsList` et de nombreuses features (`tasks`, `shopping`, `accounting`, `calendar`, `dashboards`, `mail`, `sheets`, `stock`, `treasury`). Voir [Archivage](../../business-rules/cross-cutting/archiving.md).

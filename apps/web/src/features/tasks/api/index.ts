@@ -19,7 +19,7 @@ import type {
   TypedDocumentString,
 } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
-import { withLossConfirmation } from '../../time/lib/confirm-loss';
+import { withLossConfirmation } from '../../time/components/confirm-loss';
 import { routinesKey } from '../../routines/api';
 import { taskRow } from '../lib/task-inheritance';
 

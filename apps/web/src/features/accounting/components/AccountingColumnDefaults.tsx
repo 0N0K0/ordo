@@ -2,7 +2,7 @@ import { Stack } from '@mantine/core';
 import { ColumnDefaults } from '../../../components/data-table/views/ColumnDefaults';
 import { useDocumentColumns, type DocumentRow } from '../hooks/use-document-columns';
 import { DOCUMENT_TABS, documentsTableKey } from '../lib/labels';
-import { BILLING_COLUMNS, catalogColumns, OVERDUE_COLUMNS, RECURRING_COLUMNS } from '../lib/accounting-columns';
+import { BILLING_COLUMNS, catalogColumns, OVERDUE_COLUMNS, RECURRING_COLUMNS } from './accounting-columns';
 
 /** No row: the columns of the tables of documents, in the settings. */
 const NO_ROWS: readonly DocumentRow[] = [];

@@ -67,11 +67,11 @@ Règle unique pour les assignés des tâches et des routines et les participants
 
 ## Bénéficiaires
 
-« Bénéficiaires » : pour qui est une tâche, un événement, une routine ; et « Pour » des produits, articles de courses, articles de fiche et de stock.
+« Bénéficiaires » : pour qui est une tâche, un événement, une routine ; et « Pour » des produits, éléments de liste d’achats, éléments de fiche et articles du stock.
 
 - N'importe quel contributeur et n'importe quelle relation, quel que soit le projet (`assertBeneficiaries`).
 - Ils doivent exister (« Bénéficiaire introuvable. », sous le champ) ; un bénéficiaire archivé n'est pas nouvellement choisi, sauf pour les tâches et les courses / fiches / stock qui acceptent les archivés (`keep: 'all'`).
-- Courses : le coût d'un article pour plusieurs personnes est partagé également entre elles (`shoppingShares`, voir [shopping](../../shared/supplies/shopping.md)).
+- Courses : le coût d'un élément pour plusieurs personnes est partagé également entre elles (`shoppingShares`, voir [shopping](../../shared/supplies/shopping.md)).
 
 ## Membres de l'équipe ou du foyer
 

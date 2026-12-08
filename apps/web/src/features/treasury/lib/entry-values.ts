@@ -1,14 +1,8 @@
 import { parisToday } from '../../../lib/dates';
-import { ON_ERROR, toastCallbacks } from '../../../lib/notify';
-import type { SaveCallbacks } from '../../../components/recurrence/undoable-save';
 import type { Recurrence, TreasuryAllocationInput } from '@ordo/shared';
-import { useQueryClient } from '@tanstack/react-query';
-import type { DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
-import { cachedItem } from '../../../api/mutation';
-import { treasuryKey, useTreasuryMutations, type ForecastEntry, type TreasuryEntry } from '../api';
+import { type ForecastEntry, type TreasuryEntry } from '../api';
 import { linkedEntryLink, newSplitLine, type LineLink, type LineValues } from './lines';
 import { directionOf, storedRepetition } from '@ordo/shared';
-import { entryPatch, entryPayload } from './entry-patch';
 
 /** Values of the entry form (and of an entry changed in a cell of a table). */
 export interface EntryValues extends Record<string, unknown> {
@@ -145,40 +139,5 @@ export function linesChange(values: EntryValues, lines: LineValues[], linked: Li
     projectResourceIds: [],
     linkedEntryIds: [],
     linkedLineIds: [],
-  };
-}
-
-/**
- * Saving of fields of an entry changed in the cells of a table (or from an occurrence of a forecast): those fields
- * only (`entryPatch`), the rest of the entry kept as it is; a success toast when given, or callbacks of its own (a
- * toast with « Annuler »).
- * @returns {(entry: TreasuryEntry | ForecastEntry, change: Partial<EntryValues>, done?: string | SaveCallbacks) => void} Save.
- */
-export function useEntryCellSave() {
-  const { updateEntry } = useTreasuryMutations();
-  return (entry: TreasuryEntry | ForecastEntry, change: Partial<EntryValues>, done?: string | SaveCallbacks) =>
-    updateEntry.mutate(
-      { id: entry.id, input: entryPatch(change, entryValues(entry, { status: entry.status, copy: false, accountId: entry.accountId })) },
-      typeof done === 'string' ? toastCallbacks(done) : (done ?? ON_ERROR),
-    );
-}
-
-/**
- * « Dupliquer » of an entry or a forecast: its copy saved at once, same label, settling no document
- * (the original already does) and with lines of its own, then its form opens.
- * @param {(entry: TreasuryEntry | ForecastEntry) => void} open Opens the form of the copy.
- * @returns {DuplicateOptions<TreasuryEntry | ForecastEntry, string>} « Dupliquer ».
- */
-export function useEntryDuplicate(open: (entry: TreasuryEntry | ForecastEntry) => void): DuplicateOptions<TreasuryEntry | ForecastEntry, string> {
-  const { createEntry } = useTreasuryMutations();
-  const queryClient = useQueryClient();
-  return {
-    duplicate: (entry) =>
-      createEntry.mutateAsync(entryPayload(entryValues(entry, { status: entry.status, copy: true, accountId: entry.accountId })) as never),
-    done: 'Mouvement dupliqué.',
-    open: (id) => {
-      const copy = cachedItem(queryClient, treasuryKey, id, (data: unknown) => (Array.isArray(data) ? (data as (TreasuryEntry | ForecastEntry)[]) : undefined));
-      if (copy) open(copy);
-    },
   };
 }

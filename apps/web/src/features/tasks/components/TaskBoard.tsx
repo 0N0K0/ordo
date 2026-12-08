@@ -18,7 +18,7 @@ import { currentWeek } from '../../../lib/week';
 import { useTaskAlarmCounts } from '../../alarms/api';
 import { useCalendarEvents } from '../../calendar/api';
 import { useCommentCounts } from '../../comments/api';
-import { commentTotal } from '../../comments/lib/comment-column';
+import { commentTotal } from '../../comments/components/comment-column';
 import { useShoppingLists } from '../../shopping/api';
 import { useBulkTaskMutations, useMoveTask, useTasksData, type BulkChanges, type Task } from '../api';
 import { eventRowKey, viewUses, isArchivedTaskRow, taskTableRows, type TaskTableRow } from '../lib/task-columns';

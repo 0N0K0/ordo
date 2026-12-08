@@ -7,7 +7,7 @@ import { toastCallbacks } from '../../../lib/notify';
 import type { Task } from '../../tasks/api';
 import { useShoppingLists, useShoppingMutations } from '../api';
 import { ShoppingListLinks } from './ShoppingListLinks';
-import { openNewList } from '../lib/open-new-list';
+import { openNewList } from './open-new-list';
 
 import { unarchived } from '../../../lib/archive';
 import { taskShoppingLists } from '../lib/shopping-format';

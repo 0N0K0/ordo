@@ -10,7 +10,7 @@ import { toastCallbacks } from '../../../lib/notify';
 import { useWorkspaces } from '../../workspaces/api';
 import { savedCountdownsQueryKey, useCountdownMutations, useSavedCountdownMutations, useSavedCountdowns, type DeadTimeOutput, type SavedCountdown } from '../api';
 import { countdownItemInput, countdownStartedMessage, timerLabel, type CountdownItem } from '../lib/countdowns';
-import { openCountdownForm } from '../lib/open-countdown-form';
+import { openCountdownForm } from '../components/open-countdown-form';
 
 /** What an item launches: its dead times (each opens the form, its duration editable) and its saved timers (at once). */
 export interface ItemLaunchers {

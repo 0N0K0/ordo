@@ -7,7 +7,8 @@ import { DateField } from '../../../components/inputs/DateField';
 
 import { useShoppingData, type ShoppingCategory, type ShoppingStorage, type ShoppingStore } from '../api';
 import { EditableMultiSelect, EditableSelect } from '../../../components/data-table/cells/EditableCells';
-import { rowPeopleKeys, rowPeopleOf, unitOptions, usePeople } from '../lib/shopping-format';
+import { rowPeopleKeys, rowPeopleOf, unitOptions } from '../lib/shopping-format';
+import { usePeople } from '../hooks/use-people';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { cellCombobox, cellField } from '../../../components/data-table/cells/cell-field';
 import { unarchivedOffered } from '../../../lib/archive';

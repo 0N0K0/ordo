@@ -1,6 +1,8 @@
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { DetailNotFound } from '../../../components/feedback/DetailNotFound';
-import { formCallbacks, useAppForm, useFieldSave } from '../../../lib/form';
+import { formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { listSelectProps } from '../../../components/items/item-look';
 
@@ -28,7 +30,8 @@ import { useShoppingData } from '../../shopping/api';
 import { ProjectSelect } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { sheetsKey, useSheet, useSheetCategories, useSheetMutations, type SheetDetail, type SheetDetailItem } from '../api';
-import { archiveEntry, useSetArchived } from '../../../lib/archive';
+import { archiveEntry } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { itemGroupFields, sheetInput } from '../lib/sheet-format';
 import { AddRowField } from '../../../components/data-table/cells/AddRowField';
@@ -313,7 +316,7 @@ export function SheetPage() {
             <EditableSelect
               value={item.productId ?? null}
               readOnly={locked}
-              label={cellLabelOf('product', item, 'Référence')}
+              label={cellLabelOf('product', item, 'Produit')}
               nullable
               data={offeredProducts(shopping, item.productId).map((product) => ({ value: product.id, label: product.label }))}
               onSave={(productId) => bulk('product')(item, { productId })}

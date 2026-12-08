@@ -38,7 +38,7 @@ async function findWritableDashboard(id: string): Promise<Dashboard> {
  * @returns {Promise<DashboardChart>} Chart.
  */
 async function findWritableChart(id: string): Promise<DashboardChart> {
-  const { dashboard, ...chart } = await orNotFound(prisma.dashboardChart.findUnique({ where: { id }, include: { dashboard: { select: LOCKS } } }), 'Diagramme');
+  const { dashboard, ...chart } = await orNotFound(prisma.dashboardChart.findUnique({ where: { id }, include: { dashboard: { select: LOCKS } } }), 'Graphique');
   refuseLocked(dashboard);
   return chart;
 }

@@ -30,7 +30,7 @@ Hooks :
 | `useStockItems()`                  | Articles avec leurs lots (`[...stockKey, 'items']`).                                                                                                                                                                                                                                                                                          | `StockPage`, `StockTable`, `StockCountForm`, `features/shopping/components/ShoppingCategories.tsx`                                                     |
 | `useStockMovements(itemId = null)` | Mouvements, tous ou d'un article (`[...stockKey, 'movements', itemId]`).                                                                                                                                                                                                                                                                      | `MovementsTable`                                                                                                                                       |
 | `useStockCounts()`                 | Inventaires (`[...stockKey, 'counts']`).                                                                                                                                                                                                                                                                                                      | `StockPage` (`CountsTable`)                                                                                                                            |
-| `useProductStock()`                | `Map` référence → quantité en stock (`[...stockKey, 'products']`).                                                                                                                                                                                                                                                                            | `features/shopping/pages/ShoppingListPage.tsx`                                                                                                         |
+| `useProductStock()`                | `Map` produit → quantité en stock (`[...stockKey, 'products']`).                                                                                                                                                                                                                                                                            | `features/shopping/pages/ShoppingListPage.tsx`                                                                                                         |
 | `useStockMutations()`              | Mutations (toutes invalident `stockKey` et `shoppingKey`, sauf `updateDelivery` : les champs changés d'une livraison, la livraison rendue écrite dans sa liste (`patchLists`), `deliveryTouchedKeys`) : `createLocation`, `updateLocation` (les champs changés ; ne recharge que les emplacements, d'où les articles et les références les lisent), `moveLocation`, `deleteLocation`, `createItem`, `updateItem` (les champs changés seulement, `StockItemPatch`), `deleteItem`, `move`, `setLotExpiry`, `recordCount`, `setProductStock` (les réglages changés seulement, `ProductStockPatch`), `addPurchase`, `setOrder`, `createDelivery`, `updateDelivery`, `deleteDelivery`, `setDeliveryReceived`. | composants du stock ; `BaseList`, `ShoppingListPage`, `OrderPanel`, `StoreMode` (achats)                                                               |
 
 Interne : `useStockMutation(fn)` (mutation qui invalide le stock et les achats).
@@ -62,7 +62,7 @@ Interne : `useStockMutation(fn)` (mutation qui invalide le stock et les achats).
 
 ### `components/StockItemForm.tsx`
 
-- `StockItemForm({ locationId = null, onDone })` : panneau « Nouvel article » (création seulement, `newStockItemSchema`) : « Article » (`Autocomplete` sur les références non archivées ; une référence choisie remplit catégorie, unité, périssable et emplacement par défaut), « Emplacement » (`CreatableSelect` + `useLocationSelect`), « Catégorie » (`ShoppingCategoryField`), « Quantité », « Unité » (`UnitField`), « Périssable », « Date de péremption », « Bénéficiaires » (`PeopleField`), « Description » (`MarkdownEditor`). Utilisé par `StockTable`.
+- `StockItemForm({ locationId = null, onDone })` : panneau « Nouvel article » (création seulement, `newStockItemSchema`) : « Article » (`Autocomplete` sur les produits non archivés ; un produit choisi remplit catégorie, unité, périssable et emplacement par défaut), « Emplacement » (`CreatableSelect` + `useLocationSelect`), « Catégorie » (`ShoppingCategoryField`), « Quantité », « Unité » (`UnitField`), « Périssable », « Date de péremption », « Bénéficiaires » (`PeopleField`), « Description » (`MarkdownEditor`). Utilisé par `StockTable`.
 - Interne : `Values`.
 
 ### `components/StockMoveForm.tsx`
@@ -78,7 +78,7 @@ Interne : `useStockMutation(fn)` (mutation qui invalide le stock et les achats).
 ### `components/StockPurchaseForm.tsx`
 
 - `StockPurchaseForm({ items, onDone })` : panneau « Ajouter au stock » pour des éléments de listes d'achats : une carte par élément (quantité, emplacement, date) ; « Plus tard » ou « Ajouter au stock » (`addPurchase` pour chaque ligne > 0, `useAsyncAction`). Utilisé par `useStockProposal` et `features/shopping/pages/ShoppingListPage.tsx`.
-- Internes : `Line` (élément, quantité, emplacement choisi ou indéfini, date), `locationOf(line)` (emplacement choisi, sinon celui de la référence, sinon — s'il est archivé — le premier non archivé), `change(index, patch)`.
+- Internes : `Line` (élément, quantité, emplacement choisi ou indéfini, date), `locationOf(line)` (emplacement choisi, sinon celui du produit, sinon — s'il est archivé — le premier non archivé), `change(index, patch)`.
 
 ### `components/StockLocations.tsx`
 
@@ -94,7 +94,7 @@ Interne : `useStockMutation(fn)` (mutation qui invalide le stock et les achats).
 
 ### `hooks/use-stock-proposal.ts`
 
-- `useStockProposal()` : renvoie `(items) => void` qui ouvre « Ajouter au stock » (`StockPurchaseForm`) pour les éléments achetés dont la référence est suivie en stock **sans** ajout automatique (les autres sont ajoutés par le serveur, ou non suivis) ; rien si aucun n'est concerné. Utilisé par `ShoppingListPage`, `StoreMode`, `OrderPanel`.
+- `useStockProposal()` : renvoie `(items) => void` qui ouvre « Ajouter au stock » (`StockPurchaseForm`) pour les éléments achetés dont le produit est suivi en stock **sans** ajout automatique (les autres sont ajoutés par le serveur, ou non suivis) ; rien si aucun n'est concerné. Utilisé par `ShoppingListPage`, `StoreMode`, `OrderPanel`.
 
 ### `hooks/use-stock-columns.tsx`
 

@@ -155,5 +155,6 @@ export const capitalize = (text: string) => text.replace(/^./, (letter) => lette
  * @returns {string} HTML.
  */
 export function escapeText(text: string): string {
+  // eslint-disable-next-line no-restricted-syntax -- the escape itself.
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }

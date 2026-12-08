@@ -47,7 +47,7 @@ Vue `sheet-items`. Chaque cellule se modifie sur place, et sur une sélection de
 | Colonne (id)   | Libellé                  | Contenu                                                                                                                      |
 | -------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `label`        | « Élément »              | Libellé (250 caractères au plus).                                                                                            |
-| `product`      | « Référence »            | Produit des références (base de produits des achats) ; les produits archivés ne sont plus proposés (sauf celui déjà choisi). |
+| `product`      | « Produit »              | Produit des références (base de produits des achats) ; les produits archivés ne sont plus proposés (sauf celui déjà choisi). |
 | `category`     | « Catégorie »            | Catégorie des achats (groupée en arbre, « Sans catégorie »).                                                                                                        |
 | `quantity`     | « Quantité »             | Nombre, 3 décimales.                                                                                                         |
 | `unit`         | « Unité »                | Unité.                                                                                                                       |
@@ -69,7 +69,7 @@ Vue `sheet-items`. Chaque cellule se modifie sur place, et sur une sélection de
 
 ## Utiliser une fiche
 
-Panneau « Utiliser « … » » : « Combien de fois » (multiplicateur de 0,25 à 999, 2 décimales, préfixe « × »), bouton « Utiliser ». Les éléments consommables qui sont des références suivies en stock en sont retirés, les lots qui périment le plus tôt d'abord.
+Panneau « Utiliser « … » » : « Combien de fois » (multiplicateur de 0,25 à 999, 2 décimales, préfixe « × »), bouton « Utiliser ». Les éléments consommables qui sont des produits suivis en stock en sont retirés, les lots qui périment le plus tôt d'abord.
 
 - Tout retiré : toast « 3 éléments retirés du stock. ».
 - Sinon : toast d'information « 2 éléments retirés du stock » / « Rien n'a été retiré du stock », avec « Pas assez en stock : … » ou « Aucun élément consommable de cette fiche n'est suivi en stock. ».

@@ -59,7 +59,7 @@ export const ChartView = forwardRef<HTMLDivElement, ChartViewProps>(function Cha
         <EmptyState
           plain
           icon={<ChartBarIcon aria-hidden />}
-          message={config.type === 'burndown' && !config.sprintId ? 'Choisissez le sprint suivi.' : 'Aucune donnée ne correspond à ce diagramme.'}
+          message={config.type === 'burndown' && !config.sprintId ? 'Choisissez le sprint suivi.' : 'Aucune donnée ne correspond à ce graphique.'}
         />
       </Center>
     );

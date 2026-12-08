@@ -23,7 +23,7 @@ import { useTableColumnDefaults } from './api';
 import { shownColumns, type DataColumn, type ShownColumn } from '../table/data-table';
 import { isGroupable, tableFilterFields, viewRows, type RowGroup } from '../table/table-engine';
 import { withMonthChoices } from '../table/month-column';
-import { useArchivedToggle, type ArchivedToggle } from '../../../lib/archive';
+import { useArchivedToggle, type ArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ME_KEY } from '../../people/people-keys';
 
 /** First view of a table: its label and what it starts with. */

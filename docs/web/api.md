@@ -4,7 +4,7 @@ Briques communes des échanges avec l'API : requête HTTP, client GraphQL, clien
 
 ### `api-fetch.ts`
 
-- `apiFetch(path, init?)` : toute requête de l'app à l'API (`/api/…`) : cookie de session, et la version de la page dans l'en-tête `x-ordo-version` (`PAGE_VERSION_HEADER`, la constante `__ORDO_VERSION__` que `vite.config.ts` donne à chaque build). L'API refuse les écritures d'une page d'une autre version (`STALE_PAGE`, voir [Erreurs](../business-rules/cross-cutting/errors.md#page-dune-ancienne-version)). Appelé par `graphql-client.ts`, `download.ts` et `features/accounting/lib/document-pdf.tsx`.
+- `apiFetch(path, init?)` : toute requête de l'app à l'API (`/api/…`) : cookie de session, et la version de la page dans l'en-tête `x-ordo-version` (`PAGE_VERSION_HEADER`, la constante `__ORDO_VERSION__` que `vite.config.ts` donne à chaque build). L'API refuse les écritures d'une page d'une autre version (`STALE_PAGE`, voir [Erreurs](../business-rules/cross-cutting/errors.md#page-dune-ancienne-version)). Appelé par `graphql-client.ts`, `download.ts` et `features/accounting/components/document-pdf.tsx`.
 
 Garde eslint : `fetch` direct interdit (`no-restricted-globals`, et `window.fetch`, `globalThis.fetch`, `self.fetch` par `no-restricted-properties`), sauf dans `apiFetch`.
 

@@ -6,9 +6,9 @@ import { archiveRowsAction, duplicateRowsAction, outermost, switchRowsAction } f
 import { useBulkTaskMutations, useDuplicateTask, useSetTasksClosed, type Task } from '../api';
 import { DeleteTasksDialog, TransferTasksDialog } from './TaskDialogs';
 import { useTaskLink } from '../hooks/use-task-link';
-import { openTasksDialog } from '../lib/open-tasks-dialog';
+import { openTasksDialog } from './open-tasks-dialog';
 import type { TaskContext } from '../hooks/use-task-context';
-import { useBulkUndo } from '../lib/bulk-undo';
+import { useBulkUndo } from '../hooks/use-bulk-undo';
 import { tasksLabel } from '../lib/bulk-label';
 import { inheritanceRowsAction } from '../../../components/inheritance/inheritance-action';
 import { notifyError, notifyProgress, notifyWithUndo } from '../../../lib/notify';

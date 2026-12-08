@@ -1,7 +1,8 @@
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { locationSelectProps } from '../hooks/use-location-select';
 import { Badge, Group, Text } from '@mantine/core';
-import { rowPeopleKeys, rowPeopleOf, usePeople } from '../../shopping/lib/shopping-format';
+import { rowPeopleKeys, rowPeopleOf } from '../../shopping/lib/shopping-format';
+import { usePeople } from '../../shopping/hooks/use-people';
 import { ArchiveIcon, MinusIcon, PlusIcon, WarningIcon, ClockCounterClockwiseIcon, ListChecksIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -30,7 +31,9 @@ import { StockMoveForm } from './StockMoveForm';
 import { archiveItemsAction, deleteItemsAction, rowLabel, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { nextExpiry } from '../lib/stock-format';
-import { archiveEntry, useSetArchived, useArchivedToggle, unarchived } from '../../../lib/archive';
+import { archiveEntry, unarchived } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
+import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { CategoryCell, UnitCell } from '../../shopping/components/shopping-cells';
@@ -123,7 +126,7 @@ export function StockTable() {
       empty={
         <EmptyState
           icon={<ArchiveIcon aria-hidden />}
-          message="Rien en stock : ajoutez des articles (le contenu du garage, du congélateur…), ou cochez « suivie en stock » sur des références : leurs achats y arrivent."
+          message="Rien en stock : ajoutez des articles (le contenu du garage, du congélateur…), ou cochez « Suivi en stock » sur des produits : leurs achats y arrivent."
         />
       }
       getKey={(item) => item.id}

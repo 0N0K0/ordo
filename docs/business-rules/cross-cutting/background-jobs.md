@@ -23,7 +23,7 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Mail](../resources/
 
 ### Envois programmés (`scheduleMailSending`)
 
-- Envoie les mails programmés en attente (`PENDING`) dont l'heure est passée, les plus anciens d'abord, un par un ; un échec d'envoi est journalisé (« Envoi programmé en échec. ») et n'arrête pas les autres.
+- Fait partir les envois programmés en attente (`PENDING`) dont l'heure est passée, les plus anciens d'abord, un par un ; un échec d'envoi est journalisé (« Envoi programmé en échec. ») et n'arrête pas les autres.
 - Les mails d'une boîte archivée attendent sa restauration.
 - Un échec garde son message sur l'envoi (`FAILED`, affiché dans « Envois programmés ») : celui écrit pour l'utilisateur (« Envoi impossible (…). » du serveur SMTP, « Élément archivé… » de la boîte), sinon « Envoi impossible. » (l'erreur journalisée, jamais montrée).
 - Une fois le mail parti (SMTP), rien n'est plus un échec : la copie dans « Envoyés » ou dans les projets qui échoue est journalisée (« Copie dans les projets impossible. ») et l'envoi passe en `SENT`, pour ne jamais être renvoyé ; si l'écriture de `SENT` échoue, elle est journalisée (« Envoi programmé parti, statut non enregistré. ») et l'envoi reste « en cours d'envoi », passé en échec au démarrage suivant (ci-dessous), jamais renvoyé automatiquement.

@@ -869,8 +869,9 @@ model Task {
   /// Earliest acceptable date (« Ouverture »): the task is not to be done before it.
   minDate              DateTime?          @db.Date
   deadline             DateTime?          @db.Date
-  /// Reminders [{ before: null, at: "HH:MM" }] (Paris time), 10 at most: rung every day from « Ouverture » to
-  /// « Échéance » (the « Échéance » day only without « Ouverture »; never without « Échéance »).
+  /// Reminders at a time of the day (Paris time), 10 at most (`taskRemindersSchema`): [{ before: null, at: "HH:MM" }]
+  /// rung every day from « Ouverture » to « Échéance » (the « Échéance » day only without « Ouverture »; never without
+  /// « Échéance »), or [{ before: null, at: "HH:MM", days: N }] N days before the « Échéance ».
   reminders            Json               @default("[]")
   /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a timer is launched for.
   deadTimes            Json               @default("[]")
@@ -1567,7 +1568,8 @@ model MailLabel {
 model MailSearch {
   id          String    @id @default(cuid())
   label       String
-  /// { accountIds, scope ('inbox' | 'all'), state ('all' | 'todo' | 'done'), labelIds, unread, text }
+  /// { accountIds, scope ('inbox' | 'all' | 'folder'), folder, state ('all' | 'todo' | 'done'), labelIds, unread, text,
+  /// from, to, subject, body, since, until (YYYY-MM-DD), attachments, projectId } (`mailSearchCriteriaSchema`, @ordo/shared)
   criteria    Json
   position    Int       @default(0)
   createdAt   DateTime  @default(now())
@@ -3568,7 +3570,9 @@ model Routine {
   /// Cases (days, as the calendar schedules, and times of the day, each ticked apart) instead of the repetition and
   /// the time window; empty: the repetition.
   cases                Json                   @default("[]")
-  /// Exceptions: occurrences postponed or brought forward to another day, [{ from, to }] (YYYY-MM-DD).
+  /// Exceptions, in the common shape of the exceptions of a rule: [{ date, to?, kind, startDate?, times, apart?,
+  /// merged?, mergedRows?, previous? }] by day of the rule (YYYY-MM-DD): occurrences removed (NONE), cancelled, changed
+  /// or moved (MOVED). The `exceptions` of the other repeated items, under the name `moves`.
   moves                Json                   @default("[]")
   /// Calendar schedule ("créneau") it follows instead of its own times and repetition: it occurs on the days of the
   /// schedule, before its start (START), during it (WHOLE) or after its end (END).

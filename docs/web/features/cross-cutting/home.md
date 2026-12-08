@@ -6,7 +6,7 @@ Tous les fichiers de `apps/web/src/features/home/` : la page d’accueil, ses ca
 
 ### `pages/HomePage.tsx`
 
-`HomePage()` : route `/` (index de `AppLayout`) ; son « aujourd’hui » (`useToday`) change tout seul à minuit. En-tête « Bonjour … » avec « Nouveau client » (PRO) et « Nouveau projet » (`useEntityActions`), tuiles `StatTile`, puis `SortableGrid` des cartes. Ordre gardé par `useLocalStorage` `ordo.home.cards` ; bouton « Disposition par défaut ».
+`HomePage()` : route `/` (index de `AppLayout`) ; son « aujourd’hui » (`useToday`) change tout seul à minuit. En-tête « Bonjour … » avec « Nouveau client » (PRO) et « Nouveau projet » (`useEntityActions`), tuiles `StatTile`, puis la grille triable des cartes (`SortableGrid` de `components/dnd`, 1 / 2 / 3 colonnes, nouvel ordre par `arrayMove`). Ordre gardé par `useLocalStorage` `ordo.home.cards` ; bouton « Disposition par défaut ».
 
 Internes : `CardId`, `DEFAULT_ORDER` (`tasks`, `routines`, `agenda`, `chrono`, `shopping`, `billing`, `quotes`, `treasury`, `mail`, `time`), `PRO_CARDS` (`billing`, `quotes`). Données : `useMyTodayTasks`, `useWeekTime`, `useAccountingDocuments`, `useImportedDocuments` + `billingSummary`, `useTreasuryProjection` sur 90 jours + `balanceIn30Days`, `useMailAccounts`, `useUnreadMailCount`.
 
@@ -14,7 +14,7 @@ Internes : `CardId`, `DEFAULT_ORDER` (`tasks`, `routines`, `agenda`, `chrono`, `
 
 ### `components/HomeCard.tsx`
 
-- `HomeCard({ title, icon, to?, linkLabel = 'Tout voir', loading?, note?, children })` : carte (titre, icône, lien, note sous le titre, squelette `ListSkeleton`) ; dans la grille, affiche la poignée lue dans `DragHandleContext`. Utilisé par toutes les cartes.
+- `HomeCard({ title, icon, to?, linkLabel = 'Tout voir', loading?, note?, children })` : carte (titre, icône, lien, note sous le titre, squelette `ListSkeleton`) ; dans la grille, affiche la poignée lue par `useGridHandle` (`components/dnd/grid-handle`). Utilisé par toutes les cartes.
 - `CardFigure({ label, value, color? })` : petit chiffre d’une carte. Utilisé par `TasksCard`… (`WorkCards`, `LifeCards`, `FinanceCards`).
 - Tout retard de l’accueil est en orange, la couleur de retard commune (`LATE_COLOR`, `LateBadge` de `components/feedback`) : indices des tuiles, tâches, routines, factures et prochaines échéances de trésorerie.
 
@@ -25,10 +25,6 @@ Internes : `CardId`, `DEFAULT_ORDER` (`tasks`, `routines`, `agenda`, `chrono`, `
 - `HomeRow({ to, label, subtitle?, value?, emphasis? })` : ligne-lien d’une carte (style de `StatTile.module.css`).
 
 Utilisés par `WorkCards`, `LifeCards`, `FinanceCards`, `MailCard`. `Home.module.css` porte le style des lignes (`row`).
-
-### `components/SortableGrid.tsx`
-
-`SortableGrid({ items, onReorder })` : grille `SimpleGrid` (1 / 2 / 3 colonnes) dans `SortableArea` (`components/dnd/sortable`), réordonnée par `arrayMove`. Interne : `SortableItem({ id, children })` (`useSortableItem`, fournit `DragHandleContext`). Utilisé par `HomePage`.
 
 ### `components/WorkCards.tsx`
 
@@ -55,11 +51,18 @@ Utilisés par `WorkCards`, `LifeCards`, `FinanceCards`, `MailCard`. `Home.module
 
 `MailCard({ today })` : « Mails non lus » des boîtes actives (`useMailAccounts`, `useUnreadMails`), lien `mailPath(account, 'INBOX', uid)`, objet ou `NO_SUBJECT`, heure (aujourd’hui) ou `dayLabel`.
 
+## `hooks/`
+
+### `hooks/use-home-data.ts`
+
+| Export                                        | Rôle                                                                                                                                                                                                                                    | Utilisé par                             |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `useHeldEvents(from, to)`                     | Évènements de la période sans les annulés (`calledOff`).                                                                                                                                                                                | `AgendaCard`, `AgendaNavBadge`          |
+| `useMyTodayTasks(context, today)`             | `{ tasks, overdue }` (tuile « Tâches du jour », pastille, et carte « Tâches » sans vue) : mes tâches du jour par le filtre `myTasksFilter('today')` et les colonnes du tableau des tâches (`useTaskColumns`, `matchTasks`), en retard d’abord (`isTaskOverdue`), puis par échéance ou date de fin, puis numéro. | `HomePage`, `TasksNavBadge` (avec `useHomeTasks`) |
+| `HomeTaskSection`, `HomeTaskItem`, `HomeTasks`, `useHomeTasks(context, todayTasks, today)` | Tâches de l’accueil : celles de la vue par défaut de la page des tâches (`useDefaultTableView('tasks')`, `useTaskColumns` avec `viewUses`, `taskTableRows`, `useViewRows` sans les archivées `isArchivedTaskRow`, ses lignes sans les groupes) ; sans vue, `todayTasks` ; sans les tâches fermées ; section `now` (faisables maintenant, `useDoableTaskIds(true)`) puis `later`, chacune dans l’ordre de la vue ; `nowCount`, `waitReasons` (`useTaskWaitReasons(true)`, la même requête), `view`, `viewPending`, `loading`. | `TasksCard`, `TasksNavBadge` |
+| `useWeekTime(today)`                          | Temps depuis le début de la semaine de l’espace (`filterPeriod('thisWeek', …, currentWeek())`, `useTimeEntriesSince`), chrono en cours compté jusqu’à maintenant (`useNow`).                                                            | `HomePage`, `TimeNavBadge`              |
+
 ## `lib/`
-
-### `lib/drag-handle.ts`
-
-`DragHandleContext` : contexte de la poignée (`SortableHandle`) de la carte en cours de tri, `null` hors grille. Fourni par `SortableGrid`, lu par `HomeCard`.
 
 ### `lib/home-data.ts`
 
@@ -68,12 +71,8 @@ Utilisés par `WorkCards`, `LifeCards`, `FinanceCards`, `MailCard`. `Home.module
 | `dayLabel(date, today)`                       | « Aujourd’hui », « Demain », « Hier » ou `fmt.weekday`.                                                                                                                                                                                 | `WorkCards`, `FinanceCards`, `MailCard` |
 | `viewNote(view, page, fallback)`              | Note d’une carte qui montre la vue par défaut d’une page : « Vue « … » de la page « … ». », ou « Aucune vue enregistrée sur la page « … » : … ». | `TasksCard`, `RoutinesCard` |
 | `ViewItem<T>`, `viewList(view, keyOf)`        | Lignes d’une vue (`ViewRows`) en éléments de `HomeList` (`key`, `group`, `row` ; une ligne de plusieurs groupes dans chacun), avec les titres de groupes quand la vue regroupe. | `RoutinesCard` |
-| `useHeldEvents(from, to)`                     | Évènements de la période sans les annulés (`calledOff`).                                                                                                                                                                                | `AgendaCard`, `AgendaNavBadge`          |
 | `IN_30_DAYS`                                  | Libellé « Dans 30 jours ».                                                                                                                                                                                                              | `HomePage`, `TreasuryCard`              |
 | `balanceIn30Days(series, today)`              | Dernier point de la projection à J+30 au plus tard.                                                                                                                                                                                     | `HomePage`, `TreasuryCard`              |
 | `BillingSummary`                              | Reste dû, en retard (montant et nombre), CA HT du mois et de l’année, devis en attente (et total HT), brouillons.                                                                                                                       | `HomePage`, `FinanceCards`              |
 | `billingSummary(documents, today, imported?)` | Calcul du résumé : archivés exclus ; brouillons comptés à part ; devis en attente = catégorie de suivi `SENT` ; avoirs en négatif ; documents importés (hors devis) comptés dans le CA ; devis triés du plus ancien envoi.              | `HomePage`                              |
-| `useMyTodayTasks(context, today)`             | `{ tasks, overdue }` (tuile « Tâches du jour », pastille, et carte « Tâches » sans vue) : mes tâches du jour par le filtre `myTasksFilter('today')` et les colonnes du tableau des tâches (`useTaskColumns`, `matchTasks`), en retard d’abord (`isTaskOverdue`), puis par échéance ou date de fin, puis numéro. | `HomePage`, `TasksNavBadge` (avec `useHomeTasks`) |
-| `HomeTaskSection`, `HomeTaskItem`, `HomeTasks`, `useHomeTasks(context, todayTasks, today)` | Tâches de l’accueil : celles de la vue par défaut de la page des tâches (`useDefaultTableView('tasks')`, `useTaskColumns` avec `viewUses`, `taskTableRows`, `useViewRows` sans les archivées `isArchivedTaskRow`, ses lignes sans les groupes) ; sans vue, `todayTasks` ; sans les tâches fermées ; section `now` (faisables maintenant, `useDoableTaskIds(true)`) puis `later`, chacune dans l’ordre de la vue ; `nowCount`, `waitReasons` (`useTaskWaitReasons(true)`, la même requête), `view`, `viewPending`, `loading`. | `TasksCard`, `TasksNavBadge` |
 | `WeekTime`                                    | Secondes du jour, de la semaine, et par projet (décroissant).                                                                                                                                                                           | `HomePage`, `TimeCard`                  |
-| `useWeekTime(today)`                          | Temps depuis le début de la semaine de l’espace (`filterPeriod('thisWeek', …, currentWeek())`, `useTimeEntriesSince`), chrono en cours compté jusqu’à maintenant (`useNow`).                                                            | `HomePage`, `TimeNavBadge`              |

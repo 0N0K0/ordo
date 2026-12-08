@@ -1,7 +1,7 @@
 import { notifyWithUndo, ON_ERROR, toastCallbacks } from '../../../lib/notify';
 import * as fmt from '../../../lib/format';
 import { useRoutineMutations } from '../api';
-import { confirmCancelOccurrence } from '../lib/confirm-cancel';
+import { confirmCancelOccurrence } from '../components/confirm-cancel';
 
 /** Occurrence of a routine to cancel or give back: the day that identifies it, its due day, the day of its rule it was moved from. */
 export interface CancelledOccurrence {

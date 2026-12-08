@@ -50,7 +50,7 @@ Chaque `Comment` a exactement une cible. Types de cible (enum GraphQL `CommentTa
 
 - Un mail est désigné par son en-tête `Message-ID` (sans chevrons) ; l’ajout donne aussi l’emplacement du mail sur son serveur, où il est lu et vérifié (« Élément introuvable. » s’il n’y est pas, ou n’a pas ce Message-ID). Voir [Mails](../resources/mail.md#commentaires-sur-un-mail).
 - Pour les autres cibles, l’élément doit exister (« Élément introuvable. »).
-- Supprimer l’élément supprime ses commentaires (`onDelete: Cascade`). Un mail n’est pas en base : ses commentaires sont supprimés quand il est supprimé pour de bon, sauf si une copie rattachée à un projet le garde (`forgetMailComments`).
+- Supprimer l’élément supprime ses commentaires (`onDelete: Cascade`). Un mail n’est pas en base : ses commentaires sont supprimés quand il est supprimé pour de bon, sauf si une copie liée à un projet le garde (`forgetMailComments`).
 
 ## Commentaires d’une occurrence (routines et évènements)
 

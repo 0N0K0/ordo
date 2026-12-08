@@ -1,6 +1,7 @@
 import type { UseFormReturnType } from '@mantine/form';
 import { PeopleSelect } from '../../../components/people/PeopleSelect';
-import { rowPeopleKeys, rowPeopleOf, usePeople } from '../lib/shopping-format';
+import { rowPeopleKeys, rowPeopleOf } from '../lib/shopping-format';
+import { usePeople } from '../hooks/use-people';
 
 /** Fields of a form holding the people an item is for. */
 interface PeopleValues {

@@ -22,10 +22,11 @@ import type {
   WorkSchedulesQuery,
 } from '../../../graphql/graphql';
 import { execute, executeIn } from '../../../api/graphql-client';
-import { withLossConfirmation } from '../../time/lib/confirm-loss';
+import { withLossConfirmation } from '../../time/components/confirm-loss';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
 import { treasuryKey } from '../../treasury/api';
-import { archivedIds, unarchived, useSetArchived } from '../../../lib/archive';
+import { archivedIds, unarchived } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
 
 export type EventOccurrence = CalendarEventOccurrenceFieldsFragment;
 export type WorkSchedule = WorkSchedulesQuery['workSchedules'][number];

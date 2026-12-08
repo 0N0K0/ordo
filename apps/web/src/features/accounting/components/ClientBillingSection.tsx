@@ -13,10 +13,11 @@ import { countryName } from '../../../lib/countries';
 
 import { useClientBilling, useClientPartyMutations, type ClientBilling, type ClientContact, type ClientService } from '../api';
 import { ClientContactForm, ClientDetailsForm, ClientServiceForm } from './ClientPartyForms';
-import { openContactForm } from '../lib/open-contact';
+import { openContactForm } from './open-contact';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
-import { archiveEntry, useArchivedToggle } from '../../../lib/archive';
+import { archiveEntry } from '../../../lib/archive';
+import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { useSlotSourceArchiving } from '../../calendar/api';
 import { EXTERNAL_LINK } from '../../../components/actions/link-props';
 import { CLIENT_KIND_LABELS } from '../lib/labels';

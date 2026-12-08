@@ -12,7 +12,7 @@ import { useEventChangeSave } from '../../calendar/hooks/use-event-change-save';
 import { useEventForm } from '../../calendar/hooks/use-event-form';
 import { seriesInput } from '../../calendar/lib/event-input';
 import { useRoutineMutations } from '../../routines/api';
-import { openRoutineForm } from '../../routines/lib/open-routine-form';
+import { openRoutineForm } from '../../routines/components/open-routine-form';
 import { useUpdateTask } from '../../tasks/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useUpcomingSources, type UpcomingItemReminder } from '../hooks/use-upcoming-reminders';

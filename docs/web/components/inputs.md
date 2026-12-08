@@ -1,6 +1,6 @@
 # Champs de saisie communs
 
-Champs de formulaire partagés : montants, quantités, couleurs, icônes, sélections multiples, sélections avec création à la volée, dates, dates et heures, mois, périodes, rappels (tâches, routines, évènements), interrupteurs. Source : `apps/web/src/components/inputs/`. Les règles de validation des formulaires (au blur puis à chaque changement) sont dans `lib/form` (voir [lib](../lib.md#formts)).
+Champs de formulaire partagés : montants, quantités, couleurs, icônes, sélections multiples, sélections avec création à la volée, dates, dates et heures, mois, périodes, rappels (tâches, routines, évènements), interrupteurs. Source : `apps/web/src/components/inputs/`. Les règles de validation des formulaires (au blur puis à chaque changement) sont dans `useAppForm` (voir [hooks](../hooks.md#use-app-formts)).
 
 ## Nombres et montants
 
@@ -125,7 +125,7 @@ Un jour et son heure dans un seul sélecteur : `DateTimePicker` de Mantine (24 h
 
 ### `MonthField`
 
-Un mois : `MonthPickerInput` de Mantine avec « Ce mois-ci » (`thisMonthPresets`). Budgets de la trésorerie (mois, « À partir de » / « Jusqu’à », `MonthCell`), diagrammes (`CalendarPeriodPicker`).
+Un mois : `MonthPickerInput` de Mantine avec « Ce mois-ci » (`thisMonthPresets`). Budgets de la trésorerie (mois, « À partir de » / « Jusqu’à », `MonthCell`), graphiques (`CalendarPeriodPicker`).
 
 ### `PeriodField`
 

@@ -17,7 +17,7 @@ import { usePersonOpener } from '../../calendar/hooks/use-person-opener';
 import { RoutineTickButton } from '../../routines/components/RoutineTick';
 import { RoutineTimerToggle } from '../../routines/components/routine-table-cells';
 import { useRoutineOccurrenceMenu } from '../../routines/hooks/use-routine-occurrence-menu';
-import { openRoutineForm } from '../../routines/lib/open-routine-form';
+import { openRoutineForm } from '../../routines/components/open-routine-form';
 import { ROUTINE_DONE_STATES } from '../../routines/lib/routine-columns';
 import { TimerCell } from '../../tasks/components/extra-cells';
 import { TaskDoneButton } from '../../tasks/components/TaskDoneButton';

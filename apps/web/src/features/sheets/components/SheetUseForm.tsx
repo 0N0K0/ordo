@@ -20,7 +20,7 @@ export function SheetUseForm({ sheetId, label, onDone }: { sheetId: string; labe
   return (
     <Stack gap="md">
       <Text size="sm" c="dimmed">
-        Les éléments consommables de « {label} » qui sont des références suivies en stock en sont retirés, en commençant par les lots qui périment le plus tôt.
+        Les éléments consommables de « {label} » qui sont des produits suivis en stock en sont retirés, en commençant par les lots qui périment le plus tôt.
       </Text>
       <MultiplierInput label="Combien de fois" w={160} value={multiplier} onChange={(value) => typeof value === 'number' && newSheetMultiplierSchema.safeParse(value).success && setMultiplier(value)} data-autofocus />
       <FormActions

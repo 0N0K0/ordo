@@ -3,7 +3,9 @@ import { DateTimeField } from '../../../components/inputs/DateTimeField';
 import { formDateTime } from '../../../components/inputs/date-fields';
 import { durationText, parseDuration, timeEntryFormSchema, type TimeEntryFormValues } from '@ordo/shared';
 import { parisInstant, parisParts, parisToday } from '../../../lib/dates';
-import { useAppForm, useFieldSave, formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
+import { formCallbacks } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 
 import { ProjectSelect } from '../../tasks/components/task-ui';

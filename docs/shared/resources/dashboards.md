@@ -1,6 +1,6 @@
 # Paquet partagé : `dashboards`
 
-Configuration des graphiques des tableaux de bord (sources, axes, mesures, séries, périodes, jeux de données, comparaisons) et traduction des anciens filtres de tâches. Source : `packages/shared/src/dashboards/`.
+Configuration des graphiques des tableaux de bord (sources, axes, mesures, séries, périodes, jeux de données, comparaisons) ; leur filtre de tâches est celui des vues du tableau des tâches. Source : `packages/shared/src/dashboards/`.
 
 Voir aussi : [Fonctionnalités : tableaux de bord](../../features/resources/dashboards.md), [Règles : tableaux de bord](../../business-rules/resources/dashboards.md), [tables](../cross-cutting/tables.md).
 
@@ -29,7 +29,7 @@ Voir aussi : [Fonctionnalités : tableaux de bord](../../features/resources/dash
 | `ChartComparison`                                                      | `id`, `label` (« Nommez la comparaison. », 250), `kind`, `a`, `b` (ids de jeux), `type` (`line` par défaut).                                                                                                                                      |
 | `chartConfigSchema` / `ChartConfig`                                    | Configuration complète (tableau ci-dessous).                                                                                                                                                                                                      |
 | `chartLabelSchema`                                                     | Libellé de graphique : requis, 250.                                                                                                                                                                                                               |
-| `chartFormSchema` / `ChartFormValues`                                  | Diagramme dans son éditeur : `label` (`chartLabelSchema`), `config` (`chartConfigSchema`), `wide` (pleine largeur).                                                                                                                               |
+| `chartFormSchema` / `ChartFormValues`                                  | Graphique dans son éditeur : `label` (`chartLabelSchema`), `config` (`chartConfigSchema`), `wide` (pleine largeur).                                                                                                                               |
 | `dashboardLabelSchema`                                                 | Libellé de tableau de bord : requis, 250.                                                                                                                                                                                                         |
 | `defaultChartConfig(source = 'tasks')`                                 | Nouveau graphique : tâches créées par semaine (barres) ; documents : CA HT facturé par mois sur l'année en cours (factures, acomptes, avoirs) ; trésorerie : montants par mois de l'année en cours, séries par sens.                              |
 
@@ -55,11 +55,3 @@ Contrôles de cohérence (`superRefine`) :
 - comparaisons : « « X » : jeu de données introuvable. », « « X » : comparez deux jeux différents. ».
 
 Internes : `CHART_SOURCES`, `CHART_TYPES`, `CHART_TIME_DIMENSIONS`, `CHART_GROUP_DIMENSIONS`, `CHART_DIMENSIONS`, `CHART_MEASURES`, `treasuryChartFilterSchema`, `chartFilterFields`, `chartDatasetSchema`, `chartComparisonSchema`.
-
-## `task-filter-translation.ts` — anciens filtres de tâches
-
-| Export                  | Rôle                                                                                                                                                                  |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `taskTableFilterSchema` | Filtre de tâches (graphiques…) exprimé avec les colonnes du tableau des tâches ; les anciens filtres sont traduits à la lecture puis validés par `tableFilterSchema`. |
-
-Traduction (internes `translateCondition`, `translateTaskFilter`) : champs renommés `dependsOn` → `blockedBy`, `blocks` → `blocking`, `relatedTo` → `related`, `trackedHours` → `trackedTime` ; pour `project`, `parent`, `sprint` : `in` / `inTree` → `anyOf`, `notIn` → `noneOf` ; un opérateur de sprint relatif (`current`, `previous`, `next`, `past`, `future`) devient `anyOf` avec cette valeur. Une condition déjà dans la nouvelle forme reste inchangée.

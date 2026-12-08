@@ -7,7 +7,9 @@ import { Group, Stack, Text, ThemeIcon } from '@mantine/core';
 
 import { EnvelopeSimpleIcon, PencilSimpleIcon, PlusIcon, SignatureIcon, TrashIcon } from '@phosphor-icons/react';
 
-import { archiveEntry, useSetArchived, useArchivedToggle } from '../../../lib/archive';
+import { archiveEntry } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
+import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 
@@ -49,7 +51,7 @@ export function MailAccountsManager() {
       title: 'Retirer la boîte mail',
       risks: (
         <>
-          {account.email} ne sera plus lue ni utilisée par Ordo, et ses réglages (mots de passe, signature) seront supprimés. Les mails restent sur le serveur, et ceux rattachés à des projets restent
+          {account.email} ne sera plus lue ni utilisée par Ordo, et ses réglages (mots de passe, signature) seront supprimés. Les mails restent sur le serveur, et ceux liés à des projets restent
           dans Ordo.
         </>
       ),
@@ -62,7 +64,7 @@ export function MailAccountsManager() {
   return (
     <SettingsSection
       title="Boîtes mail"
-      description={<>Lues en direct sur le serveur (IMAP) et utilisées pour l’envoi (SMTP). Seuls les mails rattachés à un projet sont copiés dans Ordo.</>}
+      description={<>Lues en direct sur le serveur (IMAP) et utilisées pour l’envoi (SMTP). Seuls les mails liés à un projet sont copiés dans Ordo.</>}
       actions={
         <>
           <ShowArchivedSwitch {...archivedToggle} label="Afficher les archivées" />

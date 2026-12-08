@@ -31,7 +31,7 @@ import classes from './MailPage.module.css';
 import { MailReader } from '../components/MailReader';
 import { AdvancedSearchHeader, AdvancedSearchPanel } from '../components/AdvancedSearchPanel';
 import { MailSearchFolders, MailSearchList } from '../components/MailSearchFolders';
-import { openSearchForm } from '../lib/open-search-form';
+import { openSearchForm } from '../components/open-search-form';
 import { useMailSearch } from '../hooks/use-mail-search';
 import { ScheduledMailsList } from '../components/ScheduledMailsList';
 import { MailAccountsManager } from '../components/MailAccountsManager';

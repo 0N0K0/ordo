@@ -110,6 +110,13 @@ Internes : `SectionKey`, `SECTIONS_OPENED`, `TreeSkeleton`, `TreeEmpty` (état v
 
 `TreeRow` (`forwardRef`, props `entity`, `depth?`, `subtitle?`, `muted?`, `expansion?`, `draggable?`, `dragging?` et attributs HTML) : ligne de l’arbre : bouton de pliage, lien vers la page (surligné si ouverte), double-clic = renommer, avatar, nom, `EntityMenu` révélé au survol, clic droit = menu. Utilisé par `ActiveTree`, `StaticTree` et le `DragOverlay`. `Tree.module.css` porte le style de la ligne en cours de glisser.
 
+### `components/fold-entries.tsx`
+
+- `foldEntries(setExpanded)` : entrées « Tout développer » / « Tout réduire ».
+- `newEntityEntries(actions, perso)` : entrées « Nouveau client » (pas en PERSO) et « Nouveau projet ».
+
+Utilisés par `Sidebar`, `SidebarSection`, `EntityMenu`.
+
 ## `hooks/`
 
 ### `hooks/use-entity-actions.tsx`
@@ -129,20 +136,13 @@ Interne : `leaveIfOn` (retour à l’accueil si la page ouverte est celle de l�
 
 Utilisés par `labels.tsx` et `SettingsPage`.
 
-## `lib/`
-
-### `lib/fold-entries.tsx`
-
-- `foldEntries(setExpanded)` : entrées « Tout développer » / « Tout réduire ».
-- `newEntityEntries(actions, perso)` : entrées « Nouveau client » (pas en PERSO) et « Nouveau projet ».
-
-Utilisés par `Sidebar`, `SidebarSection`, `EntityMenu`.
-
-### `lib/tree-expansion.ts`
+### `hooks/use-tree-expansion.ts`
 
 - `TreeExpansion` : interface des actions de pliage d’un arbre (`hasChildren`, `setSubtreeExpanded`).
 - `TreeExpansionContext` : contexte React fourni par `Sidebar` pour chaque section.
 - `useTreeExpansion()` : lit le contexte (null hors arbre, par exemple dans le `DragOverlay`).
+
+## `lib/`
 
 ### `lib/tree.ts`
 
@@ -151,7 +151,7 @@ Construction des sections de l’arbre et helpers de projets réutilisés ailleu
 | Export                                                                        | Rôle                                                                                                                         | Utilisé par                                                               |
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `SortMode`                                                                    | `'manual'` ou `'name'`.                                                                                                      | `Sidebar`                                                                 |
-| `clientItems(clients)`                                                        | Clients avec `label = name`, pour les selects d’éléments.                                                                    | `ClientSelect`, `dashboards/source-filters`                               |
+| `clientItems(clients)`                                                        | Clients avec `label = name`, pour les selects d’éléments.                                                                    | `ClientSelect`, `dashboards/SourceFilters`                               |
 | `NO_CLIENT`                                                                   | Id de la racine des projets sans client dans le glisser-déposer (`'none'`).                                                  | `ActiveTree`                                                              |
 | `ProjectNode`, `TreeSection`                                                  | Nœud de projet ; section (clients, `orphans`, clés de `context` `c:<id>` / `p:<id>`).                                        | arbre                                                                     |
 | `projectFullPath(tree, project)`                                              | « Client › Projet › Sous-projet ».                                                                                           | contexte des tâches, trésorerie, documents                                |

@@ -250,7 +250,7 @@ Internes : `NEW_LABEL_TITLES`, `useLabelCreator(kind)` (ouvre le formulaire du l
 
 ### `components/TaskFilterBuilder.tsx`
 
-- `TaskFilterBuilder({ filter, context, onChange })` : constructeur de filtre de tâches hors de leur tableau, avec les colonnes des tâches (`FieldsFilterBuilder`). Utilisé par `features/dashboards/components/source-filters.tsx`.
+- `TaskFilterBuilder({ filter, context, onChange })` : constructeur de filtre de tâches hors de leur tableau, avec les colonnes des tâches (`FieldsFilterBuilder`). Utilisé par `features/dashboards/components/SourceFilters.tsx`.
 
 ### `components/TaskProgress.tsx`
 
@@ -283,6 +283,19 @@ La « Durée » d'une tâche, dans le groupe « Charge » du panneau, est le cha
 ### `components/TaskTable.module.css`
 
 Classe `recurring` (dans la couche `app`) : les petites icônes devant le libellé (GitHub, alarmes) ne rétrécissent pas et sont en couleur atténuée.
+
+### `components/confirm-plan-delete.tsx`
+
+- `confirmPlanDelete({ title, what, count, link, done, remove })` : confirmation de suppression d’un jalon ou d’un sprint (les tâches restent, sans lui).
+
+### `components/open-tasks-dialog.tsx`
+
+- `TasksDialogProps` : `{ tasks, context, onDone(success) }`.
+- `openTasksDialog(title, Dialog, { tasks, context, asForm?, onSuccess? })` : ouvre un dialogue sur des tâches, dans le panneau latéral (`asForm`) ou une modale.
+
+### `components/plan-card-actions.tsx`
+
+- `planCardActions(item, { type, locked, setArchived, onEdit, onDelete })` : menu d’un jalon ou d’un sprint : « Modifier » (pas archivé), « Archiver » / « Restaurer », « Supprimer » ; aucun pour un projet archivé (`locked` : lecture seule avec lui).
 
 ## hooks/
 
@@ -339,6 +352,19 @@ Internes : `NO_PROJECT_LABEL` (« Sans projet »), `NO_PROJECT_NODE`.
 - `useTaskLabelItems(kind)` : liste de paramètres des priorités, types ou étiquettes.
 - Internes : `STATUS_CATEGORY_OPTIONS`, `LIST_KINDS` (type de liste de paramètres par type de libellé).
 
+### `hooks/use-bulk-undo.ts`
+
+- `useBulkUndo()` : fabriques des « Annuler » des toasts, à partir de l’état des tâches avant l’action : `changes(tasks, changes)` (rétablit champs et ajouts / retraits, `restoring: true` ; un champ qui était hérité ou vidé exprès redevient hérité ou vidé : `inheritFields` / `clearFields`), `inheritance(tasks, fields, all)` (après « Héritage… » : chaque champ remis hérité (les « Horaires » avec leurs exceptions propres, `ownHours`), vidé ou à sa valeur propre par `updateTask`, le projet propre par `undoTransfer`, ses sous-tâches d'un autre projet que leur parent remises dans le leur d'après `all`, les tâches d'avant le changement, `subtaskProjects` ; interne `restoredField`), `closed(tasks, closed, reason?)` (seules les tâches dont l’état a changé reviennent comme elles étaient : ouvertes, terminées ou annulées), `archived(tasks, archived)`, `transfer(moved, lost)` (remet les tâches transférées dans leur projet, les sous-tâches d'un autre projet que leur parent dans le leur d'après `lost.projects`, puis les liens retirés, en un seul appel `undoTransfer`), `automation(reverts)` (après une règle d’automatisation, d’après les `TaskAutomationRevert` de l’API : les tâches que la règle a archivées restaurées, puis celles qu’elle a changées de projet remises toutes ensemble dans leur projet avec ce que leurs transferts ont retiré (`links` réunis par `mergeTaskLinksLost`, un seul appel `undoTransfer` : un lien entre deux d’entre elles revient une fois les deux remises), puis les champs de chaque tâche redonnés avec `restoring`, puis son état ouvert / fermé). Toasts « Action annulée. » / « L’action n’a pas pu être annulée. ».
+- Internes : `SCALAR_FIELDS`, `revertChanges`, `idsBy`.
+
+### `hooks/use-cell-edit.ts`
+
+- `useCellEdit(task, column)` : enregistre une modification de cellule : sur la tâche seule (`updateTask`), ou sur toute la sélection en une requête de masse avec son annulation (`useEntityCellEdit`, `bulkUpdateTasks`, toast « Modification appliquée à … ») ; renvoie `{ apply, count, targets }`. Les tâches archivées sont exclues de la sélection.
+
+### `hooks/use-milestone-order.ts`
+
+- `useMilestoneOrder()` : ordre choisi, retenu dans le navigateur (`ordo.milestones.order` ; l’ancien `title` relu `label`). Interne : `readMilestoneOrder`.
+
 ## lib/
 
 ### `lib/task-columns.ts`
@@ -351,7 +377,7 @@ Internes : `NO_PROJECT_LABEL` (« Sans projet »), `NO_PROJECT_NODE`.
 | `taskRow(task)` | Ligne d’une tâche dans le tableau des tâches. Utilisé par `taskTableRows`, `matchTasks` et l’agenda (`CalendarPage`, champs des encarts ; `CalendarItemPreview`, aperçu d’une tâche). |
 | `taskTableRows(tasks)` | Lignes du tableau faites de tâches, dans leur ordre manuel (puis par numéro). Utilisé par `TaskBoard` et l’accueil (`TasksCard`). |
 | `isArchivedTaskRow(row)` | Ligne d’une tâche archivée (écartée tant que « Afficher les archivées » est éteint). Utilisé par `TaskBoard` et l’accueil. |
-| `matchTasks(tasks, columns, { filter, search?, includeArchived? }, today)` | Tâches gardées par un filtre exprimé dans les colonnes du tableau. Utilisé par l’accueil (`home-data.ts`) et les tableaux de bord (`chart-data.ts`).                                                                                                                                                                                                                                                                                                                                                                                    |
+| `matchTasks(tasks, columns, { filter, search?, includeArchived? }, today)` | Tâches gardées par un filtre exprimé dans les colonnes du tableau. Utilisé par l’accueil (`use-home-data.ts`), les tableaux de bord (`use-chart-data.ts`) et les filtres de l’agenda (`use-calendar-filters.ts`).                                                                                                                                                                                                                                                                                                                                                                                    |
 | `filterUses(group, field)`                                                 | Le filtre a-t-il une condition sur ce champ (pour ne charger que le nécessaire).                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `viewUses(config, field)` | La vue a-t-elle besoin de cette colonne masquée par défaut : son filtre, son tri ou son regroupement s’en sert, ou la colonne est affichée (« Faisable maintenant » n’est calculé qu’alors : `TaskBoard`, `TasksCard`). |
 | `eventRowKey(event)`                                                       | Clé de la ligne d’un évènement (`taggedKey('e', …)`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -383,10 +409,6 @@ Internes : `TaskColumnExtras`, `STATUS_CATEGORY_COLORS` (À faire gris, En cours
 - `taskCell(task, column, context)` : texte d’une cellule de tâche (exports, recherche) ; plusieurs valeurs jointes par « , » (`taskValues`).
 - `eventCell(event, column, context, comments?)` : texte d’une cellule d’évènement (ses personnes jointes par « , », `eventValues`).
 
-### `lib/cell-edit.ts`
-
-- `useCellEdit(task, column)` : enregistre une modification de cellule : sur la tâche seule (`updateTask`), ou sur toute la sélection en une requête de masse avec son annulation (`useEntityCellEdit`, `bulkUpdateTasks`, toast « Modification appliquée à … ») ; renvoie `{ apply, count, targets }`. Les tâches archivées sont exclues de la sélection.
-
 ### `lib/task-inheritance.ts`
 
 Héritage des sous-tâches à l’écran (règles : [Héritage](../../../business-rules/activities/tasks.md#héritage)).
@@ -399,20 +421,10 @@ Héritage des sous-tâches à l’écran (règles : [Héritage](../../../busines
 - `taskHoursChange(task, hours, inherited)` : changement enregistrant les « Horaires » du panneau : entiers (ils deviennent propres) ; une sous-tâche qui en hérite et garde leurs cas enregistre ses exceptions propres seules et garde l’héritage (`hours` et `inherit: ['HOURS']`).
 - `taskParentName(task, taskById)` : « « #12 Libellé » », nom du parent dans les mentions.
 
-### `lib/bulk-undo.ts`
-
-- `useBulkUndo()` : fabriques des « Annuler » des toasts, à partir de l’état des tâches avant l’action : `changes(tasks, changes)` (rétablit champs et ajouts / retraits, `restoring: true` ; un champ qui était hérité ou vidé exprès redevient hérité ou vidé : `inheritFields` / `clearFields`), `inheritance(tasks, fields, all)` (après « Héritage… » : chaque champ remis hérité (les « Horaires » avec leurs exceptions propres, `ownHours`), vidé ou à sa valeur propre par `updateTask`, le projet propre par `undoTransfer`, ses sous-tâches d'un autre projet que leur parent remises dans le leur d'après `all`, les tâches d'avant le changement, `subtaskProjects` ; interne `restoredField`), `closed(tasks, closed, reason?)` (seules les tâches dont l’état a changé reviennent comme elles étaient : ouvertes, terminées ou annulées), `archived(tasks, archived)`, `transfer(moved, lost)` (remet les tâches transférées dans leur projet, les sous-tâches d'un autre projet que leur parent dans le leur d'après `lost.projects`, puis les liens retirés, en un seul appel `undoTransfer`), `automation(reverts)` (après une règle d’automatisation, d’après les `TaskAutomationRevert` de l’API : les tâches que la règle a archivées restaurées, puis celles qu’elle a changées de projet remises toutes ensemble dans leur projet avec ce que leurs transferts ont retiré (`links` réunis par `mergeTaskLinksLost`, un seul appel `undoTransfer` : un lien entre deux d’entre elles revient une fois les deux remises), puis les champs de chaque tâche redonnés avec `restoring`, puis son état ouvert / fermé). Toasts « Action annulée. » / « L’action n’a pas pu être annulée. ».
-- Internes : `SCALAR_FIELDS`, `revertChanges`, `idsBy`.
-
 ### `lib/bulk-label.ts`
 
 - `tasksLabel(count)` : « 1 tâche » / « 3 tâches ».
 - `removedLinksNote` est passé dans `lib/text.ts` (commun aux tâches et aux routines, voir [lib](../../lib.md)).
-
-### `lib/open-tasks-dialog.tsx`
-
-- `TasksDialogProps` : `{ tasks, context, onDone(success) }`.
-- `openTasksDialog(title, Dialog, { tasks, context, asForm?, onSuccess? })` : ouvre un dialogue sur des tâches, dans le panneau latéral (`asForm`) ou une modale.
 
 ### `lib/new-task-defaults.ts`
 
@@ -439,7 +451,7 @@ Héritage des sous-tâches à l’écran (règles : [Héritage](../../../busines
 
 ### `lib/inherited-dates.ts`
 
-- `inheritedDateHint(task, field)` : « 12 nov. 2026 (parent) », « (jalon) », « (projet) » ou « (sprint) » quand la tâche n’a pas d’« Ouverture » ou d’« Échéance » à elle (`minDateSource`, `deadlineSource`, mots de `INHERIT_SOURCE_LABELS`), à la place du champ vide (tableau et panneau) ; `null` avec sa propre date ou sans date suivie. Remplace `sprintDateHint`.
+- `inheritedDateHint(task, field)` : « 12 nov. 2026 (parent) », « (jalon) », « (projet) » ou « (sprint) » quand la tâche n’a pas d’« Ouverture » ou d’« Échéance » à elle (`minDateSource`, `deadlineSource`, mots de `INHERIT_SOURCE_LABELS`), à la place du champ vide (tableau et panneau) ; `null` avec sa propre date ou sans date suivie.
 
 ### `lib/my-tasks.ts`
 
@@ -455,13 +467,5 @@ Héritage des sous-tâches à l’écran (règles : [Héritage](../../../busines
 
 - `MilestoneOrder` : `'dueDate' | 'label' | 'manual'`.
 - `MILESTONE_ORDER_OPTIONS` : « Échéance », « Libellé », « Manuel ».
-- `useMilestoneOrder()` : ordre choisi, retenu dans le navigateur (`ordo.milestones.order` ; l’ancien `title` relu `label`). Interne : `readMilestoneOrder`.
 - `sortMilestones(milestones, order)` : tri (sans échéance en dernier).
 
-### `lib/plan-card-actions.tsx`
-
-- `planCardActions(item, { type, locked, setArchived, onEdit, onDelete })` : menu d’un jalon ou d’un sprint : « Modifier » (pas archivé), « Archiver » / « Restaurer », « Supprimer » ; aucun pour un projet archivé (`locked` : lecture seule avec lui).
-
-### `lib/confirm-plan-delete.tsx`
-
-- `confirmPlanDelete({ title, what, count, link, done, remove })` : confirmation de suppression d’un jalon ou d’un sprint (les tâches restent, sans lui).

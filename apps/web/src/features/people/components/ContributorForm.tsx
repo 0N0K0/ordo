@@ -2,7 +2,9 @@ import { unarchived } from '../../../lib/archive';
 import { Fieldset, Stack, TextInput } from '@mantine/core';
 import { contributorFormSchema, NO_CONTRIBUTOR_LINK, suggestHandle, type ContributorLinkValues } from '@ordo/shared';
 import { useState } from 'react';
-import { useAppForm, formCallbacks, useFieldSave } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { formCallbacks } from '../../../lib/form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 
 import { useProjectTree } from '../../projects/api';
 import { IconField } from '../../../components/inputs/IconField';

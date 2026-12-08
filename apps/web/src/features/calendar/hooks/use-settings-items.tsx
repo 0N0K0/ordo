@@ -5,7 +5,7 @@ import { Checkbox, Stack, Switch } from '@mantine/core';
 import { useCalendarCategoryMutations, useScheduleTypes, useWorkScheduleMutations, type CalendarCategory, type ScheduleType, type ScheduleTypeFields } from '../api';
 import { ScheduleLookEditor } from '../components/ScheduleLookEditor';
 import { UnavailableSwitch } from '../components/UnavailableSwitch';
-import { withLossConfirmation } from '../../time/lib/confirm-loss';
+import { withLossConfirmation } from '../../time/components/confirm-loss';
 import { subscribersArchiveRisk } from '../lib/layer-label';
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS, treasuryKey } from '../../../api/query-keys';
 

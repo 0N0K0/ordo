@@ -9,7 +9,7 @@ import { useMailActions } from '../api';
 import { ActionButton } from '../../../components/actions/ActionButton';
 
 /**
- * "Rattacher à un projet": a copy of the mail is kept in the chosen project, and the next messages of the
+ * "Lier à un projet": a copy of the mail is kept in the chosen project, and the next messages of the
  * conversation follow it.
  * @param {{ accountId: string, folder: string, uid: number, linkedProjectIds: string[] }} props Mail location.
  * @returns {JSX.Element} Button with its popover.
@@ -23,7 +23,7 @@ export function LinkToProject({ accountId, folder, uid, linkedProjectIds }: { ac
     <Popover opened={opened} onChange={(value) => !value && close()} width={340} position="bottom-end" shadow="md" trapFocus>
       <Popover.Target>
         <ActionButton priority="secondary" size="xs" icon={<FolderSimplePlusIcon aria-hidden />} onClick={toggle}>
-          Rattacher à un projet
+          Lier à un projet
         </ActionButton>
       </Popover.Target>
       <Popover.Dropdown>
@@ -37,14 +37,14 @@ export function LinkToProject({ accountId, folder, uid, linkedProjectIds }: { ac
               projectId &&
               link.mutate(
                 { accountId, folder, uid, projectId },
-                formCallbacks(null, 'Mail rattaché au projet : les réponses suivantes le seront aussi.', () => {
+                formCallbacks(null, 'Mail lié au projet : les réponses suivantes le seront aussi.', () => {
                   setProjectId(null);
                   close();
                 }),
               )
             }
           >
-            Rattacher
+            Lier
           </ActionButton>
         </Stack>
       </Popover.Dropdown>

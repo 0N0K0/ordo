@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useTasksData } from '../../tasks/api';
 import { treasurySettingsQuery } from '../../treasury/api';
-import { openRelationForm } from '../../treasury/lib/open-relation';
-import { openMemberForm } from '../../treasury/lib/open-member';
+import { openRelationForm } from '../../treasury/components/open-relation';
+import { openMemberForm } from '../../treasury/components/open-member';
 import { useActiveWorkspace } from '../../workspaces/api';
 
 /** Person a birthday is of (query `birthdays`): a relation (maybe also a contributor) or a member of the team or household. */

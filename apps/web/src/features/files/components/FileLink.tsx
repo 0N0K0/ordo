@@ -1,6 +1,6 @@
 import { Anchor, type AnchorProps } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { handleFileClick } from '../lib/open-file';
+import { handleFileClick } from './open-file';
 import { downloadUrl, viewableKind } from '../lib/viewable';
 import { EXTERNAL_LINK } from '../../../components/actions/link-props';
 

@@ -1,4 +1,4 @@
-import { commentTotal } from '../../comments/lib/comment-column';
+import { commentTotal } from '../../comments/components/comment-column';
 import { readTaskHours, type TaskColumn } from '@ordo/shared';
 import { parisToday } from '../../../lib/dates';
 import { taskHoursText } from './task-hours-text';

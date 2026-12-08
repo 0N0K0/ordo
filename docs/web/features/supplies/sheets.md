@@ -78,7 +78,7 @@ Internes : `ItemChange`, `saveItem(item, change)` (coche par `setChecked`, sinon
 | Export                       | Rôle                                                                                                                                                                                           |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SheetLinksField({ owner })` | Fiches attachées avec leur multiplicateur, une fois chargées (`useSheetLinks`) : rend `SheetLinksForm`. |
-| `SheetLinksForm({ owner, links })` (interne) | Enregistré champ par champ (`useFieldSave` sur `sheetLinksFormSchema`, `setLinks` avec toutes les fiches) : fiche choisie, ajoutée ou retirée aussitôt (`commit`), multiplicateur en le quittant (`getInputProps`, erreur dessous) et à la fermeture du panneau ; fiches du cache suivies (`saved`) ; fiches archivées non proposées sauf déjà attachées ; « Ajouter une fiche » prend la première libre. Dans la garde eslint des panneaux enregistrés champ par champ (`D22_PANELS`). Types internes `LinkValue`, `LinksValues`. |
+| `SheetLinksForm({ owner, links })` (interne) | Enregistré champ par champ (`useFieldSave` sur `sheetLinksFormSchema`, `setLinks` avec toutes les fiches) : fiche choisie, ajoutée ou retirée aussitôt (`commit`), multiplicateur en le quittant (`getInputProps`, erreur dessous) et à la fermeture du panneau ; fiches du cache suivies (`saved`) ; fiches archivées non proposées sauf déjà attachées ; « Ajouter une fiche » prend la première libre. Dans la garde eslint des panneaux enregistrés champ par champ (`DETAIL_PANELS`). Types internes `LinkValue`, `LinksValues`. |
 
 ### `components/SheetPicker.tsx`
 
@@ -116,7 +116,7 @@ Colonnes des tableaux des fiches, chacune lue par son tableau et par `SheetsSett
 | Export | Rôle |
 | --- | --- |
 | `useSheetColumns(inProject)` | Colonnes des fiches (`sheets`) : `label`, `categories`, `project` (masquée par défaut dans un projet), `items`, `usedBy`, `updatedAt`. Utilisé par `SheetsTable`. |
-| `useSheetItemColumns(sheet)` | Colonnes des éléments d'une fiche (`sheet-items`) : élément, référence, catégorie, quantité, unité, consommable, colonnes des achats (`sheetShoppingColumns`), facultatif, description, commentaires (sans fiche : aucun compté). Utilisé par `SheetPage`. |
+| `useSheetItemColumns(sheet)` | Colonnes des éléments d'une fiche (`sheet-items`) : élément, produit, catégorie, quantité, unité, consommable, colonnes des achats (`sheetShoppingColumns`), facultatif, description, commentaires (sans fiche : aucun compté). Utilisé par `SheetPage`. |
 | `useChecklistColumns(list)` | Colonnes d'une liste à cocher (`checklist`) : fait, élément, quantité, unité, catégorie, consommable, description, fiches. Utilisé par `ChecklistPanel`. |
 | `CHECKLIST_DONE_STATES` | États du bouton d'état « Fait » d'un élément : « Collecté » / « À collecter », « Marquer comme collecté » / « Marquer comme à collecter » (`YesNoStates`). Utilisé par `ChecklistPanel`. |
 

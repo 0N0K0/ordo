@@ -1,5 +1,7 @@
 import { plural } from '../../../lib/text';
-import { formCallbacks, useAppForm, useFieldSave } from '../../../lib/form';
+import { formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import * as fmt from '../../../lib/format';
 import { LabeledField } from '../../../components/inputs/LabeledField';
@@ -28,10 +30,10 @@ import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { calendarParts, countLabel, DIMENSION_LABELS, measureLabel, NEW_CHART_LABELS, parseConfig, periodLabel } from '../lib/aggregate';
 import { CalendarPeriodPicker } from './CalendarPeriodPicker';
 import { useDashboardMutations, useDashboards, type DashboardChart } from '../api';
-import { useChartData, type ChartScope } from '../lib/chart-data';
+import { useChartData, type ChartScope } from '../hooks/use-chart-data';
 import { ChartView } from './ChartView';
 import { DatasetsEditor } from './DatasetsEditor';
-import { SourceFilters } from './source-filters';
+import { SourceFilters } from './SourceFilters';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
@@ -131,7 +133,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
    */
   const add = () => {
     if (!validation.success) return;
-    createChart.mutate({ dashboardId, input: { label: title, config: validation.data, wide } }, formCallbacks(null, 'Diagramme ajouté.', onDone));
+    createChart.mutate({ dashboardId, input: { label: title, config: validation.data, wide } }, formCallbacks(null, 'Graphique ajouté.', onDone));
   };
 
   const dimensionData = [
@@ -351,7 +353,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
   return (
     <Stack gap="md">
       {grid}
-      <FormActions onCancel={onDone} submitLabel="Ajouter le diagramme" onSubmit={add} loading={createChart.isPending} />
+      <FormActions onCancel={onDone} submitLabel="Ajouter le graphique" onSubmit={add} loading={createChart.isPending} />
     </Stack>
   );
 }

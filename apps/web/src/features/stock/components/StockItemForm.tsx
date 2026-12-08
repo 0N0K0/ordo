@@ -6,7 +6,8 @@ import { PeopleField } from '../../shopping/components/PeopleField';
 import { DateField } from '../../../components/inputs/DateField';
 import { newStockItemSchema, type NewStockItemInput } from '@ordo/shared';
 
-import { useAppForm, formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { formCallbacks } from '../../../lib/form';
 
 import { useShoppingData } from '../../shopping/api';
 import { useStockMutations } from '../api';
@@ -46,7 +47,7 @@ export function StockItemForm({ locationId = null, onDone }: { locationId?: stri
           label="Article"
           required
           data-autofocus
-          placeholder="Une référence, ou un autre article"
+          placeholder="Un produit, ou un autre article"
           data={[...byName.keys()]}
           value={values.label}
           onChange={(label) => {

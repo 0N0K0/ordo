@@ -1,4 +1,5 @@
-import { formatMoney, fromCents, percentOf, round2, toCents } from './accounting-documents';
+import { fromCents, round2, toCents } from '../core/numbers';
+import { formatMoney, percentOf } from './accounting-documents';
 import { mapById, sumOf } from '../core/collections';
 import { taggedKey } from '../core/tagged-key';
 import { clipText, escapeText } from '../core/text';

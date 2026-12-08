@@ -27,7 +27,6 @@ export * from './accounting/accounting';
 export * from './accounting/accounting-documents';
 export * from './accounting/treasury';
 export * from './dashboards/dashboards';
-export * from './dashboards/task-filter-translation';
 export * from './calendar/work-schedules';
 export * from './core/geo';
 export * from './core/links';

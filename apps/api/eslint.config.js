@@ -374,6 +374,21 @@ export default defineConfig([
     },
   },
   {
+    // A test needing a user makes one of its own (withDisposableUser), never the account that administers the app; only
+    // the test that checks the seed keeps that account reads it.
+    files: ['test-db/**/*.ts'],
+    ignores: ['test-db/account-kept.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...SHARED_SYNTAX_RULES,
+        ...API_SYNTAX_RULES,
+        ...FIXTURE_SYNTAX_RULES,
+        { selector: "CallExpression[callee.name='appAccount']", message: 'Utiliser withDisposableUser (test-db/database.ts) : un utilisateur du test, supprimé à sa fin ; jamais le compte qui administre le site.' },
+      ],
+    },
+  },
+  {
     files: ['src/services/**/*.ts'],
     rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS] }] },
   },

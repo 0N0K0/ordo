@@ -95,7 +95,7 @@ import { CalendarsManager } from '../components/CalendarsManager';
 import { CalendarsIcsButton } from '../components/CalendarsIcsButton';
 import { ScheduleSettings } from '../components/ScheduleSettings';
 import { WeekSettings } from '../components/WeekSettings';
-import { openScheduleForm, openSchedulesManager } from '../lib/open-schedules';
+import { openScheduleForm, openSchedulesManager } from '../components/open-schedules';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { PageSettings } from '../../../app/layout/PageSettings';
 import { ScheduleColumnDefaults } from '../components/ScheduleColumnDefaults';

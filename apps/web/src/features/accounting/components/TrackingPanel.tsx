@@ -1,4 +1,4 @@
-import { openFile } from '../../files/lib/open-file';
+import { openFile } from '../../files/components/open-file';
 import { FileBadge } from '../../../components/items/FileBadge';
 import { SubSection } from '../../../components/page/SubSection';
 import { formCallbacks } from '../../../lib/form';

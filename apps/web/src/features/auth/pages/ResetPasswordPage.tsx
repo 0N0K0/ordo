@@ -4,9 +4,10 @@ import { Anchor, Stack } from '@mantine/core';
 import { resetPasswordFormSchema, type ResetPasswordFormValues } from '@ordo/shared';
 import { Link, useNavigate } from 'react-router';
 
-import { useAppForm, formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { formCallbacks } from '../../../lib/form';
 import { useResetPassword } from '../api';
-import { AuthHeader } from './AuthLayout';
+import { AuthHeader } from '../components/AuthLayout';
 import { NewPasswordFields } from '../components/NewPasswordFields';
 import { useSearchParam } from '../../../hooks/use-search-params';
 import { AUTH_PATHS } from '../../../app/pages';

@@ -1,11 +1,8 @@
 import { ArchiveIcon, ArrowCounterClockwiseIcon } from '@phosphor-icons/react';
-import type { QueryKey } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
 import { graphql } from '../graphql';
 import type { ArchivableKind } from '../graphql/graphql';
 import { execute } from '../api/graphql-client';
 
-import { useInvalidatingMutation } from '../api/mutation';
 import { notifyFailure, notifyWithUndo, onMutationError } from './notify';
 import { agreed } from '@ordo/shared';
 
@@ -38,23 +35,8 @@ export async function setArchived(kind: ArchivableKind, ids: readonly string[], 
   return (await execute(SetArchivedDocument, { kind, ids: [...ids], archived, confirmLoss })).setArchived;
 }
 
-/**
- * Archives or restores elements of a kind (`mutate({ ids, archived })`), then refreshes the queries showing them.
- * @param {ArchivableKind} kind Kind of the elements.
- * @param {readonly QueryKey[]} [invalidate] Queries refreshed (with what starts with these keys). Optional. Default = every query (the element may show in many lists, selects, filters…).
- * @param {LossConfirmation} [confirmLoss] Asks what the change loses when the API refuses it unconfirmed (archiving a
- * schedule, a kind or a person: occurrences of routines). Optional. Default = never asked.
- * @returns {UseMutationResult<boolean, Error, { ids: readonly string[], archived: boolean }>} Mutation state.
- */
-export function useSetArchived(kind: ArchivableKind, invalidate: readonly QueryKey[] = [[]], confirmLoss?: LossConfirmation) {
-  return useInvalidatingMutation(
-    ({ ids, archived }: { ids: readonly string[]; archived: boolean }) => (confirmLoss ? confirmLoss((confirm) => setArchived(kind, ids, archived, confirm)) : setArchived(kind, ids, archived)),
-    { invalidate },
-  );
-}
-
 /** Element that may be archived (its `archived` field; none: never archived). */
-interface MaybeArchived {
+export interface MaybeArchived {
   id: string;
   archived?: boolean | null;
 }
@@ -83,47 +65,6 @@ export function unarchived<T extends { archived?: boolean | null }>(
   const kept = keptIds(keep);
   // eslint-disable-next-line no-restricted-syntax -- the archived filter itself.
   return items.filter((item) => !item.archived || kept.has(idOf(item)));
-}
-
-/** Props of the « Afficher les archivés » switch (`ShowArchivedSwitch`), as `useArchivedToggle` gives them. */
-export interface ArchivedToggle {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  /** Number of archived elements (none: the switch is not shown). */
-  count: number;
-}
-
-/**
- * Whether an element is archived (its `archived` field).
- * @param {unknown} item Element.
- * @returns {boolean} Archived.
- */
-const isArchivedItem = (item: unknown): boolean => Boolean((item as MaybeArchived).archived);
-
-/** What `useArchivedToggle` gives. */
-interface ArchivedToggleState<T> {
-  /** Elements shown: the archived ones only when asked. */
-  shown: T[];
-  /** Archived elements shown. */
-  showArchived: boolean;
-  /** Props of the switch: `<ShowArchivedSwitch {...toggle} />`. */
-  toggle: ArchivedToggle;
-}
-
-export function useArchivedToggle<T extends { archived?: boolean | null }>(items: readonly T[]): ArchivedToggleState<T>;
-export function useArchivedToggle<T>(items: readonly T[], isArchived: (item: T) => boolean): ArchivedToggleState<T>;
-/**
- * « Afficher les archivés » of a list, a table, a board: the elements shown (the archived ones hidden until asked)
- * and the props of its switch (`ShowArchivedSwitch`), with the number of archived elements.
- * @param {readonly T[]} items Every element.
- * @param {(item: T) => boolean} [isArchived] Whether an element is archived. Optional. Default = its `archived` field.
- * @returns {ArchivedToggleState<T>} Elements shown, state and switch props.
- */
-export function useArchivedToggle<T>(items: readonly T[], isArchived: (item: T) => boolean = isArchivedItem): ArchivedToggleState<T> {
-  const [showArchived, setShowArchived] = useState(false);
-  const shown = useMemo(() => (showArchived ? [...items] : items.filter((item) => !isArchived(item))), [items, showArchived, isArchived]);
-  const count = useMemo(() => items.filter(isArchived).length, [items, isArchived]);
-  return { shown, showArchived, toggle: { checked: showArchived, onChange: setShowArchived, count } };
 }
 
 /** How the success of an archive or a restore is told. */

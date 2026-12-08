@@ -34,7 +34,7 @@ import { TaskRef } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useShoppingData, useShoppingLists, useShoppingMutations, type ShoppingList } from '../api';
 import { shoppingTotal } from '../lib/export';
-import { openShoppingForm } from '../lib/open-shopping-form';
+import { openShoppingForm } from '../components/open-shopping-form';
 import { ListActionsMenu } from '../components/ListActions';
 import { SheetPicker } from '../../sheets/components/SheetPicker';
 import { useSheetMutations } from '../../sheets/api';

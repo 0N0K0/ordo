@@ -5,7 +5,7 @@ import { itemChoices } from '../../../components/items/item-look';
 import * as fmt from '../../../lib/format';
 import { PERIOD_STATES, periodState, type PeriodState } from '../../../lib/periods';
 import { useCommentCounts } from '../../comments/api';
-import { commentColumn } from '../../comments/lib/comment-column';
+import { commentColumn } from '../../comments/components/comment-column';
 import { useDefaultScheduleKind, useScheduleTypes, useWorkSchedules, type ScheduleType, type WorkSchedule } from '../api';
 import { describeScheduleCase } from '../lib/schedule-text';
 

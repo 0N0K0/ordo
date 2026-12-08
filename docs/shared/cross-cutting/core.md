@@ -133,6 +133,8 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | `formatNumber(value, decimals = 2)`  | « 1 234,5 » : au plus `decimals` décimales (formats mis en cache).                     |
 | `formatPercent(value, decimals = 2)` | « 12,5 % » (taux donné en pourcents).                                                  |
 | `twoDigits(value)`                   | Nombre sur deux chiffres (« 07 ») : heures, minutes, jours, mois, canaux hexadécimaux. |
+| `toCents(value)`, `fromCents(cents)` | Conversion unités ↔ centimes (arrondi au centime) : montants de la facturation, de la trésorerie, des achats. |
+| `round2(value)`                      | Arrondi à 2 décimales (au centime) ; eslint refuse `Math.round(x * 100) / 100` écrit à la main (`SMALL_BRICK_RULES`). |
 
 ## `text.ts` — textes, noms, fichiers, accords
 
@@ -152,7 +154,7 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | `countOf(count, word, many?)`                   | « 1 tâche », « 3 tâches ».                                                                                                                                                                                             |
 | `countWith(count, word, [one, several], many?)` | « sa tâche » / « ses 3 tâches », « de la tâche » / « des 2 tâches ».                                                                                                                                                   |
 | `ellipsis(text, max)`                           | Coupe avec « … » (ellipse comprise dans `max`).                                                                                                                                                                        |
-| `escapeText(text)`                              | Texte échappé pour du HTML (`&`, `<`, `>`, `"`) : contenu d'un élément ou valeur d'un attribut entre guillemets.                                                                                                       |
+| `escapeText(text)`                              | Texte échappé pour du HTML (`&`, `<`, `>`, `"`) : contenu d'un élément ou valeur d'un attribut entre guillemets ; le seul échappement du web, de l'API et du partagé (eslint : `SMALL_BRICK_RULES`).                                                                                                       |
 | `capitalize(text)`                              | Première lettre en capitale.                                                                                                                                                                                           |
 
 ## `tree.ts` — arbres (projets, lieux, catégories…)

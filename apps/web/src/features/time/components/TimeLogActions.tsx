@@ -2,7 +2,7 @@ import { ActionButton } from '../../../components/actions/ActionButton';
 import { Group } from '@mantine/core';
 import { PlayIcon, PlusIcon } from '@phosphor-icons/react';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
-import { openTimerForm } from '../lib/open-timer-form';
+import { openTimerForm } from './open-timer-form';
 
 interface TimeLogActionsProps {
   context: TaskContext | null | undefined;

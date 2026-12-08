@@ -23,7 +23,7 @@ import { accountingQueryKey } from '../../accounting/api';
 import { tasksQueryKey, writeContributor } from '../../tasks/api';
 import { projectTreeQueryKey } from '../../projects/api';
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS } from '../../calendar/api';
-import { withLossConfirmation } from '../../time/lib/confirm-loss';
+import { withLossConfirmation } from '../../time/components/confirm-loss';
 import { commentsKey } from '../../comments/api';
 
 export type TreasuryAccount = TreasuryAccountsQuery['treasuryAccounts'][number];

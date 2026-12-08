@@ -207,7 +207,8 @@ const extended = base.$extends({
 /**
  * Database client. Every row but the accounts and the workspaces belongs to a workspace: queries only see the rows
  * of the current one (see `runInWorkspace`), and fail outside one. Raw SQL is not limited: it filters by
- * `currentWorkspaceId()` itself. Inside `inTransaction`, everything it runs (raw SQL and nested `$transaction`
+ * `currentWorkspaceId()` itself, but for the removal of the subscriptions of the other workspaces to an archived
+ * calendar or schedule type (`archivedUnsubscribed`). Inside `inTransaction`, everything it runs (raw SQL and nested `$transaction`
  * included) is part of that one transaction.
  */
 export const prisma = new Proxy(extended, {

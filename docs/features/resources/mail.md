@@ -1,12 +1,12 @@
 # Mails
 
-Ce que l’utilisateur peut faire avec les mails dans Ordo : boîtes IMAP/SMTP lues en direct, dossiers, drapeaux, état « traité », recherche et dossiers de recherche, rédaction, brouillons, envois programmés, rattachement aux projets. Sources : `apps/web/src/features/mail/**`, et les points d’entrée situés dans d’autres features (projets, accueil, comptabilité, actions rapides).
+Ce que l’utilisateur peut faire avec les mails dans Ordo : boîtes IMAP/SMTP lues en direct, dossiers, drapeaux, état « traité », recherche et dossiers de recherche, rédaction, brouillons, envois programmés, liaison aux projets. Sources : `apps/web/src/features/mail/**`, et les points d’entrée situés dans d’autres features (projets, accueil, comptabilité, actions rapides).
 
 Les règles appliquées par l’API sont dans [Règles métier des mails](../../business-rules/resources/mail.md) ; le code web est décrit dans [Code web : mails](../../web/features/resources/mail.md).
 
 ## Principe
 
-- Les mails ne sont **pas copiés** dans Ordo : chaque liste, chaque mail ouvert est lu en direct sur le serveur IMAP de la boîte. Seuls les mails **rattachés à un projet** sont copiés dans Ordo (avec leurs pièces jointes).
+- Les mails ne sont **pas copiés** dans Ordo : chaque liste, chaque mail ouvert est lu en direct sur le serveur IMAP de la boîte. Seuls les mails **liés à un projet** sont copiés dans Ordo (avec leurs pièces jointes).
 - Les envois passent par le serveur SMTP de la boîte choisie.
 - Les drapeaux et l’état « traité » sont écrits sur le serveur (mots-clés IMAP), donc visibles d’un poste à l’autre ; pour un serveur qui refuse les mots-clés, ils sont gardés dans Ordo.
 - Les dossiers de recherche et les envois programmés n’existent que dans Ordo.
@@ -136,9 +136,9 @@ Quand des mails quittent le dossier (spam, déplacement, suppression), la sélec
 « Supprimer » (sur la sélection, ou dans le lecteur) : le bouton tourne, et ne répond plus, le temps de vérifier où sont les mails, puis :
 
 - Mails hors de la corbeille : mis à la corbeille de leur boîte **tout de suite**, sans confirmation ; toast « Mail mis à la corbeille. » / « N mails mis à la corbeille. » avec « Annuler », qui les remet dans leur dossier : toast « Mail remis dans son dossier. » / « N mails remis dans leur dossier. », ou, quand certains n’étaient plus dans la corbeille, avertissement « Remise incomplète » (« 1 mail remis dans son dossier ; 2 mails n’étaient plus dans la corbeille. »). Un mail sans Message-ID, sur un serveur qui ne donne pas sa place dans la corbeille, ne peut pas être remis : le toast le dit (« 2 mails sans identifiant ne peuvent pas être remis par « Annuler ». »), et n’a pas de bouton « Annuler » quand aucun ne peut l’être.
-- Mails déjà dans la corbeille (ou d’une boîte sans corbeille) : supprimés **définitivement**, après la confirmation « Supprimer le mail » / « Supprimer les mails » : « N mail(s) sera supprimé / seront supprimés définitivement du serveur (déjà dans la corbeille, ou boîte sans corbeille). Les copies rattachées à des projets sont conservées. », puis, pour une sélection mêlée, « L’autre sera placé / Les N autres seront placés dans la corbeille. », et « N commentaire(s) sera / seront aussi supprimé(s). » quand ces mails en ont (sauf ceux des mails gardés par un projet). Toast « Mail supprimé. » / « N mails supprimés. » ; ceux d’une sélection mêlée mis à la corbeille ont en plus leur toast avec « Annuler ».
+- Mails déjà dans la corbeille (ou d’une boîte sans corbeille) : supprimés **définitivement**, après la confirmation « Supprimer le mail » / « Supprimer les mails » : « N mail(s) sera supprimé / seront supprimés définitivement du serveur (déjà dans la corbeille, ou boîte sans corbeille). Les copies liées à des projets sont conservées. », puis, pour une sélection mêlée, « L’autre sera placé / Les N autres seront placés dans la corbeille. », et « N commentaire(s) sera / seront aussi supprimé(s). » quand ces mails en ont (sauf ceux des mails gardés par un projet). Toast « Mail supprimé. » / « N mails supprimés. » ; ceux d’une sélection mêlée mis à la corbeille ont en plus leur toast avec « Annuler ».
 - Une sélection de plusieurs dossiers (une recherche) : un dossier en échec est dit dans un toast d’erreur, les autres sont faits.
-- Les copies rattachées aux projets sont conservées dans tous les cas.
+- Les copies liées aux projets sont conservées dans tous les cas.
 
 ### Lecture d’un mail
 
@@ -147,13 +147,13 @@ Ouvrir un mail le marque comme lu (listes et compteurs se rafraîchissent).
 En-tête :
 
 - Objet ; avatar et adresses de l’expéditeur ; « À : … » (ou « — »), « · Cc : … » ; date et heure.
-- Ligne de badges : « Traité » (vert), les drapeaux posés, et un badge par projet auquel le mail est rattaché (lien vers l’onglet mails du projet).
+- Ligne de badges : « Traité » (vert), les drapeaux posés, et un badge par projet auquel le mail est lié (lien vers l’onglet mails du projet).
 - Actions à droite : les actions d’organisation (Traité, Drapeaux, spam, Déplacer vers…, comme pour la sélection), « Marquer comme non lu », « Supprimer » (voir [Supprimer des mails](#supprimer-des-mails)).
 
 Boutons sous l’en-tête :
 
 - « Répondre », « Répondre à tous », « Transférer » (voir [Rédaction](#rédaction)).
-- « Rattacher à un projet » : fenêtre avec le choix du projet et « Rattacher » (désactivé si le mail y est déjà rattaché). Toast « Mail rattaché au projet : les réponses suivantes le seront aussi. ».
+- « Lier à un projet » : fenêtre avec le choix du projet et « Lier » (désactivé si le mail y est déjà lié). Toast « Mail lié au projet : les réponses suivantes le seront aussi. ».
 
 Contenu :
 
@@ -174,8 +174,8 @@ Un mail du dossier Brouillons s’ouvre en lecture, sans les actions d’organis
 
 Panneau latéral (large, verrouillé : il ne se ferme que par ses propres boutons), titré « Nouveau mail », « Répondre », « Transférer » ou « Brouillon ». Ouvert depuis :
 
-- « Nouveau mail » de la page Mails (boîte affichée) ou de l’onglet mails d’un projet (mail rattaché au projet) ;
-- l’action rapide « Mail » (sur une page de projet : rattaché à ce projet) ;
+- « Nouveau mail » de la page Mails (boîte affichée) ou de l’onglet mails d’un projet (mail lié au projet) ;
+- l’action rapide « Mail » (sur une page de projet : lié à ce projet) ;
 - « Répondre », « Répondre à tous », « Transférer », « Reprendre le brouillon » ;
 - l’envoi d’un document de facturation ou d’une relance (voir [Comptabilité](../finances/accounting.md)).
 
@@ -203,7 +203,7 @@ Le focus va sur « À » s’il est vide, sinon au début du corps.
 - « Répondre » : à l’adresse de réponse (Reply-To) du mail, sinon à son expéditeur ; objet préfixé « Re : » (sans le doubler si l’objet commence déjà par Re/Ré/Aw) ; citation « Le \<date\>, \<expéditeur\> a écrit : » suivie du mail en citation.
 - « Répondre à tous » : en plus, en Cc, les destinataires et copies du mail, sans les adresses de l’utilisateur ni celles déjà en « À ».
 - « Transférer » : sans destinataire ; objet préfixé « Tr : » (sans doubler Tr/Fw/Fwd) ; en-tête « ---------- Message transféré ---------- » avec De, Date, Objet, À ; les pièces jointes du mail (hors images intégrées) sont reprises.
-- Réponse et transfert gardent la boîte du mail d’origine et le fil de discussion (In-Reply-To, References). Depuis l’onglet mails d’un projet, ils sont rattachés à ce projet.
+- Réponse et transfert gardent la boîte du mail d’origine et le fil de discussion (In-Reply-To, References). Depuis l’onglet mails d’un projet, ils sont liés à ce projet.
 
 ### Brouillon automatique
 
@@ -220,7 +220,7 @@ Le focus va sur « À » s’il est vide, sinon au début du corps.
 
 ### Envoyer
 
-- « Envoyer » : désactivé sans boîte, sans destinataire ou avec une adresse invalide. Attend la sauvegarde en cours, envoie, puis supprime le brouillon. Toast « Mail envoyé. », ou « Mail envoyé et rattaché au projet. » quand il a été rattaché à un projet (projet d’origine ou projets de la conversation).
+- « Envoyer » : désactivé sans boîte, sans destinataire ou avec une adresse invalide. Attend la sauvegarde en cours, envoie, puis supprime le brouillon. Toast « Mail envoyé. », ou « Mail envoyé et lié au projet. » quand il a été lié à un projet (projet d’origine ou projets de la conversation).
 - Le mail est enregistré dans « Envoyés » si la boîte le demande.
 
 ### Programmer
@@ -281,23 +281,23 @@ La liste d’un dossier de recherche fonctionne comme celle d’une recherche av
 
 ## Onglet « Mails » d’un projet
 
-Onglet « Mails » de la page projet (`/projects/:id?tab=mail`), dans les espaces PRO et PERSO. Description : « Mails rattachés au projet depuis la page Mails, envoyés depuis ce projet, ou faisant suite à une conversation rattachée. »
+Onglet « Mails » de la page projet (`/projects/:id?tab=mail`), dans les espaces PRO et PERSO. Description : « Mails liés au projet depuis la page Mails, envoyés depuis ce projet, ou faisant suite à une conversation liée. »
 
-- Actions « Relever » et « Nouveau mail » (désactivé sans boîte active ; le mail écrit est rattaché au projet).
+- Actions « Relever » et « Nouveau mail » (désactivé sans boîte active ; le mail écrit est lié au projet).
 - Liste des mails du projet **lus en direct dans les boîtes** : tous les dossiers sauf corbeille, indésirables et brouillons (les envoyés compris), retrouvés par leur Message-ID.
-- Dessous, « Gardés dans Ordo (N) » : les mails du projet qui ne sont plus dans une boîte lue (boîte retirée d’Ordo ou archivée, mail supprimé du serveur ou mis à la corbeille), lus depuis leur copie : correspondant, date, objet, trombone, sans case à cocher. La recherche rapide les filtre aussi (objet, expéditeur, destinataires) ; ils sont masqués pendant une recherche avancée et avec le filtre « À traiter » ou « Traités » (une copie n’a pas d’état « traité »). La liste est relue quand un mail quitte une boîte ou y revient (suppression, remise, déplacement, spam, dossier supprimé), est rattaché ou détaché, ou qu’une boîte est retirée. Ouvert, le lecteur montre l’en-tête avec un badge « Copie », « Ce mail n’est plus dans une boîte mail : il est lu depuis sa copie gardée dans le projet. », « Détacher du projet » (désactivé dans un projet archivé), les pièces jointes, le corps et les commentaires, en lecture seule (un commentaire s’ajoute à un mail vérifié sur son serveur) ; ni réponse ni transfert (aucune boîte d’où l’envoyer).
+- Dessous, « Gardés dans Ordo (N) » : les mails du projet qui ne sont plus dans une boîte lue (boîte retirée d’Ordo ou archivée, mail supprimé du serveur ou mis à la corbeille), lus depuis leur copie : correspondant, date, objet, trombone, sans case à cocher. La recherche rapide les filtre aussi (objet, expéditeur, destinataires) ; ils sont masqués pendant une recherche avancée et avec le filtre « À traiter » ou « Traités » (une copie n’a pas d’état « traité »). La liste est relue quand un mail quitte une boîte ou y revient (suppression, remise, déplacement, spam, dossier supprimé), est lié ou détaché, ou qu’une boîte est retirée. Ouvert, le lecteur montre l’en-tête avec un badge « Copie », « Ce mail n’est plus dans une boîte mail : il est lu depuis sa copie gardée dans le projet. », « Détacher du projet » (désactivé dans un projet archivé), les pièces jointes, le corps et les commentaires, en lecture seule (un commentaire s’ajoute à un mail vérifié sur son serveur) ; ni réponse ni transfert (aucune boîte d’où l’envoyer).
 - Recherche rapide « Rechercher dans les mails du projet » et recherche avancée (paramètres d’URL préfixés `mailQ`, `mailAdv`, `mailAdvanced`), sans choix « Ce dossier / Toute la boîte / Toutes les boîtes » (tous les dossiers des boîtes du projet) et avec la note « Tous les mails du projet sont examinés. » ; « Enregistrer en dossier de recherche » crée un dossier limité au projet (toast « Dossier de recherche créé (page Mails). » ; projet archivé : l’erreur « Élément archivé… » vient en toast, le formulaire n’ayant pas de champ projet).
 - Tri sans les tailles (« Plus récents » … « Objet (Z → A) »), filtre « Tous / À traiter / Traités » (masqué pendant une recherche avancée, qui a le sien).
 - Sélection et actions comme dans la page Mails, sans « Déplacer vers… ». « Gérer les drapeaux… » mène aux paramètres de la page Mails.
-- Lecteur à droite : comme dans la page Mails, sans déplacement ; « Rattacher à un projet » y est remplacé par « Détacher du projet » (confirmation « La copie du mail conservée dans le projet sera supprimée, avec ses pièces jointes. Le mail reste dans la boîte mail, s’il y est encore. », toast « Mail détaché du projet. ») ; les réponses et transferts sont rattachés au projet ; les commentaires sont rattachés au projet.
-- Projet archivé (lecture seule pour ce qu’Ordo garde pour lui : ses copies, leur rattachement, les commentaires, les mails écrits depuis le projet) : « Nouveau mail », « Répondre », « Répondre à tous », « Transférer » et « Détacher du projet » sont désactivés, info-bulle « Projet archivé : en lecture seule. » (on répond depuis la page Mails), et les commentaires des mails sont en lecture seule. Les actions qui portent sur le mail dans sa boîte restent possibles, le mail n’appartenant pas au projet : « Supprimer », « Marquer comme lu / non lu », « Traité », drapeaux, spam, sur la sélection comme dans le lecteur ; il reçoit pourtant encore les réponses de ses conversations (voir [Archivage](../../business-rules/cross-cutting/archiving.md)).
+- Lecteur à droite : comme dans la page Mails, sans déplacement ; « Lier à un projet » y est remplacé par « Détacher du projet » (confirmation « La copie du mail conservée dans le projet sera supprimée, avec ses pièces jointes. Le mail reste dans la boîte mail, s’il y est encore. », toast « Mail détaché du projet. ») ; les réponses et transferts sont liés au projet ; les commentaires sont liés au projet.
+- Projet archivé (lecture seule pour ce qu’Ordo garde pour lui : ses copies, leur liaison, les commentaires, les mails écrits depuis le projet) : « Nouveau mail », « Répondre », « Répondre à tous », « Transférer » et « Détacher du projet » sont désactivés, info-bulle « Projet archivé : en lecture seule. » (on répond depuis la page Mails), et les commentaires des mails sont en lecture seule. Les actions qui portent sur le mail dans sa boîte restent possibles, le mail n’appartenant pas au projet : « Supprimer », « Marquer comme lu / non lu », « Traité », drapeaux, spam, sur la sélection comme dans le lecteur ; il reçoit pourtant encore les réponses de ses conversations (voir [Archivage](../../business-rules/cross-cutting/archiving.md)).
 - États vides : « Aucun mail du projet dans les boîtes. », « Aucun mail à traiter. », « Aucun mail traité. », « Aucun mail du projet ne répond à la recherche. ».
 
 Un mail entre dans un projet :
 
-- quand on le rattache depuis la page Mails ;
+- quand on le lie depuis la page Mails ;
 - quand il est envoyé depuis le projet (« Nouveau mail » de l’onglet, action rapide sur la page du projet, réponse ou transfert depuis l’onglet) ;
-- quand il répond à un mail déjà rattaché (envoyé depuis Ordo, ou reçu / envoyé ailleurs : suivi automatique des conversations toutes les 5 minutes).
+- quand il répond à un mail déjà lié (envoyé depuis Ordo, ou reçu / envoyé ailleurs : suivi automatique des conversations toutes les 5 minutes).
 
 ## Paramètres des mails
 
@@ -305,13 +305,13 @@ Panneau des paramètres de la page Mails (« Paramètres des mails »), aussi ac
 
 ### « Boîtes mail »
 
-Description : « Lues en direct sur le serveur (IMAP) et utilisées pour l’envoi (SMTP). Seuls les mails rattachés à un projet sont copiés dans Ordo. »
+Description : « Lues en direct sur le serveur (IMAP) et utilisées pour l’envoi (SMTP). Seuls les mails liés à un projet sont copiés dans Ordo. »
 
 - « Afficher les archivées », « Ajouter ».
 - Chaque boîte : libellé, badge « Archivée », « Nom \<adresse\> » et « · signature » si elle en a une.
 - Actions : « Signature », « Modifier » (pas sur une boîte archivée), « Archiver » / « Restaurer », « Retirer ».
 - « Ajouter » (« Nouvelle boîte mail »), « Modifier » (« Modifier — X ») et « Signature » (« Signature — X ») s’ouvrent dans le panneau latéral, large.
-- « Retirer la boîte mail » : confirmation « \<adresse\> ne sera plus lue ni utilisée par Ordo, et ses réglages (mots de passe, signature) seront supprimés. Les mails restent sur le serveur, et ceux rattachés à des projets restent dans Ordo. », bouton « Retirer », toast « Boîte mail retirée. ».
+- « Retirer la boîte mail » : confirmation « \<adresse\> ne sera plus lue ni utilisée par Ordo, et ses réglages (mots de passe, signature) seront supprimés. Les mails restent sur le serveur, et ceux liés à des projets restent dans Ordo. », bouton « Retirer », toast « Boîte mail retirée. ».
 - Vide : « Aucune boîte mail configurée. ».
 
 Une boîte archivée n’est plus lue ni surveillée, disparaît de la page Mails, de la rédaction, des compteurs et des recherches « toutes boîtes », ses envois programmés attendent sa restauration. Voir [Archivage](../../business-rules/cross-cutting/archiving.md).

@@ -7,7 +7,7 @@ import * as fmt from '../../../lib/format';
 import { collator } from '../../../lib/text';
 import { DRAFT_NAME } from '../../accounting/lib/labels';
 import { useCommentCounts } from '../../comments/api';
-import { commentColumn } from '../../comments/lib/comment-column';
+import { commentColumn } from '../../comments/components/comment-column';
 import { useRoutinesData } from '../../routines/api';
 import { routineTreeOptions } from '../../routines/lib/routine-format';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';

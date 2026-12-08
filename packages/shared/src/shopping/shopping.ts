@@ -1,4 +1,4 @@
-import { round2, toCents } from '../accounting/accounting-documents';
+import { round2, toCents } from '../core/numbers';
 import { z } from 'zod';
 import { markdownSchema, requiredText } from '../core/rules';
 import { nameKey } from '../core/text';
