@@ -14,6 +14,7 @@ import { contextColumn } from './contexts';
 import { entryFieldColumns } from './entry-columns';
 import type { AnyEntry, EntryEnv } from './entry-env';
 import type { LineValues } from './lines';
+import { POINTED_STATES } from './pointing';
 import { realizedForecastText } from './realizations';
 
 
@@ -88,7 +89,7 @@ export function forecastColumns(entryOf: (row: ForecastRow) => ForecastEntry | u
 
 /**
  * Columns of the entries: month (to group), execution date, label, amount, documents settled, the occurrence of a
- * forecast realized, then the columns every table of entries shares.
+ * forecast realized, pointed (ticked off against a statement), then the columns every table of entries shares.
  * @param {EntryEnv} env Names.
  * @returns {DataColumn<TreasuryEntry>[]} Columns.
  */
@@ -137,6 +138,7 @@ export function entryColumns(env: EntryEnv): DataColumn<TreasuryEntry>[] {
       text: (entry) => signedText(entry.amount),
       filter: { kind: 'number', value: (entry) => entry.amount },
     },
+    booleanColumn<TreasuryEntry>({ id: 'pointed', bulk: true, groupable: true, label: 'Pointé', size: 90, states: POINTED_STATES, value: (entry) => entry.pointed }),
   ];
 }
 
@@ -165,6 +167,8 @@ export interface LineRow {
   documents: AnyEntry['lines'][number]['documents'];
   /** Occurrence of a forecast it realizes, as stored (none: a new line). */
   realized: Pick<AnyEntry['lines'][number], 'realizedForecast' | 'realizedDate' | 'realizedPartLabel'> | null;
+  /** Ticked off against a statement, as stored; null: a line of a forecast, or not saved yet (never pointed). */
+  pointed: boolean | null;
 }
 
 /**
@@ -228,6 +232,7 @@ export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
       text: (row) => signedText(row.amount),
       filter: { kind: 'number', value: (row) => row.amount },
     },
+    booleanColumn<LineRow>({ id: 'pointed', bulk: true, groupable: true, label: 'Pointé', size: 90, states: POINTED_STATES, value: (row) => row.pointed }),
     booleanColumn<LineRow>({ id: 'loan', bulk: true, label: 'Prêt', size: 80, states: LOAN_STATES, value: (row) => row.line.loan }),
     {
       id: 'date',

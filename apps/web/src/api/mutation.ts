@@ -13,6 +13,12 @@ interface InvalidatingOptions<V, R = unknown> {
   /** Changes the data shown at once, before the answer; put back as it was on an error. Optional. */
   optimistic?: (queryClient: QueryClient, variables: V) => void;
   /**
+   * Puts back on an error only what `optimistic` changed, item by item, instead of the data held before it (a change
+   * of other items saved meanwhile stays: pointing two lines one after the other, the first saved and the second
+   * failing). Optional. Default = the data held before put back.
+   */
+  rollback?: (queryClient: QueryClient, variables: V) => void;
+  /**
    * Queries holding the item the mutation changes, those `optimistic` changes and `written` writes: cancelled before the
    * optimistic change and kept to be put back on an error; one loading when the answer is written (a load started before
    * the save) is refreshed once the save is done. To give with `optimistic` or `written` when `invalidate` is a function.
@@ -49,13 +55,13 @@ const SUPERSEDED = new Set<unknown>();
  * change, the answer written in the cache, then the queries it changes refreshed.
  * @param {QueryClient} queryClient Query client.
  * @param {(variables: V) => Promise<R>} mutationFn Request.
- * @param {InvalidatingOptions<V, R>} options Queries refreshed, optimistic change, queries holding the item, answer written, refresh in the background, queue.
+ * @param {InvalidatingOptions<V, R>} options Queries refreshed, optimistic change and its rollback, queries holding the item, answer written, refresh in the background, queue.
  * @returns {MutationOptions<R, Error, V, MutationContext>} Options of the mutation.
  */
 export function invalidatingMutationOptions<V, R>(
   queryClient: QueryClient,
   mutationFn: (variables: V) => Promise<R>,
-  { invalidate, optimistic, holds, written, background = false, queue }: InvalidatingOptions<V, R>,
+  { invalidate, optimistic, rollback, holds, written, background = false, queue }: InvalidatingOptions<V, R>,
 ): MutationOptions<R, Error, V, MutationContext> {
   /**
    * Queries the mutation refreshes, for its variables.
@@ -100,9 +106,12 @@ export function invalidatingMutationOptions<V, R>(
       context?.stale.push(...loads);
     },
     // A newer save of the queue waiting holds the data shown: kept, the refresh after it shows what was saved.
+    // An item-by-item rollback undoes this change only (a change saved meanwhile stays).
     onError: (_error, variables, context) => {
       SUPERSEDED.delete(variables);
-      if (!othersQueued()) context?.previous.forEach(([queryKey, data]) => queryClient.setQueryData(queryKey, data));
+      if (othersQueued()) return;
+      if (rollback) rollback(queryClient, variables);
+      else context?.previous.forEach(([queryKey, data]) => queryClient.setQueryData(queryKey, data));
     },
     onSettled: async (_result, _error, variables, context) => {
       // A save of the queue still waiting: the refresh comes after it.

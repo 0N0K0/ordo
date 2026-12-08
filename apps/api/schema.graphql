@@ -3168,6 +3168,18 @@ type Mutation {
   ): RoutinePatchResult!
 
   """
+  Points entries and lines of actual entries (ticked off against a statement), or no longer; gives the entries changed (those of the lines too).
+  """
+  pointTreasuryItems(
+    """Entries (actual ones)."""
+    entryIds: [ID!]
+
+    """Lines of actual entries."""
+    lineIds: [ID!]
+    pointed: Boolean!
+  ): [TreasuryEntry!]!
+
+  """
   Cancels an event (or one occurrence) and creates its postponement, linked to it.
   """
   postponeCalendarEvent(id: ID!, input: CalendarEventInput!, occurrenceDate: Date): ID!
@@ -7489,6 +7501,11 @@ type TreasuryEntry {
 
   """Payer or payee: the client or the counterparty."""
   payerName: String
+
+  """
+  Actual entry: ticked off against the statement of its account (its lines apart).
+  """
+  pointed: Boolean!
   projectId: ID
 
   """
@@ -7609,6 +7626,11 @@ type TreasuryEntryLine {
   loan: Boolean!
   memberId: ID
   mode: TreasuryLineMode!
+
+  """
+  Line of an actual entry: ticked off against a statement, apart from its entry.
+  """
+  pointed: Boolean!
   projectId: ID
 
   """
