@@ -71,9 +71,9 @@ describe('catégories d’un mouvement', () => {
         methodId: null,
         lines: [{ label: null, mode: 'AMOUNT', value: -40, memberId: null, categoryIds: [computing, home], contextId: null }],
       });
+      // Its only part (its line): an entry of that line's fields.
       const actual = await realizeForecast(forecast.id, '2026-11-10', { date: '2026-11-09', amount: -40 });
-      const line = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: actual.id }, select: { categories: { select: { id: true } } } });
-      expect(line.categories.map((category) => category.id).sort()).toEqual([computing, home].sort());
+      expect(await categoriesOf(actual.id)).toEqual([computing, home].sort());
     });
   });
 

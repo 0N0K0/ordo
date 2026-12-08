@@ -111,6 +111,11 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Réel / Prévu, prévision | `ACTUAL` / `FORECAST` | État d’un mouvement. | — |
 | Entrées / Sorties | `IN` / `OUT` | Sens d’un mouvement ou d’un budget (le signe de son montant) ; une catégorie n’en a pas. | « recettes », « dépenses » |
 | Répartition, ligne | `TreasuryEntryLine` | Part d’un mouvement par bénéficiaire, catégories et contexte. | — |
+| Mettre dans une répartition | `moveEntriesIntoSplit` | Faire de mouvements des lignes de la répartition d’un mouvement réel (achats d’une carte à débit différé dans son prélèvement), puis les supprimer. | « fusionner », « déplacer » |
+| Copier (dans une répartition) | `copy` | Faire des copies de mouvements des lignes d’une répartition, les mouvements gardés tels quels. | — |
+| Part (d’une occurrence) | `realizedPart`, `PendingParts` | Une ligne d’une prévision décomposée, ou ce que ses lignes laissent : ce qui se réalise séparément. | — |
+| Compensation | `compensationPrefill` | Mouvement de montant opposé lié à un autre (ou à une ligne), pour qu’ils se compensent (remboursement de frais…). | — |
+| Grouper | `groupEntries` | Faire de mouvements les lignes d’un nouveau mouvement. | « fusionner » |
 | Règlement | `TreasuryAllocation` | Part d’un mouvement réel qui paie une facture ou rembourse un avoir. | — |
 | Opération (d’un relevé) | ligne d’un relevé à importer | Ligne d’un relevé bancaire, avant d’être un mouvement. | « mouvement » pour elle |
 | Compte | `TreasuryAccount` | Compte bancaire ou caisse. | — |

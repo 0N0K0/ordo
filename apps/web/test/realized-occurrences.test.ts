@@ -6,6 +6,18 @@ import { realizedLines, realizedText } from '../src/features/treasury/lib/realiz
 const MONDAYS = { ...DEFAULT_RECURRENCE, weekdays: [1] };
 const START = '2026-11-02';
 
+/** « Loyer + charges » every Monday, −900 €: Loyer −800 €, Charges −100 €. */
+const FORECAST = {
+  date: START,
+  amount: -900,
+  recurrence: MONDAYS,
+  exceptions: [],
+  lines: [
+    { id: 'rent', mode: 'AMOUNT', value: -800 },
+    { id: 'charges', mode: 'AMOUNT', value: -100 },
+  ],
+} as unknown as Omit<Parameters<typeof realizedLines>[0], 'realizations'>;
+
 describe('occurrences of a forecast realized, among its exceptions', () => {
   it('a realized day of the rule, and one no longer a day of the rule', () => {
     expect(realizedText('2026-11-09', '2026-11-10', true)).toBe('Le 9 nov. 2026 : réalisée (mouvement du 10 nov. 2026)');
@@ -14,11 +26,14 @@ describe('occurrences of a forecast realized, among its exceptions', () => {
 
   it('tells whether its day is still one of the rule, and leaves the day free beside a « modifiée » exception kept', () => {
     const rule = storedRepetition(MONDAYS, [{ date: '2026-11-09', kind: 'MOVED', amount: -120 }]);
+    const whole = { part: 'WHOLE' as const, partLineId: null, partLabel: null, partExpected: null };
     const lines = realizedLines(
       {
+        ...FORECAST,
         realizations: [
-          { id: 'a', date: '2026-11-10', occurrence: '2026-11-09' },
-          { id: 'b', date: '2026-11-11', occurrence: '2026-11-10' },
+          { id: 'a', date: '2026-11-10', occurrence: '2026-11-09', lineId: null, entryLabel: 'Loyer', ...whole },
+          { id: 'b', date: '2026-11-11', occurrence: '2026-11-10', lineId: null, entryLabel: 'Loyer', ...whole },
+          { id: 'c', date: '2026-12-06', occurrence: '2026-11-16', lineId: 'line', entryLabel: 'Prélèvement carte', ...whole },
         ],
       },
       rule,
@@ -28,6 +43,16 @@ describe('occurrences of a forecast realized, among its exceptions', () => {
     expect(lines.map((line) => [line.text, line.dayFree])).toEqual([
       ['Le 9 nov. 2026 : réalisée (mouvement du 10 nov. 2026)', true],
       ['Le 10 nov. 2026 : réalisée (hors de la règle) (mouvement du 11 nov. 2026)', false],
+      // Realized by a line of an actual entry.
+      ['Le 16 nov. 2026 : réalisée (ligne de « Prélèvement carte » du 6 déc. 2026)', false],
     ]);
+  });
+
+  it('a part of an occurrence: « en partie » while other parts are expected', () => {
+    const rent = { id: 'c', date: '2026-12-05', occurrence: '2026-11-16', lineId: 'card-line' as string | null, entryLabel: 'Carte', part: 'LINE' as const, partLineId: 'rent', partLabel: 'Loyer', partExpected: -800 };
+    const charges = { ...rent, id: 'y', lineId: null, entryLabel: 'Charges', date: '2026-12-10', partLineId: 'charges', partLabel: 'Charges' };
+    const texts = (realizations: (typeof rent)[]) => realizedLines({ ...FORECAST, realizations }, storedRepetition(MONDAYS, []), START, () => undefined).map((line) => line.text);
+    expect(texts([rent])).toEqual(['Le 16 nov. 2026 : réalisée en partie (Loyer : ligne de « Carte » du 5 déc. 2026)']);
+    expect(texts([rent, charges])).toEqual(['Le 16 nov. 2026 : réalisée (Loyer : ligne de « Carte » du 5 déc. 2026)', 'Le 16 nov. 2026 : réalisée (Charges : mouvement du 10 déc. 2026)']);
   });
 });

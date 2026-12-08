@@ -27,6 +27,8 @@ import { documentPath } from '../../../app/pages';
 import { itemSelectProps } from '../../../components/items/item-look';
 import { createInPanel } from '../../../components/settings/create-settings-item';
 import { ContextForm } from './TeamPanel';
+import { useCounterpartyCreator } from '../hooks/use-settings-items';
+import { unarchived } from '../../../lib/archive';
 
 /**
  * Payer or payee of an entry, chosen in place among the clients and counterparties.
@@ -67,6 +69,26 @@ export function ContextCell({ value, env, label, onSave }: { value: string | nul
 }
 
 /**
+ * Counterparty of a line, chosen in place among the counterparties (archived ones only when chosen); what is typed can
+ * be created (its form in the side panel).
+ * @param {{ value: string | null, env: EntryEnv, label: string, onSave: (counterpartyId: string | null) => void }} props Component props.
+ * @returns {JSX.Element} Cell.
+ */
+export function CounterpartyCell({ value, env, label, onSave }: { value: string | null; env: EntryEnv; label: string; onSave: (counterpartyId: string | null) => void }) {
+  const create = useCounterpartyCreator();
+  return (
+    <EditableSelect
+      value={value}
+      label={label}
+      nullable
+      data={unarchived(env.settings?.treasuryCounterparties ?? [], value).map((counterparty) => ({ value: counterparty.id, label: counterparty.name }))}
+      onCreate={create}
+      onSave={onSave}
+    />
+  );
+}
+
+/**
  * Supporting documents of an entry or a line: the shared documents picker, among the documents of the app.
  * @param {{ documents: EntryDocument[], env: EntryEnv, label: string, onSave: (ids: LinkedDocumentIds) => void }} props Component props.
  * @returns {JSX.Element} Cell.
@@ -78,10 +100,24 @@ export function DocumentsCell({ documents, env, label, onSave }: { documents: En
 /**
  * Links of an entry (whole entries without lines) or of a line (lines of other entries too): their badges, unlinked
  * from their cross, and a search linking another one. Linked money in and out offset each other in the charts.
- * @param {{ links: LineLink[], entryId: string, lines: boolean, label: string, onSave: (links: LineLink[]) => void }} props Component props.
+ * @param {{ links: LineLink[], entryId: string, lineId?: string | null, lines: boolean, label: string, onSave: (links: LineLink[]) => void }} props Component props: `lineId`, the line edited (the other lines of its entry offered).
  * @returns {JSX.Element} Cell.
  */
-export function LinksCell({ links, entryId, lines, label, onSave }: { links: LineLink[]; entryId: string; lines: boolean; label: string; onSave: (links: LineLink[]) => void }) {
+export function LinksCell({
+  links,
+  entryId,
+  lineId = null,
+  lines,
+  label,
+  onSave,
+}: {
+  links: LineLink[];
+  entryId: string;
+  lineId?: string | null;
+  lines: boolean;
+  label: string;
+  onSave: (links: LineLink[]) => void;
+}) {
   const [opened, setOpened] = useState(false);
   return (
     <Group gap={4} wrap="nowrap" align="flex-start">
@@ -103,6 +139,7 @@ export function LinksCell({ links, entryId, lines, label, onSave }: { links: Lin
             <EntryLinkSelect
               aria-label={label}
               entryId={entryId}
+              lineId={lineId}
               links={links}
               lines={lines}
               onLink={(link) => {
@@ -145,12 +182,12 @@ export function SettledCell({ entry }: { entry: AnyEntry }) {
 }
 
 /**
- * The forecast an actual entry realizes an occurrence of, read only: « Réalise la prévision « Loyer » du 5 nov. 2026 »,
- * a discreet button opening the forecast (`openTreasuryEntry`); nothing when it realizes none.
- * @param {{ entry: AnyEntry }} props Component props.
+ * The forecast an actual entry (or a line of one) realizes an occurrence of, read only: « Réalise la prévision « Loyer »
+ * du 5 nov. 2026 », a discreet button opening the forecast (`openTreasuryEntry`); nothing when it realizes none.
+ * @param {{ entry: Pick<AnyEntry, 'realizedForecast' | 'realizedDate' | 'realizedPartLabel'> }} props Component props: the entry, or the line.
  * @returns {JSX.Element | null} Button.
  */
-export function RealizedForecastLink({ entry }: { entry: AnyEntry }) {
+export function RealizedForecastLink({ entry }: { entry: Pick<AnyEntry, 'realizedForecast' | 'realizedDate' | 'realizedPartLabel'> }) {
   const text = realizedForecastText(entry);
   if (!text || !entry.realizedForecast) return null;
   const forecastId = entry.realizedForecast.id;

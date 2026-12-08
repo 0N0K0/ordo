@@ -1,0 +1,680 @@
+import {
+  formatDay,
+  formatOptionalDay,
+  fromCents,
+  groupEntriesSchema,
+  MARKDOWN_MAX,
+  MARKDOWN_TOO_LONG,
+  moveIntoSplitSchema,
+  parseDay,
+  parseOptionalDay,
+  SETTLED_OVER_AMOUNT,
+  splitAmounts,
+  storedRepetition,
+  sumOf,
+  TOO_MANY_LINES,
+  TREASURY_LINES_MAX,
+  type GroupEntriesInput,
+  type MoveIntoSplitInput,
+  type TreasuryEntryLineInput,
+  type TreasuryLineMode,
+  type TreasuryRealizedPart,
+} from '@ordo/shared';
+import { inTransaction, prisma } from '../../db';
+import type { Prisma, TreasuryEntry } from '../../generated/prisma/client';
+import { clientError, fieldError, notFound, parseInput } from '../../graphql/errors';
+import { syncPaymentStatus } from '../accounting/document-tracking';
+import { assertActive, refuseArchived } from '../core/archive';
+import { BY_POSITION } from '../core/ordering';
+import { connectIds, ID_ONLY, idsOf, orderedPair } from '../core/relations';
+import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
+
+/** Refusal of documents settled the wrong way: money in settles invoices, money out refunds credit notes. */
+export const WRONG_SETTLEMENT_WAY = 'Une entrée règle des factures, une sortie rembourse des avoirs.';
+
+/** Refusal of a target that is not an actual entry (a forecast, an entry gone). */
+const ACTUAL_TARGET = 'Choisissez un mouvement réel.';
+
+/** Refusal of a repeated forecast moved: its occurrences are realized one by one. */
+export const REPEATED_NOT_MOVED = 'Une prévision répétée se réalise par « Réaliser ».';
+
+/** Occurrence of a repeated forecast (or a part of it) realized by an entry or a line. */
+export interface Realized {
+  forecastId: string;
+  /** Day of the rule realized. */
+  date: string;
+  /** Part realized: all of it, a line of the forecast, what its lines leave. */
+  part: TreasuryRealizedPart;
+  /** Part `LINE`: the line of the forecast. */
+  lineId: string | null;
+  /** Part `LINE`: what that line expected (signed, cents). */
+  expected: number | null;
+}
+
+/** Field of a line, given (`TreasuryEntryLineInput` without its optional or empty forms). */
+type Given<K extends keyof TreasuryEntryLineInput> = Exclude<TreasuryEntryLineInput[K], undefined>;
+
+/**
+ * Fields a line of a split has (its id, unit and amount apart), each given: those of `TreasuryEntryLineInput` (its own
+ * day, none: the day of its entry; its links, lines of other entries both ways and whole entries), and the occurrence
+ * of a forecast it realizes.
+ */
+type LineFields = { [K in Exclude<keyof TreasuryEntryLineInput, 'id' | 'mode' | 'value'>]-?: Given<K> } & { realized: Realized | null };
+
+/** Line of an entry moved into the split of another one, as read. */
+export interface SourceLine extends LineFields {
+  id: string;
+  mode: TreasuryLineMode;
+  value: number;
+}
+
+/** Entry moved into the split of another one (or a forecast realized there), as read. */
+export interface SourceEntry {
+  id: string;
+  label: string;
+  /** Execution day. */
+  date: string;
+  /** Signed amount, in euros. */
+  amount: number;
+  note: string | null;
+  categoryIds: string[];
+  contextId: string | null;
+  projectId: string | null;
+  counterpartyId: string | null;
+  url: string | null;
+  libraryDocumentIds: string[];
+  projectResourceIds: string[];
+  /** Whole entries linked to it (both ways). */
+  linkedEntryIds: string[];
+  /** Lines of other entries linked to it as a whole. */
+  linkedLineIds: string[];
+  realized: Realized | null;
+  lines: SourceLine[];
+}
+
+/** New line of the split of the entry others are moved into. */
+export interface MovedLine extends LineFields {
+  /** Lines and entries it stands for (now in the target: links between them dropped). */
+  from: string[];
+  /** An amount (signed, euros), or a percentage of the amount of the target (a line of no amount once rounded). */
+  mode: TreasuryLineMode;
+  value: number;
+}
+
+/**
+ * Percentage of an amount (the target) worth what a percentage of another one (the source) is: a line in percent of
+ * no amount once rounded keeps its share, not zero (4 decimals; at least 0.0001 in its sign).
+ * @param {number} percent Percentage of the source.
+ * @param {number} sourceAmount Amount of the source.
+ * @param {number} targetAmount Amount of the target.
+ * @returns {number} Percentage of the target.
+ */
+export function relativePercent(percent: number, sourceAmount: number, targetAmount: number): number {
+  const share = (percent * sourceAmount) / targetAmount;
+  return Math.round(share * 10_000) / 10_000 || Math.sign(share) * 0.0001;
+}
+
+/**
+ * Lines an entry becomes in the split of another one, in amounts: not split, one line of its label, amount, categories,
+ * context, project, counterparty, link, documents, links and occurrence realized; split, a line for each of its lines
+ * (their amount, percentages applied; their own fields, the label, counterparty and link of the entry when they have
+ * none), then what they leave (« non réparti ») as a line of its label, without categories. A line takes the day of
+ * the entry when it has none of its own and the entry is not of the day of the target. The entry as a whole (the links
+ * to it, the occurrence it realizes) goes to its first line. A line in percent of no amount once rounded is kept, in
+ * percent of the target (`relativePercent`); what the lines leave, only when it is not nothing.
+ * @param {SourceEntry} source Entry.
+ * @param {{ date: string, amount: number }} target Execution day and amount of the target.
+ * @returns {MovedLine[]} Lines, in order.
+ */
+export function movedLines(source: SourceEntry, target: { date: string; amount: number }): MovedLine[] {
+  const ownDate = source.date === target.date ? null : source.date;
+  const whole: MovedLine = {
+    from: [],
+    label: source.label,
+    mode: 'AMOUNT',
+    value: source.amount,
+    memberId: null,
+    relationId: null,
+    loan: false,
+    date: ownDate,
+    categoryIds: source.categoryIds,
+    contextId: source.contextId,
+    projectId: source.projectId,
+    counterpartyId: source.counterpartyId,
+    url: source.url,
+    libraryDocumentIds: source.libraryDocumentIds,
+    projectResourceIds: source.projectResourceIds,
+    linkedLineIds: [],
+    linkedEntryIds: [],
+    realized: null,
+  };
+  let lines: MovedLine[] = [whole];
+  if (source.lines.length) {
+    const { amounts, remainder } = splitAmounts(source.amount, source.lines);
+    lines = source.lines.map(({ id, mode, value, ...line }, index) => ({
+      ...line,
+      from: [id],
+      ...(mode === 'PERCENT' && amounts[index] === 0 ? { mode, value: relativePercent(value, source.amount, target.amount) } : { mode: 'AMOUNT' as const, value: fromCents(amounts[index]) }),
+      label: line.label ?? source.label,
+      date: line.date ?? ownDate,
+      counterpartyId: line.counterpartyId ?? source.counterpartyId,
+      url: line.url ?? source.url,
+    }));
+    // What its lines leave: a line of its own, without categories.
+    const left = { ...whole, value: fromCents(remainder), categoryIds: [], contextId: null, projectId: null, libraryDocumentIds: [], projectResourceIds: [] };
+    if (remainder) lines = [...lines, left];
+  }
+  if (!lines.length) return [];
+  // The entry as a whole: on its first line (the occurrence it realizes, on its first line realizing none).
+  lines[0] = { ...lines[0], from: [...lines[0].from, source.id], linkedEntryIds: [...lines[0].linkedEntryIds, ...source.linkedEntryIds], linkedLineIds: [...lines[0].linkedLineIds, ...source.linkedLineIds] };
+  const free = lines.findIndex((line) => !line.realized);
+  // A line realizes one occurrence (or part) at most: refused rather than lost.
+  if (source.realized && free < 0) throw fieldError('entryIds', `« ${source.label} » réalise une prévision et chacune de ses lignes aussi : réalisez-la autrement, ou retirez l’une de ces réalisations.`);
+  if (source.realized) lines[free] = { ...lines[free], realized: source.realized };
+  return lines;
+}
+
+/** What an entry not split yet holds of its own that a split entry holds on its lines: its documents and links. */
+export interface OwnParts {
+  libraryDocumentIds: string[];
+  projectResourceIds: string[];
+  /** Whole entries linked to it (both ways). */
+  linkedEntryIds: string[];
+  /** Lines of other entries linked to it as a whole. */
+  linkedLineIds: string[];
+}
+
+/**
+ * First lines of an entry that was not split: its supporting documents and its links, which a split entry holds on its
+ * lines only, go to the first; nothing else is given to the lines (they keep their own values).
+ * @param {MovedLine[]} lines New lines.
+ * @param {OwnParts} own What the entry held.
+ * @returns {MovedLine[]} Lines.
+ */
+export function withOwnParts(lines: MovedLine[], own: OwnParts): MovedLine[] {
+  return lines.map((line, index) =>
+    index === 0
+      ? {
+          ...line,
+          libraryDocumentIds: [...line.libraryDocumentIds, ...own.libraryDocumentIds],
+          projectResourceIds: [...line.projectResourceIds, ...own.projectResourceIds],
+          linkedEntryIds: [...line.linkedEntryIds, ...own.linkedEntryIds],
+          linkedLineIds: [...line.linkedLineIds, ...own.linkedLineIds],
+        }
+      : line,
+  );
+}
+
+/** Links of the new lines once their ids are known: pairs of lines (stored once), and whole entries of each line. */
+export interface ResolvedLinks {
+  /** Pairs of lines, each once (`orderedPair`). */
+  lines: [string, string][];
+  /** Whole entries linked to each new line, by its id. */
+  entries: Map<string, string[]>;
+}
+
+/**
+ * Links of the new lines of a split, once created: a link to an entry or a line moved (with them, or the target's own
+ * as a whole given to its first line) goes to the new line standing for it, line to line (two lines of an entry may be
+ * linked); to the target's lines, it stays; to the target as a whole, it is dropped (a line does not link its own
+ * entry); the others stay.
+ * @param {readonly MovedLine[]} lines New lines.
+ * @param {readonly string[]} ids Their ids, in the same order.
+ * @param {{ id: string }} target Entry they are lines of.
+ * @returns {ResolvedLinks} Links.
+ */
+export function resolvedLinks(lines: readonly MovedLine[], ids: readonly string[], target: { id: string }): ResolvedLinks {
+  const standing = new Map(lines.flatMap((line, index) => line.from.map((from) => [from, ids[index]] as const)));
+  const pairs = new Map<string, [string, string]>();
+  const entries = new Map<string, string[]>();
+  lines.forEach((line, index) => {
+    const id = ids[index];
+    for (const linked of [...line.linkedLineIds, ...line.linkedEntryIds]) {
+      const other = standing.get(linked) ?? (line.linkedLineIds.includes(linked) ? linked : null);
+      if (linked === target.id || other === id) continue;
+      if (other) {
+        const pair = orderedPair(id, other);
+        pairs.set(pair.join(' '), pair);
+      } else entries.set(id, [...new Set([...(entries.get(id) ?? []), linked])]);
+    }
+  });
+  return { lines: [...pairs.values()], entries };
+}
+
+/** What is read of an entry moved into the split of another one. */
+const MOVED_ENTRY = {
+  categories: ID_ONLY,
+  libraryDocuments: ID_ONLY,
+  projectResources: ID_ONLY,
+  links: ID_ONLY,
+  linkedBy: ID_ONLY,
+  linkedByLines: ID_ONLY,
+  allocations: { select: { documentId: true, amount: true, document: { select: { type: true } }, importedDocument: { select: { type: true } } } },
+  lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
+} as const;
+
+/** An entry as `MOVED_ENTRY` reads it. */
+type MovedEntry = Prisma.TreasuryEntryGetPayload<{ include: typeof MOVED_ENTRY }>;
+
+/**
+ * Occurrence of a forecast an entry or a line realizes, as read.
+ * @param {{ realizedForecastId: string | null, realizedDate: Date | null }} row Entry or line.
+ * @returns {Realized | null} Occurrence, none when it realizes none.
+ */
+const realizedOf = (row: {
+  realizedForecastId: string | null;
+  realizedDate: Date | null;
+  realizedPart: TreasuryRealizedPart;
+  realizedLineId: string | null;
+  realizedExpected: Prisma.Decimal | null;
+}): Realized | null =>
+  row.realizedForecastId && row.realizedDate
+    ? {
+        forecastId: row.realizedForecastId,
+        date: formatDay(row.realizedDate),
+        part: row.realizedPart,
+        lineId: row.realizedLineId,
+        expected: row.realizedExpected === null ? null : decimalCents(row.realizedExpected),
+      }
+    : null;
+
+/**
+ * Columns of the occurrence (or part) an entry or a line realizes.
+ * @param {Realized | null} realized Occurrence realized; none: nothing.
+ * @returns {object} Columns.
+ */
+export const realizedColumns = (realized: Realized | null) => ({
+  realizedForecastId: realized?.forecastId ?? null,
+  realizedDate: parseOptionalDay(realized?.date),
+  realizedPart: realized?.part ?? 'WHOLE',
+  realizedLineId: realized?.lineId ?? null,
+  realizedExpected: realized?.expected == null ? null : toDecimal(fromCents(realized.expected)),
+});
+
+/** A line as read, its links apart. */
+type ReadLine = Omit<MovedEntry['lines'][number], 'links' | 'linkedBy' | 'linkedEntries'>;
+
+/**
+ * A line as `movedLines` takes it, its links apart (given by the caller).
+ * @param {ReadLine} line Line read with its categories and documents.
+ * @param {Pick<LineFields, 'linkedLineIds' | 'linkedEntryIds'>} links Its links.
+ * @returns {SourceLine} Source line.
+ */
+export const lineSource = (line: ReadLine, links: Pick<LineFields, 'linkedLineIds' | 'linkedEntryIds'>): SourceLine => ({
+  id: line.id,
+  ...storedLineFields(line),
+  realized: realizedOf(line),
+  ...links,
+});
+
+/** A line of a forecast as read, with its links. */
+type ForecastLineRead = ReadLine & Pick<MovedEntry['lines'][number], 'links' | 'linkedBy' | 'linkedEntries'>;
+
+/**
+ * A line of a forecast as realized (`lineSource`): without its own day (that of an occurrence is the one realized),
+ * realizing nothing yet; its links when they go with it (a simple forecast: its line leaves it), else none.
+ * @param {ForecastLineRead} line Line read with its categories, documents and links.
+ * @param {boolean} withLinks Its links go with it.
+ * @returns {SourceLine} Source line.
+ */
+export const forecastLineSource = (line: ForecastLineRead, withLinks: boolean): SourceLine => ({
+  ...lineSource(line, withLinks ? { linkedLineIds: idsOf([...line.links, ...line.linkedBy]), linkedEntryIds: idsOf(line.linkedEntries) } : { linkedLineIds: [], linkedEntryIds: [] }),
+  date: null,
+  realized: null,
+});
+
+/** A line as stored, with its categories and documents (`ID_ONLY`). */
+type StoredLine = Pick<ReadLine, 'label' | 'mode' | 'value' | 'memberId' | 'relationId' | 'loan' | 'date' | 'contextId' | 'projectId' | 'counterpartyId' | 'url'> & {
+  categories: readonly { id: string }[];
+  libraryDocuments: readonly { id: string }[];
+  projectResources: readonly { id: string }[];
+};
+
+/**
+ * Fields of a stored line as its input gives them (its id, links and occurrence realized apart): what a change of its
+ * entry goes over, and what a line moved keeps.
+ * @param {StoredLine} line Line.
+ * @returns {object} Fields.
+ */
+export function storedLineFields(line: StoredLine) {
+  return {
+    label: line.label,
+    mode: line.mode,
+    value: fromDecimal(line.value),
+    memberId: line.memberId,
+    relationId: line.relationId,
+    loan: line.loan,
+    date: formatOptionalDay(line.date),
+    categoryIds: idsOf(line.categories),
+    contextId: line.contextId,
+    projectId: line.projectId,
+    counterpartyId: line.counterpartyId,
+    url: line.url,
+    libraryDocumentIds: idsOf(line.libraryDocuments),
+    projectResourceIds: idsOf(line.projectResources),
+  };
+}
+
+/**
+ * A copy of an entry, as `movedLines` takes it: what « Dupliquer » keeps (label, amount, day, categories, context,
+ * project, counterparty, link, supporting documents, lines), neither its links, nor the occurrence it realizes, nor its
+ * description.
+ * @param {SourceEntry} source Entry.
+ * @returns {SourceEntry} Copy.
+ */
+export function copiedSource(source: SourceEntry): SourceEntry {
+  const unlinked = { linkedEntryIds: [], linkedLineIds: [], realized: null };
+  return { ...source, ...unlinked, note: null, lines: source.lines.map((line) => ({ ...line, ...unlinked })) };
+}
+
+/**
+ * An entry read with `MOVED_ENTRY`, as `movedLines` takes it.
+ * @param {MovedEntry} entry Entry.
+ * @returns {SourceEntry} Source.
+ */
+function sourceOf(entry: MovedEntry): SourceEntry {
+  return {
+    id: entry.id,
+    label: entry.label,
+    date: formatDay(entry.date),
+    amount: fromDecimal(entry.amount),
+    note: entry.note,
+    categoryIds: idsOf(entry.categories),
+    contextId: entry.contextId,
+    projectId: entry.projectId,
+    counterpartyId: entry.counterpartyId,
+    url: entry.url,
+    libraryDocumentIds: idsOf(entry.libraryDocuments),
+    projectResourceIds: idsOf(entry.projectResources),
+    linkedEntryIds: idsOf([...entry.links, ...entry.linkedBy]),
+    linkedLineIds: idsOf(entry.linkedByLines),
+    realized: realizedOf(entry),
+    lines: entry.lines.map((line) => lineSource(line, { linkedLineIds: idsOf([...line.links, ...line.linkedBy]), linkedEntryIds: idsOf(line.linkedEntries) })),
+  };
+}
+
+/** What is read of the entry others are moved into. */
+const TARGET = {
+  categories: ID_ONLY,
+  libraryDocuments: ID_ONLY,
+  projectResources: ID_ONLY,
+  links: ID_ONLY,
+  linkedBy: ID_ONLY,
+  linkedByLines: ID_ONLY,
+  lines: { select: { id: true } },
+  allocations: { select: { amount: true } },
+} as const;
+
+/** The entry others are moved into, as `TARGET` reads it. */
+type Target = Prisma.TreasuryEntryGetPayload<{ include: typeof TARGET }>;
+
+/** Entries a target may be: an actual entry; also a forecast not repeated (copies); any (the new entry of a group). */
+type TargetKind = 'actual' | 'notRepeated' | 'any';
+
+/** Refusal of a target that is neither an actual entry nor a forecast not repeated. */
+const COPY_TARGET = 'Choisissez un mouvement réel ou une prévision non répétée.';
+
+/**
+ * The entry others go into the split of: it exists, is not archived, is of the kind allowed.
+ * @param {string} id Entry.
+ * @param {TargetKind} [kind] What it may be. Optional. Default = an actual entry.
+ * @returns {Promise<Target>} Entry.
+ */
+async function splitTarget(id: string, kind: TargetKind = 'actual'): Promise<Target> {
+  const target = await prisma.treasuryEntry.findUnique({ where: { id }, include: TARGET });
+  if (!target || (kind === 'actual' && target.status !== 'ACTUAL')) throw fieldError('targetId', ACTUAL_TARGET);
+  if (kind === 'notRepeated' && storedRepetition(target.recurrence, target.exceptions)) throw fieldError('targetId', COPY_TARGET);
+  refuseArchived(target, 'targetId');
+  return target;
+}
+
+/**
+ * What is left of a target not split yet once lines come into it, as a line of its own: its label, its categories,
+ * context and project, the amount its new lines leave; refused when nothing is left (they would have no line).
+ * @param {Target} target Entry.
+ * @param {readonly MovedLine[]} lines Lines coming into it.
+ * @returns {MovedLine} Line.
+ */
+function ownLine(target: Target, lines: readonly MovedLine[]): MovedLine {
+  const { remainder } = splitAmounts(fromDecimal(target.amount), lines);
+  if (!remainder) throw fieldError('targetId', `Le reste de « ${target.label} » serait nul : ses catégories, son contexte ou son projet n’auraient plus de ligne. Retirez-les d’abord.`);
+  return {
+    from: [],
+    label: target.label,
+    mode: 'AMOUNT',
+    value: fromCents(remainder),
+    memberId: null,
+    relationId: null,
+    loan: false,
+    date: null,
+    categoryIds: idsOf(target.categories),
+    contextId: target.contextId,
+    projectId: target.projectId,
+    counterpartyId: null,
+    url: null,
+    libraryDocumentIds: [],
+    projectResourceIds: [],
+    linkedLineIds: [],
+    linkedEntryIds: [],
+    realized: null,
+  };
+}
+
+/**
+ * Description of the target once the sources are its lines: its own note followed by « label : note » of each.
+ * @param {string | null} note Its note.
+ * @param {readonly SourceEntry[]} sources Entries going into it.
+ * @returns {string | null} Note.
+ */
+function joinedNote(note: string | null, sources: readonly SourceEntry[]): string | null {
+  const joined = [note, ...sources.filter((source) => source.note).map((source) => `${source.label} : ${source.note}`)].filter(Boolean).join('\n');
+  if (joined.length > MARKDOWN_MAX) throw fieldError('note', MARKDOWN_TOO_LONG);
+  return joined || null;
+}
+
+/**
+ * Appends entries (moved, or a forecast realized) to the split of a target, in one transaction with what the caller
+ * does: their lines after its own (`movedLines`), the links redirected (`resolvedLinks`), their notes after its own. A
+ * target not split yet with categories, a context or a project of its own keeps them on what is left of it, a line of
+ * its label first (`ownLine`); its documents and links go to its first line (`withOwnParts`). At most
+ * `TREASURY_LINES_MAX` lines.
+ * @param {Target} target Entry.
+ * @param {readonly SourceEntry[]} sources Entries, in order.
+ * @returns {Promise<void>}
+ */
+async function appendToSplit(target: Target, sources: readonly SourceEntry[]): Promise<void> {
+  const targetDate = formatDay(target.date);
+  const split = target.lines.length > 0;
+  let lines = sources.flatMap((source) => movedLines(source, { date: targetDate, amount: fromDecimal(target.amount) }));
+  // Not split yet, with categories, a context or a project of its own: they stay on what is left of it, a line.
+  const own = !split && (target.categories.length > 0 || target.contextId !== null || target.projectId !== null);
+  if (own) lines = [ownLine(target, lines), ...lines];
+  if (!split) {
+    lines = withOwnParts(lines, {
+      libraryDocumentIds: idsOf(target.libraryDocuments),
+      projectResourceIds: idsOf(target.projectResources),
+      linkedEntryIds: idsOf([...target.links, ...target.linkedBy]),
+      linkedLineIds: idsOf(target.linkedByLines),
+    });
+  }
+  if (target.lines.length + lines.length > TREASURY_LINES_MAX) throw clientError('BAD_USER_INPUT', TOO_MANY_LINES);
+  const ids: string[] = [];
+  for (const [index, line] of lines.entries()) {
+    const created = await prisma.treasuryEntryLine.create({
+      data: {
+        entryId: target.id,
+        position: target.lines.length + index,
+        label: line.label,
+        mode: line.mode,
+        value: toDecimal(line.value),
+        memberId: line.memberId,
+        relationId: line.relationId,
+        loan: line.loan,
+        date: parseOptionalDay(line.date),
+        contextId: line.contextId,
+        projectId: line.projectId,
+        counterpartyId: line.counterpartyId,
+        url: line.url,
+        ...realizedColumns(line.realized),
+        categories: { connect: connectIds(line.categoryIds) },
+        libraryDocuments: { connect: connectIds(line.libraryDocumentIds) },
+        projectResources: { connect: connectIds(line.projectResourceIds) },
+      },
+      select: { id: true },
+    });
+    ids.push(created.id);
+  }
+  const links = resolvedLinks(lines, ids, target);
+  for (const [from, to] of links.lines) await prisma.treasuryEntryLine.update({ where: { id: from }, data: { links: { connect: { id: to } } } });
+  for (const [id, entryIds] of links.entries) await prisma.treasuryEntryLine.update({ where: { id }, data: { linkedEntries: { connect: connectIds(entryIds) } } });
+  await prisma.treasuryEntry.update({
+    where: { id: target.id },
+    data: {
+      note: joinedNote(target.note, sources),
+      // Split now: its documents and links are on its first line (its own one, with its categories, context and project).
+      ...(own && { categories: { set: [] }, contextId: null, projectId: null }),
+      ...(!split && {
+        libraryDocuments: { set: [] },
+        projectResources: { set: [] },
+        links: { set: [] },
+        linkedBy: { set: [] },
+        linkedByLines: { set: [] },
+      }),
+    },
+  });
+}
+
+/**
+ * Entries chosen to go into the split of another one, read in their order of date: each exists; moved, none is
+ * archived nor a repeated forecast (copied, any is).
+ * @param {readonly string[]} ids Entries.
+ * @param {boolean} copy They are copied (they stay).
+ * @returns {Promise<MovedEntry[]>} Entries.
+ */
+async function movedEntries(ids: readonly string[], copy: boolean): Promise<MovedEntry[]> {
+  const entries = await prisma.treasuryEntry.findMany({ where: { id: { in: [...ids] } }, include: MOVED_ENTRY, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
+  if (entries.length !== ids.length) throw notFound('Mouvement', 'entryIds');
+  for (const entry of copy ? [] : entries) {
+    refuseArchived(entry, 'entryIds');
+    if (storedRepetition(entry.recurrence, entry.exceptions)) throw fieldError('entryIds', REPEATED_NOT_MOVED);
+  }
+  return entries;
+}
+
+/**
+ * Moves entries into the split of a target (`appendToSplit`) and deletes them; what is theirs goes to the target: the
+ * documents they settle (the way and the amount of the target checked; their payment status recomputed), their
+ * comments, their shopping lists. Their payment method and client are lost. Copied (`copy`), their copies only are
+ * lines of it (`copiedSource`) and they stay as they are.
+ * @param {Target} target Entry.
+ * @param {readonly MovedEntry[]} entries Entries.
+ * @param {boolean} copy They are copied.
+ * @returns {Promise<void>}
+ */
+async function moveInto(target: Target, entries: readonly MovedEntry[], copy: boolean): Promise<void> {
+  const ids = entries.map((entry) => entry.id);
+  if (ids.includes(target.id)) throw fieldError('targetId', 'Choisissez un mouvement qui n’est pas parmi ceux déplacés.');
+  if (copy) return appendToSplit(target, entries.map((entry) => copiedSource(sourceOf(entry))));
+  const allocations = entries.flatMap((entry) => entry.allocations);
+  const incoming = decimalCents(target.amount) > 0;
+  if (allocations.some((allocation) => ((allocation.document ?? allocation.importedDocument)?.type === 'CREDIT_NOTE') === incoming)) throw fieldError('targetId', WRONG_SETTLEMENT_WAY);
+  const settled = sumOf([...target.allocations, ...allocations], (allocation) => decimalCents(allocation.amount));
+  if (settled > Math.abs(decimalCents(target.amount))) throw fieldError('targetId', SETTLED_OVER_AMOUNT);
+  await appendToSplit(target, entries.map(sourceOf));
+  const moved = { where: { entryId: { in: ids } }, data: { entryId: target.id } };
+  await prisma.treasuryAllocation.updateMany(moved);
+  await prisma.shoppingList.updateMany(moved);
+  await prisma.comment.updateMany({ where: { treasuryEntryId: { in: ids } }, data: { treasuryEntryId: target.id } });
+  await prisma.treasuryEntry.deleteMany({ where: { id: { in: ids } } });
+  await syncPaymentStatus(allocations.map((allocation) => allocation.documentId));
+}
+
+/**
+ * Puts entries into the split of an actual entry (a deferred debit card: the purchases entered one by one become
+ * lines of the monthly withdrawal, so that they do not count twice): each becomes lines of it (`movedLines`), its
+ * settled documents, description, comments and shopping lists go to it, then it is deleted. Copied (`copy`), each
+ * stays and its copy becomes lines of an actual entry or of a forecast not repeated. All or nothing.
+ * @param {MoveIntoSplitInput} input Entries and target.
+ * @returns {Promise<TreasuryEntry>} Target.
+ */
+export async function moveEntriesIntoSplit(input: MoveIntoSplitInput): Promise<TreasuryEntry> {
+  const { entryIds, targetId, copy } = parseInput(moveIntoSplitSchema, input);
+  return inTransaction(async () => {
+    const target = await splitTarget(targetId, copy ? 'notRepeated' : 'actual');
+    await moveInto(target, await movedEntries(entryIds, copy), copy);
+    return prisma.treasuryEntry.findUniqueOrThrow({ where: { id: targetId } });
+  });
+}
+
+/**
+ * Groups entries into a new entry of an account, day, label and amount, their lines (`moveEntriesIntoSplit`): an
+ * actual entry when they all are, a forecast when they all are forecasts (simple ones, or any when copied); a mix is
+ * refused. Copied (`copy`), they stay. All or nothing.
+ * @param {GroupEntriesInput} input Entries and the new entry.
+ * @returns {Promise<TreasuryEntry>} New entry.
+ */
+export async function groupEntries(input: GroupEntriesInput): Promise<TreasuryEntry> {
+  const data = parseInput(groupEntriesSchema, input);
+  return inTransaction(async () => {
+    const entries = await movedEntries(data.entryIds, data.copy);
+    const statuses = new Set(entries.map((entry) => entry.status));
+    if (statuses.size > 1) throw fieldError('entryIds', 'Groupez des mouvements réels, ou des prévisions simples.');
+    await assertActive(prisma.treasuryAccount, data.accountId, 'Compte', { field: 'accountId', missingField: 'accountId' });
+    const date = parseDay(data.date);
+    const { id } = await prisma.treasuryEntry.create({
+      data: { accountId: data.accountId, status: entries[0].status, date, valueDate: date, label: data.label, amount: toDecimal(data.amount) },
+      select: { id: true },
+    });
+    await moveInto(await splitTarget(id, 'any'), entries, data.copy);
+    return prisma.treasuryEntry.findUniqueOrThrow({ where: { id } });
+  });
+}
+
+/**
+ * Realizes a forecast (or an occurrence of a repeated one) as lines of an actual entry, in the transaction of the
+ * caller: its lines there (`movedLines`, the percentages applied to the amount given), carrying the occurrence realized
+ * of a repeated forecast (on the first line), its note after that of the entry.
+ * @param {string} targetId Actual entry.
+ * @param {SourceEntry} forecast Forecast as realized: the day and amount given, the occurrence for a repeated one.
+ * @returns {Promise<TreasuryEntry>} Actual entry.
+ */
+export async function realizeIntoSplit(targetId: string, forecast: SourceEntry): Promise<TreasuryEntry> {
+  await appendToSplit(await splitTarget(targetId), [forecast]);
+  return prisma.treasuryEntry.findUniqueOrThrow({ where: { id: targetId } });
+}
+
+/** A forecast as `realizedSource` reads it: its fields, categories and lines (with their categories and documents). */
+export type ForecastSource = Pick<MovedEntry, 'id' | 'label' | 'note' | 'contextId' | 'projectId' | 'counterpartyId' | 'url' | 'categories' | 'links' | 'linkedBy' | 'linkedByLines' | 'lines'>;
+
+/**
+ * A forecast as `movedLines` takes it when realized into an entry: the day and amount of its realization, its fields
+ * and lines (its supporting documents as a whole not taken, those of its lines taken), the occurrence it realizes; its
+ * links, those of a simple forecast only (deleted: they go with what realizes it; a repeated one keeps them).
+ * @param {ForecastSource} forecast Forecast read with its categories, links and lines.
+ * @param {{ date: string, amount: number }} actual Day and signed amount.
+ * @param {Realized | null} realized Occurrence realized of a repeated forecast; none for a simple one.
+ * @param {boolean} withLinks Its links (and those of its lines) go with it.
+ * @returns {SourceEntry} Source.
+ */
+export function realizedSource(forecast: ForecastSource, actual: { date: string; amount: number }, realized: Realized | null, withLinks: boolean): SourceEntry {
+  const source: SourceEntry = {
+    id: forecast.id,
+    label: forecast.label,
+    date: actual.date,
+    amount: actual.amount,
+    note: forecast.note,
+    categoryIds: idsOf(forecast.categories),
+    contextId: forecast.contextId,
+    projectId: forecast.projectId,
+    counterpartyId: forecast.counterpartyId,
+    url: forecast.url,
+    libraryDocumentIds: [],
+    projectResourceIds: [],
+    linkedEntryIds: idsOf([...forecast.links, ...forecast.linkedBy]),
+    linkedLineIds: idsOf(forecast.linkedByLines),
+    realized: null,
+    lines: forecast.lines.map((line) => forecastLineSource(line, true)),
+  };
+  // Without its links: what « Dupliquer » keeps (`copiedSource`), the occurrence realized given.
+  return { ...(withLinks ? source : { ...copiedSource(source), note: source.note }), realized };
+}

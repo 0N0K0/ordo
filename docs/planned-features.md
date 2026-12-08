@@ -147,3 +147,18 @@ La commande `npm run tasks:import` importe un tableau aux colonnes fixes dans un
 1. Une mutation GraphQL autour de `importTasks`, la simulation (`checkTaskImport`) en lecture.
 2. Les colonnes choisies à l’écran au lieu des en-têtes fixes (`TASK_IMPORT_COLUMNS`), comme celles d’un relevé.
 3. L’aperçu et le rapport dans le panneau latéral, les refus ligne par ligne.
+
+## Import d’un relevé : réaliser une prévision dans la répartition d’un mouvement
+
+### Besoin
+
+À l’import d’un relevé, une opération (le prélèvement mensuel d’une carte à débit différé) réalise souvent plusieurs prévisions à la fois (les abonnements payés par carte) : chacune doit pouvoir devenir une ligne de la répartition du mouvement créé pour l’opération, comme le fait « Réaliser la prévision » avec « Ligne d’un mouvement ».
+
+### Ce qui existe
+
+« Réaliser la prévision » fait d’une prévision des lignes d’un mouvement réel (`realizeTreasuryForecast` avec `intoEntryId`), et l’import réalise une prévision par opération, en nouveau mouvement (voir [Règles de la trésorerie](business-rules/finances/treasury.md#import-de-relevé-bancaire)).
+
+### Ce qu’il faut changer
+
+1. Une opération de l’aperçu peut réaliser plusieurs prévisions, chacune proposée comme une ligne (montant et date de la prévision).
+2. L’import (`importStatement`) crée le mouvement de l’opération, puis réalise ces prévisions dans sa répartition (`realizeIntoSplit`), dans la même transaction.

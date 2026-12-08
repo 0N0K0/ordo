@@ -13,6 +13,8 @@ interface DestructiveActionsProps {
   confirmLabel?: string;
   /** Icon before the confirmation label. Optional. Default = a trash. */
   confirmIcon?: ReactNode;
+  /** The confirmation waits for a choice of the dialog (a field still empty). Optional. Default = false. */
+  disabled?: boolean;
 }
 
 /**
@@ -21,11 +23,11 @@ interface DestructiveActionsProps {
  * @param {DestructiveActionsProps} props Component props.
  * @returns {JSX.Element} Buttons.
  */
-export function DestructiveActions({ onConfirm, onCancel, loading = false, confirmLabel = 'Supprimer', confirmIcon = <TrashIcon aria-hidden /> }: DestructiveActionsProps) {
+export function DestructiveActions({ onConfirm, onCancel, loading = false, confirmLabel = 'Supprimer', confirmIcon = <TrashIcon aria-hidden />, disabled = false }: DestructiveActionsProps) {
   return (
     <DialogFooter>
       <Group justify="flex-end" gap="sm">
-        <ActionButton danger icon={confirmIcon} onClick={onConfirm} loading={loading} data-autofocus>
+        <ActionButton danger icon={confirmIcon} onClick={onConfirm} loading={loading} disabled={disabled} data-autofocus>
           {confirmLabel}
         </ActionButton>
         <ActionButton priority="secondary" icon={<XIcon aria-hidden />} onClick={onCancel}>

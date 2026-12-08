@@ -9,10 +9,15 @@ import {
   expectedOccurrences,
   forecastOccurrences,
   type OccurringForecast,
-  formatOptionalDay,
   parseDay,
   parseOptionalDay,
-  splitAmounts,
+  fromCents,
+  changedAmountOn,
+  lineCents,
+  splitParts,
+  type PendingParts,
+  type RealizedPart,
+  type TreasuryRealizedPart,
   toCents,
   type TreasuryLineMode,
   sumOf,
@@ -23,7 +28,7 @@ import {
   type Recurrence,
   storedRepetition,
 } from '@ordo/shared';
-import { prisma } from '../../db';
+import { inTransaction, prisma } from '../../db';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { Prisma, type TreasuryAccount, type TreasuryEntry } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
@@ -33,10 +38,11 @@ import { assertMethodFor } from './treasury-settings';
 import { assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertNoneArchived, assertNotArchived, findActive, refuseArchived } from '../core/archive';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
-import { connectIds, ID_ONLY, idsOf } from '../core/relations';
+import { connectIds, ID_ONLY, idsOf, orderedPair } from '../core/relations';
 import { assertContextsActive } from './treasury-contexts';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { repetitionData } from '../core/repetition';
+import { forecastLineSource, relativePercent, realizedColumns, realizedSource, realizeIntoSplit, storedLineFields, WRONG_SETTLEMENT_WAY, type Realized, type SourceLine } from './treasury-moves';
 
 /**
  * Balance of an account at the end of a day: opening balance plus its actual entries since the opening date.
@@ -117,31 +123,35 @@ export async function deleteAccount(id: string): Promise<void> {
   await deleteOrNotFound(prisma.treasuryAccount, id, 'Compte');
 }
 
+/** Refusal of a line linked to its own entry as a whole. */
+export const OWN_ENTRY_LINK = 'Une ligne ne se lie pas à son propre mouvement : liez l’une de ses lignes.';
+
 /**
- * Checks the lines of a split entry: their members, contexts, relations, projects, categories, documents and links
- * exist, the lines kept are of the entry, the links go to other entries.
+ * Checks the lines of a split entry: their members, contexts, relations, projects, counterparties, categories, documents and links
+ * exist, the lines kept are of the entry, a line links other lines (of its entry too) and other entries.
  * @param {ReturnType<typeof treasuryEntrySchema.parse>['lines']} lines Lines.
  * @param {string | null} entryId Entry changed (none: a new one).
  * @returns {Promise<void>}
  */
 async function assertLines(lines: ReturnType<typeof treasuryEntrySchema.parse>['lines'], entryId: string | null): Promise<void> {
-  const ids = (key: 'memberId' | 'relationId' | 'contextId' | 'projectId') => [...new Set(lines.map((line) => line[key]).filter((id): id is string => typeof id === 'string'))];
+  const ids = (key: 'memberId' | 'relationId' | 'contextId' | 'projectId' | 'counterpartyId') => [...new Set(lines.map((line) => line[key]).filter((id): id is string => typeof id === 'string'))];
   const all = (key: 'libraryDocumentIds' | 'projectResourceIds' | 'linkedLineIds' | 'linkedEntryIds' | 'categoryIds') => [...new Set(lines.flatMap((line) => line[key]))];
   await assertAllExist(prisma.contributor, ids('memberId'), 'Membre');
   await assertAllExist(prisma.treasuryContext, ids('contextId'), 'Contexte');
   await assertAllExist(prisma.treasuryRelation, ids('relationId'), 'Relation');
   await assertAllExist(prisma.project, ids('projectId'), 'Projet');
+  await assertAllExist(prisma.treasuryCounterparty, ids('counterpartyId'), 'Tiers');
   await assertAllExist(prisma.treasuryCategory, all('categoryIds'), 'Catégorie');
   await assertAllExist(prisma.libraryDocument, all('libraryDocumentIds'), 'Document');
   await assertAllExist(prisma.projectResource, all('projectResourceIds'), 'Document du projet');
   // Lines kept are lines of this entry.
   const kept = lines.map((line) => line.id).filter((id): id is string => Boolean(id));
   if (kept.length && (!entryId || (await prisma.treasuryEntryLine.count({ where: { id: { in: kept }, entryId } })) !== new Set(kept).size)) throw notFound('Ligne');
-  // Linked lines are of other entries; linked whole entries have no lines.
+  // Linked lines exist (of this entry too, but the line itself); linked whole entries are others, without lines.
   const linkedLines = await prisma.treasuryEntryLine.findMany({ where: { id: { in: all('linkedLineIds') } }, select: { entryId: true } });
   if (linkedLines.length !== all('linkedLineIds').length) throw notFound('Ligne liée');
-  const otherEntry = 'Une ligne se lie à une ligne ou à un mouvement d’un autre mouvement.';
-  if (entryId && (linkedLines.some((line) => line.entryId === entryId) || all('linkedEntryIds').includes(entryId))) throw clientError('BAD_USER_INPUT', otherEntry);
+  if (lines.some((line) => line.id && line.linkedLineIds.includes(line.id))) throw clientError('BAD_USER_INPUT', 'Une ligne ne se lie pas à elle-même.');
+  if (entryId && all('linkedEntryIds').includes(entryId)) throw clientError('BAD_USER_INPUT', OWN_ENTRY_LINK);
   const linkedEntries = await prisma.treasuryEntry.findMany({ where: { id: { in: all('linkedEntryIds') } }, select: { _count: { select: { lines: true } } } });
   if (linkedEntries.length !== all('linkedEntryIds').length) throw notFound('Mouvement lié');
   if (linkedEntries.some((linked) => linked._count.lines > 0)) throw clientError('BAD_USER_INPUT', 'Ce mouvement est décomposé : liez l’une de ses lignes.');
@@ -164,7 +174,7 @@ interface EntryRefs {
   counterpartyId: string | null;
   projectId: string | null;
   clientId: string | null;
-  lines: { categories: readonly { id: string }[]; contextId: string | null; relationId: string | null; projectId: string | null }[];
+  lines: { categories: readonly { id: string }[]; contextId: string | null; relationId: string | null; projectId: string | null; counterpartyId: string | null }[];
   allocations: { documentId: string | null; importedDocumentId: string | null }[];
 }
 
@@ -197,7 +207,8 @@ async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.
   await assertNotArchived('TREASURY_ACCOUNT', entry.accountId, { keep: previous?.accountId, field: 'accountId' });
   // The categories of the entry: checked with their existence (`parseEntry`).
   await assertNotArchived('TREASURY_PAYMENT_METHOD', entry.methodId, { keep: previous?.methodId, field: 'methodId' });
-  await assertNotArchived('TREASURY_COUNTERPARTY', entry.counterpartyId, { keep: previous?.counterpartyId, field: 'counterpartyId' });
+  const counterparties = [previous?.counterpartyId, ...lines.map((item) => item.counterpartyId)];
+  await assertNotArchived('TREASURY_COUNTERPARTY', entry.counterpartyId, { keep: counterparties, field: 'counterpartyId' });
   const projects = [previous?.projectId, ...lines.map((item) => item.projectId)];
   await assertNotArchived('project', entry.projectId, { keep: projects, field: 'projectId' });
   await assertNotArchived('client', entry.clientId, { keep: previous?.clientId, field: 'clientId' });
@@ -206,6 +217,7 @@ async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.
     await assertNoneArchived('TREASURY_CATEGORY', line.categoryIds, { keep: categories, field: `lines.${index}.categoryIds` });
     await assertContextsActive([line.contextId], { keep: keptContexts(previous), field: `lines.${index}.contextId` });
     await assertNotArchived('TREASURY_RELATION', line.relationId, { keep: lines.map((item) => item.relationId), field: `lines.${index}.relationId` });
+    await assertNotArchived('TREASURY_COUNTERPARTY', line.counterpartyId, { keep: counterparties, field: `lines.${index}.counterpartyId` });
   }
   // Settling an archived document changes it: refused (an allocation it had stays).
   for (const [index, allocation] of entry.allocations.entries()) {
@@ -214,19 +226,54 @@ async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.
   }
 }
 
-/** What is read of the actual entries realizing a forecast: the days of its rule they realize. */
-export const REALIZED_DAYS = { select: { realizedDate: true } } as const;
+/** What is read of the actual entries and lines realizing a forecast: the days of its rule and the parts they realize. */
+const REALIZED_DAYS = { select: { realizedDate: true, realizedPart: true, realizedLineId: true, realizedExpected: true } } as const;
+
+/** Relations of a forecast read with it to know its occurrences realized: by actual entries, and by lines of them. */
+export const REALIZATIONS = { realizations: REALIZED_DAYS, lineRealizations: REALIZED_DAYS } as const;
+
+/** What realizes a part of an occurrence, as read (`REALIZED_DAYS`). */
+interface StoredRealization {
+  realizedDate: Date | null;
+  realizedPart: TreasuryRealizedPart;
+  realizedLineId: string | null;
+  realizedExpected: Prisma.Decimal | null;
+}
+
+/** A forecast with what realizes its occurrences (`REALIZATIONS`). */
+export interface RealizedForecast {
+  realizations: readonly StoredRealization[];
+  lineRealizations: readonly StoredRealization[];
+}
 
 /**
- * Days of the rule of a forecast realized by actual entries.
- * @param {{ realizations: readonly { realizedDate: Date | null }[] }} forecast Forecast, with its realizations (`REALIZED_DAYS`).
+ * Parts of the occurrences of a forecast realized by actual entries or lines of them.
+ * @param {RealizedForecast} forecast Forecast, with its realizations (`REALIZATIONS`).
+ * @returns {RealizedPart[]} Parts.
+ */
+const realizedParts = (forecast: RealizedForecast): RealizedPart[] =>
+  [...forecast.realizations, ...forecast.lineRealizations].flatMap((item) =>
+    item.realizedDate
+      ? [{ date: formatDay(item.realizedDate), part: item.realizedPart, lineId: item.realizedLineId, expected: item.realizedExpected === null ? null : decimalCents(item.realizedExpected) }]
+      : [],
+  );
+
+/**
+ * Days of the rule of a forecast realized (all of it, or a part) by actual entries or by lines of actual entries.
+ * @param {RealizedForecast} forecast Forecast, with its realizations (`REALIZATIONS`).
  * @returns {string[]} Days.
  */
-const realizedDays = (forecast: { realizations: readonly { realizedDate: Date | null }[] }): string[] =>
-  forecast.realizations.flatMap((entry) => (entry.realizedDate ? [formatDay(entry.realizedDate)] : []));
+const realizedDays = (forecast: RealizedForecast): string[] => realizedParts(forecast).map((part) => part.date);
 
 /**
- * Fields of a line row (relations apart).
+ * A line of a forecast as its occurrences are split.
+ * @param {{ id: string, mode: TreasuryLineMode, value: Prisma.Decimal }} line Line.
+ * @returns {{ id: string, mode: TreasuryLineMode, value: number }} Line.
+ */
+const forecastLine = (line: { id: string; mode: TreasuryLineMode; value: Prisma.Decimal }) => ({ id: line.id, mode: line.mode, value: fromDecimal(line.value) });
+
+/**
+ * Fields of a line row (relations apart; the occurrence of a forecast it realizes is never given: kept as it is).
  * @param {ParsedLine} line Validated line.
  * @param {number} position Position in the entry.
  * @returns {object} Fields.
@@ -243,6 +290,8 @@ function lineFields(line: ParsedLine, position: number) {
     date: parseOptionalDay(line.date),
     contextId: line.contextId,
     projectId: line.projectId ?? null,
+    counterpartyId: line.counterpartyId ?? null,
+    url: line.url ?? null,
   };
 }
 
@@ -275,7 +324,9 @@ function linesData(lines: readonly ParsedLine[]): Prisma.TreasuryEntryLineUnchec
 
 /**
  * Saves the lines of an entry in place: lines kept are updated (their links from other entries stay), the others
- * are deleted, new ones created.
+ * are deleted, new ones created. Links between its own lines (either side may give them) are written once all its lines
+ * are saved, each pair once: the links of a line are replaced as a whole, which would remove those another line of
+ * the entry just gave it.
  * @param {Prisma.TransactionClient} tx Transaction.
  * @param {string} entryId Entry.
  * @param {ParsedLine[]} lines Validated lines.
@@ -283,11 +334,23 @@ function linesData(lines: readonly ParsedLine[]): Prisma.TreasuryEntryLineUnchec
  */
 async function saveLines(tx: Prisma.TransactionClient, entryId: string, lines: readonly ParsedLine[]): Promise<void> {
   const kept = lines.map((line) => line.id).filter((id): id is string => Boolean(id));
+  const own = new Set(kept);
+  // Its lines removed: the links its other lines had to them go with them.
+  const removed = new Set(idsOf(await tx.treasuryEntryLine.findMany({ where: { entryId, id: { notIn: kept } }, select: { id: true } })));
   await tx.treasuryEntryLine.deleteMany({ where: { entryId, id: { notIn: kept } } });
-  for (const [position, line] of lines.entries()) {
-    if (line.id) await tx.treasuryEntryLine.update({ where: { id: line.id }, data: { ...lineFields(line, position), ...lineRelations(line, 'set') } });
-    else await tx.treasuryEntryLine.create({ data: { entryId, ...lineFields(line, position), ...lineRelations(line, 'connect') } });
+  const pairs = new Map<string, [string, string]>();
+  for (const [position, saved] of lines.entries()) {
+    // Links to lines of other entries now; those to its own lines below.
+    const line = { ...saved, linkedLineIds: saved.linkedLineIds.filter((id) => !removed.has(id) && !own.has(id)) };
+    const id = line.id
+      ? (await tx.treasuryEntryLine.update({ where: { id: line.id }, data: { ...lineFields(line, position), ...lineRelations(line, 'set') }, select: { id: true } })).id
+      : (await tx.treasuryEntryLine.create({ data: { entryId, ...lineFields(line, position), ...lineRelations(line, 'connect') }, select: { id: true } })).id;
+    for (const other of saved.linkedLineIds.filter((linked) => own.has(linked) && linked !== id)) {
+      const pair = orderedPair(id, other);
+      pairs.set(pair.join(' '), pair);
+    }
   }
+  for (const [from, to] of pairs.values()) await tx.treasuryEntryLine.update({ where: { id: from }, data: { links: { connect: { id: to } } } });
 }
 
 /**
@@ -327,14 +390,14 @@ async function parseEntry(input: TreasuryEntryInput, id: string | null = null, p
       throw fieldError('linkedEntryIds', message);
     }
   }
+  if (touches('linkedLineIds')) await assertAllExist(prisma.treasuryEntryLine, [...new Set(entry.linkedLineIds ?? [])], 'Ligne liée', { field: 'linkedLineIds' });
   if (touches('lines')) await assertLines(entry.lines, id);
-  const wrongWay = 'Une entrée règle des factures, une sortie rembourse des avoirs.';
   for (const allocation of touches('allocations', 'amount') ? entry.allocations : []) {
     const document = allocation.documentId
       ? await prisma.accountingDocument.findUnique({ where: { id: allocation.documentId }, select: { type: true, status: true } })
       : await prisma.importedDocument.findUnique({ where: { id: allocation.importedDocumentId ?? '' }, select: { type: true } });
     if (!document || document.type === 'QUOTE' || ('status' in document && document.status !== 'FINAL')) throw notFound('Document');
-    if ((document.type === 'CREDIT_NOTE') === incoming) throw fieldError('allocations', wrongWay);
+    if ((document.type === 'CREDIT_NOTE') === incoming) throw fieldError('allocations', WRONG_SETTLEMENT_WAY);
   }
   return entry;
 }
@@ -416,6 +479,7 @@ export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEn
       allocations: { create: allocationsData(entry) },
       lines: { create: linesData(entry.lines) },
       links: { connect: connectIds(entry.linkedEntryIds) },
+      linkedByLines: { connect: connectIds(entry.linkedLineIds ?? []) },
     },
   });
   await syncPaymentStatus(entry.allocations.map((allocation) => allocation.documentId));
@@ -431,7 +495,7 @@ const STORED_ENTRY = {
   linkedBy: ID_ONLY,
   allocations: { select: { documentId: true, importedDocumentId: true, amount: true } },
   lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
-  realizations: REALIZED_DAYS,
+  ...REALIZATIONS,
 } as const;
 
 /** A stored entry as `STORED_ENTRY` reads it. */
@@ -467,23 +531,15 @@ function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
     projectResourceIds: idsOf(entry.projectResources),
     lines: entry.lines.map((line) => ({
       id: line.id,
-      label: line.label,
-      mode: line.mode,
-      value: fromDecimal(line.value),
-      memberId: line.memberId,
-      relationId: line.relationId,
-      loan: line.loan,
-      date: formatOptionalDay(line.date),
-      categoryIds: idsOf(line.categories),
-      contextId: line.contextId,
-      projectId: line.projectId,
-      libraryDocumentIds: idsOf(line.libraryDocuments),
-      projectResourceIds: idsOf(line.projectResources),
+      ...storedLineFields(line),
       linkedLineIds: idsOf([...line.links, ...line.linkedBy]),
       linkedEntryIds: idsOf(line.linkedEntries),
     })),
   };
 }
+
+/** No occurrence of a forecast realized: what an entry or a line keeps once it realizes nothing. */
+const NO_REALIZATION = { realizedForecastId: null, realizedDate: null, realizedPart: 'WHOLE', realizedLineId: null } as const;
 
 /**
  * Changes some fields of an entry (`undefined`: unchanged; its split is one field, `lines`), checked as the whole entry
@@ -517,19 +573,26 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
         ...givenColumns(columns, given),
         ...(repeats && { recurrence, exceptions }),
         // Only an actual entry realizes an occurrence of a forecast.
-        ...(touches('status') && entry.status !== 'ACTUAL' && { realizedForecastId: null, realizedDate: null }),
+        ...(touches('status') && entry.status !== 'ACTUAL' && NO_REALIZATION),
         ...(touches('categoryIds') && categoriesData(entry, 'set')),
         ...(touches('libraryDocumentIds', 'projectResourceIds') && documentsData(entry, 'set')),
         ...(touches('allocations') && { allocations: { deleteMany: {}, create: allocationsData(entry) } }),
         // A link is kept once, from this side.
         ...(touches('linkedEntryIds') && { links: { set: connectIds(entry.linkedEntryIds) }, linkedBy: { set: [] } }),
+        // Lines of other entries linked to it as a whole.
+        ...(touches('linkedLineIds') && { linkedByLines: { set: connectIds(entry.linkedLineIds ?? []) } }),
         // Split, it is linked through its lines only.
         ...(touches('lines') && entry.lines.length > 0 && { linkedByLines: { set: [] } }),
       },
     });
     if (touches('lines')) await saveLines(tx, id, entry.lines);
-    // No longer a repeated forecast: the actual entries that realized its occurrences realize nothing.
-    if (repeats && stored.realizations.length && !rule) await tx.treasuryEntry.updateMany({ where: { realizedForecastId: id }, data: { realizedForecastId: null, realizedDate: null } });
+    // A forecast: its lines realize nothing either.
+    if (touches('status') && entry.status !== 'ACTUAL') await tx.treasuryEntryLine.updateMany({ where: { entryId: id }, data: NO_REALIZATION });
+    // No longer a repeated forecast: the actual entries (and lines) that realized its occurrences realize nothing.
+    if (repeats && stored.realizations.length + stored.lineRealizations.length > 0 && !rule) {
+      await tx.treasuryEntry.updateMany({ where: { realizedForecastId: id }, data: NO_REALIZATION });
+      await tx.treasuryEntryLine.updateMany({ where: { realizedForecastId: id }, data: NO_REALIZATION });
+    }
     return saved;
   });
   if (touches('allocations')) await syncPaymentStatus([...previous.allocations.map((allocation) => allocation.documentId), ...entry.allocations.map((allocation) => allocation.documentId)]);
@@ -574,65 +637,159 @@ export function realizationOf(forecastId: string, rule: Recurrence | null, occur
 }
 
 /**
+ * A stored forecast as `forecastOccurrences` (@ordo/shared) reads it: its first day, amount, rule read with its
+ * exceptions, its lines (the parts of an occurrence), and the parts its actual entries (or lines of them) realize.
+ * @param {{ date: Date, amount: Prisma.Decimal, recurrence: unknown, exceptions: unknown, lines: readonly { id: string, mode: TreasuryLineMode, value: Prisma.Decimal }[] } & RealizedForecast} forecast Forecast, with its realizations (`REALIZATIONS`).
+ * @returns {OccurringForecast} Forecast.
+ */
+export const occurringForecast = (
+  forecast: {
+    date: Date;
+    amount: Prisma.Decimal;
+    recurrence: unknown;
+    exceptions: unknown;
+    lines: readonly { id: string; mode: TreasuryLineMode; value: Prisma.Decimal }[];
+  } & RealizedForecast,
+): OccurringForecast => ({
+  date: formatDay(forecast.date),
+  amount: fromDecimal(forecast.amount),
+  rule: storedRepetition(forecast.recurrence, forecast.exceptions),
+  realized: realizedParts(forecast),
+  lines: forecast.lines.map(forecastLine),
+});
+
+/**
+ * Fields of the actual entry realizing a forecast (its categories, context, project, links and lines apart): its
+ * account, label, payment method, payer or payee, description and link, the day and amount given.
+ * @param {ForecastToRealize} forecast Forecast.
+ * @param {{ date: string, amount: number }} actual Day and signed amount.
+ * @returns {object} Fields.
+ */
+const forecastFields = (forecast: ForecastToRealize, actual: { date: string; amount: number }) => ({
+  accountId: forecast.accountId,
+  status: 'ACTUAL' as const,
+  date: actual.date,
+  valueDate: null,
+  label: forecast.label,
+  amount: actual.amount,
+  methodId: forecast.methodId,
+  clientId: forecast.clientId,
+  counterpartyId: forecast.counterpartyId,
+  note: forecast.note,
+  url: forecast.url,
+  recurrence: null,
+  allocations: [],
+  libraryDocumentIds: [],
+  projectResourceIds: [],
+});
+
+/**
+ * What the lines of a forecast leave, as a part realized: a line of its label, without categories, context nor
+ * project, its counterparty and link.
+ * @param {ForecastToRealize} forecast Forecast.
+ * @param {number} cents What its lines leave that day.
+ * @param {Realized | null} realized Its link.
+ * @returns {SourceLine} Part.
+ */
+const restSource = (forecast: ForecastToRealize, cents: number, realized: Realized | null): SourceLine => ({
+  id: `rest-${forecast.id}`,
+  label: forecast.label,
+  mode: 'AMOUNT',
+  value: fromCents(cents),
+  memberId: null,
+  relationId: null,
+  loan: false,
+  date: null,
+  categoryIds: [],
+  contextId: null,
+  projectId: null,
+  counterpartyId: forecast.counterpartyId,
+  url: forecast.url,
+  libraryDocumentIds: [],
+  projectResourceIds: [],
+  linkedLineIds: [],
+  linkedEntryIds: [],
+  realized,
+});
+
+/** Parts of an occurrence realized: lines of the forecast, and what they leave. */
+export interface ChosenParts {
+  lineIds: readonly string[];
+  rest: boolean;
+}
+
+/** Refusal of parts of an occurrence not expected (realized already, or none chosen). */
+export const PART_NOT_EXPECTED = 'Choisissez des parts encore attendues.';
+
+/** What is read of a forecast to realize it. */
+const FORECAST_TO_REALIZE = {
+  categories: ID_ONLY,
+  links: ID_ONLY,
+  linkedBy: ID_ONLY,
+  linkedByLines: ID_ONLY,
+  lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
+  ...REALIZATIONS,
+} as const;
+
+/** A forecast as `FORECAST_TO_REALIZE` reads it. */
+type ForecastToRealize = Prisma.TreasuryEntryGetPayload<{ include: typeof FORECAST_TO_REALIZE }>;
+
+/**
  * Turns a forecast (or one occurrence of a repeated forecast) into an actual entry: a simple forecast is removed, an
- * occurrence of a repeated one is realized by the actual entry (`realizationOf`).
+ * occurrence of a repeated one is realized by the actual entry (`realizationOf`). With `intoEntryId`, it is realized as
+ * lines of that actual entry instead (`realizeIntoSplit`), which carry the occurrence realized. A split forecast may be
+ * realized part by part (`parts`: some of its lines, what they leave): see `realizeParts`; without `parts`, every part
+ * still expected.
  * @param {string} id Forecast entry id.
  * @param {string} occurrence Day of the rule realized (repeated forecasts).
  * @param {object} actual Actual date and amount.
  * @param {string} actual.date Date.
  * @param {number} actual.amount Signed amount.
- * @returns {Promise<TreasuryEntry>} Actual entry.
+ * @param {string | null} [intoEntryId] Actual entry whose split takes it. Optional. Default = a new actual entry.
+ * @param {ChosenParts | null} [parts] Parts realized. Optional. Default = every part still expected.
+ * @returns {Promise<TreasuryEntry>} Actual entry (the new one, or the one taking it).
  */
-export async function realizeForecast(id: string, occurrence: string, actual: { date: string; amount: number }): Promise<TreasuryEntry> {
-  const forecast = await prisma.treasuryEntry.findUnique({
-    where: { id },
-    include: {
-      categories: ID_ONLY,
-      lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY, libraryDocuments: ID_ONLY, projectResources: ID_ONLY } },
-      realizations: REALIZED_DAYS,
-    },
-  });
+export async function realizeForecast(
+  id: string,
+  occurrence: string,
+  actual: { date: string; amount: number },
+  intoEntryId: string | null = null,
+  parts: ChosenParts | null = null,
+): Promise<TreasuryEntry> {
+  const forecast = await prisma.treasuryEntry.findUnique({ where: { id }, include: FORECAST_TO_REALIZE });
   if (!forecast || forecast.status !== 'FORECAST') throw notFound('Prévision');
   refuseArchived(forecast);
   const rule = storedRepetition(forecast.recurrence, forecast.exceptions);
-  // Only an occurrence still expected is realized (neither « supprimée », « annulée » nor realized already).
-  if (rule && !expectedOccurrences(rule, formatDay(forecast.date), occurrence, occurrence, realizedDays(forecast)).length) throw fieldError('occurrence', NOT_EXPECTED);
+  // Only an occurrence still expected is realized (neither « supprimée », « annulée » nor realized already): its parts
+  // still expected (a simple forecast: all of them, its parts realized having left it).
+  const pending = rule ? forecastOccurrences(occurringForecast(forecast), occurrence, occurrence)[0]?.pending : splitParts(fromDecimal(forecast.amount), forecast.lines.map(forecastLine));
+  if (rule && (!pending || !expectedOccurrences(rule, formatDay(forecast.date), occurrence, occurrence, []).length)) throw fieldError('occurrence', NOT_EXPECTED);
+  const expected = pending as PendingParts;
+  const chosen = parts ?? { lineIds: forecast.lines.filter((_, index) => expected.lines[index] !== null).map((line) => line.id), rest: expected.rest !== 0 };
+  const lineChosen = forecast.lines.map((line) => chosen.lineIds.includes(line.id));
+  if (chosen.lineIds.some((lineId) => !forecast.lines.some((line, index) => line.id === lineId && expected.lines[index] !== null)) || (chosen.rest && !expected.rest) || (!chosen.lineIds.length && !chosen.rest)) {
+    throw fieldError('parts', PART_NOT_EXPECTED);
+  }
+  // A split forecast is realized by its parts (all of them: the whole occurrence), each keeping its link: an occurrence
+  // is realized when all its parts are.
+  if (forecast.lines.length) return realizeParts(forecast, rule, occurrence, actual, intoEntryId, { expected, lineChosen, rest: chosen.rest });
+  // Not split. A simple forecast (deleted) gives its links to what realizes it; a repeated one keeps them.
+  const keepsLinks = !rule;
+  if (intoEntryId) {
+    const source = realizedSource(forecast, actual, rule ? { forecastId: id, date: occurrence, part: 'WHOLE', lineId: null, expected: null } : null, keepsLinks);
+    return inTransaction(async () => {
+      if (!rule) await prisma.treasuryEntry.delete({ where: { id } });
+      return realizeIntoSplit(intoEntryId, source);
+    });
+  }
   const entry = await parseEntry(
     {
-      accountId: forecast.accountId,
-      status: 'ACTUAL',
-      date: actual.date,
-      valueDate: null,
-      label: forecast.label,
-      amount: actual.amount,
+      ...forecastFields(forecast, actual),
       categoryIds: idsOf(forecast.categories),
       contextId: forecast.contextId,
-      methodId: forecast.methodId,
-      clientId: forecast.clientId,
-      counterpartyId: forecast.counterpartyId,
       projectId: forecast.projectId,
-      note: forecast.note,
-      url: forecast.url,
-      recurrence: null,
-      allocations: [],
-      linkedEntryIds: [],
-      libraryDocumentIds: [],
-      projectResourceIds: [],
-      // The split follows (percentages apply to the actual amount), with the projects and documents of its lines.
-      lines: forecast.lines.map((line) => ({
-        label: line.label,
-        mode: line.mode,
-        value: fromDecimal(line.value),
-        memberId: line.memberId,
-        categoryIds: idsOf(line.categories),
-        contextId: line.contextId,
-        relationId: line.relationId,
-        loan: line.loan,
-        projectId: line.projectId,
-        libraryDocumentIds: idsOf(line.libraryDocuments),
-        projectResourceIds: idsOf(line.projectResources),
-        // The links of the forecast stay with it.
-      })),
+      linkedEntryIds: keepsLinks ? idsOf([...forecast.links, ...forecast.linkedBy]) : [],
+      linkedLineIds: keepsLinks ? idsOf(forecast.linkedByLines) : [],
     },
     null,
     // Its own items stay valid, archived or not.
@@ -641,28 +798,138 @@ export async function realizeForecast(id: string, occurrence: string, actual: { 
   const done = realizationOf(id, rule, occurrence);
   return prisma.$transaction(async (tx) => {
     if (done.deleted) await tx.treasuryEntry.delete({ where: { id } });
-    return tx.treasuryEntry.create({ data: { ...entryData(entry), ...categoriesData(entry, 'connect'), ...done.link, lines: { create: linesData(entry.lines) } } });
+    return tx.treasuryEntry.create({
+      data: {
+        ...entryData(entry),
+        ...categoriesData(entry, 'connect'),
+        ...done.link,
+        lines: { create: linesData(entry.lines) },
+        links: { connect: connectIds(entry.linkedEntryIds) },
+        linkedByLines: { connect: connectIds(entry.linkedLineIds ?? []) },
+      },
+    });
   });
 }
 
 /**
- * A stored forecast as `forecastOccurrences` (@ordo/shared) reads it: its first day, amount, rule read with its
- * exceptions, and the days its actual entries realize.
- * @param {{ date: Date, amount: Prisma.Decimal, recurrence: unknown, exceptions: unknown, realizations: readonly { realizedDate: Date | null }[] }} forecast Forecast, with its realizations (`REALIZED_DAYS`).
- * @returns {OccurringForecast} Forecast.
+ * Realizes some parts of an occurrence of a split forecast (its lines, what they leave): a line in amount takes the
+ * one it expects, a line in percent its percentage of the occurrence as paid (its amount moved by the difference
+ * between the amount given and what these parts expected: all of them, the amount given); what they leave of it goes to
+ * what the forecast's lines leave when realized too (nothing left: that part still expected), else stays not split (a
+ * new entry: its own; into an entry: a line of the forecast's label, without categories nor link). Each part realized carries its link (`LINE` or `REST`):
+ * into an actual entry (`intoEntryId`), a line each; else a new actual entry: one part without beneficiary, an entry of
+ * its fields; otherwise an entry split by them. A repeated forecast stays (the parts not realized still expected); a
+ * simple one keeps its parts not realized: its lines realized are removed (their links go with them), its amount
+ * reduced by them, its lines in percent made amounts (so that they keep theirs); all of it realized, it is deleted.
+ * @param {ForecastToRealize} forecast Forecast.
+ * @param {Recurrence | null} rule Its rule (none: a simple forecast).
+ * @param {string} occurrence Day of the rule.
+ * @param {{ date: string, amount: number }} actual Day and signed amount.
+ * @param {string | null} intoEntryId Actual entry whose split takes them; none: a new one.
+ * @param {{ expected: PendingParts, lineChosen: boolean[], rest: boolean }} parts Parts expected, and those realized.
+ * @returns {Promise<TreasuryEntry>} Actual entry.
  */
-export const occurringForecast = (forecast: {
-  date: Date;
-  amount: Prisma.Decimal;
-  recurrence: unknown;
-  exceptions: unknown;
-  realizations: readonly { realizedDate: Date | null }[];
-}): OccurringForecast => ({
-  date: formatDay(forecast.date),
-  amount: fromDecimal(forecast.amount),
-  rule: storedRepetition(forecast.recurrence, forecast.exceptions),
-  realized: realizedDays(forecast),
-});
+async function realizeParts(
+  forecast: ForecastToRealize,
+  rule: Recurrence | null,
+  occurrence: string,
+  actual: { date: string; amount: number },
+  intoEntryId: string | null,
+  parts: { expected: PendingParts; lineChosen: boolean[]; rest: boolean },
+): Promise<TreasuryEntry> {
+  const linked = (part: Realized['part'], lineId: string | null, expected: number | null): Realized | null =>
+    rule ? { forecastId: forecast.id, date: occurrence, part, lineId, expected } : null;
+  // The lines realized, each a line of its fields (its links: those of a simple forecast, whose line leaves it): an
+  // amount, the one it expects; a percentage, of the amount given (`splitAmounts`).
+  const parted: SourceLine[] = forecast.lines.flatMap((line, index) =>
+    parts.lineChosen[index] ? [{ ...forecastLineSource(line, !rule), label: line.label ?? forecast.label, realized: linked('LINE', line.id, parts.expected.lines[index]) }] : [],
+  );
+  // Percentages of the occurrence as paid: its amount moved by the difference between the amount given and what these
+  // parts expected (all of them realized: the amount given).
+  const occurrenceAmount = rule ? (changedAmountOn(rule, occurrence) ?? fromDecimal(forecast.amount)) : fromDecimal(forecast.amount);
+  const expectedHere = sumOf(parts.expected.lines, (cents, index) => (parts.lineChosen[index] ? (cents ?? 0) : 0)) + (parts.rest ? parts.expected.rest : 0);
+  const base = fromCents(toCents(occurrenceAmount) + toCents(actual.amount) - expectedHere);
+  const amounts = parted.map((line) => lineCents(base, line));
+  // What they leave of the amount given: to what the lines of the forecast leave when realized too (none left: still
+  // expected); else not split.
+  const gap = toCents(actual.amount) - sumOf(amounts, (cents) => cents);
+  const lines: SourceLine[] = [
+    ...parted.map((line, index) => (amounts[index] ? { ...line, mode: 'AMOUNT' as const, value: fromCents(amounts[index]) } : { ...line, value: relativePercent(line.value, base, actual.amount) })),
+    ...(parts.rest && gap ? [restSource(forecast, gap, linked('REST', null, null))] : []),
+  ];
+  const restRealized = parts.rest && gap !== 0;
+  const restLeft = parts.expected.rest !== 0 && !restRealized;
+  const allDone = !restLeft && parts.expected.lines.every((amount, index) => amount === null || parts.lineChosen[index]);
+  return inTransaction(async () => {
+    // A simple forecast keeps what is not realized.
+    if (!rule) await shrinkForecast(forecast, { ...parts, rest: restRealized }, allDone);
+    if (intoEntryId) {
+      // Links between its lines realized together: to the lines standing for them (`resolvedLinks`); what they leave
+      // of the amount given not realizing what the forecast's lines leave: a line of its label, without categories.
+      return realizeIntoSplit(intoEntryId, { ...realizedSource(forecast, actual, null, false), note: allDone ? forecast.note : null, lines });
+    }
+    // One part taking the whole amount, without beneficiary: an entry of its fields.
+    const one = lines.length === 1 && !lines[0].memberId && !lines[0].relationId && (restRealized || !gap) ? lines[0] : null;
+    // Links between its lines realized together (deleted with a simple forecast): written between the new lines.
+    const together = new Set(lines.map((line) => line.id));
+    const entry = await parseEntry(
+      {
+        ...forecastFields(forecast, actual),
+        ...(one
+          ? { label: one.label ?? forecast.label, categoryIds: one.categoryIds, contextId: one.contextId, projectId: one.projectId, counterpartyId: one.counterpartyId ?? forecast.counterpartyId, url: one.url ?? forecast.url }
+          : { categoryIds: [], contextId: null, projectId: null }),
+        ...(one && { clientId: one.counterpartyId ? null : forecast.clientId, libraryDocumentIds: one.libraryDocumentIds, projectResourceIds: one.projectResourceIds }),
+        linkedEntryIds: one ? one.linkedEntryIds : [],
+        linkedLineIds: one ? one.linkedLineIds : [],
+        lines: one ? [] : lines.map(({ realized: _realized, ...line }) => ({ ...line, id: null, linkedLineIds: line.linkedLineIds.filter((other) => !together.has(other)) })),
+      },
+      null,
+      { ...forecast, allocations: [] },
+    );
+    const created = await prisma.treasuryEntry.create({
+      data: {
+        ...entryData(entry),
+        ...categoriesData(entry, 'connect'),
+        ...documentsData(entry, 'connect'),
+        ...(one && realizedColumns(one.realized)),
+        lines: { create: entry.lines.map((line, position) => ({ ...lineFields(line, position), ...lineRelations(line, 'connect'), ...realizedColumns(lines[position].realized) })) },
+        links: { connect: connectIds(entry.linkedEntryIds) },
+        linkedByLines: { connect: connectIds(entry.linkedLineIds ?? []) },
+      },
+      include: { lines: { orderBy: BY_POSITION, select: { id: true } } },
+    });
+    const newIds = new Map(lines.map((line, index) => [line.id, created.lines[index]?.id]));
+    for (const line of one ? [] : lines) {
+      for (const other of line.linkedLineIds.filter((id) => together.has(id) && line.id < id)) {
+        await prisma.treasuryEntryLine.update({ where: { id: newIds.get(line.id) }, data: { links: { connect: { id: newIds.get(other) } } } });
+      }
+    }
+    return created;
+  });
+}
+
+/**
+ * A simple forecast once some of its parts are realized: its lines realized removed, its amount reduced by the parts
+ * realized, its lines in percent made amounts (they keep theirs); all of it realized, or what is left summing to
+ * nothing, deleted.
+ * @param {ForecastToRealize} forecast Forecast.
+ * @param {{ expected: PendingParts, lineChosen: boolean[], rest: boolean }} parts Parts, and those realized.
+ * @param {boolean} allDone Every part is realized.
+ * @returns {Promise<void>}
+ */
+async function shrinkForecast(forecast: ForecastToRealize, parts: { expected: PendingParts; lineChosen: boolean[]; rest: boolean }, allDone: boolean): Promise<void> {
+  const realized = sumOf(forecast.lines, (_, index) => (parts.lineChosen[index] ? (parts.expected.lines[index] ?? 0) : 0)) + (parts.rest ? parts.expected.rest : 0);
+  // Nothing left (or what is left sums to nothing: an amount cannot be nil): realized.
+  if (allDone || decimalCents(forecast.amount) === realized) {
+    await prisma.treasuryEntry.delete({ where: { id: forecast.id } });
+    return;
+  }
+  await prisma.treasuryEntryLine.deleteMany({ where: { id: { in: forecast.lines.filter((_, index) => parts.lineChosen[index]).map((line) => line.id) } } });
+  for (const [index, line] of forecast.lines.entries()) {
+    if (!parts.lineChosen[index] && line.mode === 'PERCENT') await prisma.treasuryEntryLine.update({ where: { id: line.id }, data: { mode: 'AMOUNT', value: toDecimal(fromCents(parts.expected.lines[index] ?? 0)) } });
+  }
+  await prisma.treasuryEntry.update({ where: { id: forecast.id }, data: { amount: toDecimal(fromCents(decimalCents(forecast.amount) - realized)) } });
+}
 
 /** Part of an expected movement in a context: a line of a split entry, what its lines leave, or the whole entry. */
 export interface ProjectionPart {
@@ -674,16 +941,22 @@ export interface ProjectionPart {
 
 /**
  * An amount of an entry by context, as the budgets count it: not split, in its own context; split, each line in its
- * context (a percentage of the amount given), what they leave in none (everyday spending).
+ * context (a percentage of the amount given), what they leave in none (everyday spending); of an occurrence of a
+ * forecast, its parts still expected only (`pending`).
  * @param {number} amount Signed amount (euros) of the entry, or of one of its occurrences.
  * @param {string | null} contextId Context of the entry.
  * @param {readonly { mode: TreasuryLineMode, value: number, contextId: string | null }[]} lines Its lines, in order.
+ * @param {PendingParts} [pending] Parts still expected. Optional. Default = every part of the amount.
  * @returns {ProjectionPart[]} Parts (in cents).
  */
-export function entryParts(amount: number, contextId: string | null, lines: readonly { mode: TreasuryLineMode; value: number; contextId: string | null }[]): ProjectionPart[] {
-  if (!lines.length) return [{ amount: toCents(amount), contextId }];
-  const { amounts, remainder } = splitAmounts(amount, lines);
-  return [...lines.map((line, index) => ({ amount: amounts[index], contextId: line.contextId })), ...(remainder ? [{ amount: remainder, contextId: null }] : [])];
+export function entryParts(
+  amount: number,
+  contextId: string | null,
+  lines: readonly { mode: TreasuryLineMode; value: number; contextId: string | null }[],
+  pending: PendingParts = splitParts(amount, lines),
+): ProjectionPart[] {
+  if (!lines.length) return [{ amount: pending.rest, contextId }];
+  return [...lines.flatMap((line, index) => (pending.lines[index] === null ? [] : [{ amount: pending.lines[index], contextId: line.contextId }])), ...(pending.rest ? [{ amount: pending.rest, contextId: null }] : [])];
 }
 
 /** Expected movement of the forecast. */
@@ -751,17 +1024,18 @@ export async function treasuryProjection(today: string, from: string, until: str
     include: {
       client: { select: { name: true } },
       counterparty: { select: { name: true } },
-      realizations: REALIZED_DAYS,
-      lines: { orderBy: BY_POSITION, select: { mode: true, value: true, contextId: true } },
+      ...REALIZATIONS,
+      lines: { orderBy: BY_POSITION, select: { id: true, mode: true, value: true, contextId: true } },
     },
   });
   for (const entry of upcoming) {
-    // A forecast's occurrences still expected (from today; a simple one overdue too); an actual entry on its date.
-    const dates = entry.status === 'FORECAST' ? forecastOccurrences(occurringForecast(entry), today, until, true) : [{ date: formatDay(entry.date), amount: fromDecimal(entry.amount) }];
+    // A forecast's occurrences still expected, their parts not realized (from today; a simple one overdue too); an
+    // actual entry on its date.
     const lines = entry.lines.map((line) => ({ ...line, value: fromDecimal(line.value) }));
-    for (const { date, amount } of dates) {
+    const dates = entry.status === 'FORECAST' ? forecastOccurrences(occurringForecast(entry), today, until, true) : [{ date: formatDay(entry.date), amount: fromDecimal(entry.amount), pending: splitParts(fromDecimal(entry.amount), lines) }];
+    for (const { date, amount, pending } of dates) {
       items.push({
-        parts: entryParts(amount, entry.contextId, lines),
+        parts: entryParts(amount, entry.contextId, lines, pending),
         ...base,
         date: expected(date),
         dueDate: date,

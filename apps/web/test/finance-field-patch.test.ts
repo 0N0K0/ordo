@@ -89,6 +89,8 @@ describe('patch of an entry from its panel or a cell: the fields changed only', 
       categoryIds: [],
       contextId: null,
       projectId: null,
+      counterpartyId: null,
+      url: '',
       libraryDocumentIds: [],
       projectResourceIds: [],
       linkedLineIds: [],
@@ -101,6 +103,14 @@ describe('patch of an entry from its panel or a cell: the fields changed only', 
     expect(patch.amount).toBe(40);
     expect(patch.lines?.[0]?.value).toBe(10);
     expect(entryPatch({ direction: 'OUT' }, { ...VALUES, direction: 'IN', lines: [line] }).lines?.[0]?.value).toBe(-10);
+  });
+
+  it('its direction changed: a line the other way (a refund in a purchase) keeps its own direction', () => {
+    const purchase = newSplitLine({ id: 'purchase', value: 50 });
+    const refund = newSplitLine({ id: 'refund', value: -10 });
+    // Money out: the purchase −50, the refund +10; money in now: the purchase +50, the refund still +10.
+    const patch = entryPatch({ direction: 'IN' }, { ...VALUES, lines: [purchase, refund] });
+    expect(patch.lines?.map((item) => item.value)).toEqual([50, 10]);
   });
 
   it('made a forecast: its status, without documents settled nor repetition yet', () => {

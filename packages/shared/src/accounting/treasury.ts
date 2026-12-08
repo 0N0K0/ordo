@@ -1,4 +1,4 @@
-import { formatMoney, percentOf, round2, toCents } from './accounting-documents';
+import { formatMoney, fromCents, percentOf, round2, toCents } from './accounting-documents';
 import { mapById, sumOf } from '../core/collections';
 import { clipText, escapeText } from '../core/text';
 import { parseCsv } from '../core/csv';
@@ -120,6 +120,12 @@ export type TreasuryPaymentMethodInput = z.input<typeof treasuryPaymentMethodSch
 export const treasuryCounterpartySchema = z.object({ name, note: optionalPlainText() });
 export type TreasuryCounterpartyInput = z.input<typeof treasuryCounterpartySchema>;
 
+/** Page about an entry or a line on the internet (an online order…): http or https; empty: none. */
+const treasuryUrlSchema = z
+  .union([z.url({ protocol: /^https?$/, error: 'Lien invalide (http ou https).' }), z.literal('')])
+  .transform((value) => value || null)
+  .nullish();
+
 /** How a line of split shares the amount: an amount or a percentage. */
 export const TREASURY_LINE_MODES = ['AMOUNT', 'PERCENT'] as const;
 export type TreasuryLineMode = (typeof TREASURY_LINE_MODES)[number];
@@ -146,6 +152,10 @@ const treasuryEntryLineSchema = z
     categoryIds: treasuryCategoryIdsSchema.default([]),
     contextId: z.string().nullable(),
     projectId: z.string().nullish(),
+    /** Payer or payee of the line (a purchase of a deferred debit card): a counterparty. */
+    counterpartyId: z.string().nullish(),
+    /** Page about it on the internet (an online order…). */
+    url: treasuryUrlSchema,
     ...linkedDocumentsFields,
     linkedLineIds: z.array(z.string()).max(50, '50 liens maximum.').default([]),
     linkedEntryIds: z.array(z.string()).max(50, '50 liens maximum.').default([]),
@@ -277,6 +287,88 @@ export function expectedOccurrences(rule: Recurrence, start: string, from: strin
     .map((date) => ({ date, amount: changedAmountOn(rule, date) }));
 }
 
+/** Parts of an occurrence of a forecast an actual entry or line realizes: all of it, a line of the forecast, or what its lines leave. */
+export const TREASURY_REALIZED_PARTS = ['WHOLE', 'LINE', 'REST'] as const;
+export type TreasuryRealizedPart = (typeof TREASURY_REALIZED_PARTS)[number];
+
+/** A part of an occurrence of a forecast realized by an actual entry or a line of one. */
+export interface RealizedPart {
+  /** Day of the rule realized. */
+  date: string;
+  part: TreasuryRealizedPart;
+  /** Part `LINE`: the line of the forecast (none: that line deleted since). */
+  lineId: string | null;
+  /** Part `LINE`: what that line expected when realized (signed, cents): once the line is deleted, not expected again. */
+  expected: number | null;
+}
+
+/** A line of a forecast, as its occurrences are split. */
+export interface ForecastLine {
+  id: string;
+  mode: TreasuryLineMode;
+  value: number;
+}
+
+/** Parts of an occurrence still expected, in cents: each line of the forecast (null: realized), and what they leave (0: none, or realized). */
+export interface PendingParts {
+  lines: (number | null)[];
+  rest: number;
+}
+
+/**
+ * Every part of an amount split by lines, in cents (`splitAmounts`): the amount of each line, what they leave.
+ * @param {number} amount Signed amount.
+ * @param {readonly { mode: TreasuryLineMode, value: number }[]} lines Lines.
+ * @returns {PendingParts} Parts.
+ */
+export function splitParts(amount: number, lines: readonly { mode: TreasuryLineMode; value: number }[]): PendingParts {
+  const { amounts, remainder } = splitAmounts(amount, lines);
+  return { lines: amounts, rest: remainder };
+}
+
+/**
+ * Parts of an occurrence of a forecast still expected: its amount split by its lines (`splitAmounts`: percentages of
+ * that amount, a « modifiée » one included), less the parts realized that day: all of it (`WHOLE`: none left), a line,
+ * what the lines leave. A line realized and deleted since: what it expected then is not expected again (no longer a
+ * line, its amount would fall in what the lines leave), what they leave going toward 0, never past it (`withoutGone`). A forecast without lines is one part, what its (no) lines
+ * leave. Null: nothing left (realized).
+ * @param {number} amount Signed amount of the occurrence.
+ * @param {readonly ForecastLine[]} lines Lines of the forecast.
+ * @param {readonly Pick<RealizedPart, 'part' | 'lineId' | 'expected'>[]} realized Parts realized that day.
+ * @returns {PendingParts | null} Parts still expected; null: none.
+ */
+export function pendingParts(amount: number, lines: readonly ForecastLine[], realized: readonly Pick<RealizedPart, 'part' | 'lineId' | 'expected'>[]): PendingParts | null {
+  if (realized.some((item) => item.part === 'WHOLE')) return null;
+  const parts = realized.filter((item) => item.part === 'LINE');
+  const done = new Set(parts.map((item) => item.lineId));
+  const gone = sumOf(
+    parts.filter((item) => !lines.some((line) => line.id === item.lineId)),
+    (item) => item.expected ?? 0,
+  );
+  const whole = splitParts(amount, lines);
+  const pending = { lines: lines.map((line, index) => (done.has(line.id) ? null : whole.lines[index])), rest: realized.some((item) => item.part === 'REST') ? 0 : withoutGone(whole.rest, gone) };
+  return pending.rest !== 0 || pending.lines.some((cents) => cents !== null) ? pending : null;
+}
+
+/**
+ * What the lines of a forecast leave once what deleted lines expected is taken off it: toward 0, never past it (the
+ * forecast lowered since: no money the other way expected).
+ * @param {number} rest What the lines leave (cents).
+ * @param {number} gone What deleted lines expected (cents).
+ * @returns {number} Cents.
+ */
+function withoutGone(rest: number, gone: number): number {
+  if (!gone || Math.sign(rest) !== Math.sign(gone)) return rest;
+  return Math.sign(rest) * Math.max(0, Math.abs(rest) - Math.abs(gone));
+}
+
+/**
+ * Signed amount still expected of parts, in euros.
+ * @param {PendingParts} pending Parts.
+ * @returns {number} Amount.
+ */
+export const pendingAmount = (pending: PendingParts): number => fromCents(sumOf(pending.lines, (cents) => cents ?? 0) + pending.rest);
+
 /** A forecast as `forecastOccurrences` reads it. */
 export interface OccurringForecast {
   /** First day. */
@@ -285,40 +377,78 @@ export interface OccurringForecast {
   amount: number;
   /** Its rule read with its exceptions (`storedRepetition`); none: a simple forecast. */
   rule: Recurrence | null;
-  /** Days of the rule realized by actual entries (`realizedDate` of each). */
-  realized: readonly string[];
+  /** Parts of its occurrences realized by actual entries or lines of them. */
+  realized: readonly RealizedPart[];
+  /** Its lines: the parts of an occurrence. */
+  lines: readonly ForecastLine[];
+}
+
+/** An occurrence of a forecast expected: its day, the amount still expected, and its parts still expected. */
+export interface ForecastOccurrence {
+  date: string;
+  /** Signed amount still expected (euros): its parts not realized. */
+  amount: number;
+  pending: PendingParts;
 }
 
 /**
- * Occurrences of a forecast expected between two days (included), each with its amount: a repeated one, its
- * occurrences still expected (`expectedOccurrences`: neither « annulées » nor realized by an actual entry, each with
- * its other amount when « modifiée »); a simple one, its date when it is at most the last day. Unless `overdue`, at
- * least the first day too. What the projection, the budgets and the import of a statement expect of a forecast.
+ * Occurrences of a forecast expected between two days (included), each with the amount still expected and its parts:
+ * a repeated one, its occurrences taking place (`expectedOccurrences`: neither « annulées »; each of its other amount
+ * when « modifiée »), less the parts realized by actual entries or lines (`pendingParts`: one realized as a whole, or
+ * every part of it, is no longer expected; a part realized, its amount is no longer expected); a simple one (none of its
+ * parts realized: they leave it), its date when it is at most the last day. Unless `overdue`, at least the first day
+ * too. What the projection, the budgets and the import of a statement expect of a forecast.
  * @param {OccurringForecast} forecast Forecast.
  * @param {string} from First day.
  * @param {string} to Last day, included.
  * @param {boolean} [overdue] What was expected before the first day and is still expected is kept (a simple forecast
  * dated before it; the occurrences of a repeated one since its first day). Optional. Default = false.
- * @returns {{ date: string, amount: number }[]} Occurrences, in order.
+ * @returns {ForecastOccurrence[]} Occurrences, in order.
  */
-export function forecastOccurrences(forecast: OccurringForecast, from: string, to: string, overdue = false): { date: string; amount: number }[] {
-  if (!forecast.rule) return forecast.date <= to && (overdue || forecast.date >= from) ? [{ date: forecast.date, amount: forecast.amount }] : [];
+export function forecastOccurrences(forecast: OccurringForecast, from: string, to: string, overdue = false): ForecastOccurrence[] {
+  /**
+   * An occurrence of a day and amount, with its parts still expected (none: left out).
+   * @param {string} date Day.
+   * @param {number} amount Amount of the occurrence.
+   * @returns {ForecastOccurrence[]} The occurrence, or none.
+   */
+  const occurrence = (date: string, amount: number): ForecastOccurrence[] => {
+    const pending = pendingParts(
+      amount,
+      forecast.lines,
+      forecast.realized.filter((item) => item.date === date),
+    );
+    return pending ? [{ date, amount: pendingAmount(pending), pending }] : [];
+  };
+  if (!forecast.rule) return forecast.date <= to && (overdue || forecast.date >= from) ? occurrence(forecast.date, forecast.amount) : [];
   const first = overdue && forecast.date < from ? forecast.date : from;
-  return expectedOccurrences(forecast.rule, forecast.date, first, to, forecast.realized).map((occurrence) => ({ date: occurrence.date, amount: occurrence.amount ?? forecast.amount }));
+  return expectedOccurrences(forecast.rule, forecast.date, first, to, []).flatMap((item) => occurrence(item.date, item.amount ?? forecast.amount));
 }
+
+/** Lines a split has at most. */
+export const TREASURY_LINES_MAX = 50;
+/** Refusal of a split of more lines than allowed. */
+export const TOO_MANY_LINES = `${TREASURY_LINES_MAX} lignes maximum.`;
+/** Refusal of documents settled for more than the amount of their entry. */
+export const SETTLED_OVER_AMOUNT = 'Les documents réglés dépassent le montant du mouvement.';
 
 /** Statuses of a treasury entry: done or expected. */
 export const TREASURY_ENTRY_STATUSES = ['ACTUAL', 'FORECAST'] as const;
 
+/** Account of an entry: required. */
+const entryAccountSchema = z.string().min(1, 'Le compte est requis.');
+/** Amount of an entry: signed, not zero. */
+const entryAmountSchema = amount.refine((value) => value !== 0, 'Le montant ne peut pas être nul.');
+
 export const treasuryEntrySchema = z
   .object({
-    accountId: z.string().min(1, 'Le compte est requis.'),
+    accountId: entryAccountSchema,
     status: z.enum(TREASURY_ENTRY_STATUSES),
     /** Execution date. */
     date: daySchema(),
     valueDate: daySchema().nullable(),
     label: requiredText(),
-    amount: amount.refine((value) => value !== 0, 'Le montant ne peut pas être nul.'),
+    amount: entryAmountSchema,
     categoryIds: treasuryCategoryIdsSchema.default([]),
     /** Its context; none: everyday spending (a split entry has its contexts on its lines). */
     contextId: z.string().nullable().default(null),
@@ -329,10 +459,7 @@ export const treasuryEntrySchema = z
     projectId: z.string().nullable(),
     note: markdownSchema,
     /** Page about it on the internet (an online order…). */
-    url: z
-      .union([z.url({ protocol: /^https?$/, error: 'Lien invalide (http ou https).' }), z.literal('')])
-      .transform((value) => value || null)
-      .nullish(),
+    url: treasuryUrlSchema,
     /** Forecast only: its repetition, its rhythm alone. */
     recurrence: recurrenceSchema.nullable(),
     /** Forecast only: exceptions of its repetition, kept with it (never in its rule); omitted: those it has. */
@@ -341,11 +468,13 @@ export const treasuryEntrySchema = z
     allocations: z.array(treasuryAllocationSchema).max(50, '50 documents maximum.'),
     /** Linked entries (both ways). */
     linkedEntryIds: z.array(z.string()).max(50, '50 mouvements liés maximum.'),
+    /** Lines of other entries linked to it as a whole (it has no lines); omitted: those it has. */
+    linkedLineIds: z.array(z.string()).max(50, '50 liens maximum.').optional(),
     /** Supporting documents: of the library, or of a project. */
     libraryDocumentIds: linkedDocumentIdsSchema,
     projectResourceIds: linkedDocumentIdsSchema,
     /** Split of the amount; what the lines leave is "not split". */
-    lines: z.array(treasuryEntryLineSchema).max(50, '50 lignes maximum.').default([]),
+    lines: z.array(treasuryEntryLineSchema).max(TREASURY_LINES_MAX, TOO_MANY_LINES).default([]),
   })
   .superRefine((entry, context) => {
     if (entry.status === 'ACTUAL' && entry.recurrence) {
@@ -364,14 +493,43 @@ export const treasuryEntrySchema = z
       if (entry.contextId) context.addIssue({ code: 'custom', path: ['contextId'], message: onLines });
       if (entry.projectId) context.addIssue({ code: 'custom', path: ['projectId'], message: onLines });
       if (entry.linkedEntryIds.length) context.addIssue({ code: 'custom', path: ['linkedEntryIds'], message: onLines });
+      if (entry.linkedLineIds?.length) context.addIssue({ code: 'custom', path: ['linkedLineIds'], message: onLines });
       if (entry.libraryDocumentIds.length || entry.projectResourceIds.length) context.addIssue({ code: 'custom', path: ['libraryDocumentIds'], message: onLines });
     }
     const allocated = sumOf(entry.allocations, (allocation) => toCents(allocation.amount));
     if (allocated > Math.abs(toCents(entry.amount))) {
-      context.addIssue({ code: 'custom', path: ['allocations'], message: 'Les documents réglés dépassent le montant du mouvement.' });
+      context.addIssue({ code: 'custom', path: ['allocations'], message: SETTLED_OVER_AMOUNT });
     }
   });
 export type TreasuryEntryInput = z.input<typeof treasuryEntrySchema>;
+
+/** Entries chosen to go into the split of another one (moved, or grouped), each once. */
+const movedEntryIdsSchema = z
+  .array(z.string())
+  .transform((ids) => [...new Set(ids)])
+  .refine((ids) => ids.length > 0, 'Choisissez au moins un mouvement.');
+
+/** Entries kept and copied (`copy`), or moved: then deleted once lines. */
+const copySchema = z.boolean().default(false);
+
+/** Entries moved into the split of an actual entry: each becomes lines of it, then is deleted; copied, each stays. */
+export const moveIntoSplitSchema = z.object({
+  entryIds: movedEntryIdsSchema,
+  targetId: z.string().min(1, 'Choisissez un mouvement réel.'),
+  copy: copySchema,
+});
+export type MoveIntoSplitInput = z.input<typeof moveIntoSplitSchema>;
+
+/** Entries grouped into a new entry (their lines), at least two: its account, day, label and amount. */
+export const groupEntriesSchema = z.object({
+  entryIds: movedEntryIdsSchema.refine((ids) => ids.length >= 2, 'Choisissez au moins deux mouvements.'),
+  accountId: entryAccountSchema,
+  date: daySchema(),
+  label: requiredText(),
+  amount: entryAmountSchema,
+  copy: copySchema,
+});
+export type GroupEntriesInput = z.input<typeof groupEntriesSchema>;
 
 /** Payment (or refund) of one document, recorded from the document. */
 export const documentPaymentSchema = z.object({

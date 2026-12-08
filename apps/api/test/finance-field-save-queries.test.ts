@@ -48,6 +48,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
     allocations: [{ documentId: 'paid', importedDocumentId: null, amount: decimal(120) }],
     lines: [],
     realizations: [],
+    lineRealizations: [],
   },
   treasuryCategory: { id: 'category', label: 'Ventes', color: null, parentId: null, archivedAt: null, position: 0 },
   treasuryContext: { id: 'context', scheduleType: { archivedAt: null } },

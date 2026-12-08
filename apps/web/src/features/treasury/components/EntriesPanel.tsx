@@ -33,6 +33,8 @@ import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
 import { SignedAmount, SignedAmountCell } from '../../../components/money/SignedAmount';
 import { useDeleteEntries } from '../hooks/use-delete-entries';
+import { useSplitMoves } from '../hooks/use-split-moves';
+import { compensationEntry } from '../lib/open-compensation';
 
 /**
  * Money in and out of actual entries, linked money in and out of the period offsetting each other.
@@ -102,6 +104,8 @@ export function EntriesPanel({ accounts, onEdit, onDuplicate }: EntriesPanelProp
   const split = actual.filter((entry) => entry.lines.length > 0);
   const allExpanded = split.length > 0 && split.every((entry) => expanded.has(entry.id));
   const toggle = (id: string) => setExpanded((current) => toggledIn(current, id));
+  // Put into a split; the entry of a group comes with its split unfolded.
+  const splitMoves = useSplitMoves(accounts, (id) => setExpanded((current) => new Set([...current, id])));
   return (
     <Stack gap="sm">
       <DataTable
@@ -201,13 +205,23 @@ export function EntriesPanel({ accounts, onEdit, onDuplicate }: EntriesPanelProp
               !entry.archived && rowMenuEntry(duplicateRowsAction([entry], onDuplicate)),
               // An entry not split yet: its split opens under it, where its lines are added.
               !entry.archived && entry.lines.length === 0 && !expanded.has(entry.id) && { label: 'Répartir', icon: <ArrowsSplitIcon aria-hidden />, onClick: () => toggle(entry.id) },
+              // Archived: copied only.
+              rowMenuEntry(splitMoves.moveInto([entry])),
+              // A split entry is compensated by its lines.
+              entry.lines.length === 0 && compensationEntry(entry),
               archiveEntry({ archived: entry.archived, type: 'Mouvement', label: entry.label }, setArchived, entry.id),
               rowMenuEntry(deleteEntries.movements([entry])),
             ]}
           />
         )}
         selectionLabel={(count) => selectedLabel(count, ['mouvement', 'mouvements'], false)}
-        selectionActions={(rows, clear) => [archiveItemsAction(rows, setArchived, { noun: 'mouvement', clear }), deleteEntries.movements(rows, clear)]}
+        // Archived entries among them: copied only.
+        selectionActions={(rows, clear) => [
+          splitMoves.moveInto(rows, clear),
+          splitMoves.group(rows, clear),
+          archiveItemsAction(rows, setArchived, { noun: 'mouvement', clear }),
+          deleteEntries.movements(rows, clear),
+        ]}
       />
     </Stack>
   );

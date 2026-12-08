@@ -123,12 +123,14 @@ export const payerOfKey = (key: string | null): { clientId: string | null; count
 };
 
 /**
- * Links of an entry, as the links cell shows them.
+ * Links of an entry, as the links cell shows them: whole entries, and lines of other entries linked to it.
  * @param {AnyEntry} entry Entry.
  * @returns {LineLink[]} Links.
  */
-export const entryLinks = (entry: AnyEntry): LineLink[] =>
-  entry.linkedEntries.map((linked) => ({ kind: 'entry', id: linked.id, entryLabel: linked.label, date: linked.date, label: null, amount: linked.amount }));
+export const entryLinks = (entry: AnyEntry): LineLink[] => [
+  ...entry.linkedEntries.map((linked) => ({ kind: 'entry' as const, id: linked.id, entryLabel: linked.label, date: linked.date, label: null, amount: linked.amount })),
+  ...entry.linkedByLines.map((line) => ({ kind: 'line' as const, id: line.id, entryLabel: line.entryLabel, date: line.date, label: line.label ?? null, amount: line.amount })),
+];
 
 /**
  * Labels of the movements an entry is linked to: its own links (whole entries) and those of its lines.

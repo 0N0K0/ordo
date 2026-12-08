@@ -39,6 +39,7 @@ import { AmountInput } from '../../../components/inputs/AmountInput';
 import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
 import { openForecastExceptions } from '../lib/open-forecast-exceptions';
 import { realizedLines } from '../lib/realizations';
+import type { EntryPrefill } from '../lib/compensation';
 import { openTreasuryEntry } from '../lib/open-treasury-entry';
 import { RealizedForecastLink } from './entry-cells';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
@@ -113,6 +114,8 @@ interface EntryFormProps {
   entry?: TreasuryEntry | ForecastEntry;
   /** New entry: actual or forecast. */
   status?: 'ACTUAL' | 'FORECAST';
+  /** New entry: what it starts with (a compensation: `compensationPrefill`). Optional. */
+  prefill?: EntryPrefill;
   onDone: () => void;
 }
 
@@ -126,11 +129,19 @@ interface EntryFormProps {
  * @param {EntryFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
-export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) {
+export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFormProps) {
   const { data: accounts } = useTreasuryAccounts();
   const { data: settings } = useTreasurySettings();
   const { data: documentOptions } = useDocumentOptions();
-  const [linked, setLinked] = useState<LinkedSummary[]>(() => (entry?.linkedEntries ?? []).map((item) => ({ ...item, date: item.date })));
+  const [linked, setLinked] = useState<LinkedSummary[]>(() => [
+    ...(entry?.linkedEntries ?? []).map((item) => ({ ...item, date: item.date })),
+    ...(prefill?.links ?? []).filter((link) => link.kind === 'entry').map((link) => ({ id: link.id, date: link.date, label: link.entryLabel, amount: link.amount })),
+  ]);
+  // Lines of other entries linked to it as a whole (those of split entries; the line a new compensation compensates).
+  const [linkedLines, setLinkedLines] = useState<LineLink[]>(() => [
+    ...(entry?.linkedByLines ?? []).map((line) => ({ kind: 'line' as const, id: line.id, entryLabel: line.entryLabel, date: line.date, label: line.label ?? null, amount: line.amount })),
+    ...(prefill?.links ?? []).filter((link) => link.kind === 'line'),
+  ]);
   const { data: workspace } = useProjectTree();
   // No invoicing in a personal workspace: no documents to settle.
   const { perso } = useActiveWorkspace();
@@ -139,7 +150,7 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
   const { createEntry, updateEntry } = useTreasuryMutations();
   const open = unarchived(accounts ?? [], entry?.accountId);
   const base = useAppForm<EntryValues>({
-    initialValues: entryValues(entry, { status, copy: false, accountId: open[0]?.id ?? '' }),
+    initialValues: { ...entryValues(entry, { status, copy: false, accountId: open[0]?.id ?? '' }), ...prefill?.values },
     schema: treasuryEntrySchema,
   });
   // The entry of the cache, followed (a cell, its split in the table, another tab).
@@ -353,26 +364,40 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
                     ))}
                   </Group>
                 )}
-                {/* Entries only: a split one is linked through its lines. */}
-                <EntryLinkSelect
-                  aria-label="Lier un mouvement"
-                  entryId={entry?.id ?? null}
-                  links={values.linkedEntryIds.map((id) => ({ kind: 'entry' as const, id }))}
-                  lines={false}
-                  withAccount
-                  onLink={(link) => {
-                    setLinked((current) => [...current, { id: link.id, date: link.date, label: link.entryLabel, amount: link.amount }]);
-                    form.setFieldValue('linkedEntryIds', [...values.linkedEntryIds, link.id]);
-                  }}
-                  error={form.errors.linkedEntryIds}
-                />
-                {(entry?.linkedByLines ?? []).length > 0 && (
+                {linkedLines.length > 0 && (
                   <Group gap={6}>
-                    {(entry?.linkedByLines ?? []).map((line) => (
-                      <LinkBadge key={line.id} variant="outline" link={{ kind: 'line', id: line.id, entryLabel: line.entryLabel, date: line.date, label: line.label ?? null, amount: line.amount }} />
+                    {linkedLines.map((line) => (
+                      <LinkBadge
+                        key={line.id}
+                        link={line}
+                        onUnlink={() => {
+                          setLinkedLines((current) => current.filter((other) => other.id !== line.id));
+                          form.setFieldValue(
+                            'linkedLineIds',
+                            (values.linkedLineIds ?? []).filter((id) => id !== line.id),
+                          );
+                        }}
+                      />
                     ))}
                   </Group>
                 )}
+                {/* Entries without lines as a whole, split ones by their lines (« Mouvement › Ligne »). */}
+                <EntryLinkSelect
+                  aria-label="Lier un mouvement"
+                  entryId={entry?.id ?? null}
+                  links={[...values.linkedEntryIds.map((id) => ({ kind: 'entry' as const, id })), ...(values.linkedLineIds ?? []).map((id) => ({ kind: 'line' as const, id }))]}
+                  withAccount
+                  onLink={(link) => {
+                    if (link.kind === 'line') {
+                      setLinkedLines((current) => [...current, link]);
+                      form.setFieldValue('linkedLineIds', [...(values.linkedLineIds ?? []), link.id]);
+                      return;
+                    }
+                    setLinked((current) => [...current, { id: link.id, date: link.date, label: link.entryLabel, amount: link.amount }]);
+                    form.setFieldValue('linkedEntryIds', [...values.linkedEntryIds, link.id]);
+                  }}
+                  error={form.errors.linkedEntryIds ?? form.errors.linkedLineIds}
+                />
               </>
             )}
 

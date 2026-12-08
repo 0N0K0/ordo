@@ -302,7 +302,7 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
       <LinksCell
         links={entryLinks(entry)}
         entryId={entry.id}
-        lines={false}
+        lines
         label={labelOf('links', 'Mouvements liés')}
         onSave={(links) =>
           save('links')(entry, (row) =>
@@ -312,8 +312,14 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
                   linkedEntryIds: applyDiff(
                     row.linkedEntries.map((linked) => linked.id),
                     entry.linkedEntries.map((linked) => linked.id),
-                    links.map((link) => link.id),
+                    links.filter((link) => link.kind === 'entry').map((link) => link.id),
                   ).filter((id) => id !== row.id),
+                  // Lines of split entries: linked to it as a whole.
+                  linkedLineIds: applyDiff(
+                    row.linkedByLines.map((line) => line.id),
+                    entry.linkedByLines.map((line) => line.id),
+                    links.filter((link) => link.kind === 'line').map((link) => link.id),
+                  ),
                 },
           )
         }

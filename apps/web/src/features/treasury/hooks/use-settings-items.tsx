@@ -156,9 +156,16 @@ export function useCategoryCreator(categories: readonly TreasuryCategory[]): Cre
  */
 export function useEntryCreators(direction: TreasuryDirection): { method: Creator; counterparty: Creator } {
   const methods = useMethodItems();
-  const counterparties = useCounterpartyItems();
   return {
     method: itemCreator('Nouveau moyen de paiement', methods, { initial: { incoming: direction !== 'OUT', outgoing: direction !== 'IN' } }),
-    counterparty: itemCreator('Nouveau tiers', counterparties),
+    counterparty: useCounterpartyCreator(),
   };
+}
+
+/**
+ * Creator of a counterparty from a select (of an entry, or of a line of a split): its settings form.
+ * @returns {Creator} Creator.
+ */
+export function useCounterpartyCreator(): Creator {
+  return itemCreator('Nouveau tiers', useCounterpartyItems());
 }

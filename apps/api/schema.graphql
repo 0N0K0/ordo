@@ -2962,6 +2962,22 @@ type Mutation {
 
   """Makes a draft final; returns its number."""
   finalizeAccountingDocument(id: ID!): String!
+
+  """
+  Groups entries (actual ones, or forecasts: simple ones unless copied) into a new entry whose lines they become (copied: they stay); gives the new entry.
+  """
+  groupTreasuryEntries(
+    accountId: ID!
+
+    """Signed: money in positive, money out negative."""
+    amount: Float!
+
+    """The entries stay, copied as lines."""
+    copy: Boolean
+    date: Date!
+    entryIds: [ID!]!
+    label: String!
+  ): TreasuryEntry!
   importDocument(file: File, input: ImportedDocumentInput!): ID!
 
   """
@@ -3097,6 +3113,16 @@ type Mutation {
   Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).
   """
   moveTreasuryCategory(id: ID!, index: Int, parentId: ID): Boolean!
+
+  """
+  Puts entries into the split of an actual entry: each becomes lines of it (its documents settled, description, comments and shopping lists go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.
+  """
+  moveTreasuryEntriesIntoSplit(
+    """The entries stay, copied as lines."""
+    copy: Boolean
+    entryIds: [ID!]!
+    targetId: ID!
+  ): TreasuryEntry!
   moveWorkspace(id: ID!, index: Int!): Boolean!
 
   """
@@ -3138,8 +3164,28 @@ type Mutation {
   """
   postponeCalendarEvent(id: ID!, input: CalendarEventInput!, occurrenceDate: Date): ID!
 
-  """Records a forecast (one date of a repeated one) as an actual entry."""
-  realizeTreasuryForecast(amount: Float!, date: Date!, id: ID!, occurrence: Date!): ID!
+  """
+  Records a forecast (one date of a repeated one) as an actual entry, or as lines of an actual entry (intoEntryId); gives that actual entry.
+  """
+  realizeTreasuryForecast(
+    amount: Float!
+    date: Date!
+    id: ID!
+
+    """
+    Actual entry whose split takes it (its lines); none: a new actual entry.
+    """
+    intoEntryId: ID
+    occurrence: Date!
+
+    """
+    Parts realized: lines of the forecast (with partRest); both omitted: every part still expected.
+    """
+    partLineIds: [ID!]
+
+    """Parts realized: what the lines of the forecast leave."""
+    partRest: Boolean
+  ): ID!
   recordDocumentPayment(id: ID!, input: DocumentPaymentInput!): Boolean!
   recordStockCount(input: StockCountInput!): ID!
 
@@ -7377,7 +7423,7 @@ type TreasuryEntry {
   projectId: ID
 
   """
-  Forecast: the actual entries realizing its occurrences, by the day of the rule realized.
+  Forecast: the actual entries, or lines of actual entries, realizing its occurrences, by the day of the rule realized.
   """
   realizations: [TreasuryRealization!]!
 
@@ -7390,6 +7436,14 @@ type TreasuryEntry {
   Actual entry: the repeated forecast whose occurrence it realizes (null: none, or the forecast deleted).
   """
   realizedForecast: TreasuryLinkedEntry
+
+  """Actual entry: part of the occurrence it realizes."""
+  realizedPart: TreasuryRealizedPart!
+
+  """
+  Part of the occurrence realized, in words: the label of the line of the forecast (« Non réparti »: what its lines leave; « Ligne supprimée »); none: all of it.
+  """
+  realizedPartLabel: String
 
   """Forecast: its repetition, its rhythm alone."""
   recurrence: JSON
@@ -7430,6 +7484,11 @@ input TreasuryEntryInput {
   """
   lines: [TreasuryEntryLineInput!]
   linkedEntryIds: [ID!]
+
+  """
+  Lines of other entries linked to it as a whole (it has no lines); omitted: those it has.
+  """
+  linkedLineIds: [ID!]
   methodId: ID
   note: String
   projectId: ID
@@ -7454,6 +7513,11 @@ type TreasuryEntryLine {
   categoryIds: [ID!]!
   contextId: ID
 
+  """
+  Payer or payee of the line (a purchase of a deferred debit card): a counterparty.
+  """
+  counterpartyId: ID
+
   """Own day of the line (deferred debit card); none: the day of the entry."""
   date: Date
 
@@ -7465,7 +7529,9 @@ type TreasuryEntryLine {
   """Whole entries (without lines) linked to this line."""
   linkedEntries: [TreasuryLinkedEntry!]!
 
-  """Lines of other entries linked to this one (both ways)."""
+  """
+  Lines linked to this one (both ways): of other entries, or of its own entry.
+  """
   linkedLines: [TreasuryLinkedLine!]!
 
   """
@@ -7476,8 +7542,29 @@ type TreasuryEntryLine {
   mode: TreasuryLineMode!
   projectId: ID
 
+  """
+  Line of an actual entry: day of the rule of the occurrence of its forecast it realizes.
+  """
+  realizedDate: Date
+
+  """
+  Line of an actual entry: the repeated forecast whose occurrence it realizes (null: none, or the forecast deleted).
+  """
+  realizedForecast: TreasuryLinkedEntry
+
+  """Line of an actual entry: part of the occurrence it realizes."""
+  realizedPart: TreasuryRealizedPart!
+
+  """
+  Part of the occurrence realized, in words (as that of an entry); none: all of it.
+  """
+  realizedPartLabel: String
+
   """Relation it is for, instead of a member."""
   relationId: ID
+
+  """Page about it on the internet (an online order…)."""
+  url: String
 
   """Signed amount, or signed percentage of the entry amount."""
   value: Float!
@@ -7486,6 +7573,9 @@ type TreasuryEntryLine {
 input TreasuryEntryLineInput {
   categoryIds: [ID!]
   contextId: ID
+
+  """Payer or payee of the line: a counterparty."""
+  counterpartyId: ID
   date: Date
 
   """Line kept (its links from other entries stay); none for a new line."""
@@ -7496,7 +7586,7 @@ input TreasuryEntryLineInput {
   """Other entries, without lines."""
   linkedEntryIds: [ID!]
 
-  """Lines of other entries."""
+  """Other lines: of other entries, or of the same entry."""
   linkedLineIds: [ID!]
   loan: Boolean
   memberId: ID
@@ -7506,6 +7596,9 @@ input TreasuryEntryLineInput {
 
   """Relation it is for, instead of a member."""
   relationId: ID
+
+  """Page about it on the internet (an online order…)."""
+  url: String
   value: Float!
 }
 
@@ -7542,6 +7635,11 @@ input TreasuryEntryPatch {
   """
   lines: [TreasuryEntryLineInput!]
   linkedEntryIds: [ID!]
+
+  """
+  Lines of other entries linked to it as a whole (it has no lines); omitted: those it has.
+  """
+  linkedLineIds: [ID!]
   methodId: ID
   note: String
   projectId: ID
@@ -7692,17 +7790,50 @@ type TreasuryProjectionPart {
 }
 
 """
-Actual entry realizing an occurrence of a repeated forecast: that occurrence took place, it is no longer expected.
+Actual entry, or line of one, realizing an occurrence of a repeated forecast: that occurrence took place, it is no longer expected.
 """
 type TreasuryRealization {
-  """Execution date of the actual entry."""
+  """
+  Day of the actual entry, or own day of the line (else that of its entry).
+  """
   date: Date!
 
-  """Actual entry."""
+  """Label of the actual entry."""
+  entryLabel: String!
+
+  """Actual entry (the one holding the line)."""
   id: ID!
+
+  """Line realizing it; none: the actual entry as a whole."""
+  lineId: ID
 
   """Day of the rule of the occurrence realized."""
   occurrence: Date!
+
+  """Part of the occurrence realized."""
+  part: TreasuryRealizedPart!
+
+  """
+  Part `LINE`: what the line of the forecast expected when realized (signed): not expected again once that line is deleted.
+  """
+  partExpected: Float
+
+  """
+  The part in words (the label of the line of the forecast, « Non réparti », « Ligne supprimée »); none: all of it.
+  """
+  partLabel: String
+
+  """Part `LINE`: the line of the forecast (none: deleted since)."""
+  partLineId: ID
+}
+
+"""
+Part of an occurrence realized: all of it, a line of the forecast, or what its lines leave.
+"""
+enum TreasuryRealizedPart {
+  LINE
+  REST
+  WHOLE
 }
 
 """
