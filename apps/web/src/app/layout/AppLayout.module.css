@@ -22,6 +22,9 @@
     }
 
     & :global(.mantine-AppShell-main) {
+      /* What sticks at the top of the page while it scrolls (the bar of a table) sits under the header of the app. */
+      --onoko-sticky-top: var(--app-shell-header-offset, 0rem);
+
       /* Espacement */
       padding-inline-start: calc(var(--app-shell-navbar-offset, 0rem) + var(--page-gutter));
       /* The settings sidebar lies over the page: it does not narrow it. */

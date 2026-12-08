@@ -94,7 +94,8 @@
     position: absolute;
     top: 100%;
     left: var(--mantine-spacing-xs);
-    z-index: 10;
+    /* Over the footer of a panel (DialogFooter), as the other lists that open in place. */
+    z-index: var(--mantine-z-index-popover);
 
     /* Agencement */
     display: flex;

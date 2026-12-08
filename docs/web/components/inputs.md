@@ -94,7 +94,7 @@ Mots des rappels, les mêmes dans l'éditeur et là où ils sont dits :
 
 ## Libellé
 
-- `LabelField` (`LabelField.tsx`, `LabelField.module.css`) : champ du libellé d'un formulaire (« Libellé » par défaut, « Nom » d'une personne, d'un client, d'un minuteur), requis par défaut, le même dans tous les formulaires : **fixe en haut du panneau latéral** pendant que le reste du formulaire défile (`position: sticky`, fond du panneau ; classe `sticky`, aussi celle de la ligne du titre de `DetailLayout`). Props de `TextInput`, et `sticky` (défaut vrai ; faux : le libellé d'une page, d'une ligne de liste ou d'un jeu de données). Fixe seulement dans son parent : placé dans une ligne (`Group`), il défile avec elle. eslint interdit un `TextInput` « Libellé » écrit à la main.
+- `LabelField` (`LabelField.tsx`) : champ du libellé d'un formulaire (« Libellé » par défaut, « Nom » d'une personne, d'un client, d'un minuteur), requis par défaut, le même dans tous les formulaires : **fixe en haut du panneau latéral** pendant que le reste du formulaire défile (dans `StickyTop`, voir [Panneaux](panels.md)). Props de `TextInput`, et `sticky` (défaut vrai ; faux : le libellé d'une page, d'une ligne de liste ou d'un jeu de données). Fixe seulement dans son parent : placé dans une ligne (`Group`), il défile avec elle. eslint interdit un `TextInput` « Libellé » écrit à la main.
 - `LabelFieldProps` (interface) : props de `LabelField`.
 
 ## Couleur, icône, liens, groupe de contrôles

@@ -35,6 +35,6 @@ describe('partie illisible du « quand » d’une routine', () => {
     await runInWorkspace(workspace, () => prisma.routine.update({ where: { id: parent.id }, data: { moments: [{ fromTime: '09:00', dueTime: '08:00' }] } }));
     await expect(runInWorkspace(workspace, () => deleteRoutineOccurrence(parent.id, '2026-11-03', 'THIS'))).rejects.toThrow(UNREADABLE_TIMING);
     await expect(runInWorkspace(workspace, () => patchRoutine(child.id, { parentId: null }))).rejects.toThrow(UNREADABLE_TIMING);
-    await expect(runInWorkspace(workspace, () => createRoutine(routineFactory.build({ label: 'Jardin (copie)', startDate: '2026-11-02', recurrence: rule({ frequency: 'DAILY' }) }), parent.id))).rejects.toThrow(UNREADABLE_TIMING);
+    await expect(runInWorkspace(workspace, () => createRoutine(routineFactory.build({ label: 'Jardin', startDate: '2026-11-02', recurrence: rule({ frequency: 'DAILY' }) }), parent.id))).rejects.toThrow(UNREADABLE_TIMING);
   });
 });

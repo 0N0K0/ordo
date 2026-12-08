@@ -12,7 +12,8 @@ import { ContextCell, DocumentsCell, LinksCell, PayerCell, ProjectCell, Recurren
 import { contextColumn } from './contexts';
 import { taggedKey } from '../../../lib/tagged-key';
 import { EVERYDAY_CONTEXT } from '@ordo/shared';
-import { entryLinks, linkedLabels, payerKey, recurrenceText, type AnyEntry, type EntryEnv, type EntrySave } from './entry-env';
+import { entryLinks, linkedLabels, recurrenceText, type AnyEntry, type EntryEnv, type EntrySave } from './entry-env';
+import { entryPayerKeys } from './payers';
 import { monthColumn } from '../../../components/data-table/table/month-column';
 
 /** Value of the rows without a value in a choice filter. */
@@ -75,6 +76,11 @@ export function entryFieldColumns<R>(
     const entry = entryOf(row);
     return entry ? (entry.valueDate ?? entry.date) : null;
   };
+  const payerNames = (row: R) => {
+    const entry = entryOf(row);
+    if (!entry) return [options.payerName(row)].filter(Boolean);
+    return entryPayerKeys(entry).flatMap((key) => (key ? [env.payerNames.get(key) ?? ''] : [])).filter(Boolean);
+  };
   const columns: DataColumn<R>[] = [
     {
       id: 'account',
@@ -108,16 +114,16 @@ export function entryFieldColumns<R>(
       bulk: true,
       label: 'Émetteur / destinataire',
       size: 200,
-      sortValue: (row) => options.payerName(row) || null,
-      text: options.payerName,
+      sortValue: (row) => payerNames(row).join(', ') || null,
+      // Its own, or those of its lines (split), one under the other; a row without entry, its own name.
+      ...multiValues(payerNames),
       filter: {
-        kind: 'choice',
+        kind: 'choices',
         value: (row) => {
           const entry = entryOf(row);
-          return entry ? (payerKey(entry) ?? NONE) : null;
+          return entry ? entryPayerKeys(entry).map((key) => key ?? NONE) : [];
         },
         options: [{ value: NONE, label: 'Aucun' }, ...env.payers.flatMap((group) => group.items)],
-        none: NONE,
       },
       groupable: true,
     },
@@ -235,7 +241,12 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
       />
     ),
     valueDate: <EditableDate value={valueDate} label={labelOf('valueDate', 'Date de valeur')} nullable onSave={(next) => save('valueDate')(entry, { valueDate: next })} />,
-    payer: <PayerCell entry={entry} env={env} label={labelOf('payer', entry.amount < 0 ? 'Destinataire' : 'Émetteur')} save={save('payer')} />,
+    // Split: those of its lines (its own changed in its form).
+    payer: split ? (
+      onLines(entryPayerKeys(entry).map((key) => (key ? (env.payerNames.get(key) ?? '') : 'Aucun')))
+    ) : (
+      <PayerCell entry={entry} env={env} label={labelOf('payer', entry.amount < 0 ? 'Destinataire' : 'Émetteur')} save={save('payer')} />
+    ),
     category: split ? (
       onLines(categorySetPaths(env.paths, entryRefs(entry, 'categoryIds')))
     ) : (
@@ -302,7 +313,7 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
       <LinksCell
         links={entryLinks(entry)}
         entryId={entry.id}
-        lines={false}
+        lines
         label={labelOf('links', 'Mouvements liés')}
         onSave={(links) =>
           save('links')(entry, (row) =>
@@ -312,8 +323,14 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
                   linkedEntryIds: applyDiff(
                     row.linkedEntries.map((linked) => linked.id),
                     entry.linkedEntries.map((linked) => linked.id),
-                    links.map((link) => link.id),
+                    links.filter((link) => link.kind === 'entry').map((link) => link.id),
                   ).filter((id) => id !== row.id),
+                  // Lines of split entries: linked to it as a whole.
+                  linkedLineIds: applyDiff(
+                    row.linkedByLines.map((line) => line.id),
+                    entry.linkedByLines.map((line) => line.id),
+                    links.filter((link) => link.kind === 'line').map((link) => link.id),
+                  ),
                 },
           )
         }

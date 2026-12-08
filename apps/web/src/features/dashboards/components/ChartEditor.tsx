@@ -157,7 +157,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
     .filter(([value]) => !several || (value !== 'donut' && value !== 'burndown'))
     .map(([value, label]) => ({ value, label }));
 
-  return (
+  const grid = (
     <Grid gap="lg">
       <Grid.Col span={{ base: 12, md: 5 }}>
         <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
@@ -342,9 +342,16 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
               {source === 'tasks' && (config.dimension === 'assignees' || config.series === 'assignees') ? ' · une tâche à plusieurs assignés compte pour chacun' : ''}
             </Text>
           )}
-          {!chart && <FormActions onCancel={onDone} submitLabel="Ajouter le diagramme" onSubmit={add} loading={createChart.isPending} />}
         </Stack>
       </Grid.Col>
     </Grid>
+  );
+  if (chart) return grid;
+  // A new chart: its buttons under the settings and the preview, at the bottom of the panel.
+  return (
+    <Stack gap="md">
+      {grid}
+      <FormActions onCancel={onDone} submitLabel="Ajouter le diagramme" onSubmit={add} loading={createChart.isPending} />
+    </Stack>
   );
 }

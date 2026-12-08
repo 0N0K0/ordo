@@ -555,7 +555,7 @@ export function useSetTasksClosed() {
 }
 
 /**
- * Duplicates a task (« … (copie) »), optionally with its sub-tasks.
+ * Duplicates a task (same label), optionally with its sub-tasks.
  * @returns {UseMutationResult} Mutation state, with the id and number of the copy.
  */
 export function useDuplicateTask() {

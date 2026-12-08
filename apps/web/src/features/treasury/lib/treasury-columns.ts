@@ -163,6 +163,8 @@ export interface LineRow {
   amount: number;
   /** Supporting documents, as stored. */
   documents: AnyEntry['lines'][number]['documents'];
+  /** Occurrence of a forecast it realizes, as stored (none: a new line). */
+  realized: Pick<AnyEntry['lines'][number], 'realizedForecast' | 'realizedDate' | 'realizedPartLabel'> | null;
 }
 
 /**
@@ -189,6 +191,9 @@ export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
   const me = env.settings?.treasuryMembers.find((member) => member.isMe);
   const whomName = (row: LineRow) => (whomKey(row.line) === ME ? meName(me) : (env.names.get(whomKey(row.line)) ?? ''));
   const projectLabelOf = (row: LineRow) => (row.line.projectId ? (env.projectLabels.get(row.line.projectId) ?? '') : '');
+  const counterparties = env.settings?.treasuryCounterparties ?? [];
+  const counterpartyNames = new Map(counterparties.map((counterparty) => [counterparty.id, counterparty.name]));
+  const counterpartyOf = (row: LineRow) => (row.line.counterpartyId ? (counterpartyNames.get(row.line.counterpartyId) ?? '') : '');
   const whomChoices = [
     ...(env.settings?.treasuryMembers ?? []).map((member) => ({ value: member.isMe ? ME : personKey('member', member.id), label: personName(member) })),
     ...(env.settings?.treasuryRelations ?? []).map((relation) => ({ value: personKey('relation', relation.id), label: relation.name, archived: relation.archived })),
@@ -233,6 +238,21 @@ export function lineColumns(env: EntryEnv): DataColumn<LineRow>[] {
       text: (row) => (row.line.date ? fmt.day(row.line.date) : ''),
       filter: { kind: 'date', value: (row) => row.line.date },
     },
+    {
+      id: 'counterparty',
+      bulk: true,
+      label: 'Tiers',
+      size: 180,
+      sortValue: (row) => counterpartyOf(row) || null,
+      text: counterpartyOf,
+      filter: {
+        kind: 'choice',
+        value: (row) => row.line.counterpartyId,
+        options: counterparties.map((counterparty) => ({ value: counterparty.id, label: counterparty.name, archived: counterparty.archived })),
+      },
+      groupable: true,
+    },
+    { id: 'url', label: 'Lien', size: 200, hiddenByDefault: true, sortValue: (row) => row.line.url || null, text: (row) => row.line.url },
     {
       id: 'project',
       bulk: true,

@@ -1,5 +1,4 @@
 import {
-  copyName,
   formatOptionalDay,
   fromCents,
   lineageOf,
@@ -565,7 +564,7 @@ export async function duplicateList(id: string): Promise<ShoppingList> {
   refuseArchived(list);
   return prisma.shoppingList.create({
     data: {
-      label: copyName(list.label),
+      label: list.label,
       items: { create: list.items.map((item, position) => copyOf(item, item.productId, position)) },
     },
   });

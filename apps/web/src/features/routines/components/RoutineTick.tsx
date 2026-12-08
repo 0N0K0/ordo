@@ -1,8 +1,9 @@
-import { CheckCircleIcon, ClockIcon, XIcon } from '@phosphor-icons/react';
+import { CheckCircleIcon, ClockIcon } from '@phosphor-icons/react';
 import { Group, Popover, Stack } from '@mantine/core';
 import { routineTickPrefill, type RoutineDoneAt, type RoutineTickTarget } from '@ordo/shared';
-import { useState, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ActionButton } from '../../../components/actions/ActionButton';
+import { useState, type FocusEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { FormActions } from '../../../components/dialogs/FormActions';
+import { InDialogContext } from '../../../components/dialogs/in-dialog';
 import { IconAction } from '../../../components/actions/IconAction';
 import { stopClick } from '../../../components/data-table/cells/cell-field';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
@@ -29,8 +30,8 @@ interface DoneAtFormProps {
   disabled?: boolean;
   /** Shown in a popover: the picker opens inside it (a click there does not close it). Optional. Default = false. */
   inPopover?: boolean;
-  /** Other buttons, before its own (« Décocher »). Optional. */
-  children?: ReactNode;
+  /** Gives up (« Annuler »). */
+  onCancel: () => void;
   /** Sends the instant it was done at (ISO). */
   onSubmit: (doneAt: string) => void;
 }
@@ -42,7 +43,7 @@ interface DoneAtFormProps {
  * @param {DoneAtFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
-export function DoneAtForm({ initial, submitLabel, change = false, description, loading = false, disabled = false, inPopover = false, children, onSubmit }: DoneAtFormProps) {
+export function DoneAtForm({ initial, submitLabel, change = false, description, loading = false, disabled = false, inPopover = false, onCancel, onSubmit }: DoneAtFormProps) {
   const [day, setDay] = useState(initial.day);
   const [time, setTime] = useState(initial.time);
   // Now when the form opened: a later time is refused.
@@ -59,7 +60,7 @@ export function DoneAtForm({ initial, submitLabel, change = false, description, 
     event?.preventDefault();
     if (!blocked && !loading) onSubmit(at.toISOString());
   };
-  return (
+  const form = (
     <form onSubmit={submit} noValidate>
       <Stack gap="md">
         <DateTimeField
@@ -79,15 +80,19 @@ export function DoneAtForm({ initial, submitLabel, change = false, description, 
           error={future ? 'Cette heure n’est pas encore passée.' : undefined}
           {...(inPopover ? { popoverProps: { withinPortal: false } } : {})}
         />
-        <Group justify="flex-end" gap="sm">
-          {children}
-          <ActionButton type="submit" icon={change ? <ClockIcon aria-hidden /> : <CheckCircleIcon aria-hidden />} disabled={blocked} loading={loading} data-autofocus>
-            {submitLabel}
-          </ActionButton>
-        </Group>
+        <FormActions
+          onCancel={onCancel}
+          submitLabel={submitLabel}
+          submitIcon={change ? <ClockIcon aria-hidden /> : <CheckCircleIcon aria-hidden />}
+          disabled={blocked}
+          loading={loading}
+          autoFocus
+        />
       </Stack>
     </form>
   );
+  // In a popover (even opened from a panel), its buttons by the field: no footer of a panel there.
+  return inPopover ? <InDialogContext.Provider value={false}>{form}</InDialogContext.Provider> : form;
 }
 
 /**
@@ -186,12 +191,9 @@ export function RoutineTickButton({ tick, label, hint, done, doneAt, target, day
             description={previous ? undefined : 'L’heure prévue si elle est passée, sinon maintenant.'}
             loading={writes.pending}
             inPopover
+            onCancel={() => setOpened(false)}
             onSubmit={(at) => writes.tick(tick, at, previous, () => setOpened(false))}
-          >
-            <ActionButton priority="secondary" icon={<XIcon aria-hidden />} onClick={() => setOpened(false)}>
-              Annuler
-            </ActionButton>
-          </DoneAtForm>
+          />
         )}
       </Popover.Dropdown>
     </Popover>
@@ -224,12 +226,9 @@ export function RoutineTickPanel({ tick, target, doneAt, onDone }: RoutineTickPa
       change={doneAt !== null}
       description={doneAt ? undefined : 'L’heure prévue si elle est passée, sinon maintenant.'}
       loading={writes.pending}
+      onCancel={onDone}
       onSubmit={(at) => writes.tick(tick, at, doneAt, onDone)}
-    >
-      <ActionButton priority="secondary" icon={<XIcon aria-hidden />} onClick={onDone}>
-        Annuler
-      </ActionButton>
-    </DoneAtForm>
+    />
   );
 }
 
@@ -270,14 +269,7 @@ export function BulkTickForm({ onSubmit, onCancel }: BulkTickFormProps) {
             if (event.key === 'Enter') submit(event);
           }}
         />
-        <Group justify="flex-end" gap="sm">
-          <ActionButton priority="secondary" icon={<XIcon aria-hidden />} onClick={onCancel}>
-            Annuler
-          </ActionButton>
-          <ActionButton type="submit" icon={<CheckCircleIcon aria-hidden />} data-autofocus>
-            Cocher
-          </ActionButton>
-        </Group>
+        <FormActions onCancel={onCancel} submitLabel="Cocher" submitIcon={<CheckCircleIcon aria-hidden />} autoFocus />
       </Stack>
     </form>
   );

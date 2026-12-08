@@ -1,0 +1,16 @@
+@layer app {
+  /* Unsaved changes of the view and their buttons: at the top of the « Options » menu while it scrolls. */
+  .unsaved {
+    /* Position */
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+
+    /* Espacement: its top padding taken from the one of the menu (sm), so nothing shows above it. */
+    margin-block-start: calc(-1 * var(--mantine-spacing-sm));
+    padding-block-start: var(--mantine-spacing-sm);
+
+    /* Arrière-Plan */
+    background-color: var(--mantine-color-body);
+  }
+}

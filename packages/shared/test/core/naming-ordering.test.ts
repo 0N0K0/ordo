@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipText, collator, copyName, countWith, fileName, fitName, nameKey, safeFilename, sameName, UNNAMED_FILE } from '../../src/core/text';
+import { clipText, collator, countWith, fileName, fitName, nameKey, safeFilename, sameName, UNNAMED_FILE } from '../../src/core/text';
 import { TEXT_MAX } from '../../src/core/rules';
 import { movedTo } from '../../src/core/collections';
 import { childrenByParent, isUnderOrSelf, pathOf, reaches, subtreeOf } from '../../src/core/tree';
@@ -17,13 +17,6 @@ describe('comparison of names', () => {
 });
 
 describe('names built within 250 characters', () => {
-  it('copyName: « Nom (copie) », the name cut to keep the suffix', () => {
-    expect(copyName('Rapport')).toBe('Rapport (copie)');
-    const long = copyName('x'.repeat(TEXT_MAX));
-    expect(long).toHaveLength(TEXT_MAX);
-    expect(long.endsWith(' (copie)')).toBe(true);
-  });
-
   it('fitName: the fixed words stay whole, the name is cut', () => {
     const name = fitName('Report de « ', 'y'.repeat(300), ' »');
     expect(name).toHaveLength(TEXT_MAX);

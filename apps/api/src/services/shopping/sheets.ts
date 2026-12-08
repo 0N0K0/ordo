@@ -2,7 +2,6 @@ import {
   addQuantities,
   checklistItemSchema,
   clipText,
-  copyName,
   itemNoteSchema,
   mapById,
   MARKDOWN_MAX,
@@ -184,7 +183,7 @@ export async function updateSheet(id: string, changes: Partial<SheetInput>): Pro
 }
 
 /**
- * Copies a sheet (« (copie) ») with its items and saved timers, last of the list, in one go; its project and categories
+ * Copies a sheet (same label) with its items and saved timers, last of the list, in one go; its project and categories
  * are kept even archived.
  * @param {string} id Sheet.
  * @returns {Promise<Sheet>} Copy.
@@ -194,7 +193,7 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
   refuseArchived(sheet);
   const categoryIds = sheet.categories.map((category) => category.id);
   // Its project and categories go with it, even archived (they are already its own).
-  const data = await newSheetData({ label: copyName(sheet.label), note: sheet.note, projectId: sheet.projectId, categoryIds }, { projectId: sheet.projectId, categoryIds });
+  const data = await newSheetData({ label: sheet.label, note: sheet.note, projectId: sheet.projectId, categoryIds }, { projectId: sheet.projectId, categoryIds });
   // The sheet, its saved timers and its items at once: a copy is whole or not made.
   return prisma.$transaction(async (tx) => {
     const copy = await tx.sheet.create({ data: { ...data, position: await nextPositionIn('sheet', {}, tx), savedCountdowns: await linkedSavedCountdowns('SHEET', id, tx) } });

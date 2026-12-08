@@ -1408,6 +1408,33 @@ const RESTRICTED_SYNTAX = [
       "JSXElement[openingElement.name.name='Modal'] JSXElement[openingElement.name.name!='DialogFooter'] > JSXElement > JSXOpeningElement[name.name='Group']:has(> JSXAttribute[name.name='justify'][value.value='flex-end'])",
     message: 'Utiliser FormActions ou DestructiveActions, sinon DialogFooter (components/dialogs) : les boutons d’une modale dans son pied, toujours visible.',
   },
+  // The buttons of a form stay in the footer of its modal or panel (DialogFooter, sticky): FormActions (but an edit in
+  // place, size="xs") is the last child of the Stack of the form (not in a Group, a Grid, a fragment or a list, nothing
+  // after it), and no row of buttons is written by hand.
+  {
+    selector:
+      "JSXElement[openingElement.name.name!=/^(Stack|form)$/] > JSXElement[openingElement.name.name='FormActions']:not(:has(> JSXOpeningElement:has(> JSXAttribute[name.name='size'][value.value='xs'])))",
+    message: 'FormActions est le dernier enfant direct de la Stack du formulaire (ni dans un Group, ni dans une grille, ni dans un fragment ou une liste) : ses boutons restent au pied de la modale ou du panneau. Les autres actions vont dans `secondary` ou `danger`.',
+  },
+  {
+    selector:
+      "JSXElement[openingElement.name.name!=/^(Stack|form)$/] > JSXExpressionContainer > :matches(LogicalExpression, ConditionalExpression) > JSXElement[openingElement.name.name='FormActions']:not(:has(> JSXOpeningElement:has(> JSXAttribute[name.name='size'][value.value='xs'])))",
+    message: 'FormActions est le dernier enfant direct de la Stack du formulaire (ni dans un Group, ni dans une grille, ni dans un fragment ou une liste) : ses boutons restent au pied de la modale ou du panneau. Les autres actions vont dans `secondary` ou `danger`.',
+  },
+  {
+    selector: "JSXFragment > JSXElement[openingElement.name.name='FormActions']:not(:has(> JSXOpeningElement:has(> JSXAttribute[name.name='size'][value.value='xs']))), JSXFragment > JSXExpressionContainer > :matches(LogicalExpression, ConditionalExpression) > JSXElement[openingElement.name.name='FormActions']:not(:has(> JSXOpeningElement:has(> JSXAttribute[name.name='size'][value.value='xs']))), CallExpression[callee.property.name='map'] > ArrowFunctionExpression > JSXElement[openingElement.name.name='FormActions']:not(:has(> JSXOpeningElement:has(> JSXAttribute[name.name='size'][value.value='xs'])))",
+    message: 'FormActions est le dernier enfant direct de la Stack du formulaire (ni dans un Group, ni dans une grille, ni dans un fragment ou une liste) : ses boutons restent au pied de la modale ou du panneau. Les autres actions vont dans `secondary` ou `danger`.',
+  },
+  {
+    selector:
+      "JSXElement[openingElement.name.name='FormActions']:not(:has(> JSXOpeningElement:has(> JSXAttribute[name.name='size'][value.value='xs']))) ~ :matches(JSXElement, JSXExpressionContainer:not(:has(> JSXEmptyExpression))), JSXExpressionContainer:has(> :matches(LogicalExpression, ConditionalExpression):has(> JSXElement[openingElement.name.name='FormActions']:not(:has(> JSXOpeningElement:has(> JSXAttribute[name.name='size'][value.value='xs']))))) ~ :matches(JSXElement, JSXExpressionContainer:not(:has(> JSXEmptyExpression)))",
+    message: 'Rien après FormActions : ses boutons sont le pied du formulaire, toujours visible ; ce qui suit va au-dessus.',
+  },
+  {
+    selector:
+      "JSXElement:has(> JSXOpeningElement[name.name='Group']:has(> JSXAttribute[name.name='justify'][value.value='flex-end'])):has(> JSXElement[openingElement.name.name=/^(ActionButton|Button|IconAction)$/]):not(JSXElement[openingElement.name.name='DialogFooter'] > JSXElement)",
+    message: 'Utiliser FormActions (components/dialogs) : les boutons d’un formulaire, au pied de sa modale ou de son panneau, toujours visibles ; les autres actions dans `secondary` ou `danger`.',
+  },
   // Holes of the rules.
   {
     selector: "JSXElement[openingElement.name.name=/^(Anchor|UnstyledButton|Button)$/] ~ JSXElement[openingElement.name.name='Collapse']",

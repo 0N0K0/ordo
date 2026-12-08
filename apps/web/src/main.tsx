@@ -8,6 +8,7 @@ import './styles/layers.css';
 import './styles/tokens.css';
 import './styles/dialogs.css';
 import './styles/tabs.css';
+import './styles/scroll.css';
 import './styles/reveal.css';
 import './styles/drop.css';
 

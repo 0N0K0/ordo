@@ -47,6 +47,7 @@ const entry = (id: string, categories: string[], amount: number) => ({
   recurrence: null,
   exceptions: [],
   realizations: [],
+  lineRealizations: [],
   lines: [],
 });
 

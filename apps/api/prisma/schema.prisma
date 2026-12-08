@@ -2391,6 +2391,14 @@ model TreasuryAccount {
   @@index([workspaceId])
 }
 
+/// Part of an occurrence of a forecast an actual entry or line realizes: all of it, one of its lines, or what its
+/// lines leave.
+enum TreasuryRealizedPart {
+  WHOLE
+  LINE
+  REST
+}
+
 /// How a line of a split entry gives its amount.
 enum TreasuryLineMode {
   /// Amount, signed.
@@ -2402,46 +2410,71 @@ enum TreasuryLineMode {
 /// Part of a treasury entry: for a member, in a category and a context. Its amount is signed whatever the
 /// direction of the entry (a refund inside a purchase…).
 model TreasuryEntryLine {
-  id               String              @id @default(cuid())
-  entryId          String
-  entry            TreasuryEntry       @relation(fields: [entryId], references: [id], onDelete: Cascade)
-  position         Int                 @default(0)
-  label            String?
-  mode             TreasuryLineMode    @default(AMOUNT)
+  id                 String                @id @default(cuid())
+  entryId            String
+  entry              TreasuryEntry         @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  position           Int                   @default(0)
+  label              String?
+  mode               TreasuryLineMode      @default(AMOUNT)
   /// Signed amount (AMOUNT) or percentage of the entry amount (PERCENT).
-  value            Decimal             @db.Decimal(14, 4)
-  memberId         String?
-  member           Contributor?        @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  value              Decimal               @db.Decimal(14, 4)
+  memberId           String?
+  member             Contributor?          @relation(fields: [memberId], references: [id], onDelete: SetNull)
   /// Someone out of the team or household it is for (loan, gift…), instead of a member.
-  relationId       String?
-  relation         TreasuryRelation?   @relation(fields: [relationId], references: [id], onDelete: SetNull)
+  relationId         String?
+  relation           TreasuryRelation?     @relation(fields: [relationId], references: [id], onDelete: SetNull)
   /// Loan with the relation: money out is lent (or a debt repaid), money in is borrowed (or a loan repaid back).
-  loan             Boolean             @default(false)
+  loan               Boolean               @default(false)
   /// Own day of the line (a purchase paid by a deferred debit card): budgets and charts count it on that day.
-  date             DateTime?           @db.Date
+  date               DateTime?             @db.Date
   /// Its categories, a set (none: no category).
-  categories       TreasuryCategory[]  @relation("TreasuryLineCategories")
-  contextId        String?
-  context          TreasuryContext?    @relation(fields: [contextId], references: [id], onDelete: SetNull)
-  projectId        String?
-  project          Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  categories         TreasuryCategory[]    @relation("TreasuryLineCategories")
+  contextId          String?
+  context            TreasuryContext?      @relation(fields: [contextId], references: [id], onDelete: SetNull)
+  projectId          String?
+  project            Project?              @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  /// Payer or payee of the line (a purchase of a deferred debit card): a counterparty.
+  counterpartyId     String?
+  counterparty       TreasuryCounterparty? @relation(fields: [counterpartyId], references: [id], onDelete: SetNull)
+  /// Page about it on the internet (an online order…).
+  url                String?
+  /// Actual entry only: the repeated forecast whose occurrence this line realizes (null: none, or the forecast deleted).
+  realizedForecastId String?
+  realizedForecast   TreasuryEntry?        @relation("TreasuryLineRealizations", fields: [realizedForecastId], references: [id], onDelete: SetNull)
+  /// Actual entry only: day of the rule of the occurrence it realizes (with `realizedForecastId`).
+  realizedDate       DateTime?             @db.Date
+  /// Actual entry only: part of the occurrence it realizes: all of it, a line of the forecast, or what its lines leave.
+  realizedPart       TreasuryRealizedPart  @default(WHOLE)
+  /// Actual entry only, part `LINE`: the line of the forecast realized (null: that line deleted since).
+  realizedLineId     String?
+  realizedLine       TreasuryEntryLine?    @relation("TreasuryLineRealizedLine", fields: [realizedLineId], references: [id], onDelete: SetNull)
+  /// Part `LINE`: the amount (signed) that line expected, when realized: still known once the line is deleted.
+  realizedExpected   Decimal?              @db.Decimal(14, 4)
+  /// Also realizes what the lines of the forecast leave (part `REST`), paid with nothing left for it: the occurrence settled.
+  realizedWithRest   Boolean               @default(false)
+  /// Line of a forecast: the actual entries and lines realizing it in its occurrences.
+  entryRealizations  TreasuryEntry[]       @relation("TreasuryEntryRealizedLine")
+  lineRealizations   TreasuryEntryLine[]   @relation("TreasuryLineRealizedLine")
   /// Supporting documents: of the library, or of a project.
-  libraryDocuments LibraryDocument[]   @relation("TreasuryLineLibraryDocuments")
-  projectResources ProjectResource[]   @relation("TreasuryLineProjectResources")
+  libraryDocuments   LibraryDocument[]     @relation("TreasuryLineLibraryDocuments")
+  projectResources   ProjectResource[]     @relation("TreasuryLineProjectResources")
   /// Linked lines of other entries, both ways (a link is stored once, from either side), and whole entries
   /// without lines: linked money in and out of the same period offset each other in the charts.
-  links            TreasuryEntryLine[] @relation("TreasuryLineLinks")
-  linkedBy         TreasuryEntryLine[] @relation("TreasuryLineLinks")
-  linkedEntries    TreasuryEntry[]     @relation("TreasuryLineEntryLinks")
+  links              TreasuryEntryLine[]   @relation("TreasuryLineLinks")
+  linkedBy           TreasuryEntryLine[]   @relation("TreasuryLineLinks")
+  linkedEntries      TreasuryEntry[]       @relation("TreasuryLineEntryLinks")
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId      String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace        Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId        String                @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace          Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([entryId])
   @@index([memberId])
   @@index([relationId])
   @@index([contextId])
   @@index([projectId])
+  @@index([counterpartyId])
+  @@index([realizedForecastId])
+  @@index([realizedLineId])
   @@index([workspaceId])
 }
 
@@ -2607,23 +2640,25 @@ model TreasuryPaymentMethod {
 
 /// Payer or payee of entries that is not a client: supplier, administration, bank…
 model TreasuryCounterparty {
-  id          String          @id @default(cuid())
+  id          String              @id @default(cuid())
   name        String
   /// Image shown as its avatar (none: its initials on its color).
   iconId      String?
-  icon        Icon?           @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  icon        Icon?               @relation(fields: [iconId], references: [id], onDelete: SetNull)
   /// Color of the item (none: gray).
   color       String?
   /// Manual order among its siblings (then by name).
-  position    Int             @default(0)
+  position    Int                 @default(0)
   note        String?
   /// Archived: hidden by default and read only until restored.
   archivedAt  DateTime?
-  createdAt   DateTime        @default(now())
+  createdAt   DateTime            @default(now())
   entries     TreasuryEntry[]
+  /// Lines of split entries it is the payer or payee of.
+  lines       TreasuryEntryLine[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId])
 }
@@ -2668,8 +2703,19 @@ model TreasuryEntry {
   realizedForecast   TreasuryEntry?         @relation("TreasuryRealizations", fields: [realizedForecastId], references: [id], onDelete: SetNull)
   /// Actual entry only: day of the rule of the occurrence it realizes (with `realizedForecastId`).
   realizedDate       DateTime?              @db.Date
+  /// Actual entry only: part of the occurrence it realizes: all of it, a line of the forecast, or what its lines leave.
+  realizedPart       TreasuryRealizedPart   @default(WHOLE)
+  /// Actual entry only, part `LINE`: the line of the forecast realized (null: that line deleted since).
+  realizedLineId     String?
+  realizedLine       TreasuryEntryLine?     @relation("TreasuryEntryRealizedLine", fields: [realizedLineId], references: [id], onDelete: SetNull)
+  /// Part `LINE`: the amount (signed) that line expected, when realized: still known once the line is deleted.
+  realizedExpected   Decimal?               @db.Decimal(14, 4)
+  /// Also realizes what the lines of the forecast leave (part `REST`), paid with nothing left for it: the occurrence settled.
+  realizedWithRest   Boolean                @default(false)
   /// Forecast only: the actual entries realizing its occurrences (those occurrences take place, no longer expected).
   realizations       TreasuryEntry[]        @relation("TreasuryRealizations")
+  /// Forecast only: the lines of actual entries realizing its occurrences (as `realizations`).
+  lineRealizations   TreasuryEntryLine[]    @relation("TreasuryLineRealizations")
   /// Archived: hidden by default and read only until restored.
   archivedAt         DateTime?
   createdAt          DateTime               @default(now())
@@ -2701,6 +2747,7 @@ model TreasuryEntry {
   @@index([clientId])
   @@index([counterpartyId])
   @@index([realizedForecastId])
+  @@index([realizedLineId])
   @@index([workspaceId])
 }
 

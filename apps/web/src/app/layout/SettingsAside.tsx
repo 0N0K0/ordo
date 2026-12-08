@@ -36,7 +36,7 @@ export function SettingsAside({ onContainer, resize }: SettingsAsideProps) {
           <XIcon aria-hidden />
         </IconAction>
       </Group>
-      <ScrollArea type="auto" className={classes.body}>
+      <ScrollArea type="auto" className={classes.body} classNames={{ viewport: classes.viewport }}>
         <div ref={onContainer} className={classes.content} />
       </ScrollArea>
     </AppShell.Aside>

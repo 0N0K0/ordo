@@ -427,76 +427,79 @@ export function MailComposer({ options, onDone }: { options: ComposeOptions; onD
           ))}
         </Group>
       )}
-      <Group justify="space-between">
-        <FileButton multiple onChange={(picked) => setFiles([...files, ...picked])}>
-          {(props) => (
-            <ActionButton priority="secondary" icon={<PaperclipIcon aria-hidden />} {...props}>
-              Joindre des fichiers
-            </ActionButton>
-          )}
-        </FileButton>
-        <Group gap="sm">
-          <ActionButton priority="secondary" icon={<XIcon aria-hidden />} onClick={requestClose}>
-            Fermer
-          </ActionButton>
-          <Popover opened={scheduling} onChange={setScheduling} position="top-end" shadow="md" withinPortal={false} trapFocus>
-            <Popover.Target>
-              <ActionButton
-                priority="secondary"
-                icon={<ClockCountdownIcon aria-hidden />}
-                disabled={!account || recipients.length === 0 || invalid}
-                loading={schedule.isPending}
-                onClick={() => setScheduling((open) => !open)}
-              >
-                Programmer
-              </ActionButton>
-            </Popover.Target>
-            <Popover.Dropdown>
-              <Stack gap="xs" w={260}>
-                <Text size="sm" fw={600}>
-                  Envoyer plus tard
-                </Text>
-                {schedulePresets().map((preset) => (
-                  <ActionButton
-                    key={preset.label}
-                    priority="secondary"
-                    size="xs"
-                    justify="space-between"
-                    icon={<ClockIcon aria-hidden />}
-                    onClick={() => void scheduleAt(preset.at)}
-                    after={
-                      <Text size="xs" c="dimmed">
-                        {fmt.dateTimeShort(preset.at)}
-                      </Text>
-                    }
-                  >
-                    {preset.label}
-                  </ActionButton>
-                ))}
-                <DateTimeField
-                  label="Date et heure"
-                  placeholder="Choisir…"
-                  minInstant={earliestSchedule(now)}
-                  day={sendAt?.day ?? null}
-                  time={sendAt?.time ?? null}
-                  onChange={(day, time) => {
-                    setSendAt(day && time ? { day, time } : null);
-                    setSendAtError(null);
-                  }}
-                  error={sendAtError}
-                  popoverProps={{ withinPortal: false }}
-                />
-                <ActionButton size="xs" icon={<ClockIcon aria-hidden />} disabled={!sendAt} onClick={() => sendAt && scheduleChosen(scheduleInstant(sendAt.day, sendAt.time))}>
-                  Programmer l’envoi
+      <FormActions
+        onCancel={requestClose}
+        cancelLabel="Fermer"
+        submitLabel="Envoyer"
+        submitIcon={<PaperPlaneTiltIcon aria-hidden />}
+        onSubmit={() => void submit()}
+        loading={send.isPending}
+        disabled={!account || recipients.length === 0 || invalid}
+        secondary={
+          <>
+            <FileButton multiple onChange={(picked) => setFiles([...files, ...picked])}>
+              {(props) => (
+                <ActionButton priority="secondary" icon={<PaperclipIcon aria-hidden />} {...props}>
+                  Joindre des fichiers
                 </ActionButton>
-              </Stack>
-            </Popover.Dropdown>
-          </Popover>
-          <ActionButton icon={<PaperPlaneTiltIcon aria-hidden />} loading={send.isPending} disabled={!account || recipients.length === 0 || invalid} onClick={() => void submit()}>
-            Envoyer
-          </ActionButton>
-        </Group>
-      </Group>
+              )}
+            </FileButton>
+            <Popover opened={scheduling} onChange={setScheduling} position="top-start" shadow="md" withinPortal={false} trapFocus>
+              <Popover.Target>
+                <ActionButton
+                  priority="secondary"
+                  icon={<ClockCountdownIcon aria-hidden />}
+                  disabled={!account || recipients.length === 0 || invalid}
+                  loading={schedule.isPending}
+                  onClick={() => setScheduling((open) => !open)}
+                >
+                  Programmer
+                </ActionButton>
+              </Popover.Target>
+              <Popover.Dropdown>
+                <Stack gap="xs" w={260}>
+                  <Text size="sm" fw={600}>
+                    Envoyer plus tard
+                  </Text>
+                  {schedulePresets().map((preset) => (
+                    <ActionButton
+                      key={preset.label}
+                      priority="secondary"
+                      size="xs"
+                      justify="space-between"
+                      icon={<ClockIcon aria-hidden />}
+                      onClick={() => void scheduleAt(preset.at)}
+                      after={
+                        <Text size="xs" c="dimmed">
+                          {fmt.dateTimeShort(preset.at)}
+                        </Text>
+                      }
+                    >
+                      {preset.label}
+                    </ActionButton>
+                  ))}
+                  <DateTimeField
+                    label="Date et heure"
+                    placeholder="Choisir…"
+                    minInstant={earliestSchedule(now)}
+                    day={sendAt?.day ?? null}
+                    time={sendAt?.time ?? null}
+                    onChange={(day, time) => {
+                      setSendAt(day && time ? { day, time } : null);
+                      setSendAtError(null);
+                    }}
+                    error={sendAtError}
+                    popoverProps={{ withinPortal: false }}
+                  />
+                  <ActionButton size="xs" icon={<ClockIcon aria-hidden />} disabled={!sendAt} onClick={() => sendAt && scheduleChosen(scheduleInstant(sendAt.day, sendAt.time))}>
+                    Programmer l’envoi
+                  </ActionButton>
+                </Stack>
+              </Popover.Dropdown>
+            </Popover>
+          </>
+        }
+      />
     </Stack>
   );
 }

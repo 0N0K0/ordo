@@ -122,7 +122,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 ### Duplication
 
-`duplicateShoppingList` : refusée si archivée. La copie s'appelle « X (copie) » (coupée à 250 caractères en gardant le suffixe, `copyName`), ouverte, avec une copie de tous les éléments (dans l'ordre), **sans** tâche ni mouvement de trésorerie. Les éléments copiés (`copyOf`) ne sont pas achetés et n'ont ni date de péremption, ni « Facultatif », ni fiches d'origine, ni livraison ; leur lien au produit, leurs champs d'achat et leurs bénéficiaires sont gardés. La commande à distance n'est pas copiée.
+`duplicateShoppingList` : refusée si archivée. La copie garde le libellé, ouverte, avec une copie de tous les éléments (dans l'ordre), **sans** tâche ni mouvement de trésorerie. Les éléments copiés (`copyOf`) ne sont pas achetés et n'ont ni date de péremption, ni « Facultatif », ni fiches d'origine, ni livraison ; leur lien au produit, leurs champs d'achat et leurs bénéficiaires sont gardés. La commande à distance n'est pas copiée.
 
 ### Suppression d'une liste
 

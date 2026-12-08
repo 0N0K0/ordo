@@ -4,6 +4,11 @@
 /** Sizes of the texts: one maximum per kind of text, from @ordo/shared; for the shared code, the API and the web. */
 export const TEXT_SIZE_RULES = [
   {
+    // « Rapport (copie) »: a copy keeps the label of its original.
+    selector: "Literal[value=/\\(copie\\)/], TemplateElement[value.raw=/\\(copie\\)/]",
+    message: '« Dupliquer » garde le libellé de l’original, sans « (copie) ».',
+  },
+  {
     // z.string().max(300), z.string().trim().min(1).max(60): a length written by hand.
     selector:
       "CallExpression[callee.property.name='max'][arguments.0.type='Literal']:matches([callee.object.callee.object.name='z'][callee.object.callee.property.name='string'], [callee.object.callee.object.callee.object.name='z'][callee.object.callee.object.callee.property.name='string'], [callee.object.callee.object.callee.object.callee.object.name='z'][callee.object.callee.object.callee.object.callee.property.name='string'], [callee.object.callee.object.callee.object.callee.object.callee.object.name='z'][callee.object.callee.object.callee.object.callee.object.callee.property.name='string'])",

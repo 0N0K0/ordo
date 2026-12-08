@@ -9,7 +9,6 @@ import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-tabl
 import { openFormPanel } from '../../../components/panels/panels';
 import { archivedIds, archiveEntry, useSetArchived } from '../../../lib/archive';
 import { formCallbacks } from '../../../lib/form';
-import { copyName } from '../../../lib/text';
 import { useSetSavedCountdownLinks } from '../../countdowns/api';
 import { useCountdownMenuEntries } from '../../countdowns/hooks/use-saved-countdowns';
 import { fetchLostOnDelete } from '../../time/api';
@@ -143,7 +142,7 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
     !readOnly &&
       onDuplicated &&
       rowMenuEntry(
-        duplicateRowsAction([{ ...dayFields, label: copyName(fields.label), recurrence: recurring ? null : (fields.recurrence ?? null) }], {
+        duplicateRowsAction([{ ...dayFields, recurrence: recurring ? null : (fields.recurrence ?? null) }], {
           duplicate: async (copy: CalendarEventInput) => {
             const id = await create.mutateAsync({ input: copy });
             // The copy launches the same saved timers.

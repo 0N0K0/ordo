@@ -5,7 +5,6 @@ import type { Recurrence, TreasuryAllocationInput } from '@ordo/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
 import { cachedItem } from '../../../api/mutation';
-import { copyName } from '../../../lib/text';
 import { treasuryKey, useTreasuryMutations, type ForecastEntry, type TreasuryEntry } from '../api';
 import { newSplitLine, type LineLink, type LineValues } from './lines';
 import { directionOf, storedRepetition } from '@ordo/shared';
@@ -38,6 +37,8 @@ export interface EntryValues extends Record<string, unknown> {
   recurrence: Recurrence | null;
   allocations: TreasuryAllocationInput[];
   linkedEntryIds: string[];
+  /** Lines of other entries linked to it as a whole (a new entry made from a line: its compensation); none: unchanged. */
+  linkedLineIds?: string[];
   libraryDocumentIds: string[];
   projectResourceIds: string[];
   /** Split of the amount: values relative to the direction (signed when saved). */
@@ -77,6 +78,7 @@ export function entryValues(entry: TreasuryEntry | ForecastEntry | undefined, de
       amount: allocation.amount,
     })),
     linkedEntryIds: (entry?.linkedEntries ?? []).map((item) => item.id),
+    linkedLineIds: (entry?.linkedByLines ?? []).map((line) => line.id),
     libraryDocumentIds: (entry?.documents ?? []).filter((document) => document.source === 'LIBRARY').map((document) => document.id),
     projectResourceIds: (entry?.documents ?? []).filter((document) => document.source === 'PROJECT').map((document) => document.id),
     // A stored amount is signed; edited, it is relative to the direction of the entry.
@@ -93,6 +95,8 @@ export function entryValues(entry: TreasuryEntry | ForecastEntry | undefined, de
         categoryIds: line.categoryIds,
         contextId: line.contextId ?? null,
         projectId: line.projectId ?? null,
+        counterpartyId: line.counterpartyId ?? null,
+        url: line.url ?? '',
         libraryDocumentIds: line.documents.filter((document) => document.source === 'LIBRARY').map((document) => document.id),
         projectResourceIds: line.documents.filter((document) => document.source === 'PROJECT').map((document) => document.id),
         linkedLineIds: line.linkedLines.map((linked) => linked.id),
@@ -129,7 +133,9 @@ export function linesChange(values: EntryValues, lines: LineValues[], linked: Li
       categoryIds: line.categoryIds.length ? line.categoryIds : values.categoryIds,
       contextId: line.contextId ?? values.contextId,
       projectId: line.projectId ?? values.projectId,
-      ...(index === 0 ? { libraryDocumentIds: values.libraryDocumentIds, projectResourceIds: values.projectResourceIds, linkedEntryIds: values.linkedEntryIds, links: linked } : {}),
+      ...(index === 0
+        ? { libraryDocumentIds: values.libraryDocumentIds, projectResourceIds: values.projectResourceIds, linkedEntryIds: values.linkedEntryIds, linkedLineIds: values.linkedLineIds ?? [], links: linked }
+        : {}),
     })),
     categoryIds: [],
     contextId: null,
@@ -137,6 +143,7 @@ export function linesChange(values: EntryValues, lines: LineValues[], linked: Li
     libraryDocumentIds: [],
     projectResourceIds: [],
     linkedEntryIds: [],
+    linkedLineIds: [],
   };
 }
 
@@ -156,7 +163,7 @@ export function useEntryCellSave() {
 }
 
 /**
- * « Dupliquer » of an entry or a forecast: its copy saved at once, « … (copie) », settling no document
+ * « Dupliquer » of an entry or a forecast: its copy saved at once, same label, settling no document
  * (the original already does) and with lines of its own, then its form opens.
  * @param {(entry: TreasuryEntry | ForecastEntry) => void} open Opens the form of the copy.
  * @returns {DuplicateOptions<TreasuryEntry | ForecastEntry, string>} « Dupliquer ».
@@ -166,7 +173,7 @@ export function useEntryDuplicate(open: (entry: TreasuryEntry | ForecastEntry) =
   const queryClient = useQueryClient();
   return {
     duplicate: (entry) =>
-      createEntry.mutateAsync(entryPayload({ ...entryValues(entry, { status: entry.status, copy: true, accountId: entry.accountId }), label: copyName(entry.label) }) as never),
+      createEntry.mutateAsync(entryPayload(entryValues(entry, { status: entry.status, copy: true, accountId: entry.accountId })) as never),
     done: 'Mouvement dupliqué.',
     open: (id) => {
       const copy = cachedItem(queryClient, treasuryKey, id, (data: unknown) => (Array.isArray(data) ? (data as (TreasuryEntry | ForecastEntry)[]) : undefined));

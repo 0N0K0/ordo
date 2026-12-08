@@ -2,7 +2,7 @@ import { signedText } from '../../../components/money/signed-text';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { memberOrRelation, memberOrRelationKey, memberRelationOptions, parsePersonKey, ME_KEY } from '../../../components/people/people-keys';
 import { unarchived } from '../../../lib/archive';
-import { Group, Text } from '@mantine/core';
+import { Group, Stack, Text } from '@mantine/core';
 import { TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
 import { splitAmounts, type TreasuryLineMode, fromCents } from '@ordo/shared';
 import { DataTable } from '../../../components/data-table/table/DataTable';
@@ -12,11 +12,13 @@ import { useDataView } from '../../../components/data-table/views/use-data-view'
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { categoryOptions, categorySetItems } from '../lib/categories';
-import { ContextCell, DocumentsCell, LinksCell, ProjectCell } from './entry-cells';
-import type { AnyEntry, EntryEnv, EntryUpdate } from '../lib/entry-env';
+import { ContextCell, CounterpartyCell, DocumentsCell, LinksCell, ProjectCell, RealizedForecastLink } from './entry-cells';
+import { EntryUrl } from './EntryUrl';
+import { compensationEntry } from '../lib/open-compensation';
+import { entryLinks, type AnyEntry, type EntryEnv, type EntryUpdate } from '../lib/entry-env';
 import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { entryValues, linesChange } from '../lib/entry-values';
-import { equalShares, linkKey, newSplitLine, valueInMode, type LineLink, type LineValues } from '../lib/lines';
+import { equalShares, linkKey, newSplitLine, symmetricLinks, valueInMode, type LineValues } from '../lib/lines';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 import { relationWords } from '../../../components/people/people-options';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -48,7 +50,13 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
   const { amounts, remainder } = splitAmounts(entry.amount, entry.lines);
   const sign = entry.amount < 0 ? -1 : 1;
   const { perso } = useActiveWorkspace();
-  const rows: LineRow[] = values.lines.map((line, index) => ({ index, line, amount: fromCents(amounts[index]), documents: entry.lines[index]?.documents ?? [] }));
+  const rows: LineRow[] = values.lines.map((line, index) => ({
+    index,
+    line,
+    amount: fromCents(amounts[index]),
+    documents: entry.lines[index]?.documents ?? [],
+    realized: entry.lines[index] ?? null,
+  }));
   const view = useDataView({ tableKey: 'treasury-entry-lines', getKey: lineKey, columns: lineColumns(env), rows, title: `Répartition de ${entry.label}` });
   const members = env.settings?.treasuryMembers ?? [];
   const createCategory = useCategoryCreator(env.settings?.treasuryCategories ?? []);
@@ -61,8 +69,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
    * @returns {void}
    */
   const setLines = (lines: LineValues[]) => {
-    const linked: LineLink[] = entry.linkedEntries.map((item) => ({ kind: 'entry', id: item.id, entryLabel: item.label, date: item.date, label: null, amount: item.amount }));
-    save(entry, linesChange(values, lines, linked));
+    save(entry, linesChange(values, lines, entryLinks(entry)));
   };
 
   /**
@@ -118,7 +125,8 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
    */
   const saveLines = (changed: LineRow[], changeFor: (row: LineRow) => Partial<LineValues>) => {
     const byIndex = new Map(changed.map((row) => [row.index, changeFor(row)]));
-    save(entry, { lines: values.lines.map((line, position) => (byIndex.has(position) ? { ...line, ...byIndex.get(position) } : line)) });
+    // Links between its own lines, the same on both sides.
+    save(entry, { lines: symmetricLinks(values.lines, values.lines.map((line, position) => (byIndex.has(position) ? { ...line, ...byIndex.get(position) } : line))) });
   };
   const cellLabelOf = bulkCellLabels(view, (row) => row.line.label ?? `Ligne ${row.index + 1}`);
   const bulk = bulkSaver<LineRow, Partial<LineValues>>(view, (row, change) => saveLines([row], () => change), saveLines);
@@ -171,13 +179,31 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
       actions={(row) => (
         <RowActions
           name={row.line.label ?? `Ligne ${row.index + 1}`}
-          items={[{ label: 'Retirer', icon: <TrashIcon aria-hidden />, danger: true, onClick: () => removeLine(row) }]}
+          items={[
+            // A line saved: the compensation is linked to it.
+            row.line.id !== null && compensationEntry(entry, { id: row.line.id, label: row.line.label, amount: row.amount, categoryIds: row.line.categoryIds }),
+            { label: 'Retirer', icon: <TrashIcon aria-hidden />, danger: true, onClick: () => removeLine(row) },
+          ]}
         />
       )}
       cells={(row) => {
         const { line } = row;
         return {
-          label: <EditableText value={line.label} label={cellLabelOf('label', row, 'Libellé')} nullable onSave={(label) => saveLine('label', row, { label })} />,
+          label: (
+            <Stack gap={0}>
+              <EditableText value={line.label} label={cellLabelOf('label', row, 'Libellé')} nullable onSave={(label) => saveLine('label', row, { label })} />
+              {row.realized && <RealizedForecastLink entry={row.realized} />}
+            </Stack>
+          ),
+          counterparty: (
+            <CounterpartyCell value={line.counterpartyId} env={env} label={cellLabelOf('counterparty', row, 'Tiers')} onSave={(counterpartyId) => saveLine('counterparty', row, { counterpartyId })} />
+          ),
+          url: (
+            <Group gap={4} wrap="nowrap">
+              <EditableText value={line.url || null} label={cellLabelOf('url', row, 'Lien')} nullable onSave={(url) => saveLine('url', row, { url: url ?? '' })} />
+              <EntryUrl url={line.url} label={line.label ?? entry.label} />
+            </Group>
+          ),
           whom: (
             <EditableSelect
               value={whomKey(line) === ME ? null : whomKey(line)}
@@ -271,6 +297,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
             <LinksCell
               links={line.links}
               entryId={entry.id}
+              lineId={line.id}
               lines
               label={cellLabelOf('links', row, 'Mouvements liés')}
               onSave={(links) =>

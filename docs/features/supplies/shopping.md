@@ -181,7 +181,7 @@ Menu de la liste (page et table des listes, `ListActionsMenu`) :
 
 Bouton « Mode collecte » : vue plein écran (`StoreMode`) pour faire les courses au pouce.
 
-- En-tête : nom de la liste, « N à acheter · M sur T achetés », bouton « Quitter le mode collecte ».
+- En-tête, toujours visible en haut de l’écran : nom de la liste, « N à acheter · M sur T achetés », bouton « Quitter le mode collecte ».
 - Commande à distance : d'abord une section par livraison avec ses éléments à recevoir, « À retirer » / « À livrer », la fenêtre de dates, le lieu, un lien « Suivi », et un bouton « Réceptionnée » (toast « Livraison réceptionnée. », ses éléments sont cochés achetés et proposés pour le stock).
 - Puis une section par magasin (dans l'ordre des magasins, puis « Sans magasin »), et dans chaque magasin l'arbre des catégories. Chaque titre se replie et porte le nombre d'éléments restant (vert à 0).
 - Chaque élément est une grande ligne (avec sa quantité) commençant par un grand bouton d'état « Acheté » (rond gris vide « À acheter », rond vert coché « Acheté » ; infobulle « Marquer comme acheté » / « Marquer comme à acheter ») ; un tap sur le bouton ou n'importe où sur la ligne bascule ; acheté, il propose l'ajout au stock si besoin.

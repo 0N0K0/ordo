@@ -1933,6 +1933,8 @@ export type TreasuryEntryInput = {
   /** Split of the amount (none when omitted from a new entry); one field, replaced as a whole. */
   lines?: Array<TreasuryEntryLineInput> | null | undefined;
   linkedEntryIds?: Array<string | number> | null | undefined;
+  /** Lines of other entries linked to it as a whole (it has no lines); omitted: those it has. */
+  linkedLineIds?: Array<string | number> | null | undefined;
   methodId?: string | number | null | undefined;
   note?: string | null | undefined;
   projectId?: string | number | null | undefined;
@@ -1949,6 +1951,8 @@ export type TreasuryEntryInput = {
 export type TreasuryEntryLineInput = {
   categoryIds?: Array<string | number> | null | undefined;
   contextId?: string | number | null | undefined;
+  /** Payer or payee of the line: a counterparty. */
+  counterpartyId?: string | number | null | undefined;
   date?: string | null | undefined;
   /** Line kept (its links from other entries stay); none for a new line. */
   id?: string | number | null | undefined;
@@ -1956,7 +1960,7 @@ export type TreasuryEntryLineInput = {
   libraryDocumentIds?: Array<string | number> | null | undefined;
   /** Other entries, without lines. */
   linkedEntryIds?: Array<string | number> | null | undefined;
-  /** Lines of other entries. */
+  /** Other lines: of other entries, or of the same entry. */
   linkedLineIds?: Array<string | number> | null | undefined;
   loan?: boolean | null | undefined;
   memberId?: string | number | null | undefined;
@@ -1965,6 +1969,8 @@ export type TreasuryEntryLineInput = {
   projectResourceIds?: Array<string | number> | null | undefined;
   /** Relation it is for, instead of a member. */
   relationId?: string | number | null | undefined;
+  /** Page about it on the internet (an online order…). */
+  url?: string | null | undefined;
   value: number;
 };
 
@@ -1988,6 +1994,8 @@ export type TreasuryEntryPatch = {
   /** Split of the amount (none when omitted from a new entry); one field, replaced as a whole. */
   lines?: Array<TreasuryEntryLineInput> | null | undefined;
   linkedEntryIds?: Array<string | number> | null | undefined;
+  /** Lines of other entries linked to it as a whole (it has no lines); omitted: those it has. */
+  linkedLineIds?: Array<string | number> | null | undefined;
   methodId?: string | number | null | undefined;
   note?: string | null | undefined;
   projectId?: string | number | null | undefined;
@@ -2033,6 +2041,12 @@ export type TreasuryPaymentMethodPatch = {
   label?: string | null | undefined;
   outgoing?: boolean | null | undefined;
 };
+
+/** Part of an occurrence realized: all of it, a line of the forecast, or what its lines leave. */
+export type TreasuryRealizedPart =
+  | 'LINE'
+  | 'REST'
+  | 'WHOLE';
 
 export type TreasuryRelationInput = {
   /** Birth date: YYYY-MM-DD, or --MM-DD when the year is not known. Its birthday shows in the calendar (query birthdays). Empty: none. */
@@ -5569,7 +5583,7 @@ export type DeleteTimeEntryMutationVariables = Exact<{
 
 export type DeleteTimeEntryMutation = { deleteTimeEntry: boolean };
 
-export type TreasuryEntryFieldsFragment = { id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> };
+export type TreasuryEntryFieldsFragment = { id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, realizedPartLabel: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string, lineId: string | null, entryLabel: string, part: TreasuryRealizedPart, partLineId: string | null, partLabel: string | null, partExpected: number | null, partWithRest: boolean }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, counterpartyId: string | null, url: string | null, realizedDate: string | null, realizedPartLabel: string | null, realizedForecast: { id: string, label: string } | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> };
 
 export type TreasuryAccountsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -5583,19 +5597,19 @@ export type TreasuryEntriesQueryVariables = Exact<{
 }>;
 
 
-export type TreasuryEntriesQuery = { treasuryEntries: Array<{ id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> }> };
+export type TreasuryEntriesQuery = { treasuryEntries: Array<{ id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, realizedPartLabel: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string, lineId: string | null, entryLabel: string, part: TreasuryRealizedPart, partLineId: string | null, partLabel: string | null, partExpected: number | null, partWithRest: boolean }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, counterpartyId: string | null, url: string | null, realizedDate: string | null, realizedPartLabel: string | null, realizedForecast: { id: string, label: string } | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> }> };
 
 export type TreasuryEntryQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type TreasuryEntryQuery = { treasuryEntry: { id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> } | null };
+export type TreasuryEntryQuery = { treasuryEntry: { id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, realizedPartLabel: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string, lineId: string | null, entryLabel: string, part: TreasuryRealizedPart, partLineId: string | null, partLabel: string | null, partExpected: number | null, partWithRest: boolean }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, counterpartyId: string | null, url: string | null, realizedDate: string | null, realizedPartLabel: string | null, realizedForecast: { id: string, label: string } | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> } | null };
 
 export type ForecastEntriesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ForecastEntriesQuery = { forecastEntries: Array<{ id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> }> };
+export type ForecastEntriesQuery = { forecastEntries: Array<{ id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, realizedPartLabel: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string, lineId: string | null, entryLabel: string, part: TreasuryRealizedPart, partLineId: string | null, partLabel: string | null, partExpected: number | null, partWithRest: boolean }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, counterpartyId: string | null, url: string | null, realizedDate: string | null, realizedPartLabel: string | null, realizedForecast: { id: string, label: string } | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> }> };
 
 export type TreasuryProjectionQueryVariables = Exact<{
   today: string;
@@ -5618,7 +5632,7 @@ export type TreasuryEntrySearchQueryVariables = Exact<{
 }>;
 
 
-export type TreasuryEntrySearchQuery = { treasuryEntrySearch: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus, accountLabel: string, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number }> }> };
+export type TreasuryEntrySearchQuery = { treasuryEntrySearch: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus, recurrence: unknown, accountLabel: string, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number }> }> };
 
 export type CreateTreasuryCategoryMutationVariables = Exact<{
   input: TreasuryCategoryInput;
@@ -5730,7 +5744,7 @@ export type UpdateTreasuryEntryMutationVariables = Exact<{
 }>;
 
 
-export type UpdateTreasuryEntryMutation = { updateTreasuryEntry: { id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> } };
+export type UpdateTreasuryEntryMutation = { updateTreasuryEntry: { id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, realizedPartLabel: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string, lineId: string | null, entryLabel: string, part: TreasuryRealizedPart, partLineId: string | null, partLabel: string | null, partExpected: number | null, partWithRest: boolean }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, counterpartyId: string | null, url: string | null, realizedDate: string | null, realizedPartLabel: string | null, realizedForecast: { id: string, label: string } | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> } };
 
 export type DeleteTreasuryEntryMutationVariables = Exact<{
   id: string | number;
@@ -5744,10 +5758,34 @@ export type RealizeTreasuryForecastMutationVariables = Exact<{
   occurrence: string;
   date: string;
   amount: number;
+  intoEntryId?: string | number | null | undefined;
+  partLineIds?: Array<string | number> | string | number | null | undefined;
+  partRest?: boolean | null | undefined;
 }>;
 
 
 export type RealizeTreasuryForecastMutation = { realizeTreasuryForecast: string };
+
+export type MoveTreasuryEntriesIntoSplitMutationVariables = Exact<{
+  entryIds: Array<string | number> | string | number;
+  targetId: string | number;
+  copy?: boolean | null | undefined;
+}>;
+
+
+export type MoveTreasuryEntriesIntoSplitMutation = { moveTreasuryEntriesIntoSplit: { id: string, label: string } };
+
+export type GroupTreasuryEntriesMutationVariables = Exact<{
+  entryIds: Array<string | number> | string | number;
+  accountId: string | number;
+  date: string;
+  label: string;
+  amount: number;
+  copy?: boolean | null | undefined;
+}>;
+
+
+export type GroupTreasuryEntriesMutation = { groupTreasuryEntries: { id: string, label: string } };
 
 export type InvoiceTreasuryCategoriesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -7176,10 +7214,18 @@ export const TreasuryEntryFieldsFragmentDoc = new TypedDocumentString(`
     label
   }
   realizedDate
+  realizedPartLabel
   realizations {
     id
     date
     occurrence
+    lineId
+    entryLabel
+    part
+    partLineId
+    partLabel
+    partExpected
+    partWithRest
   }
   lines {
     id
@@ -7193,6 +7239,14 @@ export const TreasuryEntryFieldsFragmentDoc = new TypedDocumentString(`
     categoryIds
     contextId
     projectId
+    counterpartyId
+    url
+    realizedForecast {
+      id
+      label
+    }
+    realizedDate
+    realizedPartLabel
     documents {
       ...LinkedDocumentFields
     }
@@ -13215,10 +13269,18 @@ fragment TreasuryEntryFields on TreasuryEntry {
     label
   }
   realizedDate
+  realizedPartLabel
   realizations {
     id
     date
     occurrence
+    lineId
+    entryLabel
+    part
+    partLineId
+    partLabel
+    partExpected
+    partWithRest
   }
   lines {
     id
@@ -13232,6 +13294,14 @@ fragment TreasuryEntryFields on TreasuryEntry {
     categoryIds
     contextId
     projectId
+    counterpartyId
+    url
+    realizedForecast {
+      id
+      label
+    }
+    realizedDate
+    realizedPartLabel
     documents {
       ...LinkedDocumentFields
     }
@@ -13321,10 +13391,18 @@ fragment TreasuryEntryFields on TreasuryEntry {
     label
   }
   realizedDate
+  realizedPartLabel
   realizations {
     id
     date
     occurrence
+    lineId
+    entryLabel
+    part
+    partLineId
+    partLabel
+    partExpected
+    partWithRest
   }
   lines {
     id
@@ -13338,6 +13416,14 @@ fragment TreasuryEntryFields on TreasuryEntry {
     categoryIds
     contextId
     projectId
+    counterpartyId
+    url
+    realizedForecast {
+      id
+      label
+    }
+    realizedDate
+    realizedPartLabel
     documents {
       ...LinkedDocumentFields
     }
@@ -13427,10 +13513,18 @@ fragment TreasuryEntryFields on TreasuryEntry {
     label
   }
   realizedDate
+  realizedPartLabel
   realizations {
     id
     date
     occurrence
+    lineId
+    entryLabel
+    part
+    partLineId
+    partLabel
+    partExpected
+    partWithRest
   }
   lines {
     id
@@ -13444,6 +13538,14 @@ fragment TreasuryEntryFields on TreasuryEntry {
     categoryIds
     contextId
     projectId
+    counterpartyId
+    url
+    realizedForecast {
+      id
+      label
+    }
+    realizedDate
+    realizedPartLabel
     documents {
       ...LinkedDocumentFields
     }
@@ -13606,6 +13708,7 @@ export const TreasuryEntrySearchDocument = new TypedDocumentString(`
     label
     amount
     status
+    recurrence
     accountLabel
     lines {
       id
@@ -13735,10 +13838,18 @@ fragment TreasuryEntryFields on TreasuryEntry {
     label
   }
   realizedDate
+  realizedPartLabel
   realizations {
     id
     date
     occurrence
+    lineId
+    entryLabel
+    part
+    partLineId
+    partLabel
+    partExpected
+    partWithRest
   }
   lines {
     id
@@ -13752,6 +13863,14 @@ fragment TreasuryEntryFields on TreasuryEntry {
     categoryIds
     contextId
     projectId
+    counterpartyId
+    url
+    realizedForecast {
+      id
+      label
+    }
+    realizedDate
+    realizedPartLabel
     documents {
       ...LinkedDocumentFields
     }
@@ -13798,15 +13917,45 @@ export const DeleteTreasuryEntryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<DeleteTreasuryEntryMutation, DeleteTreasuryEntryMutationVariables>;
 export const RealizeTreasuryForecastDocument = new TypedDocumentString(`
-    mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!) {
+    mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {
   realizeTreasuryForecast(
     id: $id
     occurrence: $occurrence
     date: $date
     amount: $amount
+    intoEntryId: $intoEntryId
+    partLineIds: $partLineIds
+    partRest: $partRest
   )
 }
     `) as unknown as TypedDocumentString<RealizeTreasuryForecastMutation, RealizeTreasuryForecastMutationVariables>;
+export const MoveTreasuryEntriesIntoSplitDocument = new TypedDocumentString(`
+    mutation MoveTreasuryEntriesIntoSplit($entryIds: [ID!]!, $targetId: ID!, $copy: Boolean) {
+  moveTreasuryEntriesIntoSplit(
+    entryIds: $entryIds
+    targetId: $targetId
+    copy: $copy
+  ) {
+    id
+    label
+  }
+}
+    `) as unknown as TypedDocumentString<MoveTreasuryEntriesIntoSplitMutation, MoveTreasuryEntriesIntoSplitMutationVariables>;
+export const GroupTreasuryEntriesDocument = new TypedDocumentString(`
+    mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {
+  groupTreasuryEntries(
+    entryIds: $entryIds
+    accountId: $accountId
+    date: $date
+    label: $label
+    amount: $amount
+    copy: $copy
+  ) {
+    id
+    label
+  }
+}
+    `) as unknown as TypedDocumentString<GroupTreasuryEntriesMutation, GroupTreasuryEntriesMutationVariables>;
 export const InvoiceTreasuryCategoriesDocument = new TypedDocumentString(`
     query InvoiceTreasuryCategories {
   invoiceTreasuryCategories {

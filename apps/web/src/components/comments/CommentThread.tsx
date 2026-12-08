@@ -150,6 +150,7 @@ export function CommentThread({ comments, loading = false, actions, suggestions,
       ) : (
         <>
           <MarkdownEditor label="Ajouter un commentaire" value={body} onChange={setBody} suggestions={suggestions} minRows={3} placeholder="Écrivez un commentaire…" onSubmitShortcut={submit} />
+          {/* eslint-disable-next-line no-restricted-syntax -- the send button of the comment composer, by its editor: an edit in place in the thread, not the foot of a form. */}
           <Group justify="flex-end">
             <ActionButton icon={<ChatCircleTextIcon aria-hidden />} onClick={submit} loading={actions.adding} disabled={!body.trim()}>
               Commenter

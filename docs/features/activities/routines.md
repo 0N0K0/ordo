@@ -113,7 +113,7 @@ Une routine se déplace par glisser-déposer, comme une tâche : avant une autre
 - « Ajouter une sous-routine ».
 - « Reporter au lendemain », « Reporter, changer l'horaire ou annuler… » et « Annuler » (quand une occurrence peut être déplacée ; « Annuler » confirmé : elle reste affichée, barrée, avec ses commentaires, toast avec « Annuler ») ; une occurrence annulée (« Ma journée ») : « Rétablir ».
 - « Héritage… » (une sous-routine) : comme sur la sélection, ci-dessous.
-- « Dupliquer » (enregistrée tout de suite, « … (copie) », avec ses sous-routines ; un ancien lien hors de l'arborescence de projets de la routine n'est pas copié) ; toast « Routine dupliquée. », puis le panneau de la copie s'ouvre.
+- « Dupliquer » (enregistrée tout de suite, au même libellé, avec ses sous-routines ; un ancien lien hors de l'arborescence de projets de la routine n'est pas copié) ; toast « Routine dupliquée. », puis le panneau de la copie s'ouvre.
 - « Transformer en tâche » (désactivé sur une routine qui a des sous-routines, infobulle « Une routine qui a des sous-routines ne devient pas une tâche. »).
 - « Archiver » / « Restaurer ».
 - « Supprimer la routine » (la routine elle-même, pas une occurrence).
@@ -187,7 +187,7 @@ Disposition commune aux panneaux des tâches, des routines et des évènements (
 
 Quand la routine existe : dans « Ressources », les fiches et la liste à cocher de l'occurrence en cours (voir [Fiches](../supplies/sheets.md)) ; en bas de la colonne principale, les commentaires de l'occurrence ouverte (« Commentaires du 12 nov. 2026 ») : celle cliquée dans l'agenda (« Ouvrir la routine »), sinon l'occurrence en cours, à défaut la suivante, à défaut la première. La colonne « Commentaires » compte ceux de cette même occurrence.
 
-Valeurs par défaut d'une nouvelle routine : tous les jours à partir d'aujourd'hui, un moment sans horaire. Une sous-routine hérite de sa parente le projet, les catégories, la priorité (pas le type, comme une sous-tâche), les assignés, les bénéficiaires, le lieu et tout son « quand » (première fois, répétition, cas, moments, exceptions, condition, « Ouverture »), montrés grisés avec « Hérité de « … » » tant qu’ils ne sont pas changés (voir [Héritage](../../business-rules/activities/routines.md#héritage)) ; ses occurrences (agenda, « à faire », état, rappels) suivent ceux de sa parente, et changent quand ils changent. Une copie s'appelle « … (copie) », et ses sous-routines sont copiées avec elle (pas ses coches ni son temps).
+Valeurs par défaut d'une nouvelle routine : tous les jours à partir d'aujourd'hui, un moment sans horaire. Une sous-routine hérite de sa parente le projet, les catégories, la priorité (pas le type, comme une sous-tâche), les assignés, les bénéficiaires, le lieu et tout son « quand » (première fois, répétition, cas, moments, exceptions, condition, « Ouverture »), montrés grisés avec « Hérité de « … » » tant qu’ils ne sont pas changés (voir [Héritage](../../business-rules/activities/routines.md#héritage)) ; ses occurrences (agenda, « à faire », état, rappels) suivent ceux de sa parente, et changent quand ils changent. Une copie garde le libellé, et ses sous-routines sont copiées avec elle (pas ses coches ni son temps).
 
 Sous les trajets, une ligne résume « Partir à 8 h 05 (trajet et 15 min sur place) · retour vers 9 h 00 » quand la routine a un seul moment et un trajet aller.
 

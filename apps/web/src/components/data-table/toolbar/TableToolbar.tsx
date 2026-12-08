@@ -3,9 +3,10 @@ import { CloseButton, Collapse, Divider, Group, Popover, Stack, Text, TextInput,
 import { ArrowCounterClockwiseIcon, ColumnsIcon, FloppyDiskIcon, FunnelIcon, MagnifyingGlassIcon, SlidersHorizontalIcon, SortAscendingIcon } from '@phosphor-icons/react';
 import { FoldHeading } from '../../actions/FoldHeading';
 import { useState, type ReactNode } from 'react';
-import { usePublishedHeight } from '../views/published-height';
+import { usePublishedHeight } from '../../../hooks/use-published-height';
 import { SubSection } from '../../page/SubSection';
 import { ActionButton } from '../../actions/ActionButton';
+import classes from './TableToolbar.module.css';
 
 import { UnsavedIndicator, UNSAVED_CHANGES } from '../views/UnsavedIndicator';
 
@@ -123,8 +124,8 @@ interface TableOptionsProps {
 }
 
 /**
- * « Options » menu of a table, the same everywhere: the unsaved changes of its view (at the top), its display, its
- * columns (folded under a display, the list is long), its exports.
+ * « Options » menu of a table, the same everywhere: the unsaved changes of its view (at the top, kept there while the
+ * menu scrolls), its display, its columns (folded under a display, the list is long), its exports.
  * @param {TableOptionsProps} props Component props.
  * @returns {JSX.Element} Menu.
  */
@@ -172,7 +173,8 @@ export function TableOptions({ dirty = false, onSave, onRevert, display, columns
         <Popover.Dropdown style={{ overflowY: 'auto' }}>
           <Stack gap="sm">
             {dirty && (
-              <>
+              // At the top of the menu while it scrolls (the columns unfolded): always at hand.
+              <Stack gap="sm" className={classes.unsaved}>
                 <Text size="sm" c="orange">
                   {UNSAVED_CHANGES}
                 </Text>
@@ -185,7 +187,7 @@ export function TableOptions({ dirty = false, onSave, onRevert, display, columns
                   </ActionButton>
                 </Group>
                 {sections.length > 0 && <Divider />}
-              </>
+              </Stack>
             )}
             {sections.map((section, index) => (
               // eslint-disable-next-line no-restricted-syntax -- fixed sections of the menu: its place is its key.

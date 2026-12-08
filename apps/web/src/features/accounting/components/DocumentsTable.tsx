@@ -142,6 +142,8 @@ interface DocumentsTableProps {
   empty: string;
   /** Views made the first time the table is shown. Optional. Default = this year, last year, all. */
   first?: FirstTableView[];
+  /** Actions of the bar of the table, after its views (« Nouveau document »). Optional. */
+  actions?: ReactNode;
 }
 
 /**
@@ -151,7 +153,7 @@ interface DocumentsTableProps {
  * @param {DocumentsTableProps} props Component props.
  * @returns {JSX.Element} Table.
  */
-export function DocumentsTable({ tableKey, projectId = null, title, documents, imported = [], showType, showClient = true, empty, first = DOCUMENT_VIEWS }: DocumentsTableProps) {
+export function DocumentsTable({ tableKey, projectId = null, title, documents, imported = [], showType, showClient = true, empty, first = DOCUMENT_VIEWS, actions }: DocumentsTableProps) {
   const navigate = useNavigate();
   const importedMutations = useImportedDocumentMutations();
   const { remove } = importedMutations;
@@ -330,7 +332,7 @@ export function DocumentsTable({ tableKey, projectId = null, title, documents, i
     <DataTable
       view={view}
       framed
-      bar={{ searchLabel: 'Rechercher (numéro, client, objet)' }}
+      bar={{ searchLabel: 'Rechercher (numéro, client, objet)', actions }}
       selectionLabel={(count) => selectedLabel(count, ['document', 'documents'], false)}
       selectionActions={(rows, clear) => {
         const ordo = rows.flatMap((row) => (row.kind === 'ordo' ? [row.document] : []));

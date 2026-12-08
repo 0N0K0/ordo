@@ -352,7 +352,7 @@ Source : `duplicateTask` (« Dupliquer » : la copie est enregistrée tout de su
 
 - Copie tous les champs (libellé, description, projet, statut, priorité, type, effort, « Durée », dates, « Ouverture » / « Échéance », rappels, temps morts, condition de créneaux, horaires, lieu et son point, liens, parent, jalon, sprints), les assignés, bénéficiaires, étiquettes, minuteurs enregistrés, documents (ceux de projet de sa propre arborescence) et les liens de blocage et de relation de sa propre arborescence de projets (un ancien lien hors d’elle, gardé tant que la tâche ne change pas d’arborescence, n’est pas copié). **Pas** les commentaires, ni l’état fermé, ni le lien GitHub.
 - La copie est ouverte ; une copie dont le statut est « Annulé » est fermée comme annulée par la [règle de l’espace](task-automations.md#règles-du-statut--annulé-), comme toute tâche créée avec ce statut.
-- La copie s’appelle « … (copie) » (`copyName`, 250 caractères au plus) ; elle est placée sous le même parent, à la fin de l’ordre manuel ; elle reçoit un nouveau numéro (base).
+- La copie garde le libellé de l’original ; elle est placée sous le même parent, à la fin de l’ordre manuel ; elle reçoit un nouveau numéro (base).
 - Avec `includeSubtasks`, le sous-arbre est copié niveau par niveau sous la copie (les sous-tâches copiées gardent leur libellé, assignés, bénéficiaires, étiquettes et sprints, pas leurs liens de blocage ou de relation). Les sous-tâches archivées ne sont pas copiées, ni les leurs.
 - Une tâche archivée n’est pas copiée (« Élément archivé : restaurez-le pour le modifier. »). Écran : voir [Tâches › Fermer, dupliquer, transférer, archiver, supprimer](../../features/activities/tasks.md#fermer-dupliquer-transférer-archiver-supprimer).
 

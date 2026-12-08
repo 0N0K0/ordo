@@ -101,7 +101,7 @@ Mise en page de la zone connectée (`AppShell` Mantine), une fois l'espace connu
 - Contenu (`AppShell.Main`) : la page (`Outlet`, pleine largeur), puis `TaskPanel` (la tâche de `?task=…`, par-dessus toute page) et `SidePanelHost` (formulaires du panneau latéral).
 - Pendant un redimensionnement : `data-resizing` (curseur `col-resize`, pas de sélection ni d'animation).
 
-Styles (`AppLayout.module.css`) : marges horizontales de page `--page-gutter` 16 px (téléphone), 32 px (tablette, 48em), 48 px (bureau, 70em) ; l'aside des réglages se pose par-dessus la page (ombre `xl`) sans la rétrécir ; classes `phoneOnly` et `fromTablet`.
+Styles (`AppLayout.module.css`) : marges horizontales de page `--page-gutter` 16 px (téléphone), 32 px (tablette, 48em), 48 px (bureau, 70em) ; `--onoko-sticky-top` sur le contenu : où colle en haut de la page ce qui y reste pendant qu'elle défile (la barre d'un tableau), sous l'en-tête de l'app (sous les onglets de la page quand ils collent, `PageTabs`) ; l'aside des réglages se pose par-dessus la page (ombre `xl`) sans la rétrécir ; classes `phoneOnly` et `fromTablet`.
 
 ### En-tête
 
@@ -121,7 +121,7 @@ Styles (`AppLayout.module.css`) : marges horizontales de page `--page-gutter` 16
   - `PageAddContext` : contexte `{ addDay, setAddDay }` (`null` sur une page sans jour) ;
   - `usePageAddDay()` : le jour de la page affichée, lu par `QuickActions` ;
   - `useProvideAddDay(addDay)` : la page le pose tant qu'elle est affichée (retiré en la quittant ; nul tant que ses données chargent). Utilisé par `MyDayPage`.
-- `PageSettings` : composant qu'une page rend pour déclarer ses réglages : pose le titre (retiré au démontage) et, quand ils sont ouverts, dessine `children` dans l'aside par un portail ; les réglages restent dans l'arbre de la page (son état, ses données). Utilisé par ~15 pages (projets, trésorerie, tâches, stock, achats, fiches, routines, chronos, alarmes, mails, facturation…). Voir [Fonctionnalités : réglages](../features/cross-cutting/settings.md).
+- `PageSettings` : composant qu'une page rend pour déclarer ses réglages : pose le titre (retiré au démontage) et, quand ils sont ouverts, dessine `children` dans l'aside par un portail, dans `InDialogContext` (les boutons de leurs formulaires restent en bas de l'aside pendant qu'il défile, `DialogFooter`) ; les réglages restent dans l'arbre de la page (son état, ses données). Utilisé par ~15 pages (projets, trésorerie, tâches, stock, achats, fiches, routines, chronos, alarmes, mails, facturation…). Voir [Fonctionnalités : réglages](../features/cross-cutting/settings.md).
 - `SettingsAside` : aside de droite : poignée de redimensionnement à gauche (pas sur téléphone, où il prend toute la largeur), en-tête `PanelTitle` (titre, ou « Paramètres ») + bouton « Fermer les paramètres », corps défilant où la page dessine ses réglages.
 - `SettingsOverlay` : voile sur le contenu pendant que les réglages sont ouverts (l'en-tête et la navigation restent utilisables) ; un clic dessus ou Échap ferme les réglages (Échap ignoré si un dialogue, une liste ou un menu est ouvert par-dessus). Couleur `--onoko-overlay-color` (tirée des tokens de couleur), fondu de 150 ms.
 
@@ -146,7 +146,8 @@ Styles (`AppLayout.module.css`) : marges horizontales de page `--page-gutter` 16
 - `reveal.css` : un élément `[data-reveal]` (actions de ligne, poignée, case) reste caché jusqu'au survol, au focus ou au menu ouvert de son hôte `[data-reveal-host]` ; toujours visible sur écran tactile.
 - `drop.css` (couche `states`) : futur parent d'un élément glissé (`[data-drop-target]` dans un tableau, `[data-drop='INSIDE']` dans un arbre) teinté et encadré de la couleur primaire.
 - `tabs.css` : les onglets horizontaux restent sur une ligne et défilent de côté quand la place manque (sauf les onglets de page `PageTabs`) ; la ligne sous les onglets est dessinée par la liste.
-- `dialogs.css` : `overflow-y: auto !important` sur le contenu des modales et le corps du panneau latéral, la partie qui y défile (les gestionnaires de mots de passe mettent `overflow: visible` en style en ligne).
+- `dialogs.css` : `overflow-y: auto !important` sur le contenu des modales et le corps du panneau latéral, la partie qui y défile (les gestionnaires de mots de passe mettent `overflow: visible` en style en ligne). ; `scroll-padding-block-end: var(--onoko-dialog-footer-room, 0px)` sur les mêmes (la hauteur réelle du pied, publiée par `DialogFooter` sur ce qui défile au-dessus de lui) : un champ atteint au clavier défile au-dessus du pied, pas dessous (la barre des paramètres fait de même sur sa zone qui défile, `SettingsAside.module.css`).
+- `scroll.css` : `scroll-padding-block-start` de la page (`html`) : l’en-tête de l’app, et en densité large les onglets de la page (`--onoko-page-tabs-height`) et la barre d’un tableau de la page (`--onoko-table-bar-height`, sa hauteur réelle) : un champ ou une cellule atteint au clavier défile sous ce qui colle en haut, pas dessous.
 
 ## Conventions
 
