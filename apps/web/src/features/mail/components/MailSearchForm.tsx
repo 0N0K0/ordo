@@ -76,7 +76,8 @@ export function MailSearchForm({ search, initial, onDone }: { search?: MailSearc
           <SegmentedControl
             data={[
               { value: 'inbox', label: 'Réception' },
-              { value: 'all', label: 'Tous (hors corbeille, spam, brouillons, envoyés)' },
+              // The mails of a project: its sent mails too.
+              { value: 'all', label: criteria.projectId ? 'Tous (hors corbeille, spam, brouillons)' : 'Tous (hors corbeille, spam, brouillons, envoyés)' },
               ...(criteria.scope === 'folder' && criteria.folder ? [{ value: 'folder', label: `Dossier ${criteria.folder}` }] : []),
             ]}
             value={values.scope}

@@ -409,10 +409,10 @@ export interface DemoEntryLine {
   documents?: string[];
 }
 
-/** Settings of a treasury: accounts, categories (by direction, under a parent), payment methods, counterparties. */
+/** Settings of a treasury: accounts, categories (one tree, under a parent), payment methods, counterparties. */
 export interface DemoTreasury {
   accounts: { key: string; label: string; opening: number; openedOn: string }[];
-  categories: { label: string; direction: 'IN' | 'OUT'; parent?: string }[];
+  categories: { label: string; parent?: string }[];
   methods: { label: string; incoming: boolean; outgoing: boolean }[];
   counterparties: string[];
 }
@@ -428,7 +428,9 @@ export interface DemoContext {
 /** Budget of a month (repeated), for a category, maybe a member, a relation or a context. */
 export interface DemoBudget {
   category: string;
+  /** Money in expected (its amount stored positive); money out allowed when omitted (stored negative). */
   direction?: 'IN' | 'OUT';
+  /** Size of the amount, positive. */
   amount: number;
   /** First month: the month of this day. */
   from: string;

@@ -42,7 +42,7 @@ export const chart = (config: Partial<z.input<typeof chartConfigSchema>>) => toJ
  * @returns {ReturnType<typeof saveEntry>} Movement.
  */
 // eslint-disable-next-line no-restricted-syntax -- the helpers themselves.
-export const createEntry = (input: Parameters<typeof saveEntry>[0]) => saveEntry(input.lines?.length ? { ...input, categoryId: null } : input);
+export const createEntry = (input: Parameters<typeof saveEntry>[0]) => saveEntry(input.lines?.length ? { ...input, categoryIds: [] } : input);
 
 /** Fields of a movement the fixtures leave empty (no value date, client, counterparty, project, note, repetition, links). */
 // eslint-disable-next-line no-restricted-syntax -- the helpers themselves.
@@ -210,36 +210,32 @@ export async function appAccount(): Promise<{ id: string; username: string }> {
 export const workspaceOf = async (kind: WorkspaceKind, label: string): Promise<Workspace> =>
   (await unscopedPrisma.workspace.findFirst({ where: { kind }, orderBy: BY_POSITION })) ?? (await createWorkspace({ label, kind }));
 
-/** Direction of a treasury category. */
-type Direction = 'IN' | 'OUT';
-
 /**
- * Maker of treasury categories (with sub-categories), and their ids by direction and label (« OUT:Repas »).
- * @returns {{ ids: Map<string, string>, category: Function }} Ids, and `category(label, direction, parent?)` that creates one.
+ * Maker of treasury categories (with sub-categories), and their ids by label.
+ * @returns {{ ids: Map<string, string>, category: Function }} Ids, and `category(label, parent?)` that creates one.
  */
 export function treasuryCategoryMaker() {
   const ids = new Map<string, string>();
   /**
-   * Creates a treasury category, under a parent of the same direction already made.
+   * Creates a treasury category, under a parent already made.
    * @param {string} label Label.
-   * @param {Direction} direction Direction.
    * @param {string} [parent] Label of the parent. Optional. Default = top level.
    * @returns {Promise<void>}
    */
-  const category = async (label: string, direction: Direction, parent?: string): Promise<void> => {
-    ids.set(`${direction}:${label}`, (await createTreasuryCategory({ label, direction, parentId: parent ? (ids.get(`${direction}:${parent}`) ?? null) : null })).id);
+  const category = async (label: string, parent?: string): Promise<void> => {
+    ids.set(label, (await createTreasuryCategory({ label, parentId: parent ? (ids.get(parent) ?? null) : null })).id);
   };
   return { ids, category };
 }
 
 /**
  * The treasury categories of the workspace, found by label.
- * @returns {Promise<(label: string, direction?: Direction) => string | null>} Id of a category by its label and direction (default: OUT).
+ * @returns {Promise<(label: string) => string[]>} The category of a label, as a set (empty when unknown).
  */
-export async function treasuryCategoryIds(): Promise<(label: string, direction?: Direction) => string | null> {
+export async function treasuryCategoryIds(): Promise<(label: string) => string[]> {
   // eslint-disable-next-line no-restricted-syntax -- the helper itself.
-  const categories = await prisma.treasuryCategory.findMany({ select: { id: true, label: true, direction: true } });
-  return (label, direction = 'OUT') => categories.find((item) => item.label === label && item.direction === direction)?.id ?? null;
+  const categories = await prisma.treasuryCategory.findMany({ select: { id: true, label: true } });
+  return (label) => categories.filter((item) => item.label === label).map((item) => item.id);
 }
 
 /**

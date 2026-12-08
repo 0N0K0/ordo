@@ -53,7 +53,7 @@ const treasuryAllocationSchema = z
   .refine((allocation) => Boolean(allocation.documentId) !== Boolean(allocation.importedDocumentId), 'Choisissez un document.');
 export type TreasuryAllocationInput = z.input<typeof treasuryAllocationSchema>;
 
-/** Directions of a treasury movement. */
+/** Directions of a treasury movement (its sign), and of a budget (the sign of its amount). */
 export const TREASURY_DIRECTIONS = ['IN', 'OUT'] as const;
 export type TreasuryDirection = (typeof TREASURY_DIRECTIONS)[number];
 
@@ -72,14 +72,43 @@ const label = requiredText();
 /** Name of a person (a counterparty, a relation). */
 const name = personNameSchema;
 
-/** Category of entries, for money in or out, possibly under a parent of the same direction. */
+/** Category of entries (one tree, for money in and out alike), possibly under a parent. */
 export const treasuryCategorySchema = z.object({
   label,
   color: optionalColorSchema.optional(),
-  direction: z.enum(TREASURY_DIRECTIONS),
   parentId: z.string().nullable(),
 });
 export type TreasuryCategoryInput = z.input<typeof treasuryCategorySchema>;
+
+/**
+ * Categories of an entry, a line, a budget or the payments of documents: a set (each once, in no order), possibly
+ * empty.
+ */
+export const treasuryCategoryIdsSchema = z
+  .array(z.string())
+  .max(50, '50 catégories maximum.')
+  .transform((ids) => [...new Set(ids)]);
+
+/**
+ * Key of a set of categories: the same set, the same key, whatever its order (a budget and what it compares with).
+ * @param {readonly string[]} ids Categories.
+ * @returns {string} Key.
+ */
+export function categorySetKey(ids: readonly string[]): string {
+  return [...new Set(ids)].sort().join(',');
+}
+
+/**
+ * Whether a movement (an entry, a line) counts in a budget: it has every category of the budget (others too, or not);
+ * a sub-category does not stand for its parent.
+ * @param {readonly string[]} movement Categories of the movement.
+ * @param {readonly string[]} budget Categories of the budget (at least one).
+ * @returns {boolean} Whether it counts.
+ */
+export function coversCategories(movement: readonly string[], budget: readonly string[]): boolean {
+  const own = new Set(movement);
+  return budget.length > 0 && budget.every((id) => own.has(id));
+}
 
 /** Payment method, usable for money in, out or both. */
 export const treasuryPaymentMethodSchema = z
@@ -114,7 +143,7 @@ const treasuryEntryLineSchema = z
     loan: z.boolean().default(false),
     /** Own day of the line (a purchase paid by a deferred debit card); none: the day of the entry. */
     date: daySchema().nullish(),
-    categoryId: z.string().nullable(),
+    categoryIds: treasuryCategoryIdsSchema.default([]),
     contextId: z.string().nullable(),
     projectId: z.string().nullish(),
     ...linkedDocumentsFields,
@@ -175,7 +204,10 @@ export type TreasuryContextInput = z.input<typeof treasuryContextSchema>;
 
 const monthSchema = z.string().regex(/^\d{4}-\d{2}$/, 'Mois invalide.');
 
-/** Budget of a month (possibly repeated) for a member, a context and a category. */
+/**
+ * Budget of a month (possibly repeated) for a member, a context and a set of categories; its amount is signed: money
+ * out allowed (negative), money in expected (positive).
+ */
 export const treasuryBudgetSchema = z
   .object({
     /** YYYY-MM. */
@@ -186,8 +218,10 @@ export const treasuryBudgetSchema = z
     relationId: z.string().nullish(),
     /** None: everyday spending. */
     contextId: z.string().nullable(),
-    categoryId: z.string({ error: 'La catégorie est requise.' }).min(1, 'La catégorie est requise.'),
-    amount: z.number({ error: 'Montant attendu.' }).positive('Montant positif attendu.').max(99_999_999, 'Montant trop grand.'),
+    /** At least one: it counts the movements having all of them. */
+    categoryIds: treasuryCategoryIdsSchema.refine((ids) => ids.length > 0, 'Choisissez au moins une catégorie.'),
+    /** Signed: negative for money out (spending allowed), positive for money in (income expected). */
+    amount: amount.refine((value) => value !== 0, 'Le montant ne peut pas être nul.'),
     /** Every n months; none: that month only. */
     repeatEvery: z.number().int().min(1).max(24).nullable(),
     /** Last month (YYYY-MM), included; none: no end. */
@@ -285,7 +319,9 @@ export const treasuryEntrySchema = z
     valueDate: daySchema().nullable(),
     label: requiredText(),
     amount: amount.refine((value) => value !== 0, 'Le montant ne peut pas être nul.'),
-    categoryId: z.string().nullable(),
+    categoryIds: treasuryCategoryIdsSchema.default([]),
+    /** Its context; none: everyday spending (a split entry has its contexts on its lines). */
+    contextId: z.string().nullable().default(null),
     methodId: z.string().nullable(),
     /** Payer or payee: a client or another counterparty, not both. */
     clientId: z.string().nullable(),
@@ -321,10 +357,11 @@ export const treasuryEntrySchema = z
     if (entry.clientId && entry.counterpartyId) {
       context.addIssue({ code: 'custom', path: ['counterpartyId'], message: 'Choisissez un client ou un tiers, pas les deux.' });
     }
-    // A split entry carries its category, project, links and documents on its lines.
+    // A split entry carries its categories, context, project, links and documents on its lines.
     if (entry.lines.length) {
       const onLines = 'Décomposé : à préciser sur les lignes.';
-      if (entry.categoryId) context.addIssue({ code: 'custom', path: ['categoryId'], message: onLines });
+      if (entry.categoryIds.length) context.addIssue({ code: 'custom', path: ['categoryIds'], message: onLines });
+      if (entry.contextId) context.addIssue({ code: 'custom', path: ['contextId'], message: onLines });
       if (entry.projectId) context.addIssue({ code: 'custom', path: ['projectId'], message: onLines });
       if (entry.linkedEntryIds.length) context.addIssue({ code: 'custom', path: ['linkedEntryIds'], message: onLines });
       if (entry.libraryDocumentIds.length || entry.projectResourceIds.length) context.addIssue({ code: 'custom', path: ['libraryDocumentIds'], message: onLines });

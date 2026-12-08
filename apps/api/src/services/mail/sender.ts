@@ -23,7 +23,7 @@ export interface SendMailInput extends MailFields {
  * @param {MailAccount} account Sending account.
  * @param {Pick<BuiltMessage, 'raw' | 'copy' | 'recipients' | 'references'>} message Message.
  * @param {string | null} projectId Project it was written from.
- * @returns {Promise<string[]>} Projects the sent mail was linked to.
+ * @returns {Promise<string[]>} Projects the sent mail was linked to (those whose copy failed left out).
  */
 export async function deliverMessage(account: MailAccount, message: Pick<BuiltMessage, 'raw' | 'copy' | 'recipients' | 'references'>, projectId: string | null): Promise<string[]> {
   try {
@@ -42,9 +42,13 @@ export async function deliverMessage(account: MailAccount, message: Pick<BuiltMe
       if (sent) await client.append(sent, message.copy, ['\\Seen']);
     }).catch((error: unknown) => console.warn('Copie dans « Envoyés » impossible.', error));
   }
-  const projectIds = await conversationProjects(message.references, projectId);
-  await copySentToProjects(message.copy, account.id, projectIds);
-  return projectIds;
+  // Its copies in the projects: a failure is logged, never an error of a mail already sent (sent again otherwise).
+  try {
+    return await copySentToProjects(message.copy, account.id, await conversationProjects(message.references, projectId));
+  } catch (error) {
+    console.warn('Copie dans les projets impossible.', error);
+    return [];
+  }
 }
 
 /**

@@ -1,5 +1,5 @@
 import { LabeledField } from '../../../components/inputs/LabeledField';
-import { SegmentedControl, Stack, Switch, TextInput } from '@mantine/core';
+import { SegmentedControl, Select, Stack, Switch, TextInput } from '@mantine/core';
 import { ACCOUNTING_DOCUMENT_TYPES, type ChartConfig } from '@ordo/shared';
 import { DOCUMENT_TYPE_LABELS } from '../../accounting/lib/labels';
 import { useDocumentStatuses } from '../../accounting/api/tracking';
@@ -7,14 +7,13 @@ import { useTreasuryAccounts, useTreasurySettings } from '../../treasury/api';
 import { useProjectTree } from '../../projects/api';
 import { clientItems } from '../../projects/lib/tree';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
-import { treeOptions, treeSelectProps } from '../../../components/tree/tree-select';
-import { categoryPaths, categoryTree } from '../../treasury/lib/categories';
+import { treeSelectProps } from '../../../components/tree/tree-select';
+import { categoryOptions } from '../../treasury/lib/categories';
 import { TaskFilterBuilder } from '../../tasks/components/TaskFilterBuilder';
 import { unarchived } from '../../../lib/archive';
 import { listSelectProps } from '../../../components/items/item-look';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { DIRECTION_PLURALS } from '../../treasury/lib/direction';
-import { parseTaggedKey, taggedKey } from '../../../lib/tagged-key';
 
 /** Filters of the records of a chart (or of one of its data sets), whatever its source. */
 type SourceFilterFields = Pick<ChartConfig, 'search' | 'filter' | 'includeArchived' | 'documents' | 'treasury'>;
@@ -68,32 +67,17 @@ function DocumentFilters({ config, change }: { config: Pick<ChartConfig, 'docume
 }
 
 /**
- * Filters of a treasury chart: accounts, categories, money in or out, expected movements.
- * @param {{ config: Pick<ChartConfig, 'documents' | 'treasury'>, change: SourceFilterChange }} props Configuration and update.
+ * Filters of a treasury chart: accounts, categories (a category keeps the movements of its sub-categories), the
+ * category detailed (when the axis or the series detail one), money in or out, expected movements.
+ * @param {{ config: Pick<ChartConfig, 'documents' | 'treasury'>, detail: boolean, change: SourceFilterChange }} props Configuration, whether a
+ *   category is detailed, and update.
  * @returns {JSX.Element} Filters.
  */
-function TreasuryFilters({ config, change }: { config: Pick<ChartConfig, 'documents' | 'treasury'>; change: SourceFilterChange }) {
+function TreasuryFilters({ config, detail, change }: { config: Pick<ChartConfig, 'documents' | 'treasury'>; detail: boolean; change: SourceFilterChange }) {
   const { data: accounts } = useTreasuryAccounts();
   const { data: settings } = useTreasurySettings();
-  // By full path (a category also keeps the movements of its sub-categories), in tree order under Entrées and Sorties.
   const all = settings?.treasuryCategories ?? [];
-  const paths = categoryPaths(all);
   const filter = config.treasury;
-  // Archived categories are no longer offered, but those chosen stay (by path).
-  const archivedPaths = new Set(all.filter((category) => category.archived).map((category) => paths.get(category.id)));
-  const categories = treeOptions(
-    [
-      { id: 'direction:IN', parentId: null, label: DIRECTION_PLURALS.IN, pathless: true },
-      { id: 'direction:OUT', parentId: null, label: DIRECTION_PLURALS.OUT, pathless: true },
-      ...categoryTree(all).map(({ category, path }) => ({
-        id: path,
-        parentId: category.parentId ? (paths.get(category.parentId) ?? null) : taggedKey('direction', category.direction),
-        label: category.label,
-        color: category.color,
-      })),
-    ],
-    (id) => parseTaggedKey(id)?.tag !== 'direction' && (!archivedPaths.has(id) || filter.categories.includes(id)),
-  );
   const set = (changes: Partial<ChartConfig['treasury']>) => change({ treasury: { ...filter, ...changes } });
   return (
     <Stack gap="sm">
@@ -104,7 +88,27 @@ function TreasuryFilters({ config, change }: { config: Pick<ChartConfig, 'docume
         value={filter.accountIds}
         onChange={(accountIds) => set({ accountIds })}
       />
-      <BatchMultiSelect label="Catégories" placeholder="Toutes" searchable {...treeSelectProps(categories)} value={filter.categories} onChange={(selected) => set({ categories: selected })} />
+      {/* In tree order; archived categories are no longer offered, but those chosen stay. */}
+      <BatchMultiSelect
+        label="Catégories"
+        placeholder="Toutes"
+        searchable
+        {...treeSelectProps(categoryOptions(all, undefined, filter.categories))}
+        value={filter.categories}
+        onChange={(selected) => set({ categories: selected })}
+      />
+      {detail && (
+        <Select
+          label="Catégorie à détailler"
+          description="Une part par combinaison de ses autres catégories (« Maison + Informatique », « … seul »)."
+          required
+          searchable
+          {...treeSelectProps(categoryOptions(all, undefined, filter.detailCategoryId))}
+          value={filter.detailCategoryId}
+          onChange={(detailCategoryId) => set({ detailCategoryId })}
+          error={filter.detailCategoryId ? undefined : 'Choisissez la catégorie à détailler.'}
+        />
+      )}
       <LabeledField label="Mouvements">
         <SegmentedControl
           data={[
@@ -131,14 +135,27 @@ function TreasuryFilters({ config, change }: { config: Pick<ChartConfig, 'docume
 
 /**
  * Filters of the records a chart (or one of its data sets) counts, by its source: search, task filter and archived tasks
- * (tasks), the document filters (billing) or the movement filters (treasury).
- * @param {{ source: ChartConfig['source'], config: SourceFilterFields, context: TaskContext, change: SourceFilterChange }} props Source, filters,
- *   task context and update.
+ * (tasks), the document filters (billing) or the movement filters (treasury, with the category detailed when the
+ * axis or the series is « Détail d’une catégorie »).
+ * @param {{ source: ChartConfig['source'], config: SourceFilterFields, detail?: boolean, context: TaskContext, change: SourceFilterChange }} props
+ *   Source, filters, whether a category is detailed (optional, default false), task context and update.
  * @returns {JSX.Element | null} Filters.
  */
-export function SourceFilters({ source, config, context, change }: { source: ChartConfig['source']; config: SourceFilterFields; context: TaskContext; change: SourceFilterChange }) {
+export function SourceFilters({
+  source,
+  config,
+  detail = false,
+  context,
+  change,
+}: {
+  source: ChartConfig['source'];
+  config: SourceFilterFields;
+  detail?: boolean;
+  context: TaskContext;
+  change: SourceFilterChange;
+}) {
   if (source === 'documents') return <DocumentFilters config={config} change={change} />;
-  if (source === 'treasury') return <TreasuryFilters config={config} change={change} />;
+  if (source === 'treasury') return <TreasuryFilters config={config} detail={detail} change={change} />;
   return (
     <>
       {/* Typed, saved on leaving it (an empty change). */}

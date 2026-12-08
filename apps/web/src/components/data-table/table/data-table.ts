@@ -211,6 +211,11 @@ export interface DataColumn<R> {
   align?: ColumnAlign;
   /** Total of the column in the footer, written as its values (an amount, a duration…). Optional. Default = a number. */
   formatTotal?: (value: number) => string;
+  /**
+   * Its values do not add up (a value counted in several rows): no total under it, in the footer nor in the groups.
+   * Optional. Default = a total can be chosen.
+   */
+  noTotal?: boolean;
   /** Text of the cell: exported, searched, and the name of its group. Optional: without, the column is left out of them. */
   text?: (row: R) => string;
   /** Content of its cells when the `cells` of the table leave the column out (a column shared by several tables). Optional. */

@@ -362,6 +362,15 @@ const RESTRICTED_SYNTAX = [
     selector: "JSXOpeningElement[name.name=/Table$/] > JSXAttribute[name.name=/^(groupTree|grouping|showEmpty)$/]",
     message: 'Regroupement d’un tableau : celui de sa vue seulement (« Grouper par ») ; un arbre de groupes se déclare sur la colonne (groupTree), sans groupes vides.',
   },
+  // The groups of a column of categories: categoryGroups (components/tree/category-tree), in tree order.
+  {
+    selector: "Property[key.name='groupTree'] > CallExpression[callee.property.name='map'][callee.object.callee.name=/^categor/]",
+    message: 'Groupes d’une colonne de catégories : categoryGroups(categories) (components/tree/category-tree).',
+  },
+  {
+    selector: "Property[key.name='groupTree'] > CallExpression[callee.property.name='map'][callee.object.name=/^categor/]",
+    message: 'Groupes d’une colonne de catégories : categoryGroups(categories) (components/tree/category-tree).',
+  },
   {
     selector: "JSXAttribute[name.name='label'] Literal[value=/^Grouper par/]",
     message: '« Grouper par » est l’option de la vue du tableau (DataViewBar) : pas de contrôle de regroupement à côté.',

@@ -115,7 +115,7 @@ export async function loadPro(pro: DemoPro, { workspaceId, user, today, now }: {
   const documents = await seedLibrary(refs);
   const settings = await loadTreasurySettings(pro);
   // The payments of the invoices and the refunds of the credit notes go to these categories.
-  await setInvoiceCategories({ invoiceCategoryId: settings.category('Prestations', 'IN'), creditNoteCategoryId: settings.category('Remboursements clients', 'OUT') });
+  await setInvoiceCategories({ invoiceCategoryIds: settings.categoryIds('Prestations'), creditNoteCategoryIds: settings.categoryIds('Remboursements clients') });
   await loadTreasury(pro, refs, settings, today, documents);
   await seedAccounting(pro, refs, settings, today);
   await seedDashboards(refs);

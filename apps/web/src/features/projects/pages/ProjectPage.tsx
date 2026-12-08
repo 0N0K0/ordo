@@ -387,7 +387,7 @@ export function ProjectPage() {
           <ProjectResourcesPanel projectId={project.id} />
         </PageTabs.Panel>
         <PageTabs.Panel value="mail">
-          <ProjectMailsPanel projectId={project.id} />
+          <ProjectMailsPanel projectId={project.id} archived={project.archived} />
         </PageTabs.Panel>
       </PageTabs>
       {/* Settings of the tab shown, milestones and sprints (tasks tab), contributors, GitHub and the project itself: in the settings sidebar. */}

@@ -6,6 +6,7 @@ import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { currentWorkspaceId } from '../../workspace-context';
 import { requirePro } from '../workspaces/workspaces';
 import { checkedPatch, givenColumns } from '../core/patch';
+import { ID_ONLY, idsOf } from '../core/relations';
 
 /**
  * The user's business profile (created empty on first access).
@@ -17,18 +18,18 @@ export async function getCompanyProfile(): Promise<CompanyProfile> {
 
 /** Treasury categories set for the payments of invoices (money in) and the refunds of credit notes (money out). */
 export interface InvoiceCategories {
-  invoiceCategoryId: string | null;
-  creditNoteCategoryId: string | null;
+  invoiceCategoryIds: string[];
+  creditNoteCategoryIds: string[];
 }
 
 /**
- * Treasury categories set for the payments of invoices and the refunds of credit notes (none: no category).
+ * Treasury categories set for the payments of invoices and the refunds of credit notes, each a set (none: no category).
  * @returns {Promise<InvoiceCategories>} Categories.
  */
 export async function invoiceCategories(): Promise<InvoiceCategories> {
   // eslint-disable-next-line no-restricted-syntax -- invoiceCategories itself.
-  const company = await prisma.companyProfile.findFirst({ select: { invoiceCategoryId: true, creditNoteCategoryId: true } });
-  return { invoiceCategoryId: company?.invoiceCategoryId ?? null, creditNoteCategoryId: company?.creditNoteCategoryId ?? null };
+  const company = await prisma.companyProfile.findFirst({ select: { invoiceCategories: ID_ONLY, creditNoteCategories: ID_ONLY } });
+  return { invoiceCategoryIds: idsOf(company?.invoiceCategories ?? []), creditNoteCategoryIds: idsOf(company?.creditNoteCategories ?? []) };
 }
 
 /**
@@ -40,7 +41,7 @@ export async function invoiceCategories(): Promise<InvoiceCategories> {
 export async function updateCompanyProfile(changes: Partial<CompanyProfileInput>): Promise<CompanyProfile> {
   requirePro('société');
   const profile = await getCompanyProfile();
-  const { id: _id, workspaceId: _workspace, updatedAt: _updatedAt, logoId: _logoId, invoiceCategoryId: _invoice, creditNoteCategoryId: _creditNote, ...fields } = profile;
+  const { id: _id, workspaceId: _workspace, updatedAt: _updatedAt, logoId: _logoId, ...fields } = profile;
   const stored = { ...fields, address: fields.address as CompanyProfileInput['address'], iban: fields.iban ?? '', bic: fields.bic ?? '' };
   const { values } = checkedPatch(companyProfileSchema, stored, changes);
   return prisma.companyProfile.update({ where: { workspaceId: currentWorkspaceId() }, data: givenColumns({ ...values, address: values.address ?? undefined }, changes) });

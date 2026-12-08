@@ -211,7 +211,7 @@ function Contexts() {
   const { perso } = useActiveWorkspace();
   /**
    * Deletes a context: « Sert de contexte au budget » unchecked on its kind, as in the form of the kind (the kind and
-   * its éphémérides stay; refused while lines or budgets have it).
+   * its éphémérides stay; refused while entries, lines or budgets have it).
    * @param {string} id Kind.
    * @returns {Promise<unknown>} Update.
    */
@@ -225,9 +225,11 @@ function Contexts() {
       <SettingsList
         {...kind}
         title="Contextes"
-        description={`Une même dépense ne compte pas pareil en vacances ou au quotidien. Une ligne sans contexte est du « ${EVERYDAY_CONTEXT} ». Chaque contexte est un type d’éphémérides de l’agenda ; vous le choisissez vous-même sur chaque ligne.`}
+        description={`Une même dépense ne compte pas pareil en vacances ou au quotidien. Un mouvement ou une ligne sans contexte est du « ${EVERYDAY_CONTEXT} ». Chaque contexte est un type d’éphémérides de l’agenda ; vous le choisissez vous-même sur chaque mouvement ou ligne.`}
         noun="le contexte"
         items={(types ?? []).filter((type) => type.budgetContext)}
+        // Entries, lines and budgets of this workspace having it, by its kind.
+        usage={new Map((settings?.treasuryContexts ?? []).map((context) => [context.scheduleTypeId, context.entryCount + context.lineCount + context.budgetCount]))}
         headerActions={
           <ActionButton priority="secondary" icon={<CalendarStarIcon aria-hidden />} hint="Les éphémérides, périodes des contextes" onClick={() => openSchedulesManager(perso, true)}>
             Périodes
@@ -237,7 +239,7 @@ function Contexts() {
         deleteMessage={(item) => (
           <>
             « {item.label} » ne sera plus un contexte du budget : son type d’éphémérides et ses éphémérides restent dans l’agenda, sans « Sert de contexte au budget » (à
-            recocher dans les types d’éphémérides). Refusé tant que des lignes ou des budgets l’ont.
+            recocher dans les types d’éphémérides). Refusé tant que des mouvements, des lignes ou des budgets l’ont.
           </>
         )}
         reversibleDelete={(item) => `« ${item.label} » n’est plus un contexte.`}

@@ -569,29 +569,30 @@ model Project {
   categories        ProjectCategory[]
   tasks             Task[]
 
-  milestones    Milestone[]
-  sprints       Sprint[]
-  githubLink    GithubProjectLink?
-  dashboards    Dashboard[]
-  taskViews     TaskView[]
+  milestones     Milestone[]
+  sprints        Sprint[]
+  githubLink     GithubProjectLink?
+  dashboards     Dashboard[]
+  taskViews      TaskView[]
   /// Contributors attached to the project (and, through it, to its sub-projects).
-  contributors  Contributor[]        @relation("ProjectContributors")
-  timeEntries   TimeEntry[]
-  alarms        Alarm[]
-  mails         MailMessage[]
-  events        CalendarEvent[]
-  sheets        Sheet[]
-  documents     AccountingDocument[]
-  resources     ProjectResource[]
-  imported      ImportedDocument[]
-  treasury      TreasuryEntry[]
+  contributors   Contributor[]        @relation("ProjectContributors")
+  timeEntries    TimeEntry[]
+  alarms         Alarm[]
+  mails          MailMessage[]
+  scheduledMails ScheduledMail[]
+  events         CalendarEvent[]
+  sheets         Sheet[]
+  documents      AccountingDocument[]
+  resources      ProjectResource[]
+  imported       ImportedDocument[]
+  treasury       TreasuryEntry[]
   /// Lines of split treasury entries attached to the project.
-  treasuryLines TreasuryEntryLine[]
+  treasuryLines  TreasuryEntryLine[]
   /// Routines whose tracked time goes to the project.
-  routines      Routine[]
+  routines       Routine[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId   String               @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace     Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId    String               @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace      Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([clientId])
   @@index([parentId])
@@ -1600,8 +1601,9 @@ model ScheduledMail {
   copy        Bytes
   recipients  String[]
   references  String[]
-  /// Project the mail was written from.
+  /// Project the mail was written from (deleted meanwhile: none, the mail still goes).
   projectId   String?
+  project     Project?            @relation(fields: [projectId], references: [id], onDelete: SetNull)
   status      ScheduledMailStatus @default(PENDING)
   error       String?
   sentAt      DateTime?
@@ -1612,6 +1614,7 @@ model ScheduledMail {
 
   @@index([status, sendAt])
   @@index([workspaceId])
+  @@index([projectId])
 }
 
 model MailFolderCursor {
@@ -1935,8 +1938,8 @@ model WorkSchedule {
 
 /// The user's business, shown on the accounting documents (a single row).
 model CompanyProfile {
-  id                   String            @id @default(cuid())
-  name                 String            @default("")
+  id                   String             @id @default(cuid())
+  name                 String             @default("")
   contact              String?
   /// Legal form (SASU, EURL, EI, micro-entreprise…).
   legalForm            String?
@@ -1949,39 +1952,37 @@ model CompanyProfile {
   activityCode         String?
   vatNumber            String?
   /// Off: "TVA non applicable" (franchise), no VAT on the documents.
-  vatApplicable        Boolean           @default(true)
+  vatApplicable        Boolean            @default(true)
   /// Mention printed when VAT does not apply.
-  vatExemptionText     String            @default("TVA non applicable, art. 293 B du CGI")
+  vatExemptionText     String             @default("TVA non applicable, art. 293 B du CGI")
   address              Json?
   email                String?
   phone                String?
   website              String?
   logoId               String?
-  logo                 Attachment?       @relation("CompanyLogo", fields: [logoId], references: [id], onDelete: SetNull)
+  logo                 Attachment?        @relation("CompanyLogo", fields: [logoId], references: [id], onDelete: SetNull)
   bankName             String?
   accountHolder        String?
   iban                 String?
   bic                  String?
   /// Defaults of new documents.
-  paymentTerms         String            @default("À 30 jours")
-  paymentDays          Int               @default(30)
-  paymentMethods       String            @default("Virement bancaire")
-  lateInterest         String            @default("Trois fois le taux d’intérêt légal")
+  paymentTerms         String             @default("À 30 jours")
+  paymentDays          Int                @default(30)
+  paymentMethods       String             @default("Virement bancaire")
+  lateInterest         String             @default("Trois fois le taux d’intérêt légal")
   /// Other mentions printed on every document.
-  otherMentions        String            @default("Pas d’escompte pour paiement anticipé.")
+  otherMentions        String             @default("Pas d’escompte pour paiement anticipé.")
   /// Label of the client's internal reference ("Référence dossier", "Bon de commande"…).
-  referenceLabel       String            @default("Référence dossier")
-  quoteValidityDays    Int               @default(30)
-  updatedAt            DateTime          @updatedAt
+  referenceLabel       String             @default("Référence dossier")
+  quoteValidityDays    Int                @default(30)
+  updatedAt            DateTime           @updatedAt
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  /// Treasury categories of the payments of invoices (money in) and of the refunds of credit notes (money out):
-  /// the budgets their expected and actual movements count in.
-  invoiceCategoryId    String?
-  invoiceCategory      TreasuryCategory? @relation("InvoiceCategory", fields: [invoiceCategoryId], references: [id], onDelete: SetNull)
-  creditNoteCategoryId String?
-  creditNoteCategory   TreasuryCategory? @relation("CreditNoteCategory", fields: [creditNoteCategoryId], references: [id], onDelete: SetNull)
-  workspaceId          String            @unique @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace            Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// Treasury categories of the payments of invoices (money in) and of the refunds of credit notes (money out), each
+  /// a set (none: out of budget): the budgets their expected and actual movements count in.
+  invoiceCategories    TreasuryCategory[] @relation("InvoiceCategories")
+  creditNoteCategories TreasuryCategory[] @relation("CreditNoteCategories")
+  workspaceId          String             @unique @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace            Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
 
 enum AccountingDocumentType {
@@ -2418,8 +2419,8 @@ model TreasuryEntryLine {
   loan             Boolean             @default(false)
   /// Own day of the line (a purchase paid by a deferred debit card): budgets and charts count it on that day.
   date             DateTime?           @db.Date
-  categoryId       String?
-  category         TreasuryCategory?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  /// Its categories, a set (none: no category).
+  categories       TreasuryCategory[]  @relation("TreasuryLineCategories")
   contextId        String?
   context          TreasuryContext?    @relation(fields: [contextId], references: [id], onDelete: SetNull)
   projectId        String?
@@ -2439,14 +2440,13 @@ model TreasuryEntryLine {
   @@index([entryId])
   @@index([memberId])
   @@index([relationId])
-  @@index([categoryId])
   @@index([contextId])
   @@index([projectId])
   @@index([workspaceId])
 }
 
 /// Context of spending ("Vacances", "Rentrée"…), not in a tree: the same purchase does not mean the same in two
-/// contexts. A line without context is everyday spending ("Quotidien"). It is a kind of éphémérides "Sert de contexte
+/// contexts. An entry (not split) or a line without context is everyday spending ("Quotidien"). It is a kind of éphémérides "Sert de contexte
 /// au budget" (its label, color, image, position and archiving), its éphémérides its periods: one row per workspace
 /// where it is a context (its own; every one when shared), which the lines and budgets of that workspace name.
 model TreasuryContext {
@@ -2454,6 +2454,7 @@ model TreasuryContext {
   scheduleTypeId String
   scheduleType   ScheduleType        @relation(fields: [scheduleTypeId], references: [id], onDelete: Cascade)
   createdAt      DateTime            @default(now())
+  entries        TreasuryEntry[]
   lines          TreasuryEntryLine[]
   budgets        TreasuryBudget[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -2508,40 +2509,39 @@ model TreasuryRelation {
   @@unique([workspaceId, contributorId])
 }
 
-/// Budget of a month for a member (none: the app user), a context (none: everyday spending) and a category (it
-/// covers its sub-categories that have none of their own); possibly repeated every n months.
+/// Budget of a month for a member (none: the app user), a context (none: everyday spending) and a set of categories
+/// (it counts the movements having all of them, not those of their sub-categories); possibly repeated every n months.
 model TreasuryBudget {
-  id          String            @id @default(cuid())
+  id          String             @id @default(cuid())
   /// First day of its (first) month.
-  month       DateTime          @db.Date
+  month       DateTime           @db.Date
   memberId    String?
-  member      Contributor?      @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  member      Contributor?       @relation(fields: [memberId], references: [id], onDelete: SetNull)
   /// Someone out of the team or household it is for (loan, gift…), instead of a member.
   relationId  String?
-  relation    TreasuryRelation? @relation(fields: [relationId], references: [id], onDelete: Cascade)
+  relation    TreasuryRelation?  @relation(fields: [relationId], references: [id], onDelete: Cascade)
   contextId   String?
-  context     TreasuryContext?  @relation(fields: [contextId], references: [id], onDelete: Cascade)
-  categoryId  String
-  category    TreasuryCategory  @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  /// Positive: money out (or in) allowed for the category, each month.
-  amount      Decimal           @db.Decimal(14, 4)
+  context     TreasuryContext?   @relation(fields: [contextId], references: [id], onDelete: Cascade)
+  /// At least one (checked by its service); deleting one of them deletes the budget (its service).
+  categories  TreasuryCategory[] @relation("TreasuryBudgetCategories")
+  /// Signed, each month: negative for money out allowed, positive for money in expected.
+  amount      Decimal            @db.Decimal(14, 4)
   /// Repeated every n months (none: that month only), until a month included (none: no end).
   repeatEvery Int?
-  repeatUntil DateTime?         @db.Date
+  repeatUntil DateTime?          @db.Date
   /// Archived: hidden by default and read only until restored.
   archivedAt  DateTime?
-  createdAt   DateTime          @default(now())
+  createdAt   DateTime           @default(now())
   /// Comments (markdown).
   comments    Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String            @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, month])
   @@index([memberId])
   @@index([relationId])
   @@index([contextId])
-  @@index([categoryId])
 }
 
 enum TreasuryEntryStatus {
@@ -2551,13 +2551,7 @@ enum TreasuryEntryStatus {
   FORECAST
 }
 
-/// Money in or out.
-enum TreasuryDirection {
-  IN
-  OUT
-}
-
-/// Category of the treasury entries, for money in or out, possibly under a parent category of the same direction.
+/// Category of the treasury entries, lines and budgets (one tree, for money in and out alike), possibly under a parent.
 model TreasuryCategory {
   id                 String              @id @default(cuid())
   label              String
@@ -2565,7 +2559,6 @@ model TreasuryCategory {
   iconId             String?
   icon               Icon?               @relation(fields: [iconId], references: [id], onDelete: SetNull)
   color              String?
-  direction          TreasuryDirection
   parentId           String?
   parent             TreasuryCategory?   @relation("TreasuryCategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
   children           TreasuryCategory[]  @relation("TreasuryCategoryTree")
@@ -2574,12 +2567,12 @@ model TreasuryCategory {
   /// Archived: hidden by default and read only until restored.
   archivedAt         DateTime?
   createdAt          DateTime            @default(now())
-  entries            TreasuryEntry[]
-  lines              TreasuryEntryLine[]
-  budgets            TreasuryBudget[]
+  entries            TreasuryEntry[]     @relation("TreasuryEntryCategories")
+  lines              TreasuryEntryLine[] @relation("TreasuryLineCategories")
+  budgets            TreasuryBudget[]    @relation("TreasuryBudgetCategories")
   /// Invoicing settings giving it to the payments of invoices, or to the refunds of credit notes.
-  invoiceProfiles    CompanyProfile[]    @relation("InvoiceCategory")
-  creditNoteProfiles CompanyProfile[]    @relation("CreditNoteCategory")
+  invoiceProfiles    CompanyProfile[]    @relation("InvoiceCategories")
+  creditNoteProfiles CompanyProfile[]    @relation("CreditNoteCategories")
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId        String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -2648,8 +2641,11 @@ model TreasuryEntry {
   label              String
   /// Signed amount: positive for money in.
   amount             Decimal                @db.Decimal(14, 4)
-  categoryId         String?
-  category           TreasuryCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  /// Its categories, a set (none: no category; a split entry has them on its lines).
+  categories         TreasuryCategory[]     @relation("TreasuryEntryCategories")
+  /// Its context (none: everyday spending, « Quotidien »); a split entry has its contexts on its lines.
+  contextId          String?
+  context            TreasuryContext?       @relation(fields: [contextId], references: [id], onDelete: SetNull)
   methodId           String?
   method             TreasuryPaymentMethod? @relation(fields: [methodId], references: [id], onDelete: SetNull)
   /// Payer or payee: a client, or another counterparty.
@@ -2700,7 +2696,7 @@ model TreasuryEntry {
 
   @@index([accountId, date])
   @@index([status, date])
-  @@index([categoryId])
+  @@index([contextId])
   @@index([methodId])
   @@index([clientId])
   @@index([counterpartyId])

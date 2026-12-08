@@ -431,7 +431,7 @@ export async function deleteDocument(id: string): Promise<void> {
 }
 
 /** Seller as printed: the company profile without its links to other rows (its logo is the document's `logoId`). */
-export type Seller = Omit<CompanyProfile, 'id' | 'workspaceId' | 'updatedAt' | 'logoId' | 'invoiceCategoryId' | 'creditNoteCategoryId'>;
+export type Seller = Omit<CompanyProfile, 'id' | 'workspaceId' | 'updatedAt' | 'logoId'>;
 export type Buyer = Awaited<ReturnType<typeof buyerSnapshot>>;
 
 /**
@@ -441,7 +441,7 @@ export type Buyer = Awaited<ReturnType<typeof buyerSnapshot>>;
 export async function sellerSnapshot(): Promise<Seller> {
   const company = await getCompanyProfile();
   // Treasury settings are no part of the documents; the logo is kept by the document itself (`logoId`).
-  const { id: _id, workspaceId: _workspace, updatedAt: _updatedAt, logoId: _logo, invoiceCategoryId: _invoice, creditNoteCategoryId: _creditNote, ...fields } = company;
+  const { id: _id, workspaceId: _workspace, updatedAt: _updatedAt, logoId: _logo, ...fields } = company;
   return fields;
 }
 

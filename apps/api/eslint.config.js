@@ -210,7 +210,7 @@ const API_SYNTAX_RULES = [
     message: 'Utiliser findActive(prisma.x, id, « X ») (services/core/archive) : introuvable ou archivé, en une aide.',
   },
   {
-    selector: "CallExpression[callee.object.property.name='companyProfile']:has(Property[key.name='invoiceCategoryId'][value.value=true])",
+    selector: "CallExpression[callee.object.property.name='companyProfile'][callee.property.name=/^find/]:has(Property[key.name=/^(invoiceCategories|creditNoteCategories)$/])",
     message: 'Utiliser invoiceCategories() (services/accounting/company).',
   },
   {

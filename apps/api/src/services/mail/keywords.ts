@@ -42,3 +42,22 @@ export async function messageIdsOf(client: ImapFlow, uids: number[]): Promise<Ma
   }
   return ids;
 }
+
+/** Message-IDs looked for in one IMAP search. */
+const IDS_PER_SEARCH = 25;
+
+/**
+ * UIDs of the messages of the open folder having one of these Message-IDs (their header searched, a few at a time:
+ * one "or" per search).
+ * @param {ImapFlow} client Client with the folder open.
+ * @param {readonly string[]} messageIds Message-IDs (without angle brackets).
+ * @returns {Promise<number[]>} UIDs found.
+ */
+export async function uidsByMessageIds(client: ImapFlow, messageIds: readonly string[]): Promise<number[]> {
+  const uids = new Set<number>();
+  for (let start = 0; start < messageIds.length; start += IDS_PER_SEARCH) {
+    const headers = messageIds.slice(start, start + IDS_PER_SEARCH).map((id) => ({ header: { 'message-id': id } }));
+    for (const uid of ((await client.search(headers.length > 1 ? { or: headers } : headers[0]!, { uid: true })) || []) as number[]) uids.add(uid);
+  }
+  return [...uids];
+}

@@ -2,7 +2,7 @@ import { signedText } from '../../../components/money/signed-text';
 import { IconAction } from '../../../components/actions/IconAction';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { Badge, Group, Popover, Stack, Text } from '@mantine/core';
-import { type LinkedDocumentIds, type Recurrence, storedRepetition } from '@ordo/shared';
+import { EVERYDAY_CONTEXT, type LinkedDocumentIds, type Recurrence, storedRepetition } from '@ordo/shared';
 import { ArrowSquareOutIcon, LinkIcon, ReceiptIcon } from '@phosphor-icons/react';
 import { ellipsis } from '../../../lib/text';
 import { useState } from 'react';
@@ -24,6 +24,9 @@ import { payerKey, payerOfKey, type AnyEntry, type EntryDocument, type EntryEnv,
 import { DocumentsPicker } from '../../documents/components/DocumentsPicker';
 import { FoldHeading } from '../../../components/actions/FoldHeading';
 import { documentPath } from '../../../app/pages';
+import { itemSelectProps } from '../../../components/items/item-look';
+import { createInPanel } from '../../../components/settings/create-settings-item';
+import { ContextForm } from './TeamPanel';
 
 /**
  * Payer or payee of an entry, chosen in place among the clients and counterparties.
@@ -41,6 +44,26 @@ export function PayerCell({ entry, env, label, save }: { entry: AnyEntry; env: E
  */
 export function ProjectCell({ value, env, label, onSave }: { value: string | null; env: EntryEnv; label: string; onSave: (projectId: string | null) => void }) {
   return <EditableSelect value={value} label={label} nullable {...treeSelectProps(env.projects)} onSave={onSave} />;
+}
+
+/**
+ * Context of an entry (not split) or of a line, chosen in place (none: « Quotidien »); what is typed can be created
+ * (its form in the side panel).
+ * @param {{ value: string | null, env: EntryEnv, label: string, onSave: (contextId: string | null) => void }} props Component props.
+ * @returns {JSX.Element} Cell.
+ */
+export function ContextCell({ value, env, label, onSave }: { value: string | null; env: EntryEnv; label: string; onSave: (contextId: string | null) => void }) {
+  return (
+    <EditableSelect
+      value={value}
+      label={label}
+      nullable
+      placeholder={EVERYDAY_CONTEXT}
+      {...itemSelectProps(env.settings?.treasuryContexts ?? [], value)}
+      onCreate={(contextLabel) => createInPanel('Nouveau contexte', (done) => <ContextForm label={contextLabel} onDone={done} />)}
+      onSave={onSave}
+    />
+  );
 }
 
 /**

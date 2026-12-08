@@ -20,7 +20,8 @@ export interface LineValues {
   loan: boolean;
   /** Own day (a purchase paid by a deferred debit card); none: the day of the entry. */
   date: string | null;
-  categoryId: string | null;
+  /** Its categories, a set. */
+  categoryIds: string[];
   contextId: string | null;
   projectId: string | null;
   libraryDocumentIds: string[];
@@ -57,7 +58,7 @@ export function newSplitLine(fields: Partial<LineValues>): LineValues {
     relationId: null,
     loan: false,
     date: null,
-    categoryId: null,
+    categoryIds: [],
     contextId: null,
     projectId: null,
     libraryDocumentIds: [],
@@ -84,18 +85,6 @@ export const describeLink = (link: LineLink) => `${fmt.day(link.date)} · ${link
  * @returns {number} Amount, or percentage of the entry (0 for an entry of 0).
  */
 export const valueInMode = (mode: TreasuryLineMode, share: number, entryAmount: number) => (mode === 'PERCENT' ? (entryAmount ? round2((share * 100) / entryAmount) : 0) : share);
-
-/**
- * Category kept for a line only when it is of the direction the line goes.
- * @param {readonly { id: string, direction: string }[]} categories Categories.
- * @param {string | null} id Category.
- * @param {'IN' | 'OUT'} direction Direction of the line.
- * @returns {string | null} The category, or null when it is of the other direction (or unknown).
- */
-export function categoryForDirection(categories: readonly { id: string; direction: string }[], id: string | null, direction: 'IN' | 'OUT'): string | null {
-  const category = categories.find((item) => item.id === id);
-  return category && category.direction === direction ? category.id : null;
-}
 
 /** Line or whole entry found to link, with the account of its entry. */
 export type LinkCandidate = LineLink & { accountLabel: string };

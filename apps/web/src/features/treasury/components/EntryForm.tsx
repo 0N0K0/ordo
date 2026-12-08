@@ -6,7 +6,9 @@ import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 import { itemSelectProps } from '../../../components/items/item-look';
 import { Divider, Fieldset, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { treasuryEntrySchema, type TreasuryAllocationInput, sumOf } from '@ordo/shared';
+import { EVERYDAY_CONTEXT, treasuryEntrySchema, type TreasuryAllocationInput, sumOf } from '@ordo/shared';
+import { createInPanel } from '../../../components/settings/create-settings-item';
+import { ContextForm } from './TeamPanel';
 
 import { useState } from 'react';
 import { useAppForm, useFieldSave, formCallbacks, nestedErrors } from '../../../lib/form';
@@ -25,8 +27,9 @@ import { SupportingDocumentsSelect } from './SupportingDocumentsSelect';
 import { EntryLinkSelect, LinkBadge } from './entry-links';
 import { entryValues, type EntryValues } from '../lib/entry-values';
 import { entryPatch, entryPayload } from '../lib/entry-patch';
-import { useCategoryCreators, useEntryCreators } from '../hooks/use-settings-items';
+import { useCategoryCreator, useEntryCreators } from '../hooks/use-settings-items';
 import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
+import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { projectOptions } from '../../projects/lib/tree';
 
@@ -115,11 +118,11 @@ interface EntryFormProps {
 
 /**
  * Treasury entry: account, execution and value dates, label, money in or out, payer or payee (client or
- * counterparty), category and method of its direction, project, description and linked entries; a forecast may repeat,
+ * counterparty), categories and context (on its lines when split), method of its direction, project, description and linked entries; a forecast may repeat,
  * an actual entry settles invoices (money in) or refunds credit notes (money out), Ordo or imported. A new entry is a
  * form with « Ajouter »; an existing one, its panel, saves each field as soon as it changes (texts, amounts and the
  * settled documents on leaving them, `useFieldSave`): that field only (`entryPatch`), its split (edited in the table
- * only) sent from here only when its direction changes (its categories emptied, its amounts signed again). Archived, it is read only.
+ * only) sent from here only when its direction changes (its amounts signed again). Archived, it is read only.
  * @param {EntryFormProps} props Component props.
  * @returns {JSX.Element} Form.
  */
@@ -173,7 +176,7 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
   // Key of the payer select: "client:<id>" or "tiers:<id>".
   const payer = payerKey(values);
   const categories = settings?.treasuryCategories ?? [];
-  const createCategory = useCategoryCreators(categories);
+  const createCategory = useCategoryCreator(categories);
   const create = useEntryCreators(values.direction);
   const methods = (settings?.treasuryPaymentMethods ?? []).filter((method) => (incoming ? method.incoming : method.outgoing) || method.id === values.methodId);
   const payers = payerGroups(workspace?.clients ?? [], settings?.treasuryCounterparties ?? [])
@@ -255,15 +258,12 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
                 aria-label="Sens"
                 data={DIRECTION_OPTIONS}
                 value={values.direction}
-                // Changing the direction changes which documents can be settled, and the categories and methods.
+                // Changing the direction changes which documents can be settled, and the methods (the categories stay).
                 onChange={(direction) => {
                   const method = settings?.treasuryPaymentMethods.find((item) => item.id === values.methodId);
                   changeTogether({
                     direction: direction as EntryValues['direction'],
                     allocations: [],
-                    categoryId: null,
-                    // Split only: its lines lose their category.
-                    ...(values.lines.length > 0 && { lines: values.lines.map((line) => ({ ...line, categoryId: null })) }),
                     methodId: method && (direction === 'IN' ? method.incoming : method.outgoing) ? method.id : null,
                   });
                 }}
@@ -272,14 +272,23 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
             </Group>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
               {!split && (
-                <CreatableSelect
-                  label="Catégorie"
-                  clearable
+                <BatchMultiSelect
+                  label="Catégories"
                   searchable
-                  onCreate={createCategory[values.direction]}
-                  placeholder={categories.some((category) => category.direction === values.direction) ? '—' : 'Aucune : tapez un libellé pour la créer'}
-                  {...treeSelectProps(categoryOptions(categories, values.direction, undefined, values.categoryId))}
-                  {...form.getInputProps('categoryId')}
+                  onCreate={createCategory}
+                  placeholder={values.categoryIds.length ? undefined : categories.length ? 'Aucune' : 'Aucune : tapez un libellé pour la créer'}
+                  {...treeSelectProps(categoryOptions(categories, undefined, values.categoryIds))}
+                  {...form.getInputProps('categoryIds')}
+                />
+              )}
+              {!split && (
+                <CreatableSelect
+                  label="Contexte"
+                  clearable
+                  onCreate={(contextLabel) => createInPanel('Nouveau contexte', (done) => <ContextForm label={contextLabel} onDone={done} />)}
+                  placeholder={EVERYDAY_CONTEXT}
+                  {...itemSelectProps(settings?.treasuryContexts ?? [], values.contextId)}
+                  {...form.getInputProps('contextId')}
                 />
               )}
               <CreatableSelect
@@ -312,7 +321,7 @@ export function EntryForm({ entry, status = 'ACTUAL', onDone }: EntryFormProps) 
 
             {split ? (
               <Text size="xs" c="dimmed">
-                Décomposé : catégorie, projet, pièces justificatives et liens se précisent sur chaque ligne de sa répartition, dépliée sous le mouvement dans le tableau (« détails »).
+                Décomposé : catégories, contexte, projet, pièces justificatives et liens se précisent sur chaque ligne de sa répartition, dépliée sous le mouvement dans le tableau (« détails »).
               </Text>
             ) : (
               <>

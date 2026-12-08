@@ -164,8 +164,6 @@ export interface TreeListHooks<T extends TreeNode, D extends { parentId?: string
   updateData?(data: D): Record<string, unknown>;
   /** Saves a changed item, in place of a plain update (a cascade…). Optional. */
   save?(id: string, data: Record<string, unknown>, current: T, parsed: D): Promise<T>;
-  /** Siblings scope of an item besides its parent (its direction…). Optional. */
-  siblings?(current: T): object;
 }
 
 /**
@@ -257,7 +255,7 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
       const parent = parentId === undefined ? current.parentId : parentId;
       if (parent !== current.parentId) await update(id, hooks.moveInput(current, parent) as I);
       if (index === null || index === undefined) return;
-      await moveInList(model, id, index, { ...hooks.siblings?.(current), parentId: parent });
+      await moveInList(model, id, index, { parentId: parent });
     },
 
     /**

@@ -38,13 +38,17 @@ export function entryTouchedKeys(input: Partial<TreasuryEntryInput>): QueryKey[]
 }
 
 /**
- * Queries a change of some fields of a budget reloads: the budgets and their comparison; its member or relation, the
- * settings too (the budgets of a relation, counted).
+ * Queries a change of some fields of a budget reloads: the budgets and their comparison; its member, relation or
+ * categories, the settings too (the budgets of a relation or of a category, counted).
  * @param {Partial<TreasuryBudgetInput>} input Fields sent.
  * @returns {QueryKey[]} Keys.
  */
 export function budgetTouchedKeys(input: Partial<TreasuryBudgetInput>): QueryKey[] {
-  return touchedKeys(input, { memberId: [treasuryBudgetsKey, treasurySettingsKey], relationId: [treasuryBudgetsKey, treasurySettingsKey] }, [treasuryBudgetsKey]);
+  return touchedKeys(
+    input,
+    { memberId: [treasuryBudgetsKey, treasurySettingsKey], relationId: [treasuryBudgetsKey, treasurySettingsKey], categoryIds: [treasuryBudgetsKey, treasurySettingsKey] },
+    [treasuryBudgetsKey],
+  );
 }
 
 /**

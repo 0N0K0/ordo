@@ -25,12 +25,14 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Mail](../resources/
 
 - Envoie les mails programmés en attente (`PENDING`) dont l'heure est passée, les plus anciens d'abord, un par un ; un échec d'envoi est journalisé (« Envoi programmé en échec. ») et n'arrête pas les autres.
 - Les mails d'une boîte archivée attendent sa restauration.
+- Un échec garde son message sur l'envoi (`FAILED`, affiché dans « Envois programmés ») : celui écrit pour l'utilisateur (« Envoi impossible (…). » du serveur SMTP, « Élément archivé… » de la boîte), sinon « Envoi impossible. » (l'erreur journalisée, jamais montrée).
+- Une fois le mail parti (SMTP), rien n'est plus un échec : la copie dans « Envoyés » ou dans les projets qui échoue est journalisée (« Copie dans les projets impossible. ») et l'envoi passe en `SENT`, pour ne jamais être renvoyé ; si l'écriture de `SENT` échoue, elle est journalisée (« Envoi programmé parti, statut non enregistré. ») et l'envoi reste « en cours d'envoi », passé en échec au démarrage suivant (ci-dessous), jamais renvoyé automatiquement.
 - Au démarrage, un mail resté « en cours d'envoi » (`SENDING`, interrompu par un redémarrage) passe en échec (`FAILED`) avec le message « Envoi interrompu (redémarrage) : vérifiez s’il est parti avant de le renvoyer. » : il peut être renvoyé à la main, jamais envoyé deux fois automatiquement.
 
 ### Suivi des conversations (`scheduleConversationFollowUp`)
 
 - Pour chaque boîte non archivée, lit les nouveaux messages des boîtes de réception et du dossier « Envoyés » (trouvé par son drapeau `\Sent` ou son nom usuel) depuis le dernier passage (curseur `MailFolderCursor` par boîte et dossier, avec `uidValidity`).
-- Un message qui répond (en-têtes `In-Reply-To` / `References`) à une conversation liée à un projet est copié dans ce projet (jamais en double) ; un message ne rejoint pas un projet auquel il appartient déjà lui-même.
+- Un message qui répond (en-têtes `In-Reply-To` / `References`) à une conversation liée à un projet est copié dans ce projet (jamais en double), même archivé (voir [Archivage](archiving.md)) ; un message ne rejoint pas un projet auquel il appartient déjà lui-même.
 - Premier passage ou dossier reconstruit : seuls les 200 derniers messages sont examinés.
 - Une boîte injoignable est ignorée pour ce passage (« Suivi des conversations : boîte X ignorée. ») ; deux passages ne se chevauchent pas.
 
