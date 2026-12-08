@@ -4,6 +4,7 @@ import {
   daysBetween,
   fitName,
   formatDay,
+  formatOptionalDay,
   exceptionOn,
   exceptionTakenRefusal,
   expectedOccurrences,
@@ -42,6 +43,7 @@ import { connectIds, ID_ONLY, idsOf, orderedPair } from '../core/relations';
 import { assertContextsActive } from './treasury-contexts';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { repetitionData } from '../core/repetition';
+import { unpointedBy } from './treasury-pointing';
 import { forecastLineSource, relativePercent, realizedColumns, realizedSource, realizeIntoSplit, storedLineFields, WRONG_SETTLEMENT_WAY, type Realized, type SourceLine } from './treasury-moves';
 
 /**
@@ -552,7 +554,9 @@ const NO_REALIZATION = { realizedForecastId: null, realizedDate: null, realizedP
  * Changes some fields of an entry (`undefined`: unchanged; its split is one field, `lines`), checked as the whole entry
  * (`parseEntry`: what the database tells of a field read only when it is given); writes only what the fields given
  * touch: its columns, its supporting documents, its links, the documents it settles (their payment status follows), its
- * lines, its repetition (status, rule, exceptions, first day).
+ * lines, its repetition (status, rule, exceptions, first day). What is no longer as ticked off on a statement is
+ * unpointed (`unpointedBy`): the entry whose account, day or amount changes, a line whose amount or day changes, all of
+ * them once a forecast.
  * @param {string} id Entry id.
  * @param {Partial<TreasuryEntryInput>} changes Fields given.
  * @returns {Promise<TreasuryEntry>} Entry.
@@ -572,6 +576,11 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
   const taken = repeats && rule ? realizedDays(stored).find((day) => exceptionOn(rule, day) && !exceptionOn(before, day)) : undefined;
   if (taken) throw fieldError('exceptions', exceptionTakenRefusal(taken));
   const { recurrence, exceptions, ...columns } = entryData(entry, stored.exceptions);
+  // No longer what was ticked off on a statement: its account, day or amount changed (a line, its amount or day), or a forecast now.
+  const unpointed = unpointedBy(
+    { ...previous, pointed: stored.pointed, lines: stored.lines.map((line) => ({ id: line.id, mode: line.mode, value: fromDecimal(line.value), date: formatOptionalDay(line.date), pointed: line.pointed })) },
+    entry,
+  );
   const updated = await prisma.$transaction(async (tx) => {
     const saved = await tx.treasuryEntry.update({
       where: { id },
@@ -581,6 +590,8 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
         ...(repeats && { recurrence, exceptions }),
         // Only an actual entry realizes an occurrence of a forecast.
         ...(touches('status') && entry.status !== 'ACTUAL' && NO_REALIZATION),
+        // A forecast is never pointed (whatever was read before).
+        ...((unpointed.entry || entry.status !== 'ACTUAL') && { pointed: false }),
         ...(touches('categoryIds') && categoriesData(entry, 'set')),
         ...(touches('libraryDocumentIds', 'projectResourceIds') && documentsData(entry, 'set')),
         ...(touches('allocations') && { allocations: { deleteMany: {}, create: allocationsData(entry) } }),
@@ -593,6 +604,9 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
       },
     });
     if (touches('lines')) await saveLines(tx, id, entry.lines);
+    // Now a forecast: all its lines, whatever was read before; else those whose amount or day changed.
+    if (touches('status') && entry.status !== 'ACTUAL') await tx.treasuryEntryLine.updateMany({ where: { entryId: id }, data: { pointed: false } });
+    else if (unpointed.lineIds.length) await tx.treasuryEntryLine.updateMany({ where: { id: { in: unpointed.lineIds } }, data: { pointed: false } });
     // A forecast: its lines realize nothing either.
     if (touches('status') && entry.status !== 'ACTUAL') await tx.treasuryEntryLine.updateMany({ where: { entryId: id }, data: NO_REALIZATION });
     // No longer a repeated forecast: the actual entries (and lines) that realized its occurrences realize nothing.
@@ -722,6 +736,7 @@ const restSource = (forecast: ForecastToRealize, cents: number, realized: Realiz
   linkedLineIds: [],
   linkedEntryIds: [],
   realized,
+  pointed: false,
 });
 
 /** Parts of an occurrence realized: lines of the forecast, and what they leave. */

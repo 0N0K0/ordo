@@ -2,6 +2,9 @@ import { shoppingKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, trea
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
+import { notifyWithUndo, onMutationError } from '../../../lib/notify';
+import { mergedUnpointed, NOTHING_UNPOINTED, unpointedItems, unpointedText, withPointing, type PointedItems, type Unpointed } from '../lib/pointing';
+import { cachedEntry } from './entry-cache';
 import type { TreasuryBudgetInput, TreasuryCategoryInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryPaymentMethodInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
 import type {
@@ -62,6 +65,7 @@ graphql(`
     valueDate
     label
     amount
+    pointed
     categoryIds
     contextId
     methodId
@@ -107,6 +111,7 @@ graphql(`
       memberId
       relationId
       loan
+      pointed
       date
       categoryIds
       contextId
@@ -425,6 +430,13 @@ const UpdateEntry = graphql(`
     }
   }
 `);
+const PointItems = graphql(`
+  mutation PointTreasuryItems($entryIds: [ID!], $lineIds: [ID!], $pointed: Boolean!) {
+    pointTreasuryItems(entryIds: $entryIds, lineIds: $lineIds, pointed: $pointed) {
+      ...TreasuryEntryFields
+    }
+  }
+`);
 const DeleteEntry = graphql(`
   mutation DeleteTreasuryEntry($id: ID!) {
     deleteTreasuryEntry(id: $id)
@@ -585,6 +597,77 @@ function writeEntry(queryClient: QueryClient, entry: TreasuryEntry): void {
 }
 
 /**
+ * A pointing (ticked off against a statement): entries and lines whose pointing changes (pointed, or no longer), and
+ * the entries holding them.
+ */
+export interface Pointing extends PointedItems {
+  pointed: boolean;
+  /** Entries changed: those pointed, and those of the lines pointed (shown changed at once). */
+  holderIds: string[];
+}
+
+/**
+ * Points entries and lines of entries, or no longer; gives the entries changed.
+ * @param {Pointing} pointing Pointing.
+ * @returns {Promise<TreasuryEntry[]>} Entries saved.
+ */
+const pointItems = async ({ entryIds, lineIds, pointed }: Pointing): Promise<TreasuryEntry[]> => (await execute(PointItems, { entryIds, lineIds, pointed })).pointTreasuryItems;
+
+/** Time the saves of a change (a bulk selection) are waited for, to tell what they unpointed in one toast (ms). */
+const UNPOINTED_WAIT_MS = 400;
+
+/** What the saves not told yet unpointed, and when they are told. */
+const untold: { unpointed: Unpointed; timer?: ReturnType<typeof setTimeout> } = { unpointed: NOTHING_UNPOINTED };
+
+/**
+ * Tells what saves of entries unpointed, in one toast for the saves of a change (those answered less than
+ * `UNPOINTED_WAIT_MS` apart: a bulk selection), with one « Annuler » pointing them all again (its failure told in a
+ * toast, the table gone or not).
+ * @param {Unpointed} unpointed What a save unpointed.
+ * @param {(pointing: Pointing) => Promise<unknown>} repoint Points again (the `point` mutation).
+ * @returns {void}
+ */
+function tellUnpointed(unpointed: Unpointed, repoint: (pointing: Pointing) => Promise<unknown>): void {
+  if (!unpointed.names.length) return;
+  untold.unpointed = mergedUnpointed(untold.unpointed, unpointed);
+  if (untold.timer !== undefined) clearTimeout(untold.timer);
+  untold.timer = setTimeout(() => {
+    const told = untold.unpointed;
+    untold.unpointed = NOTHING_UNPOINTED;
+    untold.timer = undefined;
+    notifyWithUndo(unpointedText(told), () => void repoint({ entryIds: told.entryIds, lineIds: told.lineIds, holderIds: told.holderIds, pointed: true }).catch(onMutationError));
+  }, UNPOINTED_WAIT_MS);
+}
+
+/**
+ * Writes an entry saved after a change of its fields; what the change unpointed (its amount, day or account changed; a
+ * line, its amount or day), compared with the entry of the cache, is told (`tellUnpointed`).
+ * @param {QueryClient} queryClient Query client.
+ * @param {TreasuryEntry} entry Entry saved.
+ * @param {(pointing: Pointing) => Promise<unknown>} repoint Points again (the `point` mutation).
+ * @returns {void}
+ */
+function writeChangedEntry(queryClient: QueryClient, entry: TreasuryEntry, repoint: (pointing: Pointing) => Promise<unknown>): void {
+  const unpointed = unpointedItems(cachedEntry<TreasuryEntry>(queryClient, entry.id), entry);
+  writeEntry(queryClient, entry);
+  tellUnpointed(unpointed, repoint);
+}
+
+/**
+ * Shows the items of a pointing pointed or not in the entries of the cache holding them.
+ * @param {QueryClient} queryClient Query client.
+ * @param {Pointing} pointing Pointing (its items: those whose pointing changes).
+ * @param {boolean} pointed Pointed, or no longer.
+ * @returns {void}
+ */
+function showPointing(queryClient: QueryClient, pointing: Pointing, pointed: boolean): void {
+  for (const id of pointing.holderIds) {
+    const entry = cachedEntry<TreasuryEntry>(queryClient, id);
+    if (entry) writeEntry(queryClient, withPointing(entry, pointing, pointed));
+  }
+}
+
+/**
  * Mutation refreshing the accounting data once done.
  * @param {(variables: TVariables) => Promise<TResult>} mutationFn Request.
  * @returns {UseMutationResult} Mutation state.
@@ -607,6 +690,15 @@ const MOVED_ENTRY_KEYS = [accountingQueryKey, shoppingKey, commentsKey];
  * @returns {object} Mutations.
  */
 export function useTreasuryMutations() {
+  // Pointed at once, saved alone, touching nothing else; on an error, its items only put back (their pointing changed:
+  // the opposite), another pointing saved meanwhile kept.
+  const point = useInvalidatingMutation(pointItems, {
+    invalidate: [],
+    holds: TREASURY_ENTRY_KEYS,
+    optimistic: (client, pointing) => showPointing(client, pointing, pointing.pointed),
+    rollback: (client, pointing) => showPointing(client, pointing, !pointing.pointed),
+    written: (client, entries) => entries.forEach((entry) => writeEntry(client, entry)),
+  });
   return {
     setInvoiceCategories: useTreasuryMutation(
       async (variables: { invoiceCategoryIds?: string[]; creditNoteCategoryIds?: string[] }) => (await execute(SetInvoiceCategories, variables)).setInvoiceTreasuryCategories,
@@ -622,8 +714,9 @@ export function useTreasuryMutations() {
     updateEntry: useInvalidatingMutation(async (variables: { id: string; input: Partial<TreasuryEntryInput> }) => (await execute(UpdateEntry, variables as never)).updateTreasuryEntry, {
       invalidate: ({ input }) => entryTouchedKeys(input),
       holds: TREASURY_ENTRY_KEYS,
-      written: (queryClient, entry) => writeEntry(queryClient, entry),
+      written: (client, entry) => writeChangedEntry(client, entry, (pointing) => point.mutateAsync(pointing)),
     }),
+    point,
     deleteEntry: useTreasuryMutation(async (id: string) => (await execute(DeleteEntry, { id })).deleteTreasuryEntry),
     createCategory: useTreasuryMutation(async (input: TreasuryCategoryInput) => (await execute(CreateCategory, { input })).createTreasuryCategory),
     updateCategory: useTreasuryMutation(async (variables: { id: string; input: Partial<TreasuryCategoryInput> }) => (await execute(UpdateCategory, variables)).updateTreasuryCategory),

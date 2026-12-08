@@ -2446,6 +2446,9 @@ model TreasuryEntryLine {
   loan               Boolean               @default(false)
   /// Own day of the line (a purchase paid by a deferred debit card): budgets and charts count it on that day.
   date               DateTime?             @db.Date
+  /// Line of an actual entry only: ticked off against a statement (the purchase on the statement of a deferred debit
+  /// card), on its own: the pointing of its entry is another one. Its amount or its day changed, it is no longer.
+  pointed            Boolean               @default(false)
   /// Its categories, a set (none: no category).
   categories         TreasuryCategory[]    @relation("TreasuryLineCategories")
   contextId          String?
@@ -2735,6 +2738,9 @@ model TreasuryEntry {
   realizations       TreasuryEntry[]        @relation("TreasuryRealizations")
   /// Forecast only: the lines of actual entries realizing its occurrences (as `realizations`).
   lineRealizations   TreasuryEntryLine[]    @relation("TreasuryLineRealizations")
+  /// Actual entry only (a database check): ticked off against the statement of its account, on its own (its lines are
+  /// ticked off apart). Its amount, its day or its account changed, it is no longer.
+  pointed            Boolean                @default(false)
   /// Archived: hidden by default and read only until restored.
   archivedAt         DateTime?
   createdAt          DateTime               @default(now())
