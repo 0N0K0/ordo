@@ -5,7 +5,7 @@ import { PICKER_FORMATS } from '../../../lib/format';
 import { Group, Select, Stack, Text } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
 import { addDays, type RoutineMoveTimes } from '@ordo/shared';
-import { ArrowBendUpLeftIcon, ArrowBendUpRightIcon, ClockIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowBendUpLeftIcon, ArrowBendUpRightIcon, ClockIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { SubSection } from '../../../components/page/SubSection';
 import { parisToday } from '../../../lib/dates';
@@ -17,7 +17,7 @@ import { ExceptionsList } from '../../../components/recurrence/ExceptionsList';
 import { useRoutineMoveEntries } from '../hooks/use-routine-exceptions';
 import { SlotTimesFields } from './SlotTimesFields';
 import { OccurrenceOpening } from './OccurrenceOpening';
-import { ActionButton } from '../../../components/actions/ActionButton';
+import { FormActions } from '../../../components/dialogs/FormActions';
 import { useItemKeys } from '../../../hooks/use-item-keys';
 
 /** Days of occurrences offered before and after today, or the occurrence given when out of them (the query covers 100 days at most). */
@@ -161,23 +161,23 @@ export function RoutineMoveForm({ routineId, date: firstDate, onDone }: { routin
             <ExceptionsList entries={moveEntries} />
           </SubSection>
         )}
-        <Group justify="flex-end" gap="sm">
-          <ActionButton priority="secondary" icon={<XIcon aria-hidden />} onClick={onDone}>
-            Fermer
-          </ActionButton>
-          {date && (
-            <OccurrenceButton
-              action="cancel"
-              loading={deleteOccurrence.isPending}
-              onClick={() => confirmCancelOccurrence(due!, () => deleteOccurrence.mutateAsync({ id: routine.id, date, scope: 'THIS' }).then(() => onDone()), `Occurrence du ${fmt.dayLong(due!)} annulée.`)}
-            />
-          )}
-          {date && (
-            <ActionButton type="submit" icon={submitIcon} disabled={!target || (target === due && !timesChanged)} loading={moveOccurrence.isPending}>
-              {submitLabel}
-            </ActionButton>
-          )}
-        </Group>
+        <FormActions
+          onCancel={onDone}
+          cancelLabel="Fermer"
+          submitLabel={date ? submitLabel : null}
+          submitIcon={submitIcon}
+          disabled={!target || (target === due && !timesChanged)}
+          loading={moveOccurrence.isPending}
+          danger={
+            date && (
+              <OccurrenceButton
+                action="cancel"
+                loading={deleteOccurrence.isPending}
+                onClick={() => confirmCancelOccurrence(due!, () => deleteOccurrence.mutateAsync({ id: routine.id, date, scope: 'THIS' }).then(() => onDone()), `Occurrence du ${fmt.dayLong(due!)} annulée.`)}
+              />
+            )
+          }
+        />
       </Stack>
     </form>
   );

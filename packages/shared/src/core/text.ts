@@ -69,9 +69,6 @@ export function clipText(text: string, max: number = TEXT_MAX): string {
   return text.trim().slice(0, max).trimEnd();
 }
 
-/** Suffix of the name of a copy. */
-const COPY_SUFFIX = ' (copie)';
-
 /**
  * Name made of a name between fixed words (« Report de l’évènement « X » »), the name cut so that the whole stays
  * within `TEXT_MAX` and the fixed words stay whole.
@@ -87,15 +84,6 @@ export function fitName(before: string, name: string, after = ''): string {
   if (room <= 0) return clipText(`${before}${name}${after}`);
   // eslint-disable-next-line no-restricted-syntax -- a name cut so that its fixed words stay.
   return `${before}${name.slice(0, room).trimEnd()}${after}`;
-}
-
-/**
- * Name of a copy: « Nom (copie) », the name cut so that the suffix stays within `TEXT_MAX`.
- * @param {string} name Name of the original.
- * @returns {string} Name of the copy.
- */
-export function copyName(name: string): string {
-  return fitName('', name, COPY_SUFFIX);
 }
 
 /**

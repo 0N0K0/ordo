@@ -1,32 +1,37 @@
 import { signedColor } from '../../../components/money/signed-text';
-import { Badge, Select, Tooltip, type BadgeProps, type SelectProps } from '@mantine/core';
+import { Badge, Input, Select, Tooltip, type BadgeProps, type SelectProps } from '@mantine/core';
 import { LinkIcon } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
 import { useLinkCandidates } from '../hooks/use-link-candidates';
-import { describeLink, linkKey, type LineLink, type LinkCandidate } from '../lib/lines';
+import { describeLink, linkKey, type LineLink, type LinkCandidate, type SplitTargetKind } from '../lib/lines';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 
 interface EntryLinkSelectProps extends Omit<SelectProps, 'data' | 'value' | 'onChange' | 'searchValue' | 'onSearchChange'> {
-  /** Entry edited (its own lines are left out). */
+  /** Entry edited (its own lines are left out, but for a line edited). */
   entryId: string | null;
+  /** Line edited: the other lines of its entry are offered. Optional. Default = none. */
+  lineId?: string | null;
   /** Links already made. */
   links: readonly Pick<LineLink, 'kind' | 'id'>[];
   /** Lines of other entries may be linked. Optional. Default = true. */
   lines?: boolean;
   /** Options also name the account of their entry. Optional. Default = false. */
   withAccount?: boolean;
+  /** Entries as a whole, split ones too, of this kind (the entry others go into the split of). Optional. Default = links. */
+  into?: SplitTargetKind | null;
   /** Links the line or entry chosen. */
   onLink: (link: LinkCandidate) => void;
 }
 
 /**
- * Search of a line or an entry to link, by its label (filtered by the server), emptied once one is chosen.
+ * Search of a line or an entry to link (or of the entry others go into the split of, `into`), by its label (filtered by
+ * the server), emptied once one is chosen.
  * @param {EntryLinkSelectProps} props Component props (and those of the select).
  * @returns {JSX.Element} Select.
  */
-export function EntryLinkSelect({ entryId, links, lines = true, withAccount = false, onLink, ...props }: EntryLinkSelectProps) {
+export function EntryLinkSelect({ entryId, lineId = null, links, lines = true, withAccount = false, into = null, onLink, ...props }: EntryLinkSelectProps) {
   const [search, setSearch] = useState('');
-  const candidates = useLinkCandidates(search, { entryId, links, lines });
+  const candidates = useLinkCandidates(search, { entryId, lineId, links, lines, into });
   return (
     <Select
       placeholder="Rechercher un mouvement par son libellé…"
@@ -82,4 +87,38 @@ export function LinkBadge({ link, onUnlink, variant = 'light', size, children, w
     </Badge>
   );
   return withTooltip ? <Tooltip label={describeLink(link)}>{badge}</Tooltip> : badge;
+}
+
+interface SplitTargetFieldProps {
+  /** Entry chosen; none yet. */
+  value: LinkCandidate | null;
+  onChange: (target: LinkCandidate | null) => void;
+  /** Entries that cannot take the others (those moved). */
+  exclude: readonly string[];
+  /** Label of the field. */
+  label: string;
+  /** Entries offered. Optional. Default = actual ones. */
+  kind?: SplitTargetKind;
+}
+
+/**
+ * Choice of the entry others go into the split of (required): the one chosen as a badge, its cross clearing it, else
+ * the search of an entry of the kind by its label (`EntryLinkSelect`, `into`: an actual one, or a forecast not
+ * repeated too), with its account.
+ * @param {SplitTargetFieldProps} props Component props.
+ * @returns {JSX.Element} Field.
+ */
+export function SplitTargetField({ value, onChange, exclude, label, kind = 'actual' }: SplitTargetFieldProps) {
+  if (!value) {
+    return <EntryLinkSelect label={label} required entryId={null} links={exclude.map((id) => ({ kind: 'entry', id }))} into={kind} withAccount onLink={onChange} />;
+  }
+  return (
+    <Input.Wrapper label={label} required>
+      <div>
+        <LinkBadge link={value} onUnlink={() => onChange(null)}>
+          {describeLink(value)} · {value.accountLabel}
+        </LinkBadge>
+      </div>
+    </Input.Wrapper>
+  );
 }

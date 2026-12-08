@@ -10,7 +10,7 @@ import {
   monthOfDay,
   parseDay,
   parseOptionalDay,
-  splitAmounts,
+  splitParts,
   type TreasuryBudgetInput,
   treasuryBudgetSchema,
 } from '@ordo/shared';
@@ -20,7 +20,7 @@ import { parisToday } from '../../today';
 import type { TreasuryBudget } from '../../generated/prisma/client';
 import { orNotFound, parseInput } from '../../graphql/errors';
 import { assertContextsActive } from './treasury-contexts';
-import { occurringForecast, REALIZED_DAYS, treasuryProjection } from './treasury';
+import { occurringForecast, REALIZATIONS, treasuryProjection } from './treasury';
 import { assertExists, deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertActive, refuseArchived } from '../core/archive';
 import { connectIds, ID_ONLY, idsOf } from '../core/relations';
@@ -229,7 +229,7 @@ export async function budgetReport(from: string, to: string, meId: string | null
       contextId: true,
       recurrence: true,
       exceptions: true,
-      realizations: REALIZED_DAYS,
+      ...REALIZATIONS,
       lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY } },
     },
   });
@@ -237,16 +237,20 @@ export async function budgetReport(from: string, to: string, meId: string | null
     // A forecast: its occurrences still expected in the range (neither « annulées » nor realized, each at its own
     // amount when « modifiée »). Out of the range, an actual entry only counts by its lines of their own day (the
     // check of `add`).
-    const days = entry.status === 'FORECAST' ? forecastOccurrences(occurringForecast(entry), `${from}-01`, lastDayOfMonth(to)) : [{ date: formatDay(entry.date), amount: fromDecimal(entry.amount) }];
     const lines = entry.lines.map((line) => ({ ...line, value: fromDecimal(line.value) }));
+    // Of a forecast, the parts of its occurrences not realized only.
+    const days =
+      entry.status === 'FORECAST'
+        ? forecastOccurrences(occurringForecast(entry), `${from}-01`, lastDayOfMonth(to))
+        : [{ date: formatDay(entry.date), pending: splitParts(fromDecimal(entry.amount), lines) }];
     const kind = entry.status === 'ACTUAL' ? 'actual' : 'forecast';
-    for (const { date: day, amount: total } of days) {
-      const { amounts, remainder } = splitAmounts(total, lines);
+    for (const { date: day, pending } of days) {
+      const remainder = pending.rest;
       // A line of its own day (a purchase paid by a deferred debit card) counts that day.
       // A loan is no spending: out of the budgets.
       lines.forEach(
         (line, index) =>
-          !line.loan && add(line.date && kind === 'actual' ? formatDay(line.date) : day, { ...whom(line), contextId: line.contextId, categoryIds: idsOf(line.categories) }, amounts[index], kind),
+          !line.loan && add(line.date && kind === 'actual' ? formatDay(line.date) : day, { ...whom(line), contextId: line.contextId, categoryIds: idsOf(line.categories) }, pending.lines[index] ?? 0, kind),
       );
       // What the lines leave: the app user's, without context (everyday spending); the whole entry: the app user's, in
       // its own context. A context is only ever chosen by the user: none counts as everyday spending.

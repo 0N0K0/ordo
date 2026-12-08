@@ -1,6 +1,6 @@
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { PlugsConnectedIcon } from '@phosphor-icons/react';
-import { Checkbox, Fieldset, Group, NumberInput, PasswordInput, Select, SimpleGrid, Stack, Switch, TextInput } from '@mantine/core';
+import { Checkbox, Fieldset, NumberInput, PasswordInput, Select, SimpleGrid, Stack, Switch, TextInput } from '@mantine/core';
 import { mailAccountFormSchema, PASSWORD_AGAIN, passwordsToRetype, type MailAccountFormValues } from '@ordo/shared';
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
@@ -255,21 +255,25 @@ export function MailAccountForm({ account, onDone }: MailAccountFormProps) {
         </Fieldset>
 
         {tested && <NoticeAlert kind="success">Connexion réussie à la réception et à l’envoi.</NoticeAlert>}
-        <Group justify="space-between" gap="sm">
-          <ActionButton
-            priority="secondary"
-            icon={<PlugsConnectedIcon aria-hidden />}
-            loading={test.isPending}
-            onClick={() => {
-              setTested(false);
-              if (form.validate().hasErrors) return;
-              test.mutate({ input: toInput(form.values, sameLogin), id: account?.id }, { onSuccess: () => setTested(true), onError: showError });
-            }}
-          >
-            Tester la connexion
-          </ActionButton>
-          {!account && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={create.isPending} />}
-        </Group>
+        <FormActions
+          onCancel={account ? undefined : onDone}
+          submitLabel={account ? null : 'Ajouter'}
+          loading={create.isPending}
+          secondary={
+            <ActionButton
+              priority="secondary"
+              icon={<PlugsConnectedIcon aria-hidden />}
+              loading={test.isPending}
+              onClick={() => {
+                setTested(false);
+                if (form.validate().hasErrors) return;
+                test.mutate({ input: toInput(form.values, sameLogin), id: account?.id }, { onSuccess: () => setTested(true), onError: showError });
+              }}
+            >
+              Tester la connexion
+            </ActionButton>
+          }
+        />
       </Stack>
     </form>
   );

@@ -27,6 +27,8 @@ interface FormActionsProps {
   size?: MantineSize;
   /** Actions on the left, apart (« Supprimer » first: DeleteButton). Optional. */
   danger?: ReactNode;
+  /** Other actions that are not destructive (« Tester la connexion », « Joindre des fichiers »), on the left, after the danger ones. Optional. */
+  secondary?: ReactNode;
 }
 
 /**
@@ -46,8 +48,9 @@ function defaultSubmitIcon(label: ReactNode): ReactNode {
 
 /**
  * Buttons of every form and dialog, bottom-right: « Annuler », then the action (submitting the form); the deletion and
- * the other actions on the item sit on the left (`danger`). In a modal, in its footer, always visible (`DialogFooter`).
- * The destructive dialogs have theirs, the other way round (DestructiveActions).
+ * the other actions on the item sit on the left (`danger`), then the other actions that are not destructive
+ * (`secondary`). In a modal or a panel, in its footer, always visible (`DialogFooter`): the last child of the Stack of
+ * the form. The destructive dialogs have theirs, the other way round (DestructiveActions).
  * @param {FormActionsProps} props Component props.
  * @returns {JSX.Element} Buttons.
  */
@@ -63,6 +66,7 @@ export function FormActions({
   autoFocus = false,
   size,
   danger,
+  secondary,
 }: FormActionsProps) {
   const buttons = (
     <Group justify="flex-end" gap={size === 'xs' ? 'xs' : 'sm'}>
@@ -86,14 +90,18 @@ export function FormActions({
       )}
     </Group>
   );
-  const row = danger ? (
-    <Group justify="space-between" gap="sm">
-      <Group gap={4}>{danger}</Group>
-      {buttons}
-    </Group>
-  ) : (
-    buttons
-  );
-  // An edit in place keeps its buttons by it; the others, in a modal, go to its footer.
+  const row =
+    danger || secondary ? (
+      <Group justify="space-between" gap="sm">
+        <Group gap="sm">
+          {danger && <Group gap={4}>{danger}</Group>}
+          {secondary && <Group gap="sm">{secondary}</Group>}
+        </Group>
+        {buttons}
+      </Group>
+    ) : (
+      buttons
+    );
+  // An edit in place keeps its buttons by it; the others, in a modal or a panel, go to its footer.
   return size === 'xs' ? row : <DialogFooter>{row}</DialogFooter>;
 }

@@ -17,6 +17,7 @@ import { useShoppingData, useShoppingMutations, type ShoppingItem, type Shopping
 import { NO_GROUP, shoppingRows, visibleRows } from '../lib/shopping-format';
 import * as fmt from '../../../lib/format';
 import classes from './Shopping.module.css';
+import { StickyTop } from '../../../components/panels/StickyTop';
 import { FoldHeading } from '../../../components/actions/FoldHeading';
 import { Caption } from '../../../components/page/Caption';
 import { EXTERNAL_LINK } from '../../../components/actions/link-props';
@@ -177,17 +178,20 @@ export function StoreMode({ list, onClose }: { list: ShoppingList; onClose: () =
   return (
     <Modal opened onClose={onClose} fullScreen withCloseButton={false} transitionProps={{ transition: 'fade', duration: 150 }}>
       <Stack gap="md" className={classes.storeList}>
-        <Group justify="space-between" wrap="nowrap">
-          <Stack gap={0}>
-            <Title order={2} size="h3">
-              {list.label}
-            </Title>
-            <Text size="sm" c="dimmed">
-              {toBuy.length} à acheter · {bought.length} sur {list.items.length} {plural(bought.length, 'acheté')}
-            </Text>
-          </Stack>
-          <CloseButton size="lg" aria-label="Quitter le mode collecte" onClick={onClose} />
-        </Group>
+        {/* Always visible: what is collected, and the way out. */}
+        <StickyTop>
+          <Group justify="space-between" wrap="nowrap">
+            <Stack gap={0}>
+              <Title order={2} size="h3">
+                {list.label}
+              </Title>
+              <Text size="sm" c="dimmed">
+                {toBuy.length} à acheter · {bought.length} sur {list.items.length} {plural(bought.length, 'acheté')}
+              </Text>
+            </Stack>
+            <CloseButton size="lg" aria-label="Quitter le mode collecte" onClick={onClose} />
+          </Group>
+        </StickyTop>
         {toBuy.length === 0 && <NoticeAlert kind="success">Tout est acheté.</NoticeAlert>}
         {deliverySections.map(({ delivery, items: deliveryItems }) => (
           <Stack key={taggedKey('delivery', delivery.id)} gap="xs">

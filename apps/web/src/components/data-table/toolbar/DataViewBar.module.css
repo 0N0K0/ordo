@@ -1,0 +1,34 @@
+@layer app {
+  /*
+   * Bar of the table (tabs and toolbar of its views, its « Nouveau… »): at the top of the page (under its header and its
+   * tabs, `--onoko-sticky-top`), or of the panel, while it scrolls, with a loose density (md in width and in height, as
+   * the tabs of a page); the rows pass under it.
+   */
+  .bar {
+    @media (min-width: $tablet-breakpoint) and (min-height: $height-md-breakpoint) {
+      /* Position */
+      position: sticky;
+      inset-block-start: var(--onoko-sticky-top, 0px);
+      z-index: 4;
+    }
+
+    /* Espacement: the gap under it is its own, so the rows pass under it there too. */
+    margin-block-end: calc(-1 * var(--mantine-spacing-sm));
+    padding-block-end: var(--mantine-spacing-sm);
+
+    /* Arrière-Plan */
+    background-color: var(--mantine-color-body);
+
+    /*
+     * In the scrolling area of another table (the lines of a row, unfolded under it): neither stuck over the header of
+     * that table nor painted over the tint of its row.
+     */
+    [data-table-scroller] & {
+      /* Position */
+      position: static;
+
+      /* Arrière-Plan */
+      background-color: transparent;
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { ruleApart, type TreasuryEntryInput } from '@ordo/shared';
 import type { EntryValues } from './entry-values';
+import { linesForNewDirection } from './lines';
 
 /**
  * Input of an entry saved from its values: the amount signed by its direction, no repetition for an actual entry (a
@@ -33,13 +34,15 @@ const PAYLOAD_FIELDS: Partial<Record<keyof EntryValues, readonly string[]>> = {
 /**
  * Patch of an entry from fields of its values changed: the fields of its input they give only (`entryPayload` of the
  * values once changed), never the whole entry; its lines (its split, one field) only when they change, or when its
- * direction signs them again.
+ * direction signs them again: those of its former direction follow it, those it had the other way keep theirs.
  * @param {Partial<EntryValues>} changes Fields changed.
  * @param {EntryValues} previous Values of the entry before the change (its direction and amount sign the amounts).
  * @returns {Partial<TreasuryEntryInput>} Patch.
  */
 export function entryPatch(changes: Partial<EntryValues>, previous: EntryValues): Partial<TreasuryEntryInput> {
-  const values = { ...previous, ...changes };
+  // Its direction changed (its lines not given): its lines the other way keep their direction (`linesForNewDirection`).
+  const turned = changes.direction !== undefined && changes.direction !== previous.direction && changes.lines === undefined;
+  const values = { ...previous, ...changes, ...(turned && { lines: linesForNewDirection(previous.lines) }) };
   const payload: Record<string, unknown> = entryPayload(values);
   const fields = new Set<string>(Object.keys(changes).flatMap((field) => PAYLOAD_FIELDS[field as keyof EntryValues] ?? [field]));
   // Not split: changing its direction leaves its lines alone.

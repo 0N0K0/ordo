@@ -16,7 +16,7 @@ import { closeRoutinePanels, openRoutineForm } from '../lib/open-routine-form';
 import { routinesLabel } from '../lib/routine-cell-edit';
 import { isDone, movableOccurrence } from '../lib/routine-format';
 import { usePostponeRoutine } from '../hooks/use-routine-move';
-import { plural, copyName } from '../../../lib/text';
+import { plural } from '../../../lib/text';
 import { inheritanceRowsAction } from '../../../components/inheritance/inheritance-action';
 import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../lib/notify';
 import { ROUTINE_INHERITANCE_OPTIONS } from '../lib/routine-inheritance';
@@ -118,7 +118,7 @@ export function useRoutineRowsActions() {
           {
             duplicate: async (routine) => {
               // The API leaves out its former links out of its project tree.
-              const copyId = await create.mutateAsync({ ...routineInputOf(routine), label: copyName(routine.label), copyOf: routine.id });
+              const copyId = await create.mutateAsync({ ...routineInputOf(routine), copyOf: routine.id });
               if ((data?.routines ?? []).some((item) => item.parentId === routine.id)) await copySubRoutines.mutateAsync({ fromId: routine.id, toId: copyId });
               return copyId;
             },

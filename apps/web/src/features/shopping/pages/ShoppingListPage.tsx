@@ -176,171 +176,174 @@ export function ShoppingListPage() {
         }
       />
 
-      <DataViewBar
-        view={view}
-        searchLabel="Rechercher un produit"
-        manualText="Sans tri : l’ordre choisi à la main (glissez les éléments), sinon celui de la liste."
-        actions={
-          <Group gap="sm" ml="auto" wrap="wrap">
-            {!closed && (
-              <ActionButton
-                priority="secondary"
-                icon={<PlusIcon aria-hidden />}
-                menu={[
-                  {
-                    label: 'Depuis les références…',
-                    icon: <ListPlusIcon aria-hidden />,
-                    disabled: baseLists.length === 0,
-                    onClick: () => openFormPanel('Ajouter des produits des références', (close) => <ProductPicker list={list} onDone={close} />),
+      {/* The bar and its table together: the bar stays stuck over the table only, not over what follows. */}
+      <Stack gap="sm">
+        <DataViewBar
+          view={view}
+          searchLabel="Rechercher un produit"
+          manualText="Sans tri : l’ordre choisi à la main (glissez les éléments), sinon celui de la liste."
+          actions={
+            <Group gap="sm" ml="auto" wrap="wrap">
+              {!closed && (
+                <ActionButton
+                  priority="secondary"
+                  icon={<PlusIcon aria-hidden />}
+                  menu={[
+                    {
+                      label: 'Depuis les références…',
+                      icon: <ListPlusIcon aria-hidden />,
+                      disabled: baseLists.length === 0,
+                      onClick: () => openFormPanel('Ajouter des produits des références', (close) => <ProductPicker list={list} onDone={close} />),
+                    },
+                    { label: 'Hors références…', icon: <PencilSimpleLineIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', listId: list.id }) },
+                    {
+                      label: 'Depuis une fiche…',
+                      icon: <ClipboardTextIcon aria-hidden />,
+                      onClick: () =>
+                        openFormPanel('Ajouter une fiche', (close) => (
+                          <SheetPicker
+                            present={listSheets(list.items)}
+                            onAdd={(sheetId, multiplier) => sheetMutations.addToShoppingList.mutateAsync({ listId: list.id, sheetId, multiplier })}
+                            onRemove={(sheetId) => sheetMutations.removeFromShoppingList.mutateAsync({ listId: list.id, sheetId })}
+                            onDone={close}
+                          />
+                        )),
+                    },
+                  ]}
+                >
+                  Ajouter un produit
+                </ActionButton>
+              )}
+              <ActionButton priority="secondary" icon={<TruckIcon aria-hidden />} disabled={list.archived} onClick={() => openFormPanel('Commande à distance', () => <OrderPanel listId={list.id} />)}>
+                {list.remote ? `Commande · ${countOf(list.deliveries.filter((delivery) => !delivery.receivedAt).length, 'livraison')} en cours` : 'Commande à distance'}
+              </ActionButton>
+              <ActionButton priority="secondary" icon={<ShoppingCartIcon aria-hidden />} disabled={list.items.length === 0 || list.archived} onClick={() => setStoreMode(true)}>
+                Mode collecte
+              </ActionButton>
+              <ListActionsMenu list={list} grouping={groupingOfColumn(view.groupColumn?.id) ?? 'category'} onDeleted={() => navigate(SHOPPING_LISTS_PATH)} header />
+            </Group>
+          }
+        />
+
+        {list.items.length === 0 ? (
+          <EmptyState icon={<ListPlusIcon aria-hidden />} message="La liste est vide : ajoutez des produits des références ou d’autres éléments." />
+        ) : (
+          <ShoppingTable
+            view={view}
+            selectionLabel={(count) => selectedLabel(count, ['élément', 'éléments'], false)}
+            selectionActions={(rows, clear) => [
+              { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows} onDone={close} />) },
+              {
+                ...deleteRowsAction(rows, {
+                  label: 'Retirer de la liste',
+                  title: 'Retirer les éléments',
+                  risks: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste ; ${plural(rows.length, 's’il n’est dans aucune référence, il sera supprimé', 'ceux qui ne sont dans aucune référence seront supprimés')} définitivement.`,
+                  remove: (item) => mutations.deleteItem.mutateAsync({ id: item.id }),
+                  done: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'retiré')}.`,
+                  clear,
+                }),
+                disabled: closed,
+              },
+            ]}
+            items={[...list.items].sort(byPosition)}
+            label={`Éléments de ${list.label}`}
+            readOnly={closed}
+            add={
+              closed
+                ? undefined
+                : {
+                    label: 'Ajouter un élément hors références',
+                    onCreate: (label, place) => mutations.addItem.mutateAsync({ listId: list.id, input: blankInput(label, place) }),
+                    onPick: baseLists.length ? () => openFormPanel('Ajouter des produits des références', (close) => <ProductPicker list={list} onDone={close} />) : undefined,
+                  }
+            }
+            onSave={(item, input) => mutations.updateItem.mutate({ id: item.id, input }, ON_ERROR)}
+            extraCells={(item) => ({
+              inStock: item.productId && inStock.has(item.productId) && (
+                <Text span size="sm" c="dimmed" ff="monospace">
+                  {fmt.quantity({ quantity: inStock.get(item.productId) })}
+                </Text>
+              ),
+              delivery: list.remote && (
+                <EditableSelect
+                  value={item.deliveryId ?? null}
+                  label={cellLabelOf('delivery', item, 'Livraison')}
+                  nullable
+                  data={deliveries.map((delivery) => ({ value: delivery.id, label: deliveryName(delivery.id) }))}
+                  onSave={(deliveryId) => bulkDelivery(item, deliveryId)}
+                />
+              ),
+            })}
+            done={(item) => Boolean(item.purchasedAt)}
+            toggle={{
+              id: 'bought',
+              name: 'Acheté',
+              value: (item) => Boolean(item.purchasedAt),
+              states: BOUGHT_STATES,
+              // Bought: the references followed in stock are proposed for the stock (unless they go there by themselves).
+              onChange: (items, purchased) => {
+                const changed = items.filter((item) => Boolean(item.purchasedAt) !== purchased);
+                Promise.all(changed.map((item) => mutations.setPurchased.mutateAsync({ id: item.id, purchased })))
+                  .then(() => purchased && changed.length > 0 && propose(changed))
+                  .catch(onMutationError);
+              },
+            }}
+            badge={(item) =>
+              !item.productId && (
+                <Badge size="xs" variant="outline" color="gray" style={{ flex: 'none' }}>
+                  hors liste
+                </Badge>
+              )
+            }
+            summary={(items) => `${items.filter((item) => item.purchasedAt).length} / ${items.length}`}
+            actions={(item) => (
+              <RowActions
+                name={item.label}
+                primary={
+                  closed
+                    ? { label: 'Voir', icon: <EyeIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', listId: list.id, item }, true) }
+                    : { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', listId: list.id, item }) }
+                }
+                items={[
+                  ...(!item.productId && !closed
+                    ? baseLists.map((baseList) => ({
+                        label: `Ajouter à « ${baseList.label} »`,
+                        icon: <ListPlusIcon aria-hidden />,
+                        onClick: () => mutations.saveToBase.mutate({ id: item.id, baseListId: baseList.id }, toastCallbacks(`Ajouté à « ${baseList.label} ».`)),
+                      }))
+                    : []),
+                  item.perishable && {
+                    label: 'Ajouter avec une autre date',
+                    icon: <CalendarPlusIcon aria-hidden />,
+                    hint: 'Le même produit, acheté avec une autre date de péremption',
+                    disabled: closed,
+                    onClick: () => mutations.duplicateItem.mutate({ id: item.id }, toastCallbacks('Ligne ajoutée : indiquez sa date.')),
                   },
-                  { label: 'Hors références…', icon: <PencilSimpleLineIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', listId: list.id }) },
+                  { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
                   {
-                    label: 'Depuis une fiche…',
-                    icon: <ClipboardTextIcon aria-hidden />,
-                    onClick: () =>
-                      openFormPanel('Ajouter une fiche', (close) => (
-                        <SheetPicker
-                          present={listSheets(list.items)}
-                          onAdd={(sheetId, multiplier) => sheetMutations.addToShoppingList.mutateAsync({ listId: list.id, sheetId, multiplier })}
-                          onRemove={(sheetId) => sheetMutations.removeFromShoppingList.mutateAsync({ listId: list.id, sheetId })}
-                          onDone={close}
-                        />
-                      )),
+                    label: 'Retirer de la liste',
+                    icon: <TrashIcon aria-hidden />,
+                    danger: true,
+                    disabled: closed,
+                    onClick: () => {
+                      const remove = () => mutations.deleteItem.mutate({ id: item.id }, ON_ERROR);
+                      // An item of this list only is lost with it; a product of a base list can be added back.
+                      if (item.productId) remove();
+                      else
+                        confirmDestructive({
+                          title: 'Retirer l’élément',
+                          risks: `« ${item.label} » n’est dans aucune référence : il sera supprimé définitivement.`,
+                          confirmLabel: 'Retirer',
+                          onConfirm: remove,
+                        });
+                    },
                   },
                 ]}
-              >
-                Ajouter un produit
-              </ActionButton>
-            )}
-            <ActionButton priority="secondary" icon={<TruckIcon aria-hidden />} disabled={list.archived} onClick={() => openFormPanel('Commande à distance', () => <OrderPanel listId={list.id} />)}>
-              {list.remote ? `Commande · ${countOf(list.deliveries.filter((delivery) => !delivery.receivedAt).length, 'livraison')} en cours` : 'Commande à distance'}
-            </ActionButton>
-            <ActionButton priority="secondary" icon={<ShoppingCartIcon aria-hidden />} disabled={list.items.length === 0 || list.archived} onClick={() => setStoreMode(true)}>
-              Mode collecte
-            </ActionButton>
-            <ListActionsMenu list={list} grouping={groupingOfColumn(view.groupColumn?.id) ?? 'category'} onDeleted={() => navigate(SHOPPING_LISTS_PATH)} header />
-          </Group>
-        }
-      />
-
-      {list.items.length === 0 ? (
-        <EmptyState icon={<ListPlusIcon aria-hidden />} message="La liste est vide : ajoutez des produits des références ou d’autres éléments." />
-      ) : (
-        <ShoppingTable
-          view={view}
-          selectionLabel={(count) => selectedLabel(count, ['élément', 'éléments'], false)}
-          selectionActions={(rows, clear) => [
-            { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows} onDone={close} />) },
-            {
-              ...deleteRowsAction(rows, {
-                label: 'Retirer de la liste',
-                title: 'Retirer les éléments',
-                risks: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste ; ${plural(rows.length, 's’il n’est dans aucune référence, il sera supprimé', 'ceux qui ne sont dans aucune référence seront supprimés')} définitivement.`,
-                remove: (item) => mutations.deleteItem.mutateAsync({ id: item.id }),
-                done: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'retiré')}.`,
-                clear,
-              }),
-              disabled: closed,
-            },
-          ]}
-          items={[...list.items].sort(byPosition)}
-          label={`Éléments de ${list.label}`}
-          readOnly={closed}
-          add={
-            closed
-              ? undefined
-              : {
-                  label: 'Ajouter un élément hors références',
-                  onCreate: (label, place) => mutations.addItem.mutateAsync({ listId: list.id, input: blankInput(label, place) }),
-                  onPick: baseLists.length ? () => openFormPanel('Ajouter des produits des références', (close) => <ProductPicker list={list} onDone={close} />) : undefined,
-                }
-          }
-          onSave={(item, input) => mutations.updateItem.mutate({ id: item.id, input }, ON_ERROR)}
-          extraCells={(item) => ({
-            inStock: item.productId && inStock.has(item.productId) && (
-              <Text span size="sm" c="dimmed" ff="monospace">
-                {fmt.quantity({ quantity: inStock.get(item.productId) })}
-              </Text>
-            ),
-            delivery: list.remote && (
-              <EditableSelect
-                value={item.deliveryId ?? null}
-                label={cellLabelOf('delivery', item, 'Livraison')}
-                nullable
-                data={deliveries.map((delivery) => ({ value: delivery.id, label: deliveryName(delivery.id) }))}
-                onSave={(deliveryId) => bulkDelivery(item, deliveryId)}
               />
-            ),
-          })}
-          done={(item) => Boolean(item.purchasedAt)}
-          toggle={{
-            id: 'bought',
-            name: 'Acheté',
-            value: (item) => Boolean(item.purchasedAt),
-            states: BOUGHT_STATES,
-            // Bought: the references followed in stock are proposed for the stock (unless they go there by themselves).
-            onChange: (items, purchased) => {
-              const changed = items.filter((item) => Boolean(item.purchasedAt) !== purchased);
-              Promise.all(changed.map((item) => mutations.setPurchased.mutateAsync({ id: item.id, purchased })))
-                .then(() => purchased && changed.length > 0 && propose(changed))
-                .catch(onMutationError);
-            },
-          }}
-          badge={(item) =>
-            !item.productId && (
-              <Badge size="xs" variant="outline" color="gray" style={{ flex: 'none' }}>
-                hors liste
-              </Badge>
-            )
-          }
-          summary={(items) => `${items.filter((item) => item.purchasedAt).length} / ${items.length}`}
-          actions={(item) => (
-            <RowActions
-              name={item.label}
-              primary={
-                closed
-                  ? { label: 'Voir', icon: <EyeIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', listId: list.id, item }, true) }
-                  : { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', listId: list.id, item }) }
-              }
-              items={[
-                ...(!item.productId && !closed
-                  ? baseLists.map((baseList) => ({
-                      label: `Ajouter à « ${baseList.label} »`,
-                      icon: <ListPlusIcon aria-hidden />,
-                      onClick: () => mutations.saveToBase.mutate({ id: item.id, baseListId: baseList.id }, toastCallbacks(`Ajouté à « ${baseList.label} ».`)),
-                    }))
-                  : []),
-                item.perishable && {
-                  label: 'Ajouter avec une autre date',
-                  icon: <CalendarPlusIcon aria-hidden />,
-                  hint: 'Le même produit, acheté avec une autre date de péremption',
-                  disabled: closed,
-                  onClick: () => mutations.duplicateItem.mutate({ id: item.id }, toastCallbacks('Ligne ajoutée : indiquez sa date.')),
-                },
-                { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
-                {
-                  label: 'Retirer de la liste',
-                  icon: <TrashIcon aria-hidden />,
-                  danger: true,
-                  disabled: closed,
-                  onClick: () => {
-                    const remove = () => mutations.deleteItem.mutate({ id: item.id }, ON_ERROR);
-                    // An item of this list only is lost with it; a product of a base list can be added back.
-                    if (item.productId) remove();
-                    else
-                      confirmDestructive({
-                        title: 'Retirer l’élément',
-                        risks: `« ${item.label} » n’est dans aucune référence : il sera supprimé définitivement.`,
-                        confirmLabel: 'Retirer',
-                        onConfirm: remove,
-                      });
-                  },
-                },
-              ]}
-            />
-          )}
-        />
-      )}
+            )}
+          />
+        )}
+      </Stack>
       {total > 0 && (
         <Group justify="flex-end">
           <Text size="sm" fw={600}>

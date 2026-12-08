@@ -44,7 +44,7 @@ Chaque tableau de bord est un onglet. L’onglet ouvert est gardé dans l’adre
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | « Modifier »                                | Ouvre l’éditeur dans le panneau latéral (« Modifier le diagramme »).                                                                        |
 | « Renommer »                                | Formulaire de libellé « Renommer le diagramme ».                                                                                            |
-| « Dupliquer »                               | Copie « Nom (copie) » placée juste après.                                                                                                   |
+| « Dupliquer »                               | Copie au même nom placée juste après.                                                                                                        |
 | « Demi-largeur » / « Pleine largeur »       | Bascule la largeur.                                                                                                                         |
 | Entrées de déplacement (monter, descendre…) | Réordonne dans le tableau.                                                                                                                  |
 | « Déplacer vers… »                          | Panneau « Déplacer « X » » (voir plus bas).                                                                                                 |

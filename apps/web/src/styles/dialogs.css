@@ -10,4 +10,11 @@
     /* Dimension */
     overflow-y: auto !important;
   }
+
+  /* A field reached from the keyboard is scrolled above the footer of the modal or the panel (DialogFooter), not under it. */
+  .mantine-Modal-content,
+  .mantine-Drawer-body {
+    /* Interaction */
+    scroll-padding-block-end: var(--onoko-dialog-footer-room, 0px);
+  }
 }

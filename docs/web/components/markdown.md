@@ -21,7 +21,7 @@ Fonctionnement :
 - « Joindre des fichiers » : fichiers choisis, glissés ou collés, envoyés (`uploadAttachment`) et insérés un par ligne (image affichée, autre fichier en lien) ; taille maximale `MAX_ATTACHMENT_BYTES` (message `fileTooLarge`), échecs en toast ; pied « Envoi de N fichiers… » pendant l'envoi ;
 - Entrée continue une liste (« - », « * », « 1. », « - [ ] », « > ») ou la termine sur un élément vide ;
 - coller une URL sur une sélection en fait un lien ;
-- autocomplétion « # » (tâches : numéro ou libellé, celles du projet du texte d'abord, 8 au plus ; insère `[#12](?task=<id>)`) et « @ » (contributeurs : handle ou nom ; insère `@handle`) ; flèches, Entrée / Tab pour choisir, Échap pour fermer ;
+- autocomplétion « # » (tâches : numéro ou libellé, celles du projet du texte d'abord, 8 au plus ; insère `[#12](?task=<id>)`) et « @ » (contributeurs : handle ou nom ; insère `@handle`) ; flèches, Entrée / Tab pour choisir, Échap pour fermer ; La liste s'ouvre au-dessus du pied collé d'un panneau (`z-index` des popovers de Mantine, 300).
 - les modifications passent par `document.execCommand` pour garder l'historique d'annulation natif (fonction interne `apply`) ;
 - pied : « Markdown pris en charge — « # » pour une tâche, « @ » pour un contributeur. Glissez, collez ou joignez des fichiers. ».
 

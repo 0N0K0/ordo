@@ -28,7 +28,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 - On retrouve tout comme on l’a laissé : filtres, tris, onglets, groupes repliés, colonnes, par utilisateur et par page.
 - Chaque élément et chaque vue a son adresse : le retour du navigateur fonctionne, une tâche ou une vue filtrée se partage et se met en favori.
 
-- Chaque action est à la même place partout : « Nouveau… » en haut à droite, le menu « … » au même endroit, la sélection en masse dans la même barre.
+- Chaque action est à la même place partout : « Nouveau… » en haut à droite, le menu « … » au même endroit, la sélection en masse dans la même barre. Quand le contenu d’une page est un tableau, son « Nouveau… » est dans la barre de ce tableau (pas dans l’en-tête de la page), qui reste en haut, avec l’en-tête des colonnes, pendant que la page défile ; un onglet par tableau : chaque barre a l’ajout de ce qu’elle liste.
 - Après une création ou une modification, on voit le résultat : l’élément est mis en évidence, la liste défile jusqu’à lui, le panneau reste ouvert sur lui.
 - Le contexte reste visible : l’espace (PRO / PERSO) et l’élément en cours s’identifient toujours, pour ne jamais créer au mauvais endroit.
 - Rien n’interrompt sans raison : aucune fenêtre ne s’ouvre seule ; ce qui arrive (rappels, alarmes) passe par les notifications et les sonneries prévues.
@@ -51,7 +51,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 - Une modale ne sert qu’à confirmer, sauf :
   - le sous-formulaire d’un champ ouvert depuis le panneau (répétition, exceptions, horaires) ;
   - l’aperçu d’un élément en lecture (un évènement, une occurrence de routine, une tâche de l’agenda), avec « Modifier » qui ferme la modale et ouvre le panneau.
-- Les boutons d’une modale sont dans son pied, toujours visible.
+- Les boutons d’une modale ou d’un formulaire du panneau (le panneau latéral, la barre des paramètres) sont dans son pied, toujours visible : le contenu défile au-dessus.
 
 ## Annuler plutôt que confirmer
 
@@ -69,7 +69,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 - Le même mot fait la même action partout : « Annuler » (l’occurrence reste affichée, barrée), « Supprimer » (l’occurrence supprimée, ou l’élément), « Archiver », « Rétablir ».
 - Une occurrence d’une répétition se dit partout de la même façon : **supprimée** (elle n’a pas lieu et ne se montre pas), **annulée** (elle n’a pas lieu et se montre barrée), **modifiée** (elle a lieu un autre jour, à d’autres heures, ou avec un autre montant). Ni une supprimée ni une annulée ne comptent dans ce qui est à faire ou à venir ; « N fois », ce sont N occurrences qui ont lieu.
 - Une occurrence d’une répétition propose la même question partout : « Cette occurrence », « Celle-ci et les suivantes », « Toutes » ; « Celle-ci et les suivantes » n’est proposé ni sur la première ni sur la dernière occurrence affichée, et ne touche jamais les précédentes.
-- Copier un élément se dit « Dupliquer », jamais « Cloner » : la copie « … (copie) » est enregistrée tout de suite puis ouverte dans son panneau.
+- Copier un élément se dit « Dupliquer », jamais « Cloner » : la copie, au même libellé, est enregistrée tout de suite puis ouverte dans son panneau.
 - Plier se dit « Développer » / « Réduire », et « Tout développer » / « Tout réduire ».
 - Le menu d’un élément s’appelle « Actions de « X » » ; un bouton icône a une infobulle qui dit l’action, et sur une sélection « (appliqué aux N cellules sélectionnées) ».
 - Une confirmation destructive dit toujours « Cette action est irréversible. ».

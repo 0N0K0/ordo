@@ -1,5 +1,4 @@
 import { useSearchParam } from '../../../hooks/use-search-params';
-import { formCallbacks } from '../../../lib/form';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
 import { PAGES, SETTINGS_PARAM, documentPath } from '../../../app/pages';
 import { PeriodNav } from '../../../components/page/PeriodNav';
@@ -17,7 +16,6 @@ import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { Anchor, Badge, Button, Group, Popover, SegmentedControl, SimpleGrid, Stack, Text } from '@mantine/core';
 import { AreaChart } from '@mantine/charts';
 import { MonthPicker, YearPicker } from '@mantine/dates';
-import { DateField } from '../../../components/inputs/DateField';
 import { addDays, CALENDAR_SCALE_OPTIONS, mapById, calendarEnd, type CalendarScale, calendarStart, shiftCalendar, sumOf } from '@ordo/shared';
 import { ArrowsSplitIcon, BankIcon, CalendarPlusIcon, CheckIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
@@ -35,7 +33,6 @@ import {
   treasuryKey,
   useForecastEntries,
   useTreasuryAccounts,
-  useTreasuryMutations,
   useTreasuryProjection,
   type ForecastEntry,
   type ProjectionItem,
@@ -44,7 +41,7 @@ import {
 } from '../api';
 import { periodName } from '../../../lib/periods';
 import { EntriesPanel } from '../components/EntriesPanel';
-import { DetailsToggle, PayerCell } from '../components/entry-cells';
+import { DetailsToggle } from '../components/entry-cells';
 import { entryFieldCells } from '../lib/entry-columns';
 import { forecastColumns, type ForecastRow } from '../lib/treasury-columns';
 import { useEntryEnv, type EntrySave } from '../lib/entry-env';
@@ -62,11 +59,12 @@ import { PageSettings } from '../../../app/layout/PageSettings';
 import * as fmt from '../../../lib/format';
 import { archiveItemsAction, duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
-import { AmountInput } from '../../../components/inputs/AmountInput';
-import { FormActions } from '../../../components/dialogs/FormActions';
 import { SignedAmount, SignedAmountCell } from '../../../components/money/SignedAmount';
 import { signedColor } from '../../../components/money/signed-text';
 import { useDeleteEntries, useDeleteForecastOccurrence } from '../hooks/use-delete-entries';
+import { useSplitMoves } from '../hooks/use-split-moves';
+import { compensationEntry } from '../lib/open-compensation';
+import { RealizeForm } from '../components/RealizeForm';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { useRecurringInvoices } from '../../accounting/api/documents';
 import { useRecurringOccurrenceMenu } from '../../accounting/hooks/use-recurring-occurrence-menu';
@@ -75,36 +73,6 @@ import { useActiveWorkspace } from '../../workspaces/api';
 
 /** No account yet. */
 const NO_ACCOUNTS: TreasuryAccount[] = [];
-
-/**
- * Realization of an expected movement: actual date and amount.
- * @param {{ item: ProjectionItem, onDone: () => void }} props Component props.
- * @returns {JSX.Element} Form.
- */
-function RealizeForm({ item, onDone }: { item: ProjectionItem; onDone: () => void }) {
-  const { realize } = useTreasuryMutations();
-  const [date, setDate] = useState<string | null>(item.date);
-  const [amount, setAmount] = useState<number>(Math.abs(item.amount));
-  return (
-    <Stack gap="sm">
-      <Text size="sm">
-        « {item.label} », prévu le {fmt.day(item.dueDate)}, devient un mouvement réel.
-      </Text>
-      <SimpleGrid cols={2} spacing="sm">
-        <DateField label="Date réelle" required value={date} onChange={setDate} />
-        <AmountInput label={item.amount < 0 ? 'Montant sorti' : 'Montant entré'} min={0} value={amount} onChange={(value) => setAmount(typeof value === 'number' ? value : 0)} />
-      </SimpleGrid>
-      <FormActions
-        onCancel={onDone}
-        loading={realize.isPending}
-        disabled={!date || amount <= 0}
-        onSubmit={() =>
-          date && item.entryId && realize.mutate({ id: item.entryId, occurrence: item.occurrenceDate!, date, amount: item.amount < 0 ? -amount : amount }, formCallbacks(null, 'Mouvement enregistré.', onDone))
-        }
-      />
-    </Stack>
-  );
-}
 
 /**
  * Key figure of the treasury: an amount (orange below zero, as money out).
@@ -155,6 +123,7 @@ export function TreasuryPage() {
   const recurringOccurrenceMenu = useRecurringOccurrenceMenu();
   const setArchived = useSetArchived('TREASURY_ENTRY', [treasuryKey]);
   const saveEntry = useEntryCellSave();
+  const splitMoves = useSplitMoves(accounts ?? NO_ACCOUNTS);
 
   const env = useEntryEnv(accounts ?? NO_ACCOUNTS);
   const forecastById = mapById(forecasts ?? []);
@@ -226,7 +195,7 @@ export function TreasuryPage() {
           : dialog.status === 'FORECAST'
             ? 'Nouvelle prévision'
             : 'Nouveau mouvement',
-      (close) => (dialog.kind === 'entry' ? <EntryForm entry={dialog.entry} status={dialog.status} onDone={close} /> : <RealizeForm item={dialog.item} onDone={close} />),
+      (close) => (dialog.kind === 'entry' ? <EntryForm entry={dialog.entry} status={dialog.status} onDone={close} /> : <RealizeForm item={dialog.item} forecast={dialog.item.entryId ? forecastById.get(dialog.item.entryId) : undefined} onDone={close} />),
       // An entry has a table of lines (its split).
       dialog.kind === 'entry' ? 'lg' : 'md',
     );
@@ -236,31 +205,28 @@ export function TreasuryPage() {
 
   if (accountsPending) return <DetailSkeleton />;
 
-  const header = (
-    <PageHeader
-      title={PAGES.treasury.label}
-      actions={
-        !accounts?.length ? (
-          <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openFormPanel('Nouveau compte', (close) => <AccountItemForm onDone={() => close()} />)}>
-            Nouveau compte
-          </ActionButton>
-        ) : (
-          <ActionButton
-            icon={<PlusIcon aria-hidden />}
-            onClick={() => openDialog({ kind: 'entry', status: 'ACTUAL' })}
-            menu={[{ label: 'Nouvelle prévision', icon: <CalendarPlusIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', status: 'FORECAST' }) }]}
-          >
-            Nouveau mouvement
-          </ActionButton>
-        )
-      }
-    />
+  // A new entry or forecast: in the bar of the tables of entries, where they are listed.
+  const newEntry = (
+    <ActionButton
+      icon={<PlusIcon aria-hidden />}
+      onClick={() => openDialog({ kind: 'entry', status: 'ACTUAL' })}
+      menu={[{ label: 'Nouvelle prévision', icon: <CalendarPlusIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', status: 'FORECAST' }) }]}
+    >
+      Nouveau mouvement
+    </ActionButton>
   );
 
   if (!accounts?.length) {
     return (
       <Stack gap="md">
-        {header}
+        <PageHeader
+          title={PAGES.treasury.label}
+          actions={
+            <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openFormPanel('Nouveau compte', (close) => <AccountItemForm onDone={() => close()} />)}>
+              Nouveau compte
+            </ActionButton>
+          }
+        />
         <EmptyState icon={<BankIcon aria-hidden />} message="Aucun compte. Créez votre compte bancaire avec le solde de votre relevé à une date : les mouvements et le prévisionnel partent de là." />
       </Stack>
     );
@@ -287,7 +253,7 @@ export function TreasuryPage() {
   }
   return (
     <Stack gap="md">
-      {header}
+      <PageHeader title={PAGES.treasury.label} />
       <SimpleGrid cols={{ base: 1, xs: 2, md: perso ? 2 : 4 }} spacing="md">
         <AmountTile label="Solde aujourd’hui" value={projection?.balance ?? 0} hint={countOf(unarchived(accounts).length, 'compte')} />
         {!perso && (
@@ -425,7 +391,7 @@ export function TreasuryPage() {
                 },
               ];
             }}
-            bar={{ searchLabel: 'Rechercher (libellé, tiers)' }}
+            bar={{ searchLabel: 'Rechercher (libellé, tiers)', actions: newEntry }}
             empty={
               <EmptyState
                 compact
@@ -503,11 +469,8 @@ export function TreasuryPage() {
                     )}
                   </>
                 ),
-                payer: entry ? (
-                  <PayerCell entry={entry} env={env} label={forecastLabel('payer', row, entry.amount < 0 ? 'Destinataire' : 'Émetteur')} save={forecastSave(row)('payer')} />
-                ) : (
-                  <Text size="sm">{item.payerName ?? ''}</Text>
-                ),
+                // An entry: its cell (`entryFieldCells`); else the name of its payer.
+                ...(!entry && { payer: <Text size="sm">{item.payerName ?? ''}</Text> }),
                 // An occurrence with an amount of its own (its exception) shows it; it changes from its menu, as its date.
                 amount: entry && item.amount === entry.amount ? (
                   <SignedAmountCell value={entry.amount} label={forecastLabel('amount', row, 'Montant')} onSave={(change) => forecastSave(row)('amount')(entry, change)} />
@@ -546,6 +509,10 @@ export function TreasuryPage() {
                     !entry.archived &&
                       entry.lines.length === 0 &&
                       !unfolded.has(forecastKey(row)) && { label: 'Répartir', icon: <ArrowsSplitIcon aria-hidden />, onClick: () => unfold(forecastKey(row)) },
+                    // Into the split of another entry (a repeated or archived one: copied only; it is realized there by « Réaliser »).
+                    rowMenuEntry(splitMoves.moveInto([entry])),
+                    // Not repeated, not split (a split one is compensated by its lines).
+                    entry.recurrence == null && entry.lines.length === 0 && compensationEntry(entry),
                     archiveItem,
                     // A forecast: from this occurrence (this one, it and the following ones, all).
                     forecast ? occurrenceEntry('delete', () => void deleteForecastOccurrence(entry, item.occurrenceDate!)) : rowMenuEntry(deleteEntries.movements([entry])),
@@ -557,7 +524,7 @@ export function TreasuryPage() {
         </PageTabs.Panel>
 
         <PageTabs.Panel value="entries">
-          <EntriesPanel accounts={accounts} onEdit={(entry) => openDialog({ kind: 'entry', entry })} onDuplicate={duplicateEntry} />
+          <EntriesPanel accounts={accounts} onEdit={(entry) => openDialog({ kind: 'entry', entry })} onDuplicate={duplicateEntry} actions={newEntry} />
         </PageTabs.Panel>
 
         <PageTabs.Panel value="budgets">

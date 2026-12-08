@@ -1,4 +1,4 @@
-import { exceptionOn, type Recurrence } from '@ordo/shared';
+import { exceptionOn, forecastOccurrences, storedRepetition, toCents, type OccurringForecast, type Recurrence } from '@ordo/shared';
 import { periodInWords } from '@ordo/shared';
 import { isRuleDay } from '../../../components/recurrence/exceptions';
 import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
@@ -6,33 +6,66 @@ import * as fmt from '../../../lib/format';
 import type { AnyEntry } from './entry-env';
 
 /**
- * An occurrence of a forecast realized, as a line of its exceptions: « Le 5 nov. 2026 : réalisée (mouvement du 6 nov.
- * 2026) », « Le 5 nov. 2026 : réalisée (hors de la règle) (mouvement du 6 nov. 2026) » when its day is no longer a day
- * of the rule (the rule changed since: it stops nothing).
- * @param {string} occurrence Day of the rule realized.
- * @param {string} date Execution date of the actual entry.
- * @param {boolean} inRule Its day is still a day of the rule.
- * @returns {string} Text.
+ * A forecast as `forecastOccurrences` (@ordo/shared) reads it: its first day, amount, rule read with its exceptions, its
+ * lines (the parts of an occurrence) and the parts of its occurrences realized.
+ * @param {Pick<AnyEntry, 'date' | 'amount' | 'recurrence' | 'exceptions' | 'realizations' | 'lines'>} entry Forecast.
+ * @returns {OccurringForecast} Forecast.
  */
-export const realizedText = (occurrence: string, date: string, inRule: boolean): string =>
-  `${fmt.capitalize(periodInWords(occurrence, occurrence))} : réalisée${inRule ? '' : ' (hors de la règle)'} (mouvement du ${fmt.day(date)})`;
+export const occurringOf = (entry: Pick<AnyEntry, 'date' | 'amount' | 'recurrence' | 'exceptions' | 'realizations' | 'lines'>): OccurringForecast => ({
+  date: entry.date,
+  amount: entry.amount,
+  rule: storedRepetition(entry.recurrence, entry.exceptions),
+  realized: entry.realizations.flatMap((realization) => [
+    { date: realization.occurrence, part: realization.part, lineId: realization.partLineId ?? null, expected: realization.partExpected === null ? null : toCents(realization.partExpected) },
+    // What the lines leave, settled with it.
+    ...(realization.partWithRest ? [{ date: realization.occurrence, part: 'REST' as const, lineId: null, expected: null }] : []),
+  ]),
+  lines: entry.lines.map((line) => ({ id: line.id, mode: line.mode, value: line.value })),
+});
 
 /**
- * Occurrences of a forecast realized by actual entries, as lines of its exceptions, read only (`realizedText`), its
+ * An occurrence of a forecast realized, as a line of its exceptions: « Le 5 nov. 2026 : réalisée (mouvement du 6 nov.
+ * 2026) », « Le 5 nov. 2026 : réalisée (ligne de « Carte » du 6 nov. 2026) » when a line of an actual entry realizes
+ * it, « Le 5 nov. 2026 : réalisée (hors de la règle) (mouvement du 6 nov. 2026) » when its day is no longer a day of the
+ * rule (the rule changed since: it stops nothing); a part of it: « Le 5 déc. 2026 : réalisée en partie (Loyer : ligne de
+ * « Carte » du 5 déc. 2026) » while other parts are expected, « réalisée (Loyer : …) » once none is.
+ * @param {string} occurrence Day of the rule realized.
+ * @param {string} date Execution date of the actual entry (own day of the line, else that of its entry).
+ * @param {boolean} inRule Its day is still a day of the rule.
+ * @param {string | null} [lineOf] Label of the actual entry whose line realizes it. Optional. Default = the actual entry itself.
+ * @param {{ label: string, partial: boolean } | null} [part] Part realized, and whether others are still expected. Optional. Default = all of it.
+ * @returns {string} Text.
+ */
+export const realizedText = (occurrence: string, date: string, inRule: boolean, lineOf: string | null = null, part: { label: string; partial: boolean } | null = null): string =>
+  `${fmt.capitalize(periodInWords(occurrence, occurrence))} : réalisée${part?.partial ? ' en partie' : ''}${inRule ? '' : ' (hors de la règle)'} (${part ? `${part.label} : ` : ''}${lineOf === null ? 'mouvement' : `ligne de « ${lineOf} »`} du ${fmt.day(date)})`;
+
+/**
+ * Occurrences of a forecast realized by actual entries (or lines of them), as lines of its exceptions, read only (`realizedText`), its
  * text (in the summary) or « Ouvrir le mouvement » (in the modal) opening the actual entry (`open`: `openTreasuryEntry`); its day taken, unless the
  * rule already has an exception that day (a « modifiée » one, kept: it applies again once the actual entry is
  * deleted). Undone by deleting the actual entry (or making it a forecast).
- * @param {Pick<AnyEntry, 'realizations'>} entry Forecast.
+ * @param {Pick<AnyEntry, 'realizations' | 'date' | 'amount' | 'recurrence' | 'exceptions' | 'lines'>} entry Forecast (its parts: whether an occurrence realized in part still expects others).
  * @param {Recurrence | null} rule Its rule, read with its exceptions.
  * @param {string} start Its first day.
  * @param {(id: string) => void} open Opens an actual entry.
  * @returns {ExceptionEntry[]} Lines.
  */
-export const realizedLines = (entry: Pick<AnyEntry, 'realizations'>, rule: Recurrence | null, start: string, open: (id: string) => void): ExceptionEntry[] =>
+export const realizedLines = (
+  entry: Pick<AnyEntry, 'realizations' | 'date' | 'amount' | 'recurrence' | 'exceptions' | 'lines'>,
+  rule: Recurrence | null,
+  start: string,
+  open: (id: string) => void,
+): ExceptionEntry[] =>
   entry.realizations.map((realization) => ({
-    key: `realized-${realization.id}`,
+    key: `realized-${realization.lineId ?? realization.id}`,
     day: realization.occurrence,
-    text: realizedText(realization.occurrence, realization.date, isRuleDay(rule, start, realization.occurrence)),
+    text: realizedText(
+      realization.occurrence,
+      realization.date,
+      isRuleDay(rule, start, realization.occurrence),
+      realization.lineId ? realization.entryLabel : null,
+      realization.partLabel === null ? null : { label: realization.partLabel, partial: forecastOccurrences(occurringOf(entry), realization.occurrence, realization.occurrence).length > 0 },
+    ),
     opens: { label: 'Ouvrir le mouvement', onOpen: () => open(realization.id) },
     dayFree: Boolean(exceptionOn(rule, realization.occurrence)),
   }));
@@ -42,15 +75,45 @@ export const realizedLines = (entry: Pick<AnyEntry, 'realizations'>, rule: Recur
  * « Réalise la prévision « Loyer » du 5 nov. 2026 ».
  * @param {string} label Label of the forecast.
  * @param {string} day Day of the rule realized.
+ * @param {string | null} [part] Part realized: « Réalise la prévision « Loyer + charges » (Loyer) du 5 déc. 2026 ». Optional. Default = all of it.
  * @returns {string} Text.
  */
-export const realizesText = (label: string, day: string): string => `Réalise la prévision « ${label} » du ${fmt.day(day)}`;
+export const realizesText = (label: string, day: string, part: string | null = null): string => `Réalise la prévision « ${label} »${part ? ` (${part})` : ''} du ${fmt.day(day)}`;
 
 /**
- * The forecast an actual entry realizes an occurrence of, in words (`realizesText`): « Réalise la prévision « Loyer » du 5 nov. 2026 »;
+ * The forecast an actual entry (or a line of one) realizes an occurrence of, in words (`realizesText`): « Réalise la prévision « Loyer » du 5 nov. 2026 »;
  * none when it realizes none.
- * @param {Pick<AnyEntry, 'realizedForecast' | 'realizedDate'>} entry Actual entry.
+ * @param {Pick<AnyEntry, 'realizedForecast' | 'realizedDate'>} entry Actual entry, or line of one.
  * @returns {string | null} Text.
  */
-export const realizedForecastText = (entry: Pick<AnyEntry, 'realizedForecast' | 'realizedDate'>): string | null =>
-  entry.realizedForecast && entry.realizedDate ? realizesText(entry.realizedForecast.label, entry.realizedDate) : null;
+export const realizedForecastText = (
+  entry: Pick<AnyEntry, 'realizedForecast' | 'realizedDate' | 'realizedPartLabel'> | Pick<AnyEntry['lines'][number], 'realizedForecast' | 'realizedDate' | 'realizedPartLabel'>,
+): string | null => (entry.realizedForecast && entry.realizedDate ? realizesText(entry.realizedForecast.label, entry.realizedDate, entry.realizedPartLabel) : null);
+
+/** Key of what the lines of a forecast leave, among its parts. */
+export const REST_PART = 'rest';
+
+/** A part of an occurrence still expected: a line of the forecast, or what its lines leave. */
+export interface ExpectedPart {
+  key: string;
+  label: string;
+  /** Signed, in cents. */
+  cents: number;
+}
+
+/**
+ * Parts of an occurrence of a split forecast still expected: its lines not realized, then what they leave (« Non
+ * réparti ») if not nothing; none for a forecast without lines (realized as a whole).
+ * @param {AnyEntry | undefined} forecast Forecast.
+ * @param {string} occurrence Day of the rule.
+ * @returns {ExpectedPart[]} Parts.
+ */
+export function expectedParts(forecast: AnyEntry | undefined, occurrence: string): ExpectedPart[] {
+  if (!forecast?.lines.length) return [];
+  const pending = forecastOccurrences(occurringOf(forecast), occurrence, occurrence, true)[0]?.pending;
+  if (!pending) return [];
+  return [
+    ...forecast.lines.flatMap((line, index) => (pending.lines[index] === null ? [] : [{ key: line.id, label: line.label ?? `Ligne ${index + 1}`, cents: pending.lines[index] ?? 0 }])),
+    ...(pending.rest ? [{ key: REST_PART, label: 'Non réparti', cents: pending.rest }] : []),
+  ];
+}

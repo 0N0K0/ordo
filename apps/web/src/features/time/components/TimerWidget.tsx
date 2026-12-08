@@ -82,6 +82,7 @@ function SeveralRunning({ entries }: { entries: TimeEntry[] }) {
           {entries.map((entry) => (
             <RunningRow key={entry.id} entry={entry} />
           ))}
+          {/* eslint-disable-next-line no-restricted-syntax -- the stop of all the running timers, under their list in the pill: no form. */}
           <Group justify="flex-end">
             <ActionButton priority="secondary" size="xs" icon={<StopIcon weight="fill" aria-hidden />} loading={isPending} onClick={() => stopAll(entries)}>
               Arrêter tout

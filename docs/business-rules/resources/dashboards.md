@@ -37,7 +37,7 @@ Source : `apps/api/src/services/dashboards/dashboards.ts`.
 - **Création, modification, duplication, suppression, déplacement** : le diagramme doit exister (« Diagramme introuvable. ») et son tableau ne pas être archivé (« Élément archivé… »). La création exige un tableau non archivé.
 - Le libellé et la configuration sont validés à chaque création et modification (`chartData` : `chartLabelSchema` + `chartConfigSchema`) ; la configuration est enregistrée **après** application des valeurs par défaut du schéma. Une modification (`updateDashboardChart`, `DashboardChartPatch`) ne donne que les champs changés : chacun est vérifié seul (aucune règle ne lie le titre, la configuration et la largeur) et seuls ceux donnés sont écrits ; elle rend le diagramme. Renommer un diagramme ou changer sa largeur ne réécrit pas sa configuration.
 - **Position** : un nouveau diagramme va à la fin du tableau. Le déplacement réordonne dans le tableau.
-- **Duplication** (`duplicateChart`) : copie du libellé suivi de « (copie) », coupé si besoin pour tenir dans 250 caractères (`copyName`), même configuration et même largeur, placée juste après l’original.
+- **Duplication** (`duplicateChart`) : même libellé, même configuration et même largeur, placée juste après l’original.
 - **Transfert** (`transferChart`) vers un autre tableau :
   - un tableau donné (non archivé) ; ou bien le premier tableau non archivé d’un projet (ou des tableaux généraux sans projet), **créé sous le nom « Tableau de bord »** s’il n’y en a pas ; le projet cible doit exister et ne pas être archivé ;
   - si la cible est le tableau actuel, rien ne change ;

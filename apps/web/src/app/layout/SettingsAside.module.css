@@ -15,6 +15,12 @@
     min-height: 0;
   }
 
+  /* A field reached from the keyboard is scrolled above the footer of a form (DialogFooter), not under it. */
+  .viewport {
+    /* Interaction */
+    scroll-padding-block-end: var(--onoko-dialog-footer-room, 0px);
+  }
+
   .content {
     /* Agencement */
     display: flex;

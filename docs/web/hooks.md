@@ -42,6 +42,10 @@ Hooks transverses de l'application web, sans rien d'une feature : action envoyé
 
 `useRoomBelow(ref, onMeasure)` (place restante sous un élément pour que la page tienne dans la fenêtre, remesurée au redimensionnement et quand le contenu de la page change ; utilisé par `data-table`) et `useFillHeight(minimum = 320)` (ref + hauteur disponible, au moins le minimum ; mails, carte).
 
+### `use-published-height.ts`
+
+`usePublishedHeight<T>(name, { target? })` — publie la hauteur d’un élément dans une variable CSS, tenue à jour par `ResizeObserver` ; la plus grande hauteur des éléments publiés sous un même nom, sur le même élément écrit, est retenue (la place réservée convient à celui qui est montré) ; la variable est retirée quand il n’y en a plus. Écrite sur la page (`document.documentElement`) par défaut, ou sur l’élément que rend `target` (lu au montage ; `null` : rien n’est publié). Utilisé par `TableToolbar` (`--onoko-table-toolbar-height`), `ViewTabs` (`--onoko-view-tabs-height`), `PageTabs` (`--onoko-page-tabs-height`), `DataViewBar` (`--onoko-table-bar-height`, une barre de la page seulement) et `DialogFooter` (`--onoko-dialog-footer-room`, sur ce qui défile au-dessus de lui).
+
 ### `use-is-phone.ts`
 
 `PHONE_QUERY` (sous le point de rupture tablette, `styles/breakpoints.json`, 48em) et `useIsPhone()` ; `BELOW_DESKTOP_QUERY` (sous le point de rupture `desktop`, 70em) et `useIsBelowDesktop()` : des colonnes côte à côte deviennent des onglets (page « Alarmes »).

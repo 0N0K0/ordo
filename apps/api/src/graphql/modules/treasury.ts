@@ -17,6 +17,8 @@ import {
   REMINDER_DELAY_DAYS,
   TREASURY_ENTRY_STATUSES,
   TREASURY_LINE_MODES,
+  TREASURY_REALIZED_PARTS,
+  type TreasuryRealizedPart,
   type TreasuryAccountInput,
   type TreasuryEntryInput,
 } from '@ordo/shared';
@@ -27,6 +29,7 @@ import * as reminders from '../../services/accounting/reminders';
 import * as statuses from '../../services/accounting/document-statuses';
 import * as tracking from '../../services/accounting/document-tracking';
 import * as treasury from '../../services/treasury/treasury';
+import * as moves from '../../services/treasury/treasury-moves';
 import * as settings from '../../services/treasury/treasury-settings';
 import * as budgets from '../../services/treasury/treasury-budgets';
 import * as statements from '../../services/treasury/treasury-import';
@@ -296,19 +299,42 @@ const LinkedEntryRef = builder.objectRef<LinkedEntry>('TreasuryLinkedEntry').imp
 
 const linkedSelect = { select: { id: true, date: true, label: true, amount: true, status: true } } as const;
 
-/** Actual entry realizing an occurrence of a repeated forecast. */
+/** Actual entry, or line of one, realizing an occurrence of a repeated forecast (or a part of it). */
 interface Realization {
   id: string;
   date: Date;
   realizedDate: Date;
+  lineId: string | null;
+  entryLabel: string;
+  part: TreasuryRealizedPart;
+  /** Line of the forecast realized (part `LINE`; none: deleted since). */
+  partLineId: string | null;
+  /** The part in words (`partLabel`); none: all of it. */
+  partLabel: string | null;
+  /** Part `LINE`: what the line expected when realized (signed). */
+  partExpected: number | null;
+  /** It settles what the lines of the forecast leave too. */
+  partWithRest: boolean;
 }
 
+const RealizedPartEnum = builder.enumType('TreasuryRealizedPart', { values: TREASURY_REALIZED_PARTS, description: 'Part of an occurrence realized: all of it, a line of the forecast, or what its lines leave.' });
+
+/** What is read of what realizes an occurrence: its part. */
+const realizedPartSelect = { realizedPart: true, realizedLineId: true, realizedExpected: true, realizedWithRest: true, realizedLine: { select: { label: true } } } as const;
+
 const RealizationRef = builder.objectRef<Realization>('TreasuryRealization').implement({
-  description: 'Actual entry realizing an occurrence of a repeated forecast: that occurrence took place, it is no longer expected.',
+  description: 'Actual entry, or line of one, realizing an occurrence of a repeated forecast: that occurrence took place, it is no longer expected.',
   fields: (t) => ({
-    id: t.exposeID('id', { description: 'Actual entry.' }),
-    date: t.expose('date', { type: 'Date', description: 'Execution date of the actual entry.' }),
+    id: t.exposeID('id', { description: 'Actual entry (the one holding the line).' }),
+    date: t.expose('date', { type: 'Date', description: 'Day of the actual entry, or own day of the line (else that of its entry).' }),
     occurrence: t.field({ type: 'Date', description: 'Day of the rule of the occurrence realized.', resolve: (entry) => entry.realizedDate }),
+    lineId: t.exposeID('lineId', { nullable: true, description: 'Line realizing it; none: the actual entry as a whole.' }),
+    entryLabel: t.exposeString('entryLabel', { description: 'Label of the actual entry.' }),
+    part: t.field({ type: RealizedPartEnum, description: 'Part of the occurrence realized.', resolve: (realization) => realization.part }),
+    partLineId: t.exposeID('partLineId', { nullable: true, description: 'Part `LINE`: the line of the forecast (none: deleted since).' }),
+    partWithRest: t.exposeBoolean('partWithRest', { description: 'It settles what the lines of the forecast leave too (paid with nothing left for it).' }),
+    partExpected: t.exposeFloat('partExpected', { nullable: true, description: 'Part `LINE`: what the line of the forecast expected when realized (signed): not expected again once that line is deleted.' }),
+    partLabel: t.exposeString('partLabel', { nullable: true, description: 'The part in words (the label of the line of the forecast, « Non réparti », « Ligne supprimée »); none: all of it.' }),
   }),
 });
 
@@ -336,6 +362,22 @@ const LinkedLineRef = builder.objectRef<LinkedLine>('TreasuryLinkedLine').implem
     status: t.field({ type: EntryStatusEnum, resolve: (line) => line.status }),
   }),
 });
+
+/**
+ * Part of an occurrence realized, in words: the label of the line of the forecast (« Ligne sans libellé » without; «
+ * Ligne supprimée » once deleted; « … et non réparti » when it settles what the lines leave too), « Non réparti » for
+ * what its lines leave; none for all of it.
+ * @param {TreasuryRealizedPart} part Part.
+ * @param {{ label: string | null } | null} line Line of the forecast (part `LINE`).
+ * @param {boolean} [withRest] It settles what the lines leave too. Optional. Default = no.
+ * @returns {string | null} Words.
+ */
+function partLabel(part: TreasuryRealizedPart, line: { label: string | null } | null, withRest = false): string | null {
+  if (part === 'WHOLE') return null;
+  if (part === 'REST') return 'Non réparti';
+  const label = line ? (line.label ?? 'Ligne sans libellé') : 'Ligne supprimée';
+  return withRest ? `${label} et non réparti` : label;
+}
 
 const lineLinkSelect = {
   select: { id: true, label: true, mode: true, value: true, entry: { select: { id: true, label: true, date: true, amount: true, status: true } } },
@@ -431,11 +473,49 @@ builder.prismaObject('TreasuryEntry', {
       resolve: (entry) => (entry.realizedForecast ? { ...entry.realizedForecast, amount: fromDecimal(entry.realizedForecast.amount) } : null),
     }),
     realizedDate: t.expose('realizedDate', { type: 'Date', nullable: true, description: 'Actual entry: day of the rule of the occurrence of its forecast it realizes.' }),
+    realizedPart: t.field({ type: RealizedPartEnum, description: 'Actual entry: part of the occurrence it realizes.', resolve: (entry) => entry.realizedPart }),
+    realizedPartLabel: t.string({
+      nullable: true,
+      description: 'Part of the occurrence realized, in words: the label of the line of the forecast (« Non réparti »: what its lines leave; « Ligne supprimée »); none: all of it.',
+      select: { realizedLine: { select: { label: true } } },
+      resolve: (entry) => partLabel(entry.realizedPart, entry.realizedLine, entry.realizedWithRest),
+    }),
     realizations: t.field({
       type: [RealizationRef],
-      description: 'Forecast: the actual entries realizing its occurrences, by the day of the rule realized.',
-      select: { realizations: { select: { id: true, date: true, realizedDate: true }, orderBy: { realizedDate: 'asc' } } },
-      resolve: (entry) => entry.realizations.flatMap((realization) => (realization.realizedDate ? [{ ...realization, realizedDate: realization.realizedDate }] : [])),
+      description: 'Forecast: the actual entries, or lines of actual entries, realizing its occurrences, by the day of the rule realized.',
+      select: {
+        realizations: { select: { id: true, date: true, label: true, realizedDate: true, ...realizedPartSelect } },
+        lineRealizations: { select: { id: true, date: true, realizedDate: true, ...realizedPartSelect, entry: { select: { id: true, date: true, label: true } } } },
+      },
+      resolve: (entry) =>
+        [
+          ...entry.realizations.map((realization) => ({
+            id: realization.id,
+            date: realization.date,
+            realizedDate: realization.realizedDate,
+            lineId: null,
+            entryLabel: realization.label,
+            part: realization.realizedPart,
+            partLineId: realization.realizedLineId,
+            partLabel: partLabel(realization.realizedPart, realization.realizedLine, realization.realizedWithRest),
+            partWithRest: realization.realizedWithRest,
+            partExpected: fromDecimal(realization.realizedExpected),
+          })),
+          ...entry.lineRealizations.map((line) => ({
+            id: line.entry.id,
+            date: line.date ?? line.entry.date,
+            realizedDate: line.realizedDate,
+            lineId: line.id,
+            entryLabel: line.entry.label,
+            part: line.realizedPart,
+            partLineId: line.realizedLineId,
+            partLabel: partLabel(line.realizedPart, line.realizedLine, line.realizedWithRest),
+            partWithRest: line.realizedWithRest,
+            partExpected: fromDecimal(line.realizedExpected),
+          })),
+        ]
+          .flatMap((realization) => (realization.realizedDate ? [{ ...realization, realizedDate: realization.realizedDate }] : []))
+          .sort((a, b) => a.realizedDate.getTime() - b.realizedDate.getTime()),
     }),
     allocations: t.relation('allocations'),
     lines: t.relation('lines', { description: 'Split of the amount; what the lines leave is "not split".', query: { orderBy: BY_POSITION } }),
@@ -459,6 +539,23 @@ builder.prismaObject('TreasuryEntry', {
 
 builder.prismaObjectFields('TreasuryEntryLine', (t) => ({
   projectId: t.exposeID('projectId', { nullable: true }),
+  counterpartyId: t.exposeID('counterpartyId', { nullable: true, description: 'Payer or payee of the line (a purchase of a deferred debit card): a counterparty.' }),
+  url: t.exposeString('url', { nullable: true, description: 'Page about it on the internet (an online order…).' }),
+  realizedForecast: t.field({
+    type: LinkedEntryRef,
+    nullable: true,
+    description: 'Line of an actual entry: the repeated forecast whose occurrence it realizes (null: none, or the forecast deleted).',
+    select: { realizedForecast: linkedSelect },
+    resolve: (line) => (line.realizedForecast ? { ...line.realizedForecast, amount: fromDecimal(line.realizedForecast.amount) } : null),
+  }),
+  realizedDate: t.expose('realizedDate', { type: 'Date', nullable: true, description: 'Line of an actual entry: day of the rule of the occurrence of its forecast it realizes.' }),
+  realizedPart: t.field({ type: RealizedPartEnum, description: 'Line of an actual entry: part of the occurrence it realizes.', resolve: (line) => line.realizedPart }),
+  realizedPartLabel: t.string({
+    nullable: true,
+    description: 'Part of the occurrence realized, in words (as that of an entry); none: all of it.',
+    select: { realizedLine: { select: { label: true } } },
+    resolve: (line) => partLabel(line.realizedPart, line.realizedLine, line.realizedWithRest),
+  }),
   documents: t.field({
     type: [LinkedDocumentRef],
     description: 'Supporting documents: of the library, then of projects.',
@@ -470,7 +567,7 @@ builder.prismaObjectFields('TreasuryEntryLine', (t) => ({
   }),
   linkedLines: t.field({
     type: [LinkedLineRef],
-    description: 'Lines of other entries linked to this one (both ways).',
+    description: 'Lines linked to this one (both ways): of other entries, or of its own entry.',
     select: { links: lineLinkSelect, linkedBy: lineLinkSelect },
     resolve: (line) => [...line.links, ...line.linkedBy].map(linkedLine).sort((a, b) => a.date.getTime() - b.date.getTime()),
   }),
@@ -669,9 +766,11 @@ const LineInput = builder.inputType('TreasuryEntryLineInput', {
     categoryIds: t.idList(),
     contextId: t.id(),
     projectId: t.id(),
+    counterpartyId: t.id({ description: 'Payer or payee of the line: a counterparty.' }),
+    url: t.string({ description: 'Page about it on the internet (an online order…).' }),
     libraryDocumentIds: t.idList(),
     projectResourceIds: t.idList(),
-    linkedLineIds: t.idList({ description: 'Lines of other entries.' }),
+    linkedLineIds: t.idList({ description: 'Other lines: of other entries, or of the same entry.' }),
     linkedEntryIds: t.idList({ description: 'Other entries, without lines.' }),
   }),
 });
@@ -702,6 +801,7 @@ const entryFields = <R extends boolean>(t: InputFields, required: R) => ({
   exceptions: t.field({ type: 'JSON', description: 'Forecast: exceptions of its repetition, [{ date, to?, kind }]; omitted: those it has.' }),
   allocations: t.field({ type: [AllocationInput], required }),
   linkedEntryIds: t.idList(),
+  linkedLineIds: t.idList({ description: 'Lines of other entries linked to it as a whole (it has no lines); omitted: those it has.' }),
   libraryDocumentIds: t.idList(),
   projectResourceIds: t.idList(),
   lines: t.field({ type: [LineInput], description: 'Split of the amount (none when omitted from a new entry); one field, replaced as a whole.' }),
@@ -780,6 +880,8 @@ const lineInputs = (lines: (typeof LineInput.$inferInput)[]): TreasuryEntryInput
     loan: line.loan ?? false,
     date: line.date ?? null,
     projectId: line.projectId ?? null,
+    counterpartyId: line.counterpartyId ?? null,
+    url: line.url ?? null,
     libraryDocumentIds: line.libraryDocumentIds ?? [],
     projectResourceIds: line.projectResourceIds ?? [],
     linkedLineIds: line.linkedLineIds ?? [],
@@ -807,6 +909,7 @@ const entryInput = (input: typeof EntryInput.$inferInput): TreasuryEntryInput =>
   counterpartyId: input.counterpartyId ?? null,
   projectId: input.projectId ?? null,
   linkedEntryIds: input.linkedEntryIds ?? [],
+  linkedLineIds: input.linkedLineIds ?? undefined,
   libraryDocumentIds: input.libraryDocumentIds ?? [],
   projectResourceIds: input.projectResourceIds ?? [],
   note: input.note ?? null,
@@ -1207,13 +1310,45 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id }) => done(treasury.deleteEntry(id)),
   }),
   realizeTreasuryForecast: t.id({
-    description: 'Records a forecast (one date of a repeated one) as an actual entry.',
+    description: 'Records a forecast (one date of a repeated one) as an actual entry, or as lines of an actual entry (intoEntryId); gives that actual entry.',
     args: {
       id: t.arg.id({ required: true }),
       occurrence: t.arg({ type: 'Date', required: true }),
       date: t.arg({ type: 'Date', required: true }),
       amount: t.arg.float({ required: true }),
+      intoEntryId: t.arg.id({ description: 'Actual entry whose split takes it (its lines); none: a new actual entry.' }),
+      partLineIds: t.arg.idList({ description: 'Parts realized: lines of the forecast (with partRest); both omitted: every part still expected.' }),
+      partRest: t.arg.boolean({ description: 'Parts realized: what the lines of the forecast leave.' }),
     },
-    resolve: async (_root, { id, occurrence, date, amount }) => (await treasury.realizeForecast(id, occurrence, { date, amount })).id,
+    resolve: async (_root, { id, occurrence, date, amount, intoEntryId, partLineIds, partRest }) =>
+      (
+        await treasury.realizeForecast(
+          id,
+          occurrence,
+          { date, amount },
+          intoEntryId ?? null,
+          partLineIds || partRest ? { lineIds: partLineIds ?? [], rest: partRest ?? false } : null,
+        )
+      ).id,
+  }),
+  moveTreasuryEntriesIntoSplit: t.prismaField({
+    type: 'TreasuryEntry',
+    description:
+      'Puts entries into the split of an actual entry: each becomes lines of it (its documents settled, description, comments and shopping lists go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.',
+    args: { entryIds: t.arg.idList({ required: true }), targetId: t.arg.id({ required: true }), copy: t.arg.boolean({ description: 'The entries stay, copied as lines.' }) },
+    resolve: (query, _root, { copy, ...args }) => reloaded(prisma.treasuryEntry, query, moves.moveEntriesIntoSplit({ ...args, copy: copy ?? false })),
+  }),
+  groupTreasuryEntries: t.prismaField({
+    type: 'TreasuryEntry',
+    description: 'Groups entries (actual ones, or forecasts: simple ones unless copied) into a new entry whose lines they become (copied: they stay); gives the new entry.',
+    args: {
+      entryIds: t.arg.idList({ required: true }),
+      accountId: t.arg.id({ required: true }),
+      date: t.arg({ type: 'Date', required: true }),
+      label: t.arg.string({ required: true }),
+      amount: t.arg.float({ required: true, description: 'Signed: money in positive, money out negative.' }),
+      copy: t.arg.boolean({ description: 'The entries stay, copied as lines.' }),
+    },
+    resolve: (query, _root, { copy, ...args }) => reloaded(prisma.treasuryEntry, query, moves.groupEntries({ ...args, copy: copy ?? false })),
   }),
 }));

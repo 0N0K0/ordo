@@ -3,7 +3,7 @@ import { LabeledField } from '../../../components/inputs/LabeledField';
 import { countOf } from '../../../lib/text';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
-import { Checkbox, Group, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { Checkbox, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { type AccountingLineInput, formatDuration, toCents, sumOf } from '@ordo/shared';
 import { useState } from 'react';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
@@ -207,23 +207,24 @@ export function TimeBillingForm({ projectId: initialProject, projects, excludeId
         {vatApplicable && <Select label="TVA" allowDeselect={false} data={vatRateOptions(vatRate)} value={String(vatRate)} onChange={(rate) => rate !== null && setVatRate(Number(rate))} />}
       </SimpleGrid>
 
-      <Group justify="space-between" align="center">
-        <Text size="sm" c="dimmed">
-          {selected.length} temps, {formatDuration(sumOf(selected, (entry) => entry.seconds))} → {countOf(lines.length, 'ligne')}, {fmt.moneyCents(total)} HT
-        </Text>
-        <FormActions
-          onCancel={onCancel}
-          submitLabel="Ajouter les lignes"
-          disabled={lines.length === 0}
-          onSubmit={() =>
-            onAdd(
-              lines,
-              selected.map((entry) => ({ id: entry.id, seconds: entry.seconds })),
-              { start: days[0], end: days[days.length - 1] },
-            )
-          }
-        />
-      </Group>
+      <FormActions
+        onCancel={onCancel}
+        // What « Ajouter les lignes » adds, by it in the footer.
+        secondary={
+          <Text size="sm" c="dimmed">
+            {selected.length} temps, {formatDuration(sumOf(selected, (entry) => entry.seconds))} → {countOf(lines.length, 'ligne')}, {fmt.moneyCents(total)} HT
+          </Text>
+        }
+        submitLabel="Ajouter les lignes"
+        disabled={lines.length === 0}
+        onSubmit={() =>
+          onAdd(
+            lines,
+            selected.map((entry) => ({ id: entry.id, seconds: entry.seconds })),
+            { start: days[0], end: days[days.length - 1] },
+          )
+        }
+      />
     </Stack>
   );
 }

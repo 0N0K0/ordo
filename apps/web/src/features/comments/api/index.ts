@@ -7,7 +7,8 @@ import { execute } from '../../../api/graphql-client';
 
 export type { CommentTarget };
 
-const commentsKey = ['comments'] as const;
+/** Root key of the comments queries (lists and counts). */
+export const commentsKey = ['comments'] as const;
 
 const CommentsDocument = graphql(`
   query Comments($target: CommentTarget!, $id: String!, $occurrenceDate: Date) {

@@ -5,7 +5,7 @@ import type { FoldSummary } from '../actions/fold-summary';
 import { SaveStatus } from '../feedback/SaveStatus';
 import { LabelField } from '../inputs/LabelField';
 // The same class as the label field of the other forms: fixed at the top of the scrolled panel.
-import labelClasses from '../inputs/LabelField.module.css';
+import { StickyTop } from './StickyTop';
 import classes from './DetailLayout.module.css';
 
 interface DetailLayoutProps {
@@ -62,13 +62,13 @@ export function DetailLayout({ status, title, focusTitle = false, menu, project,
   return (
     <div className={classes.root}>
       {/* The title line stays at the top of the panel while it scrolls. */}
-      <div className={`${classes.line} ${labelClasses.sticky}`}>
+      <StickyTop className={classes.line}>
         <Locked readOnly={readOnly}>
           {status}
           <LabelField sticky={false} className={classes.grow} data-autofocus={focusTitle || undefined} {...title} />
         </Locked>
         {menu && <div className={classes.end}>{menu}</div>}
-      </div>
+      </StickyTop>
       <header className={classes.header}>
         {(project || mentions || saving !== undefined) && (
           <div className={classes.line}>

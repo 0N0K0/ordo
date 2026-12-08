@@ -8,7 +8,7 @@ Fonctionnalités : [Commentaires](../../../features/cross-cutting/comments.md). 
 
 ### `api/index.ts`
 
-Documents GraphQL : `Comments`, `CommentCounts`, `AddComment`, `UpdateComment`, `DeleteComment`. Clé de cache : `['comments']` (interne `commentsKey`).
+Documents GraphQL : `Comments`, `CommentCounts`, `AddComment`, `UpdateComment`, `DeleteComment`. Clé de cache : `['comments']` (`commentsKey`, exportée : la trésorerie la recharge quand les commentaires de mouvements mis dans une répartition passent au mouvement qui les prend).
 
 | Nom                                        | Rôle                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -1,6 +1,7 @@
 import { Drawer, Text, type DrawerProps } from '@mantine/core';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useIsPhone } from '../../hooks/use-is-phone';
+import { InDialogContext } from '../dialogs/in-dialog';
 import { SIDE_PANELS } from './panel-widths';
 import { closePanel, PanelFlushContext, useOpenPanels, type PanelFlush, type PanelSize } from './panels';
 import { ResizeHandle } from './ResizeHandle';
@@ -36,7 +37,7 @@ export function PanelTitle({ children }: { children: ReactNode }) {
  * phone it takes the whole width, without handle. Closed by its close button, Escape, a click outside or its handle, it
  * first saves what its content has not saved yet (the field being typed, `usePanelFlush`); when a field is invalid, so
  * not saved, it stays open the first time, the field focused with its error under it; closed again, it closes (the
- * invalid value is not saved).
+ * invalid value is not saved). The buttons of its forms (`FormActions`) stay in its footer, visible while it scrolls.
  * @param {SidePanelProps} props Component props.
  * @returns {JSX.Element} Panel.
  */
@@ -92,11 +93,14 @@ export function SidePanel({ title, size = 'md', children, onClose, opened, withC
     >
       {/* Its left edge resizes it (not on a phone: it takes the whole width there). */}
       {!phone && <ResizeHandle edge="left" label="Redimensionner le panneau" {...resize} />}
-      <PanelFlushContext.Provider value={register}>
-        <div ref={content} style={{ display: 'contents' }}>
-          {children}
-        </div>
-      </PanelFlushContext.Provider>
+      {/* Its buttons (`FormActions`) in its footer, always visible while its body scrolls. */}
+      <InDialogContext.Provider value>
+        <PanelFlushContext.Provider value={register}>
+          <div ref={content} style={{ display: 'contents' }}>
+            {children}
+          </div>
+        </PanelFlushContext.Provider>
+      </InDialogContext.Provider>
     </Drawer>
   );
 }

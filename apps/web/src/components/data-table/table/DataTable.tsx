@@ -34,6 +34,7 @@ import { AllRowsCheck, ROW_CHECK_WIDTH, RowCheck } from './RowCheck';
 import { SelectionBar, type SelectionAction } from '../selection/SelectionBar';
 import { selectedLabel } from '../selection/selection-label';
 import { useTableHeight } from './table-height';
+import { TABLE_SCROLLER_ATTRIBUTE, useStickyHead } from './sticky-head';
 import { BulkTableContext } from '../selection/bulk-edit';
 import type { RowGroup } from './table-engine';
 import type { DataView } from '../views/use-data-view';
@@ -317,7 +318,8 @@ function groupTreeOf<R>(rows: R[], tree: GroupTree<R>, getKey: (row: R) => strin
  * as a tree (sub-rows folded or unfolded), put in order by hand by drag and drop (horizontally: their level), checked
  * for actions on several, their cells selected to edit them together; a row adding one at the end and in each group;
  * totals in its footer. It scrolls both ways in its own area, its header sticking to its top, as tall as the page
- * allows.
+ * allows; while the page scrolls, its bar (views, toolbar and their actions, « Nouveau… ») sticks at the top of the
+ * page, its header just under it (`useStickyHead`).
  * @param {DataTableProps<R>} props Component props.
  * @returns {JSX.Element} Table.
  */
@@ -371,6 +373,8 @@ export function DataTable<R>({
     },
     [heightRef],
   );
+  // Its bar sticks at the top of the page while it scrolls, its header just under it.
+  useStickyHead(scroller);
   const [expanded, setExpanded] = useState<ExpandedState>(true);
   const [drag, setDrag] = useState<{ activeId: string; overId: string | null; offsetX: number } | null>(null);
   // Width each column was fitted to: a second double click, the column unchanged, gives back its default width.
@@ -772,7 +776,7 @@ export function DataTable<R>({
   const headers = table.getHeaderGroups()[0]?.headers ?? [];
   const tableElement = (
     // Scrolling both ways inside its own area, its header sticking to the top of it.
-    <div ref={scrollerRef} className={classes.scroller} style={{ maxHeight: ownHeight ?? maxHeight }}>
+    <div ref={scrollerRef} className={classes.scroller} style={{ maxHeight: ownHeight ?? maxHeight }} {...{ [TABLE_SCROLLER_ATTRIBUTE]: true }}>
       {/* The drag context renders accessibility nodes: it wraps the table, not sits inside it. */}
       <DndContext
         sensors={sensors}

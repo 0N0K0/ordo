@@ -1,4 +1,4 @@
-import { treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
+import { shoppingKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
@@ -21,6 +21,7 @@ import { tasksQueryKey, writeContributor } from '../../tasks/api';
 import { projectTreeQueryKey } from '../../projects/api';
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS } from '../../calendar/api';
 import { withLossConfirmation } from '../../time/lib/confirm-loss';
+import { commentsKey } from '../../comments/api';
 
 export type TreasuryAccount = TreasuryAccountsQuery['treasuryAccounts'][number];
 export type TreasuryEntry = TreasuryEntriesQuery['treasuryEntries'][number];
@@ -84,10 +85,18 @@ graphql(`
       label
     }
     realizedDate
+    realizedPartLabel
     realizations {
       id
       date
       occurrence
+      lineId
+      entryLabel
+      part
+      partLineId
+      partLabel
+      partExpected
+      partWithRest
     }
     lines {
       id
@@ -101,6 +110,14 @@ graphql(`
       categoryIds
       contextId
       projectId
+      counterpartyId
+      url
+      realizedForecast {
+        id
+        label
+      }
+      realizedDate
+      realizedPartLabel
       documents {
         ...LinkedDocumentFields
       }
@@ -305,6 +322,7 @@ const EntrySearchDocument = graphql(`
       label
       amount
       status
+      recurrence
       accountLabel
       lines {
         id
@@ -400,8 +418,24 @@ const DeleteEntry = graphql(`
   }
 `);
 const RealizeForecast = graphql(`
-  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!) {
-    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount)
+  mutation RealizeTreasuryForecast($id: ID!, $occurrence: Date!, $date: Date!, $amount: Float!, $intoEntryId: ID, $partLineIds: [ID!], $partRest: Boolean) {
+    realizeTreasuryForecast(id: $id, occurrence: $occurrence, date: $date, amount: $amount, intoEntryId: $intoEntryId, partLineIds: $partLineIds, partRest: $partRest)
+  }
+`);
+const MoveIntoSplit = graphql(`
+  mutation MoveTreasuryEntriesIntoSplit($entryIds: [ID!]!, $targetId: ID!, $copy: Boolean) {
+    moveTreasuryEntriesIntoSplit(entryIds: $entryIds, targetId: $targetId, copy: $copy) {
+      id
+      label
+    }
+  }
+`);
+const GroupEntries = graphql(`
+  mutation GroupTreasuryEntries($entryIds: [ID!]!, $accountId: ID!, $date: Date!, $label: String!, $amount: Float!, $copy: Boolean) {
+    groupTreasuryEntries(entryIds: $entryIds, accountId: $accountId, date: $date, label: $label, amount: $amount, copy: $copy) {
+      id
+      label
+    }
   }
 `);
 
@@ -537,6 +571,9 @@ interface AccountValues {
   openingDate: string;
 }
 
+/** What entries moved into a split change: the treasury and documents, their shopping lists and comments (now the target's). */
+const MOVED_ENTRY_KEYS = [accountingQueryKey, shoppingKey, commentsKey];
+
 /**
  * Accounts and entries edition.
  * @returns {object} Mutations.
@@ -567,7 +604,21 @@ export function useTreasuryMutations() {
     createCounterparty: useTreasuryMutation(async (input: TreasuryCounterpartyInput) => (await execute(CreateCounterparty, { input } as never)).createTreasuryCounterparty),
     updateCounterparty: useTreasuryMutation(async (variables: { id: string; input: Partial<TreasuryCounterpartyInput> }) => (await execute(UpdateCounterparty, variables as never)).updateTreasuryCounterparty),
     deleteCounterparty: useTreasuryMutation(async (id: string) => (await execute(DeleteCounterparty, { id })).deleteTreasuryCounterparty),
-    realize: useTreasuryMutation(async (variables: { id: string; occurrence: string; date: string; amount: number }) => (await execute(RealizeForecast, variables)).realizeTreasuryForecast),
+    // A new actual entry, or lines of an actual entry (`intoEntryId`).
+    realize: useTreasuryMutation(
+      async (variables: { id: string; occurrence: string; date: string; amount: number; intoEntryId?: string | null; partLineIds?: string[] | null; partRest?: boolean | null }) =>
+        (await execute(RealizeForecast, variables)).realizeTreasuryForecast,
+    ),
+    // The entries become lines of an actual entry, then are deleted (their shopping lists go with them); copied, they stay.
+    moveIntoSplit: useInvalidatingMutation(
+      async (variables: { entryIds: string[]; targetId: string; copy: boolean }) => (await execute(MoveIntoSplit, variables)).moveTreasuryEntriesIntoSplit,
+      { invalidate: MOVED_ENTRY_KEYS },
+    ),
+    // A new entry whose lines the entries become (copied: they stay).
+    group: useInvalidatingMutation(
+      async (variables: { entryIds: string[]; accountId: string; date: string; label: string; amount: number; copy: boolean }) => (await execute(GroupEntries, variables)).groupTreasuryEntries,
+      { invalidate: MOVED_ENTRY_KEYS },
+    ),
   };
 }
 

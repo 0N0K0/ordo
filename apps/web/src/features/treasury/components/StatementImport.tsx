@@ -6,10 +6,10 @@ import { formCallbacks } from '../../../lib/form';
 import { Badge, Checkbox, FileInput, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
 import { countOf, normalize, plural } from '../../../lib/text';
 import { itemSelectProps } from '../../../components/items/item-look';
-import { addDays, daysBetween, forecastOccurrences, parseCsv, readStatement, storedRepetition, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
+import { addDays, daysBetween, forecastOccurrences, parseCsv, readStatement, statementMappingSchema, type StatementMapping, type StatementRow, occurrenceKey } from '@ordo/shared';
 import { FileCsvIcon, ArrowLeftIcon, ArrowRightIcon, EyeIcon, FileArrowUpIcon } from '@phosphor-icons/react';
 import { useMemo, useState } from 'react';
-import { realizesText } from '../lib/realizations';
+import { occurringOf, realizesText } from '../lib/realizations';
 import { useForecastEntries, useImportStatement, useTreasuryEntries, type TreasuryAccount } from '../api';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import * as fmt from '../../../lib/format';
@@ -147,9 +147,9 @@ export function StatementImport({ accounts, onDone }: StatementImportProps) {
     const expected = (forecasts.data ?? [])
       .filter((entry) => entry.status === 'FORECAST' && entry.accountId === accountId)
       .flatMap((entry) => {
-        const forecast = { date: entry.date, amount: entry.amount, rule: storedRepetition(entry.recurrence, entry.exceptions), realized: entry.realizations.map((realization) => realization.occurrence) };
-        // Its occurrences still expected near the statement (neither « annulées » nor realized), each at its own amount.
-        const dates = range ? forecastOccurrences(forecast, addDays(range.from, -FORECAST_DAYS), addDays(range.to, FORECAST_DAYS)) : [];
+        // Its occurrences still expected near the statement (neither « annulées » nor realized), each at the amount of its
+        // parts not realized yet (all of them realized at once by the import).
+        const dates = range ? forecastOccurrences(occurringOf(entry), addDays(range.from, -FORECAST_DAYS), addDays(range.to, FORECAST_DAYS)) : [];
         return dates.map((occurrence) => ({ id: entry.id, occurrence: occurrence.date, label: entry.label, amount: occurrence.amount }));
       });
     return rows.map((row, key) => {

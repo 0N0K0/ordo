@@ -9,7 +9,6 @@ import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { EditToggle } from '../../../components/actions/EditToggle';
-import { copyName } from '../../../lib/text';
 import { Link } from 'react-router';
 import { ON_ERROR } from '../../../lib/notify';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
@@ -144,7 +143,7 @@ export function AlarmList({ alarms, context, adding = false, onAdded, showTarget
                     { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => setEditing(alarm.id) },
                     rowMenuEntry(
                       duplicateRowsAction([alarm], {
-                        duplicate: async (source) => (await create.mutateAsync(toAlarmInput(source, { label: copyName(source.label) }))).id,
+                        duplicate: async (source) => (await create.mutateAsync(toAlarmInput(source, { label: source.label }))).id,
                         done: 'Alarme dupliquée.',
                         // The copy edited in its card.
                         open: (id) => setEditing(id),

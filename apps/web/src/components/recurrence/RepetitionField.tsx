@@ -2,7 +2,7 @@ import { Group, Input, Modal, Stack, Text } from '@mantine/core';
 import { PencilSimpleIcon } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
 import { FormActions } from '../dialogs/FormActions';
-import { InModalContext } from '../dialogs/in-modal';
+import { InDialogContext } from '../dialogs/in-dialog';
 import { ActionButton } from '../actions/ActionButton';
 import { ExceptionsSummary } from './ExceptionsSummary';
 import { ExceptionsFocusContext } from './exceptions-focus';
@@ -125,11 +125,11 @@ interface RepetitionModalProps<V> {
 export function RepetitionModal<V>({ opened, onClose, title, draft, setDraft, editor, valid, onApply, header, exceptionsFirst = false }: RepetitionModalProps<V>) {
   return (
     <Modal opened={opened} onClose={onClose} title={title} size="xl">
-      <InModalContext.Provider value>
+      <InDialogContext.Provider value>
         <ExceptionsFocusContext.Provider value={exceptionsFirst}>
           <DraftSettings draft={draft} setDraft={setDraft} editor={editor} valid={valid} onApply={onApply} onClose={onClose} header={header} />
         </ExceptionsFocusContext.Provider>
-      </InModalContext.Provider>
+      </InDialogContext.Provider>
     </Modal>
   );
 }
