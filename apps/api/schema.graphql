@@ -7825,6 +7825,11 @@ type TreasuryRealization {
 
   """Part `LINE`: the line of the forecast (none: deleted since)."""
   partLineId: ID
+
+  """
+  It settles what the lines of the forecast leave too (paid with nothing left for it).
+  """
+  partWithRest: Boolean!
 }
 
 """

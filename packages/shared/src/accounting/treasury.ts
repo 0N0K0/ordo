@@ -432,6 +432,19 @@ export const TOO_MANY_LINES = `${TREASURY_LINES_MAX} lignes maximum.`;
 /** Refusal of documents settled for more than the amount of their entry. */
 export const SETTLED_OVER_AMOUNT = 'Les documents réglés dépassent le montant du mouvement.';
 
+/**
+ * Payers or payees of an entry, each once: its own; split, those of its lines (a line without one: the entry's), and
+ * the entry's for what they leave (when they leave something). As its categories and contexts are read.
+ * @param {T | null} own Payer or payee of the entry (none: null).
+ * @param {readonly (T | null)[]} lines Those of its lines (none: null).
+ * @param {number} rest What its lines leave (cents).
+ * @returns {(T | null)[]} Payers or payees (null: none).
+ */
+export function splitPayers<T>(own: T | null, lines: readonly (T | null)[], rest: number): (T | null)[] {
+  if (!lines.length) return [own];
+  return [...new Set([...lines.map((line) => line ?? own), ...(rest ? [own] : [])])];
+}
+
 /** Statuses of a treasury entry: done or expected. */
 export const TREASURY_ENTRY_STATUSES = ['ACTUAL', 'FORECAST'] as const;
 

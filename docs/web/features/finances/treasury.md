@@ -26,6 +26,7 @@ features/treasury/
     entry-env.ts              entry-values.ts         lines.ts
     open-forecast-exceptions.tsx                      open-treasury-entry.tsx
     realizations.ts           split-moves.ts          compensation.ts
+    payers.ts
     open-compensation.tsx
 ```
 
@@ -353,6 +354,16 @@ Colonnes des tableaux de la trésorerie, lues par leur tableau et par `TreasuryC
 | `LoanRow` | Ligne des prêts : relation ou ligne de prêt. |
 | `loanColumns(words)` | Colonnes « Relation / ligne » (ou « Proche / ligne »), « Solde », « Sorti vers elle », « Reçu d’elle », « Date », « Montant ». `LoansPanel`. |
 
+### `lib/payers.ts`
+
+| Export | Rôle |
+| ------ | ---- |
+| `payerGroups(clients, counterparties)` | Groupes « Clients » puis « Tiers » (clés `client:` / `tiers:`). |
+| `payerKey(entry)`, `payerOfKey(key)` | Émetteur ↔ clé. |
+| `entryPayerKeys(entry)` | Clés des émetteurs ou destinataires d’un mouvement (`splitPayers`) : le sien ; décomposé, ceux de ses lignes (le sien pour une ligne qui n’en a pas et pour ce qu’elles laissent). Colonne « Émetteur / destinataire » (`entryFieldColumns`). Testé par `apps/web/test/entry-payers.test.ts`. |
+
+Fonctions pures (testables sans navigateur). Utilisées par `entry-env`, `entry-columns`, `entry-cells`, `EntryForm`.
+
 ### `lib/entry-env.ts`
 
 | Export                                                | Rôle                                                                                                                                              |
@@ -364,8 +375,6 @@ Colonnes des tableaux de la trésorerie, lues par leur tableau et par `TreasuryC
 | `Choice`                                              | Option de select (avec `archived`).                                                                                                               |
 | `EntryEnv`                                            | Ce que les tables nomment et proposent : paramètres, comptes, chemins de catégories, émetteurs, projets, pièces, noms des personnes et contextes. |
 | `useEntryEnv(accounts)`                               | Construit l’`EntryEnv` (paramètres, arbre des projets, pièces : `useDocumentOptions` et `documentGroups` de `features/documents`).                |
-| `payerGroups(clients, counterparties)`                | Groupes « Clients » puis « Tiers » (clés `client:` / `tiers:`).                                                                                   |
-| `payerKey(entry)`, `payerOfKey(key)`                  | Émetteur ↔ clé.                                                                                                                                   |
 | `entryLinks(entry)`                                   | Liens d’un mouvement en `LineLink`.                                                                                                               |
 | `linkedLabels(entry)`                                 | Libellés liés au mouvement et à ses lignes.                                                                                                       |
 | `recurrenceText(entry)`                               | Règle de répétition en mots (`describeRecurrence`).                                                                                               |
@@ -416,7 +425,7 @@ Requêtes que recharge une modification, en plus de l’élément écrit depuis 
 | `realizedText(occurrence, date, inRule, lineOf?, part?)` | « Le 5 nov. 2026 : réalisée (mouvement du 6 nov. 2026) » (`periodInWords`) ; par une ligne (`lineOf` : le libellé de son mouvement) : « … : réalisée (ligne de « Carte » du 6 déc. 2026) » ; hors de la règle : « … : réalisée (hors de la règle) (mouvement du 6 nov. 2026) » ; une part (`part` : son libellé, `partLabel`, et s’il en reste d’attendues) : « … : réalisée en partie (Loyer : ligne de « Carte » du 5 déc. 2026) ». |
 | `realizedLines(entry, rule, start, open)` | Occurrences d’une prévision réalisées par des mouvements réels ou des lignes de mouvements réels (`realizations`), en lignes de ses exceptions (`ExceptionEntry`) : `realizedText` (hors de la règle : `isRuleDay`), lecture seule, `opens` « Ouvrir le mouvement » (`open` : `openTreasuryEntry`) ; `dayFree` quand la règle a déjà une exception ce jour-là (gardée à côté). `EntryForm`, `RecurrenceCell`. |
 | `realizesText(label, day, part?)` | « Réalise la prévision « Loyer » du 5 nov. 2026 », le même partout ; une part : « Réalise la prévision « Loyer + charges » (Loyer) du 5 déc. 2026 ». `realizedForecastText` (avec `realizedPartLabel`), `StatementImport`. |
-| `occurringOf(entry)` | Une prévision comme la lit `forecastOccurrences` : sa règle, ses lignes (les parts d’une occurrence), les parts réalisées de ses occurrences (`realizations` : `part`, `partLineId`, `partExpected`). `StatementImport`, `realizedLines`, `expectedParts`. |
+| `occurringOf(entry)` | Une prévision comme la lit `forecastOccurrences` : sa règle, ses lignes (les parts d’une occurrence), les parts réalisées de ses occurrences (`realizations` : `part`, `partLineId`, `partExpected`, `partWithRest` : une part de plus, `REST`). `StatementImport`, `realizedLines`, `expectedParts`. |
 | `REST_PART`, `ExpectedPart`, `expectedParts(forecast, occurrence)` | Parts d’une occurrence encore attendues (ses lignes non réalisées, puis « Non réparti » s’il en reste), en centimes ; aucune pour une prévision sans lignes. `RealizeForm`. |
 | `realizedForecastText(entry)` | `realizesText` de la prévision qu’un mouvement réel (ou une ligne d’un mouvement réel) réalise, `null` sans prévision réalisée. `RealizedForecastLink`, colonne « Prévision réalisée ». |
 

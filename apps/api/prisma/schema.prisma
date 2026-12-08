@@ -2450,6 +2450,8 @@ model TreasuryEntryLine {
   realizedLine       TreasuryEntryLine?    @relation("TreasuryLineRealizedLine", fields: [realizedLineId], references: [id], onDelete: SetNull)
   /// Part `LINE`: the amount (signed) that line expected, when realized: still known once the line is deleted.
   realizedExpected   Decimal?              @db.Decimal(14, 4)
+  /// Also realizes what the lines of the forecast leave (part `REST`), paid with nothing left for it: the occurrence settled.
+  realizedWithRest   Boolean               @default(false)
   /// Line of a forecast: the actual entries and lines realizing it in its occurrences.
   entryRealizations  TreasuryEntry[]       @relation("TreasuryEntryRealizedLine")
   lineRealizations   TreasuryEntryLine[]   @relation("TreasuryLineRealizedLine")
@@ -2708,6 +2710,8 @@ model TreasuryEntry {
   realizedLine       TreasuryEntryLine?     @relation("TreasuryEntryRealizedLine", fields: [realizedLineId], references: [id], onDelete: SetNull)
   /// Part `LINE`: the amount (signed) that line expected, when realized: still known once the line is deleted.
   realizedExpected   Decimal?               @db.Decimal(14, 4)
+  /// Also realizes what the lines of the forecast leave (part `REST`), paid with nothing left for it: the occurrence settled.
+  realizedWithRest   Boolean                @default(false)
   /// Forecast only: the actual entries realizing its occurrences (those occurrences take place, no longer expected).
   realizations       TreasuryEntry[]        @relation("TreasuryRealizations")
   /// Forecast only: the lines of actual entries realizing its occurrences (as `realizations`).

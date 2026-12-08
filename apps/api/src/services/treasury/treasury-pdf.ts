@@ -18,6 +18,7 @@ import {
   plural,
   printedDay,
   splitAmounts,
+  splitPayers,
   sumOf,
 } from '@ordo/shared';
 import { z } from 'zod';
@@ -102,6 +103,7 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
           date: true,
           member: { select: { name: true } },
           relation: { select: { name: true } },
+          counterparty: { select: { name: true } },
           context: { select: { scheduleType: { select: { label: true } } } },
           project: { select: { label: true } },
         },
@@ -304,7 +306,14 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
       printedDay(day),
       printedDay(entry.valueDate),
       entry.label,
-      entry.client?.name ?? entry.counterparty?.name ?? '',
+      // Split: those of its lines too, one under the other (`splitPayers`).
+      splitPayers(
+        entry.client?.name ?? entry.counterparty?.name ?? null,
+        entry.lines.map((line) => line.counterparty?.name ?? null),
+        splitAmounts(fromDecimal(entry.amount), entry.lines.map((line) => ({ mode: line.mode, value: fromDecimal(line.value) }))).remainder,
+      )
+        .filter(Boolean)
+        .join('\n'),
       categoryPaths(entry.categories),
       entry.method?.label ?? '',
       ...(several ? [entry.account.label] : []),

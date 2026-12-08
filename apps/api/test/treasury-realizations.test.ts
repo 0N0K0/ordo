@@ -20,8 +20,8 @@ const forecast = (exceptions: RuleException[] = [], realized: string[] = [], byL
     amount: new Prisma.Decimal(-100),
     recurrence: ruleApart(FIVE_MONDAYS).recurrence,
     exceptions,
-    realizations: realized.map((day) => ({ realizedDate: parseDay(day), realizedPart: 'WHOLE' as const, realizedLineId: null, realizedExpected: null })),
-    lineRealizations: byLines.map((day) => ({ realizedDate: parseDay(day), realizedPart: 'WHOLE' as const, realizedLineId: null, realizedExpected: null })),
+    realizations: realized.map((day) => ({ realizedDate: parseDay(day), realizedPart: 'WHOLE' as const, realizedLineId: null, realizedExpected: null, realizedWithRest: false })),
+    lineRealizations: byLines.map((day) => ({ realizedDate: parseDay(day), realizedPart: 'WHOLE' as const, realizedLineId: null, realizedExpected: null, realizedWithRest: false })),
     lines: [],
   });
 

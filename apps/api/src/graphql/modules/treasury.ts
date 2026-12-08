@@ -313,12 +313,14 @@ interface Realization {
   partLabel: string | null;
   /** Part `LINE`: what the line expected when realized (signed). */
   partExpected: number | null;
+  /** It settles what the lines of the forecast leave too. */
+  partWithRest: boolean;
 }
 
 const RealizedPartEnum = builder.enumType('TreasuryRealizedPart', { values: TREASURY_REALIZED_PARTS, description: 'Part of an occurrence realized: all of it, a line of the forecast, or what its lines leave.' });
 
 /** What is read of what realizes an occurrence: its part. */
-const realizedPartSelect = { realizedPart: true, realizedLineId: true, realizedExpected: true, realizedLine: { select: { label: true } } } as const;
+const realizedPartSelect = { realizedPart: true, realizedLineId: true, realizedExpected: true, realizedWithRest: true, realizedLine: { select: { label: true } } } as const;
 
 const RealizationRef = builder.objectRef<Realization>('TreasuryRealization').implement({
   description: 'Actual entry, or line of one, realizing an occurrence of a repeated forecast: that occurrence took place, it is no longer expected.',
@@ -330,6 +332,7 @@ const RealizationRef = builder.objectRef<Realization>('TreasuryRealization').imp
     entryLabel: t.exposeString('entryLabel', { description: 'Label of the actual entry.' }),
     part: t.field({ type: RealizedPartEnum, description: 'Part of the occurrence realized.', resolve: (realization) => realization.part }),
     partLineId: t.exposeID('partLineId', { nullable: true, description: 'Part `LINE`: the line of the forecast (none: deleted since).' }),
+    partWithRest: t.exposeBoolean('partWithRest', { description: 'It settles what the lines of the forecast leave too (paid with nothing left for it).' }),
     partExpected: t.exposeFloat('partExpected', { nullable: true, description: 'Part `LINE`: what the line of the forecast expected when realized (signed): not expected again once that line is deleted.' }),
     partLabel: t.exposeString('partLabel', { nullable: true, description: 'The part in words (the label of the line of the forecast, « Non réparti », « Ligne supprimée »); none: all of it.' }),
   }),
@@ -362,15 +365,18 @@ const LinkedLineRef = builder.objectRef<LinkedLine>('TreasuryLinkedLine').implem
 
 /**
  * Part of an occurrence realized, in words: the label of the line of the forecast (« Ligne sans libellé » without; «
- * Ligne supprimée » once deleted), « Non réparti » for what its lines leave; none for all of it.
+ * Ligne supprimée » once deleted; « … et non réparti » when it settles what the lines leave too), « Non réparti » for
+ * what its lines leave; none for all of it.
  * @param {TreasuryRealizedPart} part Part.
  * @param {{ label: string | null } | null} line Line of the forecast (part `LINE`).
+ * @param {boolean} [withRest] It settles what the lines leave too. Optional. Default = no.
  * @returns {string | null} Words.
  */
-function partLabel(part: TreasuryRealizedPart, line: { label: string | null } | null): string | null {
+function partLabel(part: TreasuryRealizedPart, line: { label: string | null } | null, withRest = false): string | null {
   if (part === 'WHOLE') return null;
   if (part === 'REST') return 'Non réparti';
-  return line ? (line.label ?? 'Ligne sans libellé') : 'Ligne supprimée';
+  const label = line ? (line.label ?? 'Ligne sans libellé') : 'Ligne supprimée';
+  return withRest ? `${label} et non réparti` : label;
 }
 
 const lineLinkSelect = {
@@ -472,7 +478,7 @@ builder.prismaObject('TreasuryEntry', {
       nullable: true,
       description: 'Part of the occurrence realized, in words: the label of the line of the forecast (« Non réparti »: what its lines leave; « Ligne supprimée »); none: all of it.',
       select: { realizedLine: { select: { label: true } } },
-      resolve: (entry) => partLabel(entry.realizedPart, entry.realizedLine),
+      resolve: (entry) => partLabel(entry.realizedPart, entry.realizedLine, entry.realizedWithRest),
     }),
     realizations: t.field({
       type: [RealizationRef],
@@ -491,7 +497,8 @@ builder.prismaObject('TreasuryEntry', {
             entryLabel: realization.label,
             part: realization.realizedPart,
             partLineId: realization.realizedLineId,
-            partLabel: partLabel(realization.realizedPart, realization.realizedLine),
+            partLabel: partLabel(realization.realizedPart, realization.realizedLine, realization.realizedWithRest),
+            partWithRest: realization.realizedWithRest,
             partExpected: fromDecimal(realization.realizedExpected),
           })),
           ...entry.lineRealizations.map((line) => ({
@@ -502,7 +509,8 @@ builder.prismaObject('TreasuryEntry', {
             entryLabel: line.entry.label,
             part: line.realizedPart,
             partLineId: line.realizedLineId,
-            partLabel: partLabel(line.realizedPart, line.realizedLine),
+            partLabel: partLabel(line.realizedPart, line.realizedLine, line.realizedWithRest),
+            partWithRest: line.realizedWithRest,
             partExpected: fromDecimal(line.realizedExpected),
           })),
         ]
@@ -546,7 +554,7 @@ builder.prismaObjectFields('TreasuryEntryLine', (t) => ({
     nullable: true,
     description: 'Part of the occurrence realized, in words (as that of an entry); none: all of it.',
     select: { realizedLine: { select: { label: true } } },
-    resolve: (line) => partLabel(line.realizedPart, line.realizedLine),
+    resolve: (line) => partLabel(line.realizedPart, line.realizedLine, line.realizedWithRest),
   }),
   documents: t.field({
     type: [LinkedDocumentRef],

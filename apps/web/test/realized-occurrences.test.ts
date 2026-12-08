@@ -26,7 +26,7 @@ describe('occurrences of a forecast realized, among its exceptions', () => {
 
   it('tells whether its day is still one of the rule, and leaves the day free beside a « modifiée » exception kept', () => {
     const rule = storedRepetition(MONDAYS, [{ date: '2026-11-09', kind: 'MOVED', amount: -120 }]);
-    const whole = { part: 'WHOLE' as const, partLineId: null, partLabel: null, partExpected: null };
+    const whole = { part: 'WHOLE' as const, partLineId: null, partLabel: null, partExpected: null, partWithRest: false };
     const lines = realizedLines(
       {
         ...FORECAST,
@@ -49,10 +49,16 @@ describe('occurrences of a forecast realized, among its exceptions', () => {
   });
 
   it('a part of an occurrence: « en partie » while other parts are expected', () => {
-    const rent = { id: 'c', date: '2026-12-05', occurrence: '2026-11-16', lineId: 'card-line' as string | null, entryLabel: 'Carte', part: 'LINE' as const, partLineId: 'rent', partLabel: 'Loyer', partExpected: -800 };
+    const rent = { id: 'c', date: '2026-12-05', occurrence: '2026-11-16', lineId: 'card-line' as string | null, entryLabel: 'Carte', part: 'LINE' as const, partLineId: 'rent', partLabel: 'Loyer', partExpected: -800, partWithRest: false };
     const charges = { ...rent, id: 'y', lineId: null, entryLabel: 'Charges', date: '2026-12-10', partLineId: 'charges', partLabel: 'Charges' };
     const texts = (realizations: (typeof rent)[]) => realizedLines({ ...FORECAST, realizations }, storedRepetition(MONDAYS, []), START, () => undefined).map((line) => line.text);
     expect(texts([rent])).toEqual(['Le 16 nov. 2026 : réalisée en partie (Loyer : ligne de « Carte » du 5 déc. 2026)']);
+    // What the lines leave, settled with a part (paid with nothing left for it): the occurrence realized.
+    const withRest = { ...FORECAST, amount: -1000, realizations: [rent, { ...charges, partLabel: 'Charges et non réparti', partWithRest: true }] };
+    expect(realizedLines(withRest, storedRepetition(MONDAYS, []), START, () => undefined).map((line) => line.text)).toEqual([
+      'Le 16 nov. 2026 : réalisée (Loyer : ligne de « Carte » du 5 déc. 2026)',
+      'Le 16 nov. 2026 : réalisée (Charges et non réparti : mouvement du 10 déc. 2026)',
+    ]);
     expect(texts([rent, charges])).toEqual(['Le 16 nov. 2026 : réalisée (Loyer : ligne de « Carte » du 5 déc. 2026)', 'Le 16 nov. 2026 : réalisée (Charges : mouvement du 10 déc. 2026)']);
   });
 });

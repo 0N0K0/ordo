@@ -49,6 +49,8 @@ export interface Realized {
   lineId: string | null;
   /** Part `LINE`: what that line expected (signed, cents). */
   expected: number | null;
+  /** Also what the lines of the forecast leave (`REST`), paid with nothing left for it. Optional. Default = no. */
+  withRest?: boolean;
 }
 
 /** Field of a line, given (`TreasuryEntryLineInput` without its optional or empty forms). */
@@ -267,6 +269,7 @@ const realizedOf = (row: {
   realizedPart: TreasuryRealizedPart;
   realizedLineId: string | null;
   realizedExpected: Prisma.Decimal | null;
+  realizedWithRest: boolean;
 }): Realized | null =>
   row.realizedForecastId && row.realizedDate
     ? {
@@ -275,6 +278,7 @@ const realizedOf = (row: {
         part: row.realizedPart,
         lineId: row.realizedLineId,
         expected: row.realizedExpected === null ? null : decimalCents(row.realizedExpected),
+        withRest: row.realizedWithRest,
       }
     : null;
 
@@ -289,6 +293,7 @@ export const realizedColumns = (realized: Realized | null) => ({
   realizedPart: realized?.part ?? 'WHOLE',
   realizedLineId: realized?.lineId ?? null,
   realizedExpected: realized?.expected == null ? null : toDecimal(fromCents(realized.expected)),
+  realizedWithRest: realized?.withRest ?? false,
 });
 
 /** A line as read, its links apart. */

@@ -34,6 +34,9 @@ ALTER TABLE "TreasuryEntryLine" ADD COLUMN "realizedLineId" TEXT;
 -- Part `LINE`: the amount that line expected, kept once the line is deleted (what its lines leave does not take it back).
 ALTER TABLE "TreasuryEntry" ADD COLUMN "realizedExpected" DECIMAL(14,4);
 ALTER TABLE "TreasuryEntryLine" ADD COLUMN "realizedExpected" DECIMAL(14,4);
+-- It also realizes what the lines of the forecast leave (`REST`), paid with nothing left for it: the occurrence settled.
+ALTER TABLE "TreasuryEntry" ADD COLUMN "realizedWithRest" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "TreasuryEntryLine" ADD COLUMN "realizedWithRest" BOOLEAN NOT NULL DEFAULT false;
 
 CREATE INDEX "TreasuryEntry_realizedLineId_idx" ON "TreasuryEntry"("realizedLineId");
 CREATE INDEX "TreasuryEntryLine_realizedLineId_idx" ON "TreasuryEntryLine"("realizedLineId");

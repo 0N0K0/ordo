@@ -96,6 +96,7 @@ graphql(`
       partLineId
       partLabel
       partExpected
+      partWithRest
     }
     lines {
       id

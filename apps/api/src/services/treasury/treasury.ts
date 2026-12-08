@@ -227,7 +227,7 @@ async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.
 }
 
 /** What is read of the actual entries and lines realizing a forecast: the days of its rule and the parts they realize. */
-const REALIZED_DAYS = { select: { realizedDate: true, realizedPart: true, realizedLineId: true, realizedExpected: true } } as const;
+const REALIZED_DAYS = { select: { realizedDate: true, realizedPart: true, realizedLineId: true, realizedExpected: true, realizedWithRest: true } } as const;
 
 /** Relations of a forecast read with it to know its occurrences realized: by actual entries, and by lines of them. */
 export const REALIZATIONS = { realizations: REALIZED_DAYS, lineRealizations: REALIZED_DAYS } as const;
@@ -238,6 +238,7 @@ interface StoredRealization {
   realizedPart: TreasuryRealizedPart;
   realizedLineId: string | null;
   realizedExpected: Prisma.Decimal | null;
+  realizedWithRest: boolean;
 }
 
 /** A forecast with what realizes its occurrences (`REALIZATIONS`). */
@@ -254,7 +255,11 @@ export interface RealizedForecast {
 const realizedParts = (forecast: RealizedForecast): RealizedPart[] =>
   [...forecast.realizations, ...forecast.lineRealizations].flatMap((item) =>
     item.realizedDate
-      ? [{ date: formatDay(item.realizedDate), part: item.realizedPart, lineId: item.realizedLineId, expected: item.realizedExpected === null ? null : decimalCents(item.realizedExpected) }]
+      ? [
+          { date: formatDay(item.realizedDate), part: item.realizedPart, lineId: item.realizedLineId, expected: item.realizedExpected === null ? null : decimalCents(item.realizedExpected) },
+          // What the lines leave, paid with nothing left for it, realized with it.
+          ...(item.realizedWithRest ? [{ date: formatDay(item.realizedDate), part: 'REST' as const, lineId: null, expected: null }] : []),
+        ]
       : [],
   );
 
@@ -539,7 +544,7 @@ function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
 }
 
 /** No occurrence of a forecast realized: what an entry or a line keeps once it realizes nothing. */
-const NO_REALIZATION = { realizedForecastId: null, realizedDate: null, realizedPart: 'WHOLE', realizedLineId: null } as const;
+const NO_REALIZATION = { realizedForecastId: null, realizedDate: null, realizedPart: 'WHOLE', realizedLineId: null, realizedExpected: null, realizedWithRest: false } as const;
 
 /**
  * Changes some fields of an entry (`undefined`: unchanged; its split is one field, `lines`), checked as the whole entry
@@ -815,7 +820,8 @@ export async function realizeForecast(
  * Realizes some parts of an occurrence of a split forecast (its lines, what they leave): a line in amount takes the
  * one it expects, a line in percent its percentage of the occurrence as paid (its amount moved by the difference
  * between the amount given and what these parts expected: all of them, the amount given); what they leave of it goes to
- * what the forecast's lines leave when realized too (nothing left: that part still expected), else stays not split (a
+ * what the forecast's lines leave when realized too (nothing left for it: settled all the same, carried by the last
+ * line realized, `realizedWithRest`), else stays not split (a
  * new entry: its own; into an entry: a line of the forecast's label, without categories nor link). Each part realized carries its link (`LINE` or `REST`):
  * into an actual entry (`intoEntryId`), a line each; else a new actual entry: one part without beneficiary, an entry of
  * its fields; otherwise an entry split by them. A repeated forecast stays (the parts not realized still expected); a
@@ -853,11 +859,17 @@ async function realizeParts(
   // What they leave of the amount given: to what the lines of the forecast leave when realized too (none left: still
   // expected); else not split.
   const gap = toCents(actual.amount) - sumOf(amounts, (cents) => cents);
+  // What the lines leave realized with nothing left for it: settled, carried by the last line realized (no line of 0 €).
+  const restSettled = parts.rest && !gap;
   const lines: SourceLine[] = [
-    ...parted.map((line, index) => (amounts[index] ? { ...line, mode: 'AMOUNT' as const, value: fromCents(amounts[index]) } : { ...line, value: relativePercent(line.value, base, actual.amount) })),
+    ...parted.map((line, index) => ({
+      ...line,
+      ...(amounts[index] ? { mode: 'AMOUNT' as const, value: fromCents(amounts[index]) } : { value: relativePercent(line.value, base, actual.amount) }),
+      ...(restSettled && line.realized && index === parted.length - 1 && { realized: { ...line.realized, withRest: true } }),
+    })),
     ...(parts.rest && gap ? [restSource(forecast, gap, linked('REST', null, null))] : []),
   ];
-  const restRealized = parts.rest && gap !== 0;
+  const restRealized = parts.rest;
   const restLeft = parts.expected.rest !== 0 && !restRealized;
   const allDone = !restLeft && parts.expected.lines.every((amount, index) => amount === null || parts.lineChosen[index]);
   return inTransaction(async () => {

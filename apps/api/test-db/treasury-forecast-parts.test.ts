@@ -234,5 +234,43 @@ describe('réaliser une prévision décomposée part par part', () => {
       expect(realizedGap).toEqual({ realizedForecastId: null, categories: [] });
     });
   });
+
+  it('what the lines leave realized with nothing left for it: settled, by the last line realized; that line deleted, expected again', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = (await createAccount({ label: 'Compte courant', openingBalance: 0, openingDate: '2026-10-01' })).id;
+      /**
+       * A forecast of −900 € with one line, Loyer −800 €: −100 € left.
+       * @param {boolean} repeated Every month.
+       * @returns {Promise<{ id: string }>} Forecast.
+       */
+      const planned = (repeated: boolean) =>
+        createEntry({
+          ...EMPTY_ENTRY,
+          accountId,
+          status: 'FORECAST',
+          date: '2026-11-05',
+          label: 'Loyer + charges',
+          amount: -900,
+          categoryIds: [],
+          methodId: null,
+          recurrence: repeated ? MONTHLY : null,
+          lines: [{ label: 'Loyer', mode: 'AMOUNT', value: -800, memberId: null, categoryIds: [], contextId: null }],
+        });
+      const monthly = await planned(true);
+      const paid = await realizeForecast(monthly.id, '2026-11-05', { date: '2026-11-05', amount: -800 });
+      expect(await expectedOn(monthly.id)).toBeUndefined();
+      const carrier = await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: paid.id }, select: { realizedPart: true, realizedWithRest: true, lines: { select: { id: true } } } });
+      expect(carrier).toEqual({ realizedPart: 'LINE', realizedWithRest: true, lines: [] });
+      await prisma.treasuryEntry.delete({ where: { id: paid.id } });
+      expect(await expectedOn(monthly.id)).toBe(-90000);
+      // By an import, all parts still expected at once.
+      await importStatement({ accountId, mapping: null, rows: [{ date: '2026-11-06', label: 'LOYER', amount: -800, forecastId: monthly.id, occurrence: '2026-11-05' }] });
+      expect(await expectedOn(monthly.id)).toBeUndefined();
+      // A simple one: deleted, all its parts realized.
+      const once = await planned(false);
+      await realizeForecast(once.id, '2026-11-05', { date: '2026-11-05', amount: -800 });
+      expect(await prisma.treasuryEntry.count({ where: { id: once.id } })).toBe(0);
+    });
+  });
 });
 

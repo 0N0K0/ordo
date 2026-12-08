@@ -20,7 +20,7 @@ import { treasuryKey, useTreasuryAccounts, useTreasuryMutations, useTreasurySett
 import { categoryOptions } from '../lib/categories';
 import { DIRECTION_OPTIONS } from '../lib/direction';
 import type { LineLink } from '../lib/lines';
-import { payerGroups, payerKey, payerOfKey } from '../lib/entry-env';
+import { payerGroups, payerKey, payerOfKey } from '../lib/payers';
 import { documentGroups } from '../../documents/lib/document-keys';
 import { useDocumentOptions } from '../../documents/api';
 import { SupportingDocumentsSelect } from './SupportingDocumentsSelect';

@@ -41,7 +41,7 @@ import {
 } from '../api';
 import { periodName } from '../../../lib/periods';
 import { EntriesPanel } from '../components/EntriesPanel';
-import { DetailsToggle, PayerCell } from '../components/entry-cells';
+import { DetailsToggle } from '../components/entry-cells';
 import { entryFieldCells } from '../lib/entry-columns';
 import { forecastColumns, type ForecastRow } from '../lib/treasury-columns';
 import { useEntryEnv, type EntrySave } from '../lib/entry-env';
@@ -472,11 +472,8 @@ export function TreasuryPage() {
                     )}
                   </>
                 ),
-                payer: entry ? (
-                  <PayerCell entry={entry} env={env} label={forecastLabel('payer', row, entry.amount < 0 ? 'Destinataire' : 'Émetteur')} save={forecastSave(row)('payer')} />
-                ) : (
-                  <Text size="sm">{item.payerName ?? ''}</Text>
-                ),
+                // An entry: its cell (`entryFieldCells`); else the name of its payer.
+                ...(!entry && { payer: <Text size="sm">{item.payerName ?? ''}</Text> }),
                 // An occurrence with an amount of its own (its exception) shows it; it changes from its menu, as its date.
                 amount: entry && item.amount === entry.amount ? (
                   <SignedAmountCell value={entry.amount} label={forecastLabel('amount', row, 'Montant')} onSave={(change) => forecastSave(row)('amount')(entry, change)} />

@@ -15,12 +15,11 @@ export const occurringOf = (entry: Pick<AnyEntry, 'date' | 'amount' | 'recurrenc
   date: entry.date,
   amount: entry.amount,
   rule: storedRepetition(entry.recurrence, entry.exceptions),
-  realized: entry.realizations.map((realization) => ({
-    date: realization.occurrence,
-    part: realization.part,
-    lineId: realization.partLineId ?? null,
-    expected: realization.partExpected === null ? null : toCents(realization.partExpected),
-  })),
+  realized: entry.realizations.flatMap((realization) => [
+    { date: realization.occurrence, part: realization.part, lineId: realization.partLineId ?? null, expected: realization.partExpected === null ? null : toCents(realization.partExpected) },
+    // What the lines leave, settled with it.
+    ...(realization.partWithRest ? [{ date: realization.occurrence, part: 'REST' as const, lineId: null, expected: null }] : []),
+  ]),
   lines: entry.lines.map((line) => ({ id: line.id, mode: line.mode, value: line.value })),
 });
 
