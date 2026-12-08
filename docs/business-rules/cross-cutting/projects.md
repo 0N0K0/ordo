@@ -23,7 +23,7 @@ Le nom d’un client n’est pas unique.
 ### Espace personnel
 
 - `createClient` appelle `requirePro('clients')` : dans un espace PERSO, la création est refusée avec « Indisponible dans un espace personnel (clients). ».
-- Les autres mutations (modification, archivage, suppression) ne contrôlent pas le type d’espace ; un espace ne peut de toute façon devenir personnel que sans client (voir [Espaces](workspaces.md)).
+- Les autres mutations (modification, archivage, suppression) ne contrôlent pas le type d’espace ; un espace ne peut de toute façon devenir personnel que sans client, document de facturation, article du catalogue ni fiche société (voir [Espaces](workspaces.md#modification)).
 
 ### Modification
 

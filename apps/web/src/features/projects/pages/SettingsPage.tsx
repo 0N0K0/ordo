@@ -9,7 +9,7 @@ import { SettingsList } from '../../../components/settings/SettingsList';
 import { GithubSettings } from '../../github/components/GithubSettings';
 import { PlacesManager } from '../../geo/components/PlacesManager';
 import { useTasksData } from '../../tasks/api';
-import { ContributorsManager } from '../../tasks/components/ContributorsManager';
+import { ContributorsManager } from '../../people/components/ContributorsManager';
 import { TeamMembers, TeamRelations } from '../../treasury/components/TeamPanel';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { WorkspacesManager } from '../../workspaces/components/WorkspacesManager';

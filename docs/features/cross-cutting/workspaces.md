@@ -26,7 +26,7 @@ Dans le panneau « Espaces » (sélecteur) et dans « Paramètres › Espaces »
 ### Pour chaque espace
 
 - Libellé, badge « Actuel » pour l’espace ouvert.
-- Type : bouton segmenté « Pro » / « Perso ». Toasts « Espace passé en personnel. » / « Espace passé en professionnel. ». Le passage en personnel est refusé si l’espace a des clients ou des documents de facturation.
+- Type : bouton segmenté « Pro » / « Perso ». Toasts « Espace passé en personnel. » / « Espace passé en professionnel. ». Le passage en personnel est refusé si l’espace a des clients, des documents de facturation, des articles du catalogue ou une fiche société ; le message nomme ce qui reste.
 - Menu : « Renommer » (formulaire « Renommer l’espace » dans le panneau latéral, 250 caractères), « Monter » / « Descendre » (ordre du sélecteur), « Ouvrir » (désactivé pour l’espace actuel).
 - « Supprimer » : désactivé quand il ne reste qu’un espace (« Le dernier espace ne peut pas être supprimé »). Confirmation « Supprimer l’espace » : « L’espace « X » sera supprimé définitivement avec tout son contenu : projets, tâches, temps, agenda, mails liés, documents, tableaux de bord, trésorerie[, clients et facturation]. Les boîtes mail restent intactes sur leur serveur. ». Toast « Espace supprimé. ». Supprimer l’espace ouvert bascule sur un autre.
 - « Quand un autre espace est ouvert (alarmes et rappels sonnent toujours), notifier aussi : » puce « Nouveaux mails » : c’est le seul choix, les alarmes et les rappels étant toujours donnés.

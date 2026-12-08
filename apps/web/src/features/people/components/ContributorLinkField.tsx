@@ -13,8 +13,8 @@ import { openMemberForm } from '../../treasury/lib/open-member';
 import { openRelationForm } from '../../treasury/lib/open-relation';
 import { useTreasurySettings } from '../../treasury/api';
 import { useActiveWorkspace } from '../../workspaces/api';
-import type { Contributor } from '../api';
-import { useTaskContext } from '../hooks/use-task-context';
+import type { Contributor } from '../../tasks/api';
+import { useTaskContext } from '../../tasks/hooks/use-task-context';
 
 interface ContributorLinkFieldProps {
   /** Link as the form holds it. */

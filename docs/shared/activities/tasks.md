@@ -1,10 +1,10 @@
 # Paquet partagé : `tasks`
 
-Schémas et fonctions des tâches, contributeurs, jalons, sprints, colonnes du tableau des tâches, temps passé, alarmes et lien GitHub. Source : `packages/shared/src/tasks/`.
+Schémas et fonctions des tâches, jalons, sprints, colonnes du tableau des tâches, temps passé, alarmes et lien GitHub. Source : `packages/shared/src/tasks/`.
 
 Voir aussi : [Règles : tâches](../../business-rules/activities/tasks.md), [Règles : temps](../../business-rules/activities/time.md), [Règles : alarmes](../../business-rules/activities/alarms.md), [Personnes](../../business-rules/cross-cutting/people.md), [Dates](../../business-rules/cross-cutting/dates.md).
 
-## `tasks.ts` — tâches, contributeurs, jalons, sprints
+## `tasks.ts` — tâches, jalons, sprints
 
 | Export                                            | Rôle                                                                                                                                                                                            |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -13,10 +13,6 @@ Voir aussi : [Règles : tâches](../../business-rules/activities/tasks.md), [Rè
 | `effortFieldSchema`, `taskPanelFormSchema`         | Effort tel qu’un champ nombre le tient (`''` devient `null`, puis `effortSchema`) ; libellé, effort et « Durée » (`{ label, effort, duration }`) : les champs du panneau d’une tâche enregistrés en les quittant. |
 | `taskDurationSchema`                               | « Durée » d’une tâche (le temps qu’il faut pour la faire), en minutes : `durationMinutesSchema` (1 minute à 24 heures) ou `null`, comme celle d’un moment de routine. |
 | `commentBodySchema`                               | Commentaire : `markdownTextSchema` (65 536 max) non vide (« Le commentaire est vide. »). Les textes markdown suivent `markdownSchema` de [core](../cross-cutting/core.md) (`core/rules.ts`).    |
-| `HANDLE_MAX`                                      | `39` (comme les identifiants GitHub).                                                                                                                                                           |
-| `handleSchema`                                    | Identifiant de mention `@` : `trim`, minuscules, 2 à 39 caractères, lettres, chiffres, « - » et « _ », ni « - » ni « _ » au début ou à la fin.                                                  |
-| `suggestHandle(name)`                             | Propose un identifiant depuis un nom (« Noémie Koelblen » → « noemie-koelblen »).                                                                                                               |
-| `contributorFormSchema` / `ContributorFormValues` | Contributeur : `name` (nom de personne), `handle`, et son lien (`contributorLinkSchema` : membre, relation, contact ou rien ; il n'a pas de coordonnées à lui).                                                                                                                                              |
 | `taskFormSchema` / `TaskFormValues`               | Formulaire de tâche (tableau ci-dessous). Règles : fin après début (`startDate` / `endDate`) et échéance après l’ouverture (`minDate` / `deadline`).                                               |
 | `milestoneLabelSchema`                            | Libellé de jalon : requis, 250 max.                                                                                                                                                             |
 | `milestoneFormSchema` / `MilestoneFormValues`     | Jalon : `label`, `dueDate` (facultatif), `description`.                                                                                                                                         |

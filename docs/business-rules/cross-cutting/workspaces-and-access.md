@@ -8,7 +8,7 @@ Voir aussi : [Personnes](people.md), [Erreurs](errors.md), [Tâches de fond](bac
 
 - Un espace est **professionnel** (`PRO` : facturation, clients, entreprise) ou **personnel** (`PERSO`). Libellé requis, 250 caractères max.
 - Un espace personnel refuse la facturation (documents, documents importés, factures récurrentes), les clients, le catalogue et la fiche société : « Indisponible dans un espace personnel (facturation). » / « (clients) » / « (catalogue) » / « (société) » (`requirePro`).
-- Un espace PRO ne devient personnel que s'il n'a ni clients, ni documents de facturation, ni documents importés : « Cet espace a des clients ou des documents de facturation : il ne peut pas devenir personnel. ».
+- Un espace PRO ne devient personnel que s'il n'a ni clients, ni documents de facturation, ni documents importés, ni articles du catalogue, ni fiche société (nommée, ou avec un logo) : « Cet espace a <ce qui reste> : il ne peut pas devenir personnel. » (ex. « Cet espace a des clients et une fiche société : il ne peut pas devenir personnel. », détail dans [Espaces](workspaces.md#modification)).
 - Condition de créneaux des tâches et routines : la même en PRO et en PERSO, sans condition n'importe quand ; les heures de travail de l'espace PRO ne jouent pas sur ce qui est faisable (voir [Agenda](../activities/calendar.md#condition-de-créneaux-des-tâches-et-routines)).
 - Les factures récurrentes ne sont émises que dans les espaces PRO.
 - Mots : « équipe » en PRO, « foyer » en PERSO (membres, voir [Personnes](people.md) et [Nommage](naming.md#mots-employés)).
@@ -20,11 +20,11 @@ Voir aussi : [Personnes](people.md), [Erreurs](errors.md), [Tâches de fond](bac
 - Réglages de l'espace : notifications données quand un autre espace est ouvert (`MAILS` ; alarmes et rappels sonnent toujours, quel que soit l'espace ouvert), semaine (premier et dernier jours), colonnes de départ des vues de tâches, créneaux sans type (libellé, couleur, affichage).
 - Ordre : glisser-déposer dans le sélecteur (`moveWorkspace`).
 - Suppression : supprime l'espace et **tout son contenu** ; le dernier espace ne peut pas être supprimé (« Le dernier espace ne peut pas être supprimé. »). Les mouvements de trésorerie, leurs règlements et les documents comptables sont supprimés d'abord (ils bloquent la cascade), puis la cascade de la base emporte le reste.
-- S'il n'existe aucun espace, un espace « Pro » (PRO) est créé à la première requête.
+- S'il n'existe aucun espace, un espace « Pro » (PRO) est créé à la première requête d'un utilisateur connecté, avec la même mise en place que tout nouvel espace ; une requête anonyme n'en crée pas ; la première connexion le crée aussi. Création et mise en place forment une seule transaction, une seule création à la fois (voir [Espaces](workspaces.md#choix-de-lespace-dune-requête)).
 
 ### Isolation des données
 
-- Chaque requête HTTP travaille dans **un** espace : celui de l'en-tête `x-ordo-workspace`, sinon du cookie `ordo_workspace`, sinon le premier espace (`workspaceMiddleware`). Le middleware passe avant l'authentification.
+- Chaque requête HTTP travaille dans **un** espace : celui de l'en-tête `x-ordo-workspace`, sinon du cookie `ordo_workspace`, sinon le premier espace (`workspaceMiddleware`). Le middleware passe avant l'authentification : il ne lit la session que s'il n'existe aucun espace (seul un utilisateur connecté en fait créer un).
 - Toutes les lignes, sauf `Workspace`, `User`, `Session`, `AuthToken`, `RateLimit`, `AlarmRing` (les sonneries de l’utilisateur, de tous ses espaces), `Countdown` (ses minuteurs, de même) et `PushSubscription` (ses appareils, de même), appartiennent à un espace. Le client Prisma étendu (`apps/api/src/db.ts`) ajoute `workspaceId` à toutes les lectures, mises à jour et suppressions, et donne l'espace à toutes les créations (y compris imbriquées) ; l'espace d'une ligne ne change jamais. Une requête hors espace échoue (« No workspace… », erreur interne).
 - `unscopedPrisma` (sans limite) ne sert qu'aux espaces eux-mêmes, aux abonnements entre espaces, aux créneaux et types des autres espaces qu'une condition de créneaux cite (`otherWorkspaceSchedules`, `assertConditionSchedules`) et à la suppression d'un espace. Le SQL brut filtre lui-même par `currentWorkspaceId()`.
 - Les tâches de fond tournent espace par espace (`forEachWorkspace`), une erreur dans un espace n'arrêtant pas les autres.

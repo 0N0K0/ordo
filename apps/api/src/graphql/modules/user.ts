@@ -4,7 +4,7 @@ import * as rings from '../../services/tasks/alarm-rings';
 import * as push from '../../services/tasks/push';
 import * as workspaces from '../../services/workspaces/workspaces';
 import { builder } from '../builder';
-import { signedInSession } from '../context';
+import { inRequestWorkspace, signedInSession } from '../context';
 import { done } from '../errors';
 import { reloaded } from '../reload';
 import { patchOf } from '../patch-input';
@@ -42,7 +42,7 @@ builder.prismaObject('User', {
     contributorId: t.id({
       nullable: true,
       description: 'Contributor profile ("Moi") in the current workspace.',
-      resolve: (user) => workspaces.meContributorId(user.id),
+      resolve: (user, _args, ctx) => inRequestWorkspace(ctx, () => workspaces.meContributorId(user.id)),
     }),
     ringSettings: t.field({ type: RingSettingsRef, description: 'How alarms and reminders ring, in every workspace.', resolve: (user) => readRingSettings(user.ringSettings) }),
   }),

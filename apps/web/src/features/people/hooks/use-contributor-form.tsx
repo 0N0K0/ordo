@@ -1,5 +1,5 @@
 import { openFormPanel } from '../../../components/panels/panels';
-import type { Contributor } from '../api';
+import type { Contributor } from '../../tasks/api';
 import { ContributorForm } from '../components/ContributorForm';
 
 /**

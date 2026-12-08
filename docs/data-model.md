@@ -49,6 +49,12 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 - **Où** : `Contributor` (`services/projects/contributors.ts`, profil « Moi » créé par `services/workspaces/workspaces.ts`) ; `TreasuryRelation` (`services/treasury/treasury-team.ts`) ; liens entre eux : `services/people/contributor-links.ts`, membres : `services/people/members.ts`.
 - **Forme** : `Contributor` : `name`, `handle` (identifiant de mention), `userId`, `githubLogin`, `teamMember`, `contactId` (contact client lié), `birthDate` (`YYYY-MM-DD` ou `--MM-DD`), JSON `birthdayReminders` `[{ before, at, days }]`, `emails`, `phones`. `TreasuryRelation` : `name`, `contributorId`, mêmes JSON.
 - **Invariants** : `handle`, `githubLogin` et `userId` uniques dans l’espace ; un contact client au plus un contributeur (`contactId` unique) ; relation unique par nom et par contributeur dans l’espace.
+- **Coordonnées selon le lien** (date de naissance, rappels d’anniversaire, adresses mail, téléphones ; lues par `contributorDetails`, `services/people/contributor-links.ts`) : un seul enregistrement les tient pour une personne, selon ce à quoi le contributeur est lié.
+  - Membre (`teamMember`, ou « Moi » par `userId`) : la ligne `Contributor` elle-même.
+  - Relation (la `TreasuryRelation` dont `contributorId` est le sien) : la ligne de la relation ; celles de la ligne `Contributor` ne servent pas.
+  - Contact (`contactId`) : le `ClientContact` (son seul `email` et ses `phones`, ni date de naissance ni rappels) ; celles de la ligne `Contributor` ne servent pas.
+  - Aucun lien : aucune coordonnée ; celles de la ligne `Contributor` ne servent pas.
+  - Les colonnes `birthDate`, `birthdayReminders`, `emails` et `phones` d’un `Contributor` qui n’est pas membre restent donc stockées sans servir (celles qu’il avait comme membre, ou celles écrites avant que le contributeur ait un lien) : rien ne les efface ni ne les copie vers la relation ou le contact quand le lien change ; elles servent de nouveau s’il redevient membre. Seuls la transformation d’un membre en relation et celle d’une relation en membre les font passer d’une ligne à l’autre ([Personnes](business-rules/cross-cutting/people.md#lien-dun-contributeur)).
 - **Règles** : [Personnes](business-rules/cross-cutting/people.md).
 
 ### Client, service, contact
