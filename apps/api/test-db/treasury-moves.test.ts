@@ -1,4 +1,4 @@
-import { DEFAULT_RECURRENCE, formatOptionalDay, ruleApart } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, formatOptionalDay, offsetLinkedMovements, ruleApart } from '@ordo/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { createDocument, defaultFields, finalizeDocument } from '../src/services/accounting/accounting-documents';
@@ -318,6 +318,68 @@ describe('liens d’une prévision simple réalisée', () => {
       expect(await lineLinksOf(forecast.id)).toEqual([{ id: line.id }]);
       const realized = await realizeForecast(forecast.id, '2026-11-20', { date: '2026-11-21', amount: 20 });
       expect(await lineLinksOf(realized.id)).toEqual([{ id: line.id }]);
+    });
+  });
+
+  it('a compensation of a split entry, split in mirror: each line linked to its own; realized, the lines of the actual entry keep them and offset', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const shopping = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'ACTUAL',
+        date: '2026-11-03',
+        label: 'Courses',
+        amount: -100,
+        categoryIds: [],
+        methodId: null,
+        lines: [
+          { label: 'Pour Paul', mode: 'AMOUNT', value: -60, memberId: null, categoryIds: [], contextId: null },
+          { label: 'Avoir', mode: 'AMOUNT', value: 5, memberId: null, categoryIds: [], contextId: null },
+        ],
+      });
+      const [paul, refund] = await linesOf(shopping.id);
+      // As the form sends it: one opposite line per line, linked to it, and what they leave (−45 €) unlinked.
+      const forecast = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'FORECAST',
+        date: '2026-12-08',
+        label: 'Compensation : Courses',
+        amount: 100,
+        categoryIds: [],
+        methodId: null,
+        lines: [
+          { label: 'Pour Paul', mode: 'AMOUNT', value: 60, memberId: null, categoryIds: [], contextId: null, linkedLineIds: [paul.id] },
+          { label: 'Avoir', mode: 'AMOUNT', value: -5, memberId: null, categoryIds: [], contextId: null, linkedLineIds: [refund.id] },
+          { label: 'Courses', mode: 'AMOUNT', value: 45, memberId: null, categoryIds: [], contextId: null },
+        ],
+      });
+      /**
+       * Lines of an entry with the lines they are linked to (either side).
+       * @param {string} entryId Entry.
+       * @returns {Promise<{ id: string, amount: number, linked: string[] }[]>} Lines.
+       */
+      const linkedLinesOf = async (entryId: string) =>
+        (
+          await prisma.treasuryEntryLine.findMany({
+            where: { entryId },
+            orderBy: BY_POSITION_ONLY,
+            select: { id: true, value: true, links: { select: { id: true } }, linkedBy: { select: { id: true } } },
+          })
+        ).map((line) => ({ id: line.id, amount: fromDecimal(line.value), linked: [...line.links, ...line.linkedBy].map((other) => other.id) }));
+      expect((await linkedLinesOf(forecast.id)).map((line) => line.linked)).toEqual([[paul.id], [refund.id], []]);
+      const realized = await realizeForecast(forecast.id, '2026-12-08', { date: '2026-12-09', amount: 100 });
+      const mirror = await linkedLinesOf(realized.id);
+      expect(mirror.map((line) => [line.amount, line.linked])).toEqual([
+        [60, [paul.id]],
+        [-5, [refund.id]],
+        [45, []],
+      ]);
+      // Line by line, linked money in and out offset each other; what is not split, unlinked, keeps its amount.
+      const source = await linkedLinesOf(shopping.id);
+      const remaining = offsetLinkedMovements([...source, ...mirror].map((line) => ({ id: line.id, amount: line.amount, linkedIds: line.linked, period: 'all' })));
+      expect([...source, ...mirror].map((line) => remaining.get(line.id))).toEqual([0, 0, 0, 0, 45]);
     });
   });
 });

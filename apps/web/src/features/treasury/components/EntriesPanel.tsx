@@ -224,8 +224,8 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
               !entry.archived && entry.lines.length === 0 && !expanded.has(entry.id) && { label: 'Répartir', icon: <ArrowsSplitIcon aria-hidden />, onClick: () => toggle(entry.id) },
               // Archived: copied only.
               rowMenuEntry(splitMoves.moveInto([entry])),
-              // A split entry is compensated by its lines.
-              entry.lines.length === 0 && compensationEntry(entry),
+              // A split entry as a whole: by a split in mirror.
+              compensationEntry(entry, env),
               archiveEntry({ archived: entry.archived, type: 'Mouvement', label: entry.label }, setArchived, entry.id),
               rowMenuEntry(deleteEntries.movements([entry])),
             ]}

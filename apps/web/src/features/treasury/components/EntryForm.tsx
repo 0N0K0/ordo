@@ -28,7 +28,7 @@ import { useDocumentOptions } from '../../documents/api';
 import { SupportingDocumentsSelect } from './SupportingDocumentsSelect';
 import { EntryLinkSelect, LinkBadge } from './entry-links';
 import { entryValues, type EntryValues } from '../lib/entry-values';
-import { entryPatch, entryPayload } from '../lib/entry-patch';
+import { directionChange, entryPatch, entryPayload } from '../lib/entry-patch';
 import { useCategoryCreator, useEntryCreators } from '../hooks/use-settings-items';
 import { CreatableSelect } from '../../../components/inputs/CreatableSelect';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
@@ -41,7 +41,7 @@ import { AmountInput } from '../../../components/inputs/AmountInput';
 import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
 import { openForecastExceptions } from '../lib/open-forecast-exceptions';
 import { realizedLines } from '../lib/realizations';
-import type { EntryPrefill } from '../lib/compensation';
+import { mirrorText, type EntryPrefill } from '../lib/compensation';
 import { openTreasuryEntry } from '../lib/open-treasury-entry';
 import { RealizedForecastLink } from './entry-cells';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
@@ -273,14 +273,16 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
                 data={DIRECTION_OPTIONS}
                 value={values.direction}
                 // Changing the direction changes which documents can be settled, and the methods (the categories stay).
-                onChange={(direction) => {
-                  const method = settings?.treasuryPaymentMethods.find((item) => item.id === values.methodId);
-                  changeTogether({
-                    direction: direction as EntryValues['direction'],
-                    allocations: [],
-                    methodId: method && (direction === 'IN' ? method.incoming : method.outgoing) ? method.id : null,
-                  });
-                }}
+                onChange={(direction) =>
+                  changeTogether(
+                    directionChange(
+                      values,
+                      direction as EntryValues['direction'],
+                      settings?.treasuryPaymentMethods.find((item) => item.id === values.methodId),
+                      !entry,
+                    ),
+                  )
+                }
               />
               <AmountInput label="Montant" required min={0} style={{ flex: 1 }} {...form.getInputProps('amount')} />
             </Group>
@@ -335,7 +337,9 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
 
             {split ? (
               <Text size="xs" c="dimmed">
-                Décomposé : catégories, contexte, projet, pièces justificatives et liens se précisent sur chaque ligne de sa répartition, dépliée sous le mouvement dans le tableau (« détails »).
+                {entry
+                  ? 'Décomposé : catégories, contexte, projet, pièces justificatives et liens se précisent sur chaque ligne de sa répartition, dépliée sous le mouvement dans le tableau (« détails »).'
+                  : mirrorText(values)}
               </Text>
             ) : (
               <>

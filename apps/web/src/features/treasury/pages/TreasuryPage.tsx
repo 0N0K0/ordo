@@ -563,8 +563,8 @@ export function TreasuryPage() {
                       !unfolded.has(forecastKey(row)) && { label: 'Répartir', icon: <ArrowsSplitIcon aria-hidden />, onClick: () => unfold(forecastKey(row)) },
                     // Into the split of another entry (a repeated or archived one: copied only; it is realized there by « Réaliser »).
                     rowMenuEntry(splitMoves.moveInto([entry])),
-                    // Not repeated, not split (a split one is compensated by its lines).
-                    entry.recurrence == null && entry.lines.length === 0 && compensationEntry(entry),
+                    // Not repeated (a split one: by a split in mirror).
+                    entry.recurrence == null && compensationEntry(entry, env),
                     archiveItem,
                     // A forecast: from this occurrence (this one, it and the following ones, all).
                     forecast ? occurrenceEntry('delete', () => void deleteForecastOccurrence(entry, item.occurrenceDate!)) : rowMenuEntry(deleteEntries.movements([entry])),

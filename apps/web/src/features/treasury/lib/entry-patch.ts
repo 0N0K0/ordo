@@ -49,3 +49,27 @@ export function entryPatch(changes: Partial<EntryValues>, previous: EntryValues)
   if (!values.lines.length && changes.lines === undefined) fields.delete('lines');
   return Object.fromEntries([...fields].filter((field) => field in payload).map((field) => [field, payload[field]])) as Partial<TreasuryEntryInput>;
 }
+
+/**
+ * Change of the direction of an entry in its form: no document settled any more (which ones can be depends on it), its
+ * payment method kept only when it goes that way too; the lines of a new entry (a compensation in mirror) the other
+ * way keep their direction (`linesForNewDirection`; those of an entry saved: by `entryPatch`).
+ * @param {EntryValues} values Values before the change.
+ * @param {EntryValues['direction']} direction New direction.
+ * @param {{ id: string, incoming: boolean, outgoing: boolean } | undefined} method Its payment method, if any.
+ * @param {boolean} isNew A new entry (not saved yet).
+ * @returns {Partial<EntryValues>} Change.
+ */
+export function directionChange(
+  values: EntryValues,
+  direction: EntryValues['direction'],
+  method: { id: string; incoming: boolean; outgoing: boolean } | undefined,
+  isNew: boolean,
+): Partial<EntryValues> {
+  return {
+    direction,
+    allocations: [],
+    methodId: method && (direction === 'IN' ? method.incoming : method.outgoing) ? method.id : null,
+    ...(isNew && direction !== values.direction && values.lines.length > 0 && { lines: linesForNewDirection(values.lines) }),
+  };
+}

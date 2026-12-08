@@ -201,7 +201,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
           name={row.line.label ?? `Ligne ${row.index + 1}`}
           items={[
             // A line saved: the compensation is linked to it.
-            row.line.id !== null && compensationEntry(entry, { id: row.line.id, label: row.line.label, amount: row.amount, categoryIds: row.line.categoryIds }),
+            row.line.id !== null && compensationEntry(entry, env, { id: row.line.id, label: row.line.label, amount: row.amount, categoryIds: row.line.categoryIds }),
             { label: 'Retirer', icon: <TrashIcon aria-hidden />, danger: true, onClick: () => removeLine(row) },
           ]}
         />

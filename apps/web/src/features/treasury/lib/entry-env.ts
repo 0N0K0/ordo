@@ -12,6 +12,7 @@ import type { EntryValues } from './entry-values';
 import type { LineLink } from './lines';
 import { personName } from '../../../components/people/people-options';
 import { taggedKey } from '../../../lib/tagged-key';
+import { archivedIds } from '../../../lib/archive';
 import { payerGroups } from './payers';
 import { documentGroups, type DocumentGroup } from '../../documents/lib/document-keys';
 import { useDocumentOptions } from '../../documents/api';
@@ -54,10 +55,13 @@ export interface EntryEnv {
   documents: DocumentGroup[];
   /** Names of the members ("m:"), relations ("r:") and contexts ("c:"). */
   names: Map<string, string>;
+  /** Ids of the archived categories, contexts, relations, counterparties and projects (what a new line may not take). */
+  archived: Set<string>;
 }
 
 /**
- * Everything the treasury tables name and offer: categories, payers, projects, supporting documents, people.
+ * Everything the treasury tables name and offer: categories, payers, projects, supporting documents, people; what is
+ * archived among them.
  * @param {TreasuryAccount[]} accounts Accounts.
  * @returns {EntryEnv} Env.
  */
@@ -81,6 +85,9 @@ export function useEntryEnv(accounts: TreasuryAccount[]): EntryEnv {
         ...(settings?.treasuryRelations ?? []).map((relation) => [personKey('relation', relation.id), relation.name] as const),
         ...(settings?.treasuryContexts ?? []).map((context) => [taggedKey('context', context.id), context.label] as const),
       ]),
+      archived: new Set(
+        [settings?.treasuryCategories, settings?.treasuryContexts, settings?.treasuryRelations, settings?.treasuryCounterparties, workspace?.projects].flatMap((items) => [...archivedIds(items)]),
+      ),
     };
   }, [settings, workspace, documentOptions, accounts]);
 }
