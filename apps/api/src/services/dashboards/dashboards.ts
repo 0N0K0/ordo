@@ -1,4 +1,4 @@
-import { chartConfigSchema, chartLabelSchema, copyName, dashboardLabelSchema } from '@ordo/shared';
+import { chartConfigSchema, chartLabelSchema, dashboardLabelSchema } from '@ordo/shared';
 import { prisma } from '../../db';
 import type { Dashboard, DashboardChart, Prisma } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
@@ -140,7 +140,7 @@ export async function updateChart(id: string, changes: Partial<ChartInput>): Pro
  */
 export async function duplicateChart(id: string): Promise<DashboardChart> {
   const chart = await findWritableChart(id);
-  const copy = await createChart(chart.dashboardId, { label: copyName(chart.label), config: chart.config, wide: chart.wide });
+  const copy = await createChart(chart.dashboardId, { label: chart.label, config: chart.config, wide: chart.wide });
   const siblings = await prisma.dashboardChart.findMany({ where: { dashboardId: chart.dashboardId }, orderBy: BY_POSITION, select: { id: true } });
   await moveChart(copy.id, siblings.findIndex((item) => item.id === id) + 1);
   return copy;

@@ -1,4 +1,4 @@
-import { changedList, copyName, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost } from '@ordo/shared';
+import { changedList, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { assertBeneficiaries } from '../core/beneficiaries';
@@ -621,7 +621,7 @@ const CLONED_LINKS = {
 } as const;
 
 /**
- * Duplicates a task not archived (every field, slot condition, assignees and links, but not comments), named « … (copie) », optionally
+ * Duplicates a task not archived (every field, slot condition, assignees and links, but not comments), with the same label, optionally
  * with its sub-tasks not archived (their labels kept). A former link out of its project tree (kept until it moves) is not copied.
  * @param {string} id Task id.
  * @param {boolean} includeSubtasks Whether to copy the sub-tree too.
@@ -690,7 +690,7 @@ export const duplicateTask = automated(async function duplicateTask(id: string, 
         },
       });
 
-    const clone = await copy(copyName(source.label), source, source.parentId);
+    const clone = await copy(source.label, source, source.parentId);
     // Former links out of its project tree (kept until it moves) are not copied: the copy obeys the rule.
     const blocking = source.blocking.map((link) => link.blockedId).filter(inTree);
     const blockedBy = source.blockedBy.map((link) => link.blockerId).filter(inTree);

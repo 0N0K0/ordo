@@ -27,7 +27,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Nom | `name` | Nom d’une personne physique ou morale. | « Libellé » |
 | Archiver / Restaurer | `archivedAt`, `setArchived` | Retirer un élément des listes sans le supprimer. | — |
 | Supprimer | `delete…` | Effacer pour de bon, après confirmation. | — |
-| Dupliquer | `duplicate…` | Enregistrer une copie « … (copie) » puis l’ouvrir. | « Cloner », « Copier » |
+| Dupliquer | `duplicate…` | Enregistrer une copie, au même libellé, puis l’ouvrir. | « Cloner », « Copier » |
 | Paramètres | `settingsPath` | Réglages d’un domaine ou de l’espace. | « Réglages » pour une page |
 
 ## Activités

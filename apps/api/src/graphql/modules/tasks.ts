@@ -649,7 +649,7 @@ builder.mutationFields((t) => ({
   }),
   duplicateTask: t.prismaField({
     type: 'Task',
-    description: 'Duplicates a task, named « … (copie) », with its sub-tasks when asked; not its comments.',
+    description: 'Duplicates a task, with the same label, with its sub-tasks when asked; not its comments.',
     args: { id: t.arg.id({ required: true }), includeSubtasks: t.arg.boolean({ required: true }) },
     resolve: async (query, _root, { id, includeSubtasks }) => reloaded(prisma.task, query, tasks.duplicateTask(id, includeSubtasks)),
   }),

@@ -18,7 +18,7 @@ Les mots du domaine, les mêmes dans l’interface, les messages de l’API et l
 
 - Un horaire prévu de l'agenda (`WorkSchedule`) s'appelle partout « créneau » (« Créneaux de travail » en PRO, « Créneaux » en PERSO, « Type de créneau »). Les heures d'un créneau un jour donné sont ses « horaires » ; un intervalle de dates qui n'est pas un créneau est une « période ».
 - « Ouverture » et « Échéance » : les deux jours qui bornent une tâche (`minDate`, `deadline`) s'appellent « Ouverture » et « Échéance » (« l'ouverture », « l'échéance », au féminin ; « date d'ouverture » quand un groupe nominal se lit mieux) ; le jour dès lequel une occurrence de routine peut être faite (`opensOn`, son premier jour) s'appelle aussi « Ouverture ». « À partir du » ne sert que dans les phrases ordinaires et pour les dates de début d'une alarme, d'un créneau, d'une recherche de mails ou d'une livraison.
-- Copier un élément se dit partout « Dupliquer » (la copie s'appelle « … (copie) », voir [Copies](#copies)) ; « Cloner » n'est pas employé.
+- Copier un élément se dit partout « Dupliquer » (la copie garde le libellé de l'original, voir [Copies](#copies)) ; « Cloner » n'est pas employé.
 - Changer une tâche en routine ou une routine en tâche se dit « Transformer en routine » / « Transformer en tâche » (écrans : [Tâches](../../features/activities/tasks.md#transformer-en-routine), [Routines](../../features/activities/routines.md)).
 - Un créneau d'une autre nature (vacances, jours fériés, anniversaires…) s'appelle « éphéméride », au féminin (« une éphéméride », « Éphémérides », « Types d'éphémérides ») ; changer de nature se dit « Convertir en éphéméride » / « Convertir en créneau » (et « Convertir en type d'éphémérides » / « Convertir en type de créneaux ») ; les périodes d'un contexte de trésorerie sont ses éphémérides. Écran : voir [Agenda](../../features/activities/calendar.md#créneaux-et-éphémérides).
 - L'anniversaire d'une personne s'appelle « Anniversaire de Paul — 40 ans » (« — 1 an » ; sans âge quand l'année de naissance n'est pas connue), dans l'agenda et les rappels ; dans une condition de créneaux, « Anniversaire de Paul (éphéméride) » (parmi les créneaux) et tous les anniversaires « Anniversaires (éphéméride) » (parmi les types) ; celui d'une personne qui n'en a pas ou plus (archivée, retirée) « anniversaire retiré ». Un rappel quelques jours avant se dit « N jours avant, à HH:MM » (« 1 jour avant, à 09:00 »). Écrans : [Agenda](../../features/activities/calendar.md#anniversaires), champs des personnes dans [Trésorerie](../../features/finances/treasury.md#accès-et-espaces).
@@ -47,7 +47,7 @@ Une seule taille par sorte de texte, partout dans l'application (`packages/share
 - Hors règle, chacun avec sa constante nommée : les champs à format (identifiant de mention 2 à 39, `HANDLE_MAX` ; identifiant de connexion 3 à 32 ; email 254 ; couleur ; heure ; clé de tableau 64, `TABLE_KEY_MAX` ; code postal 20 ; téléphone 30 ; numéro de TVA 20 ; code d'activité 20 ; SIREN, SIRET, IBAN, BIC ; serveur et identifiant de boîte mail 255 ; objet d'un mail 998), les adresses URL, la signature HTML d'une boîte mail (100 000, « Signature trop longue. »), le nom d'un fichier stocké (coupé à 200).
 - Le web reprend les mêmes constantes pour `maxLength` (l'éditeur markdown est limité à `MARKDOWN_MAX`).
 - La migration `20261119150000_text_sizes` a raccourci les valeurs enregistrées plus longues, documents comptables définitifs compris (leurs textes, leurs lignes et la société figée comme vendeur) : c'est la seule exception à la règle « un document définitif n'est jamais modifié ».
-- Un libellé construit reste dans les 250 : copie (`copyName`), report d'un évènement et mouvement de trésorerie d'une facture ou d'un règlement (`fitName`, le nom coupé, les mots fixes entiers), comparaison d'un graphique et libellé « échéancier — client » (`clipText`).
+- Un libellé construit reste dans les 250 : report d'un évènement et mouvement de trésorerie d'une facture ou d'un règlement (`fitName`, le nom coupé, les mots fixes entiers), comparaison d'un graphique et libellé « échéancier — client » (`clipText`).
 
 ## Unicité
 
@@ -93,7 +93,7 @@ Deux noms sont le même nom s'ils ont la même clé `nameKey` : espaces de bord 
 
 ## Copies
 
-`copyName(name)` : « Nom (copie) », le nom coupé si nécessaire pour garder le suffixe dans les 250 caractères. Utilisé par « Dupliquer » : un graphique, une liste de courses, une fiche, une tâche, une routine, une alarme, un évènement, une vue, un créneau, un mouvement ou une prévision de trésorerie.
+« Dupliquer » garde le libellé de l'original, sans suffixe : un graphique, une liste de courses, une fiche, une tâche, une routine, une alarme, un évènement, une vue, un créneau, un mouvement ou une prévision de trésorerie.
 
 ## Textes venus d'ailleurs
 

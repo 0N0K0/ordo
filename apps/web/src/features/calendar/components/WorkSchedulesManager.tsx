@@ -1,5 +1,5 @@
 import { itemSelectProps, listSelectProps } from '../../../components/items/item-look';
-import { countOf, copyName } from '../../../lib/text';
+import { countOf } from '../../../lib/text';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { EmptyState } from '../../../components/feedback/EmptyState';
@@ -259,7 +259,7 @@ export function WorkSchedulesManager({ ephemeridesOnly = false }: { ephemeridesO
    * @returns {DuplicateOptions<WorkSchedule, string>} Options.
    */
   const duplicateSchedule = (ephemeris: boolean): DuplicateOptions<WorkSchedule, string> => ({
-    duplicate: (schedule) => duplicate.mutateAsync({ input: { ...scheduleInputOf(schedule), label: copyName(schedule.label), exceptions: [] }, copyOf: schedule.id }),
+    duplicate: (schedule) => duplicate.mutateAsync({ input: { ...scheduleInputOf(schedule), exceptions: [] }, copyOf: schedule.id }),
     done: wordsFor(ephemeris).copied,
     open: (id) => {
       const copy = cachedItem(queryClient, [...calendarQueryKey, 'work-schedules'], id, (data: WorkSchedulesQuery) => data.workSchedules);

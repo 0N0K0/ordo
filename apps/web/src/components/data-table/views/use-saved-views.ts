@@ -1,4 +1,3 @@
-import { copyName } from '../../../lib/text';
 import { useSetParams, useSearchParam } from '../../../hooks/use-search-params';
 import { byPosition } from '@ordo/shared';
 import { ArrowClockwiseIcon } from '@phosphor-icons/react';
@@ -192,9 +191,9 @@ export function useSavedViews<C>({ projectId, kind, tableKey = null, parse, blan
      */
     rename: (id: string, label: string) => mutations.update.mutate({ id, input: { label } }, ON_ERROR),
 
-    /** « Dupliquer » a view: saved at once as « … (copie) », then the copy opens. */
+    /** « Dupliquer » a view: saved at once with the same name, then the copy opens. */
     duplicate: {
-      duplicate: async (view: SavedView<C>) => (await mutations.duplicate.mutateAsync({ id: view.id, label: copyName(view.label) })).id,
+      duplicate: async (view: SavedView<C>) => (await mutations.duplicate.mutateAsync({ id: view.id, label: view.label })).id,
       done: 'Vue dupliquée.',
       open: (id: string) => select(id),
     },

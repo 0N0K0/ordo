@@ -1,4 +1,3 @@
-import { copyName } from '../../../lib/text';
 import { SortableTabs } from '../../tabs/SortableTabs';
 import { confirmDestructive } from '../../dialogs/confirm-destructive';
 import { openLabelForm } from '../../dialogs/open-label-form';
@@ -90,7 +89,7 @@ export function ViewTabs<C>({ state, about = TABLE_VIEW_WORDS }: { state: SavedV
         label: 'Nouvelle vue',
         menu: [
           { label: 'Vue vierge', onClick: () => promptLabel('Nouvelle vue', 'Nouvelle vue', 'Créer', (name) => state.createView(name, false)) },
-          { label: 'À partir de l’affichage actuel', onClick: () => promptLabel('Nouvelle vue', copyName(current?.label ?? 'Vue'), 'Créer', (name) => state.createView(name, true)) },
+          { label: 'À partir de l’affichage actuel', onClick: () => promptLabel('Nouvelle vue', current?.label ?? 'Vue', 'Créer', (name) => state.createView(name, true)) },
         ],
       }}
     />

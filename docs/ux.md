@@ -69,7 +69,7 @@ Ordo est un logiciel métier, utilisé toute la journée : on fait de l’UX, tr
 - Le même mot fait la même action partout : « Annuler » (l’occurrence reste affichée, barrée), « Supprimer » (l’occurrence supprimée, ou l’élément), « Archiver », « Rétablir ».
 - Une occurrence d’une répétition se dit partout de la même façon : **supprimée** (elle n’a pas lieu et ne se montre pas), **annulée** (elle n’a pas lieu et se montre barrée), **modifiée** (elle a lieu un autre jour, à d’autres heures, ou avec un autre montant). Ni une supprimée ni une annulée ne comptent dans ce qui est à faire ou à venir ; « N fois », ce sont N occurrences qui ont lieu.
 - Une occurrence d’une répétition propose la même question partout : « Cette occurrence », « Celle-ci et les suivantes », « Toutes » ; « Celle-ci et les suivantes » n’est proposé ni sur la première ni sur la dernière occurrence affichée, et ne touche jamais les précédentes.
-- Copier un élément se dit « Dupliquer », jamais « Cloner » : la copie « … (copie) » est enregistrée tout de suite puis ouverte dans son panneau.
+- Copier un élément se dit « Dupliquer », jamais « Cloner » : la copie, au même libellé, est enregistrée tout de suite puis ouverte dans son panneau.
 - Plier se dit « Développer » / « Réduire », et « Tout développer » / « Tout réduire ».
 - Le menu d’un élément s’appelle « Actions de « X » » ; un bouton icône a une infobulle qui dit l’action, et sur une sélection « (appliqué aux N cellules sélectionnées) ».
 - Une confirmation destructive dit toujours « Cette action est irréversible. ».

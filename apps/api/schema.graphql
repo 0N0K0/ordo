@@ -2952,7 +2952,7 @@ type Mutation {
   duplicateShoppingList(id: ID!): ID!
 
   """
-  Duplicates a task, named « … (copie) », with its sub-tasks when asked; not its comments.
+  Duplicates a task, with the same label, with its sub-tasks when asked; not its comments.
   """
   duplicateTask(id: ID!, includeSubtasks: Boolean!): Task!
   duplicateTaskView(id: ID!, label: String!): TaskView!
