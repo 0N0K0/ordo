@@ -54,9 +54,11 @@ export function BalanceChart({ series, accounts, labels, from, last }: BalanceCh
           // For all accounts: no fill (the curves cross), the total thicker.
           areaProps={(line) => (perAccount ? { fillOpacity: 0, ...(line.name.startsWith(`${TOTAL_KEY}:`) && { strokeWidth: 3 }) } : {})}
           tooltipProps={{
-            content: ({ label, payload }) => (
-              <ChartTooltip label={fmt.day(String(label))} payload={oneValuePerCurve(payload ?? [], lines)} series={shown.map((line) => ({ name: line.name, label: line.label, color: line.color }))} valueFormatter={(value) => fmt.money(value)} />
-            ),
+            // Rendered also while no day is hovered (no label): nothing then.
+            content: ({ active, label, payload }) =>
+              active && label ? (
+                <ChartTooltip label={fmt.day(String(label))} payload={oneValuePerCurve(payload ?? [], lines)} series={shown.map((line) => ({ name: line.name, label: line.label, color: line.color }))} valueFormatter={(value) => fmt.money(value)} />
+              ) : null,
           }}
           xAxisProps={{ tickFormatter: (value: string) => fmt.dayShort(value), minTickGap: 40 }}
           valueFormatter={(value) => fmt.money(value)}
