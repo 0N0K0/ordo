@@ -40,6 +40,8 @@ interface SettingsListProps<C extends SettingsItem, E extends object> extends Se
   move?: (id: string, parentId: string | null, index: number) => Promise<unknown>;
   /** Badges after the name. Optional. */
   renderBadges?: (item: C) => ReactNode;
+  /** Color of the avatar of an item when it is shown in another one than its own elsewhere (an account without color: the color of its curve). Optional. */
+  avatarColor?: (item: C) => string | null | undefined;
   /** Deletion message, instead of the default one. Optional. */
   deleteMessage?: (item: C, path: string) => ReactNode;
   /** Deletion that loses nothing (the opposite action undoes it): « Cette action est irréversible. » left out, and its toast instead of « « X » supprimé. ». Optional. Default = irreversible. */
@@ -103,6 +105,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
   remove,
   move,
   renderBadges,
+  avatarColor,
   deleteMessage,
   reversibleDelete,
   storageKey,
@@ -324,6 +327,7 @@ export function SettingsList<C extends SettingsItem, E extends object = Record<s
             </>
           )}
           locked={(item) => item.archived}
+          colorOf={avatarColor}
           renderBody={({ category }) =>
             editing?.itemId === category.id && !category.archived ? formOf(category) : adding?.parentId === category.id ? formOf() : null
           }

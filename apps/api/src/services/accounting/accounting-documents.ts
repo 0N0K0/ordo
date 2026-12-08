@@ -36,6 +36,7 @@ import { scopeOf, statusOf } from './document-statuses';
 import { syncPaymentStatus } from './document-tracking';
 import { requirePro } from '../workspaces/workspaces';
 import { assertActive, assertNotArchived, refuseArchived } from '../core/archive';
+import { accountWithRole, copiedCollectionAccount } from '../treasury/treasury-account-roles';
 import { findOrNotFound } from '../core/lookup';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { BY_POSITION } from '../core/ordering';
@@ -333,13 +334,13 @@ export async function defaultFields(type: AccountingDocumentType, clientId: stri
  * Creates a draft.
  * @param {AccountingDocumentType} type Type.
  * @param {AccountingDocumentInput} input Fields.
- * @param {object} [extra] Source document, recurring origin or status, and whether the client and project are copied from a source (then kept even if archived). Optional.
+ * @param {object} [extra] Source document, recurring origin or status, whether the client and project are copied from a source (then kept even if archived), and the account of collection copied (default: the account of collection by default; a quote has none). Optional.
  * @returns {Promise<AccountingDocument>} Draft.
  */
 export async function createDocument(
   type: AccountingDocumentType,
   input: AccountingDocumentInput,
-  extra: { sourceId?: string | null; importedSourceId?: string | null; recurringId?: string | null; status?: 'DRAFT' | 'TEMPLATE'; inherited?: boolean } = {},
+  extra: { sourceId?: string | null; importedSourceId?: string | null; recurringId?: string | null; status?: 'DRAFT' | 'TEMPLATE'; inherited?: boolean; collectionAccountId?: string | null } = {},
 ): Promise<AccountingDocument> {
   requirePro('facturation');
   const fields = parseDocumentInput(input);
@@ -358,6 +359,7 @@ export async function createDocument(
       sourceId: extra.sourceId ?? null,
       importedSourceId: extra.importedSourceId ?? null,
       recurringId: extra.recurringId ?? null,
+      collectionAccountId: type === 'QUOTE' ? null : extra.collectionAccountId === undefined ? await accountWithRole('defaultCollection') : extra.collectionAccountId,
       vatExemptionText: company.vatExemptionText,
       lines: { create: linesData(fields.lines) },
     },
@@ -687,7 +689,9 @@ export async function createFromDocument(sourceId: string, type: AccountingDocum
       globalDiscountValue: fromDecimal(source.globalDiscountValue),
       lines,
     },
-    { sourceId: source.id, inherited: true },
+    // A credit note is refunded from the account its invoice is collected on (archived or not, as its other fields); an
+    // invoice of a quote takes the default one.
+    { sourceId: source.id, inherited: true, ...(type === 'CREDIT_NOTE' && { collectionAccountId: source.collectionAccountId }) },
   );
 }
 
@@ -802,7 +806,7 @@ export async function duplicateDocument(id: string, issueDate: string): Promise<
   return createDocument(
     source.type,
     withoutDeductions({ ...(await editableFields(source)), issueDate, dueDate: null }),
-    { sourceId: deposit ? source.sourceId : null, importedSourceId: deposit ? source.importedSourceId : null },
+    { sourceId: deposit ? source.sourceId : null, importedSourceId: deposit ? source.importedSourceId : null, collectionAccountId: await copiedCollectionAccount(source.collectionAccountId) },
   );
 }
 
@@ -865,6 +869,25 @@ export async function setDocumentProject(id: string, projectId: string | null): 
   refuseArchived(document);
   await assertActive(prisma.project, projectId, 'Projet', { keep: document.projectId });
   await prisma.accountingDocument.update({ where: { id }, data: { projectId } });
+}
+
+/** Refusal of an account of collection on a quote (nothing is collected on a quote). */
+export const QUOTE_NOT_COLLECTED = 'Un devis n’est pas encaissé : seules les factures et les avoirs ont un compte d’encaissement.';
+
+/**
+ * Chooses the account a document is collected on (« Compte d'encaissement »), or none: drafts, models of recurring
+ * invoices and final documents alike (it is not printed on it); refused on a quote and on an archived document; an
+ * archived account is refused unless the document already has it.
+ * @param {string} id Document id.
+ * @param {string | null} accountId Account, null for none.
+ * @returns {Promise<void>}
+ */
+export async function setDocumentCollectionAccount(id: string, accountId: string | null): Promise<void> {
+  const document = await findDocument(id);
+  refuseArchived(document);
+  if (document.type === 'QUOTE') throw fieldError('accountId', QUOTE_NOT_COLLECTED);
+  await assertActive(prisma.treasuryAccount, accountId, 'Compte', { keep: document.collectionAccountId, field: 'accountId', missingField: 'accountId' });
+  await prisma.accountingDocument.update({ where: { id }, data: { collectionAccountId: accountId } });
 }
 
 /**

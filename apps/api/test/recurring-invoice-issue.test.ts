@@ -49,6 +49,8 @@ vi.mock('../src/db', async (importOriginal) => ({
         return { count: 1 };
       },
     },
+    // No account of collection: the model has none, nor is there one by default.
+    treasuryAccount: { findFirst: async () => null },
     accountingDocument: {
       deleteMany: async ({ where }: { where: { id: { in: string[] } } }) => {
         fake.deleted.push(...where.id.in);

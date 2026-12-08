@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categorySetKey, coversCategories, treasuryBudgetSchema, treasuryEntrySchema } from '../../src/accounting/treasury';
+import { categorySetKey, coversCategories, TOO_MANY_LINES, TREASURY_LINES_MAX, treasuryBudgetSchema, treasuryEntrySchema } from '../../src/accounting/treasury';
 
 describe('categorySetKey: the same set, the same key', () => {
   it('whatever the order, each category once', () => {
@@ -70,5 +70,39 @@ describe('treasury schemas: categories as a set', () => {
     // Nor a context of its own: on its lines too.
     const withContext = treasuryEntrySchema.safeParse({ ...entry, categoryIds: [], contextId: 'holidays' });
     expect(withContext.error?.issues.map((issue) => [issue.path.join('.'), issue.message])).toEqual([['contextId', 'Décomposé : à préciser sur les lignes.']]);
+  });
+});
+
+describe('size of a split', () => {
+  it('takes up to TREASURY_LINES_MAX lines (500), refuses one more', () => {
+    /**
+     * An entry of −N € split in N lines of −1 €.
+     * @param {number} count Number of lines.
+     * @returns {object} Entry.
+     */
+    const split = (count: number) => ({
+      accountId: 'account',
+      status: 'ACTUAL',
+      date: '2026-12-01',
+      valueDate: null,
+      label: 'Prélèvement carte',
+      amount: -count,
+      categoryIds: [],
+      methodId: null,
+      clientId: null,
+      counterpartyId: null,
+      projectId: null,
+      note: null,
+      recurrence: null,
+      allocations: [],
+      linkedEntryIds: [],
+      libraryDocumentIds: [],
+      projectResourceIds: [],
+      lines: Array.from({ length: count }, () => ({ label: null, mode: 'AMOUNT', value: -1, memberId: null, categoryIds: [], contextId: null })),
+    });
+    expect(TREASURY_LINES_MAX).toBe(500);
+    expect(treasuryEntrySchema.safeParse(split(TREASURY_LINES_MAX)).success).toBe(true);
+    expect(treasuryEntrySchema.safeParse(split(TREASURY_LINES_MAX + 1)).error?.issues.map((issue) => issue.message)).toContain(TOO_MANY_LINES);
+    expect(TOO_MANY_LINES).toBe('500 lignes maximum.');
   });
 });

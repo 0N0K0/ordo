@@ -58,7 +58,7 @@ Internes : `treeCollision` (ligne sous le pointeur, sinon la plus proche), `poin
 
 ## `CategoryTree.tsx`
 
-`CategoryTree` — éléments d’une liste de réglages sous forme de tableau, chacun avec son avatar (`ItemAvatar` : son image, ou ses initiales sur sa couleur).
+`CategoryTree` — éléments d’une liste de réglages sous forme de tableau, chacun avec son avatar (`ItemAvatar` : son image, ou ses initiales sur sa couleur, ou celle de sa catégorie parente ; `colorOf` : une autre couleur affichée, celle de l’élément ailleurs).
 
 - En arbre (`nested`, défaut `true`) : chaque élément replie ses sous-éléments (`FoldButton`, plis mémorisés par `storageKey`) et se déplace avant, après ou sous un autre ; le premier niveau est en gras.
 - En liste plate : avant ou après seulement, sans pli.

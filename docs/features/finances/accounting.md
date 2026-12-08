@@ -119,7 +119,7 @@ Tableau des articles : « Article » (libellé modifiable, badge « Débours »,
 
 - « Export ZIP » : « Télécharger les documents d’une période » (voir [Export ZIP](#export-zip)).
 - « Suivi » : statuts de suivi des devis et des factures (voir [Statuts de suivi](#statuts-de-suivi)).
-- « Ma société » : profil de la société et numérotation (voir [Ma société](#ma-société) et [Numérotation](#numérotation)).
+- « Ma société » : profil de la société, « Encaissement » (« Compte d’encaissement par défaut » : un compte de trésorerie ouvert, ou « Aucun » ; « Les nouvelles factures et les nouveaux avoirs sont à encaisser sur ce compte (modifiable sur chacun) ; « Enregistrer un paiement » le propose. » ; enregistré dès qu’il est choisi, toast « Compte d’encaissement par défaut enregistré. ») et numérotation (voir [Ma société](#ma-société) et [Numérotation](#numérotation)).
 - « Colonnes » (en dernier) : « Colonnes des nouvelles vues » de chaque tableau de la facturation : « Devis », « Factures », « Acomptes », « Avoirs », « À envoyer », « À relancer », « Récurrentes », « Catalogue », « Temps à facturer », « Documents d’un projet ou d’un client » ([Colonnes des nouvelles vues](../cross-cutting/settings.md#colonnes-des-nouvelles-vues)).
 
 ## Page d’un document d’Ordo
@@ -192,6 +192,7 @@ Section « Conditions et mentions » :
 ### Colonne latérale
 
 - « Suivi » (définitifs seulement, voir [Suivi](#suivi-dun-document-définitif)).
+- « Encaissement » (factures, acomptes, avoirs et modèles de récurrentes ; pas les devis) : « Compte d’encaissement », le compte de trésorerie sur lequel le document doit être encaissé (ou remboursé), ou « Aucun » ; un nouveau document prend le compte d’encaissement par défaut (un avoir, celui de sa facture ; une copie, une récurrente et ses factures, celui de leur document tant qu’il est ouvert, sinon celui par défaut) ; sur un modèle : « Repris par les factures émises. ». Pas imprimé : il se change aussi sur un définitif (pas sur un archivé), enregistré dès qu’il est choisi (toast « Compte d’encaissement enregistré. » ; un refus s’affiche sous le champ). Les comptes ouverts sont proposés, avec leur avatar dans la couleur du compte ; un compte archivé seulement s’il est déjà choisi. Il range le document dans le prévisionnel de ce compte ([Trésorerie](treasury.md#page-trésorerie)).
 - « Totaux » : « Remise générale » (% ou montant, brouillon), puis « Total articles HT », « Remise générale », « Déjà facturé », « Total HT », une ligne « TVA x % sur … » par taux (ou la mention d’exonération), « Débours », « Total TTC » (ou « Total »).
 - « Pièces jointes » : « Joindre » (plusieurs fichiers), ouvrir, retirer (confirmation « La pièce jointe « … » sera supprimée définitivement de « … ». »). Elles restent modifiables sur un définitif, pas sur un archivé. Note : « Joints aux mails d’envoi du document. »
 - « Documents liés » : documents établis à partir de celui-ci, avec leur total.
@@ -250,7 +251,7 @@ Panneaux :
 
 - « Envoi » : « Moyen d’envoi » (« Mail », « Chorus Pro », « Courrier », « En main propre », « Autre » ; Chorus Pro par défaut), « Date d’envoi » (pas dans le futur ; « Les relances comptent à partir de cette date. ») ; toast « Envoi noté. ».
 - « Acceptation du devis » : « Date d’acceptation » (obligatoire), « Devis signé » (PDF ou image, remplace le précédent) ; toast « Devis accepté. ».
-- « Paiement » / « Remboursement » : « Compte » (comptes de trésorerie non archivés), « Date », « Montant » (le reste dû), « Moyen de paiement » (le premier cité dans les modes de règlement du document) ; sans compte : « Créez d’abord un compte dans la trésorerie. » ; toast « Paiement enregistré. » / « Remboursement enregistré. ». Le paiement crée un mouvement réel en [Trésorerie](treasury.md).
+- « Paiement » / « Remboursement » : « Compte » (comptes de trésorerie non archivés ; d’abord le compte d’encaissement du document, sinon le compte d’encaissement par défaut, sinon le premier), « Date », « Montant » (le reste dû), « Moyen de paiement » (le premier cité dans les modes de règlement du document) ; sans compte : « Créez d’abord un compte dans la trésorerie. » ; toast « Paiement enregistré. » / « Remboursement enregistré. ». Le paiement crée un mouvement réel en [Trésorerie](treasury.md).
 - « Noter une relance » : « Note » (zone de texte multiligne, « Appel, courrier… », 4 000 caractères) ; toast « Relance notée. ».
 
 ## Envoi par mail
@@ -290,7 +291,8 @@ Pour garder la trace de devis et factures émis hors d’Ordo. Panneau « Import
 - « Total HT », « TVA » (le TTC se recalcule), « Total TTC » (« Débours compris ») ;
 - « Document » (PDF ou image ; en modification, remplace le fichier) ;
 - « Description » (markdown) ;
-- « Déjà réglée hors trésorerie » (sauf devis, coché par défaut ; décoché, le document est attendu dans le prévisionnel et peut être rattaché à des mouvements de trésorerie).
+- « Déjà réglée hors trésorerie » (sauf devis, coché par défaut ; décoché, le document est attendu dans le prévisionnel et peut être rattaché à des mouvements de trésorerie) ;
+- « Compte d’encaissement » (document importé existant, sauf devis ; un nouvel import prend le compte d’encaissement par défaut) : comme celui d’un document d’Ordo, enregistré seul dès qu’il est choisi.
 
 Page d’un document importé : badge « Importé », fichier affiché (ou « Ce fichier ne peut pas être affiché ici. » / « Aucun fichier joint. » avec « Joindre le fichier »), « Télécharger le fichier », « Modifier », archiver / restaurer, section « Suivi » (statut modifiable, badge « Reste … » / « Réglé »), « Informations » (client, date, échéance, totaux, description), commentaires.
 

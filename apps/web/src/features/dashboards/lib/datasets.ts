@@ -1,5 +1,6 @@
 import { type ChartComparison, type ChartConfig, isTimeDimension, MAIN_DATASET, round2, type SeriesType, sumOf } from '@ordo/shared';
-import { MEASURE_LABELS, PALETTE, type ChartData, type ChartSeries } from './aggregate';
+import { MEASURE_LABELS, type ChartData, type ChartSeries } from './aggregate';
+import { paletteColor } from '../../../lib/chart-colors';
 
 /** A data set of a chart, as a configuration of its own. */
 interface DatasetPart {
@@ -91,7 +92,7 @@ export function mergeDatasets(results: { part: DatasetPart; data: ChartData }[],
     const stacked = (kind === 'bar' && config.type === 'stackedBar') || (kind === 'area' && split);
     const names = new Map(data.series.map((serie) => [serie.name, unique(split ? `${part.label} · ${serie.name}` : part.label)]));
     for (const serie of data.series) {
-      series.push({ name: names.get(serie.name)!, color: PALETTE[series.length % PALETTE.length], type: kind, ...(stacked && { stackId: part.id }) });
+      series.push({ name: names.get(serie.name)!, color: paletteColor(series.length), type: kind, ...(stacked && { stackId: part.id }) });
     }
     const total = new Map<string, number>();
     for (const row of data.rows) {
@@ -118,7 +119,7 @@ export function mergeDatasets(results: { part: DatasetPart; data: ChartData }[],
     for (const [x, row] of rows) row[name] = compare(comparison.kind, a.get(x) ?? 0, b.get(x) ?? 0);
     series.push({
       name,
-      color: PALETTE[(series.length + index) % PALETTE.length],
+      color: paletteColor(series.length + index),
       type: comparison.type,
       ...(comparison.type === 'line' && { strokeDasharray: '5 5' }),
       ...(comparison.kind === 'ratio' && { yAxisId: 'right' }),

@@ -30,6 +30,7 @@ import * as statuses from '../../services/accounting/document-statuses';
 import * as tracking from '../../services/accounting/document-tracking';
 import * as treasury from '../../services/treasury/treasury';
 import * as moves from '../../services/treasury/treasury-moves';
+import * as roles from '../../services/treasury/treasury-account-roles';
 import * as settings from '../../services/treasury/treasury-settings';
 import * as budgets from '../../services/treasury/treasury-budgets';
 import * as statements from '../../services/treasury/treasury-import';
@@ -593,6 +594,13 @@ builder.prismaObject('TreasuryAccount', {
     openingDate: t.expose('openingDate', { type: 'Date' }),
     csvMapping: t.field({ type: 'JSON', nullable: true, description: 'Columns of its bank statements (CSV), as last mapped.', resolve: (account) => account.csvMapping }),
     entryCount: t.relationCount('entries'),
+    navBadge: t.exposeBoolean('navBadge', { description: 'The account of the treasury badge of the menu (one at most; an archived one is read as none).' }),
+    defaultCollection: t.exposeBoolean('defaultCollection', { description: 'The account new invoices and credit notes are collected on (one at most; an archived one is read as none).' }),
+    collectionCount: t.int({
+      description: 'Documents (made in Ordo or imported) to be collected on it: it cannot be deleted while there are.',
+      select: { _count: { select: { collectedDocuments: true, collectedImports: true } } },
+      resolve: (account) => account._count.collectedDocuments + account._count.collectedImports,
+    }),
     balance: t.float({ description: 'Balance today.', resolve: async (account, _args, ctx) => fromCents(await balanceToday(ctx, account)) }),
   }),
 });
@@ -724,11 +732,21 @@ const ProjectionPoint = builder.objectRef<treasury.Projection['series'][number]>
   }),
 });
 
+const AccountProjectionRef = builder.objectRef<treasury.AccountProjection>('TreasuryAccountProjection').implement({
+  description: 'Balance and curve of one account in the forecast: its entries and the documents collected on it.',
+  fields: (t) => ({
+    accountId: t.exposeID('accountId'),
+    balance: t.float({ description: 'Its balance today.', resolve: (account) => fromCents(account.balance) }),
+    series: t.field({ type: [ProjectionPoint], resolve: (account) => account.series }),
+  }),
+});
+
 const Projection = builder.objectRef<treasury.Projection>('TreasuryProjection').implement({
   fields: (t) => ({
     balance: t.float({ resolve: (projection) => fromCents(projection.balance) }),
     series: t.field({ type: [ProjectionPoint], resolve: (projection) => projection.series }),
     items: t.field({ type: [ProjectionItem], resolve: (projection) => projection.items }),
+    accounts: t.field({ type: [AccountProjectionRef], description: 'Balance and curve of each account counted, in their order.', resolve: (projection) => projection.accounts }),
   }),
 });
 
@@ -1075,12 +1093,31 @@ builder.queryFields((t) => ({
   }),
   treasuryProjection: t.field({
     type: Projection,
-    args: { today: t.arg({ type: 'Date', required: true }), from: t.arg({ type: 'Date', required: true }), until: t.arg({ type: 'Date', required: true }) },
-    resolve: (_root, args) => treasury.treasuryProjection(args.today, args.from, args.until),
+    description: 'Forecast of all open accounts, or of one account (its entries and the documents collected on it).',
+    args: {
+      today: t.arg({ type: 'Date', required: true }),
+      from: t.arg({ type: 'Date', required: true }),
+      until: t.arg({ type: 'Date', required: true }),
+      accountId: t.arg.id({ description: 'One account only (archived or not). None: all open accounts.' }),
+      perAccount: t.arg.boolean({ description: 'Makes the balance and the curve of each account (`accounts`). None: `accounts` empty.' }),
+    },
+    resolve: (_root, args) => treasury.treasuryProjection(args.today, args.from, args.until, { accountId: args.accountId ?? null, perAccount: args.perAccount ?? false }),
   }),
 }));
 
 builder.mutationFields((t) => ({
+  setTreasuryBadgeAccount: t.id({
+    nullable: true,
+    description: 'Chooses the account of the treasury badge of the menu (null: all open accounts); an archived one is refused.',
+    args: { accountId: t.arg.id() },
+    resolve: (_root, args) => roles.setAccountRole('navBadge', args.accountId ?? null),
+  }),
+  setDefaultCollectionAccount: t.id({
+    nullable: true,
+    description: 'Chooses the account new invoices and credit notes are collected on (null: none); an archived one is refused.',
+    args: { accountId: t.arg.id() },
+    resolve: (_root, args) => roles.setAccountRole('defaultCollection', args.accountId ?? null),
+  }),
   addTreasuryMember: t.id({
     description: 'Adds a member: an existing contributor (not linked to a relation nor a contact), or a new contributor of this name.',
     args: {

@@ -15,6 +15,7 @@ import {
   shoppingShares,
   type ShoppingStoreInput,
   sumOf,
+  TREASURY_LINES_MAX,
 } from '@ordo/shared';
 import { treeListService } from '../core/trees';
 import { createLabelService } from '../core/labels';
@@ -602,7 +603,7 @@ export async function attachListEntry(id: string, entryId: string | null): Promi
     })),
   );
   const shares = [...[...members].map(([memberId, cents]) => ({ memberId, relationId: null, cents })), ...[...relations].map(([relationId, cents]) => ({ memberId: null, relationId, cents }))];
-  if (entry.lines.length + shares.length > 50) throw clientError('BAD_USER_INPUT', 'Le mouvement aurait plus de 50 lignes de répartition.');
+  if (entry.lines.length + shares.length > TREASURY_LINES_MAX) throw clientError('BAD_USER_INPUT', `Le mouvement aurait plus de ${TREASURY_LINES_MAX} lignes de répartition.`);
   const amount = decimalCents(entry.amount);
   const percent = total > Math.abs(amount);
   const start = Math.max(-1, ...entry.lines.map((line) => line.position)) + 1;

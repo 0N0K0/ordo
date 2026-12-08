@@ -1,6 +1,6 @@
 import { shoppingKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import type { TreasuryBudgetInput, TreasuryCategoryInput, TreasuryCounterpartyInput, TreasuryEntryInput, TreasuryPaymentMethodInput } from '@ordo/shared';
 import { graphql } from '../../../graphql';
@@ -28,6 +28,7 @@ export type TreasuryEntry = TreasuryEntriesQuery['treasuryEntries'][number];
 export type ForecastEntry = ForecastEntriesQuery['forecastEntries'][number];
 export type TreasuryProjection = TreasuryProjectionQuery['treasuryProjection'];
 export type ProjectionItem = TreasuryProjection['items'][number];
+export type BalancePoint = TreasuryProjection['series'][number];
 export type TreasurySettings = TreasurySettingsQuery;
 export type TreasuryCategory = TreasurySettingsQuery['treasuryCategories'][number];
 export type TreasuryPaymentMethod = TreasurySettingsQuery['treasuryPaymentMethods'][number];
@@ -172,6 +173,9 @@ const AccountsDocument = graphql(`
       archived
       csvMapping
       entryCount
+      collectionCount
+      navBadge
+      defaultCollection
       balance
     }
   }
@@ -202,13 +206,22 @@ const ForecastEntriesDocument = graphql(`
 `);
 
 const ProjectionDocument = graphql(`
-  query TreasuryProjection($today: Date!, $from: Date!, $until: Date!) {
-    treasuryProjection(today: $today, from: $from, until: $until) {
+  query TreasuryProjection($today: Date!, $from: Date!, $until: Date!, $accountId: ID, $perAccount: Boolean) {
+    treasuryProjection(today: $today, from: $from, until: $until, accountId: $accountId, perAccount: $perAccount) {
       balance
       series {
         date
         balance
         forecast
+      }
+      accounts {
+        accountId
+        balance
+        series {
+          date
+          balance
+          forecast
+        }
       }
       items {
         date
@@ -466,6 +479,18 @@ export function useTreasuryEntries(filter: { from: string; to: string; accountId
   });
 }
 
+const SetBadgeAccount = graphql(`
+  mutation SetTreasuryBadgeAccount($accountId: ID) {
+    setTreasuryBadgeAccount(accountId: $accountId)
+  }
+`);
+
+const SetDefaultCollectionAccount = graphql(`
+  mutation SetDefaultCollectionAccount($accountId: ID) {
+    setDefaultCollectionAccount(accountId: $accountId)
+  }
+`);
+
 const InvoiceCategoriesDocument = graphql(`
   query InvoiceTreasuryCategories {
     invoiceTreasuryCategories {
@@ -532,14 +557,17 @@ export function useForecastEntries() {
 }
 
 /**
- * Balance over a period: actual until today, forecast after, with the expected movements.
- * @param {{ today: string, from: string, until: string }} variables Today and period.
+ * Balance over a period: actual until today, forecast after, with the expected movements; of one account (its entries
+ * and the documents collected on it), or of all open accounts; the balance and the curve of each account when asked
+ * (`perAccount`). The data of the previous variables stay shown while the next ones load (another account, period).
+ * @param {{ today: string, from: string, until: string, accountId?: string | null, perAccount?: boolean }} variables Today, period, account (none: all open accounts), curve of each account.
  * @param {boolean} [enabled] Loaded (else left aside). Optional. Default = true.
  * @returns {UseQueryResult} Query state.
  */
-export function useTreasuryProjection(variables: { today: string; from: string; until: string }, enabled = true) {
+export function useTreasuryProjection(variables: { today: string; from: string; until: string; accountId?: string | null; perAccount?: boolean }, enabled = true) {
   return useQuery({
     enabled,
+    placeholderData: keepPreviousData,
     queryKey: [...treasuryProjectionKey, variables],
     queryFn: async () => (await execute(ProjectionDocument, variables)).treasuryProjection,
   });
@@ -583,6 +611,9 @@ export function useTreasuryMutations() {
     setInvoiceCategories: useTreasuryMutation(
       async (variables: { invoiceCategoryIds?: string[]; creditNoteCategoryIds?: string[] }) => (await execute(SetInvoiceCategories, variables)).setInvoiceTreasuryCategories,
     ),
+    // Roles of the accounts (null: none): the account of the badge of the menu, of collection by default.
+    setBadgeAccount: useTreasuryMutation(async (accountId: string | null) => (await execute(SetBadgeAccount, { accountId })).setTreasuryBadgeAccount),
+    setDefaultCollectionAccount: useTreasuryMutation(async (accountId: string | null) => (await execute(SetDefaultCollectionAccount, { accountId })).setDefaultCollectionAccount),
     createAccount: useTreasuryMutation(async (input: AccountValues) => (await execute(CreateAccount, { input })).createTreasuryAccount),
     updateAccount: useTreasuryMutation(async (variables: { id: string; input: Partial<AccountValues> }) => (await execute(UpdateAccount, variables)).updateTreasuryAccount),
     deleteAccount: useTreasuryMutation(async (id: string) => (await execute(DeleteAccount, { id })).deleteTreasuryAccount),

@@ -143,9 +143,11 @@ export function symmetricLinks(before: readonly LineValues[], after: readonly Li
    * @returns {void}
    */
   const note = (changes: Map<string, Set<string>>, line: string, other: string) => changes.set(line, new Set([...(changes.get(line) ?? []), other]));
+  // Read by id: a split may have hundreds of lines.
+  const beforeById = new Map(before.flatMap((item) => (item.id ? [[item.id, item] as const] : [])));
   for (const line of after) {
     if (!line.id) continue;
-    const previous = new Set((before.find((item) => item.id === line.id)?.linkedLineIds ?? []).filter((id) => own.has(id)));
+    const previous = new Set((beforeById.get(line.id)?.linkedLineIds ?? []).filter((id) => own.has(id)));
     const next = new Set(line.linkedLineIds.filter((id) => own.has(id)));
     for (const id of next) if (!previous.has(id)) note(added, id, line.id);
     for (const id of previous) if (!next.has(id)) note(removed, id, line.id);

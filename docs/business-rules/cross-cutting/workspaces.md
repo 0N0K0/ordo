@@ -78,7 +78,7 @@ La requête `currentWorkspaceId` rend l’espace retenu. Côté web, la fenêtre
 `deleteWorkspace(id)` :
 
 - Le dernier espace ne peut pas être supprimé : « Le dernier espace ne peut pas être supprimé. ».
-- Dans l’espace, une transaction supprime d’abord ce que d’autres lignes empêchent de supprimer : affectations et écritures de trésorerie, lien source des documents comptables, documents comptables. Puis la suppression de l’espace emporte tout le reste en cascade.
+- Dans l’espace, une transaction supprime d’abord ce que d’autres lignes empêchent de supprimer : affectations et écritures de trésorerie, lien source des documents comptables, documents comptables, compte d’encaissement des documents importés (un compte sur lequel des documents sont à encaisser ne se supprime pas). Puis la suppression de l’espace emporte tout le reste en cascade.
 - Les boîtes mail elles-mêmes restent sur leur serveur (seules les données d’Ordo partent).
 
 ## Colonnes par défaut des nouvelles vues

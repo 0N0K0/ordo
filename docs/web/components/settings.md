@@ -66,6 +66,7 @@ Props (en plus du `SettingsItemKind`) :
 | `remove(id)`                                        | Suppression.                                                                                                                                  |
 | `move?(id, parentId, index)`                        | Déplacement propre à la liste ; absent : l’ordre complet est enregistré (`reorderSettingsItems`).                                             |
 | `renderBadges?`, `renderActions?`, `headerActions?` | Badges après le nom, boutons propres d’une ligne (export…), boutons de l’en-tête avant « Ajouter ».                                           |
+| `avatarColor?` | Couleur de l’avatar d’un élément quand il s’affiche ailleurs dans une autre que la sienne (un compte de trésorerie sans couleur : celle de sa courbe) ; passée à `CategoryTree` (`colorOf`). Le formulaire garde la couleur de l’élément. |
 | `deleteMessage?(item, path)`                        | Message de suppression à la place du message par défaut.                                                                                      |
 | `reversibleDelete?(item, path)`                     | Suppression qui ne perd rien (l’action inverse la défait) : sans « Cette action est irréversible. », toast rendu à la place de « « X » supprimé. ». |
 | `storageKey?`                                       | Clé des plis mémorisés.                                                                                                                       |

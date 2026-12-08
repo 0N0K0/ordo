@@ -34,6 +34,7 @@ import { categoryPaths, categorySetItems } from '../../treasury/lib/categories';
 import { aggregate, bucketLabel, bucketOf, nextBucket, none, periodRange, type ChartData, type ChartRecord, type Key } from './aggregate';
 import { DIRECTION_PLURALS } from '../../treasury/lib/direction';
 import { parseTaggedKey, taggedKey } from '../../../lib/tagged-key';
+import { FORECAST_LOOK, REAL_LOOK } from '../../../lib/chart-colors';
 
 const TYPE_ORDER = ['QUOTE', 'DEPOSIT_INVOICE', 'INVOICE', 'CREDIT_NOTE'];
 const TYPE_COLORS: Record<string, string> = {
@@ -543,7 +544,7 @@ export function treasuryChartData({
             : [{ key: 'everyday', label: EVERYDAY_CONTEXT, order: '', color: 'gray.5' }];
         }
         case 'entryStatus':
-          return movement.forecast ? [{ key: 'forecast', label: 'Prévu', order: 1, color: 'grape.5' }] : [{ key: 'actual', label: 'Réel', order: 0, color: 'blue.6' }];
+          return movement.forecast ? [{ key: 'forecast', label: FORECAST_LOOK.label, order: 1, color: FORECAST_LOOK.color }] : [{ key: 'actual', label: REAL_LOOK.label, order: 0, color: REAL_LOOK.color }];
         default:
           return none('—');
       }
@@ -593,7 +594,7 @@ function balanceChartData(projection: TreasuryProjection | null, config: ChartCo
   const hasForecast = rows.some((row) => row['Prévu'] !== null);
   return {
     rows,
-    series: [{ name: 'Réel', color: 'blue.6' }, ...(hasForecast ? [{ name: 'Prévu', color: 'grape.5', strokeDasharray: '5 5' }] : [])],
+    series: [{ name: REAL_LOOK.label, color: REAL_LOOK.color }, ...(hasForecast ? [{ name: FORECAST_LOOK.label, color: FORECAST_LOOK.color, strokeDasharray: FORECAST_LOOK.strokeDasharray }] : [])],
     slices: [],
     taskCount: points.length,
     empty: rows.every((row) => row['Réel'] === null && row['Prévu'] === null),
