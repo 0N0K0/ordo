@@ -33,6 +33,7 @@ import { useSetArchived, useArchivedToggle } from '../../../lib/archive';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ShoppingProgressBadge } from '../components/ShoppingProgressBadge';
+import { moneyGroupSummary } from '../../../components/money/money-totals';
 
 /** Views made the first time: the lists in progress, the closed ones. */
 const LIST_VIEWS: FirstTableView[] = [
@@ -86,6 +87,7 @@ export function ListsPanel({ projectId, projectIds }: { projectId?: string; proj
     <DataTable
       view={view}
       getKey={(list) => list.id}
+      groupSummary={moneyGroupSummary(view, ['total'])}
       loading={isPending || Boolean(projectIds && !context)}
       framed
       verticalSpacing="xs"

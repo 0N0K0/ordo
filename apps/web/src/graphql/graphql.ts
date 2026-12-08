@@ -5638,12 +5638,12 @@ export type TreasuryProjectionQueryVariables = Exact<{
 
 export type TreasuryProjectionQuery = { treasuryProjection: { balance: number, series: Array<{ date: string, balance: number, forecast: boolean }>, accounts: Array<{ accountId: string, balance: number, series: Array<{ date: string, balance: number, forecast: boolean }> }>, items: Array<{ date: string, dueDate: string, label: string, payerName: string | null, amount: number, kind: string, overdue: boolean, entryId: string | null, documentId: string | null, importedDocumentId: string | null, recurringInvoiceId: string | null, occurrenceDate: string | null, accountId: string | null, archived: boolean, parts: Array<{ amount: number, contextId: string | null }> }> } };
 
-export type TreasuryRelationFieldsFragment = { id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, budgetCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
+export type TreasuryRelationFieldsFragment = { id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, loanLineCount: number, budgetCount: number, commentCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
 
 export type TreasurySettingsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type TreasurySettingsQuery = { treasuryCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, entryCount: number, lineCount: number, budgetCount: number, soleBudgetCount: number }>, treasuryPaymentMethods: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number, incoming: boolean, outgoing: boolean, entryCount: number }>, treasuryCounterparties: Array<{ id: string, name: string, color: string | null, iconUrl: string | null, position: number, note: string | null, archived: boolean, entryCount: number }>, treasuryMembers: Array<{ id: string, name: string, handle: string, avatarUrl: string | null, isMe: boolean }>, treasuryContexts: Array<{ id: string, scheduleTypeId: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number, workspaceLabel: string | null, entryCount: number, lineCount: number, budgetCount: number }>, treasuryRelations: Array<{ id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, budgetCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }> };
+export type TreasurySettingsQuery = { treasuryCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, entryCount: number, lineCount: number, budgetCount: number, soleBudgetCount: number }>, treasuryPaymentMethods: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number, incoming: boolean, outgoing: boolean, entryCount: number }>, treasuryCounterparties: Array<{ id: string, name: string, color: string | null, iconUrl: string | null, position: number, note: string | null, archived: boolean, entryCount: number }>, treasuryMembers: Array<{ id: string, name: string, handle: string, avatarUrl: string | null, isMe: boolean }>, treasuryContexts: Array<{ id: string, scheduleTypeId: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number, workspaceLabel: string | null, entryCount: number, lineCount: number, budgetCount: number }>, treasuryRelations: Array<{ id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, loanLineCount: number, budgetCount: number, commentCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }> };
 
 export type TreasuryEntrySearchQueryVariables = Exact<{
   text: string;
@@ -5882,7 +5882,7 @@ export type UpdateTreasuryRelationMutationVariables = Exact<{
 }>;
 
 
-export type UpdateTreasuryRelationMutation = { updateTreasuryRelation: { id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, budgetCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
+export type UpdateTreasuryRelationMutation = { updateTreasuryRelation: { id: string, archived: boolean, name: string, note: string | null, contributorId: string | null, birthDate: string | null, emails: unknown, phones: unknown, lineCount: number, loanLineCount: number, budgetCount: number, commentCount: number, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
 export type DeleteTreasuryRelationMutationVariables = Exact<{
   id: string | number;
@@ -5891,6 +5891,22 @@ export type DeleteTreasuryRelationMutationVariables = Exact<{
 
 
 export type DeleteTreasuryRelationMutation = { deleteTreasuryRelation: boolean };
+
+export type TurnTreasuryMemberIntoRelationMutationVariables = Exact<{
+  contributorId: string | number;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type TurnTreasuryMemberIntoRelationMutation = { turnTreasuryMemberIntoRelation: string };
+
+export type TurnTreasuryRelationIntoMemberMutationVariables = Exact<{
+  id: string | number;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type TurnTreasuryRelationIntoMemberMutation = { turnTreasuryRelationIntoMember: string };
 
 export type SaveTreasuryContextMutationVariables = Exact<{
   id?: string | number | null | undefined;
@@ -7357,7 +7373,9 @@ export const TreasuryRelationFieldsFragmentDoc = new TypedDocumentString(`
   emails
   phones
   lineCount
+  loanLineCount
   budgetCount
+  commentCount
 }
     fragment ReminderFields on Reminder {
   before
@@ -13788,7 +13806,9 @@ fragment TreasuryRelationFields on TreasuryRelation {
   emails
   phones
   lineCount
+  loanLineCount
   budgetCount
+  commentCount
 }`) as unknown as TypedDocumentString<TreasurySettingsQuery, TreasurySettingsQueryVariables>;
 export const TreasuryEntrySearchDocument = new TypedDocumentString(`
     query TreasuryEntrySearch($text: String!) {
@@ -14282,13 +14302,28 @@ fragment TreasuryRelationFields on TreasuryRelation {
   emails
   phones
   lineCount
+  loanLineCount
   budgetCount
+  commentCount
 }`) as unknown as TypedDocumentString<UpdateTreasuryRelationMutation, UpdateTreasuryRelationMutationVariables>;
 export const DeleteTreasuryRelationDocument = new TypedDocumentString(`
     mutation DeleteTreasuryRelation($id: ID!, $confirmLoss: Boolean) {
   deleteTreasuryRelation(id: $id, confirmLoss: $confirmLoss)
 }
     `) as unknown as TypedDocumentString<DeleteTreasuryRelationMutation, DeleteTreasuryRelationMutationVariables>;
+export const TurnTreasuryMemberIntoRelationDocument = new TypedDocumentString(`
+    mutation TurnTreasuryMemberIntoRelation($contributorId: ID!, $confirmLoss: Boolean) {
+  turnTreasuryMemberIntoRelation(
+    contributorId: $contributorId
+    confirmLoss: $confirmLoss
+  )
+}
+    `) as unknown as TypedDocumentString<TurnTreasuryMemberIntoRelationMutation, TurnTreasuryMemberIntoRelationMutationVariables>;
+export const TurnTreasuryRelationIntoMemberDocument = new TypedDocumentString(`
+    mutation TurnTreasuryRelationIntoMember($id: ID!, $confirmLoss: Boolean) {
+  turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss)
+}
+    `) as unknown as TypedDocumentString<TurnTreasuryRelationIntoMemberMutation, TurnTreasuryRelationIntoMemberMutationVariables>;
 export const SaveTreasuryContextDocument = new TypedDocumentString(`
     mutation SaveTreasuryContext($id: ID, $input: LabelColorInput!) {
   saveTreasuryContext(id: $id, input: $input)

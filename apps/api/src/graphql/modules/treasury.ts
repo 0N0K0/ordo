@@ -115,7 +115,9 @@ builder.prismaObject('TreasuryRelation', {
     emails: t.field({ type: 'JSON', description: '[{ label, address }]', resolve: (relation) => readEmails(relation.emails) }),
     phones: t.field({ type: 'JSON', description: '[{ label, number }]', resolve: (relation) => readPhones(relation.phones) }),
     lineCount: t.relationCount('lines'),
+    loanLineCount: t.relationCount('lines', { where: { loan: true }, description: 'Its lines that are loans (no longer loans once it is made a member).' }),
     budgetCount: t.relationCount('budgets'),
+    commentCount: t.relationCount('comments', { description: 'Its comments (deleted with it once it is made a member).' }),
   }),
 });
 
@@ -1172,6 +1174,18 @@ builder.mutationFields((t) => ({
       confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday moved or gone (slot conditions).` }),
     },
     resolve: async (query, _root, { contributorId, input, confirmLoss }) => reloaded(prisma.contributor, query, team.updateMemberDetails(contributorId, input, peopleSettler(confirmLoss))),
+  }),
+  turnTreasuryMemberIntoRelation: t.id({
+    description:
+      'Makes a member of the team or household a relation, in one transaction: a relation of its name linked to its contributor (no longer a member), its details, lines and budgets moved to it. Gives the relation.',
+    args: { contributorId: t.arg.id({ required: true }), confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday, the same, now the relation's (slot conditions).` }) },
+    resolve: async (_root, { contributorId, confirmLoss }) => (await team.memberToRelation(contributorId, peopleSettler(confirmLoss))).id,
+  }),
+  turnTreasuryRelationIntoMember: t.id({
+    description:
+      'Makes a relation a member of the team or household, in one transaction: its contributor (a new one when it has none) becomes a member with its details, lines (no longer loans), budgets, events, beneficiaries and people of the shopping; the relation is deleted with its description and comments. Gives the member.',
+    args: { id: t.arg.id({ required: true }), confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday, the same, now the member's (slot conditions).` }) },
+    resolve: async (_root, { id, confirmLoss }) => (await team.relationToMember(id, peopleSettler(confirmLoss))).id,
   }),
   createTreasuryBudget: t.id({
     description: 'Creates a budget.',

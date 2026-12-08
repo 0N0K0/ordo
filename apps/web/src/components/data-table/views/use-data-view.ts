@@ -13,7 +13,7 @@ import {
   type TableSort,
   type TableViewConfig,
 } from '@ordo/shared';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useBulkSelection, type BulkCellProps, type BulkSelection } from '../selection/bulk-selection';
 import { newConditionFor } from '../../filters/filter-meta';
 import type { ColumnMenuExtras } from '../toolbar/ColumnHeaderMenu';
@@ -22,6 +22,7 @@ import { useSavedViews, viewParam, type SavedViewsState } from './use-saved-view
 import { useTableColumnDefaults } from './api';
 import { shownColumns, type DataColumn, type ShownColumn } from '../table/data-table';
 import { isGroupable, tableFilterFields, viewRows, type RowGroup } from '../table/table-engine';
+import { withMonthChoices } from '../table/month-column';
 import { useArchivedToggle, type ArchivedToggle } from '../../../lib/archive';
 import { ME_KEY } from '../../people/people-keys';
 
@@ -199,7 +200,7 @@ const NEVER_ARCHIVED = (): boolean => false;
 export function useDataView<R>({
   tableKey,
   projectId = null,
-  columns,
+  columns: ownColumns,
   rows,
   title,
   first,
@@ -210,6 +211,8 @@ export function useDataView<R>({
   alwaysKept,
   views: given,
 }: DataViewOptions<R>): DataView<R> {
+  // A filter on a month chooses among the months of the rows.
+  const columns = useMemo(() => withMonthChoices(ownColumns, rows), [ownColumns, rows]);
   // Its own views, unless read before by the table (useTableViews).
   const own = useTableViews({ tableKey, projectId, first, ready: !given });
   const views = given ?? own;

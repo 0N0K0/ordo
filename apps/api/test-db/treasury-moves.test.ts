@@ -539,7 +539,7 @@ describe('liens d’une prévision simple réalisée', () => {
       // An entry linked to it as a whole: refused, both ways.
       const other = await actual(accountId, 'Remboursement', 30);
       await expect(updateEntry(other.id, { linkedEntryIds: [shopping.id] })).rejects.toThrow('Un mouvement décomposé se lie par ses lignes.');
-      await expect(updateEntry(shopping.id, { linkedEntryIds: [other.id] })).rejects.toThrow('Décomposé : à préciser sur les lignes.');
+      await expect(updateEntry(shopping.id, { linkedEntryIds: [other.id] })).rejects.toMatchObject({ extensions: { fields: { linkedEntryIds: 'Décomposé : à préciser sur les lignes.' } } });
     });
   });
 

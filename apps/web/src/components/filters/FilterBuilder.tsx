@@ -152,7 +152,7 @@ export interface FilterFields<F extends string> {
   groups: { group: string; fields: F[] }[];
   /** Field of a new condition. */
   first: F;
-  /** Select props of the values of a field of kind reference, multiReference, sprint or category, given its current values (offered even when archived). */
+  /** Select props of the values of a field of kind reference, multiReference, sprint, month or category, given its current values (offered even when archived). */
   options: (field: F, values: readonly string[]) => Pick<ComponentProps<typeof BatchMultiSelect>, 'data' | 'renderOption' | 'filter'>;
   /** Whether a condition is complete (valid), so it applies. */
   isComplete: (condition: FilterConditionOf<F>) => boolean;
@@ -235,7 +235,7 @@ function ConditionEditor<F extends string>({ condition, fields, onChange, onRemo
     } else if (kind === 'date') {
       const value = typeof condition.value === 'string' ? condition.value : '';
       editor = operator === 'within' ? <PeriodValue value={value} onChange={set} /> : <DayValue value={value} onChange={set} />;
-    } else if (kind === 'reference' || kind === 'multiReference' || kind === 'sprint' || kind === 'category') {
+    } else if (kind === 'reference' || kind === 'multiReference' || kind === 'sprint' || kind === 'month' || kind === 'category') {
       editor = (
         <BatchMultiSelect
           comboboxProps={INLINE}

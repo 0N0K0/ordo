@@ -18,6 +18,7 @@ import type { Calendar, CalendarCategory, EventOccurrence, WorkSchedule } from '
 import type { BlockFieldColumns } from '../lib/block-fields';
 import { eventFilterColumns, eventRow } from '../lib/event-filter-columns';
 import { EPHEMERIDES_TITLE, schedulesTitle } from '../lib/schedule-text';
+import { withMonthChoices } from '../../../components/data-table/table/month-column';
 import { scheduleRows, useScheduleColumns } from './use-schedule-columns';
 
 /** Section of the filter editor of the calendar: the filter of a kind of items, in the words of its table. */
@@ -121,14 +122,14 @@ export function useCalendarFilters(config: CalendarFilterConfig, items: Calendar
       { kind: 'events', title: 'Évènements', columns: eventColumns, shown: true, empty: 'Aucun filtre : tous les évènements de l’espace sont affichés.' },
       { kind: 'tasks', title: 'Tâches', columns: taskColumns, shown: config.tasks, empty: 'Aucun filtre : toutes les tâches datées sont affichées.' },
       { kind: 'routines', title: 'Routines', columns: routineColumns, shown: config.routines, empty: 'Aucun filtre : toutes les routines sont affichées.' },
-      { kind: 'timers', title: 'Chronos', columns: timeColumns, shown: config.timers, empty: 'Aucun filtre : tous les temps sont affichés.' },
+      { kind: 'timers', title: 'Chronos', columns: withMonthChoices(timeColumns, entries ?? []), shown: config.timers, empty: 'Aucun filtre : tous les temps sont affichés.' },
       { kind: 'slots', title: schedulesTitle(perso), columns: slotColumns, shown: config.schedules, empty: 'Aucun filtre : tous les créneaux de l’espace sont affichés.' },
       { kind: 'ephemerides', title: EPHEMERIDES_TITLE, columns: ephemerisColumns, shown: config.schedules, empty: 'Aucun filtre : toutes les éphémérides de l’espace sont affichées.' },
     ];
     return all
       .filter((section) => section.shown)
       .map(({ kind, title, columns, empty }) => ({ kind, title, fields: { ...tableFilterFields(columns), emptyText: empty }, filter: filters[kind] ?? emptyTableFilter() }));
-  }, [eventColumns, taskColumns, routineColumns, timeColumns, slotColumns, ephemerisColumns, config.tasks, config.routines, config.timers, config.schedules, filters, perso]);
+  }, [eventColumns, taskColumns, routineColumns, timeColumns, entries, slotColumns, ephemerisColumns, config.tasks, config.routines, config.timers, config.schedules, filters, perso]);
 
   const kept = useMemo((): CalendarKept => {
     const ephemerisOf = new Map(schedules.map((schedule) => [schedule.id, schedule.ephemeris]));

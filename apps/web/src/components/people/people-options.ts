@@ -44,6 +44,10 @@ export interface RelationWords {
   many: string;
   /** « la relation » / « le proche ». */
   the: string;
+  /** « une relation » / « un proche ». */
+  a: string;
+  /** « à la relation » / « au proche ». */
+  to: string;
   /** « Nouvelle relation » / « Nouveau proche ». */
   new: string;
   /** « Aucune relation. » / « Aucun proche. » */
@@ -61,9 +65,9 @@ export interface RelationWords {
 export function relationWords(perso: boolean): RelationWords {
   const noun = relationNoun(perso);
   return perso
-    ? { noun, many: relationNoun(perso, true), the: 'le proche', new: 'Nouveau proche', none: 'Aucun proche.', feminine: false }
+    ? { noun, many: relationNoun(perso, true), the: 'le proche', a: 'un proche', to: 'au proche', new: 'Nouveau proche', none: 'Aucun proche.', feminine: false }
     : // eslint-disable-next-line no-restricted-syntax -- the brick the rule points to.
-      { noun, many: relationNoun(perso, true), the: 'la relation', new: 'Nouvelle relation', none: 'Aucune relation.', feminine: true };
+      { noun, many: relationNoun(perso, true), the: 'la relation', a: 'une relation', to: 'à la relation', new: 'Nouvelle relation', none: 'Aucune relation.', feminine: true };
 }
 
 /**

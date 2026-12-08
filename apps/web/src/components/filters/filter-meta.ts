@@ -7,6 +7,17 @@ const EMPTY_LABELS = { isEmpty: 'est vide', isNotEmpty: 'n’est pas vide' } as 
 /** Operators of emptiness, left out of the fields whose value is never empty (required). */
 const EMPTY_OPERATORS: readonly FilterOperator[] = ['isEmpty', 'isNotEmpty'];
 
+/** Words of the periods (sprints, months): one of / none of those chosen, or relative to today. */
+const PERIOD_LABELS = {
+  in: 'est l’un de',
+  notIn: 'n’est aucun de',
+  current: 'en cours',
+  previous: 'précédent',
+  next: 'suivant',
+  past: 'passé',
+  future: 'à venir',
+} as const;
+
 export const OPERATOR_LABELS: Record<FilterFieldKind, Partial<Record<FilterOperator, string>>> = {
   text: {
     contains: 'contient',
@@ -37,17 +48,8 @@ export const OPERATOR_LABELS: Record<FilterFieldKind, Partial<Record<FilterOpera
     noneOf: 'n’inclut aucun de',
     ...EMPTY_LABELS,
   },
-  sprint: {
-    in: 'est l’un de',
-    notIn: 'n’est aucun de',
-    allOf: 'inclut tous',
-    current: 'en cours',
-    previous: 'précédent',
-    next: 'suivant',
-    past: 'passé',
-    future: 'à venir',
-    ...EMPTY_LABELS,
-  },
+  sprint: { ...PERIOD_LABELS, allOf: 'inclut tous', ...EMPTY_LABELS },
+  month: { ...PERIOD_LABELS, ...EMPTY_LABELS },
   boolean: { isTrue: 'oui', isFalse: 'non' },
   category: { in: 'est', notIn: 'n’est pas', ...EMPTY_LABELS },
 };

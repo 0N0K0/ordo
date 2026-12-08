@@ -31,7 +31,8 @@ import { treasuryKey, useTreasuryBudgetMutations, useTreasuryBudgets, useTreasur
 import { categoryOptions, categorySetItems, categorySetPaths } from '../lib/categories';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
-import { monthCellText, repeatLabel, useBudgetColumns, type KeyRow } from '../hooks/use-budget-columns';
+import { repeatLabel, useBudgetColumns, type KeyRow } from '../hooks/use-budget-columns';
+import { monthText } from '../../../components/data-table/table/month-column';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { Comments } from '../../comments/components/Comments';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
@@ -44,6 +45,7 @@ import { meName, relationNoun } from '../../../components/people/people-options'
 import { dateRangeProps, followBounds, formRange } from '../../../components/inputs/date-range';
 import { DIRECTION_PLURALS } from '../lib/direction';
 import { CountInput } from '../../../components/inputs/CountInput';
+import { moneyGroupSummary } from '../../../components/money/money-totals';
 
 /** Repetitions of a budget: that month only, every X months, or every year (12 months). */
 const REPEAT_MODES = [
@@ -449,6 +451,7 @@ export function BudgetsPanel() {
           <DataTable
             view={reportView}
             verticalSpacing={6}
+            groupSummary={moneyGroupSummary(reportView, ['budget'])}
             getKey={budgetKeyOf}
             cells={(row) => {
               const left = leftOf(row);
@@ -500,6 +503,7 @@ export function BudgetsPanel() {
           <DataTable
             view={outsideView}
             verticalSpacing={6}
+            groupSummary={moneyGroupSummary(outsideView, ['actual', 'forecast'])}
             getKey={budgetKeyOf}
             cells={(row) => ({
               ...keyContent(row),
@@ -543,6 +547,7 @@ export function BudgetsPanel() {
       <SettingsSection title="Budgets définis">
         <DataTable
           view={definedView}
+          groupSummary={moneyGroupSummary(definedView, ['amount'])}
           // Its skeleton while the budgets load, not « Aucun budget. ».
           loading={isPending && !data}
           bar={{
@@ -566,13 +571,13 @@ export function BudgetsPanel() {
                   ...keyContent(budget),
                   month: (
                     <Group gap={4} wrap="nowrap">
-                      <Text size="sm">{monthCellText(budget.month)}</Text>
+                      <Text size="sm">{monthText(budget.month)}</Text>
                       <ArchivedBadge size="xs" />
                     </Group>
                   ),
                   amount: signedText(budget.amount),
                   repeat: repeatLabel(budget.repeatEvery ?? null),
-                  until: budget.repeatEvery ? (budget.repeatUntil ? monthCellText(budget.repeatUntil) : 'Sans fin') : monthCellText(budget.month),
+                  until: budget.repeatEvery ? (budget.repeatUntil ? monthText(budget.repeatUntil) : 'Sans fin') : monthText(budget.month),
                 }
               : {
                   month: (
@@ -608,7 +613,7 @@ export function BudgetsPanel() {
                     />
                   ) : (
                     <Text size="sm" c="dimmed">
-                      {monthCellText(budget.month)}
+                      {monthText(budget.month)}
                     </Text>
                   ),
                   ...keyContent(budget),

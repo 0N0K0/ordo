@@ -34,3 +34,27 @@ export function personDetailsData(input: PersonDetailsFields) {
     ...(parsed.phones && { phones: toJson(parsed.phones) }),
   };
 }
+
+/** Details of a person as they are read from its row (a member's, a relation's). */
+export const PERSON_DETAILS_SELECT = { birthDate: true, birthdayReminders: true, emails: true, phones: true } as const;
+
+/** Details of a person as stored on its row. */
+export interface StoredPersonDetails {
+  birthDate: string | null;
+  birthdayReminders: unknown;
+  emails: unknown;
+  phones: unknown;
+}
+
+/**
+ * Details of a person moved from one row to another (a member become a relation, or the reverse): the data written on
+ * the row they go to, and on the row they leave (emptied: one person, one place of its details).
+ * @param {StoredPersonDetails} row Row they leave.
+ * @returns {{ moved: object, emptied: object }} Prisma data of each row.
+ */
+export function movedPersonDetails(row: StoredPersonDetails) {
+  return {
+    moved: { birthDate: row.birthDate, birthdayReminders: toJson(row.birthdayReminders ?? []), emails: toJson(row.emails ?? []), phones: toJson(row.phones ?? []) },
+    emptied: { birthDate: null, birthdayReminders: toJson([]), emails: toJson([]), phones: toJson([]) },
+  };
+}

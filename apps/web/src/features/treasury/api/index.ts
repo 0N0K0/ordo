@@ -1,4 +1,4 @@
-import { shoppingKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
+import { sheetsKey, shoppingKey, stockKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
@@ -267,7 +267,9 @@ graphql(`
     emails
     phones
     lineCount
+    loanLineCount
     budgetCount
+    commentCount
   }
 `);
 
@@ -788,6 +790,18 @@ const DeleteRelation = graphql(`
   }
 `);
 
+const TurnMemberIntoRelation = graphql(`
+  mutation TurnTreasuryMemberIntoRelation($contributorId: ID!, $confirmLoss: Boolean) {
+    turnTreasuryMemberIntoRelation(contributorId: $contributorId, confirmLoss: $confirmLoss)
+  }
+`);
+
+const TurnRelationIntoMember = graphql(`
+  mutation TurnTreasuryRelationIntoMember($id: ID!, $confirmLoss: Boolean) {
+    turnTreasuryRelationIntoMember(id: $id, confirmLoss: $confirmLoss)
+  }
+`);
+
 const SaveContext = graphql(`
   mutation SaveTreasuryContext($id: ID, $input: LabelColorInput!) {
     saveTreasuryContext(id: $id, input: $input)
@@ -841,6 +855,16 @@ export function useTreasuryTeamMutations() {
       },
     ),
     deleteRelation: useInvalidatingMutation(async (id: string) => withLossConfirmation(async (confirmLoss) => (await execute(DeleteRelation, { id, confirmLoss })).deleteTreasuryRelation), people),
+    // A member made a relation: gives the relation; its lines and budgets go with it.
+    memberToRelation: useInvalidatingMutation(
+      async (contributorId: string) => withLossConfirmation(async (confirmLoss) => (await execute(TurnMemberIntoRelation, { contributorId, confirmLoss })).turnTreasuryMemberIntoRelation),
+      people,
+    ),
+    // A relation made a member: gives the member; its events, beneficiaries and people of the supplies go to it too.
+    relationToMember: useInvalidatingMutation(
+      async (id: string) => withLossConfirmation(async (confirmLoss) => (await execute(TurnRelationIntoMember, { id, confirmLoss })).turnTreasuryRelationIntoMember),
+      { invalidate: [...people.invalidate, calendarQueryKey, shoppingKey, stockKey, sheetsKey] },
+    ),
     saveContext: useInvalidatingMutation(async (variables: { id: string | null; input: { label: string; color: string } }) => (await execute(SaveContext, variables)).saveTreasuryContext, {
       invalidate: [treasuryKey, calendarQueryKey],
     }),

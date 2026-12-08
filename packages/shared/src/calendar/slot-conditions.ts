@@ -3,6 +3,7 @@ import { addDays } from '../dates/days';
 import { countedSchedules, hoursSlotsOn, plannedSlots, slotSchedules, type PlannedSlot, type ScheduleHours, type WorkScheduleRule } from './work-schedules';
 import { BIRTHDAY_SLOT_KIND, birthdaySlotId, birthdaySlotPerson, scheduleSlotKind } from './slot-kinds';
 import { birthdaysBetween, readBirthDate } from '../people/birthdays';
+import { mapConditions } from '../tables/table-layout';
 
 /**
  * Fields of the conditions on calendar schedules: some schedules (on or out of them), some kinds of schedules (on or
@@ -88,6 +89,22 @@ export const conditionReferences = (node: SlotCondition | SlotConditionItem | nu
  */
 export const conditionCitesBirthdays = (node: SlotCondition | SlotConditionItem | null | undefined): boolean =>
   conditionKinds(node).includes(BIRTHDAY_SLOT_KIND) || conditionScheduleIds(node).some((id) => birthdaySlotPerson(id) !== null);
+
+/**
+ * Stored condition (any shape, null: none) with a reference among its schedules (on or out of them, kept out of the
+ * free time) replaced by another, at any depth, each value once: the birthday of a relation become the one of its
+ * contributor (`birthday:relation:<id>` → `birthday:contributor:<id>`).
+ * @param {unknown} condition Stored condition.
+ * @param {string} from Reference replaced.
+ * @param {string} to Reference given instead.
+ * @returns {unknown} Condition.
+ */
+export const conditionWithReference = (condition: unknown, from: string, to: string): unknown =>
+  mapConditions(condition, (item) =>
+    (item.field === 'schedules' || item.field === 'freeTime') && Array.isArray(item.value) && item.value.includes(from)
+      ? { ...item, value: [...new Set(item.value.map((value: unknown) => (value === from ? to : value)))] }
+      : item,
+  );
 
 /**
  * Whether a condition limits the hours (it has a condition on some schedules, some kinds or on the free time).

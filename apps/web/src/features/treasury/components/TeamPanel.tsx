@@ -37,6 +37,7 @@ import { personOptionRenderer } from '../../../components/people/person-option';
 import { relationWords } from '../../../components/people/people-options';
 import { openRelationForm } from '../lib/open-relation';
 import { openMemberForm } from '../lib/open-member';
+import { useTeamConversion } from '../hooks/use-team-conversion';
 import type { Contributor } from '../../tasks/api';
 import { PersonDetailsFields } from '../../../components/people/PersonDetailsFields';
 import { NO_PERSON_DETAILS_VALUES, PERSON_DETAILS_ON_BLUR, personDetailsProps, personDetailsValues, type PersonDetailsValues } from '../../../components/people/person-details';
@@ -55,6 +56,7 @@ export function TeamMembers() {
   const { context } = useTaskContext();
   const { perso } = useActiveWorkspace();
   const { addMember, removeMember } = useTreasuryTeamMutations();
+  const conversion = useTeamConversion();
   const [name, setName] = useState('');
   const setArchived = useSlotSourceArchiving('CONTRIBUTOR');
   // Names and avatars as the contributors have them now (renamed or removed in the list of contributors).
@@ -118,6 +120,7 @@ export function TeamMembers() {
                         icon: <UserMinusIcon aria-hidden />,
                         onClick: () => removeMember.mutate(member.id, toastCallbacks(`${member.name} n’est plus membre.`)),
                       },
+                      conversion.member(member),
                         ]),
                   ]}
                 />
@@ -411,6 +414,7 @@ export function RelationForm({ relation, name = '', onDone }: { relation?: Treas
 export function TeamRelations() {
   const { data: settings } = useTreasurySettings();
   const { deleteRelation } = useTreasuryTeamMutations();
+  const conversion = useTeamConversion();
   // Its contributor is archived and restored with it.
   const setArchived = useSlotSourceArchiving('TREASURY_RELATION', [treasuryKey, tasksQueryKey]);
   const { perso } = useActiveWorkspace();
@@ -470,6 +474,7 @@ export function TeamRelations() {
                     name={relation.name}
                     items={[
                       !relation.archived && { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openRelation(relation) },
+                      conversion.relation(relation),
                       archiveEntry({ archived: relation.archived, type: words.noun, label: relation.name, feminine: words.feminine }, setArchived, relation.id),
                       {
                         label: 'Supprimer',

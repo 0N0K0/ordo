@@ -55,7 +55,7 @@ Colonnes :
 | Colonne                     | Contenu, édition en place                                                                                                                                 |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | « Date » (toujours visible) | Jour en toutes lettres ; modifiable (l’heure est gardée). Groupable.                                                                                      |
-| « Mois »                    | Mois du temps.                                                                                                                                            |
+| « Mois »                    | Mois du temps ; filtre par mois (en cours, précédent, suivant, passés, à venir, ou parmi les mois des temps).                                                                                                                                            |
 | « Heure de début »          | Modifiable.                                                                                                                                               |
 | « Heure de fin »            | Lecture seule (calculée).                                                                                                                                 |
 | « Durée »                   | Modifiable en tapant « 1:30 », « 1h30 », « 90 » ou « 1,5h » ; total en pied et par groupe.                                                                |

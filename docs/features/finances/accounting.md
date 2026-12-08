@@ -49,7 +49,7 @@ Pendant le chargement, un squelette de tableau s’affiche.
 
 Le même tableau (`DocumentsTable`) sert aux onglets par type, à « À envoyer », à l’onglet d’un projet et à la fiche d’un client. Documents d’Ordo et documents importés y sont mêlés, du plus récent au plus ancien.
 
-Vues créées la première fois : « Cette année » (ouverte d’abord), « L’année dernière », « Tous ». L’onglet « À envoyer » n’a qu’une vue « À envoyer ». Les vues se filtrent, se trient, se regroupent et s’exportent comme tous les tableaux (voir [Tableau de données](../../web/components/data-table.md)). Recherche : « Rechercher (numéro, client, objet) ».
+Vues créées la première fois : « Cette année » (ouverte d’abord), « L’année dernière », « Tous ». L’onglet « À envoyer » n’a qu’une vue « À envoyer ». Les vues se filtrent, se trient, se regroupent et s’exportent comme tous les tableaux (voir [Tableau de données](../../web/components/data-table.md)) ; l’en-tête de chaque groupe donne les totaux des colonnes de montants affichées (« Total HT X · Total TTC Y », « Reste dû » quand il est affiché). Totaux (pied et groupes) : un tableau d’un seul type additionne ses montants tels quels ; un tableau de plusieurs types (« À envoyer », un projet, un client) additionne ce qui est dû : les devis laissés de côté, les avoirs comptés en négatif ; des devises mêlées donnent un total par devise (« 1 200,00 € · 300,00 $ »). « Compte » compte toutes les lignes, devis compris. Un groupe sans montant à additionner (que des devis dans un tableau mêlé) n’a pas de résumé ; une colonne sans montant y est omise. « Reste dû » d’un devis ou d’un brouillon est vide. Recherche : « Rechercher (numéro, client, objet) ».
 
 Colonnes :
 
@@ -58,16 +58,16 @@ Colonnes :
 | « Numéro »                  | Numéro en chasse fixe, ou badge « Brouillon » ; icône pour une facture issue d’une facture récurrente ; badge « Archivé » ; badge « Importé » pour un document importé. Clic : ouvre le document. |
 | « Type »                    | Seulement là où les types sont mêlés (« À envoyer », projet, client). Filtre par type, regroupable.                                                                                               |
 | « Date »                    | Date du document, filtre de date.                                                                                                                                                                 |
-| « Mois »                    | Mois de la date.                                                                                                                                                                                  |
+| « Mois »                    | Mois de la date ; filtre par mois (en cours, précédent, suivant, passés, à venir, ou parmi les mois des documents).                                                                                                                                                                                  |
 | « Échéance »                | Masquée par défaut, filtre de date.                                                                                                                                                               |
-| « Mois d’échéance »         | Mois de l’échéance.                                                                                                                                                                               |
+| « Mois d’échéance »         | Mois de l’échéance ; filtre par mois comme « Mois ».                                                                                                                                                                               |
 | « Client »                  | Masquée sur la fiche d’un client et l’onglet d’un projet. Filtre parmi les clients présents, regroupable.                                                                                         |
 | « Projet »                  | Modifiable en place (brouillon comme définitif ; pas pour un document archivé), en lot. Filtre, regroupable.                                                                                      |
 | « Objet »                   | Objet ; pour un devis : « Facturé à N % » ; « Depuis D2600004 » pour un document établi depuis un autre.                                                                                          |
 | « Statut »                  | Brouillon, ou statut de suivi modifiable en place (menu), en lot ; badge orange « En retard » (facture) ou « Expiré » (devis) ; pour un importé autre qu’un devis, badge « Reste … » / « Réglé ».        |
 | « Origine »                 | Pastille « Ordo » (bleue) ou « Importé » (cyan), centrée, triée dans cet ordre ; masquée par défaut.                                                                                                     |
 | « Total HT », « Total TTC » | Avec total de colonne ; sous le TTC : « Reste … » ou « À rembourser … » quand une partie est réglée.                                                                                              |
-| « Reste dû »                | Masquée par défaut.                                                                                                                                                                               |
+| « Reste dû »                | Masquée par défaut ; vide pour un devis et pour un brouillon (aucun reste calculé) : le filtre « est vide » les garde.                                                                                                                                                                              |
 | « Pièces jointes »          | Masquée par défaut : fichiers du document (ouvrir, retirer après confirmation, « Joindre des fichiers »), fichier d’un importé. Ajout en lot.                                                     |
 | Commentaires                | Nombre de commentaires (note d’un importé en aperçu).                                                                                                                                             |
 
@@ -88,7 +88,7 @@ Actions sur une sélection : archiver / restaurer, « Dupliquer » (en brouillon
 
 ### Factures récurrentes (onglet « Récurrentes »)
 
-Tableau « Factures récurrentes » :
+Tableau « Factures récurrentes » (en-tête de chaque groupe : « Montant X », la somme des montants d’une émission, un total par devise) :
 
 | Colonne        | Détail                                                                                                        |
 | -------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -272,7 +272,7 @@ Onglet « À relancer » : factures et acomptes définitifs envoyés depuis 15 j
 
 - Colonnes : « Facture » (lien, client), « Client » (masquée), « Envoi » (date, moyen, badge « Envoyée il y a N jours » orange, rouge au-delà de 45 jours, échéance), « Reste dû », « Dernière relance » (date, ancienneté, nombre ; « Jamais »), « Destinataire » (« Aucune adresse » en rouge).
 - Cases à cocher (désactivées sans adresse), « Non relancées depuis 7 jours (N) » sélectionne celles-là, choix de la boîte d’envoi (s’il y en a plusieurs), « Relancer (N) ».
-- Résumé : « N factures en retard, … à encaisser. »
+- Résumé : « N factures en retard, … à encaisser. » ; l’en-tête de chaque groupe : « Reste dû X » (un total par devise).
 - Confirmation : « N mails partiront depuis …, un par facture, avec la facture en PDF et le reste dû. Chaque relance sera notée sur sa facture. » ; toasts « N relances envoyées. » et une erreur par facture non relancée ; les factures en échec restent sélectionnées.
 - Sans boîte mail : « Aucune boîte mail : ajoutez-en une dans les boîtes mail pour envoyer les relances. »
 - État vide : « Aucune facture à relancer : celles envoyées depuis 15 jours ou plus sont réglées. »

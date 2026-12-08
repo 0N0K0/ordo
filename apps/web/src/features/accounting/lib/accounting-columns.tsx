@@ -54,6 +54,7 @@ export const OVERDUE_COLUMNS: DataColumn<OverdueInvoice>[] = [
     size: 130,
     numeric: true,
     sortValue: (invoice) => invoice.balance ?? 0,
+    currency: (invoice) => invoice.currency,
     text: (invoice) => fmt.money(invoice.balance ?? 0, invoice.currency),
   },
   {
@@ -158,6 +159,7 @@ export const RECURRING_COLUMNS: DataColumn<RecurringInvoice>[] = [
     size: 130,
     numeric: true,
     sortValue: (item) => item.template.totalGross,
+    currency: (item) => item.template.currency,
     text: (item) => fmt.money(item.template.totalGross, item.template.currency),
   },
 ];

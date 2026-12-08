@@ -22,7 +22,7 @@ Valeurs des sélections qui mélangent les sortes de personnes : `« c:<id> »` 
 - `personName(person)` : « Prénom (moi) » pour l'utilisateur, le nom sinon, partout.
 - `meName(me)` : nom de l'utilisateur parmi des personnes, « Moi » s'il n'en fait pas partie.
 - `relationNoun(perso, many?)` : « Relation(s) » en pro, « Proche(s) » en perso. Imposé par eslint.
-- `RelationWords` (interface) et `relationWords(perso)` : les mots accordés : `noun`, `many`, `the` (« la relation » / « le proche »), `new` (« Nouvelle relation » / « Nouveau proche »), `none` (« Aucune relation. » / « Aucun proche. »), `feminine`. Imposé par eslint pour ces libellés.
+- `RelationWords` (interface) et `relationWords(perso)` : les mots accordés : `noun`, `many`, `the` (« la relation » / « le proche »), `a` (« une relation » / « un proche »), `to` (« à la relation » / « au proche »), `new` (« Nouvelle relation » / « Nouveau proche »), `none` (« Aucune relation. » / « Aucun proche. »), `feminine`. Imposé par eslint pour ces libellés.
 - `peopleOptions(contributors, relations, perso)` : options groupées « Contributeurs » puis « Relations » / « Proches », groupe vide retiré.
 - `usePeopleOptions()` : `peopleOptions` avec le type de l'espace actif (`useActiveWorkspace`). Exception eslint connue : import de `features/workspaces`.
 

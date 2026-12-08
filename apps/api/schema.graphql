@@ -3610,6 +3610,28 @@ type Mutation {
   transferDashboardChart(dashboardId: ID, id: ID!, projectId: ID): ID!
 
   """
+  Makes a member of the team or household a relation, in one transaction: a relation of its name linked to its contributor (no longer a member), its details, lines and budgets moved to it. Gives the relation.
+  """
+  turnTreasuryMemberIntoRelation(
+    """
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday, the same, now the relation's (slot conditions).
+    """
+    confirmLoss: Boolean
+    contributorId: ID!
+  ): ID!
+
+  """
+  Makes a relation a member of the team or household, in one transaction: its contributor (a new one when it has none) becomes a member with its details, lines (no longer loans), budgets, events, beneficiaries and people of the shopping; the relation is deleted with its description and comments. Gives the member.
+  """
+  turnTreasuryRelationIntoMember(
+    """
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday, the same, now the member's (slot conditions).
+    """
+    confirmLoss: Boolean
+    id: ID!
+  ): ID!
+
+  """
   Undo of a transfer, in one transaction (all or nothing): the tasks go back to their project group after group (archived tasks and projects accepted), then the links it removed (its lost result) come back. Archived values are accepted; tasks deleted since are passed over.
   """
   undoTaskTransfer(links: JSON!, moves: [TaskProjectMoveInput!]!): Boolean!
@@ -7959,6 +7981,9 @@ type TreasuryRelation {
   birthdayReminders: [Reminder!]!
   budgetCount: Int!
 
+  """Its comments (deleted with it once it is made a member)."""
+  commentCount: Int!
+
   """Contributor this person also is (its details are the relation's)."""
   contributorId: ID
 
@@ -7966,6 +7991,9 @@ type TreasuryRelation {
   emails: JSON!
   id: ID!
   lineCount: Int!
+
+  """Its lines that are loans (no longer loans once it is made a member)."""
+  loanLineCount: Int!
   name: String!
   note: String
 

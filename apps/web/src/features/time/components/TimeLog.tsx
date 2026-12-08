@@ -139,7 +139,6 @@ export function TimeLog({ entries, context, projectId, emptyMessage, onEdit, onD
         const tasks = context ? entry.taskIds.map((id) => context.taskById.get(id)).filter((task) => task !== undefined) : [];
         return {
           day: <TimeDayCell entry={entry} readOnly={!editable(entry)} label={cellLabelOf('day', entry, 'Jour')} save={bulk('day')} />,
-          month: fmt.capitalize(fmt.month(entry.startedAt)),
           start: <TimeStartCell entry={entry} readOnly={!editable(entry)} label={cellLabelOf('start', entry, 'Heure de début')} save={bulk('start')} />,
           end: entry.endedAt ? (
             <Text span size="sm" c="dimmed">
