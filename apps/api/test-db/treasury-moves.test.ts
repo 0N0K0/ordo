@@ -1,4 +1,4 @@
-import { DEFAULT_RECURRENCE, formatOptionalDay, offsetLinkedMovements, ruleApart } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, formatOptionalDay, linkedEntryTotals, ruleApart } from '@ordo/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { createDocument, defaultFields, finalizeDocument } from '../src/services/accounting/accounting-documents';
@@ -9,6 +9,7 @@ import { DEMO_COMPANY_PROFILE, legalIds } from '../prisma/fixtures/accounting';
 import { createClient } from '../src/services/projects/clients';
 import { createAccount, deleteEntry, realizeForecast, treasuryProjection, updateEntry } from '../src/services/treasury/treasury';
 import { groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
+import { linkableEntry } from '../src/services/treasury/treasury-pdf';
 import { setArchived } from '../src/services/core/archive';
 import { createCategory } from '../src/services/treasury/treasury-settings';
 import { fromDecimal } from '../src/services/core/decimal';
@@ -21,6 +22,14 @@ import { freezeAt, freshWorkspace } from './database';
 // (`docs/business-rules/finances/treasury.md`, « Mettre dans une répartition », « Grouper », « Réaliser une prévision »).
 
 let workspace: WorkspaceScope;
+
+/** What the offset of linked money in and out reads of an entry (`linkableEntry`). */
+const LINKABLE = {
+  links: { select: { id: true } },
+  linkedBy: { select: { id: true } },
+  linkedByLines: { select: { id: true } },
+  lines: { orderBy: BY_POSITION_ONLY, include: { links: { select: { id: true } }, linkedBy: { select: { id: true } }, linkedEntries: { select: { id: true } } } },
+} as const;
 
 /** Every month, from the first day of the forecast: its rhythm alone, as stored. */
 const MONTHLY = ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' }).recurrence;
@@ -321,7 +330,7 @@ describe('liens d’une prévision simple réalisée', () => {
     });
   });
 
-  it('a compensation of a split entry, split in mirror: each line linked to its own; realized, the lines of the actual entry keep them and offset', async () => {
+  it('a compensation of a split entry, split in mirror: each line linked to its own, its rest to what the entry’s lines leave; realized, the lines of the actual entry keep them and the pair nets to 0', async () => {
     await runInWorkspace(workspace, async () => {
       const accountId = await account();
       const shopping = await createEntry({
@@ -339,7 +348,7 @@ describe('liens d’une prévision simple réalisée', () => {
         ],
       });
       const [paul, refund] = await linesOf(shopping.id);
-      // As the form sends it: one opposite line per line, linked to it, and what they leave (−45 €) unlinked.
+      // As the form sends it: one opposite line per line, linked to it, and what they leave (−45 €) linked to the entry.
       const forecast = await createEntry({
         ...EMPTY_ENTRY,
         accountId,
@@ -352,11 +361,11 @@ describe('liens d’une prévision simple réalisée', () => {
         lines: [
           { label: 'Pour Paul', mode: 'AMOUNT', value: 60, memberId: null, categoryIds: [], contextId: null, linkedLineIds: [paul.id] },
           { label: 'Avoir', mode: 'AMOUNT', value: -5, memberId: null, categoryIds: [], contextId: null, linkedLineIds: [refund.id] },
-          { label: 'Courses', mode: 'AMOUNT', value: 45, memberId: null, categoryIds: [], contextId: null },
+          { label: 'Courses', mode: 'AMOUNT', value: 45, memberId: null, categoryIds: [], contextId: null, linkedEntryIds: [shopping.id] },
         ],
       });
       /**
-       * Lines of an entry with the lines they are linked to (either side).
+       * Lines of an entry with the lines and entries they are linked to (either side).
        * @param {string} entryId Entry.
        * @returns {Promise<{ id: string, amount: number, linked: string[] }[]>} Lines.
        */
@@ -365,21 +374,130 @@ describe('liens d’une prévision simple réalisée', () => {
           await prisma.treasuryEntryLine.findMany({
             where: { entryId },
             orderBy: BY_POSITION_ONLY,
-            select: { id: true, value: true, links: { select: { id: true } }, linkedBy: { select: { id: true } } },
+            select: { id: true, value: true, links: { select: { id: true } }, linkedBy: { select: { id: true } }, linkedEntries: { select: { id: true } } },
           })
-        ).map((line) => ({ id: line.id, amount: fromDecimal(line.value), linked: [...line.links, ...line.linkedBy].map((other) => other.id) }));
-      expect((await linkedLinesOf(forecast.id)).map((line) => line.linked)).toEqual([[paul.id], [refund.id], []]);
+        ).map((line) => ({ id: line.id, amount: fromDecimal(line.value), linked: [...line.links, ...line.linkedBy, ...line.linkedEntries].map((other) => other.id) }));
+      expect((await linkedLinesOf(forecast.id)).map((line) => line.linked)).toEqual([[paul.id], [refund.id], [shopping.id]]);
       const realized = await realizeForecast(forecast.id, '2026-12-08', { date: '2026-12-09', amount: 100 });
       const mirror = await linkedLinesOf(realized.id);
       expect(mirror.map((line) => [line.amount, line.linked])).toEqual([
         [60, [paul.id]],
         [-5, [refund.id]],
-        [45, []],
+        [45, [shopping.id]],
       ]);
-      // Line by line, linked money in and out offset each other; what is not split, unlinked, keeps its amount.
-      const source = await linkedLinesOf(shopping.id);
-      const remaining = offsetLinkedMovements([...source, ...mirror].map((line) => ({ id: line.id, amount: line.amount, linkedIds: line.linked, period: 'all' })));
-      expect([...source, ...mirror].map((line) => remaining.get(line.id))).toEqual([0, 0, 0, 0, 45]);
+      // Part by part, as the charts, the totals and the statement count them: everything offset.
+      const entries = await prisma.treasuryEntry.findMany({ where: { id: { in: [shopping.id, realized.id] } }, include: LINKABLE });
+      expect(linkedEntryTotals(entries.map(linkableEntry))).toEqual({ incoming: 0, outgoing: 0, offset: 110 });
+    });
+  });
+
+  it('a line linked to a split entry links what its lines leave: accepted, kept when its lines are saved again; the split entry itself is not linked to a whole entry', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const shopping = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'ACTUAL',
+        date: '2026-11-03',
+        label: 'Courses',
+        amount: -100,
+        categoryIds: [],
+        methodId: null,
+        lines: [{ label: 'Pour Paul', mode: 'AMOUNT', value: -60, memberId: null, categoryIds: [], contextId: null }],
+      });
+      const [paul] = await linesOf(shopping.id);
+      const transfer = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'ACTUAL',
+        date: '2026-11-04',
+        label: 'Virement',
+        amount: 100,
+        categoryIds: [],
+        methodId: null,
+        lines: [{ label: 'Courses', mode: 'AMOUNT', value: 40, memberId: null, categoryIds: [], contextId: null, linkedEntryIds: [shopping.id] }],
+      });
+      const [rest] = await linesOf(transfer.id);
+      const remainderLinksOf = async () => (await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: shopping.id }, select: { linkedByLines: { select: { id: true } } } })).linkedByLines;
+      expect(await remainderLinksOf()).toEqual([{ id: rest.id }]);
+      // Its lines saved again: the line linked to what they leave stays.
+      await updateEntry(shopping.id, { lines: [{ id: paul.id, label: 'Pour Paul', mode: 'AMOUNT', value: -50, memberId: null, categoryIds: [], contextId: null }] });
+      expect(await remainderLinksOf()).toEqual([{ id: rest.id }]);
+      // An entry linked to it as a whole: refused, both ways.
+      const other = await actual(accountId, 'Remboursement', 30);
+      await expect(updateEntry(other.id, { linkedEntryIds: [shopping.id] })).rejects.toThrow('Un mouvement décomposé se lie par ses lignes.');
+      await expect(updateEntry(shopping.id, { linkedEntryIds: [other.id] })).rejects.toThrow('Décomposé : à préciser sur les lignes.');
+    });
+  });
+
+  it('a split entry moved into another split: the lines linked to what its lines leave go to the line standing for it', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const shopping = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'ACTUAL',
+        date: '2026-11-03',
+        label: 'Courses',
+        amount: -100,
+        categoryIds: [],
+        methodId: null,
+        lines: [{ label: 'Pour Paul', mode: 'AMOUNT', value: -60, memberId: null, categoryIds: [], contextId: null }],
+      });
+      const transfer = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'ACTUAL',
+        date: '2026-11-04',
+        label: 'Virement',
+        amount: 100,
+        categoryIds: [],
+        methodId: null,
+        lines: [{ label: 'Courses', mode: 'AMOUNT', value: 40, memberId: null, categoryIds: [], contextId: null, linkedEntryIds: [shopping.id] }],
+      });
+      const [linking] = await linesOf(transfer.id);
+      const card = await actual(accountId, 'Carte', -100, '2026-11-30');
+      await moveEntriesIntoSplit({ entryIds: [shopping.id], targetId: card.id });
+      const moved = await prisma.treasuryEntryLine.findMany({ where: { entryId: card.id }, orderBy: BY_POSITION_ONLY, select: { value: true, links: { select: { id: true } }, linkedBy: { select: { id: true } } } });
+      expect(moved.map((line) => [fromDecimal(line.value), [...line.links, ...line.linkedBy].map((other) => other.id)])).toEqual([
+        [-60, []],
+        [-40, [linking.id]],
+      ]);
+    });
+  });
+
+  it('a simple split forecast realized: the lines linked to what its lines leave go to the line standing for it', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const forecast = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'FORECAST',
+        date: '2026-11-20',
+        label: 'Courses',
+        amount: -100,
+        categoryIds: [],
+        methodId: null,
+        lines: [{ label: 'Pour Paul', mode: 'AMOUNT', value: -60, memberId: null, categoryIds: [], contextId: null }],
+      });
+      const transfer = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'ACTUAL',
+        date: '2026-11-04',
+        label: 'Virement',
+        amount: 100,
+        categoryIds: [],
+        methodId: null,
+        lines: [{ label: 'Courses', mode: 'AMOUNT', value: 40, memberId: null, categoryIds: [], contextId: null, linkedEntryIds: [forecast.id] }],
+      });
+      const [linking] = await linesOf(transfer.id);
+      const realized = await realizeForecast(forecast.id, '2026-11-20', { date: '2026-11-21', amount: -100 });
+      const lines = await prisma.treasuryEntryLine.findMany({ where: { entryId: realized.id }, orderBy: BY_POSITION_ONLY, select: { value: true, links: { select: { id: true } }, linkedBy: { select: { id: true } } } });
+      expect(lines.map((line) => [fromDecimal(line.value), [...line.links, ...line.linkedBy].map((other) => other.id)])).toEqual([
+        [-60, []],
+        [-40, [linking.id]],
+      ]);
     });
   });
 });
@@ -417,3 +535,187 @@ describe('liens entre lignes d’un même mouvement', () => {
   });
 });
 
+
+describe('lignes liées au non réparti d’un mouvement décomposé', () => {
+  /**
+   * A split entry: its lines (label, signed amount), and what they leave.
+   * @param {string} accountId Account.
+   * @param {'ACTUAL' | 'FORECAST'} status Status.
+   * @param {string} label Label.
+   * @param {number} amount Signed amount.
+   * @param {[string, number][]} lines Lines.
+   * @param {string} [date] Day. Optional. Default = 20 November 2026.
+   * @returns {Promise<{ id: string }>} Entry.
+   */
+  const split = (accountId: string, status: 'ACTUAL' | 'FORECAST', label: string, amount: number, lines: [string, number][], date = '2026-11-20') =>
+    createEntry({
+      ...EMPTY_ENTRY,
+      accountId,
+      status,
+      date,
+      label,
+      amount,
+      categoryIds: [],
+      methodId: null,
+      lines: lines.map(([lineLabel, value]) => ({ label: lineLabel, mode: 'AMOUNT' as const, value, memberId: null, categoryIds: [], contextId: null })),
+    });
+
+  /**
+   * A line of a new actual entry linked to what the lines of an entry leave.
+   * @param {string} accountId Account.
+   * @param {string} entryId Entry linked.
+   * @returns {Promise<string>} Line id.
+   */
+  const linkingLine = async (accountId: string, entryId: string) => {
+    const transfer = await createEntry({
+      ...EMPTY_ENTRY,
+      accountId,
+      status: 'ACTUAL',
+      date: '2026-11-04',
+      label: 'Virement',
+      amount: 100,
+      categoryIds: [],
+      methodId: null,
+      lines: [{ label: 'Retour', mode: 'AMOUNT', value: 40, memberId: null, categoryIds: [], contextId: null, linkedEntryIds: [entryId] }],
+    });
+    return (await linesOf(transfer.id))[0].id;
+  };
+
+  /**
+   * Lines of an entry: signed amount, lines linked (either side), entries linked.
+   * @param {string} entryId Entry.
+   * @returns {Promise<[number, string[], string[]][]>} Lines.
+   */
+  const linksOfLines = async (entryId: string) =>
+    (
+      await prisma.treasuryEntryLine.findMany({
+        where: { entryId },
+        orderBy: BY_POSITION_ONLY,
+        select: { value: true, links: { select: { id: true } }, linkedBy: { select: { id: true } }, linkedEntries: { select: { id: true } } },
+      })
+    ).map((line): [number, string[], string[]] => [fromDecimal(line.value), [...line.links, ...line.linkedBy].map((other) => other.id), line.linkedEntries.map((other) => other.id)]);
+
+  /**
+   * Lines of other entries linked to an entry.
+   * @param {string} entryId Entry.
+   * @returns {Promise<string[]>} Line ids.
+   */
+  const remainderLinks = async (entryId: string) => (await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: entryId }, select: { linkedByLines: { select: { id: true } } } })).linkedByLines.map((line) => line.id);
+
+  it('settled by the last line realized (nothing left for its own line): the lines linked to it go to that line', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const forecast = await split(accountId, 'FORECAST', 'Courses', -100, [
+        ['Pour Paul', -60],
+        ['Pour Anna', -20],
+      ]);
+      const linking = await linkingLine(accountId, forecast.id);
+      // Paid −80 €: the lines take it all, what they leave is settled without a line of its own.
+      const realized = await realizeForecast(forecast.id, '2026-11-20', { date: '2026-11-21', amount: -80 });
+      expect(await linksOfLines(realized.id)).toEqual([
+        [-60, [], []],
+        [-20, [linking], []],
+      ]);
+    });
+  });
+
+  it('realized alone: an entry not split, the lines linked to it on it; the forecast left no longer linked to them', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const forecast = await split(accountId, 'FORECAST', 'Courses', -100, [['Pour Paul', -60]]);
+      const linking = await linkingLine(accountId, forecast.id);
+      const realized = await realizeForecast(forecast.id, '2026-11-20', { date: '2026-11-21', amount: -40 }, null, { lineIds: [], rest: true });
+      expect(await linesOf(realized.id)).toEqual([]);
+      expect(await remainderLinks(realized.id)).toEqual([linking]);
+      // The forecast keeps Pour Paul, without the lines linked to what its lines left.
+      expect(await remainderLinks(forecast.id)).toEqual([]);
+      expect(fromDecimal((await prisma.treasuryEntry.findUniqueOrThrow({ where: { id: forecast.id } })).amount)).toBe(-60);
+    });
+  });
+
+  it('realized into an actual entry: the lines linked to it go to the line standing for it', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const forecast = await split(accountId, 'FORECAST', 'Courses', -100, [['Pour Paul', -60]]);
+      const linking = await linkingLine(accountId, forecast.id);
+      const card = await actual(accountId, 'Carte', -100, '2026-11-30');
+      await realizeForecast(forecast.id, '2026-11-20', { date: '2026-11-21', amount: -100 }, card.id);
+      expect(await linksOfLines(card.id)).toEqual([
+        [-60, [], []],
+        [-40, [linking], []],
+      ]);
+    });
+  });
+
+  it('a split entry moved whose lines leave nothing: the links to it, which offset nothing, are dropped (those of other lines moved with it too)', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const shopping = await split(accountId, 'ACTUAL', 'Courses', -60, [['Pour Paul', -60]], '2026-11-03');
+      const linking = await linkingLine(accountId, shopping.id);
+      const book = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'ACTUAL',
+        date: '2026-11-05',
+        label: 'Livre',
+        amount: -40,
+        categoryIds: [],
+        methodId: null,
+        lines: [{ label: 'Roman', mode: 'AMOUNT', value: -40, memberId: null, categoryIds: [], contextId: null, linkedEntryIds: [shopping.id] }],
+      });
+      const card = await actual(accountId, 'Carte', -100, '2026-11-30');
+      await moveEntriesIntoSplit({ entryIds: [shopping.id, book.id], targetId: card.id });
+      expect(await linksOfLines(card.id)).toEqual([
+        [-60, [], []],
+        [-40, [], []],
+      ]);
+      expect(await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: linking }, select: { links: { select: { id: true } }, linkedBy: { select: { id: true } } } })).toEqual({ links: [], linkedBy: [] });
+    });
+  });
+
+  it('a target not split yet: the lines linked to it stay on it (what its lines leave), or go to its own line when it gets one', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const card = await actual(accountId, 'Carte', -100, '2026-11-30');
+      const linking = await linkingLine(accountId, card.id);
+      await moveEntriesIntoSplit({ entryIds: [(await actual(accountId, 'Livre', -40)).id], targetId: card.id });
+      expect(await remainderLinks(card.id)).toEqual([linking]);
+      expect(await linksOfLines(card.id)).toEqual([[-40, [], []]]);
+      const category = (await createCategory({ label: 'Carte', parentId: null })).id;
+      const withOwn = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-30', label: 'Prélèvement', amount: -100, categoryIds: [category], methodId: null });
+      const ownLinking = await linkingLine(accountId, withOwn.id);
+      await moveEntriesIntoSplit({ entryIds: [(await actual(accountId, 'Disque', -40)).id], targetId: withOwn.id });
+      expect(await remainderLinks(withOwn.id)).toEqual([]);
+      expect(await linksOfLines(withOwn.id)).toEqual([
+        [-60, [ownLinking], []],
+        [-40, [], []],
+      ]);
+    });
+  });
+
+  it('« Dupliquer » a split entry linked by what its lines leave: the copy, as the screen sends it (no `linkedLineIds`), is not linked; unlinked from the split entry, the line holding the link loses it', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const shopping = await split(accountId, 'ACTUAL', 'Courses', -100, [['Pour Paul', -60]], '2026-11-03');
+      const linking = await linkingLine(accountId, shopping.id);
+      const copied = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'ACTUAL',
+        date: '2026-11-03',
+        label: 'Courses',
+        amount: -100,
+        categoryIds: [],
+        methodId: null,
+        linkedLineIds: [],
+        lines: [{ label: 'Pour Paul', mode: 'AMOUNT', value: -60, memberId: null, categoryIds: [], contextId: null }],
+      });
+      expect(await remainderLinks(copied.id)).toEqual([]);
+      expect(await remainderLinks(shopping.id)).toEqual([linking]);
+      // « Délier » in the bar of its split: the link is gone from the line too.
+      await updateEntry(shopping.id, { linkedLineIds: [] });
+      expect(await remainderLinks(shopping.id)).toEqual([]);
+      expect(await prisma.treasuryEntryLine.findUniqueOrThrow({ where: { id: linking }, select: { linkedEntries: { select: { id: true } } } })).toEqual({ linkedEntries: [] });
+    });
+  });
+});

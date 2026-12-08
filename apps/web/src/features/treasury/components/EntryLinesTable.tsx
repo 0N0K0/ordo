@@ -13,12 +13,13 @@ import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { categoryOptions, categorySetItems } from '../lib/categories';
 import { ContextCell, CounterpartyCell, DocumentsCell, LinksCell, ProjectCell, RealizedForecastLink } from './entry-cells';
+import { LinkBadge } from './entry-links';
 import { EntryUrl } from './EntryUrl';
 import { compensationEntry } from '../lib/open-compensation';
-import { entryLinks, type AnyEntry, type EntryEnv, type EntryUpdate } from '../lib/entry-env';
+import { entryLinks, remainderLinks, type AnyEntry, type EntryEnv, type EntryUpdate } from '../lib/entry-env';
 import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { entryValues, linesChange } from '../lib/entry-values';
-import { equalShares, linkKey, newSplitLine, symmetricLinks, valueInMode, type LineValues } from '../lib/lines';
+import { equalShares, linkKey, newSplitLine, shortLink, symmetricLinks, valueInMode, type LineValues } from '../lib/lines';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 import { relationWords } from '../../../components/people/people-options';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -43,7 +44,8 @@ const ME = ME_KEY;
 /**
  * Split of an entry unfolded under it, as a table like every other (views, search, filters, sorts, groups, columns,
  * footer): its lines are added, changed in place and removed here, each change saving the entry; what the lines leave
- * (« Non réparti ») is told in its toolbar. An entry that is not split yet shows how to start.
+ * (« Non réparti ») is told in its toolbar, with the lines of other entries linked to it (« Non réparti lié à : »,
+ * each unlinked from its cross). An entry that is not split yet shows how to start.
  * @param {{ entry: AnyEntry, env: EntryEnv, save: EntryUpdate }} props Component props.
  * @returns {JSX.Element} Table.
  */
@@ -66,6 +68,8 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
   const createCategory = useCategoryCreator(env.settings?.treasuryCategories ?? []);
   // What is left to split, in the direction of the entry (cents): what a new line takes.
   const left = remainder * sign;
+  // Lines of other entries linked to what its lines leave (split), unlinked here.
+  const linkedToRemainder = remainderLinks(entry);
 
   /**
    * Replaces the lines of the entry (its first lines split it: see `linesChange`).
@@ -175,6 +179,25 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
                   {signedText(remainder, fmt.moneyCents)}
                 </Text>
               </Text>
+            )}
+            {linkedToRemainder.length > 0 && (
+              <Group gap={4}>
+                <Text size="sm" c="dimmed">
+                  Non réparti lié à :
+                </Text>
+                {linkedToRemainder.map((link) => (
+                  <LinkBadge
+                    key={link.id}
+                    link={link}
+                    size="sm"
+                    variant="outline"
+                    withTooltip
+                    onUnlink={() => save(entry, { linkedLineIds: linkedToRemainder.filter((other) => other !== link).map((other) => other.id) })}
+                  >
+                    {shortLink(link)}
+                  </LinkBadge>
+                ))}
+              </Group>
             )}
           </>
         ),
@@ -322,6 +345,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
               entryId={entry.id}
               lineId={line.id}
               lines
+              remainders
               label={cellLabelOf('links', row, 'Mouvements liés')}
               onSave={(links) =>
                 saveLine('links', row, (target) => {

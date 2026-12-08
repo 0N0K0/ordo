@@ -61,16 +61,27 @@ describe('linkedEntryParts', () => {
     expect(remaining([shopping])).toEqual({ 'line:paul': -55, 'line:credit': 0, 'entry:a': -45 });
   });
 
-  it('the mirror compensation of a split entry: its lines offset, the pair nets to 0', () => {
-    const shopping = entry('a', -100, { lines: [line('paul', -60, { linkedLines: ids('paul2') }), line('credit', 5, { linkedLines: ids('credit2') })] });
+  it('the mirror compensation of a split entry: its lines offset, its rest linked to what the lines leave too, the pair nets to 0', () => {
+    const shopping = entry('a', -100, { lines: [line('paul', -60, { linkedLines: ids('paul2') }), line('credit', 5, { linkedLines: ids('credit2') })], linkedByLines: ids('rest') });
     const compensation = entry('b', 100, {
       date: '2026-12-08',
-      lines: [line('paul2', 60, { linkedLines: ids('paul') }), line('credit2', -5, { linkedLines: ids('credit') }), line('rest', 45)],
+      lines: [line('paul2', 60, { linkedLines: ids('paul') }), line('credit2', -5, { linkedLines: ids('credit') }), line('rest', 45, { linkedEntries: ids('a') })],
     });
     const parts = remaining([shopping, compensation]);
-    expect(parts).toEqual({ 'line:paul': 0, 'line:credit': 0, 'entry:a': -45, 'line:paul2': 0, 'line:credit2': 0, 'line:rest': 45 });
-    expect(Object.values(parts).reduce((sum, value) => sum + value, 0)).toBe(0);
-    expect(linkedEntryTotals([shopping, compensation])).toEqual({ incoming: 45, outgoing: 45, offset: 65 });
+    expect(parts).toEqual({ 'line:paul': 0, 'line:credit': 0, 'entry:a': 0, 'line:paul2': 0, 'line:credit2': 0, 'line:rest': 0 });
+    expect(linkedEntryTotals([shopping, compensation])).toEqual({ incoming: 0, outgoing: 0, offset: 110 });
+  });
+
+  it('a line linked to a split entry links what its lines leave only, not its lines', () => {
+    const shopping = entry('a', -100, { lines: [line('paul', -60)], linkedByLines: ids('l1') });
+    const refund = entry('b', 40, { lines: [line('l1', 40, { linkedEntries: ids('a') })] });
+    expect(remaining([shopping, refund])).toEqual({ 'line:paul': -60, 'entry:a': 0, 'line:l1': 0 });
+  });
+
+  it('a line linked to a split entry whose lines leave nothing offsets nothing', () => {
+    const shopping = entry('a', -100, { lines: [line('paul', -100)], linkedByLines: ids('l1') });
+    const refund = entry('b', 40, { lines: [line('l1', 40, { linkedEntries: ids('a') })] });
+    expect(remaining([shopping, refund])).toEqual({ 'line:paul': -100, 'line:l1': 40 });
   });
 
   it('linked parts of different periods do not offset; a line counts on its own day', () => {

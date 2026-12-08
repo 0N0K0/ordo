@@ -1,10 +1,8 @@
-import { signedText } from '../../../components/money/signed-text';
 import { IconAction } from '../../../components/actions/IconAction';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { Badge, Group, Popover, Stack, Text } from '@mantine/core';
 import { EVERYDAY_CONTEXT, type LinkedDocumentIds, type Recurrence, storedRepetition } from '@ordo/shared';
 import { ArrowSquareOutIcon, LinkIcon, ReceiptIcon } from '@phosphor-icons/react';
-import { ellipsis } from '../../../lib/text';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { EditableSelect } from '../../../components/data-table/cells/EditableCells';
@@ -19,7 +17,7 @@ import { realizedForecastText, realizedLines } from '../lib/realizations';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { EntryLinkSelect, LinkBadge } from './entry-links';
-import { linkKey, type LineLink } from '../lib/lines';
+import { linkKey, shortLink, type LineLink } from '../lib/lines';
 import { type AnyEntry, type EntryDocument, type EntryEnv, type EntrySave } from '../lib/entry-env';
 import { payerKey, payerOfKey } from '../lib/payers';
 import { DocumentsPicker } from '../../documents/components/DocumentsPicker';
@@ -99,9 +97,10 @@ export function DocumentsCell({ documents, env, label, onSave }: { documents: En
 }
 
 /**
- * Links of an entry (whole entries without lines) or of a line (lines of other entries too): their badges, unlinked
- * from their cross, and a search linking another one. Linked money in and out offset each other in the charts.
- * @param {{ links: LineLink[], entryId: string, lineId?: string | null, lines: boolean, label: string, onSave: (links: LineLink[]) => void }} props Component props: `lineId`, the line edited (the other lines of its entry offered).
+ * Links of an entry (whole entries without lines) or of a line (lines of other entries too, and what the lines of a
+ * split entry leave, `remainders`): their badges, unlinked from their cross, and a search linking another one. Linked
+ * money in and out offset each other in the charts.
+ * @param {{ links: LineLink[], entryId: string, lineId?: string | null, lines: boolean, remainders?: boolean, label: string, onSave: (links: LineLink[]) => void }} props Component props: `lineId`, the line edited (the other lines of its entry offered).
  * @returns {JSX.Element} Cell.
  */
 export function LinksCell({
@@ -109,6 +108,7 @@ export function LinksCell({
   entryId,
   lineId = null,
   lines,
+  remainders = false,
   label,
   onSave,
 }: {
@@ -116,6 +116,7 @@ export function LinksCell({
   entryId: string;
   lineId?: string | null;
   lines: boolean;
+  remainders?: boolean;
   label: string;
   onSave: (links: LineLink[]) => void;
 }) {
@@ -125,7 +126,7 @@ export function LinksCell({
       <StackedValues>
         {links.map((link) => (
           <LinkBadge key={linkKey(link)} link={link} size="sm" variant="outline" withTooltip onUnlink={() => onSave(links.filter((other) => other !== link))}>
-            {ellipsis(link.entryLabel, 20)} · {signedText(link.amount)}
+            {shortLink(link)}
           </LinkBadge>
         ))}
       </StackedValues>
@@ -143,6 +144,7 @@ export function LinksCell({
               lineId={lineId}
               links={links}
               lines={lines}
+              remainders={remainders}
               onLink={(link) => {
                 onSave([...links, link]);
                 setOpened(false);

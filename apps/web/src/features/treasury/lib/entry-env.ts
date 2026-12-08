@@ -9,7 +9,7 @@ import { projectFullPath, projectOptions } from '../../projects/lib/tree';
 import { useTreasurySettings, type ForecastEntry, type TreasuryAccount, type TreasuryEntry, type TreasurySettings } from '../api';
 import { categoryPaths } from './categories';
 import type { EntryValues } from './entry-values';
-import type { LineLink } from './lines';
+import { linkedEntryLink, linkedEntryName, type LineLink } from './lines';
 import { personName } from '../../../components/people/people-options';
 import { taggedKey } from '../../../lib/tagged-key';
 import { archivedIds } from '../../../lib/archive';
@@ -98,19 +98,39 @@ export function useEntryEnv(accounts: TreasuryAccount[]): EntryEnv {
  * @returns {LineLink[]} Links.
  */
 export const entryLinks = (entry: AnyEntry): LineLink[] => [
-  ...entry.linkedEntries.map((linked) => ({ kind: 'entry' as const, id: linked.id, entryLabel: linked.label, date: linked.date, label: null, amount: linked.amount })),
+  ...entry.linkedEntries.map(linkedEntryLink),
   ...entry.linkedByLines.map((line) => ({ kind: 'line' as const, id: line.id, entryLabel: line.entryLabel, date: line.date, label: line.label ?? null, amount: line.amount })),
 ];
 
 /**
- * Labels of the movements an entry is linked to: its own links (whole entries) and those of its lines.
+ * Labels of the movements the lines of an entry are linked to (« Courses › Non réparti » for what the lines of a split
+ * one leave).
  * @param {AnyEntry} entry Entry.
  * @returns {string[]} Labels.
  */
-export const linkedLabels = (entry: AnyEntry): string[] => [
-  ...entry.linkedEntries.map((linked) => linked.label),
-  ...entry.lines.flatMap((line) => [...line.linkedEntries.map((linked) => linked.label), ...line.linkedLines.map((linked) => linked.entryLabel)]),
-];
+export const lineLinkLabels = (entry: AnyEntry): string[] => entry.lines.flatMap((line) => [...line.linkedEntries.map(linkedEntryName), ...line.linkedLines.map((linked) => linked.entryLabel)]);
+
+/**
+ * Lines of other entries linked to what the lines of a split entry leave (none when not split).
+ * @param {AnyEntry} entry Entry.
+ * @returns {LineLink[]} Links.
+ */
+export const remainderLinks = (entry: AnyEntry): LineLink[] => (entry.lines.length ? entryLinks(entry).filter((link) => link.kind === 'line') : []);
+
+/**
+ * Labels of the movements whose lines are linked to what the lines of a split entry leave (none when not split).
+ * @param {AnyEntry} entry Entry.
+ * @returns {string[]} Labels.
+ */
+export const remainderLinkLabels = (entry: AnyEntry): string[] => remainderLinks(entry).map((link) => link.entryLabel);
+
+/**
+ * Labels of the movements an entry is linked to: its own links (whole entries; split, the lines linked to what its lines
+ * leave) and those of its lines.
+ * @param {AnyEntry} entry Entry.
+ * @returns {string[]} Labels.
+ */
+export const linkedLabels = (entry: AnyEntry): string[] => [...entry.linkedEntries.map((linked) => linked.label), ...remainderLinkLabels(entry), ...lineLinkLabels(entry)];
 
 /**
  * Rule of a repeating forecast, told in words.

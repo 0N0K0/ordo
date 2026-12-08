@@ -132,7 +132,8 @@ export const OWN_ENTRY_LINK = 'Une ligne ne se lie pas à son propre mouvement :
 
 /**
  * Checks the lines of a split entry: their members, contexts, relations, projects, counterparties, categories, documents and links
- * exist, the lines kept are of the entry, a line links other lines (of its entry too) and other entries.
+ * exist, the lines kept are of the entry, a line links other lines (of its entry too) and other entries (a split one: what
+ * its lines leave).
  * @param {ReturnType<typeof treasuryEntrySchema.parse>['lines']} lines Lines.
  * @param {string | null} entryId Entry changed (none: a new one).
  * @returns {Promise<void>}
@@ -151,14 +152,12 @@ async function assertLines(lines: ReturnType<typeof treasuryEntrySchema.parse>['
   // Lines kept are lines of this entry.
   const kept = lines.map((line) => line.id).filter((id): id is string => Boolean(id));
   if (kept.length && (!entryId || (await prisma.treasuryEntryLine.count({ where: { id: { in: kept }, entryId } })) !== new Set(kept).size)) throw notFound('Ligne');
-  // Linked lines exist (of this entry too, but the line itself); linked whole entries are others, without lines.
+  // Linked lines exist (of this entry too, but the line itself); linked entries are others (a split one: what its lines leave).
   const linkedLines = await prisma.treasuryEntryLine.findMany({ where: { id: { in: all('linkedLineIds') } }, select: { entryId: true } });
   if (linkedLines.length !== all('linkedLineIds').length) throw notFound('Ligne liée');
   if (lines.some((line) => line.id && line.linkedLineIds.includes(line.id))) throw clientError('BAD_USER_INPUT', 'Une ligne ne se lie pas à elle-même.');
   if (entryId && all('linkedEntryIds').includes(entryId)) throw clientError('BAD_USER_INPUT', OWN_ENTRY_LINK);
-  const linkedEntries = await prisma.treasuryEntry.findMany({ where: { id: { in: all('linkedEntryIds') } }, select: { _count: { select: { lines: true } } } });
-  if (linkedEntries.length !== all('linkedEntryIds').length) throw notFound('Mouvement lié');
-  if (linkedEntries.some((linked) => linked._count.lines > 0)) throw clientError('BAD_USER_INPUT', 'Ce mouvement est décomposé : liez l’une de ses lignes.');
+  await assertAllExist(prisma.treasuryEntry, all('linkedEntryIds'), 'Mouvement lié');
 }
 
 type ParsedLine = ReturnType<typeof treasuryEntrySchema.parse>['lines'][number];
@@ -399,7 +398,12 @@ async function parseEntry(input: TreasuryEntryInput, id: string | null = null, p
       throw fieldError('linkedEntryIds', message);
     }
   }
-  if (touches('linkedLineIds')) await assertAllExist(prisma.treasuryEntryLine, [...new Set(entry.linkedLineIds ?? [])], 'Ligne liée', { field: 'linkedLineIds' });
+  if (touches('linkedLineIds')) {
+    const lineIds = [...new Set(entry.linkedLineIds ?? [])];
+    await assertAllExist(prisma.treasuryEntryLine, lineIds, 'Ligne liée', { field: 'linkedLineIds' });
+    // A line of the entry itself is never linked to it (as its line side refuses it).
+    if (id && lineIds.length && (await prisma.treasuryEntryLine.count({ where: { id: { in: lineIds }, entryId: id } }))) throw fieldError('linkedLineIds', OWN_ENTRY_LINK);
+  }
   if (touches('lines')) await assertLines(entry.lines, id);
   for (const allocation of touches('allocations', 'amount') ? entry.allocations : []) {
     const document = allocation.documentId
@@ -597,10 +601,8 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
         ...(touches('allocations') && { allocations: { deleteMany: {}, create: allocationsData(entry) } }),
         // A link is kept once, from this side.
         ...(touches('linkedEntryIds') && { links: { set: connectIds(entry.linkedEntryIds) }, linkedBy: { set: [] } }),
-        // Lines of other entries linked to it as a whole.
+        // Lines of other entries linked to it: to all of it, or, split, to what its lines leave.
         ...(touches('linkedLineIds') && { linkedByLines: { set: connectIds(entry.linkedLineIds ?? []) } }),
-        // Split, it is linked through its lines only.
-        ...(touches('lines') && entry.lines.length > 0 && { linkedByLines: { set: [] } }),
       },
     });
     if (touches('lines')) await saveLines(tx, id, entry.lines);
@@ -711,13 +713,14 @@ const forecastFields = (forecast: ForecastToRealize, actual: { date: string; amo
 
 /**
  * What the lines of a forecast leave, as a part realized: a line of its label, without categories, context nor
- * project, its counterparty and link.
+ * project, its counterparty and link, linked to the lines linked to what its lines leave.
  * @param {ForecastToRealize} forecast Forecast.
  * @param {number} cents What its lines leave that day.
  * @param {Realized | null} realized Its link.
+ * @param {string[]} linkedLineIds Lines of other entries linked to what its lines leave (those of a simple forecast).
  * @returns {SourceLine} Part.
  */
-const restSource = (forecast: ForecastToRealize, cents: number, realized: Realized | null): SourceLine => ({
+const restSource = (forecast: ForecastToRealize, cents: number, realized: Realized | null, linkedLineIds: string[]): SourceLine => ({
   id: `rest-${forecast.id}`,
   label: forecast.label,
   mode: 'AMOUNT',
@@ -733,7 +736,7 @@ const restSource = (forecast: ForecastToRealize, cents: number, realized: Realiz
   url: forecast.url,
   libraryDocumentIds: [],
   projectResourceIds: [],
-  linkedLineIds: [],
+  linkedLineIds,
   linkedEntryIds: [],
   realized,
   pointed: false,
@@ -849,6 +852,8 @@ export async function realizeForecast(
  * its fields; otherwise an entry split by them. A repeated forecast stays (the parts not realized still expected); a
  * simple one keeps its parts not realized: its lines realized are removed (their links go with them), its amount
  * reduced by them, its lines in percent made amounts (so that they keep theirs); all of it realized, it is deleted.
+ * The lines linked to what the lines of a simple forecast leave go with it, realized: to the line standing for it, or
+ * to the line settling it (`realizedWithRest`), or to the new entry when it is its only part.
  * @param {ForecastToRealize} forecast Forecast.
  * @param {Recurrence | null} rule Its rule (none: a simple forecast).
  * @param {string} occurrence Day of the rule.
@@ -883,13 +888,16 @@ async function realizeParts(
   const gap = toCents(actual.amount) - sumOf(amounts, (cents) => cents);
   // What the lines leave realized with nothing left for it: settled, carried by the last line realized (no line of 0 €).
   const restSettled = parts.rest && !gap;
+  // The lines linked to what the lines of a simple forecast leave go with it, realized: to the line standing for it
+  // (none: to the line settling it).
+  const restLinks = parts.rest && !rule ? idsOf(forecast.linkedByLines) : [];
   const lines: SourceLine[] = [
     ...parted.map((line, index) => ({
       ...line,
       ...(amounts[index] ? { mode: 'AMOUNT' as const, value: fromCents(amounts[index]) } : { value: relativePercent(line.value, base, actual.amount) }),
-      ...(restSettled && line.realized && index === parted.length - 1 && { realized: { ...line.realized, withRest: true } }),
+      ...(restSettled && index === parted.length - 1 && { linkedLineIds: [...line.linkedLineIds, ...restLinks], ...(line.realized && { realized: { ...line.realized, withRest: true } }) }),
     })),
-    ...(parts.rest && gap ? [restSource(forecast, gap, linked('REST', null, null))] : []),
+    ...(parts.rest && gap ? [restSource(forecast, gap, linked('REST', null, null), restLinks)] : []),
   ];
   const restRealized = parts.rest;
   const restLeft = parts.expected.rest !== 0 && !restRealized;
@@ -944,7 +952,8 @@ async function realizeParts(
 
 /**
  * A simple forecast once some of its parts are realized: its lines realized removed, its amount reduced by the parts
- * realized, its lines in percent made amounts (they keep theirs); all of it realized, or what is left summing to
+ * realized, its lines in percent made amounts (they keep theirs), the lines linked to what its lines leave unlinked when
+ * that is realized (they went with it); all of it realized, or what is left summing to
  * nothing, deleted.
  * @param {ForecastToRealize} forecast Forecast.
  * @param {{ expected: PendingParts, lineChosen: boolean[], rest: boolean }} parts Parts, and those realized.
@@ -962,7 +971,8 @@ async function shrinkForecast(forecast: ForecastToRealize, parts: { expected: Pe
   for (const [index, line] of forecast.lines.entries()) {
     if (!parts.lineChosen[index] && line.mode === 'PERCENT') await prisma.treasuryEntryLine.update({ where: { id: line.id }, data: { mode: 'AMOUNT', value: toDecimal(fromCents(parts.expected.lines[index] ?? 0)) } });
   }
-  await prisma.treasuryEntry.update({ where: { id: forecast.id }, data: { amount: toDecimal(fromCents(decimalCents(forecast.amount) - realized)) } });
+  // What its lines leave realized: the lines linked to it went with it.
+  await prisma.treasuryEntry.update({ where: { id: forecast.id }, data: { amount: toDecimal(fromCents(decimalCents(forecast.amount) - realized)), ...(parts.rest && { linkedByLines: { set: [] } }) } });
 }
 
 /** Part of an expected movement in a context: a line of a split entry, what its lines leave, or the whole entry. */

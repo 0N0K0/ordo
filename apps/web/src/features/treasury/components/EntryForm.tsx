@@ -21,7 +21,7 @@ import { shownItems } from '../lib/account-balances';
 import { treasuryKey, useTreasuryMutations, useTreasurySettings, type ForecastEntry, type TreasuryEntry } from '../api';
 import { categoryOptions } from '../lib/categories';
 import { DIRECTION_OPTIONS } from '../lib/direction';
-import type { LineLink } from '../lib/lines';
+import { linkedEntryLink, type LineLink } from '../lib/lines';
 import { payerGroups, payerKey, payerOfKey } from '../lib/payers';
 import { documentGroups } from '../../documents/lib/document-keys';
 import { useDocumentOptions } from '../../documents/api';
@@ -94,13 +94,6 @@ interface LinkedSummary {
   label: string;
   amount: number;
 }
-
-/**
- * Linked entry as a link (its badge).
- * @param {LinkedSummary} entry Entry.
- * @returns {LineLink} Link.
- */
-const entryLink = (entry: LinkedSummary): LineLink => ({ kind: 'entry', id: entry.id, entryLabel: entry.label, date: entry.date, label: null, amount: entry.amount });
 
 /** Fields of an entry saved on leaving them, in its panel: texts and amounts; its repetition once a choice is made or a number left (`onCommit`). */
 const ON_BLUR = ['label', 'amount', 'note', 'url', 'allocations', 'recurrence'] as const;
@@ -359,7 +352,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
                     {linked.map((item) => (
                       <LinkBadge
                         key={item.id}
-                        link={entryLink(item)}
+                        link={linkedEntryLink(item)}
                         onUnlink={() => {
                           setLinked((current) => current.filter((other) => other.id !== item.id));
                           form.setFieldValue(

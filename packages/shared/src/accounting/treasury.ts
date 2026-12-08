@@ -1,6 +1,6 @@
 import { formatMoney, fromCents, percentOf, round2, toCents } from './accounting-documents';
 import { mapById, sumOf } from '../core/collections';
-import { parseTaggedKey, taggedKey } from '../core/tagged-key';
+import { taggedKey } from '../core/tagged-key';
 import { clipText, escapeText } from '../core/text';
 import { parseCsv } from '../core/csv';
 import { z } from 'zod';
@@ -503,14 +503,14 @@ export const treasuryEntrySchema = z
     if (entry.clientId && entry.counterpartyId) {
       context.addIssue({ code: 'custom', path: ['counterpartyId'], message: 'Choisissez un client ou un tiers, pas les deux.' });
     }
-    // A split entry carries its categories, context, project, links and documents on its lines.
+    // A split entry carries its categories, context, project, links and documents on its lines; the lines of other
+    // entries linked to it (`linkedLineIds`) link what its lines leave.
     if (entry.lines.length) {
       const onLines = 'Décomposé : à préciser sur les lignes.';
       if (entry.categoryIds.length) context.addIssue({ code: 'custom', path: ['categoryIds'], message: onLines });
       if (entry.contextId) context.addIssue({ code: 'custom', path: ['contextId'], message: onLines });
       if (entry.projectId) context.addIssue({ code: 'custom', path: ['projectId'], message: onLines });
       if (entry.linkedEntryIds.length) context.addIssue({ code: 'custom', path: ['linkedEntryIds'], message: onLines });
-      if (entry.linkedLineIds?.length) context.addIssue({ code: 'custom', path: ['linkedLineIds'], message: onLines });
       if (entry.libraryDocumentIds.length || entry.projectResourceIds.length) context.addIssue({ code: 'custom', path: ['libraryDocumentIds'], message: onLines });
     }
     const allocated = sumOf(entry.allocations, (allocation) => toCents(allocation.amount));
@@ -692,7 +692,7 @@ export interface LinkableLine {
   date?: string | null;
   /** Lines linked to it, either side: of other entries or of its own entry. */
   linkedLines: readonly { id: string }[];
-  /** Whole entries (without lines) linked to it. */
+  /** Entries linked to it: all of one without lines, what the lines of a split one leave. */
   linkedEntries: readonly { id: string }[];
 }
 
@@ -704,7 +704,7 @@ export interface LinkableEntry {
   amount: number;
   /** Whole entries linked to it, either side. */
   linkedEntries: readonly { id: string }[];
-  /** Lines of other entries linked to it as a whole. */
+  /** Lines of other entries linked to it: to all of it, or, split, to what its lines leave. */
   linkedByLines: readonly { id: string }[];
   lines: readonly LinkableLine[];
 }
@@ -727,8 +727,9 @@ export interface EntryPart<E extends LinkableEntry> {
 /**
  * Parts of actual entries, one by one, once linked money in and out of a same period offset each other: each line of
  * a split entry on its own day, and what its lines leave when not nil; an entry without lines as a whole. A link to a
- * line links that part, a link to a whole entry all its parts; lines of a same entry linked together offset each
- * other as those of two entries. A link to an entry not given offsets nothing.
+ * line links that part; a link to an entry links what its lines leave (all of it when it has none; nothing when its
+ * lines leave nothing); lines of a same entry linked together offset each other as those of two entries. A link to an
+ * entry not given offsets nothing.
  * @param {readonly LinkableEntry[]} entries Actual entries.
  * @param {((day: string) => string) | null} [periodOf] Period a day falls in (a bucket of a chart); null: nothing offset (each part keeps its amount). Optional. Default = one period for all.
  * @returns {EntryPart[]} Parts, in the order of the entries and of their lines.
@@ -737,20 +738,21 @@ export function linkedEntryParts<E extends LinkableEntry>(entries: readonly E[],
   /** A part before the offset, with the parts it is linked to. */
   type Linked = Omit<EntryPart<E>, 'remaining'> & { linkedIds: string[] };
   const parts: Linked[] = [];
-  // Parts of each entry, by entry: a link to a whole entry links all its parts.
-  const partIds = new Map<string, string[]>();
   for (const entry of entries) {
     const { amounts, remainder } = splitAmounts(entry.amount, entry.lines);
-    const own: Linked[] = entry.lines.map((line, index) => ({
-      id: taggedKey('line', line.id),
-      entry,
-      line,
-      date: line.date || entry.date,
-      amount: fromCents(amounts[index]),
-      linkedIds: [...line.linkedLines.map((linked) => taggedKey('line', linked.id)), ...line.linkedEntries.map((linked) => taggedKey('entry', linked.id))],
-    }));
+    parts.push(
+      ...entry.lines.map((line, index) => ({
+        id: taggedKey('line', line.id),
+        entry,
+        line,
+        date: line.date || entry.date,
+        amount: fromCents(amounts[index]),
+        linkedIds: [...line.linkedLines.map((linked) => taggedKey('line', linked.id)), ...line.linkedEntries.map((linked) => taggedKey('entry', linked.id))],
+      })),
+    );
+    // What its lines leave (the whole entry without lines): the part a link to the entry links.
     if (remainder !== 0 || !entry.lines.length) {
-      own.push({
+      parts.push({
         id: taggedKey('entry', entry.id),
         entry,
         line: null,
@@ -759,22 +761,8 @@ export function linkedEntryParts<E extends LinkableEntry>(entries: readonly E[],
         linkedIds: [...entry.linkedEntries.map((linked) => taggedKey('entry', linked.id)), ...entry.linkedByLines.map((linked) => taggedKey('line', linked.id))],
       });
     }
-    partIds.set(
-      entry.id,
-      own.map((part) => part.id),
-    );
-    parts.push(...own);
   }
-  /**
-   * Parts a link points to: a line, or every part of a whole entry.
-   * @param {string} id « line:<id> » or « entry:<id> ».
-   * @returns {string[]} Part ids.
-   */
-  const targets = (id: string) => {
-    const parsed = parseTaggedKey(id);
-    return parsed?.tag === 'entry' ? (partIds.get(parsed.id) ?? [id]) : [id];
-  };
-  const remaining = periodOf ? offsetLinkedMovements(parts.map((part) => ({ id: part.id, amount: part.amount, linkedIds: part.linkedIds.flatMap(targets), period: periodOf(part.date) }))) : null;
+  const remaining = periodOf ? offsetLinkedMovements(parts.map((part) => ({ id: part.id, amount: part.amount, linkedIds: part.linkedIds, period: periodOf(part.date) }))) : null;
   return parts.map((part) => ({ id: part.id, entry: part.entry, line: part.line, date: part.date, amount: part.amount, remaining: remaining?.get(part.id) ?? part.amount }));
 }
 

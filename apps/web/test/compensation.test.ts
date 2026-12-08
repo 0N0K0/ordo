@@ -80,16 +80,17 @@ describe('créer une compensation', () => {
 });
 
 describe('lignes miroirs d’une compensation', () => {
-  it('one opposite line per line (in amount, values relative to the money in of the compensation), linked to it; what is not split: a line of its own, unlinked', () => {
+  it('one opposite line per line (in amount, values relative to the money in of the compensation), linked to it; what is not split: a line of its own, linked to what the entry’s lines leave', () => {
     const lines = mirrorLines(SHOPPING, NONE);
-    expect(lines.map((line) => [line.label, line.mode, line.value, line.linkedLineIds])).toEqual([
-      ['Pour Paul', 'AMOUNT', 60, ['paul']],
-      [null, 'AMOUNT', 10, ['home']],
+    expect(lines.map((line) => [line.label, line.mode, line.value, line.linkedLineIds, line.linkedEntryIds])).toEqual([
+      ['Pour Paul', 'AMOUNT', 60, ['paul'], []],
+      [null, 'AMOUNT', 10, ['home'], []],
       // A refund in the shopping: money out in the compensation.
-      ['Avoir', 'AMOUNT', -5, ['refund']],
-      ['Courses', 'AMOUNT', 35, []],
+      ['Avoir', 'AMOUNT', -5, ['refund'], []],
+      ['Courses', 'AMOUNT', 35, [], ['s']],
     ]);
-    expect(lines[3]).toMatchObject({ categoryIds: [], memberId: null, relationId: null, contextId: null, links: [] });
+    expect(lines[3]).toMatchObject({ categoryIds: [], memberId: null, relationId: null, contextId: null });
+    expect(lines[3].links).toEqual([{ kind: 'entry', id: 's', entryLabel: 'Courses', date: '2026-11-03', label: 'Non réparti', amount: -35 }]);
     expect(lines[0].links).toEqual([{ kind: 'line', id: 'paul', entryLabel: 'Courses', date: '2026-11-03', label: 'Pour Paul', amount: -60 }]);
   });
 
@@ -117,9 +118,11 @@ describe('lignes miroirs d’une compensation', () => {
     expect(compensationPrefill(income, null, '2026-12-08').values).toMatchObject({ direction: 'OUT', amount: 50 });
   });
 
-  it('the rest left not split when a line for it would pass the limit of lines', () => {
+  it('the rest left not split, unlinked, when a line for it would pass the limit of lines', () => {
     const full = { ...SHOPPING, amount: -1000, lines: Array.from({ length: 500 }, (_, index) => ({ ...(SHOPPING.lines[2] as object), id: `l${index}`, value: -1 })) } as unknown as AnyEntry;
-    expect(mirrorLines(full, NONE)).toHaveLength(500);
+    const lines = mirrorLines(full, NONE);
+    expect(lines).toHaveLength(500);
+    expect(lines.some((line) => line.linkedEntryIds.length > 0)).toBe(false);
   });
 
   it('archived categories, context, project, counterparty and relation left out (no loan without its relation)', () => {

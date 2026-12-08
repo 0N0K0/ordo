@@ -3,7 +3,7 @@ import { signedText } from '../../../components/money/signed-text';
 import { countOf } from '../../../lib/text';
 import type { AnyEntry } from './entry-env';
 import type { EntryValues } from './entry-values';
-import { newSplitLine, type LineLink, type LineValues } from './lines';
+import { linkedEntryLink, newSplitLine, type LineLink, type LineValues } from './lines';
 
 /** What a new entry starts with besides its blank values: some fields, and the links shown already made. */
 export interface EntryPrefill {
@@ -27,8 +27,9 @@ export interface CompensatedLine {
  * context, project and counterparty, linked to it; an archived one of these left out (a new line may not take it; its
  * relation left out, no loan either); neither its own day, its page, its supporting documents nor its other links. What
  * its lines leave (not split), when not nil, gets an opposite line of its own, of the entry's label, without
- * categories nor link (what lines leave is no line to link to), unless the split would pass its limit of lines (it
- * then stays not split: the same amount). Values relative to the direction of the compensation, as the form edits them.
+ * categories, linked to the entry (a line linked to a split entry links what its lines leave), unless the split would
+ * pass its limit of lines (it then stays not split: the same amount, unlinked). Values relative to the direction of the
+ * compensation, as the form edits them.
  * @param {AnyEntry} entry Split entry compensated.
  * @param {ReadonlySet<string>} archived Ids of the archived categories, contexts, relations, counterparties and projects.
  * @returns {LineValues[]} Lines of the compensation.
@@ -62,15 +63,18 @@ export function mirrorLines(entry: AnyEntry, archived: ReadonlySet<string>): Lin
       }),
     ];
   });
-  return remainder && lines.length < TREASURY_LINES_MAX ? [...lines, newSplitLine({ label: entry.label, value: relative(remainder) })] : lines;
+  if (!remainder || lines.length >= TREASURY_LINES_MAX) return lines;
+  const rest = linkedEntryLink({ ...entry, remainder: fromCents(remainder) });
+  return [...lines, newSplitLine({ label: entry.label, value: relative(remainder), linkedEntryIds: [entry.id], links: [rest] })];
 }
 
 /**
  * A compensation of an entry, or of a line of its split: a forecast (it may be made actual) of the opposite amount,
  * « Compensation : <label> » (the line's, else the entry's), in the same account and categories, today, linked to the
  * entry (or the line); nothing else. A split entry as a whole: split in mirror (`mirrorLines`), each line linked to its
- * own; the compensation itself has neither categories nor links (a split entry has them on its lines, and is linked
- * only by them). No line of it left to mirror (all of 0 €): a compensation not split, without link.
+ * own, what its lines leave to what the entry's lines leave; the compensation itself has neither categories nor links
+ * (a split entry has them on its lines). No line of it left to mirror (all of 0 €): a compensation not split, without
+ * link.
  * @param {AnyEntry} entry Entry compensated (or holding the line).
  * @param {CompensatedLine | null} line Line compensated; none: the whole entry.
  * @param {string} today Today.
@@ -79,7 +83,7 @@ export function mirrorLines(entry: AnyEntry, archived: ReadonlySet<string>): Lin
  */
 export function compensationPrefill(entry: AnyEntry, line: CompensatedLine | null, today: string, archived: ReadonlySet<string> = new Set()): EntryPrefill {
   const compensated = line?.amount ?? entry.amount;
-  // A split entry as a whole: linked by its lines only.
+  // A split entry as a whole: compensated by a split in mirror (it is not linked as a whole).
   const split = !line && entry.lines.length > 0;
   const lines = split ? mirrorLines(entry, archived) : [];
   const mirror = lines.some((item) => item.linkedLineIds.length > 0);

@@ -124,8 +124,9 @@ export function relativePercent(percent: number, sourceAmount: number, targetAmo
  * (their amount, percentages applied; their own fields, the label, counterparty and link of the entry when they have
  * none), then what they leave (« non réparti ») as a line of its label, without categories. A line takes the day of
  * the entry when it has none of its own and the entry is not of the day of the target. Each line keeps the pointing of
- * what it stands for: the entry not split, its line; what the lines leave, the entry's. The entry as a whole (the links
- * to it, the occurrence it realizes) goes to its first line. A line in percent of no amount once rounded is kept, in
+ * what it stands for: the entry not split, its line; what the lines leave, the entry's. The links to the entry as a
+ * whole go to its line when not split; split, they link what its lines leave and go to the line of it (none when its
+ * lines leave nothing: dropped, they offset nothing); the occurrence it realizes, to its first line realizing none. A line in percent of no amount once rounded is kept, in
  * percent of the target (`relativePercent`); what the lines leave, only when it is not nothing.
  * @param {SourceEntry} source Entry.
  * @param {{ date: string, amount: number }} target Execution day and amount of the target.
@@ -172,8 +173,17 @@ export function movedLines(source: SourceEntry, target: { date: string; amount: 
     if (remainder) lines = [...lines, left];
   }
   if (!lines.length) return [];
-  // The entry as a whole: on its first line (the occurrence it realizes, on its first line realizing none).
-  lines[0] = { ...lines[0], from: [...lines[0].from, source.id], linkedEntryIds: [...lines[0].linkedEntryIds, ...source.linkedEntryIds], linkedLineIds: [...lines[0].linkedLineIds, ...source.linkedLineIds] };
+  // The entry as a whole (the links to it): the line of the entry not split, or of what the lines of a split one leave;
+  // a split one whose lines leave nothing has none (the links to it, which offset nothing, are dropped).
+  const holder = !source.lines.length ? 0 : lines.length > source.lines.length ? lines.length - 1 : null;
+  if (holder !== null) {
+    lines[holder] = {
+      ...lines[holder],
+      from: [...lines[holder].from, source.id],
+      linkedEntryIds: [...lines[holder].linkedEntryIds, ...source.linkedEntryIds],
+      linkedLineIds: [...lines[holder].linkedLineIds, ...source.linkedLineIds],
+    };
+  }
   const free = lines.findIndex((line) => !line.realized);
   // A line realizes one occurrence (or part) at most: refused rather than lost.
   if (source.realized && free < 0) throw fieldError('entryIds', `« ${source.label} » réalise une prévision et chacune de ses lignes aussi : réalisez-la autrement, ou retirez l’une de ces réalisations.`);
@@ -223,14 +233,16 @@ export interface ResolvedLinks {
 /**
  * Links of the new lines of a split, once created: a link to an entry or a line moved (with them, or the target's own
  * as a whole given to its first line) goes to the new line standing for it, line to line (two lines of an entry may be
- * linked); to the target's lines, it stays; to the target as a whole, it is dropped (a line does not link its own
- * entry); the others stay.
+ * linked); to an entry moved that no line stands for (split, its lines leaving nothing), it is dropped; to the
+ * target's lines, it stays; to the target as a whole, it is dropped (a line does not link its own entry); the others
+ * stay.
  * @param {readonly MovedLine[]} lines New lines.
  * @param {readonly string[]} ids Their ids, in the same order.
  * @param {{ id: string }} target Entry they are lines of.
+ * @param {readonly string[]} [moved] Entries moved (or realized) into it. Optional. Default = none.
  * @returns {ResolvedLinks} Links.
  */
-export function resolvedLinks(lines: readonly MovedLine[], ids: readonly string[], target: { id: string }): ResolvedLinks {
+export function resolvedLinks(lines: readonly MovedLine[], ids: readonly string[], target: { id: string }, moved: readonly string[] = []): ResolvedLinks {
   const standing = new Map(lines.flatMap((line, index) => line.from.map((from) => [from, ids[index]] as const)));
   const pairs = new Map<string, [string, string]>();
   const entries = new Map<string, string[]>();
@@ -238,7 +250,7 @@ export function resolvedLinks(lines: readonly MovedLine[], ids: readonly string[
     const id = ids[index];
     for (const linked of [...line.linkedLineIds, ...line.linkedEntryIds]) {
       const other = standing.get(linked) ?? (line.linkedLineIds.includes(linked) ? linked : null);
-      if (linked === target.id || other === id) continue;
+      if (linked === target.id || other === id || (!other && moved.includes(linked))) continue;
       if (other) {
         const pair = orderedPair(id, other);
         pairs.set(pair.join(' '), pair);
@@ -491,7 +503,8 @@ function joinedNote(note: string | null, sources: readonly SourceEntry[]): strin
  * Appends entries (moved, or a forecast realized) to the split of a target, in one transaction with what the caller
  * does: their lines after its own (`movedLines`), the links redirected (`resolvedLinks`), their notes after its own. A
  * target not split yet with categories, a context or a project of its own keeps them on what is left of it, a line of
- * its label first (`ownLine`); its documents and links go to its first line (`withOwnParts`). At most
+ * its label first (`ownLine`); its documents and links go to its first line (`withOwnParts`), but the lines linked to
+ * it, which stay on it (linked to what its lines leave) when it gets no line of its own. At most
  * `TREASURY_LINES_MAX` lines.
  * @param {Target} target Entry.
  * @param {readonly SourceEntry[]} sources Entries, in order.
@@ -509,7 +522,8 @@ async function appendToSplit(target: Target, sources: readonly SourceEntry[]): P
       libraryDocumentIds: idsOf(target.libraryDocuments),
       projectResourceIds: idsOf(target.projectResources),
       linkedEntryIds: idsOf([...target.links, ...target.linkedBy]),
-      linkedLineIds: idsOf(target.linkedByLines),
+      // Lines linked to it: to its own line when it gets one, else they stay on it (linked to what its lines leave).
+      linkedLineIds: own ? idsOf(target.linkedByLines) : [],
     });
   }
   if (target.lines.length + lines.length > TREASURY_LINES_MAX) throw clientError('BAD_USER_INPUT', TOO_MANY_LINES);
@@ -540,7 +554,12 @@ async function appendToSplit(target: Target, sources: readonly SourceEntry[]): P
     });
     ids.push(created.id);
   }
-  const links = resolvedLinks(lines, ids, target);
+  const links = resolvedLinks(
+    lines,
+    ids,
+    target,
+    sources.map((source) => source.id),
+  );
   for (const [from, to] of links.lines) await prisma.treasuryEntryLine.update({ where: { id: from }, data: { links: { connect: { id: to } } } });
   for (const [id, entryIds] of links.entries) await prisma.treasuryEntryLine.update({ where: { id }, data: { linkedEntries: { connect: connectIds(entryIds) } } });
   await prisma.treasuryEntry.update({
@@ -554,7 +573,7 @@ async function appendToSplit(target: Target, sources: readonly SourceEntry[]): P
         projectResources: { set: [] },
         links: { set: [] },
         linkedBy: { set: [] },
-        linkedByLines: { set: [] },
+        ...(own && { linkedByLines: { set: [] } }),
       }),
     },
   });

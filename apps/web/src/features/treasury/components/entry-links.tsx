@@ -15,6 +15,8 @@ interface EntryLinkSelectProps extends Omit<SelectProps, 'data' | 'value' | 'onC
   links: readonly Pick<LineLink, 'kind' | 'id'>[];
   /** Lines of other entries may be linked. Optional. Default = true. */
   lines?: boolean;
+  /** What the lines of other split entries leave may be linked (« Mouvement › Non réparti »: a line links it). Optional. Default = false. */
+  remainders?: boolean;
   /** Options also name the account of their entry. Optional. Default = false. */
   withAccount?: boolean;
   /** Entries as a whole, split ones too, of this kind (the entry others go into the split of). Optional. Default = links. */
@@ -29,9 +31,9 @@ interface EntryLinkSelectProps extends Omit<SelectProps, 'data' | 'value' | 'onC
  * @param {EntryLinkSelectProps} props Component props (and those of the select).
  * @returns {JSX.Element} Select.
  */
-export function EntryLinkSelect({ entryId, lineId = null, links, lines = true, withAccount = false, into = null, onLink, ...props }: EntryLinkSelectProps) {
+export function EntryLinkSelect({ entryId, lineId = null, links, lines = true, remainders = false, withAccount = false, into = null, onLink, ...props }: EntryLinkSelectProps) {
   const [search, setSearch] = useState('');
-  const candidates = useLinkCandidates(search, { entryId, lineId, links, lines, into });
+  const candidates = useLinkCandidates(search, { entryId, lineId, links, lines, remainders, into });
   return (
     <Select
       placeholder="Rechercher un mouvement par son libellé…"

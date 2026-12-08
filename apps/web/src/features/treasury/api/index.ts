@@ -142,6 +142,7 @@ graphql(`
         label
         amount
         status
+        remainder
       }
     }
     linkedByLines {
