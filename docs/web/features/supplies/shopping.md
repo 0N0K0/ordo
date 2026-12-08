@@ -58,7 +58,7 @@ Fonctions internes : `useShoppingMutation` (mutation qui invalide `shoppingKey`)
 
 ### `pages/ShoppingListPage.tsx`
 
-- `ShoppingListPage()` : page `/shopping/:id`. Charge listes, données, contexte des tâches, stock par référence (`useProductStock`) ; prend les colonnes de `useShoppingItemColumns(list)`, la vue `shopping-list` (vues `LIST_VIEWS`, colonne de lot « Acheté »), l'en-tête `DetailHeader`, la barre `DataViewBar` (ajout depuis les références / hors références / une fiche via `SheetPicker`, « Commande à distance » → `OrderPanel`, « Mode collecte » → `StoreMode`, `ListActionsMenu`), le tableau `ShoppingTable` (bascule « Acheté » qui appelle `useStockProposal` après achat, actions de ligne, actions de sélection « Ajouter au stock… » (pas sur une liste archivée, ni l’action de ligne) et « Retirer de la liste »), le total estimé et les commentaires. Gère les états chargement (`TableSkeleton`), introuvable (`DetailNotFound`), vide (`EmptyState`), clos / archivé (lecture seule ; « Voir » ouvre un élément en lecture seule).
+- `ShoppingListPage()` : page `/shopping/:id`. Charge listes, données, contexte des tâches, stock par référence (`useProductStock`) ; prend les colonnes de `useShoppingItemColumns(list)`, la vue `shopping-list` (vues `LIST_VIEWS`, colonne de lot « Acheté »), l'en-tête `DetailHeader`, la barre `DataViewBar` (ajout depuis les références / hors références / une fiche via `SheetPicker`, « Commande à distance » → `OrderPanel`, « Mode collecte » → `StoreMode`, `ListActionsMenu`), le tableau `ShoppingTable` (bascule « Acheté » qui appelle `useStockProposal` après achat, actions de ligne, actions de sélection « Ajouter au stock… » (pas sur une liste archivée, ni l’action de ligne) et « Retirer de la liste », confirmé, le même sur une ligne et sur une sélection : interne `removeItemsAction(rows, clear?)`), le total estimé et les commentaires. Gère les états chargement (`TableSkeleton`), introuvable (`DetailNotFound`), vide (`EmptyState`), clos / archivé (lecture seule ; « Voir » ouvre un élément en lecture seule).
 - Internes : `LIST_VIEWS` (« Tout », « À acheter », groupées par catégorie), `deliveryName` (nom affiché d'une livraison, `deliveryLabel`), `assignDelivery(moved, deliveryId)` (met des éléments dans une livraison en enregistrant les éléments des livraisons qu'ils quittent et rejoignent, ce seul champ), `bulkDelivery` (cellule « Livraison » en lot).
 
 ## components
@@ -152,7 +152,7 @@ Champs de formulaire partagés par les achats et le stock.
 
 - `OrderPanel({ listId })` : panneau « Commande à distance » ; relit la liste à chaque changement et affiche `OrderFields`. Utilisé par `ShoppingListPage`.
 - Internes :
-  - `OrderFields({ list })` : interrupteur, lieu de livraison (`AddressInput`, enregistré au choix d'une adresse proposée ou au texte vidé), liste des livraisons (réception, modification, suppression confirmée) ;
+  - `OrderFields({ list })` : interrupteur, lieu de livraison (`AddressInput`, enregistré au choix d'une adresse proposée ou au texte vidé), liste des livraisons (réception par le bouton d'état commun `StateButton` avec `DELIVERY_RECEIVED_STATES`, modification, suppression confirmée) ;
   - `DeliveryForm({ list, delivery?, onDone })` : formulaire d'une nouvelle livraison (« Ajouter », `createDelivery`) ou panneau d'une livraison existante enregistré champ par champ (`useFieldSave` : libellé et suivi en les quittant, le lieu par `useLocationDraft` — choisi, vidé ou quitté —, le reste dès qu'il change ; `SaveStatus` ; `updateDelivery` avec les champs changés seulement), la livraison et la liste du cache suivies (`useShoppingLists`) ; schéma `shoppingDeliverySchema` ; ses dates sont liées à `windowFrom` / `windowTo` par `formRange`. Internes : `DeliveryValues`, `ON_BLUR`, `deliveryValues(list, delivery?)`.
 
 ### `components/ShoppingSettings.tsx`
@@ -296,6 +296,7 @@ Clés de conservation (filtres, regroupement, cellule). (partagé)
 
 ### `lib/delivery-format.ts`
 
+- `DELIVERY_RECEIVED_STATES` : états du bouton d'état « Réceptionnée » d'une livraison : « Réceptionnée » (rond vert coché) / « À réceptionner » (rond gris vide), infobulles « Marquer comme réceptionnée (ses éléments achetés) » / « Marquer comme pas encore réceptionnée ». Utilisé par `OrderPanel`.
 - `deliveryWindow(delivery)` : « du 12 au 14 nov. », « le 12 nov. », ou rien. Utilisé par `OrderPanel`, `StoreMode`, `deliveryLabel`.
 - `deliveryLabel(deliveries, id)` : nom d'une livraison d'une liste (son libellé, sinon « Retrait » / « Livraison » et quand elle est attendue ; rien sans livraison). Utilisé par `ShoppingListPage` et `useShoppingItemColumns`.
 

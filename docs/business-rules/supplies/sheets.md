@@ -67,6 +67,7 @@ Source : `addSheetItem`, `addSheetProducts`, `updateSheetItem`, `deleteSheetItem
 - Ajouté en dernier.
 - Depuis les références (`addSheetProducts`) : produits non archivés, d’une référence non archivée, triés par libellé, chacun avec sa catégorie, quantité, unité, consommable, magasin, lien, conservation et bénéficiaires ; renvoie le nombre ajouté.
 - Retrait de plusieurs éléments refusé si l'un est dans une fiche archivée ; leurs commentaires partent avec eux.
+- Modification (`updateSheetItem`, `SheetItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier ; seul ce qu'ils désignent est vérifié de nouveau (produit, catégorie, magasin, conservation, unité, bénéficiaires : ceux qu'il a restent valables, même archivés), seuls les champs donnés sont écrits (la conservation avec « périssable ») ; refusée dans une fiche archivée.
 - Un élément dont le produit est supprimé garde son libellé.
 
 ## Catégories de fiches
@@ -123,5 +124,6 @@ Source : `checklist`, `resetChecklist`, `addSheetToChecklist`, `addChecklistItem
 - Élément ajouté à la main : schéma d'un élément de fiche (seuls produit, libellé, catégorie, quantité, unité, note, consommable sont gardés) ; produit et catégorie vérifiés.
 - Cocher / décocher (`setChecklistItemsChecked`) : `checkedAt` mis à maintenant ou effacé ; dans la même transaction, chaque élément consommable de produit avec quantité est retiré du stock à la coche (une seule fois : pas de nouveau retrait s'il a déjà un mouvement) et rendu au décochage.
 - Retirer un élément : ce qu'il avait sorti du stock est rendu, puis il est supprimé.
+- Modifier un élément (`updateChecklistItem`, `SheetItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier ; seul ce qu'ils désignent est vérifié de nouveau, seuls les champs donnés sont écrits.
 - Modifier un élément coché : si son produit, sa quantité ou « consommable » change, ce qu'il avait sorti du stock est rendu, puis ce qu'il sort maintenant sort (de 2 à 3 piles : une de plus).
 - Les listes à cocher ne sont pas archivables ; elles sont en lecture seule avec leur propriétaire archivé (routine, évènement, tâche) : refaire, ajouter une fiche ou un élément, modifier, cocher, décocher et retirer sont refusés (« Élément archivé : restaurez-le pour le modifier. »). La première demande (`checklist`) fait encore la liste d'un propriétaire archivé, pour la lire.

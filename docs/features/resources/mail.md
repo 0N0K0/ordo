@@ -236,7 +236,7 @@ Toast « Envoi programmé le \<date courte et heure\>. ». Le mail est construit
 
 Entrée « Envois programmés » de la navigation, avec un badge du nombre d’envois en attente ou en échec (rouge s’il y a un échec, bleu sinon).
 
-Liste (par heure d’envoi) : objet, « À : … · adresse de la boîte », badge « Échec », « Envoi en cours » ou la date et heure prévue, et le message d’erreur le cas échéant. Actions (sauf pendant l’envoi) :
+Liste (par heure d’envoi) : objet, « À : … · adresse de la boîte » (sans destinataire « À » — en copie seulement —, l’adresse de la boîte seule), badge « Échec », « Envoi en cours » ou la date et heure prévue, et le message d’erreur le cas échéant. Actions (sauf pendant l’envoi ; désactivées pour un mail d’une boîte archivée, qui attend sa restauration, infobulle « Boîte « … » archivée : restaurez-la pour envoyer ce mail ou annuler son envoi. ») :
 
 - « Envoyer maintenant » : toast « Mail envoyé. ».
 - « Annuler l’envoi (retour aux brouillons) » : le mail repart dans les brouillons de sa boîte ; toast « Envoi annulé : le mail est dans les brouillons. ».

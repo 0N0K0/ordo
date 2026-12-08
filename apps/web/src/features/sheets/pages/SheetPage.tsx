@@ -30,7 +30,7 @@ import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { sheetsKey, useSheet, useSheetCategories, useSheetMutations, type SheetDetail, type SheetDetailItem } from '../api';
 import { archiveEntry, useSetArchived } from '../../../lib/archive';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { itemGroupFields, sheetInput, sheetItemInput } from '../lib/sheet-format';
+import { itemGroupFields, sheetInput } from '../lib/sheet-format';
 import { AddRowField } from '../../../components/data-table/cells/AddRowField';
 import type { RowGroup } from '../../../components/data-table/table/table-engine';
 import { SheetsPageSettings } from '../components/SheetsSettings';
@@ -185,7 +185,7 @@ export function SheetPage() {
   const cellLabelOf = bulkCellLabels(view, (item) => item.label);
   const bulk = bulkSaver<SheetDetailItem, ItemChange>(
     view,
-    (item, change) => !sheet?.archived && Object.keys(change).length > 0 && mutations.updateItem.mutate({ id: item.id, input: sheetItemInput(item, change) }, ON_ERROR),
+    (item, change) => !sheet?.archived && Object.keys(change).length > 0 && mutations.updateItem.mutate({ id: item.id, input: change }, ON_ERROR),
   );
 
   if (isPending) return <DetailSkeleton />;

@@ -107,13 +107,7 @@ export function BaseList({ baseList }: { baseList: ShoppingBaseList }) {
   // Stock settings of the references, changed in place (and in bulk).
   const cellLabelOf = bulkCellLabels(view, (product: ShoppingProduct) => product.label);
   const stockBulk = bulkSaver<ShoppingProduct, Partial<ProductStockInput>>(view, (product, change) =>
-    stockMutations.setProductStock.mutate(
-      {
-        id: product.id,
-        input: { stockTracked: product.stockTracked, consumable: product.consumable, autoStock: product.autoStock, stockLocationId: product.stockLocationId ?? null, ...change },
-      },
-      ON_ERROR,
-    ),
+    stockMutations.setProductStock.mutate({ id: product.id, input: change }, ON_ERROR),
   );
 
   return (

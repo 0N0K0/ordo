@@ -1163,6 +1163,25 @@ export function shiftedRoutineLink(link: { routineId: string; date: string }, sh
 }
 
 /**
+ * Links of an event with occurrences of routines once the event moves to other days: each moved by as many days from
+ * the day it shows on (`shiftedRoutineLink`; none given: the day that identifies it), those then out of its new days
+ * left out.
+ * @param {readonly { routineId: string, date: string, shownDate?: string | null }[]} links Links.
+ * @param {number} shift Days moved.
+ * @param {string} startDate New first day of the event.
+ * @param {string} endDate New last day of the event.
+ * @returns {{ routineId: string, date: string, shownDate: string }[]} Links moved, within its new days.
+ */
+export function shiftedRoutineLinks(
+  links: readonly { routineId: string; date: string; shownDate?: string | null }[],
+  shift: number,
+  startDate: string,
+  endDate: string,
+): { routineId: string; date: string; shownDate: string }[] {
+  return links.map((link) => shiftedRoutineLink(link, link.shownDate ?? link.date, shift)).filter((link) => link.shownDate >= startDate && link.shownDate <= endDate);
+}
+
+/**
  * Occurrence of a routine a link of an event goes to once the event changes day: the one of that routine shown on the
  * day the link now shows on (`shownDate`), by the day that identifies it; two shown that day (one kept apart), the one
  * it was linked to if still there, else the one of the same kind (kept apart or not). None that day: null (the link

@@ -128,7 +128,7 @@ Les rappels à venir (`upcomingReminders`, `packages/shared/src/dates/upcoming-r
 - **Instant** : celui de la sonnerie ; un rappel de routine reporté au prochain moment libre (évènement de ses assignés, créneau « Indisponible ») y est à ce moment (`deferRoutine`, comme dans l’app).
 - **Ordre** : par heure de sonnerie, puis par titre.
 - **Jour de l’élément** : « Début » de l’occurrence d’un évènement (jour et heure, le jour seul en journée entière) ; échéance réelle d’une tâche (`dueDay`), échéance de l’occurrence d’une routine.
-- **Modifier** : les rappels d’un rappel à venir se changent par les mutations habituelles (`updateTask`, `patchRoutine`, `updateCalendarEvent` portée `ALL` : toute la série d’un évènement, ses autres champs envoyés tels qu’ils sont), avec leurs règles (voir [Rappels des tâches, routines et évènements](#rappels-des-tâches-routines-et-évènements)) ; écran : voir [Carte d’un rappel à venir](../../features/activities/alarms.md#carte-dun-rappel-à-venir).
+- **Modifier** : les rappels d’un rappel à venir se changent par les mutations habituelles (`updateTask`, `patchRoutine`, `patchCalendarEvent` pour un évènement unique : ses rappels seulement ; `updateCalendarEvent` portée `ALL` pour une série : toute la série, ses autres champs envoyés tels qu’ils sont), avec leurs règles (voir [Rappels des tâches, routines et évènements](#rappels-des-tâches-routines-et-évènements)) ; écran : voir [Carte d’un rappel à venir](../../features/activities/alarms.md#carte-dun-rappel-à-venir).
 - Les occurrences d’évènements lues vont d’hier à 30 + 31 jours (`reminderDayRange` avec `UPCOMING_REMINDER_DAYS + REMINDER_LOOKAHEAD_DAYS`) : de quoi trouver un « N jours avant » qui sonne dans les 30 jours.
 
 ## Sonnerie

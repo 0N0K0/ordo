@@ -19,6 +19,7 @@ import { BY_POSITION, nextPositionIn, saveSiblingOrder } from '../core/ordering'
 import { Prisma, type NotificationSource, type Workspace, type WorkspaceKind } from '../../generated/prisma/client';
 import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { assertExists, findOrNotFound } from '../core/lookup';
+import { checkedPatch, givenColumns } from '../core/patch';
 import { currentWorkspace, currentWorkspaceId, hasWorkspace, runInWorkspace } from '../../workspace-context';
 import { currentWorkspaceFields } from './current-workspace';
 import { toJson } from '../core/json';
@@ -257,24 +258,25 @@ async function professionalData(workspace: Workspace): Promise<string[]> {
 }
 
 /**
- * Renames a workspace or changes its kind. It only becomes personal without clients, invoicing documents, catalogue
- * items nor company profile.
+ * Renames a workspace or changes its kind (`undefined`: unchanged), checked as the whole workspace; only the fields
+ * given are written. It only becomes personal without clients, invoicing documents, catalogue items nor company
+ * profile; a kind really changed sets it up as a new one of that kind.
  * @param {string} id Workspace.
- * @param {{ label: string, kind: WorkspaceKind }} input Label and kind.
+ * @param {Partial<{ label: string, kind: WorkspaceKind }>} changes Label and kind given.
  * @returns {Promise<Workspace>} Workspace.
  */
-export async function updateWorkspace(id: string, input: { label: string; kind: WorkspaceKind }): Promise<Workspace> {
-  const data = parseInput(workspaceInputSchema, input);
+export async function updateWorkspace(id: string, changes: Partial<{ label: string; kind: WorkspaceKind }>): Promise<Workspace> {
   const workspace = await findOrNotFound(unscopedPrisma.workspace, id, 'Espace');
-  if (workspace.kind === 'PRO' && data.kind === 'PERSO') {
+  const { values } = checkedPatch(workspaceInputSchema, { label: workspace.label, kind: workspace.kind }, changes);
+  if (workspace.kind === 'PRO' && values.kind === 'PERSO') {
     const held = await professionalData(workspace);
     if (held.length) {
       const named = held.length === 1 ? held[0] : `${held.slice(0, -1).join(', ')} et ${held.at(-1)}`;
       throw clientError('BAD_USER_INPUT', `Cet espace a ${named} : il ne peut pas devenir personnel.`);
     }
   }
-  const updated = await unscopedPrisma.workspace.update({ where: { id }, data });
-  await setUpWorkspace(updated);
+  const updated = await unscopedPrisma.workspace.update({ where: { id }, data: givenColumns(values, changes) });
+  if (values.kind !== workspace.kind) await setUpWorkspace(updated);
   return updated;
 }
 

@@ -3435,7 +3435,9 @@ type Mutation {
   setInvoiceTreasuryCategories(creditNoteCategoryIds: [ID!], invoiceCategoryIds: [ID!]): Boolean!
   setMailSeen(accountId: ID!, folder: String!, seen: Boolean!, uids: [Int!]!): Boolean!
   setMailSignature(id: ID!, signature: String!): MailAccount!
-  setProductStock(id: ID!, input: ProductStockInput!): Boolean!
+
+  """Changes some stock settings of a reference, checked as all of them."""
+  setProductStock(id: ID!, input: ProductStockPatch!): Boolean!
 
   """
   Archiving cascades to sub-projects; restoring a project restores its archived ancestors and client.
@@ -3685,7 +3687,11 @@ type Mutation {
   Changes some fields of a catalogue item, checked as the whole item; gives it back as saved.
   """
   updateCatalogItem(id: ID!, input: CatalogItemPatch!): CatalogItem!
-  updateChecklistItem(id: ID!, input: SheetItemInput!): Boolean!
+
+  """
+  Changes some fields of an item of a checklist, checked as the whole item; ticked, the stock follows.
+  """
+  updateChecklistItem(id: ID!, input: SheetItemPatch!): Boolean!
   updateClient(id: ID!, input: ClientUpdateInput!): Client!
 
   """
@@ -3811,7 +3817,9 @@ type Mutation {
   """
   updateSheet(id: ID!, input: SheetPatch!): Sheet!
   updateSheetCategory(id: ID!, input: LabelColorPatch!): SheetCategory!
-  updateSheetItem(id: ID!, input: SheetItemInput!): Boolean!
+
+  """Changes some fields of an item of a sheet, checked as the whole item."""
+  updateSheetItem(id: ID!, input: SheetItemPatch!): Boolean!
 
   """Changes some fields of a category, checked as the whole category."""
   updateShoppingCategory(id: ID!, input: ShoppingCategoryPatch!): Boolean!
@@ -3845,7 +3853,11 @@ type Mutation {
   Changes some fields of a sprint, checked as the whole sprint; gives it back as saved.
   """
   updateSprint(id: ID!, input: SprintPatch!): Sprint!
-  updateStockItem(id: ID!, input: StockItemInput!): Boolean!
+
+  """
+  Changes some fields of an item of the stock, checked as the whole item (its quantities stay as they are).
+  """
+  updateStockItem(id: ID!, input: StockItemPatch!): Boolean!
 
   """Changes some fields of a place, checked as the whole place."""
   updateStockLocation(id: ID!, input: TreeItemPatch!): Boolean!
@@ -3928,9 +3940,9 @@ type Mutation {
   ): WorkSchedule!
 
   """
-  Renames a workspace or changes its kind (it only becomes personal without clients nor invoicing documents).
+  Renames a workspace or changes its kind, checked as the whole workspace (it only becomes personal without clients nor invoicing documents).
   """
-  updateWorkspace(id: ID!, input: WorkspaceInput!): Workspace!
+  updateWorkspace(id: ID!, input: WorkspacePatch!): Workspace!
 
   """Stores a file to link from a markdown text (10 MB maximum)."""
   uploadAttachment(file: File!): Attachment!
@@ -4047,11 +4059,14 @@ type ProductStock {
   quantity: Float!
 }
 
-input ProductStockInput {
-  autoStock: Boolean!
-  consumable: Boolean!
+"""
+Changes of the stock settings of a reference (omitted fields unchanged; a null place: none).
+"""
+input ProductStockPatch {
+  autoStock: Boolean
+  consumable: Boolean
   stockLocationId: ID
-  stockTracked: Boolean!
+  stockTracked: Boolean
 }
 
 type Project {
@@ -5897,6 +5912,28 @@ input SheetItemInput {
   url: String
 }
 
+"""
+Changes of an item of a sheet or of a checklist (omitted fields unchanged; a null optional field: none).
+"""
+input SheetItemPatch {
+  categoryId: ID
+  consumable: Boolean
+  label: String
+  memberIds: [ID!]
+  note: String
+  optional: Boolean
+  perishable: Boolean
+  productId: ID
+  quantity: Float
+  relationIds: [ID!]
+  storageId: ID
+  storeId: ID
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
+  url: String
+}
+
 """Sheet of a routine, an event or a task, times a multiplier."""
 type SheetLink {
   eventId: ID
@@ -6394,6 +6431,23 @@ input StockItemInput {
   """New item: its quantity to start with."""
   quantity: Float
   relationIds: [ID!]!
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
+}
+
+"""
+Changes of an item of the stock (omitted fields unchanged; a null reference, category, unit, place or note: none).
+"""
+input StockItemPatch {
+  categoryId: ID
+  label: String
+  locationId: ID
+  memberIds: [ID!]
+  note: String
+  perishable: Boolean
+  productId: ID
+  relationIds: [ID!]
 
   """Unit of its quantity (none: no unit)."""
   unitId: ID
@@ -8236,4 +8290,10 @@ input WorkspaceInput {
 enum WorkspaceKind {
   PERSO
   PRO
+}
+
+"""Changes of a workspace (omitted fields unchanged)."""
+input WorkspacePatch {
+  kind: WorkspaceKind
+  label: String
 }

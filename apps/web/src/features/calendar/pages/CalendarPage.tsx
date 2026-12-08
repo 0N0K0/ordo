@@ -62,7 +62,6 @@ import {
   useBirthdayLook,
   useBirthdays,
   useCalendarCategories,
-  useCalendarEventMutations,
   useCalendarEvents,
   useCalendars,
   useSubscribedCalendarEvents,
@@ -74,7 +73,8 @@ import { useCalendarEdits, type RoutineOccurrenceRef } from '../hooks/calendar-e
 import { schedulesAndEphemeridesTitle, unavailableWarning } from '../lib/schedule-text';
 import classes from './CalendarPage.module.css';
 import { downloadCalendarPdf, pdfItems } from '../lib/calendar-pdf';
-import { newEventDefaults, scopedInput } from '../lib/event-input';
+import { newEventDefaults } from '../lib/event-input';
+import { useEventChangeSave } from '../hooks/use-event-change-save';
 import { birthdayEvents, followingOffered, isArchivedOccurrence, occurrenceSpan, scheduleSources, type ShownSlots, slotEvents, slotInstant, slotLook } from '../lib/calendar-events';
 import { slotOccurrenceKey } from '../lib/slot-occurrences';
 import { usePersonOpener } from '../hooks/use-person-opener';
@@ -187,7 +187,7 @@ export function CalendarPage() {
   const shownSubscriptions = subscriptions.filter((subscription) => !hidden.has(subscription.calendarId));
   // Calendars of other workspaces: read in their workspaces, only when one is shown.
   const subscribedEvents = useSubscribedCalendarEvents(shownSubscriptions.length > 0 ? range : null);
-  const { update } = useCalendarEventMutations();
+  const { save: saveEventChange } = useEventChangeSave();
   const slotRules = useSlotRules();
   const updateTask = useUpdateTask();
   const openEvent = useEventForm(context);
@@ -799,18 +799,15 @@ export function CalendarPage() {
     }
     // With its series: an occurrence changed on its own moves the series from its day in it, by as many days as it was
     // dragged; its routine links move with it.
-    update.mutate(
+    saveEventChange(
+      occurrence,
+      scope,
       {
-        id: occurrence.eventId,
-        scope,
-        occurrenceDate: occurrence.occurrenceDate,
-        input: scopedInput(occurrence, scope, {
-          allDay,
-          startDate: startParts.date,
-          startTime: allDay ? null : startParts.time,
-          endDate: endParts.date < startParts.date ? startParts.date : endParts.date,
-          endTime: allDay ? null : endParts.time,
-        }),
+        allDay,
+        startDate: startParts.date,
+        startTime: allDay ? null : startParts.time,
+        endDate: endParts.date < startParts.date ? startParts.date : endParts.date,
+        endTime: allDay ? null : endParts.time,
       },
       { onSuccess: () => warning && notifyWarning('Évènement enregistré', warning), onError: revertOnError(revert) },
     );

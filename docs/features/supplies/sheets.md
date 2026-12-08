@@ -104,7 +104,7 @@ Une liste par occurrence de routine ou d'évènement, une par tâche. Faite à l
 - « Refaire depuis les fiches » (confirmation : « La liste sera refaite à partir des fiches : ce qui est coché, ajouté ou modifié dans cette liste sera perdu. », toast « Liste refaite. »).
 - Tableau (vue `checklist`) : « Fait » (bouton d’état : rond gris vide « À collecter », rond vert coché « Collecté », la colonne en lecture seule les mêmes en carré ; infobulle « Marquer comme collecté » / « Marquer comme à collecter » ; groupes « Collectés » / « À collecter »), « Élément », « Quantité », « Unité », « Catégorie », « Consommable » (masquée ; bouton d’état « Consommable » / « Permanent » ; consommable, un élément de référence est retiré du stock quand il est coché et rendu quand il est décoché), « Description » (masquée ; markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Fiches » (d'où vient l'élément ; filtre, regroupement). Les lignes faites sont marquées comme telles.
 - Ligne d'ajout « Ajouter un élément dans … » (élément consommable par défaut, valeur du groupe reprise).
-- « Retirer » un élément (menu, sans confirmation) ou une sélection (avec confirmation).
+- « Retirer » un élément (menu) ou une sélection, avec confirmation « Retirer l’élément » / « Retirer les éléments » : « « X » sera retiré de la liste à cocher, avec sa coche ; ce qu’il avait sorti du stock y sera rendu. » (« 3 éléments seront retirés… avec leurs coches ; ce qu’ils avaient sorti… ») ; toast « Élément retiré. » / « 3 éléments retirés. ».
 - Sans fiche attachée : « Aucune fiche : ajoutez-en pour faire la liste à cocher. » et le champ des fiches.
 
 ## Paramètres

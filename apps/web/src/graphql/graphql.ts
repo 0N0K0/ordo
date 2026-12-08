@@ -932,11 +932,12 @@ export type PlacePatch = {
   parentId?: string | number | null | undefined;
 };
 
-export type ProductStockInput = {
-  autoStock: boolean;
-  consumable: boolean;
+/** Changes of the stock settings of a reference (omitted fields unchanged; a null place: none). */
+export type ProductStockPatch = {
+  autoStock?: boolean | null | undefined;
+  consumable?: boolean | null | undefined;
   stockLocationId?: string | number | null | undefined;
-  stockTracked: boolean;
+  stockTracked?: boolean | null | undefined;
 };
 
 export type ProjectInput = {
@@ -1387,6 +1388,25 @@ export type SheetItemInput = {
   url?: string | null | undefined;
 };
 
+/** Changes of an item of a sheet or of a checklist (omitted fields unchanged; a null optional field: none). */
+export type SheetItemPatch = {
+  categoryId?: string | number | null | undefined;
+  consumable?: boolean | null | undefined;
+  label?: string | null | undefined;
+  memberIds?: Array<string | number> | null | undefined;
+  note?: string | null | undefined;
+  optional?: boolean | null | undefined;
+  perishable?: boolean | null | undefined;
+  productId?: string | number | null | undefined;
+  quantity?: number | null | undefined;
+  relationIds?: Array<string | number> | null | undefined;
+  storageId?: string | number | null | undefined;
+  storeId?: string | number | null | undefined;
+  /** Unit of its quantity (none: no unit). */
+  unitId?: string | number | null | undefined;
+  url?: string | null | undefined;
+};
+
 export type SheetLinkInput = {
   multiplier: number;
   sheetId: string | number;
@@ -1565,6 +1585,20 @@ export type StockItemInput = {
   /** New item: its quantity to start with. */
   quantity?: number | null | undefined;
   relationIds: Array<string | number>;
+  /** Unit of its quantity (none: no unit). */
+  unitId?: string | number | null | undefined;
+};
+
+/** Changes of an item of the stock (omitted fields unchanged; a null reference, category, unit, place or note: none). */
+export type StockItemPatch = {
+  categoryId?: string | number | null | undefined;
+  label?: string | null | undefined;
+  locationId?: string | number | null | undefined;
+  memberIds?: Array<string | number> | null | undefined;
+  note?: string | null | undefined;
+  perishable?: boolean | null | undefined;
+  productId?: string | number | null | undefined;
+  relationIds?: Array<string | number> | null | undefined;
   /** Unit of its quantity (none: no unit). */
   unitId?: string | number | null | undefined;
 };
@@ -2148,6 +2182,12 @@ export type WorkspaceInput = {
 export type WorkspaceKind =
   | 'PERSO'
   | 'PRO';
+
+/** Changes of a workspace (omitted fields unchanged). */
+export type WorkspacePatch = {
+  kind?: WorkspaceKind | null | undefined;
+  label?: string | null | undefined;
+};
 
 export type TaskViewsQueryVariables = Exact<{
   projectId?: string | number | null | undefined;
@@ -4574,7 +4614,7 @@ export type AddSheetProductsMutation = { addSheetProducts: number };
 
 export type UpdateSheetItemMutationVariables = Exact<{
   id: string | number;
-  input: SheetItemInput;
+  input: SheetItemPatch;
 }>;
 
 
@@ -4684,7 +4724,7 @@ export type AddChecklistItemMutation = { addChecklistItem: string };
 
 export type UpdateChecklistItemMutationVariables = Exact<{
   id: string | number;
-  input: SheetItemInput;
+  input: SheetItemPatch;
 }>;
 
 
@@ -5059,7 +5099,7 @@ export type CreateStockItemMutation = { createStockItem: string };
 
 export type UpdateStockItemMutationVariables = Exact<{
   id: string | number;
-  input: StockItemInput;
+  input: StockItemPatch;
 }>;
 
 
@@ -5096,7 +5136,7 @@ export type RecordStockCountMutation = { recordStockCount: string };
 
 export type SetProductStockMutationVariables = Exact<{
   id: string | number;
-  input: ProductStockInput;
+  input: ProductStockPatch;
 }>;
 
 
@@ -5977,7 +6017,7 @@ export type CreateWorkspaceMutation = { createWorkspace: { id: string } };
 
 export type UpdateWorkspaceMutationVariables = Exact<{
   id: string | number;
-  input: WorkspaceInput;
+  input: WorkspacePatch;
 }>;
 
 
@@ -11687,7 +11727,7 @@ export const AddSheetProductsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<AddSheetProductsMutation, AddSheetProductsMutationVariables>;
 export const UpdateSheetItemDocument = new TypedDocumentString(`
-    mutation UpdateSheetItem($id: ID!, $input: SheetItemInput!) {
+    mutation UpdateSheetItem($id: ID!, $input: SheetItemPatch!) {
   updateSheetItem(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateSheetItemMutation, UpdateSheetItemMutationVariables>;
@@ -11773,7 +11813,7 @@ export const AddChecklistItemDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<AddChecklistItemMutation, AddChecklistItemMutationVariables>;
 export const UpdateChecklistItemDocument = new TypedDocumentString(`
-    mutation UpdateChecklistItem($id: ID!, $input: SheetItemInput!) {
+    mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {
   updateChecklistItem(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateChecklistItemMutation, UpdateChecklistItemMutationVariables>;
@@ -12295,7 +12335,7 @@ export const CreateStockItemDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateStockItemMutation, CreateStockItemMutationVariables>;
 export const UpdateStockItemDocument = new TypedDocumentString(`
-    mutation UpdateStockItem($id: ID!, $input: StockItemInput!) {
+    mutation UpdateStockItem($id: ID!, $input: StockItemPatch!) {
   updateStockItem(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateStockItemMutation, UpdateStockItemMutationVariables>;
@@ -12320,7 +12360,7 @@ export const RecordStockCountDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<RecordStockCountMutation, RecordStockCountMutationVariables>;
 export const SetProductStockDocument = new TypedDocumentString(`
-    mutation SetProductStock($id: ID!, $input: ProductStockInput!) {
+    mutation SetProductStock($id: ID!, $input: ProductStockPatch!) {
   setProductStock(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<SetProductStockMutation, SetProductStockMutationVariables>;
@@ -14431,7 +14471,7 @@ export const CreateWorkspaceDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateWorkspaceMutation, CreateWorkspaceMutationVariables>;
 export const UpdateWorkspaceDocument = new TypedDocumentString(`
-    mutation UpdateWorkspace($id: ID!, $input: WorkspaceInput!) {
+    mutation UpdateWorkspace($id: ID!, $input: WorkspacePatch!) {
   updateWorkspace(id: $id, input: $input) {
     id
   }

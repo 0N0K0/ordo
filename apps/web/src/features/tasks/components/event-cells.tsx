@@ -12,8 +12,8 @@ import { bulkTargets, useBulkTable } from '../../../components/data-table/select
 import { eventRowKey, type TaskTableRow } from '../lib/task-columns';
 import type { CalendarEventInput as EventFields, TaskColumn } from '@ordo/shared';
 import { askScope } from '../../../components/recurrence/ask-scope';
-import { useCalendarEventMutations, type CalendarEventInput, type CalendarEventScope, type EventOccurrence } from '../../calendar/api';
-import { scopedInput } from '../../calendar/lib/event-input';
+import type { CalendarEventInput, CalendarEventScope, EventOccurrence } from '../../calendar/api';
+import { useEventChangeSave } from '../../calendar/hooks/use-event-change-save';
 import { useEventForm } from '../../calendar/hooks/use-event-form';
 import classes from './TaskTable.module.css';
 import type { TaskContext } from '../hooks/use-task-context';
@@ -121,7 +121,7 @@ function useEventCellLabel(event: EventOccurrence, column: TaskColumn, field: st
  * @returns {(changes: Partial<CalendarEventInput> | ((target: EventOccurrence) => Partial<CalendarEventInput>)) => Promise<void>} Saver.
  */
 function useEventSave(event: EventOccurrence, column: TaskColumn, series = false) {
-  const { update } = useCalendarEventMutations();
+  const { save } = useEventChangeSave();
   const targetsOf = useEventTargets(event, column);
   return async (changes: Partial<CalendarEventInput> | ((target: EventOccurrence) => Partial<CalendarEventInput>)) => {
     const targets = targetsOf();
@@ -134,7 +134,8 @@ function useEventSave(event: EventOccurrence, column: TaskColumn, series = false
     for (const target of targets) {
       const change = typeof changes === 'function' ? changes(target) : changes;
       if (!Object.keys(change).length) continue;
-      update.mutate({ id: target.eventId, scope: target.occurrenceDate ? scope : 'ALL', occurrenceDate: target.occurrenceDate, input: scopedInput(target, target.occurrenceDate ? scope : 'ALL', change as Partial<EventFields>) }, ON_ERROR);
+      // A one-off event: the fields changed only.
+      save(target, target.occurrenceDate ? scope : 'ALL', change as Partial<EventFields>, ON_ERROR);
     }
     if (targets.length > 1) notifySuccess(`Modification appliquée à ${countOf(targets.length, 'évènement')}.`);
   };

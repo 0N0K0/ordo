@@ -243,9 +243,9 @@ Section « Suivi » de la page d’un document définitif (seulement affichée, 
 - « Statut » : statuts de la portée du document ; un statut « Envoyé » ouvre le panneau « Envoi ».
 - Alerte : « Date de validité dépassée sans réponse. » (devis) ou « Échéance dépassée : … restent dus. ».
 - Envoi : « Envoyé par mail le … », « Déposé sur Chorus Pro le … »… ou « Pas encore envoyé. » ; bouton « Marquer envoyé » / « Modifier ».
-- Devis : « Accepté le … », devis signé (ouvrir, retirer), bouton « Enregistrer l’acceptation » / « Joindre le devis signé » / « Remplacer le devis signé ».
+- Devis : « Accepté le … », devis signé (ouvrir, retirer avec confirmation « Retirer le devis signé » : « Le devis signé « … » sera supprimé définitivement ; l’acceptation du devis reste notée. », toast « Devis signé retiré. »), bouton « Enregistrer l’acceptation » / « Joindre le devis signé » / « Remplacer le devis signé ».
 - Factures et avoirs : « Avoirs », « Payé » (« Remboursé »), « Reste dû » / « Trop-perçu » / « À rembourser », liste des paiements (date, compte, moyen, montant), bouton « Enregistrer un paiement » / « Enregistrer un remboursement » tant qu’il reste un solde.
-- Relances (factures et acomptes, s’il reste un solde ou des relances) : « Relancer par mail », « Noter », liste des relances avec suppression ; « Aucune relance. ».
+- Relances (factures et acomptes, s’il reste un solde ou des relances) : « Relancer par mail », « Noter », liste des relances avec suppression (confirmation « Supprimer la relance » : « La relance du … (« note ») sera supprimée : elle ne comptera plus dans les relances de la facture. », toast « Relance supprimée. ») ; « Aucune relance. ».
 
 Panneaux :
 

@@ -200,4 +200,22 @@ describe('updateWorkspace: a professional workspace made personal', () => {
     expect(sent(counter.queries, 'companyProfile', 'count')[0].args).toEqual({ where: { OR: [{ name: { not: '' } }, { logoId: { not: null } }] } });
     expect(sent(counter.queries, 'workspace', 'update')[0].args).toMatchObject({ where: { id: 'pro' }, data: { kind: 'PERSO' } });
   });
+
+  it('a label alone: written alone, the kind neither checked nor set up again', async () => {
+    await updateWorkspace('pro', { label: 'Atelier' });
+    expect(sent(counter.queries, 'workspace', 'update').map((query) => query.args)).toEqual([{ where: { id: 'pro' }, data: { label: 'Atelier' } }]);
+    expect(sent(counter.queries, 'companyProfile', 'count')).toEqual([]);
+    expect(sent(counter.queries, 'shoppingUnit', 'count')).toEqual([]);
+  });
+
+  it('the same kind given again: not set up again', async () => {
+    await updateWorkspace('pro', { kind: 'PRO' });
+    expect(sent(counter.queries, 'shoppingUnit', 'count')).toEqual([]);
+  });
+
+  it('a kind alone made personal: the kind written alone, its label kept, set up again', async () => {
+    await updateWorkspace('pro', { kind: 'PERSO' });
+    expect(sent(counter.queries, 'workspace', 'update')[0].args).toEqual({ where: { id: 'pro' }, data: { kind: 'PERSO' } });
+    expect(sent(counter.queries, 'shoppingUnit', 'count')).toHaveLength(1);
+  });
 });

@@ -353,7 +353,7 @@ type Documents = {
     "\n  mutation UpdateSheet($id: ID!, $input: SheetPatch!) {\n    updateSheet(id: $id, input: $input) {\n      id\n      archived\n      label\n      note\n      projectId\n      categoryIds\n      updatedAt\n    }\n  }\n": typeof types.UpdateSheetDocument,
     "\n  mutation AddSheetItem($sheetId: ID!, $input: SheetItemInput!) {\n    addSheetItem(sheetId: $sheetId, input: $input)\n  }\n": typeof types.AddSheetItemDocument,
     "\n  mutation AddSheetProducts($sheetId: ID!, $productIds: [ID!]!) {\n    addSheetProducts(sheetId: $sheetId, productIds: $productIds)\n  }\n": typeof types.AddSheetProductsDocument,
-    "\n  mutation UpdateSheetItem($id: ID!, $input: SheetItemInput!) {\n    updateSheetItem(id: $id, input: $input)\n  }\n": typeof types.UpdateSheetItemDocument,
+    "\n  mutation UpdateSheetItem($id: ID!, $input: SheetItemPatch!) {\n    updateSheetItem(id: $id, input: $input)\n  }\n": typeof types.UpdateSheetItemDocument,
     "\n  mutation DeleteSheetItems($ids: [ID!]!) {\n    deleteSheetItems(ids: $ids)\n  }\n": typeof types.DeleteSheetItemsDocument,
     "\n  mutation UseSheet($id: ID!, $multiplier: Float!) {\n    useSheet(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n": typeof types.UseSheetDocument,
     "\n  mutation CreateSheetCategory($input: LabelColorInput!) {\n    createSheetCategory(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateSheetCategoryDocument,
@@ -367,7 +367,7 @@ type Documents = {
     "\n  mutation ResetChecklist($id: ID!) {\n    resetChecklist(id: $id)\n  }\n": typeof types.ResetChecklistDocument,
     "\n  mutation AddSheetToChecklist($id: ID!, $sheetId: ID!, $multiplier: Float!) {\n    addSheetToChecklist(id: $id, sheetId: $sheetId, multiplier: $multiplier)\n  }\n": typeof types.AddSheetToChecklistDocument,
     "\n  mutation AddChecklistItem($listId: ID!, $input: SheetItemInput!) {\n    addChecklistItem(listId: $listId, input: $input)\n  }\n": typeof types.AddChecklistItemDocument,
-    "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemInput!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n": typeof types.UpdateChecklistItemDocument,
+    "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n": typeof types.UpdateChecklistItemDocument,
     "\n  mutation SetChecklistItemsChecked($ids: [ID!]!, $checked: Boolean!) {\n    setChecklistItemsChecked(ids: $ids, checked: $checked)\n  }\n": typeof types.SetChecklistItemsCheckedDocument,
     "\n  mutation DeleteChecklistItem($id: ID!) {\n    deleteChecklistItem(id: $id)\n  }\n": typeof types.DeleteChecklistItemDocument,
     "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    baseListId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    missing\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n  }\n": typeof types.ShoppingProductFieldsFragmentDoc,
@@ -421,12 +421,12 @@ type Documents = {
     "\n  mutation MoveStockLocation($id: ID!, $parentId: ID, $index: Int) {\n    moveStockLocation(id: $id, parentId: $parentId, index: $index)\n  }\n": typeof types.MoveStockLocationDocument,
     "\n  mutation DeleteStockLocation($id: ID!) {\n    deleteStockLocation(id: $id)\n  }\n": typeof types.DeleteStockLocationDocument,
     "\n  mutation CreateStockItem($input: StockItemInput!) {\n    createStockItem(input: $input)\n  }\n": typeof types.CreateStockItemDocument,
-    "\n  mutation UpdateStockItem($id: ID!, $input: StockItemInput!) {\n    updateStockItem(id: $id, input: $input)\n  }\n": typeof types.UpdateStockItemDocument,
+    "\n  mutation UpdateStockItem($id: ID!, $input: StockItemPatch!) {\n    updateStockItem(id: $id, input: $input)\n  }\n": typeof types.UpdateStockItemDocument,
     "\n  mutation DeleteStockItem($id: ID!) {\n    deleteStockItem(id: $id)\n  }\n": typeof types.DeleteStockItemDocument,
     "\n  mutation MoveStock($input: StockMoveInput!) {\n    moveStock(input: $input)\n  }\n": typeof types.MoveStockDocument,
     "\n  mutation SetStockLotExpiry($id: ID!, $expiresAt: Date) {\n    setStockLotExpiry(id: $id, expiresAt: $expiresAt)\n  }\n": typeof types.SetStockLotExpiryDocument,
     "\n  mutation RecordStockCount($input: StockCountInput!) {\n    recordStockCount(input: $input)\n  }\n": typeof types.RecordStockCountDocument,
-    "\n  mutation SetProductStock($id: ID!, $input: ProductStockInput!) {\n    setProductStock(id: $id, input: $input)\n  }\n": typeof types.SetProductStockDocument,
+    "\n  mutation SetProductStock($id: ID!, $input: ProductStockPatch!) {\n    setProductStock(id: $id, input: $input)\n  }\n": typeof types.SetProductStockDocument,
     "\n  mutation AddStockPurchase($input: StockPurchaseInput!) {\n    addStockPurchase(input: $input)\n  }\n": typeof types.AddStockPurchaseDocument,
     "\n  mutation SetShoppingOrder($listId: ID!, $input: ShoppingOrderInput!) {\n    setShoppingOrder(listId: $listId, input: $input)\n  }\n": typeof types.SetShoppingOrderDocument,
     "\n  mutation CreateShoppingDelivery($listId: ID!, $input: ShoppingDeliveryInput!) {\n    createShoppingDelivery(listId: $listId, input: $input)\n  }\n": typeof types.CreateShoppingDeliveryDocument,
@@ -550,7 +550,7 @@ type Documents = {
     "\n  mutation ImportTreasuryStatement($accountId: ID!, $mapping: JSON, $rows: [TreasuryStatementRowInput!]!) {\n    importTreasuryStatement(accountId: $accountId, mapping: $mapping, rows: $rows)\n  }\n": typeof types.ImportTreasuryStatementDocument,
     "\n  query Workspaces {\n    workspaces {\n      id\n      label\n      kind\n      position\n      notifyElsewhere\n      weekStart\n      weekEnd\n    }\n    currentWorkspaceId\n  }\n": typeof types.WorkspacesDocument,
     "\n  mutation CreateWorkspace($input: WorkspaceInput!) {\n    createWorkspace(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateWorkspaceDocument,
-    "\n  mutation UpdateWorkspace($id: ID!, $input: WorkspaceInput!) {\n    updateWorkspace(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateWorkspaceDocument,
+    "\n  mutation UpdateWorkspace($id: ID!, $input: WorkspacePatch!) {\n    updateWorkspace(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateWorkspaceDocument,
     "\n  mutation SetWorkspaceNotifications($id: ID!, $sources: [NotificationSource!]!) {\n    setWorkspaceNotifications(id: $id, sources: $sources) {\n      id\n    }\n  }\n": typeof types.SetWorkspaceNotificationsDocument,
     "\n  mutation SetWorkspaceWeek($id: ID!, $start: Int!, $end: Int!) {\n    setWorkspaceWeek(id: $id, start: $start, end: $end) {\n      id\n    }\n  }\n": typeof types.SetWorkspaceWeekDocument,
     "\n  mutation MoveWorkspace($id: ID!, $index: Int!) {\n    moveWorkspace(id: $id, index: $index)\n  }\n": typeof types.MoveWorkspaceDocument,
@@ -899,7 +899,7 @@ const documents: Documents = {
     "\n  mutation UpdateSheet($id: ID!, $input: SheetPatch!) {\n    updateSheet(id: $id, input: $input) {\n      id\n      archived\n      label\n      note\n      projectId\n      categoryIds\n      updatedAt\n    }\n  }\n": types.UpdateSheetDocument,
     "\n  mutation AddSheetItem($sheetId: ID!, $input: SheetItemInput!) {\n    addSheetItem(sheetId: $sheetId, input: $input)\n  }\n": types.AddSheetItemDocument,
     "\n  mutation AddSheetProducts($sheetId: ID!, $productIds: [ID!]!) {\n    addSheetProducts(sheetId: $sheetId, productIds: $productIds)\n  }\n": types.AddSheetProductsDocument,
-    "\n  mutation UpdateSheetItem($id: ID!, $input: SheetItemInput!) {\n    updateSheetItem(id: $id, input: $input)\n  }\n": types.UpdateSheetItemDocument,
+    "\n  mutation UpdateSheetItem($id: ID!, $input: SheetItemPatch!) {\n    updateSheetItem(id: $id, input: $input)\n  }\n": types.UpdateSheetItemDocument,
     "\n  mutation DeleteSheetItems($ids: [ID!]!) {\n    deleteSheetItems(ids: $ids)\n  }\n": types.DeleteSheetItemsDocument,
     "\n  mutation UseSheet($id: ID!, $multiplier: Float!) {\n    useSheet(id: $id, multiplier: $multiplier) {\n      taken\n      short\n    }\n  }\n": types.UseSheetDocument,
     "\n  mutation CreateSheetCategory($input: LabelColorInput!) {\n    createSheetCategory(input: $input) {\n      id\n    }\n  }\n": types.CreateSheetCategoryDocument,
@@ -913,7 +913,7 @@ const documents: Documents = {
     "\n  mutation ResetChecklist($id: ID!) {\n    resetChecklist(id: $id)\n  }\n": types.ResetChecklistDocument,
     "\n  mutation AddSheetToChecklist($id: ID!, $sheetId: ID!, $multiplier: Float!) {\n    addSheetToChecklist(id: $id, sheetId: $sheetId, multiplier: $multiplier)\n  }\n": types.AddSheetToChecklistDocument,
     "\n  mutation AddChecklistItem($listId: ID!, $input: SheetItemInput!) {\n    addChecklistItem(listId: $listId, input: $input)\n  }\n": types.AddChecklistItemDocument,
-    "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemInput!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n": types.UpdateChecklistItemDocument,
+    "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n": types.UpdateChecklistItemDocument,
     "\n  mutation SetChecklistItemsChecked($ids: [ID!]!, $checked: Boolean!) {\n    setChecklistItemsChecked(ids: $ids, checked: $checked)\n  }\n": types.SetChecklistItemsCheckedDocument,
     "\n  mutation DeleteChecklistItem($id: ID!) {\n    deleteChecklistItem(id: $id)\n  }\n": types.DeleteChecklistItemDocument,
     "\n  fragment ShoppingProductFields on ShoppingProduct {\n    id\n    archived\n    baseListId\n    label\n    categoryId\n    storeId\n    url\n    note\n    quantity\n    unitId\n    unit\n    unitPrice\n    perishable\n    storageId\n    expiresAt\n    missing\n    lastPurchasedAt\n    lastPrice\n    memberIds\n    relationIds\n    stockTracked\n    consumable\n    autoStock\n    stockLocationId\n  }\n": types.ShoppingProductFieldsFragmentDoc,
@@ -967,12 +967,12 @@ const documents: Documents = {
     "\n  mutation MoveStockLocation($id: ID!, $parentId: ID, $index: Int) {\n    moveStockLocation(id: $id, parentId: $parentId, index: $index)\n  }\n": types.MoveStockLocationDocument,
     "\n  mutation DeleteStockLocation($id: ID!) {\n    deleteStockLocation(id: $id)\n  }\n": types.DeleteStockLocationDocument,
     "\n  mutation CreateStockItem($input: StockItemInput!) {\n    createStockItem(input: $input)\n  }\n": types.CreateStockItemDocument,
-    "\n  mutation UpdateStockItem($id: ID!, $input: StockItemInput!) {\n    updateStockItem(id: $id, input: $input)\n  }\n": types.UpdateStockItemDocument,
+    "\n  mutation UpdateStockItem($id: ID!, $input: StockItemPatch!) {\n    updateStockItem(id: $id, input: $input)\n  }\n": types.UpdateStockItemDocument,
     "\n  mutation DeleteStockItem($id: ID!) {\n    deleteStockItem(id: $id)\n  }\n": types.DeleteStockItemDocument,
     "\n  mutation MoveStock($input: StockMoveInput!) {\n    moveStock(input: $input)\n  }\n": types.MoveStockDocument,
     "\n  mutation SetStockLotExpiry($id: ID!, $expiresAt: Date) {\n    setStockLotExpiry(id: $id, expiresAt: $expiresAt)\n  }\n": types.SetStockLotExpiryDocument,
     "\n  mutation RecordStockCount($input: StockCountInput!) {\n    recordStockCount(input: $input)\n  }\n": types.RecordStockCountDocument,
-    "\n  mutation SetProductStock($id: ID!, $input: ProductStockInput!) {\n    setProductStock(id: $id, input: $input)\n  }\n": types.SetProductStockDocument,
+    "\n  mutation SetProductStock($id: ID!, $input: ProductStockPatch!) {\n    setProductStock(id: $id, input: $input)\n  }\n": types.SetProductStockDocument,
     "\n  mutation AddStockPurchase($input: StockPurchaseInput!) {\n    addStockPurchase(input: $input)\n  }\n": types.AddStockPurchaseDocument,
     "\n  mutation SetShoppingOrder($listId: ID!, $input: ShoppingOrderInput!) {\n    setShoppingOrder(listId: $listId, input: $input)\n  }\n": types.SetShoppingOrderDocument,
     "\n  mutation CreateShoppingDelivery($listId: ID!, $input: ShoppingDeliveryInput!) {\n    createShoppingDelivery(listId: $listId, input: $input)\n  }\n": types.CreateShoppingDeliveryDocument,
@@ -1096,7 +1096,7 @@ const documents: Documents = {
     "\n  mutation ImportTreasuryStatement($accountId: ID!, $mapping: JSON, $rows: [TreasuryStatementRowInput!]!) {\n    importTreasuryStatement(accountId: $accountId, mapping: $mapping, rows: $rows)\n  }\n": types.ImportTreasuryStatementDocument,
     "\n  query Workspaces {\n    workspaces {\n      id\n      label\n      kind\n      position\n      notifyElsewhere\n      weekStart\n      weekEnd\n    }\n    currentWorkspaceId\n  }\n": types.WorkspacesDocument,
     "\n  mutation CreateWorkspace($input: WorkspaceInput!) {\n    createWorkspace(input: $input) {\n      id\n    }\n  }\n": types.CreateWorkspaceDocument,
-    "\n  mutation UpdateWorkspace($id: ID!, $input: WorkspaceInput!) {\n    updateWorkspace(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateWorkspaceDocument,
+    "\n  mutation UpdateWorkspace($id: ID!, $input: WorkspacePatch!) {\n    updateWorkspace(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateWorkspaceDocument,
     "\n  mutation SetWorkspaceNotifications($id: ID!, $sources: [NotificationSource!]!) {\n    setWorkspaceNotifications(id: $id, sources: $sources) {\n      id\n    }\n  }\n": types.SetWorkspaceNotificationsDocument,
     "\n  mutation SetWorkspaceWeek($id: ID!, $start: Int!, $end: Int!) {\n    setWorkspaceWeek(id: $id, start: $start, end: $end) {\n      id\n    }\n  }\n": types.SetWorkspaceWeekDocument,
     "\n  mutation MoveWorkspace($id: ID!, $index: Int!) {\n    moveWorkspace(id: $id, index: $index)\n  }\n": types.MoveWorkspaceDocument,
@@ -2462,7 +2462,7 @@ export function graphql(source: "\n  mutation AddSheetProducts($sheetId: ID!, $p
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation UpdateSheetItem($id: ID!, $input: SheetItemInput!) {\n    updateSheetItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateSheetItemDocument;
+export function graphql(source: "\n  mutation UpdateSheetItem($id: ID!, $input: SheetItemPatch!) {\n    updateSheetItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateSheetItemDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2518,7 +2518,7 @@ export function graphql(source: "\n  mutation AddChecklistItem($listId: ID!, $in
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemInput!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateChecklistItemDocument;
+export function graphql(source: "\n  mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {\n    updateChecklistItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateChecklistItemDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2734,7 +2734,7 @@ export function graphql(source: "\n  mutation CreateStockItem($input: StockItemI
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation UpdateStockItem($id: ID!, $input: StockItemInput!) {\n    updateStockItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateStockItemDocument;
+export function graphql(source: "\n  mutation UpdateStockItem($id: ID!, $input: StockItemPatch!) {\n    updateStockItem(id: $id, input: $input)\n  }\n"): typeof import('./graphql').UpdateStockItemDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2754,7 +2754,7 @@ export function graphql(source: "\n  mutation RecordStockCount($input: StockCoun
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SetProductStock($id: ID!, $input: ProductStockInput!) {\n    setProductStock(id: $id, input: $input)\n  }\n"): typeof import('./graphql').SetProductStockDocument;
+export function graphql(source: "\n  mutation SetProductStock($id: ID!, $input: ProductStockPatch!) {\n    setProductStock(id: $id, input: $input)\n  }\n"): typeof import('./graphql').SetProductStockDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3250,7 +3250,7 @@ export function graphql(source: "\n  mutation CreateWorkspace($input: WorkspaceI
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation UpdateWorkspace($id: ID!, $input: WorkspaceInput!) {\n    updateWorkspace(id: $id, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').UpdateWorkspaceDocument;
+export function graphql(source: "\n  mutation UpdateWorkspace($id: ID!, $input: WorkspacePatch!) {\n    updateWorkspace(id: $id, input: $input) {\n      id\n    }\n  }\n"): typeof import('./graphql').UpdateWorkspaceDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -38,7 +38,7 @@ Source : `stock.ts` (« Items »), `stockItemSchema`, `newStockItemSchema`.
 | `quantity`, `expiresAt`    | Création seulement : quantité de départ (0 à 999 999) et date du premier lot.                                              |
 
 - Création : en dernier ; si une quantité de départ est donnée, elle entre par un mouvement « Inventaire » (`COUNT`) noté « Quantité de départ », dans un lot daté si l'article est périssable.
-- Modification (`updateStockItem`) : refusée si l'article est archivé (« Article introuvable. » s'il n'existe pas) ; les quantités ne changent pas (la quantité et la date envoyées sont ignorées).
+- Modification (`updateStockItem`, `StockItemPatch`) : les champs changés seulement, vérifiés comme l'article entier ; seul ce qu'ils désignent est vérifié de nouveau (référence, catégorie, emplacement, unité, bénéficiaires : ceux qu'il a restent valables, même archivés), seuls les champs donnés sont écrits ; refusée si l'article est archivé (« Article introuvable. » s'il n'existe pas) ; les quantités ne changent pas.
 - Suppression (`deleteStockItem`) : supprime l'article, ses lots et tout son historique (cascade). Possible même archivé.
 - `consumable` (lu) : celui de sa référence ; un article sans référence est consommable.
 - Libellé : gardé quand la référence est supprimée (lien vidé).
@@ -97,7 +97,7 @@ Une quantité sort du lot donné (« Lot introuvable. » s'il n'est pas à l'art
 
 ## Réglages de stock d'une référence
 
-`setProductStock(id, input)` (`productStockSchema`) :
+`setProductStock(id, input)` (`ProductStockPatch`, vérifié par `productStockSchema`) : les réglages changés seulement, vérifiés comme l'ensemble ; l'emplacement n'est vérifié que donné ; seuls les réglages donnés sont écrits (« Ajout auto au stock » avec « Suivie en stock »).
 
 | Champ             | Rôle                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |

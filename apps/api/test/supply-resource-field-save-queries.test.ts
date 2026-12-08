@@ -3,9 +3,9 @@ import { updateChart } from '../src/services/dashboards/dashboards';
 import { updateGithubLink } from '../src/services/github/links-admin';
 import { updateMailAccount } from '../src/services/mail/accounts';
 import { updateSearch } from '../src/services/mail/searches';
-import { updateSheet } from '../src/services/shopping/sheets';
+import { updateChecklistItem, updateSheet, updateSheetItem } from '../src/services/shopping/sheets';
 import { updateItem, updateList, updateProduct } from '../src/services/shopping/shopping';
-import { updateDelivery } from '../src/services/shopping/stock';
+import { setProductStock, updateDelivery, updateStockItem } from '../src/services/shopping/stock';
 import { updateRingSettings } from '../src/services/tasks/alarm-rings';
 import { runInWorkspace } from '../src/workspace-context';
 import { countingClient, rowsAnswer } from './query-counter';
@@ -36,7 +36,29 @@ const BOUGHT = {
 };
 
 const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {
-  shoppingProduct: { ...BOUGHT, id: 'product', baseListId: 'base', missing: true },
+  shoppingProduct: { ...BOUGHT, id: 'product', baseListId: 'base', missing: true, stockTracked: true, consumable: true, autoStock: true, stockLocationId: null, baseList: { archivedAt: null } },
+  stockItem: { id: 'stock', productId: 'product', label: 'Lait', categoryId: 'category', unitId: 'litre', locationId: 'fridge', note: null, perishable: true, archivedAt: null, members: [{ id: 'ann' }], relations: [] },
+  sheetItem: {
+    id: 'sheet-item',
+    sheetId: 'sheet',
+    productId: 'product',
+    label: 'Lait',
+    categoryId: 'category',
+    quantity: decimal(1),
+    unitId: 'litre',
+    note: null,
+    consumable: true,
+    storeId: null,
+    url: null,
+    perishable: true,
+    storageId: 'fridge',
+    optional: false,
+    members: [{ id: 'ann' }],
+    relations: [],
+  },
+  checklistItem: { id: 'checklist-item', listId: 'checklist', productId: 'product', label: 'Lait', categoryId: 'category', quantity: decimal(1), unitId: 'litre', note: null, consumable: true, checkedAt: new Date('2026-12-01T10:00:00Z') },
+  checklist: { id: 'checklist', routineId: null, eventId: null, taskId: 'task' },
+  stockLocation: { id: 'cellar', archivedAt: null },
   shoppingItem: { ...BOUGHT, id: 'item', listId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
   shoppingList: { id: 'list', label: 'Courses', closedAt: null, archivedAt: null },
   shoppingDelivery: { id: 'delivery', listId: 'list', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
@@ -238,5 +260,66 @@ describe('save of one field of a supply or a resource: the queries it sends, the
   it('a field of the board of a GitHub link: the correspondences of the other fields not filtered again', async () => {
     const { written } = await saveOf('githubProjectLink', () => updateGithubLink('project', { startFieldId: null }));
     expect(written).toEqual(['startFieldId']);
+  });
+
+  it('a stock item label: its reference, category, place, unit and people not checked again, the label only written', async () => {
+    const { queries, written } = await saveOf('stockItem', () => updateStockItem('stock', { label: 'Lait entier' }));
+    expect(queries.filter((query) => /^(shoppingProduct|shoppingCategory|stockLocation|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
+    expect(written).toEqual(['label']);
+  });
+
+  it('a stock item place: checked, written alone; its beneficiaries: its people only', async () => {
+    const { queries, written } = await saveOf('stockItem', () => updateStockItem('stock', { locationId: 'cellar' }));
+    expect(queries).toContain('stockLocation.findUnique');
+    expect(written).toEqual(['locationId']);
+    expect((await saveOf('stockItem', () => updateStockItem('stock', { memberIds: [] }))).written.sort()).toEqual(['members', 'relations']);
+  });
+
+  it('a stock item label emptied: refused as the whole item', async () => {
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateStockItem('stock', { label: '' }))).rejects.toThrow();
+  });
+
+  it('a stock setting of a reference: that setting only; not followed any more, no longer added by itself', async () => {
+    expect((await saveOf('shoppingProduct', () => setProductStock('product', { consumable: false }))).written).toEqual(['consumable']);
+    const untracked = await saveOf('shoppingProduct', () => setProductStock('product', { stockTracked: false }));
+    expect(untracked.written.sort()).toEqual(['autoStock', 'stockTracked']);
+    const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
+    expect((write?.args as { data: Record<string, unknown> }).data).toEqual({ stockTracked: false, autoStock: false });
+  });
+
+  it('a sheet item note: its product, category, store, storage, unit and people not checked again, the note only written', async () => {
+    const { queries, written } = await saveOf('sheetItem', () => updateSheetItem('sheet-item', { note: 'Entier' }));
+    expect(queries.filter((query) => /^(shoppingProduct|shoppingCategory|shoppingStore|shoppingStorage|shoppingUnit|contributor|treasuryRelation)\./.test(query))).toEqual([]);
+    expect(written).toEqual(['note']);
+  });
+
+  it('a sheet item made not perishable: its storage mode taken away with it', async () => {
+    expect((await saveOf('sheetItem', () => updateSheetItem('sheet-item', { perishable: false }))).written.sort()).toEqual(['perishable', 'storageId']);
+  });
+
+  it('a ticked checklist item note: the note only, the stock left as it is', async () => {
+    const { queries, written } = await saveOf('checklistItem', () => updateChecklistItem('checklist-item', { note: 'Bio' }));
+    expect(queries.filter((query) => query.startsWith('stock'))).toEqual([]);
+    expect(written).toEqual(['note']);
+  });
+
+  it('a ticked checklist item quantity: the quantity written, the stock following it', async () => {
+    const { queries, written } = await saveOf('checklistItem', () => updateChecklistItem('checklist-item', { quantity: 2 }));
+    expect(written).toEqual(['quantity']);
+    expect(queries.some((query) => query.startsWith('stock'))).toBe(true);
+  });
+
+  it('a ticked checklist item made permanent, or no longer a reference: that field written, the stock following it', async () => {
+    const permanent = await saveOf('checklistItem', () => updateChecklistItem('checklist-item', { consumable: false }));
+    expect(permanent.written).toEqual(['consumable']);
+    expect(permanent.queries.some((query) => query.startsWith('stock'))).toBe(true);
+    const own = await saveOf('checklistItem', () => updateChecklistItem('checklist-item', { productId: null }));
+    expect(own.written).toEqual(['productId']);
+    expect(own.queries.some((query) => query.startsWith('stock'))).toBe(true);
+  });
+
+  it('a ticked checklist item given its own value again: nothing taken from nor given back to the stock', async () => {
+    const { queries } = await saveOf('checklistItem', () => updateChecklistItem('checklist-item', { consumable: true, quantity: 1 }));
+    expect(queries.filter((query) => query.startsWith('stock'))).toEqual([]);
   });
 });

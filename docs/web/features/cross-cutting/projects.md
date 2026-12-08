@@ -47,8 +47,9 @@ Internes : `useProjectTreeMutation` (mutation invalidant l’arbre, et les requ�
 
 ### `components/DeleteDialogs.tsx`
 
-- `DeleteClientDialog({ client, projectCount, onDone })` : confirmation de suppression d’un client, avec `CascadeChoice` « Que faire de ses N projets ? » (détacher par défaut, ou supprimer : un second `DestructiveRisks` dit que leurs tâches sortent des projets) ; `DestructiveRisks` / `DestructiveActions`.
-- `DeleteProjectDialog({ project, subProjectCount, onDone })` : confirmation de suppression d’un projet et de ses sous-projets, qui dit que leurs tâches ne sont pas supprimées mais sortent du projet.
+- `DeleteClientDialog({ client, projectCount, onDone })` : confirmation de suppression d’un client, avec `CascadeChoice` « Que faire de ses N projets ? » (détacher par défaut, ou supprimer : le seul `DestructiveRisks` nomme alors aussi les projets et ce qu’ils emportent) ; `DestructiveRisks` / `DestructiveActions`.
+- `DeleteProjectDialog({ project, subProjectCount, onDone })` : confirmation de suppression d’un projet et de ses sous-projets, qui dit ce qu’ils emportent et ce qui leur reste.
+- Interne : `projectLosses(many)` : la phrase de ce qu’un projet supprimé emporte (jalons, sprints, lien GitHub, vues, tableaux de bord, ressources, copies de mails, temps rattachés à rien d’autre) et de ce qui en sort (tâches, routines, évènements…), la même pour un projet et pour les projets d’un client.
 
 Ouverts par `useEntityActions.confirmDelete` dans `openModal`.
 

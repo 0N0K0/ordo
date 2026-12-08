@@ -8,7 +8,7 @@ import { builder, type BuilderTypes } from '../builder';
 import { relationIds } from '../relation-fields';
 import { labelMutations, labelObject } from '../label-inputs';
 import { fromDecimal } from '../../services/core/decimal';
-import { productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
+import { productIdsPatch, productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
 import { reloaded } from '../reload';
 import { patchOf } from '../patch-input';
 import { BY_POSITION, BY_POSITION_ONLY } from '../../services/core/ordering';
@@ -134,6 +134,31 @@ const SheetItemInputRef = builder.inputType('SheetItemInput', {
   }),
 });
 
+const SheetItemPatchRef = builder.inputType('SheetItemPatch', {
+  description: 'Changes of an item of a sheet or of a checklist (omitted fields unchanged; a null optional field: none).',
+  fields: (t) => ({
+    productId: t.id(),
+    label: t.string(),
+    ...productInputFields(t, { people: false, perishable: false }),
+    ...purchaseInputFields(t),
+    consumable: t.boolean(),
+    optional: t.boolean(),
+  }),
+});
+
+/** Fields of an item of a sheet or of a checklist a null empties (the others: unchanged), in its patch. */
+const ITEM_EMPTIED = ['productId', 'categoryId', 'quantity', 'unitId', 'note', 'storeId', 'url', 'storageId'] as const;
+
+/**
+ * Item patch as the services read it: a null optional field emptied, an empty id none.
+ * @param {typeof SheetItemPatchRef.$inferInput} input GraphQL input.
+ * @returns {Partial<import('@ordo/shared').SheetItemInput>} Changes.
+ */
+const itemPatch = (input: typeof SheetItemPatchRef.$inferInput) => {
+  const changes = productIdsPatch(patchOf(input, ITEM_EMPTIED));
+  return { ...changes, ...(changes.productId !== undefined && { productId: changes.productId || null }) };
+};
+
 const SheetInputRef = builder.inputType('SheetInput', {
   fields: (t) => ({ label: t.string({ required: true }), note: t.string(), projectId: t.id(), categoryIds: t.idList({ required: true }) }),
 });
@@ -258,8 +283,9 @@ builder.mutationFields((t) => ({
     resolve: (_root, { sheetId, productIds }) => sheets.addSheetProducts(sheetId, productIds),
   }),
   updateSheetItem: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: SheetItemInputRef, required: true }) },
-    resolve: (_root, { id, input }) => done(sheets.updateSheetItem(id, itemInput(input))),
+    description: 'Changes some fields of an item of a sheet, checked as the whole item.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: SheetItemPatchRef, required: true }) },
+    resolve: (_root, { id, input }) => done(sheets.updateSheetItem(id, itemPatch(input))),
   }),
   deleteSheetItems: t.boolean({
     args: { ids: t.arg.idList({ required: true }) },
@@ -310,8 +336,9 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { listId, input }) => (await sheets.addChecklistItem(listId, itemInput(input))).id,
   }),
   updateChecklistItem: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: SheetItemInputRef, required: true }) },
-    resolve: (_root, { id, input }) => done(sheets.updateChecklistItem(id, itemInput(input))),
+    description: 'Changes some fields of an item of a checklist, checked as the whole item; ticked, the stock follows.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: SheetItemPatchRef, required: true }) },
+    resolve: (_root, { id, input }) => done(sheets.updateChecklistItem(id, itemPatch(input))),
   }),
   setChecklistItemsChecked: t.boolean({
     args: { ids: t.arg.idList({ required: true }), checked: t.arg.boolean({ required: true }) },

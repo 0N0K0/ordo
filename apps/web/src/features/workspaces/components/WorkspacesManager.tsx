@@ -49,7 +49,7 @@ function WorkspaceRow({ workspace, index, count, current, fallbackId }: Workspac
    * @returns {void}
    */
   const changeKind = (kind: WorkspaceKind) =>
-    update.mutate({ id: workspace.id, input: { label: workspace.label, kind } }, toastCallbacks(kind === 'PERSO' ? 'Espace passé en personnel.' : 'Espace passé en professionnel.'));
+    update.mutate({ id: workspace.id, input: { kind } }, toastCallbacks(kind === 'PERSO' ? 'Espace passé en personnel.' : 'Espace passé en professionnel.'));
 
   /**
    * Opens the form renaming the workspace, in the side panel as elsewhere.
@@ -60,7 +60,7 @@ function WorkspaceRow({ workspace, index, count, current, fallbackId }: Workspac
       initial: workspace.label,
       schema: workspaceLabelSchema,
       submitLabel: 'Renommer',
-      onSubmit: (label) => (label === workspace.label ? undefined : update.mutateAsync({ id: workspace.id, input: { label, kind: workspace.kind } })),
+      onSubmit: (label) => (label === workspace.label ? undefined : update.mutateAsync({ id: workspace.id, input: { label } })),
     });
 
   return (

@@ -25,7 +25,7 @@ Requêtes et mutations GraphQL des fiches et listes à cocher.
 | `useChecklist(owner)`            | Liste à cocher d'un propriétaire et d'une occurrence (faite côté API à la première demande).                                    |
 | `useSheetMutations()`            | Mutations (toutes invalident `sheetsKey` et `shoppingKey`, sauf `update` : les champs changés d’une fiche, la fiche rendue fusionnée dans sa page et dans les listes, `writeInLists` avec `merged`, et rechargé ce que ses champs changent, `sheetTouchedKeys`). |
 
-Clés de `useSheetMutations()` : `create`, `update`, `addItem`, `addProducts`, `updateItem`, `removeItems`, `use` (`useSheet`, renvoie `{ taken, short }`), `createCategory`, `updateCategory`, `deleteCategory`, `duplicate`, `remove`, `addToShoppingList`, `removeFromShoppingList`, `setLinks`, `resetChecklist`, `addToChecklist`, `addChecklistItem`, `updateChecklistItem`, `setChecked`, `removeChecklistItem`. `useSheetMutations` est aussi utilisé par `features/shopping/pages/ShoppingListPage.tsx`.
+Clés de `useSheetMutations()` (`updateItem` et `updateChecklistItem` : les champs changés seulement, `SheetItemPatch`) : `create`, `update`, `addItem`, `addProducts`, `updateItem`, `removeItems`, `use` (`useSheet`, renvoie `{ taken, short }`), `createCategory`, `updateCategory`, `deleteCategory`, `duplicate`, `remove`, `addToShoppingList`, `removeFromShoppingList`, `setLinks`, `resetChecklist`, `addToChecklist`, `addChecklistItem`, `updateChecklistItem`, `setChecked`, `removeChecklistItem`. `useSheetMutations` est aussi utilisé par `features/shopping/pages/ShoppingListPage.tsx`.
 
 Internes : `ownerVariables(owner)` (variables `routineId` / `eventId` / `taskId`), `useSheetMutation(fn)`, documents GraphQL.
 
@@ -61,7 +61,7 @@ Colonnes : `useSheetColumns(inProject)`. Interne : `createSheet()`.
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ChecklistPanel({ owner, occurrenceDate? })` | Liste à cocher (vue `checklist`) : compteur faits / total, « Ajouter une fiche » (`SheetPicker`), « Refaire depuis les fiches » (confirmation), colonnes `useChecklistColumns` : Fait, Élément, Quantité, Unité, Catégorie, Consommable, Description (`EditableMarkdown`), Fiches ; édition sur place et en masse, ligne d'ajout, retrait ; `SheetLinksField` en dessous. Sans liste : état vide et champ des fiches. |
 
-Interne : `ItemChange`, `saveItem(item, change)` (coche par `setChecked`, sinon `updateChecklistItem` avec les autres champs gardés).
+Internes : `ItemChange`, `saveItem(item, change)` (coche par `setChecked`, sinon `updateChecklistItem` avec les champs changés seulement), `removeItemsAction(rows, clear?)` (« Retirer » confirmé, le même sur une ligne, `rowMenuEntry`, et sur une sélection, `deleteRowsAction`).
 
 ### `components/SheetsSection.tsx`
 
@@ -129,7 +129,6 @@ Interne : `sheetColumns(context, categories, inProject)`.
 | Export                           | Rôle                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sheetInput(sheet, change)`      | `SheetInput` complet d'une fiche avec des champs changés (valeurs de son formulaire, `SheetFields`).                                                                                                                                                                                                                        |
-| `sheetItemInput(item, change)`   | `SheetItemInput` complet d'un élément avec des champs changés.                                                                                                                                                                                                                                                            |
 | `itemGroupFields(columnId, key)` | Champs d'un élément ajouté dans un groupe (catégorie, unité, magasin, consommable, facultatif, conservation via `conservationOf`, bénéficiaires via `idsOfKind`) ; `null` quand rien ne peut y être ajouté (groupe « avec référence », « fait », autre colonne avec valeur). Utilisé par `SheetPage` et `ChecklistPanel`. |
 
 ### `lib/touched-keys.ts`

@@ -16,7 +16,7 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { openFormPanel } from '../../../components/panels/panels';
 
 import { parisToday } from '../../../lib/dates';
-import { addDays } from '@ordo/shared';
+import { addDays, type StockItemInput } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { ON_ERROR } from '../../../lib/notify';
 import { useShoppingData } from '../../shopping/api';
@@ -29,7 +29,7 @@ import { StockItemForm } from './StockItemForm';
 import { StockMoveForm } from './StockMoveForm';
 import { archiveItemsAction, deleteItemsAction, rowLabel, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
-import { nextExpiry, stockItemInput } from '../lib/stock-format';
+import { nextExpiry } from '../lib/stock-format';
 import { archiveEntry, useSetArchived, useArchivedToggle, unarchived } from '../../../lib/archive';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
@@ -37,7 +37,7 @@ import { CategoryCell, UnitCell } from '../../shopping/components/shopping-cells
 import { FoldHeading } from '../../../components/actions/FoldHeading';
 import { moneyGroupSummary } from '../../../components/money/money-totals';
 
-type Change = Partial<Parameters<typeof stockItemInput>[1]>;
+type Change = Partial<StockItemInput>;
 
 /** Days before its date a lot is « soon » expired. */
 const SOON = 3;
@@ -66,7 +66,7 @@ export function StockTable() {
   const cellLabelOf = bulkCellLabels(view, (item) => item.label);
   const bulk = bulkSaver<StockItem, Change>(
     view,
-    (item, change) => !item.archived && Object.keys(change).length > 0 && mutations.updateItem.mutate({ id: item.id, input: stockItemInput(item, change) }, ON_ERROR),
+    (item, change) => !item.archived && Object.keys(change).length > 0 && mutations.updateItem.mutate({ id: item.id, input: change }, ON_ERROR),
   );
   const toggle = (id: string) =>
     setUnfolded((current) => {

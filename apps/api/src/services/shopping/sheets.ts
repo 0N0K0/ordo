@@ -83,6 +83,47 @@ async function assertProducts(items: SheetItemInput[], current?: ShoppingRefs | 
 }
 
 /**
+ * Checks what the fields given of an item of a sheet or of a checklist refer to, as `assertProducts` does for a whole
+ * one: its product and category exist, and its product, category, store, storage mode and unit are not newly archived;
+ * its people, when given. The fields left as stored are not read again (those it has stay valid).
+ * @param {SheetItemInput} values Item once patched.
+ * @param {Partial<SheetItemInput>} changes Fields given.
+ * @param {ShoppingRefs} current What the item has now.
+ * @returns {Promise<void>}
+ */
+async function assertGivenItemRefs(values: SheetItemInput, changes: Partial<SheetItemInput>, current: ShoppingRefs): Promise<void> {
+  /**
+   * Value of a field when the patch gives it (else null: nothing to check).
+   * @param {keyof SheetItemInput} field Field.
+   * @param {string | null | undefined} value Value once patched.
+   * @returns {string | null} Value to check.
+   */
+  const given = (field: keyof SheetItemInput, value: string | null | undefined) => (patchGives(changes, [field]) ? (value ?? null) : null);
+  const productId = given('productId', values.productId);
+  const categoryId = given('categoryId', values.categoryId);
+  await assertExists(prisma.shoppingProduct, productId, 'Produit');
+  await assertExists(prisma.shoppingCategory, categoryId, 'Catégorie');
+  const storageId = patchGives(changes, ['perishable', 'storageId']) && values.perishable ? (values.storageId ?? null) : null;
+  await assertActiveRefs({ productId, categoryId, storeId: given('storeId', values.storeId), storageId, unitId: given('unitId', values.unitId || null) }, current);
+  if (patchGives(changes, ['memberIds', 'relationIds'])) await assertPeople(values);
+}
+
+/**
+ * Item of a sheet or of a checklist as stored, in the shape of its schema.
+ * @param {SheetItem | ChecklistItem} item Item.
+ * @returns {SheetItemInput} Item.
+ */
+const storedItem = (item: Pick<ChecklistItem, 'productId' | 'label' | 'categoryId' | 'quantity' | 'unitId' | 'note' | 'consumable'>): SheetItemInput => ({
+  productId: item.productId,
+  label: item.label,
+  categoryId: item.categoryId,
+  quantity: fromDecimal(item.quantity),
+  unitId: item.unitId,
+  note: item.note,
+  consumable: item.consumable,
+});
+
+/**
  * Loads a sheet that can be changed: NOT_FOUND, or BAD_USER_INPUT when it is archived (read only).
  * @param {string} id Sheet.
  * @returns {Promise<Sheet>} Sheet.
@@ -113,13 +154,11 @@ const itemFields = (item: SheetItemInput) => ({
   consumable: item.consumable,
 });
 /**
- * Fields of an item of a sheet: those of a checklist item, and those of the shopping items (store, link, conservation,
- * whom it is for, optional).
+ * Columns of an item of a sheet (people apart): those of a checklist item, and its store, link, conservation, optional.
  * @param {SheetItemInput} item Item.
- * @param {'connect' | 'set'} mode People connected on creation, or replacing the previous ones.
- * @returns {object} Fields.
+ * @returns {object} Columns.
  */
-const sheetItemFields = (item: SheetItemInput, mode: 'connect' | 'set') => ({
+const sheetItemColumns = (item: SheetItemInput) => ({
   ...itemFields(item),
   storeId: item.storeId ?? null,
   url: item.url ?? null,
@@ -127,8 +166,16 @@ const sheetItemFields = (item: SheetItemInput, mode: 'connect' | 'set') => ({
   // A storage mode only for what is perishable.
   storageId: item.perishable ? (item.storageId ?? null) : null,
   optional: item.optional ?? false,
-  ...peopleData(item, mode),
 });
+
+/**
+ * Fields of an item of a sheet: those of a checklist item, and those of the shopping items (store, link, conservation,
+ * whom it is for, optional).
+ * @param {SheetItemInput} item Item.
+ * @param {'connect' | 'set'} mode People connected on creation, or replacing the previous ones.
+ * @returns {object} Fields.
+ */
+const sheetItemFields = (item: SheetItemInput, mode: 'connect' | 'set') => ({ ...sheetItemColumns(item), ...peopleData(item, mode) });
 
 /**
  * Checks the categories of a sheet.
@@ -287,18 +334,22 @@ export async function addSheetProducts(sheetId: string, productIds: string[]): P
 }
 
 /**
- * Changes an item of a sheet.
+ * Changes some fields of an item of a sheet (`undefined`: unchanged), checked as the whole item; only what the fields
+ * given refer to is checked again, and only those fields are written (its storage mode with whether it perishes).
  * @param {string} id Item.
- * @param {SheetItemInput} input Item.
+ * @param {Partial<SheetItemInput>} changes Fields given.
  * @returns {Promise<SheetItem>} Item.
  */
-export async function updateSheetItem(id: string, input: SheetItemInput): Promise<SheetItem> {
-  const current = await findOrNotFound(prisma.sheetItem, id, 'Élément');
+export async function updateSheetItem(id: string, changes: Partial<SheetItemInput>): Promise<SheetItem> {
+  const current = await orNotFound(prisma.sheetItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
   await assertNotArchived('SHEET', current.sheetId);
-  const data = parseInput(sheetItemSchema, input);
-  await assertProducts([data], current);
-  await assertPeople(data);
-  return prisma.sheetItem.update({ where: { id }, data: sheetItemFields(data, 'set') });
+  const stored = { ...storedItem(current), storeId: current.storeId, url: current.url, perishable: current.perishable, storageId: current.storageId, optional: current.optional, ...peopleIds(current) };
+  const { values } = checkedPatch(sheetItemSchema, stored, changes);
+  await assertGivenItemRefs(values, changes, current);
+  return prisma.sheetItem.update({
+    where: { id },
+    data: { ...givenColumns(sheetItemColumns(values), changes, [['perishable', 'storageId']]), ...(patchGives(changes, ['memberIds', 'relationIds']) && peopleData(values, 'set')) },
+  });
 }
 
 /**
@@ -818,22 +869,25 @@ export async function addChecklistItem(listId: string, input: SheetItemInput): P
 }
 
 /**
- * Changes an item of a checklist; ticked, the stock follows a change of its product, quantity or « consommable ».
+ * Changes some fields of an item of a checklist (`undefined`: unchanged), checked as the whole item; only what the
+ * fields given refer to is checked again, and only those fields are written. Ticked, the stock follows a change of its
+ * product, quantity or « consommable ».
  * @param {string} id Item.
- * @param {SheetItemInput} input Item.
+ * @param {Partial<SheetItemInput>} changes Fields given.
  * @returns {Promise<ChecklistItem>} Item.
  */
-export async function updateChecklistItem(id: string, input: SheetItemInput): Promise<ChecklistItem> {
+export async function updateChecklistItem(id: string, changes: Partial<SheetItemInput>): Promise<ChecklistItem> {
   const current = await findListItem(id);
   await assertChecklistsOpen({ id: current.listId });
-  const data = parseInput(checklistItemSchema, input);
-  await assertProducts([data], current);
-  const stockFields = current.productId !== data.productId || fromDecimal(current.quantity) !== data.quantity || current.consumable !== data.consumable;
-  if (!current.checkedAt || !stockFields) return prisma.checklistItem.update({ where: { id }, data: itemFields(data) });
+  const { values } = checkedPatch(checklistItemSchema, storedItem(current), changes);
+  await assertGivenItemRefs(values, changes, current);
+  const data = givenColumns(itemFields(values), changes);
+  const stockFields = current.productId !== values.productId || fromDecimal(current.quantity) !== values.quantity || current.consumable !== values.consumable;
+  if (!current.checkedAt || !stockFields) return prisma.checklistItem.update({ where: { id }, data });
   // Ticked: what it took out of the stock is given back, then what it now takes goes out.
   return prisma.$transaction(async (tx) => {
     await releaseChecklistStock(tx, [id]);
-    const updated = await tx.checklistItem.update({ where: { id }, data: itemFields(data) });
+    const updated = await tx.checklistItem.update({ where: { id }, data });
     await syncChecklistStock(tx, [id], true);
     return updated;
   });

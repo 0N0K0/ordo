@@ -4,7 +4,7 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { Anchor, Badge, Checkbox, Group, Paper, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { shoppingDeliverySchema, type ShoppingDeliveryInput } from '@ordo/shared';
-import { ArrowSquareOutIcon, CheckIcon, PackageIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon, PackageIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
@@ -18,7 +18,8 @@ import { AddressInput, type AddressValue } from '../../geo/components/AddressInp
 import { useStockMutations } from '../../stock/api';
 import { useStockProposal } from '../../stock/hooks/use-stock-proposal';
 import { useShoppingLists, type ShoppingList } from '../api';
-import { deliveryWindow } from '../lib/delivery-format';
+import { DELIVERY_RECEIVED_STATES, deliveryWindow } from '../lib/delivery-format';
+import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { countOf } from '../../../lib/text';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { formRange } from '../../../components/inputs/date-range';
@@ -208,26 +209,24 @@ function OrderFields({ list }: { list: ShoppingList }) {
                       )}
                     </Stack>
                     <Group gap={2} wrap="nowrap">
-                      <IconAction
-                        label={delivery.receivedAt ? 'Pas encore réceptionnée' : 'Réceptionnée (ses éléments achetés)'}
-                        variant={delivery.receivedAt ? 'light' : 'subtle'}
-                        color={delivery.receivedAt ? 'green' : 'gray'}
-                        item={delivery.label || 'Livraison'}
-                        onClick={() =>
+                      <StateButton
+                        {...DELIVERY_RECEIVED_STATES}
+                        value={Boolean(delivery.receivedAt)}
+                        label={delivery.label || 'Livraison'}
+                        loading={setDeliveryReceived.isPending && setDeliveryReceived.variables?.id === delivery.id}
+                        onChange={(received) =>
                           setDeliveryReceived.mutate(
-                            { id: delivery.id, received: !delivery.receivedAt },
+                            { id: delivery.id, received },
                             {
                               onSuccess: (ids) => {
-                                if (!delivery.receivedAt) notifySuccess('Livraison réceptionnée.');
+                                if (received) notifySuccess('Livraison réceptionnée.');
                                 propose(list.items.filter((item) => ids.includes(item.id)));
                               },
                               ...ON_ERROR,
                             },
                           )
                         }
-                      >
-                        <CheckIcon aria-hidden />
-                      </IconAction>
+                      />
                       <IconAction
                         label="Modifier"
                         aria-label="Modifier la livraison"

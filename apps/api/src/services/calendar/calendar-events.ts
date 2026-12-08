@@ -54,6 +54,7 @@ import {
   shiftedSeries,
   storedRecurrence,
   shiftedRoutineLink,
+  shiftedRoutineLinks,
   linkedEventOccurrence,
   occurrencesShowing,
   postponedRestoreRefusal,
@@ -1126,8 +1127,15 @@ async function pruneEventExceptions(id: string, client: Prisma.TransactionClient
 export async function patchCalendarEvent(id: string, changes: Partial<CalendarEventInput>, confirmLoss?: boolean): Promise<EventOccurrence[]> {
   const event = await findEventWithRelations(id);
   if (eventRhythm(event)) throw clientError('BAD_USER_INPUT', 'Un évènement récurrent se modifie pour les occurrences choisies : cette occurrence, celle-ci et les suivantes, ou toutes.');
-  const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
-  const saved = await updateCalendarEvent(id, { ...seriesInput(event, formatDay(event.startDate)), ...given }, 'ALL', null, confirmLoss, null, undefined, new Set(Object.keys(given)));
+  const given: Partial<CalendarEventInput> = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+  const stored = seriesInput(event, formatDay(event.startDate));
+  // Moved to other days without its links given: its links move with it, those out of its new days dropped.
+  if ((given.startDate !== undefined || given.endDate !== undefined) && given.routineLinks === undefined) {
+    const startDate = given.startDate ?? stored.startDate;
+    const endDate = given.endDate ?? stored.endDate;
+    given.routineLinks = shiftedRoutineLinks(stored.routineLinks ?? [], daysBetween(stored.startDate, startDate), startDate, endDate);
+  }
+  const saved = await updateCalendarEvent(id, { ...stored, ...given }, 'ALL', null, confirmLoss, null, undefined, new Set(Object.keys(given)));
   return (await eventOccurrences(formatDay(saved.startDate), formatDay(saved.endDate))).filter((occurrence) => occurrence.eventId === id);
 }
 
@@ -1996,7 +2004,7 @@ async function changeEventException(id: string, change: EventExceptionChange): P
       startTime: allDay ? null : change.startTime,
       endTime: allDay ? null : change.endTime,
       // Moved with it, those of its new days only (as from its panel).
-      routineLinks: shown.routineLinks.map((link) => shiftedRoutineLink(link, link.shownDate, shift)).filter((link) => link.shownDate >= startDate && link.shownDate <= endDate),
+      routineLinks: shiftedRoutineLinks(shown.routineLinks, shift, startDate, endDate),
     },
     'THIS',
     change.date,

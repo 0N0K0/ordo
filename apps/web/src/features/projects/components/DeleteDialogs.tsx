@@ -5,6 +5,21 @@ import { CascadeChoice, DestructiveActions, DestructiveRisks } from '../../../co
 import { useDeleteClient, useDeleteProject, type Client, type Project } from '../api';
 import { countWith } from '../../../lib/text';
 
+/**
+ * What a deleted project takes along and what leaves it (the same for a project and for the projects of a client):
+ * the sentence of its confirmation.
+ * @param {boolean} many Several projects (« leurs » instead of « ses »).
+ * @returns {string} Sentence.
+ */
+function projectLosses(many: boolean): string {
+  const [its, it] = many ? ['Leurs', 'eux'] : ['Ses', 'lui'];
+  return (
+    `${its} jalons, sprints, lien GitHub, vues de tâches, tableaux de bord, ressources, copies de mails et temps passés rattachés à rien d’autre (non facturés) sont supprimés avec ${it}. ` +
+    `${its} tâches ne sont pas supprimées : elles sortent ${many ? 'des projets' : 'du projet'} et perdent leur numéro, leur jalon, leurs sprints, leur lien GitHub et leurs liens avec les tâches restées dans un projet ; ` +
+    `${many ? 'leurs' : 'ses'} routines, évènements, alarmes, fiches, autres temps passés, documents de facturation et mouvements de trésorerie restent, sans projet.`
+  );
+}
+
 interface DeleteClientDialogProps {
   client: Client;
   projectCount: number;
@@ -36,9 +51,11 @@ export function DeleteClientDialog({ client, projectCount, onDone }: DeleteClien
 
   return (
     <Stack gap="md">
-      <DestructiveRisks>Le client « {client.name} » sera supprimé définitivement. Pour le retirer de la liste sans perdre ses données, archivez-le plutôt.</DestructiveRisks>
+      <DestructiveRisks>
+        Le client « {client.name} »{mode === 'delete' && projectCount > 0 ? ` et ${countWith(projectCount, 'projet', ['son', 'ses'])} (avec leurs sous-projets) seront supprimés` : ' sera supprimé'}{' '}
+        définitivement.{mode === 'delete' && projectCount > 0 && ` ${projectLosses(true)}`} Pour le retirer de la liste sans perdre ses données, archivez-le plutôt.
+      </DestructiveRisks>
       {projectCount > 0 && <CascadeChoice label={`Que faire de ${countWith(projectCount, 'projet', ['son', 'ses'])} ?`} keepLabel="Les conserver, sans client" value={mode} onChange={setMode} />}
-      {mode === 'delete' && projectCount > 0 && <DestructiveRisks>Leurs tâches ne sont pas supprimées : elles sortent des projets, sans numéro, jalon, sprints ni lien GitHub.</DestructiveRisks>}
       <DestructiveActions onConfirm={handleConfirm} onCancel={() => onDone(false)} loading={deleteClient.isPending} />
     </Stack>
   );
@@ -77,8 +94,7 @@ export function DeleteProjectDialog({ project, subProjectCount, onDone }: Delete
     <Stack gap="md">
       <DestructiveRisks>
         Le projet « {project.label} »{subProjectCount > 0 && ` et ${countWith(subProjectCount, 'sous-projet', ['son', 'ses'])}`} {subProjectCount > 0 ? 'seront supprimés' : 'sera supprimé'}{' '}
-        définitivement. Ses tâches ne sont pas supprimées : elles sortent du projet et perdent leur numéro, leur jalon, leurs sprints, leur lien GitHub et leurs liens avec
-        les tâches restées dans un projet. Pour {subProjectCount > 0 ? 'les' : 'le'} retirer de la liste sans perdre de données, {subProjectCount > 0 ? 'archivez-les' : 'archivez-le'} plutôt.
+        définitivement. {projectLosses(subProjectCount > 0)} Pour {subProjectCount > 0 ? 'les' : 'le'} retirer de la liste sans perdre de données, {subProjectCount > 0 ? 'archivez-les' : 'archivez-le'} plutôt.
       </DestructiveRisks>
       <DestructiveActions onConfirm={handleConfirm} onCancel={() => onDone(false)} loading={deleteProject.isPending} />
     </Stack>

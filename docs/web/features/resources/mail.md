@@ -211,7 +211,7 @@ Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `col
 
 ### `components/ScheduledMailsList.tsx`
 
-- `ScheduledMailsList()` : liste des envois programmés (objet, destinataires, boîte, statut, erreur) avec « Envoyer maintenant » et « Annuler l’envoi (retour aux brouillons) » ; état vide. Utilisé par `MailPage`.
+- `ScheduledMailsList()` : liste des envois programmés (objet, destinataires « À » s’il y en a, boîte, statut, erreur) avec « Envoyer maintenant » et « Annuler l’envoi (retour aux brouillons) », désactivés avec leur raison en infobulle pour une boîte archivée ; état vide. Utilisé par `MailPage`.
 
 ### `components/SignatureForm.tsx`
 

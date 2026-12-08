@@ -44,7 +44,7 @@ La requête `currentWorkspaceId` rend l’espace retenu. Côté web, la fenêtre
 - `kind` : `PRO` ou `PERSO`.
 - Le nouvel espace va à la fin du sélecteur.
 - La création, sa mise en place et ses contextes partagés forment une seule transaction, sous le verrou de création (`pg_advisory_xact_lock`) : personne ne voit un espace à moitié mis en place, et un échec n’en laisse aucun.
-- Mise en place (`setUpWorkspace`), aussi rejouée à chaque modification :
+- Mise en place (`setUpWorkspace`), aussi rejouée à chaque changement de type :
   - un contributeur « Moi » pour **chaque** utilisateur qui n’en a pas encore (`ensureMeContributor`) ;
   - un agenda par défaut (`resolveCalendarId`) ;
   - pour un espace PRO : un statut de suivi pour chaque catégorie de suivi des documents, ceux déjà présents conservés (`ensureDocumentStatuses`) ;
@@ -53,9 +53,10 @@ La requête `currentWorkspaceId` rend l’espace retenu. Côté web, la fenêtre
 
 ## Modification
 
-`updateWorkspace(id, { label, kind })` :
+`updateWorkspace(id, { label?, kind? })` (`WorkspacePatch`) :
 
-- Mêmes validations qu’à la création ; espace introuvable : « Espace introuvable. ».
+- Les champs changés seulement (libellé ou type), vérifiés comme l’espace entier, avec les mêmes validations qu’à la création ; seuls les champs donnés sont écrits ; espace introuvable : « Espace introuvable. ».
+- Un type qui change vraiment refait la mise en place de l’espace (ci-dessus) ; un libellé seul, ou le même type, rien d’autre.
 - Passer de PRO à PERSO est refusé si l’espace a au moins un client, un document comptable ou un document importé, un article du catalogue (archivé compris) ou une fiche société (nommée, ou avec un logo : la fiche vide créée à sa première lecture ne compte pas). Le message nomme ce qui reste, dans cet ordre : « Cet espace a <…> : il ne peut pas devenir personnel. », avec « des clients », « des documents de facturation » (documents comptables et documents importés), « des articles du catalogue », « une fiche société », séparés par des virgules et « et » avant le dernier (ex. « Cet espace a des clients et une fiche société : il ne peut pas devenir personnel. »).
 - Ne sont pas comptés, et restent en passant en personnel : les compteurs de numérotation des documents (`DocumentSequence`, réglage de la facturation, masqué en PERSO, repris s’il redevient PRO) ; les catégories de trésorerie des paiements de factures et des remboursements d’avoirs (portées par la fiche société, réglage masqué en PERSO ; sans document, rien n’y est prévu) ; les graphiques des tableaux de bord qui lisent la facturation (dessinés vides, sans document ; voir [Écarts relevés](../../discrepancies.md#comportements-à-confirmer)).
 - Passer de PERSO à PRO est toujours possible ; la mise en place crée alors les statuts de suivi.
