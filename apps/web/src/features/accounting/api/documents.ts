@@ -34,6 +34,7 @@ graphql(`
     clientId
     clientName
     projectId
+    collectionAccountId
     label
     totalNet
     totalGross
@@ -296,6 +297,16 @@ const SetDocumentProject = graphql(`
     setAccountingDocumentProject(id: $id, projectId: $projectId)
   }
 `);
+const SetDocumentCollectionAccount = graphql(`
+  mutation SetAccountingDocumentCollectionAccount($id: ID!, $accountId: ID) {
+    setAccountingDocumentCollectionAccount(id: $id, accountId: $accountId)
+  }
+`);
+const SetImportedCollectionAccount = graphql(`
+  mutation SetImportedDocumentCollectionAccount($id: ID!, $accountId: ID) {
+    setImportedDocumentCollectionAccount(id: $id, accountId: $accountId)
+  }
+`);
 const SetImportedProject = graphql(`
   mutation SetImportedDocumentProject($id: ID!, $projectId: ID) {
     setImportedDocumentProject(id: $id, projectId: $projectId)
@@ -474,6 +485,10 @@ export function useDocumentMutations() {
     addAttachments: useAccountingMutation(async (variables: { id: string; files: File[] }) => (await execute(AddAttachments, variables)).addAccountingAttachments),
     removeAttachment: useAccountingMutation(async (attachmentId: string) => (await execute(RemoveAttachment, { attachmentId })).removeAccountingAttachment),
     setProject: useAccountingMutation(async (variables: { id: string; projectId: string | null }) => (await execute(SetDocumentProject, variables)).setAccountingDocumentProject),
+    // Its account of collection (« Compte d'encaissement »), final documents included; null: none.
+    setCollectionAccount: useAccountingMutation(
+      async (variables: { id: string; accountId: string | null }) => (await execute(SetDocumentCollectionAccount, variables)).setAccountingDocumentCollectionAccount,
+    ),
   };
 }
 
@@ -536,6 +551,7 @@ graphql(`
     clientId
     clientName
     projectId
+    collectionAccountId
     label
     totalNet
     totalVat
@@ -652,5 +668,9 @@ export function useImportedDocumentMutations() {
     setStatus: useAccountingMutation(async (variables: { id: string; statusId: string | null }) => (await execute(SetImportedTrackingStatus, variables)).setImportedDocumentTrackingStatus),
     markSent: useAccountingMutation(async (variables: { id: string; date: string; via: string; statusId: string }) => (await execute(MarkImportedSent, variables)).markImportedDocumentSent),
     setProject: useAccountingMutation(async (variables: { id: string; projectId: string | null }) => (await execute(SetImportedProject, variables)).setImportedDocumentProject),
+    // Its account of collection (« Compte d'encaissement »); null: none.
+    setCollectionAccount: useAccountingMutation(
+      async (variables: { id: string; accountId: string | null }) => (await execute(SetImportedCollectionAccount, variables)).setImportedDocumentCollectionAccount,
+    ),
   };
 }

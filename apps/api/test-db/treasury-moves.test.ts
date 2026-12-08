@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { createDocument, defaultFields, finalizeDocument } from '../src/services/accounting/accounting-documents';
 import { recordPayment } from '../src/services/accounting/document-tracking';
+import { updateClientDetails } from '../src/services/accounting/client-parties';
+import { updateCompanyProfile } from '../src/services/accounting/company';
+import { DEMO_COMPANY_PROFILE, legalIds } from '../prisma/fixtures/accounting';
 import { createClient } from '../src/services/projects/clients';
 import { createAccount, deleteEntry, realizeForecast, treasuryProjection, updateEntry } from '../src/services/treasury/treasury';
 import { groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
@@ -94,7 +97,20 @@ describe('mettre dans une répartition', () => {
   it('links to the entries moved go to their lines; the target keeps the documents settled, paid still', async () => {
     await runInWorkspace(workspace, async () => {
       const accountId = await account();
+      await updateCompanyProfile(DEMO_COMPANY_PROFILE);
       const client = await createClient({ name: 'Boulangerie Martin', color: '#fab005', icon: null });
+      await updateClientDetails(client.id, {
+        kind: 'COMPANY',
+        firstName: null,
+        lastName: null,
+        address: { lines: ['3 rue de la Paix'], postalCode: '69001', city: 'Lyon', region: '', country: 'FR' },
+        email: 'contact@exemple.fr',
+        phones: [],
+        website: null,
+        ...legalIds('84123456'),
+        vatNumber: null,
+        activityCode: null,
+      });
       const invoice = await createDocument('INVOICE', {
         ...(await defaultFields('INVOICE', client.id, '2026-11-02')),
         label: 'Maquettes',

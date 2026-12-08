@@ -19,6 +19,7 @@ import { AmountInput } from '../../../components/inputs/AmountInput';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { ClientSelect } from '../../projects/components/ClientSelect';
+import { AccountSelectField } from '../../treasury/components/AccountSelectField';
 
 interface FormValues extends Record<string, unknown> {
   type: AccountingDocumentType;
@@ -103,7 +104,8 @@ const importedOf = (data: ImportedDocument[] | ImportedDocument | null): readonl
 
 /**
  * Import of a quote or an invoice issued before Ordo: type, number, dates, client, project, totals and file.
- * Its lines are not imported: the file is the document. A new import is a form with « Importer »; an existing one, its
+ * Its lines are not imported: the file is the document. An invoice or a credit note has its account of collection
+ * (« Compte d'encaissement », saved on its own as soon as chosen; a new one takes the account by default). A new import is a form with « Importer »; an existing one, its
  * panel, saves each field as soon as it changes, that field only (texts and amounts on leaving them, `useFieldSave`),
  * a file chosen too, the one of the cache followed; archived, it is read only.
  * @param {{ document?: ImportedDocument, onDone: () => void }} props Component props.
@@ -111,7 +113,7 @@ const importedOf = (data: ImportedDocument[] | ImportedDocument | null): readonl
  */
 export function ImportedDocumentForm({ document, onDone }: { document?: ImportedDocument; onDone: () => void }) {
   const { data: workspace } = useProjectTree();
-  const { create, update } = useImportedDocumentMutations();
+  const { create, update, setCollectionAccount } = useImportedDocumentMutations();
   const base = useAppForm<FormValues>({
     initialValues: importedValues(document),
     schema: importedDocumentSchema,
@@ -220,6 +222,17 @@ export function ImportedDocumentForm({ document, onDone }: { document?: Imported
               label="Déjà réglée hors trésorerie"
               description="Décochez pour l’attendre dans le prévisionnel et le rattacher aux mouvements de trésorerie qui le règlent."
               {...form.getInputProps('settled', { type: 'checkbox' })}
+            />
+          )}
+          {/* A new one takes the account of collection by default; a quote has none. */}
+          {current && values.type !== 'QUOTE' && (
+            <AccountSelectField
+              label="Compte d’encaissement"
+              placeholder="Aucun"
+              value={current.collectionAccountId ?? null}
+              save={(accountId) => setCollectionAccount.mutateAsync({ id: current.id, accountId })}
+              done="Compte d’encaissement enregistré."
+              readOnly={readOnly}
             />
           )}
           {!document && <FormActions onCancel={onDone} submitLabel="Importer" submitIcon={<FileArrowUpIcon aria-hidden />} loading={create.isPending} />}

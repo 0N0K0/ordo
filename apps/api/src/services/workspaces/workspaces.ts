@@ -247,6 +247,8 @@ export async function deleteWorkspace(id: string): Promise<void> {
       await tx.treasuryEntry.deleteMany();
       await tx.accountingDocument.updateMany({ data: { sourceId: null } });
       await tx.accountingDocument.deleteMany();
+      // An account an imported document is collected on is not deleted before it.
+      await tx.importedDocument.updateMany({ data: { collectionAccountId: null } });
     }),
   );
   await unscopedPrisma.workspace.delete({ where: { id } });

@@ -13,14 +13,13 @@ import { BlockSkeleton, DetailSkeleton } from '../../../components/feedback/Skel
 import { useEntryCellSave, useEntryDuplicate } from '../lib/entry-values';
 
 import { SettingsSection } from '../../../components/settings/SettingsSection';
-import { Anchor, Badge, Button, Group, Popover, SegmentedControl, SimpleGrid, Stack, Text } from '@mantine/core';
-import { AreaChart } from '@mantine/charts';
+import { Anchor, Badge, Button, ColorSwatch, Group, Popover, SegmentedControl, Select, SimpleGrid, Stack, Text, useMantineTheme } from '@mantine/core';
 import { MonthPicker, YearPicker } from '@mantine/dates';
 import { addDays, CALENDAR_SCALE_OPTIONS, mapById, calendarEnd, type CalendarScale, calendarStart, shiftCalendar, sumOf } from '@ordo/shared';
 import { ArrowsSplitIcon, BankIcon, CalendarPlusIcon, CheckIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { archiveEntry, useSetArchived, unarchived } from '../../../lib/archive';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableText } from '../../../components/data-table/cells/EditableCells';
@@ -32,7 +31,6 @@ import { parisToday } from '../../../lib/dates';
 import {
   treasuryKey,
   useForecastEntries,
-  useTreasuryAccounts,
   useTreasuryProjection,
   type ForecastEntry,
   type ProjectionItem,
@@ -70,17 +68,50 @@ import { useRecurringInvoices } from '../../accounting/api/documents';
 import { useRecurringOccurrenceMenu } from '../../accounting/hooks/use-recurring-occurrence-menu';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
 import { useActiveWorkspace } from '../../workspaces/api';
+import { itemSelectProps } from '../../../components/items/item-look';
+import { StackedValues } from '../../../components/data-table/cells/StackedValues';
+import { BalanceChart } from '../components/BalanceChart';
+import { Refreshing } from '../../../components/feedback/Refreshing';
+import { chosenAccountId, shownItems } from '../lib/account-balances';
+import { useShownAccounts } from '../hooks/use-shown-accounts';
 
 /** No account yet. */
 const NO_ACCOUNTS: TreasuryAccount[] = [];
 
+/** Search parameter of the account chosen on the page (none: all open accounts). */
+const ACCOUNT_PARAM = 'account';
+
 /**
- * Key figure of the treasury: an amount (orange below zero, as money out).
- * @param {{ label: string, value: number, hint?: string, color?: string }} props Component props.
+ * Key figure of the treasury: an amount (orange below zero, as money out); a skeleton while it first loads.
+ * @param {{ label: string, value: number, hint?: string, color?: string, details?: ReactNode, loading?: boolean }} props Component props.
  * @returns {JSX.Element} Tile.
  */
-function AmountTile({ label, value, hint, color }: { label: string; value: number; hint?: string; color?: string }) {
-  return <StatTile label={label} value={fmt.money(value)} hint={hint} valueColor={color ?? (value < 0 ? signedColor(value) : undefined)} />;
+function AmountTile({ label, value, hint, color, details, loading }: { label: string; value: number; hint?: string; color?: string; details?: ReactNode; loading?: boolean }) {
+  return <StatTile label={label} value={fmt.money(value)} hint={hint} valueColor={color ?? (value < 0 ? signedColor(value) : undefined)} details={details} loading={loading} />;
+}
+
+/**
+ * Balance of each account under the total, one under the other: its color, its label and its balance (orange below
+ * zero).
+ * @param {{ balances: { id: string, label: string, color: string, balance: number }[] }} props Component props.
+ * @returns {JSX.Element} Lines.
+ */
+function AccountBalanceLines({ balances }: { balances: { id: string; label: string; color: string; balance: number }[] }) {
+  return (
+    <StackedValues>
+      {balances.map((account) => (
+        <Group key={account.id} gap={6} wrap="nowrap">
+          <ColorSwatch color={account.color} size={8} withShadow={false} />
+          <Text size="xs" truncate>
+            {account.label}
+          </Text>
+          <Text size="xs" fw={600} c={account.balance < 0 ? signedColor(account.balance) : undefined} style={{ whiteSpace: 'nowrap' }}>
+            {fmt.money(account.balance)}
+          </Text>
+        </Group>
+      ))}
+    </StackedValues>
+  );
 }
 
 type Dialog = { kind: 'entry'; entry?: TreasuryEntry | ForecastEntry; status?: 'ACTUAL' | 'FORECAST' } | { kind: 'realize'; item: ProjectionItem } | null;
@@ -110,8 +141,16 @@ export function TreasuryPage() {
   const periodLast = calendarEnd(scale, periodFirst);
   // The forecast (expected movements) always reaches a year ahead, whatever the period shown.
   const until = periodLast > addDays(today, 365) ? periodLast : addDays(today, 365);
-  const { data: accounts, isPending: accountsPending } = useTreasuryAccounts();
-  const { data: projection, isPending: projectionPending } = useTreasuryProjection({ today, from, until });
+  // Each account in the color it has everywhere (its avatar, its balance, its curve).
+  const { accounts: stored, colors, isPending: accountsPending } = useShownAccounts();
+  // Read by the display bricks (selects, chips of the columns) in the color they have everywhere.
+  const accounts = stored && shownItems(stored);
+  // Account shown (the address keeps it): its balance, curve, forecast and entries; none: all open accounts.
+  const [accountParam, setAccountParam] = useSearchParam(ACCOUNT_PARAM);
+  const accountId = chosenAccountId(accounts ?? NO_ACCOUNTS, accountParam);
+  // The balance and the curve of each account: for all accounts only.
+  const { data: projection, isPending: projectionPending, isPlaceholderData: refreshing } = useTreasuryProjection({ today, from, until, accountId, perAccount: accountId === null }, !accountsPending);
+  const theme = useMantineTheme();
   // A personal workspace has no invoicing: nothing to cash in, no due date passed.
   const { perso } = useActiveWorkspace();
   const { data: forecasts } = useForecastEntries();
@@ -243,36 +282,63 @@ export function TreasuryPage() {
   // Balance at the end of the period (actual for a past year).
   const shown = (projection?.series ?? []).filter((point) => point.date >= from && point.date <= periodLast);
   const end = shown.at(-1);
-  // One row per day: actual and forecast curves meet today.
-  const chart = new Map<string, { date: string; Réel?: number; Prévu?: number }>();
-  for (const point of (projection?.series ?? []).filter((item) => item.date >= from && item.date <= periodLast)) {
-    const row = chart.get(point.date) ?? { date: point.date };
-    if (point.forecast) row.Prévu = point.balance;
-    else row.Réel = point.balance;
-    chart.set(point.date, row);
-  }
+  // All accounts: each one has its balance under the total and its curve, in its color (the same everywhere).
+  const looks = new Map(accounts.map((account) => [account.id, { label: account.label, color: colors.get(account.id) ?? theme.colors.gray[6] }]));
+  // One open account only: its curve is the total, drawn once.
+  const perAccount = accountId || (projection?.accounts.length ?? 0) < 2 ? null : (projection?.accounts ?? null);
+  // A personal workspace has no invoicing.
+  const invoices = !perso;
   return (
     <Stack gap="md">
-      <PageHeader title={PAGES.treasury.label} />
-      <SimpleGrid cols={{ base: 1, xs: 2, md: perso ? 2 : 4 }} spacing="md">
-        <AmountTile label="Solde aujourd’hui" value={projection?.balance ?? 0} hint={countOf(unarchived(accounts).length, 'compte')} />
-        {!perso && (
+      <PageHeader
+        title={PAGES.treasury.label}
+        actions={
+          <Select
+            size="xs"
+            w={220}
+            aria-label="Compte"
+            placeholder="Tous les comptes"
+            clearable
+            {...itemSelectProps(accounts, accountId)}
+            value={accountId}
+            onChange={setAccountParam}
+          />
+        }
+      />
+      {/* The figures of before stay, dimmed, while those of another account or period load. */}
+      <Refreshing active={refreshing}>
+      <SimpleGrid cols={{ base: 1, xs: 2, md: invoices ? 4 : 2 }} spacing="md">
+        <AmountTile
+          label="Solde aujourd’hui"
+          value={projection?.balance ?? 0}
+          loading={projectionPending}
+          hint={accountId ? undefined : countOf(unarchived(accounts).length, 'compte')}
+          details={
+            perAccount ? (
+              <AccountBalanceLines balances={perAccount.map((account) => ({ id: account.accountId, label: '', color: 'gray', ...looks.get(account.accountId), balance: account.balance }))} />
+            ) : undefined
+          }
+        />
+        {invoices && (
           <>
-            <AmountTile label="À encaisser" value={receivable} hint="Factures validées non réglées" color="blue" />
+            <AmountTile label="À encaisser" value={receivable} hint="Factures validées non réglées" color="blue" loading={projectionPending} />
             <AmountTile
               label="En retard"
               value={sumOf(late, (item) => item.amount)}
               hint={`${countOf(late.length, 'échéance')} ${plural(late.length, 'dépassée')}`}
               color={late.length ? LATE_COLOR : undefined}
+              loading={projectionPending}
             />
           </>
         )}
         <AmountTile
           label={`${end?.forecast === false ? 'Solde au' : 'Solde prévu au'} ${end ? fmt.day(end.date) : '—'}`}
           value={end?.balance ?? 0}
+          loading={projectionPending}
           hint={lowest ? `Point bas ${fmt.money(lowest.balance)} le ${fmt.day(lowest.date)}` : undefined}
         />
       </SimpleGrid>
+      </Refreshing>
 
       <SettingsSection
         title="Évolution du solde"
@@ -330,31 +396,17 @@ export function TreasuryPage() {
         {projectionPending ? (
           <BlockSkeleton height={11} />
         ) : (
-          <AreaChart
-            h={264}
-            data={[...chart.values()]}
-            dataKey="date"
-            curveType="stepAfter"
-            withGradient
-            connectNulls={false}
-            withDots={false}
-            series={[
-              { name: 'Réel', color: 'blue.6' },
-              { name: 'Prévu', color: 'grape.5', strokeDasharray: '5 5' },
-            ]}
-            xAxisProps={{ tickFormatter: (value: string) => fmt.dayShort(value), minTickGap: 40 }}
-            valueFormatter={(value) => fmt.money(value)}
-            referenceLines={[{ y: 0, color: 'red.5' }]}
-            yAxisProps={{ width: 90 }}
-          />
+          <Refreshing active={refreshing}>
+            <BalanceChart series={projection?.series ?? []} accounts={perAccount} labels={looks} from={from} last={periodLast} />
+          </Refreshing>
         )}
       </SettingsSection>
 
       <PageTabs
         value={tab}
         onChange={(value) =>
-          // The settings sidebar stays as it is.
-          setTab(value, { [SETTINGS_PARAM]: settingsParam }, { only: true })
+          // The settings sidebar and the account chosen stay as they are.
+          setTab(value, { [SETTINGS_PARAM]: settingsParam, [ACCOUNT_PARAM]: accountId }, { only: true })
         }
         keepMounted={false}
       >
@@ -524,7 +576,7 @@ export function TreasuryPage() {
         </PageTabs.Panel>
 
         <PageTabs.Panel value="entries">
-          <EntriesPanel accounts={accounts} onEdit={(entry) => openDialog({ kind: 'entry', entry })} onDuplicate={duplicateEntry} actions={newEntry} />
+          <EntriesPanel accounts={accounts} accountId={accountId} onEdit={(entry) => openDialog({ kind: 'entry', entry })} onDuplicate={duplicateEntry} actions={newEntry} />
         </PageTabs.Panel>
 
         <PageTabs.Panel value="budgets">

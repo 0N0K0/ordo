@@ -82,6 +82,7 @@ builder.prismaObject('AccountingDocument', {
     serviceId: t.exposeID('serviceId', { nullable: true }),
     contactId: t.exposeID('contactId', { nullable: true }),
     projectId: t.exposeID('projectId', { nullable: true }),
+    collectionAccountId: t.exposeID('collectionAccountId', { nullable: true, description: 'Account it is to be collected on (invoices and credit notes; not printed).' }),
     sourceId: t.exposeID('sourceId', { nullable: true }),
     sourceNumber: t.string({ nullable: true, select: { source: { select: { number: true } } }, resolve: (document) => document.source?.number ?? null }),
     importedSourceId: t.exposeID('importedSourceId', { nullable: true, description: 'Imported quote a deposit invoice was made from.' }),
@@ -159,6 +160,7 @@ builder.prismaObject('ImportedDocument', {
       resolve: (document) => document.client?.name ?? document.clientName ?? '',
     }),
     projectId: t.exposeID('projectId', { nullable: true }),
+    collectionAccountId: t.exposeID('collectionAccountId', { nullable: true, description: 'Account an imported invoice or credit note is to be collected on.' }),
     label: t.exposeString('label', { nullable: true }),
     ...documentTotalFields(t),
     currency: t.exposeString('currency'),
@@ -524,6 +526,16 @@ builder.mutationFields((t) => ({
     description: 'Moves a document (draft or final) to a project, or out of any.',
     args: { id: t.arg.id({ required: true }), projectId: t.arg.id() },
     resolve: (_root, { id, projectId }) => done(docs.setDocumentProject(id, projectId ?? null)),
+  }),
+  setAccountingDocumentCollectionAccount: t.boolean({
+    description: 'Chooses the account an invoice or a credit note (draft, model or final) is collected on, or none.',
+    args: { id: t.arg.id({ required: true }), accountId: t.arg.id() },
+    resolve: (_root, { id, accountId }) => done(docs.setDocumentCollectionAccount(id, accountId ?? null)),
+  }),
+  setImportedDocumentCollectionAccount: t.boolean({
+    description: 'Chooses the account an imported invoice or credit note is collected on, or none.',
+    args: { id: t.arg.id({ required: true }), accountId: t.arg.id() },
+    resolve: (_root, { id, accountId }) => done(imported.setImportedCollectionAccount(id, accountId ?? null)),
   }),
   setImportedDocumentProject: t.boolean({
     description: 'Moves an imported document to a project, or out of any.',

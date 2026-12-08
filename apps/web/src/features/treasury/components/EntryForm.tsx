@@ -16,7 +16,9 @@ import { useCachedItem } from '../../../api/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { useAccountingDocuments, useImportedDocuments } from '../../accounting/api/documents';
 import { useProjectTree } from '../../projects/api';
-import { treasuryKey, useTreasuryAccounts, useTreasuryMutations, useTreasurySettings, type ForecastEntry, type TreasuryEntry } from '../api';
+import { useShownAccounts } from '../hooks/use-shown-accounts';
+import { shownItems } from '../lib/account-balances';
+import { treasuryKey, useTreasuryMutations, useTreasurySettings, type ForecastEntry, type TreasuryEntry } from '../api';
 import { categoryOptions } from '../lib/categories';
 import { DIRECTION_OPTIONS } from '../lib/direction';
 import type { LineLink } from '../lib/lines';
@@ -130,7 +132,8 @@ interface EntryFormProps {
  * @returns {JSX.Element} Form.
  */
 export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFormProps) {
-  const { data: accounts } = useTreasuryAccounts();
+  // Shown in the color they have everywhere.
+  const { accounts } = useShownAccounts();
   const { data: settings } = useTreasurySettings();
   const { data: documentOptions } = useDocumentOptions();
   const [linked, setLinked] = useState<LinkedSummary[]>(() => [
@@ -148,7 +151,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
   const { data: documents } = useAccountingDocuments();
   const { data: imported } = useImportedDocuments();
   const { createEntry, updateEntry } = useTreasuryMutations();
-  const open = unarchived(accounts ?? [], entry?.accountId);
+  const open = shownItems(unarchived(accounts ?? [], entry?.accountId));
   const base = useAppForm<EntryValues>({
     initialValues: { ...entryValues(entry, { status, copy: false, accountId: open[0]?.id ?? '' }), ...prefill?.values },
     schema: treasuryEntrySchema,

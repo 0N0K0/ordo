@@ -129,7 +129,6 @@ Internes : `interface ImageExportSettings`, `RATIOS` (16:9, 4:3, 3:2, A4, 1:1), 
 | `NEW_CHART_LABELS`                  | Titre d’un nouveau diagramme par source.                                                                          |
 | `parseConfig(config)`               | Configuration enregistrée validée par `chartConfigSchema`, ou `defaultChartConfig()` si elle ne valide plus (cartes de `DashboardBoard`, `ChartEditor`). |
 | `MONEY_MEASURES`                    | Mesures en euros.                                                                                                 |
-| `PALETTE`                           | Couleurs Mantine des séries.                                                                                      |
 | `interface ChartSeries`             | Série : nom, couleur, pointillés, type, axe Y, pile.                                                              |
 | `interface ChartData`               | Données dessinées : lignes, séries, parts d’anneau, nombre compté (`taskCount`), `empty`, `mixed`, `percentAxis`. |
 | `interface Key`                     | Valeur d’un champ (clé, libellé, ordre, couleur).                                                                 |
@@ -140,7 +139,7 @@ Internes : `interface ImageExportSettings`, `RATIOS` (16:9, 4:3, 3:2, A4, 1:1), 
 | `bucketLabel(start, bucket)`        | « 3 nov. », « sem. 3 nov. », « nov. 2026 », « T4 2026 », « 2026 ».                                                |
 | `periodRange(period, today)`        | Bornes `[début, fin[` d’une période (calendaire, glissante via `filterPeriod`, ou nulles pour « all »).           |
 | `periodLabel(period)`               | Nom d’une période (« 12 derniers mois », « Ce mois-ci », « mars 2026 »…).                                         |
-| `aggregate(records, config, today)` | Répartit les éléments sur l’axe et les séries, mesure, cumule, complète les tranches vides ; produit `ChartData`. |
+| `aggregate(records, config, today)` | Répartit les éléments sur l’axe et les séries, mesure, cumule, complète les tranches vides ; produit `ChartData` (une série ou une part sans couleur prend `paletteColor` de son rang, `lib/chart-colors`). |
 | `calendarParts(period)`             | Échelle et ancre d’une période calendaire (année courante pour une période glissante).                            |
 
 Internes : `SERIES_NAMES` (nom de la série unique par mesure), `NONE_ORDER`, `ROLLING_LABELS`, `compareKeys`.

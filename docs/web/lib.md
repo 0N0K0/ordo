@@ -160,6 +160,12 @@ La banque de sonneries, générées en Web Audio, sans fichier (une brique commu
 - `previewRingtone(id)` : « Écouter », depuis le clic (crée l’audio au besoin) ; `null` : la sonnerie des réglages. Seul `RingtoneSelect` l’appelle (garde eslint).
 - Internes : `resumedAudio()`, `Note`, `arpeggio(...)`, `RINGTONE_NOTES` (notes et période de chaque sonnerie : carillon 880 / 1 175 / 1 568 Hz, bip carré, marimba triangle, cloche avec harmoniques, réveil alterné, harpe en arpège), `playNotes(context, destination, id)` ; variables de module `audio`, `settingsRingtone`.
 
+## Couleurs des graphiques (`chart-colors.ts`)
+
+- `CHART_PALETTE` : couleurs Mantine des séries d’un graphique sans couleur à elles (bleu, sarcelle, orange, violet, rouge, cyan, citron vert, indigo, rose, jaune).
+- `paletteColor(index)` : couleur de la série à ce rang, en recommençant après la dernière. Séries et parts des tableaux de bord (`aggregate`, `datasets`), comptes sans couleur de la trésorerie (`accountColors`). Imposé par eslint (pas d’indice ni de `.at()` écrit à la main dans `CHART_PALETTE`).
+- `REAL_LOOK`, `FORECAST_LOOK` : allure d’une courbe de solde, « Réel » (bleu) jusqu’à aujourd’hui, « Prévu » (violet, pointillés `strokeDasharray`) après. Graphique de la trésorerie (`balanceChart`) et solde des tableaux de bord (`finance-records`).
+
 ## Téléchargements (`download.ts`)
 
 - `download(content, filename)` : enregistre un fichier dans le navigateur (blob, ou data URL convertie en blob).

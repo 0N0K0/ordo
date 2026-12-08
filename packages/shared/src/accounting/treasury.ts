@@ -130,6 +130,13 @@ const treasuryUrlSchema = z
 export const TREASURY_LINE_MODES = ['AMOUNT', 'PERCENT'] as const;
 export type TreasuryLineMode = (typeof TREASURY_LINE_MODES)[number];
 
+/** Lines a split has at most. */
+export const TREASURY_LINES_MAX = 500;
+/** Refusal of a split of more lines than allowed. */
+export const TOO_MANY_LINES = `${TREASURY_LINES_MAX} lignes maximum.`;
+/** Refusal of a line linked to more lines than allowed: its other lines of the entry may all be linked to it. */
+export const TOO_MANY_LINE_LINKS = `${TREASURY_LINES_MAX} liens maximum.`;
+
 /**
  * Part of an entry: a signed amount, or a signed percentage of the entry amount; for a member, in a category and a
  * context, for a project, with its supporting documents and its links (lines of other entries, or whole entries
@@ -157,7 +164,7 @@ const treasuryEntryLineSchema = z
     /** Page about it on the internet (an online order…). */
     url: treasuryUrlSchema,
     ...linkedDocumentsFields,
-    linkedLineIds: z.array(z.string()).max(50, '50 liens maximum.').default([]),
+    linkedLineIds: z.array(z.string()).max(TREASURY_LINES_MAX, TOO_MANY_LINE_LINKS).default([]),
     linkedEntryIds: z.array(z.string()).max(50, '50 liens maximum.').default([]),
   })
   .superRefine((line, context) => {
@@ -425,10 +432,6 @@ export function forecastOccurrences(forecast: OccurringForecast, from: string, t
   return expectedOccurrences(forecast.rule, forecast.date, first, to, []).flatMap((item) => occurrence(item.date, item.amount ?? forecast.amount));
 }
 
-/** Lines a split has at most. */
-export const TREASURY_LINES_MAX = 50;
-/** Refusal of a split of more lines than allowed. */
-export const TOO_MANY_LINES = `${TREASURY_LINES_MAX} lignes maximum.`;
 /** Refusal of documents settled for more than the amount of their entry. */
 export const SETTLED_OVER_AMOUNT = 'Les documents réglés dépassent le montant du mouvement.';
 

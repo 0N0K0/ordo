@@ -12,6 +12,9 @@ import { useCompanyMutations, useCompanyProfile, useDocumentSequences, type Acco
 import { DOCUMENT_TYPE_LABELS } from '../lib/labels';
 import { parisToday, yearOfDay } from '../../../lib/dates';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
+import { useTreasuryAccounts, useTreasuryMutations } from '../../treasury/api';
+import { accountWithRole } from '../../treasury/lib/account-balances';
+import { AccountSelectField } from '../../treasury/components/AccountSelectField';
 import { ActionButton } from '../../../components/actions/ActionButton';
 
 type FormValues = CompanyProfileInput & Record<string, unknown>;
@@ -320,7 +323,29 @@ export function CompanySettings() {
         {!isPending && profile && !profile.name && <NoticeAlert kind="info">Renseignez au moins le nom de la société avant d’éditer des documents.</NoticeAlert>}
         {isPending || !profile ? <FormSkeleton fields={8} /> : <CompanyForm profile={profile} />}
       </SettingsSection>
+      <DefaultCollectionSetting />
       <NumberingSettings />
     </Stack>
+  );
+}
+
+/**
+ * Account new invoices and credit notes are collected on (their « Compte d'encaissement »), proposed by « Enregistrer un
+ * paiement » for a document without one; a role of the account, saved as soon as it is chosen.
+ * @returns {JSX.Element} Section.
+ */
+function DefaultCollectionSetting() {
+  const { data: accounts } = useTreasuryAccounts();
+  const { setDefaultCollectionAccount } = useTreasuryMutations();
+  return (
+    <SettingsSection title="Encaissement" description="Les nouvelles factures et les nouveaux avoirs sont à encaisser sur ce compte (modifiable sur chacun) ; « Enregistrer un paiement » le propose.">
+      <AccountSelectField
+        label="Compte d’encaissement par défaut"
+        placeholder="Aucun"
+        value={accountWithRole(accounts ?? [], 'defaultCollection')?.id ?? null}
+        save={(accountId) => setDefaultCollectionAccount.mutateAsync(accountId)}
+        done="Compte d’encaissement par défaut enregistré."
+      />
+    </SettingsSection>
   );
 }

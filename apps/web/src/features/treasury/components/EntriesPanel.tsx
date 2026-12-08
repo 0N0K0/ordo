@@ -57,6 +57,8 @@ function periodTotals(entries: TreasuryEntry[]) {
 
 interface EntriesPanelProps {
   accounts: TreasuryAccount[];
+  /** Account whose entries are shown (the account chosen on the page); null: all. */
+  accountId: string | null;
   onEdit: (entry: TreasuryEntry) => void;
   /** « Dupliquer » of an entry (`useEntryDuplicate`). */
   onDuplicate: DuplicateOptions<TreasuryEntry | ForecastEntry, string>;
@@ -77,12 +79,12 @@ const ENTRY_VIEWS: FirstTableView[] = [
 /**
  * Actual movements in saved views (this month, this year by month, all by default), filtered, sorted, grouped and
  * exported as every table: execution and value dates, payer or payee, category, method, documents settled and linked
- * entries; money in and out of what is shown, linked ones offset. Archived entries are hidden unless the view includes
+ * entries; of the account chosen on the page, or of all; money in and out of what is shown, linked ones offset. Archived entries are hidden unless the view includes
  * them, and read only; they still count in the balances, the projection and the statements (real money).
  * @param {EntriesPanelProps} props Component props.
  * @returns {JSX.Element} Panel.
  */
-export function EntriesPanel({ accounts, onEdit, onDuplicate, actions }: EntriesPanelProps) {
+export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions }: EntriesPanelProps) {
   // Every entry: the views choose their period and account.
   const { data: entries, isPending } = useTreasuryEntries({ from: '1900-01-01', to: '2999-12-31', accountId: null });
   const deleteEntries = useDeleteEntries();
@@ -94,7 +96,8 @@ export function EntriesPanel({ accounts, onEdit, onDuplicate, actions }: Entries
     (entries ?? []).map((entry) => entry.id),
   );
   const columns = useMemo(() => entryTableColumns(env, entryComments), [env, entryComments]);
-  const loaded = useMemo(() => (entries ?? []).filter((entry) => entry.status === 'ACTUAL'), [entries]);
+  // Every entry is loaded once: those of the account chosen are kept here (an entry moved to another account leaves at once).
+  const loaded = useMemo(() => (entries ?? []).filter((entry) => entry.status === 'ACTUAL' && (!accountId || entry.accountId === accountId)), [entries, accountId]);
   const view = useDataView({ tableKey: 'treasury-entries', getKey: (entry) => entry.id, columns, rows: loaded, title: 'Mouvements', first: ENTRY_VIEWS, archived: (entry) => entry.archived });
   // A change made on the bulk selection of a column saves each entry it fits (none: left as it is; archived ones are read only).
   const cellLabelOf = bulkCellLabels(view, (entry) => entry.label);
@@ -128,7 +131,7 @@ export function EntriesPanel({ accounts, onEdit, onDuplicate, actions }: Entries
             <ActionButton
               priority="secondary"
               icon={<FilePdfIcon aria-hidden />}
-              onClick={() => openFormPanel('Exporter le relevé des mouvements', (close) => <StatementForm accounts={accounts} accountId={null} onDone={close} />)}
+              onClick={() => openFormPanel('Exporter le relevé des mouvements', (close) => <StatementForm accounts={accounts} accountId={accountId} onDone={close} />)}
             >
               Relevé de compte (PDF)
             </ActionButton>

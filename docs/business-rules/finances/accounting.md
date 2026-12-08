@@ -95,6 +95,8 @@ Taux usuels proposés (`VAT_RATES`) : 20, 10, 5,5, 2,1, 0.
 
 À la création, la mention d’exonération de TVA de la société est copiée sur le document (`vatExemptionText`).
 
+Compte d’encaissement (`createDocument`) : un devis n’en a pas ; une facture, une facture d’acompte ou un avoir prend le compte d’encaissement par défaut (rôle `defaultCollection` d’un compte ouvert, voir [Comptes](treasury.md#comptes) ; aucun : aucun), sauf quand il est copié : un avoir fait depuis une facture prend celui de la facture, même archivé (comme ses autres champs repris : il se rembourse là où la facture s’encaisse) ; une copie (« Dupliquer »), le modèle d’une récurrente et une facture émise d’une récurrente prennent celui de leur document ou de leur modèle tant qu’il est ouvert, sinon le compte d’encaissement par défaut (`copiedCollectionAccount`).
+
 ### Échéance déduite des conditions
 
 `dueDateForTerms` (partagé) compare les conditions sans casse ni accents :
@@ -118,6 +120,7 @@ Propositions : `PAYMENT_TERMS_PRESETS`, `PAYMENT_METHOD_PRESETS`, `LATE_INTEREST
 - Suppression (`deleteDocument`) : brouillons seulement (« Seuls les brouillons peuvent être supprimés. ») et pas si d’autres documents ont été créés à partir de lui (« D’autres documents ont été créés à partir de ce brouillon. »). Lignes et pièces jointes sont supprimées avec lui (cascade). Un document définitif ne se supprime jamais ; il s’archive.
 - Duplication (`duplicateDocument`) : copie en brouillon du même type, datée du jour donné, sans échéance ; une facture d’acompte garde son devis d’origine ; refusée sur un archivé.
 - Projet (`setDocumentProject`) : changeable sur un brouillon comme sur un définitif (le projet n’est pas imprimé) ; refusé si archivé ; projet archivé refusé sauf s’il est déjà le sien.
+- Compte d’encaissement (`collectionAccountId`, `setDocumentCollectionAccount`, mutation `setAccountingDocumentCollectionAccount`) : le compte de trésorerie sur lequel une facture, une facture d’acompte ou un avoir doit être encaissé (ou remboursé). Exception au verrou d’un document définitif, comme le projet et les pièces jointes : il n’est pas imprimé et ne change rien au document légal, il se change donc sur un brouillon, sur le modèle d’une récurrente et sur un définitif. Un seul champ écrit ; refusé sur un devis (« Un devis n’est pas encaissé : seules les factures et les avoirs ont un compte d’encaissement. », sous `accountId`) et sur un archivé ; compte cherché dans l’espace (« Compte introuvable. »), un compte archivé refusé sauf s’il est déjà le sien ; `null` : aucun. Voir [Prévisionnel](treasury.md#prévisionnel).
 - Pièces jointes (`addDocumentAttachments`, `removeDocumentAttachment`) : sur brouillons et définitifs (elles ne font pas partie du document), pas sur un archivé. Voir [Fichiers et pièces jointes](../cross-cutting/files-and-attachments.md).
 
 ## Temps facturé
@@ -244,7 +247,7 @@ Documents importés (`importedBalances`) : TTC − affectations, 0 s’ils sont 
 
 Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 
-- compte requis (« Le compte est requis. »), date, montant positif (« Montant positif attendu. ») d’au plus 99 999 999, moyen facultatif ;
+- compte requis (« Le compte est requis. ») ; l’écran propose le compte d’encaissement du document s’il est ouvert, sinon le compte d’encaissement par défaut, sinon le premier compte ouvert ; date, montant positif (« Montant positif attendu. ») d’au plus 99 999 999, moyen facultatif ;
 - seul un document définitif qui n’est pas un devis (« Seul un document validé (facture ou avoir) peut être réglé. »), non archivé ;
 - compte actif, moyen non archivé et du bon sens (entrée pour une facture, sortie pour un avoir : « Ce moyen de paiement ne sert pas aux entrées. » / « … aux sorties. ») ;
 - crée un mouvement réel daté du jour du paiement (valeur et opération), libellé « Règlement F… — Client » (ou « Remboursement A… — Client »), montant positif (négatif pour un remboursement), client et projet du document, affecté au document ;
@@ -279,7 +282,8 @@ Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 - fichier facultatif ; en modification, un nouveau fichier remplace l’ancien (supprimé après coup ; en cas d’échec, le nouveau est supprimé) ; supprimer le document supprime son fichier ;
 - modification, projet, statut et envoi refusés sur un importé archivé ;
 - statut donné à la main ou effacé (de la portée du document, pas un statut archivé sauf le sien) ; envoi noté comme pour un document d’Ordo, avec un statut « Envoyé » obligatoire ; aucun suivi automatique (les paiements ne sont pas suivis par Ordo, hors affectations de trésorerie) ;
-- un numéro importé au format d’Ordo fait avancer la numérotation, et sa date compte pour la chronologie.
+- un numéro importé au format d’Ordo fait avancer la numérotation, et sa date compte pour la chronologie ;
+- compte d’encaissement (`collectionAccountId`, `setImportedCollectionAccount`, mutation `setImportedDocumentCollectionAccount`) : comme celui d’un document d’Ordo (un seul champ, refusé sur un devis et sur un archivé, compte archivé refusé sauf s’il est déjà le sien) ; un importé qui n’est pas un devis prend à l’import le compte d’encaissement par défaut ; quand son type change (`collectionAfterType`), un devis perd son compte, un devis devenu facture ou avoir sans compte prend le compte par défaut.
 
 ## Catalogue
 
