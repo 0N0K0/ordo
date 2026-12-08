@@ -47,6 +47,7 @@ Filtres, formulaires d'export et graphiques (`filterDay`, `filterPeriod`, `calen
 - Périodes nommées : semaine, mois, trimestre, année, en cours / dernier / prochain (« Cette semaine », « Ce mois-ci », « Le mois dernier »…), un seul jeu de noms pour les filtres, les exports et les tableaux de bord.
 - État d'une période par rapport à aujourd'hui : « À venir », « En cours », « Passée ».
 - Périodes glissantes : `past:N` (les N derniers jours, aujourd'hui compris), `next:N` (les N prochains, aujourd'hui compris).
+- Mois relatif (colonne « Mois » des tableaux, et sprint relatif des tâches, mêmes opérateurs `RELATIVE_PERIOD_OPERATORS`) : « en cours » (le mois d'aujourd'hui à Paris), « précédent », « suivant » (d'une année à l'autre), « passé » (les mois d'avant), « à venir » (les mois d'après) ; le mois d'un instant est celui de Paris (le 30 novembre à 23 h 30 UTC est en décembre). Une ligne sans date n'est dans aucun de ces mois (« est vide »).
 - Graphiques : périodes glissantes `past:28` … `next:365`, `all`, ou période calendaire `month|quarter|year:0|-1|<premier jour>`.
 - La fin d'une période est exclusive dans les calculs (`jour < fin`).
 

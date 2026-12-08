@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readTableColumnDefaults } from '../../src/tables/table-layout';
-import { newTableViewConfig, tableViewConfig, viewColumnLayout } from '../../src/tables/table-views';
+import { newTableViewConfig, tableViewConfig, tableViewConfigSchema, viewColumnLayout } from '../../src/tables/table-views';
 
 describe('newTableViewConfig: what a new view of a table starts with', () => {
   it('without columns chosen for the workspace, the app ones (an empty layout)', () => {
@@ -33,5 +33,33 @@ describe('viewColumnLayout: layout of the columns of a view', () => {
   it('its order, hidden columns and widths', () => {
     const config = tableViewConfig({ columnOrder: ['a', 'b'], hiddenColumns: ['b'], columnSizing: { a: 120 } });
     expect(viewColumnLayout(config)).toEqual({ columnOrder: ['a', 'b'], hiddenColumns: ['b'], columnSizing: { a: 120 } });
+  });
+});
+
+describe('tableViewConfigSchema: the filters of a saved view', () => {
+  /**
+   * Saved view with one condition.
+   * @param {object} condition Condition, without its type nor id.
+   * @returns {unknown} Stored configuration.
+   */
+  const saved = (condition: { field: string; operator: string; value?: unknown }) => ({ filter: { type: 'group', id: 'root', combinator: 'and', children: [{ type: 'condition', id: 'c', ...condition }] } });
+
+  it('a condition on a month, relative or chosen, is kept', () => {
+    for (const condition of [
+      { field: 'month', operator: 'current', value: null },
+      { field: 'month', operator: 'past' },
+      { field: 'month', operator: 'in', value: ['2026-11', '2026-12'] },
+      { field: 'month', operator: 'isEmpty', value: null },
+    ]) {
+      expect(tableViewConfigSchema.parse(saved(condition)).filter.children).toEqual([{ type: 'condition', id: 'c', ...condition }]);
+    }
+  });
+
+  it('the views saved before (a date within a period, a choice) still read as they were', () => {
+    const before = [
+      { field: 'date', operator: 'within', value: 'thisMonth' },
+      { field: 'origin', operator: 'in', value: ['FORECAST'] },
+    ];
+    for (const condition of before) expect(tableViewConfigSchema.parse(saved(condition)).filter.children).toEqual([{ type: 'condition', id: 'c', ...condition }]);
   });
 });

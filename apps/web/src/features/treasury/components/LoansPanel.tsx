@@ -17,6 +17,7 @@ import { archivedIds } from '../../../lib/archive';
 import { relationWords } from '../../../components/people/people-options';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { loanColumns, type LoanRow } from '../lib/treasury-columns';
+import { moneyGroupSummary } from '../../../components/money/money-totals';
 
 /**
  * Balance of a relation, told: soldé, it owes you, you owe it.
@@ -99,6 +100,7 @@ export function LoansPanel() {
       <DataTable
         view={view}
         getKey={(row) => row.key}
+        groupSummary={moneyGroupSummary(view, ['balance', 'out', 'in'])}
         loading={isPending}
         framed
         verticalSpacing={4}

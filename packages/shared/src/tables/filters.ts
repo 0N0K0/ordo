@@ -6,7 +6,14 @@ import { isRealDay } from '../dates/times';
 import { DEFAULT_WEEK, weekRange, type WeekSpan } from '../dates/weeks';
 
 /** Kind of value a filter field holds; it decides the available operators. */
-export type FilterFieldKind = 'text' | 'number' | 'date' | 'reference' | 'multiReference' | 'sprint' | 'boolean' | 'category';
+export type FilterFieldKind = 'text' | 'number' | 'date' | 'reference' | 'multiReference' | 'sprint' | 'month' | 'boolean' | 'category';
+
+/**
+ * Operators of a period relative to today, the same for the sprints and the months: the current one, the previous one,
+ * the next one, those before it (past), those after it (future). They take no value.
+ */
+export const RELATIVE_PERIOD_OPERATORS = ['current', 'previous', 'next', 'past', 'future'] as const;
+export type RelativePeriodOperator = (typeof RELATIVE_PERIOD_OPERATORS)[number];
 
 /** Operators available for each field kind. */
 export const FILTER_OPERATORS = {
@@ -18,7 +25,9 @@ export const FILTER_OPERATORS = {
   multiReference: ['anyOf', 'allOf', 'noneOf', 'isEmpty', 'isNotEmpty'],
   // A task may be in several sprints: it matches when one of them does. `in` / `notIn`: any / none of the
   // chosen sprints; the relative operators follow the calendar (previous / next: per project tree).
-  sprint: ['in', 'notIn', 'allOf', 'current', 'previous', 'next', 'past', 'future', 'isEmpty', 'isNotEmpty'],
+  sprint: ['in', 'notIn', 'allOf', ...RELATIVE_PERIOD_OPERATORS, 'isEmpty', 'isNotEmpty'],
+  // A month (YYYY-MM): relative to the month of today, or one of / none of the months chosen.
+  month: [...RELATIVE_PERIOD_OPERATORS, 'in', 'notIn', 'isEmpty', 'isNotEmpty'],
   boolean: ['isTrue', 'isFalse'],
   category: ['in', 'notIn', 'isEmpty', 'isNotEmpty'],
 } as const satisfies Record<FilterFieldKind, readonly string[]>;
@@ -28,7 +37,10 @@ export type FilterOperator = (typeof FILTER_OPERATORS)[FilterFieldKind][number];
 export const ME = '@me';
 
 /** Operators that take no value. */
-export const VALUELESS_OPERATORS: readonly FilterOperator[] = ['isEmpty', 'isNotEmpty', 'isTrue', 'isFalse', 'current', 'previous', 'next', 'past', 'future'];
+export const VALUELESS_OPERATORS: readonly FilterOperator[] = ['isEmpty', 'isNotEmpty', 'isTrue', 'isFalse', ...RELATIVE_PERIOD_OPERATORS];
+
+/** A month of a filter: YYYY-MM. */
+const filterMonth = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /**
  * Relative date tokens: `today`, `today+3`, `today-7` (days from today),
@@ -163,6 +175,9 @@ export function filterConditionSchemaFor<F extends string>(fields: Record<F, Fil
         case 'multiReference':
         case 'sprint':
           if (!Array.isArray(value) || value.length === 0) issue('Choisissez au moins une valeur.');
+          break;
+        case 'month':
+          if (!Array.isArray(value) || value.length === 0 || !value.every((month) => filterMonth.test(month))) issue('Choisissez au moins un mois.');
           break;
         case 'category': {
           const allowed = choices[field];

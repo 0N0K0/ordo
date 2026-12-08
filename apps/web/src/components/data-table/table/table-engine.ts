@@ -24,6 +24,7 @@ import { parisDay, monthOfDay, yearOfDay } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
 import { periodName, quarterName } from '../../../lib/periods';
 import { treeSelectProps } from '../../tree/tree-select';
+import { monthChoices } from './month-column';
 import { collator, normalize } from '../../../lib/text';
 
 /** Rank of what has none (a value out of the options, a row out of the order): after the others. */
@@ -35,6 +36,7 @@ const FIELD_KINDS: Record<ColumnFilter<unknown>['kind'], FilterFieldKind> = {
   text: 'text',
   number: 'number',
   date: 'date',
+  month: 'month',
   boolean: 'boolean',
   choice: 'category',
   choices: 'multiReference',
@@ -105,6 +107,8 @@ export function tableFilterFields<R>(columns: readonly DataColumn<R>[]): FilterF
     required: new Set(fields.flatMap(({ column }) => (column.required ? [column.id] : []))),
     options: (field, values) => {
       const filter = fields.find(({ column }) => column.id === field)?.filter;
+      // The months of the rows, and those of the filter no row has any more.
+      if (filter?.kind === 'month') return { data: monthChoices([...(filter.options ?? []).map((option) => option.value), ...values]) };
       const options = offeredChoices(filter && (filter.kind === 'choice' || filter.kind === 'choices') ? filter.options : [], values);
       // Choices of a tree (categories, projects, tasks…) offered as their tree.
       return options.some((option) => option.depth !== undefined)
