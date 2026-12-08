@@ -1,5 +1,6 @@
 import { formatMoney, fromCents, percentOf, round2, toCents } from './accounting-documents';
 import { mapById, sumOf } from '../core/collections';
+import { taggedKey } from '../core/tagged-key';
 import { clipText, escapeText } from '../core/text';
 import { parseCsv } from '../core/csv';
 import { z } from 'zod';
@@ -502,14 +503,14 @@ export const treasuryEntrySchema = z
     if (entry.clientId && entry.counterpartyId) {
       context.addIssue({ code: 'custom', path: ['counterpartyId'], message: 'Choisissez un client ou un tiers, pas les deux.' });
     }
-    // A split entry carries its categories, context, project, links and documents on its lines.
+    // A split entry carries its categories, context, project, links and documents on its lines; the lines of other
+    // entries linked to it (`linkedLineIds`) link what its lines leave.
     if (entry.lines.length) {
       const onLines = 'Décomposé : à préciser sur les lignes.';
       if (entry.categoryIds.length) context.addIssue({ code: 'custom', path: ['categoryIds'], message: onLines });
       if (entry.contextId) context.addIssue({ code: 'custom', path: ['contextId'], message: onLines });
       if (entry.projectId) context.addIssue({ code: 'custom', path: ['projectId'], message: onLines });
       if (entry.linkedEntryIds.length) context.addIssue({ code: 'custom', path: ['linkedEntryIds'], message: onLines });
-      if (entry.linkedLineIds?.length) context.addIssue({ code: 'custom', path: ['linkedLineIds'], message: onLines });
       if (entry.libraryDocumentIds.length || entry.projectResourceIds.length) context.addIssue({ code: 'custom', path: ['libraryDocumentIds'], message: onLines });
     }
     const allocated = sumOf(entry.allocations, (allocation) => toCents(allocation.amount));
@@ -528,13 +529,26 @@ const movedEntryIdsSchema = z
 /** Entries kept and copied (`copy`), or moved: then deleted once lines. */
 const copySchema = z.boolean().default(false);
 
-/** Entries moved into the split of an actual entry: each becomes lines of it, then is deleted; copied, each stays. */
+/** Entries moved into the split of another one (`splitTargetKind`): each becomes lines of it, then is deleted; copied, each stays. */
 export const moveIntoSplitSchema = z.object({
   entryIds: movedEntryIdsSchema,
   targetId: z.string().min(1, 'Choisissez un mouvement réel.'),
   copy: copySchema,
 });
 export type MoveIntoSplitInput = z.input<typeof moveIntoSplitSchema>;
+
+/** Entries that may take others into their split: actual ones only, or forecasts not repeated too. */
+export type SplitTargetKind = 'actual' | 'notRepeated';
+
+/**
+ * What may take entries put into a split: copied, or all forecasts (not repeated: a repeated one is not moved), an
+ * actual entry or a forecast not repeated; one actual entry among those moved, an actual entry only.
+ * @param {readonly { status: string }[]} entries Entries put into the split.
+ * @param {boolean} copy They are copied.
+ * @returns {SplitTargetKind} Entries that may take them.
+ */
+export const splitTargetKind = (entries: readonly { status: string }[], copy: boolean): SplitTargetKind =>
+  copy || entries.every((entry) => entry.status !== 'ACTUAL') ? 'notRepeated' : 'actual';
 
 /** Entries grouped into a new entry (their lines), at least two: its account, day, label and amount. */
 export const groupEntriesSchema = z.object({
@@ -680,6 +694,108 @@ export function offsetLinkedMovements(movements: readonly LinkedMovement[]): Map
     result.set(movement.id, offset > 0 && side > 0 ? movement.amount * (1 - offset / side) : movement.amount);
   }
   return result;
+}
+
+/** Line of an actual entry, with its links, as `linkedEntryParts` reads it. */
+export interface LinkableLine {
+  id: string;
+  mode: TreasuryLineMode;
+  value: number;
+  /** Its own day (deferred debit card); none: the day of its entry. */
+  date?: string | null;
+  /** Lines linked to it, either side: of other entries or of its own entry. */
+  linkedLines: readonly { id: string }[];
+  /** Entries linked to it: all of one without lines, what the lines of a split one leave. */
+  linkedEntries: readonly { id: string }[];
+}
+
+/** Actual entry, with its links and its lines, as `linkedEntryParts` reads it. */
+export interface LinkableEntry {
+  id: string;
+  date: string;
+  /** Signed amount (€). */
+  amount: number;
+  /** Whole entries linked to it, either side. */
+  linkedEntries: readonly { id: string }[];
+  /** Lines of other entries linked to it: to all of it, or, split, to what its lines leave. */
+  linkedByLines: readonly { id: string }[];
+  lines: readonly LinkableLine[];
+}
+
+/** Part of an actual entry: one of its lines, or what they leave (the whole entry when it has none). */
+export interface EntryPart<E extends LinkableEntry> {
+  /** « line:<id> » or « entry:<id> ». */
+  id: string;
+  entry: E;
+  /** Its line; null: what the lines leave, or the whole entry. */
+  line: E['lines'][number] | null;
+  /** Its day: the line's own day, else the entry's. */
+  date: string;
+  /** Signed amount (€). */
+  amount: number;
+  /** Signed amount once linked money in and out of its period offset each other (`offsetLinkedMovements`). */
+  remaining: number;
+}
+
+/**
+ * Parts of actual entries, one by one, once linked money in and out of a same period offset each other: each line of
+ * a split entry on its own day, and what its lines leave when not nil; an entry without lines as a whole. A link to a
+ * line links that part; a link to an entry links what its lines leave (all of it when it has none; nothing when its
+ * lines leave nothing); lines of a same entry linked together offset each other as those of two entries. A link to an
+ * entry not given offsets nothing.
+ * @param {readonly LinkableEntry[]} entries Actual entries.
+ * @param {((day: string) => string) | null} [periodOf] Period a day falls in (a bucket of a chart); null: nothing offset (each part keeps its amount). Optional. Default = one period for all.
+ * @returns {EntryPart[]} Parts, in the order of the entries and of their lines.
+ */
+export function linkedEntryParts<E extends LinkableEntry>(entries: readonly E[], periodOf: ((day: string) => string) | null = () => 'all'): EntryPart<E>[] {
+  /** A part before the offset, with the parts it is linked to. */
+  type Linked = Omit<EntryPart<E>, 'remaining'> & { linkedIds: string[] };
+  const parts: Linked[] = [];
+  for (const entry of entries) {
+    const { amounts, remainder } = splitAmounts(entry.amount, entry.lines);
+    parts.push(
+      ...entry.lines.map((line, index) => ({
+        id: taggedKey('line', line.id),
+        entry,
+        line,
+        date: line.date || entry.date,
+        amount: fromCents(amounts[index]),
+        linkedIds: [...line.linkedLines.map((linked) => taggedKey('line', linked.id)), ...line.linkedEntries.map((linked) => taggedKey('entry', linked.id))],
+      })),
+    );
+    // What its lines leave (the whole entry without lines): the part a link to the entry links.
+    if (remainder !== 0 || !entry.lines.length) {
+      parts.push({
+        id: taggedKey('entry', entry.id),
+        entry,
+        line: null,
+        date: entry.date,
+        amount: fromCents(remainder),
+        linkedIds: [...entry.linkedEntries.map((linked) => taggedKey('entry', linked.id)), ...entry.linkedByLines.map((linked) => taggedKey('line', linked.id))],
+      });
+    }
+  }
+  const remaining = periodOf ? offsetLinkedMovements(parts.map((part) => ({ id: part.id, amount: part.amount, linkedIds: part.linkedIds, period: periodOf(part.date) }))) : null;
+  return parts.map((part) => ({ id: part.id, entry: part.entry, line: part.line, date: part.date, amount: part.amount, remaining: remaining?.get(part.id) ?? part.amount }));
+}
+
+/**
+ * Money in and out of actual entries, part by part (`linkedEntryParts`, one period for all), once linked money in and
+ * out offset each other: each line of a split entry and what its lines leave count apart, in money in or money out
+ * by their sign. The amount offset is what money in loses (money out loses as much).
+ * @param {readonly LinkableEntry[]} entries Actual entries.
+ * @returns {{ incoming: number, outgoing: number, offset: number }} Money in and out once offset, and the amount offset (€).
+ */
+export function linkedEntryTotals(entries: readonly LinkableEntry[]): { incoming: number; outgoing: number; offset: number } {
+  let incoming = 0;
+  let outgoing = 0;
+  let gross = 0;
+  for (const part of linkedEntryParts(entries)) {
+    if (part.remaining > 0) incoming += part.remaining;
+    else outgoing -= part.remaining;
+    if (part.amount > 0) gross += part.amount;
+  }
+  return { incoming: round2(incoming), outgoing: round2(outgoing), offset: Math.max(0, round2(gross - incoming)) };
 }
 
 /** Columns of a bank statement in CSV (indexes from 0), as mapped at an import. */

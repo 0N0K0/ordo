@@ -1,7 +1,9 @@
 import { signedText } from '../../../components/money/signed-text';
-import { type TreasuryLineMode, LEVEL, round2 } from '@ordo/shared';
+import { type SplitTargetKind, type TreasuryLineMode, fromCents, LEVEL, lineCents, round2, splitAmounts } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { taggedKey } from '../../../lib/tagged-key';
+import { ellipsis } from '../../../lib/text';
+import { unarchived } from '../../../lib/archive';
 
 /**
  * Line of a split entry as edited: its value is relative to the entry (positive: in the direction of the entry,
@@ -36,7 +38,7 @@ export interface LineValues {
   links: LineLink[];
 }
 
-/** Line of another entry, or whole entry without lines, linked to a line. */
+/** Line of another entry, or entry (a split one: what its lines leave, `label` « Non réparti »), linked to a line. */
 export interface LineLink {
   kind: 'line' | 'entry';
   id: string;
@@ -76,12 +78,44 @@ export function newSplitLine(fields: Partial<LineValues>): LineValues {
   };
 }
 
+/** Name of what the lines of a split entry leave, the part a link to that entry links. */
+export const REMAINDER_LABEL = 'Non réparti';
+
+/**
+ * Link to an entry, as shown: an entry without lines as a whole; a split one by what its lines leave (« Mouvement ›
+ * Non réparti », of that amount).
+ * @param {{ id: string, date: string, label: string, amount: number, remainder?: number | null }} linked Entry linked; `remainder`: what the lines of a split one leave (signed).
+ * @returns {LineLink} Link.
+ */
+export const linkedEntryLink = (linked: { id: string; date: string; label: string; amount: number; remainder?: number | null }): LineLink => ({
+  kind: 'entry',
+  id: linked.id,
+  entryLabel: linked.label,
+  date: linked.date,
+  label: linked.remainder == null ? null : REMAINDER_LABEL,
+  amount: linked.remainder ?? linked.amount,
+});
+
+/**
+ * Name of a linked entry, or of a line linked to what the lines of a split entry leave, as a cell lists it.
+ * @param {{ label: string, remainder?: number | null }} linked Entry linked; `remainder` given: a split one.
+ * @returns {string} « Courses », or « Courses › Non réparti ».
+ */
+export const linkedEntryName = (linked: { label: string; remainder?: number | null }) => (linked.remainder == null ? linked.label : `${linked.label}${LEVEL}${REMAINDER_LABEL}`);
+
 /**
  * Short description of a linked line or entry.
  * @param {LineLink} link Link.
  * @returns {string} "12 mars 2026 · Courses › Glace · -4,50 €".
  */
 export const describeLink = (link: LineLink) => `${fmt.day(link.date)} · ${link.entryLabel}${link.label ? `${LEVEL}${link.label}` : ''} · ${signedText(link.amount)}`;
+
+/**
+ * Short text of a linked line or entry, as a badge of a cell shows it.
+ * @param {LineLink} link Link.
+ * @returns {string} « Courses › Glace · −4,50 € », « Courses › Non réparti · −45,00 € », « Virement · +20,00 € ».
+ */
+export const shortLink = (link: LineLink) => `${ellipsis(link.entryLabel, 20)}${link.label ? `${LEVEL}${ellipsis(link.label, 20)}` : ''} · ${signedText(link.amount)}`;
 
 /**
  * Value of a line in another unit, keeping its share of the entry.
@@ -91,9 +125,6 @@ export const describeLink = (link: LineLink) => `${fmt.day(link.date)} · ${link
  * @returns {number} Amount, or percentage of the entry (0 for an entry of 0).
  */
 export const valueInMode = (mode: TreasuryLineMode, share: number, entryAmount: number) => (mode === 'PERCENT' ? (entryAmount ? round2((share * 100) / entryAmount) : 0) : share);
-
-/** Entries that may take others into their split: actual ones (moved), or forecasts not repeated too (copied). */
-export type SplitTargetKind = 'actual' | 'notRepeated';
 
 /** Line or whole entry found to link, with the account of its entry. */
 export type LinkCandidate = LineLink & { accountLabel: string };
@@ -168,3 +199,63 @@ export function symmetricLinks(before: readonly LineValues[], after: readonly Li
  * @returns {LineValues[]} Lines, values relative to the new one.
  */
 export const linesForNewDirection = (lines: readonly LineValues[]): LineValues[] => lines.map((line) => (line.value < 0 ? { ...line, value: -line.value } : line));
+
+/** Entry found by the search of a link, with its lines. */
+export interface FoundEntry {
+  id: string;
+  date: string;
+  label: string;
+  /** Signed amount. */
+  amount: number;
+  status: string;
+  recurrence?: unknown;
+  /** Archived: never takes others into its split. */
+  archived?: boolean;
+  accountLabel: string;
+  lines: readonly { id: string; label?: string | null; mode: TreasuryLineMode; value: number }[];
+}
+
+/** Options of the candidates to link (`linkCandidates`). */
+export interface LinkCandidateOptions {
+  entryId: string | null;
+  lineId?: string | null;
+  links: readonly Pick<LineLink, 'kind' | 'id'>[];
+  lines?: boolean;
+  remainders?: boolean;
+  into?: SplitTargetKind | null;
+}
+
+/**
+ * Lines and whole entries found by a search, to link: not the entry edited (the other lines of the line edited,
+ * `lineId`, yes), nor linked already. A split entry is linked through its lines (when lines may be linked), then
+ * through what its lines leave when not nil (« Mouvement › Non réparti », for a line: `remainders`; never the line's
+ * own entry), an entry without lines as a whole. To choose the entry others go into the split of (`into`): each as a
+ * whole, split or not, not archived, actual entries only (`actual`), or forecasts not repeated too (`notRepeated`:
+ * entries copied, or only simple forecasts moved: `splitTargetKind`).
+ * @param {readonly FoundEntry[]} found Entries found.
+ * @param {object} options Options.
+ * @param {string | null} options.entryId Entry edited (its own lines are left out, but for a line edited).
+ * @param {string | null} [options.lineId=null] Line edited: the other lines of its entry are offered. Optional. Default = none.
+ * @param {readonly Pick<LineLink, 'kind' | 'id'>[]} options.links Links already made (entries left out).
+ * @param {boolean} [options.lines=true] Lines of other entries may be linked. Optional. Default = true.
+ * @param {boolean} [options.remainders=false] What the lines of other split entries leave may be linked (a line links it). Optional. Default = false.
+ * @param {SplitTargetKind | null} [options.into=null] Entries as a whole, split ones too, of this kind. Optional. Default = links.
+ * @returns {LinkCandidate[]} Candidates.
+ */
+export function linkCandidates(found: readonly FoundEntry[], { entryId, lineId = null, links, lines = true, remainders = false, into = null }: LinkCandidateOptions): LinkCandidate[] {
+  const linked = new Set(links.map(linkKey));
+  // The entry taking others into its split is never archived.
+  return (into ? unarchived(found) : found)
+    .filter((item) => (item.id !== entryId || lineId !== null) && (!into || item.status === 'ACTUAL' || (into === 'notRepeated' && item.recurrence == null)))
+    .flatMap((item): LinkCandidate[] => {
+      const base = { entryLabel: item.label, date: item.date, accountLabel: item.accountLabel };
+      const own = item.id === entryId;
+      if (!own && (!item.lines.length || into)) return [{ ...base, kind: 'entry', id: item.id, label: null, amount: item.amount }];
+      const { remainder } = splitAmounts(item.amount, item.lines);
+      return [
+        ...(lines ? item.lines.filter((other) => other.id !== lineId).map((other) => ({ ...base, kind: 'line' as const, id: other.id, label: other.label ?? null, amount: fromCents(lineCents(item.amount, other)) })) : []),
+        ...(remainders && !own && remainder !== 0 ? [{ ...base, kind: 'entry' as const, id: item.id, label: REMAINDER_LABEL, amount: fromCents(remainder) }] : []),
+      ];
+    })
+    .filter((link) => !linked.has(linkKey(link)));
+}

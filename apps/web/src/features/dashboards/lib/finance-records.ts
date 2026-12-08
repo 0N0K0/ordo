@@ -9,10 +9,8 @@ import {
   EVERYDAY_CONTEXT,
   lineageOf,
   mapById,
-  offsetLinkedMovements,
+  linkedEntryParts,
   round2,
-  splitAmounts,
-  fromCents,
   DRAFT_NAME,
 } from '@ordo/shared';
 import { parisDay, parisToday } from '../../../lib/dates';
@@ -33,7 +31,7 @@ import type {
 import { categoryPaths, categorySetItems } from '../../treasury/lib/categories';
 import { aggregate, bucketLabel, bucketOf, nextBucket, none, periodRange, type ChartData, type ChartRecord, type Key } from './aggregate';
 import { DIRECTION_PLURALS } from '../../treasury/lib/direction';
-import { parseTaggedKey, taggedKey } from '../../../lib/tagged-key';
+import { taggedKey } from '../../../lib/tagged-key';
 import { FORECAST_LOOK, REAL_LOOK } from '../../../lib/chart-colors';
 
 const TYPE_ORDER = ['QUOTE', 'DEPOSIT_INVOICE', 'INVOICE', 'CREDIT_NOTE'];
@@ -407,77 +405,37 @@ export function treasuryChartData({
       : [];
   const categoryById = mapById(categories);
   const paths = categoryPaths(categories);
-  const actual = entries.filter((entry) => entry.status === 'ACTUAL');
-  /** A part of an actual entry: one of its lines, or what they leave (the whole entry when it has none). */
-  interface Part {
-    id: string;
-    movement: ChartMovement;
-    linkedIds: string[];
-  }
-  // Parts of each entry, by entry: a link to a whole entry links all its parts.
-  const partIds = new Map<string, string[]>();
-  const parts: Part[] = [];
-  for (const entry of actual) {
-    const date = entry.date;
-    const base = { date, accountId: entry.accountId, forecast: false, kind: null };
-    const { amounts, remainder } = splitAmounts(entry.amount, entry.lines);
-    const own: Part[] = entry.lines.map((line, index) => ({
-      id: taggedKey('line', line.id),
-      // A line of its own day (deferred debit card) counts that day.
-      movement: {
-        ...base,
-        ...(line.date ? { date: line.date } : {}),
-        categoryIds: line.categoryIds,
-        amount: fromCents(amounts[index]),
-        projectId: line.projectId ?? null,
-        memberId: line.memberId ?? null,
-        relationId: line.relationId ?? null,
-        contextId: line.contextId ?? null,
-      },
-      linkedIds: [...line.linkedLines.map((linked) => taggedKey('line', linked.id)), ...line.linkedEntries.map((linked) => taggedKey('entry', linked.id))],
-    }));
-    if (remainder !== 0 || !entry.lines.length) {
-      own.push({
-        id: taggedKey('entry', entry.id),
-        // What the lines leave: everyday spending; the whole entry: its own context.
-        movement: {
-          ...base,
-          categoryIds: entry.lines.length ? [] : entry.categoryIds,
-          amount: fromCents(remainder),
-          projectId: entry.projectId ?? null,
-          memberId: null,
-          contextId: entry.lines.length ? null : (entry.contextId ?? null),
-        },
-        linkedIds: [...entry.linkedEntries.map((linked) => taggedKey('entry', linked.id)), ...entry.linkedByLines.map((linked) => taggedKey('line', linked.id))],
-      });
-    }
-    partIds.set(
-      entry.id,
-      own.map((part) => part.id),
-    );
-    parts.push(...own);
-  }
-  /**
-   * Parts a link points to: a line, or every part of a whole entry.
-   * @param {string} id "line:<id>" or "entry:<id>".
-   * @returns {string[]} Part ids.
-   */
-  const targets = (id: string) => {
-    const parsed = parseTaggedKey(id);
-    return parsed?.tag === 'entry' ? (partIds.get(parsed.id) ?? [id]) : [id];
-  };
-  // Linked money in and out of a same bucket (the whole period for a donut) offset each other, part by part.
-  const remaining =
-    config.measure === 'count'
-      ? null
-      : offsetLinkedMovements(
-          parts.map((part) => ({
-            id: part.id,
-            amount: part.movement.amount,
-            linkedIds: part.linkedIds.flatMap(targets),
-            period: config.type === 'donut' ? 'all' : bucketOf(part.movement.date, config.bucket),
-          })),
-        );
+  // Parts of the actual entries: a line of its own day (deferred debit card) counts that day; linked money in and out
+  // of a same bucket (the whole period for a donut) offset each other, part by part.
+  // Not offset for the number of movements.
+  const offset = config.measure !== 'count';
+  const parts = linkedEntryParts(
+    entries.filter((entry) => entry.status === 'ACTUAL'),
+    offset ? (day) => (config.type === 'donut' ? 'all' : bucketOf(day, config.bucket)) : null,
+  );
+  const actual: ChartMovement[] = parts
+    .map(({ entry, line, date, amount, remaining }) => {
+      const base = { date, accountId: entry.accountId, forecast: false, kind: null, amount: offset ? remaining : amount };
+      return line
+        ? {
+            ...base,
+            categoryIds: line.categoryIds,
+            projectId: line.projectId ?? null,
+            memberId: line.memberId ?? null,
+            relationId: line.relationId ?? null,
+            contextId: line.contextId ?? null,
+          }
+        : {
+            // What the lines leave: everyday spending; the whole entry: its own context.
+            ...base,
+            categoryIds: entry.lines.length ? [] : entry.categoryIds,
+            projectId: entry.projectId ?? null,
+            memberId: null,
+            contextId: entry.lines.length ? null : (entry.contextId ?? null),
+          };
+    })
+    // Nil, or fully offset: left out of the charts.
+    .filter((movement) => Math.abs(movement.amount) >= 0.005);
   // A filter on categories keeps their sub-categories: a movement is kept when one of its categories, or one of their
   // parents, is chosen.
   const chosen = new Set(filter.categories);
@@ -486,10 +444,7 @@ export function treasuryChartData({
   const detailId = filter.detailCategoryId;
   const detailed = config.dimension === CATEGORY_DETAIL || config.series === CATEGORY_DETAIL;
   const movements: ChartMovement[] = [
-    ...parts
-      .map((part) => ({ ...part.movement, amount: remaining?.get(part.id) ?? part.movement.amount }))
-      // Fully offset: left out of the charts.
-      .filter((movement) => Math.abs(movement.amount) >= 0.005),
+    ...actual,
     ...expected,
   ].filter(
     (movement) =>

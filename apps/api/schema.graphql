@@ -3123,7 +3123,7 @@ type Mutation {
   moveTreasuryCategory(id: ID!, index: Int, parentId: ID): Boolean!
 
   """
-  Puts entries into the split of an actual entry: each becomes lines of it (its documents settled, description, comments and shopping lists go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.
+  Puts entries into the split of an actual entry (forecasts not repeated only: of a forecast not repeated too): each becomes lines of it (its documents settled, description, comments and shopping lists go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.
   """
   moveTreasuryEntriesIntoSplit(
     """The entries stay, copied as lines."""
@@ -7492,7 +7492,9 @@ type TreasuryEntry {
   """Split of the amount; what the lines leave is "not split"."""
   lines: [TreasuryEntryLine!]!
 
-  """Lines of other entries linked to this whole entry."""
+  """
+  Lines of other entries linked to this entry: to all of it, or, split, to what its lines leave.
+  """
   linkedByLines: [TreasuryLinkedLine!]!
   linkedEntries: [TreasuryLinkedEntry!]!
   methodId: ID
@@ -7612,7 +7614,9 @@ type TreasuryEntryLine {
   id: ID!
   label: String
 
-  """Whole entries (without lines) linked to this line."""
+  """
+  Whole entries linked to this line: an entry without lines as a whole, a split one by what its lines leave (`remainder`).
+  """
   linkedEntries: [TreasuryLinkedEntry!]!
 
   """
@@ -7763,6 +7767,11 @@ type TreasuryLinkedEntry {
   date: Date!
   id: ID!
   label: String!
+
+  """
+  Entry linked to a line (`linkedEntries` of a line), split: what its lines leave (signed), the part the line links; null: not split (the line links all of it), or another link.
+  """
+  remainder: Float
   status: TreasuryEntryStatus!
 }
 

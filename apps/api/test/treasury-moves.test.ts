@@ -97,8 +97,16 @@ describe('lines of an entry moved into a split', () => {
     ]);
     expect(lines[1].memberId).toBe('paul');
     expect(lines[2].categoryIds).toEqual([]);
-    // The entry as a whole: its first line.
-    expect(lines[0].from).toEqual(['l1', 'e1']);
+    // The entry as a whole (the links to it: to what its lines leave): the line of what they leave.
+    expect(lines[0].from).toEqual(['l1']);
+    expect(lines[2].from).toEqual(['e1']);
+  });
+
+  it('a split entry: the lines linked to what its lines leave go to the line of what they leave; fully split, dropped (they offset nothing)', () => {
+    const lines = movedLines(entry({ amount: -100, categoryIds: [], linkedLineIds: ['mirror'], lines: [line({ id: 'l1', value: -30 })] }), TARGET);
+    expect(lines.map((item) => item.linkedLineIds)).toEqual([[], ['mirror']]);
+    const full = movedLines(entry({ amount: -30, categoryIds: [], linkedLineIds: ['mirror'], lines: [line({ id: 'l1', value: -30 })] }), TARGET);
+    expect(full.map((item) => [item.from, item.linkedLineIds])).toEqual([[['l1'], []]]);
   });
 
   it('an entry realizing an occurrence, whose every line realizes one too: refused, not lost', () => {
@@ -140,11 +148,22 @@ describe('links of the lines moved', () => {
   it('links to entries or lines moved with them go to the lines standing for them (lines of one entry may be linked); to the target as a whole, dropped', () => {
     const lines = [
       ...movedLines(entry({ id: 'a', linkedEntryIds: ['b', 'target', 'other'], linkedLineIds: ['outside'] }), TARGET),
-      ...movedLines(entry({ id: 'b', lines: [line({ id: 'b1', value: -40, linkedLineIds: ['targetLine', 'outside2'] })] }), TARGET),
+      ...movedLines(entry({ id: 'b', amount: -50, lines: [line({ id: 'b1', value: -40, linkedLineIds: ['targetLine', 'outside2'] })] }), TARGET),
     ];
-    const links = resolvedLinks(lines, ['new-a', 'new-b'], { id: 'target' });
-    expect(links.lines.map((pair) => [...pair].sort().join(' ')).sort()).toEqual(['new-a new-b', 'new-a outside', 'new-b outside2', 'new-b targetLine']);
+    const links = resolvedLinks(lines, ['new-a', 'new-b1', 'new-b-rest'], { id: 'target' }, ['a', 'b']);
+    // A link to the split entry « b »: to the line of what its lines leave.
+    expect(links.lines.map((pair) => [...pair].sort().join(' ')).sort()).toEqual(['new-a new-b-rest', 'new-a outside', 'new-b1 outside2', 'new-b1 targetLine']);
     expect(links.entries.get('new-a')).toEqual(['other']);
+  });
+
+  it('a link to an entry moved with them that no line stands for (split, its lines leaving nothing): dropped', () => {
+    const lines = [
+      ...movedLines(entry({ id: 'a', amount: -40, categoryIds: [], lines: [line({ id: 'a1', value: -40 })] }), TARGET),
+      ...movedLines(entry({ id: 'b', lines: [line({ id: 'b1', value: -40, linkedEntryIds: ['a', 'other'] })] }), TARGET),
+    ];
+    const links = resolvedLinks(lines, ['new-a1', 'new-b1'], { id: 'target' }, ['a', 'b']);
+    expect(links.lines).toEqual([]);
+    expect(links.entries.get('new-b1')).toEqual(['other']);
   });
 });
 

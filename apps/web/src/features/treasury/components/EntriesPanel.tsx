@@ -5,7 +5,7 @@ import { ActionButton } from '../../../components/actions/ActionButton';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 
 import { Group, Stack, Switch, Text } from '@mantine/core';
-import { offsetLinkedMovements } from '@ordo/shared';
+import { linkedEntryTotals } from '@ordo/shared';
 import { ArrowsLeftRightIcon, ArrowsSplitIcon, FileCsvIcon, FilePdfIcon, PencilSimpleIcon } from '@phosphor-icons/react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { DataTable } from '../../../components/data-table/table/DataTable';
@@ -38,25 +38,6 @@ import { compensationEntry } from '../lib/open-compensation';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { entryPointable, usePointing } from '../hooks/use-pointing';
 import { POINTED_STATES } from '../lib/pointing';
-
-/**
- * Money in and out of actual entries, linked money in and out of the period offsetting each other.
- * @param {TreasuryEntry[]} entries Actual entries of the period.
- * @returns {{ incoming: number, outgoing: number, offset: number }} Totals, and the amount offset by links.
- */
-function periodTotals(entries: TreasuryEntry[]) {
-  const remaining = offsetLinkedMovements(entries.map((entry) => ({ id: entry.id, amount: entry.amount, linkedIds: entry.linkedEntries.map((linked) => linked.id), period: 'all' })));
-  let incoming = 0;
-  let outgoing = 0;
-  let offset = 0;
-  for (const entry of entries) {
-    const amount = remaining.get(entry.id) ?? entry.amount;
-    if (amount > 0) incoming += amount;
-    else outgoing -= amount;
-    if (entry.amount > 0) offset += entry.amount - amount;
-  }
-  return { incoming, outgoing, offset };
-}
 
 interface EntriesPanelProps {
   accounts: TreasuryAccount[];
@@ -113,7 +94,7 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
     (rows, changeFor) => pointing.save(unarchived(rows).map(entryPointable), changeFor(rows[0])),
   );
   const actual = view.rows;
-  const totals = periodTotals(actual);
+  const totals = linkedEntryTotals(actual);
   // Split entries whose lines are shown.
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const split = actual.filter((entry) => entry.lines.length > 0);
@@ -172,7 +153,7 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
           ),
         }}
         groupSummary={(rows) => {
-          const groupTotals = periodTotals(rows);
+          const groupTotals = linkedEntryTotals(rows);
           return `${signedText(groupTotals.incoming)} · ${signedText(-groupTotals.outgoing)}`;
         }}
         isArchived={(entry) => entry.archived}
@@ -224,8 +205,8 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
               !entry.archived && entry.lines.length === 0 && !expanded.has(entry.id) && { label: 'Répartir', icon: <ArrowsSplitIcon aria-hidden />, onClick: () => toggle(entry.id) },
               // Archived: copied only.
               rowMenuEntry(splitMoves.moveInto([entry])),
-              // A split entry is compensated by its lines.
-              entry.lines.length === 0 && compensationEntry(entry),
+              // A split entry as a whole: by a split in mirror.
+              compensationEntry(entry, env),
               archiveEntry({ archived: entry.archived, type: 'Mouvement', label: entry.label }, setArchived, entry.id),
               rowMenuEntry(deleteEntries.movements([entry])),
             ]}

@@ -15,6 +15,7 @@ import {
   readPhones,
   readReminders,
   REMINDER_DELAY_DAYS,
+  splitAmounts,
   TREASURY_ENTRY_STATUSES,
   TREASURY_LINE_MODES,
   TREASURY_REALIZED_PARTS,
@@ -287,6 +288,8 @@ interface LinkedEntry {
   label: string;
   amount: number;
   status: 'ACTUAL' | 'FORECAST';
+  /** Linked to a line, a split entry: what its lines leave (signed); none: not split, or not read. */
+  remainder: number | null;
 }
 
 const LinkedEntryRef = builder.objectRef<LinkedEntry>('TreasuryLinkedEntry').implement({
@@ -297,10 +300,35 @@ const LinkedEntryRef = builder.objectRef<LinkedEntry>('TreasuryLinkedEntry').imp
     label: t.exposeString('label'),
     amount: t.exposeFloat('amount'),
     status: t.field({ type: EntryStatusEnum, resolve: (entry) => entry.status }),
+    remainder: t.exposeFloat('remainder', {
+      nullable: true,
+      description: 'Entry linked to a line (`linkedEntries` of a line), split: what its lines leave (signed), the part the line links; null: not split (the line links all of it), or another link.',
+    }),
   }),
 });
 
 const linkedSelect = { select: { id: true, date: true, label: true, amount: true, status: true } } as const;
+
+/** What is read of an entry linked to a line: with its lines, for what they leave (the part the line links). */
+const lineLinkedSelect = { select: { ...linkedSelect.select, lines: { select: { mode: true, value: true } } } } as const;
+
+/**
+ * Linked entry as shown: its signed amount, and, read with its lines (linked to a line), what they leave when it is split.
+ * @param {object} entry Entry, with its lines when linked to a line.
+ * @returns {LinkedEntry} Linked entry.
+ */
+function linkedEntry(entry: {
+  id: string;
+  date: Date;
+  label: string;
+  amount: { toNumber(): number };
+  status: 'ACTUAL' | 'FORECAST';
+  lines?: { mode: 'AMOUNT' | 'PERCENT'; value: { toNumber(): number } }[];
+}): LinkedEntry {
+  const amount = fromDecimal(entry.amount);
+  const remainder = entry.lines?.length ? fromCents(splitAmounts(amount, entry.lines.map((line) => ({ mode: line.mode, value: fromDecimal(line.value) }))).remainder) : null;
+  return { id: entry.id, date: entry.date, label: entry.label, amount, status: entry.status, remainder };
+}
 
 /** Actual entry, or line of one, realizing an occurrence of a repeated forecast (or a part of it). */
 interface Realization {
@@ -462,7 +490,7 @@ builder.prismaObject('TreasuryEntry', {
     linkedEntries: t.field({
       type: [LinkedEntryRef],
       select: { links: linkedSelect, linkedBy: linkedSelect },
-      resolve: (entry) => [...entry.links, ...entry.linkedBy].map((linked) => ({ ...linked, amount: fromDecimal(linked.amount) })).sort((a, b) => a.date.getTime() - b.date.getTime()),
+      resolve: (entry) => [...entry.links, ...entry.linkedBy].map(linkedEntry).sort((a, b) => a.date.getTime() - b.date.getTime()),
     }),
     projectId: t.exposeID('projectId', { nullable: true }),
     note: t.exposeString('note', { nullable: true }),
@@ -474,7 +502,7 @@ builder.prismaObject('TreasuryEntry', {
       nullable: true,
       description: 'Actual entry: the repeated forecast whose occurrence it realizes (null: none, or the forecast deleted).',
       select: { realizedForecast: linkedSelect },
-      resolve: (entry) => (entry.realizedForecast ? { ...entry.realizedForecast, amount: fromDecimal(entry.realizedForecast.amount) } : null),
+      resolve: (entry) => (entry.realizedForecast ? linkedEntry(entry.realizedForecast) : null),
     }),
     realizedDate: t.expose('realizedDate', { type: 'Date', nullable: true, description: 'Actual entry: day of the rule of the occurrence of its forecast it realizes.' }),
     realizedPart: t.field({ type: RealizedPartEnum, description: 'Actual entry: part of the occurrence it realizes.', resolve: (entry) => entry.realizedPart }),
@@ -534,7 +562,7 @@ builder.prismaObject('TreasuryEntry', {
     }),
     linkedByLines: t.field({
       type: [LinkedLineRef],
-      description: 'Lines of other entries linked to this whole entry.',
+      description: 'Lines of other entries linked to this entry: to all of it, or, split, to what its lines leave.',
       select: { linkedByLines: lineLinkSelect },
       resolve: (entry) => entry.linkedByLines.map(linkedLine),
     }),
@@ -550,7 +578,7 @@ builder.prismaObjectFields('TreasuryEntryLine', (t) => ({
     nullable: true,
     description: 'Line of an actual entry: the repeated forecast whose occurrence it realizes (null: none, or the forecast deleted).',
     select: { realizedForecast: linkedSelect },
-    resolve: (line) => (line.realizedForecast ? { ...line.realizedForecast, amount: fromDecimal(line.realizedForecast.amount) } : null),
+    resolve: (line) => (line.realizedForecast ? linkedEntry(line.realizedForecast) : null),
   }),
   realizedDate: t.expose('realizedDate', { type: 'Date', nullable: true, description: 'Line of an actual entry: day of the rule of the occurrence of its forecast it realizes.' }),
   realizedPart: t.field({ type: RealizedPartEnum, description: 'Line of an actual entry: part of the occurrence it realizes.', resolve: (line) => line.realizedPart }),
@@ -577,9 +605,9 @@ builder.prismaObjectFields('TreasuryEntryLine', (t) => ({
   }),
   linkedEntries: t.field({
     type: [LinkedEntryRef],
-    description: 'Whole entries (without lines) linked to this line.',
-    select: { linkedEntries: linkedSelect },
-    resolve: (line) => line.linkedEntries.map((linked) => ({ ...linked, amount: fromDecimal(linked.amount) })),
+    description: 'Whole entries linked to this line: an entry without lines as a whole, a split one by what its lines leave (`remainder`).',
+    select: { linkedEntries: lineLinkedSelect },
+    resolve: (line) => line.linkedEntries.map(linkedEntry),
   }),
 }));
 
@@ -1387,7 +1415,7 @@ builder.mutationFields((t) => ({
   moveTreasuryEntriesIntoSplit: t.prismaField({
     type: 'TreasuryEntry',
     description:
-      'Puts entries into the split of an actual entry: each becomes lines of it (its documents settled, description, comments and shopping lists go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.',
+      'Puts entries into the split of an actual entry (forecasts not repeated only: of a forecast not repeated too): each becomes lines of it (its documents settled, description, comments and shopping lists go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.',
     args: { entryIds: t.arg.idList({ required: true }), targetId: t.arg.id({ required: true }), copy: t.arg.boolean({ description: 'The entries stay, copied as lines.' }) },
     resolve: (query, _root, { copy, ...args }) => reloaded(prisma.treasuryEntry, query, moves.moveEntriesIntoSplit({ ...args, copy: copy ?? false })),
   }),
