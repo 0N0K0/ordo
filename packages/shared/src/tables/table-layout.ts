@@ -50,12 +50,12 @@ export function legacyLabelColumn(tableKey: string): 'title' | 'name' | null {
 const aliased = (id: unknown, from: string): unknown => (id === from ? 'label' : id);
 
 /**
- * Stored filter (or node of one) with each of its conditions changed, at any depth.
+ * Stored filter (or node of one: a table filter, a slot condition) with each of its conditions changed, at any depth.
  * @param {unknown} node Stored filter node.
  * @param {(condition: Record<string, unknown>) => Record<string, unknown>} change Change of a condition (a node with a `field`).
  * @returns {unknown} Node.
  */
-function mapConditions(node: unknown, change: (condition: Record<string, unknown>) => Record<string, unknown>): unknown {
+export function mapConditions(node: unknown, change: (condition: Record<string, unknown>) => Record<string, unknown>): unknown {
   if (!node || typeof node !== 'object') return node;
   const item = node as Record<string, unknown>;
   if (Array.isArray(item.children)) return { ...item, children: item.children.map((child) => mapConditions(child, change)) };

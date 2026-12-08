@@ -100,8 +100,9 @@ Champs de `tableViewConfigSchema` :
 | `TABLE_COLUMN_DEFAULTS_MAX`           | `200` : nombre de tableaux au plus dont un espace garde les colonnes par défaut.                                                                                                                                                                                                                                                       |
 | `readTableColumnDefaults(stored, tableKey)` | Valeur stockée d'un tableau (ancien id de sa colonne libellé lu comme `label`), sinon mise en page vide (celle de l'application).                                                                                                                                                                                                  |
 | `storedTableColumnDefaults(stored)`   | Colonnes par défaut de tous les tableaux d'un espace telles que stockées (`Workspace.tableColumns`), par clé de tableau ; toute autre valeur lue comme aucune.                                                                                                                                                                         |
+| `mapConditions(node, change)`         | Filtre stocké (ou nœud d'un filtre : filtre de tableau, condition de créneaux) dont chaque condition, à toute profondeur, passe par `change`. `withFilterValues`, `withLabelColumn`, `conditionWithReference`. |
 
-Internes : `LEGACY_LABEL_COLUMNS`, `aliased`, `mapConditions` (applique un changement à chaque condition d'un arbre), `aliasedFilter`, `columnIdsSchema`.
+Internes : `LEGACY_LABEL_COLUMNS`, `aliased`, `aliasedFilter`, `columnIdsSchema`.
 
 ## `aggregates.ts` — totaux de pied de tableau
 

@@ -6,6 +6,7 @@ import {
   conditionKinds,
   conditionFreeTimeIds,
   conditionScheduleIds,
+  conditionWithReference,
   DEFAULT_SLOT_KIND,
   foreignSlotKind,
   foreignSlotKindWorkspace,
@@ -15,6 +16,8 @@ import {
   type WorkScheduleRule,
 } from '@ordo/shared';
 import { prisma, unscopedPrisma } from '../../db';
+import { toJson } from '../core/json';
+import { Prisma } from '../../generated/prisma/client';
 import { archivedError } from '../core/archive';
 import { fieldError, notFound } from '../../graphql/errors';
 import { currentWorkspaceId } from '../../workspace-context';
@@ -216,4 +219,40 @@ async function birthdayPeople(ids: readonly string[]): Promise<{ archived: strin
     archived: named.filter((item) => archived.has(item.id)).map((item) => item.ref),
     withoutBirthday: active.filter((item) => !known.has(personBirthdayId(item.person, item.id))).map((item) => item.ref),
   };
+}
+
+/**
+ * Replaces a reference among the schedules of the slot conditions of the workspace (those of the routines and of their
+ * cases, those of the tasks) by another: the birthday of a relation become the one of its contributor, when the
+ * relation becomes a member. Only the conditions citing it are written.
+ * @param {string} from Reference replaced (`birthdaySlotId`).
+ * @param {string} to Reference given instead.
+ * @returns {Promise<void>}
+ */
+export async function replaceConditionReference(from: string, to: string): Promise<void> {
+  /**
+   * Whether a stored value cites the reference.
+   * @param {unknown} value Stored condition, or cases.
+   * @returns {boolean} It cites it.
+   */
+  const cites = (value: unknown) => JSON.stringify(value ?? null).includes(JSON.stringify(from));
+  /**
+   * Stored cases of a routine with the reference replaced in their conditions.
+   * @param {unknown} cases Stored cases.
+   * @returns {unknown} Cases.
+   */
+  const casesWith = (cases: unknown) =>
+    Array.isArray(cases) ? cases.map((item: unknown) => (item && typeof item === 'object' ? { ...item, condition: conditionWithReference((item as { condition?: unknown }).condition ?? null, from, to) } : item)) : cases;
+  const [routines, tasks] = await Promise.all([prisma.routine.findMany({ select: { id: true, slotCondition: true, cases: true } }), prisma.task.findMany({ where: { slotCondition: { not: Prisma.DbNull } }, select: { id: true, slotCondition: true } })]);
+  await prisma.$transaction([
+    ...routines
+      .filter((routine) => cites(routine.slotCondition) || cites(routine.cases))
+      .map((routine) =>
+        prisma.routine.update({
+          where: { id: routine.id },
+          data: { ...(cites(routine.slotCondition) && { slotCondition: toJson(conditionWithReference(routine.slotCondition, from, to)) }), ...(cites(routine.cases) && { cases: toJson(casesWith(routine.cases)) }) },
+        }),
+      ),
+    ...tasks.filter((task) => cites(task.slotCondition)).map((task) => prisma.task.update({ where: { id: task.id }, data: { slotCondition: toJson(conditionWithReference(task.slotCondition, from, to)) } })),
+  ]);
 }

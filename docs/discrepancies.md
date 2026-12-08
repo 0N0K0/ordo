@@ -146,11 +146,13 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Contact client** (`services/accounting/client-parties.ts`) : `services/projects/clients.ts`.
 - **Contributeur** (`services/projects/contributors.ts`) : `services/github/links-admin.ts`, `services/people/contributor-links.ts`, `services/treasury/treasury-team.ts`, `services/workspaces/workspaces.ts`.
 - **Relation** (`services/treasury/treasury-team.ts`) : `services/people/contributor-links.ts`.
-- **Tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`.
+- **Tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`, `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition), `services/treasury/treasury-team.ts` (`relationToMember` : ses bénéficiaires).
 - **Commentaire d’une tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`.
 - **Commentaire** (`services/core/comments.ts`) : `services/routines/conversion.ts`.
 - **Jalon, sprint** (`services/tasks`) : `services/github/sync.ts`, `services/github/iterations.ts`, `services/github/links-admin.ts`.
 - **Alarme** (`services/tasks/alarms.ts`) : `services/routines/conversion.ts`.
+- **Routine** (`services/routines`) : `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition et celles de ses cas), `services/treasury/treasury-team.ts` (`relationToMember` : ses bénéficiaires).
+- **Évènement, produit et article de courses, article de fiche et de stock** (`services/calendar`, `services/shopping`) : `services/treasury/treasury-team.ts` (`relationToMember` : leurs participants, bénéficiaires et personnes « Pour », la relation remplacée par son contributeur).
 - **Temps passé** (`services/tasks/time-entries.ts`) : `services/accounting/accounting-documents.ts`.
 - **Lien d’un évènement à une routine** (`services/calendar/calendar-events.ts`) : `services/routines/conversion.ts`, `services/core/occurrence-rows.ts`.
 - **Lien de fiche, liste à cocher** (`services/shopping/sheets.ts`) : `services/routines/conversion.ts`, `services/core/occurrence-rows.ts` (listes à cocher).
@@ -165,8 +167,8 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)
 
-- **Condition de créneaux :** `Task.slotCondition` et `Routine.slotCondition` citent des créneaux et des types par leur identifiant (`packages/shared/src/calendar/slot-conditions.ts`, `services/calendar/slot-conditions.ts`).
-- **Vues enregistrées :** les filtres de `TaskView.config` gardent les identifiants des valeurs choisies (statuts, personnes, projets…) (`services/tasks/task-views.ts`).
+- **Condition de créneaux :** `Task.slotCondition`, `Routine.slotCondition` et les conditions de `Routine.cases` citent des créneaux et des types par leur identifiant, et des personnes par celui de leur anniversaire (`birthday:relation:<id>`, `birthday:contributor:<id>`), réécrites à la main quand une relation devient membre (`replaceConditionReference`) (`packages/shared/src/calendar/slot-conditions.ts`, `services/calendar/slot-conditions.ts`).
+- **Vues enregistrées :** les filtres de `TaskView.config` gardent les identifiants des valeurs choisies (statuts, personnes, projets…) (`services/tasks/task-views.ts`) ; une relation transformée en membre (`relationToMember`, `services/treasury/treasury-team.ts`) y reste citée par son identifiant, qui n’existe plus.
 - **Graphiques :** les filtres de `DashboardChart.config` gardent des identifiants (`clientIds`, `accountIds`…) (`packages/shared/src/dashboards/dashboards.ts`).
 - **Automatisations :** `TaskAutomation.trigger`, `condition` et `actions` gardent les identifiants des valeurs (statut, priorité, personnes…) (`packages/shared/src/tasks/task-automations.ts`).
 - **« Ma journée » :** `UserWorkspaceSettings.myDay` garde `hiddenCalendarIds` et `hiddenScheduleIds` (`myDaySettingsSchema`, `packages/shared/src/calendar/my-day-settings.ts`, sur `packages/shared/src/calendar/calendar-views.ts`).

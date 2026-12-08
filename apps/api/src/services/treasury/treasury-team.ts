@@ -1,25 +1,31 @@
 import {
+  birthdaySlotId,
   DEFAULT_SCHEDULE_DISPLAY,
+  personBirthdayId,
   treasuryContextSchema,
   treasuryRelationSchema,
   type TreasuryContextInput,
   type TreasuryRelationInput,
   personNameSchema,
 } from '@ordo/shared';
-import { prisma } from '../../db';
+import { inTransaction, prisma } from '../../db';
 import { type Contributor, type TreasuryContext, type TreasuryRelation } from '../../generated/prisma/client';
 import { scheduleTypes } from '../calendar/work-schedules';
 import { currentWorkspaceId } from '../../workspace-context';
 import { clientError, fieldError, isUniqueConflict, orNotFound, parseField, parseInput } from '../../graphql/errors';
 import { createContributor, freeHandle } from '../projects/contributors';
-import { personDetailsData, type PersonDetailsFields } from '../core/person-details';
-import { NO_PEOPLE_SETTLER, personChange, type PeopleChangeSettler } from '../calendar/birthdays';
+import { movedPersonDetails, personDetailsData, type PersonDetailsFields } from '../core/person-details';
+import { NO_PEOPLE_SETTLER, peopleChanges, personChange, type PeopleChangeSettler } from '../calendar/birthdays';
+import { replaceConditionReference } from '../calendar/slot-conditions';
 import { NOTHING_AFTER } from '../core/occurrence-rows';
 import { assertExists, deleteOrNotFound } from '../core/lookup';
 import { assertActive, findActive } from '../core/archive';
 import { checkedPatch } from '../core/patch';
-import { memberWhere } from '../people/members';
+import { isMember, memberWhere } from '../people/members';
 import { assertNoOtherLink, contributorDetails, CONTRIBUTOR_LINK_SELECT } from '../people/contributor-links';
+
+/** Refusal of a relation of a name another one has. */
+const SAME_RELATION_NAME = 'Une relation porte déjà ce nom.';
 
 /**
  * Members of the team or household, "Moi" first, then by name.
@@ -143,7 +149,7 @@ export async function saveRelation(id: string | null, input: RelationChanges, se
   } catch (error) {
     if (isUniqueConflict(error)) {
       const contributor = String(error.meta?.target ?? '').includes('contributorId') || JSON.stringify(error.meta ?? {}).includes('contributorId');
-      const message = contributor ? 'Ce contributeur est déjà une relation.' : 'Une relation porte déjà ce nom.';
+      const message = contributor ? 'Ce contributeur est déjà une relation.' : SAME_RELATION_NAME;
       throw fieldError(contributor ? 'contributorId' : 'name', message);
     }
     throw error;
@@ -161,4 +167,106 @@ export async function deleteRelation(id: string, settle: PeopleChangeSettler = N
   const after = await settle(personChange('relation', id, null));
   await deleteOrNotFound(prisma.treasuryRelation, id, 'Relation');
   await after();
+}
+
+/** Refusal of « Moi » made a relation: the app user always is a member. */
+const ME_ALWAYS_MEMBER = 'Vous êtes toujours membre de votre équipe ou de votre foyer.';
+
+/**
+ * Makes a member of the team or household a relation (« Transformer en proche » / « en relation »), in one
+ * transaction: a relation of its name is created, linked to its contributor (which stays the same: tasks, projects,
+ * calendar, conditions citing it keep it), which stops being a member; its details (birth date, birthday reminders,
+ * email addresses, phones) move to the relation; its lines and its budgets become the relation's. Its birthday stays
+ * the same (the contributor's is the relation's), so the routines lose nothing; the change is still settled as any
+ * change of the people. Refused for « Moi », a contributor that is not a member, an archived one, and when a relation
+ * already has its name.
+ * @param {string} contributorId Member.
+ * @param {PeopleChangeSettler} [settle] Run once checked, before it is saved. Optional. Default = none.
+ * @returns {Promise<TreasuryRelation>} Relation created.
+ */
+export async function memberToRelation(contributorId: string, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<TreasuryRelation> {
+  const member = await findActive(prisma.contributor, contributorId, 'Contributeur');
+  if (member.userId) throw clientError('BAD_USER_INPUT', ME_ALWAYS_MEMBER);
+  if (!isMember(member)) throw clientError('BAD_USER_INPUT', 'Ce contributeur n’est pas membre de l’équipe ou du foyer.');
+  if (await prisma.treasuryRelation.count({ where: { name: member.name } })) throw clientError('BAD_USER_INPUT', SAME_RELATION_NAME);
+  const details = movedPersonDetails(member);
+  return inTransaction(async () => {
+    const after = await settle(
+      peopleChanges([
+        personChange('contributor', contributorId, { member: false }),
+        personChange('relation', `new:${contributorId}`, { name: member.name, birthDate: member.birthDate, birthdayReminders: member.birthdayReminders, contributorId }),
+      ]),
+    );
+    const relation = await prisma.treasuryRelation.create({ data: { name: member.name, contributorId, ...details.moved } }).catch((error: unknown) => {
+      // A relation of its name saved meanwhile: the whole transformation rolled back.
+      if (isUniqueConflict(error)) throw clientError('BAD_USER_INPUT', SAME_RELATION_NAME);
+      throw error;
+    });
+    await prisma.contributor.update({ where: { id: contributorId }, data: { teamMember: false, ...details.emptied } });
+    await prisma.treasuryEntryLine.updateMany({ where: { memberId: contributorId }, data: { memberId: null, relationId: relation.id } });
+    await prisma.treasuryBudget.updateMany({ where: { memberId: contributorId }, data: { memberId: null, relationId: relation.id } });
+    await after();
+    return relation;
+  });
+}
+
+/**
+ * Makes a relation a member of the team or household (« Transformer en membre »), in one transaction: its contributor
+ * (a new one of its name when it has none, as a new member) becomes a member and takes its details (birth date,
+ * birthday reminders, email addresses, phones); its lines become the member's and are no longer loans (they then
+ * count in the budgets), its budgets the member's; the events it takes part in, the tasks, routines and events it is
+ * a beneficiary of, the shopping products and items, sheet and stock items it is for, have the contributor instead;
+ * the slot conditions citing its birthday cite the contributor's (the same birthday: the routines lose nothing, the
+ * change still settled as any change of the people). The relation is then deleted, its description and its comments
+ * with it (a member has none). An archived relation is refused (restored first).
+ * @param {string} id Relation.
+ * @param {PeopleChangeSettler} [settle] Run once checked, before it is saved. Optional. Default = none.
+ * @returns {Promise<Contributor>} Member.
+ */
+export async function relationToMember(id: string, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<Contributor> {
+  const relation = await findActive(prisma.treasuryRelation, id, 'Relation');
+  const details = movedPersonDetails(relation);
+  const one = { select: { id: true } } as const;
+  return inTransaction(async () => {
+    let contributorId = relation.contributorId;
+    if (!contributorId) {
+      contributorId = (await createContributor({ name: relation.name, handle: await freeHandle(relation.name) })).id;
+      // Linked first: the conditions citing the relation's birthday, once citing the contributor's, read the same one.
+      await prisma.treasuryRelation.update({ where: { id }, data: { contributorId } });
+    }
+    await replaceConditionReference(birthdaySlotId(personBirthdayId('relation', id)), birthdaySlotId(personBirthdayId('contributor', contributorId)));
+    const after = await settle(
+      peopleChanges([personChange('relation', id, null), personChange('contributor', contributorId, { member: true, birthDate: relation.birthDate, birthdayReminders: relation.birthdayReminders })]),
+    );
+    const uses = await prisma.treasuryRelation.findUniqueOrThrow({
+      where: { id },
+      select: { events: one, beneficiaryOfTasks: one, beneficiaryOfRoutines: one, beneficiaryOfEvents: one, shoppingProducts: one, shoppingItems: one, sheetItems: one, stockItems: one },
+    });
+    /**
+     * Rows connected to the contributor instead of the relation.
+     * @param {{ id: string }[]} rows Rows of the relation.
+     * @returns {{ connect: { id: string }[] }} Prisma data.
+     */
+    const connect = (rows: { id: string }[]) => ({ connect: rows.map((row) => ({ id: row.id })) });
+    await prisma.treasuryEntryLine.updateMany({ where: { relationId: id }, data: { relationId: null, memberId: contributorId, loan: false } });
+    await prisma.treasuryBudget.updateMany({ where: { relationId: id }, data: { relationId: null, memberId: contributorId } });
+    await prisma.treasuryRelation.delete({ where: { id } });
+    const member = await prisma.contributor.update({
+      where: { id: contributorId },
+      data: {
+        teamMember: true,
+        ...details.moved,
+        events: connect(uses.events),
+        beneficiaryOfTasks: connect(uses.beneficiaryOfTasks),
+        beneficiaryOfRoutines: connect(uses.beneficiaryOfRoutines),
+        beneficiaryOfEvents: connect(uses.beneficiaryOfEvents),
+        shoppingProducts: connect(uses.shoppingProducts),
+        shoppingItems: connect(uses.shoppingItems),
+        sheetItems: connect(uses.sheetItems),
+        stockItems: connect(uses.stockItems),
+      },
+    });
+    await after();
+    return member;
+  });
 }

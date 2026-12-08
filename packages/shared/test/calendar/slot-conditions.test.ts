@@ -5,6 +5,7 @@ import {
   conditionBlockAt,
   conditionConstrains,
   conditionWindows,
+  conditionWithReference,
   itemWindowsOn,
   nextConditionMoment,
   readSlotCondition,
@@ -254,4 +255,35 @@ describe('itemWindowsOn: windows of a day an item can be done in', () => {
         }
       }
     });
+});
+
+describe('conditionWithReference', () => {
+  const relation = birthdaySlotId('relation:r1');
+  const contributor = birthdaySlotId('contributor:c1');
+
+  it('replaces the reference among the schedules and those kept out of the free time, at any depth, each value once', () => {
+    const condition = {
+      type: 'group',
+      id: 'g',
+      combinator: 'or',
+      children: [
+        { type: 'condition', id: 'a', field: 'schedules', operator: 'in', value: [relation, 'work', contributor] },
+        { type: 'group', id: 'h', combinator: 'and', children: [{ type: 'condition', id: 'b', field: 'freeTime', operator: 'notIn', value: [relation] }] },
+        { type: 'condition', id: 'c', field: 'kinds', operator: 'in', value: [relation] },
+      ],
+    };
+    expect(conditionWithReference(condition, relation, contributor)).toEqual({
+      ...condition,
+      children: [
+        { ...condition.children[0], value: [contributor, 'work'] },
+        { type: 'group', id: 'h', combinator: 'and', children: [{ type: 'condition', id: 'b', field: 'freeTime', operator: 'notIn', value: [contributor] }] },
+        // A kind is never a person's birthday: left as it is.
+        condition.children[2],
+      ],
+    });
+  });
+
+  it('leaves no condition as none', () => {
+    expect(conditionWithReference(null, relation, contributor)).toBeNull();
+  });
 });
