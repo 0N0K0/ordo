@@ -3,7 +3,7 @@ import { countOf } from '../../../lib/text';
 import type { AnyEntry } from './entry-env';
 
 /** What is read of an entry put into a split, or grouped. */
-export type MovedEntry = Pick<AnyEntry, 'id' | 'label' | 'date' | 'amount' | 'accountId' | 'methodLabel' | 'clientId' | 'payerName' | 'archived' | 'recurrence'>;
+export type MovedEntry = Pick<AnyEntry, 'id' | 'label' | 'date' | 'amount' | 'accountId' | 'methodLabel' | 'clientId' | 'payerName' | 'archived' | 'recurrence' | 'status'>;
 
 /**
  * Whether entries can only be copied into a split, not moved: one of them is archived, or a repeated forecast.

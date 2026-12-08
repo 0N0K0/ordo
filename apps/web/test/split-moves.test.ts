@@ -17,6 +17,7 @@ const entry = (fields: Partial<MovedEntry>): MovedEntry => ({
   payerName: null,
   archived: false,
   recurrence: null,
+  status: 'ACTUAL',
   ...fields,
 });
 

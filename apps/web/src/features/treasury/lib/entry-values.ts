@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
 import { cachedItem } from '../../../api/mutation';
 import { treasuryKey, useTreasuryMutations, type ForecastEntry, type TreasuryEntry } from '../api';
-import { newSplitLine, type LineLink, type LineValues } from './lines';
+import { linkedEntryLink, newSplitLine, type LineLink, type LineValues } from './lines';
 import { directionOf, storedRepetition } from '@ordo/shared';
 import { entryPatch, entryPayload } from './entry-patch';
 
@@ -37,7 +37,7 @@ export interface EntryValues extends Record<string, unknown> {
   recurrence: Recurrence | null;
   allocations: TreasuryAllocationInput[];
   linkedEntryIds: string[];
-  /** Lines of other entries linked to it as a whole (a new entry made from a line: its compensation); none: unchanged. */
+  /** Lines of other entries linked to it as a whole (a new entry made from a line: its compensation); none: unchanged. A split entry: none (those linked to what its lines leave are linked from their side). */
   linkedLineIds?: string[];
   libraryDocumentIds: string[];
   projectResourceIds: string[];
@@ -78,7 +78,8 @@ export function entryValues(entry: TreasuryEntry | ForecastEntry | undefined, de
       amount: allocation.amount,
     })),
     linkedEntryIds: (entry?.linkedEntries ?? []).map((item) => item.id),
-    linkedLineIds: (entry?.linkedByLines ?? []).map((line) => line.id),
+    // Split, the lines linked to what its lines leave are linked from those lines, never sent with it (refused).
+    linkedLineIds: entry?.lines.length ? [] : (entry?.linkedByLines ?? []).map((line) => line.id),
     libraryDocumentIds: (entry?.documents ?? []).filter((document) => document.source === 'LIBRARY').map((document) => document.id),
     projectResourceIds: (entry?.documents ?? []).filter((document) => document.source === 'PROJECT').map((document) => document.id),
     // A stored amount is signed; edited, it is relative to the direction of the entry.
@@ -110,7 +111,7 @@ export function entryValues(entry: TreasuryEntry | ForecastEntry | undefined, de
             label: linked.label ?? null,
             amount: linked.amount,
           })),
-          ...line.linkedEntries.map((linked) => ({ kind: 'entry' as const, id: linked.id, entryLabel: linked.label, date: linked.date, label: null, amount: linked.amount })),
+          ...line.linkedEntries.map(linkedEntryLink),
         ],
       }),
     ),

@@ -12,7 +12,7 @@ import { ContextCell, DocumentsCell, LinksCell, PayerCell, ProjectCell, Recurren
 import { contextColumn } from './contexts';
 import { taggedKey } from '../../../lib/tagged-key';
 import { EVERYDAY_CONTEXT } from '@ordo/shared';
-import { entryLinks, linkedLabels, recurrenceText, type AnyEntry, type EntryEnv, type EntrySave } from './entry-env';
+import { entryLinks, lineLinkLabels, linkedLabels, recurrenceText, remainderLinkLabels, type AnyEntry, type EntryEnv, type EntrySave } from './entry-env';
 import { entryPayerKeys } from './payers';
 import { monthColumn } from '../../../components/data-table/table/month-column';
 
@@ -210,15 +210,17 @@ export function entryFieldColumns<R>(
 export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: string) => EntrySave, labelOf: (column: string, field: string) => string): Record<string, ReactNode> {
   const split = entry.lines.length > 0;
   /**
-   * Values a split entry has on its lines, one under the other (read only: changed on the lines).
+   * Values a split entry has on its lines, one under the other (read only: changed on the lines), and those of what its
+   * lines leave after them (its links).
    * @param {string[]} values Names.
+   * @param {string[]} [remainder] Names of what its lines leave (« Liés à son non réparti »). Optional. Default = none.
    * @returns {JSX.Element} Cell.
    */
-  const onLines = (values: string[]) =>
-    values.length ? (
+  const onLines = (values: string[], remainder: string[] = []) =>
+    values.length || remainder.length ? (
       <StackedValues>
-        {[...new Set(values)].map((value) => (
-          <Text key={value} size="sm" title="Sur les lignes" truncate>
+        {[...[...new Set(values)].map((value) => ({ value, title: 'Sur les lignes' })), ...[...new Set(remainder)].map((value) => ({ value, title: 'Liés à son non réparti' }))].map(({ value, title }) => (
+          <Text key={`${title}:${value}`} size="sm" title={title} truncate>
             {value}
           </Text>
         ))}
@@ -308,7 +310,7 @@ export function entryFieldCells(entry: AnyEntry, env: EntryEnv, save: (column: s
       />
     ),
     links: split ? (
-      onLines(linkedLabels(entry))
+      onLines(lineLinkLabels(entry), remainderLinkLabels(entry))
     ) : (
       <LinksCell
         links={entryLinks(entry)}
