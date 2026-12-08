@@ -1,12 +1,12 @@
 @layer app {
-  /* Stays at the top of the scrolled panel, over the fields that pass under it. */
-  .sticky {
+  /* Stays at the top of what scrolls (a panel, a full screen view), over the content that passes under it. */
+  .top {
     /* Position */
     position: sticky;
     inset-block-start: 0;
     z-index: 3;
 
-    /* Espacement */
+    /* Espacement: its padding taken from the space around it, so the content keeps its place. */
     margin-block: calc(-1 * var(--mantine-spacing-xs));
     padding-block: var(--mantine-spacing-xs);
 

@@ -29,14 +29,7 @@ export function ProjectBillingPanel({ clientId, projectId, projectIds }: { clien
     !ofProjects || document.clientId === clientId || (document.projectId != null && projectIds!.has(document.projectId));
   return (
     <Stack gap="md">
-      <SectionHeader
-        title="Documents comptables"
-        actions={
-          <ActionButton icon={<PlusIcon aria-hidden />} disabled={!clientId} menu={newDocumentMenu({ clientId, projectId })}>
-            Nouveau document
-          </ActionButton>
-        }
-      />
+      <SectionHeader title="Documents comptables" />
       {!clientId && projectId && (
         <Text size="xs" c="dimmed">
           Rattachez le projet à un client pour lui établir des documents.
@@ -54,6 +47,12 @@ export function ProjectBillingPanel({ clientId, projectId, projectIds }: { clien
           showType
           showClient={!projectId && !clientId}
           empty="Aucun document comptable."
+          actions={
+            // A new document: in the bar of the table, where they are listed.
+            <ActionButton icon={<PlusIcon aria-hidden />} disabled={!clientId} menu={newDocumentMenu({ clientId, projectId })}>
+              Nouveau document
+            </ActionButton>
+          }
         />
       )}
     </Stack>

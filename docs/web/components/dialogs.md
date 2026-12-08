@@ -2,12 +2,23 @@
 
 Briques des confirmations destructives, des boutons de bas de formulaire, de l'aperçu en lecture d'un élément et du formulaire de libellé seul. Source : `apps/web/src/components/dialogs/`. Les modales elles-mêmes s'ouvrent par `openModal` et les formulaires par `openFormPanel` (voir [Panneaux](panels.md)).
 
-Règle UX : un formulaire s'ouvre dans le panneau latéral ; une modale ne sert qu'aux confirmations, sauf le sous-formulaire d'un champ ouvert depuis le panneau (répétition, exceptions, horaires) et l'aperçu en lecture d'un élément de l'agenda (`ItemPreview`, « Modifier » ferme la modale et ouvre le panneau) (voir [Conventions](../app.md#conventions)). Dans toute modale, les boutons sont dans son pied, toujours visible : le contenu défile au-dessus.
+Règle UX : un formulaire s'ouvre dans le panneau latéral ; une modale ne sert qu'aux confirmations, sauf le sous-formulaire d'un champ ouvert depuis le panneau (répétition, exceptions, horaires) et l'aperçu en lecture d'un élément de l'agenda (`ItemPreview`, « Modifier » ferme la modale et ouvre le panneau) (voir [Conventions](../app.md#conventions)). Dans toute modale et tout panneau (le panneau latéral, la barre des paramètres d'une page), les boutons d'un formulaire sont dans son pied, toujours visible : le contenu défile au-dessus.
 
-## `DialogFooter.tsx`, `in-modal.ts`
+## `DialogFooter.tsx`, `in-dialog.ts`
 
-- `InModalContext` (`in-modal.ts`) : vrai dans une modale ; donné par `openModal` et `RepetitionModal`.
-- `DialogFooter({ children })` : pied d'une modale, collé en bas pendant que le contenu défile (`DialogFooter.module.css`, fond de la modale) ; hors d'une modale (un formulaire du panneau), les boutons tels quels. Utilisé par `FormActions` et `DestructiveActions` (donc par toutes les modales), et par la question « Fermer le mail » (trois boutons à elle). eslint interdit une ligne de boutons écrite à la main (`Group justify="flex-end"`) écrite dans l'appel d'`openModal` ou d'`answerInModal`, ou dans un `Modal`, hors d'un `DialogFooter` (garde au mieux : un dialogue écrit dans son propre composant n'est pas vu).
+- `InDialogContext` (`in-dialog.ts`) : vrai dans une modale ou un panneau qui défile ; donné par `openModal`, `RepetitionModal`, `SidePanel` (le panneau latéral) et `PageSettings` (la barre des paramètres d'une page).
+- `DialogFooter({ children })` : pied d'une modale ou d'un panneau, collé en bas pendant que le contenu défile (`DialogFooter.module.css`, fond de la page, au-dessus du contenu qui passe dessous ; `z-index` 10 : au-dessus de ce qui colle dans le contenu, 3 à 5, sous les listes ouvertes sans portail, 300, et la poignée du panneau, 1001 ; un champ atteint au clavier défile au-dessus de lui : sa hauteur réelle publiée sur ce qui défile au-dessus de lui, `--onoko-dialog-footer-room`, interne `scrollingParent`) ; hors d'eux (une édition sur place dans une page), les boutons tels quels. Son espace au-dessus est l'écart de sa `Stack` (`--stack-gap`, quel qu'il soit), son espace dessous la marge de la modale ou du panneau (`--mb-padding`, sinon `md` : celle de la barre des paramètres) : il est le dernier enfant direct de la `Stack` du formulaire, sinon il ne colle qu'à l'intérieur de son parent. Utilisé par `FormActions` et `DestructiveActions` (donc par toutes les modales et tous les formulaires des panneaux), et par la question « Fermer le mail » (trois boutons à elle).
+
+Gardes eslint (`apps/web/eslint.config.js`) :
+
+- une ligne de boutons écrite à la main (`Group justify="flex-end"`) dans l'appel d'`openModal` ou d'`answerInModal`, ou dans un `Modal`, hors d'un `DialogFooter` ;
+- un `Group justify="flex-end"` qui a un `ActionButton`, un `Button` ou une `IconAction` pour enfant direct, partout hors d'un `DialogFooter` (« Utiliser FormActions ») ; trois exceptions écrites, avec leur raison : le bouton « Commenter » sous l'éditeur d'un fil (`CommentThread`), « Arrêter tout » sous les chronos en cours (`TimerWidget`) et la barre des mails sélectionnés (`MailSelectionBar`, `MailOrganizeActions.tsx`) ;
+- `FormActions` (sauf `size="xs"`, une édition sur place) enfant direct d'autre chose qu'une `Stack` ou un `form` (un `Group`, une grille…), d'un fragment ou d'une liste (`.map`), y compris derrière une condition (`{cond && <FormActions />}`) ;
+- un élément après `FormActions` (même parent), y compris derrière une condition, des deux côtés.
+
+Tests : `apps/web/test/dialog-footer.test.ts` (pied collé dans une modale ou un panneau, pas hors d'eux ni en `xs` ; ordre `danger`, `secondary`, « Annuler », action).
+
+Ces gardes voient ce qui est écrit dans un même composant : un pied rendu par un composant à soi (`PanelFoot` de l'agenda) n'est vu que par ses propres lignes.
 
 ## `confirm-destructive.tsx`
 
@@ -43,16 +54,17 @@ La modale se ferme avant l'action. eslint interdit d'écrire « irréversible »
 
 ### `FormActions`
 
-Boutons de tout formulaire et dialogue, en bas à droite : « Annuler » (`secondary`) puis l'action (`primary`, soumet le formulaire) ; dans une modale, dans son pied (`DialogFooter`), sauf en taille `xs` (édition en place). ~65 fichiers. Props :
+Boutons de tout formulaire et dialogue, en bas à droite : « Annuler » (`secondary`) puis l'action (`primary`, soumet le formulaire) ; à gauche, à part, les actions sur l'élément (`danger`) puis les autres actions (`secondary`). Dans une modale ou un panneau, dans son pied, toujours visible (`DialogFooter`), sauf en taille `xs` (édition en place) : le dernier enfant direct de la `Stack` du formulaire, rien après lui (gardes eslint ci-dessus). ~65 fichiers. Props :
 
 - `submitLabel` (défaut « Enregistrer » ; `null` : pas de bouton de soumission, dialogue seulement fermé) ;
 - `submitIcon` : défaut selon le libellé (fonction interne `defaultSubmitIcon`) : disquette pour « Enregistrer… », « + » pour « Créer… » / « Ajouter… », crayon pour « Renommer », flèches pour « Déplacer » / « Transférer », téléchargement pour « Télécharger… », coche sinon ;
-- `onCancel` (sans lui, pas d'« Annuler »), `cancelLabel` (défaut « Annuler »), `cancelIcon` (défaut croix) ;
+- `onCancel` (sans lui, pas d'« Annuler »), `cancelLabel` (défaut « Annuler » ; « Fermer » pour un panneau qui n'a rien à abandonner), `cancelIcon` (défaut croix) ;
 - `loading`, `disabled` ;
 - `onSubmit` : lance une action au lieu de soumettre (bouton `type="button"`) ;
 - `autoFocus` : le bouton de soumission prend le focus à l'ouverture ;
-- `size` : boutons plus petits pour une édition en place (`xs` : espacement réduit) ;
-- `danger` : actions à gauche, à part (« Supprimer » avec `DeleteButton` d'abord).
+- `size` : boutons plus petits pour une édition en place (`xs` : espacement réduit, pas de pied) ; un formulaire dans un popover (même ouvert d'un panneau) n'a pas de pied non plus : `InDialogContext` à faux autour de lui (`DoneAtForm`) ;
+- `danger` : actions sur l'élément, à gauche, à part (« Supprimer » avec `DeleteButton` d'abord, « Annuler l'occurrence ») ;
+- `secondary` : autres actions, qui ne détruisent rien, à gauche après `danger` (« Tester la connexion », « Joindre des fichiers », « Programmer », « Ouvrir la routine », le menu « … » d'un créneau) : un appelant ne met jamais `FormActions` dans un `Group` à côté d'autres boutons.
 
 Les dialogues destructifs ont leurs propres boutons, dans l'ordre inverse (`DestructiveActions`).
 

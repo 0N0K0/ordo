@@ -154,6 +154,7 @@ export function MailSelectionBar({ groups, done, labelIds, onGone, onClear, onMa
   const { deleteMails, busy: deleting } = useDeleteMails(onGone);
 
   return (
+    // eslint-disable-next-line no-restricted-syntax -- the toolbar of the mails selected in a list (icon actions), not the foot of a form.
     <Group gap={4} wrap="nowrap" style={{ flex: 1 }} justify="flex-end">
       <Text size="xs" c="dimmed" mr="auto">
         {countOf(count, 'sélectionné')}

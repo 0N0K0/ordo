@@ -8,7 +8,7 @@ import { viewLabelSchema } from '@ordo/shared';
 import { ArrowCounterClockwiseIcon, FloppyDiskIcon, PencilSimpleIcon, StarIcon } from '@phosphor-icons/react';
 import { duplicateRowsAction, rowMenuEntry } from '../selection/selection-actions';
 import type { SavedView, SavedViewsState } from './use-saved-views';
-import { usePublishedHeight } from './published-height';
+import { usePublishedHeight } from '../../../hooks/use-published-height';
 import { UnsavedIndicator, UNSAVED_CHANGES } from './UnsavedIndicator';
 
 /**

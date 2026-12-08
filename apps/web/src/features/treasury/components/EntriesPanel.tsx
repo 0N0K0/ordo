@@ -7,7 +7,7 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { Group, Stack, Switch, Text } from '@mantine/core';
 import { offsetLinkedMovements } from '@ordo/shared';
 import { ArrowsLeftRightIcon, ArrowsSplitIcon, FileCsvIcon, FilePdfIcon, PencilSimpleIcon } from '@phosphor-icons/react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { EditableDate, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { useEntryCellSave, type EntryValues } from '../lib/entry-values';
@@ -60,6 +60,8 @@ interface EntriesPanelProps {
   onEdit: (entry: TreasuryEntry) => void;
   /** « Dupliquer » of an entry (`useEntryDuplicate`). */
   onDuplicate: DuplicateOptions<TreasuryEntry | ForecastEntry, string>;
+  /** Actions of the bar of the table, after its views (« Nouveau mouvement »). Optional. */
+  actions?: ReactNode;
 }
 
 /** Width of the actions column. */
@@ -80,7 +82,7 @@ const ENTRY_VIEWS: FirstTableView[] = [
  * @param {EntriesPanelProps} props Component props.
  * @returns {JSX.Element} Panel.
  */
-export function EntriesPanel({ accounts, onEdit, onDuplicate }: EntriesPanelProps) {
+export function EntriesPanel({ accounts, onEdit, onDuplicate, actions }: EntriesPanelProps) {
   // Every entry: the views choose their period and account.
   const { data: entries, isPending } = useTreasuryEntries({ from: '1900-01-01', to: '2999-12-31', accountId: null });
   const deleteEntries = useDeleteEntries();
@@ -118,6 +120,7 @@ export function EntriesPanel({ accounts, onEdit, onDuplicate }: EntriesPanelProp
         empty={<EmptyState icon={<ArrowsLeftRightIcon aria-hidden />} message="Aucun mouvement pour le moment." />}
         bar={{
           searchLabel: 'Rechercher (libellé, tiers, documents)',
+          actions,
           displayOptions: split.length > 0 && (
             <Switch label="Répartitions dépliées" checked={allExpanded} onChange={(event) => setExpanded(event.currentTarget.checked ? new Set(split.map((entry) => entry.id)) : new Set())} />
           ),

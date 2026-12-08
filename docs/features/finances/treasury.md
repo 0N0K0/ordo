@@ -28,7 +28,7 @@ Ce que l’utilisateur peut faire dans la trésorerie : comptes bancaires, mouve
 
 ### En-tête
 
-- Bouton principal « Nouveau mouvement » (ouvre « Nouveau mouvement », statut réel) avec un menu : « Nouvelle prévision » (ouvre « Nouvelle prévision », statut prévu).
+- Sans compte : « Nouveau compte ». Avec des comptes, l’ajout est dans la barre des tableaux « Prévisionnel » et « Mouvements » (collée en haut pendant que la page défile) : bouton principal « Nouveau mouvement » (ouvre « Nouveau mouvement », statut réel) avec un menu : « Nouvelle prévision » (ouvre « Nouvelle prévision », statut prévu).
 - Bouton de paramètres de page : ouvre la barre latérale « Paramètres de la trésorerie » (paramètre d’URL `settings=1`).
 
 ### Chiffres clés (4 tuiles)
@@ -196,10 +196,10 @@ Comportements :
 
 ## Onglet « Budgets »
 
-- En haut : sélecteur « Mois » (défaut : le mois courant) et « Nouveau budget » (désactivé sans catégorie).
+- En haut : sélecteur « Mois » (défaut : le mois courant).
 - Section « Budgets de [mois] » : table (clé `treasury-budget-report`) des budgets du mois : « Bénéficiaire », « Contexte », « Catégories » (chemins, l’un sous l’autre), « Montant du budget », « Montant réel », « Montant prévu », « Montant restant » (signés : un budget de sorties et ce qu’il compte en orange avec « − », un budget d’entrées en vert avec « + » ; réel et prévu nets, un remboursement les diminue ; ce qui manque à un budget dépassé dans l’autre sens : « +50 € » ; leurs filtres numériques se règlent en négatif pour une sortie ; seul « Montant du budget » a un total en pied de colonne : un mouvement couvert par plusieurs budgets compte dans chacun, le réel, le prévu et le restant ne s’additionnent pas), « Avancement » (barre réel + prévu sur le budget, info-bulle « X % (réel Y %) · budget dépassé » ou « · au-delà du budget »). Couleur de barre : budget de sorties bleue, orange au-delà de 80 %, rouge au-delà de 100 % ; budget d’entrées bleue puis verte à 100 %. États : squelette, « Aucun budget ce mois-ci. » ou « Créez d’abord des catégories (Paramètres). ».
 - Section « Hors budget » (icône d’alerte, si non vide) : « Mouvements sans budget pour leur membre, contexte et catégorie ce mois-ci. » (une ligne par ensemble de catégories, « Sans catégorie » sans) ; colonnes clé + « Montant réel », « Montant prévu » (signés) ; action « Créer le budget » (pour une ligne qui a des catégories et un net réel + prévu non nul ; pré-remplie avec le mois, le bénéficiaire, le contexte, les catégories, le sens et le montant réel + prévu).
-- Section « Budgets définis » (clé `treasury-budgets`) : « À partir de », « Montant » (signé, saisi signé en place : « Le montant ne peut pas être nul. »), « Bénéficiaire », « Contexte », « Catégories » (plusieurs ; en masse, ajoutées et retirées sur chaque budget, qui en garde au moins une), « Répétition », « Jusqu’à », commentaires ; tout est modifiable en place et en masse (un premier mois après le dernier déplace le dernier, et inversement). Ligne : « Modifier (et ses répétitions) », « Dupliquer », « Archiver » / « Restaurer », « Supprimer » ; sélection : « Archiver », « Supprimer ». Archivé : lecture seule. Vide : « Aucun budget. ».
+- Section « Budgets définis » (clé `treasury-budgets`) : « Nouveau budget » dans la barre de son tableau (désactivé sans catégorie ; le mois affiché prérempli ; état vide « Aucun budget. » sous la barre) ; « À partir de », « Montant » (signé, saisi signé en place : « Le montant ne peut pas être nul. »), « Bénéficiaire », « Contexte », « Catégories » (plusieurs ; en masse, ajoutées et retirées sur chaque budget, qui en garde au moins une), « Répétition », « Jusqu’à », commentaires ; tout est modifiable en place et en masse (un premier mois après le dernier déplace le dernier, et inversement). Ligne : « Modifier (et ses répétitions) », « Dupliquer », « Archiver » / « Restaurer », « Supprimer » ; sélection : « Archiver », « Supprimer ». Archivé : lecture seule. Vide : « Aucun budget. ».
 - Confirmation de suppression : « … (et toutes ses répétitions) sera supprimé définitivement. Ses mouvements seront hors budget s’il n’y en a pas d’autre. »
 
 ### Formulaire de budget

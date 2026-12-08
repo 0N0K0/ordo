@@ -1,5 +1,5 @@
 import { TextInput, type TextInputProps } from "@mantine/core";
-import classes from "./LabelField.module.css";
+import { StickyTop } from "../panels/StickyTop";
 
 /** Props of the label field: those of a `TextInput`, and whether it stays at the top of a scrolled form. */
 export interface LabelFieldProps extends TextInputProps {
@@ -20,16 +20,7 @@ export function LabelField({
   className,
   ...others
 }: LabelFieldProps) {
-  return (
-    <TextInput
-      label={label}
-      required={required}
-      className={
-        sticky
-          ? [classes.sticky, className].filter(Boolean).join(" ")
-          : className
-      }
-      {...others}
-    />
-  );
+  const field = <TextInput label={label} required={required} className={className} {...others} />;
+  // At the top of the panel while the form scrolls under it.
+  return sticky ? <StickyTop>{field}</StickyTop> : field;
 }

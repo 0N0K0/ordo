@@ -1,6 +1,7 @@
-import { ArrowSquareOutIcon, XIcon } from '@phosphor-icons/react';
+import { ArrowSquareOutIcon } from '@phosphor-icons/react';
 import { OccurrenceButton } from '../../../components/actions/OccurrenceButton';
-import { Fieldset, Group, Stack, Text, Switch } from '@mantine/core';
+import { OCCURRENCE_ACTIONS } from '../../../components/actions/occurrence-entries';
+import { Fieldset, Stack, Text, Switch } from '@mantine/core';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
 import { changedScheduleSlot, inheritedExceptionRefusal, routineSlotSchema, scheduleSlotTimeSchema, slotOnceChanged, slotWords, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
 import { useEffect, useRef, type FormEvent, type ReactNode } from 'react';
@@ -40,27 +41,20 @@ const slotScopeNote = (scope: CalendarEventScope, ephemeris?: boolean): string =
 
 /**
  * Foot of a panel of a day of a schedule or of an occurrence of a routine from the calendar: read only (no scope
- * chosen), what it offers and « Fermer »; else its actions on the left and « Enregistrer » (its day and times saved
- * together), disabled while nothing changed.
+ * chosen), what it offers and « Fermer »; else its actions on the item on the left (`danger`, then `secondary`) and
+ * « Enregistrer » (its day and times saved together), disabled while nothing changed.
  * @param {object} props Component props.
  * @param {boolean} props.reading Read only.
- * @param {ReactNode} props.aside What a read only panel offers (its menu, « Ouvrir la routine »).
- * @param {ReactNode} props.actions Actions on the item (on the left).
+ * @param {ReactNode} props.secondary What it offers besides (its menu, « Ouvrir la routine »), read only or not.
+ * @param {ReactNode} props.danger Actions on the item (cancel, delete), when not read only.
  * @param {boolean} props.saving A save is running.
  * @param {boolean} props.dirty Its day or times changed.
  * @param {() => void} props.onClose Closes the panel.
  * @returns {JSX.Element} Foot.
  */
-function PanelFoot({ reading, aside, actions, saving, dirty, onClose }: { reading: boolean; aside: ReactNode; actions: ReactNode; saving: boolean; dirty: boolean; onClose: () => void }) {
-  if (!reading) return <FormActions loading={saving} disabled={!dirty} danger={<Group gap={4}>{actions}</Group>} />;
-  return (
-    <Group justify="space-between" gap="sm">
-      {aside ?? <span />}
-      <ActionButton priority="secondary" icon={<XIcon aria-hidden />} onClick={onClose}>
-        Fermer
-      </ActionButton>
-    </Group>
-  );
+function PanelFoot({ reading, secondary, danger, saving, dirty, onClose }: { reading: boolean; secondary: ReactNode; danger: ReactNode; saving: boolean; dirty: boolean; onClose: () => void }) {
+  if (!reading) return <FormActions loading={saving} disabled={!dirty} danger={danger} secondary={secondary} />;
+  return <FormActions submitLabel={null} onCancel={onClose} cancelLabel="Fermer" secondary={secondary} />;
 }
 
 /**
@@ -148,13 +142,8 @@ export function SlotEditForm({
         </Fieldset>
         <PanelFoot
           reading={reading}
-          aside={menu}
-          actions={
-            <>
-              <OccurrenceButton action="delete" onClick={() => onDelete(saved.current.schedule, saved.current.slot)} />
-              {menu}
-            </>
-          }
+          secondary={menu}
+          danger={<OccurrenceButton action="delete" onClick={() => onDelete(saved.current.schedule, saved.current.slot)} />}
           saving={saving}
           dirty={form.isDirty()}
           onClose={onClose}
@@ -282,21 +271,23 @@ export function RoutineOccurrenceForm({
     return (
       <Stack gap="md">
         <Text size="sm">{inheritedExceptionRefusal('routine', boundParent.label)}</Text>
-        <Group justify="space-between" gap="sm">
-          <ActionButton
-            priority="tertiary"
-            icon={<ArrowSquareOutIcon aria-hidden />}
-            onClick={() => {
-              onClose();
-              openRoutineForm({ routine: boundParent });
-            }}
-          >
-            {parentExceptionAction('routine')}
-          </ActionButton>
-          <ActionButton priority="secondary" icon={<XIcon aria-hidden />} onClick={onClose}>
-            Fermer
-          </ActionButton>
-        </Group>
+        <FormActions
+          submitLabel={null}
+          onCancel={onClose}
+          cancelLabel="Fermer"
+          secondary={
+            <ActionButton
+              priority="tertiary"
+              icon={<ArrowSquareOutIcon aria-hidden />}
+              onClick={() => {
+                onClose();
+                openRoutineForm({ routine: boundParent });
+              }}
+            >
+              {parentExceptionAction('routine')}
+            </ActionButton>
+          }
+        />
       </Stack>
     );
   }
@@ -308,15 +299,14 @@ export function RoutineOccurrenceForm({
             ? 'La routine est archivée : cette occurrence est en lecture seule. Restaurez la routine pour la modifier.'
             : 'Cette occurrence est annulée : elle reste affichée, barrée, avec ses commentaires.'}
         </Text>
-        <Group justify="space-between" gap="sm">
-          {openRoutine}
-          <Group gap="sm">
-            <ActionButton priority="secondary" icon={<XIcon aria-hidden />} onClick={onClose}>
-              Fermer
-            </ActionButton>
-            {!archived && <OccurrenceButton action="restore" onClick={onRestore} />}
-          </Group>
-        </Group>
+        <FormActions
+          onCancel={onClose}
+          cancelLabel="Fermer"
+          submitLabel={archived ? null : OCCURRENCE_ACTIONS.restore.label}
+          submitIcon={OCCURRENCE_ACTIONS.restore.icon}
+          onSubmit={onRestore}
+          secondary={openRoutine}
+        />
       </Stack>
     );
   }
@@ -349,12 +339,11 @@ export function RoutineOccurrenceForm({
         <RoutineOccurrenceTick occurrence={occurrence} movedFrom={movedFrom} />
         <PanelFoot
           reading={reading}
-          aside={openRoutine}
-          actions={
+          secondary={openRoutine}
+          danger={
             <>
               <OccurrenceButton action="cancel" onClick={onCancel} />
               <OccurrenceButton action="delete" onClick={onDelete} />
-              {openRoutine}
             </>
           }
           saving={saving}

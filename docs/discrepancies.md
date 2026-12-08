@@ -120,6 +120,7 @@ Aucun pour l’instant.
 - **Alarmes modifiées à deux endroits :** sur place dans leur carte sur la page Alarmes (`AlarmList.tsx`), dans le panneau latéral depuis la cellule « Alarmes » des tâches et la carte chrono de l’accueil (`useAlarmForm`, `extra-cells.tsx`, `ChronoCard.tsx`).
 - **Occurrence d’une alarme :** « Modifier » ne propose jamais « Celle-ci et les suivantes » (`use-alarm-occurrence-menu.tsx`, [Alarmes](features/activities/alarms.md)), sans raison écrite, contre la même question partout ([UX](ux.md)).
 - **Étoile de la vue par défaut :** l’étoile pleine marque aussi la « Vue par défaut » (`components/data-table/views/ViewTabs.tsx`) ; [UX](ux.md) la réserve au favori.
+- **Actions qui défilent avec le contenu :** le pied d’un formulaire et la barre d’un tableau restent visibles ([UX](ux.md#toujours-visible-replié-au-besoin)), sauf : « Enregistrer » d’un document de la bibliothèque, au-dessus de ses commentaires, et ses trois ajouts dans l’en-tête de la page au lieu de la barre de son tableau (`features/library/components/LibraryForms.tsx`, `features/library/pages/LibraryPage.tsx` : la bibliothèque est à réécrire) ; le lien vers l’élément, au bas du panneau d’un rappel (`ReminderItemPanel.tsx`) ; les réponses d’une question dans le corps de sa modale, seul « Annuler » au pied (`components/dialogs/ChoiceList.tsx`).
 
 ## Modèle de données
 

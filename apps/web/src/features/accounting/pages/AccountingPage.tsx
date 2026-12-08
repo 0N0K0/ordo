@@ -192,16 +192,16 @@ export function AccountingPage() {
   const importedToSend = unarchived(imported.data ?? []).filter((document) => document.trackingStatus?.category === 'TO_SEND');
   const toSendCount = toSend.length + importedToSend.length;
 
+  // A new document: in the bar of the tables of documents, where they are listed.
+  const newDocument = (
+    <ActionButton icon={<PlusIcon aria-hidden />} menu={newDocumentMenu()}>
+      Nouveau document
+    </ActionButton>
+  );
+
   return (
     <Stack gap="lg">
-      <PageHeader
-        title={PAGES.accounting.label}
-        actions={
-          <ActionButton icon={<PlusIcon aria-hidden />} menu={newDocumentMenu()}>
-            Nouveau document
-          </ActionButton>
-        }
-      />
+      <PageHeader title={PAGES.accounting.label} />
       <PageTabs value={tab} onChange={(value) => setTab(value)} keepMounted={false}>
         <PageTabs.List>
           {DOCUMENT_TABS.map((item) => (
@@ -233,6 +233,7 @@ export function AccountingPage() {
                 documents={(documents ?? []).filter((document) => document.type === item.value)}
                 imported={(imported.data ?? []).filter((document) => document.type === item.value)}
                 empty={EMPTY_DOCUMENTS[item.value]}
+                actions={newDocument}
               />
             )}
           </PageTabs.Panel>
@@ -249,6 +250,7 @@ export function AccountingPage() {
               imported={importedToSend}
               showType
               empty="Aucun document à envoyer ni à déposer."
+              actions={newDocument}
             />
           )}
         </PageTabs.Panel>

@@ -22,9 +22,9 @@ Adresses utiles : `/accounting?tab=overdue` (`OVERDUE_INVOICES_PATH`, utilisée 
 
 ## Page « Facturation »
 
-### En-tête
+### Ajout
 
-Bouton « Nouveau document » avec un menu : « Devis », « Facture », « Facture d’acompte », « Avoir », puis (séparateur) « Importer un document existant ».
+Bouton « Nouveau document », dans la barre du tableau de chaque onglet de documents (par type et « À envoyer »), collée en haut pendant que la page défile, avec un menu : « Devis », « Facture », « Facture d’acompte », « Avoir », puis (séparateur) « Importer un document existant ».
 
 - Devis, facture, avoir : panneau latéral « Nouveau devis » / « Nouvelle facture » / « Nouvel avoir » avec le client (obligatoire) et le projet (facultatif, parmi les projets du client ; désactivé tant qu’aucun client n’est choisi). Texte d’aide : « Le devis est créé en brouillon, sans numéro, avec vos conditions par défaut. » Bouton « Créer » : le brouillon est créé avec les valeurs par défaut de la société puis ouvert.
 - Facture d’acompte : panneau « Nouvelle facture d’acompte » (voir [Factures d’acompte](#factures-dacompte)).
@@ -358,7 +358,7 @@ La fiche client montre aussi le tableau « Documents comptables » du client et 
 
 ## Projets
 
-- Onglet facturation : tableau « Documents comptables » du projet et « Nouveau document » (désactivé sans client : « Rattachez le projet à un client pour lui établir des documents. »).
+- Onglet facturation : tableau « Documents comptables » du projet, « Nouveau document » dans sa barre (désactivé sans client : « Rattachez le projet à un client pour lui établir des documents. »).
 - Onglet ressources : fichiers et liens du projet (« Ajouter des fichiers », « Ajouter un lien » avec « Libellé », « Adresse », « Note » multiligne de 4 000 caractères, bouton « Ajouter »), monter / descendre, « Modifier » (panneau enregistré champ par champ, chaque champ en le quittant), « Supprimer » ; « Aucun document ni lien. ».
 
 ## Ailleurs dans l’application

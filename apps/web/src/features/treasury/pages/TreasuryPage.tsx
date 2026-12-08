@@ -205,31 +205,28 @@ export function TreasuryPage() {
 
   if (accountsPending) return <DetailSkeleton />;
 
-  const header = (
-    <PageHeader
-      title={PAGES.treasury.label}
-      actions={
-        !accounts?.length ? (
-          <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openFormPanel('Nouveau compte', (close) => <AccountItemForm onDone={() => close()} />)}>
-            Nouveau compte
-          </ActionButton>
-        ) : (
-          <ActionButton
-            icon={<PlusIcon aria-hidden />}
-            onClick={() => openDialog({ kind: 'entry', status: 'ACTUAL' })}
-            menu={[{ label: 'Nouvelle prévision', icon: <CalendarPlusIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', status: 'FORECAST' }) }]}
-          >
-            Nouveau mouvement
-          </ActionButton>
-        )
-      }
-    />
+  // A new entry or forecast: in the bar of the tables of entries, where they are listed.
+  const newEntry = (
+    <ActionButton
+      icon={<PlusIcon aria-hidden />}
+      onClick={() => openDialog({ kind: 'entry', status: 'ACTUAL' })}
+      menu={[{ label: 'Nouvelle prévision', icon: <CalendarPlusIcon aria-hidden />, onClick: () => openDialog({ kind: 'entry', status: 'FORECAST' }) }]}
+    >
+      Nouveau mouvement
+    </ActionButton>
   );
 
   if (!accounts?.length) {
     return (
       <Stack gap="md">
-        {header}
+        <PageHeader
+          title={PAGES.treasury.label}
+          actions={
+            <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openFormPanel('Nouveau compte', (close) => <AccountItemForm onDone={() => close()} />)}>
+              Nouveau compte
+            </ActionButton>
+          }
+        />
         <EmptyState icon={<BankIcon aria-hidden />} message="Aucun compte. Créez votre compte bancaire avec le solde de votre relevé à une date : les mouvements et le prévisionnel partent de là." />
       </Stack>
     );
@@ -256,7 +253,7 @@ export function TreasuryPage() {
   }
   return (
     <Stack gap="md">
-      {header}
+      <PageHeader title={PAGES.treasury.label} />
       <SimpleGrid cols={{ base: 1, xs: 2, md: perso ? 2 : 4 }} spacing="md">
         <AmountTile label="Solde aujourd’hui" value={projection?.balance ?? 0} hint={countOf(unarchived(accounts).length, 'compte')} />
         {!perso && (
@@ -394,7 +391,7 @@ export function TreasuryPage() {
                 },
               ];
             }}
-            bar={{ searchLabel: 'Rechercher (libellé, tiers)' }}
+            bar={{ searchLabel: 'Rechercher (libellé, tiers)', actions: newEntry }}
             empty={
               <EmptyState
                 compact
@@ -527,7 +524,7 @@ export function TreasuryPage() {
         </PageTabs.Panel>
 
         <PageTabs.Panel value="entries">
-          <EntriesPanel accounts={accounts} onEdit={(entry) => openDialog({ kind: 'entry', entry })} onDuplicate={duplicateEntry} />
+          <EntriesPanel accounts={accounts} onEdit={(entry) => openDialog({ kind: 'entry', entry })} onDuplicate={duplicateEntry} actions={newEntry} />
         </PageTabs.Panel>
 
         <PageTabs.Panel value="budgets">

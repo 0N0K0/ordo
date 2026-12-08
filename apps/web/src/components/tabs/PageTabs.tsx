@@ -1,4 +1,5 @@
-import { Tabs, type TabsProps } from '@mantine/core';
+import { Tabs, type TabsListProps, type TabsProps } from '@mantine/core';
+import { usePublishedHeight } from '../../hooks/use-published-height';
 import classes from './PageTabs.module.css';
 
 /**
@@ -15,7 +16,18 @@ export function PageTabs(props: Omit<TabsProps, 'classNames' | 'variant' | 'unst
   );
 }
 
-/* Its parts: those of Mantine's tabs. */
-PageTabs.List = Tabs.List;
+/**
+ * List of the tabs of a page: its height published (`--onoko-page-tabs-height`, a scrollbar included when they scroll
+ * sideways), what sticks under it (the bar of a table) sits under.
+ * @param {TabsListProps} props Props of Mantine's list of tabs.
+ * @returns {JSX.Element} List.
+ */
+function PageTabsList(props: TabsListProps) {
+  const ref = usePublishedHeight<HTMLDivElement>('--onoko-page-tabs-height');
+  return <Tabs.List ref={ref} {...props} />;
+}
+
+/* Its parts: those of Mantine's tabs, its list publishing its height. */
+PageTabs.List = PageTabsList;
 PageTabs.Tab = Tabs.Tab;
 PageTabs.Panel = Tabs.Panel;

@@ -39,7 +39,7 @@ Rendu (CSS) :
 - onglets répartis également, titres centrés, bordés ; l’onglet actif a le fond de la page et s’ouvre sur son contenu comme un onglet de classeur, les autres ont un fond teinté ;
 - hauteur : 2 pas du rythme vertical (`--page-tab-height`) ;
 - défilement horizontal quand la fenêtre est trop étroite ;
-- collants en haut de la fenêtre (`position: sticky`) seulement en densité large (largeur ≥ tablette et hauteur ≥ `md`).
+- collants en haut de la fenêtre (`position: sticky`) seulement en densité large (largeur ≥ tablette et hauteur ≥ `md`) ; leur contenu (`panel`) pose alors `--onoko-sticky-top` sous eux : la barre d’un tableau d’un onglet colle sous les onglets. Leur liste (`PageTabs.List`, interne `PageTabsList`) publie sa hauteur réelle, barre de défilement comprise (`--onoko-page-tabs-height`, `usePublishedHeight`, `hooks/use-published-height`).
 
 Utilisé par `accounting`, `alarms` (ses trois colonnes sur un écran étroit), `projects`, `routines`, `shopping`, `stock`, `treasury`.
 

@@ -145,7 +145,7 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/StoreMode.tsx`
 
-- `StoreMode({ list, onClose })` : mode collecte plein écran (`Modal fullScreen`) : sections des livraisons (avec « Réceptionnée »), puis par magasin et arbre de catégories (`shoppingRows` + `visibleRows`), lignes touchables entières avec un `StateButton` « Acheté » (`BOUGHT_STATES`, taille `xl`) en tête, un tap sur le bouton ou la ligne bascule, section « Acheté » ; propose le stock après achat (`useStockProposal`). Utilisé par `ShoppingListPage`.
+- `StoreMode({ list, onClose })` : mode collecte plein écran (`Modal fullScreen`) : en-tête (nom, reste à acheter, « Quitter le mode collecte ») collé en haut pendant que la liste défile (`StickyTop`), sections des livraisons (avec « Réceptionnée »), puis par magasin et arbre de catégories (`shoppingRows` + `visibleRows`), lignes touchables entières avec un `StateButton` « Acheté » (`BOUGHT_STATES`, taille `xl`) en tête, un tap sur le bouton ou la ligne bascule, section « Acheté » ; propose le stock après achat (`useStockProposal`). Utilisé par `ShoppingListPage`.
 - Internes : `HeadingProps`, `Heading(props)` (titre repliable avec badge du reste à acheter, vert à 0), `toggle(key)`, `row(item, depth)`, `categories(storeKey, storeItems)`.
 
 ### `components/OrderPanel.tsx`

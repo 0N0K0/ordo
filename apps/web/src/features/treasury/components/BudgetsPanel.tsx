@@ -438,12 +438,7 @@ export function BudgetsPanel() {
 
   return (
     <Stack gap="md">
-      <Group justify="space-between">
-        <MonthField aria-label="Mois" value={`${month}-01`} onChange={(value) => value && setMonth(monthOfDay(value))} w={200} />
-        <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openBudget({ defaults: { month } })} disabled={!categories.length}>
-          Nouveau budget
-        </ActionButton>
-      </Group>
+      <MonthField aria-label="Mois" value={`${month}-01`} onChange={(value) => value && setMonth(monthOfDay(value))} w={200} />
 
       <SettingsSection title={`Budgets de ${monthLabel(month)}`}>
         {isPending && !data ? (
@@ -546,143 +541,150 @@ export function BudgetsPanel() {
       )}
 
       <SettingsSection title="Budgets définis">
-        {(data?.treasuryBudgets ?? []).length === 0 ? (
-          <EmptyState compact message="Aucun budget." />
-        ) : (
-          <DataTable
-            view={definedView}
-            selectionLabel={(count) => selectedLabel(count, ['budget', 'budgets'], false)}
-            isArchived={(budget) => budget.archived}
-            selectionActions={(rows, clear) => [archiveItemsAction(rows, setArchived, { noun: 'budget', clear }), deleteBudgets(rows, clear)]}
-            verticalSpacing={4}
-            getKey={(budget) => budget.id}
-            cells={(budget) =>
-              budget.archived
-                ? {
-                    // Read only.
-                    ...keyContent(budget),
-                    month: (
-                      <Group gap={4} wrap="nowrap">
-                        <Text size="sm">{monthCellText(budget.month)}</Text>
-                        <ArchivedBadge size="xs" />
-                      </Group>
+        <DataTable
+          view={definedView}
+          // Its skeleton while the budgets load, not « Aucun budget. ».
+          loading={isPending && !data}
+          bar={{
+            // A new budget: in the bar of the budgets defined, where they are listed (the month shown prefilled).
+            actions: (
+              <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openBudget({ defaults: { month } })} disabled={!categories.length}>
+                Nouveau budget
+              </ActionButton>
+            ),
+          }}
+          empty={<EmptyState compact message="Aucun budget." />}
+          selectionLabel={(count) => selectedLabel(count, ['budget', 'budgets'], false)}
+          isArchived={(budget) => budget.archived}
+          selectionActions={(rows, clear) => [archiveItemsAction(rows, setArchived, { noun: 'budget', clear }), deleteBudgets(rows, clear)]}
+          verticalSpacing={4}
+          getKey={(budget) => budget.id}
+          cells={(budget) =>
+            budget.archived
+              ? {
+                  // Read only.
+                  ...keyContent(budget),
+                  month: (
+                    <Group gap={4} wrap="nowrap">
+                      <Text size="sm">{monthCellText(budget.month)}</Text>
+                      <ArchivedBadge size="xs" />
+                    </Group>
+                  ),
+                  amount: signedText(budget.amount),
+                  repeat: repeatLabel(budget.repeatEvery ?? null),
+                  until: budget.repeatEvery ? (budget.repeatUntil ? monthCellText(budget.repeatUntil) : 'Sans fin') : monthCellText(budget.month),
+                }
+              : {
+                  month: (
+                    <MonthCell
+                      value={budget.month}
+                      label={cellLabelOf('month', budget, 'Premier mois')}
+                      // A first month set after the last one moves the last one to it.
+                      onSave={(month) => month && bulk('month')(budget, (row) => ({ month, repeatUntil: followBounds([row.month, row.repeatUntil ?? null], 'start', month)[1] }))}
+                    />
+                  ),
+                  repeat: (
+                    <EditableSelect
+                      value={budget.repeatEvery ? String(budget.repeatEvery) : 'ONCE'}
+                      label={cellLabelOf('repeat', budget, 'Répétition')}
+                      data={[
+                        ...REPEAT_CHOICES,
+                        ...(budget.repeatEvery && !REPEAT_CHOICES.some((choice) => choice.value === String(budget.repeatEvery))
+                          ? [{ value: String(budget.repeatEvery), label: repeatLabel(budget.repeatEvery) }]
+                          : []),
+                      ]}
+                      onSave={(every) => every && bulk('repeat')(budget, { repeatEvery: every === 'ONCE' ? null : Number(every) })}
+                    />
+                  ),
+                  until: budget.repeatEvery ? (
+                    <MonthCell
+                      value={budget.repeatUntil ?? null}
+                      label={cellLabelOf('until', budget, 'Dernier mois')}
+                      nullable
+                      minMonth={budget.month}
+                      onSave={(repeatUntil) =>
+                        bulk('until')(budget, (row) => (row.repeatEvery ? { repeatUntil, month: followBounds([row.month, row.repeatUntil ?? null], 'end', repeatUntil)[0] ?? row.month } : {}))
+                      }
+                    />
+                  ) : (
+                    <Text size="sm" c="dimmed">
+                      {monthCellText(budget.month)}
+                    </Text>
+                  ),
+                  ...keyContent(budget),
+                  who: (
+                    <EditableSelect
+                      value={whoKey(budget)}
+                      label={cellLabelOf('who', budget, 'Bénéficiaire')}
+                      nullable
+                      data={whoChoices.filter((choice) => choice.value !== ME_KEY && (!archivedWho.has(choice.value) || choice.value === whoKey(budget)))}
+                      onSave={(key) => bulk('who')(budget, memberOrRelation(key))}
+                    />
+                  ),
+                  context: (
+                    <EditableSelect
+                      value={budget.contextId ?? null}
+                      label={cellLabelOf('context', budget, 'Contexte')}
+                      nullable
+                      data={unarchived(settings?.treasuryContexts ?? [], budget.contextId).map((item) => ({ value: item.id, label: item.label }))}
+                      onSave={(contextId) => bulk('context')(budget, { contextId })}
+                    />
+                  ),
+                  category: (
+                    <EditableMultiSelect
+                      value={budget.categoryIds}
+                      label={cellLabelOf('category', budget, 'Catégories')}
+                      items={categorySetItems(paths, budget.categoryIds)}
+                      {...treeSelectProps(categoryOptions(categories, undefined, budget.categoryIds))}
+                      nothingFoundMessage="Aucune catégorie (ajoutez-en dans les paramètres)"
+                      // On a selection: the categories added are added to each budget, those removed removed (a budget keeps one at least).
+                      onSave={(categoryIds) =>
+                        bulk('category')(budget, (row) => {
+                          const next = applyDiff(row.categoryIds, budget.categoryIds, categoryIds);
+                          return next.length ? { categoryIds: next } : {};
+                        })
+                      }
+                    />
+                  ),
+                  // Money out budgeted below zero, money in above: typed signed.
+                  amount: (
+                    <EditableNumber
+                      amount
+                      signed
+                      value={budget.amount}
+                      label={cellLabelOf('amount', budget, 'Montant')}
+                      validate={(amount) => (amount !== 0 ? null : 'Le montant ne peut pas être nul.')}
+                      onSave={(amount) => amount !== null && bulk('amount')(budget, { amount })}
+                    />
+                  ),
+                }
+          }
+          actions={(budget) => {
+            const archiveItem = archiveEntry({ archived: budget.archived, type: 'Budget', label: budgetName(budget) }, setArchived, budget.id);
+            return (
+              <RowActions
+                about="le budget"
+                primary={budget.archived ? undefined : { label: 'Modifier (et ses répétitions)', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openBudget({ budget }) }}
+                items={[
+                  // A new budget with its values, saved at once, then its form opens.
+                  !budget.archived &&
+                    rowMenuEntry(
+                      duplicateRowsAction([budget], {
+                        duplicate: (source) => create.mutateAsync(budgetInput(budgetValues(source), undefined)),
+                        done: 'Budget dupliqué.',
+                        open: (id) => {
+                          const copy = cachedItem(queryClient, treasuryKey, id, (budgets: { treasuryBudgets?: TreasuryBudget[] }) => budgets?.treasuryBudgets);
+                          if (copy) openBudget({ budget: copy });
+                        },
+                      }),
                     ),
-                    amount: signedText(budget.amount),
-                    repeat: repeatLabel(budget.repeatEvery ?? null),
-                    until: budget.repeatEvery ? (budget.repeatUntil ? monthCellText(budget.repeatUntil) : 'Sans fin') : monthCellText(budget.month),
-                  }
-                : {
-                    month: (
-                      <MonthCell
-                        value={budget.month}
-                        label={cellLabelOf('month', budget, 'Premier mois')}
-                        // A first month set after the last one moves the last one to it.
-                        onSave={(month) => month && bulk('month')(budget, (row) => ({ month, repeatUntil: followBounds([row.month, row.repeatUntil ?? null], 'start', month)[1] }))}
-                      />
-                    ),
-                    repeat: (
-                      <EditableSelect
-                        value={budget.repeatEvery ? String(budget.repeatEvery) : 'ONCE'}
-                        label={cellLabelOf('repeat', budget, 'Répétition')}
-                        data={[
-                          ...REPEAT_CHOICES,
-                          ...(budget.repeatEvery && !REPEAT_CHOICES.some((choice) => choice.value === String(budget.repeatEvery))
-                            ? [{ value: String(budget.repeatEvery), label: repeatLabel(budget.repeatEvery) }]
-                            : []),
-                        ]}
-                        onSave={(every) => every && bulk('repeat')(budget, { repeatEvery: every === 'ONCE' ? null : Number(every) })}
-                      />
-                    ),
-                    until: budget.repeatEvery ? (
-                      <MonthCell
-                        value={budget.repeatUntil ?? null}
-                        label={cellLabelOf('until', budget, 'Dernier mois')}
-                        nullable
-                        minMonth={budget.month}
-                        onSave={(repeatUntil) =>
-                          bulk('until')(budget, (row) => (row.repeatEvery ? { repeatUntil, month: followBounds([row.month, row.repeatUntil ?? null], 'end', repeatUntil)[0] ?? row.month } : {}))
-                        }
-                      />
-                    ) : (
-                      <Text size="sm" c="dimmed">
-                        {monthCellText(budget.month)}
-                      </Text>
-                    ),
-                    ...keyContent(budget),
-                    who: (
-                      <EditableSelect
-                        value={whoKey(budget)}
-                        label={cellLabelOf('who', budget, 'Bénéficiaire')}
-                        nullable
-                        data={whoChoices.filter((choice) => choice.value !== ME_KEY && (!archivedWho.has(choice.value) || choice.value === whoKey(budget)))}
-                        onSave={(key) => bulk('who')(budget, memberOrRelation(key))}
-                      />
-                    ),
-                    context: (
-                      <EditableSelect
-                        value={budget.contextId ?? null}
-                        label={cellLabelOf('context', budget, 'Contexte')}
-                        nullable
-                        data={unarchived(settings?.treasuryContexts ?? [], budget.contextId).map((item) => ({ value: item.id, label: item.label }))}
-                        onSave={(contextId) => bulk('context')(budget, { contextId })}
-                      />
-                    ),
-                    category: (
-                      <EditableMultiSelect
-                        value={budget.categoryIds}
-                        label={cellLabelOf('category', budget, 'Catégories')}
-                        items={categorySetItems(paths, budget.categoryIds)}
-                        {...treeSelectProps(categoryOptions(categories, undefined, budget.categoryIds))}
-                        nothingFoundMessage="Aucune catégorie (ajoutez-en dans les paramètres)"
-                        // On a selection: the categories added are added to each budget, those removed removed (a budget keeps one at least).
-                        onSave={(categoryIds) =>
-                          bulk('category')(budget, (row) => {
-                            const next = applyDiff(row.categoryIds, budget.categoryIds, categoryIds);
-                            return next.length ? { categoryIds: next } : {};
-                          })
-                        }
-                      />
-                    ),
-                    // Money out budgeted below zero, money in above: typed signed.
-                    amount: (
-                      <EditableNumber
-                        amount
-                        signed
-                        value={budget.amount}
-                        label={cellLabelOf('amount', budget, 'Montant')}
-                        validate={(amount) => (amount !== 0 ? null : 'Le montant ne peut pas être nul.')}
-                        onSave={(amount) => amount !== null && bulk('amount')(budget, { amount })}
-                      />
-                    ),
-                  }
-            }
-            actions={(budget) => {
-              const archiveItem = archiveEntry({ archived: budget.archived, type: 'Budget', label: budgetName(budget) }, setArchived, budget.id);
-              return (
-                <RowActions
-                  about="le budget"
-                  primary={budget.archived ? undefined : { label: 'Modifier (et ses répétitions)', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openBudget({ budget }) }}
-                  items={[
-                    // A new budget with its values, saved at once, then its form opens.
-                    !budget.archived &&
-                      rowMenuEntry(
-                        duplicateRowsAction([budget], {
-                          duplicate: (source) => create.mutateAsync(budgetInput(budgetValues(source), undefined)),
-                          done: 'Budget dupliqué.',
-                          open: (id) => {
-                            const copy = cachedItem(queryClient, treasuryKey, id, (budgets: { treasuryBudgets?: TreasuryBudget[] }) => budgets?.treasuryBudgets);
-                            if (copy) openBudget({ budget: copy });
-                          },
-                        }),
-                      ),
-                    archiveItem,
-                    rowMenuEntry(deleteBudgets([budget])),
-                  ]}
-                />
-              );
-            }}
-          />
-        )}
+                  archiveItem,
+                  rowMenuEntry(deleteBudgets([budget])),
+                ]}
+              />
+            );
+          }}
+        />
       </SettingsSection>
     </Stack>
   );

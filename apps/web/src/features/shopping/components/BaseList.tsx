@@ -118,150 +118,153 @@ export function BaseList({ baseList }: { baseList: ShoppingBaseList }) {
 
   return (
     <Stack gap="md">
-      <DataViewBar
-        view={view}
-        searchLabel="Rechercher un produit"
-        manualText="Sans tri : l’ordre choisi à la main (glissez les produits), sinon par libellé."
-        actions={
-          <Group gap="sm" wrap="nowrap">
-            <ShowArchivedSwitch {...archivedToggle} />
-            <ActionButton priority="secondary" icon={<ArrowsLeftRightIcon aria-hidden />} disabled={locked || products.length === 0 || otherBaseLists === 0} onClick={() => openMoveProducts(baseList)}>
-              Déplacer des produits
-            </ActionButton>
-            <ActionButton priority="secondary" icon={<PlusIcon aria-hidden />} disabled={locked} onClick={() => openShoppingForm({ kind: 'product', baseListId: baseList.id })}>
-              Nouveau produit
-            </ActionButton>
-            <ActionButton icon={<ListPlusIcon aria-hidden />} disabled={locked || missing.length === 0} onClick={() => openNewList({ baseListIds: [baseList.id] })}>
-              Générer une liste ({missing.length})
-            </ActionButton>
-          </Group>
-        }
-      />
-
-      {isPending ? (
-        <TableSkeleton rows={4} />
-      ) : products.length === 0 ? (
-        <EmptyState
-          icon={<BasketIcon aria-hidden />}
-          message={<>{products.length ? 'Aucun produit ne correspond.' : `« ${baseList.label} » est vide : ajoutez-y ce que vous achetez d’habitude.`}</>}
-        />
-      ) : (
-        <ShoppingTable
+      {/* The bar and its table together: the bar stays stuck over the table only, not over what follows. */}
+      <Stack gap="sm">
+        <DataViewBar
           view={view}
-          items={products}
-          selectionLabel={(count) => selectedLabel(count, ['produit', 'produits'], false)}
-          readOnly={locked}
-          rowReadOnly={(product) => product.archived}
-          selectionActions={(rows, clear) => [
-            {
-              label: 'Déplacer vers une autre référence…',
-              icon: <ArrowsLeftRightIcon aria-hidden />,
-              disabled: locked || rows.some((product) => product.archived),
-              onClick: () =>
-                openMoveProducts(
-                  baseList,
-                  rows.map((product) => product.id),
-                ),
-            },
-            deleteRowsAction(rows, {
-              label: 'Retirer',
-              title: 'Retirer les produits',
-              risks: `${countOf(rows.length, 'produit')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de « ${baseList.label} » ; les listes déjà faites ${plural(rows.length, 'le gardent', 'les gardent')}.`,
-              remove: (product) => mutations.deleteProduct.mutateAsync({ id: product.id }),
-              done: `${countOf(rows.length, 'produit')} ${plural(rows.length, 'retiré')}.`,
-              clear,
-            }),
-            archiveItemsAction(rows, setArchived, { noun: 'produit', clear }),
-          ]}
-          categories={categories}
-          add={{
-            label: 'Ajouter un produit',
-            // A product added is usually missing.
-            onCreate: (label, place) => mutations.createProduct.mutateAsync({ ...blankInput(label, place), baseListId: baseList.id, missing: true }),
-          }}
-          label={`Produits de ${baseList.label}`}
-          onSave={(product, input) => !product.archived && mutations.updateProduct.mutate({ id: product.id, input }, ON_ERROR)}
-          toggle={MISSING_TOGGLE((ids, missing) => {
-            const open = ids.filter((id) => !all.find((product) => product.id === id)?.archived);
-            if (open.length) mutations.setMissing.mutate({ ids: open, missing }, ON_ERROR);
-          })}
-          badge={(product) => product.archived && <ArchivedBadge size="xs" />}
-          summary={(items) => {
-            const missing = items.filter((product) => product.missing).length;
-            return `${missing} ${plural(missing, 'manquant')} sur ${items.length}`;
-          }}
-          extraCells={(product) => ({
-            stockTracked: (
-              <StateButton
-                {...STOCK_TRACKED_STATES}
-                value={product.stockTracked}
-                label={cellLabelOf('stockTracked', product, 'Suivie en stock')}
-                readOnly={locked || product.archived}
-                onChange={(stockTracked) => stockBulk('stockTracked')(product, { stockTracked })}
-              />
-            ),
-            consumable: (
-              <StateButton
-                {...CONSUMABLE_STATES}
-                value={product.consumable}
-                label={cellLabelOf('consumable', product, 'Consommable')}
-                readOnly={locked || product.archived}
-                onChange={(consumable) => stockBulk('consumable')(product, { consumable })}
-              />
-            ),
-            autoStock: (
-              <StateButton
-                {...AUTO_STOCK_STATES}
-                value={product.autoStock}
-                label={cellLabelOf('autoStock', product, 'Ajoutée au stock une fois achetée')}
-                readOnly={locked || product.archived || !product.stockTracked}
-                onChange={(autoStock) => stockBulk('autoStock')(product, (target) => (target.stockTracked ? { autoStock } : {}))}
-              />
-            ),
-            stockLocation: (
-              <EditableSelect
-                value={product.stockLocationId ?? null}
-                label={cellLabelOf('stockLocation', product, 'Emplacement en stock')}
-                nullable
-                readOnly={locked || product.archived}
-                {...treeSelectProps(categoryOptions(locations ?? [], undefined, unarchivedOffered(locations ?? [], product.stockLocationId)))}
-                onSave={(stockLocationId) => stockBulk('stockLocation')(product, { stockLocationId })}
-              />
-            ),
-          })}
-          extra={{
-            title: 'Dernier achat',
-            render: (product: ShoppingProduct) =>
-              product.lastPurchasedAt && (
-                <Text size="xs" c="dimmed" title={product.lastPrice !== null ? `${fmt.money(product.lastPrice)} l’unité` : undefined}>
-                  {fmt.day(product.lastPurchasedAt)}
-                  {product.lastPrice !== null && ` · ${fmt.money(product.lastPrice)}`}
-                </Text>
-              ),
-          }}
-          actions={(product) => (
-            <RowActions
-              name={product.label}
-              primary={
-                !locked &&
-                !product.archived && { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'product', baseListId: product.baseListId, product }) }
-              }
-              items={[
-                ...(!locked && !product.archived && otherBaseLists > 0
-                  ? [{ label: 'Déplacer vers une autre référence…', icon: <ArrowsLeftRightIcon aria-hidden />, onClick: () => openMoveProducts(baseList, [product.id]) }]
-                  : []),
-                archiveEntry({ archived: product.archived, type: 'Produit', label: product.label }, setArchived, product.id),
-                {
-                  label: 'Retirer',
-                  icon: <TrashIcon aria-hidden />,
-                  danger: true,
-                  onClick: () => confirmDelete(product, () => mutations.deleteProduct.mutate({ id: product.id }, toastCallbacks('Produit retiré.'))),
-                },
-              ]}
-            />
-          )}
+          searchLabel="Rechercher un produit"
+          manualText="Sans tri : l’ordre choisi à la main (glissez les produits), sinon par libellé."
+          actions={
+            <Group gap="sm" wrap="nowrap">
+              <ShowArchivedSwitch {...archivedToggle} />
+              <ActionButton priority="secondary" icon={<ArrowsLeftRightIcon aria-hidden />} disabled={locked || products.length === 0 || otherBaseLists === 0} onClick={() => openMoveProducts(baseList)}>
+                Déplacer des produits
+              </ActionButton>
+              <ActionButton priority="secondary" icon={<PlusIcon aria-hidden />} disabled={locked} onClick={() => openShoppingForm({ kind: 'product', baseListId: baseList.id })}>
+                Nouveau produit
+              </ActionButton>
+              <ActionButton icon={<ListPlusIcon aria-hidden />} disabled={locked || missing.length === 0} onClick={() => openNewList({ baseListIds: [baseList.id] })}>
+                Générer une liste ({missing.length})
+              </ActionButton>
+            </Group>
+          }
         />
-      )}
+
+        {isPending ? (
+          <TableSkeleton rows={4} />
+        ) : products.length === 0 ? (
+          <EmptyState
+            icon={<BasketIcon aria-hidden />}
+            message={<>{products.length ? 'Aucun produit ne correspond.' : `« ${baseList.label} » est vide : ajoutez-y ce que vous achetez d’habitude.`}</>}
+          />
+        ) : (
+          <ShoppingTable
+            view={view}
+            items={products}
+            selectionLabel={(count) => selectedLabel(count, ['produit', 'produits'], false)}
+            readOnly={locked}
+            rowReadOnly={(product) => product.archived}
+            selectionActions={(rows, clear) => [
+              {
+                label: 'Déplacer vers une autre référence…',
+                icon: <ArrowsLeftRightIcon aria-hidden />,
+                disabled: locked || rows.some((product) => product.archived),
+                onClick: () =>
+                  openMoveProducts(
+                    baseList,
+                    rows.map((product) => product.id),
+                  ),
+              },
+              deleteRowsAction(rows, {
+                label: 'Retirer',
+                title: 'Retirer les produits',
+                risks: `${countOf(rows.length, 'produit')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de « ${baseList.label} » ; les listes déjà faites ${plural(rows.length, 'le gardent', 'les gardent')}.`,
+                remove: (product) => mutations.deleteProduct.mutateAsync({ id: product.id }),
+                done: `${countOf(rows.length, 'produit')} ${plural(rows.length, 'retiré')}.`,
+                clear,
+              }),
+              archiveItemsAction(rows, setArchived, { noun: 'produit', clear }),
+            ]}
+            categories={categories}
+            add={{
+              label: 'Ajouter un produit',
+              // A product added is usually missing.
+              onCreate: (label, place) => mutations.createProduct.mutateAsync({ ...blankInput(label, place), baseListId: baseList.id, missing: true }),
+            }}
+            label={`Produits de ${baseList.label}`}
+            onSave={(product, input) => !product.archived && mutations.updateProduct.mutate({ id: product.id, input }, ON_ERROR)}
+            toggle={MISSING_TOGGLE((ids, missing) => {
+              const open = ids.filter((id) => !all.find((product) => product.id === id)?.archived);
+              if (open.length) mutations.setMissing.mutate({ ids: open, missing }, ON_ERROR);
+            })}
+            badge={(product) => product.archived && <ArchivedBadge size="xs" />}
+            summary={(items) => {
+              const missing = items.filter((product) => product.missing).length;
+              return `${missing} ${plural(missing, 'manquant')} sur ${items.length}`;
+            }}
+            extraCells={(product) => ({
+              stockTracked: (
+                <StateButton
+                  {...STOCK_TRACKED_STATES}
+                  value={product.stockTracked}
+                  label={cellLabelOf('stockTracked', product, 'Suivie en stock')}
+                  readOnly={locked || product.archived}
+                  onChange={(stockTracked) => stockBulk('stockTracked')(product, { stockTracked })}
+                />
+              ),
+              consumable: (
+                <StateButton
+                  {...CONSUMABLE_STATES}
+                  value={product.consumable}
+                  label={cellLabelOf('consumable', product, 'Consommable')}
+                  readOnly={locked || product.archived}
+                  onChange={(consumable) => stockBulk('consumable')(product, { consumable })}
+                />
+              ),
+              autoStock: (
+                <StateButton
+                  {...AUTO_STOCK_STATES}
+                  value={product.autoStock}
+                  label={cellLabelOf('autoStock', product, 'Ajoutée au stock une fois achetée')}
+                  readOnly={locked || product.archived || !product.stockTracked}
+                  onChange={(autoStock) => stockBulk('autoStock')(product, (target) => (target.stockTracked ? { autoStock } : {}))}
+                />
+              ),
+              stockLocation: (
+                <EditableSelect
+                  value={product.stockLocationId ?? null}
+                  label={cellLabelOf('stockLocation', product, 'Emplacement en stock')}
+                  nullable
+                  readOnly={locked || product.archived}
+                  {...treeSelectProps(categoryOptions(locations ?? [], undefined, unarchivedOffered(locations ?? [], product.stockLocationId)))}
+                  onSave={(stockLocationId) => stockBulk('stockLocation')(product, { stockLocationId })}
+                />
+              ),
+            })}
+            extra={{
+              title: 'Dernier achat',
+              render: (product: ShoppingProduct) =>
+                product.lastPurchasedAt && (
+                  <Text size="xs" c="dimmed" title={product.lastPrice !== null ? `${fmt.money(product.lastPrice)} l’unité` : undefined}>
+                    {fmt.day(product.lastPurchasedAt)}
+                    {product.lastPrice !== null && ` · ${fmt.money(product.lastPrice)}`}
+                  </Text>
+                ),
+            }}
+            actions={(product) => (
+              <RowActions
+                name={product.label}
+                primary={
+                  !locked &&
+                  !product.archived && { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'product', baseListId: product.baseListId, product }) }
+                }
+                items={[
+                  ...(!locked && !product.archived && otherBaseLists > 0
+                    ? [{ label: 'Déplacer vers une autre référence…', icon: <ArrowsLeftRightIcon aria-hidden />, onClick: () => openMoveProducts(baseList, [product.id]) }]
+                    : []),
+                  archiveEntry({ archived: product.archived, type: 'Produit', label: product.label }, setArchived, product.id),
+                  {
+                    label: 'Retirer',
+                    icon: <TrashIcon aria-hidden />,
+                    danger: true,
+                    onClick: () => confirmDelete(product, () => mutations.deleteProduct.mutate({ id: product.id }, toastCallbacks('Produit retiré.'))),
+                  },
+                ]}
+              />
+            )}
+          />
+        )}
+      </Stack>
       {missing.length > 0 && !locked && (
         <Group gap="xs">
           <Text size="xs" c="dimmed">

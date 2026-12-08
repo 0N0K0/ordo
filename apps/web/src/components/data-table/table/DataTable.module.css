@@ -8,6 +8,9 @@
 
     /* Effets: its content painted apart from the page (scrolling repaints it only). */
     contain: paint;
+
+    /* Interaction: a cell reached from the keyboard is scrolled under the header, wherever it sticks (useStickyHead). */
+    scroll-padding-block-start: calc(var(--table-sticky-header-offset, 0px) + var(--onoko-table-head-height, 0px));
   }
 
   /* Table of fixed columns: their widths come from the layout. */
