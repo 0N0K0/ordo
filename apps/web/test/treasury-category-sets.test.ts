@@ -2,6 +2,7 @@ import { chartConfigSchema, sumOf } from '@ordo/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { categoryDetailKeys, treasuryChartData } from '../src/features/dashboards/lib/finance-records';
 import { categorySetItems } from '../src/features/treasury/lib/categories';
+import { DIRECTION_PLURALS } from '../src/features/treasury/lib/direction';
 import type { ProjectionItem, TreasuryCategory, TreasuryContext, TreasuryEntry, TreasuryProjection } from '../src/features/treasury/api';
 import type { TaskContext } from '../src/features/tasks/hooks/use-task-context';
 
@@ -181,5 +182,51 @@ describe('categories of the treasury as sets', () => {
 
   it('detailing a category needs one', () => {
     expect(chartConfigSchema.safeParse({ source: 'treasury', type: 'donut', dimension: 'categoryDetail', measure: 'amount' }).success).toBe(false);
+  });
+});
+
+describe('linked movements in the treasury charts', () => {
+  // −50 € and +50 € linked; a split entry of −20 € whose only line is of 0 €.
+  const linked = [
+    { ...entry('out', -50, []), linkedEntries: [{ id: 'in' }] },
+    { ...entry('in', 50, []), linkedEntries: [{ id: 'out' }] },
+    {
+      ...entry('split', -20, []),
+      lines: [{ id: 'nil', mode: 'AMOUNT', value: 0, date: null, categoryIds: [], linkedLines: [], linkedEntries: [] }],
+    },
+  ] as unknown as TreasuryEntry[];
+
+  /**
+   * Slices of a donut of December 2026 by direction.
+   * @param {'amount' | 'count'} measure Measure.
+   * @returns {{ name: string, value: number }[]} Slices.
+   */
+  const byDirection = (measure: 'amount' | 'count') =>
+    treasuryChartData({
+      entries: linked,
+      categories: CATEGORIES,
+      members: [],
+      relations: [],
+      contexts: [],
+      projection: null,
+      accounts: [],
+      config: chartConfigSchema.parse({ source: 'treasury', type: 'donut', measure, dimension: 'direction', period: 'month:2026-12-01' }),
+      context: {} as TaskContext,
+      projects: null,
+      today: '2026-12-07',
+    }).slices.map(({ name, value }) => ({ name, value }));
+
+  it('amounts: linked money in and out offset each other, a movement fully offset left out', () => {
+    expect(byDirection('amount')).toEqual([{ name: DIRECTION_PLURALS.OUT, value: -20 }]);
+  });
+
+  it('number: nothing offset, every movement counts but a part of 0 €', () => {
+    expect(byDirection('count')).toEqual(
+      expect.arrayContaining([
+        { name: DIRECTION_PLURALS.IN, value: 1 },
+        { name: DIRECTION_PLURALS.OUT, value: 2 },
+      ]),
+    );
+    expect(byDirection('count')).toHaveLength(2);
   });
 });

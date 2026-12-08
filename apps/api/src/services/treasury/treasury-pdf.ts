@@ -6,13 +6,16 @@ import {
   daySchema,
   endAfter,
   formatDay,
+  formatOptionalDay,
   formatMoney,
   longDayText,
   mapById,
   monthOfDate,
   monthOfDay,
   monthText,
-  offsetLinkedMovements,
+  linkedEntryTotals,
+  type LinkableEntry,
+  type TreasuryLineMode,
   parseDay,
   pathOf,
   plural,
@@ -20,6 +23,7 @@ import {
   splitAmounts,
   splitPayers,
   sumOf,
+  toCents,
 } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
@@ -61,6 +65,40 @@ interface Column {
   align: 'left' | 'right';
 }
 
+/** An entry of the statement with its links and lines. */
+type StatementEntry = {
+  id: string;
+  date: Date;
+  amount: { toNumber(): number };
+  links: { id: string }[];
+  linkedBy: { id: string }[];
+  linkedByLines: { id: string }[];
+  lines: { id: string; mode: TreasuryLineMode; value: { toNumber(): number }; date: Date | null; links: { id: string }[]; linkedBy: { id: string }[]; linkedEntries: { id: string }[] }[];
+};
+
+/**
+ * An entry of the statement as the offset of linked money in and out reads it: links of either side, amounts in euros.
+ * @param {StatementEntry} entry Entry, with its links and lines.
+ * @returns {LinkableEntry} Entry with its links.
+ */
+export function linkableEntry(entry: StatementEntry): LinkableEntry {
+  return {
+    id: entry.id,
+    date: formatDay(entry.date),
+    amount: fromDecimal(entry.amount),
+    linkedEntries: [...entry.links, ...entry.linkedBy],
+    linkedByLines: entry.linkedByLines,
+    lines: entry.lines.map((line) => ({
+      id: line.id,
+      mode: line.mode,
+      value: fromDecimal(line.value),
+      date: formatOptionalDay(line.date),
+      linkedLines: [...line.links, ...line.linkedBy],
+      linkedEntries: line.linkedEntries,
+    })),
+  };
+}
+
 /**
  * PDF (A4 landscape) statement of the actual entries of a period, of one account or all: opening balance,
  * entries by execution date with payer or payee, category, method, documents settled, linked entries and
@@ -90,11 +128,13 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
       allocations: { select: { document: { select: { number: true } }, importedDocument: { select: { number: true } } } },
       links: { select: { id: true, label: true } },
       linkedBy: { select: { id: true, label: true } },
+      linkedByLines: ID_ONLY,
       libraryDocuments: { select: { title: true } },
       projectResources: { select: { label: true } },
       lines: {
         orderBy: BY_POSITION,
         select: {
+          id: true,
           label: true,
           mode: true,
           value: true,
@@ -106,6 +146,9 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
           counterparty: { select: { name: true } },
           context: { select: { scheduleType: { select: { label: true } } } },
           project: { select: { label: true } },
+          links: ID_ONLY,
+          linkedBy: ID_ONLY,
+          linkedEntries: ID_ONLY,
         },
       },
     },
@@ -144,11 +187,8 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
     amounts.filter((amount) => amount < 0),
     (amount) => amount,
   );
-  // Linked money in and out of the period offsetting each other.
-  const remaining = offsetLinkedMovements(
-    entries.map((entry, index) => ({ id: entry.id, amount: amounts[index], linkedIds: [...entry.links, ...entry.linkedBy].map((linked) => linked.id), period: 'all' })),
-  );
-  const offset = sumOf(entries, (entry, index) => (amounts[index] > 0 ? amounts[index] - Math.round(remaining.get(entry.id) ?? amounts[index]) : 0));
+  // Linked money in and out of the period offsetting each other, part by part (each line of a split entry apart).
+  const linked = linkedEntryTotals(entries.map(linkableEntry));
 
   const several = accounts.length > 1;
   const { doc, top, finish } = await startReport({
@@ -207,7 +247,9 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
   y += 36 + 6;
   const notes = [
     `${countOf(entries.length, 'mouvement')} ${plural(entries.length, 'réel')}, par date d’exécution ; les prévisions ne sont pas incluses.`,
-    offset > 0 ? `Dont ${money(offset)} d’entrées et de sorties liées qui se compensent (entrées nettes ${money(incoming - offset)}, sorties nettes ${money(outgoing - offset)}).` : '',
+    linked.offset > 0
+      ? `Comptées ligne par ligne, ${money(toCents(linked.offset))} d’entrées et de sorties liées se compensent (entrées nettes ${money(toCents(linked.incoming))}, sorties nettes ${money(toCents(linked.outgoing))}).`
+      : '',
   ].filter(Boolean);
   doc.font('regular').fontSize(7.5).fillColor(COLORS.muted).text(notes.join(' '), REPORT_MARGIN, y, { width: pageWidth });
   y = doc.y + 8;
