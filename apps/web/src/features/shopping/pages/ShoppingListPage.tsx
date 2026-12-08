@@ -71,7 +71,8 @@ const LIST_VIEWS: FirstTableView[] = [
 /**
  * Page of a shopping list: its items (grouped by category at first, as its view says), ticked as bought (their products of the base list
  * follow), products of the base list or other items added, the estimated total; its task and the treasury entry
- * paying it; copy, export, store mode, closing, archive and deletion. Closed or archived, it is read only.
+ * paying it; copy, export, store mode, closing, archive and deletion. Closed or archived, it is read only; archived,
+ * nothing of it is added to the stock.
  * @returns {JSX.Element} Page.
  */
 export function ShoppingListPage() {
@@ -232,7 +233,8 @@ export function ShoppingListPage() {
             view={view}
             selectionLabel={(count) => selectedLabel(count, ['élément', 'éléments'], false)}
             selectionActions={(rows, clear) => [
-              { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows} onDone={close} />) },
+              // Archived: nothing of it goes to the stock any more.
+              ...(list.archived ? [] : [{ label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows} onDone={close} />) }]),
               {
                 ...deleteRowsAction(rows, {
                   label: 'Retirer de la liste',
@@ -319,7 +321,7 @@ export function ShoppingListPage() {
                     disabled: closed,
                     onClick: () => mutations.duplicateItem.mutate({ id: item.id }, toastCallbacks('Ligne ajoutée : indiquez sa date.')),
                   },
-                  { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
+                  !list.archived && { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
                   {
                     label: 'Retirer de la liste',
                     icon: <TrashIcon aria-hidden />,

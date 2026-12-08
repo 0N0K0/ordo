@@ -8,7 +8,7 @@ import {
   type ProductStockInput,
   productStockSchema,
   roundQuantity,
-  sheetMultiplierSchema,
+  newSheetMultiplierSchema,
   type ShoppingDeliveryInput,
   shoppingDeliverySchema,
   type ShoppingOrderInput,
@@ -328,8 +328,10 @@ export async function recordCount(input: StockCountInput): Promise<StockCount> {
  */
 export async function setProductStock(id: string, input: ProductStockInput): Promise<void> {
   const data = parseInput(productStockSchema, input);
-  const product = await orNotFound(prisma.shoppingProduct.findUnique({ where: { id }, select: { id: true, stockLocationId: true, archivedAt: true } }), 'Produit');
+  const product = await orNotFound(prisma.shoppingProduct.findUnique({ where: { id }, select: { id: true, stockLocationId: true, archivedAt: true, baseList: { select: { archivedAt: true } } } }), 'Produit');
   refuseArchived(product);
+  // A product of an archived base list is read only with it.
+  refuseArchived(product.baseList);
   await assertActive(prisma.stockLocation, data.stockLocationId, 'Emplacement', { keep: product.stockLocationId, field: 'stockLocationId' });
   await prisma.shoppingProduct.update({ where: { id }, data: { ...data, autoStock: data.stockTracked && data.autoStock } });
 }
@@ -368,12 +370,15 @@ async function itemFor(
 }
 
 /**
- * Adds what was bought (an item of a shopping list) to the stock: its quantity, at a place, until a date.
+ * Adds what was bought (an item of a shopping list) to the stock: its quantity, at a place, until a date. Refused for
+ * an item of an archived list (read only).
  * @param {StockPurchaseInput} input Purchase.
  * @returns {Promise<void>}
  */
 export async function addPurchase(input: StockPurchaseInput): Promise<void> {
   const data = parseInput(stockPurchaseSchema, input);
+  const bought = await orNotFound(prisma.shoppingItem.findUnique({ where: { id: data.shoppingItemId }, select: { list: { select: { archivedAt: true } } } }), 'Élément');
+  refuseArchived(bought.list);
   await assertActive(prisma.stockLocation, data.locationId, 'Emplacement', { field: 'locationId' });
   await prisma.$transaction((tx) => storePurchase(tx, data.shoppingItemId, data.quantity, data.locationId, data.expiresAt, true));
 }
@@ -520,7 +525,7 @@ async function consumeProduct(tx: Tx, productId: string, quantity: number, sourc
  * @returns {Promise<{ taken: number, short: string[] }>} Items taken, and those short of stock.
  */
 export async function useSheet(sheetId: string, multiplier: number): Promise<{ taken: number; short: string[] }> {
-  const times = parseInput(sheetMultiplierSchema, multiplier);
+  const times = parseInput(newSheetMultiplierSchema, multiplier);
   const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id: sheetId }, include: { items: { orderBy: BY_POSITION } } }), 'Fiche');
   refuseArchived(sheet);
   return prisma.$transaction(async (tx) => {

@@ -321,13 +321,14 @@ export const updateProject = automated(async function updateProject(
 });
 
 /**
- * Adds or removes a project from the favorites.
+ * Adds or removes a project from the favorites; refused when it is archived.
  * @param {string} id Project id.
  * @param {boolean} favorite Favorite flag.
  * @returns {Promise<Project>} Updated project.
  */
 export async function setProjectFavorite(id: string, favorite: boolean): Promise<Project> {
-  await findProject(id);
+  // Archived: read only, its favourite too.
+  await findActive(prisma.project, id, 'Projet');
   return prisma.project.update({ where: { id }, data: { favorite } });
 }
 

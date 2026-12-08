@@ -18,7 +18,7 @@ Fragments `DeadTimeFields` (`label`, `minutes`, `ringtone` : repris par les frag
 | `SavedCountdown`, `SavedCountdownTarget` (types) | Un minuteur enregistré ; l’élément qui en cite (`TASK`, `ROUTINE`, `EVENT`, `SHEET`)                         | ici, les éléments                              |
 | `savedCountdownsQueryKey`, `useSavedCountdowns()` | Clé `['savedCountdowns']` ; les minuteurs enregistrés de l’espace, dans leur ordre (archivés compris)        | `CountdownForm`, `CountdownList`, `SavedCountdownsField`, `SavedCountdownsSettings`, `useItemLaunchers` |
 | `useSavedCountdownMutations()` | `{ create, update({ id, input }), remove({ id }) }` (la suppression relit tout : les éléments le perdent)                       | `useSavedCountdownItems`, `SavedCountdownsSettings` |
-| `useSetSavedCountdownLinks(invalidate)` | Les minuteurs enregistrés d’un élément (`setSavedCountdownLinks`), puis les requêtes données relues                  | `SavedCountdownsField`, `EventForm` (copie d’un évènement dupliqué) |
+| `useSetSavedCountdownLinks(invalidate)` | Les minuteurs enregistrés d’un élément (`setSavedCountdownLinks`), puis les requêtes données relues                  | `SavedCountdownsField`                                              |
 
 Interne : `useCountdownMutation`.
 

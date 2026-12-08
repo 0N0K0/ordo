@@ -28,7 +28,7 @@ Source : `stock.ts` (« Items »), `stockItemSchema`, `newStockItemSchema`.
 | Champ                      | Règle                                                                                                                      |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `label`                    | Requis, 250 caractères.                                                                                                    |
-| `productId`                | Référence (produit des achats) facultative : doit exister (« Produit introuvable. ») et ne pas être nouvellement archivée. |
+| `productId`                | Référence (produit des achats) facultative : doit exister (« Produit introuvable. ») et ne pas être nouvellement archivée, ni nouvellement choisie d’une référence (liste de produits des achats) archivée. |
 | `categoryId`               | Catégorie des achats, existante (« Catégorie introuvable. »), non nouvellement archivée.                                   |
 | `unitId`                   | Une unité de l'espace (« Unité introuvable. » sinon), vide → null ; unité archivée refusée si elle change.                 |
 | `locationId`               | Emplacement existant (« Emplacement introuvable. »), non nouvellement archivé.                                             |
@@ -106,7 +106,7 @@ Une quantité sort du lot donné (« Lot introuvable. » s'il n'est pas à l'art
 | `autoStock`       | « Ajout auto au stock » : entre dans le stock tout seul une fois acheté (sinon proposé). Forcé à faux si la référence n'est pas suivie.    |
 | `stockLocationId` | Emplacement par défaut ; l'emplacement actuel reste valable même archivé.                                                                  |
 
-Référence absente : « Produit introuvable. » ; archivée : refusée.
+Référence absente : « Produit introuvable. » ; archivée, ou d’une référence (liste de produits des achats) archivée : refusée (« Élément archivé : restaurez-le pour le modifier. »).
 
 ## Achats et stock
 
@@ -120,7 +120,7 @@ Parmi les articles **non archivés** du même produit (ou, sans produit, de mêm
 
 ### Ajout d'un achat (`addStockPurchase`)
 
-`stockPurchaseSchema` : élément de liste (« Élément introuvable. »), quantité > 0 (« Quantité positive attendue. »), emplacement facultatif existant et non archivé, date facultative (sinon celle de l'élément). L'entrée est un mouvement « Achat » lié à l'élément, ajouté à la main (`manual`) : décocher l'élément ne le reprend pas.
+`stockPurchaseSchema` : élément de liste (« Élément introuvable. ») d’une liste non archivée (« Élément archivé : restaurez-le pour le modifier. » : une liste archivée est en lecture seule), quantité > 0 (« Quantité positive attendue. »), emplacement facultatif existant et non archivé, date facultative (sinon celle de l'élément). L'entrée est un mouvement « Achat » lié à l'élément, ajouté à la main (`manual`) : décocher l'élément ne le reprend pas.
 
 ### Ajout automatique et reprise (`syncPurchaseStock`)
 

@@ -3220,6 +3220,7 @@ export type MoveCalendarCategoryMutation = { moveCalendarCategory: boolean };
 export type CreateCalendarEventMutationVariables = Exact<{
   input: CalendarEventInput;
   written?: Array<CalendarEventExceptionWritten> | CalendarEventExceptionWritten | null | undefined;
+  copyOf?: string | number | null | undefined;
 }>;
 
 
@@ -9390,8 +9391,8 @@ export const MoveCalendarCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<MoveCalendarCategoryMutation, MoveCalendarCategoryMutationVariables>;
 export const CreateCalendarEventDocument = new TypedDocumentString(`
-    mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!]) {
-  createCalendarEvent(input: $input, written: $written)
+    mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {
+  createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)
 }
     `) as unknown as TypedDocumentString<CreateCalendarEventMutation, CreateCalendarEventMutationVariables>;
 export const UpdateCalendarEventDocument = new TypedDocumentString(`

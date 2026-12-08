@@ -79,7 +79,7 @@ import { runInWorkspace } from '../../workspace-context';
 import { listSubscriptions, resolveCalendarId } from './calendars';
 import { assertProjectContributors, followProject } from '../projects/contributors';
 import { assertAllExist } from '../core/lookup';
-import { archivedError, assertActive, assertNotArchived, activeIds, archivedOn, refuseArchived } from '../core/archive';
+import { assertActive, assertNotArchived, activeIds, archivedOn, refuseArchived } from '../core/archive';
 import { connectIds } from '../core/relations';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
 import { loadProjectRootOf } from '../projects/project-tree';
@@ -581,16 +581,6 @@ async function assertEventWritable(event: Pick<CalendarEvent, 'archivedAt' | 'ca
 }
 
 /**
- * Refuses to archive or restore events of an archived calendar (« Élément archivé… »): its events are read only.
- * @param {readonly string[]} ids Events.
- * @returns {Promise<void>}
- */
-export async function assertEventsArchivable(ids: readonly string[]): Promise<void> {
-  if (!ids.length) return;
-  if (await prisma.calendarEvent.count({ where: { id: { in: [...ids] }, calendar: { archivedAt: { not: null } } } })) throw archivedError();
-}
-
-/**
  * Validates event fields and the project, contributors (of the project only, those already there stay), relations
  * and categories they point to. Its calendar must not be archived, nor its new categories, beneficiaries and relations
  * (those already there stay).
@@ -815,15 +805,21 @@ function findEvent(id: string): Promise<CalendarEvent & { exceptions: ExceptionR
 /**
  * Creates an event, with the exceptions written in its list (a day or a period, kept in its table:
  * `writeEventExceptions`). A rule sent with exceptions in it (a page opened before they were kept
- * apart) is refused (`assertRhythmsOnly`).
+ * apart) is refused (`assertRhythmsOnly`). A copy (« Dupliquer ») of an event archived, or of an archived calendar, is
+ * refused (read only: restored first, then copied); it keeps the saved timers of the event copied, in the same
+ * transaction.
  * @param {CalendarEventInput} input Event.
  * @param {readonly EventExceptionWritten[]} [written] Exceptions written from its list (`writeEventExceptions`). Optional. Default = none.
+ * @param {string | null} [copyOf] Event it is a copy of. Optional. Default = not a copy.
  * @returns {Promise<CalendarEvent>} Event.
  */
-export async function createCalendarEvent(input: CalendarEventInput, written: readonly EventExceptionWritten[] = []): Promise<CalendarEvent> {
+export async function createCalendarEvent(input: CalendarEventInput, written: readonly EventExceptionWritten[] = [], copyOf: string | null = null): Promise<CalendarEvent> {
+  if (copyOf) await assertEventWritable(await orNotFound(prisma.calendarEvent.findUnique({ where: { id: copyOf }, select: { archivedAt: true, calendarId: true } }), 'Évènement'));
   const event = await parseEvent(input);
   return inTransaction(async () => {
-    const created = await prisma.calendarEvent.create({ data: { ...eventData(event), ...eventRelations(event) } });
+    const created = await prisma.calendarEvent.create({
+      data: { ...eventData(event), ...eventRelations(event), ...(copyOf && { savedCountdowns: await linkedSavedCountdowns('EVENT', copyOf) }) },
+    });
     await saveRoutineLinks(created.id, event.routineLinks, null);
     if (event.recurrence && written.length) await writeEventExceptions(created.id, written);
     return created;

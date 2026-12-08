@@ -440,7 +440,7 @@ Source : `recordPayment` (`apps/api/src/services/accounting/document-tracking.ts
 
 - Seul un document validé (facture ou avoir), non archivé, peut être réglé : « Seul un document validé (facture ou avoir) peut être réglé. »
 - Compte actif, moyen non archivé et du bon sens.
-- Crée un mouvement réel : libellé « Règlement N — client » ou « Remboursement N — client » (nom du client coupé pour tenir en 250 caractères, `fitName`), montant négatif pour un avoir, catégories des factures / avoirs des paramètres (toutes), sinon la catégorie nommée « Ventes » (facture) ou « Remboursements clients » (avoir) si elle existe, ou à défaut « Ventes (entrée) » / « Remboursements clients (sortie) » (nom donné par la fusion des arbres) ; la plus ancienne, libellés comparés sans la casse (`usualPaymentCategory`) ; client et projet du document ; un règlement du montant.
+- Crée un mouvement réel : libellé « Règlement N — client » ou « Remboursement N — client » (nom du client coupé pour tenir en 250 caractères, `fitName`), montant négatif pour un avoir, catégories des factures / avoirs des paramètres (celles non archivées : une archivée est laissée de côté, sans refus), sinon la catégorie nommée « Ventes » (facture) ou « Remboursements clients » (avoir) si elle existe, ou à défaut « Ventes (entrée) » / « Remboursements clients (sortie) » (nom donné par la fusion des arbres) ; la plus ancienne, libellés comparés sans la casse (`usualPaymentCategory`) ; client et projet du document, même archivés ; un règlement du montant.
 - Puis le statut de suivi du document est recalculé.
 
 ## Autres éléments du module GraphQL

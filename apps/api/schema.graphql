@@ -2695,6 +2695,10 @@ type Mutation {
   createCalendar(input: LabelColorInput!): Calendar!
   createCalendarCategory(input: CalendarCategoryInput!): CalendarCategory!
   createCalendarEvent(
+    """
+    Event the new one is a copy of (« Dupliquer »): refused when archived, its saved timers kept.
+    """
+    copyOf: ID
     input: CalendarEventInput!
 
     """

@@ -247,11 +247,11 @@ Documents importés (`importedBalances`) : TTC − affectations, 0 s’ils sont 
 
 Paiement (`recordPayment`, schéma `documentPaymentSchema`) :
 
-- compte requis (« Le compte est requis. ») ; l’écran propose le compte d’encaissement du document s’il est ouvert, sinon le compte d’encaissement par défaut, sinon le premier compte ouvert ; date, montant positif (« Montant positif attendu. ») d’au plus 99 999 999, moyen facultatif ;
+- compte requis (« Le compte est requis. ») ; l’écran propose le compte d’encaissement du document s’il est ouvert, sinon le compte d’encaissement par défaut, sinon le premier compte ouvert ; date, montant positif (« Montant positif attendu. ») d’au plus 99 999 999, moyen facultatif (l’écran ne propose que les moyens non archivés du bon sens et présélectionne le premier d’entre eux nommé dans les conditions de règlement du document) ;
 - seul un document définitif qui n’est pas un devis (« Seul un document validé (facture ou avoir) peut être réglé. »), non archivé ;
 - compte actif, moyen non archivé et du bon sens (entrée pour une facture, sortie pour un avoir : « Ce moyen de paiement ne sert pas aux entrées. » / « … aux sorties. ») ;
-- crée un mouvement réel daté du jour du paiement (valeur et opération), libellé « Règlement F… — Client » (ou « Remboursement A… — Client »), montant positif (négatif pour un remboursement), client et projet du document, affecté au document ;
-- catégories : celles réglées pour les paiements de factures ou les remboursements d’avoirs (profil de la société, mutation `setInvoiceTreasuryCategories`, toutes), sinon la catégorie « Ventes » (facture) ou « Remboursements clients » (avoir) la plus ancienne non archivée si elle existe, à défaut « Ventes (entrée) » / « Remboursements clients (sortie) » ;
+- crée un mouvement réel daté du jour du paiement (valeur et opération), libellé « Règlement F… — Client » (ou « Remboursement A… — Client »), montant positif (négatif pour un remboursement), client et projet du document, même archivés (ce sont les siens : un paiement n’est jamais refusé pour eux), affecté au document ;
+- catégories : celles réglées pour les paiements de factures ou les remboursements d’avoirs (profil de la société, mutation `setInvoiceTreasuryCategories`) qui ne sont pas archivées (une archivée n’est pas mise sur le mouvement, sans refus : le mouvement peut n’en avoir aucune), sinon la catégorie « Ventes » (facture) ou « Remboursements clients » (avoir) la plus ancienne non archivée si elle existe, à défaut « Ventes (entrée) » / « Remboursements clients (sortie) » ;
 - puis `syncPaymentStatus`. Voir [Trésorerie](treasury.md).
 
 ## Factures récurrentes

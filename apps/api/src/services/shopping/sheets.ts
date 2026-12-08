@@ -16,7 +16,9 @@ import {
   sheetItemSchema,
   type SheetLinkInput,
   sheetLinkSchema,
-  sheetMultiplierSchema,
+  newSheetMultiplierSchema,
+  SHEET_MULTIPLIER_MIN,
+  SHEET_MULTIPLIER_MIN_MESSAGE,
   sheetSchema,
   type SheetSource,
   shoppingItemSchema,
@@ -25,14 +27,14 @@ import {
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { Prisma, type Sheet, type SheetCategory, type SheetItem, type Checklist, type ChecklistItem } from '../../generated/prisma/client';
-import { clientError, isUniqueConflict, notFound, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, isUniqueConflict, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
 import { copyOf, findEditableList } from './shopping';
 import { assertPeople, peopleData, peopleIds, withPeople } from './people';
 import { releaseChecklistStock, syncChecklistStock } from './stock';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, assertNotArchived, assertActive, refuseArchived, activeIds, findActive } from '../core/archive';
-import { assertActiveRefs, type ShoppingRefs } from './refs';
+import { assertActiveRefs, assertProductsActive, type ShoppingRefs } from './refs';
 import { createLabelService } from '../core/labels';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { connectIds } from '../core/relations';
@@ -254,7 +256,7 @@ export async function addSheetItem(sheetId: string, input: SheetItemInput): Prom
  */
 export async function addSheetProducts(sheetId: string, productIds: string[]): Promise<number> {
   await findOpenSheet(sheetId);
-  await assertNoneArchived('SHOPPING_PRODUCT', productIds);
+  await assertProductsActive(productIds);
   const products = await prisma.shoppingProduct.findMany({ where: { id: { in: [...new Set(productIds)] } }, orderBy: { label: 'asc' }, include: withPeople });
   const position = await nextPositionIn('sheetItem', { sheetId });
   const start = position;
@@ -417,7 +419,7 @@ const storedSum = (quantity: Prisma.Decimal | null, sources: Prisma.JsonValue, p
 export async function addSheetToShoppingList(listId: string, sheetId: string, multiplier: number): Promise<number> {
   await findEditableList(listId);
   await assertSheetsUsable([sheetId]);
-  const times = parseInput(sheetMultiplierSchema, multiplier);
+  const times = parseInput(newSheetMultiplierSchema, multiplier);
   const parts = (await partsOf([{ sheetId, multiplier: times }])).map(fitForShopping);
   const products = await prisma.shoppingProduct.findMany({ where: { id: { in: parts.flatMap((part) => (part.productId ? [part.productId] : [])) } }, include: withPeople });
   const productById = mapById(products);
@@ -589,7 +591,8 @@ async function sheetPartsOf(scope: OwnerScope): Promise<SheetPart[] | null> {
 }
 
 /**
- * Sets the sheets of a routine, an event or a task (its checklists made later follow them; those made stay).
+ * Sets the sheets of a routine, an event or a task (its checklists made later follow them; those made stay). A
+ * multiplier new or changed is 0,25 at least; one stored smaller stays valid while its sheet keeps it unchanged.
  * @param {OwnerIds} owner Owner.
  * @param {SheetLinkInput[]} links Sheets and multipliers, in order.
  * @returns {Promise<void>}
@@ -601,8 +604,11 @@ export async function setSheetLinks(owner: OwnerIds, links: SheetLinkInput[]): P
   const ids = [...new Set(data.map((link) => link.sheetId))];
   await assertAllExist(prisma.sheet, ids, 'Fiche');
   // An archived sheet linked already stays; it is not added anew.
-  const linked = await prisma.sheetLink.findMany({ where, select: { sheetId: true } });
+  const linked = await prisma.sheetLink.findMany({ where, select: { sheetId: true, multiplier: true } });
   await assertSheetsUsable(ids.filter((id) => !linked.some((link) => link.sheetId === id)));
+  const kept = (link: SheetLinkInput) => linked.some((stored) => stored.sheetId === link.sheetId && fromDecimal(stored.multiplier) === link.multiplier);
+  const small = data.findIndex((link) => link.multiplier < SHEET_MULTIPLIER_MIN && !kept(link));
+  if (small >= 0) throw fieldError(`links.${small}.multiplier`, SHEET_MULTIPLIER_MIN_MESSAGE);
   await prisma.$transaction([
     prisma.sheetLink.deleteMany({ where }),
     prisma.sheetLink.createMany({ data: data.map((link, position) => ({ ...where, sheetId: link.sheetId, multiplier: toDecimal(link.multiplier), position })) }),
@@ -743,7 +749,7 @@ export async function addSheetToChecklist(id: string, sheetId: string, multiplie
   await assertExists(prisma.checklist, id, 'Liste');
   await assertChecklistsOpen({ id });
   await assertSheetsUsable([sheetId]);
-  const parts = await partsOf([{ sheetId, multiplier: parseInput(sheetMultiplierSchema, multiplier) }]);
+  const parts = await partsOf([{ sheetId, multiplier: parseInput(newSheetMultiplierSchema, multiplier) }]);
   await prisma.$transaction(async (tx) => {
     const items = await tx.checklistItem.findMany({ where: { listId: id } });
     const byKey = new Map(items.map((item) => [productKey(item), item]));

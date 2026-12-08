@@ -74,8 +74,8 @@ function PaymentFields({ document, accounts, methods, onDone }: PaymentFieldsPro
       accountId: paymentAccountId(open, document.collectionAccountId),
       date: parisToday(),
       amount: document.balance ?? 0,
-      // The first method named in the payment terms of the document.
-      methodId: methods.find((method) => document.paymentMethods?.toLowerCase().includes(method.label.toLowerCase()))?.id ?? null,
+      // The first method named in the payment terms of the document, among those not archived.
+      methodId: unarchived(methods).find((method) => document.paymentMethods?.toLowerCase().includes(method.label.toLowerCase()))?.id ?? null,
     },
     schema: documentPaymentSchema,
   });

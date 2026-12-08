@@ -19,6 +19,7 @@ Chaque tableau de bord est un onglet. L’onglet ouvert est gardé dans l’adre
 - **Renommer** : menu de l’onglet, « Renommer » (« Renommer le tableau de bord »). Absent sur un tableau archivé.
 - **Réordonner** : glisser-déposer des onglets (ou depuis leur menu). Un tableau archivé ne bouge pas (notification « Élément archivé : restaurez-le pour le modifier. »).
 - **Archiver / restaurer** : menu de l’onglet. Un tableau archivé est masqué tant que « Afficher les archivés » n’est pas activé ; il porte le badge archivé, une bannière « Tableau de bord archivé : restaurez-le pour le modifier. » et ses diagrammes sont en lecture seule (seuls les exports restent).
+- **Projet archivé** : ses tableaux sont en lecture seule avec lui : ni « Nouveau tableau de bord » (ni le « + » des onglets), ni « Renommer », « Archiver » / « Restaurer » ou « Supprimer » dans le menu d’un onglet, ni « Nouveau diagramme » ; ses diagrammes n’ont que leurs exports.
 - **Supprimer** : menu de l’onglet, après confirmation « Supprimer le tableau de bord » : « « X » et ses N diagrammes seront supprimés définitivement. Les données affichées ne sont pas modifiées. » Notification « Tableau de bord supprimé. »
 
 État vide (aucun tableau visible) : « Aucun tableau de bord. Créez-en un pour suivre vos indicateurs : tâches fermées par semaine, vélocité par sprint, burndown, charge par assigné… », avec l’interrupteur « Afficher les archivés » et « Nouveau tableau de bord ».

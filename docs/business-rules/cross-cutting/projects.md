@@ -15,7 +15,7 @@ Source : `apps/api/src/services/projects/clients.ts`.
 | `name`     | requis, coupé (trim), 250 caractères au plus (`personNameSchema`, `TEXT_MAX`)                     | « Le nom est requis. », « 250 caractères maximum. »                                           |
 | `color`    | facultative, format `#rrggbb` (mise en minuscules) ; une chaîne vide efface la couleur (`optionalColorSchema`) | « Couleur invalide (format #rrggbb). »                                                        |
 | `icon`     | facultative, image de 1 Mo au plus, JPG, PNG, WebP ou SVG (`MAX_ICON_BYTES`, `ICON_MIME_TYPES`)                | « Image trop lourde (1 Mo maximum). », « Format non pris en charge (JPG, PNG, WebP ou SVG). » |
-| `favorite` | booléen, modifiable même sur un client archivé (pas de contrôle d’archive dans `setClientFavorite`)            | —                                                                                             |
+| `favorite` | booléen, non modifiable sur un client archivé (`setClientFavorite` : « Élément archivé… »)                    | —                                                                                             |
 | `position` | ordre manuel ; un nouveau client va en fin de liste (`nextPositionIn('client')`)                               | —                                                                                             |
 
 Le nom d’un client n’est pas unique.
@@ -92,7 +92,7 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 ### Favoris
 
-`setProjectFavorite` change le drapeau `favorite` ; aucun contrôle d’archive.
+`setProjectFavorite` et `setClientFavorite` changent le drapeau `favorite` ; refusés pour un projet ou un client archivé (« Élément archivé : restaurez-le pour le modifier. » : archivé, il est en lecture seule, son favori aussi, pour l’ajouter comme pour le retirer).
 
 ### Archivage
 

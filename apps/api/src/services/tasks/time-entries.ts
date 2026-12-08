@@ -66,23 +66,32 @@ async function placeOf(projectId: string | null | undefined, subjects: TimeSubje
   return subjects.routineIds.map((id) => byId.get(id)).find((id) => id) ?? null;
 }
 
+/** Field and messages of the project tree check: the field, its name, none without project, outside the tree. */
+export interface TreeMessages {
+  field: string;
+  label: string;
+  noProject: string;
+  outside: string;
+}
+
 /** Messages of the project tree check, for tasks and routines. */
-const TREE_MESSAGES = {
+const TREE_MESSAGES: Record<'task' | 'routine', TreeMessages> = {
   task: { field: 'taskIds', label: 'Tâche', noProject: 'Choisissez d’abord le projet des tâches.', outside: 'Les tâches doivent appartenir au projet ou à ses sous-projets.' },
   routine: { field: 'routineIds', label: 'Routine', noProject: 'Choisissez d’abord le projet des routines.', outside: 'Les routines doivent appartenir au projet ou à ses sous-projets.' },
-} as const;
+};
 
 /**
- * Checks that tasks or routines of a time belong to its project or one of its sub-projects (those of no project go
- * with any project); without project, only those of no project.
+ * Checks that tasks or routines of a time (or of an alarm) belong to its project or one of its sub-projects (those of
+ * no project go with any project); without project, only those of no project.
  * @param {'task' | 'routine'} model Tasks or routines.
  * @param {readonly string[]} ids Their ids.
  * @param {Set<string> | null} subtree Project of the time and its sub-projects (null: no project).
+ * @param {Partial<TreeMessages>} [own] Field and messages of the errors, for another item (an alarm). Optional. Default = those of a time.
  * @returns {Promise<void>}
  */
-async function assertInProjectTree(model: 'task' | 'routine', ids: readonly string[], subtree: Set<string> | null): Promise<void> {
+export async function assertInProjectTree(model: 'task' | 'routine', ids: readonly string[], subtree: Set<string> | null, own: Partial<TreeMessages> = {}): Promise<void> {
   if (!ids.length) return;
-  const messages = TREE_MESSAGES[model];
+  const messages = { ...TREE_MESSAGES[model], ...own };
   const items = await modelDelegate<{ findMany(args: object): Promise<{ projectId: string | null }[]> }>(model).findMany({ where: { id: { in: [...ids] } }, select: { projectId: true } });
   if (items.length !== new Set(ids).size) throw notFound(messages.label, messages.field);
   if (!subtree) {

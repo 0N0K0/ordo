@@ -150,9 +150,9 @@ Panneau « Ajouter des produits des références » (`ProductPicker`) : recherch
 - « Modifier » (panneau de l'élément, liste non close) ; liste close ou archivée : « Voir » (même panneau, en lecture seule).
 - « Ajouter à « Référence » » pour chaque référence (élément hors références, liste non close) : crée le produit dans la référence et lie l'élément. Toast « Ajouté à « X ». ».
 - « Ajouter avec une autre date » (élément périssable) : ajoute la même ligne, non achetée, sans date (« Le même produit, acheté avec une autre date de péremption »). Toast « Ligne ajoutée : indiquez sa date. ».
-- « Ajouter au stock… » : panneau « Ajouter au stock ».
+- « Ajouter au stock… » : panneau « Ajouter au stock » (absent sur une liste archivée).
 - « Retirer de la liste » : sans confirmation pour un élément venu d'une référence ; confirmation « Retirer l'élément » (« « X » n'est dans aucune référence : il sera supprimé définitivement. ») sinon.
-- Sélection : « Ajouter au stock… », « Retirer de la liste » (confirmation « Retirer les éléments »).
+- Sélection : « Ajouter au stock… » (sauf liste archivée), « Retirer de la liste » (confirmation « Retirer les éléments »).
 
 ### Actions d'une liste
 

@@ -1,11 +1,34 @@
 import { isDeepStrictEqual } from 'node:util';
-import { type AlarmInput, alarmInputSchema, formatOptionalDay, parseOptionalDay } from '@ordo/shared';
+import { type AlarmInput, alarmInputSchema, formatOptionalDay, parseOptionalDay, subtreeOf } from '@ordo/shared';
 import { prisma } from '../../db';
 import { Prisma, type Alarm } from '../../generated/prisma/client';
 import { clientError, parseInput } from '../../graphql/errors';
-import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
+import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive } from '../core/archive';
+import { assertInProjectTree } from './time-entries';
 import { repetitionData } from '../core/repetition';
+
+/** Field and messages of the task of an alarm out of its project tree. */
+const ALARM_TASK_MESSAGES = {
+  field: 'taskId',
+  noProject: 'Choisissez d’abord le projet de la tâche.',
+  outside: 'La tâche doit appartenir au projet de l’alarme ou à ses sous-projets.',
+};
+
+/**
+ * Checks the task of an alarm newly chosen (or kept while its project changes): it exists (« Tâche introuvable. »), is
+ * not archived, and belongs to the project of the alarm, one of its sub-projects or to no project; without project,
+ * only a task of no project (as the tasks of a time). The task it has stays valid while its project stays.
+ * @param {{ projectId: string | null, taskId: string | null }} alarm Project and task given.
+ * @param {Alarm | null} current Alarm changed (none: a new one).
+ * @returns {Promise<void>}
+ */
+async function assertAlarmTask(alarm: { projectId: string | null; taskId: string | null }, current: Alarm | null): Promise<void> {
+  if (!alarm.taskId || (alarm.taskId === current?.taskId && alarm.projectId === current.projectId)) return;
+  if (alarm.taskId !== current?.taskId) await assertActive(prisma.task, alarm.taskId, 'Tâche', { field: 'taskId', missingField: 'taskId' });
+  const subtree = alarm.projectId ? subtreeOf(await prisma.project.findMany({ select: { id: true, parentId: true } }), alarm.projectId) : null;
+  await assertInProjectTree('task', [alarm.taskId], subtree, ALARM_TASK_MESSAGES);
+}
 
 /**
  * Validates an alarm and the project (not an archived one, unless the alarm already has it) or task it points to.
@@ -16,7 +39,7 @@ import { repetitionData } from '../core/repetition';
 async function parseAlarm(input: AlarmInput, current: Alarm | null = null) {
   const alarm = parseInput(alarmInputSchema, input);
   await assertActive(prisma.project, alarm.projectId, 'Projet', { keep: current?.projectId ?? null, field: 'projectId' });
-  await assertExists(prisma.task, alarm.taskId, 'Tâche');
+  await assertAlarmTask(alarm, current);
   const tracking = alarm.type === 'TRACKING_DURATION';
   return {
     ...alarm,

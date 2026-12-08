@@ -171,9 +171,9 @@ Source : `services/tasks/milestones.ts`, `assertMilestone`.
 - Créé à la fin de la liste du projet ; réordonné par `moveMilestone` (index dans son projet).
 - Modifier ou déplacer est refusé si le jalon ou son projet est archivé.
 - Une tâche ne prend qu’un jalon de **son arborescence de projets** : « Le jalon doit appartenir au projet de la tâche ou à son arborescence. ». Sans projet : « Une tâche sans projet n’a pas de jalon. ».
-- Supprimer un jalon : ses tâches le perdent simplement (aucune n’est supprimée).
+- Supprimer un jalon (même archivé) : ses tâches le perdent simplement (aucune n’est supprimée) ; refusé si son projet est archivé (« Élément archivé : restaurez-le pour le modifier. »).
 - La requête `milestones` les renvoie par échéance (sans échéance en dernier), puis position.
-- Archivage par la mutation générique (`MILESTONE`).
+- Archivage par la mutation générique (`MILESTONE`), refusé (archivage comme restauration) pour un jalon d’un projet archivé.
 
 ## Sprints
 
@@ -182,10 +182,10 @@ Source : `services/tasks/sprints.ts`, `assertSprints`, `sprintSchema` (`packages
 - Un sprint appartient à un projet actif ; libellé requis (250 caractères au plus, `sprintLabelSchema`), début et fin requis (« La date de début est requise. », « La date de fin est requise. »), la fin ne précède pas le début (« La fin doit suivre le début. »), objectif markdown facultatif.
 - Modification refusée si le sprint ou son projet est archivé. `updateSprint` prend les champs changés seulement (`SprintPatch`), vérifiés comme le sprint entier (sa période comprise, `checkedPatch`), et rend le sprint enregistré.
 - Une tâche ne prend que des sprints de son arborescence : « Les sprints doivent appartenir au projet de la tâche ou à son arborescence. » ; sans projet : « Une tâche sans projet n’est dans aucun sprint. ». Sprint inconnu : « Sprint introuvable. ».
-- Supprimer un sprint : ses tâches le quittent simplement. Dans un projet lié à un tableau GitHub, son itération reste sur le tableau ; ses items perdent seulement cette valeur.
+- Supprimer un sprint (même archivé) : ses tâches le quittent simplement ; refusé si son projet est archivé (« Élément archivé… »). Dans un projet lié à un tableau GitHub, son itération reste sur le tableau ; ses items perdent seulement cette valeur.
 - La requête `sprints` les renvoie par date de début puis date de création.
 - Un sprint peut refléter une itération d’un tableau GitHub (`githubIterationId`, instantané `githubSnapshot`) : libellé, début et fin passent dans les deux sens à chaque synchronisation, archivé ou non ; un sprint qui chevauche un autre sprint de l’arborescence n’est pas envoyé (voir [GitHub](../cross-cutting/github.md#étapes)).
-- Archivage par la mutation générique (`SPRINT`).
+- Archivage par la mutation générique (`SPRINT`), refusé (archivage comme restauration) pour un sprint d’un projet archivé.
 
 ### Statut des tâches en fin de sprint
 

@@ -59,13 +59,14 @@ export async function updateClient(id: string, input: { name?: string | null; co
 }
 
 /**
- * Adds or removes a client from the favorites.
+ * Adds or removes a client from the favorites; refused when it is archived.
  * @param {string} id Client id.
  * @param {boolean} favorite Favorite flag.
  * @returns {Promise<Client>} Updated client.
  */
 export async function setClientFavorite(id: string, favorite: boolean): Promise<Client> {
-  await findClient(id);
+  // Archived: read only, its favourite too.
+  await findActive(prisma.client, id, 'Client');
   return prisma.client.update({ where: { id }, data: { favorite } });
 }
 

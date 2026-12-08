@@ -33,7 +33,7 @@ Fiche (`sheetSchema`) :
 | Champ                      | Règle et message                                                                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `label`                    | Requis, 250 caractères au plus.                                                                                        |
-| `productId`, `categoryId`  | Doivent exister (« Produit », « Catégorie ») ; non archivés, sauf ceux déjà sur l'élément.                             |
+| `productId`, `categoryId`  | Doivent exister (« Produit », « Catégorie ») ; non archivés (un produit d’une référence archivée l’est avec elle), sauf ceux déjà sur l'élément. |
 | `quantity`                 | Nombre (« Nombre attendu. »), ≥ 0 (« Quantité positive attendue. »), ≤ 999 999 (« Quantité trop grande. »), ou `null`. |
 | `unitId`                   | Une unité de l'espace (`unitIdSchema` ; « Unité introuvable. » sinon), vide = `null` ; unité archivée refusée si nouvelle. |
 | `note`                     | Markdown, 65 536 caractères au plus (`itemNoteSchema`), vide = `null`.                                                 |
@@ -46,7 +46,7 @@ Fiche (`sheetSchema`) :
 
 Catégorie de fiches (`sheetCategorySchema`) : libellé requis, 250 caractères au plus, unique dans l'espace (« Une catégorie porte déjà ce libellé. ») ; couleur `#rrggbb` requise (« Couleur invalide (format #rrggbb). »).
 
-Multiplicateur (`sheetMultiplierSchema`) : strictement positif (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. »). Écran : voir [Fiches](../../features/supplies/sheets.md#utiliser-une-fiche).
+Multiplicateur (`sheetMultiplierSchema`) : strictement positif (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; enregistré avec 2 décimales. Un multiplicateur nouveau ou changé vaut 0,25 au moins (« 0,25 au moins. », `SHEET_MULTIPLIER_MIN`) : une fiche utilisée, ajoutée à une liste d’achats ou à une liste à cocher (`newSheetMultiplierSchema`), une fiche attachée à une routine, un évènement ou une tâche (`setSheetLinks`, sous `links.N.multiplier`). Un multiplicateur déjà enregistré plus petit reste valable tant que sa fiche le garde tel quel (enregistrer les autres fiches de l’élément ne le refuse pas). Écran : voir [Fiches](../../features/supplies/sheets.md#utiliser-une-fiche).
 
 ## Fiches
 
@@ -65,7 +65,7 @@ Source : `createSheet`, `updateSheet`, `duplicateSheet`, `deleteSheet`.
 Source : `addSheetItem`, `addSheetProducts`, `updateSheetItem`, `deleteSheetItems`.
 
 - Ajouté en dernier.
-- Depuis les références (`addSheetProducts`) : produits non archivés, triés par libellé, chacun avec sa catégorie, quantité, unité, consommable, magasin, lien, conservation et bénéficiaires ; renvoie le nombre ajouté.
+- Depuis les références (`addSheetProducts`) : produits non archivés, d’une référence non archivée, triés par libellé, chacun avec sa catégorie, quantité, unité, consommable, magasin, lien, conservation et bénéficiaires ; renvoie le nombre ajouté.
 - Retrait de plusieurs éléments refusé si l'un est dans une fiche archivée ; leurs commentaires partent avec eux.
 - Un élément dont le produit est supprimé garde son libellé.
 

@@ -9,7 +9,6 @@ import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-tabl
 import { openFormPanel } from '../../../components/panels/panels';
 import { archivedIds, archiveEntry, useSetArchived } from '../../../lib/archive';
 import { formCallbacks } from '../../../lib/form';
-import { useSetSavedCountdownLinks } from '../../countdowns/api';
 import { useCountdownMenuEntries } from '../../countdowns/hooks/use-saved-countdowns';
 import { fetchLostOnDelete } from '../../time/api';
 import { LostOnDeleteRisk } from '../../time/components/LostOnDeleteRisk';
@@ -60,7 +59,6 @@ export interface EventMenuOptions {
 export function useEventMenu(occurrence: EventOccurrence | undefined, options: EventMenuOptions = {}): RowMenuEntry[] {
   const { create, remove, setCalledOff } = useCalendarEventMutations();
   const countdownEntries = useCountdownMenuEntries();
-  const copyCountdowns = useSetSavedCountdownLinks([calendarQueryKey]);
   const setArchived = useSetArchived('CALENDAR_EVENT', [calendarQueryKey]);
   const { data: calendarsData } = useCalendars();
   if (!occurrence) return [];
@@ -143,12 +141,8 @@ export function useEventMenu(occurrence: EventOccurrence | undefined, options: E
       onDuplicated &&
       rowMenuEntry(
         duplicateRowsAction([{ ...dayFields, recurrence: recurring ? null : (fields.recurrence ?? null) }], {
-          duplicate: async (copy: CalendarEventInput) => {
-            const id = await create.mutateAsync({ input: copy });
-            // The copy launches the same saved timers.
-            if (savedCountdownIds.length) await copyCountdowns.mutateAsync({ target: 'EVENT', id, savedCountdownIds });
-            return { id, fields: copy };
-          },
+          // Copied by the server (refused for an archived event), with the saved timers of the event.
+          duplicate: async (copy: CalendarEventInput) => ({ id: await create.mutateAsync({ input: copy, copyOf: target.eventId }), fields: copy }),
           done: 'Évènement dupliqué.',
           open: ({ id, fields: copy }) => onDuplicated(id, copy),
         }),

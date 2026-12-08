@@ -244,7 +244,7 @@ Paramètres d’un projet › « Jalons » :
 - « Les jalons sont utilisables par les tâches du projet et de ses sous-projets. ».
 - Ordre au choix « Échéance », « Libellé », « Manuel » (retenu dans ce navigateur) ; en ordre manuel, les cartes se glissent par leur poignée.
 - Carte : titre, badge « Archivé », badge rouge « 3 tâches non terminées » si l’échéance est passée, « Échéance : … » ou « Sans échéance », avancement des tâches, description (cases cochables).
-- Menu : « Modifier » (pas archivé ni projet archivé), « Archiver » / « Restaurer », « Supprimer » (« Le jalon « V2 » sera supprimé définitivement et retiré des 3 tâches qui l’utilisent. Les tâches ne sont pas supprimées. »).
+- Menu (aucun pour un projet archivé : ses jalons sont en lecture seule avec lui) : « Modifier » (pas archivé), « Archiver » / « Restaurer », « Supprimer » (« Le jalon « V2 » sera supprimé définitivement et retiré des 3 tâches qui l’utilisent. Les tâches ne sont pas supprimées. »).
 - « Nouveau jalon » (panneau) : « Libellé » requis, « Échéance », « Description » ; bouton « Créer le jalon ». « Modifier le jalon » : panneau enregistré champ par champ (l’échéance dès qu’elle change, le libellé et la description en les quittant, « Enregistrement… » / « Enregistré », sans bouton). Toasts « Jalon créé. », « Jalon supprimé. ».
 - « Afficher les archivés ». Vide : « Aucun jalon pour ce projet. ».
 

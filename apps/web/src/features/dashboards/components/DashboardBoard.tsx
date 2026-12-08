@@ -313,16 +313,19 @@ interface DashboardBoardProps {
   projectId: string | null;
   /** What is charted ("Tous les projets", project label), for the exports. */
   title: string;
+  /** The project is archived: its dashboards are read only with it (their exports only). Optional. Default = false. */
+  archived?: boolean;
 }
 
 /**
  * Dashboards of a scope: tabs (created, renamed, reordered by drag and drop or from their menu, archived, restored,
  * deleted), grid of charts on the tasks, chart editor, exports of one chart (PNG, PDF) or of a whole dashboard (PDF).
- * Archived dashboards are hidden until « Afficher les archivés », read only with their charts.
+ * Archived dashboards are hidden until « Afficher les archivés », read only with their charts; those of an archived
+ * project too, and none is added to it.
  * @param {DashboardBoardProps} props Component props.
  * @returns {JSX.Element} Board.
  */
-export function DashboardBoard({ projectId, title }: DashboardBoardProps) {
+export function DashboardBoard({ projectId, title, archived = false }: DashboardBoardProps) {
   const scope = useMemo<ChartScope>(() => ({ projectId }), [projectId]);
   const { context, isPending: contextPending } = useTaskContext();
   const { data: dashboards, isPending, error } = useDashboards(projectId);
@@ -341,7 +344,7 @@ export function DashboardBoard({ projectId, title }: DashboardBoardProps) {
    * @returns {void}
    */
   const moveTab = (id: string, target: number) => {
-    if (all.find((dashboard) => dashboard.id === id)?.archived) {
+    if (archived || all.find((dashboard) => dashboard.id === id)?.archived) {
       notifyError(ARCHIVED_MESSAGE);
       return;
     }
@@ -416,13 +419,15 @@ export function DashboardBoard({ projectId, title }: DashboardBoardProps) {
       <Stack gap="md">
         <ActionsRow>
           <ShowArchivedSwitch {...archivedToggle} />
-          <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => askLabel()}>
-            Nouveau tableau de bord
-          </ActionButton>
+          {!archived && (
+            <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => askLabel()}>
+              Nouveau tableau de bord
+            </ActionButton>
+          )}
         </ActionsRow>
         <EmptyState
           icon={<ChartBarIcon aria-hidden />}
-          message="Aucun tableau de bord. Créez-en un pour suivre vos indicateurs : tâches fermées par semaine, vélocité par sprint, burndown, charge par assigné…"
+          message={archived ? 'Aucun tableau de bord.' : 'Aucun tableau de bord. Créez-en un pour suivre vos indicateurs : tâches fermées par semaine, vélocité par sprint, burndown, charge par assigné…'}
         />
       </Stack>
     );
@@ -443,13 +448,17 @@ export function DashboardBoard({ projectId, title }: DashboardBoardProps) {
               {dashboard.archived && <ArchivedBadge size="xs" />}
             </Group>
           )}
-          actions={(dashboard) => [
-            // Archived: read only.
-            ...(dashboard.archived ? [] : [{ label: 'Renommer', icon: <PencilSimpleIcon aria-hidden />, onClick: () => askLabel(dashboard) }]),
-            archiveEntry({ archived: dashboard.archived, type: 'Tableau de bord', label: dashboard.label }, setArchived, dashboard.id),
-          ]}
-          onDelete={confirmDelete}
-          add={{ label: 'Nouveau tableau de bord', onClick: () => askLabel() }}
+          actions={(dashboard) =>
+            // Of an archived project: read only, nothing changes. Archived: read only.
+            archived
+              ? []
+              : [
+                  ...(dashboard.archived ? [] : [{ label: 'Renommer', icon: <PencilSimpleIcon aria-hidden />, onClick: () => askLabel(dashboard) }]),
+                  archiveEntry({ archived: dashboard.archived, type: 'Tableau de bord', label: dashboard.label }, setArchived, dashboard.id),
+                ]
+          }
+          onDelete={archived ? undefined : confirmDelete}
+          add={archived ? undefined : { label: 'Nouveau tableau de bord', onClick: () => askLabel() }}
         />
         {/* The new chart at the far right. */}
         <Group gap="xs" ml="auto">
@@ -459,7 +468,7 @@ export function DashboardBoard({ projectId, title }: DashboardBoardProps) {
           </ActionButton>
           <ActionButton
             icon={<PlusIcon aria-hidden />}
-            disabled={current.archived}
+            disabled={archived || current.archived}
             menu={[
               { label: 'Tâches', icon: <CheckSquareOffsetIcon aria-hidden />, onClick: () => openEditor(undefined, 'tasks') },
               { label: 'Facturation (devis, factures…)', icon: <ReceiptIcon aria-hidden />, onClick: () => openEditor(undefined, 'documents') },
@@ -471,12 +480,12 @@ export function DashboardBoard({ projectId, title }: DashboardBoardProps) {
         </Group>
       </Group>
 
-      {current.archived && <ArchivedNotice>Tableau de bord archivé : restaurez-le pour le modifier.</ArchivedNotice>}
+      {current.archived && !archived && <ArchivedNotice>Tableau de bord archivé : restaurez-le pour le modifier.</ArchivedNotice>}
       {current.charts.length === 0 ? (
         <EmptyState icon={<ChartBarIcon aria-hidden />} message="Ce tableau de bord n’a pas encore de diagramme." />
       ) : (
         // The dropped chart moves to its new place.
-        <SortableArea ids={current.charts.map((chart) => chart.id)} layout="grid" onMove={(id, _, index) => !current.archived && mutations.moveChart.mutate({ id, index }, ON_ERROR)}>
+        <SortableArea ids={current.charts.map((chart) => chart.id)} layout="grid" onMove={(id, _, index) => !archived && !current.archived && mutations.moveChart.mutate({ id, index }, ON_ERROR)}>
           <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
             {current.charts.map((chart, chartIndex) => (
               <ChartCard
@@ -489,7 +498,7 @@ export function DashboardBoard({ projectId, title }: DashboardBoardProps) {
                 dashboardLabel={`${title} — ${current.label}`}
                 captures={captures}
                 onEdit={(edited = chart) => openEditor(edited)}
-                readOnly={current.archived}
+                readOnly={archived || current.archived}
               />
             ))}
           </SimpleGrid>

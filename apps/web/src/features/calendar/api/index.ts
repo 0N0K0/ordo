@@ -509,8 +509,8 @@ const MoveCalendarCategoryDocument = graphql(`
 `);
 
 const CreateCalendarEventDocument = graphql(`
-  mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!]) {
-    createCalendarEvent(input: $input, written: $written)
+  mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {
+    createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)
   }
 `);
 
@@ -781,9 +781,11 @@ export function useCalendarEventMutations() {
           ),
       },
     ),
-    // With its occurrences deleted from its creation (`deleted`, days of its rule), kept apart from its rule.
+    // With its occurrences deleted from its creation (`deleted`, days of its rule), kept apart from its rule; a copy
+    // (`copyOf`, « Dupliquer ») keeps the saved timers of the event copied.
     create: useCalendarMutation(
-      async ({ input, written = [] }: { input: CalendarEventInput; written?: readonly EventExceptionWritten[] }) => (await execute(CreateCalendarEventDocument, { input, written: [...written] })).createCalendarEvent,
+      async ({ input, written = [], copyOf = null }: { input: CalendarEventInput; written?: readonly EventExceptionWritten[]; copyOf?: string | null }) =>
+        (await execute(CreateCalendarEventDocument, { input, written: [...written], copyOf })).createCalendarEvent,
     ),
     // A series on the last day of the month moved to another day: its new rule is asked first (`withMovedRuleChoice`);
     // gives the event saved and that rule (none: not asked).

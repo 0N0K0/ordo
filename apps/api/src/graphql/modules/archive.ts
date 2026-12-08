@@ -7,7 +7,6 @@ import { archiveEdit } from '../../services/calendar/slot-conditions';
 import { settleScheduleChange } from '../../services/routines/routines';
 import { assertPeopleArchivable, LINKED_PEOPLE_KINDS, linkedPeople } from '../../services/people/contributor-links';
 import { automated } from '../../services/tasks/task-automation-engine';
-import { assertEventsArchivable } from '../../services/calendar/calendar-events';
 import { archivedUnsubscribed } from '../../services/calendar/calendars';
 import { settleRecurringArchive } from '../../services/accounting/recurring-invoices';
 import { parisToday } from '../../today';
@@ -82,8 +81,6 @@ builder.mutationFields((t) => ({
           along: LINKED_PEOPLE_KINDS.has(kind) ? (found) => linkedPeople(kind, found) : undefined,
           settle: async (changing) => {
             await assertPeopleArchivable(changing, archived);
-            // The events of an archived calendar are read only.
-            await assertEventsArchivable(changing.CALENDAR_EVENT ?? []);
             // A recurring invoice is archived with nothing to issue; restored, it starts again from today.
             await settleRecurringArchive(changing.RECURRING_INVOICE ?? [], archived, parisToday());
             const edit = archiveEdit(changing, archived);

@@ -476,7 +476,7 @@ Héritage des sous-tâches à l’écran (règles : [Héritage](../../../busines
 
 ### `lib/plan-card-actions.tsx`
 
-- `planCardActions(item, { type, locked, setArchived, onEdit, onDelete })` : menu d’un jalon ou d’un sprint : « Modifier » (ni archivé ni projet archivé), « Archiver » / « Restaurer », « Supprimer ».
+- `planCardActions(item, { type, locked, setArchived, onEdit, onDelete })` : menu d’un jalon ou d’un sprint : « Modifier » (pas archivé), « Archiver » / « Restaurer », « Supprimer » ; aucun pour un projet archivé (`locked` : lecture seule avec lui).
 
 ### `lib/confirm-plan-delete.tsx`
 

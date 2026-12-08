@@ -1,4 +1,5 @@
 import { Group, Select, Stack, Text } from '@mantine/core';
+import { newSheetMultiplierSchema } from '@ordo/shared';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { useState } from 'react';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
@@ -48,7 +49,7 @@ export function SheetPicker({ onAdd, present = [], onRemove, onDone }: SheetPick
           style={{ flex: 1 }}
           data-autofocus
         />
-        <MultiplierInput label="Fois" w={100} step={1} value={multiplier} onChange={(value) => typeof value === 'number' && value >= 0.25 && value <= 999 && setMultiplier(value)} />
+        <MultiplierInput label="Fois" w={100} step={1} value={multiplier} onChange={(value) => typeof value === 'number' && newSheetMultiplierSchema.safeParse(value).success && setMultiplier(value)} />
       </Group>
       {present.length > 0 && onRemove && (
         <LabeledField label="Fiches de la liste">

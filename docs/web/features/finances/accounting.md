@@ -229,7 +229,7 @@ Les deux sont utilisés par `DocumentsTable`.
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `PayableDocument` (interface, export)        | `id`, `type`, `balance`, `paymentMethods`, `collectionAccountId`.                                                                      |
 | `PaymentForm({ document, onDone })` (export) | Attend comptes et réglages de trésorerie (squelette), filtre les moyens du bon sens. Utilisé par `openPaymentDialog`, `TrackingPanel`. |
-| `PaymentFields`                              | Formulaire (`documentPaymentSchema`) : compte (d’abord celui de `paymentAccountId` : le compte d’encaissement du document, sinon celui par défaut, sinon le premier ; comptes de `useShownAccounts`, dans leur couleur), date, montant, moyen ; message sans compte. |
+| `PaymentFields`                              | Formulaire (`documentPaymentSchema`) : compte (d’abord celui de `paymentAccountId` : le compte d’encaissement du document, sinon celui par défaut, sinon le premier ; comptes de `useShownAccounts`, dans leur couleur), date, montant, moyen (non archivés seulement, `itemSelectProps` ; présélectionné : le premier moyen non archivé nommé dans les conditions de règlement) ; message sans compte. |
 
 ### `components/SentForm.tsx`
 

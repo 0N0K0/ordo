@@ -11,7 +11,7 @@ import { scopedStatus, scopeOf, statusOf } from './document-statuses';
 import { parisToday } from '../../today';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { decimalCents, toDecimal } from '../core/decimal';
-import { connectIds } from '../core/relations';
+import { connectIds, idsOf } from '../core/relations';
 
 /** Settlement of a final invoice, deposit invoice or credit note, in cents. */
 export interface DocumentBalance {
@@ -276,8 +276,20 @@ async function usualPaymentCategory(refund: boolean): Promise<string | null> {
 }
 
 /**
+ * Categories of treasury among those given that are not archived.
+ * @param {string[]} ids Categories.
+ * @returns {Promise<string[]>} Those active, in the order given.
+ */
+async function activeCategories(ids: string[]): Promise<string[]> {
+  if (!ids.length) return ids;
+  const active = new Set(idsOf(await prisma.treasuryCategory.findMany({ where: { id: { in: ids }, archivedAt: null }, select: { id: true } })));
+  return ids.filter((id) => active.has(id));
+}
+
+/**
  * Records the payment of an invoice (money in) or the refund of a credit note (money out): an actual
- * treasury entry settling the document.
+ * treasury entry settling the document. Its categories are those of the setting of the invoice categories that are not
+ * archived (archived ones are left out, without refusal); its client and project are those of the document, even archived.
  * @param {string} id Document id.
  * @param {DocumentPaymentInput} input Payment.
  * @returns {Promise<void>}
@@ -295,7 +307,8 @@ export async function recordPayment(id: string, input: DocumentPaymentInput): Pr
   const company = await invoiceCategories();
   const chosen = refund ? company.creditNoteCategoryIds : company.invoiceCategoryIds;
   const usual = chosen.length ? null : await usualPaymentCategory(refund);
-  const categoryIds = usual ? [usual] : chosen;
+  // Archived categories of the setting are left out (the payment is not refused for them).
+  const categoryIds = usual ? [usual] : await activeCategories(chosen);
   await prisma.treasuryEntry.create({
     data: {
       accountId: payment.accountId,
