@@ -611,7 +611,12 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
  */
 export async function deleteEntry(id: string): Promise<void> {
   const previous = await orNotFound(prisma.treasuryEntry.findUnique({ where: { id }, include: { allocations: { select: { documentId: true } } } }), 'Mouvement');
-  await prisma.treasuryEntry.delete({ where: { id } });
+  // A forecast deleted: the entries and lines realizing its occurrences keep nothing of their realization.
+  await prisma.$transaction([
+    prisma.treasuryEntry.updateMany({ where: { realizedForecastId: id }, data: NO_REALIZATION }),
+    prisma.treasuryEntryLine.updateMany({ where: { realizedForecastId: id }, data: NO_REALIZATION }),
+    prisma.treasuryEntry.delete({ where: { id } }),
+  ]);
   await syncPaymentStatus(previous.allocations.map((allocation) => allocation.documentId));
 }
 
