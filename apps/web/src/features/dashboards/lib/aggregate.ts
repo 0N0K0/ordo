@@ -26,6 +26,7 @@ import { periodName, quarterName, relativePeriodName } from '../../../lib/period
 import { currentWeek } from '../../../lib/week';
 import { collator, countOf } from '../../../lib/text';
 import { yearOfDay } from '../../../lib/dates';
+import { paletteColor } from '../../../lib/chart-colors';
 import { DIRECTION_PLURALS } from '../../treasury/lib/direction';
 
 /** Labels of the ways a series is drawn. */
@@ -131,7 +132,6 @@ export const NEW_CHART_LABELS: Record<ChartSource, string> = {
 
 /** Measures in euros. */
 export const MONEY_MEASURES: readonly ChartMeasure[] = ['totalNet', 'totalGross', 'paid', 'balance', 'amount', 'income', 'expense'];
-export const PALETTE = ['blue.6', 'teal.6', 'orange.6', 'grape.6', 'red.6', 'cyan.6', 'lime.6', 'indigo.6', 'pink.6', 'yellow.6'];
 
 export interface ChartSeries {
   name: string;
@@ -347,13 +347,13 @@ export function aggregate(records: ChartRecord[], config: ChartConfig, today: st
   });
   const colored = series.map((serie, index) => ({
     name: serie.label,
-    color: serie.color ?? PALETTE[index % PALETTE.length],
+    color: serie.color ?? paletteColor(index),
   }));
   const slices = xs
     .map((x, index) => ({
       name: x.label,
       value: round2(sumOf(series, (serie) => cells.get(joinedKey(x.key, serie.key)) ?? 0)),
-      color: x.color ?? PALETTE[index % PALETTE.length],
+      color: x.color ?? paletteColor(index),
     }))
     .filter((slice) => slice.value !== 0);
   return {

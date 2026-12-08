@@ -13,6 +13,8 @@ interface StatTileProps {
   hintColor?: string;
   /** Color of the value (red: below zero). Optional. */
   valueColor?: string;
+  /** Detail of the value under its hint (the balance of each account under the total). Optional. */
+  details?: ReactNode;
   to?: string;
   loading?: boolean;
 }
@@ -22,7 +24,7 @@ interface StatTileProps {
  * @param {StatTileProps} props Component props.
  * @returns {JSX.Element} Tile.
  */
-export function StatTile({ label, value, hint, hintColor = 'dimmed', valueColor, to, loading }: StatTileProps) {
+export function StatTile({ label, value, hint, hintColor = 'dimmed', valueColor, details, to, loading }: StatTileProps) {
   const content = (
     <Stack gap={2}>
       <Caption truncate>{label}</Caption>
@@ -36,6 +38,7 @@ export function StatTile({ label, value, hint, hintColor = 'dimmed', valueColor,
       <Text size="xs" c={hintColor} truncate>
         {loading ? ' ' : (hint ?? ' ')}
       </Text>
+      {!loading && details}
     </Stack>
   );
   return to ? (

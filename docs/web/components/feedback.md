@@ -54,6 +54,10 @@ Pastille de l’en-tête de ce qui tourne, la même pour les chronos (`TimerWidg
 
 Chargement plein écran (`Center` de hauteur `100dvh` + `Loader`) pendant le chargement de ce dont toute page a besoin (session, espace). Prop `label` (libellé accessible). Utilisé par `features/auth` (gardes) et `features/workspaces` (`WorkspaceGate`). Imposé par eslint.
 
+### `Refreshing`
+
+`Refreshing({ active, children })` — contenu affiché pendant le chargement de ses données suivantes (un autre compte, une autre période, données d’avant gardées par `keepPreviousData`) : estompé (opacité 0,6, plus légère que l’état désactivé, transition sobre, `Refreshing.module.css`) et marqué occupé (`aria-busy`), sans bouger. Utilisé par `TreasuryPage` (tuiles et graphique).
+
 ## Squelettes (`Skeletons.tsx`)
 
 Squelettes de chargement alignés sur le rythme vertical (`--onoko-vertical-step`, 24 px) : la fonction interne `steps(n)` donne `calc(n * var(--onoko-vertical-step))`. Chaque squelette porte `aria-label="Chargement"`. Styles : `Skeletons.module.css`.

@@ -1,0 +1,11 @@
+@layer app {
+  .root {
+    /* Animation */
+    transition: opacity var(--onoko-transition);
+
+    /* Arrière-Plan */
+    &[data-refreshing] {
+      opacity: 0.6;
+    }
+  }
+}

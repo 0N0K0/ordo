@@ -27,12 +27,13 @@ const MONTHLY = ruleApart({ ...DEFAULT_RECURRENCE, frequency: 'MONTHLY' }).recur
 /**
  * An account, the categories « Loyer » and « Charges », a card withdrawal, and the forecast (repeated or simple).
  * @param {boolean} repeated The forecast repeats every month.
+ * @param {string} [tag] Added to the labels of the account and the categories, to set up several in one workspace. Optional. Default = none.
  * @returns {Promise<object>} Ids.
  */
-async function rent(repeated: boolean) {
-  const accountId = (await createAccount({ label: 'Compte courant', openingBalance: 0, openingDate: '2026-10-01' })).id;
-  const rentCategory = (await createCategory({ label: 'Loyer', parentId: null })).id;
-  const charges = (await createCategory({ label: 'Charges', parentId: null })).id;
+async function rent(repeated: boolean, tag = '') {
+  const accountId = (await createAccount({ label: `Compte courant${tag}`, openingBalance: 0, openingDate: '2026-10-01' })).id;
+  const rentCategory = (await createCategory({ label: `Loyer${tag}`, parentId: null })).id;
+  const charges = (await createCategory({ label: `Charges${tag}`, parentId: null })).id;
   const card = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-11-30', label: 'Prélèvement carte', amount: -1000, categoryIds: [], methodId: null });
   const forecast = await createEntry({
     ...EMPTY_ENTRY,
@@ -144,11 +145,11 @@ describe('réaliser une prévision décomposée part par part', () => {
       const linkedOf = async (entryId: string) => prisma.treasuryEntryLine.count({ where: { entryId, links: { some: { entryId } } } });
       const actual = await realizeForecast(forecast.id, '2026-11-05', { date: '2026-11-05', amount: -900 });
       expect(await linkedOf(actual.id)).toBe(1);
-      const again = await rent(false);
+      const again = await rent(false, ' 2');
       await prisma.treasuryEntryLine.update({ where: { id: again.rentLine }, data: { links: { connect: { id: again.chargesLine } } } });
       await realizeForecast(again.forecast.id, '2026-11-05', { date: '2026-11-05', amount: -900 }, card.id);
       expect(await linkedOf(card.id)).toBe(1);
-      const third = await rent(false);
+      const third = await rent(false, ' 3');
       await prisma.treasuryEntryLine.update({ where: { id: third.rentLine }, data: { links: { connect: { id: third.chargesLine } } } });
       await importStatement({ accountId, mapping: null, rows: [{ date: '2026-11-06', label: 'LOYER', amount: -900, forecastId: third.forecast.id, occurrence: '2026-11-05' }] });
       expect(await prisma.treasuryEntry.count({ where: { id: third.forecast.id } })).toBe(0);

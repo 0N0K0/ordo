@@ -10,6 +10,8 @@ import { findOrNotFound } from '../core/lookup';
 import { assertNotArchived, assertActive, findActive } from '../core/archive';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
+import { accountWithRole } from '../treasury/treasury-account-roles';
+import { QUOTE_NOT_COLLECTED } from './accounting-documents';
 
 export type { ImportedDocumentInput } from '@ordo/shared';
 
@@ -77,11 +79,26 @@ export async function importDocument(input: ImportedDocumentInput, file: File | 
   await assertNumberFree(data.number);
   const attachmentId = file ? await storeFile(file) : null;
   try {
-    return await prisma.importedDocument.create({ data: { ...importData(data), attachmentId } });
+    // A quote is not collected; an invoice or a credit note takes the account of collection by default.
+    const collectionAccountId = data.type === 'QUOTE' ? null : await accountWithRole('defaultCollection');
+    return await prisma.importedDocument.create({ data: { ...importData(data), attachmentId, collectionAccountId } });
   } catch (error) {
     await deleteAttachment(attachmentId, true);
     return rethrowUnique(error, 'Un document importé de ce type porte déjà ce numéro.', 'number');
   }
+}
+
+/**
+ * Account of collection of an imported document whose type changes: a quote has none; a quote becoming an invoice or a
+ * credit note takes the account of collection by default; otherwise unchanged (undefined).
+ * @param {{ type: string, collectionAccountId: string | null }} current Document as stored.
+ * @param {string} type Its type now.
+ * @returns {Promise<string | null | undefined>} Account to write, or undefined when it stays.
+ */
+export async function collectionAfterType(current: { type: string; collectionAccountId: string | null }, type: string): Promise<string | null | undefined> {
+  if (type === current.type) return undefined;
+  if (type === 'QUOTE') return current.collectionAccountId === null ? undefined : null;
+  return current.type === 'QUOTE' && current.collectionAccountId === null ? accountWithRole('defaultCollection') : undefined;
 }
 
 /**
@@ -114,10 +131,11 @@ export async function updateImportedDocument(id: string, changes: Partial<Import
   const { values } = checkedPatch(importSchema, stored, changes);
   if (patchGives(changes, ['clientId', 'projectId'])) await assertRefs(values, current);
   if (patchGives(changes, ['number'])) await assertNumberFree(values.number);
+  const collectionAccountId = await collectionAfterType(current, values.type);
   const attachmentId = file ? await storeFile(file) : undefined;
   let updated: ImportedDocument;
   try {
-    updated = await prisma.importedDocument.update({ where: { id }, data: { ...givenColumns(importData(values), changes), attachmentId } });
+    updated = await prisma.importedDocument.update({ where: { id }, data: { ...givenColumns(importData(values), changes), attachmentId, ...(collectionAccountId !== undefined && { collectionAccountId }) } });
   } catch (error) {
     if (attachmentId) await deleteAttachment(attachmentId, true);
     return rethrowUnique(error, 'Un document importé de ce type porte déjà ce numéro.', 'number');
@@ -137,6 +155,20 @@ export async function setImportedProject(id: string, projectId: string | null): 
   const current = await findActive(prisma.importedDocument, id, 'Document importé');
   await assertActive(prisma.project, projectId, 'Projet', { keep: current.projectId });
   return prisma.importedDocument.update({ where: { id }, data: { projectId } });
+}
+
+/**
+ * Chooses the account an imported invoice or credit note is collected on (« Compte d'encaissement »), or none; refused
+ * on a quote and on an archived document; an archived account is refused unless the document already has it.
+ * @param {string} id Imported document.
+ * @param {string | null} accountId Account, null for none.
+ * @returns {Promise<ImportedDocument>} Document.
+ */
+export async function setImportedCollectionAccount(id: string, accountId: string | null): Promise<ImportedDocument> {
+  const current = await findActive(prisma.importedDocument, id, 'Document importé');
+  if (current.type === 'QUOTE') throw fieldError('accountId', QUOTE_NOT_COLLECTED);
+  await assertActive(prisma.treasuryAccount, accountId, 'Compte', { keep: current.collectionAccountId, field: 'accountId', missingField: 'accountId' });
+  return prisma.importedDocument.update({ where: { id }, data: { collectionAccountId: accountId } });
 }
 
 /**

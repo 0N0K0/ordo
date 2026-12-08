@@ -25,6 +25,11 @@ type AccountingDocument {
   buyer: JSON
   clientId: ID!
   clientName: String!
+
+  """
+  Account it is to be collected on (invoices and credit notes; not printed).
+  """
+  collectionAccountId: ID
   conclusion: String
   contactId: ID
 
@@ -1970,6 +1975,9 @@ type ImportedDocument {
   balance: Float
   clientId: ID
   clientName: String!
+
+  """Account an imported invoice or credit note is to be collected on."""
+  collectionAccountId: ID
   currency: String!
   dueDate: Date
   fileMimeType: String
@@ -3330,6 +3338,11 @@ type Mutation {
   """
   sendTasksToGithub(ids: [ID!]!): GithubSendResult!
 
+  """
+  Chooses the account an invoice or a credit note (draft, model or final) is collected on, or none.
+  """
+  setAccountingDocumentCollectionAccount(accountId: ID, id: ID!): Boolean!
+
   """Moves a document (draft or final) to a project, or out of any."""
   setAccountingDocumentProject(id: ID!, projectId: ID): Boolean!
 
@@ -3373,6 +3386,11 @@ type Mutation {
 
   """Pauses (the seconds left kept) or resumes a timer."""
   setCountdownPaused(id: ID!, paused: Boolean!): Countdown!
+
+  """
+  Chooses the account new invoices and credit notes are collected on (null: none); an archived one is refused.
+  """
+  setDefaultCollectionAccount(accountId: ID): ID
   setDefaultTaskView(id: ID!): Boolean!
 
   """Sets the number the next final document of a type gets in a year."""
@@ -3381,6 +3399,11 @@ type Mutation {
 
   """Saves the personal access token once checked; returns the login."""
   setGithubToken(token: String!): String!
+
+  """
+  Chooses the account an imported invoice or credit note is collected on, or none.
+  """
+  setImportedDocumentCollectionAccount(accountId: ID, id: ID!): Boolean!
 
   """Moves an imported document to a project, or out of any."""
   setImportedDocumentProject(id: ID!, projectId: ID): Boolean!
@@ -3496,6 +3519,11 @@ type Mutation {
 
   """Pauses or resumes a running timer."""
   setTimerPaused(id: ID!, paused: Boolean!): TimeEntry!
+
+  """
+  Chooses the account of the treasury badge of the menu (null: all open accounts); an archived one is refused.
+  """
+  setTreasuryBadgeAccount(accountId: ID): ID
 
   """
   Turns a schedule into an éphéméride or back into a créneau (its id kept; a kind of the other nature left); the occurrences of routines it makes disappear lose their comments, once confirmed.
@@ -4595,7 +4623,22 @@ type Query {
   """Members of the team or household: the app user first."""
   treasuryMembers: [Contributor!]!
   treasuryPaymentMethods: [TreasuryPaymentMethod!]!
-  treasuryProjection(from: Date!, today: Date!, until: Date!): TreasuryProjection!
+
+  """
+  Forecast of all open accounts, or of one account (its entries and the documents collected on it).
+  """
+  treasuryProjection(
+    """One account only (archived or not). None: all open accounts."""
+    accountId: ID
+    from: Date!
+
+    """
+    Makes the balance and the curve of each account (`accounts`). None: `accounts` empty.
+    """
+    perAccount: Boolean
+    today: Date!
+    until: Date!
+  ): TreasuryProjection!
 
   """People out of the team or household, by name."""
   treasuryRelations: [TreasuryRelation!]!
@@ -7117,16 +7160,31 @@ type TreasuryAccount {
 
   """Balance today."""
   balance: Float!
+
+  """
+  Documents (made in Ordo or imported) to be collected on it: it cannot be deleted while there are.
+  """
+  collectionCount: Int!
   color: String
 
   """Columns of its bank statements (CSV), as last mapped."""
   csvMapping: JSON
+
+  """
+  The account new invoices and credit notes are collected on (one at most; an archived one is read as none).
+  """
+  defaultCollection: Boolean!
   entryCount: Int!
 
   """Image shown as its avatar (none: its initials on its color)."""
   iconUrl: String
   id: ID!
   label: String!
+
+  """
+  The account of the treasury badge of the menu (one at most; an archived one is read as none).
+  """
+  navBadge: Boolean!
   openingBalance: Float!
   openingDate: Date!
 }
@@ -7142,6 +7200,17 @@ input TreasuryAccountPatch {
   label: String
   openingBalance: Float
   openingDate: Date
+}
+
+"""
+Balance and curve of one account in the forecast: its entries and the documents collected on it.
+"""
+type TreasuryAccountProjection {
+  accountId: ID!
+
+  """Its balance today."""
+  balance: Float!
+  series: [TreasuryBalancePoint!]!
 }
 
 type TreasuryAllocation {
@@ -7745,6 +7814,8 @@ input TreasuryPaymentMethodPatch {
 }
 
 type TreasuryProjection {
+  """Balance and curve of each account counted, in their order."""
+  accounts: [TreasuryAccountProjection!]!
   balance: Float!
   items: [TreasuryProjectionItem!]!
   series: [TreasuryBalancePoint!]!

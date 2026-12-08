@@ -1,13 +1,13 @@
 import { signedColor } from '../../../components/money/signed-text';
-import { unarchived } from '../../../lib/archive';
 import { Badge, type MantineColor } from '@mantine/core';
-import { formatDuration, sumOf, isTaskOverdue } from '@ordo/shared';
+import { formatDuration, isTaskOverdue } from '@ordo/shared';
 import { countOf, plural } from '../../../lib/text';
 import { useToday } from '../../../hooks/use-now';
 import { useHeldEvents, useHomeTasks, useMyTodayTasks, useWeekTime } from '../../home/lib/home-data';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useRunningTimers } from '../../time/api';
 import { useTreasuryAccounts } from '../../treasury/api';
+import { badgeBalance } from '../../treasury/lib/account-balances';
 import { useRoutineDayCount } from '../../routines/hooks/use-routine-day-count';
 import { useNextRing } from '../../alarms/hooks/use-ring-sources';
 import * as fmt from '../../../lib/format';
@@ -111,13 +111,20 @@ export function AlarmsNavBadge() {
 }
 
 /**
- * Balance of the open accounts today, red when negative.
+ * Balance of the day of the account chosen for the badge (« Compte du badge », in the treasury settings), else of all
+ * open accounts; orange when negative.
  * @returns {JSX.Element | null} Badge.
  */
 export function TreasuryNavBadge() {
   const { data: accounts } = useTreasuryAccounts();
-  const open = unarchived(accounts ?? []);
-  if (open.length === 0) return null;
-  const balance = sumOf(open, (account) => account.balance);
-  return <NavBadge value={fmt.moneyCompact(balance)} color={balance < 0 ? signedColor(balance) : undefined} label={`Solde du jour : ${fmt.moneyCompact(balance)}`} />;
+  const shown = badgeBalance(accounts ?? []);
+  if (!shown) return null;
+  const { balance, account } = shown;
+  return (
+    <NavBadge
+      value={fmt.moneyCompact(balance)}
+      color={balance < 0 ? signedColor(balance) : undefined}
+      label={`Solde du jour${account ? ` (${account.label})` : ''} : ${fmt.moneyCompact(balance)}`}
+    />
+  );
 }

@@ -9,8 +9,10 @@ import { Link } from 'react-router';
 import { parisToday } from '../../../lib/dates';
 import { useAppForm, formCallbacks } from '../../../lib/form';
 
-import { useTreasuryAccounts, useTreasurySettings, type TreasuryAccount, type TreasuryPaymentMethod } from '../../treasury/api';
+import { useTreasurySettings, type TreasuryAccount, type TreasuryPaymentMethod } from '../../treasury/api';
 import { useTrackingMutations } from '../api/tracking';
+import { paymentAccountId, shownItems } from '../../treasury/lib/account-balances';
+import { useShownAccounts } from '../../treasury/hooks/use-shown-accounts';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { PAGES } from '../../../app/pages';
@@ -23,6 +25,8 @@ export interface PayableDocument {
   balance?: number | null;
   /** Payment terms, whose first method named is chosen. */
   paymentMethods?: string | null;
+  /** Account it is collected on, chosen at first (else the account of collection by default). */
+  collectionAccountId?: string | null;
 }
 
 interface PaymentValues extends Record<string, unknown> {
@@ -38,13 +42,14 @@ interface PaymentValues extends Record<string, unknown> {
  * @returns {JSX.Element} Form.
  */
 export function PaymentForm({ document, onDone }: { document: PayableDocument; onDone: () => void }) {
-  const { data: accounts } = useTreasuryAccounts();
+  // Shown in the color they have everywhere.
+  const { accounts } = useShownAccounts();
   const { data: settings } = useTreasurySettings();
   // The form starts once the accounts and methods are known, so that the first account and the usual method are chosen.
   if (!accounts || !settings) return <FormSkeleton fields={4} />;
   const refund = document.type === 'CREDIT_NOTE';
   const methods = settings.treasuryPaymentMethods.filter((method) => (refund ? method.outgoing : method.incoming));
-  return <PaymentFields document={document} accounts={accounts} methods={methods} onDone={onDone} />;
+  return <PaymentFields document={document} accounts={shownItems(accounts)} methods={methods} onDone={onDone} />;
 }
 
 interface PaymentFieldsProps {
@@ -65,7 +70,8 @@ function PaymentFields({ document, accounts, methods, onDone }: PaymentFieldsPro
   const open = unarchived(accounts);
   const form = useAppForm<PaymentValues>({
     initialValues: {
-      accountId: open[0]?.id ?? '',
+      // The account the document is collected on, else the one by default, else the first.
+      accountId: paymentAccountId(open, document.collectionAccountId),
       date: parisToday(),
       amount: document.balance ?? 0,
       // The first method named in the payment terms of the document.

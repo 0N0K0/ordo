@@ -20,6 +20,7 @@ import {
 } from '@ordo/shared';
 import { repetitionData } from '../core/repetition';
 import { z } from 'zod';
+import { copiedCollectionAccount } from '../treasury/treasury-account-roles';
 import { prisma } from '../../db';
 import { parisToday } from '../../today';
 import type { RecurringInvoice } from '../../generated/prisma/client';
@@ -212,7 +213,7 @@ export async function createRecurringInvoice(documentId: string, input: Recurrin
   const refusal = movedIssueRefusal(null, settings.exceptions ?? [], settings.startDate, parisToday());
   if (refusal) throw clientError('BAD_USER_INPUT', refusal);
   const repetition = repetitionData(settings.recurrence, settings.exceptions, [], settings.startDate);
-  const template = await createDocument('INVOICE', withoutDeductions(await editableFields(source)), { status: 'TEMPLATE' });
+  const template = await createDocument('INVOICE', withoutDeductions(await editableFields(source)), { status: 'TEMPLATE', collectionAccountId: await copiedCollectionAccount(source.collectionAccountId) });
   const rule = withExceptions(settings.recurrence, settings.exceptions ?? []);
   return prisma.recurringInvoice.create({
     data: {
@@ -351,8 +352,10 @@ export async function issueRecurringInvoice(id: string, issueDate: string, today
     const shift = daysBetween(fields.issueDate, dated);
     // One invoice per occurrence issued that day, all of the same date.
     const occurrences = issuedOccurrences(rule, start, issueDate, issueDate);
+    // Its account of collection while it is open, else the one by default.
+    const collectionAccountId = await copiedCollectionAccount(template.collectionAccountId);
     for (let index = 0; index < occurrences.length; index += 1) {
-      const invoice = await createDocument('INVOICE', { ...fields, issueDate: dated, dueDate: fields.dueDate ? addDays(fields.dueDate, shift) : null }, { recurringId: id, inherited: true });
+      const invoice = await createDocument('INVOICE', { ...fields, issueDate: dated, dueDate: fields.dueDate ? addDays(fields.dueDate, shift) : null }, { recurringId: id, inherited: true, collectionAccountId });
       created.push(invoice.id);
     }
     return created;

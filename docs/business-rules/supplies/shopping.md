@@ -143,7 +143,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 - Une ligne de répartition par personne, ajoutée après les lignes existantes, libellée du nom de la liste (250 caractères au plus, comme une ligne) :
   - en montant si le total de la liste ≤ |montant du mouvement| : valeur = part en euros, du signe du mouvement (négatif pour un mouvement à 0) ;
   - en pourcentage sinon : part / total × 100, arrondi à 4 décimales.
-- Plus de 50 lignes au total : « Le mouvement aurait plus de 50 lignes de répartition. ».
+- Plus de 500 lignes au total (`TREASURY_LINES_MAX`) : « Le mouvement aurait plus de 500 lignes de répartition. ».
 - Voir aussi [Trésorerie](../finances/treasury.md).
 
 ## Éléments d'une liste

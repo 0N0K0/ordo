@@ -119,6 +119,9 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Règlement | `TreasuryAllocation` | Part d’un mouvement réel qui paie une facture ou rembourse un avoir. | — |
 | Opération (d’un relevé) | ligne d’un relevé à importer | Ligne d’un relevé bancaire, avant d’être un mouvement. | « mouvement » pour elle |
 | Compte | `TreasuryAccount` | Compte bancaire ou caisse. | — |
+| Compte d’encaissement | `collectionAccountId` (document, document importé) | Compte sur lequel une facture ou un avoir doit être encaissé (ou remboursé). | « compte de paiement » |
+| Compte d’encaissement par défaut | `defaultCollection` (compte) | Compte que prennent les nouvelles factures et les nouveaux avoirs. | — |
+| Compte du badge | `navBadge` (compte) | Compte dont le badge de « Trésorerie » dans le menu montre le solde du jour. | — |
 | Catégorie | `TreasuryCategory` | Catégorie des mouvements, des lignes et des budgets, en un seul arbre pour les entrées comme les sorties ; chacun en a plusieurs, qui se combinent (« Équipement + Informatique »). Détail d’une catégorie (graphiques) : une part par combinaison de ses autres catégories. | — |
 | Moyen de paiement | `TreasuryPaymentMethod` | Virement, carte, chèque… | « mode de paiement » |
 | Tiers | `TreasuryCounterparty` | Payeur ou bénéficiaire qui n’est pas un client. | « contrepartie » dans l’interface |

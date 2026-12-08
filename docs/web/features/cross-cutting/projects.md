@@ -81,7 +81,7 @@ Pastilles du menu, chacune son composant pour que le chrono ne rafraîchisse que
 - `AgendaNavBadge()` : évènements du jour, journée entière comprise, hors annulés (`useHeldEvents`) ; « 2 évènements aujourd’hui ».
 - `TimeNavBadge()` : temps du jour, chronos en cours comptés en direct (`useWeekTime`, format `formatDuration`), rouge quand un chrono au moins tourne (`useRunningTimers`) ; rien sous une minute.
 - `AlarmsNavBadge()` : temps jusqu’à la prochaine sonnerie (`useNextRing`, `fmt.countdown`), recalculé chaque minute ; « Prochaine sonnerie dans 12 min ».
-- `TreasuryNavBadge()` : solde des comptes ouverts (`useTreasuryAccounts`), rouge si négatif.
+- `TreasuryNavBadge()` : solde du jour du compte du badge (rôle `navBadge` d’un compte ouvert), sinon des comptes ouverts (`useTreasuryAccounts`, lu par `badgeBalance`), orange si négatif ; l’infobulle nomme le compte.
 
 ### `components/ProjectForm.tsx`
 

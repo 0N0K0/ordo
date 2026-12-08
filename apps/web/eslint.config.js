@@ -138,6 +138,16 @@ const NO_FEATURES = {
 
 // Dates, numbers and amounts: one format per role, in lib/format; and every other shared brick (no-restricted-syntax).
 const RESTRICTED_SYNTAX = [
+  // Color of a treasury account: the same everywhere, given with the accounts.
+  {
+    selector: "CallExpression[callee.name='accountColors']",
+    message: 'Utiliser useShownAccounts() (features/treasury/hooks/use-shown-accounts) : les comptes et leurs couleurs.',
+  },
+  // Color of a series without its own: one palette, read by its index.
+  {
+    selector: "MemberExpression[object.name='CHART_PALETTE']:matches([computed=true], [property.name='at'])",
+    message: 'Utiliser paletteColor(index) (lib/chart-colors).',
+  },
   // Sizes of the texts: one maximum per kind.
   ...TEXT_SIZE_RULES,
   // Message of a value refused by a schema.

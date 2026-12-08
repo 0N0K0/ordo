@@ -2103,6 +2103,10 @@ model AccountingDocument {
   reminders           DocumentReminder[]
   /// Tracked time billed on it.
   timeEntries         TimeEntry[]
+  /// Account an invoice, a deposit invoice or a credit note is to be collected on (« Compte d'encaissement », not
+  /// printed: it changes on a final document too); the model of a recurring invoice gives it to the invoices it issues.
+  collectionAccountId String?
+  collectionAccount   TreasuryAccount?         @relation(fields: [collectionAccountId], references: [id], onDelete: Restrict)
   /// Recurring invoice this document is the model of, or was created by.
   recurring           RecurringInvoice?        @relation("RecurringTemplate")
   recurringId         String?
@@ -2119,6 +2123,7 @@ model AccountingDocument {
   @@index([sourceId])
   @@index([type, year])
   @@index([logoId])
+  @@index([collectionAccountId])
 }
 
 enum AccountingLineKind {
@@ -2255,49 +2260,53 @@ model ProjectResource {
 
 /// Quote or invoice issued before Ordo (or elsewhere): its main information and its PDF, not its lines.
 model ImportedDocument {
-  id               String                 @id @default(cuid())
-  type             AccountingDocumentType
+  id                  String                 @id @default(cuid())
+  type                AccountingDocumentType
   /// Number as issued.
-  number           String
-  issueDate        DateTime               @db.Date
-  dueDate          DateTime?              @db.Date
-  clientId         String?
-  client           Client?                @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  number              String
+  issueDate           DateTime               @db.Date
+  dueDate             DateTime?              @db.Date
+  clientId            String?
+  client              Client?                @relation(fields: [clientId], references: [id], onDelete: SetNull)
   /// Client name when it is not (or no longer) a client in Ordo.
-  clientName       String?
-  projectId        String?
-  project          Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  label            String?
-  totalNet         Decimal                @db.Decimal(14, 4)
-  totalVat         Decimal                @default(0) @db.Decimal(14, 4)
-  totalGross       Decimal                @db.Decimal(14, 4)
-  currency         String                 @default("EUR")
-  attachmentId     String?                @unique
-  attachment       Attachment?            @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
-  note             String?
+  clientName          String?
+  projectId           String?
+  project             Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  label               String?
+  totalNet            Decimal                @db.Decimal(14, 4)
+  totalVat            Decimal                @default(0) @db.Decimal(14, 4)
+  totalGross          Decimal                @db.Decimal(14, 4)
+  currency            String                 @default("EUR")
+  attachmentId        String?                @unique
+  attachment          Attachment?            @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
+  note                String?
   /// Paid (or refunded) outside the treasury of Ordo: not expected any more.
-  settled          Boolean                @default(true)
+  settled             Boolean                @default(true)
   /// When and how it was sent (set by hand), like the documents of Ordo.
-  sentAt           DateTime?
-  sentVia          String?
+  sentAt              DateTime?
+  sentVia             String?
   /// Tracking status, set by hand (its payments are not followed by Ordo).
-  trackingStatusId String?
-  trackingStatus   DocumentStatus?        @relation(fields: [trackingStatusId], references: [id], onDelete: SetNull)
+  trackingStatusId    String?
+  trackingStatus      DocumentStatus?        @relation(fields: [trackingStatusId], references: [id], onDelete: SetNull)
+  /// Account an imported invoice or credit note is to be collected on (« Compte d'encaissement »).
+  collectionAccountId String?
+  collectionAccount   TreasuryAccount?       @relation(fields: [collectionAccountId], references: [id], onDelete: Restrict)
   /// Archived: hidden by default and read only until restored.
-  archivedAt       DateTime?
-  createdAt        DateTime               @default(now())
-  allocations      TreasuryAllocation[]
+  archivedAt          DateTime?
+  createdAt           DateTime               @default(now())
+  allocations         TreasuryAllocation[]
   /// Deposit invoices made in Ordo from this imported quote.
-  derived          AccountingDocument[]
+  derived             AccountingDocument[]
   /// Comments (markdown).
-  comments         Comment[]
+  comments            Comment[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId      String                 @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace        Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId         String                 @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace           Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, type, number])
   @@index([clientId])
   @@index([projectId])
+  @@index([collectionAccountId])
 }
 
 /// Which documents a tracking status applies to.
@@ -2365,26 +2374,36 @@ model DocumentReminder {
 
 /// Bank account (or cash box) of the treasury.
 model TreasuryAccount {
-  id             String          @id @default(cuid())
-  label          String
+  id                 String               @id @default(cuid())
+  label              String
   /// Image shown as its avatar (none: its initials on its color).
-  iconId         String?
-  icon           Icon?           @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  iconId             String?
+  icon               Icon?                @relation(fields: [iconId], references: [id], onDelete: SetNull)
   /// Color of the item (none: gray).
-  color          String?
+  color              String?
   /// Balance at the opening date (entries before it are not counted).
-  openingBalance Decimal         @default(0) @db.Decimal(14, 4)
-  openingDate    DateTime        @db.Date
-  position       Int             @default(0)
+  openingBalance     Decimal              @default(0) @db.Decimal(14, 4)
+  openingDate        DateTime             @db.Date
+  position           Int                  @default(0)
   /// Archived: hidden by default and read only until restored.
-  archivedAt     DateTime?
+  archivedAt         DateTime?
   /// Columns of its bank statements (CSV), as last mapped at an import.
-  csvMapping     Json?
-  createdAt      DateTime        @default(now())
-  entries        TreasuryEntry[]
+  csvMapping         Json?
+  createdAt          DateTime             @default(now())
+  entries            TreasuryEntry[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId    String          @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId        String               @default(dbgenerated("current_setting('ordo.workspace'::text)"))
+  workspace          Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  /// The account whose balance of the day the treasury badge of the menu shows (none: all open accounts; an archived
+  /// one is read as none). One at most per workspace (partial unique index `TreasuryAccount_navBadge_key`, in the
+  /// migration only).
+  navBadge           Boolean              @default(false)
+  /// The account new invoices and credit notes are collected on, by default (an archived one is read as none). One at
+  /// most per workspace (partial unique index `TreasuryAccount_defaultCollection_key`, in the migration only).
+  defaultCollection  Boolean              @default(false)
+  /// Documents to be collected on it: it cannot be deleted while they are.
+  collectedDocuments AccountingDocument[]
+  collectedImports   ImportedDocument[]
 
   /// One label per account in a workspace (archived ones included).
   @@unique([workspaceId, label])

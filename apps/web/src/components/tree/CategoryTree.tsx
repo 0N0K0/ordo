@@ -79,6 +79,8 @@ interface CategoryTreeProps<C extends TreeCategory> {
   renderMeta?: (placed: PlacedCategory<C>) => ReactNode;
   /** Badges after the label. Optional. */
   renderBadges?: (category: C) => ReactNode;
+  /** Color of the avatar of a row, instead of its own (or its parent's): the color it is shown in elsewhere. Optional. */
+  colorOf?: (category: C) => string | null | undefined;
   /** Buttons at the end of a row. */
   renderActions: (placed: PlacedCategory<C>) => ReactNode;
   /** Under a row, across the table (its form edited in place, a new sub-item); nothing: none. Optional. */
@@ -110,6 +112,7 @@ export function CategoryTree<C extends TreeCategory>({
   storageKey,
   renderMeta,
   renderBadges,
+  colorOf,
   renderActions,
   renderBody,
   onMove,
@@ -119,7 +122,7 @@ export function CategoryTree<C extends TreeCategory>({
   noun,
   feminine = false,
 }: CategoryTreeProps<C>) {
-  const tree = categoryTree(categories);
+  const tree = categoryTree(categories).map((placed) => ({ ...placed, color: colorOf?.(placed.category) ?? placed.color }));
   const [folded, toggle] = useFolded(storageKey);
 
   const parents = new Set(tree.map(({ category }) => category.parentId).filter(Boolean));

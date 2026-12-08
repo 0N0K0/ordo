@@ -114,12 +114,14 @@ export async function updateAccount(id: string, changes: Partial<TreasuryAccount
 }
 
 /**
- * Deletes an account without entries (an account with entries is archived instead).
+ * Deletes an account without entries and that no document has as account of collection (such an account is archived instead).
  * @param {string} id Account id.
  * @returns {Promise<void>}
  */
 export async function deleteAccount(id: string): Promise<void> {
   if (await prisma.treasuryEntry.count({ where: { accountId: id } })) throw clientError('BAD_USER_INPUT', 'Ce compte a des mouvements : archivez-le plutôt.');
+  const collected = (await prisma.accountingDocument.count({ where: { collectionAccountId: id } })) + (await prisma.importedDocument.count({ where: { collectionAccountId: id } }));
+  if (collected) throw clientError('BAD_USER_INPUT', 'Des documents ont ce compte d’encaissement : archivez-le plutôt.');
   await deleteOrNotFound(prisma.treasuryAccount, id, 'Compte');
 }
 
@@ -611,7 +613,12 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
  */
 export async function deleteEntry(id: string): Promise<void> {
   const previous = await orNotFound(prisma.treasuryEntry.findUnique({ where: { id }, include: { allocations: { select: { documentId: true } } } }), 'Mouvement');
-  await prisma.treasuryEntry.delete({ where: { id } });
+  // A forecast deleted: the entries and lines realizing its occurrences keep nothing of their realization.
+  await prisma.$transaction([
+    prisma.treasuryEntry.updateMany({ where: { realizedForecastId: id }, data: NO_REALIZATION }),
+    prisma.treasuryEntryLine.updateMany({ where: { realizedForecastId: id }, data: NO_REALIZATION }),
+    prisma.treasuryEntry.delete({ where: { id } }),
+  ]);
   await syncPaymentStatus(previous.allocations.map((allocation) => allocation.documentId));
 }
 
@@ -1000,25 +1007,155 @@ export interface ProjectionItem {
   parts: ProjectionPart[];
 }
 
-export interface Projection {
-  /** Balance of all open accounts today, in cents. */
+/** Balance at the end of a day: actual until today, forecast from today (today has both). */
+export interface BalancePoint {
+  date: string;
+  /** In cents. */
   balance: number;
-  /** Day by day balance: actual until today, forecast after. */
-  series: { date: string; balance: number; forecast: boolean }[];
+  forecast: boolean;
+}
+
+/** Balance and curve of one account in the forecast. */
+export interface AccountProjection {
+  accountId: string;
+  /** Its balance today, in cents. */
+  balance: number;
+  /** Its balance day by day: actual until today, forecast after (its entries and the documents collected on it). */
+  series: BalancePoint[];
+}
+
+export interface Projection {
+  /** Balance of the accounts counted today, in cents. */
+  balance: number;
+  /** Day by day balance of the accounts counted: actual until today, forecast after (documents included). */
+  series: BalancePoint[];
   items: ProjectionItem[];
+  /** Balance and curve of each account counted, in the order of the accounts (when asked; else none). */
+  accounts: AccountProjection[];
+}
+
+/** An account counted in the balance curves: its opening, its balance the day before the curve starts and today. */
+export interface SeriesAccount {
+  id: string;
+  openingDate: string;
+  /** In cents. */
+  openingBalance: number;
+  /** Balance the day before the first day of the curve, in cents. */
+  before: number;
+  /** Balance today, in cents. */
+  balance: number;
+}
+
+/**
+ * Balance curves of the forecast, of each account and of them all: the actual balance day by day from `start` to today
+ * (an entry dated before the opening of its account is not counted; an account opened during the period adds its
+ * opening balance that day), then from today the balance of the day plus the movements expected each day until
+ * `until` (none when `until` is before today). An expected movement counts in the curve of its account (an entry's
+ * account, a document's account of collection) and in the curve of all accounts; one without account counted (none,
+ * or archived) in the curve of all accounts only.
+ * @param {{ start: string, today: string, until: string, accounts: SeriesAccount[], past: { date: string, amount: number, accountId: string }[], expected: { date: string, amount: number, accountId: string | null }[], perAccount?: boolean }} input Days, accounts, actual entries from `start` to today and expected movements (cents); the curve of each account made or not (optional, default = made).
+ * @returns {{ series: BalancePoint[], accounts: AccountProjection[] }} Curve of all accounts, and of each (none when not asked).
+ */
+export function balanceSeries(input: {
+  start: string;
+  today: string;
+  until: string;
+  perAccount?: boolean;
+  accounts: readonly SeriesAccount[];
+  past: readonly { date: string; amount: number; accountId: string }[];
+  expected: readonly { date: string; amount: number; accountId: string | null }[];
+}): { series: BalancePoint[]; accounts: AccountProjection[] } {
+  const { start, today, until, accounts } = input;
+  /**
+   * Amounts by day of a key (an account; '' for the movements without account), created when missing.
+   * @param {Map<string, Map<string, number>>} byKey Amounts by key and day.
+   * @param {string} key Key.
+   * @returns {Map<string, number>} Amounts by day.
+   */
+  const daysOf = (byKey: Map<string, Map<string, number>>, key: string) => {
+    const days = byKey.get(key) ?? new Map<string, number>();
+    byKey.set(key, days);
+    return days;
+  };
+  /**
+   * Adds an amount to a day.
+   * @param {Map<string, number>} days Amounts by day.
+   * @param {string} day Day.
+   * @param {number} amount Amount, in cents.
+   * @returns {void}
+   */
+  const add = (days: Map<string, number>, day: string, amount: number) => days.set(day, (days.get(day) ?? 0) + amount);
+  const openingDates = new Map(accounts.map((account) => [account.id, account.openingDate]));
+  const pastOf = new Map<string, Map<string, number>>();
+  for (const entry of input.past) {
+    // Before its opening date, an account is not counted.
+    if (entry.date < (openingDates.get(entry.accountId) ?? '')) continue;
+    add(daysOf(pastOf, entry.accountId), entry.date, entry.amount);
+  }
+  // An account opened during the period adds its opening balance that day.
+  for (const account of accounts) if (account.openingDate >= start && account.openingDate <= today) add(daysOf(pastOf, account.id), account.openingDate, account.openingBalance);
+  const expectedOf = new Map<string, Map<string, number>>();
+  for (const item of input.expected) add(daysOf(expectedOf, item.accountId ?? ''), item.date, item.amount);
+  /**
+   * One curve: from the balance before `start`, the actual amounts until today; then from the balance of today, the
+   * expected amounts.
+   * @param {number} before Balance the day before `start`.
+   * @param {number} balance Balance today.
+   * @param {Map<string, number>[]} past Actual amounts by day.
+   * @param {Map<string, number>[]} future Expected amounts by day.
+   * @returns {BalancePoint[]} Curve.
+   */
+  const curve = (before: number, balance: number, past: Map<string, number>[], future: Map<string, number>[]): BalancePoint[] => {
+    const on = (days: Map<string, number>[], day: string) => sumOf(days, (amounts) => amounts.get(day) ?? 0);
+    const points: BalancePoint[] = [];
+    let running = before;
+    // A period over before today has no forecast.
+    const lastPast = until < today ? until : today;
+    for (let day = start; day <= lastPast; day = addDays(day, 1)) {
+      running += on(past, day);
+      points.push({ date: day, balance: running, forecast: false });
+    }
+    if (until < today) return points;
+    // Overdue items (expected today) start the forecast.
+    running = balance;
+    for (let day = today; day <= until; day = addDays(day, 1)) {
+      running += on(future, day);
+      points.push({ date: day, balance: running, forecast: true });
+    }
+    return points;
+  };
+  const none = new Map<string, number>();
+  return {
+    series: curve(
+      sumOf(accounts, (account) => account.before),
+      sumOf(accounts, (account) => account.balance),
+      [...pastOf.values()],
+      [...expectedOf.values()],
+    ),
+    accounts: (input.perAccount === false ? [] : accounts).map((account) => ({
+      accountId: account.id,
+      balance: account.balance,
+      series: curve(account.before, account.balance, [pastOf.get(account.id) ?? none], [expectedOf.get(account.id) ?? none]),
+    })),
+  };
 }
 
 /**
  * Treasury forecast: actual balance over the past days, then today's balance plus the expected movements
  * (forecast entries and their repetitions, what is due on final invoices and credit notes, imported ones
- * not settled, and the coming recurring invoices), overdue ones expected today.
+ * not settled, and the coming recurring invoices), overdue ones expected today; with, when asked, the balance and the
+ * curve of each account. Of one account (archived or not): its entries, and the documents and recurring invoices
+ * collected on it (their account of collection); else of all open accounts, and all documents and recurring invoices.
  * @param {string} today Today.
  * @param {string} from First day of the series (past).
  * @param {string} until Last day of the forecast.
+ * @param {{ accountId?: string | null, perAccount?: boolean }} [options] One account only (default: all open accounts); the
+ * balance and curve of each account made (default: not, `accounts` empty). Optional.
  * @returns {Promise<Projection>} Forecast.
  */
-export async function treasuryProjection(today: string, from: string, until: string): Promise<Projection> {
-  const accounts = await prisma.treasuryAccount.findMany({ where: { archivedAt: null } });
+export async function treasuryProjection(today: string, from: string, until: string, options: { accountId?: string | null; perAccount?: boolean } = {}): Promise<Projection> {
+  const accountId = options.accountId ?? null;
+  const accounts = await prisma.treasuryAccount.findMany({ where: accountId ? { id: accountId } : { archivedAt: null }, orderBy: BY_POSITION });
   const accountIds = accounts.map((account) => account.id);
   const expected = (date: string) => (date < today ? today : date);
   const items: ProjectionItem[] = [];
@@ -1092,30 +1229,32 @@ export async function treasuryProjection(today: string, from: string, until: str
     };
   };
 
+  // Documents and recurring invoices: of the account asked for (their account of collection), or all of them.
+  const ofAccount = accountId ? { collectionAccountId: accountId } : {};
   // What is due on final documents.
-  const balances = await documentBalances();
+  const documentDue = await documentBalances();
   const due = await prisma.accountingDocument.findMany({
-    where: { id: { in: [...balances.entries()].filter(([, item]) => item.balance > 0).map(([id]) => id) } },
-    select: { id: true, type: true, number: true, issueDate: true, dueDate: true, archivedAt: true, client: { select: { name: true } } },
+    where: { id: { in: [...documentDue.entries()].filter(([, item]) => item.balance > 0).map(([id]) => id) }, ...ofAccount },
+    select: { id: true, type: true, number: true, issueDate: true, dueDate: true, archivedAt: true, collectionAccountId: true, client: { select: { name: true } } },
   });
   for (const document of due) {
-    const { credit, ...item } = dueItem(document, balances.get(document.id)?.balance ?? 0, document.client.name, false);
-    items.push({ ...item, parts: everyday(item.amount), payerName: document.client.name, kind: credit ? 'CREDIT_NOTE' : 'INVOICE', documentId: document.id });
+    const { credit, ...item } = dueItem(document, documentDue.get(document.id)?.balance ?? 0, document.client.name, false);
+    items.push({ ...item, parts: everyday(item.amount), payerName: document.client.name, kind: credit ? 'CREDIT_NOTE' : 'INVOICE', documentId: document.id, accountId: document.collectionAccountId });
   }
   const importedDue = await importedBalances();
   const imported = await prisma.importedDocument.findMany({
-    where: { id: { in: [...importedDue.entries()].filter(([, item]) => item.balance > 0).map(([id]) => id) } },
-    select: { id: true, type: true, number: true, issueDate: true, dueDate: true, archivedAt: true, clientName: true, client: { select: { name: true } } },
+    where: { id: { in: [...importedDue.entries()].filter(([, item]) => item.balance > 0).map(([id]) => id) }, ...ofAccount },
+    select: { id: true, type: true, number: true, issueDate: true, dueDate: true, archivedAt: true, collectionAccountId: true, clientName: true, client: { select: { name: true } } },
   });
   for (const document of imported) {
     const payerName = document.client?.name ?? document.clientName ?? null;
     const { credit: _credit, ...item } = dueItem(document, importedDue.get(document.id)?.balance ?? 0, payerName ?? '', true);
-    items.push({ ...item, parts: everyday(item.amount), payerName, kind: 'IMPORTED', importedDocumentId: document.id });
+    items.push({ ...item, parts: everyday(item.amount), payerName, kind: 'IMPORTED', importedDocumentId: document.id, accountId: document.collectionAccountId });
   }
 
   // Invoices of recurring invoices not issued yet (those to issue of days past too), paid after the same delay as their model.
   const recurring = await prisma.recurringInvoice.findMany({
-    where: { active: true, archivedAt: null, nextDate: { not: null } },
+    where: { active: true, archivedAt: null, nextDate: { not: null }, ...(accountId && { template: ofAccount }) },
     include: { template: { include: { client: { select: { name: true } } } } },
   });
   for (const schedule of recurring) {
@@ -1136,50 +1275,34 @@ export async function treasuryProjection(today: string, from: string, until: str
         overdue: false,
         recurringInvoiceId: schedule.id,
         occurrenceDate,
+        accountId: schedule.template.collectionAccountId,
       });
     }
   }
   items.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
 
-  // Past: actual balance day by day.
-  const balance = sumOf(await accountBalances(accounts, today), (value) => value);
+  // Past: actual balance day by day, then the forecast, of each account and of them all.
   const start = from < today ? from : today;
-  const opening = sumOf(await accountBalances(accounts, addDays(start, -1)), (value) => value);
+  const [balances, before] = await Promise.all([accountBalances(accounts, today), accountBalances(accounts, addDays(start, -1))]);
   const past = await prisma.treasuryEntry.findMany({
     where: { accountId: { in: accountIds }, status: 'ACTUAL', date: { gte: parseDay(start), lte: parseDay(today) } },
     select: { date: true, amount: true, accountId: true },
   });
-  const openingDates = new Map(accounts.map((account) => [account.id, formatDay(account.openingDate)]));
-  const pastByDay = new Map<string, number>();
-  for (const entry of past) {
-    const day = formatDay(entry.date);
-    // Before its opening date, an account is not counted.
-    if (day < (openingDates.get(entry.accountId) ?? '')) continue;
-    pastByDay.set(day, (pastByDay.get(day) ?? 0) + decimalCents(entry.amount));
-  }
-  // An account opened during the period adds its opening balance that day.
-  for (const account of accounts) {
-    const day = formatDay(account.openingDate);
-    if (day >= start && day <= today) pastByDay.set(day, (pastByDay.get(day) ?? 0) + decimalCents(account.openingBalance));
-  }
-  const series: Projection['series'] = [];
-  let running = opening;
-  // A period over before today has no forecast.
-  const lastPast = until < today ? until : today;
-  for (let day = start; day <= lastPast; day = addDays(day, 1)) {
-    running += pastByDay.get(day) ?? 0;
-    series.push({ date: day, balance: running, forecast: false });
-  }
-  const futureByDay = new Map<string, number>();
-  for (const item of items) futureByDay.set(item.date, (futureByDay.get(item.date) ?? 0) + item.amount);
-  if (until < today) return { balance, series, items };
-  running = balance;
-  // Overdue items (expected today) start the forecast.
-  running += futureByDay.get(today) ?? 0;
-  series.push({ date: today, balance: running, forecast: true });
-  for (let day = addDays(today, 1); day <= until; day = addDays(day, 1)) {
-    running += futureByDay.get(day) ?? 0;
-    series.push({ date: day, balance: running, forecast: true });
-  }
-  return { balance, series, items };
+  const curves = balanceSeries({
+    perAccount: options.perAccount ?? false,
+    start,
+    today,
+    until,
+    accounts: accounts.map((account, index) => ({
+      id: account.id,
+      openingDate: formatDay(account.openingDate),
+      openingBalance: decimalCents(account.openingBalance),
+      before: before[index],
+      balance: balances[index],
+    })),
+    past: past.map((entry) => ({ date: formatDay(entry.date), amount: decimalCents(entry.amount), accountId: entry.accountId })),
+    // A document collected on an account not counted (archived) counts as one without account.
+    expected: items.map((item) => ({ date: item.date, amount: item.amount, accountId: item.accountId && accountIds.includes(item.accountId) ? item.accountId : null })),
+  });
+  return { balance: sumOf(balances, (value) => value), series: curves.series, items, accounts: curves.accounts };
 }

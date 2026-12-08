@@ -71,6 +71,8 @@ import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { archiveEntry, unarchived, useSetArchived } from '../../../lib/archive';
 import { accountingQueryKey } from '../api';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
+import { AccountSelectField } from '../../treasury/components/AccountSelectField';
+
 import { DOCUMENT_TYPE_LABELS, documentName, documentTitle, DRAFT_NAME, isFeminineDocumentType } from '../lib/labels';
 import { DeductDepositMenu } from './DeductDepositMenu';
 import { DocumentLinesEditor } from './DocumentLinesEditor';
@@ -677,6 +679,20 @@ function Editor({ document }: { document: AccountingDocument }) {
         <Grid.Col span={{ base: 12, lg: 4 }}>
           <Stack gap="md">
             {readOnly && <TrackingPanel document={document} onRemind={() => openDocumentMail(true)} remindPending={preparingMail} />}
+            {/* Not printed: it changes on a final document too. */}
+            {!isQuote && (
+              <SettingsSection title="Encaissement">
+                <AccountSelectField
+                  label="Compte d’encaissement"
+                  description={isTemplate ? 'Repris par les factures émises.' : undefined}
+                  placeholder="Aucun"
+                  value={document.collectionAccountId ?? null}
+                  save={(accountId) => mutations.setCollectionAccount.mutateAsync({ id: document.id, accountId })}
+                  done="Compte d’encaissement enregistré."
+                  readOnly={archived}
+                />
+              </SettingsSection>
+            )}
             <SettingsSection title="Totaux">
               {!locked && (
                 <DiscountInput
