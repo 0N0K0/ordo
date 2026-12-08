@@ -10,12 +10,14 @@ import {
   parseOptionalDay,
   SETTLED_OVER_AMOUNT,
   splitAmounts,
+  splitTargetKind,
   storedRepetition,
   sumOf,
   TOO_MANY_LINES,
   TREASURY_LINES_MAX,
   type GroupEntriesInput,
   type MoveIntoSplitInput,
+  type SplitTargetKind,
   type TreasuryEntryLineInput,
   type TreasuryLineMode,
   type TreasuryRealizedPart,
@@ -34,6 +36,9 @@ export const WRONG_SETTLEMENT_WAY = 'Une entrée règle des factures, une sortie
 
 /** Refusal of a target that is not an actual entry (a forecast, an entry gone). */
 const ACTUAL_TARGET = 'Choisissez un mouvement réel.';
+
+/** Refusal of a forecast taking actual entries moved: only an actual entry takes them. */
+const ACTUAL_INTO_ACTUAL = 'Un mouvement réel ne va que dans un mouvement réel.';
 
 /** Refusal of a repeated forecast moved: its occurrences are realized one by one. */
 export const REPEATED_NOT_MOVED = 'Une prévision répétée se réalise par « Réaliser ».';
@@ -433,8 +438,11 @@ const TARGET = {
 /** The entry others are moved into, as `TARGET` reads it. */
 type Target = Prisma.TreasuryEntryGetPayload<{ include: typeof TARGET }>;
 
-/** Entries a target may be: an actual entry; also a forecast not repeated (copies); any (the new entry of a group). */
-type TargetKind = 'actual' | 'notRepeated' | 'any';
+/**
+ * Entries a target may be: an actual entry; also a forecast not repeated (copies, or forecasts not repeated moved);
+ * any (the new entry of a group).
+ */
+type TargetKind = SplitTargetKind | 'any';
 
 /** Refusal of a target that is neither an actual entry nor a forecast not repeated. */
 const COPY_TARGET = 'Choisissez un mouvement réel ou une prévision non répétée.';
@@ -443,11 +451,12 @@ const COPY_TARGET = 'Choisissez un mouvement réel ou une prévision non répét
  * The entry others go into the split of: it exists, is not archived, is of the kind allowed.
  * @param {string} id Entry.
  * @param {TargetKind} [kind] What it may be. Optional. Default = an actual entry.
+ * @param {string} [notActual] Refusal of a forecast when it must be an actual entry. Optional. Default = « Choisissez un mouvement réel. ».
  * @returns {Promise<Target>} Entry.
  */
-async function splitTarget(id: string, kind: TargetKind = 'actual'): Promise<Target> {
+async function splitTarget(id: string, kind: TargetKind = 'actual', notActual = ACTUAL_TARGET): Promise<Target> {
   const target = await prisma.treasuryEntry.findUnique({ where: { id }, include: TARGET });
-  if (!target || (kind === 'actual' && target.status !== 'ACTUAL')) throw fieldError('targetId', ACTUAL_TARGET);
+  if (!target || (kind === 'actual' && target.status !== 'ACTUAL')) throw fieldError('targetId', target ? notActual : ACTUAL_TARGET);
   if (kind === 'notRepeated' && storedRepetition(target.recurrence, target.exceptions)) throw fieldError('targetId', COPY_TARGET);
   refuseArchived(target, 'targetId');
   return target;
@@ -608,7 +617,6 @@ async function movedEntries(ids: readonly string[], copy: boolean): Promise<Move
  */
 async function moveInto(target: Target, entries: readonly MovedEntry[], copy: boolean): Promise<void> {
   const ids = entries.map((entry) => entry.id);
-  if (ids.includes(target.id)) throw fieldError('targetId', 'Choisissez un mouvement qui n’est pas parmi ceux déplacés.');
   if (copy) return appendToSplit(target, entries.map((entry) => copiedSource(sourceOf(entry))));
   const allocations = entries.flatMap((entry) => entry.allocations);
   const incoming = decimalCents(target.amount) > 0;
@@ -627,16 +635,19 @@ async function moveInto(target: Target, entries: readonly MovedEntry[], copy: bo
 /**
  * Puts entries into the split of an actual entry (a deferred debit card: the purchases entered one by one become
  * lines of the monthly withdrawal, so that they do not count twice): each becomes lines of it (`movedLines`), its
- * settled documents, description, comments and shopping lists go to it, then it is deleted. Copied (`copy`), each
+ * settled documents, description, comments and shopping lists go to it, then it is deleted. Forecasts not repeated
+ * only may also go into a forecast not repeated; an actual entry goes into an actual entry only. Copied (`copy`), each
  * stays and its copy becomes lines of an actual entry or of a forecast not repeated. All or nothing.
  * @param {MoveIntoSplitInput} input Entries and target.
  * @returns {Promise<TreasuryEntry>} Target.
  */
 export async function moveEntriesIntoSplit(input: MoveIntoSplitInput): Promise<TreasuryEntry> {
   const { entryIds, targetId, copy } = parseInput(moveIntoSplitSchema, input);
+  if (entryIds.includes(targetId)) throw fieldError('targetId', 'Choisissez un mouvement qui n’est pas parmi ceux déplacés.');
   return inTransaction(async () => {
-    const target = await splitTarget(targetId, copy ? 'notRepeated' : 'actual');
-    await moveInto(target, await movedEntries(entryIds, copy), copy);
+    const entries = await movedEntries(entryIds, copy);
+    const target = await splitTarget(targetId, splitTargetKind(entries, copy), ACTUAL_INTO_ACTUAL);
+    await moveInto(target, entries, copy);
     return prisma.treasuryEntry.findUniqueOrThrow({ where: { id: targetId } });
   });
 }

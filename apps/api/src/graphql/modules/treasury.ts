@@ -1415,7 +1415,7 @@ builder.mutationFields((t) => ({
   moveTreasuryEntriesIntoSplit: t.prismaField({
     type: 'TreasuryEntry',
     description:
-      'Puts entries into the split of an actual entry: each becomes lines of it (its documents settled, description, comments and shopping lists go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.',
+      'Puts entries into the split of an actual entry (forecasts not repeated only: of a forecast not repeated too): each becomes lines of it (its documents settled, description, comments and shopping lists go to it), then is deleted; copied (copy), each stays and its copy becomes lines of an actual entry or of a forecast not repeated. Gives that entry.',
     args: { entryIds: t.arg.idList({ required: true }), targetId: t.arg.id({ required: true }), copy: t.arg.boolean({ description: 'The entries stay, copied as lines.' }) },
     resolve: (query, _root, { copy, ...args }) => reloaded(prisma.treasuryEntry, query, moves.moveEntriesIntoSplit({ ...args, copy: copy ?? false })),
   }),

@@ -1,5 +1,5 @@
 import { Checkbox, Group, List, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core';
-import { directionOf } from '@ordo/shared';
+import { directionOf, splitTargetKind } from '@ordo/shared';
 import { ArrowsInIcon, ArrowsMergeIcon } from '@phosphor-icons/react';
 import { useState, type JSX, type ReactNode } from 'react';
 import { FormActions } from '../../../components/dialogs/FormActions';
@@ -69,7 +69,7 @@ function MoveOutcome({ entries, into, kept }: { entries: readonly MovedEntry[]; 
  * « Garder les mouvements (copier) », unchecked by default; checked and fixed when the entries can only be copied
  * (`copyOnly`: archived ones, repeated forecasts).
  * @param {readonly MovedEntry[]} entries Entries.
- * @param {() => void} [onToggle] What follows a change (the entry chosen to take them, of the other kind, cleared). Optional.
+ * @param {() => void} [onToggle] What follows a change (the entry chosen to take them cleared: moved actual entries take an actual one only, `splitTargetKind`). Optional.
  * @returns {[boolean, JSX.Element]} Copied, and its checkbox.
  */
 function useCopyChoice(entries: readonly MovedEntry[], onToggle?: () => void): [boolean, JSX.Element] {
@@ -111,24 +111,25 @@ interface MoveIntoSplitDialogProps {
 }
 
 /**
- * « Mettre dans une répartition… »: the entry taking the entries chosen by a search (an actual one; copied, a forecast
- * not repeated too), what they become (and lose, moved), « Garder les mouvements (copier) », then the confirmation (it
- * deletes them, unless copied). Toast « « Livre » mis dans la répartition de « Carte ». » (copied: « copié »).
+ * « Mettre dans une répartition… »: the entry taking the entries chosen by a search (an actual one; copied, or all
+ * forecasts, a forecast not repeated too: `splitTargetKind`), what they become (and lose, moved), « Garder les
+ * mouvements (copier) », then the confirmation (it deletes them, unless copied). Toast « « Livre » mis dans la répartition de « Carte ». » (copied: « copié »).
  * @param {MoveIntoSplitDialogProps} props Component props.
  * @returns {JSX.Element} Dialog content.
  */
 export function MoveIntoSplitDialog({ entries, onDone }: MoveIntoSplitDialogProps) {
   const { moveIntoSplit } = useTreasuryMutations();
   const [target, setTarget] = useState<LinkCandidate | null>(null);
-  // A forecast may take copies only: the entry chosen is chosen again.
+  // A forecast may take actual entries copied only: the entry chosen is chosen again.
   const [copy, copyChoice] = useCopyChoice(entries, () => setTarget(null));
+  const kind = splitTargetKind(entries, copy);
   return (
     <Stack gap="md">
       <MoveOutcome entries={entries} into="du mouvement choisi" kept={copy} />
       {copyChoice}
       <SplitTargetField
-        label={copy ? 'Mouvement' : 'Mouvement réel'}
-        kind={copy ? 'notRepeated' : 'actual'}
+        label={kind === 'actual' ? 'Mouvement réel' : 'Mouvement'}
+        kind={kind}
         value={target}
         onChange={setTarget}
         exclude={entries.map((entry) => entry.id)}

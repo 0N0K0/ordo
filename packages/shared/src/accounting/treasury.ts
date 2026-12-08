@@ -529,13 +529,26 @@ const movedEntryIdsSchema = z
 /** Entries kept and copied (`copy`), or moved: then deleted once lines. */
 const copySchema = z.boolean().default(false);
 
-/** Entries moved into the split of an actual entry: each becomes lines of it, then is deleted; copied, each stays. */
+/** Entries moved into the split of another one (`splitTargetKind`): each becomes lines of it, then is deleted; copied, each stays. */
 export const moveIntoSplitSchema = z.object({
   entryIds: movedEntryIdsSchema,
   targetId: z.string().min(1, 'Choisissez un mouvement réel.'),
   copy: copySchema,
 });
 export type MoveIntoSplitInput = z.input<typeof moveIntoSplitSchema>;
+
+/** Entries that may take others into their split: actual ones only, or forecasts not repeated too. */
+export type SplitTargetKind = 'actual' | 'notRepeated';
+
+/**
+ * What may take entries put into a split: copied, or all forecasts (not repeated: a repeated one is not moved), an
+ * actual entry or a forecast not repeated; one actual entry among those moved, an actual entry only.
+ * @param {readonly { status: string }[]} entries Entries put into the split.
+ * @param {boolean} copy They are copied.
+ * @returns {SplitTargetKind} Entries that may take them.
+ */
+export const splitTargetKind = (entries: readonly { status: string }[], copy: boolean): SplitTargetKind =>
+  copy || entries.every((entry) => entry.status !== 'ACTUAL') ? 'notRepeated' : 'actual';
 
 /** Entries grouped into a new entry (their lines), at least two: its account, day, label and amount. */
 export const groupEntriesSchema = z.object({

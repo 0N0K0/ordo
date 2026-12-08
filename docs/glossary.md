@@ -111,7 +111,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Réel / Prévu, prévision | `ACTUAL` / `FORECAST` | État d’un mouvement. | — |
 | Entrées / Sorties | `IN` / `OUT` | Sens d’un mouvement ou d’un budget (le signe de son montant) ; une catégorie n’en a pas. | « recettes », « dépenses » |
 | Répartition, ligne | `TreasuryEntryLine` | Part d’un mouvement par bénéficiaire, catégories et contexte. | — |
-| Mettre dans une répartition | `moveEntriesIntoSplit` | Faire de mouvements des lignes de la répartition d’un mouvement réel (achats d’une carte à débit différé dans son prélèvement), puis les supprimer. | « fusionner », « déplacer » |
+| Mettre dans une répartition | `moveEntriesIntoSplit` | Faire de mouvements des lignes de la répartition d’un mouvement réel (achats d’une carte à débit différé dans son prélèvement) ou, de prévisions simples, d’une prévision non répétée, puis les supprimer. | « fusionner », « déplacer » |
 | Copier (dans une répartition) | `copy` | Faire des copies de mouvements des lignes d’une répartition, les mouvements gardés tels quels. | — |
 | Part (d’une occurrence) | `realizedPart`, `PendingParts` | Une ligne d’une prévision décomposée, ou ce que ses lignes laissent : ce qui se réalise séparément. | — |
 | Compensation | `compensationPrefill` | Mouvement de montant opposé lié à un autre (ou à une ligne ; à un mouvement décomposé, ligne à ligne et non réparti à non réparti par sa répartition en miroir), pour qu’ils se compensent (remboursement de frais…). | — |

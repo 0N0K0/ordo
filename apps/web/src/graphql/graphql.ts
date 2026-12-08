@@ -5650,7 +5650,7 @@ export type TreasuryEntrySearchQueryVariables = Exact<{
 }>;
 
 
-export type TreasuryEntrySearchQuery = { treasuryEntrySearch: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus, recurrence: unknown, accountLabel: string, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number }> }> };
+export type TreasuryEntrySearchQuery = { treasuryEntrySearch: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus, recurrence: unknown, archived: boolean, accountLabel: string, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number }> }> };
 
 export type CreateTreasuryCategoryMutationVariables = Exact<{
   input: TreasuryCategoryInput;
@@ -13799,6 +13799,7 @@ export const TreasuryEntrySearchDocument = new TypedDocumentString(`
     amount
     status
     recurrence
+    archived
     accountLabel
     lines {
       id

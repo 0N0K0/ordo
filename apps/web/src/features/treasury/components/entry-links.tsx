@@ -3,7 +3,8 @@ import { Badge, Input, Select, Tooltip, type BadgeProps, type SelectProps } from
 import { LinkIcon } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
 import { useLinkCandidates } from '../hooks/use-link-candidates';
-import { describeLink, linkKey, type LineLink, type LinkCandidate, type SplitTargetKind } from '../lib/lines';
+import { describeLink, linkKey, type LineLink, type LinkCandidate } from '../lib/lines';
+import type { SplitTargetKind } from '@ordo/shared';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 
 interface EntryLinkSelectProps extends Omit<SelectProps, 'data' | 'value' | 'onChange' | 'searchValue' | 'onSearchChange'> {

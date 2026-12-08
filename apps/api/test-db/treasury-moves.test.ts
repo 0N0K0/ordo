@@ -157,13 +157,126 @@ describe('mettre dans une répartition', () => {
         methodId: null,
         recurrence: MONTHLY,
       });
-      await expect(moveEntriesIntoSplit({ entryIds: [book.id], targetId: forecast.id })).rejects.toThrow('Choisissez un mouvement réel.');
+      await expect(moveEntriesIntoSplit({ entryIds: [book.id], targetId: forecast.id })).rejects.toThrow('Un mouvement réel ne va que dans un mouvement réel.');
       await expect(moveEntriesIntoSplit({ entryIds: [book.id, card.id], targetId: card.id })).rejects.toThrow('Choisissez un mouvement qui n’est pas parmi ceux déplacés.');
       await expect(moveEntriesIntoSplit({ entryIds: [book.id, repeated.id], targetId: card.id })).rejects.toThrow('Une prévision répétée se réalise par « Réaliser ».');
       await setArchived('TREASURY_ENTRY', [card.id], true);
       await expect(moveEntriesIntoSplit({ entryIds: [book.id], targetId: card.id })).rejects.toThrow('Élément archivé');
       expect(await linesOf(card.id)).toEqual([]);
       expect(await prisma.treasuryEntry.count({ where: { id: book.id } })).toBe(1);
+    });
+  });
+});
+
+describe('mettre des prévisions dans une prévision', () => {
+  it('simple forecasts moved into a simple forecast: lines of their amounts, their own day kept, the forecasts deleted', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const planned = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Carte prévue', amount: -100, categoryIds: [], methodId: null });
+      const train = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-12', label: 'Train', amount: -60, categoryIds: [], methodId: null });
+      const hotel = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Hôtel', amount: -40, categoryIds: [], methodId: null });
+      const target = await moveEntriesIntoSplit({ entryIds: [hotel.id, train.id], targetId: planned.id });
+      expect(target).toMatchObject({ id: planned.id, status: 'FORECAST' });
+      expect((await linesOf(planned.id)).map(({ label, mode, value, date }) => [label, mode, value, date])).toEqual([
+        ['Train', 'AMOUNT', -60, '2026-11-12'],
+        ['Hôtel', 'AMOUNT', -40, null],
+      ]);
+      expect(await prisma.treasuryEntry.count({ where: { id: { in: [train.id, hotel.id] } } })).toBe(0);
+    });
+  });
+
+  it('refuses an actual entry into a forecast, alone or with forecasts, and a repeated forecast as target; nothing changed', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const planned = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Carte prévue', amount: -100, categoryIds: [], methodId: null });
+      const train = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-12', label: 'Train', amount: -60, categoryIds: [], methodId: null });
+      const rent = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-05', label: 'Loyer', amount: -500, categoryIds: [], methodId: null, recurrence: MONTHLY });
+      const book = await actual(accountId, 'Livre', -50);
+      await expect(moveEntriesIntoSplit({ entryIds: [book.id], targetId: planned.id })).rejects.toThrow('Un mouvement réel ne va que dans un mouvement réel.');
+      await expect(moveEntriesIntoSplit({ entryIds: [book.id, train.id], targetId: planned.id })).rejects.toThrow('Un mouvement réel ne va que dans un mouvement réel.');
+      await expect(moveEntriesIntoSplit({ entryIds: [train.id], targetId: rent.id })).rejects.toThrow('Choisissez un mouvement réel ou une prévision non répétée.');
+      await expect(moveEntriesIntoSplit({ entryIds: [book.id], targetId: rent.id })).rejects.toThrow('Un mouvement réel ne va que dans un mouvement réel.');
+      expect(await linesOf(planned.id)).toEqual([]);
+      expect(await linesOf(rent.id)).toEqual([]);
+      expect(await prisma.treasuryEntry.count({ where: { id: { in: [book.id, train.id] } } })).toBe(2);
+    });
+  });
+
+  it('a target among those moved is refused first, before the kind of the target', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const planned = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Carte prévue', amount: -100, categoryIds: [], methodId: null });
+      const book = await actual(accountId, 'Livre', -50);
+      await expect(moveEntriesIntoSplit({ entryIds: [book.id, planned.id], targetId: planned.id })).rejects.toThrow('Choisissez un mouvement qui n’est pas parmi ceux déplacés.');
+    });
+  });
+
+  it('a forecast target not split with categories of its own: what it keeps is its first line; nothing kept, refused', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const category = (await createCategory({ label: 'Voyage', parentId: null })).id;
+      const planned = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-30', label: 'Voyage prévu', amount: -100, categoryIds: [category], methodId: null });
+      const whole = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-20', label: 'Forfait', amount: -100, categoryIds: [], methodId: null });
+      await expect(moveEntriesIntoSplit({ entryIds: [whole.id], targetId: planned.id })).rejects.toThrow('Le reste de « Voyage prévu » serait nul');
+      expect(await linesOf(planned.id)).toEqual([]);
+      const train = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-12', label: 'Train', amount: -60, categoryIds: [], methodId: null });
+      await moveEntriesIntoSplit({ entryIds: [train.id], targetId: planned.id });
+      expect((await linesOf(planned.id)).map(({ label, mode, value, date }) => [label, mode, value, date])).toEqual([
+        ['Voyage prévu', 'AMOUNT', -40, null],
+        ['Train', 'AMOUNT', -60, '2026-11-12'],
+      ]);
+      const own = await prisma.treasuryEntryLine.findFirstOrThrow({ where: { entryId: planned.id, label: 'Voyage prévu' }, select: { categories: { select: { id: true } } } });
+      expect(own.categories).toEqual([{ id: category }]);
+    });
+  });
+
+  it('a forecast target already split, in percent: its lines kept, the moved ones after them in amounts', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const planned = await createEntry({
+        ...EMPTY_ENTRY,
+        accountId,
+        status: 'FORECAST',
+        date: '2026-11-30',
+        label: 'Carte prévue',
+        amount: -100,
+        categoryIds: [],
+        methodId: null,
+        lines: [{ label: 'Moitié', mode: 'PERCENT', value: 50, memberId: null, categoryIds: [], contextId: null }],
+      });
+      const train = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-12', label: 'Train', amount: -30, categoryIds: [], methodId: null });
+      await moveEntriesIntoSplit({ entryIds: [train.id], targetId: planned.id });
+      expect((await linesOf(planned.id)).map(({ label, mode, value, date }) => [label, mode, value, date])).toEqual([
+        ['Moitié', 'PERCENT', 50, null],
+        ['Train', 'AMOUNT', -30, '2026-11-12'],
+      ]);
+      expect(await prisma.treasuryEntry.count({ where: { id: train.id } })).toBe(0);
+    });
+  });
+
+  it('an actual entry and a simple forecast moved together into an actual entry: a line each, both deleted', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const card = await actual(accountId, 'Prélèvement carte', -110, '2026-11-30');
+      const book = await actual(accountId, 'Livre', -50);
+      const train = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-12', label: 'Train', amount: -60, categoryIds: [], methodId: null });
+      await moveEntriesIntoSplit({ entryIds: [book.id, train.id], targetId: card.id });
+      expect((await linesOf(card.id)).map(({ label, value, date }) => [label, value, date])).toEqual([
+        ['Livre', -50, '2026-11-03'],
+        ['Train', -60, '2026-11-12'],
+      ]);
+      expect(await prisma.treasuryEntry.count({ where: { id: { in: [book.id, train.id] } } })).toBe(0);
+    });
+  });
+
+  it('a simple forecast moved into an actual entry: a line of it, the forecast deleted', async () => {
+    await runInWorkspace(workspace, async () => {
+      const accountId = await account();
+      const card = await actual(accountId, 'Prélèvement carte', -150, '2026-11-30');
+      const train = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'FORECAST', date: '2026-11-12', label: 'Train', amount: -60, categoryIds: [], methodId: null });
+      await moveEntriesIntoSplit({ entryIds: [train.id], targetId: card.id });
+      expect((await linesOf(card.id)).map(({ label, value, date }) => [label, value, date])).toEqual([['Train', -60, '2026-11-12']]);
+      expect(await prisma.treasuryEntry.count({ where: { id: train.id } })).toBe(0);
     });
   });
 });

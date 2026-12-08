@@ -6,8 +6,8 @@ import { GroupEntriesDialog, MoveIntoSplitDialog } from '../components/SplitMove
 import type { MovedEntry } from '../lib/split-moves';
 
 /**
- * Actions putting entries into a split, on a row and on a selection: « Mettre dans une répartition… » (into an actual
- * entry chosen) and « Grouper » (into a new entry, two entries at least); each asks in its own dialog, as a deletion
+ * Actions putting entries into a split, on a row and on a selection: « Mettre dans une répartition… » (into an entry
+ * chosen: an actual one; copied, or simple forecasts only, a forecast not repeated too) and « Grouper » (into a new entry, two entries at least); each asks in its own dialog, as a deletion
  * (the entries are deleted once lines).
  * @param {readonly TreasuryAccount[]} accounts Accounts (of a new entry of a group).
  * @param {(id: string) => void} [onGrouped] What follows a group: given the new entry (its split unfolded). Optional.

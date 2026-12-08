@@ -342,6 +342,7 @@ const EntrySearchDocument = graphql(`
       amount
       status
       recurrence
+      archived
       accountLabel
       lines {
         id

@@ -1,8 +1,9 @@
 import { signedText } from '../../../components/money/signed-text';
-import { type TreasuryLineMode, fromCents, LEVEL, lineCents, round2, splitAmounts } from '@ordo/shared';
+import { type SplitTargetKind, type TreasuryLineMode, fromCents, LEVEL, lineCents, round2, splitAmounts } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { taggedKey } from '../../../lib/tagged-key';
 import { ellipsis } from '../../../lib/text';
+import { unarchived } from '../../../lib/archive';
 
 /**
  * Line of a split entry as edited: its value is relative to the entry (positive: in the direction of the entry,
@@ -125,9 +126,6 @@ export const shortLink = (link: LineLink) => `${ellipsis(link.entryLabel, 20)}${
  */
 export const valueInMode = (mode: TreasuryLineMode, share: number, entryAmount: number) => (mode === 'PERCENT' ? (entryAmount ? round2((share * 100) / entryAmount) : 0) : share);
 
-/** Entries that may take others into their split: actual ones (moved), or forecasts not repeated too (copied). */
-export type SplitTargetKind = 'actual' | 'notRepeated';
-
 /** Line or whole entry found to link, with the account of its entry. */
 export type LinkCandidate = LineLink & { accountLabel: string };
 
@@ -211,6 +209,8 @@ export interface FoundEntry {
   amount: number;
   status: string;
   recurrence?: unknown;
+  /** Archived: never takes others into its split. */
+  archived?: boolean;
   accountLabel: string;
   lines: readonly { id: string; label?: string | null; mode: TreasuryLineMode; value: number }[];
 }
@@ -230,7 +230,8 @@ export interface LinkCandidateOptions {
  * `lineId`, yes), nor linked already. A split entry is linked through its lines (when lines may be linked), then
  * through what its lines leave when not nil (« Mouvement › Non réparti », for a line: `remainders`; never the line's
  * own entry), an entry without lines as a whole. To choose the entry others go into the split of (`into`): each as a
- * whole, split or not, actual entries only (`actual`), or forecasts not repeated too (`notRepeated`: entries copied).
+ * whole, split or not, not archived, actual entries only (`actual`), or forecasts not repeated too (`notRepeated`:
+ * entries copied, or only simple forecasts moved: `splitTargetKind`).
  * @param {readonly FoundEntry[]} found Entries found.
  * @param {object} options Options.
  * @param {string | null} options.entryId Entry edited (its own lines are left out, but for a line edited).
@@ -243,7 +244,8 @@ export interface LinkCandidateOptions {
  */
 export function linkCandidates(found: readonly FoundEntry[], { entryId, lineId = null, links, lines = true, remainders = false, into = null }: LinkCandidateOptions): LinkCandidate[] {
   const linked = new Set(links.map(linkKey));
-  return found
+  // The entry taking others into its split is never archived.
+  return (into ? unarchived(found) : found)
     .filter((item) => (item.id !== entryId || lineId !== null) && (!into || item.status === 'ACTUAL' || (into === 'notRepeated' && item.recurrence == null)))
     .flatMap((item): LinkCandidate[] => {
       const base = { entryLabel: item.label, date: item.date, accountLabel: item.accountLabel };
