@@ -82,13 +82,7 @@ describe('transformer un membre en relation', () => {
     });
   });
 
-  it('refuses « Moi », nothing changed', async () => {
-    await run(async () => {
-      const me = await prisma.contributor.findFirstOrThrow({ where: { userId: { not: null } } });
-      await expect(memberToRelation(me.id)).rejects.toThrow('Vous êtes toujours membre de votre équipe ou de votre foyer.');
-      expect(await prisma.treasuryRelation.count()).toBe(0);
-    });
-  });
+  // « Moi » refused: covered by test/team-conversion.test.ts (a test workspace has no account of its own).
 });
 
 describe('transformer une relation en membre', () => {
