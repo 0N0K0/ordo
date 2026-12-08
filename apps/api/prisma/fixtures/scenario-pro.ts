@@ -697,13 +697,13 @@ export function proScenario(today: string): DemoPro {
         { key: 'savings', label: 'Livret pro', opening: 20000, openedOn: on(-180) },
       ],
       categories: [
-        ...['Ventes', 'Subventions', 'Remboursements de frais', 'Divers'].map((label) => ({ label, direction: 'IN' as const })),
-        ...['Prestations', 'Ventes de produits'].map((label) => ({ label, direction: 'IN' as const, parent: 'Ventes' })),
-        ...['Locaux', 'Salaires', 'Charges sociales', 'Impôts et taxes', 'Équipement', 'Frais de fonctionnement', 'Remboursements clients', 'Divers'].map((label) => ({ label, direction: 'OUT' as const })),
-        { label: 'Loyer', direction: 'OUT', parent: 'Locaux' },
-        { label: 'TVA', direction: 'OUT', parent: 'Impôts et taxes' },
-        ...['Matériel', 'Logiciels'].map((label) => ({ label, direction: 'OUT' as const, parent: 'Équipement' })),
-        ...['Frais bancaires', 'Déplacements', 'Repas'].map((label) => ({ label, direction: 'OUT' as const, parent: 'Frais de fonctionnement' })),
+        ...['Ventes', 'Subventions', 'Remboursements de frais', 'Divers (entrée)'].map((label) => ({ label })),
+        ...['Prestations', 'Ventes de produits'].map((label) => ({ label, parent: 'Ventes' })),
+        ...['Locaux', 'Salaires', 'Charges sociales', 'Impôts et taxes', 'Équipement', 'Frais de fonctionnement', 'Remboursements clients', 'Divers (sortie)'].map((label) => ({ label })),
+        { label: 'Loyer', parent: 'Locaux' },
+        { label: 'TVA', parent: 'Impôts et taxes' },
+        ...['Matériel', 'Logiciels'].map((label) => ({ label, parent: 'Équipement' })),
+        ...['Frais bancaires', 'Déplacements', 'Repas'].map((label) => ({ label, parent: 'Frais de fonctionnement' })),
       ],
       methods: [
         { label: 'Virement', incoming: true, outgoing: true },
@@ -925,7 +925,7 @@ export function proScenario(today: string): DemoPro {
       { account: 'bank', status: 'ACTUAL', date: w(-2, 2), label: 'Déjeuner avec les Ateliers du Rhône', amount: -64, category: 'Repas', method: 'Carte', client: 'rhone', project: 'rhone-intranet' },
       { account: 'bank', status: 'ACTUAL', date: on(-10), label: 'Billets de train pour le salon', amount: -258, category: 'Déplacements', method: 'Carte', counterparty: 'SNCF', lines: [{ value: 100, percent: true, context: 'fair' }] },
       // Business cards with a QR code printed for the bakery, paid by the agency then refunded by it: linked.
-      { key: 'qr-cards', account: 'bank', status: 'ACTUAL', date: w(-3, 2), label: 'Cartes QR du Fournil (avancées)', amount: -86.2, category: 'Divers', method: 'Carte', project: 'fournil' },
+      { key: 'qr-cards', account: 'bank', status: 'ACTUAL', date: w(-3, 2), label: 'Cartes QR du Fournil (avancées)', amount: -86.2, category: 'Divers (sortie)', method: 'Carte', project: 'fournil' },
       { account: 'bank', status: 'ACTUAL', date: w(-2, 3), label: 'Remboursement des cartes QR', amount: 86.2, category: 'Remboursements de frais', method: 'Virement', client: 'fournil', project: 'fournil', linkedTo: 'qr-cards' },
       // The team's spending: shared between members, in a context, a loan to a relation and its repayment.
       {
@@ -940,14 +940,14 @@ export function proScenario(today: string): DemoPro {
         lines: [...['camille', 'hugo', 'ines'].map((member) => ({ value: -46.5, member, context: 'seminar' })), { value: -46.5, context: 'seminar' }],
       },
       { key: 'keyboard', account: 'bank', status: 'ACTUAL', date: on(-21), label: 'Clavier et souris pour Inès', amount: -139, category: 'Matériel', method: 'Carte', lines: [{ value: -139, member: 'ines', documents: ['keyboard-invoice'] }] },
-      { account: 'bank', status: 'ACTUAL', date: on(-12), label: 'Courses pour la cuisine du bureau', amount: -64.3, category: 'Divers', method: 'Carte', lines: [
+      { account: 'bank', status: 'ACTUAL', date: on(-12), label: 'Courses pour la cuisine du bureau', amount: -64.3, category: 'Divers (sortie)', method: 'Carte', lines: [
           { label: 'Café', value: -20, member: 'camille' },
           { label: 'Le reste', value: -44.3 },
         ],
       },
-      { account: 'bank', status: 'ACTUAL', date: on(-60), label: 'Prêt d’un vidéoprojecteur à Julien', amount: -300, category: 'Divers', method: 'Virement', lines: [{ value: -300, relation: 'julien', loan: true }] },
-      { account: 'bank', status: 'ACTUAL', date: on(-30), label: 'Julien rembourse la moitié du prêt', amount: 150, category: 'Divers', method: 'Virement', lines: [{ value: 150, relation: 'julien', loan: true }] },
-      { account: 'bank', status: 'ACTUAL', date: on(-45), label: 'Timbres avancés par le cabinet comptable', amount: -24, category: 'Divers', method: 'Carte', lines: [{ value: -24, relation: 'comptable' }] },
+      { account: 'bank', status: 'ACTUAL', date: on(-60), label: 'Prêt d’un vidéoprojecteur à Julien', amount: -300, category: 'Divers (sortie)', method: 'Virement', lines: [{ value: -300, relation: 'julien', loan: true }] },
+      { account: 'bank', status: 'ACTUAL', date: on(-30), label: 'Julien rembourse la moitié du prêt', amount: 150, category: 'Divers (entrée)', method: 'Virement', lines: [{ value: 150, relation: 'julien', loan: true }] },
+      { account: 'bank', status: 'ACTUAL', date: on(-45), label: 'Timbres avancés par le cabinet comptable', amount: -24, category: 'Divers (sortie)', method: 'Carte', lines: [{ value: -24, relation: 'comptable' }] },
       {
         account: 'bank',
         status: 'FORECAST',

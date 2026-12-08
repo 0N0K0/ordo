@@ -20,9 +20,10 @@ import {
   WarningIcon,
 } from '@phosphor-icons/react';
 import { useDndContext, useDndMonitor, useDraggable, useDroppable } from '@dnd-kit/core';
-import type { CSSProperties, ReactNode } from 'react';
-import { notifySuccess } from '../../../lib/notify';
-import { useMailActions, useMailFolderMutations, useMailFolders, type MailAccount } from '../api';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { notifySuccess, onMutationError } from '../../../lib/notify';
+import { fetchFolderLostComments, useMailActions, useMailFolderMutations, useMailFolders, type MailAccount } from '../api';
+import { lostOnDeleteText } from '../../time/lib/lost-on-delete';
 import { MailCountBadges } from './MailCountBadges';
 import { openLabelForm } from '../../../components/dialogs/open-label-form';
 import { FoldButton } from '../../../components/actions/FoldButton';
@@ -67,6 +68,8 @@ interface AccountFoldersProps {
 export function AccountFolders({ account, selected, onSelect, onDropped }: AccountFoldersProps) {
   const { data: folders, isPending, error } = useMailFolders(account.id);
   const { create, rename, remove, move: moveFolder } = useMailFolderMutations();
+  // Folder whose deletion is being checked (its comments counted): its menu spins.
+  const [checking, setChecking] = useState<string | null>(null);
   // What is dragged (mails of the list, a folder of this account) and where it is.
   const { active: activeDrag, over: overDrop } = useDndContext();
   const drag = activeDrag?.data.current as MailDrag | undefined;
@@ -220,20 +223,29 @@ export function AccountFolders({ account, selected, onSelect, onDropped }: Accou
   };
 
   /**
-   * Asks for confirmation before deleting a folder and its mails.
+   * Asks for confirmation before deleting a folder and its mails, with the comments lost with them (counted first: its
+   * menu spins meanwhile).
    * @param {{ path: string, name: string }} folder Folder.
    * @returns {void}
    */
   const askDelete = (folder: { path: string; name: string }) => {
-    confirmDestructive({
-      title: 'Supprimer le dossier',
-      risks: <>Le dossier « {folder.name} », ses sous-dossiers et tous leurs mails seront supprimés définitivement du serveur.</>,
-      run: () =>
-        remove.mutateAsync({ accountId: account.id, path: folder.path }).then(() => {
-          if (selected?.accountId === account.id && selected.folder.startsWith(folder.path)) onSelect({ accountId: account.id, folder: 'INBOX' });
+    if (checking) return;
+    setChecking(folder.path);
+    void fetchFolderLostComments({ accountId: account.id, path: folder.path })
+      .finally(() => setChecking(null))
+      .then(
+        (comments) =>
+          confirmDestructive({
+          title: 'Supprimer le dossier',
+          risks: `Le dossier « ${folder.name} », ses sous-dossiers et tous leurs mails seront supprimés définitivement du serveur. ${lostOnDeleteText({ times: 0, comments })}`.trim(),
+          run: () =>
+            remove.mutateAsync({ accountId: account.id, path: folder.path }).then(() => {
+              if (selected?.accountId === account.id && selected.folder.startsWith(folder.path)) onSelect({ accountId: account.id, folder: 'INBOX' });
+            }),
+          done: 'Dossier supprimé.',
         }),
-      done: 'Dossier supprimé.',
-    });
+        onMutationError,
+      );
   };
 
   return (
@@ -281,11 +293,12 @@ export function AccountFolders({ account, selected, onSelect, onDropped }: Accou
                       about={`le dossier « ${folder.name} »`}
                       size="xs"
                       inRow
+                      loading={checking === folder.path}
                       items={[
                         { label: 'Nouveau sous-dossier', icon: <FolderPlusIcon aria-hidden />, onClick: () => askCreate(folder.path) },
                         { label: 'Déplacer vers…', icon: <ArrowsOutCardinalIcon aria-hidden />, disabled: special, onClick: () => askMove(folder) },
                         { label: 'Renommer', icon: <PencilSimpleIcon aria-hidden />, disabled: special, onClick: () => askRename(folder) },
-                        { label: 'Supprimer', icon: <TrashIcon aria-hidden />, danger: true, disabled: special, onClick: () => askDelete(folder) },
+                        { label: 'Supprimer', icon: <TrashIcon aria-hidden />, danger: true, disabled: special, loading: checking === folder.path, onClick: () => askDelete(folder) },
                       ]}
                     />
                   </Group>

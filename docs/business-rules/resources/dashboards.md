@@ -65,7 +65,7 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
 | `search`          | texte, 250 max (`searchTextSchema`)                                                                                                 | vide        |
 | `includeArchived` | tâches archivées incluses                                                                                                           | faux        |
 | `documents`       | `types` (vide : tous), `clientIds`, `statusIds`, `includeDrafts` (faux), `includeImported` (vrai), `creditNotesNegative` (vrai)     |             |
-| `treasury`        | `accountIds`, `categories` (chemins), `direction` `all                                                                              | in          | out` (`all`), `includeForecast` (faux) |     |
+| `treasury`        | `accountIds`, `categories` (ids de catégories), `detailCategoryId` (catégorie détaillée, null), `direction` (`all`, `in`, `out` ; `all`), `includeForecast` (faux) |             |
 | `label`           | libellé du jeu principal                                                                                                            | vide        |
 | `datasets`        | jeux supplémentaires, 8 max (« 8 jeux de données supplémentaires maximum. »)                                                        | []          |
 | `comparisons`     | comparaisons, 8 max (« 8 comparaisons maximum. »)                                                                                   | []          |
@@ -76,7 +76,7 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
 | ----------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | `tasks`     | `createdAt`, `closedAt`, `startDate`, `endDate` | `sprint`, `milestone`, `project`, `status`, `statusCategory`, `priority`, `type`, `assignees`, `tags`, `state` | `count`, `effort`, `trackedTime`                     |
 | `documents` | `issueDate`, `dueDate`, `sentAt`, `acceptedAt`  | `documentType`, `trackingStatus`, `client`, `project`, `payment`, `documentState`, `origin`                    | `totalNet`, `totalGross`, `paid`, `balance`, `count` |
-| `treasury`  | `date`                                          | `category`, `member`, `context`, `account`, `direction`, `project`, `entryStatus`                              | `amount`, `income`, `expense`, `balance`, `count`    |
+| `treasury`  | `date`                                          | `category`, `categoryDetail`, `member`, `context`, `account`, `direction`, `project`, `entryStatus`            | `amount`, `income`, `expense`, `balance`, `count`    |
 
 ### Contrôles croisés (messages)
 
@@ -85,11 +85,13 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
 - Séries hors de la source : « Séries indisponibles pour cette source. » ; séries égales à l’axe : « Choisissez un autre champ que l’axe. »
 - Burndown hors tâches : « Le burndown suit un sprint de tâches. » ; burndown sans sprint : « Choisissez le sprint. »
 - Solde de trésorerie sur un axe qui n’est pas une date : « Le solde se suit dans le temps : choisissez la date comme axe. »
+- Axe ou séries « Détail d’une catégorie » (`categoryDetail`) sans catégorie détaillée : « Choisissez la catégorie à détailler. » (sous `treasury`).
 - Jeux ou comparaisons avec un anneau ou un burndown : « Plusieurs jeux de données se comparent en barres, courbes ou aires. »
 - Pour chaque jeu supplémentaire :
   - identifiant en double (ou égal à `main`) : « Jeu de données en double. » ;
   - mesure hors de sa source : « « X » : mesure indisponible pour sa source. » ;
   - solde de trésorerie : « « X » : le solde ne se compare pas. » ;
+  - jeu de trésorerie dont l’axe ou les séries détaillent une catégorie sans la dire : « « X » : choisissez la catégorie à détailler. » ;
   - séries hors de sa source ou égales à l’axe : « « X » : séries indisponibles. » ;
   - axe de dates : sa date (`dateField`, ou l’axe) doit exister dans sa source : « « X » : choisissez sa date. » ;
   - axe de champ : l’axe doit exister dans sa source : « « X » : l’axe n’existe pas pour sa source. »
@@ -136,10 +138,12 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 
 ### Trésorerie (`finance-records.ts`)
 
-- Mouvements réels de la période ; avec `includeForecast`, les mouvements attendus de la projection (prévisions, factures à encaisser, avoirs à rembourser, documents importés à régler, factures récurrentes à venir), sans contexte (« Quotidien »).
-- Écriture ventilée : une part par ligne (sa date propre si elle en a une, sa catégorie, son projet, son membre ou sa relation, son contexte) et une part pour le reste non ventilé (sans contexte : « Quotidien »).
+- Mouvements réels de la période ; avec `includeForecast`, les mouvements attendus de la projection (prévisions, factures à encaisser, avoirs à rembourser, documents importés à régler, factures récurrentes à venir), une part par contexte comme les compte le rapport des budgets (`parts` de la projection : une prévision non décomposée dans son contexte, une décomposée ligne par ligne et le reste sans contexte ; un document sans contexte, « Quotidien »).
+- Écriture ventilée : une part par ligne (sa date propre si elle en a une, ses catégories, son projet, son membre ou sa relation, son contexte) et une part pour le reste non ventilé (sans catégorie, sans contexte : « Quotidien ») ; un mouvement non ventilé, une part avec ses catégories et son contexte (aucun : « Quotidien »).
+- Par catégorie (`category`) : une part compte, en entier et signée, dans **chacune** de ses catégories (par chemin complet ; deux sous-catégories de même nom restent à part) : le total d’une catégorie est la somme signée de tout ce qui l’a, et les parts d’un anneau par catégorie peuvent donc dépasser le total des mouvements. Une part sans catégorie va dans « Sans catégorie » ; un mouvement attendu, dans le groupe de son origine (« Prévision », « Factures à encaisser »…).
+- Détail d’une catégorie (`categoryDetail`, la catégorie dans `treasury.detailCategoryId`) : seules les parts qui ont cette catégorie comptent (les mouvements attendus, sans catégorie, n’y sont pas) ; une valeur par **combinaison de leurs autres catégories** (chemins triés, joints par « + » : « Informatique + Maison »), « [catégorie] seul » pour celles qui n’en ont pas d’autre (`categoryDetailKeys`) ; les valeurs s’additionnent au total de la catégorie. Une sous-catégorie ne vaut pas sa parente.
 - Mouvements liés : entrées et sorties liées d’une même tranche (toute la période pour un anneau) se compensent, part par part (`offsetLinkedMovements`) ; un mouvement entièrement compensé disparaît. Pas de compensation pour la mesure « Nombre ».
-- Filtre de catégorie : par chemin complet, une catégorie inclut ses sous-catégories ; les anciens filtres par nom restent compris.
+- Filtre de catégories (ids) : une part est gardée quand l’une de ses catégories, ou l’une de leurs parentes, est choisie (une catégorie inclut ses sous-catégories) ; un mouvement attendu, sans catégorie, n’est gardé que sans filtre. Les filtres enregistrés en chemins de libellés ont été convertis en ids par la migration `20261207190000_treasury_chart_category_ids` (un chemin, ou un libellé seul, donne les catégories de l’espace qui l’ont ; une valeur inconnue est retirée).
 - `income` = part positive, `expense` = part négative en positif, `amount` = montant signé.
 - Solde : solde des comptes (projection) à la fin de chaque tranche, « Réel » jusqu’à aujourd’hui, « Prévu » ensuite ; il reste celui de **tous les comptes** même dans un tableau de projet.
 

@@ -2,7 +2,7 @@ import { MailHeaderActions } from './MailHeaderActions';
 import { settingsPath, PAGES } from '../../../app/pages';
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { MailListControls } from './MailListControls';
-import { MAIL_SORTS_ACROSS, type DoneFilter } from '../lib/mail-list';
+import { MAIL_SORTS_ACROSS, shownKeptMails, type DoneFilter } from '../lib/mail-list';
 
 import { Box, Grid, Paper, Stack, Text } from '@mantine/core';
 
@@ -12,9 +12,12 @@ import { useNavigate } from 'react-router';
 import { notifySuccess } from '../../../lib/notify';
 import { useFillHeight } from '../../../hooks/use-fill-height';
 import { AdvancedSearchHeader, AdvancedSearchPanel } from './AdvancedSearchPanel';
-import { useMailAccounts } from '../api';
+import { useKeptProjectMails, useMailAccounts } from '../api';
 import classes from '../pages/MailPage.module.css';
-import { MailReader } from './MailReader';
+import { ARCHIVED_PROJECT_HINT, MailReader } from './MailReader';
+import { KeptMailReader } from './KeptMailReader';
+import { MailListItem } from './MailListItem';
+import { useOwnAddresses } from '../hooks/use-own-addresses';
 import { MailSearchList } from './MailSearchFolders';
 import { openSearchForm } from '../lib/open-search-form';
 import panel from './ProjectMailsPanel.module.css';
@@ -26,13 +29,14 @@ import { MailSearchBar } from './MailSearchBar';
 /**
  * Mails of a project read live in the boxes (every folder, the sent ones too: those whose copy is in the
  * project), with the options of the page Mails but the boxes and folders: search, advanced search, order, done
- * state, selection and its actions (done, flags, move, spam, delete…), paging, and the reader of the mail open.
- * @param {{ projectId: string }} props Component props.
+ * state, selection and its actions (done, flags, move, spam, delete…), paging, and the reader of the mail open; under
+ * them, the mails kept in Ordo only (their box removed or archived, or gone from the server), read from their copy,
+ * narrowed by the quick search and hidden during an advanced search or a done filter.
+ * @param {{ projectId: string, archived: boolean }} props Component props (an archived project is read only).
  * @returns {JSX.Element} Mails.
  */
-function ProjectLiveMails({ projectId }: { projectId: string }) {
+function ProjectLiveMails({ projectId, archived }: { projectId: string; archived: boolean }) {
   const navigate = useNavigate();
-  const { data: accounts } = useMailAccounts();
   // Text and advanced search, in the URL (apart from the other parameters of the project page).
   const mailSearch = useMailSearch('mail');
   const { text: search, debouncedText: debouncedSearch, advanced, advancedOpen, setAdvancedOpen } = mailSearch;
@@ -40,11 +44,17 @@ function ProjectLiveMails({ projectId }: { projectId: string }) {
   const [doneFilter, setDoneFilter] = useState<DoneFilter>('all');
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<{ accountId: string; folder: string; uid: number } | null>(null);
+  // A mail kept in Ordo only, open from its copy.
+  const [openCopy, setOpenCopy] = useState<string | null>(null);
+  const kept = useKeptProjectMails(projectId);
+  const own = useOwnAddresses();
+  const keptOpen = kept.find((copy) => copy.id === openCopy) ?? null;
   const [fillRef, fillHeight] = useFillHeight(400);
   const [sortBy, direction] = sortParam.split('-') as [MailSearchSortBy, string];
   // The mails of the project, in every folder (the sent ones too); the advanced criteria narrow them.
+  // The kept ones narrowed as the live list (quick search), none with criteria a copy cannot answer.
+  const keptShown = shownKeptMails(kept, { text: debouncedSearch, advanced: Boolean(advanced), done: doneFilter });
   const criteria: MailSearchCriteria = advanced ? { ...advanced, projectId } : { ...EMPTY_MAIL_SEARCH, scope: 'all', state: doneFilter, text: debouncedSearch, projectId };
-  const firstAccount = unarchived(accounts ?? [])[0]?.id;
   // Flags are managed in the settings of the page Mails.
   const manageLabels = () => void navigate(settingsPath(PAGES.mail.path));
 
@@ -84,10 +94,8 @@ function ProjectLiveMails({ projectId }: { projectId: string }) {
                   onToggleAdvanced={() => setAdvancedOpen(!advancedOpen)}
                 />
               )}
-              {advancedOpen && firstAccount && (
+              {advancedOpen && (
                 <AdvancedSearchPanel
-                  accountId={firstAccount}
-                  folder="INBOX"
                   value={advanced ?? { ...EMPTY_MAIL_SEARCH, scope: 'all' }}
                   onSearch={(next) => {
                     mailSearch.setAdvanced(next);
@@ -135,17 +143,42 @@ function ProjectLiveMails({ projectId }: { projectId: string }) {
                 setOpen(null);
               }}
               open={open}
-              onOpen={(mail) => setOpen({ accountId: mail.accountId, folder: mail.folder, uid: mail.uid })}
+              onOpen={(mail) => {
+                setOpenCopy(null);
+                setOpen({ accountId: mail.accountId, folder: mail.folder, uid: mail.uid });
+              }}
               onOpenGone={() => setOpen(null)}
               onManageLabels={manageLabels}
               noMove
             />
+            {keptShown.length > 0 && (
+              <Stack gap={0}>
+                <Text size="xs" c="dimmed" fw={600} px="xs" pt="xs">
+                  Gardés dans Ordo ({keptShown.length})
+                </Text>
+                {keptShown.map((copy) => (
+                  <MailListItem
+                    key={copy.id}
+                    message={{ ...copy, seen: true, done: false, hasAttachments: copy.attachments.some((file) => !file.inline) }}
+                    labels={[]}
+                    ownAddresses={own}
+                    active={copy.id === openCopy}
+                    onOpen={() => {
+                      setOpen(null);
+                      setOpenCopy(copy.id);
+                    }}
+                  />
+                ))}
+              </Stack>
+            )}
           </Paper>
         </Grid.Col>
         <Grid.Col span={{ base: 12, xl: 7 }} className={classes.column}>
           <Paper withBorder radius="md" p="md" className={`${classes.pane} ${panel.scroll}`}>
             {open ? (
-              <MailReader key={`${open.accountId}-${open.folder}-${open.uid}`} {...open} projectId={projectId} onDeleted={() => setOpen(null)} onManageLabels={manageLabels} />
+              <MailReader key={`${open.accountId}-${open.folder}-${open.uid}`} {...open} projectId={projectId} archived={archived} onDeleted={() => setOpen(null)} onManageLabels={manageLabels} />
+            ) : keptOpen ? (
+              <KeptMailReader key={keptOpen.id} mail={keptOpen} projectId={projectId} archived={archived} onDeleted={() => setOpenCopy(null)} />
             ) : (
               <Box py="xl">
                 <Text size="sm" c="dimmed" ta="center">
@@ -162,11 +195,12 @@ function ProjectLiveMails({ projectId }: { projectId: string }) {
 
 /**
  * Mails tab of a project: its mails read live in the boxes, with the options of the page Mails (but the boxes,
- * folders and moves); a refresh, and new mails linked to the project.
- * @param {{ projectId: string }} props Component props.
+ * folders and moves); a refresh, and new mails linked to the project; an archived project is read only (no new mail,
+ * reply, forward nor unlink).
+ * @param {{ projectId: string, archived?: boolean }} props Component props.
  * @returns {JSX.Element} Panel.
  */
-export function ProjectMailsPanel({ projectId }: { projectId: string }) {
+export function ProjectMailsPanel({ projectId, archived = false }: { projectId: string; archived?: boolean }) {
   const { data: accounts } = useMailAccounts();
   const compose = useMailComposer();
   return (
@@ -175,11 +209,11 @@ export function ProjectMailsPanel({ projectId }: { projectId: string }) {
         description="Mails rattachés au projet depuis la page Mails, envoyés depuis ce projet, ou faisant suite à une conversation rattachée."
         actions={
           <>
-            <MailHeaderActions composeDisabled={!unarchived(accounts ?? []).length} onCompose={() => compose({ projectId })} />
+            <MailHeaderActions composeDisabled={archived || !unarchived(accounts ?? []).length} composeHint={archived ? ARCHIVED_PROJECT_HINT : undefined} onCompose={() => compose({ projectId })} />
           </>
         }
       />
-      <ProjectLiveMails projectId={projectId} />
+      <ProjectLiveMails projectId={projectId} archived={archived} />
     </Stack>
   );
 }

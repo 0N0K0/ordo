@@ -61,8 +61,8 @@ export function TableFooter<R>({ shown, rows, totals, onChange, before, after }:
       <Table.Tr style={{ borderTop: '1px solid var(--mantine-color-default-border)' }} bg="var(--mantine-color-default-hover)">
         {before > 0 && <Table.Th colSpan={before} />}
         {shown.map((column) => {
-          // A column without values (selection, handles…): nothing under it.
-          if (!column.sortValue && !column.text) return <Table.Th key={column.id} />;
+          // A column without values (selection, handles…), or whose values do not add up: nothing under it.
+          if ((!column.sortValue && !column.text) || column.noTotal) return <Table.Th key={column.id} />;
           const chosen = totals[column.id];
           const { numeric, text } = totalOf(column, rows, chosen);
           const options = (['count', ...(numeric ? (['sum', 'avg', 'median'] as const) : [])] as TableAggregate[]).map((value) => ({ value, label: LABELS[value] }));
@@ -115,13 +115,13 @@ export function TableFooter<R>({ shown, rows, totals, onChange, before, after }:
  * @returns {JSX.Element | null} Row (none while no total is chosen).
  */
 export function GroupFooter<R>({ shown, rows, totals, before, after, label, trProps }: Omit<TableFooterProps<R>, 'onChange'> & { label: string; trProps?: Record<string, unknown> }) {
-  if (!shown.some((column) => totals[column.id])) return null;
+  if (!shown.some((column) => totals[column.id] && !column.noTotal)) return null;
   return (
     <Table.Tr {...trProps} bg="var(--mantine-color-default-hover)" aria-label={`Totaux de « ${label} »`}>
       {before > 0 && <Table.Td colSpan={before} />}
       {shown.map((column) => {
         const chosen = totals[column.id];
-        if (!chosen || (!column.sortValue && !column.text)) return <Table.Td key={column.id} />;
+        if (!chosen || (!column.sortValue && !column.text) || column.noTotal) return <Table.Td key={column.id} />;
         return (
           <Table.Td key={column.id} ta={TEXT_ALIGN[columnAlign(column)]} style={{ whiteSpace: 'nowrap' }}>
             <Text span size="xs" ff={column.numeric ? 'monospace' : undefined}>

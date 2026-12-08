@@ -1,4 +1,4 @@
-import { addDays, directionOf, isInvoice, lineageOf, occurrenceDates, parisInstant, type Recurrence, sharePeople, sumOf, timeToMinutes, weekdayOfDate } from '@ordo/shared';
+import { addDays, isInvoice, lineageOf, occurrenceDates, parisInstant, type Recurrence, sharePeople, sumOf, timeToMinutes, weekdayOfDate } from '@ordo/shared';
 import { ME, type DemoEntry, type DemoPro, type DemoProject, type DemoRoutine, type DemoTask, type DemoWorkspace } from './scenario';
 import { proScenario } from './scenario-pro';
 import { persoScenario } from './scenario-perso';
@@ -315,14 +315,15 @@ export function scenarioIssues(space: DemoWorkspace & Partial<DemoPro>, today: s
   const entries = new Map<string, DemoEntry>();
   const accounts = new Map(space.treasury.accounts.map((account) => [account.key, account]));
   const methods = new Map(space.treasury.methods.map((method) => [method.label, method]));
-  const categories = new Set(space.treasury.categories.map((category) => `${category.direction}:${category.label}`));
-  expect(space.treasury.categories.every((category) => !category.parent || categories.has(`${category.direction}:${category.parent}`)), 'Catégories de trésorerie : parent inconnu ou d’un autre sens.');
+  const categories = new Set(space.treasury.categories.map((category) => category.label));
+  expect(categories.size === space.treasury.categories.length, 'Catégories de trésorerie : deux catégories du même libellé.');
+  expect(space.treasury.categories.every((category) => !category.parent || categories.has(category.parent)), 'Catégories de trésorerie : parent inconnu.');
   for (const entry of space.entries) {
     const what = `Mouvement « ${entry.label} » du ${entry.date}`;
     const incoming = entry.amount > 0;
     const account = accounts.get(entry.account);
     expect(entry.amount !== 0 && Boolean(account) && account!.openedOn <= entry.date, `${what} : nul, d’un compte inconnu ou avant son ouverture.`);
-    expect(categories.has(`${directionOf(entry.amount)}:${entry.category}`), `${what} : catégorie inconnue ou de l’autre sens.`);
+    expect(categories.has(entry.category), `${what} : catégorie inconnue.`);
     const method = entry.method ? methods.get(entry.method) : undefined;
     expect(!entry.method || (Boolean(method) && (incoming ? method!.incoming : method!.outgoing)), `${what} : moyen de paiement inconnu ou de l’autre sens.`);
     expect(!entry.counterparty || (space.treasury.counterparties.includes(entry.counterparty) && !entry.client), `${what} : tiers inconnu, ou client et tiers à la fois.`);
@@ -354,7 +355,7 @@ export function scenarioIssues(space: DemoWorkspace & Partial<DemoPro>, today: s
   }
   for (const budget of space.budgets) {
     expect((!budget.member || people.has(budget.member)) && (!budget.relation || relations.has(budget.relation)) && (!budget.context || contexts.has(budget.context)), `Budget « ${budget.category} » : bénéficiaire ou contexte inconnu.`);
-    expect(categories.has(`${budget.direction ?? 'OUT'}:${budget.category}`) && budget.amount > 0, `Budget « ${budget.category} » : catégorie inconnue ou montant nul.`);
+    expect(categories.has(budget.category) && budget.amount > 0, `Budget « ${budget.category} » : catégorie inconnue ou montant nul.`);
   }
 
   // --- Accounting ------------------------------------------------------------------------------------------

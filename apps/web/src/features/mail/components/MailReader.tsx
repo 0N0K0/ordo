@@ -33,6 +33,8 @@ import { LinkToProject } from './LinkToProject';
 import { MailBody } from './MailBody';
 import { MailFiles, MailHeader } from './MailHeader';
 import { useMailComposer } from '../hooks/use-mail-composer';
+import { useConfirmUnlink } from '../hooks/use-confirm-unlink';
+import { useDeleteMails } from '../hooks/use-delete-mails';
 import { Comments } from '../../comments/components/Comments';
 import { useAsyncAction } from '../../../hooks/use-async-action';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -45,6 +47,9 @@ import { ActionButton } from '../../../components/actions/ActionButton';
 function sourceOf(mail: MailView): SourceMail {
   return { ...mail, date: mail.date, location: { accountId: mail.accountId, folder: mail.folder, uid: mail.uid } };
 }
+
+/** Why the actions of a mail of an archived project are disabled. */
+export const ARCHIVED_PROJECT_HINT = 'Projet archivé : en lecture seule.';
 
 interface MailReaderProps {
   accountId: string;
@@ -61,6 +66,8 @@ interface MailReaderProps {
    * another folder (the folders are not shown), replies and forwards linked to it. Optional.
    */
   projectId?: string;
+  /** Read from an archived project: no reply, forward, unlink nor comment change (read only). Optional. */
+  archived?: boolean;
 }
 
 /**
@@ -69,11 +76,13 @@ interface MailReaderProps {
  * @param {MailReaderProps} props Component props.
  * @returns {JSX.Element} Reader.
  */
-export function MailReader({ accountId, folder, uid, isDraft, onDeleted, onManageLabels, projectId }: MailReaderProps) {
+export function MailReader({ accountId, folder, uid, isDraft, onDeleted, onManageLabels, projectId, archived = false }: MailReaderProps) {
   const { data: mail, isPending, error } = useMailMessage({ accountId, folder, uid });
   const { data: workspace } = useProjectTree();
   const { data: labels } = useMailLabels();
-  const { setSeen, remove, deleteDraft, unlink } = useMailActions();
+  const { setSeen, deleteDraft } = useMailActions();
+  // « Supprimer »: to the trash at once (with « Annuler »), deleted for good once confirmed.
+  const { deleteMails, busy: deleting } = useDeleteMails(onDeleted);
   // From a project, its copy of the mail (to unlink it).
   const { data: projectMails } = useProjectMails(projectId ?? '', Boolean(projectId));
   const compose = useMailComposer();
@@ -87,21 +96,8 @@ export function MailReader({ accountId, folder, uid, isDraft, onDeleted, onManag
 
   const copy = mail && projectMails?.find((item) => item.messageId === mail.messageId);
 
-  /**
-   * Asks for confirmation before unlinking the mail from the project (its copy in Ordo deleted).
-   * @param {string} copyId Copy of the mail in the project.
-   * @returns {void}
-   */
-  const confirmUnlink = (copyId: string) => {
-    confirmDestructive({
-      title: 'Détacher le mail du projet',
-      risks: 'La copie du mail conservée dans le projet sera supprimée, avec ses pièces jointes. Le mail reste dans la boîte mail.',
-      confirmLabel: 'Détacher',
-      confirmIcon: <LinkBreakIcon aria-hidden />,
-      run: () => unlink.mutateAsync(copyId).then(() => onDeleted()),
-      done: 'Mail détaché du projet.',
-    });
-  };
+  // Unlinking from the project (its copy in Ordo deleted), confirmed.
+  const confirmUnlink = useConfirmUnlink(onDeleted);
 
   // Opens the draft in the writing form; its next save replaces it.
   const { run: resume, loading: resuming } = useAsyncAction(
@@ -135,20 +131,9 @@ export function MailReader({ accountId, folder, uid, isDraft, onDeleted, onManag
     return <ErrorAlert>{error?.message ?? 'Mail introuvable.'}</ErrorAlert>;
   }
 
-  /**
-   * Asks for confirmation before deleting the mail.
-   * @returns {void}
-   */
-  const confirmDelete = () => {
-    confirmDestructive({
-      title: 'Supprimer le mail',
-      risks: 'Le mail sera placé dans la corbeille de la boîte (supprimé définitivement s’il y est déjà). Ses copies rattachées à des projets sont conservées.',
-      run: () => remove.mutateAsync({ accountId, folder, uids: [uid] }).then(() => onDeleted()),
-      done: 'Mail supprimé.',
-    });
-  };
-
   const files = mail.attachments.filter((file) => !file.inline);
+  // An archived project is read only: its mail is answered from the page Mails.
+  const readOnly = archived ? { disabled: true, hint: ARCHIVED_PROJECT_HINT } : {};
 
   /**
    * Asks for confirmation before deleting the draft for good.
@@ -187,7 +172,7 @@ export function MailReader({ accountId, folder, uid, isDraft, onDeleted, onManag
             <IconAction label="Marquer comme non lu" onClick={() => setSeen.mutate({ accountId, folder, uids: [uid], seen: false }, ON_ERROR)}>
               <EnvelopeSimpleIcon aria-hidden />
             </IconAction>
-            <RemoveButton label="Supprimer" aria-label="Supprimer le mail" onClick={confirmDelete} />
+            <RemoveButton label="Supprimer" aria-label="Supprimer le mail" loading={deleting} onClick={() => deleteMails([{ accountId, folder, uids: [uid] }])} />
           </Group>
         }
         extra={
@@ -224,18 +209,18 @@ export function MailReader({ accountId, folder, uid, isDraft, onDeleted, onManag
         </Group>
       ) : (
         <Group gap="xs">
-          <ActionButton priority="secondary" size="xs" icon={<ArrowBendUpLeftIcon aria-hidden />} onClick={() => compose(replyOptions(sourceOf(mail), false, own, projectId))}>
+          <ActionButton priority="secondary" size="xs" icon={<ArrowBendUpLeftIcon aria-hidden />} {...readOnly} onClick={() => compose(replyOptions(sourceOf(mail), false, own, projectId))}>
             Répondre
           </ActionButton>
-          <ActionButton priority="secondary" size="xs" icon={<ArrowBendDoubleUpLeftIcon aria-hidden />} onClick={() => compose(replyOptions(sourceOf(mail), true, own, projectId))}>
+          <ActionButton priority="secondary" size="xs" icon={<ArrowBendDoubleUpLeftIcon aria-hidden />} {...readOnly} onClick={() => compose(replyOptions(sourceOf(mail), true, own, projectId))}>
             Répondre à tous
           </ActionButton>
-          <ActionButton priority="secondary" size="xs" icon={<ArrowBendUpRightIcon aria-hidden />} onClick={() => compose(forwardOptions(sourceOf(mail), files, projectId))}>
+          <ActionButton priority="secondary" size="xs" icon={<ArrowBendUpRightIcon aria-hidden />} {...readOnly} onClick={() => compose(forwardOptions(sourceOf(mail), files, projectId))}>
             Transférer
           </ActionButton>
           {projectId ? (
             copy && (
-              <ActionButton danger size="xs" icon={<LinkBreakIcon aria-hidden />} onClick={() => confirmUnlink(copy.id)}>
+              <ActionButton danger size="xs" icon={<LinkBreakIcon aria-hidden />} {...readOnly} onClick={() => confirmUnlink(copy.id)}>
                 Détacher du projet
               </ActionButton>
             )
@@ -247,7 +232,7 @@ export function MailReader({ accountId, folder, uid, isDraft, onDeleted, onManag
       <MailFiles files={files.map((file) => ({ key: String(file.index), name: file.filename, size: file.size, url: `${base}&index=${file.index}` }))} />
       <MailBody html={mail.html} text={mail.text} />
       {/* A draft takes no comments: it gets another Message-ID at each save. */}
-      {!isDraft && mail.messageId && <Comments target="MAIL" id={mail.messageId} mail={{ accountId, folder, uid }} projectId={projectId ?? null} />}
+      {!isDraft && mail.messageId && <Comments target="MAIL" id={mail.messageId} mail={{ accountId, folder, uid }} projectId={projectId ?? null} readOnly={archived} />}
     </Stack>
   );
 }

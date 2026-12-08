@@ -59,6 +59,7 @@ export const DIMENSION_LABELS: Record<ChartDimension, string> = {
   documentState: 'Brouillon / définitif',
   origin: 'Ordo / importé',
   category: 'Catégorie',
+  categoryDetail: 'Détail d’une catégorie',
   account: 'Compte',
   direction: 'Entrée / sortie',
   entryStatus: 'Réel / prévu',

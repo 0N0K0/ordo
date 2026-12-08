@@ -38,6 +38,7 @@ const CHART_GROUP_DIMENSIONS = [
   'documentState',
   'origin',
   'category',
+  'categoryDetail',
   'account',
   'direction',
   'entryStatus',
@@ -61,7 +62,7 @@ export const SOURCE_TIME_DIMENSIONS: Record<ChartSource, readonly ChartDimension
 export const SOURCE_GROUP_DIMENSIONS: Record<ChartSource, readonly ChartGroupDimension[]> = {
   tasks: ['sprint', 'milestone', 'project', 'status', 'statusCategory', 'priority', 'type', 'assignees', 'tags', 'state'],
   documents: ['documentType', 'trackingStatus', 'client', 'project', 'payment', 'documentState', 'origin'],
-  treasury: ['category', 'member', 'context', 'account', 'direction', 'project', 'entryStatus'],
+  treasury: ['category', 'categoryDetail', 'member', 'context', 'account', 'direction', 'project', 'entryStatus'],
 };
 export const SOURCE_MEASURES: Record<ChartSource, readonly ChartMeasure[]> = {
   tasks: ['count', 'effort', 'trackedTime'],
@@ -120,12 +121,24 @@ export type DocumentChartFilter = z.infer<typeof documentChartFilterSchema>;
 /** Movements counted by a chart. */
 const treasuryChartFilterSchema = z.object({
   accountIds: z.array(z.string()).default([]),
+  /** Ids of categories: a movement having one of them, or one of their sub-categories, is counted; empty: every one. */
   categories: z.array(z.string()).default([]),
+  /**
+   * Category detailed by the field « Détail d’une catégorie » (axis or series): only the movements having it are
+   * counted, one value per combination of their other categories.
+   */
+  detailCategoryId: z.string().nullable().default(null),
   direction: z.enum(['all', 'in', 'out']).default('all'),
   /** Expected movements too (forecasts, invoices due, coming recurring invoices). */
   includeForecast: z.boolean().default(false),
 });
 export type TreasuryChartFilter = z.infer<typeof treasuryChartFilterSchema>;
+
+/** Field of the treasury charts detailing a category: one value per combination of the other categories of a movement. */
+export const CATEGORY_DETAIL = 'categoryDetail' satisfies ChartGroupDimension;
+
+/** Refusal of a chart detailing a category without saying which. */
+const DETAIL_CATEGORY_MISSING = 'Choisissez la catégorie à détailler.';
 
 /** Id of the main data set of a chart (its own source, measure and filters). */
 export const MAIN_DATASET = 'main';
@@ -205,6 +218,8 @@ export const chartConfigSchema = z
     if (config.type === 'burndown' && source !== 'tasks') issue('type', 'Le burndown suit un sprint de tâches.');
     if (config.type === 'burndown' && !config.sprintId) issue('sprintId', 'Choisissez le sprint.');
     if (config.series && config.series === config.dimension) issue('series', 'Choisissez un autre champ que l’axe.');
+    const detailed = (series: ChartGroupDimension | null) => config.dimension === CATEGORY_DETAIL || series === CATEGORY_DETAIL;
+    if (source === 'treasury' && detailed(config.series) && !config.treasury.detailCategoryId) issue('treasury', DETAIL_CATEGORY_MISSING);
     if (source === 'treasury' && config.measure === 'balance' && !isTimeDimension(config.dimension)) {
       issue('measure', 'Le solde se suit dans le temps : choisissez la date comme axe.');
     }
@@ -220,6 +235,9 @@ export const chartConfigSchema = z
       if (!SOURCE_MEASURES[dataset.source].includes(dataset.measure))
         context.addIssue({ code: 'custom', path: path('measure'), message: `« ${dataset.label} » : mesure indisponible pour sa source.` });
       if (dataset.source === 'treasury' && dataset.measure === 'balance') context.addIssue({ code: 'custom', path: path('measure'), message: `« ${dataset.label} » : le solde ne se compare pas.` });
+      if (dataset.source === 'treasury' && detailed(dataset.series) && !dataset.treasury.detailCategoryId) {
+        context.addIssue({ code: 'custom', path: path('treasury'), message: `« ${dataset.label} » : ${DETAIL_CATEGORY_MISSING.toLowerCase()}` });
+      }
       if (dataset.series && (!SOURCE_GROUP_DIMENSIONS[dataset.source].includes(dataset.series) || dataset.series === config.dimension)) {
         context.addIssue({ code: 'custom', path: path('series'), message: `« ${dataset.label} » : séries indisponibles.` });
       }

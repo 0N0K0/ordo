@@ -1,6 +1,6 @@
 import { prisma } from '../../db';
 import type { ScheduledMail } from '../../generated/prisma/client';
-import { errorMessage, fieldError, notFound } from '../../graphql/errors';
+import { fieldError, notFound, userErrorMessage } from '../../graphql/errors';
 import { findActiveAccount } from './accounts';
 import { assertActive } from '../core/archive';
 import { buildMessage } from './compose';
@@ -52,12 +52,14 @@ export async function sendScheduled(id: string): Promise<void> {
   try {
     const account = await findActiveAccount(scheduled.accountId);
     await deliverMessage(account, { raw: Buffer.from(scheduled.raw), copy: Buffer.from(scheduled.copy), recipients: scheduled.recipients, references: scheduled.references }, scheduled.projectId);
-    await prisma.scheduledMail.update({ where: { id }, data: { status: 'SENT', sentAt: new Date() } });
   } catch (error) {
-    const message = errorMessage(error);
+    // Kept and shown: a message written for the user (a refused account, an SMTP refusal), else a plain one.
+    const message = userErrorMessage(error, 'Envoi impossible.', 'Envoi programmé');
     await prisma.scheduledMail.update({ where: { id }, data: { status: 'FAILED', error: message } });
     throw error;
   }
+  // Sent: never noted as failed (it would be sent again). Unwritten, it stays « sending », failed at the next start.
+  await prisma.scheduledMail.update({ where: { id }, data: { status: 'SENT', sentAt: new Date() } }).catch((error: unknown) => console.error('Envoi programmé parti, statut non enregistré.', error));
 }
 
 /**

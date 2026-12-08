@@ -4,20 +4,19 @@ import { memberOrRelation, memberOrRelationKey, memberRelationOptions, parsePers
 import { unarchived } from '../../../lib/archive';
 import { Group, Text } from '@mantine/core';
 import { TrashIcon, UsersThreeIcon } from '@phosphor-icons/react';
-import { itemSelectProps } from '../../../components/items/item-look';
-import { splitAmounts, type TreasuryLineMode, fromCents, directionOf } from '@ordo/shared';
+import { splitAmounts, type TreasuryLineMode, fromCents } from '@ordo/shared';
 import { DataTable } from '../../../components/data-table/table/DataTable';
-import { EditableDate, EditableNumber, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
+import { EditableDate, EditableMultiSelect, EditableNumber, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
-import { categoryOptions } from '../lib/categories';
-import { DocumentsCell, LinksCell, ProjectCell } from './entry-cells';
+import { categoryOptions, categorySetItems } from '../lib/categories';
+import { ContextCell, DocumentsCell, LinksCell, ProjectCell } from './entry-cells';
 import type { AnyEntry, EntryEnv, EntryUpdate } from '../lib/entry-env';
 import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { entryValues, linesChange } from '../lib/entry-values';
-import { categoryForDirection, equalShares, linkKey, newSplitLine, valueInMode, type LineLink, type LineValues } from '../lib/lines';
+import { equalShares, linkKey, newSplitLine, valueInMode, type LineLink, type LineValues } from '../lib/lines';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 import { relationWords } from '../../../components/people/people-options';
 import { ActionButton } from '../../../components/actions/ActionButton';
@@ -27,8 +26,8 @@ import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { createInPanel } from '../../../components/settings/create-settings-item';
-import { useCategoryCreators } from '../hooks/use-settings-items';
-import { ContextForm, RelationForm } from './TeamPanel';
+import { useCategoryCreator } from '../hooks/use-settings-items';
+import { RelationForm } from './TeamPanel';
 import { LOAN_STATES, lineColumns, whomKey, type LineRow } from '../lib/treasury-columns';
 
 /** Line of a split entry, with its place and signed amount. */
@@ -52,7 +51,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
   const rows: LineRow[] = values.lines.map((line, index) => ({ index, line, amount: fromCents(amounts[index]), documents: entry.lines[index]?.documents ?? [] }));
   const view = useDataView({ tableKey: 'treasury-entry-lines', getKey: lineKey, columns: lineColumns(env), rows, title: `Répartition de ${entry.label}` });
   const members = env.settings?.treasuryMembers ?? [];
-  const createCategory = useCategoryCreators(env.settings?.treasuryCategories ?? []);
+  const createCategory = useCategoryCreator(env.settings?.treasuryCategories ?? []);
   // What is left to split, in the direction of the entry (cents): what a new line takes.
   const left = remainder * sign;
 
@@ -199,27 +198,18 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
             />
           ),
           category: (
-            <EditableSelect
-              value={line.categoryId}
-              label={cellLabelOf('category', row, 'Catégorie')}
-              nullable
-              // A line going the other way (a refund in a purchase…) takes a category of that way.
-              {...treeSelectProps(categoryOptions(categories, directionOf(row.amount), undefined, line.categoryId))}
-              onCreate={createCategory[directionOf(row.amount)]}
-              // A category of money out goes to the lines of money out only (and in to in).
-              onSave={(categoryId) => saveLine('category', row, (target) => (categoryId && !categoryForDirection(categories, categoryId, directionOf(target.amount)) ? {} : { categoryId }))}
+            <EditableMultiSelect
+              value={line.categoryIds}
+              label={cellLabelOf('category', row, 'Catégories')}
+              items={categorySetItems(env.paths, line.categoryIds)}
+              {...treeSelectProps(categoryOptions(categories, undefined, line.categoryIds))}
+              onCreate={createCategory}
+              nothingFoundMessage="Aucune catégorie : tapez un libellé pour la créer"
+              // On a selection: the categories added are added to each line, those removed removed.
+              onSave={(categoryIds) => saveLine('category', row, (target) => ({ categoryIds: applyDiff(target.line.categoryIds, line.categoryIds, categoryIds) }))}
             />
           ),
-          context: (
-            <EditableSelect
-              value={line.contextId}
-              label={cellLabelOf('context', row, 'Contexte')}
-              nullable
-              {...itemSelectProps(env.settings?.treasuryContexts ?? [], line.contextId)}
-              onCreate={(contextLabel) => createInPanel('Nouveau contexte', (done) => <ContextForm label={contextLabel} onDone={done} />)}
-              onSave={(contextId) => saveLine('context', row, { contextId })}
-            />
-          ),
+          context: <ContextCell value={line.contextId} env={env} label={cellLabelOf('context', row, 'Contexte')} onSave={(contextId) => saveLine('context', row, { contextId })} />,
           mode: (
             <EditableSelect
               value={line.mode}
@@ -245,8 +235,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
               label={cellLabelOf('value', row, 'Valeur')}
               suffix={line.mode === 'PERCENT' ? '%' : undefined}
               signed
-              // A line that changes direction loses a category of the other direction.
-              onSave={(value) => value !== null && saveLine('value', row, (target) => ({ value, categoryId: categoryForDirection(categories, target.line.categoryId, directionOf(value * sign)) }))}
+              onSave={(value) => value !== null && saveLine('value', row, { value })}
             />
           ),
           amount: <SignedAmount value={row.amount} />,

@@ -11,6 +11,7 @@ import { scopedStatus, scopeOf, statusOf } from './document-statuses';
 import { parisToday } from '../../today';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { decimalCents, toDecimal } from '../core/decimal';
+import { connectIds } from '../core/relations';
 
 /** Settlement of a final invoice, deposit invoice or credit note, in cents. */
 export interface DocumentBalance {
@@ -259,6 +260,22 @@ export async function deleteReminder(id: string): Promise<void> {
 }
 
 /**
+ * Category of the payments of invoices (« Ventes ») or of the refunds of credit notes (« Remboursements clients ») when
+ * none is set: the oldest of that label, else of that label followed by its direction once the two trees of categories
+ * were merged (« Ventes (entrée) », « Remboursements clients (sortie) »); labels compared without case, archived ones left out.
+ * @param {boolean} refund The refund of a credit note (else the payment of an invoice).
+ * @returns {Promise<string | null>} Category, none when neither exists.
+ */
+async function usualPaymentCategory(refund: boolean): Promise<string | null> {
+  const label = refund ? 'Remboursements clients' : 'Ventes';
+  for (const candidate of [label, `${label} ${refund ? '(sortie)' : '(entrée)'}`]) {
+    const category = await prisma.treasuryCategory.findFirst({ where: { label: { equals: candidate, mode: 'insensitive' }, archivedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+    if (category) return category.id;
+  }
+  return null;
+}
+
+/**
  * Records the payment of an invoice (money in) or the refund of a credit note (money out): an actual
  * treasury entry settling the document.
  * @param {string} id Document id.
@@ -274,16 +291,11 @@ export async function recordPayment(id: string, input: DocumentPaymentInput): Pr
   await assertNotArchived('TREASURY_PAYMENT_METHOD', payment.methodId, { field: 'methodId' });
   const refund = document.type === 'CREDIT_NOTE';
   await assertMethodFor(payment.methodId, !refund);
-  // The category set for the payments of invoices (refunds of credit notes), else the usual one when it exists.
+  // The categories set for the payments of invoices (refunds of credit notes), else the usual one when it exists.
   const company = await invoiceCategories();
-  const chosen = refund ? company.creditNoteCategoryId : company.invoiceCategoryId;
-  const category = chosen
-    ? { id: chosen }
-    : await prisma.treasuryCategory.findFirst({
-        where: { label: { equals: refund ? 'Remboursements clients' : 'Ventes', mode: 'insensitive' }, direction: refund ? 'OUT' : 'IN' },
-        orderBy: { createdAt: 'asc' },
-        select: { id: true },
-      });
+  const chosen = refund ? company.creditNoteCategoryIds : company.invoiceCategoryIds;
+  const usual = chosen.length ? null : await usualPaymentCategory(refund);
+  const categoryIds = usual ? [usual] : chosen;
   await prisma.treasuryEntry.create({
     data: {
       accountId: payment.accountId,
@@ -292,7 +304,7 @@ export async function recordPayment(id: string, input: DocumentPaymentInput): Pr
       valueDate: parseDay(payment.date),
       label: fitName(`${refund ? 'Remboursement' : 'Règlement'} ${document.number} — `, document.client.name),
       amount: toDecimal(refund ? -payment.amount : payment.amount),
-      categoryId: category?.id ?? null,
+      categories: { connect: connectIds(categoryIds) },
       methodId: payment.methodId,
       clientId: document.clientId,
       projectId: document.projectId,

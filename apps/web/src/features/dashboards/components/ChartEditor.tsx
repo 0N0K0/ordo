@@ -16,6 +16,7 @@ import {
   issueMessage,
   SCALE_LABELS,
   SOURCE_GROUP_DIMENSIONS,
+  CATEGORY_DETAIL,
   SOURCE_MEASURES,
   SOURCE_TIME_DIMENSIONS,
   type ChartConfig,
@@ -309,7 +310,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
               label={fmt.capitalize(`${several ? 'Jeu principal — ' : ''}${source === 'tasks' ? 'tâches comptées' : source === 'documents' ? 'documents comptés' : 'mouvements comptés'}`)}
               labelPosition="left"
             />
-            <SourceFilters source={source} config={config} context={context} change={change} />
+            <SourceFilters source={source} config={config} detail={config.dimension === CATEGORY_DETAIL || config.series === CATEGORY_DETAIL} context={context} change={change} />
             {scope.projectId && source !== 'tasks' && (
               <Text size="xs" c="dimmed">
                 Tableau de bord d’un projet : seuls les {source === 'documents' ? 'documents' : 'mouvements'} rattachés au projet ou à ses sous-projets comptent

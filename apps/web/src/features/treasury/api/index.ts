@@ -60,7 +60,8 @@ graphql(`
     valueDate
     label
     amount
-    categoryId
+    categoryIds
+    contextId
     methodId
     methodLabel
     clientId
@@ -97,7 +98,7 @@ graphql(`
       relationId
       loan
       date
-      categoryId
+      categoryIds
       contextId
       projectId
       documents {
@@ -207,6 +208,10 @@ const ProjectionDocument = graphql(`
         occurrenceDate
         accountId
         archived
+        parts {
+          amount
+          contextId
+        }
       }
     }
   }
@@ -238,10 +243,12 @@ const SettingsDocument = graphql(`
       label
       color
       iconUrl
-      direction
       parentId
       position
       entryCount
+      lineCount
+      budgetCount
+      soleBudgetCount
     }
     treasuryPaymentMethods {
       id
@@ -280,6 +287,9 @@ const SettingsDocument = graphql(`
       iconUrl
       position
       workspaceLabel
+      entryCount
+      lineCount
+      budgetCount
     }
     treasuryRelations {
       ...TreasuryRelationFields
@@ -425,15 +435,15 @@ export function useTreasuryEntries(filter: { from: string; to: string; accountId
 const InvoiceCategoriesDocument = graphql(`
   query InvoiceTreasuryCategories {
     invoiceTreasuryCategories {
-      invoiceCategoryId
-      creditNoteCategoryId
+      invoiceCategoryIds
+      creditNoteCategoryIds
     }
   }
 `);
 
 const SetInvoiceCategories = graphql(`
-  mutation SetInvoiceTreasuryCategories($invoiceCategoryId: ID, $creditNoteCategoryId: ID) {
-    setInvoiceTreasuryCategories(invoiceCategoryId: $invoiceCategoryId, creditNoteCategoryId: $creditNoteCategoryId)
+  mutation SetInvoiceTreasuryCategories($invoiceCategoryIds: [ID!], $creditNoteCategoryIds: [ID!]) {
+    setInvoiceTreasuryCategories(invoiceCategoryIds: $invoiceCategoryIds, creditNoteCategoryIds: $creditNoteCategoryIds)
   }
 `);
 
@@ -534,7 +544,7 @@ interface AccountValues {
 export function useTreasuryMutations() {
   return {
     setInvoiceCategories: useTreasuryMutation(
-      async (variables: { invoiceCategoryId: string | null; creditNoteCategoryId: string | null }) => (await execute(SetInvoiceCategories, variables)).setInvoiceTreasuryCategories,
+      async (variables: { invoiceCategoryIds?: string[]; creditNoteCategoryIds?: string[] }) => (await execute(SetInvoiceCategories, variables)).setInvoiceTreasuryCategories,
     ),
     createAccount: useTreasuryMutation(async (input: AccountValues) => (await execute(CreateAccount, { input })).createTreasuryAccount),
     updateAccount: useTreasuryMutation(async (variables: { id: string; input: Partial<AccountValues> }) => (await execute(UpdateAccount, variables)).updateTreasuryAccount),
@@ -668,7 +678,7 @@ graphql(`
     memberId
     relationId
     contextId
-    categoryId
+    categoryIds
     amount
     repeatEvery
     repeatUntil
@@ -685,7 +695,7 @@ const BudgetsDocument = graphql(`
       memberId
       relationId
       contextId
-      categoryId
+      categoryIds
       budget
       actual
       forecast

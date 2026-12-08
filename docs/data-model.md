@@ -257,18 +257,18 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ### Mouvement, répartition, règlement
 
-- **Définition** : un **mouvement** est de l’argent entré ou sorti d’un compte, réel ou prévu (une prévision peut se répéter) ; sa **répartition** le partage en lignes par bénéficiaire, catégorie et contexte ; un **règlement** est la part d’un mouvement réel qui paie une facture ou rembourse un avoir.
+- **Définition** : un **mouvement** est de l’argent entré ou sorti d’un compte, réel ou prévu (une prévision peut se répéter) ; sa **répartition** le partage en lignes par bénéficiaire, catégories et contexte ; un **règlement** est la part d’un mouvement réel qui paie une facture ou rembourse un avoir.
 - **Où** : `TreasuryEntry`, `TreasuryEntryLine`, `TreasuryAllocation` (`services/treasury/treasury.ts`, import de relevés : `treasury-import.ts`, prêts : `treasury-loans.ts`).
-- **Forme** : mouvement : `accountId`, `status` (`ACTUAL` / `FORECAST`), `date`, `valueDate`, `amount` signé, `categoryId`, `methodId`, `clientId` ou `counterpartyId`, `projectId`, `recurrence` / `exceptions` JSON (prévision), `realizedForecastId` / `realizedDate`. Ligne : `mode` (`AMOUNT` / `PERCENT`), `value`, `memberId` ou `relationId`, `categoryId`, `contextId`, `projectId`, `loan`. Règlement : `amount`, `documentId` ou `importedDocumentId`.
-- **Invariants** : un compte utilisé ne se supprime pas (`Restrict`), ni un document réglé ; lignes et règlements partent avec leur mouvement.
+- **Forme** : mouvement : `accountId`, `status` (`ACTUAL` / `FORECAST`), `date`, `valueDate`, `amount` signé, `categories` (ensemble, table de liaison `_TreasuryEntryCategories`), `contextId` (clé étrangère, `SetNull` ; aucun : « Quotidien »), `methodId`, `clientId` ou `counterpartyId`, `projectId`, `recurrence` / `exceptions` JSON (prévision), `realizedForecastId` / `realizedDate`. Ligne : `mode` (`AMOUNT` / `PERCENT`), `value`, `memberId` ou `relationId`, `categories` (ensemble, `_TreasuryLineCategories`), `contextId`, `projectId`, `loan`. Règlement : `amount`, `documentId` ou `importedDocumentId`.
+- **Invariants** : un compte utilisé ne se supprime pas (`Restrict`), ni un document réglé ; lignes et règlements partent avec leur mouvement ; un mouvement décomposé n’a ni catégories ni contexte à lui (sur ses lignes) ; une catégorie supprimée est retirée des ensembles (cascade des tables de liaison).
 - **Règles** : [Trésorerie](business-rules/finances/treasury.md), [Facturation](business-rules/finances/accounting.md).
 
 ### Compte, catégorie, moyen de paiement, tiers, budget
 
-- **Définition** : le **compte** (banque, caisse) qui porte les mouvements ; la **catégorie** (entrées ou sorties, en arbre) ; le **moyen de paiement** ; le **tiers** (payeur ou bénéficiaire qui n’est pas un client) ; le **budget** d’un mois pour un bénéficiaire, un contexte et une catégorie.
+- **Définition** : le **compte** (banque, caisse) qui porte les mouvements ; la **catégorie** (un seul arbre, pour les entrées comme les sorties ; un mouvement, une ligne, un budget en ont plusieurs) ; le **moyen de paiement** ; le **tiers** (payeur ou bénéficiaire qui n’est pas un client) ; le **budget** d’un mois pour un bénéficiaire, un contexte et un ensemble de catégories.
 - **Où** : `TreasuryAccount` (`services/treasury/treasury.ts`), `TreasuryCategory`, `TreasuryPaymentMethod`, `TreasuryCounterparty` (`services/treasury/treasury-settings.ts`), `TreasuryBudget` (`services/treasury/treasury-budgets.ts`).
-- **Forme** : compte : `csvMapping` JSON (colonnes de ses relevés au dernier import) ; catégorie : `direction` (`IN` / `OUT`), `parentId` ; budget : `month`, `amount`, `repeatEvery`, `repeatUntil`.
-- **Invariants** : une sous-catégorie a le sens de sa parente ; un budget part avec sa catégorie, son contexte ou sa relation (cascade).
+- **Forme** : compte : `csvMapping` JSON (colonnes de ses relevés au dernier import) ; catégorie : `parentId` (sans sens) ; budget : `month`, `amount` signé (négatif : sorties permises, positif : entrées attendues), `categories` (ensemble, `_TreasuryBudgetCategories`), `repeatEvery`, `repeatUntil` ; catégories des factures et des avoirs du profil de l’entreprise : `CompanyProfile.invoiceCategories`, `creditNoteCategories` (ensembles, `_InvoiceCategories`, `_CreditNoteCategories`).
+- **Invariants** : un budget a au moins une catégorie (vérifié par son service : la base ne peut pas le dire d’une table de liaison) ; un budget part avec son contexte ou sa relation (cascade) ; une catégorie supprimée est retirée de ses budgets, et un budget dont elle était la seule catégorie est supprimé (`deleteCategory`).
 - **Règles** : [Trésorerie](business-rules/finances/treasury.md).
 
 ## Ressources
@@ -293,6 +293,6 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : **boîte mail** lue en IMAP et envoyant en SMTP ; mail **lié** à un projet (copie gardée) ; **dossier de recherche** ; **drapeau** ; **envoi programmé**.
 - **Où** : `MailAccount` (`services/mail/accounts.ts`), `MailMessage` et `MailFolderCursor` (`services/mail/linked.ts`), `MailSearch` (`services/mail/searches.ts`), `MailLabel` (liste de réglages, `services/mail/organize.ts`), `MailMark` (`services/mail/organize.ts`), `ScheduledMail` (`services/mail/scheduled.ts`).
-- **Forme** : boîte : serveurs, mots de passe chiffrés ; mail lié : `projectId`, `messageId`, `to` / `cc` JSON ; dossier de recherche : `criteria` JSON `{ accountIds, scope, state, labelIds, unread, text }` ; envoi programmé : `status` (`PENDING`, `SENDING`, `SENT`, `FAILED`), `sendAt`.
+- **Forme** : boîte : serveurs, mots de passe chiffrés ; mail lié : `projectId`, `messageId`, `to` / `cc` JSON ; dossier de recherche : `criteria` JSON `{ accountIds, scope, state, labelIds, unread, text }` ; envoi programmé : `status` (`PENDING`, `SENDING`, `SENT`, `FAILED`), `sendAt`, `projectId` (clé étrangère, vidée quand le projet est supprimé : l’envoi part sans projet).
 - **Invariants** : un mail lié une fois par projet (`@@unique([projectId, messageId])`) ; une marque par boîte et message ; un curseur par boîte et dossier ; drapeau unique par libellé dans l’espace.
 - **Règles** : [Mails](business-rules/resources/mail.md).

@@ -1,4 +1,4 @@
-import { addDays, directionOf, monthOfDay, occurrenceDates, occurrenceKey, parisInstant, timeToMinutes, type RoutineInput } from '@ordo/shared';
+import { addDays, monthOfDay, occurrenceDates, occurrenceKey, parisInstant, timeToMinutes, type RoutineInput } from '@ordo/shared';
 import { prisma } from '../../src/db';
 import type { Place } from '../../src/generated/prisma/client';
 import { postponeCalendarEvent, setEventCalledOff, updateCalendarEvent } from '../../src/services/calendar/calendar-events';
@@ -443,19 +443,19 @@ export async function loadTreasurySettings(space: DemoWorkspace): Promise<Treasu
   const accounts = new Map<string, string>();
   for (const account of space.treasury.accounts) accounts.set(account.key, (await createAccount({ label: account.label, openingBalance: account.opening, openingDate: account.openedOn })).id);
   const { ids, category } = treasuryCategoryMaker();
-  for (const item of space.treasury.categories) await category(item.label, item.direction, item.parent);
+  for (const item of space.treasury.categories) await category(item.label, item.parent);
   const methods = new Map<string, string>();
   for (const method of space.treasury.methods) methods.set(method.label, (await createPaymentMethod(method)).id);
   const counterparties = new Map<string, string>();
   for (const name of space.treasury.counterparties) counterparties.set(name, (await createCounterparty({ name, note: null })).id);
-  return { accounts, category: (label, direction) => ids.get(`${direction}:${label}`) ?? null, methods, counterparties };
+  return { accounts, categoryIds: (label) => (ids.has(label) ? [ids.get(label)!] : []), methods, counterparties };
 }
 
 /** Settings of the treasury a workspace's loader made: accounts, categories, payment methods, counterparties. */
 export interface TreasurySettings {
   accounts: Map<string, string>;
-  /** Category by label and direction (« IN » or « OUT »). */
-  category: (label: string, direction: 'IN' | 'OUT') => string | null;
+  /** Category of a label, as a set (empty when unknown). */
+  categoryIds: (label: string) => string[];
   methods: Map<string, string>;
   counterparties: Map<string, string>;
 }
@@ -478,8 +478,7 @@ export async function loadTreasury(space: DemoWorkspace, refs: Refs, settings: T
   }
   const entries = new Map<string, string>();
   for (const entry of space.entries) {
-    const direction = directionOf(entry.amount);
-    const categoryId = settings.category(entry.category, direction);
+    const categoryIds = settings.categoryIds(entry.category);
     const recurrence = entry.monthly ? rule({ frequency: 'MONTHLY', interval: entry.monthly, monthlyMode: 'DAY' }) : null;
     const created = await createEntry({
       ...EMPTY_ENTRY,
@@ -488,7 +487,7 @@ export async function loadTreasury(space: DemoWorkspace, refs: Refs, settings: T
       date: entry.date,
       label: entry.label,
       amount: entry.amount,
-      categoryId,
+      categoryIds,
       methodId: entry.method ? idOf(settings.methods, entry.method, 'moyen de paiement') : null,
       counterpartyId: entry.counterparty ? idOf(settings.counterparties, entry.counterparty, 'tiers') : null,
       clientId: entry.client ? idOf(refs.clients, entry.client, 'client') : null,
@@ -503,7 +502,7 @@ export async function loadTreasury(space: DemoWorkspace, refs: Refs, settings: T
         relationId: line.relation ? idOf(refs.relations, line.relation, 'relation') : null,
         loan: line.loan ?? false,
         contextId: line.context ? idOf(refs.contexts, line.context, 'contexte') : null,
-        categoryId,
+        categoryIds,
         libraryDocumentIds: (line.documents ?? []).map((key) => idOf(documents, key, 'document')),
       })),
     });
@@ -512,12 +511,13 @@ export async function loadTreasury(space: DemoWorkspace, refs: Refs, settings: T
     if (recurrence) for (const day of occurrenceDates(recurrence, entry.date, entry.date, addDays(today, -1))) await realizeForecast(created.id, day, { date: day, amount: entry.amount });
   }
   for (const budget of space.budgets) {
-    const categoryId = settings.category(budget.category, budget.direction ?? 'OUT');
-    if (!categoryId) throw new Error(`Données de démo : catégorie « ${budget.category} » inconnue.`);
+    const categoryIds = settings.categoryIds(budget.category);
+    if (!categoryIds.length) throw new Error(`Données de démo : catégorie « ${budget.category} » inconnue.`);
     await createBudget({
       month: monthOfDay(budget.from),
-      categoryId,
-      amount: budget.amount,
+      categoryIds,
+      // Money in expected: positive; money out allowed: negative.
+      amount: budget.direction === 'IN' ? budget.amount : -budget.amount,
       memberId: budget.member ? (peopleIds(refs, [budget.member])[0] ?? null) : null,
       relationId: budget.relation ? idOf(refs.relations, budget.relation, 'relation') : null,
       contextId: budget.context ? idOf(refs.contexts, budget.context, 'contexte') : null,

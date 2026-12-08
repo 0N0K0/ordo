@@ -1,10 +1,13 @@
 import {
   addDays,
+  categorySetKey,
   type ChartConfig,
   type ChartDimension,
   type ChartGroupDimension,
   type ChartMeasure,
+  CATEGORY_DETAIL,
   EVERYDAY_CONTEXT,
+  lineageOf,
   mapById,
   offsetLinkedMovements,
   round2,
@@ -27,7 +30,7 @@ import type {
   TreasuryProjection,
   TreasuryRelation,
 } from '../../treasury/api';
-import { categoryLineage, categoryPathLineage } from '../../treasury/lib/categories';
+import { categoryPaths, categorySetItems } from '../../treasury/lib/categories';
 import { aggregate, bucketLabel, bucketOf, nextBucket, none, periodRange, type ChartData, type ChartRecord, type Key } from './aggregate';
 import { DIRECTION_PLURALS } from '../../treasury/lib/direction';
 import { parseTaggedKey, taggedKey } from '../../../lib/tagged-key';
@@ -296,9 +299,10 @@ export function documentChartData(
 interface ChartMovement {
   date: string;
   amount: number;
-  category: string | null;
-  /** Paths (then names, of filters saved before the paths) of its category and of its parents (filters keep sub-categories). */
-  lineage: string[];
+  /** Its categories (a set). */
+  categoryIds: string[];
+  /** Expected movement: the kind of what is expected (« Prévision », « Factures à encaisser »…), its group of the categories. */
+  kind: string | null;
   accountId: string | null;
   projectId: string | null;
   /** Member of the line (split entries), null when none. */
@@ -311,11 +315,34 @@ interface ChartMovement {
 }
 
 /**
+ * Values of the field « Détail d’une catégorie » of a movement having the category detailed: one per combination of its
+ * other categories (« Maison + Informatique »), « X seul » without any other one. The values of the movements having
+ * that category add up to its total.
+ * @param {readonly string[]} categoryIds Categories of the movement (the one detailed among them).
+ * @param {string} detailId Category detailed.
+ * @param {ReadonlyMap<string, string>} paths Full path of each category, by id (`categoryPaths`).
+ * @returns {Key[]} Its value.
+ */
+export function categoryDetailKeys(categoryIds: readonly string[], detailId: string, paths: ReadonlyMap<string, string>): Key[] {
+  const others = categorySetItems(
+    paths,
+    categoryIds.filter((id) => id !== detailId),
+  );
+  if (!others.length) {
+    const alone = `${paths.get(detailId) ?? ''} seul`;
+    return [{ key: '', label: alone, order: '' }];
+  }
+  const label = others.map((item) => item.label).join(' + ');
+  return [{ key: categorySetKey(others.map((item) => item.id)), label, order: label }];
+}
+
+/**
  * Data of a treasury chart: actual movements (and expected ones when asked) measured in net amount, money in,
  * money out or number; or the balance over time. Linked money in and out of a same bucket of the period offset
  * each other (amounts only, not the number of movements), line by line for a split entry. A split entry counts as
- * its lines (member, category, project, context of each) and what they leave (no category, context planned on its
- * day).
+ * its lines (member, categories, project, context of each) and what they leave (no category, everyday spending).
+ * A movement counts in full, signed, in each of its categories; detailing a category (« Détail d’une catégorie »),
+ * only the movements having it are counted, one value per combination of their other categories.
  * @param {object} input Data.
  * @param {TreasuryEntry[]} input.entries Entries of the period.
  * @param {TreasuryCategory[]} input.categories Treasury categories.
@@ -362,19 +389,23 @@ export function treasuryChartData({
       ? projection.items
           // Future actual entries are in the entries already.
           .filter((item: ProjectionItem) => item.kind !== 'ACTUAL')
-          .map((item: ProjectionItem) => ({
-            date: item.date,
-            amount: item.amount,
-            category: PROJECTION_KINDS[item.kind] ?? null,
-            lineage: PROJECTION_KINDS[item.kind] ? [PROJECTION_KINDS[item.kind]] : [],
-            accountId: item.accountId ?? null,
-            projectId: null,
-            memberId: null,
-            contextId: null,
-            forecast: true,
-          }))
+          // By context, as the budgets count it: a forecast in its own, a split one by its lines (what they leave in none).
+          .flatMap((item: ProjectionItem) =>
+            item.parts.map((part) => ({
+              date: item.date,
+              amount: part.amount,
+              categoryIds: [],
+              kind: PROJECTION_KINDS[item.kind] ?? null,
+              accountId: item.accountId ?? null,
+              projectId: null,
+              memberId: null,
+              contextId: part.contextId ?? null,
+              forecast: true,
+            })),
+          )
       : [];
   const categoryById = mapById(categories);
+  const paths = categoryPaths(categories);
   const actual = entries.filter((entry) => entry.status === 'ACTUAL');
   /** A part of an actual entry: one of its lines, or what they leave (the whole entry when it has none). */
   interface Part {
@@ -387,13 +418,7 @@ export function treasuryChartData({
   const parts: Part[] = [];
   for (const entry of actual) {
     const date = entry.date;
-    const base = { date, accountId: entry.accountId, forecast: false };
-    // By its full path (two sub-categories of the same name stay apart); the filters match a path of it or, saved before
-    // the paths, a name of it.
-    const category = (categoryId: string | null) => {
-      const paths = categoryPathLineage(categoryById, categoryId);
-      return { category: paths[0] ?? null, lineage: [...paths, ...categoryLineage(categoryById, categoryId)] };
-    };
+    const base = { date, accountId: entry.accountId, forecast: false, kind: null };
     const { amounts, remainder } = splitAmounts(entry.amount, entry.lines);
     const own: Part[] = entry.lines.map((line, index) => ({
       id: taggedKey('line', line.id),
@@ -401,7 +426,7 @@ export function treasuryChartData({
       movement: {
         ...base,
         ...(line.date ? { date: line.date } : {}),
-        ...category(line.categoryId ?? null),
+        categoryIds: line.categoryIds,
         amount: fromCents(amounts[index]),
         projectId: line.projectId ?? null,
         memberId: line.memberId ?? null,
@@ -413,7 +438,15 @@ export function treasuryChartData({
     if (remainder !== 0 || !entry.lines.length) {
       own.push({
         id: taggedKey('entry', entry.id),
-        movement: { ...base, ...category(entry.categoryId ?? null), amount: fromCents(remainder), projectId: entry.projectId ?? null, memberId: null, contextId: null },
+        // What the lines leave: everyday spending; the whole entry: its own context.
+        movement: {
+          ...base,
+          categoryIds: entry.lines.length ? [] : entry.categoryIds,
+          amount: fromCents(remainder),
+          projectId: entry.projectId ?? null,
+          memberId: null,
+          contextId: entry.lines.length ? null : (entry.contextId ?? null),
+        },
         linkedIds: [...entry.linkedEntries.map((linked) => taggedKey('entry', linked.id)), ...entry.linkedByLines.map((linked) => taggedKey('line', linked.id))],
       });
     }
@@ -444,6 +477,13 @@ export function treasuryChartData({
             period: config.type === 'donut' ? 'all' : bucketOf(part.movement.date, config.bucket),
           })),
         );
+  // A filter on categories keeps their sub-categories: a movement is kept when one of its categories, or one of their
+  // parents, is chosen.
+  const chosen = new Set(filter.categories);
+  const chosenIn = (movement: ChartMovement) => movement.categoryIds.some((id) => lineageOf(categoryById, id).some((category) => chosen.has(category.id)));
+  // Detailing a category: the movements having it only.
+  const detailId = filter.detailCategoryId;
+  const detailed = config.dimension === CATEGORY_DETAIL || config.series === CATEGORY_DETAIL;
   const movements: ChartMovement[] = [
     ...parts
       .map((part) => ({ ...part.movement, amount: remaining?.get(part.id) ?? part.movement.amount }))
@@ -454,7 +494,8 @@ export function treasuryChartData({
     (movement) =>
       (filter.direction === 'all' || (filter.direction === 'in' ? movement.amount > 0 : movement.amount < 0)) &&
       (!filter.accountIds.length || (movement.accountId !== null && filter.accountIds.includes(movement.accountId))) &&
-      (!filter.categories.length || movement.lineage.some((name) => filter.categories.includes(name))) &&
+      (!chosen.size || chosenIn(movement)) &&
+      (!detailed || (detailId !== null && movement.categoryIds.includes(detailId))) &&
       (!projects || (movement.projectId !== null && projects.has(movement.projectId))),
   );
   const accountById = mapById(accounts);
@@ -465,16 +506,14 @@ export function treasuryChartData({
     day: () => movement.date,
     keys: (dimension: ChartGroupDimension): Key[] => {
       switch (dimension) {
-        case 'category':
-          return movement.category
-            ? [
-                {
-                  key: movement.category,
-                  label: movement.category,
-                  order: movement.category,
-                },
-              ]
-            : none('Sans catégorie');
+        case 'category': {
+          // In full in each of its categories, by its full path (two sub-categories of the same name stay apart).
+          const items = categorySetItems(paths, movement.categoryIds);
+          if (items.length) return items.map((item) => ({ key: item.id, label: item.label, order: item.label }));
+          return movement.kind ? [{ key: movement.kind, label: movement.kind, order: movement.kind }] : none('Sans catégorie');
+        }
+        case 'categoryDetail':
+          return detailId ? categoryDetailKeys(movement.categoryIds, detailId, paths) : none('—');
         case 'account': {
           const account = movement.accountId ? accountById.get(movement.accountId) : undefined;
           return account ? [{ key: account.id, label: account.label, order: account.label }] : none('Sans compte');

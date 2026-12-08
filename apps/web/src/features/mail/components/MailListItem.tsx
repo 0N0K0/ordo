@@ -25,9 +25,9 @@ interface MailListItemProps {
   ownAddresses: ReadonlySet<string>;
   /** The mail is open in the reader. */
   active: boolean;
-  /** The mail is ticked for the actions on the selection. */
-  ticked: boolean;
-  onTick: (ticked: boolean) => void;
+  /** The mail is ticked for the actions on the selection. Optional (no check box: a list without selection). */
+  ticked?: boolean;
+  onTick?: (ticked: boolean) => void;
   onOpen: () => void;
   /** Dragging the mail to a folder (`components/dnd`): its drag id and what it carries. Optional (not draggable). */
   drag?: { id: string; data: Record<string, unknown> };
@@ -36,7 +36,7 @@ interface MailListItemProps {
 }
 
 /**
- * Row of a mail list: check box, « Traité » mark, correspondent, flags, paperclip, date and subject; bold while
+ * Row of a mail list: check box (when it can be ticked), « Traité » mark, correspondent, flags, paperclip, date and subject; bold while
  * unread, set back once done. A click or Enter opens it.
  * @param {MailListItemProps} props Component props.
  * @returns {JSX.Element} Row.
@@ -62,14 +62,16 @@ export function MailListItem({ message, labels, ownAddresses, active, ticked, on
       }}
     >
       <Group gap="xs" wrap="nowrap" align="flex-start">
-        <Checkbox
-          size="xs"
-          mt={3}
-          aria-label={`Sélectionner « ${message.subject} »`}
-          checked={ticked}
-          onClick={(event) => event.stopPropagation()}
-          onChange={(event) => onTick(event.currentTarget.checked)}
-        />
+        {onTick && (
+          <Checkbox
+            size="xs"
+            mt={3}
+            aria-label={`Sélectionner « ${message.subject} »`}
+            checked={ticked ?? false}
+            onClick={(event) => event.stopPropagation()}
+            onChange={(event) => onTick(event.currentTarget.checked)}
+          />
+        )}
         <Box style={{ flex: 1, minWidth: 0 }}>
           <Group justify="space-between" wrap="nowrap" gap="xs">
             <Group gap={4} wrap="nowrap" style={{ minWidth: 0 }}>

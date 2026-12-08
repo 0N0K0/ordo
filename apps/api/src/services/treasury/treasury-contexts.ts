@@ -7,7 +7,7 @@ import { countOf } from '@ordo/shared';
  * Contexts of the treasury as kinds of éphémérides: a kind « Sert de contexte au budget » is a context in its
  * workspace, in every workspace of the user when « Partagé entre espaces » (the same access as the slot conditions
  * naming the schedules of another workspace). Each workspace where it is one has a row of its own, which its
- * lines and budgets name; the kind holds the label, color, image, position and archiving.
+ * entries, lines and budgets name; the kind holds the label, color, image, position and archiving.
  */
 
 /** Budget fields of a kind. */
@@ -28,8 +28,8 @@ async function contextWorkspaces(type: { workspaceId: string } & KindContext): P
 }
 
 /**
- * Refuses a change of the budget fields of a kind that would take its context from a workspace where lines or budgets
- * have it (they would lose it): « Sert de contexte au budget » turned off, or « Partagé entre espaces » turned off.
+ * Refuses a change of the budget fields of a kind that would take its context from a workspace where entries, lines
+ * or budgets have it (they would lose it): « Sert de contexte au budget » turned off, or « Partagé entre espaces » turned off.
  * @param {string} typeId Kind.
  * @param {KindContext} next Budget fields as they would be saved.
  * @returns {Promise<void>}
@@ -40,13 +40,13 @@ export async function assertKindContextsKept(typeId: string, next: KindContext):
   const kept = new Set(await contextWorkspaces({ workspaceId: type.workspaceId, ...next }));
   const dropped = await unscopedPrisma.treasuryContext.findMany({
     where: { scheduleTypeId: typeId, workspaceId: { notIn: [...kept] } },
-    select: { workspace: { select: { label: true } }, _count: { select: { lines: true, budgets: true } } },
+    select: { workspace: { select: { label: true } }, _count: { select: { entries: true, lines: true, budgets: true } } },
   });
-  const used = dropped.find((context) => context._count.lines + context._count.budgets > 0);
+  const used = dropped.find((context) => context._count.entries + context._count.lines + context._count.budgets > 0);
   if (used)
     throw clientError(
       'BAD_USER_INPUT',
-      `Ce contexte a ${countOf(used._count.lines, 'ligne')} et ${countOf(used._count.budgets, 'budget')} dans l’espace « ${used.workspace.label} » : il le reste (archivez plutôt le type).`,
+      `Ce contexte a ${countOf(used._count.entries, 'mouvement')}, ${countOf(used._count.lines, 'ligne')} et ${countOf(used._count.budgets, 'budget')} dans l’espace « ${used.workspace.label} » : il le reste (archivez plutôt le type).`,
     );
 }
 

@@ -23,7 +23,10 @@ export interface EntryValues extends Record<string, unknown> {
   direction: 'IN' | 'OUT';
   /** Positive; signed by the direction when saved. */
   amount: number;
-  categoryId: string | null;
+  /** Its categories, a set (none on a split entry: on its lines). */
+  categoryIds: string[];
+  /** Its context; none: everyday spending (none on a split entry: on its lines). */
+  contextId: string | null;
   methodId: string | null;
   /** Payer or payee: a client or a counterparty (fields of the schema, so that they are validated). */
   clientId: string | null;
@@ -57,7 +60,8 @@ export function entryValues(entry: TreasuryEntry | ForecastEntry | undefined, de
     label: entry?.label ?? '',
     direction: entry ? directionOf(entry.amount) : 'IN',
     amount: Math.abs(entry?.amount ?? 0),
-    categoryId: entry?.categoryId ?? null,
+    categoryIds: entry?.categoryIds ?? [],
+    contextId: entry?.contextId ?? null,
     methodId: entry?.methodId ?? null,
     clientId: entry?.clientId ?? null,
     counterpartyId: entry?.counterpartyId ?? null,
@@ -86,7 +90,7 @@ export function entryValues(entry: TreasuryEntry | ForecastEntry | undefined, de
         relationId: line.relationId ?? null,
         loan: line.loan,
         date: line.date || null,
-        categoryId: line.categoryId ?? null,
+        categoryIds: line.categoryIds,
         contextId: line.contextId ?? null,
         projectId: line.projectId ?? null,
         libraryDocumentIds: line.documents.filter((document) => document.source === 'LIBRARY').map((document) => document.id),
@@ -110,8 +114,8 @@ export function entryValues(entry: TreasuryEntry | ForecastEntry | undefined, de
 }
 
 /**
- * Change of an entry whose lines are replaced. Getting its first lines, it is split: its category and project go to
- * them, its supporting documents and links to the first (a split entry holds them on its lines, not on itself).
+ * Change of an entry whose lines are replaced. Getting its first lines, it is split: its categories and its context
+ * (to the lines that have none) and its project go to them, its supporting documents and links to the first (a split entry holds them on its lines, not on itself).
  * @param {EntryValues} values Values of the entry.
  * @param {LineValues[]} lines New lines.
  * @param {LineLink[]} linked Entries linked to the entry, as links of a line.
@@ -122,11 +126,13 @@ export function linesChange(values: EntryValues, lines: LineValues[], linked: Li
   return {
     lines: lines.map((line, index) => ({
       ...line,
-      categoryId: line.categoryId ?? values.categoryId,
+      categoryIds: line.categoryIds.length ? line.categoryIds : values.categoryIds,
+      contextId: line.contextId ?? values.contextId,
       projectId: line.projectId ?? values.projectId,
       ...(index === 0 ? { libraryDocumentIds: values.libraryDocumentIds, projectResourceIds: values.projectResourceIds, linkedEntryIds: values.linkedEntryIds, links: linked } : {}),
     })),
-    categoryId: null,
+    categoryIds: [],
+    contextId: null,
     projectId: null,
     libraryDocumentIds: [],
     projectResourceIds: [],

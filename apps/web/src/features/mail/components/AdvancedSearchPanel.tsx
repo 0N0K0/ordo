@@ -12,8 +12,11 @@ import { ActionButton } from '../../../components/actions/ActionButton';
 type Where = 'folder' | 'account' | 'everywhere';
 
 interface AdvancedSearchPanelProps {
-  accountId: string;
-  folder: string;
+  /**
+   * Account and folder shown, the place searched by default. Optional (none: the mails of a project, searched in every
+   * folder of every account it has mails of; no choice of place).
+   */
+  place?: { accountId: string; folder: string };
   /** Criteria applied (to edit them again), or null. */
   value: MailSearchCriteria | null;
   onSearch: (criteria: MailSearchCriteria) => void;
@@ -24,22 +27,24 @@ interface AdvancedSearchPanelProps {
 
 /**
  * Advanced search: sender, recipient, subject, body, period, attachment, unread, flags, done state; in the folder
- * shown, every folder of its account or every account. The search can be saved as a search folder.
+ * shown, every folder of its account or every account (the mails of a project: all of them). The search can be saved
+ * as a search folder.
  * @param {AdvancedSearchPanelProps} props Component props.
  * @returns {JSX.Element} Panel.
  */
-export function AdvancedSearchPanel({ accountId, folder, value, onSearch, onClear, onSave }: AdvancedSearchPanelProps) {
+export function AdvancedSearchPanel({ place, value, onSearch, onClear, onSave }: AdvancedSearchPanelProps) {
   const { data: labels } = useMailLabels();
-  const [criteria, setCriteria] = useState<MailSearchCriteria>(value ?? { ...EMPTY_MAIL_SEARCH, accountIds: [accountId], scope: 'folder', folder });
+  const [criteria, setCriteria] = useState<MailSearchCriteria>(value ?? (place ? { ...EMPTY_MAIL_SEARCH, accountIds: [place.accountId], scope: 'folder', folder: place.folder } : { ...EMPTY_MAIL_SEARCH, scope: 'all' }));
   const where: Where = criteria.scope === 'folder' ? 'folder' : criteria.accountIds.length ? 'account' : 'everywhere';
   const set = (changes: Partial<MailSearchCriteria>) => setCriteria((current) => ({ ...current, ...changes }));
 
   /**
    * Changes where the search looks.
+   * @param {{ accountId: string, folder: string }} shown Account and folder shown.
    * @param {Where} next Place.
    * @returns {void}
    */
-  const setWhere = (next: Where) =>
+  const setWhere = ({ accountId, folder }: { accountId: string; folder: string }, next: Where) =>
     set(
       next === 'folder'
         ? { accountIds: [accountId], scope: 'folder', folder }
@@ -57,16 +62,18 @@ export function AdvancedSearchPanel({ accountId, folder, value, onSearch, onClea
         }}
       >
         <Stack gap="xs">
-          <SegmentedControl
-            size="xs"
-            data={[
-              { value: 'folder', label: 'Ce dossier' },
-              { value: 'account', label: 'Toute la boîte' },
-              { value: 'everywhere', label: 'Toutes les boîtes' },
-            ]}
-            value={where}
-            onChange={(next) => setWhere(next as Where)}
-          />
+          {place && (
+            <SegmentedControl
+              size="xs"
+              data={[
+                { value: 'folder', label: 'Ce dossier' },
+                { value: 'account', label: 'Toute la boîte' },
+                { value: 'everywhere', label: 'Toutes les boîtes' },
+              ]}
+              value={where}
+              onChange={(next) => setWhere(place, next as Where)}
+            />
+          )}
           <SimpleGrid cols={2} spacing="xs">
             <TextInput size="xs" label="De" placeholder="Nom ou adresse" value={criteria.from} onChange={(event) => set({ from: event.currentTarget.value })} />
             <TextInput size="xs" label="À" placeholder="Nom ou adresse" value={criteria.to} onChange={(event) => set({ to: event.currentTarget.value })} />
@@ -99,7 +106,7 @@ export function AdvancedSearchPanel({ accountId, folder, value, onSearch, onClea
             <Switch size="xs" label="Avec pièce jointe" checked={criteria.attachments} onChange={(event) => set({ attachments: event.currentTarget.checked })} />
           </Group>
           <Text size="xs" c="dimmed">
-            Les 200 mails les plus récents de chaque dossier sont examinés.
+            {place ? 'Les 200 mails les plus récents de chaque dossier sont examinés (les 200 plus anciens triés « Plus anciens »).' : 'Tous les mails du projet sont examinés.'}
           </Text>
           <Group justify="space-between" gap="xs">
             <ActionButton priority="tertiary" icon={<FloppyDiskIcon aria-hidden />} onClick={() => onSave(criteria)}>

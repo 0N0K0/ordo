@@ -15,7 +15,6 @@ import {
   readPhones,
   readReminders,
   REMINDER_DELAY_DAYS,
-  TREASURY_DIRECTIONS,
   TREASURY_ENTRY_STATUSES,
   TREASURY_LINE_MODES,
   type TreasuryAccountInput,
@@ -42,13 +41,14 @@ import { BY_POSITION, BY_POSITION_NAME } from '../../services/core/ordering';
 import type { TreasuryAccount } from '../../generated/prisma/client';
 import { batchedBy } from '../batch';
 import { builder, type InputFields } from '../builder';
-import { LabelColorInput } from '../label-inputs';
+import { LabelColorInput, treeItemObject } from '../label-inputs';
 import { parisToday } from '../../today';
 import { fromDecimal } from '../../services/core/decimal';
 import { attachmentUrl } from '../../services/core/attachments';
 import { LINKED_DOCUMENTS, LinkedDocumentRef, linkedDocuments } from '../document-fields';
 import { unchecked } from '../unchecked';
 import { patchOf } from '../patch-input';
+import { relationIds } from '../relation-fields';
 
 // Balances are computed once per request for all documents (lists show many of them).
 const documentCache = new WeakMap<object, Promise<Map<string, tracking.DocumentBalance>>>();
@@ -77,12 +77,11 @@ function importedBalancesOf(ctx: object): Promise<Map<string, tracking.DocumentB
 const ScopeEnum = builder.enumType('DocumentStatusScope', { values: DOCUMENT_STATUS_SCOPES });
 const CategoryEnum = builder.enumType('DocumentStatusCategory', { values: DOCUMENT_STATUS_CATEGORIES });
 const EntryStatusEnum = builder.enumType('TreasuryEntryStatus', { values: TREASURY_ENTRY_STATUSES });
-const DirectionEnum = builder.enumType('TreasuryDirection', { values: TREASURY_DIRECTIONS });
 
 const LineModeEnum = builder.enumType('TreasuryLineMode', { values: TREASURY_LINE_MODES });
 
 builder.prismaObject('TreasuryEntryLine', {
-  description: 'Part of a split entry: for a member, in a category and a context (none: everyday spending).',
+  description: 'Part of a split entry: for a member, in categories and a context (none: everyday spending).',
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label', { nullable: true }),
@@ -92,7 +91,7 @@ builder.prismaObject('TreasuryEntryLine', {
     relationId: t.exposeID('relationId', { nullable: true, description: 'Relation it is for, instead of a member.' }),
     loan: t.exposeBoolean('loan', { description: 'Loan with the relation: money out lends (or repays), money in borrows (or is repaid).' }),
     date: t.expose('date', { type: 'Date', nullable: true, description: 'Own day of the line (deferred debit card); none: the day of the entry.' }),
-    categoryId: t.exposeID('categoryId', { nullable: true }),
+    categoryIds: t.idList(relationIds('categories', 'Its categories, a set.')),
     contextId: t.exposeID('contextId', { nullable: true }),
   }),
 });
@@ -147,6 +146,9 @@ builder.prismaObject('TreasuryContext', {
     iconUrl: t.string({ nullable: true, description: 'Image of its kind (none: its initials on its color).', select: { scheduleType: { select: { iconId: true } } }, resolve: (context) => iconUrl(context.scheduleType.iconId) }),
     position: t.int({ select: { scheduleType: { select: { position: true } } }, resolve: (context) => context.scheduleType.position }),
     archived: t.boolean({ description: 'Its kind is archived.', select: { scheduleType: { select: { archivedAt: true } } }, resolve: (context) => context.scheduleType.archivedAt !== null }),
+    entryCount: t.relationCount('entries', { description: 'Entries (not split) having it.' }),
+    lineCount: t.relationCount('lines', { description: 'Lines of split entries having it.' }),
+    budgetCount: t.relationCount('budgets', { description: 'Budgets having it.' }),
     workspaceLabel: t.string({
       nullable: true,
       description: 'Workspace of a kind shared by another workspace; none: a kind of this one.',
@@ -157,15 +159,15 @@ builder.prismaObject('TreasuryContext', {
 });
 
 builder.prismaObject('TreasuryBudget', {
-  description: 'Budget of a month (possibly repeated) for a member (none: the app user), a context (none: everyday) and a category.',
+  description: 'Budget of a month (possibly repeated) for a member (none: the app user), a context (none: everyday) and a set of categories.',
   fields: (t) => ({
     id: t.exposeID('id'),
     month: t.string({ description: 'First month, YYYY-MM.', resolve: (budget) => monthOfDate(budget.month) }),
     memberId: t.exposeID('memberId', { nullable: true }),
     relationId: t.exposeID('relationId', { nullable: true }),
     contextId: t.exposeID('contextId', { nullable: true }),
-    categoryId: t.exposeID('categoryId'),
-    amount: t.float({ resolve: (budget) => fromDecimal(budget.amount) }),
+    categoryIds: t.idList(relationIds('categories', 'Its categories (at least one): it counts the movements having all of them.')),
+    amount: t.float({ description: 'Signed: negative for money out allowed, positive for money in expected.', resolve: (budget) => fromDecimal(budget.amount) }),
     repeatEvery: t.exposeInt('repeatEvery', { nullable: true, description: 'Every n months; none: that month only.' }),
     repeatUntil: t.string({ nullable: true, description: 'Last month, YYYY-MM; none: no end.', resolve: (budget) => (budget.repeatUntil ? monthOfDate(budget.repeatUntil) : null) }),
   }),
@@ -178,8 +180,8 @@ const BudgetReportRowRef = builder.objectRef<budgets.BudgetReportRow>('TreasuryB
     memberId: t.exposeID('memberId', { nullable: true, description: 'None for a relation.' }),
     relationId: t.exposeID('relationId', { nullable: true }),
     contextId: t.exposeID('contextId', { nullable: true }),
-    categoryId: t.exposeID('categoryId', { nullable: true }),
-    budget: t.float({ description: 'Positive.', resolve: (row) => fromCents(row.budget) }),
+    categoryIds: t.exposeIDList('categoryIds', { description: 'Categories of the budget, or of what is out of budget (a set, possibly empty).' }),
+    budget: t.float({ description: 'Signed: negative for money out allowed, positive for money in expected (0 out of budget).', resolve: (row) => fromCents(row.budget) }),
     actual: t.float({ description: 'Signed sum of the actual movements.', resolve: (row) => fromCents(row.actual) }),
     forecast: t.float({ description: 'Signed sum of the forecast movements.', resolve: (row) => fromCents(row.forecast) }),
     budgeted: t.exposeBoolean('budgeted', { description: 'False: out of budget.' }),
@@ -223,8 +225,8 @@ const BudgetInput = builder.inputType('TreasuryBudgetInput', {
     memberId: t.id(),
     relationId: t.id(),
     contextId: t.id(),
-    categoryId: t.id({ required: true }),
-    amount: t.float({ required: true }),
+    categoryIds: t.idList({ required: true }),
+    amount: t.float({ required: true, description: 'Signed: negative for money out allowed, positive for money in expected.' }),
     repeatEvery: t.int(),
     repeatUntil: t.string({ description: 'YYYY-MM.' }),
   }),
@@ -237,24 +239,22 @@ const BudgetPatch = builder.inputType('TreasuryBudgetPatch', {
     memberId: t.id({ description: 'Null: the app user (unless for a relation).' }),
     relationId: t.id(),
     contextId: t.id({ description: 'Null: everyday spending.' }),
-    categoryId: t.id(),
-    amount: t.float(),
+    categoryIds: t.idList({ description: 'At least one.' }),
+    amount: t.float({ description: 'Signed.' }),
     repeatEvery: t.int({ description: 'Null: that month only.' }),
     repeatUntil: t.string({ description: 'YYYY-MM; null: no end.' }),
   }),
 });
 
-builder.prismaObject('TreasuryCategory', {
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    label: t.exposeString('label'),
-    color: t.exposeString('color', { nullable: true }),
-    direction: t.field({ type: DirectionEnum, resolve: (category) => category.direction }),
-    parentId: t.exposeID('parentId', { nullable: true }),
-    position: t.exposeInt('position', { description: 'Manual order among its siblings.' }),
-    entryCount: t.relationCount('entries'),
-  }),
-});
+/** Budgets a category is the only category of, for every category of a request at once. */
+const soleBudgetCountOf = batchedBy(settings.soleBudgetCounts);
+treeItemObject('TreasuryCategory', { description: 'Category of the treasury entries, lines and budgets (one tree, for money in and out alike).', positionDescription: 'Manual order among its siblings.' });
+builder.prismaObjectFields('TreasuryCategory', (t) => ({
+  entryCount: t.relationCount('entries', { description: 'Entries having it.' }),
+  lineCount: t.relationCount('lines', { description: 'Lines of split entries having it.' }),
+  budgetCount: t.relationCount('budgets', { description: 'Budgets having it.' }),
+  soleBudgetCount: t.int({ description: 'Budgets it is the only category of: deleted with it.', resolve: (category, _args, ctx) => soleBudgetCountOf(ctx, category.id) }),
+}));
 
 builder.prismaObject('TreasuryPaymentMethod', {
   fields: (t) => ({
@@ -401,7 +401,8 @@ builder.prismaObject('TreasuryEntry', {
     valueDate: t.expose('valueDate', { type: 'Date' }),
     label: t.exposeString('label'),
     amount: t.float({ resolve: (entry) => fromDecimal(entry.amount) }),
-    categoryId: t.exposeID('categoryId', { nullable: true }),
+    categoryIds: t.idList(relationIds('categories', 'Its categories, a set (a split entry has them on its lines).')),
+    contextId: t.exposeID('contextId', { nullable: true, description: 'Its context; none: everyday spending (a split entry has its contexts on its lines).' }),
     methodId: t.exposeID('methodId', { nullable: true }),
     methodLabel: t.string({ nullable: true, select: { method: { select: { label: true } } }, resolve: (entry) => entry.method?.label ?? null }),
     clientId: t.exposeID('clientId', { nullable: true }),
@@ -590,6 +591,14 @@ builder.prismaObjectFields('ImportedDocument', (t) => ({
   payments: t.relation('allocations'),
 }));
 
+const ProjectionPartRef = builder.objectRef<treasury.ProjectionPart>('TreasuryProjectionPart').implement({
+  description: 'Part of an expected movement in a context, as the budgets count it.',
+  fields: (t) => ({
+    amount: t.float({ description: 'Signed.', resolve: (part) => fromCents(part.amount) }),
+    contextId: t.exposeID('contextId', { nullable: true, description: 'None: everyday spending.' }),
+  }),
+});
+
 const ProjectionItem = builder.objectRef<treasury.ProjectionItem>('TreasuryProjectionItem').implement({
   fields: (t) => ({
     date: t.exposeString('date', { description: 'Expected date, YYYY-MM-DD (overdue items: today).' }),
@@ -606,6 +615,7 @@ const ProjectionItem = builder.objectRef<treasury.ProjectionItem>('TreasuryProje
     occurrenceDate: t.exposeString('occurrenceDate', { nullable: true, description: 'Day of the rule of an occurrence of a forecast or a recurring invoice (what its exception is written on), YYYY-MM-DD.' }),
     accountId: t.exposeID('accountId', { nullable: true }),
     archived: t.exposeBoolean('archived', { description: 'Its entry or document is archived (it still counts in the balances).' }),
+    parts: t.field({ type: [ProjectionPartRef], description: 'Its amount by context: an entry not split in its own, a split one by its lines (what they leave in none), a document in none.', resolve: (item) => item.parts }),
   }),
 });
 
@@ -656,7 +666,7 @@ const LineInput = builder.inputType('TreasuryEntryLineInput', {
     mode: t.field({ type: LineModeEnum, required: true }),
     value: t.float({ required: true }),
     memberId: t.id(),
-    categoryId: t.id(),
+    categoryIds: t.idList(),
     contextId: t.id(),
     projectId: t.id(),
     libraryDocumentIds: t.idList(),
@@ -680,7 +690,8 @@ const entryFields = <R extends boolean>(t: InputFields, required: R) => ({
   valueDate: t.field({ type: 'Date', description: 'The execution date when omitted (null in a change).' }),
   label: t.string({ required }),
   amount: t.float({ required, description: 'Signed: money in positive, money out negative.' }),
-  categoryId: t.id(),
+  categoryIds: t.idList({ description: 'Its categories, a set (none on a split entry: on its lines).' }),
+  contextId: t.id({ description: 'Its context; none: everyday spending (none on a split entry: on its lines).' }),
   methodId: t.id(),
   clientId: t.id(),
   counterpartyId: t.id(),
@@ -707,7 +718,6 @@ const CategoryInput = builder.inputType('TreasuryCategoryInput', {
   fields: (t) => ({
     label: t.string({ required: true }),
     color: t.string({ description: 'Hex color; empty clears it, omitted leaves it.' }),
-    direction: t.field({ type: DirectionEnum, required: true }),
     parentId: t.id(),
   }),
 });
@@ -717,7 +727,6 @@ const CategoryPatch = builder.inputType('TreasuryCategoryPatch', {
   fields: (t) => ({
     label: t.string(),
     color: t.string(),
-    direction: t.field({ type: DirectionEnum, description: 'Its sub-categories follow; refused while entries use them.' }),
     parentId: t.id(),
   }),
 });
@@ -779,7 +788,7 @@ const lineInputs = (lines: (typeof LineInput.$inferInput)[]): TreasuryEntryInput
     mode: line.mode,
     value: line.value,
     memberId: line.memberId ?? null,
-    categoryId: line.categoryId ?? null,
+    categoryIds: line.categoryIds ?? [],
     contextId: line.contextId ?? null,
   }));
 
@@ -791,7 +800,8 @@ const lineInputs = (lines: (typeof LineInput.$inferInput)[]): TreasuryEntryInput
 const entryInput = (input: typeof EntryInput.$inferInput): TreasuryEntryInput => ({
   ...input,
   valueDate: input.valueDate ?? null,
-  categoryId: input.categoryId ?? null,
+  categoryIds: input.categoryIds ?? [],
+  contextId: input.contextId ?? null,
   methodId: input.methodId ?? null,
   clientId: input.clientId ?? null,
   counterpartyId: input.counterpartyId ?? null,
@@ -814,7 +824,7 @@ const entryInput = (input: typeof EntryInput.$inferInput): TreasuryEntryInput =>
  * @returns {Partial<TreasuryEntryInput>} Service input.
  */
 const entryPatch = (input: typeof EntryPatch.$inferInput): Partial<TreasuryEntryInput> => {
-  const { allocations, lines, recurrence, exceptions, ...fields } = patchOf(input, ['valueDate', 'categoryId', 'methodId', 'clientId', 'counterpartyId', 'projectId', 'note', 'url', 'recurrence']);
+  const { allocations, lines, recurrence, exceptions, ...fields } = patchOf(input, ['valueDate', 'contextId', 'methodId', 'clientId', 'counterpartyId', 'projectId', 'note', 'url', 'recurrence']);
   return {
     ...fields,
     recurrence: recurrence as TreasuryEntryInput['recurrence'],
@@ -835,8 +845,8 @@ const PaymentInput = builder.inputType('DocumentPaymentInput', {
 
 const InvoiceCategoriesRef = builder.objectRef<InvoiceCategories>('InvoiceTreasuryCategories').implement({
   fields: (t) => ({
-    invoiceCategoryId: t.exposeID('invoiceCategoryId', { nullable: true, description: 'Money in: payments of invoices.' }),
-    creditNoteCategoryId: t.exposeID('creditNoteCategoryId', { nullable: true, description: 'Money out: refunds of credit notes.' }),
+    invoiceCategoryIds: t.exposeIDList('invoiceCategoryIds', { description: 'Money in: payments of invoices (a set).' }),
+    creditNoteCategoryIds: t.exposeIDList('creditNoteCategoryIds', { description: 'Money out: refunds of credit notes (a set).' }),
   }),
 });
 
@@ -928,7 +938,7 @@ builder.queryFields((t) => ({
   }),
   treasuryCategories: t.prismaField({
     type: ['TreasuryCategory'],
-    resolve: (query) => prisma.treasuryCategory.findMany({ ...query, orderBy: [{ direction: 'asc' }, ...BY_POSITION] }),
+    resolve: (query) => prisma.treasuryCategory.findMany({ ...query, orderBy: BY_POSITION }),
   }),
   treasuryPaymentMethods: t.prismaField({
     type: ['TreasuryPaymentMethod'],
@@ -1129,10 +1139,10 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id }) => done(treasury.deleteAccount(id)),
   }),
   setInvoiceTreasuryCategories: t.boolean({
-    description: 'Treasury categories of the payments of invoices (money in) and of the refunds of credit notes (money out); null: none.',
-    args: { invoiceCategoryId: t.arg.id(), creditNoteCategoryId: t.arg.id() },
-    resolve: (_root, { invoiceCategoryId, creditNoteCategoryId }) =>
-      done(settings.setInvoiceCategories({ invoiceCategoryId: invoiceCategoryId ?? null, creditNoteCategoryId: creditNoteCategoryId ?? null })),
+    description: 'Treasury categories of the payments of invoices (money in) and of the refunds of credit notes (money out), each a set; omitted: unchanged, empty: none.',
+    args: { invoiceCategoryIds: t.arg.idList(), creditNoteCategoryIds: t.arg.idList() },
+    resolve: (_root, { invoiceCategoryIds, creditNoteCategoryIds }) =>
+      done(settings.setInvoiceCategories({ invoiceCategoryIds: invoiceCategoryIds ?? undefined, creditNoteCategoryIds: creditNoteCategoryIds ?? undefined })),
   }),
   createTreasuryCategory: t.id({
     args: { input: t.arg({ type: CategoryInput, required: true }) },
@@ -1147,7 +1157,7 @@ builder.mutationFields((t) => ({
       ),
   }),
   moveTreasuryCategory: t.boolean({
-    description: 'Moves a category under another one of the same direction (parentId), or to the top level (parentId null), at an index among its siblings (last without).',
+    description: 'Moves a category under another one (parentId), or to the top level (parentId null), at an index among its siblings (last without).',
     args: { id: t.arg.id({ required: true }), parentId: t.arg.id(), index: t.arg.int() },
     resolve: (_root, { id, parentId, index }) => done(settings.moveCategory(id, parentId ?? null, index)),
   }),

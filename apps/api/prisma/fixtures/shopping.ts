@@ -130,7 +130,7 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
       ...EMPTY_ENTRY,
       label: 'Bureau Vallée : fournitures de bureau',
       amount: -itemsTotal(supplyProducts.map((product) => ({ quantity: Number(product.quantity ?? 0), unitPrice: Number(product.unitPrice ?? 0) }))),
-      categoryId: (await treasuryCategoryIds())('Matériel'),
+      categoryIds: (await treasuryCategoryIds())('Matériel'),
       methodId: (await prisma.treasuryPaymentMethod.findFirst({ where: { label: 'Carte' } }))?.id ?? null,
     });
     await attachListEntry(done.id, entry.id);

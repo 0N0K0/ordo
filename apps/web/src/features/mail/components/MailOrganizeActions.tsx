@@ -3,7 +3,7 @@ import { IconAction } from '../../../components/actions/IconAction';
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { countOf, plural } from '../../../lib/text';
-import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
+import { useDeleteMails } from '../hooks/use-delete-mails';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { Group, Text } from '@mantine/core';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
@@ -142,32 +142,16 @@ interface MailSelectionBarProps {
 
 /**
  * Actions on the mails ticked in a list (of a folder or of a search): organizing actions, read / unread,
- * deletion (after confirmation), unselect.
+ * deletion (to the trash at once with « Annuler », for good once confirmed), unselect.
  * @param {MailSelectionBarProps} props Component props.
  * @returns {JSX.Element} Bar.
  */
 export function MailSelectionBar({ groups, done, labelIds, onGone, onClear, onManageLabels, noMove }: MailSelectionBarProps) {
-  const { setSeen, remove } = useMailActions();
+  const { setSeen } = useMailActions();
   const count = sumOf(groups, (group) => group.uids.length);
 
-  /**
-   * Asks for confirmation before deleting the mails.
-   * @returns {void}
-   */
-  const confirmDelete = () => {
-    const targets = groups.map((group) => ({ ...group, uids: [...group.uids] }));
-    confirmDestructive({
-      title: 'Supprimer les mails',
-      risks: (
-        <>
-          {countOf(count, 'mail')} {plural(count, 'sera placé', 'seront placés')} dans la corbeille de leur boîte ({plural(count, 'supprimé')} définitivement s’ils y sont déjà). Leurs copies
-          rattachées à des projets sont conservées.
-        </>
-      ),
-      run: () => Promise.all(targets.map((group) => remove.mutateAsync(group))).then(onGone),
-      done: plural(count, 'Mail supprimé.', 'Mails supprimés.'),
-    });
-  };
+  // « Supprimer »: to the trash at once (with « Annuler »), deleted for good once confirmed.
+  const { deleteMails, busy: deleting } = useDeleteMails(onGone);
 
   return (
     <Group gap={4} wrap="nowrap" style={{ flex: 1 }} justify="flex-end">
@@ -181,7 +165,7 @@ export function MailSelectionBar({ groups, done, labelIds, onGone, onClear, onMa
       <IconAction label="Marquer comme non lu" onClick={() => void Promise.all(groups.map((group) => setSeen.mutateAsync({ ...group, seen: false }))).catch(onMutationError)}>
         <EnvelopeSimpleIcon aria-hidden />
       </IconAction>
-      <RemoveButton label="Supprimer" aria-label="Supprimer les mails sélectionnés" onClick={confirmDelete} />
+      <RemoveButton label="Supprimer" aria-label="Supprimer les mails sélectionnés" loading={deleting} onClick={() => deleteMails(groups)} />
       <IconAction label="Désélectionner" onClick={onClear}>
         <XIcon aria-hidden />
       </IconAction>

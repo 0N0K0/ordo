@@ -82,7 +82,7 @@ Le titre n’est pas dans l’éditeur : il se change par « Renommer ». Un nou
 - **Filtres des éléments comptés** (« Jeu principal — tâches comptées », « documents comptés » ou « mouvements comptés ») :
   - Tâches : « Recherche » (libellé, description), constructeur de filtres des vues de tâches, « Inclure les tâches archivées ».
   - Facturation : « Types de documents », « Clients », « Statuts de suivi » (libellé suivi de « (devis) » ou « (factures) »), « Avoirs en négatif (chiffre d’affaires net) » (activé par défaut), « Inclure les documents importés » (activé), « Inclure les brouillons » (désactivé).
-  - Trésorerie : « Comptes », « Catégories » (arborescence sous « Entrées » / « Sorties » ; une catégorie inclut ses sous-catégories), « Mouvements » : « Tous », « Entrées », « Sorties », « Inclure le prévisionnel (prévisions, factures à encaisser, factures récurrentes à venir) ».
+  - Trésorerie : « Comptes », « Catégories » (une seule arborescence ; une catégorie inclut ses sous-catégories ; un mouvement est compté s’il a l’une d’elles), « Catégorie à détailler » (seulement quand l’axe ou les séries sont « Détail d’une catégorie » ; requise : « Choisissez la catégorie à détailler. » ; « Une part par combinaison de ses autres catégories (« Maison + Informatique », « … seul ») »), « Mouvements » : « Tous », « Entrées », « Sorties », « Inclure le prévisionnel (prévisions, factures à encaisser, factures récurrentes à venir) ».
   - Les valeurs archivées (clients, statuts, catégories) ne sont plus proposées, mais celles déjà choisies restent.
 - Dans un tableau de projet, pour la facturation et la trésorerie, rappel : seuls les éléments rattachés au projet ou à ses sous-projets comptent (« le solde reste celui de tous les comptes »).
 
@@ -92,7 +92,7 @@ Le titre n’est pas dans l’éditeur : il se change par « Renommer ». Un nou
 | ----------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Tâches      | Date de création, Date de fermeture, Date de début, Date de fin         | Sprint, Jalon, Projet, Statut, Catégorie de statut, Priorité, Type, Assigné, Étiquette, État (ouverte / fermée) | Nombre, Effort, Temps passé (h)                                  |
 | Facturation | Date du document, Échéance / validité, Date d’envoi, Date d’acceptation | Type de document, Statut de suivi, Client, Projet, Paiement, Brouillon / définitif, Ordo / importé              | Montant HT, Montant TTC, Montant payé, Reste dû, Nombre          |
-| Trésorerie  | Date                                                                    | Catégorie, Membre ou relation, Contexte, Compte, Entrée / sortie, Projet, Réel / prévu                          | Montant net (entrées − sorties), Entrées, Sorties, Solde, Nombre |
+| Trésorerie  | Date                                                                    | Catégorie, Détail d’une catégorie, Membre ou relation, Contexte, Compte, Entrée / sortie, Projet, Réel / prévu  | Montant net (entrées − sorties), Entrées, Sorties, Solde, Nombre |
 
 ### Jeux de données et comparaisons
 

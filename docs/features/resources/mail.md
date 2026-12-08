@@ -51,7 +51,7 @@ Toute la sélection est gardée dans l’URL (lien partageable, retour arrière)
 | `folder`         | Chemin du dossier ; `INBOX` par défaut.                                                     |
 | `uid`            | Mail ouvert.                                                                                |
 | `page`           | Page de la liste (à partir de 1, absent = 1).                                               |
-| `sort`           | Ordre (`date-desc` par défaut, non écrit).                                                  |
+| `sort`           | Ordre de la liste et de la recherche avancée (`date-desc` par défaut, non écrit).           |
 | `state`          | `todo` ou `done` ; absent = « Tous ».                                                       |
 | `view=scheduled` | Affiche les envois programmés.                                                              |
 | `search`         | Id du dossier de recherche affiché.                                                         |
@@ -80,7 +80,7 @@ Formulaires (fenêtre de libellé) :
 - « Nouveau dossier » / « Nouveau sous-dossier » : champ « Nom », bouton « Créer », toast « Dossier créé. ».
 - « Renommer le dossier » : champ « Nom », bouton « Renommer », toast « Dossier renommé. » ; le dossier affiché suit son nouveau chemin.
 - « Déplacer vers… » (panneau latéral « Déplacer « X » ») : texte « Le dossier, ses sous-dossiers et leurs mails changent de place. », puis « Premier niveau » et la liste des dossiers possibles (pas lui-même ni ses sous-dossiers). Toasts « « X » rangé dans « Y ». » ou « « X » placé au premier niveau. ».
-- « Supprimer le dossier » : confirmation destructive « Le dossier « X », ses sous-dossiers et tous leurs mails seront supprimés définitivement du serveur. », toast « Dossier supprimé. ». Si le dossier affiché était dedans, retour à la réception.
+- « Supprimer le dossier » : confirmation destructive « Le dossier « X », ses sous-dossiers et tous leurs mails seront supprimés définitivement du serveur. », suivie de « N commentaire(s) sera / seront aussi supprimé(s). » quand leurs mails en ont (sauf ceux des mails gardés par un projet), toast « Dossier supprimé. ». Le menu du dossier tourne le temps de compter ces commentaires. Si le dossier affiché était dedans, retour à la réception.
 
 ### Glisser-déposer
 
@@ -126,10 +126,19 @@ Barre affichée dès qu’un mail est coché (dans un dossier comme dans une rec
 - « Signaler comme spam » (orange) : déplace dans le dossier des indésirables ; toast « Mail signalé comme spam. » / « Mails signalés comme spam. ». Quand tous les mails sont déjà dans les indésirables, le bouton devient « Pas un spam » (retour en réception), toast « Mail remis en réception. » / « Mails remis en réception. ».
 - « Déplacer vers… » : menu des dossiers de la boîte (indentés) ; seulement si tous les mails sont d’une même boîte, et pas dans l’onglet mails d’un projet.
 - « Marquer comme lu », « Marquer comme non lu ».
-- « Supprimer » : confirmation « N mail(s) sera placé / seront placés dans la corbeille de leur boîte (supprimé(s) définitivement s’ils y sont déjà). Leurs copies rattachées à des projets sont conservées. », toast « Mail supprimé. » / « Mails supprimés. ».
+- « Supprimer » : voir [Supprimer des mails](#supprimer-des-mails).
 - « Désélectionner ».
 
 Quand des mails quittent le dossier (spam, déplacement, suppression), la sélection est vidée et le mail ouvert se ferme s’il en faisait partie.
+
+### Supprimer des mails
+
+« Supprimer » (sur la sélection, ou dans le lecteur) : le bouton tourne, et ne répond plus, le temps de vérifier où sont les mails, puis :
+
+- Mails hors de la corbeille : mis à la corbeille de leur boîte **tout de suite**, sans confirmation ; toast « Mail mis à la corbeille. » / « N mails mis à la corbeille. » avec « Annuler », qui les remet dans leur dossier : toast « Mail remis dans son dossier. » / « N mails remis dans leur dossier. », ou, quand certains n’étaient plus dans la corbeille, avertissement « Remise incomplète » (« 1 mail remis dans son dossier ; 2 mails n’étaient plus dans la corbeille. »). Un mail sans Message-ID, sur un serveur qui ne donne pas sa place dans la corbeille, ne peut pas être remis : le toast le dit (« 2 mails sans identifiant ne peuvent pas être remis par « Annuler ». »), et n’a pas de bouton « Annuler » quand aucun ne peut l’être.
+- Mails déjà dans la corbeille (ou d’une boîte sans corbeille) : supprimés **définitivement**, après la confirmation « Supprimer le mail » / « Supprimer les mails » : « N mail(s) sera supprimé / seront supprimés définitivement du serveur (déjà dans la corbeille, ou boîte sans corbeille). Les copies rattachées à des projets sont conservées. », puis, pour une sélection mêlée, « L’autre sera placé / Les N autres seront placés dans la corbeille. », et « N commentaire(s) sera / seront aussi supprimé(s). » quand ces mails en ont (sauf ceux des mails gardés par un projet). Toast « Mail supprimé. » / « N mails supprimés. » ; ceux d’une sélection mêlée mis à la corbeille ont en plus leur toast avec « Annuler ».
+- Une sélection de plusieurs dossiers (une recherche) : un dossier en échec est dit dans un toast d’erreur, les autres sont faits.
+- Les copies rattachées aux projets sont conservées dans tous les cas.
 
 ### Lecture d’un mail
 
@@ -139,7 +148,7 @@ En-tête :
 
 - Objet ; avatar et adresses de l’expéditeur ; « À : … » (ou « — »), « · Cc : … » ; date et heure.
 - Ligne de badges : « Traité » (vert), les drapeaux posés, et un badge par projet auquel le mail est rattaché (lien vers l’onglet mails du projet).
-- Actions à droite : les actions d’organisation (Traité, Drapeaux, spam, Déplacer vers…, comme pour la sélection), « Marquer comme non lu », « Supprimer » (confirmation « Le mail sera placé dans la corbeille de la boîte (supprimé définitivement s’il y est déjà). Ses copies rattachées à des projets sont conservées. », toast « Mail supprimé. »).
+- Actions à droite : les actions d’organisation (Traité, Drapeaux, spam, Déplacer vers…, comme pour la sélection), « Marquer comme non lu », « Supprimer » (voir [Supprimer des mails](#supprimer-des-mails)).
 
 Boutons sous l’en-tête :
 
@@ -246,10 +255,10 @@ Bouton « Recherche avancée » à côté de la recherche rapide. Panneau :
 - « De », « À » (nom ou adresse), « Objet », « Corps », « Reçu » (période de réception, un seul champ, chaque bout facultatif).
 - « Drapeaux (l’un d’eux) » (« Peu importe » sans choix).
 - « Tous » / « À traiter » / « Traités », « Non lus », « Avec pièce jointe ».
-- Note : « Les 200 mails les plus récents de chaque dossier sont examinés. ».
+- Note : « Les 200 mails les plus récents de chaque dossier sont examinés (les 200 plus anciens triés « Plus anciens »). ».
 - « Enregistrer en dossier de recherche », « Effacer », « Rechercher ».
 
-Les résultats remplacent la liste, avec l’en-tête « Recherche avancée », « Modifier » / « Masquer les critères » et « Quitter ». Chaque résultat porte un badge « Boîte · Dossier » (le nom de la boîte seulement s’il y a plusieurs boîtes). Les résultats sont triés du plus récent au plus ancien (date affichée de chaque mail), sans choix de tri. Vide : « Aucun mail ne répond à la recherche. ».
+Les résultats remplacent la liste, avec l’en-tête « Recherche avancée », « Modifier » / « Masquer les critères » et « Quitter », puis le choix du tri, celui de la liste sans les tailles (« Plus récents » par défaut, « Plus anciens », « Expéditeur (A → Z) » … « Objet (Z → A) » ; paramètre `sort` de l’URL, une taille y valant « Plus récents »), comme dans l’onglet « Mails » d’un projet. « Plus récents » et « Plus anciens » suivent la date affichée de chaque mail. Chaque résultat porte un badge « Boîte · Dossier » (le nom de la boîte seulement s’il y a plusieurs boîtes). Vide : « Aucun mail ne répond à la recherche. ».
 
 ### Dossiers de recherche
 
@@ -260,7 +269,7 @@ Formulaire (panneau latéral « Nouveau dossier de recherche » / « Modifier le
 - Texte : « Un dossier de recherche rassemble les mails qui répondent à ses critères, dans une ou plusieurs boîtes. Il n’existe que dans Ordo : rien n’est créé sur le serveur. »
 - « Libellé » (requis ; « À traiter » par défaut pour un nouveau, « Recherche » pour une recherche avancée enregistrée).
 - « Boîtes » (« Toutes les boîtes » sans choix).
-- « Dossiers » : « Réception », « Tous (hors corbeille, spam, brouillons, envoyés) », et « Dossier \<chemin\> » quand il vient d’une recherche « Ce dossier ».
+- « Dossiers » : « Réception », « Tous (hors corbeille, spam, brouillons, envoyés) » (pour un dossier limité à un projet : « Tous (hors corbeille, spam, brouillons) », ses envoyés compris), et « Dossier \<chemin\> » quand il vient d’une recherche « Ce dossier ».
 - « Mails » : « À traiter » (défaut), « Traités », « Tous ».
 - « Drapeaux » (« Les mails ayant l’un de ces drapeaux. »), « Non lus seulement », « Texte » (« Dans l’objet, les adresses ou le corps. »).
 - « Critères avancés » : « De », « À », « Objet », « Corps », « Reçu » (période en un seul champ, chaque bout facultatif), « Avec pièce jointe ».
@@ -275,11 +284,13 @@ La liste d’un dossier de recherche fonctionne comme celle d’une recherche av
 Onglet « Mails » de la page projet (`/projects/:id?tab=mail`), dans les espaces PRO et PERSO. Description : « Mails rattachés au projet depuis la page Mails, envoyés depuis ce projet, ou faisant suite à une conversation rattachée. »
 
 - Actions « Relever » et « Nouveau mail » (désactivé sans boîte active ; le mail écrit est rattaché au projet).
-- Liste des mails du projet **lus en direct dans les boîtes** : tous les dossiers sauf corbeille, indésirables et brouillons (les envoyés compris), retrouvés par leur Message-ID. Un mail rattaché mais supprimé de la boîte n’y apparaît plus.
-- Recherche rapide « Rechercher dans les mails du projet » et recherche avancée (paramètres d’URL préfixés `mailQ`, `mailAdv`, `mailAdvanced`) ; « Enregistrer en dossier de recherche » crée un dossier limité au projet (toast « Dossier de recherche créé (page Mails). » ; projet archivé : l’erreur « Élément archivé… » vient en toast, le formulaire n’ayant pas de champ projet).
+- Liste des mails du projet **lus en direct dans les boîtes** : tous les dossiers sauf corbeille, indésirables et brouillons (les envoyés compris), retrouvés par leur Message-ID.
+- Dessous, « Gardés dans Ordo (N) » : les mails du projet qui ne sont plus dans une boîte lue (boîte retirée d’Ordo ou archivée, mail supprimé du serveur ou mis à la corbeille), lus depuis leur copie : correspondant, date, objet, trombone, sans case à cocher. La recherche rapide les filtre aussi (objet, expéditeur, destinataires) ; ils sont masqués pendant une recherche avancée et avec le filtre « À traiter » ou « Traités » (une copie n’a pas d’état « traité »). La liste est relue quand un mail quitte une boîte ou y revient (suppression, remise, déplacement, spam, dossier supprimé), est rattaché ou détaché, ou qu’une boîte est retirée. Ouvert, le lecteur montre l’en-tête avec un badge « Copie », « Ce mail n’est plus dans une boîte mail : il est lu depuis sa copie gardée dans le projet. », « Détacher du projet » (désactivé dans un projet archivé), les pièces jointes, le corps et les commentaires, en lecture seule (un commentaire s’ajoute à un mail vérifié sur son serveur) ; ni réponse ni transfert (aucune boîte d’où l’envoyer).
+- Recherche rapide « Rechercher dans les mails du projet » et recherche avancée (paramètres d’URL préfixés `mailQ`, `mailAdv`, `mailAdvanced`), sans choix « Ce dossier / Toute la boîte / Toutes les boîtes » (tous les dossiers des boîtes du projet) et avec la note « Tous les mails du projet sont examinés. » ; « Enregistrer en dossier de recherche » crée un dossier limité au projet (toast « Dossier de recherche créé (page Mails). » ; projet archivé : l’erreur « Élément archivé… » vient en toast, le formulaire n’ayant pas de champ projet).
 - Tri sans les tailles (« Plus récents » … « Objet (Z → A) »), filtre « Tous / À traiter / Traités » (masqué pendant une recherche avancée, qui a le sien).
 - Sélection et actions comme dans la page Mails, sans « Déplacer vers… ». « Gérer les drapeaux… » mène aux paramètres de la page Mails.
-- Lecteur à droite : comme dans la page Mails, sans déplacement ; « Rattacher à un projet » y est remplacé par « Détacher du projet » (confirmation « La copie du mail conservée dans le projet sera supprimée, avec ses pièces jointes. Le mail reste dans la boîte mail. », toast « Mail détaché du projet. ») ; les réponses et transferts sont rattachés au projet ; les commentaires sont rattachés au projet.
+- Lecteur à droite : comme dans la page Mails, sans déplacement ; « Rattacher à un projet » y est remplacé par « Détacher du projet » (confirmation « La copie du mail conservée dans le projet sera supprimée, avec ses pièces jointes. Le mail reste dans la boîte mail, s’il y est encore. », toast « Mail détaché du projet. ») ; les réponses et transferts sont rattachés au projet ; les commentaires sont rattachés au projet.
+- Projet archivé (lecture seule pour ce qu’Ordo garde pour lui : ses copies, leur rattachement, les commentaires, les mails écrits depuis le projet) : « Nouveau mail », « Répondre », « Répondre à tous », « Transférer » et « Détacher du projet » sont désactivés, info-bulle « Projet archivé : en lecture seule. » (on répond depuis la page Mails), et les commentaires des mails sont en lecture seule. Les actions qui portent sur le mail dans sa boîte restent possibles, le mail n’appartenant pas au projet : « Supprimer », « Marquer comme lu / non lu », « Traité », drapeaux, spam, sur la sélection comme dans le lecteur ; il reçoit pourtant encore les réponses de ses conversations (voir [Archivage](../../business-rules/cross-cutting/archiving.md)).
 - États vides : « Aucun mail du projet dans les boîtes. », « Aucun mail à traiter. », « Aucun mail traité. », « Aucun mail du projet ne répond à la recherche. ».
 
 Un mail entre dans un projet :

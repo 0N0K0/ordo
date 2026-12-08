@@ -3,8 +3,7 @@ import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { toastCallbacks } from '../../../lib/notify';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import { ListSkeleton } from '../../../components/feedback/Skeletons';
-import { Select, SimpleGrid, Stack } from '@mantine/core';
-import type { TreasuryDirection } from '@ordo/shared';
+import { SimpleGrid, Stack } from '@mantine/core';
 import { counterpartyItems, useInvoiceTreasuryCategories, useTreasuryMutations, useTreasurySettings, type TreasuryCategory, type TreasuryCounterparty, type TreasuryPaymentMethod } from '../api';
 import { categoryOptions } from '../lib/categories';
 import { TeamPanel } from './TeamPanel';
@@ -12,8 +11,9 @@ import { DirectionBadge } from './DirectionBadge';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { AccountsSettings } from './AccountsSettings';
-import { countOf } from '../../../lib/text';
+import { countOf, plural } from '../../../lib/text';
 import { useCategoryItems, useCounterpartyItems, useMethodItems } from '../hooks/use-settings-items';
+import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 
 /**
  * Number of entries using an item.
@@ -23,26 +23,52 @@ import { useCategoryItems, useCounterpartyItems, useMethodItems } from '../hooks
 const entries = (count: number) => countOf(count, 'mouvement');
 
 /**
- * Categories of one direction, as every settings list, in a tree: added (also as a sub-category), edited (name,
- * color, image, parent), put under another or reordered by drag and drop, deleted.
- * @param {{ direction: TreasuryDirection, categories: TreasuryCategory[] }} props Direction, and all categories.
+ * What deleting a category does to its budgets, in words: those having other categories lose it, those it was the only
+ * category of are deleted (« ; 2 budgets perdent cette catégorie ; 1 budget qui n’avait qu’elle sera supprimé »).
+ * @param {TreasuryCategory} category Category.
+ * @returns {string} Text, empty without budget.
+ */
+const budgetLoss = (category: TreasuryCategory): string => {
+  const sole = category.soleBudgetCount;
+  const others = category.budgetCount - sole;
+  return [
+    others ? `${countOf(others, 'budget')} ${plural(others, 'perd', 'perdent')} cette catégorie` : '',
+    sole ? `${countOf(sole, 'budget')} qui n’${plural(sole, 'avait', 'avaient')} qu’elle ${plural(sole, 'sera supprimé', 'seront supprimés')}` : '',
+  ]
+    .filter(Boolean)
+    .map((text) => ` ; ${text}`)
+    .join('');
+};
+
+/**
+ * Categories (one tree, for money in and out alike), as every settings list: added (also as a sub-category), edited
+ * (name, color, image, parent), put under another or reordered by drag and drop, deleted (taken off its entries and
+ * lines and budgets, a budget it was the only category of deleted). Each one tells how many entries, lines and budgets
+ * have it.
+ * @param {{ categories: TreasuryCategory[] }} props All categories.
  * @returns {JSX.Element} List.
  */
-function CategoryList({ direction, categories }: { direction: TreasuryDirection; categories: TreasuryCategory[] }) {
+function CategoryList({ categories }: { categories: TreasuryCategory[] }) {
   const { deleteCategory, moveCategory } = useTreasuryMutations();
-  const definition = useCategoryItems(direction);
+  const definition = useCategoryItems();
   return (
     <SettingsList
       {...definition}
       nested
-      title={`Catégories ${direction === 'IN' ? 'd’entrées' : 'de sorties'}`}
-      description="En arborescence : glissez une catégorie sur une autre pour l’y ranger. Une sous-catégorie sans couleur prend celle de sa catégorie parente."
+      title="Catégories"
+      description="Pour les entrées comme pour les sorties, en arborescence : glissez une catégorie sur une autre pour l’y ranger. Une sous-catégorie sans couleur prend celle de sa catégorie parente. Un mouvement, une ligne ou un budget peut en avoir plusieurs."
       noun="la catégorie"
       feminine
-      items={categories.filter((category) => category.direction === direction)}
-      usage={new Map(categories.map((category) => [category.id, category.entryCount]))}
-      usageNoun={{ one: 'du mouvement', many: 'mouvements' }}
-      storageKey={`treasury-categories-${direction}`}
+      items={categories}
+      usage={new Map(categories.map((category) => [category.id, category.entryCount + category.lineCount + category.budgetCount]))}
+      deleteMessage={(category, path) => (
+        <>
+          « {path} » sera supprimée définitivement
+          {category.entryCount + category.lineCount ? ` et retirée de ${[category.entryCount ? entries(category.entryCount) : '', category.lineCount ? countOf(category.lineCount, 'ligne') : ''].filter(Boolean).join(' et ')}` : ''}
+          {budgetLoss(category)}. Ses sous-catégories remonteront d’un niveau.
+        </>
+      )}
+      storageKey="treasury-categories"
       remove={(id) => deleteCategory.mutateAsync(id)}
       move={(id, parentId, index) => moveCategory.mutateAsync({ id, parentId, index })}
     />
@@ -112,42 +138,42 @@ function CounterpartyList({ counterparties }: { counterparties: TreasuryCounterp
 }
 
 /**
- * Treasury categories of the payments of invoices (money in) and of the refunds of credit notes (money out): what
- * is expected of the invoices (forecast) and their payments count in the budgets of these categories.
+ * Treasury categories of the payments of invoices (money in) and of the refunds of credit notes (money out), several
+ * each: what is expected of the invoices (forecast) and their payments count in the budgets of these categories. Each
+ * field saves its own set only.
  * @param {{ categories: TreasuryCategory[] }} props Categories of the treasury.
  * @returns {JSX.Element} Section.
  */
 function InvoiceCategories({ categories }: { categories: TreasuryCategory[] }) {
   const { data: chosen } = useInvoiceTreasuryCategories();
   const { setInvoiceCategories } = useTreasuryMutations();
-  const current = { invoiceCategoryId: chosen?.invoiceCategoryId ?? null, creditNoteCategoryId: chosen?.creditNoteCategoryId ?? null };
+  const invoiceCategoryIds = chosen?.invoiceCategoryIds ?? [];
+  const creditNoteCategoryIds = chosen?.creditNoteCategoryIds ?? [];
   /**
-   * Saves a category.
-   * @param {Partial<typeof current>} changes Category changed.
+   * Saves the set of one field.
+   * @param {{ invoiceCategoryIds?: string[], creditNoteCategoryIds?: string[] }} changes Set changed.
    * @returns {void}
    */
-  const save = (changes: Partial<typeof current>) => setInvoiceCategories.mutate({ ...current, ...changes }, toastCallbacks('Catégorie enregistrée.'));
+  const save = (changes: { invoiceCategoryIds?: string[]; creditNoteCategoryIds?: string[] }) => setInvoiceCategories.mutate(changes, toastCallbacks('Catégories enregistrées.'));
   return (
     <SettingsSection title="Factures et avoirs" description="Ce qui est attendu des factures validées (prévisionnel) et leurs règlements comptent dans les budgets de ces catégories.">
       {/* Side by side when the sidebar is wide enough (its width, not the window's). */}
       <SimpleGrid type="container" cols={{ base: 1, '520px': 2 }} spacing="sm">
-        <Select
+        <BatchMultiSelect
           label="Règlements des factures"
-          placeholder="Aucune (hors budget)"
-          clearable
+          placeholder={invoiceCategoryIds.length ? undefined : 'Aucune (hors budget)'}
           searchable
-          {...treeSelectProps(categoryOptions(categories, 'IN', undefined, current.invoiceCategoryId))}
-          value={current.invoiceCategoryId}
-          onChange={(value) => save({ invoiceCategoryId: value })}
+          {...treeSelectProps(categoryOptions(categories, undefined, invoiceCategoryIds))}
+          value={invoiceCategoryIds}
+          onChange={(value) => save({ invoiceCategoryIds: value })}
         />
-        <Select
+        <BatchMultiSelect
           label="Remboursements des avoirs"
-          placeholder="Aucune (hors budget)"
-          clearable
+          placeholder={creditNoteCategoryIds.length ? undefined : 'Aucune (hors budget)'}
           searchable
-          {...treeSelectProps(categoryOptions(categories, 'OUT', undefined, current.creditNoteCategoryId))}
-          value={current.creditNoteCategoryId}
-          onChange={(value) => save({ creditNoteCategoryId: value })}
+          {...treeSelectProps(categoryOptions(categories, undefined, creditNoteCategoryIds))}
+          value={creditNoteCategoryIds}
+          onChange={(value) => save({ creditNoteCategoryIds: value })}
         />
       </SimpleGrid>
     </SettingsSection>
@@ -155,8 +181,7 @@ function InvoiceCategories({ categories }: { categories: TreasuryCategory[] }) {
 }
 
 /**
- * Treasury settings: contexts (how entries are split), categories of money in and out
- * (with sub-categories), payment methods and the counterparties that are not clients, then the columns of new views of
+ * Treasury settings: contexts (how entries are split), categories (one tree, with sub-categories), payment methods and the counterparties that are not clients, then the columns of new views of
  * its tables.
  * @returns {JSX.Element} Panel.
  */
@@ -172,8 +197,7 @@ export function SettingsPanel() {
       <AccountsSettings />
       <TeamPanel />
       {/* One column: these settings are in the settings sidebar. */}
-      <CategoryList direction="IN" categories={categories} />
-      <CategoryList direction="OUT" categories={categories} />
+      <CategoryList categories={categories} />
       {!perso && <InvoiceCategories categories={categories} />}
       <MethodList methods={methods} />
       <CounterpartyList counterparties={counterparties} />

@@ -14,6 +14,7 @@ import {
   parseOptionalDay,
   splitAmounts,
   toCents,
+  type TreasuryLineMode,
   sumOf,
   type TreasuryAccountInput,
   treasuryAccountSchema,
@@ -30,9 +31,9 @@ import { documentBalances, importedBalances, syncPaymentStatus } from '../accoun
 import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
 import { assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
-import { assertNotArchived, findActive, refuseArchived } from '../core/archive';
+import { activeIds, assertNoneArchived, assertNotArchived, findActive, refuseArchived } from '../core/archive';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
-import { connectIds } from '../core/relations';
+import { connectIds, ID_ONLY, idsOf } from '../core/relations';
 import { assertContextsActive } from './treasury-contexts';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { repetitionData } from '../core/repetition';
@@ -117,19 +118,20 @@ export async function deleteAccount(id: string): Promise<void> {
 }
 
 /**
- * Checks the lines of a split entry: their members, contexts and categories exist, and a category is of the
- * direction of its line (a positive line is money in, whatever the entry).
- * @param {number} amount Signed amount of the entry.
+ * Checks the lines of a split entry: their members, contexts, relations, projects, categories, documents and links
+ * exist, the lines kept are of the entry, the links go to other entries.
  * @param {ReturnType<typeof treasuryEntrySchema.parse>['lines']} lines Lines.
+ * @param {string | null} entryId Entry changed (none: a new one).
  * @returns {Promise<void>}
  */
-async function assertLines(amount: number, lines: ReturnType<typeof treasuryEntrySchema.parse>['lines'], entryId: string | null): Promise<void> {
-  const ids = (key: 'memberId' | 'relationId' | 'categoryId' | 'contextId' | 'projectId') => [...new Set(lines.map((line) => line[key]).filter((id): id is string => typeof id === 'string'))];
-  const all = (key: 'libraryDocumentIds' | 'projectResourceIds' | 'linkedLineIds' | 'linkedEntryIds') => [...new Set(lines.flatMap((line) => line[key]))];
+async function assertLines(lines: ReturnType<typeof treasuryEntrySchema.parse>['lines'], entryId: string | null): Promise<void> {
+  const ids = (key: 'memberId' | 'relationId' | 'contextId' | 'projectId') => [...new Set(lines.map((line) => line[key]).filter((id): id is string => typeof id === 'string'))];
+  const all = (key: 'libraryDocumentIds' | 'projectResourceIds' | 'linkedLineIds' | 'linkedEntryIds' | 'categoryIds') => [...new Set(lines.flatMap((line) => line[key]))];
   await assertAllExist(prisma.contributor, ids('memberId'), 'Membre');
   await assertAllExist(prisma.treasuryContext, ids('contextId'), 'Contexte');
   await assertAllExist(prisma.treasuryRelation, ids('relationId'), 'Relation');
   await assertAllExist(prisma.project, ids('projectId'), 'Projet');
+  await assertAllExist(prisma.treasuryCategory, all('categoryIds'), 'Catégorie');
   await assertAllExist(prisma.libraryDocument, all('libraryDocumentIds'), 'Document');
   await assertAllExist(prisma.projectResource, all('projectResourceIds'), 'Document du projet');
   // Lines kept are lines of this entry.
@@ -143,18 +145,6 @@ async function assertLines(amount: number, lines: ReturnType<typeof treasuryEntr
   const linkedEntries = await prisma.treasuryEntry.findMany({ where: { id: { in: all('linkedEntryIds') } }, select: { _count: { select: { lines: true } } } });
   if (linkedEntries.length !== all('linkedEntryIds').length) throw notFound('Mouvement lié');
   if (linkedEntries.some((linked) => linked._count.lines > 0)) throw clientError('BAD_USER_INPUT', 'Ce mouvement est décomposé : liez l’une de ses lignes.');
-  const categories = new Map(
-    (await prisma.treasuryCategory.findMany({ where: { id: { in: ids('categoryId') } }, select: { id: true, direction: true } })).map((category) => [category.id, category.direction]),
-  );
-  if (categories.size !== ids('categoryId').length) throw notFound('Catégorie');
-  const { amounts } = splitAmounts(amount, lines);
-  lines.forEach((line, index) => {
-    if (!line.categoryId) return;
-    if ((categories.get(line.categoryId) === 'IN') !== amounts[index] > 0) {
-      const message = amounts[index] > 0 ? 'Choisissez une catégorie d’entrée pour une ligne positive.' : 'Choisissez une catégorie de sortie pour une ligne négative.';
-      throw fieldError(`lines.${index}.categoryId`, message);
-    }
-  });
 }
 
 type ParsedLine = ReturnType<typeof treasuryEntrySchema.parse>['lines'][number];
@@ -168,14 +158,29 @@ const EVERY_FIELD: EntryTouches = () => true;
 /** Settings items, relations and documents an entry points to, as they were before a change. */
 interface EntryRefs {
   accountId: string;
-  categoryId: string | null;
+  categories: readonly { id: string }[];
+  contextId: string | null;
   methodId: string | null;
   counterpartyId: string | null;
   projectId: string | null;
   clientId: string | null;
-  lines: { categoryId: string | null; contextId: string | null; relationId: string | null; projectId: string | null }[];
+  lines: { categories: readonly { id: string }[]; contextId: string | null; relationId: string | null; projectId: string | null }[];
   allocations: { documentId: string | null; importedDocumentId: string | null }[];
 }
+
+/**
+ * Categories an entry or its lines had before a change: they stay valid anywhere in the entry, archived or not.
+ * @param {EntryRefs | null} previous What it pointed to, null for a new entry.
+ * @returns {string[]} Category ids.
+ */
+const keptCategories = (previous: EntryRefs | null): string[] => [...idsOf(previous?.categories ?? []), ...(previous?.lines ?? []).flatMap((line) => idsOf(line.categories))];
+
+/**
+ * Contexts an entry or its lines had before a change: they stay valid anywhere in the entry, archived or not.
+ * @param {EntryRefs | null} previous What it pointed to, null for a new entry.
+ * @returns {(string | null)[]} Context ids.
+ */
+const keptContexts = (previous: EntryRefs | null): (string | null)[] => [previous?.contextId ?? null, ...(previous?.lines ?? []).map((line) => line.contextId)];
 
 /**
  * Refuses an archived account, category, payment method, counterparty, project, client, context, relation or settled document newly given
@@ -188,9 +193,9 @@ interface EntryRefs {
 async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.parse>, previous: EntryRefs | null, touches: EntryTouches = EVERY_FIELD): Promise<void> {
   const lines = previous?.lines ?? [];
   const allocations = previous?.allocations ?? [];
-  const categories = [previous?.categoryId, ...lines.map((item) => item.categoryId)];
+  const categories = keptCategories(previous);
   await assertNotArchived('TREASURY_ACCOUNT', entry.accountId, { keep: previous?.accountId, field: 'accountId' });
-  await assertNotArchived('TREASURY_CATEGORY', entry.categoryId, { keep: categories, field: 'categoryId' });
+  // The categories of the entry: checked with their existence (`parseEntry`).
   await assertNotArchived('TREASURY_PAYMENT_METHOD', entry.methodId, { keep: previous?.methodId, field: 'methodId' });
   await assertNotArchived('TREASURY_COUNTERPARTY', entry.counterpartyId, { keep: previous?.counterpartyId, field: 'counterpartyId' });
   const projects = [previous?.projectId, ...lines.map((item) => item.projectId)];
@@ -198,8 +203,8 @@ async function assertNoNewArchived(entry: ReturnType<typeof treasuryEntrySchema.
   await assertNotArchived('client', entry.clientId, { keep: previous?.clientId, field: 'clientId' });
   for (const [index, line] of touches('lines') ? entry.lines.entries() : []) {
     await assertNotArchived('project', line.projectId, { keep: projects, field: `lines.${index}.projectId` });
-    await assertNotArchived('TREASURY_CATEGORY', line.categoryId, { keep: categories, field: `lines.${index}.categoryId` });
-    await assertContextsActive([line.contextId], { keep: lines.map((item) => item.contextId), field: `lines.${index}.contextId` });
+    await assertNoneArchived('TREASURY_CATEGORY', line.categoryIds, { keep: categories, field: `lines.${index}.categoryIds` });
+    await assertContextsActive([line.contextId], { keep: keptContexts(previous), field: `lines.${index}.contextId` });
     await assertNotArchived('TREASURY_RELATION', line.relationId, { keep: lines.map((item) => item.relationId), field: `lines.${index}.relationId` });
   }
   // Settling an archived document changes it: refused (an allocation it had stays).
@@ -236,27 +241,27 @@ function lineFields(line: ParsedLine, position: number) {
     relationId: line.relationId ?? null,
     loan: line.loan,
     date: parseOptionalDay(line.date),
-    categoryId: line.categoryId,
     contextId: line.contextId,
     projectId: line.projectId ?? null,
   };
 }
 
 /**
- * Relations of a line: documents and links, connected on creation or replacing the previous ones. A link is kept
- * once, from the line saved.
+ * Relations of a line: categories, documents and links, connected on creation or replacing the previous ones. A link
+ * is kept once, from the line saved.
  * @param {ParsedLine} line Validated line.
  * @param {'connect' | 'set'} mode Creation or update.
  * @returns {object} Relation data.
  */
 function lineRelations(line: ParsedLine, mode: 'connect' | 'set') {
   return {
+    categories: { [mode]: connectIds(line.categoryIds) },
     libraryDocuments: { [mode]: connectIds(line.libraryDocumentIds) },
     projectResources: { [mode]: connectIds(line.projectResourceIds) },
     links: { [mode]: connectIds(line.linkedLineIds) },
     linkedEntries: { [mode]: connectIds(line.linkedEntryIds) },
     ...(mode === 'set' ? { linkedBy: { set: [] } } : {}),
-  } as Pick<Prisma.TreasuryEntryLineCreateWithoutEntryInput, 'libraryDocuments' | 'projectResources' | 'links' | 'linkedEntries'>;
+  } as Pick<Prisma.TreasuryEntryLineCreateWithoutEntryInput, 'categories' | 'libraryDocuments' | 'projectResources' | 'links' | 'linkedEntries'>;
 }
 
 /**
@@ -289,8 +294,7 @@ async function saveLines(tx: Prisma.TransactionClient, entryId: string, lines: r
  * Validates an entry and the account, project and documents it points to. Money in settles invoices,
  * money out refunds credit notes. Archived items newly given are refused (see `assertNoNewArchived`). The entry is
  * always checked as a whole by its schema; what is read of the database to check a field is read only when the change
- * gives that field (or the amount, whose sign the categories, the payment method, the split and the documents settled
- * follow).
+ * gives that field (or the amount, whose sign the payment method and the documents settled follow).
  * @param {TreasuryEntryInput} input Entry.
  * @param {string | null} [id] Entry changed. Optional. Default = a new entry.
  * @param {EntryRefs | null} [previous] What the entry (or the forecast it realizes) pointed to. Optional. Default = nothing.
@@ -305,13 +309,11 @@ async function parseEntry(input: TreasuryEntryInput, id: string | null = null, p
   if (touches('clientId')) await assertExists(prisma.client, entry.clientId, 'Client');
   if (touches('counterpartyId')) await assertExists(prisma.treasuryCounterparty, entry.counterpartyId, 'Tiers');
   const incoming = entry.amount > 0;
-  if (entry.categoryId && touches('categoryId', 'amount')) {
-    const category = await orNotFound(prisma.treasuryCategory.findUnique({ where: { id: entry.categoryId }, select: { direction: true } }), 'Catégorie');
-    if ((category.direction === 'IN') !== incoming) {
-      const message = incoming ? 'Choisissez une catégorie d’entrée.' : 'Choisissez une catégorie de sortie.';
-      throw fieldError('categoryId', message);
-    }
+  if (touches('categoryIds')) {
+    await activeIds(prisma.treasuryCategory, entry.categoryIds, 'Catégorie', { keep: keptCategories(previous), field: 'categoryIds', missingField: 'categoryIds' });
   }
+  // A context of this workspace (« Contexte » introuvable), not newly archived.
+  if (touches('contextId')) await assertContextsActive([entry.contextId], { keep: keptContexts(previous), field: 'contextId' });
   if (touches('methodId', 'amount')) await assertMethodFor(entry.methodId, incoming);
   if (touches('libraryDocumentIds')) await assertAllExist(prisma.libraryDocument, [...new Set(entry.libraryDocumentIds)], 'Document');
   if (touches('projectResourceIds')) await assertAllExist(prisma.projectResource, [...new Set(entry.projectResourceIds)], 'Document du projet');
@@ -325,7 +327,7 @@ async function parseEntry(input: TreasuryEntryInput, id: string | null = null, p
       throw fieldError('linkedEntryIds', message);
     }
   }
-  if (touches('lines', 'amount')) await assertLines(entry.amount, entry.lines, id);
+  if (touches('lines')) await assertLines(entry.lines, id);
   const wrongWay = 'Une entrée règle des factures, une sortie rembourse des avoirs.';
   for (const allocation of touches('allocations', 'amount') ? entry.allocations : []) {
     const document = allocation.documentId
@@ -352,7 +354,7 @@ function entryData(entry: Awaited<ReturnType<typeof parseEntry>>, storedExceptio
     valueDate: parseDay(entry.valueDate ?? entry.date),
     label: entry.label,
     amount: toDecimal(entry.amount),
-    categoryId: entry.categoryId,
+    contextId: entry.contextId,
     methodId: entry.methodId,
     clientId: entry.clientId,
     counterpartyId: entry.counterpartyId,
@@ -361,6 +363,16 @@ function entryData(entry: Awaited<ReturnType<typeof parseEntry>>, storedExceptio
     url: entry.url ?? null,
     ...repetitionData(entry.recurrence, entry.exceptions, storedExceptions, entry.date),
   };
+}
+
+/**
+ * Categories of a validated entry: connected on creation, replacing the previous ones on update.
+ * @param {Awaited<ReturnType<typeof parseEntry>>} entry Entry.
+ * @param {'connect' | 'set'} mode Creation or update.
+ * @returns {object} Relation data.
+ */
+function categoriesData(entry: Awaited<ReturnType<typeof parseEntry>>, mode: 'connect' | 'set') {
+  return { categories: { [mode]: connectIds(entry.categoryIds) } } as { categories: { connect: { id: string }[] } };
 }
 
 /**
@@ -399,6 +411,7 @@ export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEn
   const created = await prisma.treasuryEntry.create({
     data: {
       ...entryData(entry),
+      ...categoriesData(entry, 'connect'),
       ...documentsData(entry, 'connect'),
       allocations: { create: allocationsData(entry) },
       lines: { create: linesData(entry.lines) },
@@ -409,29 +422,20 @@ export async function createEntry(input: TreasuryEntryInput): Promise<TreasuryEn
   return created;
 }
 
-/** Id of a related row, the only thing read of it. */
-const ID_ONLY = { select: { id: true } } as const;
-
 /** What is read of a stored entry to change some of its fields: the whole entry, its relations as ids. */
 const STORED_ENTRY = {
+  categories: ID_ONLY,
   libraryDocuments: ID_ONLY,
   projectResources: ID_ONLY,
   links: ID_ONLY,
   linkedBy: ID_ONLY,
   allocations: { select: { documentId: true, importedDocumentId: true, amount: true } },
-  lines: { orderBy: BY_POSITION, include: { libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
+  lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY, libraryDocuments: ID_ONLY, projectResources: ID_ONLY, links: ID_ONLY, linkedBy: ID_ONLY, linkedEntries: ID_ONLY } },
   realizations: REALIZED_DAYS,
 } as const;
 
 /** A stored entry as `STORED_ENTRY` reads it. */
 type StoredEntry = Prisma.TreasuryEntryGetPayload<{ include: typeof STORED_ENTRY }>;
-
-/**
- * Ids of related rows.
- * @param {readonly { id: string }[]} rows Rows.
- * @returns {string[]} Ids.
- */
-const idsOf = (rows: readonly { id: string }[]): string[] => rows.map((row) => row.id);
 
 /**
  * A stored entry as its input: the base a change of some fields goes over (its links both ways, its lines kept by
@@ -447,7 +451,8 @@ function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
     valueDate: formatDay(entry.valueDate),
     label: entry.label,
     amount: fromDecimal(entry.amount),
-    categoryId: entry.categoryId,
+    categoryIds: idsOf(entry.categories),
+    contextId: entry.contextId,
     methodId: entry.methodId,
     clientId: entry.clientId,
     counterpartyId: entry.counterpartyId,
@@ -469,7 +474,7 @@ function storedEntryInput(entry: StoredEntry): TreasuryEntryInput {
       relationId: line.relationId,
       loan: line.loan,
       date: formatOptionalDay(line.date),
-      categoryId: line.categoryId,
+      categoryIds: idsOf(line.categories),
       contextId: line.contextId,
       projectId: line.projectId,
       libraryDocumentIds: idsOf(line.libraryDocuments),
@@ -513,6 +518,7 @@ export async function updateEntry(id: string, changes: Partial<TreasuryEntryInpu
         ...(repeats && { recurrence, exceptions }),
         // Only an actual entry realizes an occurrence of a forecast.
         ...(touches('status') && entry.status !== 'ACTUAL' && { realizedForecastId: null, realizedDate: null }),
+        ...(touches('categoryIds') && categoriesData(entry, 'set')),
         ...(touches('libraryDocumentIds', 'projectResourceIds') && documentsData(entry, 'set')),
         ...(touches('allocations') && { allocations: { deleteMany: {}, create: allocationsData(entry) } }),
         // A link is kept once, from this side.
@@ -581,7 +587,8 @@ export async function realizeForecast(id: string, occurrence: string, actual: { 
   const forecast = await prisma.treasuryEntry.findUnique({
     where: { id },
     include: {
-      lines: { orderBy: BY_POSITION, include: { libraryDocuments: { select: { id: true } }, projectResources: { select: { id: true } } } },
+      categories: ID_ONLY,
+      lines: { orderBy: BY_POSITION, include: { categories: ID_ONLY, libraryDocuments: ID_ONLY, projectResources: ID_ONLY } },
       realizations: REALIZED_DAYS,
     },
   });
@@ -598,7 +605,8 @@ export async function realizeForecast(id: string, occurrence: string, actual: { 
       valueDate: null,
       label: forecast.label,
       amount: actual.amount,
-      categoryId: forecast.categoryId,
+      categoryIds: idsOf(forecast.categories),
+      contextId: forecast.contextId,
       methodId: forecast.methodId,
       clientId: forecast.clientId,
       counterpartyId: forecast.counterpartyId,
@@ -616,13 +624,13 @@ export async function realizeForecast(id: string, occurrence: string, actual: { 
         mode: line.mode,
         value: fromDecimal(line.value),
         memberId: line.memberId,
-        categoryId: line.categoryId,
+        categoryIds: idsOf(line.categories),
         contextId: line.contextId,
         relationId: line.relationId,
         loan: line.loan,
         projectId: line.projectId,
-        libraryDocumentIds: line.libraryDocuments.map((document) => document.id),
-        projectResourceIds: line.projectResources.map((document) => document.id),
+        libraryDocumentIds: idsOf(line.libraryDocuments),
+        projectResourceIds: idsOf(line.projectResources),
         // The links of the forecast stay with it.
       })),
     },
@@ -633,7 +641,7 @@ export async function realizeForecast(id: string, occurrence: string, actual: { 
   const done = realizationOf(id, rule, occurrence);
   return prisma.$transaction(async (tx) => {
     if (done.deleted) await tx.treasuryEntry.delete({ where: { id } });
-    return tx.treasuryEntry.create({ data: { ...entryData(entry), ...done.link, lines: { create: linesData(entry.lines) } } });
+    return tx.treasuryEntry.create({ data: { ...entryData(entry), ...categoriesData(entry, 'connect'), ...done.link, lines: { create: linesData(entry.lines) } } });
   });
 }
 
@@ -655,6 +663,28 @@ export const occurringForecast = (forecast: {
   rule: storedRepetition(forecast.recurrence, forecast.exceptions),
   realized: realizedDays(forecast),
 });
+
+/** Part of an expected movement in a context: a line of a split entry, what its lines leave, or the whole entry. */
+export interface ProjectionPart {
+  /** Signed, in cents. */
+  amount: number;
+  /** Context (none: everyday spending). */
+  contextId: string | null;
+}
+
+/**
+ * An amount of an entry by context, as the budgets count it: not split, in its own context; split, each line in its
+ * context (a percentage of the amount given), what they leave in none (everyday spending).
+ * @param {number} amount Signed amount (euros) of the entry, or of one of its occurrences.
+ * @param {string | null} contextId Context of the entry.
+ * @param {readonly { mode: TreasuryLineMode, value: number, contextId: string | null }[]} lines Its lines, in order.
+ * @returns {ProjectionPart[]} Parts (in cents).
+ */
+export function entryParts(amount: number, contextId: string | null, lines: readonly { mode: TreasuryLineMode; value: number; contextId: string | null }[]): ProjectionPart[] {
+  if (!lines.length) return [{ amount: toCents(amount), contextId }];
+  const { amounts, remainder } = splitAmounts(amount, lines);
+  return [...lines.map((line, index) => ({ amount: amounts[index], contextId: line.contextId })), ...(remainder ? [{ amount: remainder, contextId: null }] : [])];
+}
 
 /** Expected movement of the forecast. */
 export interface ProjectionItem {
@@ -678,6 +708,11 @@ export interface ProjectionItem {
   accountId: string | null;
   /** Its entry or document is archived: it still counts (real money), its row is hidden unless asked. */
   archived: boolean;
+  /**
+   * Its amount by context, as the budgets count it: an entry not split, in its context; a split one, each line in its
+   * context and what they leave in none; a document, in none.
+   */
+  parts: ProjectionPart[];
 }
 
 export interface Projection {
@@ -703,17 +738,30 @@ export async function treasuryProjection(today: string, from: string, until: str
   const expected = (date: string) => (date < today ? today : date);
   const items: ProjectionItem[] = [];
   const base = { entryId: null, documentId: null, importedDocumentId: null, recurringInvoiceId: null, occurrenceDate: null, accountId: null, archived: false };
+  /**
+   * An amount expected of a document or a recurring invoice: in no context (everyday spending).
+   * @param {number} amount Signed, in cents.
+   * @returns {ProjectionPart[]} Parts.
+   */
+  const everyday = (amount: number): ProjectionPart[] => [{ amount, contextId: null }];
 
   // Actual entries dated after today, and forecasts.
   const upcoming = await prisma.treasuryEntry.findMany({
     where: { accountId: { in: accountIds }, OR: [{ status: 'FORECAST' }, { status: 'ACTUAL', date: { gt: parseDay(today), lte: parseDay(until) } }] },
-    include: { client: { select: { name: true } }, counterparty: { select: { name: true } }, realizations: REALIZED_DAYS },
+    include: {
+      client: { select: { name: true } },
+      counterparty: { select: { name: true } },
+      realizations: REALIZED_DAYS,
+      lines: { orderBy: BY_POSITION, select: { mode: true, value: true, contextId: true } },
+    },
   });
   for (const entry of upcoming) {
     // A forecast's occurrences still expected (from today; a simple one overdue too); an actual entry on its date.
     const dates = entry.status === 'FORECAST' ? forecastOccurrences(occurringForecast(entry), today, until, true) : [{ date: formatDay(entry.date), amount: fromDecimal(entry.amount) }];
+    const lines = entry.lines.map((line) => ({ ...line, value: fromDecimal(line.value) }));
     for (const { date, amount } of dates) {
       items.push({
+        parts: entryParts(amount, entry.contextId, lines),
         ...base,
         date: expected(date),
         dueDate: date,
@@ -766,7 +814,7 @@ export async function treasuryProjection(today: string, from: string, until: str
   });
   for (const document of due) {
     const { credit, ...item } = dueItem(document, balances.get(document.id)?.balance ?? 0, document.client.name, false);
-    items.push({ ...item, payerName: document.client.name, kind: credit ? 'CREDIT_NOTE' : 'INVOICE', documentId: document.id });
+    items.push({ ...item, parts: everyday(item.amount), payerName: document.client.name, kind: credit ? 'CREDIT_NOTE' : 'INVOICE', documentId: document.id });
   }
   const importedDue = await importedBalances();
   const imported = await prisma.importedDocument.findMany({
@@ -776,7 +824,7 @@ export async function treasuryProjection(today: string, from: string, until: str
   for (const document of imported) {
     const payerName = document.client?.name ?? document.clientName ?? null;
     const { credit: _credit, ...item } = dueItem(document, importedDue.get(document.id)?.balance ?? 0, payerName ?? '', true);
-    items.push({ ...item, payerName, kind: 'IMPORTED', importedDocumentId: document.id });
+    items.push({ ...item, parts: everyday(item.amount), payerName, kind: 'IMPORTED', importedDocumentId: document.id });
   }
 
   // Invoices of recurring invoices not issued yet (those to issue of days past too), paid after the same delay as their model.
@@ -797,6 +845,7 @@ export async function treasuryProjection(today: string, from: string, until: str
         label: clipText(`${schedule.label} — ${schedule.template.client.name}`),
         payerName: schedule.template.client.name,
         amount: decimalCents(schedule.template.totalGross),
+        parts: everyday(decimalCents(schedule.template.totalGross)),
         kind: 'RECURRING_INVOICE',
         overdue: false,
         recurringInvoiceId: schedule.id,

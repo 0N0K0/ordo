@@ -1,10 +1,10 @@
 import { keepPreviousData, useIsFetching, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { patchQuery, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
-import { mailQueryKey, mailSearchResultsKey } from '../../../api/query-keys';
+import { keptMailsKey, mailQueryKey, mailSearchResultsKey } from '../../../api/query-keys';
 import { mailAccountTouchedKeys, mailSearchTouchedKeys } from '../lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
 import { graphql } from '../../../graphql';
-import type { LinkedMailFieldsFragment, MailDraftQuery, SaveMailDraftInput, MailAccountFieldsFragment, MailAccountInput, MailViewFieldsFragment, SendMailInput } from '../../../graphql/graphql';
+import type { DeleteMailsMutation, LinkedMailFieldsFragment, MailDraftQuery, SaveMailDraftInput, MailAccountFieldsFragment, MailAccountInput, MailViewFieldsFragment, SendMailInput } from '../../../graphql/graphql';
 import type { MailSearchCriteria, MailSearchInput, MailSearchSortBy } from '@ordo/shared';
 import { execute } from '../../../api/graphql-client';
 import { MAIL_CHECK_MS, requestMailCheck } from '../lib/mail-check';
@@ -13,6 +13,8 @@ export type MailAccount = MailAccountFieldsFragment;
 export type MailView = MailViewFieldsFragment;
 export type LinkedMail = LinkedMailFieldsFragment;
 export type MailDraft = MailDraftQuery['mailDraft'];
+/** Mails moved to the trash by a deletion (`deleteMails`): how many, and how to find them there to put them back. */
+export type TrashedMails = DeleteMailsMutation['deleteMails'];
 export type { MailAccountInput, SaveMailDraftInput, SendMailInput };
 
 graphql(`
@@ -188,6 +190,12 @@ const ProjectMailsDocument = graphql(`
   }
 `);
 
+const KeptProjectMailsDocument = graphql(`
+  query KeptProjectMails($projectId: ID!) {
+    keptProjectMails(projectId: $projectId)
+  }
+`);
+
 const TestMailAccountDocument = graphql(`
   mutation TestMailAccount($input: MailAccountInput!, $id: ID) {
     testMailAccount(input: $input, id: $id)
@@ -238,7 +246,33 @@ const SetMailSeenDocument = graphql(`
 
 const DeleteMailsDocument = graphql(`
   mutation DeleteMails($accountId: ID!, $folder: String!, $uids: [Int!]!) {
-    deleteMails(accountId: $accountId, folder: $folder, uids: $uids)
+    deleteMails(accountId: $accountId, folder: $folder, uids: $uids) {
+      count
+      uids
+      uidValidity
+      messageIds
+    }
+  }
+`);
+
+const RestoreMailsDocument = graphql(`
+  mutation RestoreMails($accountId: ID!, $folder: String!, $uids: [Int!]!, $uidValidity: String, $messageIds: [String!]!) {
+    restoreMails(accountId: $accountId, folder: $folder, uids: $uids, uidValidity: $uidValidity, messageIds: $messageIds)
+  }
+`);
+
+const MailDeletionDocument = graphql(`
+  query MailDeletion($accountId: ID!, $folder: String!, $uids: [Int!]!) {
+    mailDeletion(accountId: $accountId, folder: $folder, uids: $uids) {
+      forGood
+      lostComments
+    }
+  }
+`);
+
+const MailFolderLostCommentsDocument = graphql(`
+  query MailFolderLostComments($accountId: ID!, $path: String!) {
+    mailFolderLostComments(accountId: $accountId, path: $path)
   }
 `);
 
@@ -760,12 +794,40 @@ export function useProjectMails(projectId: string, enabled = true) {
 }
 
 /**
+ * Copies of the mails of a project kept in Ordo only (no box any more, or the mail gone from the server), latest first:
+ * read from their copy.
+ * @param {string} projectId Project.
+ * @returns {LinkedMail[]} Copies (none while loading).
+ */
+export function useKeptProjectMails(projectId: string): LinkedMail[] {
+  const { data: copies } = useProjectMails(projectId);
+  // Every folder of its boxes read: not reloaded with the other mail queries (see keptMailsKey).
+  const { data: kept } = useQuery({
+    queryKey: [...keptMailsKey, projectId],
+    queryFn: async () => new Set((await execute(KeptProjectMailsDocument, { projectId })).keptProjectMails),
+    staleTime: MAIL_CHECK_MS,
+    refetchOnWindowFocus: false,
+  });
+  return (copies ?? []).filter((copy) => kept?.has(copy.id));
+}
+
+/**
  * Mutation refreshing the mail data once done.
  * @param {(variables: TVariables) => Promise<TResult>} mutationFn Request.
  * @returns {UseMutationResult} Mutation state.
  */
 function useMailMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
   return useInvalidatingMutation(mutationFn, { invalidate: [mailQueryKey] });
+}
+
+/**
+ * Mutation refreshing the mail data and the copies of the projects kept in Ordo only once done: what moves a mail out
+ * of a box or back, or changes a copy (a mail sent may be copied into projects).
+ * @param {(variables: TVariables) => Promise<TResult>} mutationFn Request.
+ * @returns {UseMutationResult} Mutation state.
+ */
+function useMailMoveMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
+  return useInvalidatingMutation(mutationFn, { invalidate: [mailQueryKey, keptMailsKey] });
 }
 
 /**
@@ -790,33 +852,56 @@ export function useMailAccountMutations() {
       holds: [mailAccountsKey],
       written: (queryClient, account) => patchQuery<MailAccount[]>(queryClient, mailAccountsKey, (list) => replacedById(list, account)),
     }),
-    remove: useMailMutation(async (id: string) => (await execute(DeleteMailAccountDocument, { id })).deleteMailAccount),
+    remove: useMailMoveMutation(async (id: string) => (await execute(DeleteMailAccountDocument, { id })).deleteMailAccount),
     move: useMailMutation(async (variables: { id: string; index: number }) => (await execute(MoveMailAccountDocument, variables)).moveMailAccount),
   };
 }
 
 /**
- * Actions on mails: read state, deletion, project links, sending.
+ * Actions on mails: read state, deletion (to the trash: the Message-IDs moved, to put them back with `restore`),
+ * project links, sending.
  * @returns {object} Mutations.
  */
 export function useMailActions() {
   return {
     setSeen: useMailMutation(async (variables: { accountId: string; folder: string; uids: number[]; seen: boolean }) => (await execute(SetMailSeenDocument, variables)).setMailSeen),
-    remove: useMailMutation(async (variables: { accountId: string; folder: string; uids: number[] }) => (await execute(DeleteMailsDocument, variables)).deleteMails),
-    link: useMailMutation(async (variables: { accountId: string; folder: string; uid: number; projectId: string }) => (await execute(LinkMailDocument, variables)).linkMail),
-    unlink: useMailMutation(async (id: string) => (await execute(UnlinkMailDocument, { id })).unlinkMail),
-    send: useMailMutation(async (input: SendMailInput) => (await execute(SendMailDocument, { input })).sendMail),
+    remove: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[] }) => (await execute(DeleteMailsDocument, variables)).deleteMails),
+    restore: useMailMoveMutation(
+      async (variables: { accountId: string; folder: string } & Omit<TrashedMails, 'count'>) => (await execute(RestoreMailsDocument, variables)).restoreMails,
+    ),
+    link: useMailMoveMutation(async (variables: { accountId: string; folder: string; uid: number; projectId: string }) => (await execute(LinkMailDocument, variables)).linkMail),
+    unlink: useMailMoveMutation(async (id: string) => (await execute(UnlinkMailDocument, { id })).unlinkMail),
+    send: useMailMoveMutation(async (input: SendMailInput) => (await execute(SendMailDocument, { input })).sendMail),
     saveDraft: useMailMutation(async (input: SaveMailDraftInput) => (await execute(SaveMailDraftDocument, { input })).saveMailDraft),
     deleteDraft: useMailMutation(async (location: { accountId: string; folder: string; uid: number }) => (await execute(DeleteMailDraftDocument, { location })).deleteMailDraft),
     mark: useMailMutation(
       async (variables: { accountId: string; folder: string; uids: number[]; labelId?: string; on?: boolean; done?: boolean }) => (await execute(MarkMailsDocument, variables)).markMails,
     ),
-    spam: useMailMutation(async (variables: { accountId: string; folder: string; uids: number[]; spam: boolean }) => (await execute(ReportMailSpamDocument, variables)).reportMailSpam),
-    move: useMailMutation(async (variables: { accountId: string; folder: string; uids: number[]; target: string }) => (await execute(MoveMailsDocument, variables)).moveMails),
-    schedule: useMailMutation(async (variables: { input: SendMailInput; sendAt: string }) => (await execute(ScheduleMailDocument, variables)).scheduleMail),
-    sendScheduled: useMailMutation(async (id: string) => (await execute(SendScheduledMailDocument, { id })).sendScheduledMail),
+    spam: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[]; spam: boolean }) => (await execute(ReportMailSpamDocument, variables)).reportMailSpam),
+    move: useMailMoveMutation(async (variables: { accountId: string; folder: string; uids: number[]; target: string }) => (await execute(MoveMailsDocument, variables)).moveMails),
+    schedule: useMailMoveMutation(async (variables: { input: SendMailInput; sendAt: string }) => (await execute(ScheduleMailDocument, variables)).scheduleMail),
+    sendScheduled: useMailMoveMutation(async (id: string) => (await execute(SendScheduledMailDocument, { id })).sendScheduledMail),
     cancelScheduled: useMailMutation(async (id: string) => (await execute(CancelScheduledMailDocument, { id })).cancelScheduledMail),
   };
+}
+
+/**
+ * What deleting mails would do, asked right before (not cached): moved to the trash, or deleted for good with some
+ * comments.
+ * @param {{ accountId: string, folder: string, uids: number[] }} mails Mails of a folder.
+ * @returns {Promise<{ forGood: boolean, lostComments: number }>} Deletion.
+ */
+export async function fetchMailDeletion(mails: { accountId: string; folder: string; uids: number[] }): Promise<{ forGood: boolean; lostComments: number }> {
+  return (await execute(MailDeletionDocument, mails)).mailDeletion;
+}
+
+/**
+ * Number of comments lost with a folder deleted (its mails and those of its sub-folders), asked right before.
+ * @param {{ accountId: string, path: string }} folder Folder.
+ * @returns {Promise<number>} Comments.
+ */
+export async function fetchFolderLostComments(folder: { accountId: string; path: string }): Promise<number> {
+  return (await execute(MailFolderLostCommentsDocument, folder)).mailFolderLostComments;
 }
 
 /**
@@ -827,7 +912,7 @@ export function useMailFolderMutations() {
   return {
     create: useMailMutation(async (variables: { accountId: string; parent: string | null; name: string }) => (await execute(CreateMailFolderDocument, variables)).createMailFolder),
     rename: useMailMutation(async (variables: { accountId: string; path: string; name: string }) => (await execute(RenameMailFolderDocument, variables)).renameMailFolder),
-    remove: useMailMutation(async (variables: { accountId: string; path: string }) => (await execute(DeleteMailFolderDocument, variables)).deleteMailFolder),
+    remove: useMailMoveMutation(async (variables: { accountId: string; path: string }) => (await execute(DeleteMailFolderDocument, variables)).deleteMailFolder),
     move: useMailMutation(async (variables: { accountId: string; path: string; parent: string | null }) => (await execute(MoveMailFolderDocument, variables)).moveMailFolder),
   };
 }

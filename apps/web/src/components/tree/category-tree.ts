@@ -1,5 +1,6 @@
 import { childrenByParent, LEVEL, lineageOf, mapById } from '@ordo/shared';
 import { treeOptions, type TreeOption } from './tree-select';
+import type { TreeGroup } from '../data-table/table/data-table';
 import { collator } from '../../lib/text';
 
 /** Category of a tree (shopping, routines…): a label, an optional color and a parent. */
@@ -74,6 +75,16 @@ export function categoryOptions(categories: readonly TreeCategory[], exclude?: s
     offered,
     new Set(exclude ? [exclude] : []),
   );
+}
+
+/**
+ * Groups of a column of categories (its `groupTree`), in tree order: each category under its parent, with its color
+ * or the one of its closest parent with one.
+ * @param {readonly TreeCategory[]} categories All categories.
+ * @returns {TreeGroup[]} Groups.
+ */
+export function categoryGroups(categories: readonly TreeCategory[]): TreeGroup[] {
+  return categoryTree(categories).map(({ category, color }) => ({ key: category.id, label: category.label, color, parentKey: category.parentId ?? null }));
 }
 
 /**

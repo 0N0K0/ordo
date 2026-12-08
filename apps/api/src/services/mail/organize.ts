@@ -212,6 +212,30 @@ export async function moveFolder(accountId: string, path: string, parent: string
 }
 
 /**
+ * A folder of the user and its sub-folders, the deepest first (the order servers delete them in).
+ * @param {ListResponse[]} folders Folders of the account.
+ * @param {string} path Folder path.
+ * @param {string} refused Message when it is the inbox or a special folder.
+ * @returns {ListResponse[]} Its sub-folders, then itself.
+ */
+function folderTree(folders: ListResponse[], path: string, refused: string): ListResponse[] {
+  const folder = userFolder(folders, path, refused);
+  const descendants = folders.filter((item) => item.path.startsWith(`${path}${folder.delimiter}`)).sort((a, b) => b.path.length - a.path.length);
+  return [...descendants, folder];
+}
+
+/**
+ * Message-IDs of every mail of a folder (none for a folder that only holds others, `\Noselect`: it cannot be opened).
+ * @param {ImapFlow} client Connected client.
+ * @param {ListResponse} folder Folder.
+ * @returns {Promise<string[]>} Message-IDs.
+ */
+async function folderMessageIds(client: ImapFlow, folder: ListResponse): Promise<string[]> {
+  if (!isSelectable(folder)) return [];
+  return withMailbox(client, folder.path, async () => [...(await messageIdsOf(client, (await client.search({ all: true }, { uid: true })) || [])).values()]);
+}
+
+/**
  * Deletes a folder, its sub-folders and the mails in them, for good, with their comments (`forgetMailComments`). Special
  * folders cannot be deleted.
  * @param {string} accountId Account.
@@ -226,13 +250,8 @@ export async function deleteFolder(accountId: string, path: string): Promise<voi
   const gone: string[] = [];
   try {
     await withImap(accountId, async (client) => {
-      const folders = await client.list();
-      const folder = userFolder(folders, path, 'Les dossiers spéciaux ne se suppriment pas.');
-      // Its sub-folders first, the deepest first (servers refuse or keep them otherwise).
-      const descendants = folders.filter((item) => item.path.startsWith(`${path}${folder.delimiter}`)).sort((a, b) => b.path.length - a.path.length);
-      for (const deleted of [...descendants, folder]) {
-        // A folder that only holds others (`\Noselect`) has no mails, and cannot be opened.
-        const ids = commented && isSelectable(deleted) ? await withMailbox(client, deleted.path, async () => [...(await messageIdsOf(client, (await client.search({ all: true }, { uid: true })) || [])).values()]) : [];
+      for (const deleted of folderTree(await client.list(), path, 'Les dossiers spéciaux ne se suppriment pas.')) {
+        const ids = commented ? await folderMessageIds(client, deleted) : [];
         await client.mailboxDelete(deleted.path);
         gone.push(...ids);
       }
@@ -243,15 +262,64 @@ export async function deleteFolder(accountId: string, path: string): Promise<voi
 }
 
 /**
+ * Number of comments lost with a folder deleted: those of the mails of the folder and of its sub-folders, but those
+ * of a mail a project keeps a copy of.
+ * @param {string} accountId Account.
+ * @param {string} path Folder path.
+ * @returns {Promise<number>} Comments.
+ */
+export async function folderLostComments(accountId: string, path: string): Promise<number> {
+  if (!(await prisma.comment.count({ where: { mailMessageId: { not: null } } }))) return 0;
+  const ids = await withImap(accountId, async (client) => {
+    const all: string[] = [];
+    for (const folder of folderTree(await client.list(), path, 'Les dossiers spéciaux ne se suppriment pas.')) all.push(...(await folderMessageIds(client, folder)));
+    return all;
+  });
+  return lostMailComments(ids);
+}
+
+/**
+ * The Message-IDs, among those of mails deleted for good, whose comments go with them: not those of a mail a project
+ * keeps a copy of (its comments are shown there).
+ * @param {string[]} messageIds Message-IDs.
+ * @returns {Promise<string[]>} Message-IDs whose comments go.
+ */
+async function commentsGoingWith(messageIds: string[]): Promise<string[]> {
+  if (!messageIds.length) return [];
+  const copies = await prisma.mailMessage.findMany({ where: { messageId: { in: messageIds } }, select: { messageId: true } });
+  const kept = new Set(copies.map((copy) => copy.messageId));
+  return messageIds.filter((id) => !kept.has(id));
+}
+
+/**
  * Deletes the comments of mails deleted for good, except those of a mail a project keeps a copy of (shown there).
  * @param {string[]} messageIds Message-IDs of the mails deleted for good.
  * @returns {Promise<void>}
  */
 export async function forgetMailComments(messageIds: string[]): Promise<void> {
-  if (!messageIds.length) return;
-  const copies = await prisma.mailMessage.findMany({ where: { messageId: { in: messageIds } }, select: { messageId: true } });
-  const kept = new Set(copies.map((copy) => copy.messageId));
-  await deleteMailComments(messageIds.filter((id) => !kept.has(id)));
+  await deleteMailComments(await commentsGoingWith(messageIds));
+}
+
+/**
+ * Number of comments that mails deleted for good would take with them (see forgetMailComments).
+ * @param {string[]} messageIds Message-IDs of the mails.
+ * @returns {Promise<number>} Comments.
+ */
+export async function lostMailComments(messageIds: string[]): Promise<number> {
+  const ids = await commentsGoingWith(messageIds);
+  return ids.length ? prisma.comment.count({ where: { mailMessageId: { in: ids } } }) : 0;
+}
+
+/**
+ * The trash mails of a folder go to when deleted, or null when they are deleted for good (they are in the trash, or
+ * the account has none).
+ * @param {ImapFlow} client Connected client.
+ * @param {string} folder Folder path of the mails.
+ * @returns {Promise<string | null>} Trash path.
+ */
+export async function trashFor(client: ImapFlow, folder: string): Promise<string | null> {
+  const trash = await findSpecialFolder(client, '\\Trash');
+  return trash && trash !== folder ? trash : null;
 }
 
 /** Flags of the mails: a label of TEXT_MAX characters like the other labels, unique in the workspace. */

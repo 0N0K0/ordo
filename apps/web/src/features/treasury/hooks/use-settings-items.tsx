@@ -13,8 +13,6 @@ import { accountingQueryKey } from '../../../api/query-keys';
 
 /** Fields of an account of its own: its opening balance and date. */
 type AccountExtra = { openingBalance: number; openingDate: string };
-/** Fields of a category of its own: its direction (the one of its list). */
-type CategoryExtra = { direction: TreasuryDirection };
 /** Fields of a payment method of its own: the directions it serves. */
 type MethodExtra = { incoming: boolean; outgoing: boolean };
 /** Form of a counterparty: its name in the label field of the settings form. */
@@ -64,25 +62,17 @@ export function useAccountItems(): SettingsItemKind<TreasuryAccount, AccountExtr
 }
 
 /**
- * Categories of one direction, for their settings list and their form (a quick creation from an entry): label,
- * color, image and parent of the same direction.
- * @param {TreasuryDirection} direction Direction of the categories.
- * @returns {SettingsItemKind<TreasuryCategory, CategoryExtra>} List and form.
+ * Categories (one tree, for money in and out alike), for their settings list and their form (a quick creation from an
+ * entry, a line or a budget): label, color, image and parent.
+ * @returns {SettingsItemKind<TreasuryCategory>} List and form.
  */
-export function useCategoryItems(direction: TreasuryDirection): SettingsItemKind<TreasuryCategory, CategoryExtra> {
+export function useCategoryItems(): SettingsItemKind<TreasuryCategory> {
   const { createCategory, updateCategory } = useTreasuryMutations();
-  /**
-   * Input of a category from the form values.
-   * @param {TreeItemValues} values Values.
-   * @returns {object} Input.
-   */
-  const input = (values: TreeItemValues) => ({ ...treeItemInput(values), direction });
   return {
     kind: 'TREASURY_CATEGORY',
     shownIn: [accountingQueryKey],
     schema: treasuryCategorySchema,
-    extra: { initial: () => ({ direction }), render: () => null },
-    ...itemMutations({ create: createCategory, update: updateCategory }, input),
+    ...itemMutations({ create: createCategory, update: updateCategory }, (values: TreeItemValues) => treeItemInput(values)),
   };
 }
 
@@ -151,23 +141,12 @@ export function useCounterpartyItems(): SettingsItemKind<TreasuryCounterpartyIte
 type Creator = (label: string) => Promise<string | null>;
 
 /**
- * Creators of a category from a select, for each direction: its settings form, its parent among the categories of
- * the direction not archived.
+ * Creator of a category from a select: its settings form, its parent among the categories not archived.
  * @param {readonly TreasuryCategory[]} categories Every category.
- * @returns {Record<TreasuryDirection, Creator>} Creators, by direction.
+ * @returns {Creator} Creator.
  */
-export function useCategoryCreators(categories: readonly TreasuryCategory[]): Record<TreasuryDirection, Creator> {
-  const incoming = useCategoryItems('IN');
-  const outgoing = useCategoryItems('OUT');
-  /**
-   * Creator of a category of a direction.
-   * @param {TreasuryDirection} direction Direction.
-   * @param {SettingsItemKind<TreasuryCategory, CategoryExtra>} kind Its list and form.
-   * @returns {Creator} Creator.
-   */
-  const creator = (direction: TreasuryDirection, kind: SettingsItemKind<TreasuryCategory, CategoryExtra>) =>
-    itemCreator('Nouvelle catégorie', kind, { tree: unarchived(categories.filter((category) => category.direction === direction)) });
-  return { IN: creator('IN', incoming), OUT: creator('OUT', outgoing) };
+export function useCategoryCreator(categories: readonly TreasuryCategory[]): Creator {
+  return itemCreator('Nouvelle catégorie', useCategoryItems(), { tree: unarchived(categories) });
 }
 
 /**
