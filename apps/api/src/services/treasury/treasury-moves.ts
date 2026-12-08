@@ -568,7 +568,7 @@ async function appendToSplit(target: Target, sources: readonly SourceEntry[]): P
  * @returns {Promise<MovedEntry[]>} Entries.
  */
 async function movedEntries(ids: readonly string[], copy: boolean): Promise<MovedEntry[]> {
-  const entries = await prisma.treasuryEntry.findMany({ where: { id: { in: [...ids] } }, include: MOVED_ENTRY, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
+  const entries = await prisma.treasuryEntry.findMany({ where: { id: { in: [...ids] } }, include: MOVED_ENTRY, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] });
   if (entries.length !== ids.length) throw notFound('Mouvement', 'entryIds');
   for (const entry of copy ? [] : entries) {
     refuseArchived(entry, 'entryIds');
