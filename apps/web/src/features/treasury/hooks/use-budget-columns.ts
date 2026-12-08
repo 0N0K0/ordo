@@ -1,4 +1,5 @@
 import type { DataColumn } from '../../../components/data-table/table/data-table';
+import { monthText } from '../../../components/data-table/table/month-column';
 import { signedText } from '../../../components/money/signed-text';
 import { memberOrRelationKey, personKey, ME_KEY } from '../../../components/people/people-keys';
 import { meName, personName } from '../../../components/people/people-options';
@@ -18,13 +19,6 @@ export type KeyRow = { memberId?: string | null; relationId?: string | null; con
  * @returns {string} Text.
  */
 export const repeatLabel = (every: number | null) => (!every ? 'Ce mois seulement' : every === 12 ? 'Tous les ans' : every === 1 ? 'Tous les mois' : `Tous les ${every} mois`);
-
-/**
- * Month in a table cell, capitalized as the « Mois » columns of the other tables.
- * @param {string} month YYYY-MM.
- * @returns {string} "Août 2026".
- */
-export const monthCellText = (month: string) => fmt.capitalize(fmt.month(month));
 
 /**
  * Columns of the tables of the budgets (the report of a month, what is out of budget, the budgets defined), with what
@@ -140,7 +134,7 @@ export function useBudgetColumns(budgets: readonly TreasuryBudget[]) {
       label: 'À partir de',
       size: 150,
       sortValue: (budget: TreasuryBudget) => budget.month,
-      text: (budget: TreasuryBudget) => monthCellText(budget.month),
+      text: (budget: TreasuryBudget) => monthText(budget.month),
       filter: { kind: 'date', value: (budget: TreasuryBudget) => `${budget.month}-01` },
     },
     amountColumn<TreasuryBudget>('amount', 'Montant', (budget) => budget.amount, { bulk: true }),
@@ -161,7 +155,7 @@ export function useBudgetColumns(budgets: readonly TreasuryBudget[]) {
       label: 'Jusqu’à',
       size: 150,
       sortValue: (budget) => (budget.repeatEvery ? (budget.repeatUntil ?? '9999-12') : budget.month),
-      text: (budget) => (budget.repeatEvery ? (budget.repeatUntil ? monthCellText(budget.repeatUntil) : 'Sans fin') : monthCellText(budget.month)),
+      text: (budget) => (budget.repeatEvery ? (budget.repeatUntil ? monthText(budget.repeatUntil) : 'Sans fin') : monthText(budget.month)),
       filter: { kind: 'date', value: (budget) => (budget.repeatEvery ? (budget.repeatUntil ? `${budget.repeatUntil}-01` : null) : `${budget.month}-01`) },
     },
     commentColumn<TreasuryBudget>(budgetComments, (budget) => budget.id),

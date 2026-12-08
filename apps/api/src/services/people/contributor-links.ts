@@ -6,9 +6,7 @@ import { assertNotArchived, type ArchivableKind, type ArchiveTargets } from '../
 import { isMember } from './members';
 import { NO_PEOPLE_SETTLER, peopleChanges, personChange, type PeopleChange, type PeopleChangeSettler } from '../calendar/birthdays';
 import { NOTHING_AFTER } from '../core/occurrence-rows';
-
-/** Details of a person as they are read from its row. */
-const DETAILS_SELECT = { birthDate: true, birthdayReminders: true, emails: true, phones: true } as const;
+import { PERSON_DETAILS_SELECT } from '../core/person-details';
 
 /** What a contributor's link and its details are read from: its membership, its relation, its contact. */
 export const CONTRIBUTOR_LINK_SELECT = {
@@ -16,8 +14,8 @@ export const CONTRIBUTOR_LINK_SELECT = {
   teamMember: true,
   userId: true,
   contactId: true,
-  ...DETAILS_SELECT,
-  treasuryRelations: { select: { id: true, name: true, ...DETAILS_SELECT } },
+  ...PERSON_DETAILS_SELECT,
+  treasuryRelations: { select: { id: true, name: true, ...PERSON_DETAILS_SELECT } },
   contact: { select: { firstName: true, lastName: true, email: true, phones: true, client: { select: { name: true } } } },
 } satisfies Prisma.ContributorSelect;
 

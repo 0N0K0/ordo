@@ -8,6 +8,7 @@ import { commentColumn } from '../../comments/lib/comment-column';
 import { useProjectTree } from '../../projects/api';
 import { projectFullPath, projectOptions } from '../../projects/lib/tree';
 import type { AccountingDocumentSummary, ImportedDocument } from '../api/documents';
+import { documentBalance, documentTotalValue } from '../lib/document-totals';
 import { DOCUMENT_TYPE_LABELS, documentName, DRAFT_NAME, IMPORTED_LOOK } from '../lib/labels';
 
 /** Row of a table of accounting documents: one of Ordo, or one issued before Ordo (imported). */
@@ -36,7 +37,9 @@ function documentColumns({ rows, projectLabels, projects }: { rows: readonly Row
   const clients = new Map(rows.flatMap((row) => (row.document.clientId ? [[row.document.clientId, row.document.clientName ?? ''] as const] : [])));
   const statuses = new Map(rows.map((row) => [trackingText(row), trackingText(row)] as const).filter(([name]) => name));
   const projectOf = (row: Row) => (row.document.projectId ? (projectLabels.get(row.document.projectId) ?? '') : '');
-  const money = (amount: number) => fmt.money(amount);
+  const totalValue = documentTotalValue(rows.map((row) => row.document.type));
+  const balanceOf = (row: Row) => documentBalance(row.document);
+  const currency = (row: Row) => row.document.currency;
   return [
     { id: 'number', required: true, label: 'Numéro', size: 150, locked: true, sortValue: (row) => row.document.number ?? null, text: (row) => documentName(row.document.number) },
     {
@@ -108,7 +111,8 @@ function documentColumns({ rows, projectLabels, projects }: { rows: readonly Row
       size: 120,
       numeric: true,
       sortValue: (row) => row.document.totalNet,
-      formatTotal: money,
+      totalValue: totalValue((row: Row) => row.document.totalNet, (row) => row.document.type),
+      currency,
       text: (row) => fmt.money(row.document.totalNet, row.document.currency),
       filter: { kind: 'number', value: (row) => row.document.totalNet },
     },
@@ -119,21 +123,26 @@ function documentColumns({ rows, projectLabels, projects }: { rows: readonly Row
       size: 140,
       numeric: true,
       sortValue: (row) => row.document.totalGross,
-      formatTotal: money,
+      totalValue: totalValue((row: Row) => row.document.totalGross, (row) => row.document.type),
+      currency,
       text: (row) => fmt.money(row.document.totalGross, row.document.currency),
       filter: { kind: 'number', value: (row) => row.document.totalGross },
     },
     {
       id: 'balance',
-      required: true,
+      // A quote has nothing left to pay: empty.
       label: 'Reste dû',
       size: 120,
       numeric: true,
       hiddenByDefault: true,
-      sortValue: (row) => row.document.balance ?? 0,
-      formatTotal: money,
-      text: (row) => (row.document.balance == null ? '' : fmt.money(row.document.balance, row.document.currency)),
-      filter: { kind: 'number', value: (row) => row.document.balance ?? 0 },
+      sortValue: balanceOf,
+      totalValue: totalValue(balanceOf, (row) => row.document.type),
+      currency,
+      text: (row) => {
+        const balance = balanceOf(row);
+        return balance === null ? '' : fmt.money(balance, row.document.currency);
+      },
+      filter: { kind: 'number', value: balanceOf },
     },
     {
       id: 'attachments',

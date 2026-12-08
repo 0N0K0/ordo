@@ -35,6 +35,7 @@ import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwit
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { CategoryCell, UnitCell } from '../../shopping/components/shopping-cells';
 import { FoldHeading } from '../../../components/actions/FoldHeading';
+import { moneyGroupSummary } from '../../../components/money/money-totals';
 
 type Change = Partial<Parameters<typeof stockItemInput>[1]>;
 
@@ -94,6 +95,7 @@ export function StockTable() {
     <DataTable
       framed
       view={view}
+      groupSummary={moneyGroupSummary(view, ['value'])}
       selectionLabel={(count) => selectedLabel(count, ['article', 'articles'], false)}
       isArchived={(item) => item.archived}
       readOnly={(item) => item.archived}

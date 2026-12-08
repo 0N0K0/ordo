@@ -1,4 +1,6 @@
 
+import { RELATIVE_PERIOD_OPERATORS } from '../tables/filters';
+
 /** Fixed meaning of a task status. */
 export const TASK_STATUS_CATEGORIES = ['TODO', 'IN_PROGRESS', 'DONE', 'CANCELLED'] as const;
 export type TaskStatusCategory = (typeof TASK_STATUS_CATEGORIES)[number];
@@ -104,7 +106,7 @@ export type TaskGroupBy = (typeof TASK_GROUP_BY)[number];
 export const DEFAULT_HIDDEN_COLUMNS: TaskColumn[] = ['hours', 'location', 'blocking', 'related', 'milestone', 'createdAt', 'updatedAt'];
 
 /** Relative sprints a filter of the sprint column chooses: the current one, the previous and next one of each project tree, past ones, future ones. */
-export const RELATIVE_SPRINTS = ['current', 'previous', 'next', 'past', 'future'] as const;
+export const RELATIVE_SPRINTS = RELATIVE_PERIOD_OPERATORS;
 export type RelativeSprint = (typeof RELATIVE_SPRINTS)[number];
 
 /** Sprint as the relative sprints read it. */

@@ -1,8 +1,8 @@
 import { Table, Text, UnstyledButton } from '@mantine/core';
 import { ActionsMenu } from '../../actions/ActionsMenu';
-import { aggregateValues, type TableAggregate } from '@ordo/shared';
+import type { TableAggregate } from '@ordo/shared';
 import { CaretDownIcon } from '@phosphor-icons/react';
-import * as fmt from '../../../lib/format';
+import { columnTotal } from './column-total';
 import { columnAlign, type ColumnAlign, type ShownColumn } from './data-table';
 
 /** Text alignment of a total under a column, as its cells. */
@@ -22,33 +22,6 @@ interface TableFooterProps<R> {
 }
 
 /**
- * Numbers of a column, from its sort values.
- * @param {ShownColumn<R>} column Column.
- * @param {R[]} rows Rows.
- * @returns {(number | string | null)[]} Values.
- */
-function valuesOf<R>(column: ShownColumn<R>, rows: R[]): (number | string | null)[] {
-  return rows.map((row) => column.sortValue?.(row) ?? column.text?.(row) ?? null);
-}
-
-/**
- * Total of a column over rows, as its cells write their values.
- * @param {ShownColumn<R>} column Column.
- * @param {R[]} rows Rows.
- * @param {TableAggregate | undefined} chosen Total chosen.
- * @returns {{ numeric: boolean, text: string }} Whether the column has numbers, and the total written ("—" for none).
- */
-function totalOf<R>(column: ShownColumn<R>, rows: R[], chosen: TableAggregate | undefined): { numeric: boolean; text: string } {
-  const values = valuesOf(column, rows);
-  const numeric = values.some((value) => typeof value === 'number');
-  const total = chosen ? aggregateValues(chosen, values) : null;
-  // Amounts (their cells show euros) as money, by default.
-  const money = rows.some((row) => column.text?.(row).includes('€'));
-  const format = column.formatTotal ?? ((value: number) => (money ? fmt.money(value) : fmt.number(value, 2)));
-  return { numeric, text: total === null ? '—' : chosen === 'count' ? fmt.number(total, 0) : format(total) };
-}
-
-/**
  * Footer of a table: under each column, the total chosen in place (count of the rows with a value; sum, average or
  * median of its numbers when it has some), over the rows kept by the filters. The groups repeat it over their rows
  * (GroupFooter).
@@ -64,7 +37,7 @@ export function TableFooter<R>({ shown, rows, totals, onChange, before, after }:
           // A column without values (selection, handles…), or whose values do not add up: nothing under it.
           if ((!column.sortValue && !column.text) || column.noTotal) return <Table.Th key={column.id} />;
           const chosen = totals[column.id];
-          const { numeric, text } = totalOf(column, rows, chosen);
+          const { numeric, text } = columnTotal(column, rows, chosen);
           const options = (['count', ...(numeric ? (['sum', 'avg', 'median'] as const) : [])] as TableAggregate[]).map((value) => ({ value, label: LABELS[value] }));
           return (
             <Table.Th key={column.id} ta={TEXT_ALIGN[columnAlign(column)]} fw={500}>
@@ -128,7 +101,7 @@ export function GroupFooter<R>({ shown, rows, totals, before, after, label, trPr
               <Text span size="xs" c="dimmed">
                 {LABELS[chosen]}{' '}
               </Text>
-              {totalOf(column, rows, chosen).text}
+              {columnTotal(column, rows, chosen).text}
             </Text>
           </Table.Td>
         );

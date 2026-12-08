@@ -47,13 +47,15 @@ export function withArchived(options: readonly ColumnChoice[], items: readonly {
 
 /**
  * How a column is filtered: its kind and the value of a row (a text by default: the text of the column).
- * Dates are YYYY-MM-DD; a yes / no may be empty (null: neither, met by no condition); a choice is one value of its options (`none`: the value of its « Aucun » option, empty for
+ * Dates are YYYY-MM-DD, months YYYY-MM; a yes / no may be empty (null: neither, met by no condition); a choice is one value of its options (`none`: the value of its « Aucun » option, empty for
  * « est vide »), several choices a list of them.
  */
 export type ColumnFilter<R> =
   | { kind: 'text'; value?: (row: R) => string | null }
   | { kind: 'number'; value: (row: R) => number | null }
   | { kind: 'date'; value: (row: R) => string | null }
+  // A month (YYYY-MM): relative to the month of today, or among the months of the rows (`withMonthChoices`).
+  | { kind: 'month'; value: (row: R) => string | null; options?: ColumnChoice[] }
   | { kind: 'boolean'; value: (row: R) => boolean | null }
   | { kind: 'choice'; value: (row: R) => string | null; options: ColumnChoice[]; none?: string }
   | { kind: 'choices'; value: (row: R) => string[]; options: ColumnChoice[] };
@@ -211,6 +213,16 @@ export interface DataColumn<R> {
   align?: ColumnAlign;
   /** Total of the column in the footer, written as its values (an amount, a duration…). Optional. Default = a number. */
   formatTotal?: (value: number) => string;
+  /**
+   * Value a row adds to the totals of the column, when it is not its sort value (a credit note counted negative, a quote
+   * left out: null). Optional. Default = its sort value.
+   */
+  totalValue?: (row: R) => number | null;
+  /**
+   * Currency of the amount of a row (ISO code): its totals are made currency by currency, each written in its own
+   * (« 1 200,00 € · 300,00 $ »). Optional. Default = none (`formatTotal`, else euros when its cells show « € »).
+   */
+  currency?: (row: R) => string;
   /**
    * Its values do not add up (a value counted in several rows): no total under it, in the footer nor in the groups.
    * Optional. Default = a total can be chosen.

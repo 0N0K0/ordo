@@ -228,6 +228,12 @@ const RESTRICTED_SYNTAX = [
     message:
       'Alignement d’une colonne : par son type (columnAlign, components/data-table/table/data-table) — `...BADGE_COLUMN`, `...TIME_COLUMN`, `...DURATION_COLUMN`, `...STACKED_COLUMN`, booleanColumn, monthColumn ; jamais écrit table par table.',
   },
+  // The total of money of a group of a table: one brick, wherever a table has amounts.
+  {
+    selector: "JSXAttribute[name.name='groupSummary'] CallExpression:matches([callee.name='signedText'], [callee.property.name=/^money/])",
+    message:
+      'Total d’argent d’un groupe : inOutGroupSummary / inOutSummary (entrées et sorties) ou moneyGroupSummary (colonnes de montants) de components/money/money-totals, jamais écrit tableau par tableau.',
+  },
   // The view a table opens by default, and its rows: one rule, wherever they are shown.
   {
     selector: "CallExpression[callee.property.name='find'] > ArrowFunctionExpression > MemberExpression.body[property.name='isDefault']",

@@ -17,7 +17,7 @@ Utilisé par : la barre de vue des tableaux ([Tableau de données](data-table.md
 
 | Export                                  | Rôle                                                                                                                                                                                                                                           |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPERATOR_LABELS`                       | Libellés des opérateurs par type de champ (voir tableau ci-dessous). Utilisé aussi par `routines`.                                                                                                                                             |
+| `OPERATOR_LABELS`                       | Libellés des opérateurs par type de champ (voir tableau ci-dessous), ceux des périodes (sprints, mois) écrits une fois (interne `PERIOD_LABELS`). Utilisé aussi par `routines`.                                                                                                                                             |
 | `operatorsFor(fields, field, current?)` | Opérateurs d’une condition : ceux propres au champ (`fields.operators`) s’il en a, sinon ceux de son type (`FILTER_OPERATORS`) sans les opérateurs de vide si le champ est obligatoire ; l’opérateur courant reste proposé s’il ne l’est plus. |
 | `nodeId()`                              | Id aléatoire (8 caractères base 36) d’un nouveau nœud.                                                                                                                                                                                         |
 | `defaultValueFor(kind, operator)`       | Valeur de départ : `null` pour un opérateur sans valeur (`VALUELESS_OPERATORS`), `''` (texte), `null` (nombre), `'thisWeek'` (date « pendant ») ou `'today'` (autre date), `[]` (choix).                                                       |
@@ -34,12 +34,13 @@ Libellés (`OPERATOR_LABELS`) :
 | `reference`      | « est », « n’est pas », « est dans (sous-éléments inclus) », vide / non vide                                                            |
 | `multiReference` | « inclut l’un de », « inclut tous », « n’inclut aucun de », vide / non vide                                                             |
 | `sprint`         | « est l’un de », « n’est aucun de », « inclut tous », « en cours », « précédent », « suivant », « passé », « à venir », vide / non vide |
+| `month`          | « en cours », « précédent », « suivant », « passé », « à venir », « est l’un de », « n’est aucun de », vide / non vide                  |
 | `boolean`        | « oui », « non »                                                                                                                        |
 | `category`       | « est », « n’est pas », vide / non vide                                                                                                 |
 
 ## `FilterBuilder.tsx`
 
-- `FilterFields<F>` (interface) — ce qu’un éditeur propose : `kinds` (type de chaque champ), `labels`, `groups` (champs du select, par groupe), `first` (champ d’une nouvelle condition), `options(field, values)` (props de select des valeurs d’un champ `reference` / `multiReference` / `sprint` / `category`, valeurs archivées comprises tant qu’elles sont dans le filtre), `isComplete(condition)`, `operatorLabel?(field, op)`, `operators?(field)`, `yesNo?(field)` (noms `YesNoLabels` et icônes `YesNoIcons` des valeurs d’un champ oui / non), `required?` (champs jamais vides), `emptyText` (texte d’un filtre vide).
+- `FilterFields<F>` (interface) — ce qu’un éditeur propose : `kinds` (type de chaque champ), `labels`, `groups` (champs du select, par groupe), `first` (champ d’une nouvelle condition), `options(field, values)` (props de select des valeurs d’un champ `reference` / `multiReference` / `sprint` / `month` / `category`, valeurs archivées comprises tant qu’elles sont dans le filtre), `isComplete(condition)`, `operatorLabel?(field, op)`, `operators?(field)`, `yesNo?(field)` (noms `YesNoLabels` et icônes `YesNoIcons` des valeurs d’un champ oui / non), `required?` (champs jamais vides), `emptyText` (texte d’un filtre vide).
 - `FieldsFilterBuilder({ filter, fields, onChange })` — l’éditeur d’un arbre de filtres. Utilisé par `DataViewBar`, `tasks`, `routines`, `calendar` (une section par sorte du filtre de l’agenda).
 
 Composants internes :
