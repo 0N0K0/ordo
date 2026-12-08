@@ -31,6 +31,8 @@ import { createInPanel } from '../../../components/settings/create-settings-item
 import { useCategoryCreator } from '../hooks/use-settings-items';
 import { RelationForm } from './TeamPanel';
 import { LOAN_STATES, lineColumns, whomKey, type LineRow } from '../lib/treasury-columns';
+import { usePointing, type PointableItem } from '../hooks/use-pointing';
+import { POINTED_STATES } from '../lib/pointing';
 
 /** Line of a split entry, with its place and signed amount. */
 const lineKey = (row: LineRow) => row.line.id ?? String(row.index);
@@ -56,6 +58,8 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
     amount: fromCents(amounts[index]),
     documents: entry.lines[index]?.documents ?? [],
     realized: entry.lines[index] ?? null,
+    // Only a line of an actual entry, once saved, is pointed.
+    pointed: entry.status === 'ACTUAL' ? (entry.lines[index]?.pointed ?? null) : null,
   }));
   const view = useDataView({ tableKey: 'treasury-entry-lines', getKey: lineKey, columns: lineColumns(env), rows, title: `Répartition de ${entry.label}` });
   const members = env.settings?.treasuryMembers ?? [];
@@ -101,7 +105,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
     if (values.lines.length === 0) return shares();
     confirmDestructive({
       title: 'Répartir à parts égales',
-      risks: `Les lignes de la répartition de « ${entry.label} » sont remplacées par une ligne par membre : leurs catégories, pièces justificatives et liens sont perdus.`,
+      risks: `Les lignes de la répartition de « ${entry.label} » sont remplacées par une ligne par membre : leurs catégories, pièces justificatives, liens et leur pointage sont perdus.`,
       confirmLabel: 'Remplacer',
       confirmIcon: <UsersThreeIcon aria-hidden />,
       onConfirm: shares,
@@ -140,6 +144,21 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
    */
   const saveLine = (column: string, row: LineRow, change: BulkChange<LineRow, Partial<LineValues>>) => bulk(column)(row, change);
 
+  /**
+   * Lines that can be pointed (of an actual entry, saved), as items to point.
+   * @param {readonly LineRow[]} lines Lines.
+   * @returns {PointableItem[]} Items.
+   */
+  const pointable = (lines: readonly LineRow[]): PointableItem[] =>
+    lines.flatMap((row) => (row.line.id && row.pointed !== null ? [{ entryId: entry.id, lineId: row.line.id, pointed: row.pointed }] : []));
+  // Pointed alone, at once, apart from the entry (the bulk selection of its column in one save).
+  const pointing = usePointing();
+  const pointedBulk = bulkSaver<LineRow, boolean>(
+    view,
+    (row, pointed) => pointing.save(pointable([row]), pointed),
+    (rows, changeFor) => pointing.save(pointable(rows), changeFor(rows[0])),
+  );
+
   return (
     <DataTable
       view={view}
@@ -161,6 +180,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
         ),
       }}
       getKey={lineKey}
+      selectionActions={(rows) => [pointing.action(pointable(rows), 'ligne')]}
       empty={
         <EmptyState
           compact
@@ -265,6 +285,9 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
             />
           ),
           amount: <SignedAmount value={row.amount} />,
+          pointed: row.pointed !== null && (
+            <StateButton {...POINTED_STATES} value={row.pointed} label={cellLabelOf('pointed', row, 'Pointé')} onChange={(pointed) => pointedBulk('pointed')(row, pointed)} />
+          ),
           loan: (
             <StateButton
               {...LOAN_STATES}

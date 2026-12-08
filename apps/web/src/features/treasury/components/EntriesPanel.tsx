@@ -35,6 +35,9 @@ import { SignedAmount, SignedAmountCell } from '../../../components/money/Signed
 import { useDeleteEntries } from '../hooks/use-delete-entries';
 import { useSplitMoves } from '../hooks/use-split-moves';
 import { compensationEntry } from '../lib/open-compensation';
+import { StateButton } from '../../../components/data-table/cells/StateButton';
+import { entryPointable, usePointing } from '../hooks/use-pointing';
+import { POINTED_STATES } from '../lib/pointing';
 
 /**
  * Money in and out of actual entries, linked money in and out of the period offsetting each other.
@@ -102,6 +105,13 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
   // A change made on the bulk selection of a column saves each entry it fits (none: left as it is; archived ones are read only).
   const cellLabelOf = bulkCellLabels(view, (entry) => entry.label);
   const bulk = bulkSaver<TreasuryEntry, Partial<EntryValues>>(view, (entry, change) => !entry.archived && Object.keys(change).length > 0 && saveEntry(entry, change));
+  // Pointed alone, at once (the bulk selection of its column in one save; archived ones are read only).
+  const pointing = usePointing();
+  const pointedBulk = bulkSaver<TreasuryEntry, boolean>(
+    view,
+    (entry, pointed) => pointing.save([entryPointable(entry)], pointed),
+    (rows, changeFor) => pointing.save(unarchived(rows).map(entryPointable), changeFor(rows[0])),
+  );
   const actual = view.rows;
   const totals = periodTotals(actual);
   // Split entries whose lines are shown.
@@ -200,6 +210,7 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
                 settled: <SettledCell entry={entry} />,
                 realized: <RealizedForecastLink entry={entry} />,
                 amount: <SignedAmountCell value={entry.amount} label={cellLabelOf('amount', entry, 'Montant')} onSave={(change) => bulk('amount')(entry, change)} />,
+                pointed: <StateButton {...POINTED_STATES} value={entry.pointed} label={cellLabelOf('pointed', entry, 'Pointé')} onChange={(pointed) => pointedBulk('pointed')(entry, pointed)} />,
               }
         }
         details={(entry) => !entry.archived && expanded.has(entry.id) && <EntryLinesTable entry={entry} env={env} save={saveEntry} />}
@@ -223,6 +234,8 @@ export function EntriesPanel({ accounts, accountId, onEdit, onDuplicate, actions
         selectionLabel={(count) => selectedLabel(count, ['mouvement', 'mouvements'], false)}
         // Archived entries among them: copied only.
         selectionActions={(rows, clear) => [
+          // Archived ones are read only.
+          pointing.action(unarchived(rows).map(entryPointable), 'mouvement'),
           splitMoves.moveInto(rows, clear),
           splitMoves.group(rows, clear),
           archiveItemsAction(rows, setArchived, { noun: 'mouvement', clear }),

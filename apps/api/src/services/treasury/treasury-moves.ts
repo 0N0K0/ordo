@@ -59,9 +59,9 @@ type Given<K extends keyof TreasuryEntryLineInput> = Exclude<TreasuryEntryLineIn
 /**
  * Fields a line of a split has (its id, unit and amount apart), each given: those of `TreasuryEntryLineInput` (its own
  * day, none: the day of its entry; its links, lines of other entries both ways and whole entries), and the occurrence
- * of a forecast it realizes.
+ * of a forecast it realizes, and its pointing (ticked off against a statement).
  */
-type LineFields = { [K in Exclude<keyof TreasuryEntryLineInput, 'id' | 'mode' | 'value'>]-?: Given<K> } & { realized: Realized | null };
+type LineFields = { [K in Exclude<keyof TreasuryEntryLineInput, 'id' | 'mode' | 'value'>]-?: Given<K> } & { realized: Realized | null; pointed: boolean };
 
 /** Line of an entry moved into the split of another one, as read. */
 export interface SourceLine extends LineFields {
@@ -91,6 +91,8 @@ export interface SourceEntry {
   /** Lines of other entries linked to it as a whole. */
   linkedLineIds: string[];
   realized: Realized | null;
+  /** Ticked off against a statement (an actual entry only). */
+  pointed: boolean;
   lines: SourceLine[];
 }
 
@@ -121,7 +123,8 @@ export function relativePercent(percent: number, sourceAmount: number, targetAmo
  * context, project, counterparty, link, documents, links and occurrence realized; split, a line for each of its lines
  * (their amount, percentages applied; their own fields, the label, counterparty and link of the entry when they have
  * none), then what they leave (« non réparti ») as a line of its label, without categories. A line takes the day of
- * the entry when it has none of its own and the entry is not of the day of the target. The entry as a whole (the links
+ * the entry when it has none of its own and the entry is not of the day of the target. Each line keeps the pointing of
+ * what it stands for: the entry not split, its line; what the lines leave, the entry's. The entry as a whole (the links
  * to it, the occurrence it realizes) goes to its first line. A line in percent of no amount once rounded is kept, in
  * percent of the target (`relativePercent`); what the lines leave, only when it is not nothing.
  * @param {SourceEntry} source Entry.
@@ -149,6 +152,8 @@ export function movedLines(source: SourceEntry, target: { date: string; amount: 
     linkedLineIds: [],
     linkedEntryIds: [],
     realized: null,
+    // Its pointing goes to the line standing for it (and to what its lines leave).
+    pointed: source.pointed,
   };
   let lines: MovedLine[] = [whole];
   if (source.lines.length) {
@@ -309,6 +314,7 @@ export const lineSource = (line: ReadLine, links: Pick<LineFields, 'linkedLineId
   id: line.id,
   ...storedLineFields(line),
   realized: realizedOf(line),
+  pointed: line.pointed,
   ...links,
 });
 
@@ -326,6 +332,7 @@ export const forecastLineSource = (line: ForecastLineRead, withLinks: boolean): 
   ...lineSource(line, withLinks ? { linkedLineIds: idsOf([...line.links, ...line.linkedBy]), linkedEntryIds: idsOf(line.linkedEntries) } : { linkedLineIds: [], linkedEntryIds: [] }),
   date: null,
   realized: null,
+  pointed: false,
 });
 
 /** A line as stored, with its categories and documents (`ID_ONLY`). */
@@ -363,12 +370,12 @@ export function storedLineFields(line: StoredLine) {
 /**
  * A copy of an entry, as `movedLines` takes it: what « Dupliquer » keeps (label, amount, day, categories, context,
  * project, counterparty, link, supporting documents, lines), neither its links, nor the occurrence it realizes, nor its
- * description.
+ * description, nor its pointing (nor that of its lines).
  * @param {SourceEntry} source Entry.
  * @returns {SourceEntry} Copy.
  */
 export function copiedSource(source: SourceEntry): SourceEntry {
-  const unlinked = { linkedEntryIds: [], linkedLineIds: [], realized: null };
+  const unlinked = { linkedEntryIds: [], linkedLineIds: [], realized: null, pointed: false };
   return { ...source, ...unlinked, note: null, lines: source.lines.map((line) => ({ ...line, ...unlinked })) };
 }
 
@@ -394,6 +401,7 @@ function sourceOf(entry: MovedEntry): SourceEntry {
     linkedEntryIds: idsOf([...entry.links, ...entry.linkedBy]),
     linkedLineIds: idsOf(entry.linkedByLines),
     realized: realizedOf(entry),
+    pointed: entry.pointed,
     lines: entry.lines.map((line) => lineSource(line, { linkedLineIds: idsOf([...line.links, ...line.linkedBy]), linkedEntryIds: idsOf(line.linkedEntries) })),
   };
 }
@@ -462,6 +470,8 @@ function ownLine(target: Target, lines: readonly MovedLine[]): MovedLine {
     linkedLineIds: [],
     linkedEntryIds: [],
     realized: null,
+    // A new line: the target keeps its own pointing.
+    pointed: false,
   };
 }
 
@@ -520,6 +530,7 @@ async function appendToSplit(target: Target, sources: readonly SourceEntry[]): P
         projectId: line.projectId,
         counterpartyId: line.counterpartyId,
         url: line.url,
+        pointed: line.pointed,
         ...realizedColumns(line.realized),
         categories: { connect: connectIds(line.categoryIds) },
         libraryDocuments: { connect: connectIds(line.libraryDocumentIds) },
@@ -678,6 +689,8 @@ export function realizedSource(forecast: ForecastSource, actual: { date: string;
     linkedEntryIds: idsOf([...forecast.links, ...forecast.linkedBy]),
     linkedLineIds: idsOf(forecast.linkedByLines),
     realized: null,
+    // A forecast is never pointed: what realizes it is not either.
+    pointed: false,
     lines: forecast.lines.map((line) => forecastLineSource(line, true)),
   };
   // Without its links: what « Dupliquer » keeps (`copiedSource`), the occurrence realized given.

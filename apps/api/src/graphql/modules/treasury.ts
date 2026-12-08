@@ -35,6 +35,7 @@ import * as settings from '../../services/treasury/treasury-settings';
 import * as budgets from '../../services/treasury/treasury-budgets';
 import * as statements from '../../services/treasury/treasury-import';
 import * as loans from '../../services/treasury/treasury-loans';
+import * as pointing from '../../services/treasury/treasury-pointing';
 import * as team from '../../services/treasury/treasury-team';
 import { meContributorId } from '../../services/workspaces/workspaces';
 import { ReminderRef } from '../reminder-fields';
@@ -94,6 +95,7 @@ builder.prismaObject('TreasuryEntryLine', {
     memberId: t.exposeID('memberId', { nullable: true }),
     relationId: t.exposeID('relationId', { nullable: true, description: 'Relation it is for, instead of a member.' }),
     loan: t.exposeBoolean('loan', { description: 'Loan with the relation: money out lends (or repays), money in borrows (or is repaid).' }),
+    pointed: t.exposeBoolean('pointed', { description: 'Line of an actual entry: ticked off against a statement, apart from its entry.' }),
     date: t.expose('date', { type: 'Date', nullable: true, description: 'Own day of the line (deferred debit card); none: the day of the entry.' }),
     categoryIds: t.idList(relationIds('categories', 'Its categories, a set.')),
     contextId: t.exposeID('contextId', { nullable: true }),
@@ -444,6 +446,7 @@ builder.prismaObject('TreasuryEntry', {
     valueDate: t.expose('valueDate', { type: 'Date' }),
     label: t.exposeString('label'),
     amount: t.float({ resolve: (entry) => fromDecimal(entry.amount) }),
+    pointed: t.exposeBoolean('pointed', { description: 'Actual entry: ticked off against the statement of its account (its lines apart).' }),
     categoryIds: t.idList(relationIds('categories', 'Its categories, a set (a split entry has them on its lines).')),
     contextId: t.exposeID('contextId', { nullable: true, description: 'Its context; none: everyday spending (a split entry has its contexts on its lines).' }),
     methodId: t.exposeID('methodId', { nullable: true }),
@@ -1341,6 +1344,19 @@ builder.mutationFields((t) => ({
     description: 'Changes some fields of an entry (its split is one field), checked as the whole entry; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: EntryPatch, required: true }) },
     resolve: (query, _root, { id, input }) => reloaded(prisma.treasuryEntry, query, treasury.updateEntry(id, entryPatch(input))),
+  }),
+  pointTreasuryItems: t.prismaField({
+    type: ['TreasuryEntry'],
+    description: 'Points entries and lines of actual entries (ticked off against a statement), or no longer; gives the entries changed (those of the lines too).',
+    args: {
+      entryIds: t.arg.idList({ description: 'Entries (actual ones).' }),
+      lineIds: t.arg.idList({ description: 'Lines of actual entries.' }),
+      pointed: t.arg.boolean({ required: true }),
+    },
+    resolve: async (query, _root, { entryIds, lineIds, pointed }) => {
+      const ids = await pointing.setPointed({ entryIds: entryIds ?? [], lineIds: lineIds ?? [], pointed });
+      return prisma.treasuryEntry.findMany({ ...query, where: { id: { in: ids } } });
+    },
   }),
   deleteTreasuryEntry: t.boolean({
     args: { id: t.arg.id({ required: true }) },

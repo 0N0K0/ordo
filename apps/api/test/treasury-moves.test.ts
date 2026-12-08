@@ -25,6 +25,7 @@ const entry = (fields: Partial<SourceEntry> = {}): SourceEntry => ({
   linkedEntryIds: [],
   linkedLineIds: [],
   realized: null,
+  pointed: false,
   lines: [],
   ...fields,
 });
@@ -53,6 +54,7 @@ const line = (fields: Partial<SourceLine>): SourceLine => ({
   linkedLineIds: [],
   linkedEntryIds: [],
   realized: null,
+  pointed: false,
   ...fields,
 });
 
@@ -151,5 +153,22 @@ describe('a line in percent of no amount once rounded', () => {
     const [kept] = movedLines(entry({ amount: -1, lines: [line({ mode: 'PERCENT', value: 0.1 })] }), TARGET);
     expect(kept).toMatchObject({ mode: 'PERCENT', value: 0.0007 });
     expect(relativePercent(0.001, 1, 1000)).toBe(0.0001);
+  });
+});
+
+describe('pointing of the lines moved', () => {
+  it('an entry not split: its pointing goes to its line', () => {
+    expect(movedLines(entry({ pointed: true }), TARGET)[0].pointed).toBe(true);
+    expect(movedLines(entry(), TARGET)[0].pointed).toBe(false);
+  });
+
+  it('a split entry: each line keeps its own pointing, what they leave takes the entry’s', () => {
+    const lines = movedLines(entry({ amount: -100, pointed: true, lines: [line({ id: 'a', value: -30, pointed: false }), line({ id: 'b', value: -20, pointed: true })] }), TARGET);
+    expect(lines.map((moved) => moved.pointed)).toEqual([false, true, true]);
+  });
+
+  it('a copy is not pointed, nor its lines', () => {
+    const copied = copiedSource(entry({ amount: -100, pointed: true, lines: [line({ value: -30, pointed: true })] }));
+    expect(movedLines(copied, TARGET).map((moved) => moved.pointed)).toEqual([false, false]);
   });
 });

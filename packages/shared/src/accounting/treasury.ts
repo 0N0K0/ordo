@@ -547,6 +547,28 @@ export const groupEntriesSchema = z.object({
 });
 export type GroupEntriesInput = z.input<typeof groupEntriesSchema>;
 
+/** Refusal of pointing a forecast, or a line of one: only what took place is on a statement. */
+export const POINTED_ACTUAL_ONLY = 'Seul un mouvement réel se pointe.';
+
+/**
+ * Entries and lines of entries pointed (ticked off against a statement), or no longer: each once, one of them at least.
+ * The pointing of an entry and those of its lines are apart.
+ */
+export const treasuryPointingSchema = z
+  .object({
+    entryIds: z
+      .array(z.string())
+      .default([])
+      .transform((ids) => [...new Set(ids)]),
+    lineIds: z
+      .array(z.string())
+      .default([])
+      .transform((ids) => [...new Set(ids)]),
+    pointed: z.boolean(),
+  })
+  .refine((pointing) => pointing.entryIds.length + pointing.lineIds.length > 0, { message: 'Choisissez au moins un mouvement ou une ligne.', path: ['entryIds'] });
+export type TreasuryPointingInput = z.input<typeof treasuryPointingSchema>;
+
 /** Payment (or refund) of one document, recorded from the document. */
 export const documentPaymentSchema = z.object({
   accountId: z.string().min(1, 'Le compte est requis.'),
