@@ -162,10 +162,8 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Liaison GitHub :** `GithubProjectLink.statusOptions`, `priorityOptions` et `typeOptions` sont rangés par identifiant de statut, de priorité ou de type d’Ordo (`services/github/links-admin.ts`).
 - **Sources des fiches :** `ShoppingItem.sheetSources` et `ChecklistItem.sources` gardent `sheetId` (`services/shopping/sheets.ts`).
 - **Créneaux d’une routine, ancienne forme :** `Routine.scheduleIds` et `excludedScheduleIds`, listes d’identifiants sans clé étrangère (`services/routines/routine-occurrences.ts`).
-- **Minuteurs :** `Countdown.taskId`, `routineId`, `eventId`, `sheetId` et `workspaceId` sont des identifiants sans clé étrangère (`services/tasks/countdowns.ts`).
-- **`MailMark.labelIds` :** liste d’ids de drapeaux sans clé étrangère, nettoyée à la main à la suppression d’un drapeau (`services/mail/organize.ts`).
+- **Minuteurs :** `Countdown.taskId`, `routineId`, `eventId` et `sheetId` sont des identifiants sans clé étrangère (`services/tasks/countdowns.ts`).
 - **`MailSearch.criteria.projectId` :** id de projet dans le JSON des critères (`packages/shared/src/mail/mail.ts`), en plus de `accountIds` et `labelIds`.
-- **`AlarmRing.workspaceId` :** sans clé étrangère (`schema.prisma`), comme `Countdown.workspaceId`.
 - **`TaskStatusChange.statusId` :** sans clé étrangère, gardé après la suppression du statut (`schema.prisma`) : écart, ou exception à écrire dans [Modèle de données](data-model.md).
 
 ### Position au lieu d’un identifiant
@@ -187,19 +185,15 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 ### Contrainte tenue par le service seulement
 
 - **Cible d’un commentaire :** « exactement une cible » n’est pas une contrainte de la base : seul le service, qui n’en écrit qu’une, la tient (`Comment`, `services/core/comments.ts`).
-- **Cible d’un lien de fiche et d’une liste à cocher :** une seule parmi routine, évènement et tâche, vérifiée par le service (`SheetLink`, `Checklist`, `services/shopping/sheets.ts`).
-- **Document d’un règlement :** facture ou document importé, l’un des deux, vérifié par le schéma partagé seulement (`treasuryAllocationSchema`, `packages/shared/src/accounting/treasury.ts` ; `TreasuryAllocation`).
 - **Paire d’un lien symétrique :** « relative à » rangé une fois, la plus petite d’abord (`orderedPair`, `services/core/relations.ts`), sans contrainte de la base (`TaskRelation`, `RoutineRelation`).
 - **Libellé unique d’un calendrier :** vérifié par le service, sans index (`assertLabelFree`, `services/calendar/calendars.ts`).
 - **Libellé unique d’un lieu de premier niveau :** `@@unique([workspaceId, parentId, label])` ne le tient pas (`parentId` nul), vérifié par le service (`services/core/geo.ts`).
-- **« L’un ou l’autre » de la trésorerie :** client ou tiers d’un mouvement, membre ou relation d’une ligne et d’un budget, prêt avec une relation seulement, règlement sur un mouvement réel seulement : tenus par zod (`packages/shared/src/accounting/treasury.ts`), aucune contrainte `CHECK` en base ([Modèle de données](data-model.md)).
+- **Règlement d’une prévision :** un règlement n’est que sur un mouvement réel ; tenu par zod (`treasuryEntrySchema`, `packages/shared/src/accounting/treasury.ts`) : le statut est sur une autre table (`TreasuryEntry`), qu’une contrainte `CHECK` de `TreasuryAllocation` ne lit pas. Un déclencheur le tiendrait.
+- **Prêt sans relation :** une ligne n’est un prêt (`loan`) qu’avec une relation (zod, `packages/shared/src/accounting/treasury.ts`), sans contrainte de la base : supprimer la relation (`deleteRelation`, `services/treasury/treasury-team.ts`) vide `relationId` (`SetNull`) et laisse `loan` vrai ; la ligne, devenue celle de l’utilisateur, reste hors des budgets (`treasury-budgets.ts`) et hors des prêts (`treasury-loans.ts`, qui ne lit que les lignes avec une relation). À décider : `loan` remis à faux à la suppression (comme `relationToMember`), puis la contrainte `CHECK (NOT "loan" OR "relationId" IS NOT NULL)`.
 - **Ligne pointée d’une prévision :** une ligne n’est pointée que dans un mouvement réel ; la base le tient pour le mouvement (`TreasuryEntry_pointed_actual_check`) mais pas pour ses lignes (le statut est sur une autre table) : seul le service le tient, en refusant de pointer une ligne d’une prévision (`setPointed`, `services/treasury/treasury-pointing.ts`) et en dépointant les lignes d’un mouvement passé en prévu (`updateEntry`, `services/treasury/treasury.ts`). Un déclencheur le tiendrait. Règles : [Pointage](business-rules/finances/treasury.md#pointage).
 - **Budget sans catégorie :** un budget a au moins une catégorie (`treasuryBudgetSchema`), ce que la base ne peut pas dire d’une table de liaison (`_TreasuryBudgetCategories`) : seul le service le tient, et supprime le budget dont la seule catégorie est supprimée (`deleteCategory`, `services/treasury/treasury-settings.ts`).
-- **Origine d’un mouvement de stock :** une au plus parmi `shoppingItemId`, `sheetId`, `checklistItemId`, `countId` (`StockMovement`, `MoveSource` de `services/shopping/stock.ts`).
-- **Un lien par contributeur :** membre, relation ou contact, un seul (`assertNoOtherLink`, `services/people/contributor-links.ts`) ; le schéma permet `teamMember` avec `contactId`, ou avec une relation ([Modèle de données](data-model.md)).
-- **Un abonnement aux créneaux sans type :** `@@unique([workspaceId, sourceWorkspaceId, typeId])` ne bloque pas les doublons à `typeId` nul, le service le vérifie (`services/calendar/work-schedules.ts`) ; un index unique partiel le tiendrait, comme `Checklist_eventId_single_key`.
+- **Un lien par contributeur :** membre, relation ou contact, un seul (`assertNoOtherLink`, `services/people/contributor-links.ts`) ; la base refuse un contact membre (`Contributor_contact_not_member_check`), pas un membre ou un contact lié à une relation (`TreasuryRelation.contributorId`, une autre table) ([Modèle de données](data-model.md)).
 - **Même espace d’une clé étrangère :** aucune contrainte de la base ne tient que la ligne pointée soit du même espace que celle qui la pointe (les clés étrangères sont simples, sur `id`) ; seul le service le tient, en cherchant la ligne dans l’espace (client Prisma de l’espace). Ainsi du compte d’encaissement d’un document (`AccountingDocument.collectionAccountId`, `ImportedDocument.collectionAccountId`, `setDocumentCollectionAccount` et `setImportedCollectionAccount` dans `services/accounting/`), comme du compte d’un mouvement (`TreasuryEntry.accountId`). Une clé composée `(id, workspaceId)` la tiendrait (unique `(id, workspaceId)` sur la table pointée).
-- **Lien d’un élément vers lui-même :** `TaskBlock`, `TaskRelation`, `RoutineDependency`, `RoutineRelation` ; refusé par le service seulement (`services/tasks/tasks.ts`, `services/routines/routines.ts`).
 
 ## Mots du domaine
 

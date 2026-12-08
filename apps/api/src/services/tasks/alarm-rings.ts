@@ -4,6 +4,7 @@ import type { AlarmRing, User } from '../../generated/prisma/client';
 import { isUniqueConflict, parseInput } from '../../graphql/errors';
 import { toJson } from '../core/json';
 import { checkedPatch } from '../core/patch';
+import { assertExists } from '../core/lookup';
 
 /**
  * Rings of the alarms and reminders of a user: the settings of the user (every workspace) and the state
@@ -54,12 +55,13 @@ async function ringTiming(userId: string, now: Date): Promise<{ ringingSince: Da
 }
 
 /**
- * Columns of a ring as sent (its toast).
+ * Columns of a ring as sent (its toast); its workspace, when given, must exist (« Espace introuvable. »).
  * @param {AlarmRingInput} input Ring.
- * @returns {object} Columns.
+ * @returns {Promise<object>} Columns.
  */
-function ringFields(input: AlarmRingInput) {
+async function ringFields(input: AlarmRingInput) {
   const ring = parseInput(alarmRingInputSchema, input);
+  await assertExists(prisma.workspace, ring.workspaceId, 'Espace');
   return { ...ring, lines: toJson(ring.lines), workspaceId: ring.workspaceId ?? null, path: ring.path ?? null, linkLabel: ring.linkLabel ?? null, ringtone: ring.ringtone ?? null };
 }
 
@@ -82,7 +84,7 @@ async function forgetOldRings(userId: string, now: Date): Promise<void> {
  * @returns {Promise<AlarmRing>} Ring.
  */
 export async function ringAlarm(userId: string, input: AlarmRingInput): Promise<AlarmRing> {
-  const fields = ringFields(input);
+  const fields = await ringFields(input);
   const now = new Date();
   const existing = await prisma.alarmRing.findUnique({ where: { userId_key: { userId, key: fields.key } } });
   if (existing?.stoppedAt) return existing;
@@ -103,7 +105,7 @@ export async function ringAlarm(userId: string, input: AlarmRingInput): Promise<
  * @returns {Promise<AlarmRing | null>} Ring, null when it rang already.
  */
 export async function ringOutside(userId: string, input: AlarmRingInput): Promise<AlarmRing | null> {
-  const fields = ringFields(input);
+  const fields = await ringFields(input);
   const now = new Date();
   await forgetOldRings(userId, now);
   try {

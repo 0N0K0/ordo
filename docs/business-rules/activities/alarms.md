@@ -158,7 +158,7 @@ Mutation `updateRingSettings(input)` (champ GraphQL `User.ringSettings`) : les r
 
 ### État d’une sonnerie (`AlarmRing`)
 
-L’API garde chaque sonnerie de l’utilisateur (modèle `AlarmRing`, partagé par tous les espaces, une ligne par `(userId, key)`) : ce que montre son toast (`title`, `lines`, `path` et `linkLabel` du premier lien qui a une page, `ringtone`, `workspaceId`), `dueAt`, `ringingSince` (sonnerie en cours ; null : silencieuse), `nextAt` (prochaine sonnerie ; null : aucune), `stoppedAt`. Ainsi un rechargement, un autre onglet ou un autre appareil la montre telle qu’elle est, et le serveur sait quand la renvoyer en notification push.
+L’API garde chaque sonnerie de l’utilisateur (modèle `AlarmRing`, partagé par tous les espaces, une ligne par `(userId, key)`) : ce que montre son toast (`title`, `lines`, `path` et `linkLabel` du premier lien qui a une page, `ringtone`, `workspaceId` : l’espace donné doit exister, « Espace introuvable. », et la sonnerie part avec lui, clé étrangère), `dueAt`, `ringingSince` (sonnerie en cours ; null : silencieuse), `nextAt` (prochaine sonnerie ; null : aucune), `stoppedAt`. Ainsi un rechargement, un autre onglet ou un autre appareil la montre telle qu’elle est, et le serveur sait quand la renvoyer en notification push.
 
 - `ringAlarm(input)` : appelée à chaque sonnerie entendue (première ou répétition) ; crée la ligne ou la met à jour : `ringingSince` = maintenant, `nextAt` = `repeatedRingAt` des réglages ; une sonnerie déjà arrêtée reste telle quelle (l’onglet s’arrête alors). Les lignes de plus de 6 heures (`RING_KEPT_MS`, depuis leur dernier changement) sont supprimées au passage.
 - `snoozeAlarmRing(key)` : `ringingSince` = null, `nextAt` = maintenant + `snoozeMinutes` ; null si inconnue ou arrêtée.
@@ -220,7 +220,7 @@ Un **minuteur** compte à rebours une durée et sonne à sa fin. Il appartient �
 | `remainingSeconds`        | Secondes restantes pendant la pause ; null : il tourne.                                                                                |
 | `ringtone`                | Sonnerie de la banque ; aucune (ou inconnue) : celle des réglages.                                                                    |
 | `taskId`, `routineId`, `eventId`, `sheetId`, `occurrenceDate`, `subject` | Élément pour lequel il a été lancé (un temps mort, un minuteur enregistré) : une tâche, une routine et son occurrence, un évènement (et son occurrence s’il se répète), une fiche ; et son nom : de simples identifiants, sans relation (le minuteur traverse les espaces). |
-| `workspaceId`, `path`, `linkLabel` | Espace et page du lien de sa sonnerie (la tâche, les routines, l’agenda, la fiche).                                          |
+| `workspaceId`, `path`, `linkLabel` | Espace et page du lien de sa sonnerie (la tâche, les routines, l’agenda, la fiche). L’espace donné doit exister (« Espace introuvable. ») ; clé étrangère : le minuteur part avec son espace supprimé. |
 | `rungAt`                  | Sa fin a sonné : il n’est plus montré ; supprimé 6 heures après (`RING_KEPT_MS`), au lancement d’un autre.                            |
 
 - **Plusieurs à la fois** : en lancer un ne touche pas aux autres. `countdowns` : ceux qui n’ont pas sonné, la fin la plus proche d’abord, ceux en pause ensuite.

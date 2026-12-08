@@ -12,7 +12,7 @@ Voir aussi [Mails (fonctionnalités)](../../features/resources/mail.md), [Archiv
 | `MailMessage`      | Copie d’un mail rattaché à un projet (exposée en GraphQL sous le nom `LinkedMail`), avec ses pièces jointes (`Attachment`).            |
 | `MailLabel`        | Drapeau : libellé, couleur, image, position, `archivedAt`. Unique par espace (`@@unique([workspaceId, label])`).                       |
 | `MailSearch`       | Dossier de recherche : libellé, critères (JSON), position.                                                                             |
-| `MailMark`         | Drapeaux et état « traité » d’un mail gardés dans Ordo (serveurs sans mots-clés), clé `(accountId, messageId)`.                        |
+| `MailMark`         | Drapeaux et état « traité » d’un mail gardés dans Ordo (serveurs sans mots-clés), clé `(accountId, messageId)` ; ses drapeaux dans `MailMarkLabel` (clés étrangères vers la marque et le drapeau). |
 | `ScheduledMail`    | Envoi programmé : message construit (`raw`, `copy`), destinataires, références, projet (clé étrangère), statut, erreur. |
 | `MailFolderCursor` | Point de reprise du suivi des conversations par dossier : `uidValidity`, `lastUid`.                                                    |
 
@@ -161,7 +161,8 @@ Sources : `apps/api/src/services/mail/keywords.ts`, `organize.ts`.
 - Quand le dossier accepte les mots-clés IMAP (PERMANENTFLAGS contient `\*`) :
   - état « traité » = mot-clé `$OrdoDone` ;
   - drapeau = mot-clé `$Ordo_<id du drapeau>` (lu sans tenir compte de la casse).
-- Sinon : une ligne `MailMark` par `(boîte, Message-ID)` garde les drapeaux et l’état. Les marques suivent le mail d’un dossier à l’autre (clé par Message-ID). Un mail sans Message-ID ne peut pas être marqué sur un tel serveur.
+- Sinon : une ligne `MailMark` par `(boîte, Message-ID)` garde l’état, et une ligne `MailMarkLabel` par drapeau posé (`storedMarks`).
+- Les drapeaux d’un mail sont rendus dans l’ordre des drapeaux (position, puis libellé : `labelOrder`, `inLabelOrder`), qu’ils viennent des mots-clés ou des marques gardées dans Ordo ; un mot-clé d’un drapeau supprimé vient en dernier. Les marques suivent le mail d’un dossier à l’autre (clé par Message-ID). Un mail sans Message-ID ne peut pas être marqué sur un tel serveur.
 
 ### `markMails`
 
@@ -171,7 +172,7 @@ Sources : `apps/api/src/services/mail/keywords.ts`, `organize.ts`.
 ### Drapeaux (`MailLabel`)
 
 - Service de libellés commun (`createLabelService`) : libellé requis de 250 caractères maximum, couleur requise, unique dans l’espace (« Un drapeau porte déjà ce libellé. »), position en fin de liste, modification refusée s’il est archivé. Voir [Noms et libellés](../cross-cutting/naming.md).
-- Suppression : le drapeau est retiré des marques gardées dans Ordo ; ses mots-clés restent sur les mails du serveur, inutilisés.
+- Suppression : le drapeau est retiré des marques gardées dans Ordo (par la base, cascade de `MailMarkLabel`) ; ses mots-clés restent sur les mails du serveur, inutilisés.
 
 ### Spam (`reportMailSpam`)
 

@@ -156,7 +156,7 @@ Source : `moveTask`, `moveBefore` (`services/core/ordering.ts`, partagé avec le
 Source : `addTaskBlock`, `removeTaskBlock`, `addTaskRelation`, `removeTaskRelation`, `assertSameTree`.
 
 - Lien « bloque » (`TaskBlock`, orienté : `blockerId` bloque `blockedId`) et lien « relative à » (`TaskRelation`, symétrique, stocké une seule fois avec `taskAId < taskBId`).
-- Les deux tâches : différentes (« Une tâche ne peut pas être liée à elle-même. »), existantes, non archivées, de la même arborescence de projets (ou toutes deux sans projet) : « Les deux tâches doivent appartenir au même projet ou à ses sous-projets (ou être toutes deux sans projet). ».
+- Les deux tâches : différentes (« Une tâche ne peut pas être liée à elle-même. » ; la base le refuse aussi, contraintes `TaskBlock_not_self_check` et `TaskRelation_not_self_check`), existantes, non archivées, de la même arborescence de projets (ou toutes deux sans projet) : « Les deux tâches doivent appartenir au même projet ou à ses sous-projets (ou être toutes deux sans projet). ».
 - Pas de blocage circulaire (chemin de blocages entre les deux, dans l’autre sens) : « Ce lien créerait un blocage circulaire. ».
 - Ajouter un lien existant ne fait rien (`upsert`). Retirer un lien est refusé si l’une des tâches est archivée.
 - La synchronisation GitHub ajoute et retire les liens d’une tâche archivée comme ceux des autres (`restoring`), pour qu’ils soient les mêmes que ceux de l’issue (voir [GitHub](../cross-cutting/github.md#étapes)).

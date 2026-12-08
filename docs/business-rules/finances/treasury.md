@@ -52,7 +52,7 @@ Sources : `apps/api/src/services/treasury/treasury.ts`, schéma `treasuryEntrySc
 | `categoryIds`                              | Catégories, un ensemble (aucune : vide ; doublons retirés, 50 au plus : « 50 catégories maximum. ») ; de n’importe quel sens. Chacune doit exister (« Catégorie » introuvable, sous le champ) et ne pas être nouvellement archivée.   |
 | `contextId`                                | Facultatif (aucun : « Quotidien ») ; un contexte de l’espace (« Contexte » introuvable, sous le champ), non nouvellement archivé (`assertContextsActive`).                       |
 | `methodId`                                 | Facultatif ; doit servir ce sens : « Ce moyen de paiement ne sert pas aux entrées. » / « Ce moyen de paiement ne sert pas aux sorties. »                       |
-| `clientId` / `counterpartyId`              | Émetteur ou destinataire : un client ou un tiers, pas les deux (« Choisissez un client ou un tiers, pas les deux. »). Chacun doit exister.                     |
+| `clientId` / `counterpartyId`              | Émetteur ou destinataire : un client ou un tiers, pas les deux (« Choisissez un client ou un tiers, pas les deux. » ; la base aussi : `TreasuryEntry_client_or_counterparty_check`). Chacun doit exister.                     |
 | `projectId`                                | Facultatif, doit exister.                                                                                                                                      |
 | `note`                                     | Facultative, markdown, 65 536 caractères (« Texte trop long. ») ; blanche → null.                                                                              |
 | `url`                                      | Facultative, http ou https (« Lien invalide (http ou https). ») ; vide = null.                                                                                 |
@@ -89,7 +89,7 @@ Un mouvement qui a des lignes porte ses catégories, son contexte, son projet, s
 
 ### Documents réglés (allocations)
 
-- Chaque règlement vise exactement un document : un document Ordo (`documentId`) ou un document importé (`importedDocumentId`) : « Choisissez un document. »
+- Chaque règlement vise exactement un document : un document Ordo (`documentId`) ou un document importé (`importedDocumentId`) : « Choisissez un document. » (la base le tient aussi : `TreasuryAllocation_one_document_check`)
 - Montant positif (« Montant positif attendu. »), 99 999 999 au plus.
 - Le document doit exister, ne pas être un devis et, pour un document Ordo, être validé (`FINAL`) ; sinon « Document » introuvable.
 - Une entrée règle des factures, une sortie rembourse des avoirs : « Une entrée règle des factures, une sortie rembourse des avoirs. »
@@ -110,7 +110,7 @@ Sources : `treasury.ts` (`assertLines`, `saveLines`), schéma `treasuryEntryLine
 | `label`                            | Facultatif, 250 caractères (`TEXT_MAX`).                                                                                                                                                                                                |
 | `mode`                             | `AMOUNT` (montant signé) ou `PERCENT` (pourcentage signé du montant du mouvement).                                                                                                                                                      |
 | `value`                            | Non nulle ; au plus 99 999 999 en montant (« Montant trop grand. »), 1 000 en pourcentage (« 1 000 % au plus. »).                                                                                                                       |
-| `memberId` / `relationId`          | Pour un membre ou une relation, pas les deux : « Un membre ou une relation, pas les deux. » Aucun des deux : l’utilisateur de l’app (« Moi »). Doivent exister (« Membre », « Relation »).                                              |
+| `memberId` / `relationId`          | Pour un membre ou une relation, pas les deux : « Un membre ou une relation, pas les deux. » (la base aussi : `TreasuryEntryLine_member_or_relation_check`). Aucun des deux : l’utilisateur de l’app (« Moi »). Doivent exister (« Membre », « Relation »).                                              |
 | `loan`                             | Prêt ; seulement avec une relation : « Un prêt se fait avec une relation. »                                                                                                                                                             |
 | `date`                             | Jour propre de la ligne (achat payé par carte à débit différé) ; absent : le jour du mouvement.                                                                                                                                         |
 | `categoryIds`                      | Catégories de la ligne, un ensemble (aucune : vide ; doublons retirés, 50 au plus), de n’importe quel sens ; doivent exister (« Catégorie »).                                                                                         |
@@ -346,7 +346,7 @@ Source : `apps/api/src/services/treasury/treasury-budgets.ts`, schéma `treasury
 | Champ                     | Règle                                                                                                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `month`                   | Premier mois, `YYYY-MM` (« Mois invalide. ») ; stocké au 1er du mois.                                                                                        |
-| `memberId` / `relationId` | Un membre ou une relation, pas les deux (« Un membre ou une relation, pas les deux. ») ; aucun : l’utilisateur. Avec une relation, le membre est mis à null. |
+| `memberId` / `relationId` | Un membre ou une relation, pas les deux (« Un membre ou une relation, pas les deux. » ; la base aussi : `TreasuryBudget_member_or_relation_check`) ; aucun : l’utilisateur. Avec une relation, le membre est mis à null. |
 | `contextId`               | Aucun : « Quotidien ».                                                                                                                                       |
 | `categoryIds`             | Au moins une : « Choisissez au moins une catégorie. » ; doublons retirés, 50 au plus. Le budget compte les mouvements qui les ont **toutes**.                 |
 | `amount`                  | Signé : négatif = sorties permises, positif = entrées attendues (le sens du budget) ; non nul (« Le montant ne peut pas être nul. »), 99 999 999 au plus en valeur absolue (« Montant trop grand. »). |
