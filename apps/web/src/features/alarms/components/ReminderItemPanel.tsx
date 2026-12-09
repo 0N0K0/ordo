@@ -3,6 +3,7 @@ import { taskPath, type Reminder, type ReminderFields } from '@ordo/shared';
 import { ArrowSquareOutIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { ActionButton } from '../../../components/actions/ActionButton';
+import { DialogFooter } from '../../../components/dialogs/DialogFooter';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { EventRemindersField, RoutineRemindersField, TaskRemindersField } from '../../../components/inputs/ItemReminders';
@@ -103,7 +104,8 @@ function OpenItemButton({ reminder, close, disabled }: { reminder: UpcomingItemR
 /**
  * Side panel of a reminder to come (« Rappels à venir » of the page « Alarmes »): the item (its kind, title and due
  * day) and its « Rappels » only, as the cache has them, each change saved at once (« Enregistrement… » then
- * « Enregistré »; a failure shows them as saved, in an error toast), and « Ouvrir » for its whole panel or page; its
+ * « Enregistré »; a failure shows them as saved, in an error toast), and « Ouvrir » for its whole panel or page, in
+ * the footer of the panel, always visible (`DialogFooter`); its
  * item missing from the cache, both are disabled, told by a warning.
  * @param {{ reminder: UpcomingItemReminder, close: () => void }} props Reminder to come (as clicked), closing of the panel.
  * @returns {JSX.Element} Panel content.
@@ -157,9 +159,12 @@ export function ReminderItemPanel({ reminder: clicked, close }: { reminder: Upco
         // Saved for the whole series: its description is the one of the series.
         <EventRemindersField allDay={seriesInput(reminder.item).allDay} value={value} onChange={change} disabled={missing} />
       )}
-      <Group justify="flex-end">
-        <OpenItemButton reminder={reminder} close={close} disabled={missing} />
-      </Group>
+      {/* In the footer of the panel, always visible. */}
+      <DialogFooter>
+        <Group justify="flex-end">
+          <OpenItemButton reminder={reminder} close={close} disabled={missing} />
+        </Group>
+      </DialogFooter>
     </Stack>
   );
 }

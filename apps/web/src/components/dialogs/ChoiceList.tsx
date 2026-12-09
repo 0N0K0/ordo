@@ -13,8 +13,8 @@ export interface Choice<T> {
 }
 
 /**
- * Answers of a question asked in a modal: the question, one button per answer (one under the other), then « Annuler »
- * bottom-right.
+ * Answers of a question asked in a modal: the question, then, in the footer always visible (`FormActions`), one button
+ * per answer (one under the other) and « Annuler » bottom-right.
  * @param {{ question: ReactNode, choices: readonly Choice<T>[], onAnswer: (value: T | null) => void }} props Question, answers, and what to do with the answer (null: cancelled).
  * @returns {JSX.Element} Choices.
  */
@@ -22,14 +22,19 @@ export function ChoiceList<T>({ question, choices, onAnswer }: { question: React
   return (
     <Stack gap="md">
       <Text size="sm">{question}</Text>
-      <Stack gap="xs">
-        {choices.map((choice) => (
-          <ActionButton key={String(choice.value)} danger={choice.danger} icon={choice.icon} onClick={() => onAnswer(choice.value)}>
-            {choice.label}
-          </ActionButton>
-        ))}
-      </Stack>
-      <FormActions onCancel={() => onAnswer(null)} submitLabel={null} />
+      <FormActions
+        onCancel={() => onAnswer(null)}
+        submitLabel={null}
+        above={
+          <Stack gap="xs">
+            {choices.map((choice) => (
+              <ActionButton key={String(choice.value)} danger={choice.danger} icon={choice.icon} onClick={() => onAnswer(choice.value)}>
+                {choice.label}
+              </ActionButton>
+            ))}
+          </Stack>
+        }
+      />
     </Stack>
   );
 }

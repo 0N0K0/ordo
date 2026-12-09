@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MantineProvider } from '@mantine/core';
+import { ChoiceList } from '../src/components/dialogs/ChoiceList';
 import { FormActions } from '../src/components/dialogs/FormActions';
 import { InDialogContext } from '../src/components/dialogs/in-dialog';
 import footer from '../src/components/dialogs/DialogFooter.module.css';
@@ -42,5 +43,24 @@ describe('FormActions in a dialog or a panel', () => {
     expect(markup).toContain('Tester la connexion');
     expect(markup).not.toContain('Annuler');
     expect(markup).not.toContain('type="submit"');
+  });
+
+  it('the answers of a question in the footer of its modal, above « Annuler », the question above the footer', () => {
+    const markup = html(
+      createElement(ChoiceList<string>, {
+        question: 'Que faire des deux moments ?',
+        choices: [
+          { value: 'KEEP', label: 'Garder les deux', icon: null },
+          { value: 'MERGE', label: 'Fusionner', icon: null },
+        ],
+        onAnswer: () => undefined,
+      }),
+      true,
+    );
+    const footerAt = markup.indexOf(`class="${footer.footer}"`);
+    expect(footerAt).toBeGreaterThan(markup.indexOf('Que faire des deux moments ?'));
+    const order = ['Garder les deux', 'Fusionner', 'Annuler'].map((label) => markup.indexOf(label));
+    expect(order.every((index) => index > footerAt)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 });
