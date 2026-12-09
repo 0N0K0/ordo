@@ -91,6 +91,11 @@ interface RepetitionEditorProps<T> {
    * duration, the hours).
    */
   endFirst?: boolean;
+  /**
+   * What a day due by several cases is, said under the cases. Optional. Default = « un jour pris par plusieurs cas suit
+   * le premier » (the slots of a schedule).
+   */
+  overlap?: string;
 }
 
 /** « Début » of a case (the day its rhythm counts from), required of the cases that need one. */
@@ -209,7 +214,7 @@ function CaseFields<T>({
  * @returns {JSX.Element} Editor.
  */
 export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
-  const { mode, onModeChange, cases, onChange: give, start, multiple = false, modes = [], times, footer, onCommit } = props;
+  const { mode, onModeChange, cases, onChange: give, start, multiple = false, modes = [], times, footer, onCommit, overlap = 'un jour pris par plusieurs cas suit le premier' } = props;
   /**
    * Gives cases changed by a choice, then commits them.
    * @param {RepetitionCase<T>[]} next Cases.
@@ -320,7 +325,7 @@ export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
             ))}
           </SortableArea>
           <Text size="xs" c="dimmed">
-            Chaque cas a son début, ses jours, sa fin et ses horaires ; un jour pris par plusieurs cas suit le premier (glissez-les pour les réordonner).
+            Chaque cas a son début, ses jours, sa fin et ses horaires ; {overlap} (glissez-les pour les réordonner).
           </Text>
           <AddItemButton
             onClick={() => {

@@ -34,7 +34,7 @@ Utilisés par `WorkCards`, `LifeCards`, `FinanceCards`, `MailCard`. `Home.module
 
 ### `components/LifeCards.tsx`
 
-- `RoutinesCard({ today })` : « Routines » : vue par défaut de la page des routines (`useDefaultTableView('routines')`, colonnes `useRoutineColumns`, `useViewRows` sans les archivées, `viewList`), lien `viewPath` ; sans vue, « Routines du jour » : routines `due` ou `late` (`currentRoutineState`, `doable` de `useRoutineColumns`), triées ; note `viewNote` ; « Reporter au lendemain » seulement avec `movableOccurrence` ; `RoutineDoneToggles`, `WaitingIcon` (`waitingFor`), `LateBadge`, horaires (`scheduleOf`, `windowText`, `windowOf`), « Reporter au lendemain » (`usePostponeRoutine`).
+- `RoutinesCard({ today })` : « Routines » : vue par défaut de la page des routines (`useDefaultTableView('routines')`, colonnes `useRoutineColumns`, `useViewRows` sans les archivées, `viewList`), lien `viewPath` ; sans vue, « Routines du jour » : routines `due` ou `late` (`currentRoutineState`, `doable` de `useRoutineColumns`), triées ; note `viewNote` ; « Reporter au lendemain » seulement avec `movableOccurrence` ; `RoutineDoneToggles`, `WaitingIcon` (`waitingFor`), `LateBadge`, horaires du prochain moment à faire (`scheduleOf`, `windowText`, `windowOf` : aussi pour le tri ; relus chaque minute, `useNow`), « Reporter au lendemain » (`usePostponeRoutine`).
 - `ShoppingCard()` : « Achats » : produits manquants (`useShoppingData`), listes ouvertes (`useShoppingLists`, `leftToBuy`).
 
 ### `components/FinanceCards.tsx`

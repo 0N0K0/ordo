@@ -45,6 +45,9 @@ Règle : tout formulaire de données suit `DetailLayout` (en-tête, contenu prin
 
 ## Comportements à confirmer
 
+- **« Ouverture » d’une parente non contrôlée sur ses sous-routines :** une parente qui change son « Ouverture » (ou sa répétition) n’est pas refusée quand une sous-routine qui hérite de cette « Ouverture » avec sa propre règle (ou de cette règle avec sa propre « Ouverture ») sort alors de la limite (« la veille : pas « Tous les jours » ») ; seul l’enregistrement de la sous-routine elle-même est contrôlé sur le « quand » qu’elle suit (`repetitionLimitOf`, `apps/api/src/services/routines/routines.ts`). Ses occurrences se chevauchent alors : celle en cours est la plus ancienne ouverte non échue ([Routines](business-rules/activities/routines.md#occurrence-en-cours-et-suivante-occurrencesof)).
+- **Moments du jour lus sur un autre jour de l’ouverture :** la cellule « Échéance » lit le prochain moment à faire dans les `slots` de l’occurrence en cours, dont chaque moment a les fenêtres du jour où elle s’affiche, sinon du premier jour de l’ouverture où il est permis (`occurrenceSlots`) ; un moment d’une occurrence due aujourd’hui mais permis seulement un jour d’avant de son « Ouverture » y est lu avec les heures de ce jour-là comme si c’était aujourd’hui (`momentsAtHour`, `apps/web/src/features/routines/lib/routine-format.ts`).
+
 - **Graphique de facturation d’un espace devenu personnel :** un graphique de tableau de bord qui lit la facturation (source `documents`) reste tel quel quand l’espace passe en personnel : sa source « Facturation » reste proposée et choisie (`ChartEditor.tsx`, `DatasetsEditor.tsx`), et il est dessiné vide (l’espace n’a plus aucun document) ; le passage en personnel ne le compte pas (`updateWorkspace`, `services/workspaces/workspaces.ts`). Règles : [Espaces](business-rules/cross-cutting/workspaces.md#modification).
 - **Commentaires d’une copie gardée :** un mail d’un projet lu depuis sa copie gardée dans Ordo (boîte retirée ou archivée, mail parti du serveur) montre ses commentaires en lecture seule (`KeptMailReader.tsx`) : l’ajout d’un commentaire de mail vérifie le mail sur son serveur (`assertMailAt`, `services/mail/reader.ts`), ce qu’une copie ne permet pas. Les permettre sur une copie changerait cette règle ([Mails](business-rules/resources/mail.md#commentaires-sur-un-mail)).
 - **Liste à cocher supprimée avec son propriétaire :** une tâche, une routine ou un évènement supprimé (cascade), ou une occurrence disparue (`checklist.deleteMany`, `services/core/occurrence-rows.ts`), emporte sa liste à cocher sans rendre au stock ce que ses éléments cochés avaient sorti (la consommation reste, sans lien) ; « Retirer » un élément et « Refaire » la liste, eux, le rendent ([Fiches](business-rules/supplies/sheets.md)).
@@ -144,7 +147,7 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 
 ### Position au lieu d’un identifiant
 
-- **Coche d’un moment de routine :** `RoutineCheck.slot` est le rang du moment dans le cas du jour ; ajouter, retirer ou déplacer un moment fait changer de moment les coches déjà faites (`services/routines/routines.ts`, `setDone`).
+- **Coche d’un moment de routine :** `RoutineCheck.slot` est le rang du moment dans l’occurrence du jour (les moments de chaque cas dû ce jour-là, à la suite, dans l’ordre des cas) ; ajouter, retirer ou déplacer un moment, réordonner les cas ou changer le nombre de moments d’un cas qui en précède un autre fait changer de moment les coches déjà faites les jours dus par plusieurs cas : un moment n’a pas d’identifiant stable (`services/routines/routines.ts`, `setDone` ; `routineCaseMomentsOn`, `packages/shared/src/routines/routines.ts`).
 
 ### Ancienne forme lue au lieu d’une migration
 

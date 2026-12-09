@@ -1,0 +1,186 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { formatDay, twoDigits, type RoutineCaseInput } from '@ordo/shared';
+import { prisma } from '../src/db';
+import { changeRoutineOccurrence, createRoutine, occurrencesOf, patchRoutine, setRoutineDone, slotsOf } from '../src/services/routines/routines';
+import { loadScheduleContext, storedCases, storedMoves } from '../src/services/routines/routine-occurrences';
+import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
+import { parisAt, routineFactory, rule } from '../prisma/fixtures/factories';
+import { freezeAt, freshWorkspace, routineWithChecks } from './database';
+
+// Several cases due the same day (`docs/business-rules/activities/routines.md`, « Occurrence »): the occurrence of that
+// day has the moments of each, the first case's first, each ticked apart by its rank; and the « Ouverture » limit
+// checked on the « quand » a sub-routine follows (« Ouverture »).
+
+let workspace: WorkspaceScope;
+
+/**
+ * Daily case with one moment.
+ * @param {string} fromTime Start of its moment.
+ * @param {string} dueTime End of its moment.
+ * @returns {RoutineCaseInput} Case.
+ */
+const dailyCase = (fromTime: string, dueTime: string): RoutineCaseInput => ({
+  from: null,
+  recurrence: rule({ frequency: 'DAILY' }),
+  slots: [{ fromTime, dueTime, optional: false }],
+  condition: null,
+  opens: null,
+});
+
+/**
+ * A routine every day, at lunch and at dinner, from Tuesday 1 December 2026: two daily cases.
+ * @returns {Promise<string>} Routine id.
+ */
+const meals = async () =>
+  (await runInWorkspace(workspace, () => routineFactory.create({ label: 'Pilulier', startDate: '2026-12-01', cases: [dailyCase('12:00', '14:00'), dailyCase('19:00', '21:00')] }))).id;
+
+/**
+ * Moments of an occurrence and current occurrence of a routine, as the services read them.
+ * @param {string} id Routine.
+ * @param {string} date Occurrence.
+ * @returns {Promise<{ hours: [string | null, string | null, boolean][], current: string | null }>} Hours of each moment with its tick, current occurrence.
+ */
+const read = (id: string, date: string) =>
+  runInWorkspace(workspace, async () => {
+    const [routine, schedules] = await Promise.all([routineWithChecks(id), loadScheduleContext()]);
+    const ticked = new Set(routine.checks.filter((check) => formatDay(check.date) === date).map((check) => check.slot));
+    return {
+      hours: slotsOf(routine, date, schedules).map((slot, index): [string | null, string | null, boolean] => [slot.fromTime, slot.dueTime, ticked.has(index)]),
+      current: occurrencesOf(routine, undefined, schedules).current,
+    };
+  });
+
+beforeEach(async () => {
+  freezeAt(parisAt('2026-12-09', 21, 30));
+  workspace = await freshWorkspace();
+});
+
+describe('plusieurs cas dus le même jour', () => {
+  it('gives the occurrence of the day the moments of both cases, lunch first', async () => {
+    const id = await meals();
+    expect(await read(id, '2026-12-09')).toEqual({
+      hours: [
+        ['12:00', '14:00', false],
+        ['19:00', '21:00', false],
+      ],
+      current: '2026-12-09',
+    });
+  });
+
+  it('ticks the dinner by its rank (1): the day stays to do until lunch is ticked too', async () => {
+    const id = await meals();
+    await runInWorkspace(workspace, () => setRoutineDone(id, true, '2026-12-09', 1, parisAt('2026-12-09', 20)));
+    const checks = await runInWorkspace(workspace, () => prisma.routineCheck.findMany({ where: { routineId: id } }));
+    expect(checks.map((check) => [formatDay(check.date), check.slot])).toEqual([['2026-12-09', 1]]);
+    expect((await read(id, '2026-12-09')).hours.map(([, , done]) => done)).toEqual([false, true]);
+    await runInWorkspace(workspace, () => setRoutineDone(id, true, '2026-12-09', 0, parisAt('2026-12-09', 13)));
+    expect((await read(id, '2026-12-09')).hours.map(([, , done]) => done)).toEqual([true, true]);
+  });
+
+  it('keeps the ticks of a routine of one case: its moments keep their ranks once a second case is added', async () => {
+    const id = (await runInWorkspace(workspace, () => routineFactory.create({ label: 'Pilulier', startDate: '2026-12-01', cases: [dailyCase('12:00', '14:00')] }))).id;
+    await runInWorkspace(workspace, () => setRoutineDone(id, true, '2026-12-09', 0, parisAt('2026-12-09', 13)));
+    await runInWorkspace(workspace, () => patchRoutine(id, { cases: [dailyCase('12:00', '14:00'), dailyCase('19:00', '21:00')] }));
+    expect((await read(id, '2026-12-09')).hours).toEqual([
+      ['12:00', '14:00', true],
+      ['19:00', '21:00', false],
+    ]);
+  });
+});
+
+describe('limite de l’« Ouverture » d’une sous-routine', () => {
+  /**
+   * A parent every Sunday, opened the day before.
+   * @returns {Promise<string>} Routine id.
+   */
+  const weeklyParent = async () =>
+    (await runInWorkspace(workspace, () => routineFactory.create({ label: 'Courses', startDate: '2026-12-01', recurrence: rule({ weekdays: [7] }), opensOn: { mode: 'BEFORE', days: 1 } }))).id;
+
+  it('refuses an own daily rule under the « Ouverture » of the day before it inherits', async () => {
+    const parentId = await weeklyParent();
+    await expect(
+      runInWorkspace(workspace, () =>
+        createRoutine({ label: 'Liste', description: null, categoryIds: [], parentId, startDate: '2026-12-01', recurrence: rule({ frequency: 'DAILY' }), projectId: null, assigneeIds: [], requiredIds: [], relatedIds: [], links: [], deadTimes: [], inheritedFields: ['OPENS_ON'] }),
+      ),
+    ).rejects.toThrow(/ouverte/);
+  });
+
+  it('accepts its rule when it inherits it with the « Ouverture » (checked on its parent)', async () => {
+    const parentId = await weeklyParent();
+    const child = await runInWorkspace(workspace, () =>
+      createRoutine({ label: 'Liste', description: null, categoryIds: [], parentId, startDate: '2026-12-01', recurrence: rule({ weekdays: [7] }), projectId: null, assigneeIds: [], requiredIds: [], relatedIds: [], links: [], deadTimes: [], inheritedFields: ['OPENS_ON', 'RECURRENCE'] }),
+    );
+    expect(child.id).toBeTruthy();
+  });
+});
+
+describe('une occurrence due par plusieurs cas changée depuis l’agenda', () => {
+  /**
+   * Case every Wednesday from Wednesday 4 November 2026, with some moments.
+   * @param {[string, string][]} hours Start and end of each moment.
+   * @returns {RoutineCaseInput} Case.
+   */
+  const wednesdays = (hours: [string, string][]): RoutineCaseInput => ({
+    from: null,
+    recurrence: rule({ weekdays: [3] }),
+    slots: hours.map(([fromTime, dueTime]) => ({ fromTime, dueTime, optional: false })),
+    condition: null,
+    opens: null,
+  });
+
+  /**
+   * A routine every Wednesday at lunch and at dinner: two weekly cases.
+   * @param {[string, string][]} [lunch] Moments of the lunch case. Optional. Default = one, 12:00–14:00.
+   * @param {[string, string][]} [dinner] Moments of the dinner case. Optional. Default = one, 19:00–21:00.
+   * @returns {Promise<string>} Routine id.
+   */
+  const wednesdayMeals = async (lunch: [string, string][] = [['12:00', '14:00']], dinner: [string, string][] = [['19:00', '21:00']]) =>
+    (await runInWorkspace(workspace, () => routineFactory.create({ label: 'Repas', startDate: '2026-11-04', cases: [wednesdays(lunch), wednesdays(dinner)] }))).id;
+
+  /**
+   * The routine as stored.
+   * @param {string} id Routine.
+   * @returns {Promise<{ cases: ReturnType<typeof storedCases>, moves: ReturnType<typeof storedMoves> }>} Its cases and exceptions read.
+   */
+  const stored = async (id: string) => {
+    const routine = await runInWorkspace(workspace, () => prisma.routine.findUniqueOrThrow({ where: { id } }));
+    return { cases: storedCases(routine), moves: storedMoves(routine.moves) };
+  };
+
+  beforeEach(() => freezeAt(parisAt('2026-12-08', 8)));
+
+  it('« Toutes »: both cases due that day move to Thursday, the dinner hours changed in its own case', async () => {
+    const id = await wednesdayMeals();
+    await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'ALL', '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true));
+    const { cases } = await stored(id);
+    expect(cases.map((item) => [item.recurrence.weekdays, item.slots.map((slot) => [slot.fromTime, slot.dueTime])])).toEqual([
+      [[4], [['12:00', '14:00']]],
+      [[4], [['20:00', '20:30']]],
+    ]);
+  });
+
+  it('« Celle-ci et les suivantes »: each case due that day is cut before it and goes on from Thursday', async () => {
+    const id = await wednesdayMeals();
+    await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'FOLLOWING', '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true));
+    const { cases } = await stored(id);
+    expect(cases.map((item) => [item.recurrence.weekdays, item.slots.map((slot) => slot.fromTime)])).toEqual([
+      [[3], ['12:00']],
+      [[4], ['12:00']],
+      [[3], ['19:00']],
+      [[4], ['20:00']],
+    ]);
+  });
+
+  it('« Celle-ci » with 12 moments (two cases of 6): the exception keeps the times of the 12th, readable', async () => {
+    const six = (base: number): [string, string][] => Array.from({ length: 6 }, (_, index) => [`${twoDigits(base + index)}:00`, `${twoDigits(base + index)}:30`]);
+    const id = await wednesdayMeals(six(8), six(14));
+    await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'THIS', '2026-12-09', 11, { fromTime: '19:00', dueTime: '19:30' }));
+    const { moves } = await stored(id);
+    expect(moves).toHaveLength(1);
+    expect(moves[0].times).toHaveLength(12);
+    expect(moves[0].times?.[11]).toEqual({ fromTime: '19:00', dueTime: '19:30' });
+    // The first moment changed alone: the times written stop at it.
+    await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-16', 'THIS', '2026-12-16', 0, { fromTime: '07:00', dueTime: '07:30' }));
+    expect((await stored(id)).moves.find((move) => move.date === '2026-12-16')?.times).toEqual([{ fromTime: '07:00', dueTime: '07:30' }]);
+  });
+});

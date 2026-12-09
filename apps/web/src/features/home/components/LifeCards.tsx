@@ -9,6 +9,7 @@ import { useRoutineColumns } from '../../routines/hooks/use-routine-columns';
 import { useDefaultTableView, useViewRows } from '../../../components/data-table/views/use-default-view';
 import { viewPath } from '../../../components/data-table/views/use-saved-views';
 import { useMemo } from 'react';
+import { useNow } from '../../../hooks/use-now';
 import { RoutineDoneToggles } from '../../routines/components/DoneToggle';
 import { scheduleOf, currentRoutineState, movableOccurrence, waitingFor, windowOf, windowText } from '../../routines/lib/routine-format';
 import { usePostponeRoutine } from '../../routines/hooks/use-routine-move';
@@ -45,6 +46,9 @@ export function RoutinesCard({ today }: { today: string }) {
   const categories = useMemo(() => data?.routineCategories ?? [], [data]);
   const { view, isPending } = useDefaultTableView('routines');
   const { columns, byId, doable } = useRoutineColumns(routines, categories, today);
+  // Refreshed every minute, as the « Échéance » cell: the window shown is that of the next moment to do.
+  const minute = useNow(true, 60_000);
+  const instant = useMemo(() => new Date(minute), [minute]);
   const shown = useViewRows({ view, columns, rows: routines, archived: isArchivedRoutine });
   const list = useMemo(() => {
     if (view) return viewList(shown, (routine) => routine.id);
@@ -54,11 +58,11 @@ export function RoutinesCard({ today }: { today: string }) {
       .sort(
         (a, b) =>
           (a.currentDueDate ?? '').localeCompare(b.currentDueDate ?? '') ||
-          (scheduleOf(a).leaveAt ?? a.windowFrom ?? a.windowTo ?? '99').localeCompare(scheduleOf(b).leaveAt ?? b.windowFrom ?? b.windowTo ?? '99') ||
+          (scheduleOf(a, instant).leaveAt ?? windowOf(a, instant).fromTime ?? windowOf(a, instant).dueTime ?? '99').localeCompare(scheduleOf(b, instant).leaveAt ?? windowOf(b, instant).fromTime ?? windowOf(b, instant).dueTime ?? '99') ||
           collator.compare(a.label, b.label),
       );
     return { items: todo.map((routine): ViewItem<Routine> => ({ key: routine.id, group: '', row: routine })), group: undefined };
-  }, [view, shown, routines, doable]);
+  }, [view, shown, routines, doable, instant]);
   const loading = !data || isPending || (view !== null && columns.length === 0);
 
   return (
@@ -78,6 +82,8 @@ export function RoutinesCard({ today }: { today: string }) {
             const waiting = waitingFor(routine, byId);
             // A routine that has sub-routines (a group) is never late.
             const late = currentRoutineState(routine) === 'late';
+            // The window of its next moment to do (`windowOf`).
+            const window = windowOf(routine, instant);
             return (
               <Group key={key} justify="space-between" wrap="nowrap" gap="xs" className={`${tile.tile} ${classes.row}`}>
                 <Group gap="xs" wrap="nowrap" miw={0}>
@@ -89,9 +95,9 @@ export function RoutinesCard({ today }: { today: string }) {
                 <Group gap={4} wrap="nowrap" style={{ flexShrink: 0 }}>
                   <WaitingIcon waiting={waiting} />
                   {late && routine.currentDueDate && <LateBadge due={routine.currentDueDate} today={today} />}
-                  {(routine.windowFrom || routine.windowTo) && (
+                  {(window.fromTime || window.dueTime) && (
                     <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-                      {[scheduleOf(routine).leaveAt && `départ ${scheduleOf(routine).leaveAt}`, windowText(windowOf(routine))].filter(Boolean).join(' · ')}
+                      {[scheduleOf(routine, instant).leaveAt && `départ ${scheduleOf(routine, instant).leaveAt}`, windowText(window)].filter(Boolean).join(' · ')}
                     </Text>
                   )}
                   {movableOccurrence(routine) && (
