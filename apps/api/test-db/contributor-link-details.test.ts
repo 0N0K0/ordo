@@ -199,6 +199,72 @@ describe('lier à une relation un contributeur « Aucun » qui a gardé ses coor
       expect(await prisma.contributor.findUniqueOrThrow({ where: { id: paul.id } })).toMatchObject({ birthDate: null, emails: [] });
     });
   });
+
+  it('from the relation’s card: a new relation takes its details, its row emptied, nothing asked', async () => {
+    await run(async () => {
+      const paul = await paulNone();
+      const relation = await saveRelation(null, { name: 'Paul D.', contributorId: paul.id }, peopleSettler(false), false);
+      expect(await prisma.treasuryRelation.findUniqueOrThrow({ where: { id: relation.id } })).toMatchObject({ contributorId: paul.id, birthDate: '1990-03-03', emails: [{ label: '', address: 'paul@x.fr' }] });
+      expect(await prisma.contributor.findUniqueOrThrow({ where: { id: paul.id } })).toMatchObject({ birthDate: null, emails: [] });
+      expect((await birthdays()).map((birthday) => [birthday.id, birthday.aliases])).toEqual([[`relation:${relation.id}`, [`contributor:${paul.id}`]]]);
+    });
+  });
+
+  it('from the relation’s card: refuses unconfirmed when the relation has its own birth date, nothing changed; confirmed, erases Paul’s', async () => {
+    await run(async () => {
+      const paul = await paulNone();
+      const relation = await saveRelation(null, { name: 'Paul D.', birthDate: '1989-01-01' });
+      const error = (await saveRelation(relation.id, { contributorId: paul.id }, peopleSettler(false), false).catch((caught: unknown) => caught)) as GraphQLError;
+      expect(error.extensions).toMatchObject({ code: 'CONFIRMATION_REQUIRED', lost: { details: { birthDate: '1990-03-03' } } });
+      expect(await prisma.treasuryRelation.findUniqueOrThrow({ where: { id: relation.id } })).toMatchObject({ contributorId: null });
+      expect(await prisma.contributor.findUniqueOrThrow({ where: { id: paul.id } })).toMatchObject({ birthDate: '1990-03-03' });
+      await saveRelation(relation.id, { contributorId: paul.id }, peopleSettler(true), true);
+      expect(await prisma.treasuryRelation.findUniqueOrThrow({ where: { id: relation.id } })).toMatchObject({ contributorId: paul.id, birthDate: '1989-01-01', emails: [{ label: '', address: 'paul@x.fr' }] });
+      expect(await prisma.contributor.findUniqueOrThrow({ where: { id: paul.id } })).toMatchObject({ birthDate: null, emails: [] });
+    });
+  });
+
+  it('from the relation’s card: its reminders and phones go to a relation without any, the birthday with its reminders', async () => {
+    await run(async () => {
+      const paul = await paulNone();
+      const reminders = [{ before: null, at: '09:00', days: 0 }];
+      await prisma.contributor.update({ where: { id: paul.id }, data: { birthdayReminders: reminders, phones: [{ label: '', number: '0600000000' }] } });
+      // Emptied by what is typed: the relation has none, Paul's come.
+      const relation = await saveRelation(null, { name: 'Paul D.', contributorId: paul.id, phones: null }, peopleSettler(false), false);
+      expect(await prisma.treasuryRelation.findUniqueOrThrow({ where: { id: relation.id } })).toMatchObject({ birthdayReminders: reminders, phones: [{ label: '', number: '0600000000' }] });
+      expect(await prisma.contributor.findUniqueOrThrow({ where: { id: paul.id } })).toMatchObject({ birthdayReminders: [], phones: [] });
+      expect((await birthdays()).find((birthday) => birthday.id === `relation:${relation.id}`)?.reminders).toHaveLength(1);
+    });
+  });
+
+  it('from the relation’s card: a save refused afterwards (a name taken) leaves Paul’s details on his row', async () => {
+    await run(async () => {
+      const paul = await paulNone();
+      await saveRelation(null, { name: 'Paul D.' });
+      await expect(saveRelation(null, { name: 'Paul D.', contributorId: paul.id }, peopleSettler(true), true)).rejects.toThrow('Une relation porte déjà ce nom.');
+      expect(await prisma.contributor.findUniqueOrThrow({ where: { id: paul.id } })).toMatchObject({ birthDate: '1990-03-03', emails: [{ label: '', address: 'paul@x.fr' }] });
+      expect(await prisma.treasuryRelation.count({ where: { contributorId: paul.id } })).toBe(0);
+    });
+  });
+
+  it('from the relation’s card: details and occurrences lost asked once, then the confirmed retry erases both', async () => {
+    await run(async () => {
+      const paul = await paulNone();
+      const relation = await saveRelation(null, { name: 'Paul D.', birthDate: '1989-11-12' }, peopleSettler(true));
+      const onBirthday = { type: 'group' as const, id: 'g', combinator: 'and' as const, children: [{ type: 'condition' as const, id: 'c', field: 'schedules' as const, operator: 'in' as const, value: [`birthday:relation:${relation.id}`] }] };
+      const routine = await routineFactory.create({ label: 'Appeler Paul', recurrence: rule({ frequency: 'DAILY' }), slotCondition: onBirthday });
+      await addComment('ROUTINE', routine.id, 'Penser au cadeau.', '2026-11-12');
+      // Its birthday moves to January 1st (typed), the occurrence of November 12th goes; Paul's birth date is lost.
+      const refused = (await saveRelation(relation.id, { birthDate: '1989-01-01', contributorId: paul.id }, peopleSettler(false), false).catch((caught: unknown) => caught)) as GraphQLError;
+      expect(refused.message).toBe(LINK_DETAILS_LOST);
+      expect(refused.extensions).toMatchObject({ code: 'CONFIRMATION_REQUIRED', lost: { comments: 1, details: { birthDate: '1990-03-03' } } });
+      expect(await prisma.comment.count({ where: { routineId: routine.id } })).toBe(1);
+      await saveRelation(relation.id, { birthDate: '1989-01-01', contributorId: paul.id }, peopleSettler(true), true);
+      expect(await prisma.comment.count({ where: { routineId: routine.id } })).toBe(0);
+      expect(await prisma.treasuryRelation.findUniqueOrThrow({ where: { id: relation.id } })).toMatchObject({ contributorId: paul.id, birthDate: '1989-01-01', emails: [{ label: '', address: 'paul@x.fr' }] });
+      expect(await prisma.contributor.findUniqueOrThrow({ where: { id: paul.id } })).toMatchObject({ birthDate: null, emails: [] });
+    });
+  });
 });
 
 describe('quitter une relation ou un contact', () => {

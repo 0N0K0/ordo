@@ -941,9 +941,7 @@ type CalendarWorkspace {
   label: String!
 }
 
-"""
-Product or service of the catalogue: default fields of a document line.
-"""
+"""Item or service of the catalogue: default fields of a document line."""
 type CatalogItem {
   """Archived: hidden by default, read only."""
   archived: Boolean!
@@ -2792,7 +2790,7 @@ type Mutation {
   """Creates a relation."""
   createTreasuryRelation(
     """
-    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday applies (birth date, contributor; slot conditions).
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday applies (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).
     """
     confirmLoss: Boolean
     input: TreasuryRelationInput!
@@ -3958,7 +3956,7 @@ type Mutation {
   """
   updateTreasuryRelation(
     """
-    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (birth date, contributor; slot conditions).
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).
     """
     confirmLoss: Boolean
     id: ID!

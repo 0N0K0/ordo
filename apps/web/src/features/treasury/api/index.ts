@@ -25,6 +25,7 @@ import { projectTreeQueryKey } from '../../projects/api';
 import { calendarQueryKey, SLOT_DEPENDENT_KEYS } from '../../calendar/api';
 import { withLossConfirmation } from '../../time/components/confirm-loss';
 import { commentsKey } from '../../comments/api';
+import { linkLossDialog } from '../../people/lib/link-loss';
 
 export type TreasuryAccount = TreasuryAccountsQuery['treasuryAccounts'][number];
 export type TreasuryEntry = TreasuryEntriesQuery['treasuryEntries'][number];
@@ -840,13 +841,13 @@ export function useTreasuryTeamMutations() {
       },
     ),
     createRelation: useInvalidatingMutation(
-      async (input: RelationValues) => withLossConfirmation(async (confirmLoss) => (await execute(CreateRelation, { input, confirmLoss })).createTreasuryRelation),
+      async (input: RelationValues) => withLossConfirmation(async (confirmLoss) => (await execute(CreateRelation, { input, confirmLoss })).createTreasuryRelation, linkLossDialog),
       people,
     ),
     // Written from the answer (in the settings); what its fields touch reloaded (`relationTouchedKeys`).
     updateRelation: useInvalidatingMutation(
       async (variables: { id: string; input: Partial<RelationValues> }) =>
-        withLossConfirmation(async (confirmLoss) => (await execute(UpdateRelation, { ...variables, confirmLoss })).updateTreasuryRelation),
+        withLossConfirmation(async (confirmLoss) => (await execute(UpdateRelation, { ...variables, confirmLoss })).updateTreasuryRelation, linkLossDialog),
       {
         invalidate: ({ input }) => relationTouchedKeys(input, people.invalidate),
         holds: [treasurySettingsKey],

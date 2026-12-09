@@ -6,7 +6,7 @@ import { assertNotArchived, type ArchivableKind, type ArchiveTargets } from '../
 import { isMember } from './members';
 import { NO_PEOPLE_SETTLER, peopleChanges, personChange, type PeopleChange, type PeopleChangeSettler } from '../calendar/birthdays';
 import { NOTHING_AFTER, refusedLoss, type OccurrenceLoss } from '../core/occurrence-rows';
-import { EMPTY_PERSON_DETAILS, linkedPersonDetails, PERSON_DETAILS_SELECT } from '../core/person-details';
+import { EMPTY_PERSON_DETAILS, linkedPersonDetails, PERSON_DETAILS_SELECT, type StoredPersonDetails } from '../core/person-details';
 import { updateClientContact } from '../accounting/client-parties';
 
 /** What a contributor's link and its details are read from: its membership, its relation, its contact. */
@@ -128,6 +128,51 @@ export const LINK_DETAILS_LOST = 'Les coordonnées du contributeur que la fiche 
 const detailsLossRefused = (details: LostPersonDetails, occurrences: OccurrenceLoss | null) => clientError('CONFIRMATION_REQUIRED', LINK_DETAILS_LOST, { lost: { ...occurrences, details } });
 
 /**
+ * Settles a change of the people that may erase details of a contributor: the details unconfirmed and the occurrences
+ * the settling makes disappear asked once, together (CONFIRMATION_REQUIRED, `detailsLossRefused`); the details alone
+ * asked when nothing else is lost.
+ * @param {() => Promise<typeof NOTHING_AFTER>} settle Settling of the birthdays (its own refusal for the occurrences lost).
+ * @param {LostPersonDetails | null} unconfirmed Details erased not yet confirmed, or none.
+ * @returns {Promise<typeof NOTHING_AFTER>} Work to run once saved.
+ */
+export async function settledWithDetailsLoss(settle: () => Promise<typeof NOTHING_AFTER>, unconfirmed: LostPersonDetails | null): Promise<typeof NOTHING_AFTER> {
+  let after: typeof NOTHING_AFTER;
+  try {
+    after = await settle();
+  } catch (error) {
+    const occurrences = unconfirmed ? refusedLoss(error) : null;
+    if (occurrences) throw detailsLossRefused(unconfirmed!, occurrences);
+    throw error;
+  }
+  if (unconfirmed) throw detailsLossRefused(unconfirmed, null);
+  return after;
+}
+
+/**
+ * Details a contributor linked to nothing kept on its row (`keptPersonDetails`) handed over to the relation it is
+ * linked to from the relation's card: each one the relation has none of (`linkedPersonDetails`), the others lost;
+ * none when it kept nothing.
+ * @param {string} contributorId Contributor linked.
+ * @param {StoredPersonDetails} relation Details of the relation as it is saved.
+ * @returns {Promise<Pick<ReturnType<typeof linkedPersonDetails>, 'relation' | 'lost'> | null>} Prisma data of the relation and what is lost, or none.
+ */
+export async function keptDetailsHandedOver(contributorId: string, relation: StoredPersonDetails) {
+  const row = await prisma.contributor.findUniqueOrThrow({ where: { id: contributorId }, select: CONTRIBUTOR_LINK_SELECT });
+  if (!keptPersonDetails(row)) return null;
+  const { relation: moved, lost } = linkedPersonDetails(row, { kind: 'RELATION', row: relation });
+  return { relation: moved, lost };
+}
+
+/**
+ * Empties the details on a contributor's row, once they went to what it is linked to (one person, one place of its details).
+ * @param {string} contributorId Contributor.
+ * @returns {Promise<void>}
+ */
+export async function emptyContributorDetails(contributorId: string): Promise<void> {
+  await prisma.contributor.update({ where: { id: contributorId }, data: EMPTY_PERSON_DETAILS });
+}
+
+/**
  * Links a contributor to one of a membership of the team or household, a relation, a contact or nothing: the link
  * replaces the one it had (a relation it was loses it). "Moi" always is a member. A relation or a contact is one
  * contributor at most; an archived relation, an archived contact or a contact of an archived client, is not newly
@@ -182,10 +227,9 @@ export async function contributorLink(
   const unconfirmed = details?.lost && !confirmLoss ? details.lost : null;
   const moved = details?.relation ?? {};
   const member = link.kind === 'MEMBER';
-  let after = NOTHING_AFTER;
+  // The birthday that applies to it: its own as a member, its relation's (with the birth date and reminders it takes from the contributor's row).
+  const changes: PeopleChange[] = [];
   if (contributor && current) {
-    // The birthday that applies to it: its own as a member, its relation's (with the birth date and reminders it takes from the contributor's row).
-    const changes: PeopleChange[] = [];
     if (member !== (current.link === 'MEMBER')) changes.push(personChange('contributor', contributor.id, { member }));
     if (current.relationId !== relationId) {
       if (current.relationId) changes.push(personChange('relation', current.relationId, { contributorId: null }));
@@ -198,16 +242,8 @@ export async function contributorLink(
           }),
         );
     }
-    try {
-      if (changes.length) after = await settle(peopleChanges(changes));
-    } catch (error) {
-      // Occurrences and details lost: asked once, together.
-      const occurrences = unconfirmed ? refusedLoss(error) : null;
-      if (occurrences) throw detailsLossRefused(unconfirmed!, occurrences);
-      throw error;
-    }
   }
-  if (unconfirmed) throw detailsLossRefused(unconfirmed, null);
+  const after = await settledWithDetailsLoss(() => (changes.length ? settle(peopleChanges(changes)) : Promise.resolve(NOTHING_AFTER)), unconfirmed);
   const contactChanges = details?.contact ?? {};
   return (contributorId) =>
     inTransaction(async () => {

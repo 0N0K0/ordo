@@ -1222,9 +1222,9 @@ builder.mutationFields((t) => ({
     description: 'Creates a relation.',
     args: {
       input: t.arg({ type: RelationInput, required: true }),
-      confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday applies (birth date, contributor; slot conditions).` }),
+      confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday applies (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).` }),
     },
-    resolve: async (_root, { input, confirmLoss }) => (await team.saveRelation(null, { ...input, note: input.note ?? null, contributorId: input.contributorId ?? null }, peopleSettler(confirmLoss))).id,
+    resolve: async (_root, { input, confirmLoss }) => (await team.saveRelation(null, { ...input, note: input.note ?? null, contributorId: input.contributorId ?? null }, peopleSettler(confirmLoss), confirmLoss)).id,
   }),
   updateTreasuryRelation: t.prismaField({
     type: 'TreasuryRelation',
@@ -1232,9 +1232,9 @@ builder.mutationFields((t) => ({
     args: {
       id: t.arg.id({ required: true }),
       input: t.arg({ type: RelationPatch, required: true }),
-      confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday moved or gone (birth date, contributor; slot conditions).` }),
+      confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday moved or gone (birth date, contributor; slot conditions); also the details kept by a contributor linked to nothing that the relation already has, erased (extension lost.details).` }),
     },
-    resolve: (query, _root, { id, input, confirmLoss }) => reloaded(prisma.treasuryRelation, query, team.saveRelation(id, patchOf(input, ['note', 'contributorId', 'birthDate', 'birthdayReminders', 'emails', 'phones']) as team.RelationChanges, peopleSettler(confirmLoss))),
+    resolve: (query, _root, { id, input, confirmLoss }) => reloaded(prisma.treasuryRelation, query, team.saveRelation(id, patchOf(input, ['note', 'contributorId', 'birthDate', 'birthdayReminders', 'emails', 'phones']) as team.RelationChanges, peopleSettler(confirmLoss), confirmLoss)),
   }),
   deleteTreasuryRelation: t.boolean({
     description: "Deletes a relation: its budgets go with it, its lines become the app user's.",

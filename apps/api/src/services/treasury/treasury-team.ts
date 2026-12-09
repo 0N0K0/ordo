@@ -14,7 +14,7 @@ import { scheduleTypes } from '../calendar/work-schedules';
 import { currentWorkspaceId } from '../../workspace-context';
 import { clientError, fieldError, isUniqueConflict, orNotFound, parseField, parseInput } from '../../graphql/errors';
 import { createContributor, freeHandle } from '../projects/contributors';
-import { movedPersonDetails, personDetailsData, type PersonDetailsFields } from '../core/person-details';
+import { movedPersonDetails, PERSON_DETAILS_SELECT, personDetailsData, type PersonDetailsFields } from '../core/person-details';
 import { NO_PEOPLE_SETTLER, peopleChanges, personChange, type PeopleChangeSettler } from '../calendar/birthdays';
 import { replaceConditionReference } from '../calendar/slot-conditions';
 import { NOTHING_AFTER } from '../core/occurrence-rows';
@@ -22,7 +22,7 @@ import { assertExists, deleteOrNotFound } from '../core/lookup';
 import { assertActive, findActive } from '../core/archive';
 import { checkedPatch } from '../core/patch';
 import { isMember, memberWhere } from '../people/members';
-import { assertNoOtherLink, contributorDetails, CONTRIBUTOR_LINK_SELECT } from '../people/contributor-links';
+import { assertNoOtherLink, contributorDetails, CONTRIBUTOR_LINK_SELECT, emptyContributorDetails, keptDetailsHandedOver, settledWithDetailsLoss } from '../people/contributor-links';
 
 /** Refusal of a relation of a name another one has. */
 const SAME_RELATION_NAME = 'Une relation porte déjà ce nom.';
@@ -120,40 +120,52 @@ export async function saveContext(id: string | null, input: TreasuryContextInput
  * Saves a relation: a person out of the team or household (friend, family, partner…) lines and budgets can be for,
  * possibly a contributor too (one not a member nor linked to a contact), whose details are then the relation's. A
  * relation changed takes the fields given over those it has (`undefined`: unchanged), checked as the whole relation;
- * only those written.
+ * only those written. A contributor linked to nothing that kept its details (a former member), newly linked here,
+ * gives them to the relation, each one it has none of (`keptDetailsHandedOver`), the others erased once confirmed
+ * (`confirmLoss`; unconfirmed: CONFIRMATION_REQUIRED, extension `lost.details`), its row emptied, in one transaction.
  * @param {string | null} id Relation to change, or null to create one.
  * @param {RelationChanges} input Name, note, contributor, and its details (birth date, birthday reminders, email addresses, phones: omitted, left unchanged).
  * @param {PeopleChangeSettler} [settle] Run once checked when its birth date or its contributor changes (the birthday
  * that applies to it), before it is saved. Optional. Default = none.
+ * @param {boolean | null} [confirmLoss] Details of the contributor erased are confirmed (the same answer as `settle`'s). Optional. Default = to confirm.
  * @returns {Promise<TreasuryRelation>} Relation.
  */
-export async function saveRelation(id: string | null, input: RelationChanges, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<TreasuryRelation> {
-  await assertActive(prisma.treasuryRelation, id, 'Relation');
-  const current = id ? await orNotFound(prisma.treasuryRelation.findUnique({ where: { id }, select: { name: true, note: true, birthDate: true, contributorId: true } }), 'Relation') : null;
-  const stored = { name: current?.name ?? '', note: current?.note ?? null, contributorId: current?.contributorId ?? null };
-  const { values: parsed, given } = checkedPatch(treasuryRelationSchema.pick({ name: true, note: true, contributorId: true }), stored, current ? input : { ...stored, ...input });
-  // A contributor is linked to a membership, a relation or a contact, one at most.
-  if (given.contributorId) await assertNoOtherLink(given.contributorId, 'RELATION', id);
-  const data = { ...given, ...(given.contributorId !== undefined && { contributorId: given.contributorId ?? null }), ...personDetailsData(input) };
-  // Its birthday, or the one that applies to it (its contributor's), changes.
-  const birthDate = data.birthDate === undefined ? (current?.birthDate ?? null) : data.birthDate;
-  const contributorId = parsed.contributorId ?? null;
-  const after =
-    birthDate !== (current?.birthDate ?? null) || contributorId !== (current?.contributorId ?? null)
-      ? await settle(personChange('relation', id ?? '', { name: parsed.name, birthDate, contributorId }))
-      : NOTHING_AFTER;
-  try {
-    const saved = id ? await prisma.treasuryRelation.update({ where: { id }, data }) : await prisma.treasuryRelation.create({ data: { ...data, name: parsed.name } });
-    await after();
-    return saved;
-  } catch (error) {
-    if (isUniqueConflict(error)) {
-      const contributor = String(error.meta?.target ?? '').includes('contributorId') || JSON.stringify(error.meta ?? {}).includes('contributorId');
-      const message = contributor ? 'Ce contributeur est déjà une relation.' : SAME_RELATION_NAME;
-      throw fieldError(contributor ? 'contributorId' : 'name', message);
+export async function saveRelation(id: string | null, input: RelationChanges, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER, confirmLoss: boolean | null = false): Promise<TreasuryRelation> {
+  return inTransaction(async () => {
+    await assertActive(prisma.treasuryRelation, id, 'Relation');
+    const current = id ? await orNotFound(prisma.treasuryRelation.findUnique({ where: { id }, select: { name: true, note: true, contributorId: true, ...PERSON_DETAILS_SELECT } }), 'Relation') : null;
+    const stored = { name: current?.name ?? '', note: current?.note ?? null, contributorId: current?.contributorId ?? null };
+    const { values: parsed, given } = checkedPatch(treasuryRelationSchema.pick({ name: true, note: true, contributorId: true }), stored, current ? input : { ...stored, ...input });
+    // A contributor is linked to a membership, a relation or a contact, one at most.
+    if (given.contributorId) await assertNoOtherLink(given.contributorId, 'RELATION', id);
+    const details = personDetailsData(input);
+    const contributorId = parsed.contributorId ?? null;
+    // Details kept by the contributor newly linked: those the relation has none of come to it.
+    const handed = contributorId && contributorId !== stored.contributorId ? await keptDetailsHandedOver(contributorId, { birthDate: null, birthdayReminders: [], emails: [], phones: [], ...current, ...details }) : null;
+    const data = { ...given, ...(given.contributorId !== undefined && { contributorId }), ...details, ...handed?.relation };
+    // Its birthday, or the one that applies to it (its contributor's), changes.
+    const birthDate = data.birthDate === undefined ? (current?.birthDate ?? null) : data.birthDate;
+    const after = await settledWithDetailsLoss(
+      () =>
+        birthDate !== (current?.birthDate ?? null) || contributorId !== stored.contributorId
+          ? settle(personChange('relation', id ?? '', { name: parsed.name, birthDate, contributorId, ...(handed?.relation.birthdayReminders !== undefined && { birthdayReminders: handed.relation.birthdayReminders }) }))
+          : Promise.resolve(NOTHING_AFTER),
+      handed?.lost && !confirmLoss ? handed.lost : null,
+    );
+    try {
+      const saved = id ? await prisma.treasuryRelation.update({ where: { id }, data }) : await prisma.treasuryRelation.create({ data: { ...data, name: parsed.name } });
+      if (handed) await emptyContributorDetails(contributorId!);
+      await after();
+      return saved;
+    } catch (error) {
+      if (isUniqueConflict(error)) {
+        const contributor = String(error.meta?.target ?? '').includes('contributorId') || JSON.stringify(error.meta ?? {}).includes('contributorId');
+        const message = contributor ? 'Ce contributeur est déjà une relation.' : SAME_RELATION_NAME;
+        throw fieldError(contributor ? 'contributorId' : 'name', message);
+      }
+      throw error;
     }
-    throw error;
-  }
+  });
 }
 
 /**
