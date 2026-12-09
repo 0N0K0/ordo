@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { alarmRule, DEFAULT_RECURRENCE, formatDay, occurrenceDates, type Recurrence } from '@ordo/shared';
+import { alarmRule, DEFAULT_RECURRENCE, formatDay, occurrenceDates, storedExceptions, type Recurrence } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { createAlarm, patchAlarm, splitAlarm } from '../src/services/tasks/alarms';
+import { ALARM_SPLIT_CHANGED, createAlarm, patchAlarm, splitAlarm, undoAlarmSplit } from '../src/services/tasks/alarms';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { freshWorkspace } from './database';
 import { projectFactory, taskFactory } from '../prisma/fixtures/factories';
@@ -69,6 +69,30 @@ describe('« Celle-ci et les suivantes » d’une alarme', () => {
     );
     const same = await runInWorkspace(workspace, () => splitAlarm(alarm.id, '2026-11-02'));
     expect(same.id).toBe(alarm.id);
+    expect(await runInWorkspace(workspace, () => prisma.alarm.count())).toBe(1);
+  });
+
+  it('undone: the alarm as it was, the new one deleted; refused once the new one changed', async () => {
+    const alarm = await runInWorkspace(workspace, async () => {
+      const created = await createAlarm({ label: 'Pause', note: null, type: 'REMINDER', startDate: '2026-11-02', time: '10:00', recurrence: MONDAYS, minutes: null, projectId: null, taskId: null, enabled: true });
+      return patchAlarm(created.id, { exceptions: [{ date: '2026-11-09', to: '2026-11-23', kind: 'CANCELLED' }] });
+    });
+    const previous = { recurrence: alarm.recurrence as Recurrence, exceptions: storedExceptions(alarm.exceptions) };
+    const days = await ringDays(alarm.id);
+    const changed = await runInWorkspace(workspace, async () => {
+      const split = await splitAlarm(alarm.id, '2026-11-16');
+      await patchAlarm(split.id, { time: '10:30' });
+      return split;
+    });
+    await expect(runInWorkspace(workspace, () => undoAlarmSplit(alarm.id, changed.id, '2026-11-16', previous))).rejects.toThrow(ALARM_SPLIT_CHANGED);
+    const split = await runInWorkspace(workspace, async () => {
+      await prisma.alarm.delete({ where: { id: changed.id } });
+      await patchAlarm(alarm.id, previous);
+      return splitAlarm(alarm.id, '2026-11-16');
+    });
+    const restored = await runInWorkspace(workspace, () => undoAlarmSplit(alarm.id, split.id, '2026-11-16', previous));
+    expect(restored.exceptions).toEqual(alarm.exceptions);
+    expect(await ringDays(alarm.id)).toEqual(days);
     expect(await runInWorkspace(workspace, () => prisma.alarm.count())).toBe(1);
   });
 });

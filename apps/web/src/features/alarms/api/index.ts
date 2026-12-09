@@ -159,6 +159,14 @@ const SplitAlarmDocument = graphql(`
   }
 `);
 
+const UndoAlarmSplitDocument = graphql(`
+  mutation UndoAlarmSplit($id: ID!, $splitId: ID!, $date: Date!, $recurrence: JSON!, $exceptions: JSON!) {
+    undoAlarmSplit(id: $id, splitId: $splitId, date: $date, recurrence: $recurrence, exceptions: $exceptions) {
+      id
+    }
+  }
+`);
+
 const DeleteAlarmDocument = graphql(`
   mutation DeleteAlarm($id: ID!) {
     deleteAlarm(id: $id)
@@ -203,7 +211,7 @@ function useAlarmMutation<TVariables, TResult>(mutationFn: (variables: TVariable
 }
 
 /**
- * Alarm creation, edition, split (« Celle-ci et les suivantes »), deletion, and the record of rung occurrences.
+ * Alarm creation, edition, split (« Celle-ci et les suivantes ») and its undo, deletion, and the record of rung occurrences.
  * @returns {object} Mutations.
  */
 export function useAlarmMutations() {
@@ -219,6 +227,10 @@ export function useAlarmMutations() {
     // « Celle-ci et les suivantes »: the alarm stops before the occurrence, a new one goes on from it (its id; the alarm
     // itself on its first occurrence).
     split: useAlarmMutation(async (variables: { id: string; date: string }) => (await execute(SplitAlarmDocument, variables)).splitAlarm),
+    // Its undo: the alarm gets back the repetition and exceptions it had, the new one is deleted.
+    undoSplit: useAlarmMutation(
+      async (variables: { id: string; splitId: string; date: string; recurrence: unknown; exceptions: unknown }) => (await execute(UndoAlarmSplitDocument, variables)).undoAlarmSplit,
+    ),
     remove: useAlarmMutation(async (id: string) => (await execute(DeleteAlarmDocument, { id })).deleteAlarm),
     markFired: useAlarmMutation(async (variables: { id: string; at: string }) => (await execute(MarkAlarmFiredDocument, variables)).markAlarmFired),
   };

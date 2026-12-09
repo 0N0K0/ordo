@@ -9,14 +9,15 @@ import { useAlarmMutations, type Alarm } from '../api';
 import { alarmPatch } from '../lib/alarm-input';
 import { openAlarmExceptions } from '../components/open-alarm-exceptions';
 import { PencilSimpleIcon } from '@phosphor-icons/react';
-import { toastCallbacks } from '../../../lib/notify';
+import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../lib/notify';
 import { useAlarmPage } from './use-alarm-page';
 
 /**
  * Menu of an occurrence of a repeated alarm (its next one on its card), with the words of every occurrence:
  * « Modifier » asking which ones (`askScope`): this one alone (another day or time: its card in the exceptions modal,
  * `openAlarmExceptions`), it and the following ones (the alarm stops before it and a new one goes on from it:
- * `splitAlarm`; offered neither on its first nor on its last one, as everywhere), or all of them (the alarm itself);
+ * `splitAlarm`, its toast with « Annuler » giving the alarm back as it was and deleting the new one: `undoSplit`; offered
+ * neither on its first nor on its last one, as everywhere), or all of them (the alarm itself);
  * the alarm edited opened in its card on the page « Alarmes » (`useAlarmPage`); « Modifier » disabled while a split is
  * being saved (a double click splits once);
  * « Annuler » (it stays shown, struck through, and does not ring) or « Rétablir », with a toast to undo it;
@@ -27,7 +28,7 @@ import { useAlarmPage } from './use-alarm-page';
  * @returns {(alarm: Alarm, occurrence: AlarmOccurrence) => RowMenuEntry[]} Entries of an occurrence.
  */
 export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void): (alarm: Alarm, occurrence: AlarmOccurrence) => RowMenuEntry[] {
-  const { patch, split } = useAlarmMutations();
+  const { patch, split, undoSplit } = useAlarmMutations();
   const { edit: onEdit } = useAlarmPage();
   /**
    * Saves another repetition of an alarm, its toast with « Annuler » back to the repetition it had
@@ -73,10 +74,14 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void): (al
       if (scope === 'FOLLOWING') {
         // A split already being saved (the menu opened again meanwhile): it alone.
         if (split.isPending) return;
-        const callbacks = toastCallbacks<{ id: string }>(`« ${alarm.label} » s’arrête avant le ${day} : la suite est une nouvelle alarme.`);
-        // The new alarm opened in its card.
-        return split.mutate({ id: alarm.id, date }, { ...callbacks, onSuccess: (created) => {
-            callbacks.onSuccess(created);
+        // Its toast with « Annuler »: the alarm back as the page had it, the new one deleted; the new alarm opened in its card.
+        return split.mutate({ id: alarm.id, date }, { onError: onMutationError, onSuccess: (created) => {
+            // The alarm itself (its first occurrence: « Toutes »): nothing split, it is opened.
+            if (created.id === alarm.id) return onEdit(alarm.id);
+            const { recurrence, exceptions } = alarm;
+            notifyWithUndo(`« ${alarm.label} » s’arrête avant le ${day} : la suite est une nouvelle alarme.`, () =>
+              undoSplit.mutate({ id: alarm.id, splitId: created.id, date, recurrence, exceptions }, ON_ERROR),
+            );
             onEdit(created.id);
           },
         });
