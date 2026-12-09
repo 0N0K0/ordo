@@ -24,9 +24,10 @@ export type PersonDetailsInput = z.input<typeof personDetailsSchema>;
 export const personDetailsChangesSchema = personDetailsSchema.partial();
 
 /**
- * Details of a member erased when it is linked to a relation or a contact that already has its own (or cannot hold
- * them: a contact has no birth date, no reminders, a single email address); the API sends them with its refusal
- * (CONFIRMATION_REQUIRED, extension `lost.details`) until confirmed.
+ * Details on the row of a contributor (a member, or one linked to nothing that kept them) erased when it is linked to
+ * a relation or a contact that already has its own (or cannot hold them: a contact has no birth date, no reminders, a
+ * single email address); the API sends them with its refusal (CONFIRMATION_REQUIRED, extension `lost.details`) until
+ * confirmed.
  */
 export interface LostPersonDetails {
   /** Birth date (`YYYY-MM-DD` or `--MM-DD`), or none. */

@@ -53,6 +53,7 @@ graphql(`
     }
     emails
     phones
+    keptDetails
   }
 `);
 

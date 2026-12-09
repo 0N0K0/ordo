@@ -9,11 +9,12 @@ const DETAILS = { birthDate: '1990-03-03', birthdayReminders: 2, emails: ['paul@
 
 describe('lostDetailsText', () => {
   it('lists every detail lost', () => {
-    expect(lostDetailsText(DETAILS)).toBe('date de naissance 1990-03-03 ; 2 rappels d’anniversaire ; paul@x.fr, paul@travail.fr ; 0600000000');
+    expect(lostDetailsText(DETAILS)).toBe('date de naissance 3 mars 1990 ; 2 rappels d’anniversaire ; paul@x.fr, paul@travail.fr ; 0600000000');
   });
 
-  it('leaves out what is not lost (a birth date without year kept as written)', () => {
-    expect(lostDetailsText({ birthDate: '--03-03', birthdayReminders: 1, emails: [], phones: [] })).toBe('date de naissance --03-03 ; 1 rappel d’anniversaire');
+  it('leaves out what is not lost (a birth date without year: day and month)', () => {
+    expect(lostDetailsText({ birthDate: '--03-03', birthdayReminders: 1, emails: [], phones: [] })).toBe('date de naissance 3 mars ; 1 rappel d’anniversaire');
+    expect(lostDetailsText({ birthDate: '--03-01', birthdayReminders: 0, emails: [], phones: [] })).toBe('date de naissance 1er mars');
     expect(lostDetailsText({ birthDate: null, birthdayReminders: 0, emails: ['paul@x.fr'], phones: [] })).toBe('paul@x.fr');
   });
 });
@@ -24,7 +25,7 @@ describe('linkLossDialog', () => {
     expect(dialog.title).toBe('Coordonnées effacées');
     expect(dialog.confirmLabel).toBe('Effacer et lier');
     expect(dialog.risks).toBe(
-      'Les coordonnées du membre passent à la fiche liée, sauf celles qu’elle a déjà ou ne peut pas tenir, qui seront effacées : date de naissance 1990-03-03 ; 2 rappels d’anniversaire ; paul@x.fr, paul@travail.fr ; 0600000000.',
+      'Les coordonnées du contributeur passent à la fiche liée, sauf celles qu’elle a déjà ou ne peut pas tenir, qui seront effacées : date de naissance 3 mars 1990 ; 2 rappels d’anniversaire ; paul@x.fr, paul@travail.fr ; 0600000000.',
     );
   });
 

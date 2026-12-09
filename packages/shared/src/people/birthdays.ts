@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { twoDigits } from '../core/numbers';
 import { dayIn, PARIS_ZONE, yearOfDay } from '../dates/days';
 import { countOf } from '../core/text';
-import { dayInMonth, daysInMonth } from '../dates/months';
+import { dayInMonth, daysInMonth, MONTH_LABELS, ordinal } from '../dates/months';
 
 /**
  * Birth dates of the people (contributors, members, relations) and the birthdays they give: whole-day
@@ -49,6 +49,16 @@ export function readBirthDate(value: string | null | undefined): BirthDate | nul
  */
 export function birthDateText(birth: BirthDate): string {
   return `${birth.year === null ? '--' : `${birth.year}-`}${twoDigits(birth.month)}-${twoDigits(birth.day)}`;
+}
+
+/**
+ * A birth date in words, as the screens show it: « 3 mars 1990 », « 1er mars » without year.
+ * @param {BirthDate} birth Birth date.
+ * @returns {string} Words.
+ */
+export function birthDateInWords(birth: BirthDate): string {
+  const day = `${birth.day === 1 ? ordinal(1) : birth.day} ${MONTH_LABELS[birth.month - 1]}`;
+  return birth.year === null ? day : `${day} ${birth.year}`;
 }
 
 /** Birth date of a person: `YYYY-MM-DD` or `--MM-DD`, not after today; empty → null. */

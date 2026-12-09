@@ -10,11 +10,11 @@ import { createEntry, EMPTY_ENTRY, routineFactory, taskFactory, workspaceOf } fr
 import { freshWorkspace, withDisposableUser } from './database';
 
 // Rules the database holds besides the services (`docs/data-model.md`): « one or the other » of the treasury, a loan
-// always with a relation, one
-// target of a sheet link and of a checklist, one origin at most of a stock movement, a contact never a member, one
-// subscription to the schedules without type, no link of an item to itself, the workspace of a ring or a timer. The
-// services refuse these first; the database is their safety net, tried here by writing past the services. Each
-// refusal has its counterpart accepted: the same row with one of the two values only.
+// always with a relation, one target of a sheet link and of a checklist, one origin at most of a stock movement, a
+// contact never a member, no details of its own on a contributor linked to a contact, one subscription to the
+// schedules without type, no link of an item to itself, the workspace of a ring or a timer. The services refuse these
+// first; the database is their safety net, tried here by writing past the services. Each refusal has its counterpart
+// accepted: the same row with one of the two values only.
 
 let workspace: WorkspaceScope;
 
@@ -119,6 +119,17 @@ describe('lien d’un contributeur', () => {
       await expect(prisma.contributor.create({ data: { name: 'Anne', handle: 'anne', teamMember: true, contactId: contact.id } })).rejects.toThrow();
       await expect(prisma.contributor.create({ data: { name: 'Anne', handle: 'anne', contactId: contact.id } })).resolves.toBeTruthy();
       await expect(prisma.contributor.create({ data: { name: 'Paul', handle: 'paul', teamMember: true } })).resolves.toBeTruthy();
+    });
+  });
+
+  it('refuses details on a contributor linked to a contact, keeps them on one linked to nothing', async () => {
+    await inWorkspace(async () => {
+      const client = await prisma.client.create({ data: { name: 'Société' } });
+      const contact = await prisma.clientContact.create({ data: { clientId: client.id, firstName: 'Anne', lastName: 'Martin' } });
+      await expect(prisma.contributor.create({ data: { name: 'Anne', handle: 'anne', contactId: contact.id, birthDate: '1990-03-03' } })).rejects.toThrow();
+      await expect(prisma.contributor.create({ data: { name: 'Anne', handle: 'anne', contactId: contact.id, phones: [{ label: '', number: '0600000000' }] } })).rejects.toThrow();
+      await expect(prisma.contributor.create({ data: { name: 'Anne', handle: 'anne', contactId: contact.id } })).resolves.toBeTruthy();
+      await expect(prisma.contributor.create({ data: { name: 'Paul', handle: 'paul', birthDate: '1990-03-03' } })).resolves.toBeTruthy();
     });
   });
 });

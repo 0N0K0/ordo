@@ -674,8 +674,9 @@ model Contributor {
   /// GitHub login: assignees are synchronized with the GitHub boards through it.
   githubLogin           String?
   /// Birth date: YYYY-MM-DD, or --MM-DD when the year is not known. Its own details (birth date, birthday
-  /// reminders, email addresses, phones) apply only while it is a member of the team or household; otherwise they stay
-  /// stored, unused, and its details are those of what it is linked to (relation, contact).
+  /// reminders, email addresses, phones) apply only while it is a member of the team or household. Linked to a relation
+  /// or a contact, it has none (its details are those of what it is linked to; for a contact, the check
+  /// "Contributor_contact_no_details_check" of the migrations); linked to nothing, it may keep them (a former member).
   birthDate             String?
   /// Reminders of its birthday: [{ before: null, at: "HH:MM", days }] (on the day or some days before).
   birthdayReminders     Json                @default("[]")

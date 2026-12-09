@@ -83,8 +83,8 @@ export async function createContributor(
  * @param {ContributorLinkInput | null} [input.link] What its details come from, replacing the link it had. Optional.
  * @param {PeopleChangeSettler} [settle] Run once checked when its link changes the birthdays, before it is saved (the
  * occurrences of routines naming birthdays it makes disappear). Optional. Default = none.
- * @param {boolean | null} [confirmLoss] Its details as a member erased by its link to a relation or a contact are
- * confirmed (`contributorLink`). Optional. Default = to confirm.
+ * @param {boolean | null} [confirmLoss] The details on its row (a member's, or those kept linked to nothing) erased by
+ * its link to a relation or a contact are confirmed (`contributorLink`). Optional. Default = to confirm.
  * @returns {Promise<Contributor>} Updated contributor.
  */
 export async function updateContributor(

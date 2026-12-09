@@ -1,6 +1,6 @@
 import { Group, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { IdentificationCardIcon } from '@phosphor-icons/react';
-import { birthDateText, contactName, readBirthDate, readEmails, readPhones, type ContributorLinkKind, type ContributorLinkValues } from '@ordo/shared';
+import { birthDateInWords, contactName, readBirthDate, readEmails, readPhones, type ContributorLinkKind, type ContributorLinkValues, type LostPersonDetails } from '@ordo/shared';
 import { useState } from 'react';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { ContactLines } from '../../../components/people/ContactLines';
@@ -15,6 +15,15 @@ import { useTreasurySettings } from '../../treasury/api';
 import { useActiveWorkspace } from '../../workspaces/api';
 import type { Contributor } from '../../tasks/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
+import { lostDetailsText } from '../lib/link-loss';
+
+/**
+ * Text of « Aucun »: no details, or those kept on the row of a former member, listed.
+ * @param {LostPersonDetails | null} [kept] Details kept on its row. Optional.
+ * @returns {string} Text.
+ */
+const noneText = (kept?: LostPersonDetails | null) =>
+  kept ? `Aucune coordonnée en usage ; gardées sur sa fiche, elles passeront à ce à quoi il sera lié : ${lostDetailsText(kept)}.` : 'Aucune coordonnée ni anniversaire.';
 
 interface ContributorLinkFieldProps {
   /** Link as the form holds it. */
@@ -39,8 +48,9 @@ interface LinkedDetails {
  * team or household), a relation (its), a contact of a client in a professional workspace (its email and phones, no
  * birthday), or « Aucun ». Membership and nothing are saved at once; a relation or a contact once picked (those of
  * another contributor and the archived ones are not offered, the current one stays). Below, the details that apply,
- * read only, with where they come from, and « Ouvrir la fiche » opening the card they are edited in (the member's,
- * the relation's, the contact's). « Moi » always is a member.
+ * read only, with where they come from (« Aucun »: those a former member kept on its row, listed, given to the
+ * relation or the contact it is linked to next), and « Ouvrir la fiche » opening the card they are edited in (the
+ * member's, the relation's, the contact's). « Moi » always is a member.
  * @param {ContributorLinkFieldProps} props Component props.
  * @returns {JSX.Element} Field.
  */
@@ -99,7 +109,7 @@ export function ContributorLinkField({ value, onChange, contributor, errors }: C
                 text: `Celles du contact « ${contact ? `${contactName(contact)} · ${contact.client.name}` : (contributor?.linkName ?? '')} », modifiables dans sa fiche client (un contact n’a pas d’anniversaire).`,
                 details: contact ? { birthDate: null, emails: contact.email ? [{ label: '', address: contact.email }] : [], phones: contact.phones } : null,
               }
-            : { text: 'Aucune coordonnée ni anniversaire.', details: null };
+            : { text: noneText(contributor?.keptDetails as LostPersonDetails | null | undefined), details: null };
   const birth = readBirthDate(source.details?.birthDate);
   /** Opens the card the details are edited in: the member's, the relation's, the contact's in its client; none for a new member or nothing. */
   const openSource =
@@ -150,7 +160,7 @@ export function ContributorLinkField({ value, onChange, contributor, errors }: C
         <Text size="xs" c="dimmed">
           {source.text}
         </Text>
-        {birth && <Text size="sm">Date de naissance : {birthDateText(birth)}</Text>}
+        {birth && <Text size="sm">Date de naissance : {birthDateInWords(birth)}</Text>}
         {source.details && <ContactLines emails={readEmails(source.details.emails)} phones={readPhones(source.details.phones)} />}
         {openSource && (
           <Group>

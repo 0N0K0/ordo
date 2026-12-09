@@ -24,7 +24,7 @@ import { labelMutations, labelObject } from '../label-inputs';
 import { relationIds } from '../relation-fields';
 import { linkedDocumentsInputFields } from '../document-fields';
 import { isMember } from '../../services/people/members';
-import { contributorDetails, CONTRIBUTOR_LINK_SELECT } from '../../services/people/contributor-links';
+import { contributorDetails, CONTRIBUTOR_LINK_SELECT, keptPersonDetails } from '../../services/people/contributor-links';
 import { reloaded } from '../reload';
 import { locationInputFields } from '../located-fields';
 import { ItemLinkInput, ItemLinkRef } from '../link-fields';
@@ -89,6 +89,14 @@ builder.prismaObject('Contributor', {
       description: "[{ label, number }]: its own as a member, its relation's, its contact's; none otherwise.",
       select: CONTRIBUTOR_LINK_SELECT,
       resolve: (contributor) => contributorDetails(contributor).phones,
+    }),
+    keptDetails: t.field({
+      type: 'JSON',
+      nullable: true,
+      description:
+        'Linked to nothing: the details kept on its row (a former member), given to the relation or the contact it is linked to next: { birthDate, birthdayReminders (count), emails (addresses), phones (numbers) }; none otherwise.',
+      select: CONTRIBUTOR_LINK_SELECT,
+      resolve: (contributor) => keptPersonDetails(contributor),
     }),
   }),
 });
