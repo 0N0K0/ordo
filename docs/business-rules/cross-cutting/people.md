@@ -10,7 +10,7 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Archivage](archivin
 | ---------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Contributeur           | `Contributor`                                     | Personne qui peut être assignée, participer, être mentionnée (`@handle`). Nom (250 max), identifiant de mention unique dans l'espace, avatar, projets rattachés ; ses coordonnées et son anniversaire sont ceux de ce à quoi il est lié (voir [Lien d'un contributeur](#lien-dun-contributeur)). |
 | « Moi »                | `Contributor` avec `userId`                       | Profil contributeur de l'utilisateur dans chaque espace.                                                                                                         |
-| Membre                 | `Contributor` avec `teamMember` (ou « Moi »)      | Membre de l'équipe (espace PRO) ou du foyer (espace PERSO) : ventilation des dépenses, budgets, « Pour » des courses.                                            |
+| Membre                 | `Contributor` avec `teamMember` (ou « Moi »)      | Membre de l'équipe (espace PRO) ou du foyer (espace PERSO) : ventilation des dépenses, budgets, bénéficiaires des achats.                                            |
 | Relation               | `TreasuryRelation`                                | Personne hors équipe ou foyer (ami, famille, partenaire…) : lignes de trésorerie, budgets, prêts, bénéficiaires. Peut être aussi un contributeur (ni membre, ni lié à un contact). |
 | Client, contact, tiers | `Client`, `ClientContact`, `TreasuryCounterparty` | Personnes de la facturation et de la trésorerie (voir [Comptabilité](../finances/accounting.md), [Trésorerie](../finances/treasury.md)). Un contact peut être aussi un contributeur (espace PRO). |
 
@@ -21,7 +21,7 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Archivage](archivin
 - « Moi » est toujours membre de l'équipe ou du foyer : « Vous êtes toujours membre de votre équipe ou de votre foyer. ».
 - « Moi » ne peut pas être supprimé : « Votre propre profil ne peut pas être supprimé. ».
 - « Moi » ne peut pas être archivé, ni seul ni avec une personne liée : « Vous ne pouvez pas vous archiver. » (voir [Archivage](archiving.md#personnes-liées)).
-- Dans le calcul d'occupation (`blockingEvent`), un événement sans participant et une tâche ou routine sans assigné comptent comme « Moi ».
+- Dans le calcul d'occupation (`blockingEvent`), un évènement, une tâche ou une routine sans assigné comptent comme « Moi ».
 - Filtre « assigné à moi » : valeur `@me` (`ME`).
 - Ce qui ne tourne pour personne en particulier (conditions des règles d’automatisation des tâches) prend le « Moi » du premier utilisateur de l’app, le compte le plus ancien (`firstUserContributorId`, `services/people/members.ts`).
 
@@ -52,9 +52,9 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Archivage](archivin
 - **Archivage** : un contributeur et sa relation, ou son contact, sont archivés et restaurés ensemble, dans les deux sens, avec une seule confirmation de perte pour le tout ; archiver un client archive ses contacts et leurs contributeurs, le restaurer restaure ceux archivés avec lui ; archiver un contact ou son contributeur n'archive jamais le client, et restaurer un contact (ou son contributeur) d'un client archivé est refusé : « Restaurez d’abord le client. » (voir [Archivage](archiving.md#personnes-liées)). Un membre est son propre contributeur : rien d'autre ne le suit.
 - Dans la fiche du contributeur, sous les coordonnées montrées, « Ouvrir la fiche » ouvre celle où elles se modifient : la fiche du membre (`openMemberForm`), de la relation (`openRelationForm`) ou du contact dans son client (`openContactForm`) ; rien pour un nouveau contributeur membre ni pour « Aucun ».
 
-## Assignés et participants
+## Assignés
 
-Règle unique pour les assignés des tâches et des routines et les participants des événements :
+Règle unique pour les assignés des tâches, des routines et des évènements :
 
 - Élément **sans projet** : n'importe quel contributeur.
 - Élément **avec projet** : seulement « Moi » et les contributeurs rattachés au projet ou à un de ses parents ; ceux déjà choisis restent valides. Sinon : « Seuls les contributeurs du projet peuvent être choisis. » (`assertProjectContributors`).
@@ -64,16 +64,16 @@ Règle unique pour les assignés des tâches et des routines et les participants
 - Déplacer une tâche vers un autre projet : ses assignés (et ceux de ses sous-tâches) **suivent** et sont rattachés au projet cible s'ils ne l'étaient pas déjà, directement ou par un parent (`attachAssignees`) ; « Moi » et les archivés ne sont jamais rattachés.
 - Même règle pour une routine ou un évènement qui change de projet : ses assignés ou contributeurs restent, même s'ils ne sont pas du nouveau projet, et y sont rattachés (`followProject`). Les sous-routines ne suivent pas : elles gardent leur projet, sauf celles qui l'héritent.
 - Seules les personnes déjà enregistrées suivent : une personne ajoutée dans le même enregistrement que le changement de projet doit être du nouveau projet, sinon « Seuls les contributeurs du projet peuvent être choisis. ».
-- Une tâche (ou une routine) peut être rattachée à un événement si ses assignés (ceux qu'elle suit, hérités compris) et les participants ont quelqu'un en commun, ou si l'un des deux côtés est vide (`sharePeople`).
+- Une tâche (ou une routine) peut être rattachée à un évènement si ses assignés (ceux qu'elle suit, hérités compris) et ceux de l'évènement ont quelqu'un en commun, ou si l'un des deux côtés est vide (`sharePeople`).
 - **Héritage** ([Tâches](../activities/tasks.md#héritage), [Routines](../activities/routines.md#héritage)) : une sous-tâche ou une sous-routine peut hériter ses assignés et ses bénéficiaires de son parent, en direct ; hérités, ils sont ceux du parent et ne sont pas revérifiés contre son projet ; seuls ses assignés propres le sont, contre le projet qu'elle suit.
 
 ## Bénéficiaires
 
-« Bénéficiaires » : pour qui est une tâche, un événement, une routine ; et « Pour » des produits, éléments de liste d’achats, éléments de fiche et articles du stock.
+« Bénéficiaires » : pour qui est une tâche, un évènement, une routine, un produit, un élément de liste d’achats, un élément de fiche ou un article du stock.
 
 - N'importe quel contributeur et n'importe quelle relation, quel que soit le projet (`assertBeneficiaries`).
-- Ils doivent exister (« Bénéficiaire introuvable. », sous le champ) ; un bénéficiaire archivé n'est pas nouvellement choisi, sauf pour les tâches et les courses / fiches / stock qui acceptent les archivés (`keep: 'all'`).
-- Courses : le coût d'un élément pour plusieurs personnes est partagé également entre elles (`shoppingShares`, voir [shopping](../../shared/supplies/shopping.md)).
+- Ils doivent exister (« Bénéficiaire introuvable. », sous le champ) ; un bénéficiaire archivé n'est pas nouvellement choisi, sauf pour les tâches et les achats / fiches / stock qui acceptent les archivés (`keep: 'all'`).
+- Achats : le coût d'un élément pour plusieurs personnes est partagé également entre elles (`shoppingShares`, voir [shopping](../../shared/supplies/shopping.md)).
 
 ## Membres de l'équipe ou du foyer
 

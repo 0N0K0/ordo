@@ -29,7 +29,7 @@ const UsageRef = builder.objectRef<shopping.ShoppingUsage>('ShoppingUsage').impl
 labelObject('ShoppingStore', { description: 'Store (or supplier) a product is bought at.' });
 
 builder.prismaObject('ShoppingBaseList', {
-  description: 'Base list ("liste type"): products usually bought together.',
+  description: 'Base list (« référence »): products usually bought together.',
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
@@ -215,7 +215,7 @@ builder.queryFields((t) => ({
   }),
   shoppingBaseLists: t.prismaField({
     type: ['ShoppingBaseList'],
-    description: 'Base lists ("listes types").',
+    description: 'Base lists (« références »).',
     resolve: (query) => prisma.shoppingBaseList.findMany({ ...query, orderBy: BY_POSITION }),
   }),
   shoppingUnits: t.prismaField({

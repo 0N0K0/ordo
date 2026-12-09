@@ -53,5 +53,5 @@ Un lien d’une de ces notifications ouvre l’espace concerné dans la fenêtre
 
 ## Changement d’espace depuis d’autres pages
 
-- Un évènement d’un agenda abonné d’un autre espace propose d’ouvrir cet espace sur le jour de l’évènement ([Agenda](../activities/calendar.md)).
+- Un évènement d’un calendrier abonné d’un autre espace propose d’ouvrir cet espace sur le jour de l’évènement ([Agenda](../activities/calendar.md)).
 - Les notifications de mails d’un autre espace ouvrent cet espace ([Mails](../resources/mail.md)).

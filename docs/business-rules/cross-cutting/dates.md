@@ -53,7 +53,7 @@ Filtres, formulaires d'export et graphiques (`filterDay`, `filterPeriod`, `calen
 
 ## Répétitions
 
-Une seule forme de répétition (`recurrenceSchema`) pour les événements, les alarmes, les mouvements prévus de trésorerie, les factures récurrentes, les créneaux et les routines.
+Une seule forme de répétition (`recurrenceSchema`) pour les évènements, les alarmes, les mouvements prévus de trésorerie, les factures récurrentes, les créneaux et les routines.
 
 - Fréquences : quotidienne, hebdomadaire, mensuelle, annuelle, tous les N (1 à 999).
 - Hebdomadaire : jours choisis (vide : le jour de la première date), toutes les N semaines, ou semaines ISO paires / impaires : toutes (« Les semaines paires »), ou une sur x (« Toutes les x semaines paires / impaires », x de 1 à 999). Une sur x compte depuis la première semaine de cette parité de la série (celle de la première date, ou la suivante si elle n'a pas cette parité) : x = 2 en semaines paires depuis la semaine 1 ou 2 donne les semaines 2, 6, 10… Les semaines suivent ISO 8601 (lundi à dimanche, la semaine 1 contient le premier jeudi de l'année, le numéro donne la parité) ; la semaine 53 est impaire et suivie de la semaine 1, impaire aussi : deux semaines impaires de suite, comptées l'une après l'autre (aucune alternance forcée). L'intervalle « tous les N » ne sert pas avec les semaines paires / impaires (les règles enregistrées avant gardent toutes les semaines de leur parité, quel que soit leur intervalle). Un nombre de semaines paires / impaires sans semaines paires ou impaires est refusé (« Toutes les n semaines paires ou impaires : choisissez d’abord les semaines paires ou impaires. »).
@@ -84,7 +84,7 @@ Une seule forme de répétition (`recurrenceSchema`) pour les événements, les 
 
 ### Portée d'une modification
 
-Événements répétés et créneaux : `THIS` (cette occurrence : une exception), `FOLLOWING` (celle-ci et les suivantes : la série est coupée la veille et une nouvelle suit), `ALL` (toute la série). Voir [Calendrier](../activities/calendar.md).
+Évènements répétés et créneaux : `THIS` (cette occurrence : une exception), `FOLLOWING` (celle-ci et les suivantes : la série est coupée la veille et une nouvelle suit), `ALL` (toute la série). Voir [Calendrier](../activities/calendar.md).
 
 ### Répétition par cas
 

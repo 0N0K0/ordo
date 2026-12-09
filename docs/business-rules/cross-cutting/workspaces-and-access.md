@@ -15,7 +15,7 @@ Voir aussi : [Personnes](people.md), [Erreurs](errors.md), [Tâches de fond](bac
 
 ### Création, modification, suppression
 
-- Création : en dernier du sélecteur ; mise en place (`setUpWorkspace`) : un profil « Moi » pour chaque utilisateur, un premier agenda, les statuts de suivi des documents (PRO), les unités de courses par défaut (« pièce », « kg »…) si l'espace n'en a pas.
+- Création : en dernier du sélecteur ; mise en place (`setUpWorkspace`) : un profil « Moi » pour chaque utilisateur, un premier calendrier, les statuts de suivi des documents (PRO), les unités des achats par défaut (« pièce », « kg »…) si l'espace n'en a pas.
 - La mise en place est rejouée à chaque modification de l'espace (elle complète sans dupliquer).
 - Réglages de l'espace : notifications données quand un autre espace est ouvert (`MAILS` ; alarmes et rappels sonnent toujours, quel que soit l'espace ouvert), semaine (premier et dernier jours), colonnes de départ des vues de tâches, créneaux sans type (libellé, couleur, affichage).
 - Ordre : glisser-déposer dans le sélecteur (`moveWorkspace`).
@@ -31,7 +31,7 @@ Voir aussi : [Personnes](people.md), [Erreurs](errors.md), [Tâches de fond](bac
 
 ### Partage entre espaces
 
-- **Agendas** : un espace peut afficher en lecture seule un agenda d'un autre espace (abonnement, `CalendarSubscription`, unique par agenda) ; on ne s'abonne pas à son propre agenda (« Ce calendrier appartient déjà à cet espace. »).
+- **Calendriers** : un espace peut afficher en lecture seule un calendrier d'un autre espace (abonnement, `CalendarSubscription`, unique par calendrier) ; on ne s'abonne pas à son propre calendrier (« Ce calendrier appartient déjà à cet espace. »).
 - **Créneaux** : un espace peut afficher en lecture seule un type de créneaux d'un autre espace, ou ses créneaux sans type (`WorkScheduleSubscription`, un abonnement par type et un seul aux créneaux sans type : index unique partiel ; s'abonner deux fois ne fait rien) ; pas ses propres créneaux (« Ces créneaux appartiennent déjà à cet espace. ») ; couleur et affichage réglables côté abonné. Une condition de créneaux de tâche ou de routine peut citer les créneaux et types d'un autre espace, abonné ou non ; elle note un tel type `ws:<espace>:<type | default>` (comme les abonnements).
 - **Notifications d'ailleurs** : les espaces non ouverts notifient toujours leurs alarmes et les rappels de leurs tâches, routines et évènements, et leurs nouveaux mails s'ils l'ont choisi (réglage de l'espace). Écran : voir [Espaces](../../features/cross-cutting/workspaces.md#notifications-dun-espace-fermé).
 - Supprimer l'espace source supprime ses abonnements (cascade).

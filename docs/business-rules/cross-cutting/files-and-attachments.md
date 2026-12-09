@@ -45,7 +45,7 @@ Icônes des clients, projets, éléments des listes de réglages ; avatars des c
 - 1 Mo au plus : « Image trop lourde (1 Mo maximum). ».
 - Formats reconnus par leurs octets : PNG, JPEG, WebP, SVG ; sinon « Format non pris en charge (JPG, PNG, WebP ou SVG). » (GIF refusé).
 - Les images matricielles sont redressées (EXIF) et redimensionnées dans un carré de 256 px, converties en WebP (qualité 85) ; illisible : « Cette image est illisible. ».
-- Les SVG sont nettoyés (DOMPurify : scripts, gestionnaires d'événements, références externes retirés) ; invalide : « Ce fichier SVG est invalide. ».
+- Les SVG sont nettoyés (DOMPurify : scripts, gestionnaires d'évènements, références externes retirés) ; invalide : « Ce fichier SVG est invalide. ».
 - Remplacer ou retirer une icône (`resolveIconUpdate`) puis supprimer les icônes orphelines, plus utilisées par rien (`deleteOrphanIcons`).
 - Couleur d'un élément de réglage : `#rrggbb` (« Couleur invalide (format #rrggbb). »), `setLook`.
 - URL : `/api/icons/{id}`.
@@ -68,7 +68,7 @@ Toutes les routes exigent une session (401 sinon) et envoient `X-Content-Type-Op
 | `POST /api/exports/charts.pdf`                             | PDF de graphiques (images PNG, 50 Mo max)                          | Téléchargement                                                                                             | sans cache                                         |
 | `POST /api/exports/calendar.pdf`                           | PDF d'une vue du calendrier                                        | Téléchargement                                                                                             | sans cache                                         |
 | `POST /api/exports/typical-weeks.pdf`                      | PDF des semaines types d'une période                               | Téléchargement                                                                                             | sans cache                                         |
-| `GET /api/exports/calendar.ics?calendar`                   | iCalendar d'un agenda ou de tous                                   | Téléchargement                                                                                             | sans cache                                         |
+| `GET /api/exports/calendar.ics?calendar`                   | iCalendar d'un calendrier ou de tous                                   | Téléchargement                                                                                             | sans cache                                         |
 
 Sécurité des fichiers affichés (`fileSecurityPolicy`) : aucun contenu ne s'exécute (`default-src 'none'; sandbox`) ; un PDF affiché en place peut être encadré par l'application (`frame-ancestors 'self'`, sans `sandbox` : les navigateurs n'affichent pas un PDF dans un cadre isolé). Un fichier n'est reconnu PDF que par ses premiers octets (`%PDF-`).
 

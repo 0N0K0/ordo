@@ -115,7 +115,7 @@ describe('transformer une relation en membre', () => {
     });
   });
 
-  it('leaves a single beneficiary and participant where the relation and its contributor both were', async () => {
+  it('leaves a single beneficiary and assignee where the relation and its contributor both were', async () => {
     await run(async () => {
       const paul = await addMember({ name: 'Paul' });
       const relation = await memberToRelation(paul.id);

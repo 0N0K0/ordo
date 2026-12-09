@@ -98,7 +98,6 @@ export function useSavedCountdownItems(): SettingsItemKind<SavedCountdown, Saved
   return {
     kind: 'SAVED_COUNTDOWN',
     shownIn: [savedCountdownsQueryKey],
-    labelField: 'Nom',
     labelPlaceholder: 'Œufs durs, lessive, lave-vaisselle…',
     schema: savedCountdownFormSchema,
     extra: {

@@ -60,14 +60,14 @@ const shoppingFields = {
 };
 
 /** Product of a base list: its fields, the base list holding it and whether it is missing. */
-export const shoppingProductSchema = z.object({ ...shoppingFields, baseListId: z.string().min(1, 'La liste type est requise.'), missing: z.boolean() });
+export const shoppingProductSchema = z.object({ ...shoppingFields, baseListId: z.string().min(1, 'La référence est requise.'), missing: z.boolean() });
 export type ShoppingProductInput = z.input<typeof shoppingProductSchema>;
 
 /** Item of a list: its fields, and whether it is optional (bought if possible, the list done without it). */
 export const shoppingItemSchema = z.object({ ...shoppingFields, optional: z.boolean().default(false) });
 export type ShoppingItemInput = z.input<typeof shoppingItemSchema>;
 
-/** Base list ("liste type"): its label. */
+/** Base list (« référence »): its label. */
 export const shoppingBaseListLabelSchema = requiredText();
 
 export const shoppingListLabelSchema = requiredText();

@@ -72,7 +72,7 @@ export async function downloadShoppingPdf(list: ShoppingList, tableRows: Shoppin
   await postTablePdf({
     title: list.label,
     subtitle: total ? `Total estimé : ${fmt.money(total)}` : '',
-    columns: ['Acheté', 'Produit', 'Quantité', 'Pour', 'Note', 'Prix estimé'],
+    columns: ['Acheté', 'Produit', 'Quantité', 'Bénéficiaires', 'Note', 'Prix estimé'],
     rows,
     align: ['left', 'left', 'right', 'left', 'left', 'right'],
   });

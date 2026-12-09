@@ -37,7 +37,7 @@ import { useScheduleTypeItems } from '../../calendar/hooks/use-settings-items';
 import { openSchedulesManager } from '../../calendar/components/open-schedules';
 import { inWorkspace } from '../../calendar/lib/layer-label';
 import { personOptionRenderer } from '../../../components/people/person-option';
-import { relationWords } from '../../../components/people/people-options';
+import { relationWords, teamWords } from '../../../components/people/people-options';
 import { openRelationForm } from './open-relation';
 import { openMemberForm } from './open-member';
 import { useTeamConversion } from '../hooks/use-team-conversion';
@@ -74,7 +74,7 @@ export function TeamMembers() {
   const { shown: shownMembers, toggle: membersToggle } = useArchivedToggle(members);
   // A contributor linked to a relation or a contact is not a member too.
   const others = unarchived(context?.contributors ?? []).filter((contributor) => contributor.link === 'NONE');
-  const team = perso ? 'Foyer' : 'Équipe';
+  const team = teamWords(perso).noun;
 
   return (
     <SettingsSection

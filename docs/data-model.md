@@ -199,7 +199,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ### Référence, produit
 
-- **Définition** : une **référence** (liste type) regroupe les produits achetés ensemble ; un **produit** est ce qu’on achète d’habitude, marqué manquant quand il faut le racheter.
+- **Définition** : une **référence** regroupe les produits achetés ensemble ; un **produit** est ce qu’on achète d’habitude, marqué manquant quand il faut le racheter.
 - **Où** : `ShoppingBaseList` (liste de réglages), `ShoppingProduct` (`services/shopping/shopping.ts`).
 - **Forme** : produit : `baseListId`, `label`, `categoryId`, `storeId`, `quantity`, `unitId` (clé étrangère vers `ShoppingUnit`), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `missing`, `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
 - **Invariants** : supprimé avec sa référence (cascade).
@@ -220,9 +220,9 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 - **Invariants** : magasin, conservation et unité uniques par libellé dans l’espace ; les produits, les éléments des listes d’achats, les articles du stock, les éléments des fiches et des listes à cocher désignent leur unité par une clé étrangère (`unitId`, `SetNull` : la supprimer la leur retire).
 - **Règles** : [Achats](business-rules/supplies/shopping.md).
 
-### Stock : emplacement, article, lot, mouvement, inventaire
+### Stock : emplacement, article, lot, mouvement, comptage
 
-- **Définition** : un **article** est suivi en stock (un produit, ou un article propre), rangé à un **emplacement** ; sa quantité est celle de ses **lots** ; chaque changement est un **mouvement** ; un **inventaire** compte les quantités un jour.
+- **Définition** : un **article** est suivi en stock (un produit, ou un article propre), rangé à un **emplacement** ; sa quantité est celle de ses **lots** ; chaque changement est un **mouvement** ; un **comptage** compte les quantités un jour.
 - **Où** : `StockLocation` (liste de réglages, en arbre), `StockItem`, `StockLot`, `StockMovement`, `StockCount` (`services/shopping/stock.ts`).
 - **Forme** : lot : `quantity`, `expiresAt` ; mouvement : `kind` (`PURCHASE`, `CONSUMPTION`, `COUNT`, `LOSS`, `CORRECTION`), `quantity` signée, `date`, `lotExpiresAt` (date de son lot à ce moment, gardée quand le lot disparaît), origine, une au plus (`shoppingItemId`, `sheetId`, `checklistItemId`, `countId` ; aucune : fait à la main), `manual` (un achat ajouté à la main, gardé quand l’élément est décoché).
 - **Invariants** : lots et mouvements partent avec leur article (cascade) ; un mouvement a une origine au plus (contrainte `StockMovement_one_origin_check`).

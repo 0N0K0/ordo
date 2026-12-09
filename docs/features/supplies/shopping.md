@@ -1,12 +1,12 @@
 # Achats
 
-Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les références (listes types de produits), les listes d'achats, le mode collecte, les commandes à distance et les paramètres (catégories, magasins, unités, modes de conservation). Sources : `apps/web/src/features/shopping/**`, et les liens vers le stock (`apps/web/src/features/stock/**`). Les règles appliquées par l'API sont dans [Règles des achats](../../business-rules/supplies/shopping.md).
+Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les références (produits achetés ensemble), les listes d'achats, le mode collecte, les commandes à distance et les paramètres (catégories, magasins, unités, modes de conservation). Sources : `apps/web/src/features/shopping/**`, et les liens vers le stock (`apps/web/src/features/stock/**`). Les règles appliquées par l'API sont dans [Règles des achats](../../business-rules/supplies/shopping.md).
 
 ## Vocabulaire
 
 | Terme dans l'app              | Terme dans le code              | Rôle                                                                                    |
 | ----------------------------- | ------------------------------- | --------------------------------------------------------------------------------------- |
-| « Référence »                 | `ShoppingBaseList` (liste type) | Ensemble de produits achetés d'habitude (alimentation, fournitures scolaires…).         |
+| « Référence »                 | `ShoppingBaseList`              | Ensemble de produits achetés d'habitude (alimentation, fournitures scolaires…).         |
 | « Produit » (d'une référence) | `ShoppingProduct`               | Ce qu'on achète d'habitude ; coché « Manque » quand il faut en racheter.                |
 | « Liste »                     | `ShoppingList`                  | Liste d'achats concrète, faite à partir des produits manquants ou à la main.            |
 | « Élément »                   | `ShoppingItem`                  | Ligne d'une liste : copie d'un produit d'une référence, ou élément « hors références ». |
@@ -72,7 +72,7 @@ Panneau latéral « Nouveau produit » / « Modifier le produit » / « Élémen
 | Champ                    | Règle                                                                                                           |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | « Label »                | Requis, 250 caractères.                                                                                         |
-| « Référence »            | Produit seulement, requis (« La liste type est requise. »).                                                     |
+| « Référence »            | Produit seulement, requis (« La référence est requise. »).                                                     |
 | « Catégorie »            | Arbre des catégories (celles de la référence pour un produit) ; taper un nom absent crée la catégorie.          |
 | « Magasin »              | Facultatif ; taper un nom absent crée le magasin.                                                               |
 | « Quantité »             | ≥ 0, facultative.                                                                                               |
@@ -162,7 +162,7 @@ Menu de la liste (page et table des listes, `ListActionsMenu`) :
 - « Rattacher à un mouvement » : panneau « Rattacher à un mouvement de trésorerie » ; recherche d'un mouvement ou d'une prévision (2 caractères au moins) ; explication : chaque personne concernée reçoit une ligne de répartition. Toast « Liste rattachée : la répartition a été ajoutée au mouvement. ». Une fois rattachée : « Détacher du mouvement » (« Liste détachée du mouvement (sa répartition reste). »).
 - « Dupliquer » : toast « Liste dupliquée. » puis ouverture de la copie.
 - « Copier en texte » : texte pour un message (catégories indentées, ☐/☑, quantité, personnes, prix, note, lien, total). Toasts « Liste copiée : collez-la dans un message. » ou « La liste n'a pas pu être copiée. ».
-- « Exporter en PDF » : colonnes « Acheté » (« Oui » pour un élément acheté, vide sinon : plus lisible sur papier), « Produit », « Quantité », « Pour », « Note », « Prix estimé » ; sous-titre « Total estimé : X ». Groupé comme la liste est affichée sur sa page quand sa vue est groupée par catégorie, magasin, conservation ou bénéficiaires ; sinon (et depuis la table des listes) par catégorie.
+- « Exporter en PDF » : colonnes « Acheté » (« Oui » pour un élément acheté, vide sinon : plus lisible sur papier), « Produit », « Quantité », « Bénéficiaires », « Note », « Prix estimé » ; sous-titre « Total estimé : X ». Groupé comme la liste est affichée sur sa page quand sa vue est groupée par catégorie, magasin, conservation ou bénéficiaires ; sinon (et depuis la table des listes) par catégorie.
 - « Clôturer » / « Rouvrir » (« Liste clôturée. » / « Liste rouverte. »). Une liste close avec ses tâches ne se rouvre pas d'ici : « Les tâches de la liste sont fermées : rouvrez-en une pour rouvrir la liste. ».
 - « Archiver » / « Restaurer ».
 - « Supprimer » : confirmation « Supprimer la liste » (« « X » et ses N éléments seront supprimés définitivement. Les références et la répartition d'un mouvement rattaché ne changent pas. »). Toast « Liste supprimée. », retour aux listes.

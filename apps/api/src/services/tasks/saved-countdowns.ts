@@ -16,7 +16,7 @@ import { connectIds } from '../core/relations';
 /** CRUD of the saved timers: a name taken is a conflict; a null ringtone is the one of the settings. */
 export const savedCountdowns = createLabelService<SavedCountdown>(
   'savedCountdown',
-  { notFound: 'Minuteur', conflict: 'Un minuteur porte déjà ce nom.' },
+  { notFound: 'Minuteur', conflict: 'Un minuteur porte déjà ce libellé.' },
   { schema: savedCountdownSchema, clearable: ['ringtone'] },
 );
 

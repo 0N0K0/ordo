@@ -283,7 +283,7 @@ Utilisés par `ScheduleSettings`.
 
 ### `hooks/use-schedule-conversion.tsx`
 
-`useScheduleConversion()` : `schedule(schedule, type?, onDone?)` (`onDone` : une fois converti) et `type(type, count)`, entrées « Convertir en éphéméride » / « Convertir en créneau » et « Convertir en type d’éphémérides » / « Convertir en type de créneaux » (`ArrowsLeftRightIcon`) : `confirmDestructive({ reversible: true })` qui dit ce qui change (temps libre, heures de travail, type quitté), puis `setEphemeris` / `setTypeEphemeris` (occurrences perdues confirmées par `withLossConfirmation`) ; désactivées une fois archivé, et pour un contexte du budget vers les créneaux. Utilisé par `WorkSchedulesManager`, `ScheduleSettings`, `SlotEditForm`.
+`useScheduleConversion()` : `schedule(schedule, type?, onDone?)` (`onDone` : une fois converti) et `type(type, count)`, entrées « Convertir en éphéméride » / « Convertir en créneau » et « Convertir en type d’éphémérides » / « Convertir en type de créneau » (`ArrowsLeftRightIcon`) : `confirmDestructive({ reversible: true })` qui dit ce qui change (temps libre, heures de travail, type quitté), puis `setEphemeris` / `setTypeEphemeris` (occurrences perdues confirmées par `withLossConfirmation`) ; désactivées une fois archivé, et pour un contexte du budget vers les créneaux. Utilisé par `WorkSchedulesManager`, `ScheduleSettings`, `SlotEditForm`.
 
 ### `hooks/use-person-opener.tsx`
 

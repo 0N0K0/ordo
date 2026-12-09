@@ -139,7 +139,7 @@ model Workspace {
   sheetCategories           SheetCategory[]
   savedCountdowns           SavedCountdown[]
   taskAutomations           TaskAutomation[]
-  /// Rings and timers of the users opening an item of the workspace.
+  /// Rings and countdowns of the users opening an item of the workspace.
   alarmRings                AlarmRing[]
   countdowns                Countdown[]
   stockItems                StockItem[]
@@ -261,10 +261,10 @@ model PushSubscription {
   @@index([userId])
 }
 
-/// A timer (« minuteur », countdown) of the user, shared by the workspaces as its rings: it counts down
+/// A countdown (« minuteur ») of the user, shared by the workspaces as its rings: it counts down
 /// and rings at its end. Running: `endsAt` (the moment the server can push its end); paused: `remainingSeconds`.
-/// Rung (`rungAt`): its ring goes on as an `AlarmRing` (key `countdown:<id>`), the timer no longer shows; removed 6 hours
-/// after. A timer launched for an item (a dead time or a saved timer of a task, a routine and its occurrence, an event and
+/// Rung (`rungAt`): its ring goes on as an `AlarmRing` (key `countdown:<id>`), the countdown no longer shows; removed 6 hours
+/// after. A countdown launched for an item (a dead time or a saved countdown of a task, a routine and its occurrence, an event and
 /// its occurrence, a sheet) keeps it (ids only: no relation).
 model Countdown {
   id               String     @id @default(cuid())
@@ -280,7 +280,7 @@ model Countdown {
   remainingSeconds Int?
   /// Ringtone at its end; none: the one of the settings.
   ringtone         String?
-  /// Workspace of its item (its link opens it there); deleting the workspace deletes the timer.
+  /// Workspace of its item (its link opens it there); deleting the workspace deletes the countdown.
   workspaceId      String?
   workspace        Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   /// Item it was launched for: a task, a routine and its occurrence, an event (and its occurrence), a sheet (ids only).
@@ -289,7 +289,7 @@ model Countdown {
   eventId          String?
   sheetId          String?
   occurrenceDate   DateTime?  @db.Date
-  /// Name of the item, shown with the timer and its ring.
+  /// Name of the item, shown with the countdown and its ring.
   subject          String?
   /// Page of the app its ring links to, and the label of the link.
   path             String?
@@ -304,7 +304,7 @@ model Countdown {
   @@index([workspaceId])
 }
 
-/// Saved timer (« minuteur enregistré ») of the workspace, a settings list: « Œufs durs », 9 min, its ringtone; started
+/// Saved countdown (« minuteur enregistré ») of the workspace, a settings list: « Œufs durs », 9 min, its ringtone; started
 /// again in one click, alone or from the tasks, routines, events and sheets it is linked to.
 model SavedCountdown {
   id          String          @id @default(cuid())
@@ -874,7 +874,7 @@ model Task {
   /// rung every day from « Ouverture » to « Échéance » (the « Échéance » day only without « Ouverture »; never without
   /// « Échéance »), or [{ before: null, at: "HH:MM", days: N }] N days before the « Échéance ».
   reminders            Json               @default("[]")
-  /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a timer is launched for.
+  /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a countdown is launched for.
   deadTimes            Json               @default("[]")
   /// Parent task, possibly in another project of the same tree.
   parentId             String?
@@ -900,7 +900,7 @@ model Task {
   beneficiaries        Contributor[]      @relation("TaskBeneficiaries")
   beneficiaryRelations TreasuryRelation[] @relation("TaskBeneficiaryRelations")
   tags                 TaskTag[]          @relation("TaskTags")
-  /// Saved timers launched from it.
+  /// Saved countdowns launched from it.
   savedCountdowns      SavedCountdown[]   @relation("TaskSavedCountdowns")
   /// Sprints of the project tree the task is planned in (it may run over several).
   sprints              Sprint[]           @relation("TaskSprints")
@@ -1729,7 +1729,7 @@ model CalendarCategory {
 model CalendarEvent {
   id                   String                   @id @default(cuid())
   label                String
-  /// Saved timers launched from it (the whole series).
+  /// Saved countdowns launched from it (the whole series).
   savedCountdowns      SavedCountdown[]         @relation("EventSavedCountdowns")
   /// Markdown.
   description          String?
@@ -2945,7 +2945,7 @@ model ShoppingStorage {
   @@index([workspaceId])
 }
 
-/// Base list ("liste type"): products usually bought together (food, school supplies, children's clothes…).
+/// Base list (« référence »): products usually bought together (food, school supplies, children's clothes…).
 /// Unit of quantity (« kg », « boîte »…), set per workspace; products, items of shopping lists, of the stock, of sheets
 /// and of checklists point to it (`unitId`).
 model ShoppingUnit {
@@ -3367,7 +3367,7 @@ model Sheet {
   links           SheetLink[]
   /// Categories it is filed in (flat, set in the settings).
   categories      SheetCategory[]  @relation("SheetCategories")
-  /// Saved timers launched from it.
+  /// Saved countdowns launched from it.
   savedCountdowns SavedCountdown[] @relation("SheetSavedCountdowns")
   stockMovements  StockMovement[]
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
@@ -3550,7 +3550,7 @@ model Routine {
   priority             TaskPriority?          @relation(fields: [priorityId], references: [id], onDelete: SetNull)
   typeId               String?
   type                 TaskType?              @relation(fields: [typeId], references: [id], onDelete: SetNull)
-  /// Saved timers launched from it.
+  /// Saved countdowns launched from it.
   savedCountdowns      SavedCountdown[]       @relation("RoutineSavedCountdowns")
   /// Parent routine (null for a top-level one). Deleting a routine deletes its sub-routines or puts them one level up
   /// (chosen by the API).
@@ -3593,7 +3593,7 @@ model Routine {
   /// Reminders, 10 at most: [{ before: minutes (24 hours at most), at: null }] before the first day of an occurrence
   /// (« Ouverture ») at the start of each time of the day (« dès »), or [{ before: null, at: "HH:MM" }] on that day.
   reminders            Json                   @default("[]")
-  /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a timer is launched for, from an occurrence
+  /// « Temps morts » [{ label, minutes, ringtone? }], 20 at most: waits a countdown is launched for, from an occurrence
   ///.
   deadTimes            Json                   @default("[]")
   /// « Ouverture » of the occurrences of its rule: { mode: DAY, day, month } | { mode: WEEKDAY, position, weekday,

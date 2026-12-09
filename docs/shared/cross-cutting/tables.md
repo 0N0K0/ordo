@@ -80,7 +80,7 @@ Champs de `tableViewConfigSchema` :
 | `groupPeriod`                                  | `MONTH`     | Période d'un regroupement sur une date.                                                        |
 | `flat`                                         | `false`     | Sous-lignes à plat (tableau en arbre).                                                         |
 | `includeArchived`                              | `false`     | Lignes archivées affichées aussi.                                                              |
-| `options`                                      | `{}`        | Options propres au tableau (ex. événements listés avec les tâches).                            |
+| `options`                                      | `{}`        | Options propres au tableau (ex. évènements listés avec les tâches).                            |
 | `columnOrder`, `hiddenColumns`, `columnSizing` | vides       | Mise en page (voir `table-layout.ts`).                                                         |
 | `footer`                                       | `null`      | Total par colonne (`count`, `sum`, `avg`, `median`) ; `null` : pas de pied.                    |
 | `manualOrder`                                  | `[]`        | Clés des lignes dans l'ordre choisi à la main (utilisé sans tri), 5000 max ; les autres après. |

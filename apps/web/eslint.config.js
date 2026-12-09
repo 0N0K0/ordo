@@ -803,6 +803,11 @@ const RESTRICTED_SYNTAX = [
     message: 'Utiliser relationNoun(perso, many) (components/people/people-options) : « Relations » en pro, « Proches » en perso.',
   },
   {
+    selector:
+      'ConditionalExpression[consequent.value=/^([Ff]oyer|du foyer)$/][alternate.value=/^([ÉéEe]quipe|de l[’\x27][ée]quipe)$/], ConditionalExpression[consequent.value=/^([ÉéEe]quipe|de l[’\x27][ée]quipe)$/][alternate.value=/^([Ff]oyer|du foyer)$/], ConditionalExpression[consequent.quasis.0.value.raw=/^([Ff]oyer|du foyer)$/][alternate.quasis.0.value.raw=/^([ÉéEe]quipe|de l[’\x27][ée]quipe)$/], ConditionalExpression[consequent.quasis.0.value.raw=/^([ÉéEe]quipe|de l[’\x27][ée]quipe)$/][alternate.quasis.0.value.raw=/^([Ff]oyer|du foyer)$/]',
+    message: 'Utiliser teamWords(perso) (components/people/people-options) : « Équipe » en pro, « Foyer » en perso.',
+  },
+  {
     selector: "ConditionalExpression[consequent.value='Créneaux'][alternate.value=/^(Créneaux|Plages|Horaires) de travail$/]",
     message: 'Utiliser schedulesTitle(perso) (features/calendar/lib/schedule-text).',
   },

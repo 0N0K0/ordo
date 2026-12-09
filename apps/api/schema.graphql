@@ -4645,7 +4645,7 @@ type Query {
   """Sheets, in their order: all, or those of a project."""
   sheets(projectId: ID): [Sheet!]!
 
-  """Base lists ("listes types")."""
+  """Base lists (« références »)."""
   shoppingBaseLists: [ShoppingBaseList!]!
 
   """Categories of the shopping products (a tree)."""
@@ -6099,7 +6099,7 @@ type SheetUse {
   taken: Int!
 }
 
-"""Base list ("liste type"): products usually bought together."""
+"""Base list (« référence »): products usually bought together."""
 type ShoppingBaseList {
   """Archived: hidden by default, read only."""
   archived: Boolean!
@@ -6630,7 +6630,7 @@ type StockMovement {
   shoppingListId: ID
 
   """
-  What it comes from: the shopping list, the sheet, the checklist, the inventory.
+  What it comes from: the shopping list, the sheet, the checklist, the count.
   """
   source: String
 }

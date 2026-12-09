@@ -467,7 +467,7 @@ export function ProjectGithubPanel({ projectId }: { projectId: string }) {
                 Synchroniser
               </ActionButton>
               <ActionButton priority="secondary" icon={<PencilSimpleIcon aria-hidden />} onClick={() => setEditing((value) => !value)}>
-                Réglages
+                Paramètres
               </ActionButton>
               <ActionButton danger icon={<LinkBreakIcon aria-hidden />} onClick={confirmUnlink}>
                 Délier

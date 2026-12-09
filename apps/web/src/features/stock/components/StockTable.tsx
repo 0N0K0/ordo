@@ -112,10 +112,10 @@ export function StockTable() {
             <ActionButton
               priority="secondary"
               icon={<ListChecksIcon aria-hidden />}
-              onClick={() => openFormPanel('Faire l’inventaire', (close) => <StockCountForm onDone={close} />, 'lg')}
+              onClick={() => openFormPanel('Compter', (close) => <StockCountForm onDone={close} />, 'lg')}
               disabled={unarchived(rows).length === 0}
             >
-              Faire l’inventaire
+              Compter
             </ActionButton>
             <ActionButton icon={<PlusIcon aria-hidden />} onClick={() => openFormPanel('Nouvel article', (close) => <StockItemForm onDone={close} />)}>
               Nouvel article

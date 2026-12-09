@@ -1,5 +1,5 @@
 import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
-import { relationNoun } from '../../../components/people/people-options';
+import { relationNoun, teamWords } from '../../../components/people/people-options';
 import { LinksField } from '../../../components/inputs/LinksField';
 import { countOf, plural } from '../../../lib/text';
 import { notifySuccess } from '../../../lib/notify';
@@ -535,7 +535,7 @@ export function EventForm({ context, occurrence, defaults, onDone, onDuplicated,
                 <>
                   <BeneficiariesSelect
                     label="Assignés"
-                    description={`Contributeurs${values.projectId ? ' du projet' : ''} ou ${relationNoun(perso, true).toLowerCase()} (personnes hors ${perso ? 'du foyer' : 'de l’équipe'}).`}
+                    description={`Contributeurs${values.projectId ? ' du projet' : ''} ou ${relationNoun(perso, true).toLowerCase()} (personnes hors ${teamWords(perso).of}).`}
                     placeholder="Personne"
                     contributors={context.assignableFor([values.projectId ?? null], values.contributorIds)}
                     value={{ beneficiaryIds: values.contributorIds, beneficiaryRelationIds: values.relationIds ?? [] }}

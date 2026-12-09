@@ -1,6 +1,6 @@
 # Règles des achats
 
-Règles appliquées par l'API aux références (listes types), produits, listes d'achats, éléments, commandes à distance et paramètres des achats. Sources : `apps/api/src/services/shopping/shopping.ts`, `refs.ts`, `people.ts`, la partie « Remote orders » de `stock.ts`, `apps/api/src/graphql/modules/shopping.ts` et `stock.ts`, `packages/shared/src/shopping/shopping.ts` et `stock.ts`. Ce que voit l'utilisateur : [Achats](../../features/supplies/shopping.md).
+Règles appliquées par l'API aux références, produits, listes d'achats, éléments, commandes à distance et paramètres des achats. Sources : `apps/api/src/services/shopping/shopping.ts`, `refs.ts`, `people.ts`, la partie « Remote orders » de `stock.ts`, `apps/api/src/graphql/modules/shopping.ts` et `stock.ts`, `packages/shared/src/shopping/shopping.ts` et `stock.ts`. Ce que voit l'utilisateur : [Achats](../../features/supplies/shopping.md).
 
 Toutes les données sont propres à l'espace de travail courant (colonne `workspaceId`, voir [Espaces et accès](../cross-cutting/workspaces-and-access.md)). Les erreurs suivent le format commun ([Erreurs](../cross-cutting/errors.md)) : « X introuvable. » (NOT_FOUND), « Élément archivé : restaurez-le pour le modifier. » (BAD_USER_INPUT, sous le champ quand il y en a un).
 
@@ -60,7 +60,7 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 
 Catégories, magasins, modes, unités, références et emplacements sont des listes de paramètres archivables par la mutation générique ([Archivage](../cross-cutting/archiving.md)). Règle commune des valeurs choisies (`services/shopping/refs.ts`, `assertActiveRefs`) : une catégorie, un magasin, un mode, un emplacement, un produit (archivé, ou d’une référence archivée : `assertProductsActive`) ou une unité **archivés** sont refusés quand on les choisit de nouveau, mais restent valables sur un élément qui les a déjà. L'unité suit la même règle, par son identifiant (`SHOPPING_UNIT`), et doit être une unité de l'espace (« Unité introuvable. »).
 
-## Références (listes types)
+## Références
 
 - Création en dernier (`nextPositionIn`). Ordre changé comme les autres listes de paramètres (`reorderSettingsItems('SHOPPING_BASE_LIST')`).
 - Renommer : refusé si archivée (« Référence introuvable. » si absente).
@@ -71,7 +71,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 ### Création et modification
 
-- Champs : ceux d'un élément + `baseListId` (requis : « La liste type est requise. ») + `missing`.
+- Champs : ceux d'un élément + `baseListId` (requis : « La référence est requise. ») + `missing`.
 - La catégorie, le magasin et le mode doivent exister (« Catégorie introuvable. », « Magasin introuvable. », « Mode de conservation introuvable. ») et ne pas être nouvellement archivés.
 - La référence choisie doit exister et ne pas être archivée (« Référence introuvable. » / « Élément archivé… » sous `baseListId`).
 - Modification refusée pour un produit archivé (« Produit introuvable. » s'il n'existe pas) ou dont la référence actuelle est archivée (`assertNotArchived('SHOPPING_BASE_LIST')`).

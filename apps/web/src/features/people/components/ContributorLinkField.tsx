@@ -4,7 +4,7 @@ import { birthDateInWords, contactName, readBirthDate, readEmails, readPhones, t
 import { useState } from 'react';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { ContactLines } from '../../../components/people/ContactLines';
-import { relationWords } from '../../../components/people/people-options';
+import { relationWords, teamWords } from '../../../components/people/people-options';
 import { unarchived } from '../../../lib/archive';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { useClientContacts } from '../../accounting/api';
@@ -95,7 +95,7 @@ export function ContributorLinkField({ value, onChange, contributor, errors }: C
 
   const relation = settings?.treasuryRelations.find((item) => item.id === value.relationId);
   const contact = contacts?.find((item) => item.id === value.contactId);
-  const team = perso ? 'Foyer' : 'Équipe';
+  const team = teamWords(perso).noun;
   /** Where the details come from, and the details (none while a relation or a contact is being picked). */
   const source: { text: string; details: LinkedDetails | null } =
     kind !== value.kind

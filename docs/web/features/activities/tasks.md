@@ -344,7 +344,7 @@ Internes : `NO_PROJECT_LABEL` (« Sans projet »), `NO_PROJECT_NODE`.
 
 ### `hooks/use-task-automation-items.tsx`
 
-- `useTaskAutomationItems(context)` : `SettingsItemKind` des règles pour `SettingsList` : type `TASK_AUTOMATION`, « Nom », schéma `taskAutomationSchema`, champs `TaskAutomationFields` (valeurs de départ lues par les schémas partagés, sinon « Quand le début est renseigné » et « Donner une valeur au statut » ; interne `extraOf`), création et modification (`itemMutations` ; un filtre vide est envoyé `null`). Utilisé par `TaskAutomationsPage`.
+- `useTaskAutomationItems(context)` : `SettingsItemKind` des règles pour `SettingsList` : type `TASK_AUTOMATION`, « Libellé », schéma `taskAutomationSchema`, champs `TaskAutomationFields` (valeurs de départ lues par les schémas partagés, sinon « Quand le début est renseigné » et « Donner une valeur au statut » ; interne `extraOf`), création et modification (`itemMutations` ; un filtre vide est envoyé `null`). Utilisé par `TaskAutomationsPage`.
 
 ### `hooks/use-label-items.tsx`
 

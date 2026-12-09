@@ -70,6 +70,21 @@ export function relationWords(perso: boolean): RelationWords {
       { noun, many: relationNoun(perso, true), the: 'la relation', a: 'une relation', to: 'à la relation', new: 'Nouvelle relation', none: 'Aucune relation.', feminine: true };
 }
 
+/** Words of the whole of the contributors: the team in a pro workspace, the household in a personal one. */
+export interface TeamWords {
+  /** « Équipe » / « Foyer ». */
+  noun: string;
+  /** « de l’équipe » / « du foyer ». */
+  of: string;
+}
+
+/**
+ * Words of the whole of the contributors: « Équipe » in a pro workspace, « Foyer » in a personal one.
+ * @param {boolean} perso A personal workspace.
+ * @returns {TeamWords} Words.
+ */
+export const teamWords = (perso: boolean): TeamWords => (perso ? { noun: 'Foyer', of: 'du foyer' } : { noun: 'Équipe', of: 'de l’équipe' });
+
 /**
  * Options of a select of people, grouped: « Contributeurs », then « Relations » in a pro workspace or « Proches » in a
  * personal one; an empty group left out.

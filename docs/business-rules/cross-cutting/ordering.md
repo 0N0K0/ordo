@@ -8,7 +8,7 @@ Voir aussi : [core](../../shared/cross-cutting/core.md), [tables](../../shared/c
 
 - Les éléments ordonnables ont un champ `position` (entier). L'ordre manuel est `BY_POSITION` : par position, puis par libellé à position égale, partout.
 - Listes de personnes (clients, tiers, dossiers de la bibliothèque) : par position puis par nom (`BY_POSITION_NAME`).
-- Listes sans libellé (liens de fiches, abonnements d'agenda, documents de la bibliothèque) : par position seule (`BY_POSITION_ONLY`).
+- Listes sans libellé (liens de fiches, abonnements de calendrier, documents de la bibliothèque) : par position seule (`BY_POSITION_ONLY`).
 - `byPosition` (code partagé) trie par position.
 
 ## Ajout
@@ -28,7 +28,7 @@ Un élément créé va **en fin** de sa liste : `nextPositionIn(model, where)` d
 
 ## Arbres
 
-Arbres de réglages (`treeListService`) : catégories de routines, de courses, de trésorerie, d'agenda, emplacements de stock, lieux ; et arbres métier propres (projets, tâches, routines parentes, dossiers de la bibliothèque). Les tâches et les routines ont un seul ordre global (pas d'ordre parmi les frères) ; l'arbre affiché range les frères dans cet ordre.
+Arbres de réglages (`treeListService`) : catégories de routines, d'achats, de trésorerie, d'agenda, emplacements de stock, lieux ; et arbres métier propres (projets, tâches, routines parentes, dossiers de la bibliothèque). Les tâches et les routines ont un seul ordre global (pas d'ordre parmi les frères) ; l'arbre affiché range les frères dans cet ordre.
 
 - Une modification (`update`) prend les champs donnés sur ceux que l’élément a (un champ omis reste tel qu’il est : un patch), vérifiés comme l’élément entier.
 - Le parent doit exister (« X parente introuvable. » selon le message du domaine) et ne peut pas être l'élément ni un de ses descendants (« Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. », le même pour tous les arbres : `TREE_LOOP_MESSAGE`) : `assertTreeParent`, via `isUnderOrSelf`.

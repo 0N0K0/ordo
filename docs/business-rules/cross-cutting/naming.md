@@ -20,7 +20,7 @@ Les mots du domaine, les mêmes dans l’interface, les messages de l’API et l
 - « Ouverture » et « Échéance » : les deux jours qui bornent une tâche (`minDate`, `deadline`) s'appellent « Ouverture » et « Échéance » (« l'ouverture », « l'échéance », au féminin ; « date d'ouverture » quand un groupe nominal se lit mieux) ; le jour dès lequel une occurrence de routine peut être faite (`opensOn`, son premier jour) s'appelle aussi « Ouverture ». « À partir du » ne sert que dans les phrases ordinaires et pour les dates de début d'une alarme, d'un créneau, d'une recherche de mails ou d'une livraison.
 - Copier un élément se dit partout « Dupliquer » (la copie garde le libellé de l'original, voir [Copies](#copies)) ; « Cloner » n'est pas employé.
 - Changer une tâche en routine ou une routine en tâche se dit « Transformer en routine » / « Transformer en tâche » (écrans : [Tâches](../../features/activities/tasks.md#transformer-en-routine), [Routines](../../features/activities/routines.md)).
-- Un créneau d'une autre nature (vacances, jours fériés, anniversaires…) s'appelle « éphéméride », au féminin (« une éphéméride », « Éphémérides », « Types d'éphémérides ») ; changer de nature se dit « Convertir en éphéméride » / « Convertir en créneau » (et « Convertir en type d'éphémérides » / « Convertir en type de créneaux ») ; les périodes d'un contexte de trésorerie sont ses éphémérides. Écran : voir [Agenda](../../features/activities/calendar.md#créneaux-et-éphémérides).
+- Un créneau d'une autre nature (vacances, jours fériés, anniversaires…) s'appelle « éphéméride », au féminin (« une éphéméride », « Éphémérides », « Types d'éphémérides ») ; changer de nature se dit « Convertir en éphéméride » / « Convertir en créneau » (et « Convertir en type d'éphémérides » / « Convertir en type de créneau ») ; les périodes d'un contexte de trésorerie sont ses éphémérides. Écran : voir [Agenda](../../features/activities/calendar.md#créneaux-et-éphémérides).
 - L'anniversaire d'une personne s'appelle « Anniversaire de Paul — 40 ans » (« — 1 an » ; sans âge quand l'année de naissance n'est pas connue), dans l'agenda et les rappels ; dans une condition de créneaux, « Anniversaire de Paul (éphéméride) » (parmi les créneaux) et tous les anniversaires « Anniversaires (éphéméride) » (parmi les types) ; celui d'une personne qui n'en a pas ou plus (archivée, retirée) « anniversaire retiré ». Un rappel quelques jours avant se dit « N jours avant, à HH:MM » (« 1 jour avant, à 09:00 »). Écrans : [Agenda](../../features/activities/calendar.md#anniversaires), champs des personnes dans [Trésorerie](../../features/finances/treasury.md#accès-et-espaces).
 - Un rappel d'évènement compte depuis « le début » ou « la fin » (« À la fin », « 15 min avant la fin », « À 18:00, le dernier jour », « 3 jours avant le premier jour, à 09:00 ») ; un rappel de routine depuis « le début de l’ouverture », « la fin de l’ouverture », « le début de l’échéance » ou « la fin de l’échéance » (« Au début de l’ouverture », « 15 min avant la fin de l’échéance », « À 18:00, le jour de l’échéance », « 3 jours avant l’ouverture, à 09:00 »). La « sonnerie » est le son choisi ; « Sonnerie des alarmes » est la section des réglages. Écrans : [Alarmes](../../features/activities/alarms.md#ce-qui-sonne), [Mon compte](../../features/cross-cutting/account.md#section--sonnerie-des-alarmes-).
 - Le **chrono** mesure le temps passé ; le **minuteur** compte à rebours et sonne à la fin (sans nom : « Minuteur ») ; un **minuteur enregistré** est un minuteur de l’espace prêt à relancer ; un **temps mort** est une attente d’une tâche ou d’une routine ; ni le minuteur ni le temps mort ne sont du temps passé. Écrans : [Temps passé et chrono](../../features/activities/time.md#le-chrono), [Minuteurs](../../features/activities/alarms.md#minuteurs).
@@ -30,7 +30,7 @@ Les mots du domaine, les mêmes dans l’interface, les messages de l’API et l
 - Sens d'un mouvement : « Entrées » / « Sorties » partout.
 - États d'une période : « À venir », « En cours », « Passée ».
 - Un évènement sur des jours entiers : « Journée entière ».
-- Compte mail : « Nom <adresse> » partout (`accountLabel`, voir [Code web : mails](../../web/features/resources/mail.md)).
+- Boîte mail : « Nom <adresse> » partout (`accountLabel`, voir [Code web : mails](../../web/features/resources/mail.md)).
 
 ## Longueurs maximales
 
@@ -47,7 +47,7 @@ Une seule taille par sorte de texte, partout dans l'application (`packages/share
 - Hors règle, chacun avec sa constante nommée : les champs à format (identifiant de mention 2 à 39, `HANDLE_MAX` ; identifiant de connexion 3 à 32 ; email 254 ; couleur ; heure ; clé de tableau 64, `TABLE_KEY_MAX` ; code postal 20 ; téléphone 30 ; numéro de TVA 20 ; code d'activité 20 ; SIREN, SIRET, IBAN, BIC ; serveur et identifiant de boîte mail 255 ; objet d'un mail 998), les adresses URL, la signature HTML d'une boîte mail (100 000, « Signature trop longue. »), le nom d'un fichier stocké (coupé à 200).
 - Le web reprend les mêmes constantes pour `maxLength` (l'éditeur markdown est limité à `MARKDOWN_MAX`).
 - La migration `20261119150000_text_sizes` a raccourci les valeurs enregistrées plus longues, documents comptables définitifs compris (leurs textes, leurs lignes et la société figée comme vendeur) : c'est la seule exception à la règle « un document définitif n'est jamais modifié ».
-- Un libellé construit reste dans les 250 : report d'un évènement et mouvement de trésorerie d'une facture ou d'un règlement (`fitName`, le nom coupé, les mots fixes entiers), comparaison d'un graphique et libellé « échéancier — client » (`clipText`).
+- Un libellé construit reste dans les 250 : report d'un évènement et mouvement de trésorerie d'une facture ou d'un règlement (`fitName`, le nom coupé, les mots fixes entiers), comparaison d'un graphique et libellé « facture récurrente — client » (`clipText`).
 
 ## Unicité
 
@@ -75,7 +75,7 @@ L'unicité est garantie par la base (contraintes `@@unique` de `schema.prisma`) 
 | Numéro de document importé               | l'espace et son type                                                                                                | « Un document importé de ce type porte déjà ce numéro. »                            |
 | Numéro de tâche                          | son projet                                                                                                          | (numérotation automatique)                                                          |
 
-Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter le même libellé : leur numéro, leur projet ou leurs dates les distinguent), projets, fiches, listes, comptes de trésorerie, catégories de trésorerie et de courses, emplacements, catégories d'agenda (pas de contrainte dans le schéma).
+Ne sont **pas** uniques : tâches, évènements et routines (deux peuvent porter le même libellé : leur numéro, leur projet ou leurs dates les distinguent), projets, fiches, listes, comptes de trésorerie, catégories de trésorerie et d'achats, emplacements, catégories d'agenda (pas de contrainte dans le schéma).
 
 ## Comparaison des noms
 
@@ -93,7 +93,7 @@ Deux noms sont le même nom s'ils ont la même clé `nameKey` : espaces de bord 
 
 ## Copies
 
-« Dupliquer » garde le libellé de l'original, sans suffixe : un graphique, une liste de courses, une fiche, une tâche, une routine, une alarme, un évènement, une vue, un créneau, un mouvement ou une prévision de trésorerie.
+« Dupliquer » garde le libellé de l'original, sans suffixe : un graphique, une liste d'achats, une fiche, une tâche, une routine, une alarme, un évènement, une vue, un créneau, un mouvement ou une prévision de trésorerie.
 
 ## Textes venus d'ailleurs
 

@@ -2,6 +2,7 @@ import { PAGES, settingsPath } from '../../../app/pages';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
 import { countBy } from '@ordo/shared';
 import { PageHeader } from '../../../components/page/PageHeader';
+import { teamWords } from '../../../components/people/people-options';
 import { Stack } from '@mantine/core';
 import { FoldersIcon, GithubLogoIcon, MapPinIcon, SquaresFourIcon, UsersIcon } from '@phosphor-icons/react';
 import { Navigate } from 'react-router';
@@ -62,7 +63,7 @@ export function SettingsPage() {
             Projets
           </PageTabs.Tab>
           <PageTabs.Tab value="contributors" leftSection={<UsersIcon aria-hidden />}>
-            {perso ? 'Foyer et contributeurs' : 'Équipe et contributeurs'}
+            {`${teamWords(perso).noun} et contributeurs`}
           </PageTabs.Tab>
           <PageTabs.Tab value="places" leftSection={<MapPinIcon aria-hidden />}>
             Lieux

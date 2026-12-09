@@ -196,7 +196,6 @@ export function AccountFolders({ account, selected, onSelect, onDropped }: Accou
   const askCreate = (parent: string | null) => {
     openLabelForm(parent ? 'Nouveau sous-dossier' : 'Nouveau dossier', {
       initial: '',
-      fieldLabel: 'Nom',
       schema: mailFolderNameSchema,
       submitLabel: 'Créer',
       onSubmit: (name) => create.mutateAsync({ accountId: account.id, parent, name }).then(() => notifySuccess('Dossier créé.')),
@@ -211,7 +210,6 @@ export function AccountFolders({ account, selected, onSelect, onDropped }: Accou
   const askRename = (folder: { path: string; name: string }) => {
     openLabelForm('Renommer le dossier', {
       initial: folder.name,
-      fieldLabel: 'Nom',
       schema: mailFolderNameSchema,
       submitLabel: 'Renommer',
       onSubmit: (name) =>

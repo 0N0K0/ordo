@@ -11,7 +11,7 @@ import { createLabelService } from '../core/labels';
 /** CRUD of the rules: a name taken is a conflict; the condition may be emptied (every task). */
 export const taskAutomations = createLabelService<TaskAutomation>(
   'taskAutomation',
-  { notFound: 'Règle', conflict: 'Une règle porte déjà ce nom.' },
+  { notFound: 'Règle', conflict: 'Une règle porte déjà ce libellé.' },
   {
     schema: taskAutomationSchema,
     clearable: ['condition'],

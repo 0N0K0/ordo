@@ -2,7 +2,7 @@
 
 Les mots exacts du domaine, les mêmes dans l’interface, la documentation et le code : pour chaque terme, le mot de l’interface (français), le nom dans le code (anglais : modèle Prisma, type GraphQL, identifiants), une définition courte et les mots à ne pas employer pour lui. Les règles de formulation (« Libellé » ou « Nom », accords, messages) sont dans [Nommage](business-rules/cross-cutting/naming.md#mots-employés) ; la forme de chaque notion dans [Modèle de données](data-model.md). Les écarts relevés entre l’interface, la documentation et le code sont dans [Écarts relevés](discrepancies.md#mots-du-domaine).
 
-Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la variante est voulue, donnée par des fonctions du web (`relationWords`, `relationNoun`, `schedulesTitle`) ; « Équipe » / « Foyer » sont encore écrits à la main ([Écarts relevés](discrepancies.md#mots-du-domaine)).
+Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la variante est voulue, donnée par des fonctions du web (`relationWords`, `relationNoun`, `teamWords`, `schedulesTitle`).
 
 ## Transversal
 
@@ -16,7 +16,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Contact | `ClientContact` | Personne chez un client. | — |
 | Contributeur | `Contributor` | Personne de l’équipe (PRO) ou du foyer (PERSO), assignable ; l’utilisateur y est « Prénom (moi) ». | « utilisateur », « membre » |
 | Membre | `Contributor` (`teamMember`) | Contributeur qui fait partie de l’équipe ou du foyer, dans la trésorerie. | — |
-| Équipe / Foyer | — | L’ensemble des contributeurs, « Équipe » en PRO, « Foyer » en PERSO. | — |
+| Équipe / Foyer | `teamWords` (web) | L’ensemble des contributeurs, « Équipe » en PRO, « Foyer » en PERSO. | — |
 | Relation (PRO) / Proche (PERSO) | `TreasuryRelation` | Personne hors de l’équipe ou du foyer (ami, famille, partenaire). | « contact » (c’est la personne d’un client) |
 | Bénéficiaires | `beneficiaryIds`, `beneficiaryRelationIds` | Pour qui est un élément (contributeurs et relations), ligne de trésorerie comprise. | « Pour », « membre » |
 | Assignés | `assigneeIds`, `assignees` | Qui fait une tâche, une routine, un évènement. | « participants » |

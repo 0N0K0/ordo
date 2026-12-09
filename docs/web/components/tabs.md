@@ -1,6 +1,6 @@
 # Onglets (composants web)
 
-Onglets de page, onglets des réglages, barre d’onglets triables (vues des tableaux, tableaux de bord, listes de courses) et hooks qui gardent l’onglet choisi dans l’adresse. Source : `apps/web/src/components/tabs/`.
+Onglets de page, onglets des réglages, barre d’onglets triables (vues des tableaux, tableaux de bord, listes d'achats) et hooks qui gardent l’onglet choisi dans l’adresse. Source : `apps/web/src/components/tabs/`.
 
 ## Principes
 

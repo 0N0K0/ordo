@@ -46,7 +46,7 @@ La requête `currentWorkspaceId` rend l’espace retenu. Côté web, la fenêtre
 - La création, sa mise en place et ses contextes partagés forment une seule transaction, sous le verrou de création (`pg_advisory_xact_lock`) : personne ne voit un espace à moitié mis en place, et un échec n’en laisse aucun.
 - Mise en place (`setUpWorkspace`), aussi rejouée à chaque changement de type :
   - un contributeur « Moi » pour **chaque** utilisateur qui n’en a pas encore (`ensureMeContributor`) ;
-  - un agenda par défaut (`resolveCalendarId`) ;
+  - un calendrier par défaut (`resolveCalendarId`) ;
   - pour un espace PRO : un statut de suivi pour chaque catégorie de suivi des documents, ceux déjà présents conservés (`ensureDocumentStatuses`) ;
   - si l’espace n’a aucune unité d’achat : les unités usuelles (`DEFAULT_SHOPPING_UNITS`).
 - À la création seulement : les contextes du budget partagés par les autres espaces y deviennent des contextes (`addSharedContexts`, voir [Trésorerie](../finances/treasury.md#contextes-et-leurs-périodes-éphémérides)).

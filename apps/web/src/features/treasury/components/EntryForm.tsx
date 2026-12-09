@@ -484,7 +484,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
 
             {!split && (
               <Text size="xs" c="dimmed">
-                La répartition par membre, catégorie et contexte se fait dans le tableau, une fois le mouvement enregistré : action « Répartir » de sa ligne.
+                La répartition par bénéficiaire, catégorie et contexte se fait dans le tableau, une fois le mouvement enregistré : action « Répartir » de sa ligne.
               </Text>
             )}
             {/* The split is not edited here: what the save refuses of it is told. */}

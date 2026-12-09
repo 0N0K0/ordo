@@ -106,7 +106,7 @@ Brouillons (« Drafts ») et Indésirables (« Junk ») sont créés s’ils man
 
 ### Création, renommage, déplacement, suppression
 
-- Nom (`mailFolderNameSchema`, partagé par le web et l’API) : requis, 250 caractères maximum, sans `*`, `%`, `"` ni `\` (« Le libellé est requis. », « 250 caractères maximum. », « Caractères interdits : * % " \ ») ; il ne peut pas contenir le séparateur du serveur (« Le nom ne peut pas contenir « / ». » par exemple).
+- Libellé (`mailFolderNameSchema`, partagé par le web et l’API) : requis, 250 caractères maximum, sans `*`, `%`, `"` ni `\` (« Le libellé est requis. », « 250 caractères maximum. », « Caractères interdits : * % " \ ») ; il ne peut pas contenir le séparateur du serveur (« Le nom ne peut pas contenir « / ». » par exemple).
 - Création : au premier niveau ou sous un parent (« Dossier parent » introuvable sinon).
 - Renommage : reste sous son parent. Refusé sur la réception et les dossiers spéciaux : « Les dossiers spéciaux ne se renomment pas. ».
 - Déplacement (avec ses sous-dossiers) : sous un autre dossier ou au premier niveau. Refusé sur les spéciaux (« Les dossiers spéciaux ne se déplacent pas. »), sous lui-même ou un de ses sous-dossiers (« Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. », `TREE_LOOP_MESSAGE`, le même que pour tout arbre), si un dossier du même nom existe à la destination (« Un dossier « X » existe déjà à cet endroit. »). Sans changement de parent : rien n’est fait.
@@ -350,7 +350,7 @@ Source : `apps/api/src/services/mail/sanitize.ts`.
 
 S’applique aux mails lus, aux copies des projets, aux mails envoyés et aux signatures :
 
-- Retirés : scripts, gestionnaires d’événements, `form`, `input`, `button`, `textarea`, `select`, `iframe`, `frame`, `object`, `embed`, `base`, `meta`, `link`.
+- Retirés : scripts, gestionnaires d’évènements, `form`, `input`, `button`, `textarea`, `select`, `iframe`, `frame`, `object`, `embed`, `base`, `meta`, `link`.
 - Gardés : styles et images.
 - Adresses permises : `http(s):`, `mailto:`, `tel:`, `cid:`, `data:image/` ; `/api/` seulement dans ce que l’utilisateur écrit (mail envoyé, signature). Un mail reçu ne peut pas faire appeler l’API par le navigateur : seules ses images intégrées (`cid:`) reçoivent, après nettoyage, leur adresse `/api/mail/…/attachment` (ou `/api/attachments/…` pour une copie de projet).
 - Les liens reçoivent `target="_blank"` et `rel="noopener noreferrer"`.

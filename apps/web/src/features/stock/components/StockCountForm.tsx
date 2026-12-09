@@ -40,7 +40,7 @@ export function StockCountForm({ onDone }: { onDone: () => void }) {
   // The archived items are not counted.
   const rows = unarchived(items ?? []).filter((item) => within(item.locationId));
   const columns = useCountFormColumns(counts);
-  const view = useDataView({ tableKey: 'stock-count', getKey: (item) => item.id, columns, rows, title: 'Inventaire' });
+  const view = useDataView({ tableKey: 'stock-count', getKey: (item) => item.id, columns, rows, title: 'Comptage' });
   return (
     <Stack gap="md">
       <Select label="Emplacement" placeholder="Tout le stock" clearable searchable {...locationSelectProps(locations ?? [], locationId)} value={locationId} onChange={setLocationId} />
@@ -78,13 +78,13 @@ export function StockCountForm({ onDone }: { onDone: () => void }) {
       <MarkdownEditor label="Description" value={note} onChange={setNote} suggestions={NO_SUGGESTIONS} minRows={2} />
       <FormActions
         onCancel={onDone}
-        submitLabel="Enregistrer l’inventaire"
+        submitLabel="Enregistrer le comptage"
         disabled={counts.size === 0}
         loading={recordCount.isPending}
         onSubmit={() =>
           recordCount.mutate(
             { locationId, note: note.trim() ? note : null, lines: [...counts].map(([itemId, counted]) => ({ itemId, counted })) },
-            formCallbacks(null, `Inventaire enregistré (${countOf(counts.size, 'article')}).`, onDone),
+            formCallbacks(null, `Comptage enregistré (${countOf(counts.size, 'article')}).`, onDone),
           )
         }
       />

@@ -60,7 +60,7 @@ export function CountdownForm({ item, deadTimes = [], deadTime = deadTimes[0], o
   return (
     <form onSubmit={handleSubmit} noValidate>
       <Stack gap="md">
-        <LabelField label="Nom" required={false} placeholder={COUNTDOWN_DEFAULT_NAME} data-autofocus={item ? undefined : true} {...form.getInputProps('label')} />
+        <LabelField required={false} placeholder={COUNTDOWN_DEFAULT_NAME} data-autofocus={item ? undefined : true} {...form.getInputProps('label')} />
         {deadTimes.length > 1 && (
           <Select
             label="Temps mort"
