@@ -133,6 +133,8 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | `formatNumber(value, decimals = 2)`  | « 1 234,5 » : au plus `decimals` décimales (formats mis en cache).                     |
 | `formatPercent(value, decimals = 2)` | « 12,5 % » (taux donné en pourcents).                                                  |
 | `twoDigits(value)`                   | Nombre sur deux chiffres (« 07 ») : heures, minutes, jours, mois, canaux hexadécimaux. |
+| `toCents(value)`, `fromCents(cents)` | Conversion unités ↔ centimes (arrondi au centime) : montants de la facturation, de la trésorerie, des achats. |
+| `round2(value)`                      | Arrondi à 2 décimales (au centime) ; eslint refuse `Math.round(x * 100) / 100` écrit à la main (`SMALL_BRICK_RULES`). |
 
 ## `text.ts` — textes, noms, fichiers, accords
 
@@ -151,8 +153,9 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | `agreed(word, feminine?, count?)`               | Accord d'un participe / adjectif (« supprimé », « archivées »).                                                                                                                                                        |
 | `countOf(count, word, many?)`                   | « 1 tâche », « 3 tâches ».                                                                                                                                                                                             |
 | `countWith(count, word, [one, several], many?)` | « sa tâche » / « ses 3 tâches », « de la tâche » / « des 2 tâches ».                                                                                                                                                   |
+| `elides(word)` | Le mot élide celui d’avant : il commence par une voyelle (accentuée comprise) ou un h muet de la liste interne `MUTE_H` (« d’avril », « son alarme », « l’heure » ; « sa fiche », « la hache »). Utilisé par `ofMonth`, `monthPeriodText`, `projectLossItems`. |
 | `ellipsis(text, max)`                           | Coupe avec « … » (ellipse comprise dans `max`).                                                                                                                                                                        |
-| `escapeText(text)`                              | Texte échappé pour du HTML (`&`, `<`, `>`, `"`) : contenu d'un élément ou valeur d'un attribut entre guillemets.                                                                                                       |
+| `escapeText(text)`                              | Texte échappé pour du HTML (`&`, `<`, `>`, `"`) : contenu d'un élément ou valeur d'un attribut entre guillemets ; le seul échappement du web, de l'API et du partagé (eslint : `SMALL_BRICK_RULES`).                                                                                                       |
 | `capitalize(text)`                              | Première lettre en capitale.                                                                                                                                                                                           |
 
 ## `tree.ts` — arbres (projets, lieux, catégories…)
@@ -257,5 +260,10 @@ Règles : [Personnes](../../business-rules/cross-cutting/people.md#coordonnées-
 | `ageOn(birth, day)` / `Birthday` / `birthdaysBetween(birth, from, to)` (`birthdays.ts`) | Âge un jour (null sans année) ; anniversaires d'une période avec l'âge (aucun avant la naissance ni le jour même).                 |
 | `birthdayLabel(name, age)` (`birthdays.ts`)                   | « Anniversaire de Paul — 40 ans » (sans âge sans année) : agenda et rappels.                                                                                 |
 | `personDetailsSchema`, `PersonDetailsInput`, `personDetailsChangesSchema` (`person-details.ts`) | Détails d'un membre de l'équipe ou du foyer ou d'une relation : `birthDate`, `birthdayReminders` (`birthdayRemindersSchema`), `emails`, `phones` ; la fiche d'un membre (`personDetailsSchema`), `treasuryRelationSchema` (en facultatif : omis, inchangé). |
+| `LostPersonDetails` (`person-details.ts`) | Coordonnées d'un membre effacées quand il est lié à une relation ou à un contact qui a déjà les siennes (ou ne peut pas les tenir) : `birthDate`, nombre de `birthdayReminders`, `emails`, `phones` (adresses et numéros) ; extension `lost.details` du refus `CONFIRMATION_REQUIRED` de l'API, montrée par `linkLossDialog` (web). |
 | `CONTRIBUTOR_LINKS`, `ContributorLinkKind`, `contributorLinkSchema`, `ContributorLinkInput`, `ContributorLinkValues`, `NO_CONTRIBUTOR_LINK` (`contributor-link.ts`) | Ce dont viennent les coordonnées d'un contributeur, un seul : `MEMBER`, `RELATION` (`relationId`), `CONTACT` (`contactId`), `NONE` ; sans relation ou contact choisi : « Choisissez la relation. », « Choisissez le contact. » ; repris par `contributorFormSchema`. Règles : [Lien d'un contributeur](../../business-rules/cross-cutting/people.md#lien-dun-contributeur). |
+| `HANDLE_MAX` (`contributors.ts`) | `39` (comme les identifiants GitHub). |
+| `handleSchema` (`contributors.ts`) | Identifiant de mention `@` d'un contributeur : `trim`, minuscules, 2 à 39 caractères, lettres, chiffres, « - » et « _ », ni « - » ni « _ » au début ou à la fin. |
+| `suggestHandle(name)` (`contributors.ts`) | Propose un identifiant depuis un nom (« Noémie Koelblen » → « noemie-koelblen »). |
+| `contributorFormSchema` / `ContributorFormValues` (`contributors.ts`) | Contributeur : `name` (nom de personne), `handle`, et son lien (`contributorLinkSchema` : membre, relation, contact ou rien ; il n'a pas de coordonnées à lui). Panneau d'un contributeur : [Code web : personnes](../../web/features/cross-cutting/people.md). |
 

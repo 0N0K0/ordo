@@ -730,8 +730,9 @@ builder.mutationFields((t) => ({
     args: {
       input: t.arg({ type: CalendarEventInput, required: true }),
       written: t.arg({ type: [EventExceptionWrittenInput], description: 'Exceptions written from its list (a day or a period), kept in its table.' }),
+      copyOf: t.arg.id({ description: 'Event the new one is a copy of (« Dupliquer »): refused when archived, its saved timers kept.' }),
     },
-    resolve: async (_root, { input, written }) => (await events.createCalendarEvent(eventInput(input), written ?? [])).id,
+    resolve: async (_root, { input, written, copyOf }) => (await events.createCalendarEvent(eventInput(input), written ?? [], copyOf ?? null)).id,
   }),
   updateCalendarEvent: t.id({
     description: 'Changes an event; for a recurring one, the occurrence, it and the following ones, or the whole series.',

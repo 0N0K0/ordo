@@ -1,7 +1,7 @@
 import { LabelField } from '../../../components/inputs/LabelField';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
-import { openFile } from '../../files/lib/open-file';
+import { openFile } from '../../files/components/open-file';
 import { FileBadge } from '../../../components/items/FileBadge';
 import { IconAction } from '../../../components/actions/IconAction';
 import { DuplicateButton } from '../../../components/actions/DuplicateButton';
@@ -57,7 +57,8 @@ import {
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { parisToday } from '../../../lib/dates';
-import { useAppForm, useFieldSave } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { notifySuccess, onMutationError, toastCallbacks, ON_ERROR } from '../../../lib/notify';
 import { confirmRemoveAttachment } from '../lib/remove-attachment';
@@ -65,10 +66,11 @@ import { useMailComposer } from '../../mail/hooks/use-mail-composer';
 
 import { useProjectTree } from '../../projects/api';
 import { useClientBilling, useCompanyProfile } from '../api';
-import { documentMailOptions, openPdfPreview, pdfUrl } from '../lib/document-pdf';
+import { documentMailOptions, openPdfPreview, pdfUrl } from './document-pdf';
 import { useAccountingDocument, useDocumentMutations, useLatestDocumentDate, useRecurringInvoices, type AccountingDocument } from '../api/documents';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { archiveEntry, unarchived, useSetArchived } from '../../../lib/archive';
+import { archiveEntry, unarchived } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
 import { accountingQueryKey } from '../api';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { AccountSelectField } from '../../treasury/components/AccountSelectField';
@@ -76,11 +78,11 @@ import { AccountSelectField } from '../../treasury/components/AccountSelectField
 import { DOCUMENT_TYPE_LABELS, documentName, documentTitle, DRAFT_NAME, isFeminineDocumentType } from '../lib/labels';
 import { DeductDepositMenu } from './DeductDepositMenu';
 import { DocumentLinesEditor } from './DocumentLinesEditor';
-import { openDepositForm } from '../lib/new-document';
+import { openDepositForm } from './new-document';
 import { useTrackingMutations } from '../api/tracking';
 import { TimeBillingForm } from './TimeBillingForm';
 import { TrackingPanel } from './TrackingPanel';
-import { openRecurringForm } from '../lib/recurring-form';
+import { openRecurringForm } from './recurring-form';
 import { FilePreview, PAGE_PREVIEW_HEIGHT } from '../../files/components/FilePreview';
 import { clientProjectOptions } from '../../projects/lib/tree';
 import { treeSelectProps } from '../../../components/tree/tree-select';

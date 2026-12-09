@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { prisma } from '../src/db';
+import { prisma, unscopedPrisma } from '../src/db';
 import { LATEST_CHECKS } from '../src/services/routines/routine-occurrences';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { workspaceOf } from '../prisma/fixtures/factories';
@@ -34,3 +34,20 @@ export function freezeAt(instant: Date): void {
  * @returns {Promise<object>} Routine with its ticks.
  */
 export const routineWithChecks = (id: string) => prisma.routine.findUniqueOrThrow({ where: { id }, include: { checks: LATEST_CHECKS } });
+
+/**
+ * Runs a test with a user of its own, deleted afterwards with what it holds (its rings and timers, by cascade), even
+ * when the test fails: users belong to the whole app, and the account that administers it is never touched.
+ * @param {string} name Start of its username and mail, to recognise it.
+ * @param {Function} test Test, given the user.
+ * @returns {Promise<void>} Once the user is deleted.
+ */
+export async function withDisposableUser(name: string, test: (user: { id: string }) => Promise<void>): Promise<void> {
+  const unique = `${name}-${Date.now()}`;
+  const user = await unscopedPrisma.user.create({ data: { username: unique, email: `${unique}@example.org`, passwordHash: '-' }, select: { id: true } });
+  try {
+    await test(user);
+  } finally {
+    await unscopedPrisma.user.delete({ where: { id: user.id } });
+  }
+}

@@ -1,5 +1,6 @@
 import type { Duration, Recurrence, RecurrenceFrequency } from './recurrence';
 import { durationParts } from './time-slot';
+import { round2 } from '../core/numbers';
 
 /** What a rule may be once each occurrence lasts a while: the next occurrence starts after the last day of the previous one. */
 export interface RepetitionLimits {
@@ -50,7 +51,7 @@ const beyond = (amount: number, size = 1) => Math.max(1, Math.floor(amount / siz
 export function lengthLimits(unit: 'DAYS' | 'WEEKS' | 'MONTHS', amount: number, oneDayFree = true): RepetitionLimits | null {
   if (unit === 'DAYS') {
     if (oneDayFree ? amount <= 1 : amount <= 0) return null;
-    const days = Math.round(amount * 100) / 100;
+    const days = round2(amount);
     return {
       frequencies: ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'],
       minInterval: { DAILY: beyond(amount), WEEKLY: beyond(amount, 7), MONTHLY: beyond(amount, 28), YEARLY: beyond(amount, 365) },

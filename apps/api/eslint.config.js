@@ -98,6 +98,12 @@ const API_SYNTAX_RULES = [
     message: 'Utiliser archivedError(field ?), refuseArchived ou assertNotArchived (services/core/archive) : le même refus partout.',
   },
   {
+    // if (await prisma.x.count({ where: { …, parent: { archivedAt: { not: null } } } })) throw archivedError(): elements locked by their archived parent.
+    selector:
+      "IfStatement:has(CallExpression[callee.property.name='count'] Property[key.name='archivedAt'] > ObjectExpression > Property[key.name='not']):matches([consequent.argument.callee.name='archivedError'], [consequent.body.0.argument.callee.name='archivedError'])",
+    message: 'Utiliser assertParentsActive(prisma.x, ids, « parent », { keep, field }) (services/core/archive) : éléments en lecture seule par leur parent archivé.',
+  },
+  {
     // const x = id ? await prisma.y.findUnique(…) : null; if (id && !x) throw notFound(…).
     selector:
       "IfStatement[test.operator='&&'][test.right.operator='!'][test.right.argument.type='Identifier']:matches([consequent.argument.callee.name=/^(notFound|fieldError)$/], [consequent.body.0.argument.callee.name=/^(notFound|fieldError)$/])",
@@ -365,6 +371,21 @@ export default defineConfig([
     rules: {
       'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...FIXTURE_SYNTAX_RULES],
       'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, NO_FAKER] }],
+    },
+  },
+  {
+    // A test needing a user makes one of its own (withDisposableUser), never the account that administers the app; only
+    // the test that checks the seed keeps that account reads it.
+    files: ['test-db/**/*.ts'],
+    ignores: ['test-db/account-kept.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...SHARED_SYNTAX_RULES,
+        ...API_SYNTAX_RULES,
+        ...FIXTURE_SYNTAX_RULES,
+        { selector: "CallExpression[callee.name='appAccount']", message: 'Utiliser withDisposableUser (test-db/database.ts) : un utilisateur du test, supprimé à sa fin ; jamais le compte qui administre le site.' },
+      ],
     },
   },
   {

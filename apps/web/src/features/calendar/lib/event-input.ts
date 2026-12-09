@@ -14,13 +14,13 @@ import {
   occurrenceKey,
   readOccurrenceKey,
   type Recurrence,
-  shiftedRoutineLink,
+  shiftedRoutineLinks,
   storedRecurrence,
   timeToMinutes,
   withExceptions,
   withHoursOn,
 } from '@ordo/shared';
-import type { CalendarEventScope, EventExceptionsChange, EventOccurrence } from '../api';
+import type { CalendarEventPatch, CalendarEventScope, EventExceptionsChange, EventOccurrence } from '../api';
 
 /** A routine done during an event, on one of its days. */
 interface RoutineLink {
@@ -125,11 +125,8 @@ export function seriesInput(occurrence: EventOccurrence): CalendarEventInput {
  */
 export function withDays(input: CalendarEventInput, startDate: string, endDate: string): CalendarEventInput {
   const shift = daysBetween(input.startDate, startDate);
-  const routineLinks = (input.routineLinks ?? [])
-    // Kept apart (identified by the day of its rule): the API finds the occurrence shown on its new day.
-    .map((link) => shiftedRoutineLink(link, link.shownDate ?? link.date, shift))
-    .filter((link) => link.shownDate >= startDate && link.shownDate <= endDate);
-  return { ...input, startDate, endDate, routineLinks };
+  // Kept apart (identified by the day of its rule): the API finds the occurrence shown on its new day.
+  return { ...input, startDate, endDate, routineLinks: shiftedRoutineLinks(input.routineLinks ?? [], shift, startDate, endDate) };
 }
 
 /**
@@ -263,4 +260,20 @@ export function withTableExceptions(rule: Recurrence, rows: readonly EventExcept
   const written = (change?.written ?? []).map((item): EventExceptionRow => ({ date: item.date, to: item.to, reason: item.reason, ...eventRowFlags(item.kind) }));
   const replaced = new Set(written.map((row) => row.date));
   return withExceptions(rule, eventRuleExceptions([...rows.filter((row) => !restored.has(row.date) && !replaced.has(row.date)), ...written]));
+}
+
+/** Fields of an event a patch does not take: its repetition and its hours by weekday, saved whole for a scope. */
+const SERIES_FIELDS = ['recurrence', 'weekdayHours'] as const;
+
+/**
+ * Change of an event sent as a patch (`patchCalendarEvent`), the fields changed only: a one-off event (no occurrence
+ * date) whose repetition is not given. Null otherwise: an occurrence of a series, or a repetition given, is saved whole
+ * for its scope (`scopedInput`).
+ * @param {EventOccurrence} occurrence Occurrence edited.
+ * @param {Partial<CalendarEventInput>} change Fields changed.
+ * @returns {CalendarEventPatch | null} Patch, or null.
+ */
+export function oneOffEventPatch(occurrence: Pick<EventOccurrence, 'occurrenceDate'>, change: Partial<CalendarEventInput>): CalendarEventPatch | null {
+  if (occurrence.occurrenceDate || SERIES_FIELDS.some((field) => field in change)) return null;
+  return change as CalendarEventPatch;
 }

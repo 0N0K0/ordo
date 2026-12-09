@@ -32,7 +32,7 @@ const CreateWorkspaceMutation = graphql(`
 `);
 
 const UpdateWorkspaceMutation = graphql(`
-  mutation UpdateWorkspace($id: ID!, $input: WorkspaceInput!) {
+  mutation UpdateWorkspace($id: ID!, $input: WorkspacePatch!) {
     updateWorkspace(id: $id, input: $input) {
       id
     }
@@ -105,7 +105,7 @@ export function useWorkspaceMutations() {
   const changed = { invalidate: [workspacesQueryKey] };
   return {
     create: useInvalidatingMutation(async (input: { label: string; kind: WorkspaceKind }) => (await execute(CreateWorkspaceMutation, { input })).createWorkspace.id, changed),
-    update: useInvalidatingMutation((variables: { id: string; input: { label: string; kind: WorkspaceKind } }) => execute(UpdateWorkspaceMutation, variables), changed),
+    update: useInvalidatingMutation((variables: { id: string; input: { label?: string; kind?: WorkspaceKind } }) => execute(UpdateWorkspaceMutation, variables), changed),
     setNotifications: useInvalidatingMutation((variables: { id: string; sources: NotificationSource[] }) => execute(SetWorkspaceNotificationsMutation, variables), changed),
     // Every « this week » follows: everything is reloaded.
     setWeek: useInvalidatingMutation((variables: { id: string; start: number; end: number }) => execute(SetWorkspaceWeekMutation, variables), { invalidate: [[]] }),

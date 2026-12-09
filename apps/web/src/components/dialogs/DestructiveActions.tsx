@@ -1,6 +1,6 @@
-import { Group, Radio, Stack, Text } from '@mantine/core';
+import { Group, List, Radio, Stack, Text } from '@mantine/core';
 import { TrashIcon, XIcon } from '@phosphor-icons/react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { ActionButton } from '../actions/ActionButton';
 import { DialogFooter } from './DialogFooter';
 
@@ -13,7 +13,7 @@ interface DestructiveActionsProps {
   confirmLabel?: string;
   /** Icon before the confirmation label. Optional. Default = a trash. */
   confirmIcon?: ReactNode;
-  /** The confirmation waits for a choice of the dialog (a field still empty). Optional. Default = false. */
+  /** The confirmation waits for a choice of the dialog (a field still empty) or for what it loads; disabled when the dialog opens, it gets the focus once enabled. Optional. Default = false. */
   disabled?: boolean;
 }
 
@@ -24,9 +24,17 @@ interface DestructiveActionsProps {
  * @returns {JSX.Element} Buttons.
  */
 export function DestructiveActions({ onConfirm, onCancel, loading = false, confirmLabel = 'Supprimer', confirmIcon = <TrashIcon aria-hidden />, disabled = false }: DestructiveActionsProps) {
+  const group = useRef<HTMLDivElement>(null);
+  // Disabled at opening (what it waits for loads): the focus it could not take then, given once enabled.
+  const waiting = useRef(disabled);
+  useEffect(() => {
+    if (!waiting.current || disabled) return;
+    waiting.current = false;
+    group.current?.querySelector<HTMLButtonElement>('button')?.focus();
+  }, [disabled]);
   return (
     <DialogFooter>
-      <Group justify="flex-end" gap="sm">
+      <Group ref={group} justify="flex-end" gap="sm">
         <ActionButton danger icon={confirmIcon} onClick={onConfirm} loading={loading} disabled={disabled} data-autofocus>
           {confirmLabel}
         </ActionButton>
@@ -67,6 +75,27 @@ export function DestructiveRisks({ children, reversible = false }: { children: R
       {children}
       {!reversible && ` ${IRREVERSIBLE}`}
     </Text>
+  );
+}
+
+/**
+ * A list inside the risks of a destructive dialog (what is lost, what is kept), after its heading (« Elle perd : »);
+ * nothing without items.
+ * @param {{ heading: string, items: readonly string[] }} props Component props: the heading, then the items, one per line.
+ * @returns {JSX.Element | null} Heading and list.
+ */
+export function RiskList({ heading, items }: { heading: string; items: readonly string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      {' '}
+      {heading}
+      <List size="sm" mt={4} mb={4}>
+        {items.map((item) => (
+          <List.Item key={item}>{item}</List.Item>
+        ))}
+      </List>
+    </>
   );
 }
 

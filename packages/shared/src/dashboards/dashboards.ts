@@ -2,8 +2,7 @@ import { z } from 'zod';
 import { requiredText, shortTextSchema } from '../core/rules';
 import { ACCOUNTING_DOCUMENT_TYPES } from '../accounting/accounting';
 import { calendarStart, shiftCalendar, type CalendarScale } from '../dates/periods';
-import { emptyTableFilter, searchTextSchema } from '../tables/table-views';
-import { taskTableFilterSchema } from './task-filter-translation';
+import { emptyTableFilter, searchTextSchema, tableFilterSchema } from '../tables/table-views';
 
 /** What a chart is drawn from: tasks, accounting documents (quotes, invoices…), treasury movements. */
 const CHART_SOURCES = ['tasks', 'documents', 'treasury'] as const;
@@ -148,7 +147,8 @@ const DATASET_ID_MAX = 40;
 
 /** Records a data set counts (tasks: same filters as the task views; documents; treasury entries). */
 const chartFilterFields = {
-  filter: taskTableFilterSchema.default(emptyTableFilter),
+  /** Tasks counted: the same filter as the views of the task table. */
+  filter: tableFilterSchema.default(emptyTableFilter),
   search: searchTextSchema,
   includeArchived: z.boolean().default(false),
   documents: documentChartFilterSchema.default(() => documentChartFilterSchema.parse({})),

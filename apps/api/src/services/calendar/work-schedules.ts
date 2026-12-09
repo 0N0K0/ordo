@@ -35,7 +35,7 @@ import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive, findActive, refuseArchived, refuseForeignArchived } from '../core/archive';
 import { prisma, unscopedPrisma } from '../../db';
 import type { Prisma, ScheduleType, WorkSchedule } from '../../generated/prisma/client';
-import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, isUniqueConflict, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { assertKindContextsKept, syncKindContexts } from '../treasury/treasury-contexts';
 import { currentWorkspaceId } from '../../workspace-context';
 import { currentWorkspaceFields } from '../workspaces/current-workspace';
@@ -814,7 +814,7 @@ export async function subscribeScheduleKind(sourceWorkspaceId: string, typeId: s
     const type = await orNotFound(unscopedPrisma.scheduleType.findFirst({ where: { id: typeId, workspaceId: sourceWorkspaceId }, select: { archivedAt: true } }), 'Type de créneau');
     refuseForeignArchived(type, 'scheduleType');
   }
-  // A null kind is not unique for the database: checked here.
+  // Already shown: nothing to do (the database holds one per kind, a partial index for the schedules without kind).
   if (
     await prisma.workScheduleSubscription.findFirst({
       where: { sourceWorkspaceId, typeId },
@@ -822,8 +822,9 @@ export async function subscribeScheduleKind(sourceWorkspaceId: string, typeId: s
     })
   )
     return;
-  await prisma.workScheduleSubscription.create({
-    data: { sourceWorkspaceId, typeId },
+  await prisma.workScheduleSubscription.create({ data: { sourceWorkspaceId, typeId } }).catch((error: unknown) => {
+    // Subscribed meanwhile (another tab): it is shown, as asked.
+    if (!isUniqueConflict(error)) throw error;
   });
 }
 

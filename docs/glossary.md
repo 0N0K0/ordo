@@ -137,7 +137,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Graphique | `DashboardChart` | Graphique d’un tableau de bord. | « diagramme » |
 | Documents (bibliothèque) | `LibraryDocument`, `DocumentFolder` | Documents de l’espace, fichiers ou liens, en dossiers. | — |
 | Boîte mail | `MailAccount` | Boîte lue en IMAP et envoyant en SMTP. | « compte mail » |
-| Mail lié | `MailMessage` | Copie d’un mail liée à un projet. | — |
+| Mail lié, Lier à un projet | `MailMessage` (`linkMail`, `unlinkMail`) | Copie d’un mail liée à un projet ; « Détacher » la retire. | « rattacher », « rattaché » pour un mail |
 | Dossier de recherche | `MailSearch` | Mails qui répondent à des critères, gardés dans Ordo. | — |
 | Drapeau | `MailLabel` | Marque posée sur des mails. | « étiquette » (c’est celle d’une tâche), « libellé » |
 | Envoi programmé | `ScheduledMail` | Mail envoyé plus tard, à son heure. | « mail programmé » |

@@ -4,11 +4,11 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 import { defineConfig, globalIgnores } from 'eslint/config';
-import { INHERITANCE_RULES, ISSUE_RULES, PARIS_TIME_RULES, planReferencesConfig, RECURRENCE_RULES, TEXT_SIZE_RULES } from '../../packages/shared/eslint-rules.js';
+import { INHERITANCE_RULES, ISSUE_RULES, GLOSSARY_RULES, PARIS_TIME_RULES, planReferencesConfig, RECURRENCE_RULES, SMALL_BRICK_RULES, TEXT_SIZE_RULES } from '../../packages/shared/eslint-rules.js';
 
 // Detail panels saved field by field (useFieldSave): every one of the app.
-const D22_PANELS =
-  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|PeriodForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|LinkForm)$/';
+const DETAIL_PANELS =
+  '/^(TaskDetail|TaskLinks|TaskLinksEditor|RoutineForm|EventForm|TimeEntryForm|AlarmForm|ShoppingForm|DeliveryForm|ListForm|SheetFields|SheetLinksForm|RecurringForm|ImportedDocumentForm|ResourceForm|ClientDetailsForm|ClientServiceForm|ClientContactForm|CatalogItemForm|CompanyForm|Editor|EntryForm|BudgetForm|RelationForm|ProjectForm|ClientForm|MilestoneForm|SprintForm|ContributorForm|ChartEditor|MailAccountForm|MailSearchForm|SignatureForm|SettingsItemForm|ScheduleForm|LinkForm)$/';
 
 // Imports banned everywhere: Mantine pieces wrapped by a shared brick.
 const RESTRICTED_PATHS = [
@@ -130,6 +130,32 @@ const COUNT_THEN = (text) =>
 // A plural noun right after a count (« 3 tâches »), invariable words aside (temps, fois, mois…).
 const PLURAL_NOUN = "/^ (?!(temps|fois|mois|pas|plus|dans|sans|sous|vers|après|depuis)(?![a-zàâçéèêëîïôûùüœ]))[a-zàâçéèêëîïôûùüœ’-]*[a-zàâçéèêëîïôûùüœ]s(?![a-zàâçéèêëîïôûùüœ])/";
 
+// What each folder holds: pages/ the routed pages only (…Page.tsx), lib/ pure computation (no hook, and in a feature no JSX: a dialog, a panel opener or a
+// cell goes to components/), a hook goes to hooks/ (use-*.ts).
+const FOLDERS_PLUGIN = {
+  rules: {
+    'hooks-in-hooks': {
+      meta: { type: 'problem', messages: { hook: 'Un hook va dans hooks/ (use-*.ts), pas dans lib/ (calcul pur).' } },
+      create: (context) => ({
+        'ExportNamedDeclaration > FunctionDeclaration[id.name=/^use[A-Z]/], ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name=/^use[A-Z]/], ExportSpecifier[exported.name=/^use[A-Z]/]': (node) =>
+          context.report({ node, messageId: 'hook' }),
+      }),
+    },
+    'only-pages': {
+      meta: { type: 'problem', messages: { page: 'pages/ ne tient que les pages routées (…Page.tsx) : un composant va dans components/, un hook dans hooks/.' } },
+      create: (context) => ({ Program: (node) => context.report({ node, messageId: 'page' }) }),
+    },
+    'pure-lib': {
+      meta: { type: 'problem', messages: { jsx: 'lib/ d’une feature = calcul pur : un composant, une modale, un panneau ou une cellule va dans components/.' } },
+      create: (context) => ({
+        ':matches(JSXElement, JSXFragment)': (node) => {
+          if (!['JSXElement', 'JSXFragment', 'JSXExpressionContainer'].includes(node.parent.type)) context.report({ node, messageId: 'jsx' });
+        },
+      }),
+    },
+  },
+};
+
 // The shared bricks (components/, api/, hooks/, lib/) never depend on a feature.
 const NO_FEATURES = {
   group: ['**/features/**'],
@@ -152,6 +178,10 @@ const RESTRICTED_SYNTAX = [
   ...TEXT_SIZE_RULES,
   // Message of a value refused by a schema.
   ...ISSUE_RULES,
+  // HTML escape, rounding to the cent.
+  ...SMALL_BRICK_RULES,
+  // Words of the glossary.
+  ...GLOSSARY_RULES,
   // The error of a failed write shown in its form goes through formFailureMessage (a page of an older version: its toast).
   {
     selector: "CallExpression[callee.name=/^set\\w*Error$/] > MemberExpression.arguments[property.name='message']",
@@ -187,10 +217,30 @@ const RESTRICTED_SYNTAX = [
     ].join(', '),
     message: 'Lire les horaires d’un cas par rangeSpan, rangePieces, rangesDays ou plannedSlots (@ordo/shared) : une fin peut tomber un autre jour.',
   },
+  // A grid of cards sorted by drag and drop is one brick (its cards read their handle with useGridHandle).
+  {
+    selector: "JSXOpeningElement[name.name='SortableArea']:has(JSXAttribute[name.name='layout'][value.value='grid'])",
+    message: 'Utiliser SortableGrid (components/dnd/SortableGrid) : une grille de cartes triables, la même partout.',
+  },
   // An item of a settings list is edited in place, in its row (SettingsList): never its form opened in the side panel.
   {
     selector: "CallExpression[callee.name='openFormPanel'] JSXElement[openingElement.name.name='SettingsItemForm']",
     message: 'Un élément d’une liste de réglages se modifie sur place, dans sa ligne (SettingsList), pas dans le panneau latéral.',
+  },
+  // An alarm is edited and created in place, in its card on the page « Alarmes »: the other pages link to it.
+  {
+    selector: "CallExpression[callee.name=/^open\\w*Panel$/] JSXElement[openingElement.name.name='AlarmForm']",
+    message: 'Une alarme se modifie et se crée sur place, dans sa carte sur la page « Alarmes » : alarmEditPath(id) ou newAlarmPath(taskId) (app/pages).',
+  },
+  // The page « Alarmes » opened on a card by one brick (its history entry replaced from the page itself).
+  {
+    selector: "CallExpression[callee.name='navigate'] > CallExpression.arguments[callee.name=/^(alarmEditPath|newAlarmPath)$/]",
+    message: 'Utiliser useAlarmPage (features/alarms/hooks/use-alarm-page) : edit(id), add(taskId).',
+  },
+  // An element scrolled into view when it shows: one brick.
+  {
+    selector: "CallExpression[callee.property.name='scrollIntoView']",
+    message: 'Utiliser useScrollIntoView (hooks/use-scroll-into-view) : l’élément défile jusqu’à l’écran quand il s’affiche.',
   },
   // A time slot (start, duration, end) is one brick: no pair of time pickers laid out by hand.
   {
@@ -271,7 +321,7 @@ const RESTRICTED_SYNTAX = [
   // the ringtone of the bank for the duration of the settings and shows the toast « Arrêter » / « Répéter dans N min ».
   {
     selector: "CallExpression[callee.name=/^(startRingtone|playRingtone|notifyAlarm)$/]",
-    message: 'Utiliser ringPlannedReminders / ringAlarm (features/alarms/components/ring), qui passent par startRinging (features/alarms/lib/ringing) : les alarmes et les rappels sonnent d’une seule façon.',
+    message: 'Utiliser ringPlannedReminders / ringAlarm (features/alarms/components/ring), qui passent par startRinging (features/alarms/components/ringing) : les alarmes et les rappels sonnent d’une seule façon.',
   },
   // What rings and what its ring shows, the same in the app and pushed by the server.
   {
@@ -312,7 +362,7 @@ const RESTRICTED_SYNTAX = [
   // An editor without getInputProps in a panel saved field by field: fieldProps (useFieldSave), not commit by hand.
   {
     selector: "JSXOpeningElement[name.name=/^(MarkdownEditor|AddressFields|ContactListField|RichEditor|LazyRichEditor)$/] > JSXAttribute[name.name='onBlur'] CallExpression[callee.name='commit']",
-    message: 'Utiliser fieldProps(champ) de useFieldSave (lib/form) : valeur, changement et enregistrement en le quittant.',
+    message: 'Utiliser fieldProps(champ) de useFieldSave (hooks/use-field-save) : valeur, changement et enregistrement en le quittant.',
   },
   // The icon of an item in its form: formIconProps (components/inputs/icon-field), the file and its removal as two
   // fields of the form (saved together in a panel saved field by field), not a state of its own.
@@ -327,13 +377,13 @@ const RESTRICTED_SYNTAX = [
   // of this list).
   {
     selector:
-      `FunctionDeclaration[id.name=${D22_PANELS}] JSXOpeningElement[name.name='FormActions']:matches(:not(:has(JSXAttribute[name.name='submitLabel'])), :has(JSXAttribute[name.name='submitLabel'] Literal[value=/^Enregistrer/]))`,
-    message: 'Panneau de détail enregistré champ par champ : useFieldSave (lib/form) et SaveStatus, pas de bouton « Enregistrer ».',
+      `FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXOpeningElement[name.name='FormActions']:matches(:not(:has(JSXAttribute[name.name='submitLabel'])), :has(JSXAttribute[name.name='submitLabel'] Literal[value=/^Enregistrer/]))`,
+    message: 'Panneau de détail enregistré champ par champ : useFieldSave (hooks/use-field-save) et SaveStatus, pas de bouton « Enregistrer ».',
   },
   // A color in a detail panel: saved at once when picked, on leaving it when typed (commitProps, ColorField onCommit).
   {
-    selector: `FunctionDeclaration[id.name=${D22_PANELS}] JSXOpeningElement[name.name='ColorField'] > JSXSpreadAttribute > CallExpression[callee.property.name='getInputProps']`,
-    message: 'Utiliser commitProps(champ) de useFieldSave (lib/form) : couleur choisie enregistrée aussitôt, tapée en la quittant.',
+    selector: `FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXOpeningElement[name.name='ColorField'] > JSXSpreadAttribute > CallExpression[callee.property.name='getInputProps']`,
+    message: 'Utiliser commitProps(champ) de useFieldSave (hooks/use-field-save) : couleur choisie enregistrée aussitôt, tapée en la quittant.',
   },
   // Every form saved field by field sends the fields changed only: its `save` takes the changes, never the values as
   // saved (2nd parameter `previous`), but where a value sent is derived from another field (written exceptions).
@@ -369,8 +419,8 @@ const RESTRICTED_SYNTAX = [
   // A field of a detail panel saved on leaving it by hand, from its DOM value: useFieldSave (getInputProps, fieldProps),
   // which also saves it when the panel closes while it is typed.
   {
-    selector: `FunctionDeclaration[id.name=${D22_PANELS}] JSXAttribute[name.name='onBlur'] MemberExpression[object.property.name='currentTarget'][property.name='value']`,
-    message: 'Champ de panneau de détail : useFieldSave (lib/form), enregistré en le quittant et aussi à la fermeture du panneau.',
+    selector: `FunctionDeclaration[id.name=${DETAIL_PANELS}] JSXAttribute[name.name='onBlur'] MemberExpression[object.property.name='currentTarget'][property.name='value']`,
+    message: 'Champ de panneau de détail : useFieldSave (hooks/use-field-save), enregistré en le quittant et aussi à la fermeture du panneau.',
   },
   // A table is grouped only by the group-by of its view: no grouping of its own on top of it or in
   // place of it, no « show empty groups » option. A column groups as a tree with its `groupTree`.
@@ -530,7 +580,7 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "JSXOpeningElement[name.name='ShowArchivedSwitch'] > JSXAttribute[name.name='count']",
-    message: 'Utiliser useArchivedToggle(items) (lib/archive) : <ShowArchivedSwitch {...toggle} />.',
+    message: 'Utiliser useArchivedToggle(items) (hooks/use-archived-toggle) : <ShowArchivedSwitch {...toggle} />.',
   },
   {
     selector:
@@ -961,10 +1011,6 @@ const RESTRICTED_SYNTAX = [
     selector:
       "BinaryExpression[operator='/'][right.value=100]:matches([left.name=/(cents|amounts?|remainder)$/i], [left.property.name=/(cents|amount|remainder)$/i], [left.object.name=/amounts$/], [left.arguments.0.name=/(cents|remainder)$/i])",
     message: 'Utiliser fromCents(centimes) (@ordo/shared).',
-  },
-  {
-    selector: "BinaryExpression[operator='/'][right.value=100][left.callee.object.name='Math'][left.callee.property.name='round']",
-    message: 'Utiliser round2(valeur) (@ordo/shared) : arrondi à 2 décimales, ou fromCents(centimes) pour des centimes.',
   },
   {
     selector: "TemplateLiteral[expressions.length>1]:has(> CallExpression[callee.name='taskRef']), BinaryExpression[operator='+']:has(> CallExpression[callee.name='taskRef'])",
@@ -1772,6 +1818,9 @@ export default defineConfig([
     rules: { 'no-restricted-syntax': 'off' },
   },
   planReferencesConfig(['**/*.{ts,tsx,js}']),
+  { files: ['src/lib/**/*.{ts,tsx}', 'src/features/*/lib/**/*.{ts,tsx}'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/hooks-in-hooks': 'error' } },
+  { files: ['src/features/*/lib/**/*.{ts,tsx}'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/pure-lib': 'error' } },
+  { files: ['src/features/*/pages/**/*.{ts,tsx}'], ignores: ['src/features/*/pages/**/*Page.tsx', 'src/features/*/pages/**/*.test.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/only-pages': 'error' } },
   {
     files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx'],
     rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },

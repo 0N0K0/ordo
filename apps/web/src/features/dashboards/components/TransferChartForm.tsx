@@ -64,14 +64,14 @@ export function TransferChartForm({ chart, projectId, context, onDone }: Transfe
         )
       )}
       <Text size="xs" c="dimmed">
-        Le diagramme quitte son tableau de bord actuel.{targetProject ? ' Il ne comptera plus que le projet et ses sous-projets.' : ' Il comptera tous les projets.'}
+        Le graphique quitte son tableau de bord actuel.{targetProject ? ' Il ne comptera plus que le projet et ses sous-projets.' : ' Il comptera tous les projets.'}
       </Text>
       <FormActions
         onCancel={onDone}
         submitLabel="Déplacer"
         loading={transferChart.isPending}
         disabled={!dashboards}
-        onSubmit={() => transferChart.mutate({ id: chart.id, dashboardId: chosen, projectId: targetProject }, formCallbacks(null, 'Diagramme déplacé.', onDone))}
+        onSubmit={() => transferChart.mutate({ id: chart.id, dashboardId: chosen, projectId: targetProject }, formCallbacks(null, 'Graphique déplacé.', onDone))}
       />
     </Stack>
   );

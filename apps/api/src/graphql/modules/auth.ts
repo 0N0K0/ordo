@@ -2,7 +2,9 @@ import { done } from '../errors';
 import { prisma } from '../../db';
 import * as auth from '../../services/core/auth';
 import { builder } from '../builder';
-import { signedInSession } from '../context';
+import { inRequestWorkspace, signedInSession } from '../context';
+import { ensureWorkspace } from '../../services/workspaces/workspaces';
+import { hasWorkspace } from '../../workspace-context';
 import { reloaded } from '../reload';
 
 builder.queryField('me', (t) =>
@@ -25,7 +27,9 @@ builder.mutationFields((t) => ({
     },
     resolve: async (query, _root, args, ctx) => {
       const user = await auth.login(ctx.req, ctx.res, args);
-      return reloaded(prisma.user, query, user);
+      // The first login of an app without workspace: its « Pro » one is created, and the answer read in it.
+      if (!hasWorkspace()) ctx.enteredWorkspace = await ensureWorkspace();
+      return inRequestWorkspace(ctx, () => reloaded(prisma.user, query, user));
     },
   }),
 

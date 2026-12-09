@@ -7,7 +7,8 @@ import { DateField } from '../../../components/inputs/DateField';
 import { documentPaymentSchema } from '@ordo/shared';
 import { Link } from 'react-router';
 import { parisToday } from '../../../lib/dates';
-import { useAppForm, formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { formCallbacks } from '../../../lib/form';
 
 import { useTreasurySettings, type TreasuryAccount, type TreasuryPaymentMethod } from '../../treasury/api';
 import { useTrackingMutations } from '../api/tracking';
@@ -74,8 +75,8 @@ function PaymentFields({ document, accounts, methods, onDone }: PaymentFieldsPro
       accountId: paymentAccountId(open, document.collectionAccountId),
       date: parisToday(),
       amount: document.balance ?? 0,
-      // The first method named in the payment terms of the document.
-      methodId: methods.find((method) => document.paymentMethods?.toLowerCase().includes(method.label.toLowerCase()))?.id ?? null,
+      // The first method named in the payment terms of the document, among those not archived.
+      methodId: unarchived(methods).find((method) => document.paymentMethods?.toLowerCase().includes(method.label.toLowerCase()))?.id ?? null,
     },
     schema: documentPaymentSchema,
   });

@@ -9,24 +9,26 @@ import { routineTimer, type TimeEntry } from '../../time/api';
 import { AddRowField } from '../../../components/data-table/cells/AddRowField';
 import { CELL_JUSTIFY } from '../../../components/data-table/cells/cell-field';
 import { useRoutineMutations, type Routine } from '../api';
-import { DAILY, moveTo, NO_ROUTINE_DUE_DAY, ROUTINE_DUE_SHIFT_REASON, scheduleOf, currentRoutineState, runningUntil, windowOf, windowText } from '../lib/routine-format';
+import { DAILY, moveTo, momentsAtHour, NO_ROUTINE_DUE_DAY, ROUTINE_DUE_SHIFT_REASON, scheduleOf, currentRoutineState, runningUntil, windowOf, windowText } from '../lib/routine-format';
 import { RealDueDate } from '../../../components/feedback/RealDueDate';
 import classes from './Routines.module.css';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
 
 /**
  * Badge of a routine to do: during its « Ouverture » (due a later day), the day it is due; due today, past its latest
- * time (late), time to leave (its way there has started), or its time window (grey before it opens). Its hours are
+ * time (late), time to leave (its way there has started), or the window of its next moment to do (grey before it opens,
+ * or when its slots or its assignees do not allow it now). A moment of the day whose windows are over, not ticked, shows late (« Après 14:00 »)
+ * before the next one (lunch missed, dinner to come: « Après 14:00 » then « Aujourd’hui 19:00–21:00 »). Its hours are
  * those of Paris, compared with the time in Paris.
- * @param {{ routine: Routine }} props Component props.
+ * @param {{ routine: Routine, busy?: boolean }} props Component props: `busy` when its slots or its assignees do not allow it now. Optional. Default = false.
  * @returns {JSX.Element} Badge.
  */
-function DueBadge({ routine }: { routine: Routine }) {
+function DueBadge({ routine, busy = false }: { routine: Routine; busy?: boolean }) {
   // Refreshed every minute: it turns late, or time to leave, without a reload.
   const instant = new Date(useNow(true, 60_000));
   const { date: today, time: now } = parisParts(instant);
-  const { fromTime, dueTime } = windowOf(routine);
-  const { leaveAt } = scheduleOf(routine);
+  const { fromTime, dueTime } = windowOf(routine, instant);
+  const { leaveAt } = scheduleOf(routine, instant);
   if (routine.currentDueDate && routine.currentDueDate > today) {
     const window = windowText({ fromTime, dueTime });
     return (
@@ -45,58 +47,70 @@ function DueBadge({ routine }: { routine: Routine }) {
       </Badge>
     );
   }
-  // Past the end of a window that day (an occurrence ending on its due day; a night or a moment of several days runs on).
+  // Past the end of the windows of a moment that day (an occurrence ending on its due day; a night or a moment of
+  // several days runs on); without a moment to read (none that day), past the window the API gives.
   const endsThatDay = !routine.currentLateFrom || parisParts(routine.currentLateFrom).date === routine.currentDueDate;
-  if (dueTime && now > dueTime && endsThatDay) {
-    return (
-      <Badge variant="light" color={LATE_COLOR}>
-        Après {dueTime}
-      </Badge>
-    );
-  }
-  if (leaveAt && now >= leaveAt) {
-    return (
+  const { missedAfter, next } = momentsAtHour(routine, instant);
+  const missed = !endsThatDay ? null : (missedAfter ?? (!next && dueTime && now > dueTime ? dueTime : null));
+  const late = missed && (
+    <Badge variant="light" color={LATE_COLOR}>
+      Après {missed}
+    </Badge>
+  );
+  if (late && !next) return late;
+  const window = windowText({ fromTime, dueTime });
+  const coming =
+    leaveAt && now >= leaveAt && !busy ? (
       <Badge variant="filled" color="orange">
         Partir maintenant
       </Badge>
+    ) : (
+      <Badge variant="light" color={busy || (fromTime && now < fromTime) ? 'gray' : undefined}>
+        Aujourd’hui{window ? ` ${window}` : ''}
+      </Badge>
     );
-  }
-  const window = windowText({ fromTime, dueTime });
-  return (
-    <Badge variant="light" color={fromTime && now < fromTime ? 'gray' : undefined}>
-      Aujourd’hui{window ? ` ${window}` : ''}
-    </Badge>
+  return late ? (
+    <Group gap={4} wrap="nowrap" component="span">
+      {late}
+      {coming}
+    </Group>
+  ) : (
+    coming
   );
 }
 
 /**
- * Where a routine stands today: due, late since a date, done, or its next date.
+ * Where a routine stands today: due (the next thing to do), late since a date, done, or its next date. Due when its
+ * slots or its assignees do not allow it now (« à venir » for the filters), it still shows the next thing to do,
+ * greyed: never the date of the next occurrence while something remains to do.
  * @param {{ routine: Routine, doable: boolean }} props Component props: `doable` when its slots allow now.
  * @returns {JSX.Element} Badge or text.
  */
 export function StateCell({ routine, doable }: { routine: Routine; doable: boolean }) {
   const state = currentRoutineState(routine, doable);
+  const busy = state === 'upcoming' && currentRoutineState(routine) === 'due';
+  const shown = busy ? 'due' : state;
   const next = routine.nextDueDate ? `Prochaine fois : ${fmt.weekday(routine.nextDueDate)}` : 'Plus d’occurrence à venir';
   // The occurrence shown comes from another day (an exception).
-  const moved = moveTo(routine, state === 'upcoming' ? routine.nextDate : routine.currentDate);
+  const moved = moveTo(routine, shown === 'upcoming' ? routine.nextDate : routine.currentDate);
   const later = moved && (exceptionDay(moved) ?? moved.date) > moved.date;
   const label = moved ? `${next} · ${later ? 'reportée' : 'avancée'} (prévue le ${fmt.weekday(moved.date)})` : next;
   return (
     <Tooltip label={label}>
       <span className={classes.nowrap}>
         {moved && <ArrowBendUpRightIcon aria-label={later ? 'Reportée' : 'Avancée'} style={{ verticalAlign: 'middle', marginRight: 4 }} />}
-        {state === 'done' && (
+        {shown === 'done' && (
           <Badge variant="light" color="green">
             Fait
           </Badge>
         )}
-        {state === 'due' && <DueBadge routine={routine} />}
-        {state === 'late' && (
+        {shown === 'due' && <DueBadge routine={routine} busy={busy} />}
+        {shown === 'late' && (
           <Badge variant="light" color="orange">
             Depuis <RealDueDate day={routine.currentDueDate ?? null} ruleDay={routine.currentRuleDueDate ?? routine.currentDueDate ?? null} reason={ROUTINE_DUE_SHIFT_REASON} noneLabel={NO_ROUTINE_DUE_DAY} />
           </Badge>
         )}
-        {state === 'upcoming' && (
+        {shown === 'upcoming' && (
           <Text size="xs" c="dimmed" className={classes.nowrap}>
             {routine.nextDueDate ? <RealDueDate day={routine.nextDueDate} ruleDay={routine.nextRuleDueDate ?? routine.nextDueDate} reason={ROUTINE_DUE_SHIFT_REASON} noneLabel={NO_ROUTINE_DUE_DAY} /> : '—'}
           </Text>

@@ -15,7 +15,7 @@ Source : `apps/api/src/services/projects/clients.ts`.
 | `name`     | requis, coupé (trim), 250 caractères au plus (`personNameSchema`, `TEXT_MAX`)                     | « Le nom est requis. », « 250 caractères maximum. »                                           |
 | `color`    | facultative, format `#rrggbb` (mise en minuscules) ; une chaîne vide efface la couleur (`optionalColorSchema`) | « Couleur invalide (format #rrggbb). »                                                        |
 | `icon`     | facultative, image de 1 Mo au plus, JPG, PNG, WebP ou SVG (`MAX_ICON_BYTES`, `ICON_MIME_TYPES`)                | « Image trop lourde (1 Mo maximum). », « Format non pris en charge (JPG, PNG, WebP ou SVG). » |
-| `favorite` | booléen, modifiable même sur un client archivé (pas de contrôle d’archive dans `setClientFavorite`)            | —                                                                                             |
+| `favorite` | booléen, non modifiable sur un client archivé (`setClientFavorite` : « Élément archivé… »)                    | —                                                                                             |
 | `position` | ordre manuel ; un nouveau client va en fin de liste (`nextPositionIn('client')`)                               | —                                                                                             |
 
 Le nom d’un client n’est pas unique.
@@ -23,7 +23,7 @@ Le nom d’un client n’est pas unique.
 ### Espace personnel
 
 - `createClient` appelle `requirePro('clients')` : dans un espace PERSO, la création est refusée avec « Indisponible dans un espace personnel (clients). ».
-- Les autres mutations (modification, archivage, suppression) ne contrôlent pas le type d’espace ; un espace ne peut de toute façon devenir personnel que sans client (voir [Espaces](workspaces.md)).
+- Les autres mutations (modification, archivage, suppression) ne contrôlent pas le type d’espace ; un espace ne peut de toute façon devenir personnel que sans client, document de facturation, article du catalogue ni fiche société (voir [Espaces](workspaces.md#modification)).
 
 ### Modification
 
@@ -43,6 +43,7 @@ Le nom d’un client n’est pas unique.
 
 `deleteClient(id, deleteProjects)` :
 
+- Un client qui a des documents comptables est refusé (`CLIENT_WITH_DOCUMENTS` : « Ce client a des documents comptables : archivez-le plutôt. »), rien n’est changé ; voir [Facturation](../finances/accounting.md).
 - Les contributeurs de ses contacts archivés avec lui restent archivés, seuls (`archivedByCascade = false`).
 - `deleteProjects = true` : tous les projets du client (archivés compris, avec leurs sous-projets) sont supprimés, puis le client. Icônes orphelines supprimées.
 - `deleteProjects = false` : les projets passent « sans client » (`clientId = null`, `archivedByCascade = false`) en gardant leur arborescence ; les projets racines sont placés à la fin des projets sans client, dans leur ordre actuel. Puis le client est supprimé.
@@ -92,7 +93,7 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 ### Favoris
 
-`setProjectFavorite` change le drapeau `favorite` ; aucun contrôle d’archive.
+`setProjectFavorite` et `setClientFavorite` changent le drapeau `favorite` ; refusés pour un projet ou un client archivé (« Élément archivé : restaurez-le pour le modifier. » : archivé, il est en lecture seule, son favori aussi, pour l’ajouter comme pour le retirer).
 
 ### Archivage
 
@@ -105,13 +106,15 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 ### Suppression
 
-`deleteProject(id)` supprime le projet et tout son sous-arbre (cascade `ON DELETE` de la relation parent). Les icônes orphelines sont supprimées. Avant la suppression, ce qui lui survit en sort (`releaseProjects`) : ses tâches (`releaseProjectTasks`, voir [Tâches](../activities/tasks.md#projet-supprimé)) et ses temps, sans projet (`releaseProjectTime` : seuls ceux qui ne gardent ni tâche, ni routine, ni évènement et ne sont pas facturés sont supprimés ; un temps facturé est toujours gardé). Le reste suit les relations du schéma Prisma :
+`deleteProject(id)` supprime le projet et tout son sous-arbre (cascade `ON DELETE` de la relation parent). Les icônes orphelines sont supprimées. Avant la suppression, ce qui lui survit en sort (`releaseProjects`) : ses tâches (`releaseProjectTasks`, voir [Tâches](../activities/tasks.md#projet-supprimé)) et ses temps, sans projet (`releaseProjectTime` : seuls ceux qui ne gardent ni tâche, ni routine, ni évènement et ne sont pas facturés sont supprimés, condition `projectTimeGoneWhere` ; un temps facturé est toujours gardé). Le reste suit les relations du schéma Prisma :
 
 | Avec le projet                                                                                                                                                                                                  | Sans projet (`SetNull`)                                                                                                                                                                                                                                                  |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Supprimés : jalons, sprints, lien GitHub, vues de tâches, tableaux de bord, temps passés sans tâche, ni routine, ni évènement, non facturés (supprimés avant par l'API : un temps a au moins un rattachement), copies de mails (`MailMessage`), ressources | Gardés sans projet : tâches (sorties avant par l'API), temps passés (sortis avant par l'API, avec leurs tâches, routines et évènements ; les facturés même sans rien), alarmes (avec leur tâche), routines, évènements, documents comptables, documents importés, mouvements et lignes de trésorerie, fiches |
+| Supprimés : jalons, sprints, lien GitHub, vues (des tâches et des tableaux du projet), tableaux de bord, temps passés sans tâche, ni routine, ni évènement, non facturés (supprimés avant par l'API : un temps a au moins un rattachement), avec leurs commentaires, mails liés (copies, `MailMessage`), ressources | Gardés sans projet : tâches (sorties avant par l'API), temps passés (sortis avant par l'API, avec leurs tâches, routines et évènements ; les facturés même sans rien), alarmes (avec leur tâche), routines, évènements, documents comptables, documents importés, mouvements et lignes de trésorerie, fiches, envois programmés |
 
 Écran (confirmation) : voir [Projets et clients](../../features/cross-cutting/projects.md#actions-et-confirmations). Supprimer un client avec ses projets (`deleteClient(id, true)`) fait de même (`releaseProjects`).
+
+Ce que la suppression emporte et ce qui sort des projets est compté pour sa confirmation (`projectLosses(projectIds)`, `services/projects/projects.ts`, type `ProjectLosses`), par les mêmes conditions que la suppression : requête `projectDeletionLosses(id)` (le projet et ses sous-projets, `projectDeletionLosses`) et `clientProjectsLosses(id)` (tous les projets du client, ses sous-projets compris, `clientProjectsLosses` de `services/projects/clients.ts`). Supprimés : `milestones`, `sprints`, `githubLinks`, `views`, `dashboards`, `resources`, `mails` (mails liés), `times` (temps rattachés à rien d’autre, non facturés), `comments` (de ces temps). Gardés sans projet : `tasks`, `keptTimes` (les autres temps des projets), `routines`, `events`, `alarms`, `sheets`, `documents` (documents comptables et importés), `treasuryEntries` (un mouvement compte une fois, par lui-même ou par une de ses lignes dans les projets), `scheduledMails`. Projet ou client introuvable : « Projet introuvable. » / « Client introuvable. ».
 
 ## Statuts et catégories de projet
 

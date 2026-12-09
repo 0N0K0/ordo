@@ -2,7 +2,7 @@ import { useSearchParam } from '../../../hooks/use-search-params';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { Checkbox, Stack, Text } from '@mantine/core';
 import { useState } from 'react';
-import type { TasksDialogProps } from '../lib/open-tasks-dialog';
+import type { TasksDialogProps } from './open-tasks-dialog';
 import type { Task } from '../api';
 
 import { CascadeChoice, DestructiveActions, DestructiveRisks } from '../../../components/dialogs/DestructiveActions';

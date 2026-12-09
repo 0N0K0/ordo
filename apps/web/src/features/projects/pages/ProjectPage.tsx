@@ -355,7 +355,7 @@ export function ProjectPage() {
               </MarkdownView>
             </SubSection>
 
-            <DashboardBoard key={project.id} projectId={project.id} title={project.label} />
+            <DashboardBoard key={project.id} projectId={project.id} title={project.label} archived={project.archived} />
           </Stack>
         </PageTabs.Panel>
         <PageTabs.Panel value="tasks">

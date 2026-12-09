@@ -6,7 +6,7 @@ import { useSearchParam } from '../../../hooks/use-search-params';
 import { tasksQueryKey } from '../../tasks/api';
 import { TASK_PARAM, useTaskLink } from '../../tasks/hooks/use-task-link';
 import { fetchRoutine, useRoutineMutations } from '../api';
-import { closeRoutinePanels, openRoutineForm } from '../lib/open-routine-form';
+import { closeRoutinePanels, openRoutineForm } from '../components/open-routine-form';
 
 /**
  * « Transformer en routine » / « Transformer en tâche », the entries of the « … » menus of a task and of a

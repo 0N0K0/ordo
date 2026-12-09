@@ -26,11 +26,11 @@ import { moveInTree } from '../../../components/tree/category-tree';
 import { graphql } from '../../../graphql';
 import type { CalendarEventScope, DeleteRoutineOccurrenceMutation, RoutineOccurrencesQuery, RoutineSameDayChoice, RoutinesDataQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
-import { withLossConfirmation } from '../../time/lib/confirm-loss';
-import { withSameDayChoice } from '../lib/same-day';
+import { withLossConfirmation } from '../../time/components/confirm-loss';
+import { withSameDayChoice } from '../components/same-day';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
 import { timeQueryKey } from '../../time/api';
-import { conversionDialog } from '../lib/conversion-loss';
+import { conversionDialog } from '../components/conversion-loss';
 import type { ConversionLoss } from '@ordo/shared';
 
 export type RoutineCategory = RoutinesDataQuery['routineCategories'][number];

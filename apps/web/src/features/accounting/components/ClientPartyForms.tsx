@@ -2,7 +2,9 @@ import { Fieldset, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput 
 import { clientContactSchema, clientDetailsSchema, clientServiceSchema, type Address, type Phone } from '@ordo/shared';
 import { AddressFields } from '../../../components/address/AddressFields';
 import { ContactListField } from '../../../components/inputs/ContactListField';
-import { useAppForm, useFieldSave, formCallbacks, nestedErrors } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
+import { formCallbacks, nestedErrors } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { FormSkeleton } from '../../../components/feedback/Skeletons';
 

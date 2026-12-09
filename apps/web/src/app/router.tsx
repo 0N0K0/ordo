@@ -1,8 +1,8 @@
 import { createBrowserRouter } from 'react-router';
-import { AuthLayout } from '../features/auth/pages/AuthLayout';
-import { RequireAuth, RequireGuest } from '../features/auth/pages/guards';
+import { AuthLayout } from '../features/auth/components/AuthLayout';
+import { RequireAuth, RequireGuest } from '../features/auth/components/AuthGuards';
 import { LoginPage } from '../features/auth/pages/LoginPage';
-import { ProOnly } from '../features/workspaces/pages/ProOnly';
+import { ProOnly } from '../features/workspaces/components/ProOnly';
 import { lazyNamed } from '../lib/lazy';
 import { AppLayout } from './layout/AppLayout';
 import { NotFoundPage } from './NotFoundPage';

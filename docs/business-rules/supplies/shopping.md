@@ -58,12 +58,13 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 
 ### Archivage des paramètres
 
-Catégories, magasins, modes, unités, références et emplacements sont des listes de paramètres archivables par la mutation générique ([Archivage](../cross-cutting/archiving.md)). Règle commune des valeurs choisies (`services/shopping/refs.ts`, `assertActiveRefs`) : une catégorie, un magasin, un mode, un emplacement, une référence ou une unité **archivés** sont refusés quand on les choisit de nouveau, mais restent valables sur un élément qui les a déjà. L'unité suit la même règle, par son identifiant (`SHOPPING_UNIT`), et doit être une unité de l'espace (« Unité introuvable. »).
+Catégories, magasins, modes, unités, références et emplacements sont des listes de paramètres archivables par la mutation générique ([Archivage](../cross-cutting/archiving.md)). Règle commune des valeurs choisies (`services/shopping/refs.ts`, `assertActiveRefs`) : une catégorie, un magasin, un mode, un emplacement, un produit (archivé, ou d’une référence archivée : `assertProductsActive`) ou une unité **archivés** sont refusés quand on les choisit de nouveau, mais restent valables sur un élément qui les a déjà. L'unité suit la même règle, par son identifiant (`SHOPPING_UNIT`), et doit être une unité de l'espace (« Unité introuvable. »).
 
 ## Références (listes types)
 
 - Création en dernier (`nextPositionIn`). Ordre changé comme les autres listes de paramètres (`reorderSettingsItems('SHOPPING_BASE_LIST')`).
 - Renommer : refusé si archivée (« Référence introuvable. » si absente).
+- Archivée, ses produits sont en lecture seule avec elle : modification, « Manquant », déplacement, réglages de stock (`setProductStock`), ajout à une liste d’achats ou à une fiche, choix comme référence d’un élément de fiche ou d’un article du stock (sauf celle déjà en place), commentaires et suppression d’un produit sont refusés (« Élément archivé : restaurez-le pour le modifier. » ; `activeProducts`, `assertProductsActive` de `refs.ts`). La référence elle-même reste supprimable.
 - Suppression (`deleteShoppingBaseList`) : supprime ses produits (cascade) avec leur historique d'achat. Les éléments des listes faites à partir d'eux restent (leur lien `productId` est vidé).
 
 ## Produits d'une référence
@@ -81,7 +82,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 ### Manque
 
-- `setShoppingProductsMissing(ids, missing)` : tous les produits doivent exister et ne pas être archivés.
+- `setShoppingProductsMissing(ids, missing)` : tous les produits doivent exister et n’être ni archivés ni dans une référence archivée.
 - Cocher acheté un élément issu d'un produit : le produit n'est plus manquant, `lastPurchasedAt` = maintenant, `lastPrice` = prix unitaire de l'élément (s'il en a un). Décocher : le produit redevient manquant (sa date et son prix de dernier achat restent).
 - Date du produit (`expiresAt`) : recalculée à chaque achat ou modification d'un élément acheté : la date la plus tardive parmi les éléments achetés de ce produit **sur la liste de son dernier achat** (null sans achat). Elle est pour information ; le stock garde les dates de ses lots. Une date passée ne marque pas le produit manquant : un produit périmé n'est pas forcément manquant.
 
@@ -89,14 +90,14 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 `moveShoppingProducts(ids, baseListId)` :
 
-- La référence cible doit exister et ne pas être archivée ; les produits doivent exister et ne pas être archivés.
+- La référence cible doit exister et ne pas être archivée ; les produits doivent exister et n’être ni archivés ni dans une référence archivée.
 - Ceux déjà dans la cible ne bougent pas ; les autres passent après les produits de la cible, dans leur ordre.
 - Un produit garde sa catégorie si la cible la propose (catégorie rattachée à la cible, ou à aucune référence, ou via son ancêtre le plus proche qui a des références) ; sinon il la perd.
 - Renvoie le nombre de produits déplacés.
 
 ### Suppression d'un produit
 
-`deleteShoppingProduct` : possible même archivé ; les éléments des listes qui en viennent restent (lien vidé). Les articles du stock liés gardent leur libellé (lien vidé).
+`deleteShoppingProduct` : possible même archivé, mais refusé quand sa référence est archivée (« Élément archivé… ») ; les éléments des listes qui en viennent restent (lien vidé). Les articles du stock liés gardent leur libellé (lien vidé).
 
 ## Listes d'achats
 
@@ -150,7 +151,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 ### Règles générales
 
-- Toute modification d'un élément (ajout, modification, achat, duplication, ajout à une référence, retrait) est refusée si la liste est archivée (« Liste introuvable. » si absente, « Élément introuvable. » pour un élément absent) ; si la liste est close, tout sauf l'achat (voir [Clôture](#clôture)).
+- Toute modification d'un élément (ajout, modification, achat, duplication, ajout à une référence, ajout au stock, retrait) est refusée si la liste est archivée (« Liste introuvable. » si absente, « Élément introuvable. » pour un élément absent) ; si la liste est close, tout sauf l'achat (voir [Clôture](#clôture)).
 - Mêmes validations que les produits (catégorie, magasin, mode, valeurs archivées, bénéficiaires, périssable).
 - `optional` (« Facultatif ») : acheté si possible, la liste est faite sans ; ne compte pas dans la progression ni dans « Restant ».
 - `sheetSources` : fiches d'origine avec leur part de la quantité (vide : ajouté à la main). Rempli par l'ajout d'une fiche, voir [Fiches](sheets.md).

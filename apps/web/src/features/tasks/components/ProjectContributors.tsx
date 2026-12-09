@@ -10,7 +10,7 @@ import { Link } from 'react-router';
 import { toastCallbacks } from '../../../lib/notify';
 import { type Project } from '../../projects/api';
 import { useContributorMutations, type Contributor } from '../api';
-import { useContributorForm } from '../hooks/use-contributor-form';
+import { useContributorForm } from '../../people/hooks/use-contributor-form';
 import { useTaskContext } from '../hooks/use-task-context';
 import { countOf } from '../../../lib/text';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';

@@ -5,9 +5,9 @@ import { lastDayOfMonth } from '../dates/months';
 import { z } from 'zod';
 import { END_AFTER_START, endsAfter, markdownSchema, optionalLegalText, optionalPlainText, optionalText, requiredText, shortTextSchema } from '../core/rules';
 import { addDays } from '../dates/days';
-import { LOCALE } from '../core/numbers';
+import { fromCents, LOCALE, toCents } from '../core/numbers';
 import { daySchema, startDaySchema } from '../dates/times';
-import { recurrenceSchema } from '../dates/recurrence';
+import { recurrenceSchema, type RecurrenceFrequency } from '../dates/recurrence';
 import { itemExceptionsSchema } from '../dates/rule-exceptions';
 
 export const ACCOUNTING_UNITS = ['UNIT', 'HOUR', 'DAY', 'MONTH', 'FLAT', 'DEPOSIT'] as const;
@@ -113,15 +113,6 @@ export const accountingDocumentInputSchema = z
 export type AccountingDocumentInput = z.input<typeof accountingDocumentInputSchema>;
 
 /**
- * Cents of an amount in currency units.
- * @param {number} value Amount.
- * @returns {number} Cents (integer).
- */
-export function toCents(value: number): number {
-  return Math.round(value * 100);
-}
-
-/**
  * Percentage of an amount in cents, rounded to the cent.
  * @param {number} cents Amount in cents.
  * @param {number} percent Percentage (20 for 20 %).
@@ -146,24 +137,6 @@ export function percentSplit(total: number, parts: readonly { rate: number; base
   const largest = parts.reduce((best, part, index) => (part.base > parts[best].base ? index : best), 0);
   amounts[largest].amount += percentOf(total, percent) - sumOf(amounts, (part) => part.amount);
   return amounts;
-}
-
-/**
- * Amount in currency units of cents.
- * @param {number} cents Cents.
- * @returns {number} Amount.
- */
-export function fromCents(cents: number): number {
-  return cents / 100;
-}
-
-/**
- * Amount rounded to the cent (or any value to 2 decimals).
- * @param {number} value Value.
- * @returns {number} Rounded value.
- */
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 /**
@@ -426,11 +399,17 @@ export const SENT_VIA_LABELS: Record<SendingChannel, string> = {
 /** Days after an invoice was sent before it may be reminded. */
 export const REMINDER_DELAY_DAYS = 15;
 
+/** Frequencies of a recurring invoice: every month or every year (never every day nor every week). */
+export const RECURRING_INVOICE_FREQUENCIES: readonly RecurrenceFrequency[] = ['MONTHLY', 'YEARLY'];
+
+/** Refusal of a recurring invoice repeated every day or every week. */
+export const RECURRING_INVOICE_FREQUENCY_REFUSAL = 'Une facture récurrente se répète chaque mois ou chaque année.';
+
 /** Schedule of a recurring invoice: its label, repetition, first issue date, active. */
 export const recurringInvoiceSchema = z.object({
   label: requiredText(),
-  /** Its repetition, its rhythm alone. */
-  recurrence: recurrenceSchema,
+  /** Its repetition, its rhythm alone: monthly or yearly. */
+  recurrence: recurrenceSchema.refine((rule) => RECURRING_INVOICE_FREQUENCIES.includes(rule.frequency), { message: RECURRING_INVOICE_FREQUENCY_REFUSAL, path: ['frequency'] }),
   /**
    * Exceptions of its repetition, kept with it (never in its rule): « supprimée », « annulée » (nothing issued that day)
    * or « modifiée » (issued on another day, `startDate`); omitted: those it has.

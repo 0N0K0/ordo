@@ -15,7 +15,7 @@ import { hasTreeLinks, inProjectTree, linkableTasks } from '../lib/task-links';
 import { closedMark, type TaskContext, taskName, taskNumber } from '../hooks/use-task-context';
 import { useTaskLink } from '../hooks/use-task-link';
 import { useTransferTasks } from '../hooks/use-transfer-tasks';
-import { useCellEdit } from '../lib/cell-edit';
+import { useCellEdit } from '../hooks/use-cell-edit';
 import { listDiff } from '../../../components/data-table/selection/bulk-edit';
 
 import { BeneficiariesCell } from '../../beneficiaries/components/BeneficiariesSelect';

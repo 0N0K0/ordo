@@ -8,11 +8,11 @@ import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { EventRemindersField, RoutineRemindersField, TaskRemindersField } from '../../../components/inputs/ItemReminders';
 import { onMutationError } from '../../../lib/notify';
 import { routineHasHoursOf } from '../../routines/lib/routine-hours';
-import { useCalendarEventMutations } from '../../calendar/api';
+import { useEventChangeSave } from '../../calendar/hooks/use-event-change-save';
 import { useEventForm } from '../../calendar/hooks/use-event-form';
 import { seriesInput } from '../../calendar/lib/event-input';
 import { useRoutineMutations } from '../../routines/api';
-import { openRoutineForm } from '../../routines/lib/open-routine-form';
+import { openRoutineForm } from '../../routines/components/open-routine-form';
 import { useUpdateTask } from '../../tasks/api';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useUpcomingSources, type UpcomingItemReminder } from '../hooks/use-upcoming-reminders';
@@ -42,13 +42,14 @@ function useCurrentItem(reminder: UpcomingItemReminder): { reminder: UpcomingIte
 
 /**
  * Saves the reminders of the item of a reminder to come with the mutation of its kind (a task, a routine: these fields
- * only; an event: its whole series, its other fields sent as they are, as its panel « Toutes les occurrences » does).
+ * only; a one-off event: these fields only; a series: whole, its other fields sent as they are, as its panel « Toutes
+ * les occurrences » does).
  * @returns {{ save: (reminder: UpcomingItemReminder, reminders: Reminder[], onError: (error: Error) => void) => void, saving: boolean }} Saver, and whether a save runs.
  */
 function useItemRemindersSave() {
   const updateTask = useUpdateTask();
   const { patch } = useRoutineMutations();
-  const { update } = useCalendarEventMutations();
+  const { save: saveEvent, saving: eventSaving } = useEventChangeSave();
   /**
    * Saves the reminders of an item.
    * @param {UpcomingItemReminder} reminder Reminder to come, with its current item.
@@ -59,9 +60,9 @@ function useItemRemindersSave() {
   const save = (reminder: UpcomingItemReminder, reminders: Reminder[], onError: (error: Error) => void) => {
     if (reminder.kind === 'task') updateTask.mutate({ id: reminder.item.id, input: { reminders } }, { onError });
     else if (reminder.kind === 'routine') patch.mutate({ id: reminder.item.id, input: { reminders } }, { onError });
-    else update.mutate({ id: reminder.item.eventId, input: { ...seriesInput(reminder.item), reminders }, scope: 'ALL', occurrenceDate: reminder.item.occurrenceDate }, { onError });
+    else saveEvent(reminder.item, 'ALL', { reminders }, { onError });
   };
-  return { save, saving: updateTask.isPending || patch.isPending || update.isPending };
+  return { save, saving: updateTask.isPending || patch.isPending || eventSaving };
 }
 
 /**

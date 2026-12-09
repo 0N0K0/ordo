@@ -1,7 +1,8 @@
 import { descriptionFormSchema, type DescriptionFormValues } from '@ordo/shared';
 import { DescriptionSection } from '../../../components/markdown/DescriptionSection';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
-import { useAppForm, useFieldSave } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { notifyFailure } from '../../../lib/notify';
 import type { Task, TaskSave } from '../api';
 import type { TaskContext } from '../hooks/use-task-context';

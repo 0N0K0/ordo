@@ -1,6 +1,6 @@
 import { HANDLE_MAX, handleSchema, lineageOf, personNameSchema, suggestHandle } from '@ordo/shared';
 import { z } from 'zod';
-import { prisma } from '../../db';
+import { inTransaction, prisma } from '../../db';
 import { type Contributor } from '../../generated/prisma/client';
 import { clientError, fieldError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
@@ -72,7 +72,7 @@ export async function createContributor(
 }
 
 /**
- * Updates a contributor.
+ * Updates a contributor, in one transaction.
  * @param {string} id Contributor id.
  * @param {object} input Changes; omitted fields are left unchanged.
  * @param {string | null} [input.name] New name. Optional.
@@ -83,6 +83,8 @@ export async function createContributor(
  * @param {ContributorLinkInput | null} [input.link] What its details come from, replacing the link it had. Optional.
  * @param {PeopleChangeSettler} [settle] Run once checked when its link changes the birthdays, before it is saved (the
  * occurrences of routines naming birthdays it makes disappear). Optional. Default = none.
+ * @param {boolean | null} [confirmLoss] Its details as a member erased by its link to a relation or a contact are
+ * confirmed (`contributorLink`). Optional. Default = to confirm.
  * @returns {Promise<Contributor>} Updated contributor.
  */
 export async function updateContributor(
@@ -96,30 +98,35 @@ export async function updateContributor(
     link?: ContributorLinkInput | null;
   },
   settle: PeopleChangeSettler = NO_PEOPLE_SETTLER,
+  confirmLoss: boolean | null = false,
 ): Promise<Contributor> {
-  // Read only when archived.
-  const contributor = await findActive(prisma.contributor, id, 'Contributeur');
-  if (input.projectIds) await assertProjects(input.projectIds, id);
-  const data = parseInput(z.object({ name: personNameSchema.optional(), handle: handleSchema.optional() }), {
-    name: input.name ?? undefined,
-    handle: input.handle ?? undefined,
-  });
-  const link = input.link ? await contributorLink(contributor, input.link, settle) : null;
-  const iconId = await resolveIconUpdate(contributor.iconId, { icon: input.avatar, removeIcon: input.removeAvatar });
-  let updated: Contributor;
-  try {
-    updated = await prisma.contributor.update({
-      where: { id },
-      data: { ...data, iconId, ...(input.projectIds && { projects: { set: connectIds(input.projectIds) } }) },
+  // One transaction: its link checked, settled and written with the rest; the details of the relation or the
+  // contact read where they are written over; a refusal or a failure after the save leaves everything as it was.
+  return inTransaction(async () => {
+    // Read only when archived.
+    const contributor = await findActive(prisma.contributor, id, 'Contributeur');
+    if (input.projectIds) await assertProjects(input.projectIds, id);
+    const data = parseInput(z.object({ name: personNameSchema.optional(), handle: handleSchema.optional() }), {
+      name: input.name ?? undefined,
+      handle: input.handle ?? undefined,
     });
+    const link = input.link ? await contributorLink(contributor, input.link, settle, confirmLoss) : null;
+    // A new icon stored here goes with the rollback.
+    const iconId = await resolveIconUpdate(contributor.iconId, { icon: input.avatar, removeIcon: input.removeAvatar });
+    let updated: Contributor;
+    try {
+      updated = await prisma.contributor.update({
+        where: { id },
+        data: { ...data, iconId, ...(input.projectIds && { projects: { set: connectIds(input.projectIds) } }) },
+      });
+    } catch (error) {
+      return rethrowUnique(error, 'Cet identifiant est déjà utilisé.', 'handle');
+    }
     if (iconId !== undefined) await deleteOrphanIcons([contributor.iconId]);
-  } catch (error) {
-    if (iconId) await deleteOrphanIcons([iconId]);
-    return rethrowUnique(error, 'Cet identifiant est déjà utilisé.', 'handle');
-  }
-  if (!link) return updated;
-  await link(id);
-  return prisma.contributor.findUniqueOrThrow({ where: { id } });
+    if (!link) return updated;
+    await link(id);
+    return prisma.contributor.findUniqueOrThrow({ where: { id } });
+  });
 }
 
 /**

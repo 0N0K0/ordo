@@ -8,7 +8,7 @@ import {
   type ProductStockInput,
   productStockSchema,
   roundQuantity,
-  sheetMultiplierSchema,
+  newSheetMultiplierSchema,
   type ShoppingDeliveryInput,
   shoppingDeliverySchema,
   type ShoppingOrderInput,
@@ -29,7 +29,7 @@ import {
 import { treeListService } from '../core/trees';
 import { prisma } from '../../db';
 import { Prisma, type ShoppingDelivery, type StockCount, type StockItem, type StockLocation, type StockMovementKind } from '../../generated/prisma/client';
-import { peopleData, peopleIds, assertPeople } from './people';
+import { peopleData, peopleIds, assertPeople, withPeople } from './people';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
@@ -159,16 +159,44 @@ export async function createStockItem(input: NewStockItemInput): Promise<StockIt
 }
 
 /**
- * Changes an item of the stock (its quantities stay as they are).
+ * Changes some fields of an item of the stock (`undefined`: unchanged; its quantities stay as they are), checked as the
+ * whole item; only what the fields given refer to is checked again (its reference, category, place, unit, people), and
+ * only those fields are written.
  * @param {string} id Item.
- * @param {StockItemInput} input Item.
+ * @param {Partial<StockItemInput>} changes Fields given.
  * @returns {Promise<StockItem>} Item.
  */
-export async function updateStockItem(id: string, input: StockItemInput): Promise<StockItem> {
-  const current = await findOpenItem(id);
-  const data = parseInput(stockItemSchema, input);
-  await assertItemRefs(data, current);
-  return prisma.stockItem.update({ where: { id }, data: { ...itemFields(data), ...peopleData(data, 'set') } });
+export async function updateStockItem(id: string, changes: Partial<StockItemInput>): Promise<StockItem> {
+  const current = await orNotFound(prisma.stockItem.findUnique({ where: { id }, include: withPeople }), 'Article');
+  refuseArchived(current);
+  const stored = {
+    productId: current.productId,
+    label: current.label,
+    categoryId: current.categoryId,
+    unitId: current.unitId,
+    locationId: current.locationId,
+    note: current.note,
+    perishable: current.perishable,
+    ...peopleIds(current),
+  };
+  const { values } = checkedPatch(stockItemSchema, stored, changes);
+  /**
+   * Value of a field when the patch gives it (else null: nothing to check).
+   * @param {keyof StockItemInput} field Field.
+   * @param {string | null} value Value once patched.
+   * @returns {string | null} Value to check.
+   */
+  const given = (field: keyof StockItemInput, value: string | null) => (patchGives(changes, [field]) ? value : null);
+  const refs = { productId: given('productId', values.productId), categoryId: given('categoryId', values.categoryId), locationId: given('locationId', values.locationId) };
+  await assertExists(prisma.shoppingProduct, refs.productId, 'Produit');
+  await assertExists(prisma.shoppingCategory, refs.categoryId, 'Catégorie');
+  await assertExists(prisma.stockLocation, refs.locationId, 'Emplacement');
+  await assertActiveRefs({ ...refs, unitId: given('unitId', values.unitId || null) }, current);
+  if (patchGives(changes, ['memberIds', 'relationIds'])) await assertPeople(values);
+  return prisma.stockItem.update({
+    where: { id },
+    data: { ...givenColumns(itemFields(values), changes), ...(patchGives(changes, ['memberIds', 'relationIds']) && peopleData(values, 'set')) },
+  });
 }
 
 /**
@@ -321,17 +349,28 @@ export async function recordCount(input: StockCountInput): Promise<StockCount> {
 // References -------------------------------------------------------------------------------------------------------
 
 /**
- * Sets the stock settings of a reference: followed in stock, used up, added by itself once bought, and where.
+ * Changes some stock settings of a reference (`undefined`: unchanged), checked as all of them: followed in stock, used
+ * up, added by itself once bought (never when it is not followed), and where; only the settings given are written
+ * (« added by itself » with « followed »), its place checked only when given.
  * @param {string} id Reference.
- * @param {ProductStockInput} input Settings.
+ * @param {Partial<ProductStockInput>} changes Settings given.
  * @returns {Promise<void>}
  */
-export async function setProductStock(id: string, input: ProductStockInput): Promise<void> {
-  const data = parseInput(productStockSchema, input);
-  const product = await orNotFound(prisma.shoppingProduct.findUnique({ where: { id }, select: { id: true, stockLocationId: true, archivedAt: true } }), 'Produit');
+export async function setProductStock(id: string, changes: Partial<ProductStockInput>): Promise<void> {
+  const product = await orNotFound(
+    prisma.shoppingProduct.findUnique({
+      where: { id },
+      select: { id: true, stockTracked: true, consumable: true, autoStock: true, stockLocationId: true, archivedAt: true, baseList: { select: { archivedAt: true } } },
+    }),
+    'Produit',
+  );
   refuseArchived(product);
-  await assertActive(prisma.stockLocation, data.stockLocationId, 'Emplacement', { keep: product.stockLocationId, field: 'stockLocationId' });
-  await prisma.shoppingProduct.update({ where: { id }, data: { ...data, autoStock: data.stockTracked && data.autoStock } });
+  // A product of an archived base list is read only with it.
+  refuseArchived(product.baseList);
+  const stored = { stockTracked: product.stockTracked, consumable: product.consumable, autoStock: product.autoStock, stockLocationId: product.stockLocationId };
+  const { values } = checkedPatch(productStockSchema, stored, changes);
+  if (patchGives(changes, ['stockLocationId'])) await assertActive(prisma.stockLocation, values.stockLocationId, 'Emplacement', { keep: product.stockLocationId, field: 'stockLocationId' });
+  await prisma.shoppingProduct.update({ where: { id }, data: givenColumns({ ...values, autoStock: values.stockTracked && values.autoStock }, changes, [['stockTracked', 'autoStock']]) });
 }
 
 /**
@@ -368,12 +407,15 @@ async function itemFor(
 }
 
 /**
- * Adds what was bought (an item of a shopping list) to the stock: its quantity, at a place, until a date.
+ * Adds what was bought (an item of a shopping list) to the stock: its quantity, at a place, until a date. Refused for
+ * an item of an archived list (read only).
  * @param {StockPurchaseInput} input Purchase.
  * @returns {Promise<void>}
  */
 export async function addPurchase(input: StockPurchaseInput): Promise<void> {
   const data = parseInput(stockPurchaseSchema, input);
+  const bought = await orNotFound(prisma.shoppingItem.findUnique({ where: { id: data.shoppingItemId }, select: { list: { select: { archivedAt: true } } } }), 'Élément');
+  refuseArchived(bought.list);
   await assertActive(prisma.stockLocation, data.locationId, 'Emplacement', { field: 'locationId' });
   await prisma.$transaction((tx) => storePurchase(tx, data.shoppingItemId, data.quantity, data.locationId, data.expiresAt, true));
 }
@@ -520,7 +562,7 @@ async function consumeProduct(tx: Tx, productId: string, quantity: number, sourc
  * @returns {Promise<{ taken: number, short: string[] }>} Items taken, and those short of stock.
  */
 export async function useSheet(sheetId: string, multiplier: number): Promise<{ taken: number; short: string[] }> {
-  const times = parseInput(sheetMultiplierSchema, multiplier);
+  const times = parseInput(newSheetMultiplierSchema, multiplier);
   const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id: sheetId }, include: { items: { orderBy: BY_POSITION } } }), 'Fiche');
   refuseArchived(sheet);
   return prisma.$transaction(async (tx) => {

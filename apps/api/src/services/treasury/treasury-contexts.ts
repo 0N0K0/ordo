@@ -1,4 +1,5 @@
 import { prisma, unscopedPrisma } from '../../db';
+import { currentWorkspaceId } from '../../workspace-context';
 import { clientError, notFound } from '../../graphql/errors';
 import { archivedError, keptIds, type ChosenOptions } from '../core/archive';
 import { countOf } from '@ordo/shared';
@@ -69,13 +70,13 @@ export async function syncKindContexts(typeId: string): Promise<void> {
 }
 
 /**
- * Gives a new workspace the contexts shared by the other workspaces.
- * @param {string} workspaceId New workspace.
+ * Gives the current workspace (a new one) the contexts shared by the other workspaces; written by `prisma`, so in the
+ * transaction of its creation.
  * @returns {Promise<void>}
  */
-export async function addSharedContexts(workspaceId: string): Promise<void> {
-  const shared = await unscopedPrisma.scheduleType.findMany({ where: { budgetContext: true, sharedContext: true, workspaceId: { not: workspaceId } }, select: { id: true } });
-  if (shared.length) await unscopedPrisma.treasuryContext.createMany({ data: shared.map((type) => ({ workspaceId, scheduleTypeId: type.id })), skipDuplicates: true });
+export async function addSharedContexts(): Promise<void> {
+  const shared = await unscopedPrisma.scheduleType.findMany({ where: { budgetContext: true, sharedContext: true, workspaceId: { not: currentWorkspaceId() } }, select: { id: true } });
+  if (shared.length) await prisma.treasuryContext.createMany({ data: shared.map((type) => ({ scheduleTypeId: type.id })), skipDuplicates: true });
 }
 
 /**

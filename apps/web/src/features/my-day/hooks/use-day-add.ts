@@ -4,7 +4,7 @@ import { useCalendars } from '../../calendar/api';
 import { useEventForm } from '../../calendar/hooks/use-event-form';
 import { newEventDefaults } from '../../calendar/lib/event-input';
 import type { RoutineFormProps } from '../../routines/components/RoutineForm';
-import { openRoutineForm } from '../../routines/lib/open-routine-form';
+import { openRoutineForm } from '../../routines/components/open-routine-form';
 import type { TaskCreateDefaults } from '../../tasks/components/TaskCreateForm';
 import { useTaskActions } from '../../tasks/hooks/use-task-actions';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';

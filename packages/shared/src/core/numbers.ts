@@ -37,3 +37,31 @@ export function twoDigits(value: number | string): string {
   // eslint-disable-next-line no-restricted-syntax -- twoDigits itself.
   return String(value).padStart(2, '0');
 }
+
+/**
+ * Cents of an amount in currency units.
+ * @param {number} value Amount.
+ * @returns {number} Cents (integer).
+ */
+export function toCents(value: number): number {
+  return Math.round(value * 100);
+}
+
+/**
+ * Amount in currency units of cents.
+ * @param {number} cents Cents.
+ * @returns {number} Amount.
+ */
+export function fromCents(cents: number): number {
+  return cents / 100;
+}
+
+/**
+ * Amount rounded to the cent (or any value to 2 decimals).
+ * @param {number} value Value.
+ * @returns {number} Rounded value.
+ */
+export function round2(value: number): number {
+  // eslint-disable-next-line no-restricted-syntax -- the rounding itself.
+  return Math.round(value * 100) / 100;
+}

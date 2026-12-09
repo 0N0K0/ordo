@@ -12,8 +12,8 @@ import { currentWorkspaceId } from '../../src/workspace-context';
  * @returns {Promise<void>}
  */
 export async function purgeWorkspace(): Promise<void> {
-  // Rows other rows forbid to delete go first. The rings of the workspace are rows of its user, not of the workspace (no
-  // relation): taken by their workspace.
+  // Rows other rows forbid to delete go first. The rings of the workspace are rows of its user (they only go with the
+  // workspace deleted, which stays here): taken by their workspace.
   await prisma.alarmRing.deleteMany({ where: { workspaceId: currentWorkspaceId() } });
   // The running timers are rows of the user too, taken by the workspace of their item.
   await prisma.countdown.deleteMany({ where: { workspaceId: currentWorkspaceId() } });

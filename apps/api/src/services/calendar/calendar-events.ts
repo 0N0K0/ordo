@@ -5,6 +5,8 @@ import {
   daysBetween,
   entrySeconds,
   type EventScope,
+  type DatedException,
+  exceptionsCutAt,
   formatDay,
   formatOptionalDay,
   groupBy,
@@ -54,6 +56,7 @@ import {
   shiftedSeries,
   storedRecurrence,
   shiftedRoutineLink,
+  shiftedRoutineLinks,
   linkedEventOccurrence,
   occurrencesShowing,
   postponedRestoreRefusal,
@@ -79,7 +82,7 @@ import { runInWorkspace } from '../../workspace-context';
 import { listSubscriptions, resolveCalendarId } from './calendars';
 import { assertProjectContributors, followProject } from '../projects/contributors';
 import { assertAllExist } from '../core/lookup';
-import { archivedError, assertActive, assertNotArchived, activeIds, archivedOn, refuseArchived } from '../core/archive';
+import { assertActive, assertNotArchived, activeIds, archivedOn, refuseArchived } from '../core/archive';
 import { connectIds } from '../core/relations';
 import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from '../projects/linked-documents';
 import { loadProjectRootOf } from '../projects/project-tree';
@@ -581,16 +584,6 @@ async function assertEventWritable(event: Pick<CalendarEvent, 'archivedAt' | 'ca
 }
 
 /**
- * Refuses to archive or restore events of an archived calendar (« Élément archivé… »): its events are read only.
- * @param {readonly string[]} ids Events.
- * @returns {Promise<void>}
- */
-export async function assertEventsArchivable(ids: readonly string[]): Promise<void> {
-  if (!ids.length) return;
-  if (await prisma.calendarEvent.count({ where: { id: { in: [...ids] }, calendar: { archivedAt: { not: null } } } })) throw archivedError();
-}
-
-/**
  * Validates event fields and the project, contributors (of the project only, those already there stay), relations
  * and categories they point to. Its calendar must not be archived, nor its new categories, beneficiaries and relations
  * (those already there stay).
@@ -815,15 +808,21 @@ function findEvent(id: string): Promise<CalendarEvent & { exceptions: ExceptionR
 /**
  * Creates an event, with the exceptions written in its list (a day or a period, kept in its table:
  * `writeEventExceptions`). A rule sent with exceptions in it (a page opened before they were kept
- * apart) is refused (`assertRhythmsOnly`).
+ * apart) is refused (`assertRhythmsOnly`). A copy (« Dupliquer ») of an event archived, or of an archived calendar, is
+ * refused (read only: restored first, then copied); it keeps the saved timers of the event copied, in the same
+ * transaction.
  * @param {CalendarEventInput} input Event.
  * @param {readonly EventExceptionWritten[]} [written] Exceptions written from its list (`writeEventExceptions`). Optional. Default = none.
+ * @param {string | null} [copyOf] Event it is a copy of. Optional. Default = not a copy.
  * @returns {Promise<CalendarEvent>} Event.
  */
-export async function createCalendarEvent(input: CalendarEventInput, written: readonly EventExceptionWritten[] = []): Promise<CalendarEvent> {
+export async function createCalendarEvent(input: CalendarEventInput, written: readonly EventExceptionWritten[] = [], copyOf: string | null = null): Promise<CalendarEvent> {
+  if (copyOf) await assertEventWritable(await orNotFound(prisma.calendarEvent.findUnique({ where: { id: copyOf }, select: { archivedAt: true, calendarId: true } }), 'Évènement'));
   const event = await parseEvent(input);
   return inTransaction(async () => {
-    const created = await prisma.calendarEvent.create({ data: { ...eventData(event), ...eventRelations(event) } });
+    const created = await prisma.calendarEvent.create({
+      data: { ...eventData(event), ...eventRelations(event), ...(copyOf && { savedCountdowns: await linkedSavedCountdowns('EVENT', copyOf) }) },
+    });
     await saveRoutineLinks(created.id, event.routineLinks, null);
     if (event.recurrence && written.length) await writeEventExceptions(created.id, written);
     return created;
@@ -924,6 +923,18 @@ async function endSeriesBefore(event: CalendarEvent, rule: Recurrence, date: str
 }
 
 /**
+ * A period of the exceptions of an event reaching a day from before, cut there (`exceptionsCutAt`): its part before
+ * (ending the day before) and its part from that day (one day left: that day).
+ * @param {{ date: Date, to: Date | null }} row Exception (its period).
+ * @param {string} date Day it is cut at.
+ * @returns {{ before: DatedException, after: DatedException }} Its two parts.
+ */
+function periodCutAt(row: { date: Date; to: Date | null }, date: string): { before: DatedException; after: DatedException } {
+  const { before, after } = exceptionsCutAt([{ date: formatDay(row.date), to: formatOptionalDay(row.to) }], date);
+  return { before: before[0], after: after[0] };
+}
+
+/**
  * Periods of the exceptions of an event ending the day before a day when they reach it (one day left: that day).
  * @param {Prisma.TransactionClient} tx Transaction.
  * @param {string} eventId Event.
@@ -931,10 +942,9 @@ async function endSeriesBefore(event: CalendarEvent, rule: Recurrence, date: str
  * @returns {Promise<void>}
  */
 async function periodsEndedBefore(tx: Prisma.TransactionClient, eventId: string, date: string): Promise<void> {
-  const reaching = await tx.calendarEventException.findMany({ where: { eventId, date: { lt: parseDay(date) }, to: { gte: parseDay(date) } }, select: { id: true, date: true } });
+  const reaching = await tx.calendarEventException.findMany({ where: { eventId, date: { lt: parseDay(date) }, to: { gte: parseDay(date) } }, select: { id: true, date: true, to: true } });
   for (const row of reaching) {
-    const last = addDays(date, -1);
-    await tx.calendarEventException.update({ where: { id: row.id }, data: { to: parseOptionalDay(last > formatDay(row.date) ? last : null) } });
+    await tx.calendarEventException.update({ where: { id: row.id }, data: { to: parseOptionalDay(periodCutAt(row, date).before.to ?? null) } });
   }
 }
 
@@ -1130,8 +1140,15 @@ async function pruneEventExceptions(id: string, client: Prisma.TransactionClient
 export async function patchCalendarEvent(id: string, changes: Partial<CalendarEventInput>, confirmLoss?: boolean): Promise<EventOccurrence[]> {
   const event = await findEventWithRelations(id);
   if (eventRhythm(event)) throw clientError('BAD_USER_INPUT', 'Un évènement récurrent se modifie pour les occurrences choisies : cette occurrence, celle-ci et les suivantes, ou toutes.');
-  const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
-  const saved = await updateCalendarEvent(id, { ...seriesInput(event, formatDay(event.startDate)), ...given }, 'ALL', null, confirmLoss, null, undefined, new Set(Object.keys(given)));
+  const given: Partial<CalendarEventInput> = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
+  const stored = seriesInput(event, formatDay(event.startDate));
+  // Moved to other days without its links given: its links move with it, those out of its new days dropped.
+  if ((given.startDate !== undefined || given.endDate !== undefined) && given.routineLinks === undefined) {
+    const startDate = given.startDate ?? stored.startDate;
+    const endDate = given.endDate ?? stored.endDate;
+    given.routineLinks = shiftedRoutineLinks(stored.routineLinks ?? [], daysBetween(stored.startDate, startDate), startDate, endDate);
+  }
+  const saved = await updateCalendarEvent(id, { ...stored, ...given }, 'ALL', null, confirmLoss, null, undefined, new Set(Object.keys(given)));
   return (await eventOccurrences(formatDay(saved.startDate), formatDay(saved.endDate))).filter((occurrence) => occurrence.eventId === id);
 }
 
@@ -1595,7 +1612,8 @@ async function carryExceptions(
   await periodsEndedBefore(tx, event.id, change.from);
   for (const row of reaching) {
     const { id: _id, ...rest } = row;
-    await tx.calendarEventException.create({ data: { ...rest, links: rest.links ?? Prisma.DbNull, date: parseDay(change.from), to: formatDay(row.to!) > change.from ? row.to : null } });
+    const { after } = periodCutAt(row, change.from);
+    await tx.calendarEventException.create({ data: { ...rest, links: rest.links ?? Prisma.DbNull, date: parseDay(after.date), to: parseOptionalDay(after.to ?? null) } });
   }
   const exceptions = await tx.calendarEventException.findMany({ where: { eventId: event.id, date: since }, orderBy: { date: change.shift > 0 ? 'desc' : 'asc' } });
   // The days of each series, once (one deleted alone stays deleted there).
@@ -2000,7 +2018,7 @@ async function changeEventException(id: string, change: EventExceptionChange): P
       startTime: allDay ? null : change.startTime,
       endTime: allDay ? null : change.endTime,
       // Moved with it, those of its new days only (as from its panel).
-      routineLinks: shown.routineLinks.map((link) => shiftedRoutineLink(link, link.shownDate, shift)).filter((link) => link.shownDate >= startDate && link.shownDate <= endDate),
+      routineLinks: shiftedRoutineLinks(shown.routineLinks, shift, startDate, endDate),
     },
     'THIS',
     change.date,

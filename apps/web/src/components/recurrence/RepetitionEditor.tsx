@@ -1,6 +1,6 @@
 import { AddItemButton } from '../actions/AddItemButton';
 import { Group, SegmentedControl, Stack, Text } from '@mantine/core';
-import { DEFAULT_RECURRENCE, ONE_DAY, withRuleValues, type Duration, type DurationUnit, type RepetitionLimits, type Recurrence, type RepetitionCase } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, ONE_DAY, withRuleValues, type Duration, type DurationUnit, type RepetitionLimits, type Recurrence, type RecurrenceFrequency, type RepetitionCase } from '@ordo/shared';
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CaseCard } from './CaseCard';
@@ -64,6 +64,8 @@ interface RepetitionEditorProps<T> {
   weekly?: boolean;
   /** « Ne se répète pas » offered (one rule only). Optional. Default = true. */
   allowNone?: boolean;
+  /** Frequencies offered (one rule only; the rule's own always kept). Optional. Default = all. */
+  frequencies?: readonly RecurrenceFrequency[];
   /** Ways an occurrence can last more than a day. Optional. Default = none. */
   durations?: readonly DurationUnit[];
   /** Times of the occurrences. Optional. Default = none. */
@@ -89,6 +91,11 @@ interface RepetitionEditorProps<T> {
    * duration, the hours).
    */
   endFirst?: boolean;
+  /**
+   * What a day due by several cases is, said under the cases. Optional. Default = « un jour pris par plusieurs cas suit
+   * le premier » (the slots of a schedule).
+   */
+  overlap?: string;
 }
 
 /** « Début » of a case (the day its rhythm counts from), required of the cases that need one. */
@@ -158,6 +165,7 @@ function CaseFields<T>({
       start={ruleStart}
       weekly={props.weekly}
       allowNone={!withStart && props.allowNone !== false}
+      frequencies={props.frequencies}
       onCommit={props.onCommit}
       duration={duration}
       limits={props.times?.limits?.(item.times, item.rule) ?? null}
@@ -206,7 +214,7 @@ function CaseFields<T>({
  * @returns {JSX.Element} Editor.
  */
 export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
-  const { mode, onModeChange, cases, onChange: give, start, multiple = false, modes = [], times, footer, onCommit } = props;
+  const { mode, onModeChange, cases, onChange: give, start, multiple = false, modes = [], times, footer, onCommit, overlap = 'un jour pris par plusieurs cas suit le premier' } = props;
   /**
    * Gives cases changed by a choice, then commits them.
    * @param {RepetitionCase<T>[]} next Cases.
@@ -317,7 +325,7 @@ export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
             ))}
           </SortableArea>
           <Text size="xs" c="dimmed">
-            Chaque cas a son début, ses jours, sa fin et ses horaires ; un jour pris par plusieurs cas suit le premier (glissez-les pour les réordonner).
+            Chaque cas a son début, ses jours, sa fin et ses horaires ; {overlap} (glissez-les pour les réordonner).
           </Text>
           <AddItemButton
             onClick={() => {
@@ -334,7 +342,7 @@ export function RepetitionEditor<T>(props: RepetitionEditorProps<T>) {
   );
 }
 
-interface RuleEditorProps extends Pick<RepetitionEditorProps<null>, 'start' | 'weekly' | 'allowNone' | 'durations' | 'footer' | 'onCommit'> {
+interface RuleEditorProps extends Pick<RepetitionEditorProps<null>, 'start' | 'weekly' | 'allowNone' | 'frequencies' | 'durations' | 'footer' | 'onCommit'> {
   /** Rule; null: it does not repeat. */
   rule: Recurrence | null;
   onChange: (rule: Recurrence | null) => void;

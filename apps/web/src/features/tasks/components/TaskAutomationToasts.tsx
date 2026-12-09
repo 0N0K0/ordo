@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 import { onResponseExtensions } from '../../../api/graphql-client';
 import { notifyWarning, notifyWithUndo } from '../../../lib/notify';
 import { tasksQueryKey } from '../../../api/query-keys';
-import { useBulkUndo } from '../lib/bulk-undo';
+import { useBulkUndo } from '../hooks/use-bulk-undo';
 
 /**
  * Tells the automations of the tasks a change applied (the API lists them in its answer, whatever the change): a toast

@@ -5,7 +5,7 @@ import * as stock from '../../services/shopping/stock';
 import { builder, type InputFields } from '../builder';
 import { relationIds } from '../relation-fields';
 import { fromDecimal } from '../../services/core/decimal';
-import { productInput, productInputFields } from '../product-inputs';
+import { productIdsPatch, productInput, productInputFields } from '../product-inputs';
 import { TreeItemPatch, treeItemObject } from '../label-inputs';
 import { patchOf } from '../patch-input';
 import { reloaded } from '../reload';
@@ -134,6 +134,20 @@ const ItemInput = builder.inputType('StockItemInput', {
     expiresAt: t.field({ type: 'Date', description: 'New item: the date of its first lot.' }),
   }),
 });
+const ItemPatch = builder.inputType('StockItemPatch', {
+  description: 'Changes of an item of the stock (omitted fields unchanged; a null reference, category, unit, place or note: none).',
+  fields: (t) => ({
+    productId: t.id(),
+    label: t.string(),
+    categoryId: t.id(),
+    unitId: t.id({ description: 'Unit of its quantity (none: no unit).' }),
+    note: t.string(),
+    memberIds: t.idList(),
+    relationIds: t.idList(),
+    perishable: t.boolean(),
+    locationId: t.id(),
+  }),
+});
 const MoveInput = builder.inputType('StockMoveInput', {
   fields: (t) => ({
     itemId: t.id({ required: true }),
@@ -148,9 +162,13 @@ const CountLineInput = builder.inputType('StockCountLineInput', { fields: (t) =>
 const CountInput = builder.inputType('StockCountInput', {
   fields: (t) => ({ locationId: t.id(), note: t.string(), lines: t.field({ type: [CountLineInput], required: true }) }),
 });
-const ProductStockInput = builder.inputType('ProductStockInput', {
-  fields: (t) => ({ stockTracked: t.boolean({ required: true }), consumable: t.boolean({ required: true }), autoStock: t.boolean({ required: true }), stockLocationId: t.id() }),
+const ProductStockPatch = builder.inputType('ProductStockPatch', {
+  description: 'Changes of the stock settings of a reference (omitted fields unchanged; a null place: none).',
+  fields: (t) => ({ stockTracked: t.boolean(), consumable: t.boolean(), autoStock: t.boolean(), stockLocationId: t.id() }),
 });
+
+/** Fields of an item of the stock a null empties (the others: unchanged), in its patch. */
+const STOCK_ITEM_EMPTIED = ['productId', 'categoryId', 'unitId', 'locationId', 'note'] as const;
 const PurchaseInput = builder.inputType('StockPurchaseInput', {
   fields: (t) => ({ shoppingItemId: t.id({ required: true }), quantity: t.float({ required: true }), locationId: t.id(), expiresAt: t.field({ type: 'Date' }) }),
 });
@@ -261,8 +279,18 @@ builder.mutationFields((t) => ({
   deleteStockLocation: t.boolean({ args: { id: t.arg.id({ required: true }) }, resolve: (_root, { id }) => done(stock.deleteLocation(id)) }),
   createStockItem: t.id({ args: { input: t.arg({ type: ItemInput, required: true }) }, resolve: async (_root, { input }) => (await stock.createStockItem(itemInput(input))).id }),
   updateStockItem: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ItemInput, required: true }) },
-    resolve: (_root, { id, input }) => done(stock.updateStockItem(id, itemInput(input))),
+    description: 'Changes some fields of an item of the stock, checked as the whole item (its quantities stay as they are).',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ItemPatch, required: true }) },
+    resolve: (_root, { id, input }) => {
+      const changes = productIdsPatch(patchOf(input, STOCK_ITEM_EMPTIED));
+      return done(
+        stock.updateStockItem(id, {
+          ...changes,
+          ...(changes.productId !== undefined && { productId: changes.productId || null }),
+          ...(changes.locationId !== undefined && { locationId: changes.locationId || null }),
+        }),
+      );
+    },
   }),
   deleteStockItem: t.boolean({ args: { id: t.arg.id({ required: true }) }, resolve: (_root, { id }) => done(stock.deleteStockItem(id)) }),
   moveStock: t.float({
@@ -294,8 +322,12 @@ builder.mutationFields((t) => ({
       ).id,
   }),
   setProductStock: t.boolean({
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ProductStockInput, required: true }) },
-    resolve: (_root, { id, input }) => done(stock.setProductStock(id, { ...input, stockLocationId: input.stockLocationId || null })),
+    description: 'Changes some stock settings of a reference, checked as all of them.',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: ProductStockPatch, required: true }) },
+    resolve: (_root, { id, input }) => {
+      const changes = patchOf(input, ['stockLocationId']);
+      return done(stock.setProductStock(id, { ...changes, ...(changes.stockLocationId !== undefined && { stockLocationId: changes.stockLocationId || null }) }));
+    },
   }),
   addStockPurchase: t.boolean({
     description: 'Adds an item bought on a shopping list to the stock.',

@@ -1,6 +1,6 @@
 # Règles du stock
 
-Règles appliquées par l'API au stock : emplacements, articles, lots, mouvements, inventaires, réglages de stock des références, entrées des achats et sorties des fiches et listes à cocher. Sources : `apps/api/src/services/shopping/stock.ts`, `refs.ts`, `people.ts`, `apps/api/src/graphql/modules/stock.ts`, `packages/shared/src/shopping/stock.ts`. Ce que voit l'utilisateur : [Inventaire](../../features/supplies/stock.md). Les commandes à distance, aussi dans `stock.ts`, sont décrites dans [Règles des achats](shopping.md#commandes-à-distance-et-livraisons).
+Règles appliquées par l'API au stock : emplacements, articles, lots, mouvements, inventaires, réglages de stock des produits, entrées des achats et sorties des fiches et listes à cocher. Sources : `apps/api/src/services/shopping/stock.ts`, `refs.ts`, `people.ts`, `apps/api/src/graphql/modules/stock.ts`, `packages/shared/src/shopping/stock.ts`. Ce que voit l'utilisateur : [Inventaire](../../features/supplies/stock.md). Les commandes à distance, aussi dans `stock.ts`, sont décrites dans [Règles des achats](shopping.md#commandes-à-distance-et-livraisons).
 
 Toutes les données sont propres à l'espace courant. Erreurs au format commun ([Erreurs](../cross-cutting/errors.md)).
 
@@ -18,8 +18,8 @@ Source : `stock.ts` (« Places »), `services/core/trees.ts`.
 - Libellé requis, 250 caractères (`TEXT_MAX`) ; couleur facultative (`#rrggbb`).
 - Modification (`updateStockLocation`, `TreeItemPatch`) : les champs changés seulement, vérifiés comme l'emplacement entier (voir [Ordre](../cross-cutting/ordering.md)).
 - Parent existant (« Emplacement parent introuvable. ») et ni lui-même ni un descendant (« Un emplacement ne peut pas être rangé sous lui-même. »). Rien de nouveau sous un emplacement archivé.
-- Un emplacement archivé ne se modifie ni ne se déplace, et n'est plus accepté comme nouveau choix (article, inventaire, achat, réglage d'une référence) ; il reste valable là où il est déjà.
-- Suppression : ses sous-emplacements remontent d'un niveau, ses articles et les références qui y allaient restent sans emplacement, ses inventaires aussi.
+- Un emplacement archivé ne se modifie ni ne se déplace, et n'est plus accepté comme nouveau choix (article, inventaire, achat, réglage d'un produit) ; il reste valable là où il est déjà.
+- Suppression : ses sous-emplacements remontent d'un niveau, ses articles et les produits qui y allaient restent sans emplacement, ses inventaires aussi.
 
 ## Articles
 
@@ -28,7 +28,7 @@ Source : `stock.ts` (« Items »), `stockItemSchema`, `newStockItemSchema`.
 | Champ                      | Règle                                                                                                                      |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `label`                    | Requis, 250 caractères.                                                                                                    |
-| `productId`                | Référence (produit des achats) facultative : doit exister (« Produit introuvable. ») et ne pas être nouvellement archivée. |
+| `productId`                | Produit des achats facultatif : doit exister (« Produit introuvable. ») et ne pas être nouvellement archivé, ni nouvellement choisi d’une référence (liste de produits des achats) archivée. |
 | `categoryId`               | Catégorie des achats, existante (« Catégorie introuvable. »), non nouvellement archivée.                                   |
 | `unitId`                   | Une unité de l'espace (« Unité introuvable. » sinon), vide → null ; unité archivée refusée si elle change.                 |
 | `locationId`               | Emplacement existant (« Emplacement introuvable. »), non nouvellement archivé.                                             |
@@ -38,10 +38,10 @@ Source : `stock.ts` (« Items »), `stockItemSchema`, `newStockItemSchema`.
 | `quantity`, `expiresAt`    | Création seulement : quantité de départ (0 à 999 999) et date du premier lot.                                              |
 
 - Création : en dernier ; si une quantité de départ est donnée, elle entre par un mouvement « Inventaire » (`COUNT`) noté « Quantité de départ », dans un lot daté si l'article est périssable.
-- Modification (`updateStockItem`) : refusée si l'article est archivé (« Article introuvable. » s'il n'existe pas) ; les quantités ne changent pas (la quantité et la date envoyées sont ignorées).
+- Modification (`updateStockItem`, `StockItemPatch`) : les champs changés seulement, vérifiés comme l'article entier ; seul ce qu'ils désignent est vérifié de nouveau (produit, catégorie, emplacement, unité, bénéficiaires : ceux qu'il a restent valables, même archivés), seuls les champs donnés sont écrits ; refusée si l'article est archivé (« Article introuvable. » s'il n'existe pas) ; les quantités ne changent pas.
 - Suppression (`deleteStockItem`) : supprime l'article, ses lots et tout son historique (cascade). Possible même archivé.
-- `consumable` (lu) : celui de sa référence ; un article sans référence est consommable.
-- Libellé : gardé quand la référence est supprimée (lien vidé).
+- `consumable` (lu) : celui de son produit ; un article sans produit est consommable.
+- Libellé : gardé quand le produit est supprimé (lien vidé).
 
 ## Mouvements
 
@@ -95,18 +95,18 @@ Une quantité sort du lot donné (« Lot introuvable. » s'il n'est pas à l'art
   - nul : rien n'est enregistré.
 - Les mouvements sont de type « Inventaire », liés à l'inventaire ; le nombre d'« Écarts notés » est le nombre de ces mouvements (`lines`).
 
-## Réglages de stock d'une référence
+## Réglages de stock d'un produit
 
-`setProductStock(id, input)` (`productStockSchema`) :
+`setProductStock(id, input)` (`ProductStockPatch`, vérifié par `productStockSchema`) : les réglages changés seulement, vérifiés comme l'ensemble ; l'emplacement n'est vérifié que donné ; seuls les réglages donnés sont écrits (« Ajout auto au stock » avec « Suivi en stock »).
 
 | Champ             | Rôle                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `stockTracked`    | « Suivie en stock » : ses achats entrent dans le stock.                                                                                    |
+| `stockTracked`    | « Suivi en stock » : ses achats entrent dans le stock.                                                                                     |
 | `consumable`      | « Consommable » (vrai par défaut) : sort du stock quand une fiche ou une liste à cocher l'utilise ; faux pour ce qui dure (une casserole). |
-| `autoStock`       | « Ajout auto au stock » : entre dans le stock tout seul une fois acheté (sinon proposé). Forcé à faux si la référence n'est pas suivie.    |
+| `autoStock`       | « Ajout auto au stock » : entre dans le stock tout seul une fois acheté (sinon proposé). Forcé à faux si le produit n'est pas suivi.    |
 | `stockLocationId` | Emplacement par défaut ; l'emplacement actuel reste valable même archivé.                                                                  |
 
-Référence absente : « Produit introuvable. » ; archivée : refusée.
+Produit absent : « Produit introuvable. » ; archivé, ou d’une référence (liste de produits des achats) archivée : refusée (« Élément archivé : restaurez-le pour le modifier. »).
 
 ## Achats et stock
 
@@ -120,24 +120,24 @@ Parmi les articles **non archivés** du même produit (ou, sans produit, de mêm
 
 ### Ajout d'un achat (`addStockPurchase`)
 
-`stockPurchaseSchema` : élément de liste (« Élément introuvable. »), quantité > 0 (« Quantité positive attendue. »), emplacement facultatif existant et non archivé, date facultative (sinon celle de l'élément). L'entrée est un mouvement « Achat » lié à l'élément, ajouté à la main (`manual`) : décocher l'élément ne le reprend pas.
+`stockPurchaseSchema` : élément de liste (« Élément introuvable. ») d’une liste non archivée (« Élément archivé : restaurez-le pour le modifier. » : une liste archivée est en lecture seule), quantité > 0 (« Quantité positive attendue. »), emplacement facultatif existant et non archivé, date facultative (sinon celle de l'élément). L'entrée est un mouvement « Achat » lié à l'élément, ajouté à la main (`manual`) : décocher l'élément ne le reprend pas.
 
 ### Ajout automatique et reprise (`syncPurchaseStock`)
 
-- Élément coché acheté (sur la liste ou par la réception d'une livraison) : si sa référence est suivie en stock **et** en ajout automatique, et que l'élément n'a encore aucun mouvement de stock (un ajout à la main par « Ajouter au stock » compte : l'achat n'entre pas deux fois), il entre : sa quantité (1 sans quantité ou à 0), à l'emplacement de la référence, à la date de l'élément.
+- Élément coché acheté (sur la liste ou par la réception d'une livraison) : si son produit est suivi en stock **et** en ajout automatique, et que l'élément n'a encore aucun mouvement de stock (un ajout à la main par « Ajouter au stock » compte : l'achat n'entre pas deux fois), il entre : sa quantité (1 sans quantité ou à 0), à l'emplacement du produit, à la date de l'élément.
 - Élément décoché : les mouvements ajoutés automatiquement pour cet élément sont repris : les entrées ressortent de leur lot (ce qu'il n'a plus, des lots qui périment le plus tôt), les sorties rentrent dans leur lot, ou, s'il a disparu, dans un lot de sa date (`lotExpiresAt`) ; ces mouvements sont supprimés, sans correction écrite : rien ne reste dans l'historique (une correction saisie à la main reste). Ceux ajoutés à la main par « Ajouter au stock » (`manual`) restent : l'achat a bien eu lieu. Les mouvements d'avant cette distinction ne se distinguent pas : ils sont tous repris.
 
-### Quantité en stock d'une référence
+### Quantité en stock d'un produit
 
-`productStock` : somme des lots de tous les articles liés à chaque référence (archivés compris). Écran : voir [Inventaire](../../features/supplies/stock.md#lien-avec-les-achats).
+`productStock` : somme des lots de tous les articles liés à chaque produit (archivés compris). Écran : voir [Inventaire](../../features/supplies/stock.md#lien-avec-les-achats).
 
 ## Fiches et listes à cocher
 
 Voir aussi [Fiches](sheets.md).
 
-- Sortie d'une référence (`consumeProduct`) : prend sur tous ses articles non archivés, en commençant par l'article dont le premier lot périme le plus tôt, puis lot par lot comme une sortie ; partielle si le stock manque.
+- Sortie d'un produit (`consumeProduct`) : prend sur tous ses articles non archivés, en commençant par l'article dont le premier lot périme le plus tôt, puis lot par lot comme une sortie ; partielle si le stock manque.
 - Utiliser une fiche (`useSheet(sheetId, multiplier)`) : multiplicateur > 0 (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; fiche archivée refusée (« Fiche introuvable. » si absente). Chaque élément consommable, lié à une référence et avec une quantité sort quantité × multiplicateur (mouvement « Consommation » lié à la fiche). Renvoie le nombre d'éléments sortis et les libellés de ceux qui manquaient (`short`).
-- Liste à cocher (`syncChecklistStock`) : élément consommable, lié à une référence, avec une quantité. Coché : sort sa quantité (une seule fois, s'il n'a pas déjà de mouvement). Décoché, retiré, liste refaite, ou modifié coché (produit, quantité, consommable) : ce qu'il avait sorti est repris comme un achat décoché (`releaseChecklistStock`), quoi qu'il soit devenu.
+- Liste à cocher (`syncChecklistStock`) : élément consommable, lié à un produit, avec une quantité. Coché : sort sa quantité (une seule fois, s'il n'a pas déjà de mouvement). Décoché, retiré, liste refaite, ou modifié coché (produit, quantité, consommable) : ce qu'il avait sorti est repris comme un achat décoché (`releaseChecklistStock`), quoi qu'il soit devenu.
 
 ## Commentaires et archivage
 

@@ -3,7 +3,7 @@ import { relationWords } from '../../../components/people/people-options';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useTreasuryAccounts, type TreasuryAccount, type TreasuryBudget } from '../api';
 import { useBudgetColumns } from '../hooks/use-budget-columns';
-import { useEntryEnv } from '../lib/entry-env';
+import { useEntryEnv } from '../hooks/use-entry-env';
 import { entryTableColumns, forecastColumns, lineColumns, loanColumns } from '../lib/treasury-columns';
 
 /** No account yet. */

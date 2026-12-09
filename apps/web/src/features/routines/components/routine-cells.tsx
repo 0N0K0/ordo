@@ -11,10 +11,11 @@ import { unarchivedOffered } from '../../../lib/archive';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 
 import { useRoutinesData, type Routine, type RoutineCategory } from '../api';
-import { routineCellLabel, routinesLabel, useRoutineCellEdit } from '../lib/routine-cell-edit';
+import { routineCellLabel, routinesLabel } from '../lib/routine-cell-edit';
+import { useRoutineCellEdit } from '../hooks/use-routine-cell-edit';
 import { listDiff } from '../../../components/data-table/selection/bulk-edit';
 import { linkableRoutine, routinePath, routineRepetitionWords, waitingFor } from '../lib/routine-format';
-import { openRoutineForm } from '../lib/open-routine-form';
+import { openRoutineForm } from './open-routine-form';
 import { RoutineRepetitionModal } from './RoutineSchedule';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { BeneficiariesCell } from '../../beneficiaries/components/BeneficiariesSelect';

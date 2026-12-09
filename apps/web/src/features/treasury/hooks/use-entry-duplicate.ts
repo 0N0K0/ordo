@@ -1,0 +1,26 @@
+import { useQueryClient } from '@tanstack/react-query';
+import type { DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
+import { cachedItem } from '../../../api/mutation';
+import { treasuryKey, useTreasuryMutations, type ForecastEntry, type TreasuryEntry } from '../api';
+import { entryPayload } from '../lib/entry-patch';
+import { entryValues } from '../lib/entry-values';
+
+/**
+ * « Dupliquer » of an entry or a forecast: its copy saved at once, same label, settling no document
+ * (the original already does) and with lines of its own, then its form opens.
+ * @param {(entry: TreasuryEntry | ForecastEntry) => void} open Opens the form of the copy.
+ * @returns {DuplicateOptions<TreasuryEntry | ForecastEntry, string>} « Dupliquer ».
+ */
+export function useEntryDuplicate(open: (entry: TreasuryEntry | ForecastEntry) => void): DuplicateOptions<TreasuryEntry | ForecastEntry, string> {
+  const { createEntry } = useTreasuryMutations();
+  const queryClient = useQueryClient();
+  return {
+    duplicate: (entry) =>
+      createEntry.mutateAsync(entryPayload(entryValues(entry, { status: entry.status, copy: true, accountId: entry.accountId })) as never),
+    done: 'Mouvement dupliqué.',
+    open: (id) => {
+      const copy = cachedItem(queryClient, treasuryKey, id, (data: unknown) => (Array.isArray(data) ? (data as (TreasuryEntry | ForecastEntry)[]) : undefined));
+      if (copy) open(copy);
+    },
+  };
+}

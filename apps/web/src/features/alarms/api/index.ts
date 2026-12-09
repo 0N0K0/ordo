@@ -151,6 +151,14 @@ const PatchAlarmDocument = graphql(`
   }
 `);
 
+const SplitAlarmDocument = graphql(`
+  mutation SplitAlarm($id: ID!, $date: Date!) {
+    splitAlarm(id: $id, date: $date) {
+      id
+    }
+  }
+`);
+
 const DeleteAlarmDocument = graphql(`
   mutation DeleteAlarm($id: ID!) {
     deleteAlarm(id: $id)
@@ -195,7 +203,7 @@ function useAlarmMutation<TVariables, TResult>(mutationFn: (variables: TVariable
 }
 
 /**
- * Alarm creation, edition, deletion, and the record of rung occurrences.
+ * Alarm creation, edition, split (« Celle-ci et les suivantes »), deletion, and the record of rung occurrences.
  * @returns {object} Mutations.
  */
 export function useAlarmMutations() {
@@ -208,6 +216,9 @@ export function useAlarmMutations() {
       holds: [alarmsQueryKey],
       written: (queryClient, alarm) => patchQuery<Alarm[]>(queryClient, alarmsQueryKey, (list) => replacedById(list, alarm)),
     }),
+    // « Celle-ci et les suivantes »: the alarm stops before the occurrence, a new one goes on from it (its id; the alarm
+    // itself on its first occurrence).
+    split: useAlarmMutation(async (variables: { id: string; date: string }) => (await execute(SplitAlarmDocument, variables)).splitAlarm),
     remove: useAlarmMutation(async (id: string) => (await execute(DeleteAlarmDocument, { id })).deleteAlarm),
     markFired: useAlarmMutation(async (variables: { id: string; at: string }) => (await execute(MarkAlarmFiredDocument, variables)).markAlarmFired),
   };

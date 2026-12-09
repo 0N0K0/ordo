@@ -24,7 +24,8 @@ import {
   previousMove,
   readOpens,
   relinkedOccurrence,
-  routineCaseOn,
+  routineCasesOn,
+  routineCaseMomentsOn,
   routineCaseSchema,
   routineHasHours,
   routineExceptionSchema,
@@ -39,6 +40,7 @@ import {
   shiftTime,
   withMove,
   withMovedTimes,
+  MAX_OCCURRENCE_MOMENTS,
   routineMoveTimesSchema,
   type RoutineCase,
   type RoutineException,
@@ -46,6 +48,7 @@ import {
 import { occurrenceDates, type Recurrence } from '../../src/dates/recurrence';
 import { addDays, weekdayOfDate } from '../../src/dates/days';
 import { rule } from '../rules';
+import { twoDigits } from '../../src/core/numbers';
 
 /**
  * Exception as saved (fields the schema adds by default left out).
@@ -91,11 +94,12 @@ describe('routineExceptionSchema: the common shape of the exceptions, with what 
     expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', times: [{ fromTime: '09:00', dueTime: null }] }).success).toBe(true);
   });
 
-  it('1 000 merged rows at most, 10 changed times at most', () => {
+  it('1 000 merged rows at most, one changed time per moment of an occurrence at most', () => {
     expect(MAX_MERGED_ROWS).toBe(1000);
     expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-25', merged: true, mergedRows: Array(MAX_MERGED_ROWS).fill('r') }).success).toBe(true);
     expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', startDate: '2026-11-25', merged: true, mergedRows: Array(MAX_MERGED_ROWS + 1).fill('r') }).success).toBe(false);
-    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', times: Array(11).fill(null) }).success).toBe(false);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', times: Array(12).fill(null) }).success).toBe(true);
+    expect(routineExceptionSchema.safeParse({ date: '2026-11-23', kind: 'MOVED', times: Array(MAX_OCCURRENCE_MOMENTS + 1).fill(null) }).success).toBe(false);
   });
 
   it('the common limits: 500 occurrences « annulées » or « modifiées », 5000 exceptions', () => {
@@ -726,13 +730,29 @@ describe('cases of a routine', () => {
   const routineCase = (fields: Partial<RoutineCase>): RoutineCase =>
     routineCaseSchema.parse({ recurrence: rule({ weekdays: [1] }), slots: [{ fromTime: null, dueTime: null }], ...fields });
 
-  it('a day due by several cases follows the first; a case counts from its from (never before the routine)', () => {
+  it('a day due by several cases has each of them, in order; a case counts from its from (never before the routine)', () => {
     const mondays = routineCase({});
     const daily = routineCase({ recurrence: rule({ frequency: 'DAILY' }), from: '2026-11-25' });
-    expect(routineCaseOn([mondays, daily], '2026-11-02', '2026-11-23')).toBe(mondays);
-    expect(routineCaseOn([mondays, daily], '2026-11-02', '2026-11-24')).toBeNull();
-    expect(routineCaseOn([mondays, daily], '2026-11-02', '2026-11-26')).toBe(daily);
-    expect(routineCaseOn([mondays, daily], '2026-11-02', '2026-11-30')).toBe(mondays);
+    expect(routineCasesOn([mondays, daily], '2026-11-02', '2026-11-23')).toEqual([mondays]);
+    expect(routineCasesOn([mondays, daily], '2026-11-02', '2026-11-24')).toEqual([]);
+    expect(routineCasesOn([mondays, daily], '2026-11-02', '2026-11-26')).toEqual([daily]);
+    expect(routineCasesOn([mondays, daily], '2026-11-02', '2026-11-30')).toEqual([mondays, daily]);
+  });
+
+  it('the moments of a day due by several cases follow one another: the first case keeps its ranks, the next ones follow', () => {
+    const lunch = routineCase({ recurrence: rule({ frequency: 'DAILY' }), slots: [{ fromTime: '12:00', dueTime: '13:00', optional: false }, { fromTime: '13:00', dueTime: '14:00', optional: true }] });
+    const mondayDinner = routineCase({ slots: [{ fromTime: '19:00', dueTime: '21:00', optional: false }] });
+    // Monday: lunch at 0 and 1 (as on the other days), dinner at 2.
+    expect(routineCaseMomentsOn([lunch, mondayDinner], '2026-11-02', '2026-11-30').map(({ moment, item, rank, position }) => [moment.fromTime, item === lunch ? 'lunch' : 'dinner', rank, position])).toEqual([
+      ['12:00', 'lunch', 0, 0],
+      ['13:00', 'lunch', 1, 1],
+      ['19:00', 'dinner', 2, 0],
+    ]);
+    // Tuesday: lunch alone, at the same ranks.
+    expect(routineCaseMomentsOn([lunch, mondayDinner], '2026-11-02', '2026-12-01').map(({ rank, position }) => [rank, position])).toEqual([
+      [0, 0],
+      [1, 1],
+    ]);
   });
 
   it('a case needs a moment, at least one required, 10 at most', () => {
@@ -743,5 +763,22 @@ describe('cases of a routine', () => {
 
   it('its « Ouverture » must fit its repetition', () => {
     expect(routineCaseSchema.safeParse({ recurrence: rule({}), slots: [{}], opens: { mode: 'DAY', day: 1 } }).success).toBe(false);
+  });
+});
+
+describe('times of the moments of an occurrence changed by an exception', () => {
+  const at = (hour: number) => ({ fromTime: `${twoDigits(hour)}:00`, dueTime: `${twoDigits(hour)}:30` });
+
+  it('holds one entry per moment of an occurrence due by every case (more than the 10 of one case)', () => {
+    const twelve = [...Array.from({ length: 11 }, () => null), at(19)];
+    expect(routineMoveTimesSchema.parse(twelve)).toHaveLength(12);
+    expect(routineMoveTimesSchema.safeParse(Array.from({ length: MAX_OCCURRENCE_MOMENTS }, () => at(8))).success).toBe(true);
+    expect(routineMoveTimesSchema.safeParse(Array.from({ length: MAX_OCCURRENCE_MOMENTS + 1 }, () => at(8))).success).toBe(false);
+  });
+
+  it('is written without the moments left as they are after the last one changed', () => {
+    const [written] = withMove([], '2026-12-09', '2026-12-09', [null, at(13), null, null]);
+    expect(written.times).toEqual([null, at(13)]);
+    expect(withMove([], '2026-12-09', '2026-12-09', [null, null])).toEqual([]);
   });
 });

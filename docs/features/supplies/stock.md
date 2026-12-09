@@ -6,12 +6,12 @@ Ce que l'utilisateur peut faire sur la page « Inventaire » : le stock (article
 
 | Terme dans l'app              | Terme dans le code             | Rôle                                                                                                  |
 | ----------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| « Article »                   | `StockItem`                    | Ce qui est en stock : une référence suivie en stock, ou un article à lui.                             |
+| « Article »                   | `StockItem`                    | Ce qui est en stock : un produit suivi en stock, ou un article à lui.                             |
 | « Lot »                       | `StockLot`                     | Quantité d'un article avec sa date de péremption ; la quantité de l'article est la somme de ses lots. |
 | « Mouvement »                 | `StockMovement`                | Entrée ou sortie de quantité, signée, avec son origine.                                               |
 | « Inventaire »                | `StockCount`                   | Comptage d'un emplacement (ou de tout le stock) un jour donné.                                        |
 | « Emplacement »               | `StockLocation`                | Où sont rangés les articles, en arbre (« Cuisine › Frigo »).                                          |
-| « Référence suivie en stock » | `ShoppingProduct.stockTracked` | Produit d'une référence des achats dont les achats entrent dans le stock.                             |
+| « Produit suivi en stock »    | `ShoppingProduct.stockTracked` | Produit d'une référence des achats dont les achats entrent dans le stock.                             |
 
 ## Accès
 
@@ -32,7 +32,7 @@ Table des articles (`StockTable`), comme toutes les tables (vues, filtres, tris,
   - « Unité » (modifiable, unités des achats) ;
   - « Date de péremption » : la première date des lots, en badge rouge si dépassée, orange avec un signe d'alerte à 3 jours ou moins, gris sinon ;
   - « Bénéficiaires » (modifiables) ;
-  - masquées par défaut : « Lots » (quantité · date de chaque lot), « Périssable » (bouton d’état modifiable « Périssable » / « Durable » : triangle orange, coche bleue), « Consommable » (celui de la référence ; un article à lui est consommable ; « Consommable » / « Permanent »), « Référence » (nom de la référence ; filtre oui / non), « Valeur » (dernier prix de la référence × quantité, total en pied et, quand la colonne est affichée, dans l’en-tête de chaque groupe : « Valeur X »), « Description » (markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Modifié le » ;
+  - masquées par défaut : « Lots » (quantité · date de chaque lot), « Périssable » (bouton d’état modifiable « Périssable » / « Durable » : triangle orange, coche bleue), « Consommable » (celui du produit ; un article à lui est consommable ; « Consommable » / « Permanent »), « Référence » (nom de la référence ; filtre oui / non), « Valeur » (dernier prix de la référence × quantité, total en pied et, quand la colonne est affichée, dans l’en-tête de chaque groupe : « Valeur X »), « Description » (markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Modifié le » ;
   - commentaires.
 - Toutes les cellules modifiables le sont aussi en lot (sélection de cellules).
 - Boutons : « Afficher les archivés », « Faire l'inventaire » (désactivé sans article non archivé), « Nouvel article ».
@@ -40,7 +40,7 @@ Table des articles (`StockTable`), comme toutes les tables (vues, filtres, tris,
 - Menu d'une ligne : « Consommer, ajouter, perdre… », « Historique » (mouvements de l'article, panneau large), « Archiver » / « Restaurer », « Supprimer ».
 - Sélection : « Archiver », « Supprimer » (confirmation : « … seront supprimés définitivement du stock, avec leurs lots et leur historique. »).
 - Article archivé : masqué par défaut, en lecture seule (ni retrait, ni mouvement).
-- Vide : « Rien en stock : ajoutez des articles (le contenu du garage, du congélateur…), ou cochez « suivie en stock » sur des références : leurs achats y arrivent. ».
+- Vide : « Rien en stock : ajoutez des articles (le contenu du garage, du congélateur…), ou cochez « Suivi en stock » sur des produits : leurs achats y arrivent. ».
 
 Il n'y a pas de formulaire de modification d'un article : ses champs se changent dans le tableau.
 
@@ -54,7 +54,7 @@ Panneau « Nouvel article » (`StockItemForm`) :
 
 | Champ             | Règle                                                                                                                                                                       |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| « Article »       | Requis, 250 caractères. Saisie libre avec proposition des références : choisir une référence reprend sa catégorie, son unité, « Périssable » et son emplacement par défaut. |
+| « Article »       | Requis, 250 caractères. Saisie libre avec proposition des produits : choisir un produit reprend sa catégorie, son unité, « Périssable » et son emplacement par défaut. |
 | « Emplacement »   | Facultatif ; taper un nom absent crée l'emplacement.                                                                                                                        |
 | « Catégorie »     | Catégorie des achats, créable.                                                                                                                                              |
 | « Quantité »      | ≥ 0, quantité de départ (enregistrée comme un inventaire « Quantité de départ »).                                                                                           |
@@ -101,17 +101,17 @@ Table des inventaires, les plus récents d'abord : « Date », « Emplacement »
 
 ## Lien avec les achats
 
-- Sur une référence des achats (colonnes masquées par défaut du tableau des produits) : « Suivie en stock », « Consommable », « Ajout auto au stock » (seulement si suivie), « Emplacement en stock ». Modifiables sur place et en lot.
+- Sur un produit des achats (colonnes masquées par défaut du tableau des produits) : « Suivi en stock », « Consommable », « Ajout auto au stock » (seulement s'il est suivi), « Emplacement en stock ». Modifiables sur place et en lot.
 - Élément coché acheté sur une liste (tableau, mode collecte, livraison réceptionnée) :
-  - référence suivie avec ajout automatique : l'achat entre dans le stock tout seul (quantité de l'élément, ou 1 ; emplacement de la référence ; date de l'élément) ;
-  - référence suivie sans ajout automatique : le panneau « Ajouter au stock » s'ouvre ;
+  - produit suivi avec ajout automatique : l'achat entre dans le stock tout seul (quantité de l'élément, ou 1 ; emplacement du produit ; date de l'élément) ;
+  - produit suivi sans ajout automatique : le panneau « Ajouter au stock » s'ouvre ;
   - décoché : ce que l'ajout automatique avait mis dans le stock en est retiré, sans trace dans l'historique ; ce qui a été ajouté par « Ajouter au stock » y reste.
-- Panneau « Ajouter au stock » (`StockPurchaseForm`, aussi par « Ajouter au stock… » sur un élément ou une sélection) : « Ce qui est acheté entre dans le stock ; les dates de péremption créent des lots. » Pour chaque élément : « Quantité » (celle de l'élément, ou 1), « Emplacement » (celui de la référence ; s'il est archivé, le premier emplacement non archivé), « Date de péremption » (celle de l'élément). Boutons « Plus tard » et « Ajouter au stock » (toast « Ajouté au stock. »). Les lignes à 0 sont ignorées.
-- Colonne « En stock » d'une liste d'achats : quantité en stock de la référence (tous ses articles).
+- Panneau « Ajouter au stock » (`StockPurchaseForm`, aussi par « Ajouter au stock… » sur un élément ou une sélection) : « Ce qui est acheté entre dans le stock ; les dates de péremption créent des lots. » Pour chaque élément : « Quantité » (celle de l'élément, ou 1), « Emplacement » (celui du produit ; s'il est archivé, le premier emplacement non archivé), « Date de péremption » (celle de l'élément). Boutons « Plus tard » et « Ajouter au stock » (toast « Ajouté au stock. »). Les lignes à 0 sont ignorées.
+- Colonne « En stock » d'une liste d'achats : quantité en stock du produit (tous ses articles).
 
 ## Lien avec les fiches et les listes à cocher
 
-- « Utiliser » une fiche (avec un multiplicateur) retire du stock les quantités de ses éléments consommables liés à une référence ; l'API renvoie ceux qui manquaient. Voir [Fiches](sheets.md).
+- « Utiliser » une fiche (avec un multiplicateur) retire du stock les quantités de ses éléments consommables liés à un produit ; l'API renvoie ceux qui manquaient. Voir [Fiches](sheets.md).
 - Cocher un élément consommable d'une liste à cocher retire sa quantité du stock ; décocher la rend.
 
 ## Tâches de fond

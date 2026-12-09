@@ -6,6 +6,7 @@ import { parseInput } from '../../graphql/errors';
 import { folderLabel, isInbox, selectableFolders, withImap, withMailbox } from './imap';
 import { DONE_KEYWORD, labelKeyword, messageIdsOf, takesKeywords, uidsByMessageIds } from './keywords';
 import { PAGE_SIZE, sortedUids, SUMMARY_FETCH, toSummary, type MailSummary } from './reader';
+import { labelOrder, storedMarks, type LabelOrder, type MailMarks } from './organize';
 import { activeIds, assertActive } from '../core/archive';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
@@ -111,7 +112,8 @@ export async function deleteSearch(id: string): Promise<void> {
  * @param {string} folder Folder path.
  * @param {string} folderName Folder name.
  * @param {MailSearchCriteria} criteria Criteria.
- * @param {ReadonlyMap<string, { labelIds: string[], done: boolean }>} marks Marks kept in Ordo for the account.
+ * @param {ReadonlyMap<string, MailMarks>} marks Marks kept in Ordo for the account.
+ * @param {LabelOrder} order Order of the flags.
  * @param {string[] | null} messageIds Message-IDs the mails must have (those of a project), or null.
  * @param {boolean} oldest Keeps the oldest mails instead of the latest ones.
  * @returns {Promise<MailSearchHit[]>} Mails found.
@@ -121,7 +123,8 @@ async function searchFolder(
   folder: string,
   folderName: string,
   criteria: MailSearchCriteria,
-  marks: ReadonlyMap<string, { labelIds: string[]; done: boolean }>,
+  marks: ReadonlyMap<string, MailMarks>,
+  order: LabelOrder,
   messageIds: string[] | null,
   oldest: boolean,
 ): Promise<MailSearchHit[]> {
@@ -170,7 +173,7 @@ async function searchFolder(
       if (!messageIds) kept = kept.slice(0, PER_FOLDER);
       const hits: MailSearchHit[] = [];
       if (!kept.length) return hits;
-      for await (const message of client.fetch(kept, SUMMARY_FETCH, { uid: true })) hits.push({ ...toSummary(message, keywords, marks), accountId, folder, folderName });
+      for await (const message of client.fetch(kept, SUMMARY_FETCH, { uid: true })) hits.push({ ...toSummary(message, keywords, marks, order), accountId, folder, folderName });
       // Attachments are seen in the structure of the mails.
       return criteria.attachments ? hits.filter((hit) => hit.hasAttachments) : hits;
     });
@@ -232,17 +235,18 @@ async function runSearch(criteria: MailSearchCriteria, page: number, sort: Searc
     select: { id: true },
   });
   const skipped = linked ? SKIPPED_FOR_PROJECT : SKIPPED;
+  const order = await labelOrder();
   const found = await Promise.all(
     accounts.map(async ({ id: accountId }) => {
       try {
-        const marks = new Map((await prisma.mailMark.findMany({ where: { accountId } })).map((mark) => [mark.messageId, mark]));
+        const marks = await storedMarks(accountId);
         const folders = await withImap(accountId, async (client) =>
           selectableFolders(await client.list())
             .filter((folder) => (criteria.scope === 'folder' ? folder.path === criteria.folder : criteria.scope === 'inbox' ? isInbox(folder.path) : !skipped.has(folder.specialUse ?? '')))
             .map((folder) => ({ path: folder.path, name: folderLabel(folder) })),
         );
         const hits: MailSearchHit[] = [];
-        for (const folder of folders) hits.push(...(await searchFolder(accountId, folder.path, folder.name, criteria, marks, linked ? (linkedIds.get(accountId) ?? []) : null, searchKeepsOldest(sort))));
+        for (const folder of folders) hits.push(...(await searchFolder(accountId, folder.path, folder.name, criteria, marks, order, linked ? (linkedIds.get(accountId) ?? []) : null, searchKeepsOldest(sort))));
         return hits;
       } catch (error) {
         console.warn('Dossier de recherche : boîte injoignable.', error);

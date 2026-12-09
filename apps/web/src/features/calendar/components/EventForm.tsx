@@ -11,7 +11,9 @@ import { addDays, eventHoursKept, eventHoursOn, formatDuration, readReminders, m
 import { Link } from 'react-router';
 import { useRef, useState, type ReactNode } from 'react';
 import { parisInstant, parisToday } from '../../../lib/dates';
-import { useAppForm, useFieldSave, formCallbacks, hasFieldError, nestedErrors } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
+import { formCallbacks, hasFieldError, nestedErrors } from '../../../lib/form';
 import { ProjectSelect } from '../../tasks/components/task-ui';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { calendarQueryKey, fetchEventExceptions, useCalendarCategories, useCalendarEventMutations, useCalendars, type CalendarEventPatch, type EventOccurrence, type CalendarEventScope, type EventExceptionsChange } from '../api';

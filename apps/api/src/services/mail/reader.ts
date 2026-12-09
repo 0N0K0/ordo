@@ -5,7 +5,7 @@ import { prisma } from '../../db';
 import { assertNotArchived } from '../core/archive';
 import { clientError, notFound } from '../../graphql/errors';
 import { folderLabel, INBOX, isInbox, isSelectable, selectableFolders, withImap, withMailbox } from './imap';
-import { findSpecialFolder, forgetMailComments, lostMailComments, trashFor } from './organize';
+import { findSpecialFolder, forgetMailComments, inLabelOrder, labelOrder, lostMailComments, storedMarks, trashFor, type LabelOrder, type MailMarks } from './organize';
 import { DONE_KEYWORD, keywordLabel, messageIdsOf, takesKeywords, uidsByMessageIds } from './keywords';
 import { sanitizeMailHtml } from './sanitize';
 
@@ -84,9 +84,9 @@ export interface MailView {
  * @param {string} folder Folder path.
  * @param {number} uid Message UID.
  * @param {string | null} messageId Message-ID.
- * @returns {Promise<{ labelIds: string[], done: boolean }>} Marks.
+ * @returns {Promise<MailMarks>} Marks.
  */
-async function messageMarks(accountId: string, folder: string, uid: number, messageId: string | null): Promise<{ labelIds: string[]; done: boolean }> {
+async function messageMarks(accountId: string, folder: string, uid: number, messageId: string | null): Promise<MailMarks> {
   const flags = await withImap(accountId, async (client) => {
     return withMailbox(client, folder, async () => {
       if (!takesKeywords(client)) return null;
@@ -94,8 +94,8 @@ async function messageMarks(accountId: string, folder: string, uid: number, mess
       return message ? [...(message.flags ?? [])] : [];
     });
   });
-  if (flags) return flagMarks(flags);
-  const mark = messageId ? await prisma.mailMark.findUnique({ where: { accountId_messageId: { accountId, messageId } } }) : null;
+  if (flags) return flagMarks(flags, await labelOrder());
+  const mark = messageId ? (await storedMarks(accountId, { messageId })).get(messageId) : undefined;
   return { labelIds: mark?.labelIds ?? [], done: mark?.done ?? false };
 }
 
@@ -153,7 +153,7 @@ export function bareMessageId(id: string | undefined | null): string | null {
  * @returns {Promise<MailFolder[]>} Folders.
  */
 export async function listFolders(accountId: string): Promise<MailFolder[]> {
-  const marks = new Map((await prisma.mailMark.findMany({ where: { accountId, done: true }, select: { messageId: true } })).map((mark) => [mark.messageId, true]));
+  const marks = await storedMarks(accountId, { done: true });
   return withImap(accountId, async (client) => {
     const folders: ListResponse[] = await client.list({ statusQuery: { unseen: true } });
     // Mails to do in each folder: without the done keyword, or without a done mark kept in Ordo.
@@ -266,23 +266,25 @@ export async function sortedUids(client: ImapFlow, uids: number[], sort: MailSor
 export const SUMMARY_FETCH = { uid: true, envelope: true, flags: true, bodyStructure: true, internalDate: true } as const;
 
 /**
- * Flags and done state of a mail read from its IMAP keywords.
+ * Flags and done state of a mail read from its IMAP keywords, its flags in the order of the flags.
  * @param {string[]} flags IMAP flags of the mail.
- * @returns {{ labelIds: string[], done: boolean }} Marks.
+ * @param {LabelOrder} order Order of the flags.
+ * @returns {MailMarks} Marks.
  */
-function flagMarks(flags: string[]): { labelIds: string[]; done: boolean } {
-  return { labelIds: flags.map(keywordLabel).filter((id): id is string => id !== null), done: flags.some((flag) => sameName(flag, DONE_KEYWORD)) };
+function flagMarks(flags: string[], order: LabelOrder): MailMarks {
+  return { labelIds: inLabelOrder(flags.map(keywordLabel).filter((id): id is string => id !== null), order), done: flags.some((flag) => sameName(flag, DONE_KEYWORD)) };
 }
 
 /**
  * Summary of a fetched message, with its flags and done state: its IMAP keywords, or the marks kept in Ordo.
  * @param {FetchMessageObject} message Message fetched with SUMMARY_FETCH.
  * @param {boolean} keywords Whether its folder takes keywords.
- * @param {ReadonlyMap<string, { labelIds: string[], done: boolean }>} marks Marks kept in Ordo, by Message-ID.
+ * @param {ReadonlyMap<string, MailMarks>} marks Marks kept in Ordo, by Message-ID.
+ * @param {LabelOrder} order Order of the flags (those of its keywords are shown in it).
  * @returns {MailSummary} Summary.
  */
-export function toSummary(message: FetchMessageObject, keywords: boolean, marks: ReadonlyMap<string, { labelIds: string[]; done: boolean }>): MailSummary {
-  const mark = keywords ? flagMarks([...(message.flags ?? [])]) : marks.get(bareMessageId(message.envelope?.messageId) ?? '');
+export function toSummary(message: FetchMessageObject, keywords: boolean, marks: ReadonlyMap<string, MailMarks>, order: LabelOrder): MailSummary {
+  const mark = keywords ? flagMarks([...(message.flags ?? [])], order) : marks.get(bareMessageId(message.envelope?.messageId) ?? '');
   return {
     labelIds: mark?.labelIds ?? [],
     done: mark?.done ?? false,
@@ -331,11 +333,11 @@ export async function listMessages(
       };
       let uids = ((await client.search(Object.keys(criteria).length ? criteria : { all: true }, { uid: true })) || []) as number[];
       // Without keywords, the marks kept in Ordo (by Message-ID).
-      const marks = new Map<string, { labelIds: string[]; done: boolean }>();
+      let marks = new Map<string, MailMarks>();
+      const order = keywords ? await labelOrder() : new Map<string, number>();
       let messageIds = new Map<number, string>();
       if (!keywords) {
-        const stored = await prisma.mailMark.findMany({ where: { accountId } });
-        for (const mark of stored) marks.set(mark.messageId, mark);
+        marks = await storedMarks(accountId);
         if (state !== 'all' && uids.length) {
           messageIds = await messageIdsOf(client, uids);
           uids = uids.filter((uid) => (marks.get(messageIds.get(uid) ?? '')?.done ?? false) === (state === 'done'));
@@ -347,7 +349,7 @@ export async function listMessages(
       if (pageUids.length === 0) return { messages: [], total: uids.length };
       const messages: MailSummary[] = [];
       const fetched: AsyncGenerator<FetchMessageObject, false | void> = client.fetch(pageUids, SUMMARY_FETCH, { uid: true });
-      for await (const message of fetched) messages.push(toSummary(message, keywords, marks));
+      for await (const message of fetched) messages.push(toSummary(message, keywords, marks, order));
       // In the order of the page.
       const rank = new Map(pageUids.map((uid, index) => [uid, index]));
       messages.sort((a, b) => (rank.get(a.uid) ?? 0) - (rank.get(b.uid) ?? 0));

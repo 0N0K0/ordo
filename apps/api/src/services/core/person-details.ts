@@ -1,7 +1,8 @@
-import { normalizedReminders, personDetailsChangesSchema, type ReminderFields } from '@ordo/shared';
+import { normalizedReminders, personDetailsChangesSchema, readEmails, readPhones, readReminders, type LostPersonDetails, type Phone, type ReminderFields } from '@ordo/shared';
 import type { z } from 'zod';
 import { parseInput } from '../../graphql/errors';
 import { toJson } from './json';
+import type { Prisma } from '../../generated/prisma/client';
 
 /** Details of a person as GraphQL takes them: any field may be omitted (left unchanged) or null. */
 export interface PersonDetailsFields {
@@ -46,6 +47,9 @@ export interface StoredPersonDetails {
   phones: unknown;
 }
 
+/** Details of a row emptied (Prisma data): one person, one place of its details. */
+export const EMPTY_PERSON_DETAILS = { birthDate: null, birthdayReminders: toJson([]), emails: toJson([]), phones: toJson([]) };
+
 /**
  * Details of a person moved from one row to another (a member become a relation, or the reverse): the data written on
  * the row they go to, and on the row they leave (emptied: one person, one place of its details).
@@ -55,6 +59,53 @@ export interface StoredPersonDetails {
 export function movedPersonDetails(row: StoredPersonDetails) {
   return {
     moved: { birthDate: row.birthDate, birthdayReminders: toJson(row.birthdayReminders ?? []), emails: toJson(row.emails ?? []), phones: toJson(row.phones ?? []) },
-    emptied: { birthDate: null, birthdayReminders: toJson([]), emails: toJson([]), phones: toJson([]) },
+    emptied: EMPTY_PERSON_DETAILS,
   };
+}
+
+/** What a member is linked to, with the details it already has: a relation (all of them), a contact (its single email, its phones). */
+export type DetailsTarget = { kind: 'RELATION'; row: StoredPersonDetails } | { kind: 'CONTACT'; email: string | null; phones: unknown };
+
+/**
+ * Details of a member linked to a relation or a contact: each one moves there when it has none of its own (birth
+ * date: none; reminders, email addresses, phones: each list when the target's is empty; a contact takes the first
+ * address as its single email when it has none, without its label: a contact's email has none); the others are lost
+ * (the target has its own, or cannot hold them: a contact has no birth date, no reminders, a single email). The
+ * member's row is then emptied (`EMPTY_PERSON_DETAILS`).
+ * @param {StoredPersonDetails} member Details stored on the member's row.
+ * @param {DetailsTarget} target Relation or contact linked.
+ * @returns {{ relation: object, contact: { email?: string, phones?: Phone[] }, lost: LostPersonDetails | null }} Prisma
+ * data of a relation, changes of a contact (only what moves, empty for the other kind), and what is lost (null: nothing).
+ */
+export function linkedPersonDetails(member: StoredPersonDetails, target: DetailsTarget) {
+  const reminders = readReminders(member.birthdayReminders);
+  const emails = readEmails(member.emails);
+  const phones = readPhones(member.phones);
+  const lost: LostPersonDetails = { birthDate: null, birthdayReminders: 0, emails: [], phones: [] };
+  const relation: { birthDate?: string; birthdayReminders?: Prisma.InputJsonValue; emails?: Prisma.InputJsonValue; phones?: Prisma.InputJsonValue } = {};
+  const contact: { email?: string; phones?: Phone[] } = {};
+  const row = target.kind === 'RELATION' ? target.row : null;
+  if (member.birthDate) {
+    if (row && !row.birthDate) relation.birthDate = member.birthDate;
+    else lost.birthDate = member.birthDate;
+  }
+  if (reminders.length) {
+    if (row && !readReminders(row.birthdayReminders).length) relation.birthdayReminders = toJson(reminders);
+    else lost.birthdayReminders = reminders.length;
+  }
+  if (emails.length) {
+    const addresses = emails.map((email) => email.address);
+    if (row && !readEmails(row.emails).length) relation.emails = toJson(emails);
+    else if (target.kind === 'CONTACT' && !target.email) {
+      contact.email = addresses[0];
+      lost.emails = addresses.slice(1);
+    } else lost.emails = addresses;
+  }
+  if (phones.length) {
+    if (row && !readPhones(row.phones).length) relation.phones = toJson(phones);
+    else if (target.kind === 'CONTACT' && !readPhones(target.phones).length) contact.phones = phones;
+    else lost.phones = phones.map((phone) => phone.number);
+  }
+  const anyLost = lost.birthDate !== null || lost.birthdayReminders > 0 || lost.emails.length > 0 || lost.phones.length > 0;
+  return { relation, contact, lost: anyLost ? lost : null };
 }

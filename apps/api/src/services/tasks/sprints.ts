@@ -2,7 +2,7 @@ import { addDays, formatDay, groupBy, markdownSchema, parseDay, sprintSchema } f
 import { prisma } from '../../db';
 import type { Sprint } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
-import { assertNotArchived, assertActive, refuseArchived } from '../core/archive';
+import { assertNotArchived, assertActive, assertParentsActive, refuseArchived } from '../core/archive';
 import { findOrNotFound, deleteOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
 import { automated } from './task-automation-engine';
@@ -71,11 +71,13 @@ export const updateSprint = automated(async function updateSprint(id: string, ch
 });
 
 /**
- * Deletes a sprint; its tasks simply leave it.
+ * Deletes a sprint, even archived; its tasks simply leave it. Refused for a sprint of an archived project (read only
+ * with it).
  * @param {string} id Sprint id.
  * @returns {Promise<void>}
  */
 export const deleteSprint = automated(async function deleteSprint(id: string): Promise<void> {
+  await assertParentsActive(prisma.sprint, [id], 'project');
   await deleteOrNotFound(prisma.sprint, id, 'Sprint');
 });
 

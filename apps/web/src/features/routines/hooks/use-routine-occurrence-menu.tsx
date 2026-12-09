@@ -4,8 +4,8 @@ import { rowMenuEntry } from '../../../components/data-table/selection/selection
 import { useCountdownMenuEntries } from '../../countdowns/hooks/use-saved-countdowns';
 import { useRoutinesData, type Routine, type RoutineOccurrence } from '../api';
 import { useRoutineRowsActions } from '../components/RoutineBulkBar';
-import { addSubRoutineEntry, openRoutineForm } from '../lib/open-routine-form';
-import { openRoutineMove } from '../lib/open-routine-move';
+import { addSubRoutineEntry, openRoutineForm } from '../components/open-routine-form';
+import { openRoutineMove } from '../components/open-routine-move';
 import { routineCountdownItem } from '../lib/routine-countdowns';
 import { dueDayOf, movableOccurrence, moveTo, occurrenceBoundByParent } from '../lib/routine-format';
 import { parentExceptionAction } from '../../../components/recurrence/exceptions';

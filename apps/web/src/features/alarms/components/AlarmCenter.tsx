@@ -1,20 +1,20 @@
 import { birthdayRingOf, calendarRingPage, DEFAULT_RING_SETTINGS, readRingSettings, routineRingOf, routinesRingPage, type RingPage } from '@ordo/shared';
 import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
-import { ringBirthdayReminders, ringEphemerisReminders } from '../lib/ring-calendar';
+import { ringBirthdayReminders, ringEphemerisReminders } from './ring-calendar';
 import { usePersonOpener } from '../../calendar/hooks/use-person-opener';
-import { openRoutineTick } from '../../routines/lib/open-routine-tick';
+import { openRoutineTick } from '../../routines/components/open-routine-tick';
 import type { Routine } from '../../routines/api';
 import { useAlarmMutations, type Alarm } from '../api';
 import { useRingSources } from '../hooks/use-ring-sources';
-import { configureRinging, loadRings, refreshRestoredRings, type KeptRing } from '../lib/ringing';
+import { configureRinging, loadRings, refreshRestoredRings, type KeptRing } from './ringing';
 import { listenToPushes } from '../lib/push';
 import { useMe } from '../../auth/api';
 import { useWorkspaces } from '../../workspaces/api';
 import { switchWorkspace } from '../../workspaces/lib/switch';
 import { unlockAudioOnGesture } from '../../../lib/alarm-sound';
 import { dueAlarms, ringAlarm, ringReminders, ringTaskReminders, type RingLink } from './ring';
-import { markDoneAction, ringRoutineReminders } from '../lib/ring-routines';
+import { markDoneAction, ringRoutineReminders } from './ring-routines';
 import { alarmTarget } from '../lib/alarm-labels';
 import { useCountdownRinger } from '../../countdowns/hooks/use-countdown-ringer';
 

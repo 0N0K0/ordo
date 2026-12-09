@@ -3,7 +3,8 @@ import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { TaskProgress } from './TaskProgress';
 import { SubSection } from '../../../components/page/SubSection';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { useAppForm, useFieldSave } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { DetailSkeleton } from '../../../components/feedback/Skeletons';

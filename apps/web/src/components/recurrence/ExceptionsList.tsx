@@ -1,7 +1,8 @@
 import { Stack, Text } from '@mantine/core';
 import { ArrowCounterClockwiseIcon, ArrowSquareOutIcon } from '@phosphor-icons/react';
 import { ActionButton } from '../actions/ActionButton';
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
+import { useScrollIntoView } from '../../hooks/use-scroll-into-view';
 import { ExceptionsFocusContext, OpenedExceptionContext } from './exceptions-focus';
 import { IconAction } from '../actions/IconAction';
 import { DateField } from '../inputs/DateField';
@@ -61,12 +62,7 @@ export function ExceptionsList({ entries, add, footer, emptyText = 'Aucune excep
   const { shown, more } = useFoldedExceptions(entries);
   // Opened by « Modifier les exceptions »: the list scrolls into view once the modal shows it.
   const focused = useContext(ExceptionsFocusContext);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!focused) return;
-    const timer = window.setTimeout(() => root.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 0);
-    return () => window.clearTimeout(timer);
-  }, [focused]);
+  const root = useScrollIntoView<HTMLDivElement>(focused, 'start');
   /**
    * Whether an exception is unfolded.
    * @param {string} key Its key.

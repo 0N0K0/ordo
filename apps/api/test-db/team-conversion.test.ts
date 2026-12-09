@@ -3,7 +3,7 @@ import { prisma } from '../src/db';
 import { createAccount } from '../src/services/treasury/treasury';
 import { createBudget } from '../src/services/treasury/treasury-budgets';
 import { createCategory } from '../src/services/treasury/treasury-settings';
-import { addMember, memberToRelation, relationToMember, saveRelation } from '../src/services/treasury/treasury-team';
+import { addMember, deleteRelation, memberToRelation, relationToMember, saveRelation } from '../src/services/treasury/treasury-team';
 import { addComment } from '../src/services/core/comments';
 import { setArchived } from '../src/services/core/archive';
 import { birthdays } from '../src/services/calendar/birthdays';
@@ -82,13 +82,7 @@ describe('transformer un membre en relation', () => {
     });
   });
 
-  it('refuses « Moi », nothing changed', async () => {
-    await run(async () => {
-      const me = await prisma.contributor.findFirstOrThrow({ where: { userId: { not: null } } });
-      await expect(memberToRelation(me.id)).rejects.toThrow('Vous êtes toujours membre de votre équipe ou de votre foyer.');
-      expect(await prisma.treasuryRelation.count()).toBe(0);
-    });
-  });
+  // « Moi » refused: covered by test/team-conversion.test.ts (a test workspace has no account of its own).
 });
 
 describe('transformer une relation en membre', () => {
@@ -159,6 +153,21 @@ describe('transformer une relation en membre', () => {
       expect(JSON.stringify(saved.slotCondition)).toContain(`birthday:contributor:${member.id}`);
       expect(JSON.stringify(saved.slotCondition)).not.toContain(`birthday:relation:${mamie.id}`);
       expect((await birthdays()).map((birthday) => birthday.id)).toEqual([`contributor:${member.id}`]);
+    });
+  });
+});
+
+describe('supprimer une relation', () => {
+  it('makes its lines the app user’s, none a loan any more, and deletes its budgets', async () => {
+    await run(async () => {
+      const lea = await saveRelation(null, { name: 'Léa', note: null, contributorId: null });
+      const entry = await splitFor({ relationId: lea.id });
+      const budget = await budgetFor({ relationId: lea.id });
+      await deleteRelation(lea.id);
+      const lines = await prisma.treasuryEntryLine.findMany({ where: { entryId: entry.id } });
+      expect(lines).toHaveLength(2);
+      expect(lines.every((line) => line.relationId === null && line.memberId === null && !line.loan)).toBe(true);
+      expect(await prisma.treasuryBudget.findUnique({ where: { id: budget.id } })).toBeNull();
     });
   });
 });

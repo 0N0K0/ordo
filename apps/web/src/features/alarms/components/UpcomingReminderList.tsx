@@ -6,7 +6,7 @@ import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { ListCard } from '../../../components/items/ListCard';
 import * as fmt from '../../../lib/format';
 import { useUpcomingReminders } from '../hooks/use-upcoming-reminders';
-import { openReminderPanel } from '../lib/open-reminder-panel';
+import { openReminderPanel } from './open-reminder-panel';
 import { upcomingDueText } from '../lib/upcoming-reminders';
 import { UpcomingKindIcon } from './UpcomingKindIcon';
 

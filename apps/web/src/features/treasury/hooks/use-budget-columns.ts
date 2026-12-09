@@ -5,7 +5,7 @@ import { memberOrRelationKey, personKey, ME_KEY } from '../../../components/peop
 import { meName, personName } from '../../../components/people/people-options';
 import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
-import { commentColumn } from '../../comments/lib/comment-column';
+import { commentColumn } from '../../comments/components/comment-column';
 import { useTreasurySettings, type BudgetReportRow, type TreasuryBudget } from '../api';
 import { categoriesColumn, categoryPaths } from '../lib/categories';
 import { contextColumn } from '../lib/contexts';

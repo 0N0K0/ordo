@@ -43,7 +43,7 @@ import { notifyError, notifySuccess, onMutationError } from '../../../lib/notify
 import { useLibrary, useLibraryMutations, useLibraryOptimism, zipUrl, type DocumentFolder, type LibraryDocument } from '../api';
 import { folderPaths, folderSubtree } from '../lib/folders';
 import { DocumentForm, FolderNameForm, LinkForm, MoveForm } from '../components/LibraryForms';
-import { openFile } from '../../files/lib/open-file';
+import { openFile } from '../../files/components/open-file';
 import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { dndId, libraryCollision } from '../lib/library-dnd';
@@ -62,7 +62,7 @@ import { DataTableHeader } from '../../../components/data-table/table/DataTableH
 import tableClasses from '../../../components/data-table/table/DataTable.module.css';
 import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
-import { commentColumn } from '../../comments/lib/comment-column';
+import { commentColumn } from '../../comments/components/comment-column';
 import { SelectionBar } from '../../../components/data-table/selection/SelectionBar';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { GroupFooter, TableFooter } from '../../../components/data-table/table/TableFooter';

@@ -1,4 +1,4 @@
-import type { NewStockItemInput, ProductStockInput, ShoppingDeliveryInput, ShoppingOrderInput, StockCountInput, StockLocationInput, StockMoveInput, StockPurchaseInput } from '@ordo/shared';
+import type { NewStockItemInput, ProductStockInput, ShoppingDeliveryInput, StockItemInput, ShoppingOrderInput, StockCountInput, StockLocationInput, StockMoveInput, StockPurchaseInput } from '@ordo/shared';
 import { touchedKeys, useInvalidatingMutation } from '../../../api/mutation';
 import { deliveryTouchedKeys } from '../../shopping/lib/touched-keys';
 import { replacedById } from '../../../lib/sets';
@@ -129,7 +129,7 @@ const CreateItem = graphql(`
   }
 `);
 const UpdateItem = graphql(`
-  mutation UpdateStockItem($id: ID!, $input: StockItemInput!) {
+  mutation UpdateStockItem($id: ID!, $input: StockItemPatch!) {
     updateStockItem(id: $id, input: $input)
   }
 `);
@@ -154,7 +154,7 @@ const RecordCount = graphql(`
   }
 `);
 const SetProductStock = graphql(`
-  mutation SetProductStock($id: ID!, $input: ProductStockInput!) {
+  mutation SetProductStock($id: ID!, $input: ProductStockPatch!) {
     setProductStock(id: $id, input: $input)
   }
 `);
@@ -256,12 +256,14 @@ export function useStockMutations() {
     moveLocation: useStockMutation(async (variables: { id: string; parentId: string | null; index: number }) => (await execute(MoveLocation, variables)).moveStockLocation),
     deleteLocation: useStockMutation(async (id: string) => (await execute(DeleteLocation, { id })).deleteStockLocation),
     createItem: useStockMutation(async (input: NewStockItemInput) => (await execute(CreateItem, { input })).createStockItem),
-    updateItem: useStockMutation(async (variables: { id: string; input: NewStockItemInput }) => (await execute(UpdateItem, variables)).updateStockItem),
+    // Some fields of an item (its quantities stay as they are).
+    updateItem: useStockMutation(async (variables: { id: string; input: Partial<StockItemInput> }) => (await execute(UpdateItem, variables)).updateStockItem),
     deleteItem: useStockMutation(async (id: string) => (await execute(DeleteItem, { id })).deleteStockItem),
     move: useStockMutation(async (input: StockMoveInput) => (await execute(MoveStock, { input })).moveStock),
     setLotExpiry: useStockMutation(async (variables: { id: string; expiresAt: string | null }) => (await execute(SetLotExpiry, variables)).setStockLotExpiry),
     recordCount: useStockMutation(async (input: StockCountInput) => (await execute(RecordCount, { input })).recordStockCount),
-    setProductStock: useStockMutation(async (variables: { id: string; input: ProductStockInput }) => (await execute(SetProductStock, variables)).setProductStock),
+    // Some stock settings of a reference.
+    setProductStock: useStockMutation(async (variables: { id: string; input: Partial<ProductStockInput> }) => (await execute(SetProductStock, variables)).setProductStock),
     addPurchase: useStockMutation(async (input: StockPurchaseInput) => (await execute(AddPurchase, { input })).addStockPurchase),
     setOrder: useStockMutation(async (variables: { listId: string; input: ShoppingOrderInput }) => (await execute(SetOrder, variables)).setShoppingOrder),
     createDelivery: useStockMutation(async (variables: { listId: string; input: ShoppingDeliveryInput }) => (await execute(CreateDelivery, variables)).createShoppingDelivery),

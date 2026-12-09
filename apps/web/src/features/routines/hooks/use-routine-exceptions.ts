@@ -1,7 +1,7 @@
 import type { ExceptionEntry } from '../../../components/recurrence/ExceptionsList';
 import { ON_ERROR } from '../../../lib/notify';
 import { useRoutineMutations, useRoutinesData, type Routine } from '../api';
-import { openRoutineForm } from '../lib/open-routine-form';
+import { openRoutineForm } from '../components/open-routine-form';
 import { bindsHeirs, exceptionKey, writtenFromList } from '@ordo/shared';
 import { inheritedExceptionLine, parentExceptionAction } from '../../../components/recurrence/exceptions';
 import { inheritedRoutineExceptionsOf, isInheritedException, movesOf, routineMoveLine } from '../lib/routine-format';

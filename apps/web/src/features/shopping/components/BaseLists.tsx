@@ -17,7 +17,9 @@ import { shoppingBaseListLabelSchema } from '@ordo/shared';
 import { ListBulletsIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 
 import { z } from 'zod';
-import { archiveEntry, useSetArchived, useArchivedToggle } from '../../../lib/archive';
+import { archiveEntry } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
+import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ON_ERROR } from '../../../lib/notify';

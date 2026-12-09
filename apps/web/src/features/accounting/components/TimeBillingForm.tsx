@@ -20,7 +20,7 @@ import { parisDay } from '../../../lib/dates';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { vatRateOptions } from '../lib/labels';
-import { BILLING_COLUMNS } from '../lib/accounting-columns';
+import { BILLING_COLUMNS } from './accounting-columns';
 import { StackedLines } from '../../../components/data-table/cells/StackedValues';
 import { unarchived } from '../../../lib/archive';
 

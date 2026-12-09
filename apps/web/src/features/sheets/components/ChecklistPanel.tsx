@@ -2,7 +2,7 @@ import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { plural, countOf } from '../../../lib/text';
 import { Stack, Text } from '@mantine/core';
-import { ArrowCounterClockwiseIcon, ClipboardTextIcon, PlusIcon, TrashIcon } from '@phosphor-icons/react';
+import { ArrowCounterClockwiseIcon, ClipboardTextIcon, PlusIcon } from '@phosphor-icons/react';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { EditableNumber, EditableText, EditableMarkdown } from '../../../components/data-table/cells/EditableCells';
@@ -19,7 +19,8 @@ import { ON_ERROR } from '../../../lib/notify';
 import { useShoppingData } from '../../shopping/api';
 import { useChecklist, useSheetMutations, type ChecklistItem, type SheetOwner } from '../api';
 import { SheetLinksField } from './SheetLinksField';
-import { deleteRowsAction } from '../../../components/data-table/selection/selection-actions';
+import { deleteRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
+import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { SheetPicker } from './SheetPicker';
 import { CHECKLIST_DONE_STATES, useChecklistColumns } from '../hooks/use-sheet-columns';
@@ -48,30 +49,31 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
   const view = useDataView({ tableKey: 'checklist', getKey: (item) => item.id, columns, rows: list?.items ?? [], title: 'Liste à cocher' });
 
   /**
-   * Saves a change of an item (its other fields kept).
+   * Saves a change of an item: its tick, or the fields changed only.
    * @param {ChecklistItem} item Item.
    * @param {ItemChange} change Change.
    * @returns {void}
    */
-  const saveItem = (item: ChecklistItem, change: ItemChange) => {
-    if (change.checked !== undefined) return mutations.setChecked.mutate({ ids: [item.id], checked: change.checked }, ON_ERROR);
-    if (!Object.keys(change).length) return;
-    mutations.updateChecklistItem.mutate(
-      {
-        id: item.id,
-        input: {
-          productId: item.productId ?? null,
-          label: item.label,
-          categoryId: item.categoryId ?? null,
-          quantity: item.quantity ?? null,
-          unitId: item.unitId ?? null,
-          note: item.note ?? null,
-          consumable: item.consumable,
-          ...change,
-        },
-      },
-      ON_ERROR,
-    );
+  const saveItem = (item: ChecklistItem, { checked, ...fields }: ItemChange) => {
+    if (checked !== undefined) return mutations.setChecked.mutate({ ids: [item.id], checked }, ON_ERROR);
+    if (Object.keys(fields).length) mutations.updateChecklistItem.mutate({ id: item.id, input: fields }, ON_ERROR);
+  };
+  /**
+   * « Retirer » of items, on one row or a selection, confirmed: their ticks are lost, what they took from the stock goes back.
+   * @param {readonly ChecklistItem[]} rows Items.
+   * @param {() => void} [clear] Clears the selection once done. Optional.
+   * @returns {SelectionAction} Action.
+   */
+  const removeItemsAction = (rows: readonly ChecklistItem[], clear: () => void = () => {}): SelectionAction => {
+    const one = rows.length === 1;
+    return deleteRowsAction(rows, {
+      label: 'Retirer',
+      title: one ? 'Retirer l’élément' : 'Retirer les éléments',
+      risks: `${one ? `« ${rows[0].label} »` : countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste à cocher, avec ${plural(rows.length, 'sa coche', 'leurs coches')} ; ce qu’${plural(rows.length, 'il avait', 'ils avaient')} sorti du stock y sera rendu.`,
+      remove: (item) => mutations.removeChecklistItem.mutateAsync(item.id),
+      done: one ? 'Élément retiré.' : `${countOf(rows.length, 'élément')} ${plural(rows.length, 'retiré')}.`,
+      clear,
+    });
   };
   const cellLabelOf = bulkCellLabels(view, (item) => item.label);
   const bulk = bulkSaver<ChecklistItem, ItemChange>(view, saveItem);
@@ -131,14 +133,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
         verticalSpacing={4}
         selectionLabel={(count) => selectedLabel(count, ['élément', 'éléments'], false)}
         selectionActions={(rows, clear) => [
-          deleteRowsAction(rows, {
-            label: 'Retirer',
-            title: 'Retirer les éléments',
-            risks: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste à cocher.`,
-            remove: (item) => mutations.removeChecklistItem.mutateAsync(item.id),
-            done: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'retiré')}.`,
-            clear,
-          }),
+          removeItemsAction(rows, clear),
         ]}
         bar={{ searchLabel: 'Rechercher (élément, description)' }}
         getKey={(item) => item.id}
@@ -166,9 +161,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
             </StackedValues>
           ),
         })}
-        actions={(item) => (
-          <RowActions name={item.label} items={[{ label: 'Retirer', icon: <TrashIcon aria-hidden />, danger: true, onClick: () => mutations.removeChecklistItem.mutate(item.id, ON_ERROR) }]} />
-        )}
+        actions={(item) => <RowActions name={item.label} items={[rowMenuEntry(removeItemsAction([item]))]} />}
         addRow={(group) => {
           // In a group, the item takes its value (its category, unit…); none where it cannot be given.
           const fields = group && view.groupColumn ? itemGroupFields(view.groupColumn.id, group.key) : {};

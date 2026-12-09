@@ -1,7 +1,7 @@
 import { countdownRingKey, countdownRingText, isRingtone, recordRingAgain, RING_LATE_MS } from '@ordo/shared';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { claim, openRingTarget, startRinging, type RingLink } from '../../alarms/lib/ringing';
+import { claim, openRingTarget, startRinging, type RingLink } from '../../alarms/components/ringing';
 import { countdownsQueryKey, sendCountdownRung, useCountdowns, type Countdown } from '../api';
 
 /** Wait before the ring of a timer the API did not record is recorded again (a device clock ahead of the server's). */

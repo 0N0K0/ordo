@@ -157,7 +157,8 @@ export async function saveRelation(id: string | null, input: RelationChanges, se
 }
 
 /**
- * Deletes a relation: its budgets go with it, its lines become the app user's.
+ * Deletes a relation, in one transaction: its budgets go with it, its lines become the app user's and stop being loans
+ * (a loan is always with a relation: the check "TreasuryEntryLine_loan_relation_check" of the migrations).
  * @param {string} id Relation.
  * @param {PeopleChangeSettler} [settle] Run once found, before it is deleted (its birthday goes). Optional. Default = none.
  * @returns {Promise<void>}
@@ -165,7 +166,10 @@ export async function saveRelation(id: string | null, input: RelationChanges, se
 export async function deleteRelation(id: string, settle: PeopleChangeSettler = NO_PEOPLE_SETTLER): Promise<void> {
   await assertExists(prisma.treasuryRelation, id, 'Relation');
   const after = await settle(personChange('relation', id, null));
-  await deleteOrNotFound(prisma.treasuryRelation, id, 'Relation');
+  await inTransaction(async () => {
+    await prisma.treasuryEntryLine.updateMany({ where: { relationId: id, loan: true }, data: { loan: false } });
+    await deleteOrNotFound(prisma.treasuryRelation, id, 'Relation');
+  });
   await after();
 }
 

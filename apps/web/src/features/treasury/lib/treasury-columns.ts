@@ -7,12 +7,13 @@ import { memberOrRelationKey, personKey, ME_KEY } from '../../../components/peop
 import { meName, personName, type RelationWords } from '../../../components/people/people-options';
 import * as fmt from '../../../lib/format';
 import { IMPORTED_LOOK } from '../../accounting/lib/labels';
-import { commentColumn } from '../../comments/lib/comment-column';
+import { commentColumn } from '../../comments/components/comment-column';
 import type { ForecastEntry, ProjectionItem, TreasuryEntry } from '../api';
 import { categoriesColumn } from './categories';
 import { contextColumn } from './contexts';
-import { entryFieldColumns } from './entry-columns';
-import type { AnyEntry, EntryEnv } from './entry-env';
+import { entryFieldColumns } from '../components/entry-columns';
+import type { AnyEntry } from './entry-env';
+import type { EntryEnv } from '../hooks/use-entry-env';
 import type { LineValues } from './lines';
 import { POINTED_STATES } from './pointing';
 import { realizedForecastText } from './realizations';

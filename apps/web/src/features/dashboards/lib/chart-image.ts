@@ -26,7 +26,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Le diagramme n’a pas pu être converti en image.'));
+    image.onerror = () => reject(new Error('Le graphique n’a pas pu être converti en image.'));
     image.src = url;
   });
 }
@@ -82,7 +82,7 @@ export function chartSizeFor(frame: { width: number; height: number }, legendIte
  */
 export async function chartPng(container: HTMLElement, title: string, legend: ChartSeries[], options: { scheme?: ExportScheme; frame?: { width: number; height: number } } = {}): Promise<string> {
   const svg = container.querySelector<SVGSVGElement>('svg.recharts-surface');
-  if (!svg) throw new Error('Rien à exporter : le diagramme est vide.');
+  if (!svg) throw new Error('Rien à exporter : le graphique est vide.');
   const { width, height } = svg.getBoundingClientRect();
   const copy = svg.cloneNode(true) as SVGSVGElement;
   // Styles, page colors and legend colors are read at once (in the scheme asked).

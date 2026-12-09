@@ -10,7 +10,8 @@ import { ActionButton } from '../../../components/actions/ActionButton';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { BlockSkeleton, DetailSkeleton } from '../../../components/feedback/Skeletons';
 
-import { useEntryCellSave, useEntryDuplicate } from '../lib/entry-values';
+import { useEntryCellSave } from '../hooks/use-entry-cell-save';
+import { useEntryDuplicate } from '../hooks/use-entry-duplicate';
 
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { Anchor, Badge, Button, ColorSwatch, Group, Popover, SegmentedControl, Select, SimpleGrid, Stack, Text, useMantineTheme } from '@mantine/core';
@@ -18,7 +19,8 @@ import { MonthPicker, YearPicker } from '@mantine/dates';
 import { addDays, CALENDAR_SCALE_OPTIONS, mapById, calendarEnd, type CalendarScale, calendarStart, shiftCalendar, sumOf } from '@ordo/shared';
 import { ArrowsSplitIcon, BankIcon, CalendarPlusIcon, CheckIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { archiveEntry, useSetArchived, unarchived } from '../../../lib/archive';
+import { archiveEntry, unarchived } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { DataTable } from '../../../components/data-table/table/DataTable';
@@ -40,11 +42,12 @@ import {
 import { periodName } from '../../../lib/periods';
 import { EntriesPanel } from '../components/EntriesPanel';
 import { DetailsToggle } from '../components/entry-cells';
-import { entryFieldCells } from '../lib/entry-columns';
+import { entryFieldCells } from '../components/entry-columns';
 import { forecastColumns, type ForecastRow } from '../lib/treasury-columns';
 import { forecastTotals } from '../lib/forecast-totals';
 import { inOutSummary } from '../../../components/money/money-totals';
-import { useEntryEnv, type EntrySave } from '../lib/entry-env';
+import { useEntryEnv } from '../hooks/use-entry-env';
+import { type EntrySave } from '../lib/entry-env';
 import { bulkCellLabels, bulkSaver, changeOf } from '../../../components/data-table/selection/bulk-edit';
 import type { EntryValues } from '../lib/entry-values';
 import { EntryLinesTable } from '../components/EntryLinesTable';
@@ -63,7 +66,7 @@ import { SignedAmount, SignedAmountCell } from '../../../components/money/Signed
 import { signedColor } from '../../../components/money/signed-text';
 import { useDeleteEntries, useDeleteForecastOccurrence } from '../hooks/use-delete-entries';
 import { useSplitMoves } from '../hooks/use-split-moves';
-import { compensationEntry } from '../lib/open-compensation';
+import { compensationEntry } from '../components/open-compensation';
 import { RealizeForm } from '../components/RealizeForm';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { useRecurringInvoices } from '../../accounting/api/documents';

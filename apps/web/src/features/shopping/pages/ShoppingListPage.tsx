@@ -9,7 +9,6 @@ import { PageHeader } from '../../../components/page/PageHeader';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
-import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { Anchor, Badge, Group, Stack, Text } from '@mantine/core';
 
 import {
@@ -22,7 +21,6 @@ import {
   ClipboardTextIcon,
   PlusIcon,
   ShoppingCartIcon,
-  TrashIcon,
   TruckIcon,
   EyeIcon,
 } from '@phosphor-icons/react';
@@ -36,7 +34,7 @@ import { TaskRef } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useShoppingData, useShoppingLists, useShoppingMutations, type ShoppingList } from '../api';
 import { shoppingTotal } from '../lib/export';
-import { openShoppingForm } from '../lib/open-shopping-form';
+import { openShoppingForm } from '../components/open-shopping-form';
 import { ListActionsMenu } from '../components/ListActions';
 import { SheetPicker } from '../../sheets/components/SheetPicker';
 import { useSheetMutations } from '../../sheets/api';
@@ -55,7 +53,8 @@ import { useProductStock, useStockMutations } from '../../stock/api';
 import { bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { EditableSelect } from '../../../components/data-table/cells/EditableCells';
 import * as fmt from '../../../lib/format';
-import { deleteRowsAction } from '../../../components/data-table/selection/selection-actions';
+import { deleteRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
+import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { Comments } from '../../comments/components/Comments';
 import { DetailHeader } from '../../../components/page/DetailHeader';
@@ -71,7 +70,8 @@ const LIST_VIEWS: FirstTableView[] = [
 /**
  * Page of a shopping list: its items (grouped by category at first, as its view says), ticked as bought (their products of the base list
  * follow), products of the base list or other items added, the estimated total; its task and the treasury entry
- * paying it; copy, export, store mode, closing, archive and deletion. Closed or archived, it is read only.
+ * paying it; copy, export, store mode, closing, archive and deletion. Closed or archived, it is read only; archived,
+ * nothing of it is added to the stock.
  * @returns {JSX.Element} Page.
  */
 export function ShoppingListPage() {
@@ -136,6 +136,30 @@ export function ShoppingListPage() {
   const spent = shoppingTotal(list.items.filter((item) => item.purchasedAt));
   // Its required items (the optional ones apart).
   const { bought, total: required } = shoppingProgress(list.items);
+
+  /**
+   * « Retirer de la liste » of items, on one row or a selection, confirmed: what is noted on them is lost, an item of
+   * no reference is deleted for good (a product of a reference stays in it, to be added again).
+   * @param {readonly ShoppingItem[]} rows Items.
+   * @param {() => void} [clear] Clears the selection once done. Optional.
+   * @returns {SelectionAction} Action.
+   */
+  const removeItemsAction = (rows: readonly ShoppingItem[], clear: () => void = () => {}): SelectionAction => {
+    const one = rows.length === 1;
+    const noted = '(achat, prix, date de péremption, livraison, fiches d’où il vient)';
+    return deleteRowsAction(rows, {
+      label: 'Retirer de la liste',
+      title: one ? 'Retirer l’élément' : 'Retirer les éléments',
+      risks: one
+        ? rows[0].productId
+          ? `« ${rows[0].label} » sera retiré de la liste, avec ce qui y est noté ${noted} ; il reste dans sa référence.`
+          : `« ${rows[0].label} » n’est dans aucune référence : il sera supprimé définitivement.`
+        : `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste, avec ce qui y est noté ${noted} ; ceux qui ne sont dans aucune référence seront supprimés définitivement.`,
+      remove: (item) => mutations.deleteItem.mutateAsync({ id: item.id }),
+      done: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'retiré')}.`,
+      clear,
+    });
+  };
 
   return (
     <Stack gap="lg">
@@ -232,18 +256,9 @@ export function ShoppingListPage() {
             view={view}
             selectionLabel={(count) => selectedLabel(count, ['élément', 'éléments'], false)}
             selectionActions={(rows, clear) => [
-              { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows} onDone={close} />) },
-              {
-                ...deleteRowsAction(rows, {
-                  label: 'Retirer de la liste',
-                  title: 'Retirer les éléments',
-                  risks: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste ; ${plural(rows.length, 's’il n’est dans aucune référence, il sera supprimé', 'ceux qui ne sont dans aucune référence seront supprimés')} définitivement.`,
-                  remove: (item) => mutations.deleteItem.mutateAsync({ id: item.id }),
-                  done: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'retiré')}.`,
-                  clear,
-                }),
-                disabled: closed,
-              },
+              // Archived: nothing of it goes to the stock any more.
+              ...(list.archived ? [] : [{ label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={rows} onDone={close} />) }]),
+              { ...removeItemsAction(rows, clear), disabled: closed },
             ]}
             items={[...list.items].sort(byPosition)}
             label={`Éléments de ${list.label}`}
@@ -319,25 +334,8 @@ export function ShoppingListPage() {
                     disabled: closed,
                     onClick: () => mutations.duplicateItem.mutate({ id: item.id }, toastCallbacks('Ligne ajoutée : indiquez sa date.')),
                   },
-                  { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
-                  {
-                    label: 'Retirer de la liste',
-                    icon: <TrashIcon aria-hidden />,
-                    danger: true,
-                    disabled: closed,
-                    onClick: () => {
-                      const remove = () => mutations.deleteItem.mutate({ id: item.id }, ON_ERROR);
-                      // An item of this list only is lost with it; a product of a base list can be added back.
-                      if (item.productId) remove();
-                      else
-                        confirmDestructive({
-                          title: 'Retirer l’élément',
-                          risks: `« ${item.label} » n’est dans aucune référence : il sera supprimé définitivement.`,
-                          confirmLabel: 'Retirer',
-                          onConfirm: remove,
-                        });
-                    },
-                  },
+                  !list.archived && { label: 'Ajouter au stock…', icon: <ArchiveIcon aria-hidden />, onClick: () => openFormPanel('Ajouter au stock', (close) => <StockPurchaseForm items={[item]} onDone={close} />) },
+                  rowMenuEntry({ ...removeItemsAction([item]), disabled: closed }),
                 ]}
               />
             )}

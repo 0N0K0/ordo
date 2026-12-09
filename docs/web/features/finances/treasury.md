@@ -237,8 +237,8 @@ Internes : `load`, `remap` (relit le fichier si l’encodage change), `submit`, 
 | `TeamPanel` (export)                                  | Contextes (leurs périodes : éphémérides), barre de paramètres.                                                                                                          | `SettingsPanel`.                            |
 | `RelationForm({ relation?, name?, onDone })` (export) | Relation (nom, contributeur lié à rien d’autre ou déjà le sien, description multiligne : `Textarea`, 4 000 caractères, et ses détails `PersonDetailsFields` : date de naissance, rappels d’anniversaire, adresses mail, téléphones) ; nouvelle : « Ajouter » ; existante : enregistrée champ par champ, les champs changés seulement (`relationChanges` interne : vides en `null` ; nom, description, date, adresses mail et téléphones en les quittant, le contributeur avec le nom qu’il donne, relation du cache suivie, archivée en lecture seule).                                                           | `EntryLinesTable`, `TeamRelations`.         |
 | `TeamRelations` (export)                              | Section « Relations » / « Proches » : liste, usages, modification, « Transformer en membre » (`useTeamConversion().relation`), archivage (son contributeur archivé et restauré avec elle, contributeurs rechargés), suppression.                                                                   | `features/projects/pages/SettingsPage.tsx`. |
-| `openRelationForm(relation, perso)` (`lib/open-relation.tsx`) | Ouvre le panneau d’une relation (« Modifier la relation » / « le proche ») ou d’une nouvelle. | `TeamRelations`, `usePersonOpener` (agenda), `ContributorLinkField`. |
-| `openMemberForm(member)` (`lib/open-member.tsx`) | Ouvre la fiche d’un membre (« Modifier le membre », « Membre » archivé). | `TeamMembers`, `usePersonOpener` (agenda), `ContributorLinkField`. |
+| `openRelationForm(relation, perso)` (`components/open-relation.tsx`) | Ouvre le panneau d’une relation (« Modifier la relation » / « le proche ») ou d’une nouvelle. | `TeamRelations`, `usePersonOpener` (agenda), `ContributorLinkField`. |
+| `openMemberForm(member)` (`components/open-member.tsx`) | Ouvre la fiche d’un membre (« Modifier le membre », « Membre » archivé). | `TeamMembers`, `usePersonOpener` (agenda), `ContributorLinkField`. |
 
 ### `components/TreasuryItemForms.tsx`
 
@@ -384,17 +384,6 @@ Internes : `AccountExtra`, `MethodExtra`, `CounterpartyExtra`, `COUNTERPARTY_FOR
 | `DIRECTION_COLORS`  | Vert pour une entrée, orange pour une sortie.                                     |
 | `DIRECTION_OPTIONS` | Choix d’un contrôle segmenté (formulaire de mouvement).                           |
 
-### `lib/entry-columns.tsx`
-
-| Export                                                                     | Rôle                                                                                                                                                                                                                                                             |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entryFieldColumns(entryOf, env, { payerName, recurrence?, allEntries? })` | Colonnes partagées des tables de mouvements : « Compte », « Date de valeur », « Mois de valeur », « Émetteur / destinataire », « Catégories », « Moyen de paiement », « Projet », « Pièces justificatives », « Mouvements liés », et « Répétition » sur demande. |
-| `entryFieldCells(entry, env, save, labelOf)`                               | Cellules modifiables de ces colonnes (« Catégories » : `EditableMultiSelect` en arbre, en masse les catégories ajoutées ajoutées à chaque mouvement et celles retirées retirées, `applyDiff`) ; un mouvement décomposé montre catégories, projets, pièces et liens de ses lignes en lecture seule (« Sur les lignes ») ; en masse, ce qui ne convient pas (décomposé, moyen de paiement de l’autre sens) est ignoré. |
-
-Colonne « Contexte » (visible, `contextColumn`) : le contexte du mouvement, ou ceux de ses lignes (décomposé, lecture seule « Sur les lignes ») ; cellule `ContextCell`, en masse donné à chaque mouvement non décomposé.
-
-Internes : `NONE` (valeur « Aucun » d’un filtre), `entryRefs` (catégories ou projets du mouvement ou de ses lignes), `entryContexts` (son contexte ou ceux de ses lignes ; null : « Quotidien »), `allDocuments`. Utilisés par `TreasuryPage` et `EntriesPanel`.
-
 ### `lib/treasury-columns.ts`
 
 Colonnes des tableaux de la trésorerie, lues par leur tableau et par `TreasuryColumnDefaults`.
@@ -457,7 +446,6 @@ Fonctions pures (testables sans navigateur). Utilisées par `entry-env`, `entry-
 | `EntryDocument`                                       | Pièce d’un mouvement ou d’une ligne.                                                                                                              |
 | `Choice`                                              | Option de select (avec `archived`).                                                                                                               |
 | `EntryEnv`                                            | Ce que les tables nomment et proposent : paramètres, comptes, chemins de catégories, émetteurs, projets, pièces, noms des personnes et contextes ; `archived` : ids des catégories, contextes, relations, tiers et projets archivés (`archivedIds` ; ce qu’une ligne miroir ne reprend pas). |
-| `useEntryEnv(accounts)`                               | Construit l’`EntryEnv` (paramètres, arbre des projets, pièces : `useDocumentOptions` et `documentGroups` de `features/documents`).                |
 | `entryLinks(entry)`                                   | Liens d’un mouvement en `LineLink` (`linkedEntryLink` pour les mouvements liés).                                                                  |
 | `linkedLabels(entry)`                                 | Libellés liés au mouvement et à ses lignes (décomposé : aussi ceux des lignes liées à son non réparti).                                            |
 | `remainderLinks(entry)` | Lignes d’autres mouvements liées au non réparti d’un mouvement décomposé, en `LineLink` (aucune sinon). Barre de `EntryLinesTable` (« Non réparti lié à : », « Délier » : `linkedLineIds` sans elle) ; testé par `apps/web/test/entry-values-links.test.ts`. |
@@ -472,9 +460,7 @@ Internes : `PayerSource`, `DocumentSource`.
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `EntryValues`                                     | Valeurs du formulaire de mouvement : montant positif + `direction`, catégories, contexte (`contextId`), lignes relatives au sens ; `linkedLineIds` facultatif (les lignes d’autres mouvements liées à un nouveau mouvement : une compensation d’une ligne ; absent : inchangées).                                                                            |
 | `entryValues(entry, { status, copy, accountId })` | Valeurs d’un mouvement (ou d’un nouveau, à aujourd’hui) ; une copie n’a ni règlements ni ids de lignes ; les montants des lignes deviennent relatifs au sens ; un mouvement décomposé n’a pas de `linkedLineIds` (les lignes liées à son non réparti se lient depuis leur côté ; une copie, « Dupliquer », ne les envoie donc pas).            |
-| `useEntryDuplicate(open)` | « Dupliquer » d’un mouvement ou d’une prévision : copie au même libellé enregistrée par `createEntry` (`entryValues` en copie + `entryPayload` de `lib/entry-patch`), puis `open` sur elle (`cachedItem`). Utilisé par `TreasuryPage` et `EntriesPanel`. |
 | `linesChange(values, lines, linked)`              | Changement d’un mouvement dont les lignes sont remplacées : aux premières lignes, catégories et contexte (sur une ligne qui n’en a pas) et projet passent sur elles, pièces et liens sur la première. |
-| `useEntryCellSave()`                              | Enregistre un changement de cellule : les champs changés seulement (`entryPatch`, `updateEntry`, erreurs en toast) ; `done` : le toast de réussite, ou ses propres rappels (`SaveCallbacks` : un toast avec « Annuler », `undoableRepetitionSave`).                                                                  |
 
 ### `lib/entry-patch.ts`
 
@@ -495,14 +481,6 @@ Requêtes que recharge une modification, en plus de l’élément écrit depuis 
 | `entryTouchedKeys(input)`              | Un mouvement : son libellé, le prévisionnel et les mouvements qui le montrent en lien (`TREASURY_ENTRY_KEYS`) ; son payeur, le prévisionnel et les paramètres (mouvements d’un tiers comptés) ; son moyen, les paramètres et les documents ouverts (leurs paiements le montrent) ; projet, note, lien, date de valeur et pièces, rien ; les autres, toute la comptabilité. Utilisé par `updateEntry`. |
 | `budgetTouchedKeys(input)`             | Un budget : les budgets et leur comparaison ; son membre, sa relation ou ses catégories, les paramètres aussi (budgets d’une relation ou d’une catégorie comptés). Utilisé par `useTreasuryBudgetMutations().update`.                                                                                                                        |
 | `relationTouchedKeys(input, people)`   | Une relation : note, adresses, téléphones, rien ; son nom, les anniversaires et les prêts ; sa date de naissance ou son contributeur, ce que suit une personne (`people`). Utilisé par `updateRelation`.                                                                                                   |
-
-### `lib/open-forecast-exceptions.tsx`
-
-- `openForecastExceptions({ rule, start, amount, realized?, onApply })` : la modale des exceptions d’une prévision répétée (`openRuleExceptions`) : supprimées, annulées (rien d’attendu ce jour-là) ou modifiées avec un autre « Montant » (`AmountInput`, celui de la prévision au départ ; laissé tel quel, rien ne change : l’exception est retirée en l’appliquant) ; ses occurrences réalisées (`realized`, `realizedLines`) parmi elles (`others`), en lecture seule, leur jour pris. Constante interne `FORECAST_EXCEPTION_KINDS`. Utilisé par `EntryForm` et `RecurrenceCell`.
-
-### `lib/open-treasury-entry.tsx`
-
-- `openTreasuryEntry(id)` : ouvre un mouvement connu par son id dans le panneau latéral (« Modifier le mouvement », `lg`, `TreasuryEntryPanel`) : le mouvement réel d’une occurrence réalisée, ou la prévision qu’il réalise. Utilisé par `realizedLines` et `RealizedForecastLink`.
 
 ### `lib/realizations.ts`
 
@@ -542,10 +520,6 @@ Utilisés par `SplitMoveDialogs` ; testés par `apps/web/test/split-moves.test.t
 | `mirrorLines(entry, archived)` | Lignes de la compensation d’un mouvement décomposé (valeurs relatives à son sens, `LineValues`) : une par ligne non nulle (un pourcentage arrondi à 0 centime non plus), en montant opposé (`splitAmounts`), libellé, bénéficiaire, prêt, catégories, contexte, projet et tiers gardés sauf archivés (ids de `archived` ; sans sa relation, pas de prêt), liée à elle (`linkedLineIds` et le lien montré) ; puis le non réparti opposé, du libellé du mouvement, lié au mouvement (`linkedEntryIds` : à son non réparti ; lien montré « Mouvement › Non réparti », `linkedEntryLink`), tant que la limite de lignes (`TREASURY_LINES_MAX`) le permet. Testé par `apps/web/test/compensation.test.ts`. |
 | `mirrorText(values)` | Texte du formulaire d’une compensation en miroir : ses lignes, et ce qu’elles laissent non réparti une fois son montant changé (« ; non réparti : −20,00 € »), dit pendant la saisie. Utilisé par `EntryForm`. Testé par `apps/web/test/compensation.test.ts`. |
 
-### `lib/open-compensation.tsx`
-
-- `openCompensation(entry, archived, line?)` : « Nouvelle prévision » dans le panneau latéral (`EntryForm` avec `prefill` ; `archived` : `EntryEnv.archived`). `compensationEntry(entry, env, line?)` : l’entrée « Créer une compensation » (icône balance) d’un menu de ligne. Utilisés par `EntriesPanel`, `TreasuryPage` (mouvement, prévision non répétée ; décomposé : en miroir) et `EntryLinesTable` (ligne enregistrée).
-
 ### `lib/lines.ts`
 
 | Export                                            | Rôle                                                                                        |
@@ -563,3 +537,48 @@ Utilisés par `SplitMoveDialogs` ; testés par `apps/web/test/split-moves.test.t
 | `LinkCandidate`                                   | Lien trouvé, avec le compte de son mouvement.                                               |
 | `FoundEntry`, `LinkCandidateOptions`, `linkCandidates(found, { entryId, lineId?, links, lines?, remainders?, into? })` | Candidats à lier parmi les mouvements trouvés : pas le mouvement édité (pour une ligne éditée, `lineId`, les autres lignes de son mouvement, pas son non réparti), pas déjà liés ; un mouvement décomposé par ses lignes (si permis), puis, avec `remainders`, par son non réparti s’il n’est pas nul (`kind` `entry`, `label` « Non réparti », son montant), sinon en entier ; `into` : chacun en entier, jamais un archivé, les mouvements réels (`actual`) ou aussi les prévisions non répétées (`notRepeated` : copiés, ou que des prévisions simples déplacées, `splitTargetKind`) ; sans `into`, les archivés restent proposés. `useLinkCandidates` ; testé par `apps/web/test/link-candidates.test.ts`. |
 | `linkKey(link)`                                   | `line:<id>` ou `entry:<id>`.                                                                |
+## `components/`
+
+### `components/open-compensation.tsx`
+
+- `openCompensation(entry, archived, line?)` : « Nouvelle prévision » dans le panneau latéral (`EntryForm` avec `prefill` ; `archived` : `EntryEnv.archived`). `compensationEntry(entry, env, line?)` : l’entrée « Créer une compensation » (icône balance) d’un menu de ligne. Utilisés par `EntriesPanel`, `TreasuryPage` (mouvement, prévision non répétée ; décomposé : en miroir) et `EntryLinesTable` (ligne enregistrée).
+
+### `components/open-treasury-entry.tsx`
+
+- `openTreasuryEntry(id)` : ouvre un mouvement connu par son id dans le panneau latéral (« Modifier le mouvement », `lg`, `TreasuryEntryPanel`) : le mouvement réel d’une occurrence réalisée, ou la prévision qu’il réalise. Utilisé par `realizedLines` et `RealizedForecastLink`.
+
+### `components/open-forecast-exceptions.tsx`
+
+- `openForecastExceptions({ rule, start, amount, realized?, onApply })` : la modale des exceptions d’une prévision répétée (`openRuleExceptions`) : supprimées, annulées (rien d’attendu ce jour-là) ou modifiées avec un autre « Montant » (`AmountInput`, celui de la prévision au départ ; laissé tel quel, rien ne change : l’exception est retirée en l’appliquant) ; ses occurrences réalisées (`realized`, `realizedLines`) parmi elles (`others`), en lecture seule, leur jour pris. Constante interne `FORECAST_EXCEPTION_KINDS`. Utilisé par `EntryForm` et `RecurrenceCell`.
+
+### `components/entry-columns.tsx`
+
+| Export                                                                     | Rôle                                                                                                                                                                                                                                                             |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `entryFieldColumns(entryOf, env, { payerName, recurrence?, allEntries? })` | Colonnes partagées des tables de mouvements : « Compte », « Date de valeur », « Mois de valeur », « Émetteur / destinataire », « Catégories », « Moyen de paiement », « Projet », « Pièces justificatives », « Mouvements liés », et « Répétition » sur demande. |
+| `entryFieldCells(entry, env, save, labelOf)`                               | Cellules modifiables de ces colonnes (« Catégories » : `EditableMultiSelect` en arbre, en masse les catégories ajoutées ajoutées à chaque mouvement et celles retirées retirées, `applyDiff`) ; un mouvement décomposé montre catégories, projets, pièces et liens de ses lignes en lecture seule (« Sur les lignes ») ; en masse, ce qui ne convient pas (décomposé, moyen de paiement de l’autre sens) est ignoré. |
+
+Colonne « Contexte » (visible, `contextColumn`) : le contexte du mouvement, ou ceux de ses lignes (décomposé, lecture seule « Sur les lignes ») ; cellule `ContextCell`, en masse donné à chaque mouvement non décomposé.
+
+Internes : `NONE` (valeur « Aucun » d’un filtre), `entryRefs` (catégories ou projets du mouvement ou de ses lignes), `entryContexts` (son contexte ou ceux de ses lignes ; null : « Quotidien »), `allDocuments`. Utilisés par `TreasuryPage` et `EntriesPanel`.
+
+## `hooks/`
+
+### `hooks/use-entry-env.ts`
+
+| Export                                                | Rôle                                                                                                                                              |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `useEntryEnv(accounts)`                               | Construit l’`EntryEnv` (paramètres, arbre des projets, pièces : `useDocumentOptions` et `documentGroups` de `features/documents`).                |
+
+### `hooks/use-entry-duplicate.ts`
+
+| Export                                            | Rôle                                                                                                                                                                     |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `useEntryDuplicate(open)` | « Dupliquer » d’un mouvement ou d’une prévision : copie au même libellé enregistrée par `createEntry` (`entryValues` en copie + `entryPayload` de `lib/entry-patch`), puis `open` sur elle (`cachedItem`). Utilisé par `TreasuryPage` et `EntriesPanel`. |
+
+### `hooks/use-entry-cell-save.ts`
+
+| Export                                            | Rôle                                                                                                                                                                     |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `useEntryCellSave()`                              | Enregistre un changement de cellule : les champs changés seulement (`entryPatch`, `updateEntry`, erreurs en toast) ; `done` : le toast de réussite, ou ses propres rappels (`SaveCallbacks` : un toast avec « Annuler », `undoableRepetitionSave`).                                                                  |
+

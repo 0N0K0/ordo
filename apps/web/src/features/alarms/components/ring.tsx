@@ -1,6 +1,6 @@
 import { alarmRingKey, alarmRingText, dueAlarmOccurrence, eventRings, isRingDue, RING_LATE_MS, taskRings, timerCountsForAlarm, trackingRingKey, trackingStep, workspaceRingLine, type entrySeconds, type PlannedRing, type RemindedOccurrence, type RemindedTask, type TreeItem } from '@ordo/shared';
 import type { Alarm } from '../api';
-import { claim, startRinging, type RingLink } from '../lib/ringing';
+import { claim, startRinging, type RingLink } from './ringing';
 
 export type { RingLink };
 

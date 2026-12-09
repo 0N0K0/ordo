@@ -96,6 +96,16 @@ export const storedRoutineSlotSchema: z.ZodType<RoutineSlot, unknown> = routineS
   { path: ['dueTime'], message: END_AFTER_START },
 );
 
+/** Moments of a rule or of a case of a routine, at most. */
+export const MAX_ROUTINE_MOMENTS = 10;
+/** Cases of a routine, at most. */
+export const MAX_ROUTINE_CASES = 20;
+/**
+ * Moments of an occurrence, at most: a day due by every case has the moments of each (`routineCaseMomentsOn`); what an
+ * exception changing its times holds at most (`routineMoveTimesSchema`, one entry per moment).
+ */
+export const MAX_OCCURRENCE_MOMENTS = MAX_ROUTINE_CASES * MAX_ROUTINE_MOMENTS;
+
 const monthNumber = z.number().int().min(1).max(12);
 const weekdayNumber = z.number().int().min(1).max(7);
 
@@ -259,7 +269,7 @@ const routineCaseFields = {
   /** On or out of calendar schedules, combined in groups (none: any time). */
   condition: slotConditionSchema.nullable().default(null),
   recurrence: recurrenceSchema,
-  slots: z.array(routineSlotSchema).min(1, 'Ajoutez au moins un moment.').max(10, '10 moments au plus.'),
+  slots: z.array(routineSlotSchema).min(1, 'Ajoutez au moins un moment.').max(MAX_ROUTINE_MOMENTS, `${MAX_ROUTINE_MOMENTS} moments au plus.`),
   /** « Ouverture » of its occurrences (none: from their first day). */
   opens: routineOpensSchema.nullable().default(null),
 };
@@ -345,10 +355,11 @@ export const MAX_MERGED_ROWS = 1000;
 /**
  * Times of the day of an occurrence changed by an exception (by index; null: those of its rule): the range of each
  * moment, and the start of its block placed by hand in it in the calendar (`at`, HH:MM; none: chained with the others).
+ * One per moment of the occurrence: those of every case due that day (`MAX_OCCURRENCE_MOMENTS` at most).
  */
 export const routineMoveTimesSchema = z
   .array(z.object({ fromTime: timeOfDay, dueTime: timeOfDay, at: timeOfDaySchema.optional() }).nullable())
-  .max(10)
+  .max(MAX_OCCURRENCE_MOMENTS)
   .nullable()
   .default(null);
 export type RoutineMoveTimes = z.infer<typeof routineMoveTimesSchema>;
@@ -498,7 +509,7 @@ export const routineSchema = z
     fromTime: timeOfDay,
     dueTime: timeOfDay,
     /** Cases (days and times of the day) instead of the repetition and the time window; empty: the repetition. */
-    cases: z.array(routineCaseSchema).max(20, '20 cas au plus.').default([]),
+    cases: z.array(routineCaseSchema).max(MAX_ROUTINE_CASES, `${MAX_ROUTINE_CASES} cas au plus.`).default([]),
     /** Calendar schedule it follows instead of its own times and repetition (its days, and the times of its slots). */
     scheduleId: z.string().nullable().default(null),
     scheduleAnchor: z.enum(ROUTINE_ANCHORS).nullable().default(null),
@@ -508,7 +519,7 @@ export const routineSchema = z
     /** Following its rule: on or out of calendar schedules, combined in groups (none: any time). */
     slotCondition: slotConditionSchema.nullable().default(null),
     /** Times of the day following its rule. */
-    moments: z.array(routineSlotSchema).max(10, '10 moments au plus.').default([]),
+    moments: z.array(routineSlotSchema).max(MAX_ROUTINE_MOMENTS, `${MAX_ROUTINE_MOMENTS} moments au plus.`).default([]),
     /** Reminders: minutes before each time of the day from its first day (« Ouverture », « dès »), or a time of that day. */
     reminders: remindersSchema.default([]),
     /** « Temps morts »: waits a timer is launched for, from an occurrence; not time spent. Required, as `links`: an omitted field never wipes them. */
@@ -625,6 +636,21 @@ export function routineOpenDate(due: string, opens: RoutineOpens | null, frequen
     if (open > due) open = opensInMonth(opens, year - 1, opens.month!);
   }
   return open;
+}
+
+/**
+ * First day of an occurrence of a routine (of its rule, or of one of its cases): its « Ouverture » before its due day
+ * (`routineOpenDate`), never before the first time of the routine (then that first time, or its due day when due before
+ * it). What the API opens an occurrence on and the web tells under its due day.
+ * @param {string} due Due day.
+ * @param {RoutineOpens | null} opens « Ouverture ».
+ * @param {Recurrence['frequency']} frequency Frequency of its rule.
+ * @param {string} start First time of the routine.
+ * @returns {string} Day.
+ */
+export function routineOpeningDay(due: string, opens: RoutineOpens | null, frequency: Recurrence['frequency'], start: string): string {
+  const opened = routineOpenDate(due, opens, frequency);
+  return opened < start ? (start < due ? start : due) : opened;
 }
 
 /**
@@ -920,13 +946,14 @@ export function momentStartDays(moment: MomentHours, open: string, due: string):
  * on its days of origin (`momentStartDays` from its first day to its due day by its rule), without their weekdays (they
  * do not apply to its new day); not possible there, none (`null`). None possible there (its moments' days changed
  * since the move): all of them, a moved occurrence never vanishes.
- * @param {readonly M[]} moments Moments of its rule (its case), in order.
- * @param {string} open First day of the occurrence by its rule.
+ * @param {readonly M[]} moments Moments of its rule (or of its cases due that day), in order.
+ * @param {string | readonly string[]} open First day of the occurrence by its rule; or, one per moment, the first day by
+ * the case it comes from (each case has its own « Ouverture »).
  * @param {string} due Its due day by its rule.
  * @returns {(M | null)[]} Moments at their rank; null: not possible.
  */
-export function movedMoments<M extends MomentHours>(moments: readonly M[], open: string, due: string): (M | null)[] {
-  const possible = moments.map((moment) => momentStartDays(moment, open, due).length > 0);
+export function movedMoments<M extends MomentHours>(moments: readonly M[], open: string | readonly string[], due: string): (M | null)[] {
+  const possible = moments.map((moment, index) => momentStartDays(moment, typeof open === 'string' ? open : open[index], due).length > 0);
   const any = possible.includes(true);
   return moments.map((moment, index) => (any && !possible[index] ? null : { ...moment, onWeekdays: undefined }));
 }
@@ -1051,15 +1078,32 @@ export function routineHasHours(routine: {
 }
 
 /**
- * Case of a routine an occurrence comes from: the first of its cases with an occurrence due on that day (its last
- * day).
- * @param {readonly RoutineCase[]} cases Cases.
+ * Cases of a routine an occurrence comes from: each of its cases with an occurrence due on that day (its last day), in
+ * the order of the cases. The occurrence of that day has the moments of each of them, those of the first case first
+ * (their ranks, the numbers of their ticks, follow one another: `routineCaseMomentsOn`).
+ * @param {readonly T[]} cases Cases.
  * @param {string} start First date of the routine.
  * @param {string} date Due day.
- * @returns {RoutineCase | null} Case.
+ * @returns {T[]} Cases, in order; none: no case is due that day.
  */
-export function routineCaseOn(cases: readonly RoutineCase[], start: string, date: string): RoutineCase | null {
-  return cases.find((item) => routineCaseSpans(item, start, date, date).some((span) => span.end === date)) ?? null;
+export function routineCasesOn<T extends RoutineCase>(cases: readonly T[], start: string, date: string): T[] {
+  return cases.filter((item) => routineCaseSpans(item, start, date, date).some((span) => span.end === date));
+}
+
+/**
+ * Moments of the occurrence of a routine with cases due on a day: those of each case due that day (`routineCasesOn`),
+ * in the order of the cases, each with the case it comes from (its condition, its « Ouverture ») and its rank in the
+ * occurrence (the number of its ticks): a lunch case of two moments and a dinner case of one give the ranks 0 and 1 to
+ * lunch, 2 to dinner.
+ * @param {readonly T[]} cases Cases.
+ * @param {string} start First date of the routine.
+ * @param {string} date Due day.
+ * @returns {{ moment: RoutineSlot, item: T, rank: number, position: number }[]} Moments in order: their case, their rank in the occurrence, their position in their case.
+ */
+export function routineCaseMomentsOn<T extends RoutineCase>(cases: readonly T[], start: string, date: string): { moment: RoutineSlot; item: T; rank: number; position: number }[] {
+  return routineCasesOn(cases, start, date)
+    .flatMap((item) => item.slots.map((moment, position) => ({ moment, item, position })))
+    .map((entry, rank) => ({ ...entry, rank }));
 }
 
 /**
@@ -1160,6 +1204,25 @@ export function occurrenceDueDay(moves: readonly RoutineException[], date: strin
 export function shiftedRoutineLink(link: { routineId: string; date: string }, shown: string, shift: number): { routineId: string; date: string; shownDate: string } {
   const moved = addDays(shown, shift);
   return { routineId: link.routineId, date: shown === link.date ? moved : link.date, shownDate: moved };
+}
+
+/**
+ * Links of an event with occurrences of routines once the event moves to other days: each moved by as many days from
+ * the day it shows on (`shiftedRoutineLink`; none given: the day that identifies it), those then out of its new days
+ * left out.
+ * @param {readonly { routineId: string, date: string, shownDate?: string | null }[]} links Links.
+ * @param {number} shift Days moved.
+ * @param {string} startDate New first day of the event.
+ * @param {string} endDate New last day of the event.
+ * @returns {{ routineId: string, date: string, shownDate: string }[]} Links moved, within its new days.
+ */
+export function shiftedRoutineLinks(
+  links: readonly { routineId: string; date: string; shownDate?: string | null }[],
+  shift: number,
+  startDate: string,
+  endDate: string,
+): { routineId: string; date: string; shownDate: string }[] {
+  return links.map((link) => shiftedRoutineLink(link, link.shownDate ?? link.date, shift)).filter((link) => link.shownDate >= startDate && link.shownDate <= endDate);
 }
 
 /**
@@ -1367,7 +1430,7 @@ export function dayTakenByMoves(moves: readonly RoutineException[], from: string
  * @param {readonly RoutineException[]} given Exceptions.
  * @param {string} date Occurrence (the day that identifies it).
  * @param {string | null} to New day (null: cancelled).
- * @param {RoutineMoveTimes} [times] Changed times. Optional. Default = those already changed.
+ * @param {RoutineMoveTimes} [times] Changed times, by moment (those after the last one changed are not written). Optional. Default = those already changed.
  * @param {RoutineMoveJoin} [join] How it is identified on its new day (`RoutineMoveJoin`). Optional. Default = as it was.
  * @returns {RoutineException[]} Exceptions.
  */
@@ -1379,7 +1442,8 @@ export function withMove(given: readonly RoutineException[], date: string, to: s
   const others = moves.filter((move) => move.date !== from);
   const elsewhere = to !== null && to !== from;
   const merged = elsewhere && (join ? join === 'MERGED' : (current?.merged ?? false));
-  const kept = to === null || merged ? null : times === undefined ? (current?.times ?? null) : times && times.some(Boolean) ? times : null;
+  // Written without its last moments left as they are (null): the fewest entries.
+  const kept = to === null || merged ? null : times === undefined ? (current?.times ?? null) : times && times.some(Boolean) ? times.slice(0, times.length - [...times].reverse().findIndex(Boolean)) : null;
   if (from === to && !kept) return others;
   const keptApart = elsewhere && !merged && (join ? join === 'APART' : (current?.apart ?? false));
   const exception: RoutineException =

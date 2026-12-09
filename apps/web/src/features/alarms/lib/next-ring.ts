@@ -3,7 +3,7 @@ import { scheduleRules } from '../../calendar/api';
 import type { Alarm } from '../api';
 import { nextRings } from './alarm-labels';
 import type { Routine } from '../../routines/api';
-import type { RemindedSchedule } from './ring-calendar';
+import type { RemindedSchedule } from '../components/ring-calendar';
 
 /** A running timer, as the alarms on its duration count it. */
 export type RingTimer = Parameters<typeof entrySeconds>[0] & { id: string; projectId: string | null; taskIds: readonly string[] };

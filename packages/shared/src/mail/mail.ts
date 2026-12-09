@@ -249,7 +249,7 @@ export type MailSearchCriteria = z.infer<typeof mailSearchCriteriaSchema>;
 export const mailSearchSchema = z.object({ label: requiredText() }).and(mailSearchCriteriaSchema);
 export type MailSearchInput = z.input<typeof mailSearchSchema>;
 
-/** Criteria of a new search (every account, inboxes, to do). */
+/** Criteria of a new search (every account, inboxes, every state). */
 export const EMPTY_MAIL_SEARCH: MailSearchCriteria = {
   accountIds: [],
   scope: 'inbox',

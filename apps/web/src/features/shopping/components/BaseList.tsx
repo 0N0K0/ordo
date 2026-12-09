@@ -8,17 +8,19 @@ import { Group, Stack, Text } from '@mantine/core';
 
 import { ArrowsLeftRightIcon, BasketIcon, ListPlusIcon, PencilSimpleIcon, PlusIcon, TrashIcon, SquareIcon } from '@phosphor-icons/react';
 
-import { archiveEntry, unarchived, unarchivedOffered, useSetArchived, useArchivedToggle } from '../../../lib/archive';
+import { archiveEntry, unarchived, unarchivedOffered } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
+import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { openMoveProducts } from '../lib/open-move-products';
+import { openMoveProducts } from './open-move-products';
 import { DataViewBar } from '../../../components/data-table/toolbar/DataViewBar';
 import { useDataView, type FirstTableView, conditionFilter } from '../../../components/data-table/views/use-data-view';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { ON_ERROR, toastCallbacks } from '../../../lib/notify';
 import { shoppingKey, useShoppingData, useShoppingMutations, type ShoppingBaseList, type ShoppingProduct } from '../api';
-import { openNewList } from '../lib/open-new-list';
-import { openShoppingForm } from '../lib/open-shopping-form';
+import { openNewList } from './open-new-list';
+import { openShoppingForm } from './open-shopping-form';
 import { blankInput, categoriesForBaseList } from '../lib/shopping-format';
 import { ShoppingTable, type ShoppingToggle } from './ShoppingTable';
 import { AUTO_STOCK_STATES, MISSING_STATES, STOCK_TRACKED_STATES, useBaseListColumns } from '../hooks/use-shopping-columns';
@@ -107,13 +109,7 @@ export function BaseList({ baseList }: { baseList: ShoppingBaseList }) {
   // Stock settings of the references, changed in place (and in bulk).
   const cellLabelOf = bulkCellLabels(view, (product: ShoppingProduct) => product.label);
   const stockBulk = bulkSaver<ShoppingProduct, Partial<ProductStockInput>>(view, (product, change) =>
-    stockMutations.setProductStock.mutate(
-      {
-        id: product.id,
-        input: { stockTracked: product.stockTracked, consumable: product.consumable, autoStock: product.autoStock, stockLocationId: product.stockLocationId ?? null, ...change },
-      },
-      ON_ERROR,
-    ),
+    stockMutations.setProductStock.mutate({ id: product.id, input: change }, ON_ERROR),
   );
 
   return (
@@ -197,7 +193,7 @@ export function BaseList({ baseList }: { baseList: ShoppingBaseList }) {
                 <StateButton
                   {...STOCK_TRACKED_STATES}
                   value={product.stockTracked}
-                  label={cellLabelOf('stockTracked', product, 'Suivie en stock')}
+                  label={cellLabelOf('stockTracked', product, 'Suivi en stock')}
                   readOnly={locked || product.archived}
                   onChange={(stockTracked) => stockBulk('stockTracked')(product, { stockTracked })}
                 />
@@ -215,7 +211,7 @@ export function BaseList({ baseList }: { baseList: ShoppingBaseList }) {
                 <StateButton
                   {...AUTO_STOCK_STATES}
                   value={product.autoStock}
-                  label={cellLabelOf('autoStock', product, 'Ajoutée au stock une fois achetée')}
+                  label={cellLabelOf('autoStock', product, 'Ajouté au stock une fois acheté')}
                   readOnly={locked || product.archived || !product.stockTracked}
                   onChange={(autoStock) => stockBulk('autoStock')(product, (target) => (target.stockTracked ? { autoStock } : {}))}
                 />

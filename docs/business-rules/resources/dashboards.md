@@ -1,6 +1,6 @@
 # Règles des tableaux de bord
 
-Règles appliquées aux tableaux de bord et à leurs diagrammes : validation de la configuration, portée, ordre, archivage, suppression, déplacement, export PDF, et règles de calcul des données (faites côté web). Sources : `apps/api/src/services/dashboards/dashboards.ts`, `apps/api/src/services/dashboards/charts-pdf.ts`, `apps/api/src/graphql/modules/dashboards.ts`, `packages/shared/src/dashboards/**`, calculs dans `apps/web/src/features/dashboards/lib/**`. Fonctionnalités : [Tableaux de bord](../../features/resources/dashboards.md).
+Règles appliquées aux tableaux de bord et à leurs graphiques : validation de la configuration, portée, ordre, archivage, suppression, déplacement, export PDF, et règles de calcul des données (faites côté web). Sources : `apps/api/src/services/dashboards/dashboards.ts`, `apps/api/src/services/dashboards/charts-pdf.ts`, `apps/api/src/graphql/modules/dashboards.ts`, `packages/shared/src/dashboards/**`, calculs dans `apps/web/src/features/dashboards/lib/**`. Fonctionnalités : [Tableaux de bord](../../features/resources/dashboards.md).
 
 ## Modèle
 
@@ -15,7 +15,7 @@ Source : `packages/shared/src/dashboards/dashboards.ts`, `packages/shared/src/co
 | Élément                                   | Règle                                                       | Messages                                                |
 | ----------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------- |
 | Tableau (`dashboardLabelSchema`)          | Requis, rogné, 250 caractères max (`TEXT_MAX`) | « Le libellé est requis. », « 250 caractères maximum. » |
-| Diagramme (`chartLabelSchema`)            | Requis, rogné, 250 caractères max                           | « Le libellé est requis. », « 250 caractères maximum. » |
+| Graphique (`chartLabelSchema`)            | Requis, rogné, 250 caractères max                           | « Le libellé est requis. », « 250 caractères maximum. » |
 | Libellé du jeu principal (`config.label`) | Facultatif, 250 max                                         | « 250 caractères maximum. »                             |
 | Jeu de données                            | Requis, 250 max                                             | « Nommez le jeu de données. »                           |
 | Comparaison                               | Requis, 250 max                                             | « Nommez la comparaison. »                              |
@@ -28,23 +28,23 @@ Source : `apps/api/src/services/dashboards/dashboards.ts`.
 
 - **Portée** : la requête `dashboards(projectId)` renvoie les tableaux d’un projet, ou les tableaux généraux quand `projectId` est absent, triés par position.
 - **Création** (`createDashboard`) : le projet, s’il est donné, doit exister (« Projet introuvable. ») et ne pas être archivé (« Élément archivé : restaurez-le pour le modifier. »). Le tableau va à la fin de la liste de sa portée (`nextPositionIn('dashboard', { projectId })`).
-- **Renommer / déplacer** (`renameDashboard`, `moveDashboard`) : tableau existant (« Tableau de bord introuvable. ») et non archivé. Le déplacement réordonne parmi les tableaux de la même portée ([Ordre](../cross-cutting/ordering.md)).
-- **Archivage** : par la mutation générique `setArchived` (kind `DASHBOARD`). Un tableau archivé est en lecture seule, ses diagrammes avec lui ([Archivage](../cross-cutting/archiving.md)).
-- **Suppression** (`deleteDashboard`) : définitive, avec ses diagrammes (cascade). Elle reste permise pour un tableau archivé (règle commune, voir [Archivage](../cross-cutting/archiving.md#archiver-ou-supprimer)). Erreur « Tableau de bord introuvable. » s’il n’existe pas.
+- **Renommer / déplacer** (`renameDashboard`, `moveDashboard`) : tableau existant (« Tableau de bord introuvable. »), non archivé, et son projet non archivé (« Élément archivé : restaurez-le pour le modifier. » : les tableaux d’un projet archivé sont en lecture seule avec lui, comme ses ressources). Le déplacement réordonne parmi les tableaux de la même portée ([Ordre](../cross-cutting/ordering.md)).
+- **Archivage** : par la mutation générique `setArchived` (kind `DASHBOARD`), refusé pour un tableau d’un projet archivé (archivage comme restauration). Un tableau archivé est en lecture seule, ses graphiques avec lui ([Archivage](../cross-cutting/archiving.md)).
+- **Suppression** (`deleteDashboard`) : définitive, avec ses graphiques (cascade). Elle reste permise pour un tableau archivé (règle commune, voir [Archivage](../cross-cutting/archiving.md#archiver-ou-supprimer)), pas pour un tableau d’un projet archivé (un sous-élément d’un élément archivé ne se supprime pas). Erreur « Tableau de bord introuvable. » s’il n’existe pas.
 
-## Diagrammes
+## Graphiques
 
-- **Création, modification, duplication, suppression, déplacement** : le diagramme doit exister (« Diagramme introuvable. ») et son tableau ne pas être archivé (« Élément archivé… »). La création exige un tableau non archivé.
-- Le libellé et la configuration sont validés à chaque création et modification (`chartData` : `chartLabelSchema` + `chartConfigSchema`) ; la configuration est enregistrée **après** application des valeurs par défaut du schéma. Une modification (`updateDashboardChart`, `DashboardChartPatch`) ne donne que les champs changés : chacun est vérifié seul (aucune règle ne lie le titre, la configuration et la largeur) et seuls ceux donnés sont écrits ; elle rend le diagramme. Renommer un diagramme ou changer sa largeur ne réécrit pas sa configuration.
-- **Position** : un nouveau diagramme va à la fin du tableau. Le déplacement réordonne dans le tableau.
+- **Création, modification, duplication, suppression, déplacement** : le graphique doit exister (« Graphique introuvable. ») et ni son tableau ni le projet de son tableau ne pas être archivés (« Élément archivé… »). La création exige un tableau non archivé, d’un projet non archivé.
+- Le libellé et la configuration sont validés à chaque création et modification (`chartData` : `chartLabelSchema` + `chartConfigSchema`) ; la configuration est enregistrée **après** application des valeurs par défaut du schéma. Ce qu’elle désigne nouvellement est vérifié par le service (`assertChartRefs`, sous le champ `config`), dans le jeu principal comme dans les autres : le sprint du burndown (« Sprint introuvable. »), les clients (« Client introuvable. ») et les statuts de suivi (« Statut introuvable. ») des filtres de facturation, les comptes (« Compte introuvable. ») et les catégories (filtre et catégorie détaillée, « Catégorie introuvable. ») des filtres de trésorerie doivent exister et ne pas être archivés ; ceux que la configuration avait déjà restent valables, même archivés ou disparus (une copie garde ceux de l’original). La source « Facturation » nouvellement choisie (jeu principal ou autre) est refusée dans un espace personnel (`requirePro` : « Indisponible dans un espace personnel (facturation). ») ; un graphique qui l’avait déjà la garde. Les filtres de tâches (mêmes filtres que les vues des tâches) ne sont pas vérifiés. Une modification (`updateDashboardChart`, `DashboardChartPatch`) ne donne que les champs changés : chacun est vérifié seul (aucune règle ne lie le titre, la configuration et la largeur) et seuls ceux donnés sont écrits ; elle rend le graphique. Renommer un graphique ou changer sa largeur ne réécrit pas sa configuration.
+- **Position** : un nouveau graphique va à la fin du tableau. Le déplacement réordonne dans le tableau.
 - **Duplication** (`duplicateChart`) : même libellé, même configuration et même largeur, placée juste après l’original.
 - **Transfert** (`transferChart`) vers un autre tableau :
-  - un tableau donné (non archivé) ; ou bien le premier tableau non archivé d’un projet (ou des tableaux généraux sans projet), **créé sous le nom « Tableau de bord »** s’il n’y en a pas ; le projet cible doit exister et ne pas être archivé ;
+  - un tableau donné (non archivé, d’un projet non archivé) ; ou bien le premier tableau non archivé d’un projet (ou des tableaux généraux sans projet), **créé sous le nom « Tableau de bord »** s’il n’y en a pas ; le projet cible doit exister et ne pas être archivé ;
   - si la cible est le tableau actuel, rien ne change ;
-  - le diagramme va à la fin du tableau cible ; ses données suivent ensuite la portée du nouveau tableau.
+  - le graphique va à la fin du tableau cible ; ses données suivent ensuite la portée du nouveau tableau.
 - Une configuration enregistrée qui ne valide plus (après une évolution du schéma) est lue avec la configuration par défaut côté web (`parseConfig`).
 
-## Configuration d’un diagramme (`chartConfigSchema`)
+## Configuration d’un graphique (`chartConfigSchema`)
 
 Source : `packages/shared/src/dashboards/dashboards.ts`.
 
@@ -103,13 +103,13 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
 - `documents` : barres, `issueDate`, par mois, `year:0`, `totalNet`, types `INVOICE`, `DEPOSIT_INVOICE`, `CREDIT_NOTE`.
 - `treasury` : barres, `date`, par mois, `year:0`, `amount`, séries `direction`.
 
-### Anciens filtres de tâches (`taskTableFilterSchema`)
+### Filtre de tâches (`filter`)
 
-Source : `packages/shared/src/dashboards/task-filter-translation.ts`. Les filtres enregistrés avant l’unification avec la table des tâches sont traduits à la lecture : champs renommés (`dependsOn` → `blockedBy`, `blocks` → `blocking`, `relatedTo` → `related`, `trackedHours` → `trackedTime`) ; pour `project`, `parent`, `sprint`, les opérateurs `in`/`inTree` deviennent `anyOf` et `notIn` devient `noneOf` ; un sprint relatif (`current`, `previous`, `next`, `past`, `future`) devient `anyOf` de cette valeur. Un filtre déjà au bon format reste tel quel.
+Le filtre de tâches d’un graphique (jeu principal et autres jeux) est celui des vues du tableau des tâches (`tableFilterSchema`), lu tel qu’il est enregistré. Les filtres enregistrés avant que les graphiques filtrent les tâches avec les colonnes du tableau des tâches ont été réécrits par la migration `20261208160000_chart_task_filters_table_words` : champs renommés (`dependsOn` → `blockedBy`, `blocks` → `blocking`, `relatedTo` → `related`, `trackedHours` → `trackedTime`) ; pour `project`, `parent`, `sprint`, les opérateurs `in` / `inTree` devenus `anyOf` et `notIn` devenu `noneOf` ; un sprint relatif (`current`, `previous`, `next`, `past`, `future`) devenu `anyOf` de cette valeur.
 
 ### Périodes calendaires (`calendarRange`)
 
-`month:0` = mois courant, `month:-1` = mois précédent, `month:AAAA-MM-JJ` = le mois de ce jour (idem trimestre, année). Le résultat est `[premier jour, lendemain du dernier jour]`. Écran : voir [Éditeur de diagramme](../../features/resources/dashboards.md#champs).
+`month:0` = mois courant, `month:-1` = mois précédent, `month:AAAA-MM-JJ` = le mois de ce jour (idem trimestre, année). Le résultat est `[premier jour, lendemain du dernier jour]`. Écran : voir [Éditeur de graphique](../../features/resources/dashboards.md#champs).
 
 ## Règles de calcul (web)
 
@@ -123,9 +123,9 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 - Cumulé : total courant par série le long d’un axe de dates.
 - Valeurs arrondies à 2 décimales ; les parts nulles d’un anneau sont retirées.
 
-### Tâches (`task-records.ts`, `chart-data.ts`)
+### Tâches (`task-records.ts`, `hooks/use-chart-data.ts`)
 
-- Portée : toutes les tâches, ou celles du projet du tableau et de ses sous-projets (tâches sans projet exclues d’un tableau de projet), puis le filtre et la recherche du diagramme, comme dans les vues de tâches.
+- Portée : toutes les tâches, ou celles du projet du tableau et de ses sous-projets (tâches sans projet exclues d’un tableau de projet), puis le filtre et la recherche du graphique, comme dans les vues de tâches.
 - `effort` : effort des feuilles (`leafEffort`) ; `trackedTime` : secondes suivies / 3600.
 - Par sprint (axe ou séries `sprint`, hors burndown) : pour chaque sprint terminé (fin avant aujourd’hui), les tâches sont prises **avec le statut qu’elles avaient à la fin du sprint** (`sprintTaskStatuses`, côté API `apps/api/src/services/tasks/sprints.ts` : dernier changement de statut enregistré jusqu’au dernier jour du sprint, ou le premier si la tâche a été créée après ; tâches sans historique : statut actuel), puis filtrées ; une tâche compte dans chaque sprint où elle correspondait.
 - Burndown : tâches du sprint correspondant au filtre ; pour chaque jour du sprint, reste = tâches (ou effort) non fermées à la fin de ce jour ; jours futurs vides ; « Idéal » : droite du total à zéro.
@@ -149,13 +149,13 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 
 ### Plusieurs jeux (`datasets.ts`)
 
-- Chaque jeu est une configuration complète sur l’axe du diagramme ; les lignes sont jointes par valeur d’axe, un manque vaut 0.
+- Chaque jeu est une configuration complète sur l’axe du graphique ; les lignes sont jointes par valeur d’axe, un manque vaut 0.
 - Comparaisons calculées sur les totaux de chaque jeu par valeur d’axe : ratio = A / B × 100 (vide si B = 0), différence = A − B.
 
-## Export PDF des diagrammes
+## Export PDF des graphiques
 
 Source : `apps/api/src/services/dashboards/charts-pdf.ts`, route `POST /api/exports/charts.pdf` (`apps/api/src/routes/exports.ts`, erreur « Export PDF impossible. »).
 
 - Entrée : `title` (requis, 1 à 500), `subtitle` (500 max), `charts` de 1 à 40, chacun avec `title` (500 max), `description` (500 max) — 500 = `PRINTED_LABEL_MAX` (2 × `TEXT_MAX`) — et `image` PNG en data URL (12 Mo max, sinon « Image PNG attendue. »).
-- PDF A4 paysage dans le gabarit commun des exports (logo, date, numéros de page) : un diagramme par page, la première page portant aussi le titre de l’export (16 pt gras, sous-titre 10 pt gris, `writeHeading`) ; la description en petit sous l’en-tête ; l’image ajustée à la place restante.
+- PDF A4 paysage dans le gabarit commun des exports (logo, date, numéros de page) : un graphique par page, la première page portant aussi le titre de l’export (16 pt gras, sous-titre 10 pt gris, `writeHeading`) ; la description en petit sous l’en-tête ; l’image ajustée à la place restante.
 - Le tableau de données en PDF passe par la route commune `table.pdf` ([Erreurs](../cross-cutting/errors.md) pour le format des messages).

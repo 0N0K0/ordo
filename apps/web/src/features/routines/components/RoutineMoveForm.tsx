@@ -1,6 +1,6 @@
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { OccurrenceButton } from '../../../components/actions/OccurrenceButton';
-import { confirmCancelOccurrence } from '../lib/confirm-cancel';
+import { confirmCancelOccurrence } from './confirm-cancel';
 import { PICKER_FORMATS } from '../../../lib/format';
 import { Group, Select, Stack, Text } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';

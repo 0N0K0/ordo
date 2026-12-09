@@ -127,6 +127,41 @@ describe('Celle-ci et les suivantes (FOLLOWING)', () => {
   });
 });
 
+describe('Celle-ci et les suivantes (FOLLOWING), une période à cheval sur la coupe', () => {
+  /**
+   * Creates the meeting with a period « annulée », written as its list of exceptions does.
+   * @param {string} date First day.
+   * @param {string} to Last day.
+   * @returns {Promise<{ id: string, input: CalendarEventInput }>} Event and its input.
+   */
+  const meetingCalledOff = async (date: string, to: string) => {
+    const input = meeting();
+    const { id } = await runInWorkspace(workspace, () => calendarEventFactory.create(input, { transient: { written: [{ date, to, kind: 'CANCELLED', reason: 'Congés' }] } }));
+    return { id, input };
+  };
+
+  /**
+   * Exception rows of an event as days: first day, last day (none: that day only), « annulée ».
+   * @param {string} id Event.
+   * @returns {Promise<[string, string | null, boolean][]>} Rows.
+   */
+  const periods = async (id: string) => (await exceptionRows(id)).map((row) => [formatDay(row.date), row.to && formatDay(row.to), row.calledOff]);
+
+  it('ends the period the day before the cut, a new row of the new series starting on the cut day', async () => {
+    const { id, input } = await meetingCalledOff('2026-11-09', '2026-11-30');
+    const next = await runInWorkspace(workspace, () => updateCalendarEvent(id, { ...input, label: 'Point d’équipe', startDate: '2026-11-16', endDate: '2026-11-16' }, 'FOLLOWING', '2026-11-16'));
+    expect(await periods(id)).toEqual([['2026-11-09', '2026-11-15', true]]);
+    expect(await periods(next.id)).toEqual([['2026-11-16', '2026-11-30', true]]);
+  });
+
+  it('a part of one day left from the cut: that day, `to` null', async () => {
+    const { id, input } = await meetingCalledOff('2026-11-09', '2026-11-16');
+    const next = await runInWorkspace(workspace, () => updateCalendarEvent(id, { ...input, label: 'Point d’équipe', startDate: '2026-11-16', endDate: '2026-11-16' }, 'FOLLOWING', '2026-11-16'));
+    expect(await periods(id)).toEqual([['2026-11-09', '2026-11-15', true]]);
+    expect(await periods(next.id)).toEqual([['2026-11-16', null, true]]);
+  });
+});
+
 describe('Toutes les occurrences (ALL)', () => {
   it('moves the whole series by the days its occurrence moves, its rule and its exceptions with it', async () => {
     const { id, input } = await createMeeting();

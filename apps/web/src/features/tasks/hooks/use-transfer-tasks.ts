@@ -2,7 +2,7 @@ import { outermost } from '../../../components/data-table/selection/selection-ac
 import { notifyWithUndo, onMutationError } from '../../../lib/notify';
 import { removedLinksNote } from '../../../lib/text';
 import { useBulkTaskMutations, type Task } from '../api';
-import { useBulkUndo } from '../lib/bulk-undo';
+import { useBulkUndo } from './use-bulk-undo';
 import type { TaskContext } from './use-task-context';
 
 /**

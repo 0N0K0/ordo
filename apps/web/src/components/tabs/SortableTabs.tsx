@@ -48,19 +48,20 @@ interface SortableTabsProps<T extends { id: string }> {
   onDelete?: (item: T) => void;
   /** The tab cannot be deleted (the last view…). Optional. */
   deleteDisabled?: (item: T) => boolean;
-  add: AddTab;
+  /** Button adding a tab. Optional. Default = none (nothing can be added: a read only scope). */
+  add?: AddTab;
   /** Ref of the bar (its height published…). Optional. */
   ref?: Ref<HTMLDivElement>;
 }
 
 /**
  * Bar of tabs reordered by drag and drop, the selected one with its menu (its actions, move left or right, delete),
- * followed by the button adding one.
+ * followed by the button adding one (when given).
  * @param {SortableTabsProps<T>} props Component props.
  * @returns {JSX.Element} Tabs.
  */
 export function SortableTabs<T extends { id: string }>({ items, value, onChange, onMove, label, leftSection, name, actions, onDelete, deleteDisabled, add, ref }: SortableTabsProps<T>) {
-  const addButton = (
+  const addButton = add && (
     <IconAction label={add.label} ml="xs" onClick={add.onClick}>
       <PlusIcon aria-hidden />
     </IconAction>
@@ -99,7 +100,7 @@ export function SortableTabs<T extends { id: string }>({ items, value, onChange,
           </Tabs.List>
         </SortableArea>
       </Tabs>
-      {add.menu ? <ActionsMenu name={add.label} position="bottom-start" target={addButton} items={add.menu} /> : addButton}
+      {add?.menu ? <ActionsMenu name={add.label} position="bottom-start" target={addButton} items={add.menu} /> : addButton}
     </Group>
   );
 }
