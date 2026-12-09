@@ -339,6 +339,23 @@ export function isArchivedAs(record: { archivedAt: Date | null }, archived: bool
   return (record.archivedAt !== null) === archived;
 }
 
+/** Rows archived or restored along with a parent: those it touches (`where`), and what it writes on them (`data`). */
+export interface AlongArchive {
+  where: { archivedAt: null } | { archivedByCascade: true };
+  data: { archivedAt: Date; archivedByCascade: true } | { archivedAt: null; archivedByCascade: false };
+}
+
+/**
+ * Archiving along with a parent (`archivedByCascade`) of its active rows, or restoring those archived along with it
+ * (not those archived on their own): each domain writes its own rows with it.
+ * @param {boolean} archived Archives (else restores).
+ * @param {Date} now Date of the archive.
+ * @returns {AlongArchive} Rows touched and data written.
+ */
+export function archivedAlong(archived: boolean, now: Date): AlongArchive {
+  return archived ? { where: { archivedAt: null }, data: { archivedAt: now, archivedByCascade: true } } : { where: { archivedByCascade: true }, data: { archivedAt: null, archivedByCascade: false } };
+}
+
 /** Models archived in cascade, with `archivedByCascade`. */
 type CascadeModel = 'task' | 'project' | 'routine';
 

@@ -4,7 +4,7 @@ import type { Place } from '../../src/generated/prisma/client';
 import { postponeCalendarEvent, setEventCalledOff, updateCalendarEvent } from '../../src/services/calendar/calendar-events';
 import { savePlace } from '../../src/services/core/geo';
 import { setClientArchived } from '../../src/services/projects/clients';
-import { createContributor, freeHandle, setProjectContributors, updateContributor } from '../../src/services/people/contributors';
+import { createContributor, ensureMeContributor, freeHandle, meContributorId, setProjectContributors, updateContributor } from '../../src/services/people/contributors';
 import { projectCategories } from '../../src/services/projects/project-categories';
 import { projectStatuses } from '../../src/services/projects/project-statuses';
 import { setProjectArchived, setProjectFavorite } from '../../src/services/projects/projects';
@@ -18,7 +18,6 @@ import { createAccount, realizeForecast } from '../../src/services/treasury/trea
 import { createCounterparty, createPaymentMethod } from '../../src/services/treasury/treasury-settings';
 import { createBudget } from '../../src/services/treasury/treasury-budgets';
 import { addMember, saveContext, saveRelation } from '../../src/services/treasury/treasury-team';
-import { ensureMeContributor, meContributorId } from '../../src/services/workspaces/workspaces';
 import { alarmFactory, calendarEventFactory, contextPeriod, createEntry, EMPTY_ENTRY, projectFactory, routineFactory, rule, taskFactory, timeEntryFactory, treasuryCategoryMaker, workScheduleFactory } from './factories';
 import { rebuildHistory } from './history';
 import { initialsFile } from './images';

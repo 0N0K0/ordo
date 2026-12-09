@@ -106,5 +106,7 @@ Source : `forEachWorkspace`, `schedulePerWorkspace`.
 
 ## Contributeur « Moi »
 
+Source : `services/people/contributors.ts`, appelé par la mise en place d’un espace et par la création du compte.
+
 - `meContributorId(userId)` : contributeur lié à l’utilisateur dans l’espace courant.
 - `ensureMeContributor(user)` : le crée s’il manque (voir [Projets › Contributeurs](projects.md#contributeurs)).

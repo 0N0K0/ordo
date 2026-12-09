@@ -16,7 +16,6 @@ import { effectiveTaskOf, loadTaskInheritance } from '../../services/tasks/task-
 import { FieldOriginRef, InheritSourceEnum, TaskInheritableFieldEnum } from '../inheritance-fields';
 import type { Context } from '../context';
 import { perRequest } from '../batch';
-import * as workspaces from '../../services/workspaces/workspaces';
 import { BY_POSITION } from '../../services/core/ordering';
 import { TaskTransferResult, transferResult } from '../removed-links';
 import { builder, type InputFields } from '../builder';
@@ -594,7 +593,7 @@ builder.queryFields((t) => ({
     description: 'Open tasks and whether they can be done now (Paris time): opened, allowed by their hours and their slot condition, kept by no event of their people; else why not.',
     // Still accepted so that an app installed before Paris time was read on the server keeps working until it updates.
     args: { utcOffset: t.arg.int({ required: false, deprecationReason: 'Ignored: doability is read in Paris time.' }) },
-    resolve: async (_root, _args, ctx) => taskDoability(ctx.session ? await workspaces.meContributorId(ctx.session.userId) : null),
+    resolve: async (_root, _args, ctx) => taskDoability(ctx.session ? await contributors.meContributorId(ctx.session.userId) : null),
   }),
   taskViews: t.prismaField({
     type: ['TaskView'],

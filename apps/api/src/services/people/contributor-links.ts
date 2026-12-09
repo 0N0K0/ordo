@@ -8,6 +8,7 @@ import { NO_PEOPLE_SETTLER, peopleChanges, personChange, type PeopleChange, type
 import { NOTHING_AFTER, refusedLoss, type OccurrenceLoss } from '../core/occurrence-rows';
 import { EMPTY_PERSON_DETAILS, linkedPersonDetails, PERSON_DETAILS_SELECT, type StoredPersonDetails } from '../core/person-details';
 import { updateClientContact } from '../accounting/client-parties';
+import { linkRelationToContributor } from '../treasury/relation-links';
 
 /** What a contributor's link and its details are read from: its membership, its relation, its contact. */
 export const CONTRIBUTOR_LINK_SELECT = {
@@ -247,8 +248,8 @@ export async function contributorLink(
   const contactChanges = details?.contact ?? {};
   return (contributorId) =>
     inTransaction(async () => {
-      await prisma.treasuryRelation.updateMany({ where: { contributorId, ...(relationId && { id: { not: relationId } }) }, data: { contributorId: null } });
-      if (relationId) await prisma.treasuryRelation.update({ where: { id: relationId }, data: { contributorId, ...moved } });
+      // The relation linked, written by its own service.
+      await linkRelationToContributor(contributorId, relationId, moved);
       // The contact's email and phones, written by its own service.
       if (contactId && Object.keys(contactChanges).length) await updateClientContact(contactId, contactChanges);
       // Its row emptied when its details went to the relation or the contact, and when it leaves one (nothing stale

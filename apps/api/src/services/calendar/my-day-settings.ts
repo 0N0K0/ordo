@@ -4,7 +4,7 @@ import { isUniqueConflict, notFound } from '../../graphql/errors';
 import { checkedPatch } from '../core/patch';
 import { currentWorkspaceId } from '../../workspace-context';
 import { toJson } from '../core/json';
-import { meContributorId } from '../workspaces/workspaces';
+import { meContributorId } from '../people/contributors';
 
 /**
  * Settings of the page « Ma journée », one set per user and workspace (`UserWorkspaceSettings.myDay`): the user is the

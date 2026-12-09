@@ -3,7 +3,7 @@ import { execute, parse } from 'graphql';
 import type { Request, Response } from 'express';
 import { CLIENT_WITH_DOCUMENTS } from '@ordo/shared';
 import { CLIENT_SIREN_REQUIRED, createDocument, DEDUCTED_TOO_MUCH, defaultFields, duplicateDocument, finalizeDocument } from '../src/services/accounting/accounting-documents';
-import { updateClientDetails } from '../src/services/accounting/client-parties';
+import { updateClientDetails } from '../src/services/projects/clients';
 import { DEMO_COMPANY_PROFILE, legalIds } from '../prisma/fixtures/accounting';
 import { setCompanyLogo, updateCompanyProfile } from '../src/services/accounting/company';
 import { createRecurringInvoice } from '../src/services/accounting/recurring-invoices';

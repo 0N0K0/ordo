@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { prisma } from '../src/db';
 import { createDocument, defaultFields, finalizeDocument } from '../src/services/accounting/accounting-documents';
 import { recordPayment } from '../src/services/accounting/document-tracking';
-import { updateClientDetails } from '../src/services/accounting/client-parties';
+import { updateClientDetails } from '../src/services/projects/clients';
 import { updateCompanyProfile } from '../src/services/accounting/company';
 import { DEMO_COMPANY_PROFILE, legalIds } from '../prisma/fixtures/accounting';
 import { createClient } from '../src/services/projects/clients';

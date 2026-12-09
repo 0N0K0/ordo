@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import { createRequire } from 'node:module';
-import { ensureWorkspace, meContributorId, updateWorkspace } from '../src/services/workspaces/workspaces';
+import { ensureWorkspace, updateWorkspace } from '../src/services/workspaces/workspaces';
+import { meContributorId } from '../src/services/people/contributors';
 import { workspaceMiddleware } from '../src/routes/http';
 import { currentWorkspaceId, hasWorkspace } from '../src/workspace-context';
 import { schema } from '../src/graphql/schema';

@@ -18,11 +18,11 @@ import { Prisma, type NotificationSource, type Workspace, type WorkspaceKind } f
 import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { assertExists, findOrNotFound } from '../core/lookup';
 import { checkedPatch, givenColumns } from '../core/patch';
-import { currentWorkspace, currentWorkspaceId, hasWorkspace, runInWorkspace } from '../../workspace-context';
+import { currentWorkspace, currentWorkspaceId, runInWorkspace } from '../../workspace-context';
 import { currentWorkspaceFields } from './current-workspace';
 import { toJson } from '../core/json';
 import { resolveCalendarId } from '../calendar/calendars';
-import { freeHandle } from '../people/contributors';
+import { ensureMeContributor } from '../people/contributors';
 import { ensureDocumentStatuses } from '../accounting/document-statuses';
 
 const workspaceInputSchema = z.object({
@@ -110,28 +110,6 @@ export function schedulePerWorkspace(label: string, job: (workspace: Workspace) 
  */
 export function requirePro(what: string): void {
   if (currentWorkspace().kind !== 'PRO') throw clientError('BAD_USER_INPUT', `Indisponible dans un espace personnel (${what}).`);
-}
-
-/**
- * Contributor profile ("Moi") of a user in the current workspace; none outside any workspace.
- * @param {string} userId User.
- * @returns {Promise<string | null>} Contributor id, null when there is none.
- */
-export async function meContributorId(userId: string): Promise<string | null> {
-  // Outside any workspace (an anonymous request when the app has none yet): no profile.
-  if (!hasWorkspace()) return null;
-  return (await prisma.contributor.findFirst({ where: { userId }, select: { id: true } }))?.id ?? null;
-}
-
-/**
- * Gives a user a contributor profile ("Moi") in the current workspace when they have none.
- * @param {{ id: string, username: string }} user User.
- * @returns {Promise<void>}
- */
-export async function ensureMeContributor(user: { id: string; username: string }): Promise<void> {
-  if (await meContributorId(user.id)) return;
-  const handle = await freeHandle(user.username, { fallback: 'moi', suffix: 'moi' });
-  await prisma.contributor.create({ data: { name: user.username, handle, userId: user.id } });
 }
 
 /**

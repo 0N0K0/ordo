@@ -13,7 +13,7 @@ import { type Contributor, type TreasuryContext, type TreasuryRelation } from '.
 import { scheduleTypes } from '../calendar/work-schedules';
 import { currentWorkspaceId } from '../../workspace-context';
 import { clientError, fieldError, isUniqueConflict, orNotFound, parseField, parseInput } from '../../graphql/errors';
-import { createContributor, freeHandle } from '../people/contributors';
+import { createContributor, freeHandle, setTeamMember, updateMemberOwnDetails } from '../people/contributors';
 import { movedPersonDetails, PERSON_DETAILS_SELECT, personDetailsData, type PersonDetailsFields } from '../core/person-details';
 import { NO_PEOPLE_SETTLER, peopleChanges, personChange, type PeopleChangeSettler } from '../calendar/birthdays';
 import { replaceConditionReference } from '../calendar/slot-conditions';
@@ -49,13 +49,13 @@ export async function addMember(input: { contributorId?: string | null; name?: s
     // A contributor is linked to a membership, a relation or a contact, one at most.
     await assertNoOtherLink(input.contributorId, 'MEMBER');
     const after = await settle(personChange('contributor', input.contributorId, { member: true }));
-    const member = await prisma.contributor.update({ where: { id: input.contributorId }, data: { teamMember: true } });
+    const member = await setTeamMember(input.contributorId, true);
     await after();
     return member;
   }
   const name = parseField('name', personNameSchema, input.name ?? '');
   const contributor = await createContributor({ name, handle: await freeHandle(name) });
-  return prisma.contributor.update({ where: { id: contributor.id }, data: { teamMember: true } });
+  return setTeamMember(contributor.id, true);
 }
 
 /**
@@ -69,7 +69,7 @@ export async function removeMember(contributorId: string, settle: PeopleChangeSe
   const contributor = await orNotFound(prisma.contributor.findUnique({ where: { id: contributorId }, select: { userId: true } }), 'Contributeur');
   if (contributor.userId) throw clientError('BAD_USER_INPUT', 'Vous êtes toujours membre de votre équipe ou de votre foyer.');
   const after = await settle(personChange('contributor', contributorId, { member: false }));
-  await prisma.contributor.update({ where: { id: contributorId }, data: { teamMember: false } });
+  await setTeamMember(contributorId, false);
   await after();
 }
 
@@ -88,7 +88,7 @@ export async function updateMemberDetails(contributorId: string, input: PersonDe
   if (linked.link !== 'MEMBER') throw clientError('BAD_USER_INPUT', 'Seul un membre de l’équipe ou du foyer a ses propres coordonnées : modifiez celles de sa relation ou de son contact.');
   const data = personDetailsData(input);
   const after = data.birthDate !== undefined && data.birthDate !== contributor.birthDate ? await settle(personChange('contributor', contributorId, { birthDate: data.birthDate })) : NOTHING_AFTER;
-  const updated = await prisma.contributor.update({ where: { id: contributorId }, data });
+  const updated = await updateMemberOwnDetails(contributorId, data);
   await after();
   return updated;
 }
@@ -218,7 +218,7 @@ export async function memberToRelation(contributorId: string, settle: PeopleChan
       if (isUniqueConflict(error)) throw clientError('BAD_USER_INPUT', SAME_RELATION_NAME);
       throw error;
     });
-    await prisma.contributor.update({ where: { id: contributorId }, data: { teamMember: false, ...details.emptied } });
+    await setTeamMember(contributorId, false, { details: details.emptied });
     await prisma.treasuryEntryLine.updateMany({ where: { memberId: contributorId }, data: { memberId: null, relationId: relation.id } });
     await prisma.treasuryBudget.updateMany({ where: { memberId: contributorId }, data: { memberId: null, relationId: relation.id } });
     await after();
@@ -258,30 +258,11 @@ export async function relationToMember(id: string, settle: PeopleChangeSettler =
       where: { id },
       select: { events: one, beneficiaryOfTasks: one, beneficiaryOfRoutines: one, beneficiaryOfEvents: one, shoppingProducts: one, shoppingItems: one, sheetItems: one, stockItems: one },
     });
-    /**
-     * Rows connected to the contributor instead of the relation.
-     * @param {{ id: string }[]} rows Rows of the relation.
-     * @returns {{ connect: { id: string }[] }} Prisma data.
-     */
-    const connect = (rows: { id: string }[]) => ({ connect: rows.map((row) => ({ id: row.id })) });
     await prisma.treasuryEntryLine.updateMany({ where: { relationId: id }, data: { relationId: null, memberId: contributorId, loan: false } });
     await prisma.treasuryBudget.updateMany({ where: { relationId: id }, data: { relationId: null, memberId: contributorId } });
     await prisma.treasuryRelation.delete({ where: { id } });
-    const member = await prisma.contributor.update({
-      where: { id: contributorId },
-      data: {
-        teamMember: true,
-        ...details.moved,
-        events: connect(uses.events),
-        beneficiaryOfTasks: connect(uses.beneficiaryOfTasks),
-        beneficiaryOfRoutines: connect(uses.beneficiaryOfRoutines),
-        beneficiaryOfEvents: connect(uses.beneficiaryOfEvents),
-        shoppingProducts: connect(uses.shoppingProducts),
-        shoppingItems: connect(uses.shoppingItems),
-        sheetItems: connect(uses.sheetItems),
-        stockItems: connect(uses.stockItems),
-      },
-    });
+    // The rows of the relation connected to its contributor instead.
+    const member = await setTeamMember(contributorId, true, { details: details.moved, uses });
     await after();
     return member;
   });

@@ -9,6 +9,7 @@ import { currentWorkspaceId } from '../../workspace-context';
 import { assertActive } from '../core/archive';
 import { toJson } from '../core/json';
 import { givenColumns, patchGives } from '../core/patch';
+import { setGithubLogin } from '../people/contributors';
 
 /**
  * Saves the personal access token after checking it on GitHub.
@@ -322,8 +323,6 @@ export async function unlinkGithubProject(projectId: string): Promise<void> {
 export async function setContributorGithubLogin(id: string, login: string | null): Promise<void> {
   const value = login?.trim().replace(/^@/, '') || null;
   if (value && !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(value)) throw clientError('BAD_USER_INPUT', 'Login GitHub invalide.');
-  await assertActive(prisma.contributor, id, 'Contributeur');
-  const taken = value ? await prisma.contributor.findFirst({ where: { githubLogin: { equals: value, mode: 'insensitive' }, id: { not: id } }, select: { name: true } }) : null;
-  if (taken) throw clientError('CONFLICT', `Ce login GitHub est déjà celui de ${taken.name}.`);
-  await prisma.contributor.update({ where: { id }, data: { githubLogin: value } });
+  // Written by the service of the contributors (not an archived one, not another one's login).
+  await setGithubLogin(id, value);
 }

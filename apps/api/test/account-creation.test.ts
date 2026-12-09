@@ -39,6 +39,10 @@ vi.mock('../src/services/workspaces/workspaces', async (importOriginal) => ({
   forEachWorkspace: async (job: (workspace: { id: string }) => Promise<unknown>) => {
     for (const id of ['pro', 'perso']) await job({ id });
   },
+}));
+
+vi.mock('../src/services/people/contributors', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/services/people/contributors')>()),
   ensureMeContributor: (user: { username: string }) => {
     db.profiles.push(user.username);
     return Promise.resolve();

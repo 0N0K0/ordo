@@ -380,6 +380,40 @@ const NO_WRITE_OUTSIDE_SERVICES = {
   message: 'Écrire en base dans un service (services/<domaine>) : GraphQL, les routes, la ligne de commande et auth/ appellent le service, qui vérifie les règles.',
 };
 
+// The people are written by the services of their domain: a contributor by services/people, a client by services/projects,
+// a contact of a client by services/accounting (client-parties), a relation by services/treasury (treasury-team); the
+// other domains call them.
+const PEOPLE_WRITERS = {
+  contributor: 'services/people (contributors)',
+  client: 'services/projects (clients)',
+  clientContact: 'services/accounting (client-parties)',
+  treasuryRelation: 'services/treasury (treasury-team)',
+};
+
+/**
+ * Rules refusing the writes of people of other domains than the file's.
+ * @param {string[]} models Models the file's domain does not write.
+ * @returns {object[]} no-restricted-syntax rules.
+ */
+const peopleWritesOf = (models) =>
+  models.map((model) => ({
+    selector: `CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx)$/][callee.object.property.name='${model}']`,
+    message: `Appeler le service de son domaine, ${PEOPLE_WRITERS[model]} : une notion est écrite par les services de son domaine.`,
+  }));
+
+/**
+ * Block of the services of a domain: the base rules and the refusal of the writes of the people of the others.
+ * @param {string[]} files Files of the domain.
+ * @param {string[]} models Models it does not write.
+ * @param {string[]} [ignores] Files left out. Optional.
+ * @returns {object} Config block.
+ */
+const peopleWritesBlock = (files, models, ignores = []) => ({
+  files,
+  ignores,
+  rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...peopleWritesOf(models)] },
+});
+
 export default defineConfig([
   globalIgnores(['dist', 'src/generated', 'prisma/migrations']),
   {
@@ -440,6 +474,11 @@ export default defineConfig([
     files: ['src/graphql/**/*.ts', 'src/routes/**/*.ts', 'src/cli/**/*.ts', 'src/auth/**/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, NO_WRITE_OUTSIDE_SERVICES] },
   },
+  peopleWritesBlock(['src/services/**/*.ts'], ['contributor', 'client', 'clientContact', 'treasuryRelation'], ['src/services/{people,projects,accounting,treasury,library}/**']),
+  peopleWritesBlock(['src/services/people/**/*.ts'], ['client', 'clientContact', 'treasuryRelation']),
+  peopleWritesBlock(['src/services/projects/**/*.ts'], ['contributor', 'clientContact', 'treasuryRelation']),
+  peopleWritesBlock(['src/services/accounting/**/*.ts'], ['contributor', 'client', 'treasuryRelation']),
+  peopleWritesBlock(['src/services/treasury/**/*.ts'], ['contributor', 'client', 'clientContact']),
   {
     // The documents library, to be rewritten entirely: not brought in line.
     files: ['src/services/library/**', 'src/routes/library.ts', 'src/graphql/modules/library.ts', 'prisma/fixtures/library.ts'],

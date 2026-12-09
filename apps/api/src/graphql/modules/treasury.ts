@@ -38,7 +38,7 @@ import * as statements from '../../services/treasury/treasury-import';
 import * as loans from '../../services/treasury/treasury-loans';
 import * as pointing from '../../services/treasury/treasury-pointing';
 import * as team from '../../services/treasury/treasury-team';
-import { meContributorId } from '../../services/workspaces/workspaces';
+import { meContributorId } from '../../services/people/contributors';
 import { ReminderRef } from '../reminder-fields';
 import { BIRTH_DATE_DESCRIPTION, personDetailsInputFields } from '../person-fields';
 import { currentWorkspace, currentWorkspaceId } from '../../workspace-context';

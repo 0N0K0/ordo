@@ -1,44 +1,11 @@
-import { clientContactSchema, clientDetailsSchema, clientServiceSchema, type ClientContactInput, type ClientDetailsInput, type ClientServiceInput } from '@ordo/shared';
+import { clientContactSchema, clientServiceSchema, type ClientContactInput, type ClientServiceInput } from '@ordo/shared';
 import { prisma } from '../../db';
 import { nextPositionIn } from '../core/ordering';
-import { Prisma, type Client, type ClientContact, type ClientService } from '../../generated/prisma/client';
+import { Prisma, type ClientContact, type ClientService } from '../../generated/prisma/client';
 import { fieldError, parseInput } from '../../graphql/errors';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { assertActive, assertNotArchived, findActive } from '../core/archive';
+import { assertActive, assertNotArchived, findActive, type AlongArchive } from '../core/archive';
 import { checkedPatch, givenColumns } from '../core/patch';
-
-/**
- * Changes some billing details of a client (`undefined`: unchanged; kind, address, identifiers, contact information),
- * checked as the whole details; not an archived client. Only the columns of the fields given written (its kind with
- * the names or identifiers it takes away: an individual has no company identifiers, a company no first and last name).
- * @param {string} id Client id.
- * @param {Partial<ClientDetailsInput>} changes Fields given.
- * @returns {Promise<Client>} Client.
- */
-export async function updateClientDetails(id: string, changes: Partial<ClientDetailsInput>): Promise<Client> {
-  const client = await findActive(prisma.client, id, 'Client');
-  const stored = {
-    kind: client.kind,
-    firstName: client.firstName,
-    lastName: client.lastName,
-    address: client.address as ClientDetailsInput['address'],
-    email: client.email,
-    phones: client.phones as ClientDetailsInput['phones'],
-    website: client.website,
-    vatNumber: client.vatNumber,
-    siren: client.siren,
-    siret: client.siret,
-    activityCode: client.activityCode,
-  };
-  const { values } = checkedPatch(clientDetailsSchema, stored, changes);
-  const individual = values.kind === 'INDIVIDUAL';
-  // An individual has no company identifiers.
-  const cleared = individual ? { vatNumber: null, siren: null, siret: null, activityCode: null } : { firstName: null, lastName: null };
-  return prisma.client.update({
-    where: { id },
-    data: { ...givenColumns({ ...values, address: values.address ?? Prisma.DbNull, ...cleared }, changes), ...(changes.kind !== undefined && cleared) },
-  });
-}
 
 /**
  * Checks that a service belongs to a client (BAD_USER_INPUT under `serviceId`). Nothing is checked when no service is given.
@@ -137,4 +104,15 @@ export async function updateClientContact(id: string, changes: Partial<ClientCon
 export async function deleteClientContact(id: string): Promise<void> {
   await assertNotArchived('client', (await findOrNotFound(prisma.clientContact, id, 'Contact')).clientId);
   await deleteOrNotFound(prisma.clientContact, id, 'Contact');
+}
+
+/**
+ * Archiving along with a client of its active contacts, or restoring those archived along with it, for the client's
+ * transaction.
+ * @param {string} clientId Client.
+ * @param {AlongArchive} along Rows touched and data written (`archivedAlong`).
+ * @returns {Prisma.PrismaPromise<Prisma.BatchPayload>} Write, not yet sent.
+ */
+export function contactsArchivedAlongClient(clientId: string, along: AlongArchive): Prisma.PrismaPromise<Prisma.BatchPayload> {
+  return prisma.clientContact.updateMany({ where: { clientId, ...along.where }, data: along.data });
 }

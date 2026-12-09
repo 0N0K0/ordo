@@ -1,10 +1,12 @@
 import { HANDLE_MAX, handleSchema, lineageOf, personNameSchema, suggestHandle } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
-import { type Contributor } from '../../generated/prisma/client';
+import { type Contributor, type Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
-import { activeIds, assertActive, assertNoneArchived, findActive } from '../core/archive';
+import { activeIds, assertActive, assertNoneArchived, findActive, type AlongArchive } from '../core/archive';
+import { hasWorkspace } from '../../workspace-context';
+import type { PersonDetailsData } from '../core/person-details';
 import { lineageIds } from '../core/trees';
 import { connectIds } from '../core/relations';
 import { NO_PEOPLE_SETTLER, personChange, type PeopleChangeSettler } from '../calendar/birthdays';
@@ -241,4 +243,90 @@ export async function assertProjectContributors(projectId: string | null, ids: s
     const message = 'Seuls les contributeurs du projet peuvent être choisis.';
     throw fieldError(field, message);
   }
+}
+
+/**
+ * Contributor profile ("Moi") of a user in the current workspace; none outside any workspace.
+ * @param {string} userId User.
+ * @returns {Promise<string | null>} Contributor id, null when there is none.
+ */
+export async function meContributorId(userId: string): Promise<string | null> {
+  // Outside any workspace (an anonymous request when the app has none yet): no profile.
+  if (!hasWorkspace()) return null;
+  return (await prisma.contributor.findFirst({ where: { userId }, select: { id: true } }))?.id ?? null;
+}
+
+/**
+ * Gives a user a contributor profile ("Moi") in the current workspace when they have none.
+ * @param {{ id: string, username: string }} user User.
+ * @returns {Promise<void>}
+ */
+export async function ensureMeContributor(user: { id: string; username: string }): Promise<void> {
+  if (await meContributorId(user.id)) return;
+  const handle = await freeHandle(user.username, { fallback: 'moi', suffix: 'moi' });
+  await prisma.contributor.create({ data: { name: user.username, handle, userId: user.id } });
+}
+
+/** Links of a relation to the rows it is in or for (its events, what it is a beneficiary of, its shopping, sheet and stock items). */
+const RELATION_USES = ['events', 'beneficiaryOfTasks', 'beneficiaryOfRoutines', 'beneficiaryOfEvents', 'shoppingProducts', 'shoppingItems', 'sheetItems', 'stockItems'] as const;
+
+/** Rows a relation is in or for, handed over to its contributor. */
+export type RelationUses = Record<(typeof RELATION_USES)[number], { id: string }[]>;
+
+/**
+ * Makes a contributor a member of the team or household, or not, once its caller checked the change (treasury): with
+ * the details it takes or loses (`details`), and the rows of a relation it takes over (`uses`, connected to it).
+ * @param {string} id Contributor.
+ * @param {boolean} member Member of the team or household.
+ * @param {{ details?: PersonDetailsData, uses?: RelationUses }} [changes] Details written and rows taken over. Optional. Default = none.
+ * @returns {Promise<Contributor>} Contributor.
+ */
+export function setTeamMember(id: string, member: boolean, { details, uses }: { details?: PersonDetailsData; uses?: RelationUses } = {}): Promise<Contributor> {
+  const connected = uses ? Object.fromEntries(RELATION_USES.map((key) => [key, { connect: uses[key].map((row) => ({ id: row.id })) }])) : {};
+  return prisma.contributor.update({ where: { id }, data: { teamMember: member, ...details, ...connected } });
+}
+
+/**
+ * Writes the details of a member on its row (only a member has its own), once its caller checked them (treasury).
+ * @param {string} id Contributor.
+ * @param {PersonDetailsData} details Details changed.
+ * @returns {Promise<Contributor>} Contributor.
+ */
+export function updateMemberOwnDetails(id: string, details: PersonDetailsData): Promise<Contributor> {
+  return prisma.contributor.update({ where: { id }, data: details });
+}
+
+/**
+ * Sets (or clears) the GitHub login of a contributor, not an archived one; refused when it is another contributor's
+ * (whatever the case).
+ * @param {string} id Contributor.
+ * @param {string | null} login Login, checked by its caller, or null.
+ * @returns {Promise<void>}
+ */
+export async function setGithubLogin(id: string, login: string | null): Promise<void> {
+  await assertActive(prisma.contributor, id, 'Contributeur');
+  const taken = login ? await prisma.contributor.findFirst({ where: { githubLogin: { equals: login, mode: 'insensitive' }, id: { not: id } }, select: { name: true } }) : null;
+  if (taken) throw clientError('CONFLICT', `Ce login GitHub est déjà celui de ${taken.name}.`);
+  await prisma.contributor.update({ where: { id }, data: { githubLogin: login } });
+}
+
+/**
+ * Archiving along with a client of the contributors linked to its contacts (never « Moi », never linked to a contact),
+ * or restoring those archived along with it, for the client's transaction.
+ * @param {string} clientId Client.
+ * @param {AlongArchive} along Rows touched and data written (`archivedAlong`).
+ * @returns {Prisma.PrismaPromise<Prisma.BatchPayload>} Write, not yet sent.
+ */
+export function contributorsArchivedAlongClient(clientId: string, along: AlongArchive): Prisma.PrismaPromise<Prisma.BatchPayload> {
+  return prisma.contributor.updateMany({ where: { contact: { is: { clientId } }, userId: null, ...along.where }, data: along.data });
+}
+
+/**
+ * The contributors linked to the contacts of a client deleted, archived along with it, stay archived on their own, for
+ * the client's transaction.
+ * @param {string} clientId Client.
+ * @returns {Prisma.PrismaPromise<Prisma.BatchPayload>} Write, not yet sent.
+ */
+export function contributorsLeavingClient(clientId: string): Prisma.PrismaPromise<Prisma.BatchPayload> {
+  return prisma.contributor.updateMany({ where: { contact: { is: { clientId } } }, data: { archivedByCascade: false } });
 }

@@ -36,6 +36,9 @@ export function personDetailsData(input: PersonDetailsFields) {
   };
 }
 
+/** Columns of the details of a person on its row (a member's, a relation's): birth date, birthday reminders, email addresses, phones. */
+export type PersonDetailsData = Pick<Prisma.ContributorUncheckedUpdateInput & Prisma.TreasuryRelationUncheckedUpdateInput, 'birthDate' | 'birthdayReminders' | 'emails' | 'phones'>;
+
 /** Details of a person as they are read from its row (a member's, a relation's). */
 export const PERSON_DETAILS_SELECT = { birthDate: true, birthdayReminders: true, emails: true, phones: true } as const;
 

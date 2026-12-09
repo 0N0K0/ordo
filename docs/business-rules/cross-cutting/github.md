@@ -33,6 +33,7 @@ GitHub injoignable, jeton refusé (401), limite de requêtes (429, 403 que GitHu
 - Format : 1 à 39 caractères, lettres, chiffres et « - », commençant par une lettre ou un chiffre : « Login GitHub invalide. ».
 - Le contributeur doit exister et ne pas être archivé.
 - Unique dans l’espace, sans tenir compte de la casse : « Ce login GitHub est déjà celui de <nom>. » (CONFLICT).
+- Le contributeur actif, l’unicité et l’écriture sont vérifiés par le service des contributeurs (`setGithubLogin`, `services/people/contributors.ts`), le format par celui de GitHub.
 - La liste `githubContributors` ne propose que les contributeurs non archivés, par nom.
 
 ## Liaison d’un projet
