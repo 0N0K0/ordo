@@ -124,7 +124,7 @@ import { releaseSubjectTime } from '../tasks/time-entries';
 import { inTransaction, prisma, unscopedPrisma } from '../../db';
 import { currentWorkspaceId, runInWorkspace } from '../../workspace-context';
 import { assertBeneficiaries } from '../core/beneficiaries';
-import { BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
+import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
 import { Prisma, type Routine, type RoutineCategory } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { scheduleRule } from '../calendar/work-schedules';
@@ -134,7 +134,7 @@ import { assertProjectContributors, followProject } from '../people/contributors
 import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';
-import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, refuseArchived, findActive } from '../core/archive';
+import { archiveTree, assertActive, assertNoneArchived, assertNotArchived, type CascadeRows, refuseArchived, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { connectIds, orderedPair } from '../core/relations';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { loadProjectRootOf, outsideMovedTree, type ProjectRootOf } from '../projects/project-tree';
@@ -2078,6 +2078,12 @@ async function assertNoDependencyLoop(changed: ReadonlyMap<string, readonly stri
   }
 }
 
+/** Writes of the routines archived or restored in cascade (`archiveTree`). */
+const ROUTINE_CASCADE_ROWS: CascadeRows<Routine> = {
+  writeMany: (where, data) => prisma.routine.updateMany({ where, data }),
+  writeOne: (id, data) => prisma.routine.update({ where: { id }, data }),
+};
+
 /**
  * Archives or restores routines (an archived one is no longer due), each with its sub-routines, as the tasks: archiving
  * archives its active sub-routines along; restoring restores those archived along and its archived parents (alone).
@@ -2092,7 +2098,7 @@ export async function bulkSetRoutinesArchived(ids: string[], archived: boolean):
   if (!unique.length) return 0;
   const changed = await prisma.routine.count({ where: { id: { in: unique }, archivedAt: archived ? null : { not: null } } });
   // One under another one of the selection goes with it.
-  for (const id of await topmostIds('routine', unique)) await archiveTree<Routine>('routine', id, archived, 'Routine');
+  for (const id of await topmostIds('routine', unique)) await archiveTree<Routine>('routine', ROUTINE_CASCADE_ROWS, id, archived, 'Routine');
   return changed;
 }
 
@@ -2135,7 +2141,7 @@ export async function moveRoutine(id: string, beforeId: string | null, parentId?
   if (beforeId && beforeId !== id) await assertExists(prisma.routine, beforeId, 'Routine');
   const reparent = parentId !== undefined && parentId !== routine.parentId;
   if (reparent || categoryIds) await patchRoutine(id, { ...(reparent && { parentId }), ...(categoryIds && { categoryIds }) }, { confirmLoss });
-  await moveBefore('routine', id, beforeId, 'Routine');
+  await moveBefore('routine', (item, position) => prisma.routine.update(atPosition(item, position)), id, beforeId, 'Routine');
 }
 
 /**
@@ -3431,3 +3437,8 @@ export async function deleteRoutineOccurrence(id: string, date: string, scope: '
   await dropComments();
   return { comments: [] };
 }
+
+/** Writes of the archive of the elements of the routines (their categories) archived through the generic mutation (`setArchived`). */
+export const ROUTINES_ARCHIVE_WRITES = {
+  ROUTINE_CATEGORY: (ids, archivedAt) => prisma.routineCategory.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

@@ -12,7 +12,7 @@ import {
 } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma, unscopedPrisma } from '../../db';
-import { BY_POSITION, nextPositionIn, saveSiblingOrder } from '../core/ordering';
+import { atPosition, BY_POSITION, nextPositionIn, saveSiblingOrder } from '../core/ordering';
 import { Prisma, type NotificationSource, type Workspace, type WorkspaceKind } from '../../generated/prisma/client';
 import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { assertExists, findOrNotFound } from '../core/lookup';
@@ -220,7 +220,7 @@ export async function setWorkspaceWeek(id: string, week: WeekSpan): Promise<Work
 export async function moveWorkspace(id: string, index: number): Promise<void> {
   const ids = (await listWorkspaces()).map((workspace) => workspace.id);
   if (!ids.includes(id)) throw notFound('Espace');
-  await saveSiblingOrder(ids, id, index, (item, position) => unscopedPrisma.workspace.update({ where: { id: item }, data: { position } }), unscopedPrisma);
+  await saveSiblingOrder(ids, id, index, (item, position) => unscopedPrisma.workspace.update(atPosition(item, position)), unscopedPrisma);
 }
 
 /**

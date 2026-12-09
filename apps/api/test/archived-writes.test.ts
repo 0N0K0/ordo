@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultChartConfig } from '@ordo/shared';
 import { recordPayment } from '../src/services/accounting/document-tracking';
-import { setArchived } from '../src/services/core/archive';
+import { setArchived } from '../src/services/workspaces/archive';
 import { addComment } from '../src/services/core/comments';
 import { createChart, deleteDashboard, renameDashboard, updateChart } from '../src/services/dashboards/dashboards';
 import { createCalendarEvent } from '../src/services/calendar/calendar-events';

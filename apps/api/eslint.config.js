@@ -276,6 +276,16 @@ const API_SYNTAX_RULES = [
     selector: 'TSAsExpression > TSNeverKeyword.typeAnnotation',
     message: 'Utiliser unchecked(value) (graphql/unchecked) : le seul forçage de type d’une entrée GraphQL vers un service.',
   },
+  {
+    // { where: { id }, data: { position } }: the write of a row's position.
+    selector: "ObjectExpression:has(> Property[key.name='where'][value.properties.length=1][value.properties.0.key.name='id']):has(> Property[key.name='data'][value.properties.length=1][value.properties.0.key.name='position'])",
+    message: 'Utiliser atPosition(id, position) (services/core/ordering).',
+  },
+  {
+    // { where: { id: { in: ids } }, data: { archivedAt } }: the archive of rows on their own.
+    selector: "ObjectExpression:has(> Property[key.name='where'][value.properties.length=1][value.properties.0.key.name='id'][value.properties.0.value.properties.length=1][value.properties.0.value.properties.0.key.name='in']):has(> Property[key.name='data'][value.properties.0.key.name='archivedAt'])",
+    message: 'Utiliser archivedRows(ids, archivedAt) ou archivedOnTheirOwn(ids, archivedAt) (services/core/archive).',
+  },
 ];
 
 // Patterns of the fixtures' helpers (prisma/fixtures/factories).
@@ -378,6 +388,20 @@ const NO_WRITE_OUTSIDE_SERVICES = {
     "TaggedTemplateExpression[tag.property.name=/^\\$executeRaw/][tag.object.name=/^(prisma|unscopedPrisma|tx)$/]",
   ].join(', '),
   message: 'Écrire en base dans un service (services/<domaine>) : GraphQL, les routes, la ligne de commande et auth/ appellent le service, qui vérifie les règles.',
+};
+
+// services/core never types the delegate of a model with a write: the domain that owns the rows gives their write.
+const CORE_NO_WRITE_DELEGATE = {
+  selector: ':matches(TSMethodSignature, TSPropertySignature)[key.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/]',
+  message: "services/core n'écrit pas une table d'un domaine par son nom : recevoir l'écriture de ses lignes du domaine (ArchiveWrite, PositionWrite, CascadeRows, OccurrenceRowStore).",
+};
+
+// services/core writes only its own tables (comments, attachments, images, places): a write of another table through
+// the client goes to the domain of that table, which gives it to core.
+const CORE_WRITES_OWN_TABLES = {
+  selector:
+    "CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx|client)$/][callee.object.property.name!=/^(comment|attachment|icon|place)$/]",
+  message: "services/core n'écrit que ses tables (commentaires, pièces jointes, images, lieux) : recevoir l'écriture des lignes d'un domaine de ce domaine (ArchiveWrite, PositionWrite, CascadeRows, OccurrenceRowStore).",
 };
 
 // A notion is written by the services of its domain, the other domains call them: the people (a contributor by
@@ -485,6 +509,14 @@ export default defineConfig([
   },
   domainWritesBlock(null),
   ...WRITING_DOMAINS.map(domainWritesBlock),
+  {
+    // services/core writes no table of a domain: the domain gives the write of its rows (ArchiveWrite, PositionWrite,
+    // CascadeRows, OccurrenceRowStore). The generic writers of the settings lists (labels, trees, settings-lists) still
+    // write them by their name, and deleteOrNotFound writes through the delegate its caller gives.
+    files: ['src/services/core/**/*.ts'],
+    ignores: ['src/services/core/{labels,trees,settings-lists,lookup}.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(null), CORE_NO_WRITE_DELEGATE, CORE_WRITES_OWN_TABLES] },
+  },
   {
     // The documents library, to be rewritten entirely: not brought in line.
     files: ['src/services/library/**', 'src/routes/library.ts', 'src/graphql/modules/library.ts', 'prisma/fixtures/library.ts'],

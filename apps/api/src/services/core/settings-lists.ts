@@ -4,6 +4,7 @@ import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { fieldError, orNotFound } from '../../graphql/errors';
 import { deleteOrphanIcons, resolveIconUpdate } from './icons';
+import { atPosition } from './ordering';
 
 /**
  * Settings lists sharing the same look (color, image, name) and manual order, by their kind: the Prisma model of each.
@@ -97,5 +98,5 @@ export async function setLook(kind: SettingsListKind, id: string, input: { color
  */
 export async function reorder(kind: SettingsListKind, ids: string[]): Promise<void> {
   const model = delegate(kind);
-  await prisma.$transaction(ids.map((id, position) => model.update({ where: { id }, data: { position } })));
+  await prisma.$transaction(ids.map((id, position) => model.update(atPosition(id, position))));
 }

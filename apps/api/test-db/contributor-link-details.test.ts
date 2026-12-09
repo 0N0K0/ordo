@@ -5,7 +5,7 @@ import { prisma } from '../src/db';
 import { addMember, saveRelation } from '../src/services/treasury/treasury-team';
 import { createContributor, updateContributor } from '../src/services/people/contributors';
 import { createClient } from '../src/services/projects/clients';
-import { setArchived } from '../src/services/core/archive';
+import { setArchived } from '../src/services/workspaces/archive';
 import { birthdays } from '../src/services/calendar/birthdays';
 import { peopleSettler } from '../src/services/routines/routines';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';

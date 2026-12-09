@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../../db';
 import type { Milestone } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
-import { moveInList, nextPositionIn } from '../core/ordering';
+import { atPosition, moveInList, nextPositionIn } from '../core/ordering';
 import { assertNotArchived, assertActive, assertParentsActive, findActive } from '../core/archive';
 import { deleteOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
@@ -96,5 +96,5 @@ export const deleteMilestone = automated(async function deleteMilestone(id: stri
  */
 export async function moveMilestone(id: string, index: number): Promise<void> {
   const milestone = await findEditableMilestone(id);
-  await moveInList('milestone', id, index, { projectId: milestone.projectId });
+  await moveInList('milestone', (item, position) => prisma.milestone.update(atPosition(item, position)), id, index, { projectId: milestone.projectId });
 }

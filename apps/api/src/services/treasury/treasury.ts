@@ -37,7 +37,7 @@ import { documentBalances, importedBalances, syncPaymentStatus } from '../accoun
 import { recurringPayments } from '../accounting/recurring-invoices';
 import { assertMethodFor } from './treasury-settings';
 import { assertAllExist, assertExists, deleteOrNotFound } from '../core/lookup';
-import { activeIds, assertNoneArchived, assertNotArchived, findActive, refuseArchived } from '../core/archive';
+import { activeIds, assertNoneArchived, assertNotArchived, findActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 import { connectIds, ID_ONLY, idsOf, orderedPair } from '../core/relations';
 import { assertContextsActive } from './treasury-contexts';
@@ -1341,3 +1341,14 @@ export async function deleteAllTreasuryMoves(): Promise<void> {
   await prisma.treasuryAllocation.deleteMany();
   await prisma.treasuryEntry.deleteMany();
 }
+
+/** Writes of the archive of the elements of the treasury archived through the generic mutation (`setArchived`). */
+export const TREASURY_ARCHIVE_WRITES = {
+  TREASURY_ENTRY: (ids, archivedAt) => prisma.treasuryEntry.updateMany(archivedRows(ids, archivedAt)),
+  TREASURY_BUDGET: (ids, archivedAt) => prisma.treasuryBudget.updateMany(archivedRows(ids, archivedAt)),
+  TREASURY_RELATION: (ids, archivedAt) => prisma.treasuryRelation.updateMany(archivedRows(ids, archivedAt)),
+  TREASURY_ACCOUNT: (ids, archivedAt) => prisma.treasuryAccount.updateMany(archivedRows(ids, archivedAt)),
+  TREASURY_PAYMENT_METHOD: (ids, archivedAt) => prisma.treasuryPaymentMethod.updateMany(archivedRows(ids, archivedAt)),
+  TREASURY_COUNTERPARTY: (ids, archivedAt) => prisma.treasuryCounterparty.updateMany(archivedRows(ids, archivedAt)),
+  TREASURY_CATEGORY: (ids, archivedAt) => prisma.treasuryCategory.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

@@ -2,9 +2,9 @@ import { type ChartConfig, chartConfigSchema, chartLabelSchema, dashboardLabelSc
 import { prisma } from '../../db';
 import type { Dashboard, DashboardChart, Prisma } from '../../generated/prisma/client';
 import { orNotFound, parseInput } from '../../graphql/errors';
-import { BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
+import { atPosition, BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
 import { deleteOrNotFound } from '../core/lookup';
-import { activeIds, assertActive, refuseArchived } from '../core/archive';
+import { activeIds, assertActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { requirePro } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
 
@@ -85,7 +85,7 @@ export async function deleteDashboard(id: string): Promise<void> {
  */
 export async function moveDashboard(id: string, index: number): Promise<void> {
   const dashboard = await findWritableDashboard(id);
-  await moveInList('dashboard', id, index, { projectId: dashboard.projectId });
+  await moveInList('dashboard', (item, position) => prisma.dashboard.update(atPosition(item, position)), id, index, { projectId: dashboard.projectId });
 }
 
 export interface ChartInput {
@@ -234,7 +234,7 @@ export async function deleteChart(id: string): Promise<void> {
  */
 export async function moveChart(id: string, index: number): Promise<void> {
   const chart = await findWritableChart(id);
-  await moveInList('dashboardChart', id, index, { dashboardId: chart.dashboardId });
+  await moveInList('dashboardChart', (item, position) => prisma.dashboardChart.update(atPosition(item, position)), id, index, { dashboardId: chart.dashboardId });
 }
 
 /**
@@ -258,3 +258,8 @@ export async function transferChart(id: string, target: { dashboardId: string | 
   await prisma.dashboardChart.update({ where: { id }, data: { dashboardId: dashboard.id, position } });
   return dashboard;
 }
+
+/** Writes of the archive of the elements of the dashboards archived through the generic mutation (`setArchived`). */
+export const DASHBOARDS_ARCHIVE_WRITES = {
+  DASHBOARD: (ids, archivedAt) => prisma.dashboard.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

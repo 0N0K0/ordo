@@ -5,7 +5,7 @@ import { clientError, orNotFound, parseInput } from '../../graphql/errors';
 import { currentWorkspaceId } from '../../workspace-context';
 import { currentWorkspaceFields } from '../workspaces/current-workspace';
 import { BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
-import { type ArchiveTargets, firstActive, refuseArchived, refuseForeignArchived } from '../core/archive';
+import { type ArchiveTargets, firstActive, refuseArchived, refuseForeignArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { findOrNotFound } from '../core/lookup';
 import { assertLabelFree } from '../core/labels';
 import { releaseSubjectTime } from '../tasks/time-entries';
@@ -182,3 +182,12 @@ export async function subscribe(calendarId: string): Promise<void> {
 export async function unsubscribe(calendarId: string): Promise<void> {
   await prisma.calendarSubscription.deleteMany({ where: { calendarId } });
 }
+
+/** Writes of the archive of the elements of the calendar (events, schedules and their settings) archived through the generic mutation (`setArchived`). */
+export const CALENDAR_ARCHIVE_WRITES = {
+  CALENDAR_EVENT: (ids, archivedAt) => prisma.calendarEvent.updateMany(archivedRows(ids, archivedAt)),
+  WORK_SCHEDULE: (ids, archivedAt) => prisma.workSchedule.updateMany(archivedRows(ids, archivedAt)),
+  CALENDAR: (ids, archivedAt) => prisma.calendar.updateMany(archivedRows(ids, archivedAt)),
+  CALENDAR_CATEGORY: (ids, archivedAt) => prisma.calendarCategory.updateMany(archivedRows(ids, archivedAt)),
+  SCHEDULE_TYPE: (ids, archivedAt) => prisma.scheduleType.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

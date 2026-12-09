@@ -2,14 +2,14 @@ import { changedList, readTaskHours, marksInherited, dateSchema, TASK_INHERITABL
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { assertBeneficiaries } from '../core/beneficiaries';
-import { BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
+import { atPosition, BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
 import { Prisma, type Task, type TaskComment } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowTimeout } from '../../graphql/errors';
 import { assertProjectContributors, attachAssignees } from '../people/contributors';
 import { forgetGithubComment, forgetGithubItems, githubItemsLeaving } from '../github/links';
 import { releaseSubjectTime } from './time-entries';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, findActive } from '../core/archive';
+import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { deleteTreeItems, subtreeIds, topmostIds } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
 import { connectIds, orderedPair } from '../core/relations';
@@ -473,6 +473,12 @@ function touchesInheritance(input: TaskInput): boolean {
   return input.parentId !== undefined || taskFieldsGiven(input).length > 0 || Boolean(input.clear?.length) || Boolean(input.inherit?.length);
 }
 
+/** Writes of the tasks archived or restored in cascade (`archiveTree`). */
+const TASK_CASCADE_ROWS: CascadeRows<Task> = {
+  writeMany: (where, data) => prisma.task.updateMany({ where, data }),
+  writeOne: (id, data) => prisma.task.update({ where: { id }, data }),
+};
+
 /**
  * Archives a task with its active sub-tasks, or restores it with the sub-tasks archived along (and its archived
  * ancestors, alone: their other sub-tasks archived along with them then stay archived on their own).
@@ -481,7 +487,7 @@ function touchesInheritance(input: TaskInput): boolean {
  * @returns {Promise<Task>} Updated task.
  */
 export const setTaskArchived = automated(async function setTaskArchived(id: string, archived: boolean): Promise<Task> {
-  return archiveTree<Task>('task', id, archived, 'Tâche');
+  return archiveTree<Task>('task', TASK_CASCADE_ROWS, id, archived, 'Tâche');
 });
 
 /**
@@ -859,7 +865,7 @@ export const moveTask = automated(async function moveTask(id: string, beforeId: 
   // Placed under a parent after the fact: its empty fields inherit, as at its creation.
   const adopted = parentId && !task.parentId ? { inheritedFields: await adoptedTaskFields(id) } : {};
   const reparent = parentId !== undefined && parentId !== task.parentId ? [...frozen, prisma.task.update({ where: { id }, data: { parentId, ...adopted } })] : [];
-  await moveBefore('task', id, beforeId, 'Tâche', reparent);
+  await moveBefore('task', (item, position) => prisma.task.update(atPosition(item, position)), id, beforeId, 'Tâche', reparent);
   // Under a parent of another project of the tree: one inheriting its project follows it.
   if (reparent.length) await followParentProjects([id]);
   // Under a parent: a value equal to its parent's inherited.
@@ -1260,3 +1266,15 @@ registerTaskAutomationWrites({
   setClosed: (ids, closed, restoring, reason) => setTasksClosed(ids, closed, restoring, reason),
   archive: (id, archived) => setTaskArchived(id, archived),
 });
+
+/** Writes of the archive of the elements of the tasks (milestones, sprints, their settings, saved countdowns, automations) archived through the generic mutation (`setArchived`). */
+export const TASKS_ARCHIVE_WRITES = {
+  MILESTONE: (ids, archivedAt) => prisma.milestone.updateMany(archivedRows(ids, archivedAt)),
+  SPRINT: (ids, archivedAt) => prisma.sprint.updateMany(archivedRows(ids, archivedAt)),
+  TASK_STATUS: (ids, archivedAt) => prisma.taskStatus.updateMany(archivedRows(ids, archivedAt)),
+  TASK_PRIORITY: (ids, archivedAt) => prisma.taskPriority.updateMany(archivedRows(ids, archivedAt)),
+  TASK_TYPE: (ids, archivedAt) => prisma.taskType.updateMany(archivedRows(ids, archivedAt)),
+  TASK_TAG: (ids, archivedAt) => prisma.taskTag.updateMany(archivedRows(ids, archivedAt)),
+  SAVED_COUNTDOWN: (ids, archivedAt) => prisma.savedCountdown.updateMany(archivedRows(ids, archivedAt)),
+  TASK_AUTOMATION: (ids, archivedAt) => prisma.taskAutomation.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

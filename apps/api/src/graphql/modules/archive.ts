@@ -10,12 +10,13 @@ import { automated } from '../../services/tasks/task-automation-engine';
 import { archivedUnsubscribed } from '../../services/calendar/calendars';
 import { settleRecurringArchive } from '../../services/accounting/recurring-invoices';
 import { parisToday } from '../../today';
+import { setArchived } from '../../services/workspaces/archive';
 
 /** Kinds whose archive changes what tasks go by (the dates of a milestone, the sprints of today): through the rules of the tasks. */
 const TASK_FOLLOWED_KINDS = new Set<archive.ArchivableKind>(['MILESTONE', 'SPRINT']);
 
 /** Archive of elements applying the rules of the tasks. */
-const automatedSetArchived = automated(archive.setArchived);
+const automatedSetArchived = automated(setArchived);
 
 const ArchivableKindEnum = builder.enumType('ArchivableKind', {
   description: 'Kind of element archived or restored by `setArchived`: main elements of the features and every settings list (clients, projects, tasks and routines have their own mutations).',
@@ -76,7 +77,7 @@ builder.mutationFields((t) => ({
     },
     resolve: (_root, { kind, ids, archived, confirmLoss }) =>
       done(
-        (TASK_FOLLOWED_KINDS.has(kind) ? automatedSetArchived : archive.setArchived)(kind, ids, archived, {
+        (TASK_FOLLOWED_KINDS.has(kind) ? automatedSetArchived : setArchived)(kind, ids, archived, {
           // People go with those they are linked to: a contributor with its relation or its contact.
           along: LINKED_PEOPLE_KINDS.has(kind) ? (found) => linkedPeople(kind, found) : undefined,
           settle: async (changing) => {

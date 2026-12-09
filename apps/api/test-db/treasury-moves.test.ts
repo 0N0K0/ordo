@@ -10,7 +10,7 @@ import { createClient } from '../src/services/projects/clients';
 import { createAccount, deleteEntry, realizeForecast, treasuryProjection, updateEntry } from '../src/services/treasury/treasury';
 import { groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
 import { linkableEntry } from '../src/services/treasury/treasury-pdf';
-import { setArchived } from '../src/services/core/archive';
+import { setArchived } from '../src/services/workspaces/archive';
 import { createCategory } from '../src/services/treasury/treasury-settings';
 import { fromDecimal } from '../src/services/core/decimal';
 import { BY_POSITION_ONLY } from '../src/services/core/ordering';

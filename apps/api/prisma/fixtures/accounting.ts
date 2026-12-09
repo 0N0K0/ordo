@@ -10,7 +10,7 @@ import { statusOf } from '../../src/services/accounting/document-statuses';
 import { acceptQuote, addReminder, documentBalances, markSent, recordPayment, setTrackingStatus } from '../../src/services/accounting/document-tracking';
 import { importDocument } from '../../src/services/accounting/imported-documents';
 import { createRecurringInvoice, issueRecurringInvoice } from '../../src/services/accounting/recurring-invoices';
-import { setArchived } from '../../src/services/core/archive';
+import { setArchived } from '../../src/services/workspaces/archive';
 import { createClient, setClientFavorite } from '../../src/services/projects/clients';
 import { importStatement } from '../../src/services/treasury/treasury-import';
 import { createEntry, EMPTY_ENTRY, rule } from './factories';

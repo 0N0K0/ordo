@@ -37,7 +37,7 @@ import {
 import { clientError, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { type ActiveOptions, assertActive, assertNotArchived, assertParentsActive, refuseArchived, activeIds, findActive } from '../core/archive';
+import { type ActiveOptions, assertActive, assertNotArchived, assertParentsActive, refuseArchived, activeIds, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { activeProducts, assertActiveRefs, type ShoppingRefs } from './refs';
 import { connectIds } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -779,3 +779,18 @@ export async function deleteItem(id: string): Promise<void> {
 export async function ensureDefaultShoppingUnits(): Promise<void> {
   if (!(await prisma.shoppingUnit.count())) await prisma.shoppingUnit.createMany({ data: DEFAULT_SHOPPING_UNITS.map((label, position) => ({ label, position })) });
 }
+
+/** Writes of the archive of the elements of the shopping (lists, products, stock, sheets and their settings) archived through the generic mutation (`setArchived`). */
+export const SHOPPING_ARCHIVE_WRITES = {
+  SHOPPING_LIST: (ids, archivedAt) => prisma.shoppingList.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_PRODUCT: (ids, archivedAt) => prisma.shoppingProduct.updateMany(archivedRows(ids, archivedAt)),
+  STOCK_ITEM: (ids, archivedAt) => prisma.stockItem.updateMany(archivedRows(ids, archivedAt)),
+  SHEET: (ids, archivedAt) => prisma.sheet.updateMany(archivedRows(ids, archivedAt)),
+  SHEET_CATEGORY: (ids, archivedAt) => prisma.sheetCategory.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_STORE: (ids, archivedAt) => prisma.shoppingStore.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_UNIT: (ids, archivedAt) => prisma.shoppingUnit.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_STORAGE: (ids, archivedAt) => prisma.shoppingStorage.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_BASE_LIST: (ids, archivedAt) => prisma.shoppingBaseList.updateMany(archivedRows(ids, archivedAt)),
+  SHOPPING_CATEGORY: (ids, archivedAt) => prisma.shoppingCategory.updateMany(archivedRows(ids, archivedAt)),
+  STOCK_LOCATION: (ids, archivedAt) => prisma.stockLocation.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

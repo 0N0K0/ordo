@@ -4,7 +4,7 @@ import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { fieldError, notFound, orNotFound } from '../../graphql/errors';
 import { assertNotArchived, type ArchivableModel } from './archive';
-import { moveInList, nextPositionIn, type OrderedModel } from './ordering';
+import { atPosition, moveInList, nextPositionIn, type OrderedModel } from './ordering';
 
 /** What the models of a tree have in common (each delegate of Prisma has these). */
 interface TreeDelegate {
@@ -135,7 +135,7 @@ type TreeNode = { id: string; parentId: string | null };
 interface TreeListDelegate<T> {
   findUnique(args: { where: { id: string }; include?: object }): Promise<T | null>;
   create(args: { data: Record<string, unknown> }): Promise<T>;
-  update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<T>;
+  update(args: { where: { id: string }; data: Record<string, unknown> }): Prisma.PrismaPromise<T>;
 }
 
 /** Models of a settings tree: an order, a parent, an archive date. */
@@ -254,7 +254,7 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
       const parent = parentId === undefined ? current.parentId : parentId;
       if (parent !== current.parentId) await update(id, hooks.moveInput(current, parent) as I);
       if (index === null || index === undefined) return;
-      await moveInList(model, id, index, { parentId: parent });
+      await moveInList(model, (itemId, position) => items().update(atPosition(itemId, position)), id, index, { parentId: parent });
     },
 
     /**

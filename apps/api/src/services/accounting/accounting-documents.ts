@@ -35,7 +35,7 @@ import { getCompanyProfile, usedCounter } from './company';
 import { scopeOf, statusOf } from './document-statuses';
 import { syncPaymentStatus } from './document-tracking';
 import { requirePro } from '../workspaces/current-workspace';
-import { assertActive, assertNotArchived, refuseArchived } from '../core/archive';
+import { assertActive, assertNotArchived, refuseArchived, archivedOnTheirOwn, archivedRows, type ArchiveWrites } from '../core/archive';
 import { accountWithRole, copiedCollectionAccount } from '../treasury/treasury-account-roles';
 import { findOrNotFound } from '../core/lookup';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -964,3 +964,13 @@ export async function deleteAllAccountingDocuments(): Promise<void> {
   await prisma.accountingDocument.updateMany({ data: { sourceId: null } });
   await prisma.accountingDocument.deleteMany();
 }
+
+/** Writes of the archive of the elements of the accounting archived through the generic mutation (`setArchived`). */
+export const ACCOUNTING_ARCHIVE_WRITES = {
+  ACCOUNTING_DOCUMENT: (ids, archivedAt) => prisma.accountingDocument.updateMany(archivedRows(ids, archivedAt)),
+  RECURRING_INVOICE: (ids, archivedAt) => prisma.recurringInvoice.updateMany(archivedRows(ids, archivedAt)),
+  IMPORTED_DOCUMENT: (ids, archivedAt) => prisma.importedDocument.updateMany(archivedRows(ids, archivedAt)),
+  CLIENT_CONTACT: (ids, archivedAt) => prisma.clientContact.updateMany(archivedOnTheirOwn(ids, archivedAt)),
+  CATALOG_ITEM: (ids, archivedAt) => prisma.catalogItem.updateMany(archivedRows(ids, archivedAt)),
+  DOCUMENT_STATUS: (ids, archivedAt) => prisma.documentStatus.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

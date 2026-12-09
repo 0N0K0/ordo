@@ -4,7 +4,7 @@ import { inTransaction, prisma } from '../../db';
 import { type Contributor, type Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
-import { activeIds, assertActive, assertNoneArchived, findActive, type AlongArchive } from '../core/archive';
+import { activeIds, assertActive, assertNoneArchived, findActive, type AlongArchive, archivedOnTheirOwn, type ArchiveWrites } from '../core/archive';
 import { hasWorkspace } from '../../workspace-context';
 import type { PersonDetailsData } from '../core/person-details';
 import { lineageIds } from '../core/trees';
@@ -330,3 +330,8 @@ export function contributorsArchivedAlongClient(clientId: string, along: AlongAr
 export function contributorsLeavingClient(clientId: string): Prisma.PrismaPromise<Prisma.BatchPayload> {
   return prisma.contributor.updateMany({ where: { contact: { is: { clientId } } }, data: { archivedByCascade: false } });
 }
+
+/** Writes of the archive of the elements of the people (the contributors) archived through the generic mutation (`setArchived`). */
+export const PEOPLE_ARCHIVE_WRITES = {
+  CONTRIBUTOR: (ids, archivedAt) => prisma.contributor.updateMany(archivedOnTheirOwn(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

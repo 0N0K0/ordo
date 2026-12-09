@@ -20,9 +20,10 @@ Un élément créé va **en fin** de sa liste : `nextPositionIn(model, where)` d
 
 ## Déplacement
 
-- `moveInList(model, id, index, where, tx?)` : déplace un élément à un index parmi ses frères (`where`) ; toutes les positions des frères sont réécrites (chacun reçoit son index), en une transaction.
+- `moveInList(model, save, id, index, where?)` : déplace un élément à un index parmi ses frères (`where`) ; toutes les positions des frères sont réécrites (chacun reçoit son index), en une transaction. Les frères sont lus par `services/core`, leurs positions écrites par le domaine du modèle (`save`, une `PositionWrite` : `(id, position) => prisma.<modèle>.update(atPosition(id, position))`).
 - `saveSiblingOrder(orderedIds, id, index, save)` et `moveInOrder` : même chose à partir d'une liste d'ids déjà chargée ; l'index est borné à la liste (`movedTo`).
-- `moveBefore(model, id, beforeId, what, also?)` : ordre global d'un modèle (tâches, routines) ; place l'élément juste avant un autre (`null` : à la fin ; voisin inconnu : « X introuvable. »), en ne réécrivant que les positions qui changent, dans une transaction avec les autres écritures données (changement de parent). Placer « avant tel élément » fonctionne aussi dans une vue filtrée.
+- `atPosition(id, position)` : arguments Prisma de l’écriture de la position d’une ligne (`{ where: { id }, data: { position } }`), seule façon de l’écrire (**eslint**, `apps/api/eslint.config.js`).
+- `moveBefore(model, save, id, beforeId, what, also?)` : ordre global d'un modèle (tâches, routines) ; place l'élément juste avant un autre (`null` : à la fin ; voisin inconnu : « X introuvable. »), en ne réécrivant que les positions qui changent (par `save`, du domaine), dans une transaction avec les autres écritures données (changement de parent). Placer « avant tel élément » fonctionne aussi dans une vue filtrée.
 - `reorder(kind, ids)` : remet tous les éléments d'une liste de réglages plate dans l'ordre donné, tout ou rien (transaction).
 - Espaces : `moveWorkspace(id, index)` (« Espace introuvable. »).
 

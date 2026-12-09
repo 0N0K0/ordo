@@ -5,7 +5,7 @@ import type { ProjectResource } from '../../generated/prisma/client';
 import { checkedPatch } from '../core/patch';
 import { parseInput } from '../../graphql/errors';
 import { deleteAttachment, storeAttachment } from '../core/attachments';
-import { moveInList, nextPositionIn } from '../core/ordering';
+import { atPosition, moveInList, nextPositionIn } from '../core/ordering';
 import { findOrNotFound } from '../core/lookup';
 import { assertActive, assertNotArchived } from '../core/archive';
 
@@ -92,5 +92,5 @@ export async function deleteProjectResource(id: string): Promise<void> {
  */
 export async function moveProjectResource(id: string, index: number): Promise<void> {
   const resource = await editableResource(id);
-  await moveInList('projectResource', id, index, { projectId: resource.projectId });
+  await moveInList('projectResource', (item, position) => prisma.projectResource.update(atPosition(item, position)), id, index, { projectId: resource.projectId });
 }

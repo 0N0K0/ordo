@@ -8,7 +8,7 @@ import { checkedPatch, givenColumns } from '../core/patch';
 import { contactsArchivedAlongClient } from '../accounting/client-parties';
 import { contributorsArchivedAlongClient, contributorsLeavingClient } from '../people/contributors';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
-import { BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
+import { atPosition, BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
 import { requirePro } from '../workspaces/current-workspace';
 import { findOrNotFound } from '../core/lookup';
 import { projectLosses, releaseProjects, type ProjectLosses } from './projects';
@@ -169,7 +169,7 @@ export const deleteClient = automated(async function deleteClient(id: string, de
   await prisma.$transaction([
     contributorsAlone,
     prisma.project.updateMany({ where: { clientId: id }, data: { clientId: null, archivedByCascade: false } }),
-    ...roots.map((project, index) => prisma.project.update({ where: { id: project.id }, data: { position: start + index } })),
+    ...roots.map((project, index) => prisma.project.update(atPosition(project.id, start + index))),
     prisma.client.delete({ where: { id } }),
   ]);
   await deleteOrphanIcons([client.iconId]);
@@ -195,5 +195,5 @@ export async function clientProjectsLosses(id: string): Promise<ProjectLosses> {
  */
 export async function moveClient(id: string, index: number): Promise<void> {
   await findClient(id);
-  await moveInList('client', id, index, { archivedAt: null });
+  await moveInList('client', (item, position) => prisma.client.update(atPosition(item, position)), id, index, { archivedAt: null });
 }

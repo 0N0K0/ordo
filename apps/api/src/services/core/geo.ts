@@ -6,7 +6,7 @@ import { type Place } from '../../generated/prisma/client';
 import { clientError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { deleteOrNotFound } from './lookup';
 import { BY_POSITION } from './ordering';
-import { refuseArchived } from './archive';
+import { refuseArchived, archivedRows, type ArchiveWrites } from './archive';
 import { assertLabelFree } from './labels';
 
 /** Address found by a search: the address in words, the label of the place and its point (as a `Place`). */
@@ -276,3 +276,8 @@ export function storedLocation({ location, locationLat, locationLon }: StoredLoc
   const located = Boolean(location) && locationLat !== null && locationLon !== null;
   return { location, locationLat: located ? locationLat : null, locationLon: located ? locationLon : null };
 }
+
+/** Writes of the archive of the elements of the places archived through the generic mutation (`setArchived`). */
+export const PLACE_ARCHIVE_WRITES = {
+  PLACE: (ids, archivedAt) => prisma.place.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;
