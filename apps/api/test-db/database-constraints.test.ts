@@ -9,7 +9,8 @@ import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY, routineFactory, taskFactory, workspaceOf } from '../prisma/fixtures/factories';
 import { freshWorkspace, withDisposableUser } from './database';
 
-// Rules the database holds besides the services (`docs/data-model.md`): « one or the other » of the treasury, one
+// Rules the database holds besides the services (`docs/data-model.md`): « one or the other » of the treasury, a loan
+// always with a relation, one
 // target of a sheet link and of a checklist, one origin at most of a stock movement, a contact never a member, one
 // subscription to the schedules without type, no link of an item to itself, the workspace of a ring or a timer. The
 // services refuse these first; the database is their safety net, tried here by writing past the services. Each
@@ -54,6 +55,17 @@ describe('« l’un ou l’autre » de la trésorerie', () => {
       await expect(prisma.treasuryBudget.create({ data: { month, amount: -100, memberId: member.id, relationId: relation.id } })).rejects.toThrow();
       await expect(prisma.treasuryBudget.create({ data: { month, amount: -100, memberId: member.id } })).resolves.toBeTruthy();
       await expect(prisma.treasuryBudget.create({ data: { month, amount: -100, relationId: relation.id } })).resolves.toBeTruthy();
+    });
+  });
+
+  it('refuses a loan without a relation, keeps a loan with one and a line without one', async () => {
+    await inWorkspace(async () => {
+      const accountId = (await createAccount({ label: 'Compte courant', openingBalance: 0, openingDate: '2026-10-01' })).id;
+      const entry = await createEntry({ ...EMPTY_ENTRY, accountId, status: 'ACTUAL', date: '2026-10-20', label: 'Virement', amount: -30, methodId: null });
+      const relation = await prisma.treasuryRelation.create({ data: { name: 'Léa' } });
+      await expect(prisma.treasuryEntryLine.create({ data: { entryId: entry.id, value: -10, loan: true } })).rejects.toThrow();
+      await expect(prisma.treasuryEntryLine.create({ data: { entryId: entry.id, value: -10, relationId: relation.id, loan: true } })).resolves.toBeTruthy();
+      await expect(prisma.treasuryEntryLine.create({ data: { entryId: entry.id, value: -10 } })).resolves.toBeTruthy();
     });
   });
 

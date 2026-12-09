@@ -486,7 +486,7 @@ export function TeamRelations() {
                         onClick: () =>
                           confirmDestructive({
                             title: `Supprimer ${words.the}`,
-                            risks: `${fmt.capitalize(words.the)} « ${relation.name} » sera ${agreed('supprimé', words.feminine)} définitivement.${relation.budgetCount ? ` Ses budgets aussi.` : ''}${relation.lineCount ? ` Ses lignes vous seront attribuées.` : ''}`,
+                            risks: `${fmt.capitalize(words.the)} « ${relation.name} » sera ${agreed('supprimé', words.feminine)} définitivement.${relation.budgetCount ? ` Ses budgets aussi.` : ''}${relation.lineCount ? ` Ses lignes vous seront attribuées.` : ''}${relation.loanLineCount ? ` Ses prêts (${countOf(relation.loanLineCount, 'ligne')}) ne seront plus des prêts.` : ''}`,
                             run: () => deleteRelation.mutateAsync(relation.id),
                             done: `${words.noun} ${agreed('supprimé', words.feminine)}.`,
                           }),

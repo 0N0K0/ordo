@@ -2477,7 +2477,8 @@ model TreasuryEntryLine {
   /// "TreasuryEntryLine_member_or_relation_check" of the migrations).
   relationId         String?
   relation           TreasuryRelation?     @relation(fields: [relationId], references: [id], onDelete: SetNull)
-  /// Loan with the relation: money out is lent (or a debt repaid), money in is borrowed (or a loan repaid back).
+  /// Loan with the relation: money out is lent (or a debt repaid), money in is borrowed (or a loan repaid back). Only
+  /// with a relation (the check "TreasuryEntryLine_loan_relation_check" of the migrations).
   loan               Boolean               @default(false)
   /// Own day of the line (a purchase paid by a deferred debit card): budgets and charts count it on that day.
   date               DateTime?             @db.Date
