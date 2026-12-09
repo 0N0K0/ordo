@@ -7,7 +7,7 @@ import { IconField } from '../inputs/IconField';
 import { formIconProps } from '../inputs/icon-field';
 import { useColorSwatches } from '../../hooks/use-color-swatches';
 import { useAppForm } from '../../hooks/use-app-form';
-import { formCallbacks } from '../../lib/form';
+import { formCallbacks } from '../feedback/form-feedback';
 import { useFieldSave } from '../../hooks/use-field-save';
 import { useLiveValue, type LiveSource } from '../../hooks/use-live-value';
 import { SaveStatus } from '../feedback/SaveStatus';

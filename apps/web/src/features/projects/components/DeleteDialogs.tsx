@@ -1,4 +1,4 @@
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { Stack, Text } from '@mantine/core';
 import { CLIENT_WITH_DOCUMENTS } from '@ordo/shared';
 import { FormActions } from '../../../components/dialogs/FormActions';

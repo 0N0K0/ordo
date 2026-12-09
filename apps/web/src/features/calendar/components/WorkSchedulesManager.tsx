@@ -20,7 +20,7 @@ import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { readOnlyCells } from '../../../components/data-table/table/data-table';
 import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { notifyError, ON_ERROR } from '../../../components/feedback/notify';

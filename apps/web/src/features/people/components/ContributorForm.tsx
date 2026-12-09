@@ -3,7 +3,7 @@ import { Fieldset, Stack, TextInput } from '@mantine/core';
 import { contributorFormSchema, NO_CONTRIBUTOR_LINK, suggestHandle, type ContributorLinkValues } from '@ordo/shared';
 import { useState } from 'react';
 import { useAppForm } from '../../../hooks/use-app-form';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useFieldSave } from '../../../hooks/use-field-save';
 
 import { useProjectTree } from '../../projects/api';

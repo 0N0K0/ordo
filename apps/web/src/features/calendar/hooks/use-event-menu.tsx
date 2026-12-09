@@ -10,7 +10,7 @@ import { openFormPanel } from '../../../components/panels/panels';
 import { archivedIds } from '../../../lib/archive';
 import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCountdownMenuEntries } from '../../countdowns/hooks/use-saved-countdowns';
 import { fetchLostOnDelete } from '../../time/api';
 import { LostOnDeleteRisk } from '../../time/components/LostOnDeleteRisk';

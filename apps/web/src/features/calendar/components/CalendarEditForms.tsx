@@ -13,7 +13,7 @@ import type { FollowedOccurrence } from '../lib/followed-occurrence';
 import { occurrenceBoundByParent } from '../../routines/lib/routine-format';
 import { parentExceptionAction } from '../../../components/recurrence/exceptions';
 import type { RoutineOccurrenceRef } from '../hooks/calendar-edits';
-import { formCallbacks, showFormError } from '../../../lib/form';
+import { formCallbacks, showFormError } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useAsyncAction } from '../../../hooks/use-async-action';
 import { notifySuccess } from '../../../components/feedback/notify';

@@ -110,6 +110,13 @@ const NO_API_CODE = {
   message: "Le web n'importe pas le code de l'API : passer par GraphQL (types générés dans src/graphql) ou une route HTTP.",
 };
 
+// lib/ is pure computation: it shows nothing (a toast, a component: components/) and calls no API (src/api/).
+const LIB_PURE = [
+  { group: ['**/components/**'], message: 'lib/ = calcul pur : un toast, un composant, un retour de formulaire vont dans components/.' },
+  { group: ['**/api/graphql-client'], importNames: ['execute', 'executeIn'], message: 'lib/ = calcul pur : un appel de l’API va dans src/api/.' },
+  { group: ['**/graphql'], importNames: ['graphql'], message: 'lib/ = calcul pur : une requête GraphQL va dans src/api/ (ou api/ de sa feature).' },
+];
+
 // The same, Menu allowed: the genuinely special menus.
 const RESTRICTED_PATHS_BUT_MENU = RESTRICTED_PATHS.filter((path) => !path.importNames.includes('Menu'));
 
@@ -578,7 +585,7 @@ const RESTRICTED_SYNTAX = [
   {
     selector:
       "Property[key.name='onSuccess'] > ArrowFunctionExpression[body.type='CallExpression'][body.callee.name='notifySuccess'], Property[key.name='onSuccess'] > ArrowFunctionExpression > BlockStatement > ExpressionStatement:first-child > CallExpression[callee.name='notifySuccess']",
-    message: 'Utiliser toastCallbacks(message) (components/feedback/notify) ou formCallbacks(form, message, onDone) (lib/form).',
+    message: 'Utiliser toastCallbacks(message) (components/feedback/notify) ou formCallbacks(form, message, onDone) (components/feedback/form-feedback).',
   },
   {
     selector:
@@ -1228,7 +1235,7 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "CallExpression[callee.property.name='mutate'] > ObjectExpression > Property[key.name='onError'] > ArrowFunctionExpression > CallExpression[callee.name='showFormError']",
-    message: 'Utiliser formCallbacks(form, message ou null) (lib/form).',
+    message: 'Utiliser formCallbacks(form, message ou null) (components/feedback/form-feedback).',
   },
   {
     selector: "Property[key.name='beneficiaryRelationIds'] > CallExpression[callee.name='applyDiff']",
@@ -1805,9 +1812,18 @@ export default defineConfig([
     rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
+    files: ['src/lib/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE, ...LIB_PURE] }] },
+  },
+  {
     // App-wide features the bricks read (the user, the active workspace and its week, a file link): known exceptions.
     files: ['src/api/query-client.ts', 'src/lib/week.ts', 'src/components/people/people-options.ts', 'src/components/markdown/MarkdownRenderer.tsx'],
     rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
+  },
+  {
+    // lib/week.ts reads the workspaces (the exception above), and is pure computation as the rest of lib/.
+    files: ['src/lib/week.ts'],
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, ...LIB_PURE] }] },
   },
   {
     // operatorsFor reads the operators of each kind.

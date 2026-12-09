@@ -1,16 +1,7 @@
-import { graphql } from '../graphql';
 import type { ArchivableKind } from '../graphql/graphql';
-import { execute } from '../api/graphql-client';
-
 import { agreed } from '@ordo/shared';
 
 export type { ArchivableKind };
-
-const SetArchivedDocument = graphql(`
-  mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {
-    setArchived(kind: $kind, ids: $ids, archived: $archived, confirmLoss: $confirmLoss)
-  }
-`);
 
 /**
  * Runs a change the API may refuse while what it loses is not confirmed (CONFIRMATION_REQUIRED), asking first
@@ -21,17 +12,6 @@ export type LossConfirmation = <T>(run: (confirm: boolean) => Promise<T>) => Pro
 /** Message of the API refusing a change of an archived element (the same as `ARCHIVED_MESSAGE` of the API). */
 export const ARCHIVED_MESSAGE = 'Élément archivé : restaurez-le pour le modifier.';
 
-/**
- * Archives (hidden by default, read only) or restores elements of a kind, all at once.
- * @param {ArchivableKind} kind Kind of the elements.
- * @param {readonly string[]} ids Elements.
- * @param {boolean} archived Archives (else restores).
- * @param {boolean} [confirmLoss] What it loses is confirmed. Optional. Default = to confirm.
- * @returns {Promise<boolean>} Done.
- */
-export async function setArchived(kind: ArchivableKind, ids: readonly string[], archived: boolean, confirmLoss?: boolean): Promise<boolean> {
-  return (await execute(SetArchivedDocument, { kind, ids: [...ids], archived, confirmLoss })).setArchived;
-}
 
 /** Element that may be archived (its `archived` field; none: never archived). */
 export interface MaybeArchived {

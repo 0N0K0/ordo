@@ -38,7 +38,7 @@ Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md) et les 
 
 ### `use-set-archived.ts`
 
-- `useSetArchived(kind, invalidate = [[]], confirmLoss?)` : la mutation, puis les requêtes rafraîchies (par défaut toutes : l'élément peut apparaître dans beaucoup de listes, sélections, filtres) ; `confirmLoss` (`LossConfirmation`, en pratique `withLossConfirmation` des features) demande ce que l'archivage perd quand l'API le refuse sans confirmation (créneaux, types, personnes : `useSlotSourceArchiving`, garde eslint).
+- `useSetArchived(kind, invalidate = [[]], confirmLoss?)` : la mutation (`setArchived` de `api/archive.ts`), puis les requêtes rafraîchies (par défaut toutes : l'élément peut apparaître dans beaucoup de listes, sélections, filtres) ; `confirmLoss` (`LossConfirmation`, en pratique `withLossConfirmation` des features) demande ce que l'archivage perd quand l'API le refuse sans confirmation (créneaux, types, personnes : `useSlotSourceArchiving`, garde eslint).
 
 ### `use-archived-toggle.ts`
 

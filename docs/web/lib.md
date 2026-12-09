@@ -1,6 +1,6 @@
 # Bibliothèque web (`lib`)
 
-Fonctions transverses de l'application web, et les hooks qui vont avec elles (formulaires, archivage) : formulaires, archivage, formats, dates, téléchargements ; calcul pur, sans JSX (garde eslint `folders/pure-lib`, comme la `lib/` des features : un toast, une entrée de menu avec son icône vont dans `components/`). Les toasts sont dans [Retours](components/feedback.md#toasts-notifytsx), l'entrée de menu « Archiver » dans [Actions](components/actions.md#archive-entriestsx). Les hooks seuls sont dans [Hooks](hooks.md), les appels de l'API dans [API](api.md). Source : `apps/web/src/lib/`. Ces briques ne dépendent d'aucune feature (règle eslint), sauf une exception connue : `week.ts` (lit les espaces de `features/workspaces`).
+Fonctions transverses de l'application web, et les hooks qui vont avec elles (formulaires, archivage) : formulaires, archivage, formats, dates, téléchargements ; calcul pur, sans JSX (garde eslint `folders/pure-lib`, comme la `lib/` des features : un toast, une entrée de menu avec son icône vont dans `components/`), sans import de `components/`, sans appel ni requête de l’API (`execute`, `graphql` : dans `src/api/` ; garde `LIB_PURE` de `no-restricted-imports`). Les toasts sont dans [Retours](components/feedback.md#toasts-notifytsx), l'entrée de menu « Archiver » dans [Actions](components/actions.md#archive-entriestsx). Les hooks seuls sont dans [Hooks](hooks.md), les appels de l'API dans [API](api.md). Source : `apps/web/src/lib/`. Ces briques ne dépendent d'aucune feature (règle eslint), sauf une exception connue : `week.ts` (lit les espaces de `features/workspaces`).
 
 ## Données
 
@@ -16,13 +16,13 @@ Fonctions transverses de l'application web, et les hooks qui vont avec elles (fo
 
 ### `form.ts`
 
+Calcul pur des formulaires ; le retour d’une mutation de formulaire (toast, erreurs sous les champs) est dans [Retours](components/feedback.md#retours-dun-formulaire-form-feedbackts).
+
 - `FormSchema` (type) : schéma standard (zod) des valeurs d'un formulaire, celui de `useAppForm` et de `useFieldSave` ([Hooks](hooks.md#formulaires)).
 - `fieldOf(path)` : champ d'un chemin du formulaire, son premier segment (`links.0.url` → `links`) : par `hasFieldError` et `useFieldSave`.
-- `showFormError(form, error)` : erreur de l'API : messages par champ sur le formulaire si l'un des champs y est (`GraphQLRequestError.fields`, préfixe avant le premier « . »), sinon un toast.
 - `nestedErrors(errors, field)` : erreurs sous un champ du formulaire, par chemin à l'intérieur (`address.city` → `city`, `phones.0.number` → `0.number`) : pour un éditeur d'un objet ou d'une liste (adresse, téléphones, répartition). `CompanyForm`, `ClientPartyForms`, `EntryForm`. Imposé par eslint (pas de `startsWith('champ.')` écrit à la main).
 - `sameValue(a, b)` : même valeur, comparée en JSON (listes, objets) ; un fichier n’est égal qu’à lui-même. Utilisé par `useFieldSave` (champs changés) et `itemMutations` (champs d’une liste de réglages changés).
 - `hasFieldError(errors, fields)` : un de ces champs, ou une de leurs parties (`links.0.url`), est en erreur : un groupe réductible (`PanelGroup`) qui les tient se développe. Utilisé par `RoutineForm` et `EventForm`.
-- `formCallbacks(form, message, onDone?, { then })` : `onSuccess` / `onError` de la mutation d'un formulaire : toast de succès (`message`, ou fonction du résultat ; `null` : pas de toast), fermeture (`onDone(result)`), suite (`then`) ; erreur sur les champs (ou en toast, et toujours en toast sans formulaire). ~53 fichiers ; imposé par eslint.
 
 ### `params-request.ts`
 
@@ -30,11 +30,12 @@ Fonctions transverses de l'application web, et les hooks qui vont avec elles (fo
 
 ## Archivage (`archive.ts`)
 
+Calcul de l’archivage ; la mutation `setArchived` est dans [API](api.md#archivets).
+
 Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md).
 
 - `ArchivableKind` (type, réexporté du schéma GraphQL) : sortes d'éléments archivables.
 - `ARCHIVED_MESSAGE` : « Élément archivé : restaurez-le pour le modifier. » (le même que l'API : le seul message d'un élément archivé, affiché en erreur sous le champ).
-- `setArchived(kind, ids, archived, confirmLoss?)` : archive (masqué par défaut, lecture seule) ou restaure des éléments d'une sorte, tous d'un coup (mutation `setArchived` ; `confirmLoss` : occurrences de routines perdues confirmées).
 - `LossConfirmation` (type) : exécute un changement refusable par `CONFIRMATION_REQUIRED` en demandant d'abord.
 - `MaybeArchived` (interface) : élément qui peut être archivé (`id`, `archived`), lu par `unarchived`, `unarchivedOffered`, `archivedIds` et `useArchivedToggle`.
 - `unarchived(items, keep?, idOf?)` : éléments non archivés, comme une sélection ou un filtre les propose, en gardant les valeurs en cours `keep`. ~90 fichiers ; imposé par eslint (`filter(x => !x.archived)` interdit).

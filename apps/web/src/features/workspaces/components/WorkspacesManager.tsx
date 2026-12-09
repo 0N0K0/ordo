@@ -1,6 +1,6 @@
 import { moveEntries } from '../../../components/actions/move-entries';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { InlineActions } from '../../../components/actions/ActionsMenu';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { Badge, Chip, Group, SegmentedControl, Stack, Text } from '@mantine/core';

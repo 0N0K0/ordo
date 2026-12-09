@@ -5,7 +5,7 @@ import { durationText, parseDuration, timeEntryFormSchema, type TimeEntryFormVal
 import { parisInstant, parisParts, parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 
 import { ProjectSelect } from '../../tasks/components/task-ui';

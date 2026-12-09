@@ -1,5 +1,5 @@
 import { EmptyState } from '../../../components/feedback/EmptyState';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { categoryPaths } from '../../../components/tree/category-tree';
 
 import { Badge, Checkbox, Group, ScrollArea, Select, Stack, Text, TextInput } from '@mantine/core';

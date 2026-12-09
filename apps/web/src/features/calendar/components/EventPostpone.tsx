@@ -4,7 +4,7 @@ import { ArrowArcRightIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { FormActions } from '../../../components/dialogs/FormActions';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { fitName } from '../../../lib/text';
 import { useCalendarEventMutations, type EventOccurrence } from '../api';
 import { withDays } from '../lib/event-input';

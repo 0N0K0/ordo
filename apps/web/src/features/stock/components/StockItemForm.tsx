@@ -7,7 +7,7 @@ import { DateField } from '../../../components/inputs/DateField';
 import { newStockItemSchema, type NewStockItemInput } from '@ordo/shared';
 
 import { useAppForm } from '../../../hooks/use-app-form';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 
 import { useShoppingData } from '../../shopping/api';
 import { useStockMutations } from '../api';

@@ -1,7 +1,7 @@
 import { openFile } from '../../files/components/open-file';
 import { FileBadge } from '../../../components/items/FileBadge';
 import { SubSection } from '../../../components/page/SubSection';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { openFormPanel } from '../../../components/panels/panels';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 

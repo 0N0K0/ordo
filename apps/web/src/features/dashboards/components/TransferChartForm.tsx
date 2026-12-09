@@ -1,6 +1,6 @@
 import { Select, Stack, Text } from '@mantine/core';
 import { useState } from 'react';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useDashboardMutations, useDashboards, type DashboardChart } from '../api';
 import { treeSelectProps } from '../../../components/tree/tree-select';

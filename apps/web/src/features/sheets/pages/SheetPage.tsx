@@ -1,6 +1,6 @@
 import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { DetailNotFound } from '../../../components/feedback/DetailNotFound';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
