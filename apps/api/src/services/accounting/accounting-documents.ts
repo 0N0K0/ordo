@@ -34,7 +34,7 @@ import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { getCompanyProfile, usedCounter } from './company';
 import { scopeOf, statusOf } from './document-statuses';
 import { syncPaymentStatus } from './document-tracking';
-import { requirePro } from '../workspaces/workspaces';
+import { requirePro } from '../workspaces/current-workspace';
 import { assertActive, assertNotArchived, refuseArchived } from '../core/archive';
 import { accountWithRole, copiedCollectionAccount } from '../treasury/treasury-account-roles';
 import { findOrNotFound } from '../core/lookup';
@@ -953,4 +953,14 @@ export async function deductibleDeposits(clientId: string, documentId: string | 
     const remaining = [...left.entries()].filter(([, base]) => base > 0).map(([rate, base]) => ({ rate, base }));
     return remaining.length ? [{ id: deposit.id, number: deposit.number ?? '', issueDate: deposit.issueDate, totalGross: documentTotals(deposit).totalGross, remaining }] : [];
   });
+}
+
+/**
+ * Deletes every accounting document of the current workspace, the links between them (a document made from another)
+ * first: the deletion of the workspace, inside its transaction, before the cascade takes the rest.
+ * @returns {Promise<void>}
+ */
+export async function deleteAllAccountingDocuments(): Promise<void> {
+  await prisma.accountingDocument.updateMany({ data: { sourceId: null } });
+  await prisma.accountingDocument.deleteMany();
 }

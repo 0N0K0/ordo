@@ -380,38 +380,47 @@ const NO_WRITE_OUTSIDE_SERVICES = {
   message: 'Écrire en base dans un service (services/<domaine>) : GraphQL, les routes, la ligne de commande et auth/ appellent le service, qui vérifie les règles.',
 };
 
-// The people are written by the services of their domain: a contributor by services/people, a client by services/projects,
-// a contact of a client by services/accounting (client-parties), a relation by services/treasury (treasury-team); the
-// other domains call them.
-const PEOPLE_WRITERS = {
-  contributor: 'services/people (contributors)',
-  client: 'services/projects (clients)',
-  clientContact: 'services/accounting (client-parties)',
-  treasuryRelation: 'services/treasury (treasury-team)',
+// A notion is written by the services of its domain, the other domains call them: the people (a contributor by
+// services/people, a client by services/projects, a contact of a client by services/accounting, a relation by
+// services/treasury), a workspace by services/workspaces, the units of the shopping by services/shopping, the
+// accounting documents and the imported documents by services/accounting, the settlements by services/treasury.
+const DOMAIN_WRITERS = {
+  contributor: 'people',
+  client: 'projects',
+  clientContact: 'accounting',
+  treasuryRelation: 'treasury',
+  workspace: 'workspaces',
+  shoppingUnit: 'shopping',
+  accountingDocument: 'accounting',
+  importedDocument: 'accounting',
+  treasuryAllocation: 'treasury',
 };
 
-/**
- * Rules refusing the writes of people of other domains than the file's.
- * @param {string[]} models Models the file's domain does not write.
- * @returns {object[]} no-restricted-syntax rules.
- */
-const peopleWritesOf = (models) =>
-  models.map((model) => ({
-    selector: `CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx)$/][callee.object.property.name='${model}']`,
-    message: `Appeler le service de son domaine, ${PEOPLE_WRITERS[model]} : une notion est écrite par les services de son domaine.`,
-  }));
+/** Domains that write one of the models of `DOMAIN_WRITERS`. */
+const WRITING_DOMAINS = [...new Set(Object.values(DOMAIN_WRITERS))];
 
 /**
- * Block of the services of a domain: the base rules and the refusal of the writes of the people of the others.
- * @param {string[]} files Files of the domain.
- * @param {string[]} models Models it does not write.
- * @param {string[]} [ignores] Files left out. Optional.
+ * Rules refusing the writes of the models of other domains than the file's.
+ * @param {string | null} domain Domain of the file, or none (a domain that owns none of these models).
+ * @returns {object[]} no-restricted-syntax rules.
+ */
+const domainWritesOf = (domain) =>
+  Object.entries(DOMAIN_WRITERS)
+    .filter(([, owner]) => owner !== domain)
+    .map(([model, owner]) => ({
+      selector: `CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx)$/][callee.object.property.name='${model}']`,
+      message: `Appeler le service de son domaine, services/${owner} : une notion est écrite par les services de son domaine.`,
+    }));
+
+/**
+ * Block of the services of a domain: the base rules and the refusal of the writes of the models of the others.
+ * @param {string | null} domain Domain, or none: the services of every other domain.
  * @returns {object} Config block.
  */
-const peopleWritesBlock = (files, models, ignores = []) => ({
-  files,
-  ignores,
-  rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...peopleWritesOf(models)] },
+const domainWritesBlock = (domain) => ({
+  files: [domain ? `src/services/${domain}/**/*.ts` : 'src/services/**/*.ts'],
+  ignores: domain ? [] : [`src/services/{${[...WRITING_DOMAINS, 'library'].join(',')}}/**`],
+  rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(domain)] },
 });
 
 export default defineConfig([
@@ -474,11 +483,8 @@ export default defineConfig([
     files: ['src/graphql/**/*.ts', 'src/routes/**/*.ts', 'src/cli/**/*.ts', 'src/auth/**/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, NO_WRITE_OUTSIDE_SERVICES] },
   },
-  peopleWritesBlock(['src/services/**/*.ts'], ['contributor', 'client', 'clientContact', 'treasuryRelation'], ['src/services/{people,projects,accounting,treasury,library}/**']),
-  peopleWritesBlock(['src/services/people/**/*.ts'], ['client', 'clientContact', 'treasuryRelation']),
-  peopleWritesBlock(['src/services/projects/**/*.ts'], ['contributor', 'clientContact', 'treasuryRelation']),
-  peopleWritesBlock(['src/services/accounting/**/*.ts'], ['contributor', 'client', 'treasuryRelation']),
-  peopleWritesBlock(['src/services/treasury/**/*.ts'], ['contributor', 'client', 'clientContact']),
+  domainWritesBlock(null),
+  ...WRITING_DOMAINS.map(domainWritesBlock),
   {
     // The documents library, to be rewritten entirely: not brought in line.
     files: ['src/services/library/**', 'src/routes/library.ts', 'src/graphql/modules/library.ts', 'prisma/fixtures/library.ts'],

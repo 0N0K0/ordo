@@ -10,7 +10,7 @@ import { modelDelegate } from '../core/delegate';
 import { occurrenceRowMove, occurrenceRowsWhere, type OccurrenceRowStore } from '../core/occurrence-rows';
 import { automated } from './task-automation-engine';
 import { PARIS } from '../../today';
-import { schedulePerWorkspace } from '../workspaces/workspaces';
+import { schedulePerWorkspace } from '../workspaces/jobs';
 
 /** Calendar event (and occurrence of a recurring one) a time is spent on. */
 export interface TimeEventLink {

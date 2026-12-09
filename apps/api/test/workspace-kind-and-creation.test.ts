@@ -215,6 +215,15 @@ describe('updateWorkspace: a professional workspace made personal', () => {
     expect(sent(counter.queries, 'shoppingUnit', 'count')).toEqual([]);
   });
 
+  it('a kind changed: written and set up again in one transaction, under the lock of the creation; a label alone takes neither', async () => {
+    await updateWorkspace('pro', { label: 'Atelier' });
+    expect(transactions.count).toBe(0);
+    expect(sent(counter.queries, '$raw', '$executeRaw')).toEqual([]);
+    await updateWorkspace('pro', { kind: 'PERSO' });
+    expect(transactions.count).toBe(1);
+    expect(sent(counter.queries, '$raw', '$executeRaw')).toHaveLength(1);
+  });
+
   it('a kind alone made personal: the kind written alone, its label kept, set up again', async () => {
     await updateWorkspace('pro', { kind: 'PERSO' });
     expect(sent(counter.queries, 'workspace', 'update')[0].args).toEqual({ where: { id: 'pro' }, data: { kind: 'PERSO' } });

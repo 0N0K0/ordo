@@ -2,7 +2,7 @@ import { catalogItemSchema, type CatalogItemInput } from '@ordo/shared';
 import { prisma } from '../../db';
 import { type CatalogItem } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
-import { requirePro } from '../workspaces/workspaces';
+import { requirePro } from '../workspaces/current-workspace';
 import { findActive } from '../core/archive';
 import { checkedPatch, givenColumns } from '../core/patch';
 import { deleteOrNotFound } from '../core/lookup';

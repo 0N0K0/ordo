@@ -5,7 +5,7 @@ import { orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
 import { deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertActive, refuseArchived } from '../core/archive';
-import { requirePro } from '../workspaces/workspaces';
+import { requirePro } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
 
 /** What locks a dashboard: itself, and its project (a dashboard of an archived project is read only with it). */

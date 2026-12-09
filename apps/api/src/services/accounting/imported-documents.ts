@@ -5,7 +5,7 @@ import { fieldError, parseInput, rethrowUnique } from '../../graphql/errors';
 import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { scopedStatus } from './document-statuses';
 import { sendingData, sentStatus } from './document-tracking';
-import { requirePro } from '../workspaces/workspaces';
+import { requirePro } from '../workspaces/current-workspace';
 import { findOrNotFound } from '../core/lookup';
 import { assertNotArchived, assertActive, findActive } from '../core/archive';
 import { fromDecimal, toDecimal } from '../core/decimal';
@@ -212,4 +212,13 @@ export async function markImportedSent(id: string, options: { date?: string | nu
   const status = await sentStatus(options.statusId, document.type);
   await assertNotArchived('DOCUMENT_STATUS', status.id, { keep: document.trackingStatusId, field: 'statusId' });
   return prisma.importedDocument.update({ where: { id }, data: { ...sendingData(options), trackingStatusId: status.id } });
+}
+
+/**
+ * Detaches every imported document of the current workspace from the account it is collected on, so that the accounts
+ * can be deleted before them: the deletion of the workspace, inside its transaction, before the cascade takes the rest.
+ * @returns {Promise<void>}
+ */
+export async function releaseAllCollectionAccounts(): Promise<void> {
+  await prisma.importedDocument.updateMany({ data: { collectionAccountId: null } });
 }

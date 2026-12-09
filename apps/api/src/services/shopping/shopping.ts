@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SHOPPING_UNITS,
   formatOptionalDay,
   fromCents,
   lineageOf,
@@ -768,4 +769,13 @@ export async function saveItemToBase(id: string, baseListId: string): Promise<Sh
 export async function deleteItem(id: string): Promise<void> {
   await assertItemEditable(await findItem(id));
   await prisma.shoppingItem.delete({ where: { id } });
+}
+
+/**
+ * Gives the current workspace the usual units of quantity of the shopping products when it has none (a new
+ * workspace).
+ * @returns {Promise<void>}
+ */
+export async function ensureDefaultShoppingUnits(): Promise<void> {
+  if (!(await prisma.shoppingUnit.count())) await prisma.shoppingUnit.createMany({ data: DEFAULT_SHOPPING_UNITS.map((label, position) => ({ label, position })) });
 }

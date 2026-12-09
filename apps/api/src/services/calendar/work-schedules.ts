@@ -38,10 +38,8 @@ import type { Prisma, ScheduleType, WorkSchedule } from '../../generated/prisma/
 import { clientError, fieldError, isUniqueConflict, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { assertKindContextsKept, syncKindContexts } from '../treasury/treasury-contexts';
 import { currentWorkspaceId } from '../../workspace-context';
-import { currentWorkspaceFields } from '../workspaces/current-workspace';
-import type { z } from 'zod';
+import { currentWorkspaceFields, patchCurrentWorkspaceSetting } from '../workspaces/current-workspace';
 import { toJson } from '../core/json';
-import { checkedPatch } from '../core/patch';
 import { assertRhythmsOnly, RULE_WITH_EXCEPTIONS_REFUSAL } from '../core/repetition';
 import { NOTHING_AFTER, type AfterSave } from '../core/occurrence-rows';
 
@@ -523,27 +521,6 @@ export async function defaultScheduleKind(): Promise<DefaultScheduleKind> {
   return defaultKindOf(workspace);
 }
 
-/**
- * Changes a setting stored on the columns of the current workspace, field by field: the setting as stored with the
- * fields given, checked as a whole (`checkedPatch`: a value invalid refused under its field), then the columns of the
- * fields given only written (a field omitted stays as stored).
- * @param {S} schema Schema of the whole setting.
- * @param {z.input<S>} stored Setting as stored, in the shape of the schema.
- * @param {Partial<z.input<S>>} changes Fields given.
- * @param {{ columns: Record<string, string>, select: Sel, stored?: (field: string, value: unknown) => unknown }} options Column of each field, columns read back, value stored of a field checked (none: as checked). `stored` optional.
- * @returns {Promise<Prisma.WorkspaceGetPayload<{ select: Sel }>>} Columns read back.
- */
-async function patchWorkspaceSetting<S extends z.ZodType<Record<string, unknown>, Record<string, unknown>>, Sel extends Prisma.WorkspaceSelect>(
-  schema: S,
-  stored: z.input<S>,
-  changes: Partial<z.input<S>>,
-  { columns, select, stored: storedValue = (_field, value) => value }: { columns: Record<string, string>; select: Sel; stored?: (field: string, value: unknown) => unknown },
-): Promise<Prisma.WorkspaceGetPayload<{ select: Sel }>> {
-  const { given } = checkedPatch(schema, stored, changes);
-  const data = Object.fromEntries(Object.entries(given).map(([field, value]) => [columns[field], storedValue(field, value)]));
-  return unscopedPrisma.workspace.update({ where: { id: currentWorkspaceId() }, data, select });
-}
-
 /** Column of the workspace of each field of its default kind. */
 const DEFAULT_KIND_COLUMNS = {
   label: 'scheduleLabel',
@@ -562,7 +539,7 @@ const DEFAULT_KIND_COLUMNS = {
  */
 export async function saveDefaultScheduleKind(changes: Partial<DefaultScheduleKindInput>): Promise<DefaultScheduleKind> {
   const stored = defaultKindOf(await currentWorkspaceFields(defaultKindSelect));
-  const workspace = await patchWorkspaceSetting(defaultScheduleKindSchema, { label: stored.label, color: stored.color, ...stored.display }, changes, {
+  const workspace = await patchCurrentWorkspaceSetting(defaultScheduleKindSchema, { label: stored.label, color: stored.color, ...stored.display }, changes, {
     columns: DEFAULT_KIND_COLUMNS,
     select: defaultKindSelect,
     // An empty label: none stored (« Travail »).
@@ -608,7 +585,7 @@ export async function birthdayLook(): Promise<BirthdayLook> {
  */
 export async function saveBirthdayLook(changes: Partial<BirthdayLookInput>): Promise<BirthdayLook> {
   const stored = birthdayLookOf(await currentWorkspaceFields(birthdayLookSelect));
-  const workspace = await patchWorkspaceSetting(birthdayLookSchema, stored, changes, { columns: { shown: 'birthdayShown', color: 'birthdayColor' }, select: birthdayLookSelect });
+  const workspace = await patchCurrentWorkspaceSetting(birthdayLookSchema, stored, changes, { columns: { shown: 'birthdayShown', color: 'birthdayColor' }, select: birthdayLookSelect });
   return birthdayLookOf(workspace);
 }
 

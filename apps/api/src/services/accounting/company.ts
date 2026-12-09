@@ -4,7 +4,7 @@ import type { CompanyProfile } from '../../generated/prisma/client';
 import { clientError } from '../../graphql/errors';
 import { deleteAttachment, storeAttachment } from '../core/attachments';
 import { currentWorkspaceId } from '../../workspace-context';
-import { requirePro } from '../workspaces/workspaces';
+import { requirePro } from '../workspaces/current-workspace';
 import { checkedPatch, givenColumns } from '../core/patch';
 import { ID_ONLY, idsOf } from '../core/relations';
 import type { ReportIssuer } from '../core/pdf-report';

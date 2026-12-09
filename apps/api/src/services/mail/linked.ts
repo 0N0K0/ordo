@@ -8,7 +8,7 @@ import { attachmentUrl, storeFetchedFile } from '../core/attachments';
 import { isInbox, withImap, withMailbox } from './imap';
 import { findSpecialFolder } from './organize';
 import { bareMessageId, fetchParsed, messageHtml, parsedAddresses } from './reader';
-import { schedulePerWorkspace } from '../workspaces/workspaces';
+import { schedulePerWorkspace } from '../workspaces/jobs';
 import { deleteOrNotFound } from '../core/lookup';
 import { assertActive, refuseArchived } from '../core/archive';
 import { NO_SUBJECT } from '@ordo/shared';

@@ -34,8 +34,8 @@ vi.mock('../src/db', async (importOriginal) => ({
   },
 }));
 
-vi.mock('../src/services/workspaces/workspaces', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/services/workspaces/workspaces')>()),
+vi.mock('../src/services/workspaces/jobs', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/services/workspaces/jobs')>()),
   forEachWorkspace: async (job: (workspace: { id: string }) => Promise<unknown>) => {
     for (const id of ['pro', 'perso']) await job({ id });
   },

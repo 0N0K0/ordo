@@ -31,7 +31,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Espace
 
 - **Définition** : espace de travail séparé, professionnel (`PRO`) ou personnel (`PERSO`) ; toutes les données lui appartiennent.
-- **Où** : `Workspace` ; `services/workspaces/workspaces.ts` (création, mise en place, suppression), `services/workspaces/current-workspace.ts` (espace de la requête).
+- **Où** : `Workspace` ; `services/workspaces/workspaces.ts` (création, mise en place, suppression), `services/workspaces/current-workspace.ts` (espace de la requête, ses réglages rangés dans ses colonnes : `patchCurrentWorkspaceSetting`, appelé par l’agenda pour le type par défaut des créneaux et l’aspect des anniversaires).
 - **Forme** : `label`, `kind` (`PRO` / `PERSO`), `position`, `notifyElsewhere`, `weekStart` / `weekEnd`, réglages des créneaux sans type et des anniversaires ; `tableColumns` JSON `{ [tableKey]: { columnOrder, hiddenColumns } }` (colonnes de départ des nouvelles vues).
 - **Invariants** : supprimer un espace supprime tout son contenu (cascade) ; le dernier espace ne se supprime pas ; un espace PERSO n’a ni clients ni facturation.
 - **Règles** : [Espaces](business-rules/cross-cutting/workspaces.md), [Espaces de travail et accès](business-rules/cross-cutting/workspaces-and-access.md).

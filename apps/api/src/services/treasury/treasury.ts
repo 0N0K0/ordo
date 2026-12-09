@@ -1331,3 +1331,13 @@ export async function treasuryProjection(today: string, from: string, until: str
   });
   return { balance: sumOf(balances, (value) => value), series: curves.series, items, accounts: curves.accounts };
 }
+
+/**
+ * Deletes every move of the current workspace and its settlements, settlements first (they hold the moves and the
+ * documents): the deletion of the workspace, inside its transaction, before the cascade takes the rest.
+ * @returns {Promise<void>}
+ */
+export async function deleteAllTreasuryMoves(): Promise<void> {
+  await prisma.treasuryAllocation.deleteMany();
+  await prisma.treasuryEntry.deleteMany();
+}

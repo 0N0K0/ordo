@@ -9,7 +9,7 @@ import { contactsArchivedAlongClient } from '../accounting/client-parties';
 import { contributorsArchivedAlongClient, contributorsLeavingClient } from '../people/contributors';
 import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
-import { requirePro } from '../workspaces/workspaces';
+import { requirePro } from '../workspaces/current-workspace';
 import { findOrNotFound } from '../core/lookup';
 import { projectLosses, releaseProjects, type ProjectLosses } from './projects';
 import { automated } from '../tasks/task-automation-engine';

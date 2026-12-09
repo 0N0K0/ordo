@@ -78,7 +78,6 @@ Aucun pour l’instant.
 
 Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre domaine (ou hors des services) qui l’écrivent.
 
-- **Espace** (`services/workspaces`) : `services/calendar/work-schedules.ts` (réglages des créneaux sans type).
 - **Utilisateur** (`services/account/account.ts`) : `services/tasks/alarm-rings.ts` (`ringSettings`).
 - **Tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`, `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition), `services/treasury/treasury-team.ts` (`relationToMember` : ses bénéficiaires).
 - **Commentaire d’une tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`.
@@ -91,15 +90,12 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Lien d’un évènement à une routine** (`services/calendar`) : `services/routines/conversion.ts`.
 - **Lien de fiche, liste à cocher** (`services/shopping/sheets.ts`) : `services/routines/conversion.ts`.
 - **Fiche société** (`services/accounting/company.ts`) : `services/treasury/treasury-settings.ts`.
-- **Document comptable** (`services/accounting`) : `services/workspaces/workspaces.ts` (suppression d’un espace).
-- **Mouvement** (`services/treasury`) : `services/accounting/document-tracking.ts`, `services/workspaces/workspaces.ts` (suppression d’un espace).
+- **Mouvement** (`services/treasury`) : `services/accounting/document-tracking.ts`.
 - **Ligne d’un mouvement** (`services/treasury/treasury.ts`) : `services/shopping/shopping.ts`.
-- **Unité d’achats** (`services/shopping`) : `services/workspaces/workspaces.ts` (unités par défaut).
 - **Pièce jointe** (`services/core/attachments.ts`) : `services/library/library.ts` (à réécrire).
 - **Étiquettes de tâches :** créées par la synchronisation GitHub (`prisma.taskTag.create`, `services/github/sync.ts`), écrites par `services/tasks/task-labels.ts`.
-- **Tables des domaines écrites par `services/core` par leur nom :** `setArchived` (`services/core/archive.ts`, `delegate(ARCHIVABLE[target]).updateMany` : `archivedAt`, et `archivedByCascade` des contributeurs et des contacts) écrit les modèles de l’archivage générique (`ARCHIVABLE` : contributeurs, contacts de clients, relations, évènements, tableaux de bord, jalons, sprints, produits, listes de paramètres…) ; `moveInList` (`services/core/ordering.ts`, `delegate(model).update` : `position`) écrit l’ordre des modèles rangés à la main, `client` compris. Reste à faire : le service du domaine fournit l’écriture de ses lignes (comme `writes` d’`ArchiveOptions`), `core` ne décide que de quoi et quand ; ces écritures par une chaîne ne sont pas vues par les gardes (`NO_WRITE_OUTSIDE_SERVICES`, `peopleWritesBlock`).
+- **Tables des domaines écrites par `services/core` par leur nom :** `setArchived` (`services/core/archive.ts`, `delegate(ARCHIVABLE[target]).updateMany` : `archivedAt`, et `archivedByCascade` des contributeurs et des contacts) écrit les modèles de l’archivage générique (`ARCHIVABLE` : contributeurs, contacts de clients, relations, évènements, tableaux de bord, jalons, sprints, produits, listes de paramètres…) ; `moveInList` (`services/core/ordering.ts`, `delegate(model).update` : `position`) écrit l’ordre des modèles rangés à la main, `client` compris. Reste à faire : le service du domaine fournit l’écriture de ses lignes (comme `writes` d’`ArchiveOptions`), `core` ne décide que de quoi et quand ; ces écritures par une chaîne ne sont pas vues par les gardes (`NO_WRITE_OUTSIDE_SERVICES`, `domainWritesBlock`).
 - **Compteurs de tentatives** (`RateLimit`) : écrits hors des services, par la bibliothèque `rate-limiter-flexible` (`RateLimiterPrisma`, `auth/rate-limit.ts`) ; ses écritures ne passent pas par `prisma.<modèle>.create…`, la garde `NO_WRITE_OUTSIDE_SERVICES` ne les voit pas.
-- **Règlements :** supprimés par `deleteWorkspace` (`tx.treasuryAllocation.deleteMany()`, `services/workspaces/workspaces.ts`), écrits par `services/treasury`.
 
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)
 

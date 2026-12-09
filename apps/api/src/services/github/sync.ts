@@ -69,7 +69,7 @@ import {
 import { currentGithubConnection, githubToken, isGoneOnGithub, stopsSync } from './client';
 import { syncIterations } from './iterations';
 import { linksByProject } from './links';
-import { schedulePerWorkspace } from '../workspaces/workspaces';
+import { schedulePerWorkspace } from '../workspaces/jobs';
 import { subtreeIds, topmostIds } from '../core/trees';
 import { connectIds } from '../core/relations';
 import { toJson } from '../core/json';
