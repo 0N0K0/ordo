@@ -3570,6 +3570,15 @@ type Mutation {
   """
   snoozeAlarmRing(key: String!): AlarmRing
 
+  """
+  « Celle-ci et les suivantes » from an occurrence of a repeated alarm, in one transaction: the alarm stops before it, a new alarm with the same settings starts on it with the rest of its repetition and its exceptions from then. Gives the new alarm (the alarm itself on its first occurrence: « Toutes »).
+  """
+  splitAlarm(
+    """Occurrence (the day of its rule)."""
+    date: Date!
+    id: ID!
+  ): Alarm!
+
   """Starts a timer; the others keep running."""
   startCountdown(input: CountdownInput!): Countdown!
 

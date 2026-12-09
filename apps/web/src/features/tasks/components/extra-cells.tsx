@@ -8,8 +8,8 @@ import { formatDuration, readSlotCondition } from '@ordo/shared';
 import { countOf, plural } from '../../../lib/text';
 import { AlarmIcon, BasketIcon, PlusIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
+import { useAlarmPage } from '../../alarms/hooks/use-alarm-page';
 import { toastCallbacks } from '../../../lib/notify';
-import { useAlarmForm } from '../../alarms/hooks/use-alarm-form';
 import { useShoppingMutations, type ShoppingList } from '../../shopping/api';
 import { openNewList } from '../../shopping/components/open-new-list';
 import { SlotConditionBuilder } from '../../calendar/components/SlotConditionBuilder';
@@ -102,12 +102,13 @@ export function ProgressCell({ task, context }: { task: Task; context: TaskConte
 }
 
 /**
- * « Alarmes » cell: the active alarms of the task (a bell), and a button adding one (not to an archived task).
- * @param {{ task: Task, context: TaskContext, count: number }} props Component props.
+ * « Alarmes » cell: the active alarms of the task (a bell), and a button adding one (not to an archived task), on the
+ * page « Alarmes », in a card at the top, its task prefilled (`useAlarmPage`).
+ * @param {{ task: Task, count: number }} props Component props.
  * @returns {JSX.Element} Cell.
  */
-export function AlarmsCell({ task, context, count }: { task: Task; context: TaskContext; count: number }) {
-  const openForm = useAlarmForm(context);
+export function AlarmsCell({ task, count }: { task: Task; count: number }) {
+  const alarmPage = useAlarmPage();
   return (
     <Group gap={4} wrap="nowrap" justify={CELL_JUSTIFY} onClick={stopClick}>
       {count > 0 && (
@@ -116,7 +117,7 @@ export function AlarmsCell({ task, context, count }: { task: Task; context: Task
         </Badge>
       )}
       {!task.archived && (
-        <IconAction label="Nouvelle alarme" size="sm" item={task.label} onClick={() => openForm(undefined, { defaults: { taskId: task.id, projectId: task.projectId, label: task.label } })}>
+        <IconAction label="Nouvelle alarme" size="sm" item={task.label} onClick={() => alarmPage.add(task.id)}>
           <PlusIcon aria-hidden />
         </IconAction>
       )}

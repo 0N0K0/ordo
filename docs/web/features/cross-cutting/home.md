@@ -45,7 +45,7 @@ Utilisés par `WorkCards`, `LifeCards`, `FinanceCards`, `MailCard`. `Home.module
 
 ### `components/ChronoCard.tsx`
 
-`ChronoCard({ context })` : « Chrono et alarmes » : un `RunningTimer` par chrono en cours (`useRunningTimers`) puis « Démarrer un autre chrono » (`openTimerForm`), sinon `TimerStartForm` (`features/time/components/TimerCard`), les minuteurs en cours avec leurs commandes et « Lancer un minuteur » (`CountdownList bare`), prochaine alarme (`nextRings`), « Programmer une alarme » (`useAlarmForm`).
+`ChronoCard({ context })` : « Chrono et alarmes » : un `RunningTimer` par chrono en cours (`useRunningTimers`) puis « Démarrer un autre chrono » (`openTimerForm`), sinon `TimerStartForm` (`features/time/components/TimerCard`), les minuteurs en cours avec leurs commandes et « Lancer un minuteur » (`CountdownList bare`), prochaine alarme (`nextRings`), « Programmer une alarme » (la page « Alarmes », la carte d’une nouvelle alarme ouverte : `useAlarmPage`).
 
 ### `components/MailCard.tsx`
 

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
-import { type AlarmInput, alarmInputSchema, formatOptionalDay, parseOptionalDay, subtreeOf } from '@ordo/shared';
-import { prisma } from '../../db';
+import { type AlarmInput, alarmInputSchema, alarmRule, daySchema, formatOptionalDay, occurrenceDates, parseOptionalDay, ruleExceptions, splitRule, subtreeOf, withoutExceptions } from '@ordo/shared';
+import { inTransaction, prisma } from '../../db';
+import { currentWorkspaceId } from '../../workspace-context';
 import { Prisma, type Alarm } from '../../generated/prisma/client';
 import { clientError, parseInput } from '../../graphql/errors';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
@@ -61,6 +62,24 @@ export async function createAlarm(input: AlarmInput): Promise<Alarm> {
   return prisma.alarm.create({ data: await parseAlarm(input) });
 }
 
+/**
+ * An alarm as stored, as an input (its exceptions apart: kept unless given).
+ * @param {Alarm} alarm Alarm.
+ * @returns {AlarmInput} Input.
+ */
+const storedAlarmInput = (alarm: Alarm): AlarmInput => ({
+  label: alarm.label,
+  note: alarm.note,
+  type: alarm.type,
+  startDate: formatOptionalDay(alarm.startDate) as AlarmInput['startDate'],
+  time: alarm.time,
+  recurrence: alarm.recurrence as AlarmInput['recurrence'],
+  minutes: alarm.minutes,
+  projectId: alarm.projectId,
+  taskId: alarm.taskId,
+  enabled: alarm.enabled,
+});
+
 /** Columns of an alarm making its programming: one changed, it starts afresh (`lastFiredAt`). */
 const PROGRAMMING = ['type', 'startDate', 'time', 'recurrence', 'exceptions', 'minutes', 'enabled'] as const;
 
@@ -74,24 +93,50 @@ const PROGRAMMING = ['type', 'startDate', 'time', 'recurrence', 'exceptions', 'm
  */
 export async function patchAlarm(id: string, changes: Partial<AlarmInput>): Promise<Alarm> {
   const current = await findOrNotFound(prisma.alarm, id, 'Alarme');
-  const stored: AlarmInput = {
-    label: current.label,
-    note: current.note,
-    type: current.type,
-    startDate: formatOptionalDay(current.startDate) as AlarmInput['startDate'],
-    time: current.time,
-    recurrence: current.recurrence as AlarmInput['recurrence'],
-    minutes: current.minutes,
-    projectId: current.projectId,
-    taskId: current.taskId,
-    enabled: current.enabled,
-  };
+  const stored = storedAlarmInput(current);
   const given = Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
   const data = await parseAlarm({ ...stored, ...given } as AlarmInput, current);
   // Its programming changed (type, day, time, repetition, exceptions, minutes, turned on or off): it starts afresh, the
   // occurrences already past do not ring; its label, description, project or task change nothing of it.
   const reprogrammed = PROGRAMMING.some((key) => !isDeepStrictEqual(data[key] === Prisma.DbNull ? null : (data[key] ?? null), current[key] ?? null));
   return prisma.alarm.update({ where: { id }, data: { ...data, ...(reprogrammed && { lastFiredAt: new Date() }) } });
+}
+
+/** Refusal of « Celle-ci et les suivantes » on an alarm that does not repeat. */
+export const NOT_REPEATED_ALARM = 'Cette alarme ne se répète pas.';
+
+/**
+ * « Celle-ci et les suivantes » from an occurrence of a repeated alarm, in one transaction (`splitRule`): the alarm stops
+ * before it (its repetition ends the day before, or its count is reduced to the occurrences before; its exceptions
+ * before that day stay, its programming starts afresh as for any change: `patchAlarm`), and a new alarm with the same
+ * settings (label, note, type, time, project, task, on or off; its project and task kept even archived, as the alarm
+ * keeps them) starts on it, with the rest of its repetition and its exceptions from that day. The alarm is locked
+ * (`FOR UPDATE`, in its workspace) for the transaction: a second split at once waits, then finds the occurrence gone.
+ * On its first occurrence, « Celle-ci et les suivantes » is « Toutes »: the alarm is
+ * returned unchanged. Refused for an alarm that does not repeat (`NOT_REPEATED_ALARM`) or a day that is not one of its
+ * occurrences (« Occurrence introuvable. »).
+ * @param {string} id Alarm id.
+ * @param {string} date Occurrence (the day of its rule).
+ * @returns {Promise<Alarm>} New alarm (the alarm itself on its first occurrence).
+ */
+export async function splitAlarm(id: string, date: string): Promise<Alarm> {
+  const day = parseInput(daySchema(), date);
+  return inTransaction(async () => {
+    // One split of an alarm at a time: a second one (a double click) waits, then finds the occurrence gone.
+    await prisma.$queryRaw`SELECT "id" FROM "Alarm" WHERE "id" = ${id} AND "workspaceId" = ${currentWorkspaceId()} FOR UPDATE`;
+    const current = await findOrNotFound(prisma.alarm, id, 'Alarme');
+    const start = formatOptionalDay(current.startDate);
+    const rule = current.type === 'TRACKING_DURATION' ? null : alarmRule({ ...current, startDate: start });
+    if (!rule || !start) throw clientError('BAD_USER_INPUT', NOT_REPEATED_ALARM);
+    if (!occurrenceDates(rule, start, day, day).includes(day)) throw clientError('BAD_USER_INPUT', 'Occurrence introuvable.');
+    const split = splitRule(rule, start, day);
+    if (!split) return current;
+    await patchAlarm(id, { recurrence: withoutExceptions(split.before), exceptions: [...ruleExceptions(split.before)] });
+    const { rule: after } = split.after;
+    const input: AlarmInput = { ...storedAlarmInput(current), startDate: split.after.start as AlarmInput['startDate'], recurrence: withoutExceptions(after), exceptions: [...ruleExceptions(after)] };
+    // Its project and task kept as the alarm has them, archived ones too (checked against the alarm, as a change).
+    return prisma.alarm.create({ data: await parseAlarm(input, current) });
+  });
 }
 
 /**

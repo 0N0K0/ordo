@@ -227,6 +227,21 @@ const RESTRICTED_SYNTAX = [
     selector: "CallExpression[callee.name='openFormPanel'] JSXElement[openingElement.name.name='SettingsItemForm']",
     message: 'Un élément d’une liste de réglages se modifie sur place, dans sa ligne (SettingsList), pas dans le panneau latéral.',
   },
+  // An alarm is edited and created in place, in its card on the page « Alarmes »: the other pages link to it.
+  {
+    selector: "CallExpression[callee.name=/^open\\w*Panel$/] JSXElement[openingElement.name.name='AlarmForm']",
+    message: 'Une alarme se modifie et se crée sur place, dans sa carte sur la page « Alarmes » : alarmEditPath(id) ou newAlarmPath(taskId) (app/pages).',
+  },
+  // The page « Alarmes » opened on a card by one brick (its history entry replaced from the page itself).
+  {
+    selector: "CallExpression[callee.name='navigate'] > CallExpression.arguments[callee.name=/^(alarmEditPath|newAlarmPath)$/]",
+    message: 'Utiliser useAlarmPage (features/alarms/hooks/use-alarm-page) : edit(id), add(taskId).',
+  },
+  // An element scrolled into view when it shows: one brick.
+  {
+    selector: "CallExpression[callee.property.name='scrollIntoView']",
+    message: 'Utiliser useScrollIntoView (hooks/use-scroll-into-view) : l’élément défile jusqu’à l’écran quand il s’affiche.',
+  },
   // A time slot (start, duration, end) is one brick: no pair of time pickers laid out by hand.
   {
     selector: ":matches(JSXElement, JSXFragment) > JSXElement[openingElement.name.name='TimePicker'] ~ JSXElement[openingElement.name.name='TimePicker']",

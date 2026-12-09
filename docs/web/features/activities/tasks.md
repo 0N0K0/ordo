@@ -179,7 +179,7 @@ Cellules non textuelles du tableau des tâches :
 | `TrackedCell({ task })`                  | « Temps passé » : lien `timePath(task.id)`.                                             |
 | `SubtasksCell({ task, context, onAdd })` | « Sous-tâches » (`ChildrenCell`) avec « Ajouter une sous-tâche ».                       |
 | `ProgressCell({ task, context })`        | « Avancement » (`TaskProgress`).                                                        |
-| `AlarmsCell({ task, context, count })`   | « Alarmes » : badge et « Nouvelle alarme » (`useAlarmForm`).                            |
+| `AlarmsCell({ task, count })`   | « Alarmes » : badge et « Nouvelle alarme » (la page « Alarmes », la carte d’une nouvelle alarme de la tâche ouverte : `useAlarmPage().add(task.id)`). |
 | `ShoppingCell({ task, lists })`          | « Achats » : listes, « Nouvelle liste » (`openNewList`), « Rattacher une liste ».       |
 
 ### `components/event-cells.tsx`

@@ -6,7 +6,6 @@ import { StateSwitch } from '../../../components/inputs/StateSwitch';
 import { Anchor, Badge, Group, Stack, Text } from '@mantine/core';
 import { ListCard } from '../../../components/items/ListCard';
 import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
-import { useState } from 'react';
 import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { EditToggle } from '../../../components/actions/EditToggle';
 import { Link } from 'react-router';
@@ -15,14 +14,30 @@ import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { alarmTarget, describeAlarm, nextRing } from '../lib/alarm-labels';
 import { toAlarmInput } from '../lib/alarm-input';
 import { useAlarmMutations, type Alarm } from '../api';
-import { AlarmForm } from './AlarmForm';
+import { AlarmForm, type AlarmDefaults } from './AlarmForm';
+import { useScrollIntoView } from '../../../hooks/use-scroll-into-view';
+import type { ReactNode } from 'react';
 import * as fmt from '../../../lib/format';
+
+/**
+ * A card opened (an alarm edited, a new one), scrolled into view when it shows.
+ * @param {{ children: ReactNode }} props Card.
+ * @returns {JSX.Element} Card.
+ */
+function ShownCard({ children }: { children: ReactNode }) {
+  const ref = useScrollIntoView<HTMLDivElement>(true);
+  return <div ref={ref}>{children}</div>;
+}
 
 interface AlarmListProps {
   alarms: Alarm[];
   context: TaskContext;
-  /** A new alarm created in place, in a card at the top (`AlarmForm` with « Créer l’alarme »). Optional. Default = false. */
-  adding?: boolean;
+  /** A new alarm created in place, in a card at the top (`AlarmForm` with « Créer l’alarme »), with its values (its task…). Optional. Default = none. */
+  adding?: AlarmDefaults | null;
+  /** Alarm opened for editing in its card (none: none). */
+  editing: string | null;
+  /** Opens an alarm for editing in its card (null: closes it). */
+  onEdit: (id: string | null) => void;
   /** Closes the card of the new alarm (created or cancelled). Optional. */
   onAdded?: () => void;
   /** Shows the task or project of each alarm, with a link to it. Default = true. */
@@ -33,18 +48,20 @@ interface AlarmListProps {
  * Alarms, one card each: title, schedule, next ring (its menu: `useAlarmOccurrenceMenu`; a cancelled one struck
  * through, then the next ring), task or project, note; on / off, edit in place in its card (`AlarmForm`, saved field by
  * field; « Terminer la modification » goes back), duplicate (saved at once, then edited in its card), delete. A new
- * alarm is created in a card at the top (`adding`).
+ * alarm is created in a card at the top (`adding`). The card opened (`editing`: by « Modifier », a copy, the new alarm of
+ * « Celle-ci et les suivantes », a link to the page) and the new one scroll into view.
  * @param {AlarmListProps} props Component props.
  * @param {Alarm[]} props.alarms Alarms.
  * @param {TaskContext} props.context Task context.
- * @param {boolean} [props.adding=false] A new alarm in a card at the top. Optional. Default = false.
+ * @param {AlarmDefaults | null} [props.adding] A new alarm in a card at the top, its values. Optional. Default = none.
+ * @param {string | null} props.editing Alarm opened for editing.
+ * @param {(id: string | null) => void} props.onEdit Opens an alarm for editing (null: closes it).
  * @param {() => void} [props.onAdded] Closes it. Optional.
  * @param {boolean} [props.showTarget=true] Shows the task or project of each alarm. Optional. Default = true.
  * @returns {JSX.Element} List.
  */
-export function AlarmList({ alarms, context, adding = false, onAdded, showTarget = true }: AlarmListProps) {
+export function AlarmList({ alarms, context, adding = null, onAdded, editing, onEdit: setEditing, showTarget = true }: AlarmListProps) {
   const { create, patch, remove } = useAlarmMutations();
-  const [editing, setEditing] = useState<string | null>(null);
   const now = new Date();
 
   /**
@@ -61,26 +78,31 @@ export function AlarmList({ alarms, context, adding = false, onAdded, showTarget
     });
   };
 
-  const occurrenceMenu = useAlarmOccurrenceMenu(confirmDelete, (alarm) => setEditing(alarm.id));
+  const occurrenceMenu = useAlarmOccurrenceMenu(confirmDelete);
 
   return (
     <Stack gap="sm">
       {adding && (
-        <ListCard>
-          <AlarmForm context={context} onDone={() => onAdded?.()} />
-        </ListCard>
+        // Another request (another task): a new form.
+        <ShownCard key={adding.taskId ?? ''}>
+          <ListCard>
+            <AlarmForm context={context} defaults={adding} onDone={() => onAdded?.()} />
+          </ListCard>
+        </ShownCard>
       )}
       {alarms.map((alarm) => {
         if (editing === alarm.id)
           return (
-            <ListCard key={alarm.id} muted={!alarm.enabled}>
-              <Stack gap="xs">
-                <Group justify="flex-end">
-                  <EditToggle editing onChange={() => setEditing(null)} what={`« ${alarm.label} »`} />
-                </Group>
-                <AlarmForm context={context} alarm={alarm} onDone={() => setEditing(null)} />
-              </Stack>
-            </ListCard>
+            <ShownCard key={alarm.id}>
+              <ListCard muted={!alarm.enabled}>
+                <Stack gap="xs">
+                  <Group justify="flex-end">
+                    <EditToggle editing onChange={() => setEditing(null)} what={`« ${alarm.label} »`} />
+                  </Group>
+                  <AlarmForm context={context} alarm={alarm} onDone={() => setEditing(null)} />
+                </Stack>
+              </ListCard>
+            </ShownCard>
           );
         const next = nextRing(alarm, now);
         // The next one shown, a cancelled one too (struck through): its menu gives it back.

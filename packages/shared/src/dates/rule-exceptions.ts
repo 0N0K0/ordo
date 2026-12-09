@@ -615,6 +615,30 @@ export function withDayApart<T extends DatedException>(exceptions: readonly T[],
 }
 
 /**
+ * Exceptions of an item cut at a day (its series split there, « Celle-ci et les suivantes »): `before`, those of the days
+ * before it, a period reaching it ending the day before (a period of one day left: that day, `to` null); `after`,
+ * those from it, a period reaching it from before starting on it (one day left: that day, `to` null).
+ * @template T
+ * @param {readonly T[]} exceptions Exceptions.
+ * @param {string} day First day of the part after.
+ * @returns {{ before: T[], after: T[] }} The two parts, in the same order.
+ */
+export function exceptionsCutAt<T extends DatedException>(exceptions: readonly T[], day: string): { before: T[]; after: T[] } {
+  const last = addDays(day, -1);
+  const before: T[] = [];
+  const after: T[] = [];
+  for (const exception of exceptions) {
+    if (exception.date >= day) after.push(exception);
+    else if (!exception.to || exception.to < day) before.push(exception);
+    else {
+      before.push({ ...exception, to: last > exception.date ? last : null });
+      after.push({ ...exception, date: day, to: exception.to > day ? exception.to : null });
+    }
+  }
+  return { before, after };
+}
+
+/**
  * Exceptions read day by day: each period of occurrences « annulées » or « modifiées » as one exception per day (its
  * kind, reason and change, without `to`); days and periods « supprimées » as they are. What reads the occurrence of
  * a day among those changed alone (a routine's moves).

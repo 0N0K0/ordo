@@ -1,4 +1,4 @@
-import { alarmRule, dayExceptionOn, withException, withoutException, type AlarmOccurrence, type Recurrence } from '@ordo/shared';
+import { alarmRule, dayExceptionOn, followingScopeOffered, withException, withoutException, type AlarmOccurrence, type Recurrence } from '@ordo/shared';
 import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
 import { occurrenceEntry } from '../../../components/actions/occurrence-entries';
 import { askScope } from '../../../components/recurrence/ask-scope';
@@ -9,21 +9,26 @@ import { useAlarmMutations, type Alarm } from '../api';
 import { alarmPatch } from '../lib/alarm-input';
 import { openAlarmExceptions } from '../components/open-alarm-exceptions';
 import { PencilSimpleIcon } from '@phosphor-icons/react';
+import { toastCallbacks } from '../../../lib/notify';
+import { useAlarmPage } from './use-alarm-page';
 
 /**
  * Menu of an occurrence of a repeated alarm (its next one on its card), with the words of every occurrence:
- * « Modifier » asking which ones (`askScope`, never « Celle-ci et les suivantes »): this one alone (another day or
- * time: its card in the exceptions modal, `openAlarmExceptions`) or all of them (the alarm itself, `onEditAll`);
+ * « Modifier » asking which ones (`askScope`): this one alone (another day or time: its card in the exceptions modal,
+ * `openAlarmExceptions`), it and the following ones (the alarm stops before it and a new one goes on from it:
+ * `splitAlarm`; offered neither on its first nor on its last one, as everywhere), or all of them (the alarm itself);
+ * the alarm edited opened in its card on the page « Alarmes » (`useAlarmPage`); « Modifier » disabled while a split is
+ * being saved (a double click splits once);
  * « Annuler » (it stays shown, struck through, and does not ring) or « Rétablir », with a toast to undo it;
  * « Supprimer » asking which ones (`askScope`): this one (a « rien » exception of its rule), it and the following ones
  * (its rule ends before it; not offered on its first nor its last one), or all of them (the alarm itself, its usual
  * confirmation, `onDeleteAll`). An alarm that does not repeat has none.
  * @param {(alarm: Alarm) => void} onDeleteAll Deletes the alarm itself (its confirmation).
- * @param {(alarm: Alarm) => void} onEditAll Edits the alarm itself (« Toutes »).
  * @returns {(alarm: Alarm, occurrence: AlarmOccurrence) => RowMenuEntry[]} Entries of an occurrence.
  */
-export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEditAll: (alarm: Alarm) => void): (alarm: Alarm, occurrence: AlarmOccurrence) => RowMenuEntry[] {
-  const { patch } = useAlarmMutations();
+export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void): (alarm: Alarm, occurrence: AlarmOccurrence) => RowMenuEntry[] {
+  const { patch, split } = useAlarmMutations();
+  const { edit: onEdit } = useAlarmPage();
   /**
    * Saves another repetition of an alarm, its toast with « Annuler » back to the repetition it had
    * (`undoableRepetitionSave`).
@@ -58,13 +63,24 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
         removeAll: () => onDeleteAll(alarm),
       });
     /**
-     * Changes this occurrence alone (another day or time: its card in the exceptions modal), or all of them (the alarm
-     * itself, `onEditAll`), as answered.
+     * Changes this occurrence alone (another day or time: its card in the exceptions modal), it and the following ones
+     * (a new alarm from it, opened in its card), or all of them (the alarm itself, opened in its card), as answered.
      * @returns {Promise<void>} Done.
      */
     const edit = async () => {
-      const scope = await askScope({ action: 'update', title: 'Modifier une alarme', allowFollowing: false });
-      if (scope === 'ALL') return onEditAll(alarm);
+      const scope = await askScope({ action: 'update', title: 'Modifier une alarme', allowFollowing: followingScopeOffered(rule, alarm.startDate!, date) });
+      if (scope === 'ALL') return onEdit(alarm.id);
+      if (scope === 'FOLLOWING') {
+        // A split already being saved (the menu opened again meanwhile): it alone.
+        if (split.isPending) return;
+        const callbacks = toastCallbacks<{ id: string }>(`« ${alarm.label} » s’arrête avant le ${day} : la suite est une nouvelle alarme.`);
+        // The new alarm opened in its card.
+        return split.mutate({ id: alarm.id, date }, { ...callbacks, onSuccess: (created) => {
+            callbacks.onSuccess(created);
+            onEdit(created.id);
+          },
+        });
+      }
       if (scope !== 'THIS') return;
       openAlarmExceptions({
         rule: withException(rule, own ?? { date, kind: 'MOVED' }),
@@ -79,6 +95,7 @@ export function useAlarmOccurrenceMenu(onDeleteAll: (alarm: Alarm) => void, onEd
         label: 'Modifier',
         icon: <PencilSimpleIcon aria-hidden />,
         onClick: () => void edit(),
+        disabled: split.isPending,
       },
       // Cancelled, a moved one keeps its other day and time: given back, it is there again.
       occurrence.cancelled

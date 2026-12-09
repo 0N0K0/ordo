@@ -2872,6 +2872,14 @@ export type PatchAlarmMutationVariables = Exact<{
 
 export type PatchAlarmMutation = { patchAlarm: { id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string } };
 
+export type SplitAlarmMutationVariables = Exact<{
+  id: string | number;
+  date: string;
+}>;
+
+
+export type SplitAlarmMutation = { splitAlarm: { id: string } };
+
 export type DeleteAlarmMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -8663,6 +8671,13 @@ export const PatchAlarmDocument = new TypedDocumentString(`
   lastFiredAt
   createdAt
 }`) as unknown as TypedDocumentString<PatchAlarmMutation, PatchAlarmMutationVariables>;
+export const SplitAlarmDocument = new TypedDocumentString(`
+    mutation SplitAlarm($id: ID!, $date: Date!) {
+  splitAlarm(id: $id, date: $date) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<SplitAlarmMutation, SplitAlarmMutationVariables>;
 export const DeleteAlarmDocument = new TypedDocumentString(`
     mutation DeleteAlarm($id: ID!) {
   deleteAlarm(id: $id)

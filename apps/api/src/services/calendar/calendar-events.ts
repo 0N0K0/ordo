@@ -5,6 +5,8 @@ import {
   daysBetween,
   entrySeconds,
   type EventScope,
+  type DatedException,
+  exceptionsCutAt,
   formatDay,
   formatOptionalDay,
   groupBy,
@@ -921,6 +923,18 @@ async function endSeriesBefore(event: CalendarEvent, rule: Recurrence, date: str
 }
 
 /**
+ * A period of the exceptions of an event reaching a day from before, cut there (`exceptionsCutAt`): its part before
+ * (ending the day before) and its part from that day (one day left: that day).
+ * @param {{ date: Date, to: Date | null }} row Exception (its period).
+ * @param {string} date Day it is cut at.
+ * @returns {{ before: DatedException, after: DatedException }} Its two parts.
+ */
+function periodCutAt(row: { date: Date; to: Date | null }, date: string): { before: DatedException; after: DatedException } {
+  const { before, after } = exceptionsCutAt([{ date: formatDay(row.date), to: formatOptionalDay(row.to) }], date);
+  return { before: before[0], after: after[0] };
+}
+
+/**
  * Periods of the exceptions of an event ending the day before a day when they reach it (one day left: that day).
  * @param {Prisma.TransactionClient} tx Transaction.
  * @param {string} eventId Event.
@@ -928,10 +942,9 @@ async function endSeriesBefore(event: CalendarEvent, rule: Recurrence, date: str
  * @returns {Promise<void>}
  */
 async function periodsEndedBefore(tx: Prisma.TransactionClient, eventId: string, date: string): Promise<void> {
-  const reaching = await tx.calendarEventException.findMany({ where: { eventId, date: { lt: parseDay(date) }, to: { gte: parseDay(date) } }, select: { id: true, date: true } });
+  const reaching = await tx.calendarEventException.findMany({ where: { eventId, date: { lt: parseDay(date) }, to: { gte: parseDay(date) } }, select: { id: true, date: true, to: true } });
   for (const row of reaching) {
-    const last = addDays(date, -1);
-    await tx.calendarEventException.update({ where: { id: row.id }, data: { to: parseOptionalDay(last > formatDay(row.date) ? last : null) } });
+    await tx.calendarEventException.update({ where: { id: row.id }, data: { to: parseOptionalDay(periodCutAt(row, date).before.to ?? null) } });
   }
 }
 
@@ -1599,7 +1612,8 @@ async function carryExceptions(
   await periodsEndedBefore(tx, event.id, change.from);
   for (const row of reaching) {
     const { id: _id, ...rest } = row;
-    await tx.calendarEventException.create({ data: { ...rest, links: rest.links ?? Prisma.DbNull, date: parseDay(change.from), to: formatDay(row.to!) > change.from ? row.to : null } });
+    const { after } = periodCutAt(row, change.from);
+    await tx.calendarEventException.create({ data: { ...rest, links: rest.links ?? Prisma.DbNull, date: parseDay(after.date), to: parseOptionalDay(after.to ?? null) } });
   }
   const exceptions = await tx.calendarEventException.findMany({ where: { eventId: event.id, date: since }, orderBy: { date: change.shift > 0 ? 'desc' : 'asc' } });
   // The days of each series, once (one deleted alone stays deleted there).

@@ -3,8 +3,8 @@ import { ActionsMenu } from '../../components/actions/ActionsMenu';
 import { AlarmIcon, ArrowsClockwiseIcon, CalendarPlusIcon, CheckSquareOffsetIcon, EnvelopeSimpleIcon, FileTextIcon, PlayIcon, PlusIcon, TimerIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { useMatch } from 'react-router';
+import { useAlarmPage } from '../../features/alarms/hooks/use-alarm-page';
 import { openNewDocument } from '../../features/accounting/components/new-document';
-import { useAlarmForm } from '../../features/alarms/hooks/use-alarm-form';
 import { useMailComposer } from '../../features/mail/hooks/use-mail-composer';
 import { useDayAdd } from '../../features/my-day/hooks/use-day-add';
 import { useTaskContext } from '../../features/tasks/hooks/use-task-context';
@@ -39,7 +39,7 @@ export function QuickActions() {
   // On « Ma journée », the day shown: the task, the event and the routine are prefilled with it, as the « Ajouter » of the page.
   const addDay = usePageAddDay();
   const add = useDayAdd(context);
-  const openAlarm = useAlarmForm(context);
+  const alarmPage = useAlarmPage();
   const openMail = useMailComposer();
   const { perso } = useActiveWorkspace();
 
@@ -58,7 +58,7 @@ export function QuickActions() {
     // Several timers run at once: the ones running keep running.
     { label: 'Chrono', icon: <PlayIcon aria-hidden />, onClick: openTimer },
     { label: 'Minuteur', icon: <TimerIcon aria-hidden />, onClick: () => openCountdownForm() },
-    { label: 'Alarme', icon: <AlarmIcon aria-hidden />, onClick: () => openAlarm() },
+    { label: 'Alarme', icon: <AlarmIcon aria-hidden />, onClick: () => alarmPage.add() },
     { label: 'Mail', icon: <EnvelopeSimpleIcon aria-hidden />, onClick: () => openMail(project ? { projectId: project.id } : {}) },
     // No invoicing in a personal workspace.
     ...(perso ? [] : [{ label: 'Devis', icon: <FileTextIcon aria-hidden />, onClick: () => openNewDocument('QUOTE', project ? { clientId: project.clientId, projectId: project.id } : {}) }]),

@@ -255,7 +255,7 @@ export function TaskBoard({ projectId, projectIds, createProjectId, header, empt
       timer: <TimerCell task={task} />,
       subtasks: <SubtasksCell task={task} context={context} onAdd={() => taskActions.create({ parentId: task.id, projectId: task.projectId ?? undefined })} />,
       progress: <ProgressCell task={task} context={context} />,
-      alarms: <AlarmsCell task={task} context={context} count={alarmCounts.get(task.id) ?? 0} />,
+      alarms: <AlarmsCell task={task} count={alarmCounts.get(task.id) ?? 0} />,
       shopping: <ShoppingCell task={task} lists={shoppingLists ?? []} />,
       startDate: <DateCell task={task} column="startDate" />,
       endDate: <DateCell task={task} column="endDate" />,

@@ -113,6 +113,7 @@ type Documents = {
     "\n  query Alarms {\n    alarms {\n      ...AlarmFields\n    }\n  }\n": typeof types.AlarmsDocument,
     "\n  mutation CreateAlarm($input: AlarmInput!) {\n    createAlarm(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateAlarmDocument,
     "\n  mutation PatchAlarm($id: ID!, $input: AlarmPatch!) {\n    patchAlarm(id: $id, input: $input) {\n      ...AlarmFields\n    }\n  }\n": typeof types.PatchAlarmDocument,
+    "\n  mutation SplitAlarm($id: ID!, $date: Date!) {\n    splitAlarm(id: $id, date: $date) {\n      id\n    }\n  }\n": typeof types.SplitAlarmDocument,
     "\n  mutation DeleteAlarm($id: ID!) {\n    deleteAlarm(id: $id)\n  }\n": typeof types.DeleteAlarmDocument,
     "\n  mutation MarkAlarmFired($id: ID!, $at: DateTime!) {\n    markAlarmFired(id: $id, at: $at)\n  }\n": typeof types.MarkAlarmFiredDocument,
     "\n  query PushConfig {\n    pushPublicKey\n    pushSubscriptions {\n      id\n      endpoint\n      label\n      createdAt\n      lastSuccessAt\n    }\n  }\n": typeof types.PushConfigDocument,
@@ -659,6 +660,7 @@ const documents: Documents = {
     "\n  query Alarms {\n    alarms {\n      ...AlarmFields\n    }\n  }\n": types.AlarmsDocument,
     "\n  mutation CreateAlarm($input: AlarmInput!) {\n    createAlarm(input: $input) {\n      id\n    }\n  }\n": types.CreateAlarmDocument,
     "\n  mutation PatchAlarm($id: ID!, $input: AlarmPatch!) {\n    patchAlarm(id: $id, input: $input) {\n      ...AlarmFields\n    }\n  }\n": types.PatchAlarmDocument,
+    "\n  mutation SplitAlarm($id: ID!, $date: Date!) {\n    splitAlarm(id: $id, date: $date) {\n      id\n    }\n  }\n": types.SplitAlarmDocument,
     "\n  mutation DeleteAlarm($id: ID!) {\n    deleteAlarm(id: $id)\n  }\n": types.DeleteAlarmDocument,
     "\n  mutation MarkAlarmFired($id: ID!, $at: DateTime!) {\n    markAlarmFired(id: $id, at: $at)\n  }\n": types.MarkAlarmFiredDocument,
     "\n  query PushConfig {\n    pushPublicKey\n    pushSubscriptions {\n      id\n      endpoint\n      label\n      createdAt\n      lastSuccessAt\n    }\n  }\n": types.PushConfigDocument,
@@ -1499,6 +1501,10 @@ export function graphql(source: "\n  mutation CreateAlarm($input: AlarmInput!) {
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation PatchAlarm($id: ID!, $input: AlarmPatch!) {\n    patchAlarm(id: $id, input: $input) {\n      ...AlarmFields\n    }\n  }\n"): typeof import('./graphql').PatchAlarmDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SplitAlarm($id: ID!, $date: Date!) {\n    splitAlarm(id: $id, date: $date) {\n      id\n    }\n  }\n"): typeof import('./graphql').SplitAlarmDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

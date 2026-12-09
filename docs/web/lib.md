@@ -49,6 +49,10 @@ Toasts (en haut à droite, `Notifications` de `main.tsx`) : une erreur reste jus
 
 eslint interdit `notifications.show` / `update` hors de ce fichier, `notifySuccess` seul dans un `onSuccess`, `{ onError: onMutationError }` écrit à la main, et `notifyError(error.message)`.
 
+### `params-request.ts`
+
+- `paramsRequest(params, keys)`, `ParamsRequest` (type) : la demande que font des paramètres de l'adresse (`/alarms?edit=…`) : leurs valeurs (null : absent) et une clé qui la distingue d'une autre (la même demande, la même clé), dès qu'un au moins est donné ; aucune sinon. Utilisé par `useParamsRequest`.
+
 ## Archivage (`archive.tsx`)
 
 Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md).

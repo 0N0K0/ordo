@@ -71,8 +71,13 @@ Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md) et les 
 
 - `useSetParams()` : change des paramètres d'URL en gardant les autres (`only` : retire les autres), en remplaçant l'entrée d'historique (`push` : en ajoute une) ; valeur `null`, `undefined` ou vide = paramètre retiré.
 - `useSearchParam(key)` : `[valeur, setter]` d'un paramètre (null le retire). Imposé par eslint (`useSearchParams()[0].get('…')` interdit).
+- `useParamsRequest(keys, onRequest, also?)` : une demande faite une fois par des paramètres de l'adresse (`paramsRequest`, `lib/params-request.ts`) (un lien d'une autre page qui ouvre un élément : `/alarms?edit=…`) : leurs valeurs données à `onRequest` pendant le rendu qui les lit (l'état de la page posé), puis les paramètres retirés de l'adresse (entrée d'historique remplacée), avec d'autres changements en même temps (`also` : l'onglet qui montre l'élément), pour qu'un rechargement ou « retour » ne redemande rien ; la même demande refaite plus tard est redonnée. `keys` et `also` constants. Utilisé par `AlarmsPage`.
 
 ## Mise en page et écran
+
+### `use-scroll-into-view.ts`
+
+- `useScrollIntoView(active, block = 'nearest')` : ref d'un élément qui défile jusqu'à l'écran, en douceur, quand `active` devient vrai, une fois affiché (`block` : `start` en haut, `nearest` le moins possible). Imposé par eslint (`scrollIntoView` interdit ailleurs). Utilisé par `ExceptionsList` (la liste d'une modale ouverte par « Modifier les exceptions ») et `AlarmList` (la carte d'une alarme ouverte, la nouvelle).
 
 ### `use-fill-height.ts`
 
