@@ -2880,6 +2880,17 @@ export type SplitAlarmMutationVariables = Exact<{
 
 export type SplitAlarmMutation = { splitAlarm: { id: string } };
 
+export type UndoAlarmSplitMutationVariables = Exact<{
+  id: string | number;
+  splitId: string | number;
+  date: string;
+  recurrence: unknown;
+  exceptions: unknown;
+}>;
+
+
+export type UndoAlarmSplitMutation = { undoAlarmSplit: { id: string } };
+
 export type DeleteAlarmMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -4536,7 +4547,7 @@ export type ChangeRoutineOccurrenceMutationVariables = Exact<{
 }>;
 
 
-export type ChangeRoutineOccurrenceMutation = { changeRoutineOccurrence: string };
+export type ChangeRoutineOccurrenceMutation = { changeRoutineOccurrence: { date: string, slot: number | null } };
 
 export type DeleteRoutineOccurrenceMutationVariables = Exact<{
   id: string | number;
@@ -5241,7 +5252,7 @@ export type DeleteTaskAutomationMutationVariables = Exact<{
 
 export type DeleteTaskAutomationMutation = { deleteTaskAutomation: boolean };
 
-export type ContributorFieldsFragment = { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
+export type ContributorFieldsFragment = { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
 
 export type SprintFieldsFragment = { id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string };
 
@@ -5258,7 +5269,7 @@ export type TaskCommentFieldsFragment = { id: string, body: string, createdAt: s
 export type TasksDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type TasksDataQuery = { tasks: Array<{ id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> }>, contributors: Array<{ id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }>, taskStatuses: Array<{ category: TaskStatusCategory, id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskPriorities: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTypes: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTags: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, milestones: Array<{ id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number }>, sprints: Array<{ id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string }> };
+export type TasksDataQuery = { tasks: Array<{ id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> }>, contributors: Array<{ id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }>, taskStatuses: Array<{ category: TaskStatusCategory, id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskPriorities: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTypes: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTags: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, milestones: Array<{ id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number }>, sprints: Array<{ id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string }> };
 
 export type TaskCommentsQueryVariables = Exact<{
   id: string | number;
@@ -5361,7 +5372,7 @@ export type CreateContributorMutationVariables = Exact<{
 }>;
 
 
-export type CreateContributorMutation = { createContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
+export type CreateContributorMutation = { createContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
 export type UpdateContributorMutationVariables = Exact<{
   id: string | number;
@@ -5370,7 +5381,7 @@ export type UpdateContributorMutationVariables = Exact<{
 }>;
 
 
-export type UpdateContributorMutation = { updateContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
+export type UpdateContributorMutation = { updateContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
 export type SetProjectContributorsMutationVariables = Exact<{
   projectId: string | number;
@@ -5930,7 +5941,7 @@ export type UpdateTreasuryMemberMutationVariables = Exact<{
 }>;
 
 
-export type UpdateTreasuryMemberMutation = { updateTreasuryMember: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
+export type UpdateTreasuryMemberMutation = { updateTreasuryMember: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
 export type CreateTreasuryRelationMutationVariables = Exact<{
   input: TreasuryRelationInput;
@@ -7140,6 +7151,7 @@ export const ContributorFieldsFragmentDoc = new TypedDocumentString(`
   }
   emails
   phones
+  keptDetails
 }
     fragment ReminderFields on Reminder {
   before
@@ -8716,6 +8728,19 @@ export const SplitAlarmDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<SplitAlarmMutation, SplitAlarmMutationVariables>;
+export const UndoAlarmSplitDocument = new TypedDocumentString(`
+    mutation UndoAlarmSplit($id: ID!, $splitId: ID!, $date: Date!, $recurrence: JSON!, $exceptions: JSON!) {
+  undoAlarmSplit(
+    id: $id
+    splitId: $splitId
+    date: $date
+    recurrence: $recurrence
+    exceptions: $exceptions
+  ) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<UndoAlarmSplitMutation, UndoAlarmSplitMutationVariables>;
 export const DeleteAlarmDocument = new TypedDocumentString(`
     mutation DeleteAlarm($id: ID!) {
   deleteAlarm(id: $id)
@@ -11622,7 +11647,10 @@ export const ChangeRoutineOccurrenceDocument = new TypedDocumentString(`
     confirmLoss: $confirmLoss
     sameDay: $sameDay
     movedRule: $movedRule
-  )
+  ) {
+    date
+    slot
+  }
 }
     `) as unknown as TypedDocumentString<ChangeRoutineOccurrenceMutation, ChangeRoutineOccurrenceMutationVariables>;
 export const DeleteRoutineOccurrenceDocument = new TypedDocumentString(`
@@ -12623,6 +12651,7 @@ fragment ContributorFields on Contributor {
   }
   emails
   phones
+  keptDetails
 }
 fragment SprintFields on Sprint {
   id
@@ -13064,6 +13093,7 @@ fragment ContributorFields on Contributor {
   }
   emails
   phones
+  keptDetails
 }`) as unknown as TypedDocumentString<CreateContributorMutation, CreateContributorMutationVariables>;
 export const UpdateContributorDocument = new TypedDocumentString(`
     mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {
@@ -13096,6 +13126,7 @@ fragment ContributorFields on Contributor {
   }
   emails
   phones
+  keptDetails
 }`) as unknown as TypedDocumentString<UpdateContributorMutation, UpdateContributorMutationVariables>;
 export const SetProjectContributorsDocument = new TypedDocumentString(`
     mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {
@@ -14416,6 +14447,7 @@ fragment ContributorFields on Contributor {
   }
   emails
   phones
+  keptDetails
 }`) as unknown as TypedDocumentString<UpdateTreasuryMemberMutation, UpdateTreasuryMemberMutationVariables>;
 export const CreateTreasuryRelationDocument = new TypedDocumentString(`
     mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {

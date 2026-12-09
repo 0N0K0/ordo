@@ -308,7 +308,10 @@ const ChangeRoutineOccurrenceDocument = graphql(`
       confirmLoss: $confirmLoss
       sameDay: $sameDay
       movedRule: $movedRule
-    )
+    ) {
+      date
+      slot
+    }
   }
 `);
 
@@ -435,14 +438,15 @@ export async function fetchRoutine(queryClient: QueryClient, id: string): Promis
  * @param {(variables: V) => Promise<R>} fn Request.
  * @param {(data: RoutinesDataQuery, variables: V) => RoutinesDataQuery} [patch] Immediate cache change. Optional.
  * @param {readonly QueryKey[]} [also] Other queries refreshed too. Optional. Default = none.
+ * @param {boolean} [background] Refreshed in the background (the change, shown at once, not held up by the reload of
+ * every routine); false: its success comes once the routines are reloaded. Optional. Default = true.
  * @returns {UseMutationResult} Mutation state.
  */
-function useRoutineMutation<V, R>(fn: (variables: V) => Promise<R>, patch?: (data: RoutinesDataQuery, variables: V) => RoutinesDataQuery, also: readonly QueryKey[] = []) {
+function useRoutineMutation<V, R>(fn: (variables: V) => Promise<R>, patch?: (data: RoutinesDataQuery, variables: V) => RoutinesDataQuery, also: readonly QueryKey[] = [], background = true) {
   return useInvalidatingMutation(fn, {
     invalidate: [routinesKey, ...also],
     optimistic: patch && ((queryClient, variables) => patchQuery<RoutinesDataQuery>(queryClient, routinesKey, (data) => patch(data, variables))),
-    // Refreshed in the background: the change (shown at once) is not held up by the reload of every routine.
-    background: true,
+    background,
   });
 }
 
@@ -841,6 +845,7 @@ export function useRoutineMutations() {
       return { key, merged: chosen === 'MERGE' };
     }),
     // A rule on the last day of the month moved to another day: its new rule is asked first (`withMovedRuleChoice`).
+    // Its success comes once the occurrences are reloaded: the panel then follows the day and rank it gives back.
     changeOccurrence: useRoutineMutation(
       async (variables: { id: string; date: string; scope: CalendarEventScope; to: string; slot: number; fromTime: string | null; dueTime: string | null; at?: string | null }) =>
         withMovedRuleChoice((movedRule) =>
@@ -848,6 +853,9 @@ export function useRoutineMutations() {
             withSameDayChoice(async (sameDay) => (await execute(ChangeRoutineOccurrenceDocument, { ...variables, confirmLoss, sameDay, movedRule } as never)).changeRoutineOccurrence),
           ),
         ),
+      undefined,
+      [],
+      false,
     ),
     deleteOccurrence: useRoutineMutation(
       async (variables: { id: string; date: string; scope: CalendarEventScope }) => (await execute(DeleteRoutineOccurrenceDocument, variables as never)).deleteRoutineOccurrence,

@@ -123,18 +123,29 @@ export const doneAtParts = (doneAt: string): RoutineDoneAt => {
 
 /**
  * State of a routine now (`routineStateAt`): late once the last window of its current occurrence has ended (a night
- * due Monday: from Tuesday 06:00), « à faire » only while its slots allow it now (« à venir » otherwise). A routine
- * that has sub-routines (a group) is never to do itself, nor late: « à venir » (its progress is read from its
- * sub-routines).
+ * due Monday: from Tuesday 06:00), « à faire » while its current occurrence is due, even when its slots or its
+ * assignees do not allow it at this instant (« Faisable maintenant » tells that). A routine that has sub-routines (a
+ * group) is never to do itself, nor late: « à venir » (its progress is read from its sub-routines).
  * @param {Routine} routine Routine.
- * @param {boolean} [doable] Its slot rule allows now. Optional. Default = true.
  * @param {Date} [now] Now. Optional. Default = now.
  * @returns {RoutineState} State.
  */
-export const currentRoutineState = (routine: Routine, doable = true, now = new Date()): RoutineState => {
+export const currentRoutineState = (routine: Routine, now = new Date()): RoutineState => {
   if (routine.hasSubRoutines) return 'upcoming';
-  const state = routineStateAt(routine.currentDate, routine.currentLateFrom, isDone(routine), now);
-  return state === 'due' && !doable ? 'upcoming' : state;
+  return routineStateAt(routine.currentDate, routine.currentLateFrom, isDone(routine), now);
+};
+
+/**
+ * What the « Échéance » cell of a routine shows now: its state (`currentRoutineState`), and, due, whether it is greyed
+ * because its slots or its assignees do not allow it at this instant (`busy`: it still shows the next thing to do).
+ * @param {Routine} routine Routine.
+ * @param {boolean} doable Its slots and its assignees allow it now.
+ * @param {Date} [now] Now. Optional. Default = now.
+ * @returns {{ state: RoutineState, busy: boolean }} State and greyed.
+ */
+export const routineCellState = (routine: Routine, doable: boolean, now = new Date()): { state: RoutineState; busy: boolean } => {
+  const state = currentRoutineState(routine, now);
+  return { state, busy: state === 'due' && !doable };
 };
 
 /**

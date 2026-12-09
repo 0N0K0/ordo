@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { formatDay, twoDigits, type RoutineCaseInput } from '@ordo/shared';
 import { prisma } from '../src/db';
-import { changeRoutineOccurrence, createRoutine, occurrencesOf, patchRoutine, setRoutineDone, slotsOf } from '../src/services/routines/routines';
+import { changeRoutineOccurrence, createRoutine, moveRoutineOccurrence, occurrencesOf, patchRoutine, setRoutineDone, slotsOf } from '../src/services/routines/routines';
 import { loadScheduleContext, storedCases, storedMoves } from '../src/services/routines/routine-occurrences';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { parisAt, routineFactory, rule } from '../prisma/fixtures/factories';
@@ -149,26 +149,109 @@ describe('une occurrence due par plusieurs cas changée depuis l’agenda', () =
 
   beforeEach(() => freezeAt(parisAt('2026-12-08', 8)));
 
-  it('« Toutes »: both cases due that day move to Thursday, the dinner hours changed in its own case', async () => {
+  it('« Toutes »: only the dinner case (the moment moved) moves to Thursday, with its new hours; the lunch case stays', async () => {
     const id = await wednesdayMeals();
     await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'ALL', '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true));
     const { cases } = await stored(id);
     expect(cases.map((item) => [item.recurrence.weekdays, item.slots.map((slot) => [slot.fromTime, slot.dueTime])])).toEqual([
-      [[4], [['12:00', '14:00']]],
+      [[3], [['12:00', '14:00']]],
       [[4], [['20:00', '20:30']]],
     ]);
   });
 
-  it('« Celle-ci et les suivantes »: each case due that day is cut before it and goes on from Thursday', async () => {
+  it('« Celle-ci et les suivantes »: only the dinner case is cut before it and goes on from Thursday', async () => {
     const id = await wednesdayMeals();
     await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'FOLLOWING', '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true));
     const { cases } = await stored(id);
     expect(cases.map((item) => [item.recurrence.weekdays, item.slots.map((slot) => slot.fromTime)])).toEqual([
       [[3], ['12:00']],
-      [[4], ['12:00']],
       [[3], ['19:00']],
       [[4], ['20:00']],
     ]);
+  });
+
+  it('the dinner moved « Toutes » or « Celle-ci et les suivantes »: the lunch keeps its changed hours and its cancelled day', async () => {
+    for (const scope of ['ALL', 'FOLLOWING'] as const) {
+      const id = (
+        await runInWorkspace(workspace, () =>
+          routineFactory.create({
+            label: 'Repas',
+            startDate: '2026-11-04',
+            cases: [wednesdays([['12:00', '14:00']]), wednesdays([['19:00', '21:00']])],
+            moves: [
+              { date: '2026-12-16', kind: 'MOVED', times: [{ fromTime: '12:30', dueTime: '13:30' }, { fromTime: '20:00', dueTime: '20:30' }] },
+              { date: '2026-12-23', kind: 'CANCELLED', times: null },
+            ],
+          }),
+        )
+      ).id;
+      await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', scope, '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true));
+      expect((await stored(id)).moves.map(({ date, kind, times }) => ({ date, kind, times }))).toEqual([
+        { date: '2026-12-16', kind: 'MOVED', times: [{ fromTime: '12:30', dueTime: '13:30' }] },
+        { date: '2026-12-23', kind: 'CANCELLED', times: null },
+      ]);
+    }
+  });
+
+  it('« Toutes » refused when a past shared day is ticked (its ranks would change meaning); « Celle-ci et les suivantes » accepted', async () => {
+    const id = await wednesdayMeals();
+    await runInWorkspace(workspace, () => setRoutineDone(id, true, '2026-12-02', 1, parisAt('2026-12-02', 20)));
+    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'ALL', '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true))).rejects.toThrow(
+      'Des occurrences passées sont déjà cochées : utilisez « Celle-ci et les suivantes ».',
+    );
+    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'FOLLOWING', '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true))).resolves.toEqual({ date: '2026-12-10', slot: 0 });
+  });
+
+  it('« Toutes » refused for an occurrence moved alone then ticked on its new day (read on the day of its rule)', async () => {
+    const id = await wednesdayMeals();
+    // Wednesday 2 December moved alone to Friday 4, its dinner ticked there.
+    await runInWorkspace(workspace, () => moveRoutineOccurrence(id, '2026-12-02', '2026-12-04'));
+    await runInWorkspace(workspace, () => setRoutineDone(id, true, '2026-12-04', 1, parisAt('2026-12-04', 20)));
+    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'ALL', '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true))).rejects.toThrow(
+      'Des occurrences passées sont déjà cochées : utilisez « Celle-ci et les suivantes ».',
+    );
+  });
+
+  it('« Celle-ci et les suivantes » refused when a following shared occurrence is ticked (a late one moved)', async () => {
+    freezeAt(parisAt('2026-12-17', 8));
+    const id = await wednesdayMeals();
+    await runInWorkspace(workspace, () => setRoutineDone(id, true, '2026-12-16', 1, parisAt('2026-12-16', 20)));
+    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'FOLLOWING', '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true))).rejects.toThrow(
+      'Des occurrences suivantes sont déjà cochées : déplacez-les d’abord une à une.',
+    );
+  });
+
+  it('the panel follows the moment moved: its new day and its rank there', async () => {
+    const id = await wednesdayMeals();
+    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'ALL', '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true))).resolves.toEqual({ date: '2026-12-10', slot: 0 });
+  });
+
+  it('« Celle-ci et les suivantes » to an earlier day reads the ticks from that day (a lunch ticked on Tuesday the dinner joins)', async () => {
+    freezeAt(parisAt('2026-12-08', 21));
+    const id = (
+      await runInWorkspace(workspace, () =>
+        routineFactory.create({ label: 'Repas', startDate: '2026-11-04', cases: [{ ...wednesdays([['12:00', '14:00']]), recurrence: rule({ frequency: 'DAILY' }) }, wednesdays([['19:00', '21:00']])] }),
+      )
+    ).id;
+    await runInWorkspace(workspace, () => setRoutineDone(id, true, '2026-12-08', 0, parisAt('2026-12-08', 13)));
+    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'FOLLOWING', '2026-12-08', 1, { fromTime: '20:00', dueTime: '20:30' }, true))).rejects.toThrow(
+      'Des occurrences suivantes sont déjà cochées : déplacez-les d’abord une à une.',
+    );
+  });
+
+  it('« Celle-ci » merged into the occurrence of its new day: no moment to follow (slot null)', async () => {
+    const id = await wednesdayMeals();
+    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'THIS', '2026-12-16', 1, { fromTime: '19:00', dueTime: '21:00' }, false, 'MERGE'))).resolves.toMatchObject({
+      slot: null,
+    });
+  });
+
+  it('a case moved alone: the comment of the day stays there while the other case is still due on it', async () => {
+    const id = await wednesdayMeals();
+    await runInWorkspace(workspace, () => prisma.comment.create({ data: { body: 'Note', routineId: id, occurrenceDate: new Date('2026-12-09T00:00:00Z') } }));
+    await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'ALL', '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true));
+    const comments = await runInWorkspace(workspace, () => prisma.comment.findMany({ where: { routineId: id } }));
+    expect(comments.map((comment) => formatDay(comment.occurrenceDate!))).toEqual(['2026-12-09']);
   });
 
   it('« Celle-ci » with 12 moments (two cases of 6): the exception keeps the times of the 12th, readable', async () => {

@@ -75,7 +75,7 @@ Recherche : « Rechercher (libellé, description, lieu) ».
 - « Depuis lun. 10 nov. » (orange) : en retard depuis cette date.
 - À venir : la date de la prochaine fois en gris (ou « — »).
 - Une flèche indique une occurrence reportée ou avancée ; l'infobulle donne « Prochaine fois : … » (ou « Plus d'occurrence à venir ») et le jour prévu à l'origine.
-- Une routine « à faire » quand ses créneaux ou ses assignés ne le permettent pas maintenant (un créneau « Indisponible », un évènement qui occupe ses assignés) passe « à venir » pour les filtres et tris d'état ; sa cellule montre quand même la prochaine chose à faire du jour, en gris (sans « Partir maintenant ») : jamais la date de la prochaine occurrence tant qu'il reste quelque chose à faire aujourd'hui.
+- Une routine due reste « À faire » quand ses créneaux ou ses assignés ne le permettent pas maintenant (entre deux de ses créneaux, un créneau « Indisponible », un évènement qui occupe ses assignés), pour la colonne « État », les filtres, les tris, la carte « Routines du jour » de l'accueil et partout où son état est lu ; la colonne « Faisable maintenant » dit si elle peut être faite à cet instant. Sa cellule montre alors la prochaine chose à faire du jour en gris (sans « Partir maintenant ») : jamais la date de la prochaine occurrence tant qu'il reste quelque chose à faire aujourd'hui.
 - L'échéance montrée est l'échéance réelle ; quand elle diffère de celle de la règle, l'infobulle le dit : « Échéance du mer. 2 déc., hors créneaux » (règle : [Échéance réelle](../../business-rules/activities/routines.md#échéance-réelle)).
 
 Les lignes faites et archivées sont estompées ; le libellé d'une routine faite est barré.

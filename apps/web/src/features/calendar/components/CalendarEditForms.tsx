@@ -4,11 +4,12 @@ import { OCCURRENCE_ACTIONS } from '../../../components/actions/occurrence-entri
 import { Fieldset, Stack, Text, Switch } from '@mantine/core';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
 import { changedScheduleSlot, inheritedExceptionRefusal, routineSlotSchema, scheduleSlotTimeSchema, slotOnceChanged, slotWords, type ScheduleSlotTime, type WorkScheduleRule } from '@ordo/shared';
-import { useEffect, useRef, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { openRoutineForm } from '../../routines/components/open-routine-form';
 import { OccurrenceOpening } from '../../routines/components/OccurrenceOpening';
 import { RoutineOccurrenceTick } from './RoutineOccurrenceTick';
 import { useCachedOccurrence } from '../hooks/use-cached-occurrence';
+import type { FollowedOccurrence } from '../lib/followed-occurrence';
 import { occurrenceBoundByParent } from '../../routines/lib/routine-format';
 import { parentExceptionAction } from '../../../components/recurrence/exceptions';
 import type { RoutineOccurrenceRef } from '../hooks/calendar-edits';
@@ -205,13 +206,15 @@ export function RoutineOccurrenceForm({
   const { changeOccurrence } = useRoutineMutations();
   // The day that identifies it now: a save that moves it moves the occurrence the next one changes.
   const day = useRef(occurrence.date);
-  // Its day in the rule: the occurrence of the cache is the one of that day, wherever it is now.
-  const ruleDay = movedFrom ?? occurrence.date;
   // Its routine as the cache holds it: archived elsewhere while open, it turns read only (a coming occurrence leaves the
   // cache of the occurrences then, the opened copy would stay editable).
-  const { current, currentSlot, cachedRoutine, routines } = useCachedOccurrence(occurrence, movedFrom);
+  // Where the last save left it (its new day, its rank there): followed from then on, never its day of origin.
+  const [followed, setFollowed] = useState<FollowedOccurrence | null>(null);
+  const { current, currentSlot, slot, cachedRoutine, routines } = useCachedOccurrence(occurrence, movedFrom, followed);
   const archived = occurrence.archived || Boolean(cachedRoutine?.archived);
   // Following an exception of its parent: changed from its parent only (read only here, the parent opened instead).
+  // Its day in the rule: that of the occurrence followed once a save moved it, else the one opened.
+  const ruleDay = followed && current ? current.movedFrom || current.date : (movedFrom ?? occurrence.date);
   const boundParent = occurrenceBoundByParent(cachedRoutine ?? occurrence.routine, ruleDay) ? routines?.routines.find((item) => item.id === occurrence.routine.parentId) : undefined;
   const form = useAppForm<OccurrenceValues>({
     initialValues: { date: occurrence.dueDate, fromTime: occurrence.slot.fromTime, dueTime: occurrence.slot.dueTime, optional: false },
@@ -246,13 +249,17 @@ export function RoutineOccurrenceForm({
         scope,
         // Its day kept (its real due day shown): its due day by its rule, never a move to its real one.
         to: values.date === (current?.dueDate ?? occurrence.dueDate) ? (current?.ruleDueDate ?? occurrence.ruleDueDate ?? values.date) : values.date,
-        slot: occurrence.slot.index,
+        slot,
         fromTime: values.fromTime,
         dueTime: values.dueTime,
       },
-      formCallbacks(form, 'Occurrence modifiée.', (date) => {
-        day.current = date;
+      // Called once the occurrences are reloaded (`changeOccurrence`): the occurrence followed is already in the cache.
+      formCallbacks(form, 'Occurrence modifiée.', (changed) => {
         form.resetDirty(values);
+        // Merged into another occurrence (or not found there): no moment of its own to follow.
+        if (changed.slot === null) return onClose();
+        day.current = changed.date;
+        setFollowed({ date: changed.date, slot: changed.slot });
       }),
     );
   };
@@ -337,7 +344,7 @@ export function RoutineOccurrenceForm({
           </Stack>
         </Fieldset>
         {/* Ticked (or its time changed, or unticked) here too, whatever the scope chosen: not a change of the occurrence. */}
-        <RoutineOccurrenceTick occurrence={occurrence} movedFrom={movedFrom} />
+        <RoutineOccurrenceTick occurrence={occurrence} movedFrom={movedFrom} followed={followed} />
         <PanelFoot
           reading={reading}
           secondary={openRoutine}

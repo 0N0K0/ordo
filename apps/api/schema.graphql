@@ -1277,6 +1277,11 @@ type Contributor {
   isMe: Boolean!
 
   """
+  Linked to nothing: the details kept on its row (a former member), given to the relation or the contact it is linked to next: { birthDate, birthdayReminders (count), emails (addresses), phones (numbers) }; none otherwise.
+  """
+  keptDetails: JSON
+
+  """
   What its details come from: itself as a member (its own), a relation, a contact, or nothing.
   """
   link: ContributorLinkKind!
@@ -2633,7 +2638,7 @@ type Mutation {
   changePassword(currentPassword: String!, password: String!): Boolean!
 
   """
-  Changes the day and the times of one time of the day of an occurrence (date: the day that identifies it): this one (an exception), it and the following ones, or all. This one onto a day that has its own occurrence: sameDay. Returns the day that identifies it now.
+  Changes the day and the times of one time of the day of an occurrence (date: the day that identifies it): this one (an exception), it and the following ones, or all. This one onto a day that has its own occurrence: sameDay. Returns the occurrence of that time of the day now: the day that identifies it and its rank there.
   """
   changeRoutineOccurrence(
     """
@@ -2662,7 +2667,7 @@ type Mutation {
     scope: CalendarEventScope!
     slot: Int!
     to: Date!
-  ): Date!
+  ): RoutineOccurrenceChanged!
   changeUsername(currentPassword: String!, username: String!): User!
 
   """Works without a session: the link may be opened on another device."""
@@ -3645,6 +3650,30 @@ type Mutation {
     confirmLoss: Boolean
     id: ID!
   ): ID!
+
+  """
+  Undo of « Celle-ci et les suivantes » (splitAlarm), in one transaction: the alarm gets back the repetition and exceptions it had, the new alarm is deleted; refused once either one changed (the new one must still be what the split made; a rung occurrence changes nothing) or no longer exists. Its schedule goes on from the last occurrence either one rang. Gives the alarm.
+  """
+  undoAlarmSplit(
+    """Occurrence it was split at (the day of its rule)."""
+    date: Date!
+
+    """
+    Exceptions of the alarm before the split: [{ date, to?, kind, startDate?, time? }].
+    """
+    exceptions: JSON!
+
+    """Alarm split."""
+    id: ID!
+
+    """
+    Repetition of the alarm before the split, its rhythm alone (as stored).
+    """
+    recurrence: JSON!
+
+    """New alarm the split created."""
+    splitId: ID!
+  ): Alarm!
 
   """
   Undo of a transfer, in one transaction (all or nothing): the tasks go back to their project group after group (archived tasks and projects accepted), then the links it removed (its lost result) come back. Archived values are accepted; tasks deleted since are passed over.
@@ -5415,6 +5444,21 @@ type RoutineOccurrence {
 
   """First day it can be done."""
   startDate: Date!
+}
+
+"""
+Occurrence of the time of the day changed from the calendar, as it is now: what its panel follows.
+"""
+type RoutineOccurrenceChanged {
+  """
+  Day that identifies its occurrence now (its new day, or the day of its rule when kept apart).
+  """
+  date: Date!
+
+  """
+  Its rank in that occurrence (another case due on its new day may come first); null: not one of it (merged into another occurrence): nothing to follow.
+  """
+  slot: Int
 }
 
 type RoutineOccurrenceDeletion {

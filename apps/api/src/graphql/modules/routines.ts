@@ -836,6 +836,14 @@ const RoutineOccurrenceDeletionRef = builder.objectRef<routines.RoutineOccurrenc
   }),
 });
 
+const RoutineOccurrenceChangedRef = builder.objectRef<routines.RoutineOccurrenceChanged>('RoutineOccurrenceChanged').implement({
+  description: 'Occurrence of the time of the day changed from the calendar, as it is now: what its panel follows.',
+  fields: (t) => ({
+    date: t.field({ type: 'Date', description: 'Day that identifies its occurrence now (its new day, or the day of its rule when kept apart).', resolve: (changed) => parseDay(changed.date) }),
+    slot: t.exposeInt('slot', { nullable: true, description: 'Its rank in that occurrence (another case due on its new day may come first); null: not one of it (merged into another occurrence): nothing to follow.' }),
+  }),
+});
+
 builder.mutationFields((t) => ({
   createRoutineCategory: t.id({
     args: { input: t.arg({ type: CategoryInput, required: true }) },
@@ -1031,9 +1039,9 @@ builder.mutationFields((t) => ({
       parseDay(await routines.moveRoutineOccurrence(id, date, to, times === undefined || times === null ? undefined : (times as RoutineMoveTimes), sameDay ?? undefined)),
   }),
   changeRoutineOccurrence: t.field({
-    type: 'Date',
+    type: RoutineOccurrenceChangedRef,
     description:
-      'Changes the day and the times of one time of the day of an occurrence (date: the day that identifies it): this one (an exception), it and the following ones, or all. This one onto a day that has its own occurrence: sameDay. Returns the day that identifies it now.',
+      'Changes the day and the times of one time of the day of an occurrence (date: the day that identifies it): this one (an exception), it and the following ones, or all. This one onto a day that has its own occurrence: sameDay. Returns the occurrence of that time of the day now: the day that identifies it and its rank there.',
     args: {
       id: t.arg.id({ required: true }),
       date: t.arg({ type: 'Date', required: true }),
@@ -1048,9 +1056,7 @@ builder.mutationFields((t) => ({
       movedRule: t.arg({ type: 'JSON', description: MOVED_RULE_DESCRIPTION }),
     },
     resolve: async (_root, { id, date, scope, to, slot, fromTime, dueTime, at, confirmLoss, sameDay, movedRule }) =>
-      parseDay(
-        await routines.changeRoutineOccurrence(id, date, scope, to, slot, { fromTime: fromTime ?? null, dueTime: dueTime ?? null, at: at ?? null }, confirmLoss ?? false, sameDay ?? undefined, chosenRule(movedRule)),
-      ),
+      routines.changeRoutineOccurrence(id, date, scope, to, slot, { fromTime: fromTime ?? null, dueTime: dueTime ?? null, at: at ?? null }, confirmLoss ?? false, sameDay ?? undefined, chosenRule(movedRule)),
   }),
   deleteRoutineOccurrence: t.field({
     type: RoutineOccurrenceDeletionRef,

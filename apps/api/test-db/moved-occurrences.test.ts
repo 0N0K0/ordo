@@ -67,7 +67,7 @@ describe('occurrences déplacées', () => {
   it('takes a block placed late on the first day of a moment over two days', async () => {
     // Every Monday from 20:00 to 22:00 the day after (26 hours): 23:00 on Monday is in it.
     const long = (await runInWorkspace(workspace, () => routineFactory.create({ label: 'Garde', startDate: '2026-11-02', recurrence: rule({ weekdays: [1] }), moments: [{ fromTime: '20:00', dueTime: '22:00', minutes: 26 * 60 }] }))).id;
-    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(long, '2026-11-09', 'THIS', '2026-11-09', 0, { fromTime: '20:00', dueTime: '22:00', at: '23:00' }))).resolves.toBe('2026-11-09');
+    await expect(runInWorkspace(workspace, () => changeRoutineOccurrence(long, '2026-11-09', 'THIS', '2026-11-09', 0, { fromTime: '20:00', dueTime: '22:00', at: '23:00' }))).resolves.toEqual({ date: '2026-11-09', slot: 0 });
   });
 
   it('puts it back on its day: the exception removed', async () => {
