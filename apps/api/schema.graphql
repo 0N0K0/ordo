@@ -2100,6 +2100,18 @@ input LabelColorPatch {
   label: String
 }
 
+"""Label of an item of a simple list without color."""
+input LabelInput {
+  label: String!
+}
+
+"""
+Changes of an item of a simple list without color (omitted fields unchanged).
+"""
+input LabelPatch {
+  label: String
+}
+
 """Document of the library: a file, or a link."""
 type LibraryDocument {
   createdAt: DateTime!
@@ -2766,7 +2778,7 @@ type Mutation {
   createShoppingProduct(input: ShoppingProductInput!): ID!
   createShoppingStorage(input: LabelColorInput!): ShoppingStorage!
   createShoppingStore(input: LabelColorInput!): ShoppingStore!
-  createShoppingUnit(input: LabelColorInput!): ShoppingUnit!
+  createShoppingUnit(input: LabelInput!): ShoppingUnit!
   createSprint(input: SprintInput!, projectId: ID!): ID!
   createStockItem(input: StockItemInput!): ID!
   createStockLocation(input: StockLocationInput!): ID!
@@ -3883,7 +3895,7 @@ type Mutation {
   updateShoppingStore(id: ID!, input: LabelColorPatch!): ShoppingStore!
 
   """Renames a unit; the lines in it show its new label."""
-  updateShoppingUnit(id: ID!, input: LabelColorPatch!): ShoppingUnit!
+  updateShoppingUnit(id: ID!, input: LabelPatch!): ShoppingUnit!
 
   """
   Changes some fields of a sprint, checked as the whole sprint; gives it back as saved.
@@ -6431,9 +6443,6 @@ Unit of quantity of the products and items (shopping, stock, sheets, checklists)
 type ShoppingUnit {
   """Archived: hidden by default, read only."""
   archived: Boolean!
-
-  """Unused."""
-  color: String!
 
   """Image shown as its avatar (none: its initials on its color)."""
   iconUrl: String

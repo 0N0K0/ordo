@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { markdownSchema, requiredText } from '../core/rules';
 import { nameKey } from '../core/text';
 import { joinedKey } from '../core/collections';
-import { dateSchema, optionalColorSchema, type LabelFormValues } from '../core/workspace';
+import { dateSchema, labelFormSchema, optionalColorSchema, type LabelFormValues } from '../core/workspace';
 
 const linkSchema = z
   .union([z.url({ protocol: /^https?$/, error: 'Lien invalide (http ou https).' }), z.literal('')])
@@ -19,8 +19,12 @@ export const unitIdSchema = z.string().nullable().default(null);
 export const itemNoteSchema = markdownSchema;
 const priceSchema = z.number({ error: 'Montant attendu.' }).min(0, 'Le prix ne peut pas être négatif.').max(9_999_999, 'Prix trop grand.').nullable();
 
-/** Store, storage mode or unit: a label and a color (labelFormSchema). */
+/** Store or storage mode: a label and a color (labelFormSchema). */
 export type ShoppingStoreInput = LabelFormValues;
+
+/** Unit of quantity: a label alone (it has no color: its image or its initials show it). */
+export const shoppingUnitSchema = labelFormSchema.pick({ label: true });
+export type ShoppingUnitInput = z.input<typeof shoppingUnitSchema>;
 
 /** Category of products, in a tree. */
 /** Most members, and most relations, an article is for (a product, an item of a list, of a sheet, of the stock). */

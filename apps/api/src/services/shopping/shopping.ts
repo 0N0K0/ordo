@@ -13,7 +13,8 @@ import {
   type ShoppingProductInput,
   shoppingProductSchema,
   shoppingShares,
-  type ShoppingStoreInput,
+  type ShoppingUnitInput,
+  shoppingUnitSchema,
   sumOf,
   TREASURY_LINES_MAX,
 } from '@ordo/shared';
@@ -353,7 +354,7 @@ export async function moveProducts(ids: string[], baseListId: string): Promise<n
  * Units of quantity: products, items of shopping lists, of the stock, of sheets and of checklists point to them
  * (`unitId`): renamed, they show the new label; deleted, they are left without unit (`onDelete: SetNull`).
  */
-const shoppingUnits = createLabelService<ShoppingUnit>('shoppingUnit', { notFound: 'Unité', conflict: 'Une unité porte déjà ce libellé.' });
+const shoppingUnits = createLabelService<ShoppingUnit>('shoppingUnit', { notFound: 'Unité', conflict: 'Une unité porte déjà ce libellé.' }, { schema: shoppingUnitSchema });
 
 /** Rows in a setting of the articles (a unit, a category): how many of each kind are in it. */
 export interface ShoppingUsage {
@@ -388,20 +389,20 @@ export async function categoryUsage(): Promise<ShoppingUsage[]> {
 
 /**
  * Creates a unit of quantity, after the others.
- * @param {ShoppingStoreInput} input Name (and color, unused).
+ * @param {ShoppingUnitInput} input Label.
  * @returns {Promise<ShoppingUnit>} Unit.
  */
-export function createUnit(input: ShoppingStoreInput): Promise<ShoppingUnit> {
+export function createUnit(input: ShoppingUnitInput): Promise<ShoppingUnit> {
   return shoppingUnits.create(input);
 }
 
 /**
  * Renames a unit: the rows in it show its new label.
  * @param {string} id Unit id.
- * @param {Partial<ShoppingStoreInput>} input Changes.
+ * @param {Partial<ShoppingUnitInput>} input Changes.
  * @returns {Promise<ShoppingUnit>} Unit.
  */
-export function updateUnit(id: string, input: Partial<ShoppingStoreInput>): Promise<ShoppingUnit> {
+export function updateUnit(id: string, input: Partial<ShoppingUnitInput>): Promise<ShoppingUnit> {
   return shoppingUnits.update(id, input);
 }
 

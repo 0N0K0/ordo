@@ -40,6 +40,9 @@ export const SETTINGS_LISTS = {
 
 export type SettingsListKind = keyof typeof SETTINGS_LISTS;
 
+/** Settings lists whose items have no color (their image or their initials alone). */
+const WITHOUT_COLOR: ReadonlySet<SettingsListKind> = new Set(['SHOPPING_UNIT']);
+
 /** What the lists have in common, whatever their model (each delegate of Prisma has these). */
 interface ListDelegate {
   findUnique(args: { where: { id: string }; select: { id: true; iconId: true } }): Promise<{ id: string; iconId: string | null } | null>;
@@ -55,7 +58,8 @@ const delegate = (kind: SettingsListKind) => modelDelegate<ListDelegate>(SETTING
 
 /**
  * Changes the look of an item of a settings list: its color and / or its image (replaced or removed). NOT_FOUND
- * « Élément introuvable. » when there is none (an archived one is refused by its mutation).
+ * « Élément introuvable. » when there is none (an archived one is refused by its mutation); a color given to an item
+ * of a list without color is refused under `color`.
  * @param {SettingsListKind} kind List.
  * @param {string} id Item.
  * @param {object} input Look.
@@ -65,6 +69,7 @@ const delegate = (kind: SettingsListKind) => modelDelegate<ListDelegate>(SETTING
  * @returns {Promise<string | null>} Image id after the change.
  */
 export async function setLook(kind: SettingsListKind, id: string, input: { color?: string | null; icon?: File | null; removeIcon?: boolean | null }): Promise<string | null> {
+  if (input.color !== undefined && WITHOUT_COLOR.has(kind)) throw fieldError('color', 'Les éléments de cette liste n’ont pas de couleur.');
   const model = delegate(kind);
   const item = await orNotFound(model.findUnique({ where: { id }, select: { id: true, iconId: true } }), 'Élément');
   // The same rule as every color of the app (#rrggbb).

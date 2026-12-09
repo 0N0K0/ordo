@@ -77,7 +77,6 @@ Aucun pour l’instant.
 ### Une notion à deux endroits
 
 - **Commentaires des tâches à part :** les commentaires d’une tâche sont dans `TaskComment`, ceux des autres éléments dans `Comment` (`services/tasks/tasks.ts`, `services/core/comments.ts`).
-- **Colonnes qui ne servent plus :** `Workspace.birthdayDayDisplay`, `birthdayDayBar`, `birthdayMonthDisplay`, `ShoppingUnit.color` (`apps/api/prisma/schema.prisma`).
 - **Totaux d’un document définitif :** stockés (`totalGross`, lus par les soldes et le suivi, `document-tracking.ts`) et recalculés depuis les lignes par le PDF, le Factur-X, les acomptes et le « déjà facturé » (`documentTotals`) : un changement de `computeTotals` ferait différer le PDF d’une facture émise de son montant et de son solde.
 - **Facturation et trésorerie mêlées :** `packages/shared/src/accounting/treasury.ts` tient aussi les statuts de suivi, `documentPaymentSchema`, `reminderMail` et `sendRemindersSchema` (facturation) ; pas de dossier `packages/shared/src/treasury`, alors que l’API a `services/treasury`.
 

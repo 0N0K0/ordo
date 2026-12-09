@@ -783,6 +783,16 @@ export type LabelColorPatch = {
   label?: string | null | undefined;
 };
 
+/** Label of an item of a simple list without color. */
+export type LabelInput = {
+  label: string;
+};
+
+/** Changes of an item of a simple list without color (omitted fields unchanged). */
+export type LabelPatch = {
+  label?: string | null | undefined;
+};
+
 /** Empty passwords keep the saved ones on edition. */
 export type MailAccountInput = {
   displayName: string;
@@ -4789,7 +4799,7 @@ export type ShoppingDeliveryFieldsFragment = { id: string, label: string | null,
 export type ShoppingDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ShoppingDataQuery = { shoppingCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, baseListIds: Array<string> }>, shoppingStorages: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingUnits: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingStores: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingBaseLists: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number }>, shoppingProducts: Array<{ id: string, archived: boolean, baseListId: string, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, missing: boolean, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null }> };
+export type ShoppingDataQuery = { shoppingCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, baseListIds: Array<string> }>, shoppingStorages: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingUnits: Array<{ id: string, archived: boolean, label: string, iconUrl: string | null, position: number }>, shoppingStores: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingBaseLists: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number }>, shoppingProducts: Array<{ id: string, archived: boolean, baseListId: string, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, missing: boolean, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null }> };
 
 export type ShoppingListsQueryVariables = Exact<{
   taskId?: string | number | null | undefined;
@@ -4830,7 +4840,7 @@ export type MoveShoppingCategoryMutationVariables = Exact<{
 export type MoveShoppingCategoryMutation = { moveShoppingCategory: boolean };
 
 export type CreateShoppingUnitMutationVariables = Exact<{
-  input: LabelColorInput;
+  input: LabelInput;
 }>;
 
 
@@ -4838,7 +4848,7 @@ export type CreateShoppingUnitMutation = { createShoppingUnit: { id: string } };
 
 export type UpdateShoppingUnitMutationVariables = Exact<{
   id: string | number;
-  input: LabelColorPatch;
+  input: LabelPatch;
 }>;
 
 
@@ -11984,7 +11994,6 @@ export const ShoppingDataDocument = new TypedDocumentString(`
     id
     archived
     label
-    color
     iconUrl
     position
   }
@@ -12125,14 +12134,14 @@ export const MoveShoppingCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<MoveShoppingCategoryMutation, MoveShoppingCategoryMutationVariables>;
 export const CreateShoppingUnitDocument = new TypedDocumentString(`
-    mutation CreateShoppingUnit($input: LabelColorInput!) {
+    mutation CreateShoppingUnit($input: LabelInput!) {
   createShoppingUnit(input: $input) {
     id
   }
 }
     `) as unknown as TypedDocumentString<CreateShoppingUnitMutation, CreateShoppingUnitMutationVariables>;
 export const UpdateShoppingUnitDocument = new TypedDocumentString(`
-    mutation UpdateShoppingUnit($id: ID!, $input: LabelColorPatch!) {
+    mutation UpdateShoppingUnit($id: ID!, $input: LabelPatch!) {
   updateShoppingUnit(id: $id, input: $input) {
     id
   }

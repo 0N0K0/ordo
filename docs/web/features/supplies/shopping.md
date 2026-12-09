@@ -194,7 +194,7 @@ Définitions des listes de paramètres (liste + formulaire + création depuis un
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | `useStoreItems()`            | Magasins (`SHOPPING_STORE`, `labelFormSchema`), avec `remove`.                                                         | `ShoppingSettings`, `ShoppingForm`            |
 | `useStorageItems()`          | Modes de conservation (`SHOPPING_STORAGE`), avec `remove`.                                                             | `ShoppingSettings`, `ShoppingForm`            |
-| `useUnitItems()`             | Unités (`SHOPPING_UNIT`, sans couleur, envoyées avec `UNIT_COLOR`), avec `remove`.                                     | `ShoppingUnits`, `UnitField`                  |
+| `useUnitItems()`             | Unités (`SHOPPING_UNIT`, `shoppingUnitSchema` : libellé et image, sans couleur), avec `remove`.                         | `ShoppingUnits`, `UnitField`                  |
 | `useShoppingCategoryItems()` | Catégories (`SHOPPING_CATEGORY`, `shoppingCategorySchema`), avec le champ en plus « Références » (`BatchMultiSelect`). | `ShoppingCategories`, `ShoppingCategoryField` |
 
 Interne : `WithRemove`.
@@ -246,7 +246,6 @@ Fonctions de mise en forme et de calcul des produits et éléments. (partagé)
 | `listTasks(list, context)`                          | Tâches d'une liste connues du contexte.                                                                                                                                                           | `ShoppingPage`, `ShoppingListPage`                          |
 | `listClosed(list, context)`                         | Liste close (à la main, ou toutes ses tâches fermées, d'après le contexte à jour).                                                                                                                | `ShoppingPage`, `ShoppingListPage`, `ListActions`           |
 | `listsOfProjects(lists, context, projectIds)`       | Listes dont une tâche appartient à ces projets.                                                                                                                                                   | `ListsPanel`                                                |
-| `UNIT_COLOR`                                        | Couleur envoyée pour les unités (`DEFAULT_LABEL_COLOR`).                                                                                                                                          | `useUnitItems`                                              |
 | `sheetSourceText(source)`                           | « Gâteau · 1,5 » : fiche d'origine et sa part.                                                                                                                                                    | `ShoppingTable`, `ShoppingForm`                             |
 
 Interne : `ShoppingGroupLabels`.

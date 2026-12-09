@@ -50,7 +50,7 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 
 ### Unités
 
-- Même service de libellés, libellé unique (« Une unité porte déjà ce libellé. »), couleur inutilisée (`gray` par défaut).
+- Même service de libellés, libellé unique (« Une unité porte déjà ce libellé. ») ; une unité n'a pas de couleur : son libellé seul (`shoppingUnitSchema`, entrées `LabelInput` / `LabelPatch`) et son image (sans image : ses initiales). Une couleur donnée à son apparence (`setSettingsItemLook`) est refusée : « Les éléments de cette liste n’ont pas de couleur. » (sous `color`).
 - Les produits, les éléments des listes d'achats, les articles du stock, les éléments des fiches et les éléments des listes à cocher désignent leur unité par son identifiant (`unitId`, clé étrangère) ; l'API donne aussi son libellé (`unit`). Renommer une unité : toutes ses lignes montrent le nouveau libellé, rien n'est réécrit.
 - Supprimer une unité la retire de tout ce qui l'avait (`onDelete: SetNull` ; leur quantité reste).
 - Usage d'une unité (`unitUsage`, requête `shoppingUnitUsage`) : le nombre de lignes de ces cinq sortes qui la désignent (archivées comprises) ; même forme que celui des catégories (`ShoppingUsage` : `id`, `count`).

@@ -1,4 +1,4 @@
-import { chartConfigSchema, DEFAULT_LABEL_COLOR, emptyTableFilter, type AlarmInput, type CalendarEventInput, type RoutineInput, type WorkScheduleInput, wholeDaysCase } from '@ordo/shared';
+import { chartConfigSchema, emptyTableFilter, type AlarmInput, type CalendarEventInput, type RoutineInput, type WorkScheduleInput, wholeDaysCase } from '@ordo/shared';
 import type { z } from 'zod';
 import { Factory } from 'fishery';
 import { randomUUID } from 'node:crypto';
@@ -72,7 +72,7 @@ export const EMPTY_ARTICLE = { url: null, note: null, quantity: null, unit: null
 export async function unitIdOf(label: string | null | undefined): Promise<string | null> {
   if (!label) return null;
   const found = await prisma.shoppingUnit.findFirst({ where: { label: { equals: label, mode: 'insensitive' } }, select: { id: true } });
-  return found?.id ?? (await createUnit({ label, color: DEFAULT_LABEL_COLOR })).id;
+  return found?.id ?? (await createUnit({ label })).id;
 }
 
 /**

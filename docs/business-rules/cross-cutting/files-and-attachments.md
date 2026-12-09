@@ -47,7 +47,7 @@ Icônes des clients, projets, éléments des listes de réglages ; avatars des c
 - Les images matricielles sont redressées (EXIF) et redimensionnées dans un carré de 256 px, converties en WebP (qualité 85) ; illisible : « Cette image est illisible. ».
 - Les SVG sont nettoyés (DOMPurify : scripts, gestionnaires d'évènements, références externes retirés) ; invalide : « Ce fichier SVG est invalide. ».
 - Remplacer ou retirer une icône (`resolveIconUpdate`) puis supprimer les icônes orphelines, plus utilisées par rien (`deleteOrphanIcons`).
-- Couleur d'un élément de réglage : `#rrggbb` (« Couleur invalide (format #rrggbb). »), `setLook`.
+- Couleur d'un élément de réglage : `#rrggbb` (« Couleur invalide (format #rrggbb). »), `setLook` ; refusée aux listes sans couleur (les unités de quantité) : « Les éléments de cette liste n’ont pas de couleur. ».
 - URL : `/api/icons/{id}`.
 
 ## Service des fichiers

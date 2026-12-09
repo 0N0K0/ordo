@@ -40,10 +40,6 @@ model Workspace {
   /// still ring) and color (none: the gray of the éphémérides).
   birthdayShown             Boolean                    @default(true)
   birthdayColor             String?
-  /// Unused: birthdays no longer have a display of their own (they are all-day events).
-  birthdayDayDisplay        String                     @default("SLOT_BACKGROUND")
-  birthdayDayBar            Boolean                    @default(true)
-  birthdayMonthDisplay      String                     @default("BACKGROUND")
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
   icons                     Icon[]
@@ -2951,11 +2947,9 @@ model ShoppingStorage {
 model ShoppingUnit {
   id          String    @id @default(cuid())
   label       String
-  /// Image shown as its avatar (none: its initials on its color).
+  /// Image shown as its avatar (none: its initials).
   iconId      String?
   icon        Icon?     @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  /// Unused (labels have one).
-  color       String    @default("gray")
   position    Int       @default(0)
   /// Archived: hidden by default and read only until restored.
   archivedAt  DateTime?
