@@ -145,6 +145,23 @@ const FOLDERS_PLUGIN = {
       meta: { type: 'problem', messages: { page: 'pages/ ne tient que les pages routées (…Page.tsx) : un composant va dans components/, un hook dans hooks/.' } },
       create: (context) => ({ Program: (node) => context.report({ node, messageId: 'page' }) }),
     },
+    'page-imports': {
+      meta: { type: 'problem', messages: { page: 'Une page (pages/) n’est importée que par le routeur (app/router.tsx) : ce qu’une autre partie partage avec elle (un panneau, des styles) va dans components/ de sa feature.' } },
+      create: (context) => {
+        const inPages = /[\\/]pages[\\/]/.test(context.filename);
+        /**
+         * Reports an import of a page (or of a file of pages/), or of another page from a page.
+         * @param {object} node Import.
+         * @returns {void}
+         */
+        const check = (node) => {
+          const source = node.source?.value;
+          if (typeof source !== 'string') return;
+          if (/(^|\/)pages\//.test(source) || (inPages && /^\.\/[^/]+$/.test(source) && !source.endsWith('.css'))) context.report({ node, messageId: 'page' });
+        };
+        return { ImportDeclaration: check, ImportExpression: check, ExportNamedDeclaration: check, ExportAllDeclaration: check };
+      },
+    },
     'pure-lib': {
       meta: { type: 'problem', messages: { jsx: 'lib/ = calcul pur (celle d’une feature comme src/lib) : un composant, une modale, un panneau, une cellule, un toast ou une entrée de menu avec son icône va dans components/.' } },
       create: (context) => ({
@@ -1825,6 +1842,7 @@ export default defineConfig([
   planReferencesConfig(['**/*.{ts,tsx,js}']),
   { files: ['src/lib/**/*.{ts,tsx}', 'src/features/*/lib/**/*.{ts,tsx}'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/hooks-in-hooks': 'error' } },
   { files: ['src/lib/**/*.{ts,tsx}', 'src/features/*/lib/**/*.{ts,tsx}'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/pure-lib': 'error' } },
+  { files: ['src/**/*.{ts,tsx}', 'test/**/*.{ts,tsx}'], ignores: ['src/app/router.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/page-imports': 'error' } },
   { files: ['src/features/*/pages/**/*.{ts,tsx}'], ignores: ['src/features/*/pages/**/*Page.tsx', 'src/features/*/pages/**/*.test.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/only-pages': 'error' } },
   {
     files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx'],

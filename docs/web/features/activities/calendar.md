@@ -65,11 +65,11 @@ Interne : `fetchCategories`, `occurrencesOf(data, includeArchived)` (filtre des 
 - Paramètres : `PageSettings` « Paramètres de l’agenda » avec `SettingsTabs` (`SETTINGS_TABS` = `display`, `settings`, `useSettingsTab`) : `CalendarDisplayChoices` (calendriers et créneaux : `calendarChoices`, `scheduleChoices`, les archivés seulement avec « Afficher les archivés » ; « Aussi dans l’agenda ») avec `ShowArchivedSwitch`, « Par 5 minutes », `CalendarBlockFields` (champs des encarts, `config.blockFields`), export PDF (`useAsyncAction` + `downloadCalendarPdf(pdfItems(items, { closed: classes.closed, archived: classes.archived }))`), « Semaines types » (`openFormPanel` « Semaines types » avec `TypicalWeeksPanel`, la période affichée et les créneaux masqués de la vue), `CalendarsIcsButton` ; `WeekSettings`, `CalendarsManager`, `CalendarCategoriesManager`, `ScheduleSettings`, puis en dernier `ScheduleColumnDefaults`.
 - Constantes internes : `FULL_CALENDAR_VIEWS`, `DISPLAYS` (« Mois », « Semaine », « Jour », `SegmentedControl` « Affichage »), `LOADING_VIEW`, `NONE`, `CALENDAR_VIEW_WORDS`, `DEFAULT_COLOR`, `LATE_BORDER` (couleur de retard `LATE_COLOR`), `ALL_DAY_ROWS` = 2 ; semaine `timeGridWeek` de `weekLength(currentWeek())` jours, `firstDay` = `calendarFirstDay(week)`.
 
-### `pages/CalendarPage.module.css`
-
-Classes de la page et de FullCalendar : `fill` (semaine/jour pleine hauteur), `calendar`, `calendarStripe` (bordure de calendrier), `recurring`, `closed` (barré), `archived` (estompé : évènement archivé, créneau ou éphéméride archivé ou d’un type archivé, sa teinte de fond comprise), `travel` (hachuré), `subscribed`, `timer`, `workHours`, `typedSlot`, `subscribedSlot` (hachuré), `slotBar`, `slotBorderLeft`, `slotBorderBottom`, `slotColumn`, `task`, `deadline`, `routine`, `moved`, `editSlot`, `dayHead` (en-tête d’un jour et son alerte de surcharge). Réutilisé par `lib/calendar-events.ts`.
-
 ## components
+
+### `components/Calendar.module.css`
+
+Classes de l’agenda et de FullCalendar, partagées par `CalendarPage`, `TypicalWeeksPanel` et `lib/calendar-events.ts` : `fill` (semaine/jour pleine hauteur), `calendar`, `calendarStripe` (bordure de calendrier), `recurring`, `closed` (barré), `archived` (estompé : évènement archivé, créneau ou éphéméride archivé ou d’un type archivé, sa teinte de fond comprise), `travel` (hachuré), `subscribed`, `timer`, `workHours`, `typedSlot`, `subscribedSlot` (hachuré), `slotBar`, `slotBorderLeft`, `slotBorderBottom`, `slotColumn`, `task`, `deadline`, `routine`, `moved`, `editSlot`, `dayHead` (en-tête d’un jour et son alerte de surcharge). Réutilisé par `lib/calendar-events.ts`.
 
 ### `components/DayLoadAlert.tsx`
 

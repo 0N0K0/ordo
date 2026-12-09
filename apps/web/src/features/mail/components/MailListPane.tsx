@@ -1,6 +1,6 @@
 import { Checkbox, Group, Pagination, Stack } from '@mantine/core';
 import type { ReactNode } from 'react';
-import classes from '../pages/MailPage.module.css';
+import classes from './MailPanes.module.css';
 
 interface MailListPaneProps {
   /** Above the selection row (search field…). Optional. */

@@ -51,10 +51,8 @@ Fonctions internes : `useShoppingMutation` (mutation qui invalide `shoppingKey`)
 
 ### `pages/ShoppingPage.tsx`
 
-- `ShoppingPage()` : page `/shopping` (route dans `app/router.tsx`) : `PageHeader`, `ShoppingPageSettings`, onglets `base` (« Références », `BaseLists`) et `lists` (« Listes », `ListsPanel`) via `usePageTab(SHOPPING_TABS)`.
-- `ListsPanel({ projectId?, projectIds? })` : table des listes (`DataTable`, `useDataView` clé `shopping-lists`), vues `LIST_VIEWS`, total estimé de chaque groupe (`moneyGroupSummary`), cellules modifiables (libellé `EditableText`, tâches `TasksCell`, progression `ShoppingProgressBadge`), menu `ListActionsMenu`, actions de sélection (dupliquer, clôturer / rouvrir, archiver, supprimer), interrupteur des archivées. Avec `projectIds`, seules les listes des tâches de ces projets (`listsOfProjects`) et les vues du projet. Utilisé aussi par `features/projects/pages/ProjectPage.tsx` (onglet « shopping »).
-- Colonnes : `useShoppingListColumns(lists)` (`hooks/use-shopping-columns.tsx`).
-- Internes : `LIST_VIEWS` (vues « En cours » / « Clôturées »), `SHOPPING_TABS`.
+- `ShoppingPage()` : page `/shopping` (route dans `app/router.tsx`) : `PageHeader`, `ShoppingPageSettings`, onglets `base` (« Références », `BaseLists`) et `lists` (« Listes », `ListsPanel` de `components/ListsPanel.tsx`) via `usePageTab(SHOPPING_TABS)`.
+- Interne : `SHOPPING_TABS`.
 
 ### `pages/ShoppingListPage.tsx`
 
@@ -62,6 +60,12 @@ Fonctions internes : `useShoppingMutation` (mutation qui invalide `shoppingKey`)
 - Internes : `LIST_VIEWS` (« Tout », « À acheter », groupées par catégorie), `deliveryName` (nom affiché d'une livraison, `deliveryLabel`), `assignDelivery(moved, deliveryId)` (met des éléments dans une livraison en enregistrant les éléments des livraisons qu'ils quittent et rejoignent, ce seul champ), `bulkDelivery` (cellule « Livraison » en lot).
 
 ## components
+
+### `components/ListsPanel.tsx`
+
+- `ListsPanel({ projectId?, projectIds? })` : table des listes (`DataTable`, `useDataView` clé `shopping-lists`), vues `LIST_VIEWS`, total estimé de chaque groupe (`moneyGroupSummary`), cellules modifiables (libellé `EditableText`, tâches `TasksCell`, progression `ShoppingProgressBadge`), menu `ListActionsMenu`, actions de sélection (dupliquer, clôturer / rouvrir, archiver, supprimer), interrupteur des archivées. Avec `projectIds`, seules les listes des tâches de ces projets (`listsOfProjects`) et les vues du projet. Utilisé par `ShoppingPage` et `features/projects/pages/ProjectPage.tsx` (onglet « shopping »).
+- Colonnes : `useShoppingListColumns(lists)` (`hooks/use-shopping-columns.tsx`).
+- Interne : `LIST_VIEWS` (vues « En cours » / « Clôturées »).
 
 ### `components/BaseLists.tsx`
 

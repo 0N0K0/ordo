@@ -22,7 +22,7 @@ import {
 import { scheduleRules, type PersonBirthday, type ScheduleType, type useBirthdayLook, type useDefaultScheduleKind, type useSubscribedSchedules, type WorkSchedule } from '../api';
 import { archivedIds, unarchived } from '../../../lib/archive';
 import { slotOccurrenceKey } from './slot-occurrences';
-import classes from '../pages/CalendarPage.module.css';
+import classes from '../components/Calendar.module.css';
 import { inWorkspace } from './layer-label';
 import { slotColumns } from './slot-columns';
 import type { SlotPrint } from './calendar-pdf';

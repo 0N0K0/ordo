@@ -51,8 +51,8 @@ import { ProjectBillingPanel } from '../../accounting/components/ProjectBillingP
 import { ProjectResourcesPanel } from '../../accounting/components/ProjectResourcesPanel';
 import { ProjectMailsPanel } from '../../mail/components/ProjectMailsPanel';
 import { ProjectTimePanel } from '../../time/components/ProjectTimePanel';
-import { RoutinesPanel } from '../../routines/pages/RoutinesPage';
-import { ListsPanel } from '../../shopping/pages/ShoppingPage';
+import { RoutinesPanel } from '../../routines/components/RoutinesPanel';
+import { ListsPanel } from '../../shopping/components/ListsPanel';
 import { TaskBoard } from '../../tasks/components/TaskBoard';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useProjectTree, type Project } from '../api';

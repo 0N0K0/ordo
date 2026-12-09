@@ -27,7 +27,7 @@ import { MailListItem } from '../components/MailListItem';
 import { MailListPane } from '../components/MailListPane';
 import { MailSettings } from '../components/MailSettings';
 import { MailSelectionBar } from '../components/MailOrganizeActions';
-import classes from './MailPage.module.css';
+import classes from '../components/MailPanes.module.css';
 import { MailReader } from '../components/MailReader';
 import { AdvancedSearchHeader, AdvancedSearchPanel } from '../components/AdvancedSearchPanel';
 import { MailSearchFolders, MailSearchList } from '../components/MailSearchFolders';

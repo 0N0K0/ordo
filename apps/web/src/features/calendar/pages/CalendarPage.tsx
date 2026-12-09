@@ -71,7 +71,7 @@ import {
 import { askScope } from '../../../components/recurrence/ask-scope';
 import { useCalendarEdits, type RoutineOccurrenceRef } from '../hooks/calendar-edits';
 import { schedulesAndEphemeridesTitle, unavailableWarning } from '../lib/schedule-text';
-import classes from './CalendarPage.module.css';
+import classes from '../components/Calendar.module.css';
 import { downloadCalendarPdf, pdfItems } from '../lib/calendar-pdf';
 import { newEventDefaults } from '../lib/event-input';
 import { useEventChangeSave } from '../hooks/use-event-change-save';

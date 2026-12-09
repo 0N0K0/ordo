@@ -13,7 +13,7 @@ import { notifySuccess } from '../../../components/feedback/notify';
 import { useFillHeight } from '../../../hooks/use-fill-height';
 import { AdvancedSearchHeader, AdvancedSearchPanel } from './AdvancedSearchPanel';
 import { useKeptProjectMails, useMailAccounts } from '../api';
-import classes from '../pages/MailPage.module.css';
+import classes from './MailPanes.module.css';
 import { ARCHIVED_PROJECT_HINT, MailReader } from './MailReader';
 import { KeptMailReader } from './KeptMailReader';
 import { MailListItem } from './MailListItem';
