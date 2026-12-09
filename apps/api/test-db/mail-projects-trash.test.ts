@@ -309,10 +309,10 @@ describe('corbeille', () => {
       await copyOf(project.id, 'two@example.org', accountId);
       await prisma.comment.createMany({
         data: [
-          { body: 'Un', mailMessageId: 'one@example.org' },
-          { body: 'Un bis', mailMessageId: 'one@example.org' },
-          { body: 'Deux', mailMessageId: 'two@example.org' },
-          { body: 'Trois', mailMessageId: 'three@example.org' },
+          { body: 'Un', mailHeaderId: 'one@example.org' },
+          { body: 'Un bis', mailHeaderId: 'one@example.org' },
+          { body: 'Deux', mailHeaderId: 'two@example.org' },
+          { body: 'Trois', mailHeaderId: 'three@example.org' },
         ],
       });
       server.contents.set('Trash', [1, 2]);

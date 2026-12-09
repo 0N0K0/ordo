@@ -46,7 +46,7 @@ Chaque `Comment` a exactement une cible. Types de cible (enum GraphQL `CommentTa
 | `BUDGET`            | `budgetId`           | le budget                             |
 | `RELATION`          | `relationId`         | la relation                           |
 | `LIBRARY_DOCUMENT`  | `libraryDocumentId`  | aucun                                 |
-| `MAIL`              | `mailMessageId`      | aucun (le mail reste sur son serveur) |
+| `MAIL`              | `mailHeaderId`       | aucun (le mail reste sur son serveur) |
 
 - Un mail est désigné par son en-tête `Message-ID` (sans chevrons) ; l’ajout donne aussi l’emplacement du mail sur son serveur, où il est lu et vérifié (« Élément introuvable. » s’il n’y est pas, ou n’a pas ce Message-ID). Voir [Mails](../resources/mail.md#commentaires-sur-un-mail).
 - Pour les autres cibles, l’élément doit exister (« Élément introuvable. »).

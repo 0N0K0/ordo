@@ -75,7 +75,7 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 - Un projet a au plus un parent ; la profondeur maximale est `MAX_PROJECT_DEPTH = 5` (un projet racine est au niveau 1).
 - Le parent doit exister (« Projet parent introuvable. ») et ne pas être archivé (« Élément archivé… », champ `parentId`).
-- Un projet ne peut pas être placé sous lui-même ni sous l’un de ses descendants : « Un projet ne peut pas être placé dans l’un de ses sous-projets. ».
+- Un projet ne peut pas être placé sous lui-même ni sous l’un de ses descendants : « Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. ».
 - La profondeur du parent plus la hauteur du sous-arbre déplacé ne doit pas dépasser 5 : « Les projets sont limités à 5 niveaux. ».
 - **Héritage du client** : un sous-projet prend toujours le client de son parent ; le `clientId` envoyé est ignoré quand un parent est donné. Quand un projet change de client (déplacement d’une racine), tous ses descendants prennent le nouveau client.
 - Frères : même parent, ou, pour les racines, même client (`siblingsWhere`). Un nouveau projet va à la fin de ses frères.

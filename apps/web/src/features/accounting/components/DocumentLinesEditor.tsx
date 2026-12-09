@@ -17,10 +17,8 @@ import * as fmt from '../../../lib/format';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { DiscountInput } from './DiscountInput';
 import { QuantityInput } from '../../../components/inputs/QuantityInput';
-import { vatRateOptions } from '../lib/labels';
+import { LINE_KIND_LABELS, vatRateOptions } from '../lib/labels';
 import { itemCellLabel } from '../../../components/data-table/cells/cell-field';
-
-const LINE_KIND_LABELS: Record<LineKind, string> = { ITEM: 'Article', DISBURSEMENT: 'Débours', TEXT: 'Texte', DEDUCTION: 'Déjà facturé' };
 
 /**
  * New line of a kind.

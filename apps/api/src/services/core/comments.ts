@@ -24,7 +24,7 @@ export const COMMENT_TARGETS = {
   BUDGET: 'budgetId',
   RELATION: 'relationId',
   LIBRARY_DOCUMENT: 'libraryDocumentId',
-  MAIL: 'mailMessageId',
+  MAIL: 'mailHeaderId',
 } as const;
 export type CommentTarget = keyof typeof COMMENT_TARGETS;
 
@@ -294,7 +294,7 @@ export async function addComment(target: CommentTarget, id: string, body: string
  * @returns {Promise<void>}
  */
 export async function deleteMailComments(messageIds: readonly string[]): Promise<void> {
-  if (messageIds.length) await prisma.comment.deleteMany({ where: { mailMessageId: { in: [...messageIds] } } });
+  if (messageIds.length) await prisma.comment.deleteMany({ where: { mailHeaderId: { in: [...messageIds] } } });
 }
 
 /**

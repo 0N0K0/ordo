@@ -116,6 +116,8 @@ import {
   reminderKindOf,
   routineHasHours,
   prunedExceptions,
+  TREE_LOOP_MESSAGE,
+  LINK_LOOP_MESSAGE,
 } from '@ordo/shared';
 import { deleteTreeItems, subtreeIds, topmostIds, treeListService } from '../core/trees';
 import { releaseSubjectTime } from '../tasks/time-entries';
@@ -629,7 +631,7 @@ function slotsOn(routine: RoutineTiming, occurrence: string, schedules: Schedule
 /** Categories of the routines, in a tree; a deleted one's sub-categories go one level up, its routines lose it. */
 const categories = treeListService<RoutineCategory, RoutineCategoryInput, RoutineCategoryInput>(
   'routineCategory',
-  { notFound: 'Catégorie', missingParent: 'Catégorie parente', loop: 'Une catégorie ne peut pas être rangée sous elle-même.' },
+  { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
   {
     parse: (input) => parseInput(routineCategorySchema, input),
     moveInput: (category, parentId) => ({ label: category.label, color: category.color, parentId }),
@@ -1004,7 +1006,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   if (data.parentId && inTrees) {
     if (!known.has(data.parentId)) throw notFound('Routine parente', 'parentId');
     if (id && isUnderOrSelf(new Map(all.map((routine) => [routine.id, routine.parentId])), data.parentId, id)) {
-      throw fieldError('parentId', 'Une routine ne peut pas être rangée sous elle-même.');
+      throw fieldError('parentId', TREE_LOOP_MESSAGE);
     }
   }
   if (inTrees && data.requiredIds.some((requiredId) => !known.has(requiredId))) throw notFound('Routine', 'requiredIds');
@@ -1012,7 +1014,7 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   if (id && data.requiredIds.length && !loopsChecked) {
     // No cycle: none of the required routines may (indirectly) require this one.
     const requires = new Map(all.map((routine) => [routine.id, routine.requires.map((dependency) => dependency.requiredId)]));
-    if (reaches((current) => requires.get(current) ?? [], data.requiredIds, id)) throw fieldError('requiredIds', 'Ces dépendances forment une boucle.');
+    if (reaches((current) => requires.get(current) ?? [], data.requiredIds, id)) throw fieldError('requiredIds', LINK_LOOP_MESSAGE);
   }
   if (inTrees && data.relatedIds.some((relatedId) => !known.has(relatedId))) throw notFound('Routine', 'relatedIds');
   if (id && data.relatedIds.includes(id)) throw fieldError('relatedIds', 'Une routine ne peut pas être liée à elle-même.');
@@ -2071,7 +2073,7 @@ async function assertNoDependencyLoop(changed: ReadonlyMap<string, readonly stri
   const requires = groupBy(await prisma.routineDependency.findMany({ select: { routineId: true, requiredId: true } }), (link) => link.routineId);
   const next = (id: string) => changed.get(id) ?? (requires.get(id) ?? []).map((link) => link.requiredId);
   for (const [id, requiredIds] of changed) {
-    if (requiredIds.length && reaches(next, [...requiredIds], id)) throw fieldError('requiredIds', 'Ces dépendances forment une boucle.');
+    if (requiredIds.length && reaches(next, [...requiredIds], id)) throw fieldError('requiredIds', LINK_LOOP_MESSAGE);
   }
 }
 

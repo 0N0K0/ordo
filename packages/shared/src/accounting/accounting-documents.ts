@@ -371,7 +371,7 @@ export const importedDocumentSchema = z
   });
 export type ImportedDocumentInput = z.input<typeof importedDocumentSchema>;
 
-/** Product or service of the catalogue: default fields of a line. */
+/** Item or service of the catalogue: default fields of a line. */
 export const catalogItemSchema = z.object({
   kind: z.enum(['ITEM', 'DISBURSEMENT']),
   label: requiredText(),

@@ -1,4 +1,4 @@
-import { ancestorsOf, dateSchema, descriptionSchema, mapById, MAX_PROJECT_DEPTH, optionalColorSchema, parseOptionalDay, projectLabelSchema, subtreeOf } from '@ordo/shared';
+import { ancestorsOf, dateSchema, descriptionSchema, mapById, MAX_PROJECT_DEPTH, optionalColorSchema, parseOptionalDay, projectLabelSchema, subtreeOf, TREE_LOOP_MESSAGE } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import type { Prisma, Project } from '../../generated/prisma/client';
@@ -121,7 +121,7 @@ function assertParent(tree: ProjectTree, parentId: string, movedId: string | nul
   if (!parent) throw notFound('Projet parent');
   refuseArchived(parent, 'parentId');
   if (movedId && (parentId === movedId || tree.ancestors(parentId).some((ancestor) => ancestor.id === movedId))) {
-    throw fieldError('parentId', 'Un projet ne peut pas être placé dans l’un de ses sous-projets.');
+    throw fieldError('parentId', TREE_LOOP_MESSAGE);
   }
   const height = movedId ? tree.height(movedId) : 1;
   if (tree.depth(parentId) + height > MAX_PROJECT_DEPTH) {

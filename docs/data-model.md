@@ -78,8 +78,8 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : texte markdown écrit sur un élément ; les tâches ont leur propre table (synchronisée avec GitHub).
 - **Où** : `Comment` (`services/core/comments.ts`) ; `TaskComment` (`services/tasks/tasks.ts`, `services/github/sync.ts`).
-- **Forme** : `Comment.body` et une cible parmi `routineId`, `eventId`, `scheduleId`, `timeEntryId`, `shoppingListId`, `shoppingProductId`, `shoppingItemId`, `sheetItemId`, `stockItemId`, `documentId`, `importedDocumentId`, `catalogItemId`, `treasuryEntryId`, `budgetId`, `relationId`, `libraryDocumentId`, ou un mail par son Message-ID (`mailMessageId`) ; `occurrenceDate` pour une occurrence d’une routine ou d’un évènement. `TaskComment.body`, `githubCommentId`.
-- **Invariants** : exactement une cible (tenue par le service) ; supprimer la cible supprime ses commentaires (cascade), sauf ceux d’un mail (`mailMessageId` est un Message-ID, sans clé étrangère) ; `githubCommentId` unique.
+- **Forme** : `Comment.body` et une cible parmi `routineId`, `eventId`, `scheduleId`, `timeEntryId`, `shoppingListId`, `shoppingProductId`, `shoppingItemId`, `sheetItemId`, `stockItemId`, `documentId`, `importedDocumentId`, `catalogItemId`, `treasuryEntryId`, `budgetId`, `relationId`, `libraryDocumentId`, ou un mail par son en-tête Message-ID (`mailHeaderId`) ; `occurrenceDate` pour une occurrence d’une routine ou d’un évènement. `TaskComment.body`, `githubCommentId`.
+- **Invariants** : exactement une cible (tenue par le service) ; supprimer la cible supprime ses commentaires (cascade), sauf ceux d’un mail (`mailHeaderId` est un en-tête Message-ID, sans clé étrangère : le mail reste sur son serveur) ; `githubCommentId` unique.
 - **Règles** : [Commentaires](business-rules/cross-cutting/comments.md).
 
 ### Pièce jointe

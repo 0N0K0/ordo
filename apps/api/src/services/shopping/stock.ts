@@ -55,7 +55,7 @@ export function lotsQuantity(lots: { quantity: Prisma.Decimal }[]): number {
 /** Places of the stock, in a tree; a deleted one's sub-places go up a level, its items are left without place. */
 const locations = treeListService<StockLocation, StockLocationInput>(
   'stockLocation',
-  { notFound: 'Emplacement', missingParent: 'Emplacement parent', loop: 'Un emplacement ne peut pas être rangé sous lui-même.' },
+  { notFound: 'Emplacement', missingParent: 'Emplacement parent' },
   {
     parse: (input) => parseInput(stockLocationSchema, input),
     moveInput: (place, parentId) => ({ label: place.label, color: place.color, parentId }),

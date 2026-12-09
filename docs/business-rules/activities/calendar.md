@@ -32,7 +32,7 @@ Source : `apps/api/src/services/calendar/calendar-categories.ts` (service d’ar
 - Libellé requis (250 caractères), couleur requise `#rrggbb`, parent facultatif, image.
 - Création : à la fin des enfants de son parent ; parent inexistant : « Catégorie parente » introuvable.
 - Modification : changer de parent la place en dernier.
-- Déplacement (`moveCalendarCategory`) : sous un autre parent (ou à la racine) puis à un index parmi ses frères ; refus des boucles : « Une catégorie ne peut pas être placée sous elle-même ou sous l’une de ses sous-catégories. ».
+- Déplacement (`moveCalendarCategory`) : sous un autre parent (ou à la racine) puis à un index parmi ses frères ; refus des boucles : « Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. ».
 - Suppression : ses sous-catégories remontent d’un niveau (sous son parent), ses évènements la perdent seulement.
 - Archivage générique (`CALENDAR_CATEGORY`) : une catégorie archivée ne peut plus être ajoutée à un évènement ; celles déjà présentes restent.
 

@@ -103,7 +103,8 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Suivi, statut de suivi | `DocumentStatus` | Statut d’un document définitif (« Envoyé », « Payée »). | « statut » seul quand il peut se confondre avec l’état |
 | Relance | `DocumentReminder` | Relance d’une facture impayée. | « rappel » |
 | Facture récurrente | `RecurringInvoice` | Facture émise depuis un modèle selon une répétition. | « échéancier » |
-| Catalogue, article | `CatalogItem` | Produit ou prestation qui préremplit une ligne. | « produit » |
+| Catalogue, article | `CatalogItem` | Article ou prestation (ou débours) qui préremplit une ligne. | « produit » |
+| Article ou prestation | `ITEM` (`LineKind`, nature d’un `CatalogItem`) | Type d’une ligne (et nature d’un article du catalogue) qui facture un article ou une prestation, avec TVA ; à côté de « Débours », « Texte », « Déjà facturé ». | « produit », « service », « article » ou « prestation » seul |
 | Document importé | `ImportedDocument` | Devis ou facture émis hors d’Ordo. | — |
 | Société | `CompanyProfile` | L’entreprise de l’utilisateur, imprimée sur les documents. | — |
 | Mode de règlement | `paymentMethods` (document) | Moyens acceptés, imprimés sur un document. | — |

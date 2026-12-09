@@ -34,7 +34,7 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 ### Catégories (arbre)
 
 - Créée en dernier parmi ses sœurs ; déplacée sous un autre parent, elle passe en dernier. Déplacement (`moveShoppingCategory`) sous un parent ou à la racine, à un index (dernier sans index), en gardant nom, couleur et références.
-- Le parent doit exister (« Catégorie parente introuvable. ») et ne pas être la catégorie ni une descendante (« Une catégorie ne peut pas être rangée sous elle-même. », sous `parentId`).
+- Le parent doit exister (« Catégorie parente introuvable. ») et ne pas être la catégorie ni une descendante (« Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. », sous `parentId`).
 - Rien de nouveau sous un parent archivé (le parent actuel reste valable). Une catégorie archivée ne se modifie ni ne se déplace.
 - Couleur facultative (`#rrggbb`) ; l’affichage d’une sous-catégorie sans couleur : voir [Paramètres des achats](../../features/supplies/shopping.md#paramètres-des-achats).
 - Modification (`updateShoppingCategory`, `ShoppingCategoryPatch`) : les champs changés seulement, vérifiés comme la catégorie entière (voir [Ordre](../cross-cutting/ordering.md)).

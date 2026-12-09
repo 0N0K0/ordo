@@ -1,4 +1,4 @@
-import { changedList, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost } from '@ordo/shared';
+import { changedList, readTaskHours, marksInherited, dateSchema, TASK_INHERITABLE_FIELDS, type EffectiveTask, type TaskInheritableField, deadTimesSchema, storedDeadTimes, effortSchema, taskDurationSchema, groupBy, itemLinksSchema, normalizedReminders, taskRemindersSchema, locationPointFields, markdownSchema, optionalText, parseOptionalDay, reaches, readSlotCondition, slotConditionSchema, taskHoursSchema, type TaskCloseReason, type TaskInput as SharedTaskInput, taskFieldsGiven, taskLabelSchema, taskLinksLostSchema, type TaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, mergeTaskLinksLost, TREE_LOOP_MESSAGE, LINK_LOOP_MESSAGE } from '@ordo/shared';
 import { z } from 'zod';
 import { inTransaction, prisma } from '../../db';
 import { assertBeneficiaries } from '../core/beneficiaries';
@@ -51,7 +51,7 @@ export async function assertParent(parentId: string, projectId: string | null, c
     throw fieldError('parentId', projectId ? 'La tâche parente doit appartenir au même projet ou à l’un de ses sous-projets.' : 'La tâche parente doit aussi être sans projet.');
   }
   if (childId && (parentId === childId || (await subtreeIds('task', childId, false)).includes(parentId))) {
-    throw fieldError('parentId', 'Une tâche ne peut pas être placée sous l’une de ses sous-tâches.');
+    throw fieldError('parentId', TREE_LOOP_MESSAGE);
   }
 }
 
@@ -743,7 +743,7 @@ async function blocksPath(from: string, to: string): Promise<boolean> {
 export async function addTaskBlock(blockerId: string, blockedId: string, restoring = false): Promise<void> {
   await assertSameTree(blockerId, blockedId, restoring);
   if (await blocksPath(blockedId, blockerId)) {
-    throw clientError('BAD_USER_INPUT', 'Ce lien créerait un blocage circulaire.');
+    throw clientError('BAD_USER_INPUT', LINK_LOOP_MESSAGE);
   }
   await prisma.taskBlock.upsert({
     where: { blockerId_blockedId: { blockerId, blockedId } },

@@ -26,7 +26,7 @@ type ParsedCategory = ReturnType<typeof treasuryCategorySchema.parse>;
  */
 const categories = treeListService<TreasuryCategory, ParsedCategory, TreasuryCategoryInput>(
   'treasuryCategory',
-  { notFound: 'Catégorie', missingParent: 'Catégorie parente', loop: 'Une catégorie ne peut pas être rangée sous elle-même.' },
+  { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
   {
     async parse(input, current) {
       const data = parseInput(treasuryCategorySchema, input);

@@ -23,7 +23,7 @@ function itemData(data: ReturnType<typeof catalogItemSchema.parse>) {
 }
 
 /**
- * Adds a product or service to the catalogue.
+ * Adds an item or service to the catalogue.
  * @param {CatalogItemInput} input Item.
  * @returns {Promise<CatalogItem>} Item.
  */

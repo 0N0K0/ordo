@@ -292,7 +292,7 @@ async function folderMessageIds(client: ImapFlow, folder: ListResponse): Promise
 export async function deleteFolder(accountId: string, path: string): Promise<void> {
   await assertNotArchived('MAIL_ACCOUNT', accountId);
   // Only read when some mail has comments: the mails of the folders are deleted for good with them.
-  const commented = (await prisma.comment.count({ where: { mailMessageId: { not: null } } })) > 0;
+  const commented = (await prisma.comment.count({ where: { mailHeaderId: { not: null } } })) > 0;
   // The mails of the folders already deleted, their comments forgotten even when a later folder is refused.
   const gone: string[] = [];
   try {
@@ -316,7 +316,7 @@ export async function deleteFolder(accountId: string, path: string): Promise<voi
  * @returns {Promise<number>} Comments.
  */
 export async function folderLostComments(accountId: string, path: string): Promise<number> {
-  if (!(await prisma.comment.count({ where: { mailMessageId: { not: null } } }))) return 0;
+  if (!(await prisma.comment.count({ where: { mailHeaderId: { not: null } } }))) return 0;
   const ids = await withImap(accountId, async (client) => {
     const all: string[] = [];
     for (const folder of folderTree(await client.list(), path, 'Les dossiers spéciaux ne se suppriment pas.')) all.push(...(await folderMessageIds(client, folder)));
@@ -354,7 +354,7 @@ export async function forgetMailComments(messageIds: string[]): Promise<void> {
  */
 export async function lostMailComments(messageIds: string[]): Promise<number> {
   const ids = await commentsGoingWith(messageIds);
-  return ids.length ? prisma.comment.count({ where: { mailMessageId: { in: ids } } }) : 0;
+  return ids.length ? prisma.comment.count({ where: { mailHeaderId: { in: ids } } }) : 0;
 }
 
 /**

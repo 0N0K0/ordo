@@ -193,7 +193,7 @@ const ZONE_TAKEN = 'Une zone de ce lieu porte déjà ce libellé.';
 /** Places and their zones, as every settings tree (deleting a place deletes its zones, though: see deletePlace). */
 const placeTree = treeListService<Place, ReturnType<typeof placeSchema.parse>>(
   'place',
-  { notFound: 'Lieu', missingParent: 'Lieu', loop: 'Une zone ne peut pas être dans elle-même.' },
+  { notFound: 'Lieu', missingParent: 'Lieu' },
   {
     parse: async (input, current) => {
       const data = parseInput(placeSchema, input);

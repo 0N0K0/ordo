@@ -9,7 +9,7 @@ import { commentColumn } from '../../comments/components/comment-column';
 import type { CatalogItem } from '../api/catalog';
 import type { RecurringInvoice } from '../api/documents';
 import type { OverdueInvoice } from '../api/tracking';
-import { DOCUMENT_TYPE_LABELS } from '../lib/labels';
+import { DOCUMENT_TYPE_LABELS, LINE_KIND_LABELS } from '../lib/labels';
 import type { BillableTime } from '../lib/time-lines';
 
 /** States of a recurring invoice, changed in place: active green, paused gray. */
@@ -18,10 +18,13 @@ export const RECURRING_STATES: ColumnState<'active' | 'paused'>[] = [
   { id: 'paused', label: 'En pause', color: 'gray' },
 ];
 
-/** Natures of an item of the catalogue, changed in place: a service blue, a disbursement grape (as its badge by its name). */
+/**
+ * Natures of an item of the catalogue, changed in place (column, panel): an item or service blue, a disbursement grape
+ * (as its badge by its name); named as the kinds of a line.
+ */
 export const CATALOG_KINDS: ColumnState<'ITEM' | 'DISBURSEMENT'>[] = [
-  { id: 'ITEM', label: 'Prestation', color: 'blue' },
-  { id: 'DISBURSEMENT', label: 'Débours', color: 'grape' },
+  { id: 'ITEM', label: LINE_KIND_LABELS.ITEM, color: 'blue' },
+  { id: 'DISBURSEMENT', label: LINE_KIND_LABELS.DISBURSEMENT, color: 'grape' },
 ];
 
 /** Columns of the overdue invoices. */

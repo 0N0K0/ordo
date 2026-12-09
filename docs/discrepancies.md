@@ -194,10 +194,7 @@ Un même concept nommé de deux façons ([Glossaire](glossary.md)).
 - **« Compte mail » / « Boîte mail » :** l’interface dit « Boîte mail » (`features/mail/components/MailAccountsManager.tsx`), [Nommage](business-rules/cross-cutting/naming.md) « Compte mail ».
 - **Moyen de paiement :** « Mode de règlement » d’un document comptable (`paymentMethods`, `features/accounting/components/DocumentEditor.tsx`) et « Moyen de paiement » de la trésorerie (`TreasuryPaymentMethod`) : deux notions proches, deux mots.
 - **« participants » :** la documentation des personnes dit « participants » pour les assignés d’un évènement (`docs/business-rules/cross-cutting/people.md`), l’interface « Assignés ».
-- **État d’un élément de liste à cocher :** « Fait » (colonne), « faits » (en-tête), « Collecté » / « À collecter » (états et groupes) (`use-sheet-columns.tsx`, `ChecklistPanel.tsx`).
-- **Type `ITEM` d’une ligne :** « Article » (`DocumentLinesEditor.tsx`), « Prestation » (`accounting-columns.tsx`), « Produit ou service » (`CatalogPanel.tsx`, « produit » évité par le [Glossaire](glossary.md)).
-- **`mailMessageId` :** l’en-tête Message-ID (texte) sur `Comment`, une clé étrangère vers `MailMessage.id` sur `Attachment` (`schema.prisma`).
-- **Boucles et arbre :** « Ce lien créerait un blocage circulaire. » (tâches) et « Ces dépendances forment une boucle. » (routines) ; « placée sous l’une de ses sous-tâches » (tâches), « rangée sous elle-même » (routines, listes), « placée sous elle-même ou sous l’une de ses sous-catégories » (catégories de l’agenda) (`services/tasks/tasks.ts`, `services/routines/routines.ts`, `services/calendar/calendar-categories.ts`).
+- **Message d’arbre des dossiers :** un dossier de mails ou de la bibliothèque mis sous lui-même ou sous un de ses sous-dossiers a son propre message (« Un dossier ne peut pas aller dans lui-même ou dans un de ses sous-dossiers. », « … ni dans l’un de ses sous-dossiers. »), pas `TREE_LOOP_MESSAGE` (`services/mail/organize.ts`, `services/library/library.ts`).
 - **Exceptions d’une routine :** `Routine.moves`, `removeRoutineMove`, `useRoutineMove` ; `exceptions` ailleurs (alarmes, créneaux, éphémérides) et dans le [Glossaire](glossary.md).
 
 ## Sens des dépendances

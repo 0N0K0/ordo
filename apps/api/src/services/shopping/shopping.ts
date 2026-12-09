@@ -175,7 +175,7 @@ type ParsedCategory = ReturnType<typeof shoppingCategorySchema.parse>;
  */
 const categories = treeListService<CategoryWithLists, ParsedCategory, ShoppingCategoryInput>(
   'shoppingCategory',
-  { notFound: 'Catégorie', missingParent: 'Catégorie parente', loop: 'Une catégorie ne peut pas être rangée sous elle-même.' },
+  { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
   {
     include: { baseLists: { select: { id: true } } },
     async parse(input, current) {

@@ -6,7 +6,7 @@ import { parseInput } from '../../graphql/errors';
 /** Categories of the events, in a tree; a deleted one's sub-categories go up a level, its events only lose it. */
 const categories = treeListService<CalendarCategory, CalendarCategoryFormValues>(
   'calendarCategory',
-  { notFound: 'Catégorie', missingParent: 'Catégorie parente', loop: 'Une catégorie ne peut pas être placée sous elle-même ou sous l’une de ses sous-catégories.' },
+  { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
   {
     parse: (input) => parseInput(calendarCategoryFormSchema, input),
     moveInput: (category, parentId) => ({ label: category.label, color: category.color, parentId }),

@@ -89,10 +89,7 @@ function CatalogItemForm({ item, onDone }: { item?: CatalogItem; onDone: () => v
             {item && !readOnly && <SaveStatus saving={saving} />}
             <LabelField data-autofocus={item ? undefined : true} {...form.getInputProps('label')} />
             <SegmentedControl
-              data={[
-                { value: 'ITEM', label: 'Produit ou service' },
-                { value: 'DISBURSEMENT', label: 'Débours' },
-              ]}
+              data={CATALOG_KINDS.map(({ id, label }) => ({ value: id, label }))}
               {...form.getInputProps('kind')}
               onChange={(kind) => form.setValues({ kind: kind as CatalogItemInput['kind'], ...(kind === 'DISBURSEMENT' && { vatRate: 0, unit: 'FLAT' }) })}
             />

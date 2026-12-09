@@ -110,7 +110,7 @@ describe('reading of a table of tasks (CSV)', () => {
       { line: 4, key: '1.003', message: 'Dépend de : « 1.008 » absente du tableau.' },
       { line: 4, key: '1.003', message: 'Relative à : une tâche ne peut pas être liée à elle-même.' },
       { line: 5, key: '1.004', message: 'La tâche parente « 1.005 » doit précéder sa sous-tâche dans le tableau.' },
-      { line: 7, key: '1.006', message: 'Dépend de : « 1.005 » : ce lien créerait un blocage circulaire.' },
+      { line: 7, key: '1.006', message: 'Dépend de : « 1.005 » : Ce lien créerait une boucle.' },
       { line: 8, key: null, message: 'ID manquant.' },
       { line: 9, key: '1.007', message: 'Tâche : Le libellé est requis.' },
       { line: 9, key: '1.007', message: 'Description : Texte trop long.' },

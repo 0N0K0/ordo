@@ -1054,8 +1054,8 @@ model Comment {
   relation           TreasuryRelation?   @relation(fields: [relationId], references: [id], onDelete: Cascade)
   libraryDocumentId  String?
   libraryDocument    LibraryDocument?    @relation(fields: [libraryDocumentId], references: [id], onDelete: Cascade)
-  /// Message-ID header of the mail (without angle brackets).
-  mailMessageId      String?
+  /// Message-ID header of the mail (without angle brackets); no foreign key: the mail stays on its server.
+  mailHeaderId       String?
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId        String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -1076,7 +1076,7 @@ model Comment {
   @@index([budgetId])
   @@index([relationId])
   @@index([libraryDocumentId])
-  @@index([mailMessageId])
+  @@index([mailHeaderId])
   @@index([workspaceId])
 }
 
@@ -2162,7 +2162,7 @@ model AccountingDocument {
 }
 
 enum AccountingLineKind {
-  /// Product or service.
+  /// Item or service (« Article ou prestation »).
   ITEM
   /// Expense paid on behalf of the client, re-invoiced without VAT or margin.
   DISBURSEMENT
@@ -2235,7 +2235,7 @@ model RecurringInvoice {
   @@index([workspaceId])
 }
 
-/// Product or service of the catalogue: default label, description, unit, price and VAT of a line.
+/// Item or service of the catalogue: default label, description, unit, price and VAT of a line.
 model CatalogItem {
   id          String             @id @default(cuid())
   /// Item or disbursement.

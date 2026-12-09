@@ -1,5 +1,5 @@
 import { modelDelegate } from './delegate';
-import { ancestorsOf, isUnderOrSelf, lineageOf, mapById, subtreeOf } from '@ordo/shared';
+import { ancestorsOf, isUnderOrSelf, lineageOf, mapById, subtreeOf, TREE_LOOP_MESSAGE } from '@ordo/shared';
 import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { fieldError, notFound, orNotFound } from '../../graphql/errors';
@@ -23,23 +23,24 @@ interface TreeDelegate {
 const delegate = (model: OrderedModel) => modelDelegate<TreeDelegate>(model);
 
 /**
- * Checks the parent of an item of a tree: it exists, and is not the item itself nor one of its descendants.
+ * Checks the parent of an item of a tree: it exists, and is not the item itself nor one of its descendants
+ * (`TREE_LOOP_MESSAGE`).
  * @param {OrderedModel} model Model.
  * @param {string | null | undefined} parentId Parent chosen (none: nothing to check).
  * @param {string | null | undefined} id Item placed (none: a new one).
- * @param {{ missing: string, loop: string, field?: string }} messages Name of the missing parent (« Catégorie parente »), message of a loop, field of the error (default « parentId »).
+ * @param {{ missing: string, field?: string }} messages Name of the missing parent (« Catégorie parente »), field of the error (default « parentId »).
  * @returns {Promise<void>}
  */
 export async function assertTreeParent(
   model: OrderedModel,
   parentId: string | null | undefined,
   id: string | null | undefined,
-  messages: { missing: string; loop: string; field?: string },
+  messages: { missing: string; field?: string },
 ): Promise<void> {
   if (!parentId) return;
   const parentOf = new Map((await delegate(model).findMany({ select: { id: true, parentId: true } })).map((item) => [item.id, item.parentId]));
   if (!parentOf.has(parentId)) throw notFound(messages.missing);
-  if (id && isUnderOrSelf(parentOf, parentId, id)) throw fieldError(messages.field ?? 'parentId', messages.loop);
+  if (id && isUnderOrSelf(parentOf, parentId, id)) throw fieldError(messages.field ?? 'parentId', TREE_LOOP_MESSAGE);
 }
 
 /**
@@ -146,8 +147,6 @@ export interface TreeListMessages {
   notFound: string;
   /** Name of a missing parent (« Catégorie parente »). */
   missingParent: string;
-  /** Message of an item placed under itself or one of its descendants. */
-  loop: string;
 }
 
 /** What differs from one tree to another. */
@@ -205,7 +204,7 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
   const parse = async (input: unknown, current: T | null): Promise<D> => {
     const data = await hooks.parse(input, current);
     const parentId = data.parentId ?? null;
-    await assertTreeParent(model, parentId, current?.id, { missing: messages.missingParent, loop: messages.loop });
+    await assertTreeParent(model, parentId, current?.id, { missing: messages.missingParent });
     // An archived item takes no new child (those already there stay).
     await assertNotArchived(model, parentId, { keep: current?.parentId, field: 'parentId' });
     return data;
