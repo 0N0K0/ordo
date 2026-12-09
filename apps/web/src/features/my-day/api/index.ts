@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { graphql } from '../../../graphql';
 import { execute } from '../../../api/graphql-client';
-import { useInvalidatingMutation } from '../../../api/mutation';
+import { objectPatchOptions, useInvalidatingMutation } from '../../../api/mutation';
 import { onMutationError } from '../../../lib/notify';
 
 graphql(`
@@ -26,7 +26,7 @@ const MyDaySettingsDocument = graphql(`
 `);
 
 const UpdateMyDaySettingsDocument = graphql(`
-  mutation UpdateMyDaySettings($input: MyDaySettingsInput!) {
+  mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {
     updateMyDaySettings(input: $input) {
       ...MyDaySettingsFields
     }
@@ -48,23 +48,32 @@ export function useMyDaySettings() {
   });
 }
 
-/**
- * Saves the settings of « Ma journée » of the user in the current workspace, as a whole: shown at once, put back as they
- * were when the save fails (the caller tells the error). Saves made in a row wait for each other: one a newer one waits
- * behind is not sent (the newer one holds it), and the settings are read again after the last only.
- * @returns {UseMutationResult<MyDaySettings, Error, MyDaySettings>} Mutation state.
- */
-export function useSaveMyDaySettings() {
-  return useInvalidatingMutation(async (input: MyDaySettings): Promise<MyDaySettings> => readMyDaySettings((await execute(UpdateMyDaySettingsDocument, { input })).updateMyDaySettings), {
-    invalidate: [myDaySettingsKey],
-    optimistic: (queryClient, input) => queryClient.setQueryData(myDaySettingsKey, input),
-    background: true,
-    queue: { id: 'my-day-settings', superseded: (input) => input },
-  });
-}
-
 /** Settings of a user who chose none. */
 const NO_SETTINGS: MyDaySettings = readMyDaySettings(null);
+
+/**
+ * Saves the settings of « Ma journée » of the user in the current workspace that changed (a patch: the other fields
+ * stay as saved): shown at once over those of the cache (`objectPatchOptions`); when the last of the saves made in a
+ * row fails, the fields it sent put back as they were before the first of them (the caller tells the error). Saves
+ * made in a row are sent one after the other, each with its own fields, and the settings are read again after the
+ * last only.
+ * @returns {UseMutationResult<MyDaySettings, Error, Partial<MyDaySettings>>} Mutation state.
+ */
+export function useSaveMyDaySettings() {
+  return useInvalidatingMutation(
+    async (input: Partial<MyDaySettings>): Promise<MyDaySettings> => readMyDaySettings((await execute(UpdateMyDaySettingsDocument, { input })).updateMyDaySettings),
+    {
+      invalidate: [myDaySettingsKey],
+      ...objectPatchOptions<MyDaySettings, MyDaySettings>(
+        myDaySettingsKey,
+        (settings) => settings,
+        (_settings, changed) => changed,
+      ),
+      background: true,
+      queue: { id: 'my-day-settings' },
+    },
+  );
+}
 
 /** A change of the settings: the fields changed, or how to change them from the settings as they are. */
 export type MyDaySettingsChange = Partial<MyDaySettings> | ((current: MyDaySettings) => Partial<MyDaySettings>);
@@ -72,8 +81,8 @@ export type MyDaySettingsChange = Partial<MyDaySettings> | ((current: MyDaySetti
 /**
  * Settings of « Ma journée » as the page shows them, and their change: a change is shown at once (the filters typed in
  * stay as typed) and builds on the one made just before, even while it is being saved, so that quick changes are all
- * kept; the whole set is saved (`useSaveMyDaySettings`), a failure of the last change told by a toast and the settings
- * saved shown again. Nothing changes before the saved settings are loaded (`ready`).
+ * kept; only the fields changed are saved (`useSaveMyDaySettings`), each failure told by a toast and, once the last
+ * change is saved or refused, the settings saved shown again. Nothing changes before the saved settings are loaded (`ready`).
  * @returns {{ query: UseQueryResult<MyDaySettings>, ready: boolean, settings: MyDaySettings, change: (change: MyDaySettingsChange) => void }} Settings saved (query), loaded, shown, and their change.
  */
 export function useMyDaySettingsState() {
@@ -92,7 +101,8 @@ export function useMyDaySettingsState() {
     // Not loaded yet: a change would save the defaults over the settings saved.
     if (!query.data && !latest.current) return;
     const current = latest.current ?? queryClient.getQueryData<MyDaySettings>(myDaySettingsKey) ?? NO_SETTINGS;
-    const next = { ...current, ...(typeof asked === 'function' ? asked(current) : asked) };
+    const changed = typeof asked === 'function' ? asked(current) : asked;
+    const next = { ...current, ...changed };
     latest.current = next;
     setWanted(next);
     /**
@@ -104,9 +114,8 @@ export function useMyDaySettingsState() {
       latest.current = null;
       setWanted(null);
     };
-    void mutateAsync(next).then(settle, (error: Error) => {
-      // A newer change waiting sends this one too: only the failure of the last one asked is told.
-      if (latest.current !== next) return;
+    void mutateAsync(changed).then(settle, (error: Error) => {
+      // Each change sends its own fields: a failure is told even while a newer one waits (it does not send them).
       settle();
       onMutationError(error);
     });

@@ -205,9 +205,11 @@ export type ArchivableKind =
   | 'TREASURY_RELATION'
   | 'WORK_SCHEDULE';
 
-export type BirthdayLookInput = {
+/** Changes of the birthdays display (omitted fields unchanged; a null leaves « shown » unchanged, but clears the color). */
+export type BirthdayLookPatch = {
+  /** Null: none (the gray of the éphémérides). */
   color?: string | null | undefined;
-  shown: boolean;
+  shown?: boolean | null | undefined;
 };
 
 /** Omitted fields are left unchanged; null clears a field. */
@@ -598,13 +600,15 @@ export type DeadTimeInput = {
   ringtone?: string | null | undefined;
 };
 
-export type DefaultScheduleKindInput = {
+/** Changes of the schedules without kind (omitted fields unchanged; a null leaves a field unchanged, but clears the color). */
+export type DefaultScheduleKindPatch = {
+  /** Null: none (the green of working hours). */
   color?: string | null | undefined;
-  dayBar: boolean;
-  dayDisplay: string;
+  dayBar?: boolean | null | undefined;
+  dayDisplay?: string | null | undefined;
   /** Empty: "Travail". */
-  label: string;
-  monthDisplay: string;
+  label?: string | null | undefined;
+  monthDisplay?: string | null | undefined;
 };
 
 export type DiscountType =
@@ -905,14 +909,14 @@ export type MilestoneUpdateInput = {
   label?: string | null | undefined;
 };
 
-/** Settings of « Ma journée », saved as a whole, read as a view of the agenda (a field invalid takes its default). */
-export type MyDaySettingsInput = {
-  filters: unknown;
-  hiddenCalendarIds: Array<string>;
-  hiddenScheduleIds: Array<string>;
-  routines: boolean;
-  schedules: boolean;
-  tasks: boolean;
+/** Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default). */
+export type MyDaySettingsPatch = {
+  filters?: unknown;
+  hiddenCalendarIds?: Array<string> | null | undefined;
+  hiddenScheduleIds?: Array<string> | null | undefined;
+  routines?: boolean | null | undefined;
+  schedules?: boolean | null | undefined;
+  tasks?: boolean | null | undefined;
 };
 
 /** Kind of notification a workspace can give while another one is open. */
@@ -3084,14 +3088,14 @@ export type SubscribeScheduleKindMutationVariables = Exact<{
 export type SubscribeScheduleKindMutation = { subscribeScheduleKind: boolean };
 
 export type SaveDefaultScheduleKindMutationVariables = Exact<{
-  input: DefaultScheduleKindInput;
+  input: DefaultScheduleKindPatch;
 }>;
 
 
 export type SaveDefaultScheduleKindMutation = { saveDefaultScheduleKind: { label: string } };
 
 export type SaveBirthdayLookMutationVariables = Exact<{
-  input: BirthdayLookInput;
+  input: BirthdayLookPatch;
 }>;
 
 
@@ -4208,7 +4212,7 @@ export type MyDaySettingsQueryVariables = Exact<{ [key: string]: never; }>;
 export type MyDaySettingsQuery = { myDaySettings: { tasks: boolean, routines: boolean, schedules: boolean, hiddenCalendarIds: Array<string>, hiddenScheduleIds: Array<string>, filters: unknown } };
 
 export type UpdateMyDaySettingsMutationVariables = Exact<{
-  input: MyDaySettingsInput;
+  input: MyDaySettingsPatch;
 }>;
 
 
@@ -9098,14 +9102,14 @@ export const SubscribeScheduleKindDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<SubscribeScheduleKindMutation, SubscribeScheduleKindMutationVariables>;
 export const SaveDefaultScheduleKindDocument = new TypedDocumentString(`
-    mutation SaveDefaultScheduleKind($input: DefaultScheduleKindInput!) {
+    mutation SaveDefaultScheduleKind($input: DefaultScheduleKindPatch!) {
   saveDefaultScheduleKind(input: $input) {
     label
   }
 }
     `) as unknown as TypedDocumentString<SaveDefaultScheduleKindMutation, SaveDefaultScheduleKindMutationVariables>;
 export const SaveBirthdayLookDocument = new TypedDocumentString(`
-    mutation SaveBirthdayLook($input: BirthdayLookInput!) {
+    mutation SaveBirthdayLook($input: BirthdayLookPatch!) {
   saveBirthdayLook(input: $input) {
     shown
   }
@@ -10847,7 +10851,7 @@ export const MyDaySettingsDocument = new TypedDocumentString(`
   filters
 }`) as unknown as TypedDocumentString<MyDaySettingsQuery, MyDaySettingsQueryVariables>;
 export const UpdateMyDaySettingsDocument = new TypedDocumentString(`
-    mutation UpdateMyDaySettings($input: MyDaySettingsInput!) {
+    mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {
   updateMyDaySettings(input: $input) {
     ...MyDaySettingsFields
   }

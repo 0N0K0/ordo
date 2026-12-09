@@ -144,8 +144,8 @@ type Documents = {
     "\n  mutation UpdateScheduleType($id: ID!, $input: ScheduleTypePatch!, $confirmLoss: Boolean) {\n    updateScheduleType(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n": typeof types.UpdateScheduleTypeDocument,
     "\n  mutation DeleteScheduleType($id: ID!, $confirmLoss: Boolean) {\n    deleteScheduleType(id: $id, confirmLoss: $confirmLoss)\n  }\n": typeof types.DeleteScheduleTypeDocument,
     "\n  mutation SubscribeScheduleKind($workspaceId: ID!, $typeId: ID) {\n    subscribeScheduleKind(workspaceId: $workspaceId, typeId: $typeId)\n  }\n": typeof types.SubscribeScheduleKindDocument,
-    "\n  mutation SaveDefaultScheduleKind($input: DefaultScheduleKindInput!) {\n    saveDefaultScheduleKind(input: $input) {\n      label\n    }\n  }\n": typeof types.SaveDefaultScheduleKindDocument,
-    "\n  mutation SaveBirthdayLook($input: BirthdayLookInput!) {\n    saveBirthdayLook(input: $input) {\n      shown\n    }\n  }\n": typeof types.SaveBirthdayLookDocument,
+    "\n  mutation SaveDefaultScheduleKind($input: DefaultScheduleKindPatch!) {\n    saveDefaultScheduleKind(input: $input) {\n      label\n    }\n  }\n": typeof types.SaveDefaultScheduleKindDocument,
+    "\n  mutation SaveBirthdayLook($input: BirthdayLookPatch!) {\n    saveBirthdayLook(input: $input) {\n      shown\n    }\n  }\n": typeof types.SaveBirthdayLookDocument,
     "\n  mutation SetScheduleSubscriptionLook($workspaceId: ID!, $typeId: ID, $input: ScheduleSubscriptionLookInput!) {\n    setScheduleSubscriptionLook(workspaceId: $workspaceId, typeId: $typeId, input: $input)\n  }\n": typeof types.SetScheduleSubscriptionLookDocument,
     "\n  mutation SetScheduleSubscriptionUnavailable($workspaceId: ID!, $typeId: ID, $unavailable: Boolean!, $confirmLoss: Boolean) {\n    setScheduleSubscriptionUnavailable(workspaceId: $workspaceId, typeId: $typeId, unavailable: $unavailable, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetScheduleSubscriptionUnavailableDocument,
     "\n  mutation UnsubscribeScheduleKind($workspaceId: ID!, $typeId: ID) {\n    unsubscribeScheduleKind(workspaceId: $workspaceId, typeId: $typeId)\n  }\n": typeof types.UnsubscribeScheduleKindDocument,
@@ -299,7 +299,7 @@ type Documents = {
     "\n  query WatchedUnreadMails($accountId: ID!) {\n    mailMessages(accountId: $accountId, folder: \"INBOX\", page: 0, unread: true) {\n      messages {\n        uid\n        subject\n        from {\n          name\n          address\n        }\n      }\n    }\n  }\n": typeof types.WatchedUnreadMailsDocument,
     "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n": typeof types.MyDaySettingsFieldsFragmentDoc,
     "\n  query MyDaySettings {\n    myDaySettings {\n      ...MyDaySettingsFields\n    }\n  }\n": typeof types.MyDaySettingsDocument,
-    "\n  mutation UpdateMyDaySettings($input: MyDaySettingsInput!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n": typeof types.UpdateMyDaySettingsDocument,
+    "\n  mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n": typeof types.UpdateMyDaySettingsDocument,
     "\n  fragment ClientFields on Client {\n    id\n    name\n    iconUrl\n    color\n    position\n    favorite\n    archived\n  }\n": typeof types.ClientFieldsFragmentDoc,
     "\n  fragment LabelFields on ProjectCategory {\n    id\n    archived\n    label\n    color\n    position\n    iconUrl\n  }\n": typeof types.LabelFieldsFragmentDoc,
     "\n  fragment ProjectStatusFields on ProjectStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": typeof types.ProjectStatusFieldsFragmentDoc,
@@ -695,8 +695,8 @@ const documents: Documents = {
     "\n  mutation UpdateScheduleType($id: ID!, $input: ScheduleTypePatch!, $confirmLoss: Boolean) {\n    updateScheduleType(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      id\n    }\n  }\n": types.UpdateScheduleTypeDocument,
     "\n  mutation DeleteScheduleType($id: ID!, $confirmLoss: Boolean) {\n    deleteScheduleType(id: $id, confirmLoss: $confirmLoss)\n  }\n": types.DeleteScheduleTypeDocument,
     "\n  mutation SubscribeScheduleKind($workspaceId: ID!, $typeId: ID) {\n    subscribeScheduleKind(workspaceId: $workspaceId, typeId: $typeId)\n  }\n": types.SubscribeScheduleKindDocument,
-    "\n  mutation SaveDefaultScheduleKind($input: DefaultScheduleKindInput!) {\n    saveDefaultScheduleKind(input: $input) {\n      label\n    }\n  }\n": types.SaveDefaultScheduleKindDocument,
-    "\n  mutation SaveBirthdayLook($input: BirthdayLookInput!) {\n    saveBirthdayLook(input: $input) {\n      shown\n    }\n  }\n": types.SaveBirthdayLookDocument,
+    "\n  mutation SaveDefaultScheduleKind($input: DefaultScheduleKindPatch!) {\n    saveDefaultScheduleKind(input: $input) {\n      label\n    }\n  }\n": types.SaveDefaultScheduleKindDocument,
+    "\n  mutation SaveBirthdayLook($input: BirthdayLookPatch!) {\n    saveBirthdayLook(input: $input) {\n      shown\n    }\n  }\n": types.SaveBirthdayLookDocument,
     "\n  mutation SetScheduleSubscriptionLook($workspaceId: ID!, $typeId: ID, $input: ScheduleSubscriptionLookInput!) {\n    setScheduleSubscriptionLook(workspaceId: $workspaceId, typeId: $typeId, input: $input)\n  }\n": types.SetScheduleSubscriptionLookDocument,
     "\n  mutation SetScheduleSubscriptionUnavailable($workspaceId: ID!, $typeId: ID, $unavailable: Boolean!, $confirmLoss: Boolean) {\n    setScheduleSubscriptionUnavailable(workspaceId: $workspaceId, typeId: $typeId, unavailable: $unavailable, confirmLoss: $confirmLoss)\n  }\n": types.SetScheduleSubscriptionUnavailableDocument,
     "\n  mutation UnsubscribeScheduleKind($workspaceId: ID!, $typeId: ID) {\n    unsubscribeScheduleKind(workspaceId: $workspaceId, typeId: $typeId)\n  }\n": types.UnsubscribeScheduleKindDocument,
@@ -850,7 +850,7 @@ const documents: Documents = {
     "\n  query WatchedUnreadMails($accountId: ID!) {\n    mailMessages(accountId: $accountId, folder: \"INBOX\", page: 0, unread: true) {\n      messages {\n        uid\n        subject\n        from {\n          name\n          address\n        }\n      }\n    }\n  }\n": types.WatchedUnreadMailsDocument,
     "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n": types.MyDaySettingsFieldsFragmentDoc,
     "\n  query MyDaySettings {\n    myDaySettings {\n      ...MyDaySettingsFields\n    }\n  }\n": types.MyDaySettingsDocument,
-    "\n  mutation UpdateMyDaySettings($input: MyDaySettingsInput!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n": types.UpdateMyDaySettingsDocument,
+    "\n  mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n": types.UpdateMyDaySettingsDocument,
     "\n  fragment ClientFields on Client {\n    id\n    name\n    iconUrl\n    color\n    position\n    favorite\n    archived\n  }\n": types.ClientFieldsFragmentDoc,
     "\n  fragment LabelFields on ProjectCategory {\n    id\n    archived\n    label\n    color\n    position\n    iconUrl\n  }\n": types.LabelFieldsFragmentDoc,
     "\n  fragment ProjectStatusFields on ProjectStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": types.ProjectStatusFieldsFragmentDoc,
@@ -1636,11 +1636,11 @@ export function graphql(source: "\n  mutation SubscribeScheduleKind($workspaceId
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SaveDefaultScheduleKind($input: DefaultScheduleKindInput!) {\n    saveDefaultScheduleKind(input: $input) {\n      label\n    }\n  }\n"): typeof import('./graphql').SaveDefaultScheduleKindDocument;
+export function graphql(source: "\n  mutation SaveDefaultScheduleKind($input: DefaultScheduleKindPatch!) {\n    saveDefaultScheduleKind(input: $input) {\n      label\n    }\n  }\n"): typeof import('./graphql').SaveDefaultScheduleKindDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation SaveBirthdayLook($input: BirthdayLookInput!) {\n    saveBirthdayLook(input: $input) {\n      shown\n    }\n  }\n"): typeof import('./graphql').SaveBirthdayLookDocument;
+export function graphql(source: "\n  mutation SaveBirthdayLook($input: BirthdayLookPatch!) {\n    saveBirthdayLook(input: $input) {\n      shown\n    }\n  }\n"): typeof import('./graphql').SaveBirthdayLookDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2256,7 +2256,7 @@ export function graphql(source: "\n  query MyDaySettings {\n    myDaySettings {\
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation UpdateMyDaySettings($input: MyDaySettingsInput!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n"): typeof import('./graphql').UpdateMyDaySettingsDocument;
+export function graphql(source: "\n  mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n"): typeof import('./graphql').UpdateMyDaySettingsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

@@ -7,6 +7,7 @@ import { ByWorkspace } from './ByWorkspace';
 
 import { DEFAULT_SCHEDULE_KIND_LABEL, EVERYDAY_CONTEXT, foreignSlotKind, readScheduleDisplay, type ScheduleDisplay } from '@ordo/shared';
 import { SettingsList } from '../../../components/settings/SettingsList';
+import { changedInput } from '../../../components/settings/settings-api';
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react';
 import { type ReactNode, useState } from 'react';
 import { ON_ERROR } from '../../../lib/notify';
@@ -85,15 +86,15 @@ function DefaultScheduleKind() {
   const { saveDefaultKind } = useWorkScheduleMutations();
   const { data: defaultKind } = useDefaultScheduleKind();
   if (!defaultKind) return null;
-  const current = { label: defaultKind.label, color: defaultKind.color, ...readScheduleDisplay(defaultKind) };
+  const display = readScheduleDisplay(defaultKind);
   return (
     <KindLookSettings
       title="Créneaux sans type"
       of="des créneaux sans type"
       colorPlaceholder="Vert"
       color={defaultKind.color}
-      onColor={(color) => saveDefaultKind.mutate({ ...current, color }, ON_ERROR)}
-      display={{ name: defaultKind.label, value: defaultKind, onChange: (display) => saveDefaultKind.mutate({ ...current, ...display }, ON_ERROR) }}
+      onColor={(color) => saveDefaultKind.mutate({ color }, ON_ERROR)}
+      display={{ name: defaultKind.label, value: defaultKind, onChange: (next) => saveDefaultKind.mutate(changedInput(next, display), ON_ERROR) }}
     >
       <TextInput
         key={defaultKind.label}
@@ -108,7 +109,7 @@ function DefaultScheduleKind() {
             Par défaut
           </Badge>
         }
-        onBlur={(event) => event.currentTarget.value.trim() !== defaultKind.label && saveDefaultKind.mutate({ ...current, label: event.currentTarget.value }, ON_ERROR)}
+        onBlur={(event) => event.currentTarget.value.trim() !== defaultKind.label && saveDefaultKind.mutate({ label: event.currentTarget.value }, ON_ERROR)}
       />
     </KindLookSettings>
   );
@@ -130,14 +131,14 @@ function BirthdayLookSettings() {
       of="des anniversaires"
       colorPlaceholder="Gris"
       color={look.color}
-      onColor={(color) => saveBirthdayLook.mutate({ shown: look.shown, color }, ON_ERROR)}
+      onColor={(color) => saveBirthdayLook.mutate({ color }, ON_ERROR)}
     >
       <Switch
         size="xs"
         style={{ flex: 1 }}
         label="Afficher dans l’agenda"
         checked={look.shown}
-        onChange={(event) => saveBirthdayLook.mutate({ color: look.color, shown: event.currentTarget.checked }, ON_ERROR)}
+        onChange={(event) => saveBirthdayLook.mutate({ shown: event.currentTarget.checked }, ON_ERROR)}
       />
     </KindLookSettings>
   );

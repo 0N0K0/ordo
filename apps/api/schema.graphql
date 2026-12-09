@@ -472,9 +472,13 @@ type BirthdayLook {
   shown: Boolean!
 }
 
-input BirthdayLookInput {
+"""
+Changes of the birthdays display (omitted fields unchanged; a null leaves « shown » unchanged, but clears the color).
+"""
+input BirthdayLookPatch {
+  """Null: none (the gray of the éphémérides)."""
   color: String
-  shown: Boolean!
+  shown: Boolean
 }
 
 """
@@ -1532,14 +1536,18 @@ type DefaultScheduleKind {
   monthDisplay: String!
 }
 
-input DefaultScheduleKindInput {
+"""
+Changes of the schedules without kind (omitted fields unchanged; a null leaves a field unchanged, but clears the color).
+"""
+input DefaultScheduleKindPatch {
+  """Null: none (the green of working hours)."""
   color: String
-  dayBar: Boolean!
-  dayDisplay: String!
+  dayBar: Boolean
+  dayDisplay: String
 
   """Empty: "Travail"."""
-  label: String!
-  monthDisplay: String!
+  label: String
+  monthDisplay: String
 }
 
 enum DiscountType {
@@ -3330,8 +3338,16 @@ type Mutation {
   Records that the end of a timer rang (its ring goes on as an AlarmRing): it no longer shows. False when not recorded: not running, not ended yet for the server (a few seconds of clock gap allowed), already rung or cancelled.
   """
   ringCountdown(id: ID!): Boolean!
-  saveBirthdayLook(input: BirthdayLookInput!): BirthdayLook!
-  saveDefaultScheduleKind(input: DefaultScheduleKindInput!): DefaultScheduleKind!
+
+  """
+  Changes some fields of the birthdays display (shown, color); gives it back as saved.
+  """
+  saveBirthdayLook(input: BirthdayLookPatch!): BirthdayLook!
+
+  """
+  Changes some fields of the schedules without kind (label, color, display); gives them back as saved.
+  """
+  saveDefaultScheduleKind(input: DefaultScheduleKindPatch!): DefaultScheduleKind!
 
   """Links a project to a board, or changes the settings of its link."""
   saveGithubLink(input: GithubLinkInput!, projectId: ID!): Boolean!
@@ -3799,9 +3815,9 @@ type Mutation {
   updateMilestone(id: ID!, input: MilestoneUpdateInput!): Milestone!
 
   """
-  Saves the settings of « Ma journée » of the user in the current workspace.
+  Changes some of the settings of « Ma journée » of the user in the current workspace; gives them back as saved.
   """
-  updateMyDaySettings(input: MyDaySettingsInput!): MyDaySettings!
+  updateMyDaySettings(input: MyDaySettingsPatch!): MyDaySettings!
 
   """
   Changes some fields of a place or a zone, checked as the whole place (refused when archived, or under a new parent archived); under another parent, it goes last.
@@ -4031,15 +4047,15 @@ type MyDaySettings {
 }
 
 """
-Settings of « Ma journée », saved as a whole, read as a view of the agenda (a field invalid takes its default).
+Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default).
 """
-input MyDaySettingsInput {
-  filters: JSON!
-  hiddenCalendarIds: [String!]!
-  hiddenScheduleIds: [String!]!
-  routines: Boolean!
-  schedules: Boolean!
-  tasks: Boolean!
+input MyDaySettingsPatch {
+  filters: JSON
+  hiddenCalendarIds: [String!]
+  hiddenScheduleIds: [String!]
+  routines: Boolean
+  schedules: Boolean
+  tasks: Boolean
 }
 
 """Kind of notification a workspace can give while another one is open."""
