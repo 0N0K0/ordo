@@ -71,6 +71,8 @@ interface RecurrenceEditorProps {
   weekly?: boolean;
   /** « Ne se répète pas » offered. Optional. Default = true. */
   allowNone?: boolean;
+  /** Frequencies offered (the rule's own always kept). Optional. Default = all. */
+  frequencies?: readonly RecurrenceFrequency[];
   /** The frequency is shown, not changed (the new rule of a series moved keeps its frequency). Optional. Default = false. */
   frequencyLocked?: boolean;
   /**
@@ -101,7 +103,7 @@ interface RecurrenceEditorProps {
  * @param {RecurrenceEditorProps} props Component props.
  * @returns {JSX.Element} Editor.
  */
-export function RecurrenceEditor({ value, onChange, start, withinPortal = true, weekly: weeklyAllowed = true, allowNone = true, frequencyLocked = false, onCommit: commit, duration, limits: otherLimits = null, part = 'all' }: RecurrenceEditorProps) {
+export function RecurrenceEditor({ value, onChange, start, withinPortal = true, weekly: weeklyAllowed = true, allowNone = true, frequencies, frequencyLocked = false, onCommit: commit, duration, limits: otherLimits = null, part = 'all' }: RecurrenceEditorProps) {
   const comboboxProps = { withinPortal };
   const rule = value;
   const limits = stricterLimits(repetitionLimits(duration), otherLimits);
@@ -196,7 +198,7 @@ export function RecurrenceEditor({ value, onChange, start, withinPortal = true, 
       <Group gap="sm" align="flex-end" wrap="wrap">
         <Select
           label="Répétition"
-          data={FREQUENCIES.filter((frequency) => (frequency.value === 'NONE' ? allowNone : !limits || limits.frequencies.includes(frequency.value) || frequency.value === rule?.frequency))}
+          data={FREQUENCIES.filter((frequency) => (frequency.value === 'NONE' ? allowNone : frequency.value === rule?.frequency || ((!limits || limits.frequencies.includes(frequency.value)) && (!frequencies || frequencies.includes(frequency.value)))))}
           error={limitError?.field === 'frequency' ? limitError.message : undefined}
           value={rule?.frequency ?? 'NONE'}
           readOnly={frequencyLocked}

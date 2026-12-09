@@ -7,7 +7,7 @@ import { END_AFTER_START, endsAfter, markdownSchema, optionalLegalText, optional
 import { addDays } from '../dates/days';
 import { fromCents, LOCALE, toCents } from '../core/numbers';
 import { daySchema, startDaySchema } from '../dates/times';
-import { recurrenceSchema } from '../dates/recurrence';
+import { recurrenceSchema, type RecurrenceFrequency } from '../dates/recurrence';
 import { itemExceptionsSchema } from '../dates/rule-exceptions';
 
 export const ACCOUNTING_UNITS = ['UNIT', 'HOUR', 'DAY', 'MONTH', 'FLAT', 'DEPOSIT'] as const;
@@ -399,11 +399,17 @@ export const SENT_VIA_LABELS: Record<SendingChannel, string> = {
 /** Days after an invoice was sent before it may be reminded. */
 export const REMINDER_DELAY_DAYS = 15;
 
+/** Frequencies of a recurring invoice: every month or every year (never every day nor every week). */
+export const RECURRING_INVOICE_FREQUENCIES: readonly RecurrenceFrequency[] = ['MONTHLY', 'YEARLY'];
+
+/** Refusal of a recurring invoice repeated every day or every week. */
+export const RECURRING_INVOICE_FREQUENCY_REFUSAL = 'Une facture récurrente se répète chaque mois ou chaque année.';
+
 /** Schedule of a recurring invoice: its label, repetition, first issue date, active. */
 export const recurringInvoiceSchema = z.object({
   label: requiredText(),
-  /** Its repetition, its rhythm alone. */
-  recurrence: recurrenceSchema,
+  /** Its repetition, its rhythm alone: monthly or yearly. */
+  recurrence: recurrenceSchema.refine((rule) => RECURRING_INVOICE_FREQUENCIES.includes(rule.frequency), { message: RECURRING_INVOICE_FREQUENCY_REFUSAL, path: ['frequency'] }),
   /**
    * Exceptions of its repetition, kept with it (never in its rule): « supprimée », « annulée » (nothing issued that day)
    * or « modifiée » (issued on another day, `startDate`); omitted: those it has.

@@ -5,7 +5,6 @@
 ## Incohérences entre le web et l’API
 
 - **Page d'une ancienne version dans la bibliothèque de documents :** ses formulaires affichent le refus « Cette page date d’avant une mise à jour : rechargez-la. » sous leurs champs, sans le toast commun ni son bouton « Recharger » (`formFailureMessage` non utilisé : la bibliothèque sera réécrite). Voir [Erreurs](business-rules/cross-cutting/errors.md#page-dune-ancienne-version).
-- **Factures récurrentes hebdomadaires :** le formulaire (`RecurringForm.tsx`, `weekly={false}`) propose encore « Toutes les semaines » mais sans choix des jours ni des semaines paires / impaires (`RecurrenceEditor`), alors que [Facturation](features/finances/accounting.md) dit « sans hebdomadaire » ; `recurringInvoiceSchema` accepte toute répétition (`packages/shared/src/accounting/accounting-documents.ts`, `services/accounting/recurring-invoices.ts`).
 
 ## Valeur égale à celle du parent
 
