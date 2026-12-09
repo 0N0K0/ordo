@@ -84,7 +84,6 @@ Aucun pour l’instant.
 - Aperçu d’un évènement en lecture (modale) pas encore fait : un clic ouvre le panneau.
 - Rédaction d’un mail dans le panneau latéral (verrouillé), pas comme dans une messagerie connue : viser une fenêtre de rédaction flottante en bas à droite, réductible, agrandissable, plusieurs à la fois, la boîte restant accessible derrière.
 - **Confirmation de suppression d’un projet sans les nombres :** supprimer un projet ou un client avec ses projets (`DeleteDialogs.tsx`) nomme ce qui est emporté (jalons, sprints, lien GitHub, vues, tableaux de bord, ressources, copies de mails, temps rattachés à rien d’autre) sans le chiffrer ([UX](ux.md#annuler-plutôt-que-confirmer) : « chiffre ce qui sera perdu ») : aucune requête de l’API ne donne ces nombres.
-- **Aperçu d’un fichier en modale :** PDF et images ouverts par `openModal` (`features/files/components/open-file.tsx`), hors des deux exceptions de [UX](ux.md).
 - **Alarmes modifiées à deux endroits :** sur place dans leur carte sur la page Alarmes (`AlarmList.tsx`), dans le panneau latéral depuis la cellule « Alarmes » des tâches et la carte chrono de l’accueil (`useAlarmForm`, `extra-cells.tsx`, `ChronoCard.tsx`).
 - **Occurrence d’une alarme :** « Modifier » ne propose jamais « Celle-ci et les suivantes » (`use-alarm-occurrence-menu.tsx`, [Alarmes](features/activities/alarms.md)), sans raison écrite, contre la même question partout ([UX](ux.md)).
 - **Étoile de la vue par défaut :** l’étoile pleine marque aussi la « Vue par défaut » (`components/data-table/views/ViewTabs.tsx`) ; [UX](ux.md) la réserve au favori.
@@ -144,7 +143,6 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Créneaux d’une routine, ancienne forme :** `Routine.scheduleIds` et `excludedScheduleIds`, listes d’identifiants sans clé étrangère (`services/routines/routine-occurrences.ts`).
 - **Minuteurs :** `Countdown.taskId`, `routineId`, `eventId` et `sheetId` sont des identifiants sans clé étrangère (`services/tasks/countdowns.ts`).
 - **`MailSearch.criteria.projectId` :** id de projet dans le JSON des critères (`packages/shared/src/mail/mail.ts`), en plus de `accountIds` et `labelIds`.
-- **`TaskStatusChange.statusId` :** sans clé étrangère, gardé après la suppression du statut (`schema.prisma`) : écart, ou exception à écrire dans [Modèle de données](data-model.md).
 
 ### Position au lieu d’un identifiant
 

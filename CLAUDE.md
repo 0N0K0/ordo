@@ -45,7 +45,7 @@ Every UI change follows `docs/ux.md` (the UX rules, read it before any UI work).
 ## Other rules
 
 - Folder layout: web `features/<feature>/{api,pages,components,hooks,lib}`, web `components/<group>` by role (never by domain; generic bricks named after what they handle — `address`, `comments`, `people`, `recurrence`, `inheritance`, `money` — are kept), `packages/shared/src/<domain>`, `apps/api/src/services/<domain>`.
-- One shared component per UI role; forms in the side panel (`openFormPanel`), except very simple forms (alarms, timers, categories and other settings lists), edited in place in their card or row; modals only for confirmations, except a sub-form of a field opened from the panel (repetition, exceptions, hours) and the read preview of an agenda item (an event, an occurrence of a routine, a task: « Modifier » closes it and opens the panel).
+- One shared component per UI role; forms in the side panel (`openFormPanel`), except very simple forms (alarms, timers, categories and other settings lists), edited in place in their card or row; modals only for confirmations, except a sub-form of a field opened from the panel (repetition, exceptions, hours), the read preview of an agenda item (an event, an occurrence of a routine, a task: « Modifier » closes it and opens the panel), and the read preview of a file (a PDF or an image).
 - Migrations are append-only and must run on PostgreSQL 9.6.
 - JSDoc on every function. Icons: `@phosphor-icons/react`.
 - The documents library (`features/library`, `services/library`) will be rewritten: leave it alone.

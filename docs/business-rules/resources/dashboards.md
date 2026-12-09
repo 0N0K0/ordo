@@ -105,7 +105,7 @@ Source : `packages/shared/src/dashboards/dashboards.ts`.
 
 ### Filtre de tâches (`filter`)
 
-Le filtre de tâches d’un graphique (jeu principal et autres jeux) est celui des vues du tableau des tâches (`tableFilterSchema`), lu tel qu’il est enregistré. Les filtres enregistrés avant que les graphiques filtrent les tâches avec les colonnes du tableau des tâches ont été réécrits par la migration `20261208160000_chart_task_filters_table_words` : champs renommés (`dependsOn` → `blockedBy`, `blocks` → `blocking`, `relatedTo` → `related`, `trackedHours` → `trackedTime`) ; pour `project`, `parent`, `sprint`, les opérateurs `in` / `inTree` devenus `anyOf` et `notIn` devenu `noneOf` ; un sprint relatif (`current`, `previous`, `next`, `past`, `future`) devenu `anyOf` de cette valeur. Une condition sur `title` (l’ancien champ du libellé, que le tableau des tâches n’a plus) est gardée telle quelle et ne filtre rien.
+Le filtre de tâches d’un graphique (jeu principal et autres jeux) est celui des vues du tableau des tâches (`tableFilterSchema`), lu tel qu’il est enregistré. Les filtres enregistrés avant que les graphiques filtrent les tâches avec les colonnes du tableau des tâches ont été réécrits par la migration `20261208160000_chart_task_filters_table_words` : champs renommés (`dependsOn` → `blockedBy`, `blocks` → `blocking`, `relatedTo` → `related`, `trackedHours` → `trackedTime`) ; pour `project`, `parent`, `sprint`, les opérateurs `in` / `inTree` devenus `anyOf` et `notIn` devenu `noneOf` ; un sprint relatif (`current`, `previous`, `next`, `past`, `future`) devenu `anyOf` de cette valeur.
 
 ### Périodes calendaires (`calendarRange`)
 
