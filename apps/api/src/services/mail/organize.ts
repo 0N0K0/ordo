@@ -1,5 +1,5 @@
 import type { ImapFlow, ListResponse } from 'imapflow';
-import { mailFolderNameSchema } from '@ordo/shared';
+import { mailFolderNameSchema, TREE_LOOP_MESSAGE } from '@ordo/shared';
 import { prisma } from '../../db';
 import { assertActive, assertNotArchived } from '../core/archive';
 import type { MailLabel } from '../../generated/prisma/client';
@@ -250,7 +250,7 @@ export async function moveFolder(accountId: string, path: string, parent: string
     if (parent) {
       const destination = folders.find((item) => item.path === parent);
       if (!destination) throw notFound('Dossier de destination');
-      if (parent === path || parent.startsWith(`${path}${folder.delimiter}`)) throw clientError('BAD_USER_INPUT', 'Un dossier ne peut pas aller dans lui-même ou dans un de ses sous-dossiers.');
+      if (parent === path || parent.startsWith(`${path}${folder.delimiter}`)) throw clientError('BAD_USER_INPUT', TREE_LOOP_MESSAGE);
       target = `${parent}${destination.delimiter}${folder.name}`;
     } else target = (client.namespace?.prefix ?? '') + folder.name;
     if (folders.some((item) => item.path === target)) throw clientError('BAD_USER_INPUT', `Un dossier « ${folder.name} » existe déjà à cet endroit.`);

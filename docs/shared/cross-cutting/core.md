@@ -163,7 +163,7 @@ zxcvbn et ses dictionnaires pèsent environ 1,3 Mo : ce fichier n'est pas dans `
 | Export                                  | Rôle                                                                                                                    |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `LEVEL`                                 | `' › '` : séparateur de chemin (« Maison › Cuisine »).                                                                  |
-| `TREE_LOOP_MESSAGE`                     | Refus d'un élément d'un arbre rangé sous lui-même ou sous un descendant : « Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. » (tâches, routines, projets, catégories, emplacements, lieux). |
+| `TREE_LOOP_MESSAGE`                     | Refus d'un élément d'un arbre rangé sous lui-même ou sous un descendant : « Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. » (tâches, routines, projets, catégories, emplacements, lieux, dossiers de mails). |
 | `LINK_LOOP_MESSAGE`                     | Refus d'un lien qui fermerait une boucle : « Ce lien créerait une boucle. » (blocages des tâches, import compris ; dépendances des routines). |
 | `TreeItem`                              | `{ id, parentId? }`.                                                                                                    |
 | `subtreeOf(items, id, withSelf = true)` | L'élément et tous ses descendants (cycles stoppés).                                                                     |
