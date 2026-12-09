@@ -979,7 +979,8 @@ model TaskRelation {
   workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  /// Never itself: the check "TaskRelation_not_self_check" of the migrations.
+  /// Never itself, and stored once, the smaller id first: the checks "TaskRelation_not_self_check" and
+  /// "TaskRelation_ordered_pair_check" of the migrations.
   @@id([taskAId, taskBId])
   @@index([taskBId])
   @@index([workspaceId])
@@ -1056,6 +1057,7 @@ model Comment {
   workspaceId        String              @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  /// Exactly one target (the columns above, the mail included): the check "Comment_one_target_check" of the migrations.
   @@index([routineId])
   @@index([eventId])
   @@index([scheduleId])
@@ -1679,6 +1681,8 @@ model Calendar {
   workspaceId   String                 @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace     Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
+  /// A label is unique in the workspace (archived calendars included).
+  @@unique([workspaceId, label])
   @@index([workspaceId])
 }
 
@@ -2860,7 +2864,8 @@ model Place {
   workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  /// A label is unique among the zones of a place (those at the top are checked by the app: a null parent is never equal).
+  /// A label is unique among the zones of a place; among the places at the top too, by the partial index
+  /// "Place_top_label_key" of the migrations (not expressible here: a null parent is never equal).
   @@unique([workspaceId, parentId, label])
 }
 
@@ -3672,7 +3677,8 @@ model RoutineRelation {
   workspaceId String    @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  /// Never itself: the check "RoutineRelation_not_self_check" of the migrations.
+  /// Never itself, and stored once, the smaller id first: the checks "RoutineRelation_not_self_check" and
+  /// "RoutineRelation_ordered_pair_check" of the migrations.
   @@id([routineAId, routineBId])
   @@index([routineBId])
   @@index([workspaceId])

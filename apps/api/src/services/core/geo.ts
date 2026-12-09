@@ -199,12 +199,12 @@ const placeTree = treeListService<Place, ReturnType<typeof placeSchema.parse>>(
       const data = parseInput(placeSchema, input);
       // A zone has no address of its own.
       if (data.parentId) Object.assign(data, { address: '', lat: null, lon: null });
-      // A label is unique among the places at the top (the database checks the zones).
+      // A label is unique among the places at the top, checked first here (the database holds it too, as for the zones).
       if (!data.parentId) await assertLabelFree('place', data.label, { message: PLACE_TAKEN, exceptId: current?.id, where: { parentId: null } });
       return data;
     },
     moveInput: (current, parentId) => ({ label: current.label, address: current.address, lat: current.lat, lon: current.lon, parentId }),
-    save: (id, data) => prisma.place.update({ where: { id }, data }).catch((error: unknown) => rethrowUnique(error, ZONE_TAKEN)),
+    save: (id, data, _current, parsed) => prisma.place.update({ where: { id }, data }).catch((error: unknown) => rethrowUnique(error, parsed.parentId ? ZONE_TAKEN : PLACE_TAKEN)),
   },
 );
 
@@ -230,7 +230,7 @@ export async function savePlace(id: string | null, input: PlaceInput): Promise<P
   try {
     return await placeTree.create(input);
   } catch (error) {
-    rethrowUnique(error, ZONE_TAKEN);
+    rethrowUnique(error, input.parentId ? ZONE_TAKEN : PLACE_TAKEN);
   }
 }
 

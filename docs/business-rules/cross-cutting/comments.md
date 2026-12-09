@@ -26,7 +26,7 @@ Source : `commentBody` (`services/core/comments.ts`), `commentBodySchema`.
 
 Source : `COMMENT_TARGETS`, `TARGET_MODELS`.
 
-Chaque `Comment` a exactement une cible. Types de cible (enum GraphQL `CommentTarget`) et élément qui verrouille le commentaire quand il est archivé :
+Chaque `Comment` a exactement une cible (contrainte de la base `Comment_one_target_check`). Types de cible (enum GraphQL `CommentTarget`) et élément qui verrouille le commentaire quand il est archivé :
 
 | Cible               | Colonne              | Verrou d’archivage                    |
 | ------------------- | -------------------- | ------------------------------------- |

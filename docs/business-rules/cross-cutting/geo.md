@@ -21,7 +21,7 @@ Un **lieu** (« Maison », « Bureau »…) a une adresse et un point (latitude,
 
 ### Unicité des libellés
 
-- Parmi les lieux (racines) : « Un lieu porte déjà ce libellé. » (contrôle applicatif sur le champ `label`).
+- Parmi les lieux (racines), archivés compris : « Un lieu porte déjà ce libellé. » (vérifié d’abord par le service sous le champ `label` ; contrainte en base aussi, index unique partiel `Place_top_label_key`).
 - Parmi les zones d’un même parent : « Une zone de ce lieu porte déjà ce libellé. » (contrainte en base).
 
 ### Création et modification

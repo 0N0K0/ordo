@@ -8,7 +8,7 @@ Toutes les données sont propres à l’espace courant (colonne `workspaceId`, v
 
 Source : `apps/api/src/services/calendar/calendars.ts`, schéma `calendarFormSchema` (`packages/shared/src/calendar/calendar.ts`).
 
-- Champs : libellé requis (250 caractères max ; « Le libellé est requis. »), unique dans l’espace, calendriers archivés compris (« Un calendrier porte déjà ce libellé. » sous `label`, à la création et au renommage, vérifié par le service `assertLabelFree` : comparaison exacte), couleur `#rrggbb` (« Couleur invalide (format #rrggbb). »), image facultative, position.
+- Champs : libellé requis (250 caractères max ; « Le libellé est requis. »), unique dans l’espace, calendriers archivés compris (« Un calendrier porte déjà ce libellé. » sous `label`, à la création et au renommage, vérifié par le service `assertLabelFree` : comparaison exacte ; tenu aussi par la base, index unique `Calendar_workspaceId_label_key`), couleur `#rrggbb` (« Couleur invalide (format #rrggbb). »), image facultative, position.
 - Création : en dernière position (`nextPositionIn('calendar')`).
 - Modification : refusée si archivé (`ARCHIVED_MESSAGE` « Élément archivé : restaurez-le pour le modifier. »).
 - Calendrier par défaut d’un évènement (`resolveCalendarId`) : celui demandé (doit exister dans l’espace, sinon « Calendrier » introuvable), sinon le premier non archivé (ordre de position), sinon le premier (tous archivés : refusé ensuite, champ `calendarId`) ; si l’espace n’en a aucun, un calendrier est créé au nom de l’espace, couleur `#228be6`.

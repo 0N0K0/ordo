@@ -1,7 +1,7 @@
 import { calendarFormSchema, type CalendarFormValues } from '@ordo/shared';
 import { prisma, unscopedPrisma } from '../../db';
 import type { Calendar, Prisma, WorkspaceKind } from '../../generated/prisma/client';
-import { clientError, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { currentWorkspaceId } from '../../workspace-context';
 import { currentWorkspaceFields } from '../workspaces/current-workspace';
 import { BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
@@ -67,7 +67,8 @@ export async function createCalendar(input: CalendarFormValues): Promise<Calenda
   const data = parseInput(calendarFormSchema, input);
   await assertLabelFree('calendar', data.label, { message: CALENDAR_TAKEN });
   const position = await nextPositionIn('calendar');
-  return prisma.calendar.create({ data: { ...data, position } });
+  // Checked first above; the database holds it too (a calendar named at the same time).
+  return prisma.calendar.create({ data: { ...data, position } }).catch((error: unknown) => rethrowUnique(error, CALENDAR_TAKEN));
 }
 
 /**
@@ -82,7 +83,7 @@ export async function updateCalendar(id: string, input: Partial<CalendarFormValu
   // The fields given over those it has, checked as the whole calendar.
   const data = parseInput(calendarFormSchema, { label: input.label ?? current.label, color: input.color ?? current.color });
   await assertLabelFree('calendar', data.label, { message: CALENDAR_TAKEN, exceptId: id });
-  return prisma.calendar.update({ where: { id }, data });
+  return prisma.calendar.update({ where: { id }, data }).catch((error: unknown) => rethrowUnique(error, CALENDAR_TAKEN));
 }
 
 /**
