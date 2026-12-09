@@ -28,6 +28,12 @@ describe('markdownBlocks', () => {
     ]);
   });
 
+  it('a fence closes its block only of the same character, at least as long, with nothing after it', () => {
+    expect(markdownBlocks('````\n```\nencore\n````')).toEqual([{ text: '```\nencore', heading: false, bullet: null, indent: 1, code: true }]);
+    expect(markdownBlocks('~~~\n```js\n```\n~~~')).toEqual([{ text: '```js\n```', heading: false, bullet: null, indent: 1, code: true }]);
+    expect(markdownBlocks('```\n``` après\n```')).toEqual([{ text: '``` après', heading: false, bullet: null, indent: 1, code: true }]);
+  });
+
   it('a code block not closed runs to the end; an empty one prints nothing', () => {
     expect(markdownBlocks('~~~\nligne 1\nligne 2')).toEqual([{ text: 'ligne 1\nligne 2', heading: false, bullet: null, indent: 1, code: true }]);
     expect(markdownBlocks('```\n```')).toEqual([]);

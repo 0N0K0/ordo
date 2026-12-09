@@ -16,8 +16,20 @@ export interface TextBlock {
   code?: boolean;
 }
 
-/** Fence opening or closing a code block (« ``` » or « ~~~ », its language after it). */
-const FENCE = /^\s*(```|~~~)/;
+/** Fence opening a code block: three « ` » or « ~ » or more (up to three spaces before it), its language after it. */
+const OPENING_FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+/**
+ * Whether a line closes a code block (CommonMark): a fence of the same character as its opening one, at least as
+ * long, nothing after it but spaces.
+ * @param {string} line Line.
+ * @param {string} opening Fence that opened the block (« ``` », « ~~~~ »…).
+ * @returns {boolean} The block ends.
+ */
+function closesFence(line: string, opening: string): boolean {
+  const fence = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+  return fence !== undefined && fence[0] === opening[0] && fence.length >= opening.length;
+}
 
 /**
  * Inline marks of a text removed: images and links (with their address, except those of the app), bold, italic,
@@ -40,16 +52,17 @@ const inline = (text: string) =>
 
 /**
  * Markdown as printable blocks: headings, list items, code blocks and paragraphs, inline marks removed (`inline`); a
- * code block (between « ``` » or « ~~~ ») keeps its lines as written, its fences left out (one not closed runs to the
- * end).
+ * code block (between fences of « ` » or « ~ », `closesFence`) keeps its lines as written, its fences left out (one
+ * not closed runs to the end).
  * @param {string} markdown Markdown.
  * @returns {TextBlock[]} Blocks.
  */
 export function markdownBlocks(markdown: string): TextBlock[] {
   const blocks: TextBlock[] = [];
   let paragraph: string[] = [];
-  // Lines of the code block being read; null: out of one.
+  // Lines of the code block being read, and the fence that opened it; null: out of one.
   let code: string[] | null = null;
+  let fence = '';
 
   /**
    * Ends the paragraph being read.
@@ -74,13 +87,15 @@ export function markdownBlocks(markdown: string): TextBlock[] {
   for (const raw of markdown.split('\n')) {
     const line = raw.replace(/\s+$/, '');
     if (code) {
-      if (FENCE.test(line)) endCode();
+      if (closesFence(line, fence)) endCode();
       else code.push(line);
       continue;
     }
-    if (FENCE.test(line)) {
+    const opening = OPENING_FENCE.exec(line)?.[1];
+    if (opening) {
       flush();
       code = [];
+      fence = opening;
       continue;
     }
 
