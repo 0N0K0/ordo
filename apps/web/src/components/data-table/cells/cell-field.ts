@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type SyntheticEvent } from 'react';
 import { issueMessage } from '@ordo/shared';
-import { notifyError } from '../../../lib/notify';
+import { notifyError } from '../../feedback/notify';
 import classes from './EditableCells.module.css';
 
 /** Borderless field filling the cell; a border shows on hover and focus. */

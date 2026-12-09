@@ -9,7 +9,7 @@ import { Box, Grid, Paper, Stack, Text } from '@mantine/core';
 import { EMPTY_MAIL_SEARCH, type MailSearchCriteria, type MailSearchSortBy } from '@ordo/shared';
 import { useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router';
-import { notifySuccess } from '../../../lib/notify';
+import { notifySuccess } from '../../../components/feedback/notify';
 import { useFillHeight } from '../../../hooks/use-fill-height';
 import { AdvancedSearchHeader, AdvancedSearchPanel } from './AdvancedSearchPanel';
 import { useKeptProjectMails, useMailAccounts } from '../api';

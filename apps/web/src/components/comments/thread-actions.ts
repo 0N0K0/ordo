@@ -1,4 +1,4 @@
-import { ON_ERROR } from '../../lib/notify';
+import { ON_ERROR } from '../feedback/notify';
 import type { ThreadActions } from './CommentThread';
 
 /** Mutation of a comment, as TanStack Query gives it (its result unused). */

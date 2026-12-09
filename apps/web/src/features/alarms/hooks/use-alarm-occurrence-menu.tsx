@@ -9,7 +9,7 @@ import { useAlarmMutations, type Alarm } from '../api';
 import { alarmPatch } from '../lib/alarm-input';
 import { openAlarmExceptions } from '../components/open-alarm-exceptions';
 import { PencilSimpleIcon } from '@phosphor-icons/react';
-import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../lib/notify';
+import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { useAlarmPage } from './use-alarm-page';
 
 /**

@@ -13,7 +13,7 @@ import { PLAIN_TEXT_MAX, SENT_VIA_LABELS, type SendingChannel } from '@ordo/shar
 import { BellRingingIcon, CheckIcon, CoinsIcon, FileArrowUpIcon, NotePencilIcon, PaperPlaneTiltIcon, PencilSimpleIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { parisToday } from '../../../lib/dates';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import type { AccountingDocument } from '../api/documents';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { PaymentForm } from './PaymentForm';

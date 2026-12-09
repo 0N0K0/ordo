@@ -23,14 +23,14 @@ import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../lib/form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
-import { notifyError, ON_ERROR } from '../../../lib/notify';
+import { notifyError, ON_ERROR } from '../../../components/feedback/notify';
 
 import { openFormPanel } from '../../../components/panels/panels';
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useDeleteSchedules } from '../hooks/use-delete-schedules';
 import { calendarQueryKey, useDefaultScheduleKind, useScheduleTypes, useSlotSourceArchiving, useWorkScheduleMutations, useWorkSchedules, type WorkSchedule, type WorkSchedulePatch } from '../api';
-import { archiveEntry } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ScheduleRepetition } from './ScheduleRepetition';
 import { describeScheduleCase, EPHEMERIDES_TITLE, newScheduleCase, scheduleExceptionText, schedulesAndEphemeridesTitle, schedulesTitle } from '../lib/schedule-text';

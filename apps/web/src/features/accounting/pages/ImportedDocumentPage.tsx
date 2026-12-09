@@ -7,7 +7,7 @@ import { Badge, Box, Grid, Group, Paper, Stack, Text } from '@mantine/core';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { DownloadSimpleIcon, FileXIcon, PencilSimpleIcon, PaperclipIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { archiveEntry } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { accountingQueryKey } from '../api';
 import { useParams } from 'react-router';

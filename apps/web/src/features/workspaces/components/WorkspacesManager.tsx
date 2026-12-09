@@ -7,7 +7,7 @@ import { Badge, Chip, Group, SegmentedControl, Stack, Text } from '@mantine/core
 import { TEXT_MAX, workspaceLabelSchema } from '@ordo/shared';
 import { ArrowSquareOutIcon, PlusIcon, PencilSimpleIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { ON_ERROR, toastCallbacks } from '../../../lib/notify';
+import { ON_ERROR, toastCallbacks } from '../../../components/feedback/notify';
 
 import { useWorkspaceMutations, useWorkspaces, type NotificationSource, type Workspace, type WorkspaceKind } from '../api';
 import { switchWorkspace } from '../lib/switch';

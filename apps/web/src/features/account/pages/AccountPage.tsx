@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 
 import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../lib/form';
-import { toastCallbacks } from '../../../lib/notify';
+import { toastCallbacks } from '../../../components/feedback/notify';
 import { useCancelEmailChange, useChangePassword, useChangeUsername, useMe, useRequestEmailChange, type AccountUser } from '../../auth/api';
 import { NewPasswordFields } from '../../auth/components/NewPasswordFields';
 import { FormActions } from '../../../components/dialogs/FormActions';

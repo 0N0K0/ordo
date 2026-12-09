@@ -3,7 +3,7 @@ import { closestCenter, DndContext, DragOverlay, type CollisionDetection, type D
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { MAX_PROJECT_DEPTH } from '@ordo/shared';
 import { useMemo, useState, type ReactNode } from 'react';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useMoveClient, useMoveProject, type Client, type Project } from '../api';
 import { NO_CLIENT, type ProjectNode, type TreeSection } from '../lib/tree';
 import { SidebarSection, type SidebarSectionChrome } from './SidebarSection';

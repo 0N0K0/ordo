@@ -33,14 +33,15 @@ import { useGridHandle } from '../../../components/dnd/grid-handle';
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 
-import { notifyError, ON_ERROR, onMutationError } from '../../../lib/notify';
+import { notifyError, ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { moveEntries } from '../../../components/actions/move-entries';
 import { useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
 import { dashboardsKey, useDashboardMutations, useDashboards, type Dashboard, type DashboardChart } from '../api';
 import { useQueryClient } from '@tanstack/react-query';
 import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { cachedItem } from '../../../api/mutation';
-import { ARCHIVED_MESSAGE, archiveEntry } from '../../../lib/archive';
+import { ARCHIVED_MESSAGE } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';

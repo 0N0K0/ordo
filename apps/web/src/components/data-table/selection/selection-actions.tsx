@@ -2,7 +2,7 @@ import { ArchiveIcon, ArrowCounterClockwiseIcon, CopyIcon, TrashIcon } from '@ph
 import type { ReactNode } from 'react';
 import { countOf, plural } from '../../../lib/text';
 import { type ArchiveMutation, archivedMessage } from '../../../lib/archive';
-import { notifySuccess, notifyWithUndo, onMutationError, notifyFailure } from '../../../lib/notify';
+import { notifySuccess, notifyWithUndo, onMutationError, notifyFailure } from '../../feedback/notify';
 import { confirmDestructive } from '../../dialogs/confirm-destructive';
 import type { RowMenuEntry } from '../../actions/ActionsMenu';
 import type { SelectionAction } from './SelectionBar';

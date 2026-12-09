@@ -3,11 +3,11 @@ import { notifications } from '@mantine/notifications';
 import { STALE_PAGE_CODE } from '@ordo/shared';
 import { ArrowCounterClockwiseIcon, ArrowRightIcon, ArrowsClockwiseIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
-import { GraphQLRequestError } from '../api/graphql-client';
-import { reloadApp } from './reload-app';
-import { FEEDBACK_COLORS } from '../components/feedback/feedback-colors';
-import { ErrorFeedbackIcon, InfoFeedbackIcon, SuccessFeedbackIcon, WarningFeedbackIcon } from '../components/feedback/feedback-icons';
-import { ActionButton } from '../components/actions/ActionButton';
+import { GraphQLRequestError } from '../../api/graphql-client';
+import { reloadApp } from '../../lib/reload-app';
+import { FEEDBACK_COLORS } from './feedback-colors';
+import { ErrorFeedbackIcon, InfoFeedbackIcon, SuccessFeedbackIcon, WarningFeedbackIcon } from './feedback-icons';
+import { ActionButton } from '../actions/ActionButton';
 
 /**
  * Toasts (top right): an error stays until closed; any other closes on its own (paused while hovered), sooner when

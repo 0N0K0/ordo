@@ -1,7 +1,7 @@
 import { CheckCircleIcon, CircleIcon } from '@phosphor-icons/react';
 import { switchRowsAction } from '../../../components/data-table/selection/selection-actions';
 import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
-import { ON_ERROR, onMutationError } from '../../../lib/notify';
+import { ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { useTreasuryMutations, type Pointing } from '../api';
 import { pointedText } from '../lib/pointing';
 

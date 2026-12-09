@@ -146,7 +146,7 @@ const FOLDERS_PLUGIN = {
       create: (context) => ({ Program: (node) => context.report({ node, messageId: 'page' }) }),
     },
     'pure-lib': {
-      meta: { type: 'problem', messages: { jsx: 'lib/ d’une feature = calcul pur : un composant, une modale, un panneau ou une cellule va dans components/.' } },
+      meta: { type: 'problem', messages: { jsx: 'lib/ = calcul pur (celle d’une feature comme src/lib) : un composant, une modale, un panneau, une cellule, un toast ou une entrée de menu avec son icône va dans components/.' } },
       create: (context) => ({
         ':matches(JSXElement, JSXFragment)': (node) => {
           if (!['JSXElement', 'JSXFragment', 'JSXExpressionContainer'].includes(node.parent.type)) context.report({ node, messageId: 'jsx' });
@@ -185,7 +185,7 @@ const RESTRICTED_SYNTAX = [
   // The error of a failed write shown in its form goes through formFailureMessage (a page of an older version: its toast).
   {
     selector: "CallExpression[callee.name=/^set\\w*Error$/] > MemberExpression.arguments[property.name='message']",
-    message: 'Message d’un échec dans un formulaire : formFailureMessage(error) (lib/notify).',
+    message: 'Message d’un échec dans un formulaire : formFailureMessage(error) (components/feedback/notify).',
   },
   // The hours of a moment of a routine (start, duration, over several days too) are read by its accessor; the windows of
   // a day the API gives (`slots`, `windowFrom` / `windowTo`) are read as they are.
@@ -556,12 +556,12 @@ const RESTRICTED_SYNTAX = [
   // Toasts: errors stay, the others close on their own, one style.
   {
     selector: "CallExpression[callee.object.name='notifications'][callee.property.name=/^(show|update)$/]",
-    message: 'Utiliser lib/notify (notifySuccess, notifyInfo, notifyWarning, notifyError, notifyWithUndo).',
+    message: 'Utiliser components/feedback/notify (notifySuccess, notifyInfo, notifyWarning, notifyError, notifyWithUndo).',
   },
   {
     selector:
       "Property[key.name='onSuccess'] > ArrowFunctionExpression[body.type='CallExpression'][body.callee.name='notifySuccess'], Property[key.name='onSuccess'] > ArrowFunctionExpression > BlockStatement > ExpressionStatement:first-child > CallExpression[callee.name='notifySuccess']",
-    message: 'Utiliser toastCallbacks(message) (lib/notify) ou formCallbacks(form, message, onDone) (lib/form).',
+    message: 'Utiliser toastCallbacks(message) (components/feedback/notify) ou formCallbacks(form, message, onDone) (lib/form).',
   },
   {
     selector:
@@ -570,7 +570,7 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "ObjectExpression[properties.length=1] > Property[key.name='onError'][value.name='onMutationError']",
-    message: 'Utiliser ON_ERROR (lib/notify).',
+    message: 'Utiliser ON_ERROR (components/feedback/notify).',
   },
   // Archived elements: one filter, one switch.
   {
@@ -626,7 +626,7 @@ const RESTRICTED_SYNTAX = [
   {
     selector:
       'JSXText[value=/^\\s*(Archiver|Restaurer)\\s*$/], JSXOpeningElement[name.name=/^(IconAction|Tooltip|Button|ActionButton|ActionIcon)$/] JSXAttribute Literal[value=/^(Archiver|Restaurer)$/]',
-    message: 'Utiliser archiveEntry(élément, mutation, id) (lib/archive) dans le menu « … » (ActionsMenu, RowActions, DetailHeader menu) : « Archiver » n’est jamais un bouton.',
+    message: 'Utiliser archiveEntry(élément, mutation, id) (components/actions/archive-entries) dans le menu « … » (ActionsMenu, RowActions, DetailHeader menu) : « Archiver » n’est jamais un bouton.',
   },
   // Links of tasks and routines inside one project tree.
   {
@@ -774,12 +774,12 @@ const RESTRICTED_SYNTAX = [
   // « Archiver » / « Restaurer » entry written by hand.
   {
     selector: "Property[key.name='label'] > Literal[value=/^(Archiver|Restaurer)$/], Property[key.name='label'] > ConditionalExpression > Literal[value=/^(Archiver|Restaurer)$/]",
-    message: 'Utiliser archiveEntry(element, setArchived, id) (lib/archive) : libellé, icône, annulation et menu.',
+    message: 'Utiliser archiveEntry(element, setArchived, id) (components/actions/archive-entries) : libellé, icône, annulation et menu.',
   },
-  // The message of an error toast: notifyFailure (lib/notify) has the fallback of an error without one.
+  // The message of an error toast: notifyFailure (components/feedback/notify) has the fallback of an error without one.
   {
     selector: "CallExpression[callee.name='notifyError'][arguments.0.property.name='message']",
-    message: 'Utiliser notifyFailure(error) ou onMutationError (lib/notify) : un message de repli pour une erreur sans message.',
+    message: 'Utiliser notifyFailure(error) ou onMutationError (components/feedback/notify) : un message de repli pour une erreur sans message.',
   },
   // A tooltip around an action button: hidden when the button is disabled.
   {
@@ -1360,7 +1360,7 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "BinaryExpression[right.value='UNAUTHENTICATED']",
-    message: 'Une session expirée est silencieuse dans notifyFailure (lib/notify) : ne pas la tester à part.',
+    message: 'Une session expirée est silencieuse dans notifyFailure (components/feedback/notify) : ne pas la tester à part.',
   },
   {
     selector: "CallExpression[callee.property.name='startsWith'][arguments.0.value=/^(la|le|l’) ?$/]",
@@ -1824,7 +1824,7 @@ export default defineConfig([
   },
   planReferencesConfig(['**/*.{ts,tsx,js}']),
   { files: ['src/lib/**/*.{ts,tsx}', 'src/features/*/lib/**/*.{ts,tsx}'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/hooks-in-hooks': 'error' } },
-  { files: ['src/features/*/lib/**/*.{ts,tsx}'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/pure-lib': 'error' } },
+  { files: ['src/lib/**/*.{ts,tsx}', 'src/features/*/lib/**/*.{ts,tsx}'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/pure-lib': 'error' } },
   { files: ['src/features/*/pages/**/*.{ts,tsx}'], ignores: ['src/features/*/pages/**/*Page.tsx', 'src/features/*/pages/**/*.test.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/only-pages': 'error' } },
   {
     files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx'],

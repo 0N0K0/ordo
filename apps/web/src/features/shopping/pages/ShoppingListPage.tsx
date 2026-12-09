@@ -29,7 +29,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { DataViewBar } from '../../../components/data-table/toolbar/DataViewBar';
 import { useDataView, type FirstTableView, conditionFilter } from '../../../components/data-table/views/use-data-view';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
-import { ON_ERROR, onMutationError, toastCallbacks } from '../../../lib/notify';
+import { ON_ERROR, onMutationError, toastCallbacks } from '../../../components/feedback/notify';
 import { TaskRef } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useShoppingData, useShoppingLists, useShoppingMutations, type ShoppingList } from '../api';

@@ -1,5 +1,5 @@
 import { addDays, movedFrom, type RoutineMoveTimes } from '@ordo/shared';
-import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../lib/notify';
+import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { useRoutineMutations, type Routine } from '../api';
 import { dueDayOf, ruleDueDayOf, movableOccurrence, occurrenceChangesOf } from '../lib/routine-format';
 import * as fmt from '../../../lib/format';

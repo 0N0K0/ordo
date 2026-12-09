@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GraphQLRequestError } from '../api/graphql-client';
 import { usePanelFlush } from '../components/panels/panels';
 import { fieldOf, sameValue, type FormSchema } from '../lib/form';
-import { notifyFailure, notifyProgress, type ProgressToast } from '../lib/notify';
+import { notifyFailure, notifyProgress, type ProgressToast } from '../components/feedback/notify';
 
 /** Options of `useFieldSave`: how the fields of an existing item are saved. */
 export interface FieldSaveOptions<Values> {

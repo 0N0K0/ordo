@@ -8,7 +8,7 @@ import { accountingQueryKey, clientDocumentCountQueryKey, projectLossesQueryKey,
 import { graphql } from '../../../graphql';
 import type { ClientFieldsFragment, LabelFieldsFragment, ProjectFieldsFragment, ProjectLossesFieldsFragment, ProjectStatusFieldsFragment, ProjectTreeQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
-import { notifyFailure } from '../../../lib/notify';
+import { notifyFailure } from '../../../components/feedback/notify';
 
 export type Client = ClientFieldsFragment;
 export type Project = ProjectFieldsFragment;

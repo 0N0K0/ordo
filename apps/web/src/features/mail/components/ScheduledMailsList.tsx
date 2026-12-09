@@ -2,7 +2,7 @@ import { IconAction } from '../../../components/actions/IconAction';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { Badge, Box, Group, Paper, Stack, Text } from '@mantine/core';
 import { ArrowCounterClockwiseIcon, ClockCountdownIcon, PaperPlaneRightIcon } from '@phosphor-icons/react';
-import { toastCallbacks } from '../../../lib/notify';
+import { toastCallbacks } from '../../../components/feedback/notify';
 import { useMailAccounts, useMailActions, useScheduledMails } from '../api';
 import * as fmt from '../../../lib/format';
 

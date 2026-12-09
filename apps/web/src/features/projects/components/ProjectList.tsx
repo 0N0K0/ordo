@@ -8,7 +8,7 @@ import { mapById, lineageOf, MAX_PROJECT_DEPTH } from '@ordo/shared';
 import { Link } from 'react-router';
 import type { TreePlace } from '../../../components/tree/category-tree';
 import { useFolded, useTreeDrop } from '../../../components/tree/tree-dnd';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useMoveProject, type Project, type ProjectStatus } from '../api';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { projectDepth, projectHeight } from '../lib/tree';

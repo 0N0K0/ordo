@@ -18,7 +18,7 @@ import { isDone, movableOccurrence } from '../lib/routine-format';
 import { usePostponeRoutine } from '../hooks/use-routine-move';
 import { plural } from '../../../lib/text';
 import { inheritanceRowsAction } from '../../../components/inheritance/inheritance-action';
-import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../lib/notify';
+import { notifyWithUndo, ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { ROUTINE_INHERITANCE_OPTIONS } from '../lib/routine-inheritance';
 
 /** Actions on routines that their columns cannot do. */

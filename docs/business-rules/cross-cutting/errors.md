@@ -32,7 +32,7 @@ Une page ouverte avant une mise à jour garde son code : elle peut ne plus lire 
 - Écritures : les mutations GraphQL (`pageVersionPlugin`, refusées avant de s'exécuter) et les routes HTTP de toute méthode autre que GET et HEAD (`pageVersionRequired`, 409 ; les exports PDF envoyés en POST compris). Les lectures (requêtes GraphQL, GET, HEAD) restent permises, comme la connexion et la déconnexion (`login`, `logout` : elles ne changent aucune donnée, une page ancienne peut toujours se déconnecter).
 - Rien n'est vérifié en développement, ni quand l'API ne connaît pas de version (pas de `version.json` : un avertissement au démarrage).
 - Les tâches de fond (planificateurs) ne passent pas par une requête : non concernées.
-- Écran : voir [lib web](../../web/lib.md#notifytsx) (`notifyFailure`, `formFailureMessage`).
+- Écran : voir [toasts web](../../web/components/feedback.md#toasts-notifytsx) (`notifyFailure`, `formFailureMessage`).
 
 ## Erreurs rattachées à un champ
 

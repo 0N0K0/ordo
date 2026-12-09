@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { fetchAlarmRings, sendAlarmRing, sendAlarmSnooze, sendAlarmStop, type AlarmRing } from '../api';
 import { setSettingsRingtone, startRingtone } from '../../../lib/alarm-sound';
 import * as fmt from '../../../lib/format';
-import { closeToast, notifyAlarm, type NotifyAction } from '../../../lib/notify';
+import { closeToast, notifyAlarm, type NotifyAction } from '../../../components/feedback/notify';
 import { parseTaggedKey } from '../../../lib/tagged-key';
 
 /**

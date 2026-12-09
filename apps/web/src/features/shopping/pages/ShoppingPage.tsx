@@ -11,7 +11,7 @@ import { ArrowCounterClockwiseIcon, ArrowSquareInIcon, BasketIcon, CheckCircleIc
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { PageTabs } from '../../../components/tabs/PageTabs';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { taskNumbered, useTaskContext } from '../../tasks/hooks/use-task-context';
 import { EditableText } from '../../../components/data-table/cells/EditableCells';
 import { applyDiff, bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';

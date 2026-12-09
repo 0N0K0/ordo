@@ -16,7 +16,7 @@ import type { RoutineOccurrenceRef } from '../hooks/calendar-edits';
 import { formCallbacks, showFormError } from '../../../lib/form';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useAsyncAction } from '../../../hooks/use-async-action';
-import { notifySuccess } from '../../../lib/notify';
+import { notifySuccess } from '../../../components/feedback/notify';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { useRoutineMutations } from '../../routines/api';
 import { useScheduleTypes, useWorkScheduleMutations, useWorkSchedules, type CalendarEventScope } from '../api';

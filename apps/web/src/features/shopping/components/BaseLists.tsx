@@ -17,12 +17,12 @@ import { shoppingBaseListLabelSchema } from '@ordo/shared';
 import { ListBulletsIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 
 import { z } from 'zod';
-import { archiveEntry } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { shoppingKey, useShoppingData, useShoppingMutations, type ShoppingBaseList } from '../api';
 import { BaseList } from './BaseList';
 import { CountBadge } from '../../../components/feedback/CountBadge';

@@ -10,7 +10,7 @@ import { SettingsList } from '../../../components/settings/SettingsList';
 import { changedInput } from '../../../components/settings/settings-api';
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react';
 import { type ReactNode, useState } from 'react';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { unarchived } from '../../../lib/archive';
 
 import { useBirthdayLook, useDefaultScheduleKind, useForeignScheduleKinds, useScheduleTypes, useWorkScheduleMutations, useWorkSchedules } from '../api';

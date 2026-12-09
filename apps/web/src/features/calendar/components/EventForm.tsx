@@ -2,7 +2,7 @@ import { CancelledBadge } from '../../../components/feedback/CancelledBadge';
 import { relationNoun, teamWords } from '../../../components/people/people-options';
 import { LinksField } from '../../../components/inputs/LinksField';
 import { countOf, plural } from '../../../lib/text';
-import { notifySuccess } from '../../../lib/notify';
+import { notifySuccess } from '../../../components/feedback/notify';
 
 import { itemSelectProps } from '../../../components/items/item-look';
 

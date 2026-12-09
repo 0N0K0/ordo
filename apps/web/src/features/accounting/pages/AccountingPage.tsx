@@ -19,7 +19,7 @@ import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { ChipChoiceCell } from '../../../components/data-table/cells/ChipChoiceCell';
 import { useSearchParams } from 'react-router';
 import { parisToday, yearOfDay } from '../../../lib/dates';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { CatalogPanel } from '../components/CatalogPanel';
 import { OverdueInvoicesPanel } from '../components/OverdueInvoicesPanel';
 import { useOverdueInvoices } from '../api/tracking';
@@ -41,7 +41,8 @@ import { SettingsTabPanel, SettingsTabs } from '../../../components/tabs/Setting
 import { useEffect } from 'react';
 import { archiveItemsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { archiveEntry, unarchived } from '../../../lib/archive';
+import { unarchived } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { accountingQueryKey } from '../api';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';

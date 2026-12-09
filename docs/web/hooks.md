@@ -34,7 +34,7 @@ Hooks transverses de l'application web, sans rien d'une feature : action envoyé
 
 ## Archivage
 
-Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md) et les fonctions de `lib/archive.tsx` ([Utilitaires](lib.md#archivage-archivetsx)).
+Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md) et les fonctions de `lib/archive.ts` ([Utilitaires](lib.md#archivage-archivets)) et `components/actions/archive-entries.tsx` ([Actions](components/actions.md#archive-entriestsx)).
 
 ### `use-set-archived.ts`
 

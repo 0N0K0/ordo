@@ -14,7 +14,7 @@ import { DataTable } from '../../../components/data-table/table/DataTable';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { parisDay, parisToday } from '../../../lib/dates';
-import { notifyError, notifySuccess, onMutationError } from '../../../lib/notify';
+import { notifyError, notifySuccess, onMutationError } from '../../../components/feedback/notify';
 import { useMailAccounts } from '../../mail/api';
 import { OVERDUE_COLUMNS } from './accounting-columns';
 import { DOCUMENT_TYPE_LABELS } from '../lib/labels';

@@ -9,7 +9,7 @@ import { calendarFormSchema } from '@ordo/shared';
 import { listMutations } from '../../../components/settings/settings-api';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import { CalendarBlankIcon, DownloadSimpleIcon } from '@phosphor-icons/react';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 
 import { calendarIcsUrl, useCalendarMutations, useCalendars, useSubscribableCalendars } from '../api';
 import { SettingsSection } from '../../../components/settings/SettingsSection';

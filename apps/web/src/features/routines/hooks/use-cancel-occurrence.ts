@@ -1,4 +1,4 @@
-import { notifyWithUndo, ON_ERROR, toastCallbacks } from '../../../lib/notify';
+import { notifyWithUndo, ON_ERROR, toastCallbacks } from '../../../components/feedback/notify';
 import * as fmt from '../../../lib/format';
 import { useRoutineMutations } from '../api';
 import { confirmCancelOccurrence } from '../components/confirm-cancel';

@@ -9,7 +9,7 @@ import { Fieldset, Group, SegmentedControl, Select, SimpleGrid, Stack, Text } fr
 import { ACCOUNTING_UNITS, catalogItemSchema, UNIT_LABELS, type CatalogItemInput } from '@ordo/shared';
 import { PackageIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { archiveEntry } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
@@ -23,7 +23,7 @@ import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { formCallbacks } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useCompanyProfile } from '../api';
 import { useCatalogItems, useCatalogMutations, type CatalogItem } from '../api/catalog';
 import { AmountInput } from '../../../components/inputs/AmountInput';

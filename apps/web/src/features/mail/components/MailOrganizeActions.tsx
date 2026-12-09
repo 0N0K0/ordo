@@ -8,7 +8,7 @@ import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { Group, Text } from '@mantine/core';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 import { EnvelopeOpenIcon, EnvelopeSimpleIcon, FlagIcon, FolderSimpleIcon, GearIcon, ProhibitIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
-import { notifySuccess, onMutationError } from '../../../lib/notify';
+import { notifySuccess, onMutationError } from '../../../components/feedback/notify';
 import { useMailActions, useMailFolders, useMailLabels } from '../api';
 import type { MailGroup } from '../lib/mail-groups';
 import { unarchived } from '../../../lib/archive';

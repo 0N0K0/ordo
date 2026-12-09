@@ -10,7 +10,7 @@ import { Anchor, Badge, Divider, Group, Paper, Select, SimpleGrid, Stack, Switch
 import { ArrowsClockwiseIcon, GithubLogoIcon, LinkBreakIcon, PencilSimpleIcon, MagnifyingGlassIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { toastCallbacks } from '../../../lib/notify';
+import { toastCallbacks } from '../../../components/feedback/notify';
 import { formCallbacks } from '../../../lib/form';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';

@@ -6,7 +6,7 @@ import { confirmDestructive } from '../../../components/dialogs/confirm-destruct
 import { Badge, Group, Stack, Text, Tooltip } from '@mantine/core';
 import { PencilSimpleIcon, PlusIcon, TrashIcon, UsersIcon } from '@phosphor-icons/react';
 
-import { archiveEntry } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { useSlotSourceArchiving } from '../../calendar/api';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';

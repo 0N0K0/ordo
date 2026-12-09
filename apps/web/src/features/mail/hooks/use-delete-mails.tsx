@@ -1,7 +1,7 @@
 import { sumOf } from '@ordo/shared';
 import { useRef, useState } from 'react';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
-import { notifySuccess, notifyWarning, notifyWithUndo, onMutationError } from '../../../lib/notify';
+import { notifySuccess, notifyWarning, notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
 import { countOf, plural } from '../../../lib/text';
 import { mailsForGoodRisks, restoredMailsMessage, trashedMailsMessage } from '../lib/mail-format';
 import { fetchMailDeletion, useMailActions, type TrashedMails } from '../api';

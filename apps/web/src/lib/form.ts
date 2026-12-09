@@ -1,6 +1,6 @@
 import type { schemaResolver, UseFormReturnType } from '@mantine/form';
 import { GraphQLRequestError } from '../api/graphql-client';
-import { notifyFailure, notifySuccess } from './notify';
+import { notifyFailure, notifySuccess } from '../components/feedback/notify';
 
 /** Standard schema (zod) of the values of a form. */
 export type FormSchema = Parameters<typeof schemaResolver>[0];

@@ -47,7 +47,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { parisMidnight, parisToday, parisParts } from '../../../lib/dates';
-import { notifyError, notifyWarning, revertOnError } from '../../../lib/notify';
+import { notifyError, notifyWarning, revertOnError } from '../../../components/feedback/notify';
 import { useSlotRules } from '../hooks/use-slot-rules';
 import { useRoutineOccurrences, useRoutinesData } from '../../routines/api';
 import { momentRow } from '../../routines/lib/routine-format';

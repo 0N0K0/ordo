@@ -2,7 +2,7 @@ import { ArrowsLeftRightIcon } from '@phosphor-icons/react';
 import type { RowAction } from '../../../components/actions/ActionsMenu';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { relationWords, teamWords } from '../../../components/people/people-options';
-import { notifyWithUndo, onMutationError, toastCallbacks } from '../../../lib/notify';
+import { notifyWithUndo, onMutationError, toastCallbacks } from '../../../components/feedback/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useTreasuryTeamMutations, type TreasuryRelation } from '../api';

@@ -7,7 +7,7 @@ import { DialogFooter } from '../../../components/dialogs/DialogFooter';
 import { NoticeAlert } from '../../../components/feedback/NoticeAlert';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { EventRemindersField, RoutineRemindersField, TaskRemindersField } from '../../../components/inputs/ItemReminders';
-import { onMutationError } from '../../../lib/notify';
+import { onMutationError } from '../../../components/feedback/notify';
 import { routineHasHoursOf } from '../../routines/lib/routine-hours';
 import { useEventChangeSave } from '../../calendar/hooks/use-event-change-save';
 import { useEventForm } from '../../calendar/hooks/use-event-form';

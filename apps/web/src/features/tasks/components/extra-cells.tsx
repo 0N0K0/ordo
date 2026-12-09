@@ -9,7 +9,7 @@ import { countOf, plural } from '../../../lib/text';
 import { AlarmIcon, BasketIcon, PlusIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { useAlarmPage } from '../../alarms/hooks/use-alarm-page';
-import { toastCallbacks } from '../../../lib/notify';
+import { toastCallbacks } from '../../../components/feedback/notify';
 import { useShoppingMutations, type ShoppingList } from '../../shopping/api';
 import { openNewList } from '../../shopping/components/open-new-list';
 import { SlotConditionBuilder } from '../../calendar/components/SlotConditionBuilder';

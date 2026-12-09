@@ -1,6 +1,6 @@
 # Bibliothèque web (`lib`)
 
-Fonctions transverses de l'application web, et les hooks qui vont avec elles (formulaires, archivage) : formulaires, toasts, archivage, formats, dates, téléchargements. Les hooks seuls sont dans [Hooks](hooks.md), les appels de l'API dans [API](api.md). Source : `apps/web/src/lib/`. Ces briques ne dépendent d'aucune feature (règle eslint), sauf une exception connue : `week.ts` (lit les espaces de `features/workspaces`).
+Fonctions transverses de l'application web, et les hooks qui vont avec elles (formulaires, archivage) : formulaires, archivage, formats, dates, téléchargements ; calcul pur, sans JSX (garde eslint `folders/pure-lib`, comme la `lib/` des features : un toast, une entrée de menu avec son icône vont dans `components/`). Les toasts sont dans [Retours](components/feedback.md#toasts-notifytsx), l'entrée de menu « Archiver » dans [Actions](components/actions.md#archive-entriestsx). Les hooks seuls sont dans [Hooks](hooks.md), les appels de l'API dans [API](api.md). Source : `apps/web/src/lib/`. Ces briques ne dépendent d'aucune feature (règle eslint), sauf une exception connue : `week.ts` (lit les espaces de `features/workspaces`).
 
 ## Données
 
@@ -8,7 +8,7 @@ Fonctions transverses de l'application web, et les hooks qui vont avec elles (fo
 
 - `reloadApp()` : recharge la page sur la version déployée. L'app installée sert ses pages depuis le cache du service worker : une nouvelle version est cherchée (`registration.update()`), et s'il y en a une, elle prend la main d'abord (message `SKIP_WAITING`, la page se recharge une fois qu'elle est active, même si elle ne contrôlait pas la page) ; sinon un simple rechargement. Le « Recharger » des toasts (`RELOAD_ACTION`).
 
-### `lazy.tsx`
+### `lazy.ts`
 
 `lazyNamed(load, pick)` : composant chargé à sa première apparition, avec son code et les bibliothèques qu'il est seul à utiliser (une page, la carte, l'éditeur de mail) ; à rendre sous un `Suspense` qui donne son état de chargement. Seule façon de charger un composant à la demande (règle eslint : pas de `lazy` de React en direct).
 
@@ -24,36 +24,11 @@ Fonctions transverses de l'application web, et les hooks qui vont avec elles (fo
 - `hasFieldError(errors, fields)` : un de ces champs, ou une de leurs parties (`links.0.url`), est en erreur : un groupe réductible (`PanelGroup`) qui les tient se développe. Utilisé par `RoutineForm` et `EventForm`.
 - `formCallbacks(form, message, onDone?, { then })` : `onSuccess` / `onError` de la mutation d'un formulaire : toast de succès (`message`, ou fonction du résultat ; `null` : pas de toast), fermeture (`onDone(result)`), suite (`then`) ; erreur sur les champs (ou en toast, et toujours en toast sans formulaire). ~53 fichiers ; imposé par eslint.
 
-### `notify.tsx`
-
-Toasts (en haut à droite, `Notifications` de `main.tsx`) : une erreur reste jusqu'à fermeture ; les autres se ferment seules (4 s, 8 s avec un titre, du texte à lire ou des actions ; en pause au survol).
-
-- `NotifyAction` (interface) : bouton d'un toast (`label`, `icon` défaut flèche, `onClick`), qui ferme le toast puis agit.
-- `notifyInfo({ id, title, lines, actions, icon })` : toast d'information (nouveau mail, nouvelle version) ; un même `id` remplace le toast affiché.
-- `notifyAlarm({ id, title, lines, actions, icon, ringing })` : toast d'une alarme ou d'un rappel qui sonne : reste jusqu'à une de ses actions, sans bouton de fermeture, couleur d'avertissement pendant qu'il sonne ; un même `id` le met à jour sur place. Seul `startRinging` l'appelle (garde eslint).
-- `closeToast(id)` : ferme un toast (une sonnerie arrêtée dans un autre onglet).
-- `notifySuccess(message)` : succès (4 s).
-- `notifyWarning(title, message)` : avertissement (8 s).
-- `notifyError(message, actions?, toastId?)` : erreur, titre « Erreur », persistante ; avec ses actions (`NotifyAction`, ex. « Réessayer »), chacune fermant le toast d'abord ; avec `toastId`, un toast de cet id déjà affiché reste seul.
-- `RELOAD_ACTION` : action « Recharger » (`reloadApp`), du toast de nouvelle version (`UpdatePrompt`) et de celui d'une page d'une ancienne version.
-- `onMutationError(error)` : le gestionnaire de tout `onError` (→ `notifyFailure`).
-- `ON_ERROR` : `{ onError: onMutationError }`, options d'une mutation sans toast de succès.
-- `revertOnError(revert?)` : gestionnaire `onError` d’un changement montré avant d’être enregistré (un glisser dans l’agenda) : `onMutationError`, puis `revert`. Utilisé par `CalendarPage` et `useCalendarEdits`.
-- `toastCallbacks(message)` : `onSuccess` (toast) et `onError` d'une mutation sans formulaire ; `message` peut être fait du résultat de la mutation : `{ info }` pour un toast d'information quand rien n'a été fait mais que c'est à dire (« Ce chrono était déjà arrêté. »), `null` pour ne pas afficher de toast.
-- `notifyFailure(error, fallback?, actions?)` : échec d'une action quelconque en toast d'erreur : son message, ou « Une erreur inattendue est survenue. » ; une session expirée (`UNAUTHENTICATED`) reste silencieuse (retour à la connexion), une action refusée à sa confirmation (`ActionDeclined`) aussi. Une écriture refusée parce que la page date d'avant une mise à jour (`STALE_PAGE`) : un seul toast d'erreur, persistant, quel que soit le nombre d'écritures refusées (id fixe `ordo-stale-page`), « Cette page date d’avant une mise à jour : rechargez-la. » avec `RELOAD_ACTION`.
-- `ActionDeclined` (classe) : erreur d'une action que l'utilisateur a refusée à sa confirmation (« Action annulée. ») ; elle s'arrête sans toast. Lancée par `withLossConfirmation`.
-- `notifyWithUndo(message, onUndo)` : succès avec bouton « Annuler » (8 s).
-- `formFailureMessage(error, fallback?)` : message d'un échec d'écriture à montrer dans son formulaire (sous son champ), ou `null` quand il est dit ailleurs : une écriture refusée parce que la page date d'avant une mise à jour (`STALE_PAGE`) va dans son toast avec « Recharger ». Garde eslint : `setError(error.message)` à la main refusé (réglages GitHub).
-- `notifyProgress(message)` → `ProgressToast` `{ success, error, failure }` : toast avec roue d’attente, sans bouton de fermeture, pendant une action longue (« Envoi sur GitHub… »), changé sur place en toast de succès ou d’erreur (`failure` : règles de `notifyFailure`, fermé quand l’échec est silencieux ou que la page date d'avant une mise à jour, dit par son propre toast) ; écarté entre-temps (glissé), l’issue est montrée dans un nouveau toast.
-- Internes : `toastBody` (lignes de texte et boutons `tertiary`), `successToast`, `errorToast` (les toasts de succès et d’erreur, partagés avec `notifyProgress`), `failureMessage` (message d’un échec, `null` quand il est silencieux), `notifiedStalePage` (le toast d’un `STALE_PAGE`, `STALE_PAGE_TOAST`).
-
-eslint interdit `notifications.show` / `update` hors de ce fichier, `notifySuccess` seul dans un `onSuccess`, `{ onError: onMutationError }` écrit à la main, et `notifyError(error.message)`.
-
 ### `params-request.ts`
 
 - `paramsRequest(params, keys)`, `ParamsRequest` (type) : la demande que font des paramètres de l'adresse (`/alarms?edit=…`) : leurs valeurs (null : absent) et une clé qui la distingue d'une autre (la même demande, la même clé), dès qu'un au moins est donné ; aucune sinon. Utilisé par `useParamsRequest`.
 
-## Archivage (`archive.tsx`)
+## Archivage (`archive.ts`)
 
 Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md).
 
@@ -64,9 +39,7 @@ Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md).
 - `MaybeArchived` (interface) : élément qui peut être archivé (`id`, `archived`), lu par `unarchived`, `unarchivedOffered`, `archivedIds` et `useArchivedToggle`.
 - `unarchived(items, keep?, idOf?)` : éléments non archivés, comme une sélection ou un filtre les propose, en gardant les valeurs en cours `keep`. ~90 fichiers ; imposé par eslint (`filter(x => !x.archived)` interdit).
 - `archivedMessage(label, archived, { feminine, count, cascade })` : « « Courses » archivée. », « 3 listes restaurées. », avec ce qui est archivé avec (« avec ses projets »).
-- `ArchiveMutation` (interface) : `{ mutateAsync }`.
-- `archiveWithUndo(mutation, { ids, archived, label, feminine, cascade })` : archive ou restaure, puis toast avec « Annuler » ; échec en toast d'erreur.
-- `archiveEntry(element, mutation, id, onDone?)` : entrée « Archiver » / « Restaurer » du menu « … » d'un élément (icône archive ou flèche de retour, `inMenu: true` : « Archiver » n'est jamais un bouton, toujours dans le menu « … »), message « Liste « Courses » archivée. » (type puis libellé) avec annulation. Imposé par eslint (« Archiver » écrit à la main interdit). ~23 fichiers.
+- `ArchiveMutation` (interface) : `{ mutateAsync }`, lue par `archiveWithUndo` et `archiveEntry` ([Actions](components/actions.md#archive-entriestsx)).
 - `unarchivedOffered(items, keep?)` : quels nœuds d'un arbre peuvent être choisis (non archivés, plus les valeurs en cours ; un parent archivé reste grisé au-dessus).
 - `archivedIds(items)` : ids des éléments archivés.
 - `archivedLabel(item, feminine?)` : libellé suivi de « (archivé) » / « (archivée) ».

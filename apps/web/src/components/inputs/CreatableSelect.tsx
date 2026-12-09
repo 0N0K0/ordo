@@ -1,6 +1,6 @@
 import { Select, type SelectProps } from '@mantine/core';
 import { useState } from 'react';
-import { onMutationError } from '../../lib/notify';
+import { onMutationError } from '../feedback/notify';
 import { CREATE_VALUE, keepCreate, withCreate } from './creatable';
 
 interface CreatableSelectProps extends SelectProps {

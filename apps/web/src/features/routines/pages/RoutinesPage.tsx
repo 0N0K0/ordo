@@ -15,7 +15,7 @@ import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { useDataView, type FirstTableView, conditionFilter } from '../../../components/data-table/views/use-data-view';
 import { parisToday } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { isDraftRoutine, useRoutineMutations, useRoutinesData, type Routine } from '../api';
 import { openRoutineForm } from '../components/open-routine-form';

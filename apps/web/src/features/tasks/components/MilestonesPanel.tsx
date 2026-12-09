@@ -30,7 +30,7 @@ import { useAppForm } from '../../../hooks/use-app-form';
 import { formCallbacks } from '../../../lib/form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useMilestoneMutations, type Milestone } from '../api';
 import { MILESTONE_ORDER_OPTIONS, type MilestoneOrder } from '../lib/milestone-order';
 import { useMilestoneOrder } from '../hooks/use-milestone-order';

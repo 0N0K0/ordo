@@ -9,7 +9,7 @@ import type { WatchedUnreadMailsQuery } from '../../../graphql/graphql';
 import { execute, executeIn } from '../../../api/graphql-client';
 import { playRingtone } from '../../../lib/alarm-sound';
 import { claim, systemNotification, type RingLink } from '../../alarms/components/ringing';
-import { notifyInfo } from '../../../lib/notify';
+import { notifyInfo } from '../../../components/feedback/notify';
 import { switchWorkspace } from '../../workspaces/lib/switch';
 import { MAIL_CHECK_MS, onMailCheck } from '../lib/mail-check';
 import { taggedKey } from '../../../lib/tagged-key';

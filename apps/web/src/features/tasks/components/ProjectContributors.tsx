@@ -7,7 +7,7 @@ import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { Anchor, Badge, Group, Paper, Select, Stack, Text } from '@mantine/core';
 import { PlusIcon, UsersIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
-import { toastCallbacks } from '../../../lib/notify';
+import { toastCallbacks } from '../../../components/feedback/notify';
 import { type Project } from '../../projects/api';
 import { useContributorMutations, type Contributor } from '../api';
 import { useContributorForm } from '../../people/hooks/use-contributor-form';

@@ -1,5 +1,5 @@
 import { groupBy, mergeTaskLinksLost, NO_TASK_LINKS_LOST, subtaskProjects, readSlotCondition, readTaskHours, taskFieldsGiven, type TaskAutomationRevert, type TaskCloseReason, type TaskInheritableField, type TaskLinksLost } from '@ordo/shared';
-import { notifySuccess, notifyFailure } from '../../../lib/notify';
+import { notifySuccess, notifyFailure } from '../../../components/feedback/notify';
 import { originOf } from '../../../components/inheritance/inheritance';
 import { useBulkTaskMutations, useSetTasksClosed, useUpdateTask, type BulkChanges, type Task, type TaskInputValues } from '../api';
 

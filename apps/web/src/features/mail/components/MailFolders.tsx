@@ -21,7 +21,7 @@ import {
 } from '@phosphor-icons/react';
 import { useDndContext, useDndMonitor, useDraggable, useDroppable } from '@dnd-kit/core';
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import { notifySuccess, onMutationError } from '../../../lib/notify';
+import { notifySuccess, onMutationError } from '../../../components/feedback/notify';
 import { fetchFolderLostComments, useMailActions, useMailFolderMutations, useMailFolders, type MailAccount } from '../api';
 import { lostOnDeleteText } from '../../time/lib/lost-on-delete';
 import { MailCountBadges } from './MailCountBadges';

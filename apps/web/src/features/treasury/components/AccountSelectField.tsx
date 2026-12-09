@@ -1,7 +1,7 @@
 import { Select } from '@mantine/core';
 import { useState, type ReactNode } from 'react';
 import { itemSelectProps } from '../../../components/items/item-look';
-import { formFailureMessage, notifySuccess } from '../../../lib/notify';
+import { formFailureMessage, notifySuccess } from '../../../components/feedback/notify';
 import { useShownAccounts } from '../hooks/use-shown-accounts';
 import { shownItems } from '../lib/account-balances';
 

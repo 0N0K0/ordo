@@ -20,7 +20,7 @@ import { TaskGithubBadge } from '../../github/components/TaskGithubBadge';
 import { useState } from 'react';
 
 import { parisToday } from '../../../lib/dates';
-import { ON_ERROR, onMutationError } from '../../../lib/notify';
+import { ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { useTaskBlock, useTaskRelation, useUpdateTask, type Task, type TaskInputValues } from '../api';
 import { TaskShopping } from '../../shopping/components/TaskShopping';

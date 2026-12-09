@@ -9,7 +9,7 @@ import { ActionButton } from '../../../components/actions/ActionButton';
 import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { ArrowSquareOutIcon, PackageIcon } from '@phosphor-icons/react';
 import { useState, type ReactNode } from 'react';
-import { onMutationError } from '../../../lib/notify';
+import { onMutationError } from '../../../components/feedback/notify';
 import { useStockMutations } from '../../stock/api';
 import { useStockProposal } from '../../stock/hooks/use-stock-proposal';
 import { deliveryWindow } from '../lib/delivery-format';

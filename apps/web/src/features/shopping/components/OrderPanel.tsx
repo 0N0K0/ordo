@@ -15,7 +15,7 @@ import { formCallbacks } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { useLocationDraft } from '../../geo/hooks/use-location-draft';
 import * as fmt from '../../../lib/format';
-import { notifySuccess, ON_ERROR } from '../../../lib/notify';
+import { notifySuccess, ON_ERROR } from '../../../components/feedback/notify';
 import { AddressInput, type AddressValue } from '../../geo/components/AddressInput';
 import { useStockMutations } from '../../stock/api';
 import { useStockProposal } from '../../stock/hooks/use-stock-proposal';

@@ -1,6 +1,6 @@
 import { unarchived } from '../../../lib/archive';
 import { useEntityCellEdit } from '../../../components/data-table/selection/bulk-edit';
-import { notifySuccess, notifyWithUndo, onMutationError, ON_ERROR } from '../../../lib/notify';
+import { notifySuccess, notifyWithUndo, onMutationError, ON_ERROR } from '../../../components/feedback/notify';
 import { useRoutineMutations, useRoutinesData, type Routine, type RoutineBulkChanges, type RoutinePatchValues } from '../api';
 import { removedLinksNote } from '../../../lib/text';
 import { type RoutineColumn, routinesLabel } from '../lib/routine-cell-edit';

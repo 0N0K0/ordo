@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { graphql } from '../../../graphql';
 import { execute } from '../../../api/graphql-client';
 import { objectPatchOptions, useInvalidatingMutation } from '../../../api/mutation';
-import { onMutationError } from '../../../lib/notify';
+import { onMutationError } from '../../../components/feedback/notify';
 
 graphql(`
   fragment MyDaySettingsFields on MyDaySettings {

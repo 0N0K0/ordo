@@ -3,7 +3,7 @@ import { EditableDate, EditableNumber } from '../../../components/data-table/cel
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import * as fmt from '../../../lib/format';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useStockMutations, type StockItem, type StockLot } from '../api';
 import { LOT_COLUMNS } from '../hooks/use-stock-columns';
 

@@ -2,7 +2,7 @@ import type { QueryKey } from '@tanstack/react-query';
 import { useState } from 'react';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { listSelectProps } from '../../../components/items/item-look';
-import { onMutationError } from '../../../lib/notify';
+import { onMutationError } from '../../../components/feedback/notify';
 import { useSavedCountdowns, useSetSavedCountdownLinks, type SavedCountdownTarget } from '../api';
 import { timerLabel } from '../lib/countdowns';
 

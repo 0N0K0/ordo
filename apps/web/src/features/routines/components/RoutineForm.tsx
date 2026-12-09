@@ -28,7 +28,7 @@ import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { formCallbacks, hasFieldError } from '../../../lib/form';
-import { notifySuccess } from '../../../lib/notify';
+import { notifySuccess } from '../../../components/feedback/notify';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { DateField } from '../../../components/inputs/DateField';
 import { FormDescription } from '../../../components/markdown/DescriptionSection';

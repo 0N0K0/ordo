@@ -9,7 +9,7 @@ import { DateTimeField } from '../../../components/inputs/DateTimeField';
 import { ClockCountdownIcon, ClockIcon, FloppyDiskIcon, PaperPlaneTiltIcon, PaperclipIcon, TrashIcon, XIcon, PencilSimpleLineIcon, PlusIcon } from '@phosphor-icons/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LazyRichEditor } from './LazyRichEditor';
-import { notifySuccess, onMutationError } from '../../../lib/notify';
+import { notifySuccess, onMutationError } from '../../../components/feedback/notify';
 import { useMailActions, useMailAccounts } from '../api';
 import { mailHtml, type ComposeOptions, type MailLocation, type SourceFiles } from '../lib/compose-options';
 import { MailBody } from './MailBody';
