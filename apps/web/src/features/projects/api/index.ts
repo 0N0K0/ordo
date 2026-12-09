@@ -4,7 +4,7 @@ import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../api/m
 import { patchedById, replacedById } from '../../../lib/sets';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { tasksQueryKey } from '../../tasks/api';
-import { accountingQueryKey, projectLossesQueryKey, projectTreeQueryKey } from '../../../api/query-keys';
+import { accountingQueryKey, clientDocumentCountQueryKey, projectLossesQueryKey, projectTreeQueryKey } from '../../../api/query-keys';
 import { graphql } from '../../../graphql';
 import type { ClientFieldsFragment, LabelFieldsFragment, ProjectFieldsFragment, ProjectLossesFieldsFragment, ProjectStatusFieldsFragment, ProjectTreeQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
@@ -211,6 +211,15 @@ const ClientProjectsLossesDocument = graphql(`
   }
 `);
 
+const ClientDocumentCountDocument = graphql(`
+  query ClientDocumentCount($id: ID!) {
+    client(id: $id) {
+      id
+      documentCount
+    }
+  }
+`);
+
 const MoveProjectDocument = graphql(`
   mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {
     moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)
@@ -283,22 +292,51 @@ export function useProjectTree() {
  * @returns {UseQueryResult<ProjectLosses>} Query state.
  */
 export function useProjectLosses(target: { projectId: string } | { clientId: string } | null, paused = false) {
+  return useCountOnOpen(
+    projectLossesQueryKey(target),
+    async (): Promise<ProjectLosses> => {
+      if (target && 'projectId' in target) return (await execute(ProjectDeletionLossesDocument, { id: target.projectId })).projectDeletionLosses;
+      return (await execute(ClientProjectsLossesDocument, { id: (target as { clientId: string }).clientId })).clientProjectsLosses;
+    },
+    target !== null && !paused,
+  );
+}
+
+/**
+ * A count read when a deletion dialog opens (never an older one: not kept once the dialog is gone); a failure is told
+ * in an error toast, once (no retry).
+ * @param {QueryKey} queryKey Key (out of the project tree).
+ * @param {() => Promise<T>} read Request.
+ * @param {boolean} enabled Read now.
+ * @returns {UseQueryResult<T>} Query state.
+ */
+function useCountOnOpen<T>(queryKey: QueryKey, read: () => Promise<T>, enabled: boolean) {
   return useQuery({
-    queryKey: projectLossesQueryKey(target),
-    queryFn: async (): Promise<ProjectLosses> => {
+    queryKey,
+    queryFn: async (): Promise<T> => {
       try {
-        if (target && 'projectId' in target) return (await execute(ProjectDeletionLossesDocument, { id: target.projectId })).projectDeletionLosses;
-        return (await execute(ClientProjectsLossesDocument, { id: (target as { clientId: string }).clientId })).clientProjectsLosses;
+        return await read();
       } catch (error) {
         notifyFailure(error);
         throw error;
       }
     },
-    enabled: target !== null && !paused,
+    enabled,
     staleTime: 0,
     gcTime: 0,
     retry: false,
   });
+}
+
+/**
+ * Accounting documents of a client, counted when its deletion dialog opens (never an older count): one at least, it
+ * cannot be deleted (`CLIENT_WITH_DOCUMENTS`). A failure is told in an error toast, once (no retry).
+ * @param {string} clientId Client.
+ * @param {boolean} [paused] The deletion runs or is done: no new count. Optional. Default = false.
+ * @returns {UseQueryResult<number>} Query state: the count (0 for a client gone).
+ */
+export function useClientDocumentCount(clientId: string, paused = false) {
+  return useCountOnOpen(clientDocumentCountQueryKey(clientId), async () => (await execute(ClientDocumentCountDocument, { id: clientId })).client?.documentCount ?? 0, !paused);
 }
 
 /**

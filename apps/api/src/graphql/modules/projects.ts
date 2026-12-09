@@ -51,6 +51,7 @@ builder.prismaObject('Client', {
     color: t.exposeString('color', { nullable: true }),
     position: t.exposeInt('position'),
     favorite: t.exposeBoolean('favorite'),
+    documentCount: t.relationCount('documents', { description: 'Accounting documents of the client: one at least, it cannot be deleted (archived instead, `CLIENT_WITH_DOCUMENTS`).' }),
   }),
 });
 

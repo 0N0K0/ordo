@@ -4332,6 +4332,13 @@ export type ClientProjectsLossesQueryVariables = Exact<{
 
 export type ClientProjectsLossesQuery = { clientProjectsLosses: { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, sheets: number, documents: number, treasuryEntries: number, scheduledMails: number } };
 
+export type ClientDocumentCountQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ClientDocumentCountQuery = { client: { id: string, documentCount: number } | null };
+
 export type MoveProjectMutationVariables = Exact<{
   id: string | number;
   parentId?: string | number | null | undefined;
@@ -11177,6 +11184,14 @@ export const ClientProjectsLossesDocument = new TypedDocumentString(`
   treasuryEntries
   scheduledMails
 }`) as unknown as TypedDocumentString<ClientProjectsLossesQuery, ClientProjectsLossesQueryVariables>;
+export const ClientDocumentCountDocument = new TypedDocumentString(`
+    query ClientDocumentCount($id: ID!) {
+  client(id: $id) {
+    id
+    documentCount
+  }
+}
+    `) as unknown as TypedDocumentString<ClientDocumentCountQuery, ClientDocumentCountQueryVariables>;
 export const MoveProjectDocument = new TypedDocumentString(`
     mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {
   moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)

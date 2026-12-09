@@ -59,7 +59,6 @@ Aucun pour l’instant.
 
 Écarts aux [règles d’expérience utilisateur](ux.md), relevés sans audit complet :
 
-- **Client à documents supprimable en apparence :** la fenêtre « Supprimer le client » (`features/projects/components/DeleteDialogs.tsx`) laisse confirmer, ses projets comptés, la suppression d’un client qui a des documents comptables ; l’API la refuse ensuite (« Ce client a des documents comptables : archivez-le plutôt. », `CLIENT_WITH_DOCUMENTS`, `services/projects/clients.ts`) : la raison n’est pas dite avant.
 - Téléphone : les écrans sont peu adaptés aux petits écrans (densité, panneaux, tableaux).
 - Clavier : pas de raccourcis pour les actions fréquentes, pas de recherche rapide accessible de partout, pas de navigation au clavier dans les tableaux (flèches, Entrée, Échap, Espace).
 - Formulaires très simples (minuteurs, listes de réglages) encore ouverts dans le panneau latéral, pas modifiés sur place.

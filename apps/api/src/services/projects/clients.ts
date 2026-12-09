@@ -1,4 +1,4 @@
-import { personNameSchema, optionalColorSchema } from '@ordo/shared';
+import { CLIENT_WITH_DOCUMENTS, personNameSchema, optionalColorSchema } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import type { Client, Prisma } from '../../generated/prisma/client';
@@ -104,9 +104,6 @@ export async function setClientArchived(id: string, archived: boolean): Promise<
   const [updated] = await prisma.$transaction([prisma.client.update({ where: { id }, data: { archivedAt: archived ? now : null } }), ...alongClient(id, archived, now)]);
   return updated;
 }
-
-/** Refusal of the deletion of a client that has accounting documents (they keep it). */
-export const CLIENT_WITH_DOCUMENTS = 'Ce client a des documents comptables : archivez-le plutôt.';
 
 /**
  * Deletes a client; its projects are either deleted (their tasks, their time and their alarms outlive them, `releaseProjects`) or moved to "no

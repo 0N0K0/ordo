@@ -1027,6 +1027,11 @@ type Client {
   archived: Boolean!
   color: String
   contacts: [ClientContact!]!
+
+  """
+  Accounting documents of the client: one at least, it cannot be deleted (archived instead, `CLIENT_WITH_DOCUMENTS`).
+  """
+  documentCount: Int!
   email: String
   favorite: Boolean!
   firstName: String

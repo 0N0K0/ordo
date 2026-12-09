@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CLIENT_WITH_DOCUMENTS } from '@ordo/shared';
 import { CLIENT_SIREN_REQUIRED, createDocument, DEDUCTED_TOO_MUCH, defaultFields, duplicateDocument, finalizeDocument } from '../src/services/accounting/accounting-documents';
 import { updateClientDetails } from '../src/services/accounting/client-parties';
 import { DEMO_COMPANY_PROFILE, legalIds } from '../prisma/fixtures/accounting';
 import { setCompanyLogo, updateCompanyProfile } from '../src/services/accounting/company';
 import { createRecurringInvoice } from '../src/services/accounting/recurring-invoices';
-import { CLIENT_WITH_DOCUMENTS, createClient, deleteClient } from '../src/services/projects/clients';
+import { createClient, deleteClient } from '../src/services/projects/clients';
 import { prisma } from '../src/db';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { parisAt, rule } from '../prisma/fixtures/factories';

@@ -43,7 +43,7 @@ Le nom d’un client n’est pas unique.
 
 `deleteClient(id, deleteProjects)` :
 
-- Un client qui a des documents comptables est refusé (`CLIENT_WITH_DOCUMENTS` : « Ce client a des documents comptables : archivez-le plutôt. »), rien n’est changé ; voir [Facturation](../finances/accounting.md).
+- Un client qui a des documents comptables est refusé (`CLIENT_WITH_DOCUMENTS` de `@ordo/shared` : « Ce client a des documents comptables : archivez-le plutôt. »), rien n’est changé ; la fenêtre de suppression le dit d’abord et ne propose pas la suppression (nombre de documents : champ `documentCount` du client) ; voir [Facturation](../finances/accounting.md).
 - Les contributeurs de ses contacts archivés avec lui restent archivés, seuls (`archivedByCascade = false`).
 - `deleteProjects = true` : tous les projets du client (archivés compris, avec leurs sous-projets) sont supprimés, puis le client. Icônes orphelines supprimées.
 - `deleteProjects = false` : les projets passent « sans client » (`clientId = null`, `archivedByCascade = false`) en gardant leur arborescence ; les projets racines sont placés à la fin des projets sans client, dans leur ordre actuel. Puis le client est supprimé.
