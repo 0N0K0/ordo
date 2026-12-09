@@ -83,7 +83,7 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Session** (`services/core/auth.ts`) : `auth/session.ts`, hors des services.
 - **Client** (`services/projects`) : `services/accounting/client-parties.ts`.
 - **Contact client** (`services/accounting/client-parties.ts`) : `services/projects/clients.ts`.
-- **Contributeur** (`services/projects/contributors.ts`) : `services/github/links-admin.ts`, `services/people/contributor-links.ts`, `services/treasury/treasury-team.ts`, `services/workspaces/workspaces.ts`.
+- **Contributeur** (`services/people/contributors.ts`) : `services/github/links-admin.ts`, `services/people/contributor-links.ts`, `services/treasury/treasury-team.ts`, `services/workspaces/workspaces.ts`.
 - **Relation** (`services/treasury/treasury-team.ts`) : `services/people/contributor-links.ts`.
 - **Tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`, `services/calendar/slot-conditions.ts` (`replaceConditionReference` : sa condition), `services/treasury/treasury-team.ts` (`relationToMember` : ses bénéficiaires).
 - **Commentaire d’une tâche** (`services/tasks`) : `services/github/sync.ts`, `services/github/links-admin.ts`, `services/routines/conversion.ts`.
@@ -161,5 +161,4 @@ Un même concept nommé de deux façons ([Glossaire](glossary.md)).
 Écarts au sens des dépendances ([Architecture](architecture.md#sens-des-dépendances)).
 
 - **Écriture en base hors des services :** `cli/create-user.ts` (`prisma.user.create`) et `auth/session.ts` (sessions) ; la règle `NO_WRITE_OUTSIDE_SERVICES` ne couvre donc pas encore `src/cli/` ni `src/auth/`.
-- **Contributeurs encore rangés dans les tâches et les projets :** la feature `features/people` (fiche, liste et lien d’un contributeur) lit ses requêtes et mutations dans `features/tasks/api` (`useContributorMutations`, type `Contributor`) et le contributeur suivi dans `features/tasks/hooks/use-task-context.ts` (`useTaskContext`) ; côté API, le service des contributeurs est `services/projects/contributors.ts`, alors que leurs liens et les membres sont dans `services/people` ([Modèle de données](data-model.md#personnes--contributeur-relation)).
 - **Couches de l’authentification :** `services/workspaces/workspaces.ts` lit la session (`src/auth/session`, `getSession`) pour ne créer le premier espace que pour un utilisateur connecté ; `services/core/auth.ts` importe `src/auth/{crypto,rate-limit,session}` et `src/mail/{mailer,templates}`, deux couches absentes du schéma de [Architecture](architecture.md).

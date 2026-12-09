@@ -9,7 +9,8 @@ import { useMe } from '../../auth/api';
 import { unarchived } from '../../../lib/archive';
 import { sortMilestones, type MilestoneOrder } from '../lib/milestone-order';
 import { useMilestoneOrder } from './use-milestone-order';
-import { useTasksData, type Contributor, type Milestone, type Sprint, type Task, type TaskLabel, type TaskStatus } from '../api';
+import type { Contributor } from '../../people/api';
+import { useTasksData, type Milestone, type Sprint, type Task, type TaskLabel, type TaskStatus } from '../api';
 import { personName } from '../../../components/people/people-options';
 import { referenceTargets } from '../../../components/markdown/remark-references';
 

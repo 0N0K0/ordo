@@ -11,8 +11,7 @@ import { IconField } from '../../../components/inputs/IconField';
 import { formIconProps } from '../../../components/inputs/icon-field';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { projectOptions } from '../../projects/lib/tree';
-import { useContributorMutations, type Contributor } from '../../tasks/api';
-import { useTaskContext } from '../../tasks/hooks/use-task-context';
+import { useContributorMutations, useContributors, type Contributor } from '../api';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
@@ -59,8 +58,8 @@ function contributorValues(contributor?: Contributor, defaultProjectIds: string[
 export function ContributorForm({ contributor, defaultProjectIds = [], onDone }: ContributorFormProps) {
   const { create, update } = useContributorMutations();
   const { data: workspace } = useProjectTree();
-  const { context } = useTaskContext();
-  const current = contributor && (context?.contributors.find((item) => item.id === contributor.id) ?? contributor);
+  const contributors = useContributors();
+  const current = contributor && (contributors?.find((item) => item.id === contributor.id) ?? contributor);
   const readOnly = Boolean(current?.archived);
   // The handle follows the name until it is edited by hand.
   const [handleTouched, setHandleTouched] = useState(Boolean(contributor));

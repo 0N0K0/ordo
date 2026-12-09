@@ -5,7 +5,7 @@ import { assertBeneficiaries } from '../core/beneficiaries';
 import { BY_POSITION, moveBefore, nextPositionIn } from '../core/ordering';
 import { Prisma, type Task, type TaskComment } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowTimeout } from '../../graphql/errors';
-import { assertProjectContributors, attachAssignees } from '../projects/contributors';
+import { assertProjectContributors, attachAssignees } from '../people/contributors';
 import { forgetGithubComment, forgetGithubItems, githubItemsLeaving } from '../github/links';
 import { releaseSubjectTime } from './time-entries';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';

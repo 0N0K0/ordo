@@ -9,7 +9,7 @@ import { PlusIcon, UsersIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { toastCallbacks } from '../../../components/feedback/notify';
 import { type Project } from '../../projects/api';
-import { useContributorMutations, type Contributor } from '../api';
+import { useContributorMutations, type Contributor } from '../../people/api';
 import { useContributorForm } from '../../people/hooks/use-contributor-form';
 import { useTaskContext } from '../hooks/use-task-context';
 import { countOf } from '../../../lib/text';

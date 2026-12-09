@@ -89,7 +89,7 @@ Deux noms sont le même nom s'ils ont la même clé `nameKey` : espaces de bord 
 ## Identifiants de mention
 
 - `handleSchema` : minuscules, chiffres, « - » et « _ », 2 à 39 caractères, ni « - » ni « _ » au début ou à la fin.
-- `suggestHandle(name)` propose un identifiant depuis un nom ; `freeHandle` (`apps/api/src/services/projects/contributors.ts`) trouve un identifiant libre : « membre » si le nom est trop court, puis `-suffixe` et un numéro (« tom », « tom-2 » ; pour le profil « Moi » : « tom », « tom-moi », « tom-moi-2 »).
+- `suggestHandle(name)` propose un identifiant depuis un nom ; `freeHandle` (`apps/api/src/services/people/contributors.ts`) trouve un identifiant libre : « membre » si le nom est trop court, puis `-suffixe` et un numéro (« tom », « tom-2 » ; pour le profil « Moi » : « tom », « tom-moi », « tom-moi-2 »).
 
 ## Copies
 

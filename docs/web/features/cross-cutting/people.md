@@ -1,6 +1,23 @@
 # Code web : personnes
 
-Tous les fichiers de `apps/web/src/features/people/` : la liste des contributeurs des paramètres, le panneau d’un contributeur, le choix de ce dont viennent ses coordonnées et les options des sélections de personnes selon l’espace. Les contributeurs servent aux tâches, routines, évènements, à la trésorerie et aux achats ; leurs requêtes et mutations (`useContributorMutations`, type `Contributor`) et le contexte qui les tient (`useTaskContext`) sont dans [Code web — Tâches](../activities/tasks.md). Règles : [Personnes](../../../business-rules/cross-cutting/people.md). Briques communes des personnes (selects, clés, libellés, lignes) : [Composants › personnes](../../components/people.md). Partagé : `contributorFormSchema`, `suggestHandle` ([Code partagé, transversal](../../../shared/cross-cutting/core.md#people--personnes--coordonnées-dates-de-naissance-anniversaires)).
+Tous les fichiers de `apps/web/src/features/people/` : la liste des contributeurs des paramètres, le panneau d’un contributeur, le choix de ce dont viennent ses coordonnées et les options des sélections de personnes selon l’espace. Les contributeurs servent aux tâches, routines, évènements, à la trésorerie et aux achats ; ils sont chargés avec les données des tâches (requête `TasksData`, [Code web — Tâches](../activities/tasks.md)), que le contexte des tâches (`useTaskContext`) tient aussi. Règles : [Personnes](../../../business-rules/cross-cutting/people.md). Briques communes des personnes (selects, clés, libellés, lignes) : [Composants › personnes](../../components/people.md). Partagé : `contributorFormSchema`, `suggestHandle` ([Code partagé, transversal](../../../shared/cross-cutting/core.md#people--personnes--coordonnées-dates-de-naissance-anniversaires)).
+
+## `api/`
+
+### `api/index.ts`
+
+Fragment `ContributorFields` (lu par la requête `TasksData` des tâches, et rendu par les mutations ci-dessous).
+
+| Nom | Rôle |
+| --- | --- |
+| `Contributor` | Fragment `ContributorFields` (avec `link`, `relationId`, `contactId`, `linkName`, les coordonnées et l’anniversaire de ce à quoi il est lié, et `keptDetails` : celles gardées sur sa ligne quand il n’est lié à rien). |
+| `useContributors()` | Les contributeurs de l’espace, lus dans les données des tâches (`useTasksData`, une seule requête) ; `undefined` tant qu’elles ne sont pas chargées. Utilisé par `ContributorForm` (le contributeur suivi) et `ContributorLinkField` (contacts déjà liés à un autre). |
+| `useContributorMutations()` | `{ create, update, remove, setProjectContributors }` ; `create`, `update`, `remove` dans `withLossConfirmation` (anniversaire cité par des routines ; `update` avec `linkLossDialog` : coordonnées d'un membre, ou d'un contributeur « Aucun » qui les a gardées, lié à une relation ou à un contact effacées), rechargent les tâches, les routines et la facturation (`accountingQueryKey` : membres et relations de la trésorerie suivent le lien) ; `update` écrit le contributeur rendu (`writeContributor`), son nom, son identifiant et son avatar ne rechargent que la facturation (et son nom les anniversaires, `birthdaysQueryKey`) ; `setProjectContributors` recharge les tâches. Utilisé par `ContributorsManager`, `ContributorForm` et `ProjectContributors` (tâches). |
+| `writeContributor(queryClient, contributor)` | Écrit un contributeur enregistré dans les données des tâches (réponse de `update` des contributeurs et de `updateMember` de la trésorerie). |
+
+Interne : documents `CreateContributor`, `UpdateContributor`, `DeleteContributor`, `SetProjectContributors`.
+
+Les écrans de `features/people` (`components/`, `hooks/`) lisent les contributeurs par cette `api/`, jamais par `features/tasks/api` ni `useTaskContext` : **eslint** `no-restricted-imports` (`apps/web/eslint.config.js`).
 
 ## `components/`
 
@@ -10,7 +27,7 @@ Tous les fichiers de `apps/web/src/features/people/` : la liste des contributeur
 
 ### `components/ContributorForm.tsx`
 
-- `ContributorForm({ contributor?, defaultProjectIds?, onDone })` : formulaire d’un nouveau contributeur (« Ajouter » ; identifiant proposé par `suggestHandle` tant qu’il n’est pas touché) ou panneau d’un contributeur existant enregistré champ par champ (`useFieldSave` : nom et identifiant en les quittant, image et projets dès qu’ils changent, seuls les champs changés envoyés ; `SaveStatus` ; le contributeur de `useTaskContext` (tâches) suivi ; archivé : lecture seule) : nom, identifiant, image (`IconField`, `formIconProps` : `avatar` / `removeAvatar`), son lien (`ContributorLinkField`, valeur `link`, enregistrée dès qu’elle est choisie), projets (valeur du formulaire ; pas de projets pour « Moi »). Ouvert par `useContributorForm`.
+- `ContributorForm({ contributor?, defaultProjectIds?, onDone })` : formulaire d’un nouveau contributeur (« Ajouter » ; identifiant proposé par `suggestHandle` tant qu’il n’est pas touché) ou panneau d’un contributeur existant enregistré champ par champ (`useFieldSave` : nom et identifiant en les quittant, image et projets dès qu’ils changent, seuls les champs changés envoyés ; `SaveStatus` ; le contributeur de `useContributors` suivi ; archivé : lecture seule) : nom, identifiant, image (`IconField`, `formIconProps` : `avatar` / `removeAvatar`), son lien (`ContributorLinkField`, valeur `link`, enregistrée dès qu’elle est choisie), projets (valeur du formulaire ; pas de projets pour « Moi »). Ouvert par `useContributorForm`.
 
 ### `components/ContributorLinkField.tsx`
 
@@ -22,7 +39,7 @@ Tous les fichiers de `apps/web/src/features/people/` : la liste des contributeur
 
 - `LinkLoss` : ce que perd un changement du lien d'un contributeur, tel que l'API l'envoie (`lost` de `CONFIRMATION_REQUIRED`) : les occurrences (`LostOnDelete`) et les coordonnées que porte sa ligne (un membre, ou un contributeur « Aucun » qui les a gardées) quand il est lié à une relation ou à un contact (`details`, `LostPersonDetails`).
 - `lostDetailsText(details)` : des coordonnées listées (celles perdues, celles gardées par un contributeur « Aucun » dans `ContributorLinkField`) (« date de naissance 3 mars 1990 ; 2 rappels d’anniversaire ; paul@x.fr »).
-- `linkLossDialog(lost)` : la question de `withLossConfirmation` pour ce changement : « Coordonnées effacées » (coordonnées perdues, puis les occurrences s'il y en a, bouton « Effacer et lier ») ; sans coordonnées perdues, « Occurrences supprimées » (`occurrencesLost`). Utilisé par `useContributorMutations().update` (tâches).
+- `linkLossDialog(lost)` : la question de `withLossConfirmation` pour ce changement : « Coordonnées effacées » (coordonnées perdues, puis les occurrences s'il y en a, bouton « Effacer et lier ») ; sans coordonnées perdues, « Occurrences supprimées » (`occurrencesLost`). Utilisé par `useContributorMutations().update`.
 
 ## `hooks/`
 

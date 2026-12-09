@@ -14,7 +14,7 @@ import { updateTask } from '../services/tasks/tasks';
 import { updateTimeEntry } from '../services/tasks/time-entries';
 import { updateMilestone } from '../services/tasks/milestones';
 import { updateProject } from '../services/projects/projects';
-import { updateContributor } from '../services/projects/contributors';
+import { updateContributor } from '../services/people/contributors';
 
 /** Saves of one field, each with the value the item already has. */
 const CASES: Record<string, (id: string) => Promise<unknown>> = {

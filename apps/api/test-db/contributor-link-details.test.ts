@@ -3,7 +3,7 @@ import type { GraphQLError } from 'graphql';
 import { LINK_DETAILS_LOST } from '../src/services/people/contributor-links';
 import { prisma } from '../src/db';
 import { addMember, saveRelation } from '../src/services/treasury/treasury-team';
-import { createContributor, updateContributor } from '../src/services/projects/contributors';
+import { createContributor, updateContributor } from '../src/services/people/contributors';
 import { createClient } from '../src/services/projects/clients';
 import { setArchived } from '../src/services/core/archive';
 import { birthdays } from '../src/services/calendar/birthdays';

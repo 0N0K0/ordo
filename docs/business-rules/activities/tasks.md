@@ -193,7 +193,7 @@ Source : `services/tasks/sprints.ts`, `assertSprints`, `sprintSchema` (`packages
 
 ## Assignés et bénéficiaires
 
-Source : `assertProjectContributors` (`services/projects/contributors.ts`), `assertBeneficiaries` (`services/core/beneficiaries.ts`).
+Source : `assertProjectContributors` (`services/people/contributors.ts`), `assertBeneficiaries` (`services/core/beneficiaries.ts`).
 
 - Pour une tâche d’un projet, seuls peuvent être **ajoutés** comme assignés : l’utilisateur de l’app (« Moi », contributeur lié à un utilisateur) et les contributeurs rattachés au projet ou à l’un de ses projets parents. Sinon : « Seuls les contributeurs du projet peuvent être choisis. » sous `assigneeIds`.
 - Les assignés déjà présents restent valides même s’ils ne sont plus rattachés.

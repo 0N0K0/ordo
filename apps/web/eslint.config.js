@@ -1786,6 +1786,24 @@ export default defineConfig([
     rules: { 'no-restricted-imports': ['error', { paths: [...RESTRICTED_PATHS, ITEM_REMINDERS_PATH], patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
   },
   {
+    // The contributors, their queries and their mutations are read from the people api (useContributors,
+    // useContributorMutations): the people screens never read them from the task data nor from the task context.
+    files: ['src/features/people/{components,hooks}/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: RESTRICTED_PATHS,
+          patterns: [
+            NO_RULE_FIELD,
+            NO_API_CODE,
+            { group: ['**/tasks/api', '**/tasks/api/**', '**/tasks/hooks/use-task-context'], message: 'Utiliser useContributors, useContributorMutations et Contributor (features/people/api) : les contributeurs sont rangés dans leur domaine.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // lib/ of a feature: pure computation (the options of a rule replace those of the blocks above, so they are
     // repeated here, the treasury and the alarms with their own).
     files: ['src/features/*/lib/**/*.{ts,tsx}'],

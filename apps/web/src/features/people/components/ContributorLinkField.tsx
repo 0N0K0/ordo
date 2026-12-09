@@ -13,8 +13,7 @@ import { openMemberForm } from '../../treasury/components/open-member';
 import { openRelationForm } from '../../treasury/components/open-relation';
 import { useTreasurySettings } from '../../treasury/api';
 import { useActiveWorkspace } from '../../workspaces/api';
-import type { Contributor } from '../../tasks/api';
-import { useTaskContext } from '../../tasks/hooks/use-task-context';
+import { useContributors, type Contributor } from '../api';
 import { lostDetailsText } from '../lib/link-loss';
 
 /**
@@ -57,7 +56,7 @@ interface LinkedDetails {
 export function ContributorLinkField({ value, onChange, contributor, errors }: ContributorLinkFieldProps) {
   const { perso } = useActiveWorkspace();
   const words = relationWords(perso);
-  const { context } = useTaskContext();
+  const contributors = useContributors();
   const { data: settings } = useTreasurySettings();
   const { data: contacts } = useClientContacts(!perso);
   // A relation or a contact being picked: shown before it is saved.
@@ -65,7 +64,7 @@ export function ContributorLinkField({ value, onChange, contributor, errors }: C
   const kind = picking ?? value.kind;
   const self = contributor?.id;
   // Those of another contributor are not offered.
-  const takenContacts = new Set((context?.contributors ?? []).filter((item) => item.id !== self && item.contactId).map((item) => item.contactId));
+  const takenContacts = new Set((contributors ?? []).filter((item) => item.id !== self && item.contactId).map((item) => item.contactId));
   const relations = unarchived(settings?.treasuryRelations ?? [], value.relationId).filter((relation) => !relation.contributorId || relation.contributorId === self);
   const offeredContacts = unarchived(contacts ?? [], value.contactId).filter((contact) => !takenContacts.has(contact.id) && (!contact.client.archived || contact.id === value.contactId));
   const contactGroups = [...new Set(offeredContacts.map((contact) => contact.client.name))].map((group) => ({

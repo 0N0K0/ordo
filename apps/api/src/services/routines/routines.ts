@@ -130,7 +130,7 @@ import { clientError, fieldError, notFound, orNotFound, parseInput } from '../..
 import { scheduleRule } from '../calendar/work-schedules';
 import { assertConditionSchedules, hasUnavailableSlots, type ScheduleChange, type ScheduleEdit } from '../calendar/slot-conditions';
 import type { PeopleChangeSettler } from '../calendar/birthdays';
-import { assertProjectContributors, followProject } from '../projects/contributors';
+import { assertProjectContributors, followProject } from '../people/contributors';
 import { PARIS, parisToday } from '../../today';
 import { allChecked, assertAllExist, assertExists, findOrNotFound } from '../core/lookup';
 import { undoOnFailure } from '../core/undo';

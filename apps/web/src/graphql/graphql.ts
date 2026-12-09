@@ -2203,6 +2203,16 @@ export type WorkspacePatch = {
   label?: string | null | undefined;
 };
 
+export type SetArchivedMutationVariables = Exact<{
+  kind: ArchivableKind;
+  ids: Array<string | number> | string | number;
+  archived: boolean;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type SetArchivedMutation = { setArchived: boolean };
+
 export type TaskViewsQueryVariables = Exact<{
   projectId?: string | number | null | undefined;
   kind?: ViewKind | null | undefined;
@@ -4218,6 +4228,41 @@ export type UpdateMyDaySettingsMutationVariables = Exact<{
 
 export type UpdateMyDaySettingsMutation = { updateMyDaySettings: { tasks: boolean, routines: boolean, schedules: boolean, hiddenCalendarIds: Array<string>, hiddenScheduleIds: Array<string>, filters: unknown } };
 
+export type ContributorFieldsFragment = { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
+
+export type CreateContributorMutationVariables = Exact<{
+  input: ContributorInput;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type CreateContributorMutation = { createContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
+
+export type UpdateContributorMutationVariables = Exact<{
+  id: string | number;
+  input: ContributorUpdateInput;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type UpdateContributorMutation = { updateContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
+
+export type SetProjectContributorsMutationVariables = Exact<{
+  projectId: string | number;
+  contributorIds: Array<string | number> | string | number;
+}>;
+
+
+export type SetProjectContributorsMutation = { setProjectContributors: boolean };
+
+export type DeleteContributorMutationVariables = Exact<{
+  id: string | number;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type DeleteContributorMutation = { deleteContributor: boolean };
+
 export type ClientFieldsFragment = { id: string, name: string, iconUrl: string | null, color: string | null, position: number, favorite: boolean, archived: boolean };
 
 export type LabelFieldsFragment = { id: string, archived: boolean, label: string, color: string, position: number, iconUrl: string | null };
@@ -5273,8 +5318,6 @@ export type DeleteTaskAutomationMutationVariables = Exact<{
 
 export type DeleteTaskAutomationMutation = { deleteTaskAutomation: boolean };
 
-export type ContributorFieldsFragment = { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
-
 export type SprintFieldsFragment = { id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string };
 
 export type MilestoneFieldsFragment = { id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number };
@@ -5386,39 +5429,6 @@ export type DeleteTaskCommentMutationVariables = Exact<{
 
 
 export type DeleteTaskCommentMutation = { deleteTaskComment: boolean };
-
-export type CreateContributorMutationVariables = Exact<{
-  input: ContributorInput;
-  confirmLoss?: boolean | null | undefined;
-}>;
-
-
-export type CreateContributorMutation = { createContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
-
-export type UpdateContributorMutationVariables = Exact<{
-  id: string | number;
-  input: ContributorUpdateInput;
-  confirmLoss?: boolean | null | undefined;
-}>;
-
-
-export type UpdateContributorMutation = { updateContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
-
-export type SetProjectContributorsMutationVariables = Exact<{
-  projectId: string | number;
-  contributorIds: Array<string | number> | string | number;
-}>;
-
-
-export type SetProjectContributorsMutation = { setProjectContributors: boolean };
-
-export type DeleteContributorMutationVariables = Exact<{
-  id: string | number;
-  confirmLoss?: boolean | null | undefined;
-}>;
-
-
-export type DeleteContributorMutation = { deleteContributor: boolean };
 
 export type CreateTaskStatusMutationVariables = Exact<{
   input: TaskLabelInput;
@@ -6129,16 +6139,6 @@ export type ElsewhereMarkAlarmFiredMutationVariables = Exact<{
 
 export type ElsewhereMarkAlarmFiredMutation = { markAlarmFired: boolean };
 
-export type SetArchivedMutationVariables = Exact<{
-  kind: ArchivableKind;
-  ids: Array<string | number> | string | number;
-  archived: boolean;
-  confirmLoss?: boolean | null | undefined;
-}>;
-
-
-export type SetArchivedMutation = { setArchived: boolean };
-
 export class TypedDocumentString<TResult, TVariables>
   extends String
   implements DocumentTypeDecoration<TResult, TVariables>
@@ -6839,6 +6839,34 @@ export const MyDaySettingsFieldsFragmentDoc = new TypedDocumentString(`
   filters
 }
     `, {"fragmentName":"MyDaySettingsFields"}) as unknown as TypedDocumentString<MyDaySettingsFieldsFragment, unknown>;
+export const ContributorFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ContributorFields on Contributor {
+  id
+  archived
+  name
+  handle
+  avatarUrl
+  isMe
+  projectIds
+  link
+  relationId
+  contactId
+  linkName
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  keptDetails
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}`, {"fragmentName":"ContributorFields"}) as unknown as TypedDocumentString<ContributorFieldsFragment, unknown>;
 export const ClientFieldsFragmentDoc = new TypedDocumentString(`
     fragment ClientFields on Client {
   id
@@ -7153,34 +7181,6 @@ export const TaskAutomationFieldsFragmentDoc = new TypedDocumentString(`
   actions
 }
     `, {"fragmentName":"TaskAutomationFields"}) as unknown as TypedDocumentString<TaskAutomationFieldsFragment, unknown>;
-export const ContributorFieldsFragmentDoc = new TypedDocumentString(`
-    fragment ContributorFields on Contributor {
-  id
-  archived
-  name
-  handle
-  avatarUrl
-  isMe
-  projectIds
-  link
-  relationId
-  contactId
-  linkName
-  birthDate
-  birthdayReminders {
-    ...ReminderFields
-  }
-  emails
-  phones
-  keptDetails
-}
-    fragment ReminderFields on Reminder {
-  before
-  at
-  days
-  anchor
-  ringtone
-}`, {"fragmentName":"ContributorFields"}) as unknown as TypedDocumentString<ContributorFieldsFragment, unknown>;
 export const SprintFieldsFragmentDoc = new TypedDocumentString(`
     fragment SprintFields on Sprint {
   id
@@ -7518,6 +7518,16 @@ export const TreasuryBudgetFieldsFragmentDoc = new TypedDocumentString(`
   repeatUntil
 }
     `, {"fragmentName":"TreasuryBudgetFields"}) as unknown as TypedDocumentString<TreasuryBudgetFieldsFragment, unknown>;
+export const SetArchivedDocument = new TypedDocumentString(`
+    mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {
+  setArchived(
+    kind: $kind
+    ids: $ids
+    archived: $archived
+    confirmLoss: $confirmLoss
+  )
+}
+    `) as unknown as TypedDocumentString<SetArchivedMutation, SetArchivedMutationVariables>;
 export const TaskViewsDocument = new TypedDocumentString(`
     query TaskViews($projectId: ID, $kind: ViewKind, $tableKey: String) {
   taskViews(projectId: $projectId, kind: $kind, tableKey: $tableKey) {
@@ -10871,6 +10881,82 @@ export const UpdateMyDaySettingsDocument = new TypedDocumentString(`
   hiddenScheduleIds
   filters
 }`) as unknown as TypedDocumentString<UpdateMyDaySettingsMutation, UpdateMyDaySettingsMutationVariables>;
+export const CreateContributorDocument = new TypedDocumentString(`
+    mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {
+  createContributor(input: $input, confirmLoss: $confirmLoss) {
+    ...ContributorFields
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment ContributorFields on Contributor {
+  id
+  archived
+  name
+  handle
+  avatarUrl
+  isMe
+  projectIds
+  link
+  relationId
+  contactId
+  linkName
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  keptDetails
+}`) as unknown as TypedDocumentString<CreateContributorMutation, CreateContributorMutationVariables>;
+export const UpdateContributorDocument = new TypedDocumentString(`
+    mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {
+  updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {
+    ...ContributorFields
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment ContributorFields on Contributor {
+  id
+  archived
+  name
+  handle
+  avatarUrl
+  isMe
+  projectIds
+  link
+  relationId
+  contactId
+  linkName
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  keptDetails
+}`) as unknown as TypedDocumentString<UpdateContributorMutation, UpdateContributorMutationVariables>;
+export const SetProjectContributorsDocument = new TypedDocumentString(`
+    mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {
+  setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)
+}
+    `) as unknown as TypedDocumentString<SetProjectContributorsMutation, SetProjectContributorsMutationVariables>;
+export const DeleteContributorDocument = new TypedDocumentString(`
+    mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {
+  deleteContributor(id: $id, confirmLoss: $confirmLoss)
+}
+    `) as unknown as TypedDocumentString<DeleteContributorMutation, DeleteContributorMutationVariables>;
 export const ProjectTreeDocument = new TypedDocumentString(`
     query ProjectTree {
   clients {
@@ -13090,82 +13176,6 @@ export const DeleteTaskCommentDocument = new TypedDocumentString(`
   deleteTaskComment(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteTaskCommentMutation, DeleteTaskCommentMutationVariables>;
-export const CreateContributorDocument = new TypedDocumentString(`
-    mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {
-  createContributor(input: $input, confirmLoss: $confirmLoss) {
-    ...ContributorFields
-  }
-}
-    fragment ReminderFields on Reminder {
-  before
-  at
-  days
-  anchor
-  ringtone
-}
-fragment ContributorFields on Contributor {
-  id
-  archived
-  name
-  handle
-  avatarUrl
-  isMe
-  projectIds
-  link
-  relationId
-  contactId
-  linkName
-  birthDate
-  birthdayReminders {
-    ...ReminderFields
-  }
-  emails
-  phones
-  keptDetails
-}`) as unknown as TypedDocumentString<CreateContributorMutation, CreateContributorMutationVariables>;
-export const UpdateContributorDocument = new TypedDocumentString(`
-    mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {
-  updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {
-    ...ContributorFields
-  }
-}
-    fragment ReminderFields on Reminder {
-  before
-  at
-  days
-  anchor
-  ringtone
-}
-fragment ContributorFields on Contributor {
-  id
-  archived
-  name
-  handle
-  avatarUrl
-  isMe
-  projectIds
-  link
-  relationId
-  contactId
-  linkName
-  birthDate
-  birthdayReminders {
-    ...ReminderFields
-  }
-  emails
-  phones
-  keptDetails
-}`) as unknown as TypedDocumentString<UpdateContributorMutation, UpdateContributorMutationVariables>;
-export const SetProjectContributorsDocument = new TypedDocumentString(`
-    mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {
-  setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)
-}
-    `) as unknown as TypedDocumentString<SetProjectContributorsMutation, SetProjectContributorsMutationVariables>;
-export const DeleteContributorDocument = new TypedDocumentString(`
-    mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {
-  deleteContributor(id: $id, confirmLoss: $confirmLoss)
-}
-    `) as unknown as TypedDocumentString<DeleteContributorMutation, DeleteContributorMutationVariables>;
 export const CreateTaskStatusDocument = new TypedDocumentString(`
     mutation CreateTaskStatus($input: TaskLabelInput!) {
   createTaskStatus(input: $input) {
@@ -14809,13 +14819,3 @@ export const ElsewhereMarkAlarmFiredDocument = new TypedDocumentString(`
   markAlarmFired(id: $id, at: $at)
 }
     `) as unknown as TypedDocumentString<ElsewhereMarkAlarmFiredMutation, ElsewhereMarkAlarmFiredMutationVariables>;
-export const SetArchivedDocument = new TypedDocumentString(`
-    mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {
-  setArchived(
-    kind: $kind
-    ids: $ids
-    archived: $archived
-    confirmLoss: $confirmLoss
-  )
-}
-    `) as unknown as TypedDocumentString<SetArchivedMutation, SetArchivedMutationVariables>;

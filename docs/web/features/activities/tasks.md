@@ -10,7 +10,7 @@ Fonctionnalités : [Tâches](../../../features/activities/tasks.md). Règles : [
 
 Requêtes GraphQL (documents `graphql(...)`) et hooks TanStack Query des tâches. Clé de cache principale : `tasksQueryKey = ['tasks']`, invalidée par toutes les mutations du module (`useTasksMutation`, interne).
 
-Fragments : `ContributorFields`, `SprintFields`, `MilestoneFields`, `TaskLabelFields` (sur `TaskStatus`, réutilisé pour priorités, types, étiquettes), `TaskFields`, `TaskCommentFields`. Requête `TasksData` : `tasks`, `contributors`, `taskStatuses` (+ `category`), `taskPriorities`, `taskTypes`, `taskTags`, `milestones`, `sprints`.
+Fragments : `SprintFields`, `MilestoneFields`, `TaskLabelFields` (sur `TaskStatus`, réutilisé pour priorités, types, étiquettes), `TaskFields`, `TaskCommentFields`. Requête `TasksData` : `tasks`, `contributors`, `taskStatuses` (+ `category`), `taskPriorities`, `taskTypes`, `taskTags`, `milestones`, `sprints`. Les contributeurs (fragment `ContributorFields`, type `Contributor`, `useContributors`, `useContributorMutations`, `writeContributor`) sont dans [Code web : personnes](../cross-cutting/people.md#api).
 
 Types exportés :
 
@@ -18,7 +18,6 @@ Types exportés :
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Task`                | Fragment `TaskFields` (tous les champs d’une tâche lus par le web, lieu et liens compris).                                                                             |
 | `TaskComment`         | Fragment `TaskCommentFields` (`id`, `body`, `createdAt`, `githubAuthor`).                                                                       |
-| `Contributor`         | Fragment `ContributorFields` (avec `link`, `relationId`, `contactId`, `linkName`, les coordonnées et l’anniversaire de ce à quoi il est lié, et `keptDetails` : celles gardées sur sa ligne quand il n’est lié à rien).                                                                                                                   |
 | `TaskLabel`           | Fragment `TaskLabelFields` (priorité, type, étiquette, statut sans catégorie).                                                                  |
 | `TaskStatus`          | Statut avec sa `category`.                                                                                                                      |
 | `Milestone`, `Sprint` | Fragments des jalons et sprints.                                                                                                                |
@@ -43,12 +42,10 @@ Hooks et constantes exportés :
 | `useTaskBlock()`              | Ajoute (`add: true`) ou retire un lien « bloque ».                                                                                              |
 | `useTaskRelation()`           | Ajoute ou retire un lien « relative à ».                                                                                                        |
 | `useTaskCommentMutations()`   | `{ add, update, remove }` des commentaires de tâche.                                                                                            |
-| `useContributorMutations()`   | `{ create, update, remove, setProjectContributors }` ; `create`, `update`, `remove` dans `withLossConfirmation` (anniversaire cité par des routines ; `update` avec `linkLossDialog` : coordonnées d'un membre, ou d'un contributeur « Aucun » qui les a gardées, lié à une relation ou à un contact effacées), rechargent les tâches, les routines et la facturation (`accountingQueryKey` : membres et relations de la trésorerie suivent le lien) ; `update` écrit le contributeur rendu (`writeContributor`), son nom, son identifiant et son avatar ne rechargent que la facturation (et son nom les anniversaires, `birthdaysQueryKey`). |
 | `useTaskLabelMutations(kind)` | `{ create, update, remove }` d’une liste de paramètres (statut, priorité, type, étiquette).                                                     |
 | `useDoableTaskIds(enabled)`, `useTaskWaitReasons(enabled)`, `TaskWaitReasons`, `doableTasksKey` | Une seule requête `doableTasks` (interne `useDoableTasks`, lue par deux `select`) : l’ensemble des tâches faisables maintenant, et la raison de chaque tâche ouverte qui ne l’est pas (`TaskWaitReason` par id) ; demandée seulement si `enabled`, rafraîchie chaque minute ; envoie le décalage UTC du navigateur. Sa clé est rechargée avec les sources des conditions (`SLOT_DEPENDENT_KEYS`). |
 | `useBulkTaskMutations()`      | `{ update, transfer, undoTransfer, archive, remove }` : `bulkUpdateTasks` (avec `restoring`), `bulkTransferTasks` (`{ removedLinks, lost }`), `undoTaskTransfer` (annulation d’un transfert, tout ou rien : `{ moves, links }`), `bulkSetTasksArchived`, `bulkDeleteTasks`. |
 | `useMilestoneMutations()`     | `{ create, update, remove, move }` ; `update` écrit le jalon rendu (`MilestoneFields`), son échéance recharge les tâches (celles qui la suivent) ; `move` (interne `useMoveMilestone`) réordonne le cache tout de suite. |
-| `writeContributor(queryClient, contributor)` | Écrit un contributeur enregistré dans les données des tâches (réponse de `update` des contributeurs et de `updateMember` de la trésorerie). |
 | `useSprintMutations()`        | `{ create, update, remove }` ; `update` envoie les champs changés seulement (`SprintPatch`) et écrit le sprint rendu dans les données des tâches, ses dates rechargeant les tâches (celles qui les suivent). |
 
 Interne : `LabelDocuments` (documents CRUD par type de libellé), `useTasksMutation`, `useMoveMilestone`, documents `*Document`.

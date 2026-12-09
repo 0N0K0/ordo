@@ -13,7 +13,7 @@ import { type Contributor, type TreasuryContext, type TreasuryRelation } from '.
 import { scheduleTypes } from '../calendar/work-schedules';
 import { currentWorkspaceId } from '../../workspace-context';
 import { clientError, fieldError, isUniqueConflict, orNotFound, parseField, parseInput } from '../../graphql/errors';
-import { createContributor, freeHandle } from '../projects/contributors';
+import { createContributor, freeHandle } from '../people/contributors';
 import { movedPersonDetails, PERSON_DETAILS_SELECT, personDetailsData, type PersonDetailsFields } from '../core/person-details';
 import { NO_PEOPLE_SETTLER, peopleChanges, personChange, type PeopleChangeSettler } from '../calendar/birthdays';
 import { replaceConditionReference } from '../calendar/slot-conditions';

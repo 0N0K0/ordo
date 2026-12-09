@@ -24,7 +24,7 @@ import { currentWorkspace, currentWorkspaceId, hasWorkspace, runInWorkspace } fr
 import { currentWorkspaceFields } from './current-workspace';
 import { toJson } from '../core/json';
 import { resolveCalendarId } from '../calendar/calendars';
-import { freeHandle } from '../projects/contributors';
+import { freeHandle } from '../people/contributors';
 import { ensureDocumentStatuses } from '../accounting/document-statuses';
 import { getSession } from '../../auth/session';
 

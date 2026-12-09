@@ -4,7 +4,7 @@ import type { Place } from '../../src/generated/prisma/client';
 import { postponeCalendarEvent, setEventCalledOff, updateCalendarEvent } from '../../src/services/calendar/calendar-events';
 import { savePlace } from '../../src/services/core/geo';
 import { setClientArchived } from '../../src/services/projects/clients';
-import { createContributor, freeHandle, setProjectContributors, updateContributor } from '../../src/services/projects/contributors';
+import { createContributor, freeHandle, setProjectContributors, updateContributor } from '../../src/services/people/contributors';
 import { projectCategories } from '../../src/services/projects/project-categories';
 import { projectStatuses } from '../../src/services/projects/project-statuses';
 import { setProjectArchived, setProjectFavorite } from '../../src/services/projects/projects';

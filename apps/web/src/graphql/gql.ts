@@ -15,6 +15,7 @@ import * as types from './graphql';
  * Learn more about it here: https://the-guild.dev/graphql/codegen/plugins/presets/preset-client#reducing-bundle-size
  */
 type Documents = {
+    "\n  mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {\n    setArchived(kind: $kind, ids: $ids, archived: $archived, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetArchivedDocument,
     "\n  query TaskViews($projectId: ID, $kind: ViewKind, $tableKey: String) {\n    taskViews(projectId: $projectId, kind: $kind, tableKey: $tableKey) {\n      id\n      label\n      config\n      isDefault\n      position\n    }\n  }\n": typeof types.TaskViewsDocument,
     "\n  mutation CreateTaskView($input: TaskViewInput!) {\n    createTaskView(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateTaskViewDocument,
     "\n  mutation UpdateTaskView($id: ID!, $input: TaskViewUpdateInput!) {\n    updateTaskView(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateTaskViewDocument,
@@ -300,6 +301,11 @@ type Documents = {
     "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n": typeof types.MyDaySettingsFieldsFragmentDoc,
     "\n  query MyDaySettings {\n    myDaySettings {\n      ...MyDaySettingsFields\n    }\n  }\n": typeof types.MyDaySettingsDocument,
     "\n  mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n": typeof types.UpdateMyDaySettingsDocument,
+    "\n  fragment ContributorFields on Contributor {\n    id\n    archived\n    name\n    handle\n    avatarUrl\n    isMe\n    projectIds\n    link\n    relationId\n    contactId\n    linkName\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    keptDetails\n  }\n": typeof types.ContributorFieldsFragmentDoc,
+    "\n  mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {\n    createContributor(input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n": typeof types.CreateContributorDocument,
+    "\n  mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {\n    updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n": typeof types.UpdateContributorDocument,
+    "\n  mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {\n    setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)\n  }\n": typeof types.SetProjectContributorsDocument,
+    "\n  mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {\n    deleteContributor(id: $id, confirmLoss: $confirmLoss)\n  }\n": typeof types.DeleteContributorDocument,
     "\n  fragment ClientFields on Client {\n    id\n    name\n    iconUrl\n    color\n    position\n    favorite\n    archived\n  }\n": typeof types.ClientFieldsFragmentDoc,
     "\n  fragment LabelFields on ProjectCategory {\n    id\n    archived\n    label\n    color\n    position\n    iconUrl\n  }\n": typeof types.LabelFieldsFragmentDoc,
     "\n  fragment ProjectStatusFields on ProjectStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": typeof types.ProjectStatusFieldsFragmentDoc,
@@ -444,7 +450,6 @@ type Documents = {
     "\n  mutation CreateTaskAutomation($input: TaskAutomationInput!) {\n    createTaskAutomation(input: $input) {\n      id\n    }\n  }\n": typeof types.CreateTaskAutomationDocument,
     "\n  mutation UpdateTaskAutomation($id: ID!, $input: TaskAutomationPatch!) {\n    updateTaskAutomation(id: $id, input: $input) {\n      id\n    }\n  }\n": typeof types.UpdateTaskAutomationDocument,
     "\n  mutation DeleteTaskAutomation($id: ID!) {\n    deleteTaskAutomation(id: $id)\n  }\n": typeof types.DeleteTaskAutomationDocument,
-    "\n  fragment ContributorFields on Contributor {\n    id\n    archived\n    name\n    handle\n    avatarUrl\n    isMe\n    projectIds\n    link\n    relationId\n    contactId\n    linkName\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    keptDetails\n  }\n": typeof types.ContributorFieldsFragmentDoc,
     "\n  fragment SprintFields on Sprint {\n    id\n    archived\n    projectId\n    label\n    goal\n    startDate\n    endDate\n  }\n": typeof types.SprintFieldsFragmentDoc,
     "\n  fragment MilestoneFields on Milestone {\n    id\n    archived\n    projectId\n    label\n    description\n    dueDate\n    position\n  }\n": typeof types.MilestoneFieldsFragmentDoc,
     "\n  fragment TaskLabelFields on TaskStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": typeof types.TaskLabelFieldsFragmentDoc,
@@ -464,10 +469,6 @@ type Documents = {
     "\n  mutation AddTaskComment($taskId: ID!, $body: String!) {\n    addTaskComment(taskId: $taskId, body: $body) {\n      ...TaskCommentFields\n    }\n  }\n": typeof types.AddTaskCommentDocument,
     "\n  mutation UpdateTaskComment($id: ID!, $body: String!) {\n    updateTaskComment(id: $id, body: $body) {\n      ...TaskCommentFields\n    }\n  }\n": typeof types.UpdateTaskCommentDocument,
     "\n  mutation DeleteTaskComment($id: ID!) {\n    deleteTaskComment(id: $id)\n  }\n": typeof types.DeleteTaskCommentDocument,
-    "\n  mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {\n    createContributor(input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n": typeof types.CreateContributorDocument,
-    "\n  mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {\n    updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n": typeof types.UpdateContributorDocument,
-    "\n  mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {\n    setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)\n  }\n": typeof types.SetProjectContributorsDocument,
-    "\n  mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {\n    deleteContributor(id: $id, confirmLoss: $confirmLoss)\n  }\n": typeof types.DeleteContributorDocument,
     "\n      mutation CreateTaskStatus($input: TaskLabelInput!) {\n        createTaskStatus(input: $input) {\n          id\n        }\n      }\n    ": typeof types.CreateTaskStatusDocument,
     "\n      mutation UpdateTaskStatus($id: ID!, $input: TaskLabelUpdateInput!) {\n        updateTaskStatus(id: $id, input: $input) {\n          id\n        }\n      }\n    ": typeof types.UpdateTaskStatusDocument,
     "\n      mutation DeleteTaskStatus($id: ID!) {\n        deleteTaskStatus(id: $id)\n      }\n    ": typeof types.DeleteTaskStatusDocument,
@@ -564,9 +565,9 @@ type Documents = {
     "\n  query ElsewhereAlarms {\n    alarms {\n      ...AlarmFields\n      task {\n        id\n        number\n        label\n        projectId\n      }\n      project {\n        id\n        label\n      }\n    }\n    projects {\n      id\n      label\n      parentId\n    }\n    runningTimeEntries {\n      id\n      projectId\n      taskIds\n      startedAt\n      endedAt\n      pausedAt\n      pausedSeconds\n      duration\n    }\n  }\n": typeof types.ElsewhereAlarmsDocument,
     "\n  query ElsewhereReminders {\n    tasks {\n      id\n      number\n      label\n      projectId\n      closed\n      archived\n      startDate\n      effectiveMinDate\n      effectiveDeadline\n      effective {\n        hours\n      }\n      reminders {\n        ...ReminderFields\n      }\n    }\n    routines {\n      id\n      label\n      archived\n      location\n      currentDate\n      reminders {\n        ...ReminderFields\n      }\n      reminderOccurrences {\n        date\n        dueDate\n        day\n        firstDay\n        slots {\n          slot\n          fromTime\n          dueTime\n          endDays\n        }\n        openingSlots {\n          slot\n          fromTime\n          dueTime\n          endDays\n        }\n      }\n      slots {\n        index\n        fromTime\n        dueTime\n        optional\n        done\n        doneAt\n        windows\n        possible\n        endDays\n        endTime\n        duration\n        at\n      }\n    }\n    workSchedules {\n      id\n      archived\n      label\n      startDate\n      endDate\n      typeId\n      ephemeris\n      cases\n      exceptions\n      reminders {\n        ...ReminderFields\n      }\n    }\n    birthdays {\n      id\n      name\n      birthDate\n      reminders {\n        ...ReminderFields\n      }\n    }\n  }\n": typeof types.ElsewhereRemindersDocument,
     "\n  mutation ElsewhereMarkAlarmFired($id: ID!, $at: DateTime!) {\n    markAlarmFired(id: $id, at: $at)\n  }\n": typeof types.ElsewhereMarkAlarmFiredDocument,
-    "\n  mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {\n    setArchived(kind: $kind, ids: $ids, archived: $archived, confirmLoss: $confirmLoss)\n  }\n": typeof types.SetArchivedDocument,
 };
 const documents: Documents = {
+    "\n  mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {\n    setArchived(kind: $kind, ids: $ids, archived: $archived, confirmLoss: $confirmLoss)\n  }\n": types.SetArchivedDocument,
     "\n  query TaskViews($projectId: ID, $kind: ViewKind, $tableKey: String) {\n    taskViews(projectId: $projectId, kind: $kind, tableKey: $tableKey) {\n      id\n      label\n      config\n      isDefault\n      position\n    }\n  }\n": types.TaskViewsDocument,
     "\n  mutation CreateTaskView($input: TaskViewInput!) {\n    createTaskView(input: $input) {\n      id\n    }\n  }\n": types.CreateTaskViewDocument,
     "\n  mutation UpdateTaskView($id: ID!, $input: TaskViewUpdateInput!) {\n    updateTaskView(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateTaskViewDocument,
@@ -852,6 +853,11 @@ const documents: Documents = {
     "\n  fragment MyDaySettingsFields on MyDaySettings {\n    tasks\n    routines\n    schedules\n    hiddenCalendarIds\n    hiddenScheduleIds\n    filters\n  }\n": types.MyDaySettingsFieldsFragmentDoc,
     "\n  query MyDaySettings {\n    myDaySettings {\n      ...MyDaySettingsFields\n    }\n  }\n": types.MyDaySettingsDocument,
     "\n  mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {\n    updateMyDaySettings(input: $input) {\n      ...MyDaySettingsFields\n    }\n  }\n": types.UpdateMyDaySettingsDocument,
+    "\n  fragment ContributorFields on Contributor {\n    id\n    archived\n    name\n    handle\n    avatarUrl\n    isMe\n    projectIds\n    link\n    relationId\n    contactId\n    linkName\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    keptDetails\n  }\n": types.ContributorFieldsFragmentDoc,
+    "\n  mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {\n    createContributor(input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n": types.CreateContributorDocument,
+    "\n  mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {\n    updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n": types.UpdateContributorDocument,
+    "\n  mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {\n    setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)\n  }\n": types.SetProjectContributorsDocument,
+    "\n  mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {\n    deleteContributor(id: $id, confirmLoss: $confirmLoss)\n  }\n": types.DeleteContributorDocument,
     "\n  fragment ClientFields on Client {\n    id\n    name\n    iconUrl\n    color\n    position\n    favorite\n    archived\n  }\n": types.ClientFieldsFragmentDoc,
     "\n  fragment LabelFields on ProjectCategory {\n    id\n    archived\n    label\n    color\n    position\n    iconUrl\n  }\n": types.LabelFieldsFragmentDoc,
     "\n  fragment ProjectStatusFields on ProjectStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": types.ProjectStatusFieldsFragmentDoc,
@@ -996,7 +1002,6 @@ const documents: Documents = {
     "\n  mutation CreateTaskAutomation($input: TaskAutomationInput!) {\n    createTaskAutomation(input: $input) {\n      id\n    }\n  }\n": types.CreateTaskAutomationDocument,
     "\n  mutation UpdateTaskAutomation($id: ID!, $input: TaskAutomationPatch!) {\n    updateTaskAutomation(id: $id, input: $input) {\n      id\n    }\n  }\n": types.UpdateTaskAutomationDocument,
     "\n  mutation DeleteTaskAutomation($id: ID!) {\n    deleteTaskAutomation(id: $id)\n  }\n": types.DeleteTaskAutomationDocument,
-    "\n  fragment ContributorFields on Contributor {\n    id\n    archived\n    name\n    handle\n    avatarUrl\n    isMe\n    projectIds\n    link\n    relationId\n    contactId\n    linkName\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    keptDetails\n  }\n": types.ContributorFieldsFragmentDoc,
     "\n  fragment SprintFields on Sprint {\n    id\n    archived\n    projectId\n    label\n    goal\n    startDate\n    endDate\n  }\n": types.SprintFieldsFragmentDoc,
     "\n  fragment MilestoneFields on Milestone {\n    id\n    archived\n    projectId\n    label\n    description\n    dueDate\n    position\n  }\n": types.MilestoneFieldsFragmentDoc,
     "\n  fragment TaskLabelFields on TaskStatus {\n    id\n    archived\n    label\n    color\n    iconUrl\n    position\n  }\n": types.TaskLabelFieldsFragmentDoc,
@@ -1016,10 +1021,6 @@ const documents: Documents = {
     "\n  mutation AddTaskComment($taskId: ID!, $body: String!) {\n    addTaskComment(taskId: $taskId, body: $body) {\n      ...TaskCommentFields\n    }\n  }\n": types.AddTaskCommentDocument,
     "\n  mutation UpdateTaskComment($id: ID!, $body: String!) {\n    updateTaskComment(id: $id, body: $body) {\n      ...TaskCommentFields\n    }\n  }\n": types.UpdateTaskCommentDocument,
     "\n  mutation DeleteTaskComment($id: ID!) {\n    deleteTaskComment(id: $id)\n  }\n": types.DeleteTaskCommentDocument,
-    "\n  mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {\n    createContributor(input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n": types.CreateContributorDocument,
-    "\n  mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {\n    updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n": types.UpdateContributorDocument,
-    "\n  mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {\n    setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)\n  }\n": types.SetProjectContributorsDocument,
-    "\n  mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {\n    deleteContributor(id: $id, confirmLoss: $confirmLoss)\n  }\n": types.DeleteContributorDocument,
     "\n      mutation CreateTaskStatus($input: TaskLabelInput!) {\n        createTaskStatus(input: $input) {\n          id\n        }\n      }\n    ": types.CreateTaskStatusDocument,
     "\n      mutation UpdateTaskStatus($id: ID!, $input: TaskLabelUpdateInput!) {\n        updateTaskStatus(id: $id, input: $input) {\n          id\n        }\n      }\n    ": types.UpdateTaskStatusDocument,
     "\n      mutation DeleteTaskStatus($id: ID!) {\n        deleteTaskStatus(id: $id)\n      }\n    ": types.DeleteTaskStatusDocument,
@@ -1116,9 +1117,12 @@ const documents: Documents = {
     "\n  query ElsewhereAlarms {\n    alarms {\n      ...AlarmFields\n      task {\n        id\n        number\n        label\n        projectId\n      }\n      project {\n        id\n        label\n      }\n    }\n    projects {\n      id\n      label\n      parentId\n    }\n    runningTimeEntries {\n      id\n      projectId\n      taskIds\n      startedAt\n      endedAt\n      pausedAt\n      pausedSeconds\n      duration\n    }\n  }\n": types.ElsewhereAlarmsDocument,
     "\n  query ElsewhereReminders {\n    tasks {\n      id\n      number\n      label\n      projectId\n      closed\n      archived\n      startDate\n      effectiveMinDate\n      effectiveDeadline\n      effective {\n        hours\n      }\n      reminders {\n        ...ReminderFields\n      }\n    }\n    routines {\n      id\n      label\n      archived\n      location\n      currentDate\n      reminders {\n        ...ReminderFields\n      }\n      reminderOccurrences {\n        date\n        dueDate\n        day\n        firstDay\n        slots {\n          slot\n          fromTime\n          dueTime\n          endDays\n        }\n        openingSlots {\n          slot\n          fromTime\n          dueTime\n          endDays\n        }\n      }\n      slots {\n        index\n        fromTime\n        dueTime\n        optional\n        done\n        doneAt\n        windows\n        possible\n        endDays\n        endTime\n        duration\n        at\n      }\n    }\n    workSchedules {\n      id\n      archived\n      label\n      startDate\n      endDate\n      typeId\n      ephemeris\n      cases\n      exceptions\n      reminders {\n        ...ReminderFields\n      }\n    }\n    birthdays {\n      id\n      name\n      birthDate\n      reminders {\n        ...ReminderFields\n      }\n    }\n  }\n": types.ElsewhereRemindersDocument,
     "\n  mutation ElsewhereMarkAlarmFired($id: ID!, $at: DateTime!) {\n    markAlarmFired(id: $id, at: $at)\n  }\n": types.ElsewhereMarkAlarmFiredDocument,
-    "\n  mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {\n    setArchived(kind: $kind, ids: $ids, archived: $archived, confirmLoss: $confirmLoss)\n  }\n": types.SetArchivedDocument,
 };
 
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {\n    setArchived(kind: $kind, ids: $ids, archived: $archived, confirmLoss: $confirmLoss)\n  }\n"): typeof import('./graphql').SetArchivedDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -2262,6 +2266,26 @@ export function graphql(source: "\n  mutation UpdateMyDaySettings($input: MyDayS
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
+export function graphql(source: "\n  fragment ContributorFields on Contributor {\n    id\n    archived\n    name\n    handle\n    avatarUrl\n    isMe\n    projectIds\n    link\n    relationId\n    contactId\n    linkName\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    keptDetails\n  }\n"): typeof import('./graphql').ContributorFieldsFragmentDoc;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {\n    createContributor(input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n"): typeof import('./graphql').CreateContributorDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {\n    updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n"): typeof import('./graphql').UpdateContributorDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {\n    setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)\n  }\n"): typeof import('./graphql').SetProjectContributorsDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {\n    deleteContributor(id: $id, confirmLoss: $confirmLoss)\n  }\n"): typeof import('./graphql').DeleteContributorDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
 export function graphql(source: "\n  fragment ClientFields on Client {\n    id\n    name\n    iconUrl\n    color\n    position\n    favorite\n    archived\n  }\n"): typeof import('./graphql').ClientFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -2838,10 +2862,6 @@ export function graphql(source: "\n  mutation DeleteTaskAutomation($id: ID!) {\n
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  fragment ContributorFields on Contributor {\n    id\n    archived\n    name\n    handle\n    avatarUrl\n    isMe\n    projectIds\n    link\n    relationId\n    contactId\n    linkName\n    birthDate\n    birthdayReminders {\n      ...ReminderFields\n    }\n    emails\n    phones\n    keptDetails\n  }\n"): typeof import('./graphql').ContributorFieldsFragmentDoc;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
 export function graphql(source: "\n  fragment SprintFields on Sprint {\n    id\n    archived\n    projectId\n    label\n    goal\n    startDate\n    endDate\n  }\n"): typeof import('./graphql').SprintFieldsFragmentDoc;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
@@ -2915,22 +2935,6 @@ export function graphql(source: "\n  mutation UpdateTaskComment($id: ID!, $body:
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation DeleteTaskComment($id: ID!) {\n    deleteTaskComment(id: $id)\n  }\n"): typeof import('./graphql').DeleteTaskCommentDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {\n    createContributor(input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n"): typeof import('./graphql').CreateContributorDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {\n    updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {\n      ...ContributorFields\n    }\n  }\n"): typeof import('./graphql').UpdateContributorDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {\n    setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)\n  }\n"): typeof import('./graphql').SetProjectContributorsDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {\n    deleteContributor(id: $id, confirmLoss: $confirmLoss)\n  }\n"): typeof import('./graphql').DeleteContributorDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
@@ -3315,10 +3319,6 @@ export function graphql(source: "\n  query ElsewhereReminders {\n    tasks {\n  
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation ElsewhereMarkAlarmFired($id: ID!, $at: DateTime!) {\n    markAlarmFired(id: $id, at: $at)\n  }\n"): typeof import('./graphql').ElsewhereMarkAlarmFiredDocument;
-/**
- * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
- */
-export function graphql(source: "\n  mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {\n    setArchived(kind: $kind, ids: $ids, archived: $archived, confirmLoss: $confirmLoss)\n  }\n"): typeof import('./graphql').SetArchivedDocument;
 
 
 export function graphql(source: string) {

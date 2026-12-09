@@ -42,7 +42,7 @@ import { relationWords, teamWords } from '../../../components/people/people-opti
 import { openRelationForm } from './open-relation';
 import { openMemberForm } from './open-member';
 import { useTeamConversion } from '../hooks/use-team-conversion';
-import type { Contributor } from '../../tasks/api';
+import type { Contributor } from '../../people/api';
 import { PersonDetailsFields } from '../../../components/people/PersonDetailsFields';
 import { NO_PERSON_DETAILS_VALUES, PERSON_DETAILS_ON_BLUR, personDetailsProps, personDetailsValues, type PersonDetailsValues } from '../../../components/people/person-details';
 import { LabelField } from '../../../components/inputs/LabelField';

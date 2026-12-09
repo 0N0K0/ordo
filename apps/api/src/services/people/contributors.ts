@@ -8,7 +8,7 @@ import { activeIds, assertActive, assertNoneArchived, findActive } from '../core
 import { lineageIds } from '../core/trees';
 import { connectIds } from '../core/relations';
 import { NO_PEOPLE_SETTLER, personChange, type PeopleChangeSettler } from '../calendar/birthdays';
-import { contributorLink } from '../people/contributor-links';
+import { contributorLink } from './contributor-links';
 import { automated } from '../tasks/task-automation-engine';
 import type { ContributorLinkInput } from '@ordo/shared';
 

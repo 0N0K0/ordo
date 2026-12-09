@@ -80,7 +80,7 @@ import { clientError, fieldError, notFound, orNotFound, parseInput } from '../..
 import { z } from 'zod';
 import { runInWorkspace } from '../../workspace-context';
 import { listSubscriptions, resolveCalendarId } from './calendars';
-import { assertProjectContributors, followProject } from '../projects/contributors';
+import { assertProjectContributors, followProject } from '../people/contributors';
 import { assertAllExist } from '../core/lookup';
 import { assertActive, assertNotArchived, activeIds, archivedOn, refuseArchived } from '../core/archive';
 import { connectIds } from '../core/relations';

@@ -148,7 +148,7 @@ Source : `services/projects/project-resources.ts`. Une ressource est un fichier 
 
 ## Contributeurs
 
-Source : `services/projects/contributors.ts`. Vue d’ensemble des personnes dans [Personnes](people.md).
+Source : `services/people/contributors.ts`. Vue d’ensemble des personnes dans [Personnes](people.md).
 
 ### Champs
 

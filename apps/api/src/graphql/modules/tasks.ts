@@ -4,7 +4,7 @@ import { done } from '../errors';
 import { taskDoability, type TaskDoability } from '../../services/tasks/task-doability';
 import { prisma } from '../../db';
 import { storeAttachment, attachmentUrl } from '../../services/core/attachments';
-import * as contributors from '../../services/projects/contributors';
+import * as contributors from '../../services/people/contributors';
 import * as milestones from '../../services/tasks/milestones';
 import * as sprints from '../../services/tasks/sprints';
 import { iconUrl } from '../../services/core/icons';
