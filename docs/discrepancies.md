@@ -100,7 +100,7 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Mouvement** (`services/treasury`) : `services/accounting/document-tracking.ts`, `services/workspaces/workspaces.ts` (suppression d’un espace).
 - **Ligne d’un mouvement** (`services/treasury/treasury.ts`) : `services/shopping/shopping.ts`.
 - **Unité d’achats** (`services/shopping`) : `services/workspaces/workspaces.ts` (unités par défaut).
-- **Pièce jointe** (`services/core/attachments.ts`) : `services/mail/linked.ts`, `services/library/library.ts` (à réécrire).
+- **Pièce jointe** (`services/core/attachments.ts`) : `services/library/library.ts` (à réécrire).
 - **Étiquettes de tâches :** créées par la synchronisation GitHub (`prisma.taskTag.create`, `services/github/sync.ts`), écrites par `services/tasks/task-labels.ts`.
 - **Règlements :** supprimés par `deleteWorkspace` (`tx.treasuryAllocation.deleteMany()`, `services/workspaces/workspaces.ts`), écrits par `services/treasury`.
 

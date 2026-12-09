@@ -307,7 +307,7 @@ Source : `apps/api/src/services/mail/linked.ts`.
 
 - Une copie par `(projet, Message-ID)` : un mail déjà lié n’est pas recopié, la copie existante est renvoyée. Sans Message-ID, un identifiant `ordo-<uuid>` est donné.
 - Copie : boîte d’origine, Message-ID, In-Reply-To, références, objet (« (sans objet) » si vide), expéditeur, À, Cc, date (à défaut maintenant), texte, HTML nettoyé, et `sent` (envoyé depuis Ordo ou depuis le dossier Envoyés).
-- Les pièces jointes sont copiées comme pièces jointes d’Ordo (nom limité et nettoyé, type détecté sur le contenu, voir [Fichiers](../cross-cutting/files-and-attachments.md)), avec leur Content-ID ; les images intégrées du HTML pointent vers ces copies.
+- Les pièces jointes sont copiées comme pièces jointes d’Ordo (`storeFetchedFile`, `services/core/attachments.ts` : nom limité et nettoyé, type détecté sur le contenu, gardées entières, voir [Fichiers](../cross-cutting/files-and-attachments.md)), avec leur Content-ID ; les images intégrées du HTML pointent vers ces copies.
 - Le tout dans une transaction.
 
 ### Actions

@@ -21,6 +21,7 @@ Règles identiques partout (texte markdown, documents comptables, documents impo
 - Logo de l'entreprise : PNG ou JPEG uniquement (« Logo en PNG ou JPEG uniquement. »), pour les PDF des documents ; l'ancien logo est supprimé.
 - Documents comptables : des fichiers peuvent être joints aux brouillons comme aux définitifs (ils ne font pas partie du document) ; pas sur un document archivé.
 - Ressources de projet : fichiers (libellé = nom du fichier) ou liens (http/https), ajoutés en fin de liste ; pas sur un projet archivé ; supprimer une ressource fichier supprime le fichier.
+- Pièces jointes d’un mail copié dans un projet (`storeFetchedFile`, `services/mail/linked.ts`) : rangées comme les autres (nom et type comme ci-dessus ; sans nom : « sans-nom », `UNNAMED_FILE`), avec la copie du mail et leur Content-ID (une image montrée dans son texte), dans la transaction de la copie ; ni vides refusées ni limitées à 10 Mo : ce n’est pas un envoi, le fichier est gardé tel que le serveur le tient.
 
 ### Suppression
 

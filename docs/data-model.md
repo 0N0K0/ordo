@@ -85,9 +85,9 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Pièce jointe
 
 - **Définition** : fichier joint à un texte markdown, un mail lié, un document comptable, une ressource de projet ou un document de la bibliothèque.
-- **Où** : `Attachment` (`services/core/attachments.ts` : `storeAttachment`, `deleteAttachment`).
+- **Où** : `Attachment` (`services/core/attachments.ts` : `storeAttachment` pour un fichier envoyé, `storeFetchedFile` pour une pièce jointe d’un mail copié dans un projet, `deleteAttachment`).
 - **Forme** : `filename`, `mimeType`, `size`, `data` (octets) ; `mailMessageId`, `accountingDocumentId`, `contentId` (image d’un mail).
-- **Invariants** : 10 Mo au plus, jamais vide.
+- **Invariants** : un fichier envoyé : 10 Mo au plus, jamais vide ; une pièce jointe d’un mail copié : gardée entière, telle que le serveur la tient.
 - **Règles** : [Fichiers et pièces jointes](business-rules/cross-cutting/files-and-attachments.md).
 
 ### Lieu
