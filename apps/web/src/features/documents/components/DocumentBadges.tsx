@@ -1,7 +1,7 @@
 import { Tooltip } from '@mantine/core';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { FileBadge } from '../../../components/items/FileBadge';
-import { handleFileClick } from '../../files/components/open-file';
+import { handleFileClick } from '../../../components/files/open-file';
 import type { LinkedDocument } from '../api';
 import { documentKey } from '../lib/document-keys';
 

@@ -1,5 +1,5 @@
 import { Box, Image } from '@mantine/core';
-import type { ViewableKind } from '../lib/viewable';
+import type { ViewableKind } from './viewable';
 
 /** Height of a file shown in a page (not in a modal): most of the window, never too small. */
 // eslint-disable-next-line no-restricted-syntax -- PAGE_PREVIEW_HEIGHT itself.

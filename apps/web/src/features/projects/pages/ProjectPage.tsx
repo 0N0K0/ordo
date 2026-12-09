@@ -1,4 +1,5 @@
-import { clientPath, projectPath, SETTINGS_PARAM } from '../../../app/pages';
+import { clientPath, projectPath } from '../../../app/pages';
+import { SETTINGS_PARAM } from '../../../components/page/page-settings';
 import { SETTINGS_TAB_PARAM, useSettingsTab } from '../../../components/tabs/use-settings-tab';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
 import { SubSection } from '../../../components/page/SubSection';
@@ -63,7 +64,7 @@ import { EntityHeader } from '../components/EntityHeader';
 import { EntitySkeleton } from '../components/EntityState';
 import { DetailNotFound } from '../../../components/feedback/DetailNotFound';
 import { ProjectList } from '../components/ProjectList';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import { SettingsTabPanel, SettingsTabs } from '../../../components/tabs/SettingsTabs';
 import * as fmt from '../../../lib/format';
 

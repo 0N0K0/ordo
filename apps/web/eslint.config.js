@@ -110,10 +110,11 @@ const NO_API_CODE = {
   message: "Le web n'importe pas le code de l'API : passer par GraphQL (types générés dans src/graphql) ou une route HTTP.",
 };
 
-// lib/ is pure computation: it shows nothing (a toast, a component: components/) and calls no API (src/api/).
+// lib/ is pure computation: it shows nothing (a toast, a component: components/), calls no API and reads no cache of
+// the queries (src/api/).
 const LIB_PURE = [
   { group: ['**/components/**'], message: 'lib/ = calcul pur : un toast, un composant, un retour de formulaire vont dans components/.' },
-  { group: ['**/api/graphql-client'], importNames: ['execute', 'executeIn'], message: 'lib/ = calcul pur : un appel de l’API va dans src/api/.' },
+  { group: ['**/api', '**/api/**'], message: 'lib/ = calcul pur : un appel de l’API, une lecture du cache des requêtes (queryClient) vont dans src/api/.' },
   { group: ['**/graphql'], importNames: ['graphql'], message: 'lib/ = calcul pur : une requête GraphQL va dans src/api/ (ou api/ de sa feature).' },
 ];
 
@@ -182,9 +183,19 @@ const FOLDERS_PLUGIN = {
 
 // The shared bricks (components/, api/, hooks/, lib/) never depend on a feature.
 const NO_FEATURES = {
-  group: ['**/features/**'],
+  group: ['**/features', '**/features/**'],
   message: "Une brique commune (components/, api/, hooks/, lib/) ne dépend pas d'une feature : déplacer le code dans la feature, ou la brique dans components/, api/, hooks/ ou lib/.",
 };
+
+// Nor on the app (app/: start, routes, layout, register of the pages): what the app gives them comes as a parameter or
+// a context, and a brick the features read from app/ goes to components/.
+const NO_APP = {
+  group: ['**/app', '**/app/**'],
+  message: "Une brique commune (components/, api/, hooks/, lib/) n'importe pas app/ : recevoir la donnée en paramètre ou par un contexte, ou ranger la brique dans components/.",
+};
+
+// What every shared brick may not import.
+const SHARED_PATTERNS = [NO_FEATURES, NO_APP, NO_RULE_FIELD, NO_API_CODE];
 
 // Dates, numbers and amounts: one format per role, in lib/format; and every other shared brick (no-restricted-syntax).
 const RESTRICTED_SYNTAX = [
@@ -1060,7 +1071,7 @@ const RESTRICTED_SYNTAX = [
   },
   {
     selector: "Literal[value='max(36rem, calc(100dvh - 16rem))']",
-    message: 'Utiliser PAGE_PREVIEW_HEIGHT (features/files/components/FilePreview).',
+    message: 'Utiliser PAGE_PREVIEW_HEIGHT (components/files/FilePreview).',
   },
   {
     selector: 'TemplateLiteral > TemplateElement[value.raw=/^(doc|imp):$/]',
@@ -1809,36 +1820,26 @@ export default defineConfig([
   },
   {
     files: ['src/components/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}', 'src/hooks/**/*.{ts,tsx}', 'src/api/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: SHARED_PATTERNS }] },
   },
   {
     files: ['src/lib/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE, ...LIB_PURE] }] },
-  },
-  {
-    // App-wide features the bricks read (the user, the active workspace and its week, a file link): known exceptions.
-    files: ['src/api/query-client.ts', 'src/lib/week.ts', 'src/components/people/people-options.ts', 'src/components/markdown/MarkdownRenderer.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
-  },
-  {
-    // lib/week.ts reads the workspaces (the exception above), and is pure computation as the rest of lib/.
-    files: ['src/lib/week.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, ...LIB_PURE] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [...SHARED_PATTERNS, ...LIB_PURE] }] },
   },
   {
     // operatorsFor reads the operators of each kind.
     files: ['src/components/filters/filter-meta.ts'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('FILTER_OPERATORS')), patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('FILTER_OPERATORS')), patterns: SHARED_PATTERNS }] },
   },
   {
     // ActionsMenu wraps Menu.
     files: ['src/components/actions/ActionsMenu.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_ACTIONS_MENU, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_ACTIONS_MENU, patterns: SHARED_PATTERNS }] },
   },
   {
     // The one select of a ringtone (the settings too, without « Celle des réglages »), with « Écouter ».
     files: ['src/components/inputs/RingtoneSelect.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('RINGTONES')), patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS.filter((path) => !path.importNames.includes('RINGTONES')), patterns: SHARED_PATTERNS }] },
   },
   {
     // The one editor of the slot conditions of tasks and routines.
@@ -1862,7 +1863,7 @@ export default defineConfig([
   { files: ['src/features/*/pages/**/*.{ts,tsx}'], ignores: ['src/features/*/pages/**/*Page.tsx', 'src/features/*/pages/**/*.test.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/only-pages': 'error' } },
   {
     files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx'],
-    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: [NO_FEATURES, NO_RULE_FIELD, NO_API_CODE] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: SHARED_PATTERNS }] },
   },
   {
     files: ['src/app/theme.ts'],

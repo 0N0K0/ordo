@@ -1,12 +1,12 @@
-import { IconAction } from '../../../components/actions/IconAction';
+import { IconAction } from '../actions/IconAction';
 import { Group } from '@mantine/core';
-import { openModal } from '../../../components/panels/open-modal';
+import { openModal } from '../panels/open-modal';
 
 import { ArrowSquareOutIcon, DownloadSimpleIcon } from '@phosphor-icons/react';
 import type { MouseEvent } from 'react';
 import { FilePreview } from './FilePreview';
-import { downloadUrl, viewableKind } from '../lib/viewable';
-import { EXTERNAL_LINK } from '../../../components/actions/link-props';
+import { downloadUrl, viewableKind } from './viewable';
+import { EXTERNAL_LINK } from '../actions/link-props';
 
 /**
  * Opens a file in the app (a PDF or an image, in a viewer with its download and a new tab), or downloads it.

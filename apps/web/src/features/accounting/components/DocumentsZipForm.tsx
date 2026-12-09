@@ -1,6 +1,7 @@
 import { Checkbox, Group, Select, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
 import { FileZipIcon } from '@phosphor-icons/react';
-import { fetchDownload, fileName } from '../../../lib/download';
+import { fileName } from '../../../lib/download';
+import { fetchDownload } from '../../../api/exports';
 import { ACCOUNTING_DOCUMENT_TYPES, type AccountingDocumentType } from '@ordo/shared';
 import { useState } from 'react';
 import { parisToday, yearOfDay } from '../../../lib/dates';

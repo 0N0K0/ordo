@@ -2,7 +2,7 @@ import { Stack } from '@mantine/core';
 import { countBy } from '@ordo/shared';
 import { useStorageItems, useStoreItems } from '../hooks/use-settings-items';
 import { SettingsList } from '../../../components/settings/SettingsList';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useShoppingData, useShoppingLists, type ShoppingProduct } from '../api';
 import { ShoppingCategories } from './ShoppingCategories';

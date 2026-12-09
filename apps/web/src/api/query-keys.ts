@@ -129,3 +129,9 @@ export const projectLossesQueryKey = (target: { projectId: string } | { clientId
  * @returns {QueryKey} Key.
  */
 export const clientDocumentCountQueryKey = (clientId: string): QueryKey => ['client-document-count', clientId];
+
+/** Key of the user signed in (`useMe`), emptied by the client of queries when the session expires. */
+export const meQueryKey = ['me'] as const;
+
+/** Key of the workspaces and of the one the app works in (`useWorkspaces`), read for the week of the workspace. */
+export const workspacesQueryKey = ['workspaces'] as const;

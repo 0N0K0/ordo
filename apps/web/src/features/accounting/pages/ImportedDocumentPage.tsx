@@ -12,8 +12,8 @@ import { useSetArchived } from '../../../hooks/use-set-archived';
 import { accountingQueryKey } from '../api';
 import { useParams } from 'react-router';
 
-import { FilePreview, PAGE_PREVIEW_HEIGHT } from '../../files/components/FilePreview';
-import { downloadUrl, viewableKind } from '../../files/lib/viewable';
+import { FilePreview, PAGE_PREVIEW_HEIGHT } from '../../../components/files/FilePreview';
+import { downloadUrl, viewableKind } from '../../../components/files/viewable';
 import { DetailNotFound } from '../../../components/feedback/DetailNotFound';
 import { useImportedDocument, useImportedDocumentMutations } from '../api/documents';
 import { SettingsSection } from '../../../components/settings/SettingsSection';

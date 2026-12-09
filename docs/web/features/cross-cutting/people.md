@@ -1,6 +1,6 @@
 # Code web : personnes
 
-Tous les fichiers de `apps/web/src/features/people/` : la liste des contributeurs des paramètres, le panneau d’un contributeur et le choix de ce dont viennent ses coordonnées. Les contributeurs servent aux tâches, routines, évènements, à la trésorerie et aux achats ; leurs requêtes et mutations (`useContributorMutations`, type `Contributor`) et le contexte qui les tient (`useTaskContext`) sont dans [Code web — Tâches](../activities/tasks.md). Règles : [Personnes](../../../business-rules/cross-cutting/people.md). Briques communes des personnes (selects, clés, libellés, lignes) : [Composants › personnes](../../components/people.md). Partagé : `contributorFormSchema`, `suggestHandle` ([Code partagé, transversal](../../../shared/cross-cutting/core.md#people--personnes--coordonnées-dates-de-naissance-anniversaires)).
+Tous les fichiers de `apps/web/src/features/people/` : la liste des contributeurs des paramètres, le panneau d’un contributeur, le choix de ce dont viennent ses coordonnées et les options des sélections de personnes selon l’espace. Les contributeurs servent aux tâches, routines, évènements, à la trésorerie et aux achats ; leurs requêtes et mutations (`useContributorMutations`, type `Contributor`) et le contexte qui les tient (`useTaskContext`) sont dans [Code web — Tâches](../activities/tasks.md). Règles : [Personnes](../../../business-rules/cross-cutting/people.md). Briques communes des personnes (selects, clés, libellés, lignes) : [Composants › personnes](../../components/people.md). Partagé : `contributorFormSchema`, `suggestHandle` ([Code partagé, transversal](../../../shared/cross-cutting/core.md#people--personnes--coordonnées-dates-de-naissance-anniversaires)).
 
 ## `components/`
 
@@ -29,3 +29,7 @@ Tous les fichiers de `apps/web/src/features/people/` : la liste des contributeur
 ### `hooks/use-contributor-form.tsx`
 
 - `useContributorForm()` : ouvre `ContributorForm` dans le panneau (« Nouveau contributeur » / « Modifier le contributeur »), avec des projets par défaut. Utilisé par `ContributorsManager` et `ProjectContributors` (tâches).
+
+### `hooks/use-people-options.ts`
+
+- `usePeopleOptions()` : `peopleOptions` ([Composants › personnes](../../components/people.md#people-optionsts)) avec le type de l'espace actif (`useActiveWorkspace`) : « Relations » en pro, « Proches » en perso. Utilisé par `useBeneficiaries`, `usePeople` (achats) et les cellules des personnes des tâches (`context-cells`).

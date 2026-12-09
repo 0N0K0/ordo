@@ -1,6 +1,6 @@
 # Bibliothèque web (`lib`)
 
-Fonctions transverses de l'application web, et les hooks qui vont avec elles (formulaires, archivage) : formulaires, archivage, formats, dates, téléchargements ; calcul pur, sans JSX (garde eslint `folders/pure-lib`, comme la `lib/` des features : un toast, une entrée de menu avec son icône vont dans `components/`), sans import de `components/`, sans appel ni requête de l’API (`execute`, `graphql` : dans `src/api/` ; garde `LIB_PURE` de `no-restricted-imports`). Les toasts sont dans [Retours](components/feedback.md#toasts-notifytsx), l'entrée de menu « Archiver » dans [Actions](components/actions.md#archive-entriestsx). Les hooks seuls sont dans [Hooks](hooks.md), les appels de l'API dans [API](api.md). Source : `apps/web/src/lib/`. Ces briques ne dépendent d'aucune feature (règle eslint), sauf une exception connue : `week.ts` (lit les espaces de `features/workspaces`).
+Fonctions transverses de l'application web, et les hooks qui vont avec elles (formulaires, archivage) : formulaires, archivage, formats, dates, téléchargements ; calcul pur, sans JSX (garde eslint `folders/pure-lib`, comme la `lib/` des features : un toast, une entrée de menu avec son icône vont dans `components/`), sans import de `components/`, sans appel ni requête de l’API ni lecture du cache des requêtes (rien de `src/api/`, ni `graphql` : dans `src/api/` ; garde `LIB_PURE` de `no-restricted-imports`). Les toasts sont dans [Retours](components/feedback.md#toasts-notifytsx), l'entrée de menu « Archiver » dans [Actions](components/actions.md#archive-entriestsx). Les hooks seuls sont dans [Hooks](hooks.md), les appels de l'API dans [API](api.md). Source : `apps/web/src/lib/`. Ces briques ne dépendent d'aucune feature ni de `app/` (règles eslint `NO_FEATURES`, `NO_APP`). La semaine de l’espace affiché (`currentWeek`) est dans `api/current-week.ts` ([Appels de l’API](api.md#current-weekts)).
 
 ## Données
 
@@ -109,7 +109,6 @@ eslint interdit `.slice(0, 10)`, `.slice(0, 7)`, `.split('T')[0]` et `new Date('
 
 ### `week.ts`
 
-- `currentWeek()` : semaine de l'espace affiché (premier et dernier jours), lue dans les espaces chargés ; lundi-dimanche (`DEFAULT_WEEK`) avant.
 - `calendarFirstDay(week)` : premier jour de la semaine de l'agenda (FullCalendar, 0 = dimanche à 6) ; les sélecteurs de date commencent toujours le lundi (`WeekDatesProvider`).
 
 ## Sonneries (`alarm-sound.ts`)
@@ -133,10 +132,9 @@ La banque de sonneries, générées en Web Audio, sans fichier (une brique commu
 
 - `download(content, filename)` : enregistre un fichier dans le navigateur (blob, ou data URL convertie en blob).
 - `fileName` : réexport de `@ordo/shared`, nom de fichier nettoyé (eslint impose `fileName(titre, extension)`).
-- `fetchDownload(url, filename, fallback)` : télécharge un fichier servi par l'API (archive, relevé) ; erreur de l'API relancée en `GraphQLRequestError` (message et code du JSON `{ error, code }`, ou le texte), lue par `notifyFailure` comme une erreur GraphQL. Interne : `failure(response, fallback)`.
-- `postExport(path, body, filename, fallback?)` : télécharge un export construit par l'API à partir de ce qui est envoyé (PDF d'un tableau, de graphiques, de l'agenda) ; défaut « Le PDF n'a pas pu être créé. ».
-- `PdfTableRow` (interface) et `postTablePdf(table)` : PDF d'un tableau (`/api/exports/table.pdf`) : titre, sous-titre, colonnes, lignes (groupes et lignes indentés), alignements.
 - `downloadCsv(lines, title)` : CSV pour tableurs français : points-virgules, virgules décimales, UTF-8 avec BOM, textes entre guillemets.
+
+Les téléchargements qui appellent l’API (`fetchDownload`, `postExport`, `postTablePdf`) sont dans `api/exports.ts` ([Appels de l’API](api.md#exportsts)).
 
 ## Texte, liens, ensembles
 

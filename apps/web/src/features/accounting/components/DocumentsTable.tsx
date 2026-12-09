@@ -19,8 +19,8 @@ import { useDocumentMutations, useImportedDocumentMutations, type AccountingDocu
 import { openImportForm } from './imported-form';
 import { DOCUMENT_TYPE_LABELS, documentName, isFeminineDocumentType } from '../lib/labels';
 import { openDepositForm } from './new-document';
-import { openFile } from '../../files/components/open-file';
-import { downloadUrl } from '../../files/lib/viewable';
+import { openFile } from '../../../components/files/open-file';
+import { downloadUrl } from '../../../components/files/viewable';
 import { pdfUrl } from './document-pdf';
 import { openPaymentDialog } from './payment-dialog';
 import { DraftBadge, StatusMenu, TrackingBadge } from './TrackingBadge';

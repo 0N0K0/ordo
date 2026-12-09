@@ -1,6 +1,6 @@
 # Paramètres
 
-Où se règle quoi : le panneau de paramètres de chaque page (barre latérale de droite ouverte par le bouton ⚙) et la page « Paramètres » de l’espace, section par section. Vue fonctionnelle seulement. Sources : `apps/web/src/app/layout/{PageSettings,SettingsAside,SettingsButton,SettingsOverlay}.tsx`, `apps/web/src/app/layout/page-settings.ts`, `apps/web/src/features/projects/pages/SettingsPage.tsx` et les composants de paramètres de chaque feature. Code des briques communes : [components/settings](../../web/components/settings.md) ; cadre de l’app : [app](../../web/app.md).
+Où se règle quoi : le panneau de paramètres de chaque page (barre latérale de droite ouverte par le bouton ⚙) et la page « Paramètres » de l’espace, section par section. Vue fonctionnelle seulement. Sources : `apps/web/src/components/page/PageSettings.tsx`, `apps/web/src/app/layout/{SettingsAside,SettingsButton,SettingsOverlay}.tsx`, `apps/web/src/components/page/{page-settings,page-add}.ts`, `apps/web/src/features/projects/pages/SettingsPage.tsx` et les composants de paramètres de chaque feature. Code des briques communes : [components/settings](../../web/components/settings.md) ; cadre de l’app : [app](../../web/app.md).
 
 ## Le panneau de paramètres d’une page
 

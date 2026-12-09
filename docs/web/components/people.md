@@ -25,7 +25,8 @@ Valeurs des sélections qui mélangent les sortes de personnes : `« c:<id> »` 
 - `RelationWords` (interface) et `relationWords(perso)` : les mots accordés : `noun`, `many`, `the` (« la relation » / « le proche »), `a` (« une relation » / « un proche »), `to` (« à la relation » / « au proche »), `new` (« Nouvelle relation » / « Nouveau proche »), `none` (« Aucune relation. » / « Aucun proche. »), `feminine`. Imposé par eslint pour ces libellés.
 - `TeamWords` (interface) et `teamWords(perso)` : les mots de l'ensemble des contributeurs : `noun` (« Équipe » / « Foyer »), `of` (« de l’équipe » / « du foyer »). Utilisé par `TeamPanel`, `ContributorLinkField`, `SettingsPage` (projets), `useTeamConversion`, `EventForm`. Imposé par eslint (un choix « Foyer » / « Équipe » écrit à la main est refusé).
 - `peopleOptions(contributors, relations, perso)` : options groupées « Contributeurs » puis « Relations » / « Proches », groupe vide retiré.
-- `usePeopleOptions()` : `peopleOptions` avec le type de l'espace actif (`useActiveWorkspace`). Exception eslint connue : import de `features/workspaces`.
+- `PersonChoice` (interface) : option `{ value, label }` d'une sélection de personnes.
+- Le constructeur avec le type de l'espace actif, `usePeopleOptions()`, est dans `features/people/hooks/use-people-options.ts` ([Code web : personnes](../features/cross-cutting/people.md#hooksuse-people-optionsts)).
 
 ## `PeopleSelect.tsx`
 

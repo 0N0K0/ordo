@@ -1,6 +1,7 @@
 import { useSearchParam } from '../../../hooks/use-search-params';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
-import { PAGES, SETTINGS_PARAM, documentPath } from '../../../app/pages';
+import { PAGES, documentPath } from '../../../app/pages';
+import { SETTINGS_PARAM } from '../../../components/page/page-settings';
 import { PeriodNav } from '../../../components/page/PeriodNav';
 import { StatTile } from '../../../components/page/StatTile';
 import { openFormPanel } from '../../../components/panels/panels';
@@ -59,7 +60,7 @@ import { AccountItemForm } from '../components/TreasuryItemForms';
 import { BudgetsPanel } from '../components/BudgetsPanel';
 import { LoansPanel } from '../components/LoansPanel';
 import { PageTabs } from '../../../components/tabs/PageTabs';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import * as fmt from '../../../lib/format';
 import { archiveItemsAction, duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';

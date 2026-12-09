@@ -1,6 +1,8 @@
 import { useSearchParam } from '../../hooks/use-search-params';
 import { createContext, useContext } from 'react';
-import { SETTINGS_PARAM } from '../pages';
+
+/** Parameter of the address opening the settings of a page (closed without it). */
+export const SETTINGS_PARAM = 'settings';
 
 /** Settings of the page shown, in the sidebar on the right: their title, and where they are drawn. */
 interface PageSettingsState {

@@ -1,8 +1,8 @@
 import { Anchor, type AnchorProps } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { handleFileClick } from './open-file';
-import { downloadUrl, viewableKind } from '../lib/viewable';
-import { EXTERNAL_LINK } from '../../../components/actions/link-props';
+import { downloadUrl, viewableKind } from './viewable';
+import { EXTERNAL_LINK } from '../actions/link-props';
 
 interface FileLinkProps extends AnchorProps {
   url: string;

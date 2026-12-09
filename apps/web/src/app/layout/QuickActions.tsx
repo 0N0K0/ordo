@@ -12,7 +12,7 @@ import { openTimerForm } from '../../features/time/components/open-timer-form';
 import { openCountdownForm } from '../../features/countdowns/components/open-countdown-form';
 import { useActiveWorkspace } from '../../features/workspaces/api';
 import classes from './QuickActions.module.css';
-import { usePageAddDay } from './page-add';
+import { usePageAddDay } from '../../components/page/page-add';
 
 import { PROJECT_ROUTE } from '../pages';
 

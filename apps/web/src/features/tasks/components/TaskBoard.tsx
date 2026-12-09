@@ -14,7 +14,7 @@ import { useDataView, useTableViews, type FirstTableView, conditionFilter } from
 import { parisToday } from '../../../lib/dates';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import * as fmt from '../../../lib/format';
-import { currentWeek } from '../../../lib/week';
+import { currentWeek } from '../../../api/current-week';
 import { useTaskAlarmCounts } from '../../alarms/api';
 import { useCalendarEvents } from '../../calendar/api';
 import { useCommentCounts } from '../../comments/api';

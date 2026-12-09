@@ -1,6 +1,6 @@
 # Structure des pages : en-têtes, sections, tuiles
 
-En-têtes de page et de détail, titres de section, légendes, lien de retour, navigation entre périodes, tuiles de chiffres clés. Source : `apps/web/src/components/page/`.
+En-têtes de page et de détail, titres de section, légendes, lien de retour, navigation entre périodes, tuiles de chiffres clés, réglages et jour d’une page. Source : `apps/web/src/components/page/`.
 
 ## En-têtes
 
@@ -55,3 +55,19 @@ Navigation entre périodes (agenda, graphique de la trésorerie, « Ma journée 
 ### `StatTile`
 
 Chiffre clé (accueil, trésorerie) : légende (`Caption`), valeur en gras (couleur `valueColor`, rouge sous zéro par exemple), détail en dessous (`hint`, couleur `hintColor`, défaut atténué) ; lien vers sa page avec `to` (survol : `StatTile.module.css`). `loading` : squelette de titre. Hauteur stable (ligne de détail réservée même vide). `details` : contenu sous le détail (le solde de chaque compte sous « Solde aujourd’hui » de la trésorerie).
+
+## Réglages et jour d’une page
+
+Contextes posés par la mise en page de l’app (`AppLayout`, [App](../app.md#réglages-de-page)), lus par les pages et par l’en-tête.
+
+- `page-settings.ts` :
+  - `SETTINGS_PARAM` (`settings`) : paramètre de l'adresse qui ouvre les réglages de la page (lu par `settingsPath` de `app/pages`, `ProjectPage`, `TreasuryPage`, `AccountingPage`, `MailPage`) ;
+  - `PageSettingsContext` : contexte `{ title, setTitle, container }` (titre des réglages de la page affichée, `null` sans réglages ; élément où la page dessine ses réglages) ;
+  - `useSettingsOpened()` : `{ opened, setOpened }`, ouvert si `?settings=1` (fermé par défaut, un lien peut l'ouvrir : `settingsPath`) ;
+  - `usePageSettings()` : lit le contexte.
+- `page-add.ts` (le jour où la page affichée ajoute, contexte posé dans `AppLayout`) :
+  - `AddDay` (type) : `{ day, hiddenCalendarIds }`, le jour affiché et les calendriers que la page masque ;
+  - `PageAddContext` : contexte `{ addDay, setAddDay }` (`null` sur une page sans jour) ;
+  - `usePageAddDay()` : le jour de la page affichée, lu par `QuickActions` (en-tête de l'app) ;
+  - `useProvideAddDay(addDay)` : la page le pose tant qu'elle est affichée (retiré en la quittant ; nul tant que ses données chargent). Utilisé par `MyDayPage`.
+- `PageSettings` : composant qu'une page rend pour déclarer ses réglages : pose le titre (retiré au démontage) et, quand ils sont ouverts, dessine `children` dans l'aside des réglages (`SettingsAside` de `app/layout`) par un portail, dans `InDialogContext` (les boutons de leurs formulaires restent en bas de l'aside pendant qu'il défile, `DialogFooter`) ; les réglages restent dans l'arbre de la page (son état, ses données). Utilisé par ~15 pages (projets, trésorerie, tâches, stock, achats, fiches, routines, chronos, alarmes, mails, facturation…). Voir [Fonctionnalités : réglages](../../features/cross-cutting/settings.md).

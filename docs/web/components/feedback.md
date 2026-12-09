@@ -36,7 +36,7 @@ Par défaut : bloc encadré centré (`Paper`), icône dans un `ThemeIcon` rond.
 
 ### `PageMessage`
 
-Page qui ne peut pas s'afficher (introuvable, indisponible dans cet espace) : icône, code HTTP facultatif au-dessus (« 404 »), titre (`h1` taille `h3`), message, et bouton « Retour à l'accueil » (`secondary`, vers `PAGES.home.path`). Utilisé par `NotFoundPage`, `DetailNotFound` et `features/workspaces` (`ProOnly`).
+Page qui ne peut pas s'afficher (introuvable, indisponible dans cet espace) : icône, code HTTP facultatif au-dessus (« 404 »), titre (`h1` taille `h3`), message, et bouton « Retour à l'accueil » (`secondary`, vers `APP_PATHS.home` de `@ordo/shared`, l’adresse que reprend `PAGES.home` : une brique commune n’importe pas `app/`). Utilisé par `NotFoundPage`, `DetailNotFound` et `features/workspaces` (`ProOnly`).
 
 ### `DetailNotFound`
 

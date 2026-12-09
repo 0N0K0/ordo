@@ -1,4 +1,5 @@
-import { fileName, postExport } from '../../../lib/download';
+import { fileName } from '../../../lib/download';
+import { postExport } from '../../../api/exports';
 import type { ChartSeries } from './aggregate';
 
 /** Styles copied from the page onto the exported SVG (Mantine charts color it with CSS variables). */

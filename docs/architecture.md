@@ -64,10 +64,11 @@ cli/, routes/, graphql/modules/  →  services/<domaine>/  →  services/core/  
 main.tsx  →  app/ (routes, mise en page)  →  features/<feature>/pages/  →  features/*/{api,components,hooks,lib}  →  components/, lib/
 ```
 
-- Une brique commune (`components/`, `api/`, `hooks/`, `lib/`) n’importe pas une feature. **eslint** : `NO_FEATURES`, avec quatre exceptions déclarées dans `apps/web/eslint.config.js` (`api/query-client.ts`, `lib/week.ts`, `components/people/people-options.ts`, `components/markdown/MarkdownRenderer.tsx`), relevées dans [Écarts relevés](discrepancies.md#sens-des-dépendances).
+- Une brique commune (`components/`, `api/`, `hooks/`, `lib/`) n’importe pas une feature : ce qu’elle lit d’une fonctionnalité lui est donné en paramètre ou par un contexte, et une partie de feature en fait générique va dans `components/`, `api/`, `hooks/` ou `lib/`. **eslint** : `NO_FEATURES`, sans exception (`apps/web/eslint.config.js`).
 - Une feature peut importer l’`api/`, les `components/`, les `hooks/` et la `lib/` d’une autre feature : une brique liée à un domaine reste dans sa feature et sert aux autres.
 - Les fichiers de `pages/` d’une feature (pages et leurs styles) ne sont importés que par `app/router.tsx` : ce qu’une autre partie partage avec une page (un panneau, des styles) va dans `components/` de sa feature ; **eslint** `folders/page-imports` (un import d’un chemin `pages/`, ou d’une page voisine depuis une page, refusé partout sauf dans `app/router.tsx`). `pages/` ne tient que des pages routées (`…Page.tsx` et leurs styles) : **eslint** `folders/only-pages` (`apps/web/eslint.config.js`).
-- Une brique commune n’importe pas `app/` : non vérifié par eslint, un fichier ne le respecte pas encore ([Écarts relevés](discrepancies.md#sens-des-dépendances)). Les features importent de `app/` le registre des adresses (`app/pages`) et les réglages de page (`app/layout/PageSettings`, `page-add`, `page-settings`).
+- Une brique commune n’importe pas `app/` : **eslint** `NO_APP`, sans exception. Les features importent de `app/` le registre des adresses (`app/pages`) ; les réglages et le jour d’une page (`PageSettings`, `page-settings`, `page-add`) sont des briques communes de `components/page/`, dont `app/layout` pose les contextes.
+- `lib/` ne garde que du calcul : rien de `src/api/` (ni appel de l’API, ni lecture du cache des requêtes), aucun composant. **eslint** : `LIB_PURE` (`no-restricted-imports`, fichiers de `src/lib/`).
 - `src/graphql/` est généré : on ne l’écrit jamais à la main.
 
 ## Où va une nouvelle brique

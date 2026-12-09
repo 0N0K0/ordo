@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import type { ColumnChoice } from '../../../components/data-table/table/data-table';
 import { idsOfKind, peopleKeys, personKey } from '../../../components/people/people-keys';
-import { personName, usePeopleOptions } from '../../../components/people/people-options';
+import { personName } from '../../../components/people/people-options';
+import { usePeopleOptions } from '../../people/hooks/use-people-options';
 import { unarchived } from '../../../lib/archive';
 import { queryClient } from '../../../api/query-client';
 import { treasurySettingsKey, useTreasurySettings, type TreasurySettings } from '../../treasury/api';

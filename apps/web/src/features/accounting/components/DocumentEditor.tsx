@@ -1,7 +1,7 @@
 import { LabelField } from '../../../components/inputs/LabelField';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
-import { openFile } from '../../files/components/open-file';
+import { openFile } from '../../../components/files/open-file';
 import { FileBadge } from '../../../components/items/FileBadge';
 import { IconAction } from '../../../components/actions/IconAction';
 import { DuplicateButton } from '../../../components/actions/DuplicateButton';
@@ -84,7 +84,7 @@ import { useTrackingMutations } from '../api/tracking';
 import { TimeBillingForm } from './TimeBillingForm';
 import { TrackingPanel } from './TrackingPanel';
 import { openRecurringForm } from './recurring-form';
-import { FilePreview, PAGE_PREVIEW_HEIGHT } from '../../files/components/FilePreview';
+import { FilePreview, PAGE_PREVIEW_HEIGHT } from '../../../components/files/FilePreview';
 import { clientProjectOptions } from '../../projects/lib/tree';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';

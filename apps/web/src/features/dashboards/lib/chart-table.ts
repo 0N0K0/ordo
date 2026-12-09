@@ -1,6 +1,7 @@
 import { type ChartConfig, isTimeDimension, round2, sumOf } from '@ordo/shared';
 import { DIMENSION_LABELS, MONEY_MEASURES, type ChartData } from './aggregate';
-import { downloadCsv, postTablePdf } from '../../../lib/download';
+import { downloadCsv } from '../../../lib/download';
+import { postTablePdf } from '../../../api/exports';
 import * as fmt from '../../../lib/format';
 
 /** Data of a chart as a table: one row per value of the axis, one column per series. */

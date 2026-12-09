@@ -255,7 +255,7 @@ Comportement interne notable :
 
 - `TableExport<R>` (interface) — `title`, `subtitle`, `columns` (affichées), `groups`, `grouped`.
 - `downloadTableCsv(table)` — CSV via `downloadCsv` (`lib/download`).
-- `downloadTablePdf(table)` — PDF via `postTablePdf` (`lib/download`, rendu par l’API).
+- `downloadTablePdf(table)` — PDF via `postTablePdf` (`api/exports`, rendu par l’API).
 
 ### `TableFooter.tsx`
 

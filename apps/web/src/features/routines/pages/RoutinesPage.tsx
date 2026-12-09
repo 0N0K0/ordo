@@ -2,7 +2,7 @@ import { PAGES } from '../../../app/pages';
 import { PageHeader } from '../../../components/page/PageHeader';
 import { Stack } from '@mantine/core';
 import { RoutineSettings } from '../components/RoutineSettings';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import { RoutinesPanel } from '../components/RoutinesPanel';
 
 /**

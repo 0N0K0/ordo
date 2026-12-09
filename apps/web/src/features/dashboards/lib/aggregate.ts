@@ -23,7 +23,7 @@ import {
 } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { periodName, quarterName, relativePeriodName } from '../../../lib/periods';
-import { currentWeek } from '../../../lib/week';
+import { currentWeek } from '../../../api/current-week';
 import { collator, countOf } from '../../../lib/text';
 import { yearOfDay } from '../../../lib/dates';
 import { paletteColor } from '../../../lib/chart-colors';

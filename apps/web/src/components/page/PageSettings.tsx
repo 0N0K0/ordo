@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { InDialogContext } from '../../components/dialogs/in-dialog';
+import { InDialogContext } from '../dialogs/in-dialog';
 import { usePageSettings, useSettingsOpened } from './page-settings';
 
 /**

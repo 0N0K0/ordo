@@ -8,7 +8,7 @@ import { DataTable } from '../../../components/data-table/table/DataTable';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { PageTabs } from '../../../components/tabs/PageTabs';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import { useStockCounts, useStockItems } from '../api';
 import { MovementsTable } from '../components/MovementsTable';
 import { StockLocations } from '../components/StockLocations';

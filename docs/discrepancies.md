@@ -160,12 +160,6 @@ Un même concept nommé de deux façons ([Glossaire](glossary.md)).
 
 Écarts au sens des dépendances ([Architecture](architecture.md#sens-des-dépendances)).
 
-- **Brique commune qui lit une feature :** `api/query-client.ts` importe `features/auth/api` (exception déclarée dans `apps/web/eslint.config.js`).
-- **Brique commune qui lit une feature :** `lib/week.ts` importe `features/workspaces/api` (exception déclarée).
-- **Brique commune qui lit une feature :** `components/people/people-options.ts` importe `features/workspaces/api` (exception déclarée).
-- **Brique commune qui lit une feature :** `components/markdown/MarkdownRenderer.tsx` importe `features/files/components/FileLink` (exception déclarée).
-- **Brique commune qui lit `app/` :** `components/feedback/PageMessage.tsx` importe `app/pages` ; la règle n’est donc pas ajoutée à eslint.
-- **Briques communes rangées dans `app/` :** `app/layout/PageSettings`, `page-add` et `page-settings` servent à une douzaine de features, au lieu d’être dans `components/`.
 - **`services/core` qui dépend d’un domaine :** `services/core/occurrence-rows.ts` importe `services/tasks/time-entries` ; la règle n’est donc pas ajoutée à eslint.
 - **`services/core` qui dépend d’un domaine :** `services/core/pdf-report.ts` importe `services/workspaces/current-workspace`.
 - **Écriture en base hors des services :** `cli/create-user.ts` (`prisma.user.create`) et `auth/session.ts` (sessions) ; la règle `NO_WRITE_OUTSIDE_SERVICES` ne couvre donc pas encore `src/cli/` ni `src/auth/`.

@@ -1,7 +1,5 @@
-import { useActiveWorkspace } from '../../features/workspaces/api';
-
 /** Option of a select of people. */
-interface PersonChoice {
+export interface PersonChoice {
   value: string;
   label: string;
 }
@@ -98,13 +96,4 @@ export function peopleOptions(contributors: PersonChoice[], relations: PersonCho
     { group: 'Contributeurs', items: contributors },
     { group: relationNoun(perso, true), items: relations },
   ].filter((group) => group.items.length > 0);
-}
-
-/**
- * The options builder of the people selects (peopleOptions), with the labels of the active workspace.
- * @returns {(contributors: PersonChoice[], relations: PersonChoice[]) => PeopleGroup[]} Builder.
- */
-export function usePeopleOptions(): (contributors: PersonChoice[], relations: PersonChoice[]) => PeopleGroup[] {
-  const { perso } = useActiveWorkspace();
-  return (contributors, relations) => peopleOptions(contributors, relations, perso);
 }

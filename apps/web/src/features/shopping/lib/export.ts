@@ -1,5 +1,5 @@
 import { shoppingCost, sumOf } from '@ordo/shared';
-import { postTablePdf, type PdfTableRow } from '../../../lib/download';
+import { postTablePdf, type PdfTableRow } from '../../../api/exports';
 import type { ShoppingItem, ShoppingList } from '../api';
 import type { ShoppingRow } from './shopping-format';
 import * as fmt from '../../../lib/format';

@@ -15,7 +15,7 @@ import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { useProjectResourceMutations, useProjectResources, type ProjectResource } from '../api/documents';
-import { FileLink } from '../../files/components/FileLink';
+import { FileLink } from '../../../components/files/FileLink';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import * as fmt from '../../../lib/format';
 import { projectLinkSchema } from '@ordo/shared';

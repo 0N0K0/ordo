@@ -7,7 +7,7 @@ import { confirmRemoveAttachment } from '../lib/remove-attachment';
 import { StackedValues } from '../../../components/data-table/cells/StackedValues';
 import { EditableSelect } from '../../../components/data-table/cells/EditableCells';
 import { treeSelectProps, type TreeOption } from '../../../components/tree/tree-select';
-import { openFile } from '../../files/components/open-file';
+import { openFile } from '../../../components/files/open-file';
 import { useDocumentMutations, type AccountingDocumentSummary, type ImportedDocument } from '../api/documents';
 import { documentName } from '../lib/labels';
 

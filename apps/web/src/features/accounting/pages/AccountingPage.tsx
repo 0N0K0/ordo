@@ -1,6 +1,7 @@
 import { SETTINGS_TAB_PARAM, useSettingsTab } from '../../../components/tabs/use-settings-tab';
 import { usePageTab } from '../../../components/tabs/use-page-tab';
-import { PAGES, SETTINGS_PARAM, documentPath } from '../../../app/pages';
+import { PAGES, documentPath } from '../../../app/pages';
+import { SETTINGS_PARAM } from '../../../components/page/page-settings';
 import { CountBadge } from '../../../components/feedback/CountBadge';
 import { useSetParams } from '../../../hooks/use-search-params';
 import { countOf, plural } from '../../../lib/text';
@@ -36,7 +37,7 @@ import { useDeleteRecurringInvoices } from '../hooks/use-delete-recurring-invoic
 import { useIssueRecurringEntry } from '../hooks/use-issue-recurring-entry';
 import { DocumentStatusSettings } from '../components/DocumentStatusSettings';
 import { PageTabs } from '../../../components/tabs/PageTabs';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import { SettingsTabPanel, SettingsTabs } from '../../../components/tabs/SettingsTabs';
 import { useEffect } from 'react';
 import { archiveItemsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';

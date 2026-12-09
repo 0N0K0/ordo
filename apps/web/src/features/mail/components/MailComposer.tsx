@@ -14,7 +14,7 @@ import { useMailActions, useMailAccounts } from '../api';
 import { mailHtml, type ComposeOptions, type MailLocation, type SourceFiles } from '../lib/compose-options';
 import { MailBody } from './MailBody';
 import * as fmt from '../../../lib/format';
-import { currentWeek } from '../../../lib/week';
+import { currentWeek } from '../../../api/current-week';
 import { unarchived } from '../../../lib/archive';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { DialogFooter } from '../../../components/dialogs/DialogFooter';

@@ -19,6 +19,7 @@ import {
   type Icon,
 } from '@phosphor-icons/react';
 import { APP_PATHS, projectPath, taskPath } from '@ordo/shared';
+import { SETTINGS_PARAM } from '../components/page/page-settings';
 import { SETTINGS_TAB_PARAM } from '../components/tabs/use-settings-tab';
 
 /** A page of the app: its address, its name (menu, header, page title) and its icon (menu). */
@@ -176,9 +177,6 @@ export const newAlarmPath = (taskId?: string): string => `${PAGES.alarms.path}?$
  * @returns {string} Path.
  */
 export const timePath = (taskId: string): string => `${PAGES.time.path}?task=${taskId}`;
-
-/** Parameter of the address opening the settings of a page (closed without it). */
-export const SETTINGS_PARAM = 'settings';
 
 /**
  * Address of a page with its settings open, on a tab (optional): `/mail?settings=1`, `/accounting?settings=1&section=company`.

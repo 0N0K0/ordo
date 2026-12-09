@@ -1,7 +1,8 @@
 import { addDays, type CalendarPdfKind, DEFAULT_LABEL_COLOR, type SlotPattern, twoDigits } from '@ordo/shared';
 import { parisDay, parisParts } from '../../../lib/dates';
 import type { EventInput } from '@fullcalendar/core';
-import { fileName, postExport } from '../../../lib/download';
+import { fileName } from '../../../lib/download';
+import { postExport } from '../../../api/exports';
 import { itemLines } from './block-fields';
 
 /** Look in the PDF of each kind of item of the agenda (`extendedProps.kind`); the backgrounds apart. */

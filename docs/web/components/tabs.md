@@ -45,7 +45,7 @@ Utilisé par `accounting`, `alarms` (ses trois colonnes sur un écran étroit), 
 
 ## `SettingsTabs.tsx`
 
-- `SettingsTabs` — onglets des réglages d’une page, dans le panneau latéral des réglages (`PageSettings`, `app/layout/PageSettings.tsx`, voir [App](../app.md)) : une section à la fois. Props : `value`, `onChange`, `tabs` (`{ value, label, icon? }[]`), `keepMounted?` (défaut `true`), `children` (les panneaux).
+- `SettingsTabs` — onglets des réglages d’une page, dans le panneau latéral des réglages (`PageSettings`, `components/page/PageSettings.tsx`, voir [Structure des pages](page.md#réglages-et-jour-dune-page)) : une section à la fois. Props : `value`, `onChange`, `tabs` (`{ value, label, icon? }[]`), `keepMounted?` (défaut `true`), `children` (les panneaux).
 - `SettingsTabPanel({ value, children })` — panneau d’un onglet (`minWidth: 0`).
 
 Utilisé par `accounting`, `calendar`, `projects`.
