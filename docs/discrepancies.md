@@ -79,8 +79,7 @@ Aucun pour l’instant.
 Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre domaine (ou hors des services) qui l’écrivent.
 
 - **Espace** (`services/workspaces`) : `services/calendar/work-schedules.ts` (réglages des créneaux sans type).
-- **Utilisateur** (`services/core/auth.ts`) : `services/tasks/alarm-rings.ts` (`ringSettings`), `cli/create-user.ts` (`prisma.user.create`, hors des services).
-- **Session** (`services/core/auth.ts`) : `auth/session.ts`, hors des services.
+- **Utilisateur** (`services/account/account.ts`) : `services/tasks/alarm-rings.ts` (`ringSettings`).
 - **Client** (`services/projects`) : `services/accounting/client-parties.ts`.
 - **Contact client** (`services/accounting/client-parties.ts`) : `services/projects/clients.ts`.
 - **Contributeur** (`services/people/contributors.ts`) : `services/github/links-admin.ts`, `services/people/contributor-links.ts`, `services/treasury/treasury-team.ts`, `services/workspaces/workspaces.ts`.
@@ -102,6 +101,7 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Unité d’achats** (`services/shopping`) : `services/workspaces/workspaces.ts` (unités par défaut).
 - **Pièce jointe** (`services/core/attachments.ts`) : `services/library/library.ts` (à réécrire).
 - **Étiquettes de tâches :** créées par la synchronisation GitHub (`prisma.taskTag.create`, `services/github/sync.ts`), écrites par `services/tasks/task-labels.ts`.
+- **Compteurs de tentatives** (`RateLimit`) : écrits hors des services, par la bibliothèque `rate-limiter-flexible` (`RateLimiterPrisma`, `auth/rate-limit.ts`) ; ses écritures ne passent pas par `prisma.<modèle>.create…`, la garde `NO_WRITE_OUTSIDE_SERVICES` ne les voit pas.
 - **Règlements :** supprimés par `deleteWorkspace` (`tx.treasuryAllocation.deleteMany()`, `services/workspaces/workspaces.ts`), écrits par `services/treasury`.
 
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)
@@ -160,5 +160,4 @@ Un même concept nommé de deux façons ([Glossaire](glossary.md)).
 
 Écarts au sens des dépendances ([Architecture](architecture.md#sens-des-dépendances)).
 
-- **Écriture en base hors des services :** `cli/create-user.ts` (`prisma.user.create`) et `auth/session.ts` (sessions) ; la règle `NO_WRITE_OUTSIDE_SERVICES` ne couvre donc pas encore `src/cli/` ni `src/auth/`.
-- **Couches de l’authentification :** `services/workspaces/workspaces.ts` lit la session (`src/auth/session`, `getSession`) pour ne créer le premier espace que pour un utilisateur connecté ; `services/core/auth.ts` importe `src/auth/{crypto,rate-limit,session}` et `src/mail/{mailer,templates}`, deux couches absentes du schéma de [Architecture](architecture.md).
+Aucun écart relevé.

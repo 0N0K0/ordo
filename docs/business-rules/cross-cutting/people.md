@@ -16,7 +16,7 @@ Voir aussi : [Espaces et accès](workspaces-and-access.md), [Archivage](archivin
 
 ## « Moi »
 
-- Chaque utilisateur a un profil « Moi » dans chaque espace : créé à la création du compte (`npm run user:create`, pour tous les espaces) et à la création ou modification d'un espace (`ensureMeContributor`). Son nom est l'identifiant de connexion, son identifiant de mention est libre (« moi » en secours, suffixe « -moi » si pris).
+- Chaque utilisateur a un profil « Moi » dans chaque espace : créé à la création du compte (`createAccount`, appelé par `npm run user:create`, pour tous les espaces) et à la création ou modification d'un espace (`ensureMeContributor`). Son nom est l'identifiant de connexion, son identifiant de mention est libre (« moi » en secours, suffixe « -moi » si pris).
 - « Moi » appartient à **tous les projets** sans y être rattaché.
 - « Moi » est toujours membre de l'équipe ou du foyer : « Vous êtes toujours membre de votre équipe ou de votre foyer. ».
 - « Moi » ne peut pas être supprimé : « Votre propre profil ne peut pas être supprimé. ».

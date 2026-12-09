@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import { createRequire } from 'node:module';
-import { ensureWorkspace, meContributorId, updateWorkspace, workspaceMiddleware } from '../src/services/workspaces/workspaces';
+import { ensureWorkspace, meContributorId, updateWorkspace } from '../src/services/workspaces/workspaces';
+import { workspaceMiddleware } from '../src/routes/http';
 import { currentWorkspaceId, hasWorkspace } from '../src/workspace-context';
 import { schema } from '../src/graphql/schema';
 import type { Context } from '../src/graphql/context';
@@ -28,8 +29,8 @@ vi.mock('../src/db', async (importOriginal) => ({
   },
 }));
 
-vi.mock('../src/services/core/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/services/core/auth')>()),
+vi.mock('../src/services/account/account', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/services/account/account')>()),
   login: () => Promise.resolve({ id: 'user', username: 'tom', email: 'tom@example.org' }),
 }));
 
@@ -37,8 +38,8 @@ vi.mock('../src/services/core/delegate', () => ({
   modelDelegate: (model: string, client: object = fake.client) => Reflect.get(client, model),
 }));
 
-vi.mock('../src/auth/session', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/auth/session')>()),
+vi.mock('../src/services/account/sessions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/services/account/sessions')>()),
   getSession: () => {
     session.reads += 1;
     return Promise.resolve(session.signedIn ? { id: 'session', userId: 'user' } : null);

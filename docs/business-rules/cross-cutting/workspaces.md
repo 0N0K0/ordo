@@ -18,7 +18,7 @@ Sources : `apps/api/src/workspace-context.ts`, `apps/api/src/db.ts`.
 
 ## Choix de l’espace d’une requête
 
-Source : `services/workspaces/workspaces.ts` (`workspaceMiddleware`, `requestedWorkspace`).
+Source : `services/workspaces/workspaces.ts` (`requestedWorkspace` : l'espace demandé, sinon le premier, sinon « Pro » créé pour un utilisateur connecté, ce que son appelant lui dit), `routes/http.ts` (`workspaceMiddleware` : l'en-tête, le cookie et la session de la requête).
 
 1. En-tête `x-ordo-workspace`, sinon cookie `ordo_workspace`.
 2. Si l’espace demandé n’existe pas : le premier espace dans l’ordre du sélecteur.

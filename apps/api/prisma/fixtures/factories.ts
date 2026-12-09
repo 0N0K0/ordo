@@ -15,7 +15,7 @@ import { createTask, type TaskInput } from '../../src/services/tasks/tasks';
 import { createTimeEntry, type TimeEntryInput } from '../../src/services/tasks/time-entries';
 import { createWorkspace } from '../../src/services/workspaces/workspaces';
 import { parisToday } from '../../src/today';
-import { hashPassword } from '../../src/auth/crypto';
+import { createAccount } from '../../src/services/account/account';
 import { createEntry as saveEntry } from '../../src/services/treasury/treasury';
 import { createCategory as createTreasuryCategory } from '../../src/services/treasury/treasury-settings';
 import { toJson } from '../../src/services/core/json';
@@ -190,13 +190,15 @@ export const alarmFactory = Factory.define<AlarmInput, object, Alarm>(({ sequenc
 export const firstAccount = () => unscopedPrisma.user.findFirst({ orderBy: { createdAt: 'asc' }, select: { id: true, username: true } });
 
 /**
- * Account of the app (`firstAccount`), or, on a database without any (the CI), one created once.
+ * Account of the app (`firstAccount`), or, on a database without any (the CI), one created once by the service of the
+ * accounts (`createAccount`), with a random password: like any account, it gets a contributor profile (« Moi ») in every
+ * workspace that exists already.
  * @returns {Promise<{ id: string, username: string }>} Account.
  */
 export async function appAccount(): Promise<{ id: string; username: string }> {
   return (
     (await firstAccount()) ??
-    unscopedPrisma.user.create({ data: { username: 'atelier', email: 'contact@atelier-demo.fr', passwordHash: await hashPassword(randomUUID()) }, select: { id: true, username: true } })
+    createAccount({ username: 'atelier', email: 'contact@atelier-demo.fr', password: randomUUID() })
   );
 }
 

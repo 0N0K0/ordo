@@ -1,6 +1,9 @@
-import type { Request, RequestHandler, Response } from 'express';
+import { parseCookie } from 'cookie';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { GraphQLError } from 'graphql';
-import { getSession } from '../auth/session';
+import { getSession } from '../services/account/sessions';
+import { requestedWorkspace } from '../services/workspaces/workspaces';
+import { runInWorkspace } from '../workspace-context';
 import { sharedRefusal } from '../graphql/errors';
 
 /**
@@ -26,6 +29,27 @@ export async function requireSession(req: Request, res: Response): Promise<boole
 export const sessionRequired: RequestHandler = async (req, res, next) => {
   if (await requireSession(req, res)) next();
 };
+
+/** Cookie (and header) naming the workspace the app shows. */
+const WORKSPACE_COOKIE = 'ordo_workspace';
+const WORKSPACE_HEADER = 'x-ordo-workspace';
+
+/**
+ * Express middleware: the rest of the request works in the workspace it asks for (header, then cookie), else the first
+ * one (`requestedWorkspace`); outside any workspace when there is none and the request is anonymous (it reaches only
+ * what needs no session: the rest refuses it). The session is read only when the app has no workspace.
+ * @param {Request} req Request.
+ * @param {Response} res Response (the session read may refresh its cookie).
+ * @param {NextFunction} next Next handler.
+ * @returns {Promise<void>}
+ */
+export async function workspaceMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const header = req.headers[WORKSPACE_HEADER];
+  const wanted = (typeof header === 'string' && header) || parseCookie(req.headers.cookie ?? '')[WORKSPACE_COOKIE];
+  const workspace = await requestedWorkspace(wanted, async () => Boolean(await getSession(req, res)));
+  if (workspace) runInWorkspace(workspace, next);
+  else next();
+}
 
 /**
  * Text of a query parameter: empty when it is missing or repeated.

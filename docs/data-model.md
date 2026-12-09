@@ -39,7 +39,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Utilisateur, session, réglages de l’utilisateur
 
 - **Définition** : compte qui se connecte ; ses sessions, ses jetons envoyés par mail, ses compteurs de tentatives, ses réglages par espace.
-- **Où** : `User` (`services/core/auth.ts` ; aussi écrit par `cli/create-user.ts` et `services/tasks/alarm-rings.ts`), `Session` (`auth/session.ts`), `AuthToken` (`services/core/auth.ts`), `RateLimit` (`auth/rate-limit.ts`), `UserWorkspaceSettings` (`services/calendar/my-day-settings.ts`).
+- **Où** : `User` (`services/account/account.ts`, créé par `createAccount` ; aussi écrit par `services/tasks/alarm-rings.ts`), `Session` (`services/account/sessions.ts`), `AuthToken` (`services/account/account.ts`), `RateLimit` (`auth/rate-limit.ts`), `UserWorkspaceSettings` (`services/calendar/my-day-settings.ts`).
 - **Forme** : `User` : `username`, `email`, `passwordHash`, `ringSettings` JSON (sonnerie des alarmes). `UserWorkspaceSettings.myDay` JSON `{ tasks, routines, schedules, hiddenCalendarIds, hiddenScheduleIds, filters }` (lu par `readMyDaySettings`).
 - **Invariants** : `username` et `email` uniques dans l’application ; `tokenHash` unique ; une ligne de réglages par utilisateur et espace (`@@unique([workspaceId, userId])`) ; tout part avec l’utilisateur (cascade).
 - **Règles** : [Espaces de travail et accès](business-rules/cross-cutting/workspaces-and-access.md#compte-et-utilisateurs).

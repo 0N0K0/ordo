@@ -4,8 +4,9 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { hashPassword, generateToken, hashToken, verifyPassword } from '../../auth/crypto';
 import { consume, loginIdentifierLimiter, loginLimiter, passwordCheckLimiter, reset, resetRequestLimiter } from '../../auth/rate-limit';
-import { createSession, destroySession, destroyUserSessions, purgeExpiredSessions, type SessionInfo } from '../../auth/session';
-import { prisma } from '../../db';
+import { createSession, destroySession, destroyUserSessions, purgeExpiredSessions, userSessionsDeletion, type SessionInfo } from './sessions';
+import { ensureMeContributor, forEachWorkspace } from '../workspaces/workspaces';
+import { inTransaction, prisma } from '../../db';
 import { env } from '../../env';
 import { type Prisma, type User } from '../../generated/prisma/client';
 import { clientError, fieldError, isUniqueConflict, parseField, parseInput } from '../../graphql/errors';
@@ -17,6 +18,42 @@ const RESET_TTL_MINUTES = 30;
 const EMAIL_CHANGE_TTL_HOURS = 24;
 
 const INVALID_TOKEN_MESSAGE = 'Ce lien est invalide ou a expiré.';
+
+/** Key of the database lock taken by the creation of the account (`pg_advisory_xact_lock`): one at a time. */
+const ACCOUNT_CREATION_LOCK = 7_301_002;
+
+/** Refusal of a second account: the app has one user. */
+export const ACCOUNT_EXISTS_MESSAGE = 'Un compte existe déjà. Ordo ne gère qu’une seule utilisatrice.';
+
+/**
+ * Whether the app already has its account.
+ * @returns {Promise<boolean>} True once an account exists.
+ */
+export async function hasAccount(): Promise<boolean> {
+  return (await prisma.user.count()) > 0;
+}
+
+/**
+ * Creates the account of the app, refused when one exists already; its name and address checked, its password strong
+ * (unlike its names), stored hashed; checked and created under a database lock, so that two creations at once make
+ * one account. The user gets a contributor profile (« Moi ») in every workspace, so that tasks
+ * can be assigned to them.
+ * @param {{ username: string, email: string, password: string }} input Username, email and password.
+ * @returns {Promise<{ id: string, username: string }>} Account created.
+ */
+export async function createAccount(input: { username: string; email: string; password: string }): Promise<{ id: string; username: string }> {
+  const { username, email, password } = parseInput(z.object({ username: usernameSchema, email: emailSchema, password: z.string() }), input);
+  parseField('password', strongPasswordSchema([username, email]), password);
+  const passwordHash = await hashPassword(password);
+  // Checked and created under the lock: two creations at once (from any process) make one account, the other refused.
+  const user = await inTransaction(async () => {
+    await prisma.$executeRaw`SELECT pg_advisory_xact_lock(${ACCOUNT_CREATION_LOCK})`;
+    if (await hasAccount()) throw clientError('CONFLICT', ACCOUNT_EXISTS_MESSAGE);
+    return prisma.user.create({ data: { username, email, passwordHash }, select: { id: true, username: true } });
+  });
+  await forEachWorkspace(() => ensureMeContributor(user));
+  return user;
+}
 
 /**
  * Sends an email without blocking the response; failures are logged.
@@ -155,7 +192,7 @@ async function passwordWrites(user: { id: string; username: string; email: strin
 export async function resetPassword(token: string, password: string): Promise<void> {
   const authToken = await findValidToken(token, 'PASSWORD_RESET');
   const { user } = authToken;
-  await prisma.$transaction([...(await passwordWrites(user, password)), prisma.session.deleteMany({ where: { userId: user.id } })]);
+  await prisma.$transaction([...(await passwordWrites(user, password)), userSessionsDeletion(user.id)]);
   sendInBackground(passwordChangedNoticeMail(user.email));
 }
 

@@ -1,9 +1,10 @@
 import { DAY_MS } from '@ordo/shared';
 import { parseCookie } from 'cookie';
 import type { Request, Response } from 'express';
-import { prisma } from '../db';
-import { isProd } from '../env';
-import { generateToken, hashToken } from './crypto';
+import { prisma } from '../../db';
+import type { Prisma } from '../../generated/prisma/client';
+import { isProd } from '../../env';
+import { generateToken, hashToken } from '../../auth/crypto';
 
 const SESSION_COOKIE = 'ordo_session';
 
@@ -106,9 +107,17 @@ export async function destroySession(res: Response, sessionId: string): Promise<
  * @returns {Promise<void>}
  */
 export async function destroyUserSessions(userId: string, exceptSessionId?: string): Promise<void> {
-  await prisma.session.deleteMany({
-    where: { userId, ...(exceptSessionId && { id: { not: exceptSessionId } }) },
-  });
+  await userSessionsDeletion(userId, exceptSessionId);
+}
+
+/**
+ * Deletion of every session of a user, optionally keeping one, for a transaction (`prisma.$transaction([...])`).
+ * @param {string} userId User whose sessions are closed.
+ * @param {string} [exceptSessionId] Session to keep open. Optional.
+ * @returns {Prisma.PrismaPromise<Prisma.BatchPayload>} Deletion, not yet sent.
+ */
+export function userSessionsDeletion(userId: string, exceptSessionId?: string): Prisma.PrismaPromise<Prisma.BatchPayload> {
+  return prisma.session.deleteMany({ where: { userId, ...(exceptSessionId && { id: { not: exceptSessionId } }) } });
 }
 
 /**

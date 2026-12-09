@@ -346,8 +346,30 @@ const CORE_NO_DOMAIN = {
   message: "services/core ne dépend d'aucun domaine : recevoir ce qu'il faut du domaine en paramètre, ou ranger le code dans services/<domaine>.",
 };
 
-// The GraphQL resolvers and the HTTP routes read and call the services: every write of the database goes through a
-// service, where its rules are checked.
+// auth/ (hashes, tokens, limits of attempts) and mail/ (the mails of the app itself) are layers under the services: they
+// depend on no service nor on what calls the services (GraphQL apart from its errors, routes, command line).
+const UNDER_SERVICES = {
+  group: ['**/services', '**/services/**', ...SERVICE_LAYERS.group],
+  message: "auth/ et mail/ sont sous les services : ils n'importent ni un service, ni GraphQL (sauf graphql/errors), ni les routes, ni la ligne de commande.",
+};
+
+// The session of a request is read by its callers (GraphQL, routes): a service of another domain than the account is
+// given what it needs of it.
+const SESSION_READ_BY_CALLERS = {
+  group: ['**/account/sessions'],
+  importNames: ['getSession'],
+  message: 'Un service ne lit pas la session : son appelant (GraphQL, une route) lui donne ce qu’il en faut (ex. requestedWorkspace).',
+};
+
+// services/core holds no domain, the account apart: the hashes, tokens and limits (auth/) and the mails of the app
+// (mail/) serve the account (services/account).
+const CORE_NO_ACCOUNT_LAYERS = {
+  group: ['**/auth/*', '**/src/mail/*', '../../mail/*'],
+  message: "services/core n'utilise ni auth/ ni mail/ : le compte, ses sessions et ses mails sont dans services/account.",
+};
+
+// The GraphQL resolvers, the HTTP routes, the command line and auth/ read and call the services: every write of the
+// database goes through a service, where its rules are checked.
 const NO_WRITE_OUTSIDE_SERVICES = {
   // Read on the names of the clients (prisma, unscopedPrisma, tx): a client under another name is not seen.
   selector: [
@@ -355,7 +377,7 @@ const NO_WRITE_OUTSIDE_SERVICES = {
     "CallExpression[callee.property.name=/^\\$executeRaw/][callee.object.name=/^(prisma|unscopedPrisma|tx)$/]",
     "TaggedTemplateExpression[tag.property.name=/^\\$executeRaw/][tag.object.name=/^(prisma|unscopedPrisma|tx)$/]",
   ].join(', '),
-  message: 'Écrire en base dans un service (services/<domaine>) : GraphQL et les routes appellent le service, qui vérifie les règles.',
+  message: 'Écrire en base dans un service (services/<domaine>) : GraphQL, les routes, la ligne de commande et auth/ appellent le service, qui vérifie les règles.',
 };
 
 export default defineConfig([
@@ -398,14 +420,24 @@ export default defineConfig([
   },
   {
     files: ['src/services/**/*.ts'],
+    ignores: ['src/services/account/**'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS, SESSION_READ_BY_CALLERS] }] },
+  },
+  {
+    files: ['src/services/account/**/*.ts'],
     rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS] }] },
   },
   {
     files: ['src/services/core/**/*.ts'],
-    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS, CORE_NO_DOMAIN] }] },
+    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS, CORE_NO_DOMAIN, CORE_NO_ACCOUNT_LAYERS, SESSION_READ_BY_CALLERS] }] },
   },
   {
-    files: ['src/graphql/**/*.ts', 'src/routes/**/*.ts'],
+    files: ['src/auth/**/*.ts', 'src/mail/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, UNDER_SERVICES] }] },
+  },
+  {
+    // The command line and the layer under the services (auth/) do not write either: they call the service.
+    files: ['src/graphql/**/*.ts', 'src/routes/**/*.ts', 'src/cli/**/*.ts', 'src/auth/**/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, NO_WRITE_OUTSIDE_SERVICES] },
   },
   {

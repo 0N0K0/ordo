@@ -1,6 +1,4 @@
-import { parseCookie } from 'cookie';
 import { addSharedContexts } from '../treasury/treasury-contexts';
-import type { NextFunction, Request, Response } from 'express';
 import {
   DEFAULT_SHOPPING_UNITS,
   readTableColumnDefaults,
@@ -26,11 +24,6 @@ import { toJson } from '../core/json';
 import { resolveCalendarId } from '../calendar/calendars';
 import { freeHandle } from '../people/contributors';
 import { ensureDocumentStatuses } from '../accounting/document-statuses';
-import { getSession } from '../../auth/session';
-
-/** Cookie (and header) naming the workspace the app shows. */
-const WORKSPACE_COOKIE = 'ordo_workspace';
-const WORKSPACE_HEADER = 'x-ordo-workspace';
 
 const workspaceInputSchema = z.object({
   label: workspaceLabelSchema,
@@ -46,34 +39,18 @@ export function listWorkspaces(): Promise<Workspace[]> {
 }
 
 /**
- * Workspace a request asks for (header, then cookie), or the first one. When there is none, a « Pro » one is created
+ * Workspace a request works in: the one it asks for, or the first one. When there is none, a « Pro » one is created
  * (`ensureWorkspace`), for a signed-in user only: an anonymous request gets none.
- * @param {Request} req Request.
- * @param {Response} res Response (the session read may refresh its cookie).
+ * @param {string | undefined} wanted Id of the workspace the request asks for (its header or its cookie), if any.
+ * @param {() => Promise<boolean>} signedIn Whether the request comes from a signed-in user, asked only when the app has no workspace.
  * @returns {Promise<Workspace | null>} Workspace, null for an anonymous request when there is none.
  */
-async function requestedWorkspace(req: Request, res: Response): Promise<Workspace | null> {
-  const header = req.headers[WORKSPACE_HEADER];
-  const wanted = (typeof header === 'string' && header) || parseCookie(req.headers.cookie ?? '')[WORKSPACE_COOKIE];
+export async function requestedWorkspace(wanted: string | undefined, signedIn: () => Promise<boolean>): Promise<Workspace | null> {
   const found = wanted ? await unscopedPrisma.workspace.findUnique({ where: { id: wanted } }) : null;
   if (found) return found;
   const first = await unscopedPrisma.workspace.findFirst({ orderBy: BY_POSITION });
   if (first) return first;
-  return (await getSession(req, res)) ? ensureWorkspace() : null;
-}
-
-/**
- * Express middleware: the rest of the request works in the workspace it asks for; outside any workspace when there
- * is none and the request is anonymous (it reaches only what needs no session: the rest refuses it).
- * @param {Request} req Request.
- * @param {Response} res Response.
- * @param {NextFunction} next Next handler.
- * @returns {Promise<void>}
- */
-export async function workspaceMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
-  const workspace = await requestedWorkspace(req, res);
-  if (workspace) runInWorkspace(workspace, next);
-  else next();
+  return (await signedIn()) ? ensureWorkspace() : null;
 }
 
 /**
