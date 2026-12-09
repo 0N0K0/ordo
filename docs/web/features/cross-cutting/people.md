@@ -16,6 +16,14 @@ Tous les fichiers de `apps/web/src/features/people/` : la liste des contributeur
 
 - `ContributorLinkField({ value, onChange, contributor?, errors })` : « Coordonnées et anniversaire » d’un contributeur (`LabeledField`) : `SegmentedControl` « Membre », « Relation » / « Proche », « Contact » (PRO), « Aucun » (désactivé pour « Moi ») ; membre et aucun envoyés aussitôt, une relation ou un contact une fois choisi dans sa liste (`Select`, relations libres de `useTreasurySettings`, contacts libres de `useClientContacts` groupés par client ; archivés non proposés sauf l’actuel ; erreurs `link.relationId`, `link.contactId`, `link`) ; dessous, en lecture seule, la provenance, la date de naissance (`birthDateText`) et les coordonnées (`ContactLines`) de ce à quoi il est lié, et « Ouvrir la fiche » (`ActionButton` tertiaire) qui ouvre la fiche où elles se modifient : `openMemberForm`, `openRelationForm`, `openContactForm` (rien pour un nouveau membre ni pour « Aucun », ni pendant un choix). Utilisé par `ContributorForm`.
 
+## `lib/`
+
+### `lib/link-loss.ts`
+
+- `LinkLoss` : ce que perd un changement du lien d'un contributeur, tel que l'API l'envoie (`lost` de `CONFIRMATION_REQUIRED`) : les occurrences (`LostOnDelete`) et les coordonnées d'un membre lié à une relation ou à un contact (`details`, `LostPersonDetails`).
+- `lostDetailsText(details)` : ces coordonnées listées (« date de naissance 1990-03-03 ; 2 rappels d’anniversaire ; paul@x.fr »).
+- `linkLossDialog(lost)` : la question de `withLossConfirmation` pour ce changement : « Coordonnées effacées » (coordonnées perdues, puis les occurrences s'il y en a, bouton « Effacer et lier ») ; sans coordonnées perdues, « Occurrences supprimées » (`occurrencesLost`). Utilisé par `useContributorMutations().update` (tâches).
+
 ## `hooks/`
 
 ### `hooks/use-contributor-form.tsx`

@@ -20,6 +20,7 @@ import type {
 } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
 import { withLossConfirmation } from '../../time/components/confirm-loss';
+import { linkLossDialog, type LinkLoss } from '../../people/lib/link-loss';
 import { routinesKey } from '../../routines/api';
 import { taskRow } from '../lib/task-inheritance';
 
@@ -622,7 +623,7 @@ export function useTaskCommentMutations() {
  */
 export function useContributorMutations() {
   // Its birthday added, moved or gone (its link: a membership, a relation): the occurrences of routines lost are
-  // confirmed first, as for a change of schedule, and the routines refreshed with the tasks (the birthdays and the
+  // confirmed first, as for a change of schedule (with the details of a member a link to a relation or a contact erases), and the routines refreshed with the tasks (the birthdays and the
   // tasks doable now are under them), the members and relations (treasury) with them.
   const people = { invalidate: [tasksQueryKey, routinesKey, accountingQueryKey] };
   return {
@@ -635,7 +636,7 @@ export function useContributorMutations() {
     // and its name the birthdays.
     update: useInvalidatingMutation(
       async (variables: { id: string; input: { name?: string; handle?: string; avatar?: File | null; removeAvatar?: boolean; projectIds?: string[]; link?: ContributorLinkValues } }) =>
-        withLossConfirmation(async (confirmLoss) => (await execute(UpdateContributorDocument, { ...variables, confirmLoss })).updateContributor),
+        withLossConfirmation<ContributorFieldsFragment, LinkLoss>(async (confirmLoss) => (await execute(UpdateContributorDocument, { ...variables, confirmLoss })).updateContributor, linkLossDialog),
       {
         invalidate: ({ input }) => touchedKeys(input, { name: [accountingQueryKey, birthdaysQueryKey], handle: [accountingQueryKey], avatar: [accountingQueryKey], removeAvatar: [accountingQueryKey] }, people.invalidate),
         holds: [tasksQueryKey],

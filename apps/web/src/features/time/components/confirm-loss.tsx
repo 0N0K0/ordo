@@ -1,22 +1,10 @@
 import { confirmedDestructive } from '../../../components/dialogs/confirm-destructive';
 import { GraphQLRequestError } from '../../../api/graphql-client';
 import type { LostOnDelete } from '../api';
-import { lostOnDeleteText } from '../lib/lost-on-delete';
+import { occurrencesLost } from '../lib/lost-on-delete';
 
 /** Destructive confirmation of a change the API refused unconfirmed (`confirmedDestructive`'s dialog). */
 export type LossDialog = Parameters<typeof confirmedDestructive>[0];
-
-/**
- * Question of a change that makes occurrences disappear: the loss of their comments, times, checklists started and
- * links between routines and events, numbered as in a deletion.
- * @param {LostOnDelete} lost Numbers.
- * @returns {LossDialog} Dialog.
- */
-const occurrencesLost = (lost: LostOnDelete): LossDialog => ({
-  title: 'Occurrences supprimées',
-  risks: `Ce changement fait disparaître des occurrences qui ne reviendront pas. ${lostOnDeleteText(lost)}`,
-  confirmLabel: 'Supprimer et enregistrer',
-});
 
 /**
  * Runs a change that the API refuses with CONFIRMATION_REQUIRED while what it loses is not confirmed

@@ -1,6 +1,7 @@
 import { countOf, plural } from '../../../lib/text';
 import type { CalendarEventScope } from '../../calendar/api';
 import type { LostOnDelete } from '../api';
+import type { LossDialog } from '../components/confirm-loss';
 
 /**
  * Sentences telling what a deletion takes with it: times without project left with nothing attached, comments,
@@ -20,6 +21,18 @@ export function lostOnDeleteText({ times, comments, checklists = 0, links = 0 }:
     .filter(Boolean)
     .join(' ');
 }
+
+/**
+ * Question of a change that makes occurrences disappear: the loss of their comments, times, checklists started and
+ * links between routines and events, numbered as in a deletion.
+ * @param {LostOnDelete} lost Numbers.
+ * @returns {LossDialog} Dialog.
+ */
+export const occurrencesLost = (lost: LostOnDelete): LossDialog => ({
+  title: 'Occurrences supprimées',
+  risks: `Ce changement fait disparaître des occurrences qui ne reviendront pas. ${lostOnDeleteText(lost)}`,
+  confirmLabel: 'Supprimer et enregistrer',
+});
 
 /** Choices of the scope question, as named in its note. */
 const SCOPE_NAMES: Record<CalendarEventScope, string> = { THIS: 'cette occurrence', FOLLOWING: 'celle-ci et les suivantes', ALL: 'toutes' };

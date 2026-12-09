@@ -3716,7 +3716,7 @@ type Mutation {
   updateCompanyProfile(input: CompanyProfilePatch!): CompanyProfile!
   updateContributor(
     """
-    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (slot conditions).
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (slot conditions). A member linked to a relation or a contact: its details that one already has (or cannot hold) erased; false refuses with CONFIRMATION_REQUIRED and extension lost.details { birthDate, birthdayReminders, emails, phones } (with the occurrences lost, if any).
     """
     confirmLoss: Boolean
     id: ID!

@@ -1,12 +1,13 @@
-import { contactName, contributorLinkSchema, readEmails, readPhones, readReminders, type ContributorLinkInput, type ContributorLinkKind, type LabelledEmail, type Phone, type Reminder } from '@ordo/shared';
-import { prisma } from '../../db';
+import { contactName, contributorLinkSchema, readEmails, readPhones, readReminders, type ContributorLinkInput, type ContributorLinkKind, type LabelledEmail, type LostPersonDetails, type Phone, type Reminder } from '@ordo/shared';
+import { inTransaction, prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { clientError, fieldError, orNotFound, parseField } from '../../graphql/errors';
 import { assertNotArchived, type ArchivableKind, type ArchiveTargets } from '../core/archive';
 import { isMember } from './members';
 import { NO_PEOPLE_SETTLER, peopleChanges, personChange, type PeopleChange, type PeopleChangeSettler } from '../calendar/birthdays';
-import { NOTHING_AFTER } from '../core/occurrence-rows';
-import { PERSON_DETAILS_SELECT } from '../core/person-details';
+import { NOTHING_AFTER, refusedLoss, type OccurrenceLoss } from '../core/occurrence-rows';
+import { EMPTY_PERSON_DETAILS, linkedPersonDetails, PERSON_DETAILS_SELECT } from '../core/person-details';
+import { updateClientContact } from '../accounting/client-parties';
 
 /** What a contributor's link and its details are read from: its membership, its relation, its contact. */
 export const CONTRIBUTOR_LINK_SELECT = {
@@ -96,61 +97,107 @@ export async function assertNoOtherLink(contributorId: string, as: 'MEMBER' | 'R
   if (contributor.link === 'CONTACT') throw refused(`Ce contributeur est le contact « ${contributor.linkName} » : il ne peut pas aussi être ${what}.`);
 }
 
+/** Question of a link that erases details of the member (CONFIRMATION_REQUIRED). */
+export const LINK_DETAILS_LOST = 'Les coordonnées du membre que la fiche liée a déjà, ou ne peut pas tenir, seront effacées : confirmez pour continuer.';
+
+/**
+ * Refusal of a link while the details of the member it erases are not confirmed: CONFIRMATION_REQUIRED, extension
+ * `lost` with them (`details`), and the occurrences of the routines it makes disappear when there are some (one
+ * question for both).
+ * @param {LostPersonDetails} details Details lost.
+ * @param {OccurrenceLoss | null} occurrences Losses of the occurrences, or none.
+ * @returns {Error} Error.
+ */
+const detailsLossRefused = (details: LostPersonDetails, occurrences: OccurrenceLoss | null) => clientError('CONFIRMATION_REQUIRED', LINK_DETAILS_LOST, { lost: { ...occurrences, details } });
+
 /**
  * Links a contributor to one of a membership of the team or household, a relation, a contact or nothing: the link
  * replaces the one it had (a relation it was loses it). "Moi" always is a member. A relation or a contact is one
  * contributor at most; an archived relation, an archived contact or a contact of an archived client, is not newly
- * chosen. Checked first,
- * then settled (the birthday that applies to it moves), then returned as the work that saves it.
+ * chosen. A member linked to a relation or a contact gives it its details (`linkedPersonDetails`: each one the target
+ * has none of), the others erased once confirmed (`confirmLoss`; unconfirmed: CONFIRMATION_REQUIRED, extension
+ * `lost.details`), its row emptied. Checked first, then settled (the birthday that applies to it moves), then
+ * returned as the work that saves it, in one transaction (the caller runs the check in the same one, so that the
+ * details of the relation or the contact read are those written over).
  * @param {{ id: string, userId: string | null } | null} contributor Contributor, or none for a new one.
  * @param {ContributorLinkInput} input Link.
  * @param {PeopleChangeSettler} [settle] Run once checked, before it is saved, when the birthdays change. Optional. Default = none.
+ * @param {boolean | null} [confirmLoss] Details of the member erased are confirmed (the same answer as `settle`'s). Optional. Default = to confirm.
  * @returns {Promise<(contributorId: string) => Promise<void>>} Save of the link, for this contributor (a new one once created).
  */
 export async function contributorLink(
   contributor: { id: string; userId: string | null } | null,
   input: ContributorLinkInput,
   settle: PeopleChangeSettler = NO_PEOPLE_SETTLER,
+  confirmLoss: boolean | null = false,
 ): Promise<(contributorId: string) => Promise<void>> {
   const link = parseField('link', contributorLinkSchema, input);
   if (contributor?.userId && link.kind !== 'MEMBER') throw fieldError('link', 'Vous êtes toujours membre de votre équipe ou de votre foyer.');
   const current = contributor ? contributorDetails(await prisma.contributor.findUniqueOrThrow({ where: { id: contributor.id }, select: CONTRIBUTOR_LINK_SELECT })) : null;
   const relationId = link.kind === 'RELATION' ? link.relationId! : null;
   const contactId = link.kind === 'CONTACT' ? link.contactId! : null;
+  // A member linked to a relation or a contact: its details go there, those it already has erased.
+  const leavesMember = current?.link === 'MEMBER' && Boolean(relationId || contactId);
+  let details: ReturnType<typeof linkedPersonDetails> | null = null;
   if (relationId) {
-    const relation = await orNotFound(prisma.treasuryRelation.findUnique({ where: { id: relationId }, select: { contributorId: true } }), 'Relation', 'link.relationId');
+    const relation = await orNotFound(prisma.treasuryRelation.findUnique({ where: { id: relationId }, select: { contributorId: true, ...PERSON_DETAILS_SELECT } }), 'Relation', 'link.relationId');
     if (relation.contributorId && relation.contributorId !== contributor?.id) throw fieldError('link.relationId', 'Cette relation est déjà liée à un autre contributeur.');
     await assertNotArchived('treasuryRelation', relationId, { keep: current?.relationId, field: 'link.relationId' });
+    if (leavesMember) details = linkedPersonDetails(current!, { kind: 'RELATION', row: relation });
   }
   if (contactId) {
-    const contact = await orNotFound(prisma.clientContact.findUnique({ where: { id: contactId }, select: { clientId: true, contributor: { select: { id: true } } } }), 'Contact', 'link.contactId');
+    const contact = await orNotFound(
+      prisma.clientContact.findUnique({ where: { id: contactId }, select: { clientId: true, email: true, phones: true, contributor: { select: { id: true } } } }),
+      'Contact',
+      'link.contactId',
+    );
     if (contact.contributor && contact.contributor.id !== contributor?.id) throw fieldError('link.contactId', 'Ce contact est déjà lié à un autre contributeur.');
     if (current?.contactId !== contactId) {
       await assertNotArchived('client', contact.clientId, { field: 'link.contactId' });
       await assertNotArchived('clientContact', contactId, { field: 'link.contactId' });
     }
+    if (leavesMember) details = linkedPersonDetails(current!, { kind: 'CONTACT', email: contact.email, phones: contact.phones });
   }
+  const unconfirmed = details?.lost && !confirmLoss ? details.lost : null;
+  const moved = details?.relation ?? {};
   const member = link.kind === 'MEMBER';
   let after = NOTHING_AFTER;
   if (contributor && current) {
-    // The birthday that applies to it: its own as a member, its relation's.
+    // The birthday that applies to it: its own as a member, its relation's (with the member's birth date and reminders it takes).
     const changes: PeopleChange[] = [];
     if (member !== (current.link === 'MEMBER')) changes.push(personChange('contributor', contributor.id, { member }));
     if (current.relationId !== relationId) {
       if (current.relationId) changes.push(personChange('relation', current.relationId, { contributorId: null }));
-      if (relationId) changes.push(personChange('relation', relationId, { contributorId: contributor.id }));
+      if (relationId)
+        changes.push(
+          personChange('relation', relationId, {
+            contributorId: contributor.id,
+            ...(moved.birthDate !== undefined && { birthDate: moved.birthDate }),
+            ...(moved.birthdayReminders !== undefined && { birthdayReminders: moved.birthdayReminders }),
+          }),
+        );
     }
-    if (changes.length) after = await settle(peopleChanges(changes));
+    try {
+      if (changes.length) after = await settle(peopleChanges(changes));
+    } catch (error) {
+      // Occurrences and details lost: asked once, together.
+      const occurrences = unconfirmed ? refusedLoss(error) : null;
+      if (occurrences) throw detailsLossRefused(unconfirmed!, occurrences);
+      throw error;
+    }
   }
-  return async (contributorId) => {
-    await prisma.$transaction([
-      prisma.treasuryRelation.updateMany({ where: { contributorId, ...(relationId && { id: { not: relationId } }) }, data: { contributorId: null } }),
-      ...(relationId ? [prisma.treasuryRelation.update({ where: { id: relationId }, data: { contributorId } })] : []),
-      prisma.contributor.update({ where: { id: contributorId }, data: { teamMember: member, contactId } }),
-    ]);
-    // Once saved: the comments of the occurrences it made disappear.
-    await after();
-  };
+  if (unconfirmed) throw detailsLossRefused(unconfirmed, null);
+  const contactChanges = details?.contact ?? {};
+  return (contributorId) =>
+    inTransaction(async () => {
+      await prisma.treasuryRelation.updateMany({ where: { contributorId, ...(relationId && { id: { not: relationId } }) }, data: { contributorId: null } });
+      if (relationId) await prisma.treasuryRelation.update({ where: { id: relationId }, data: { contributorId, ...moved } });
+      // The contact's email and phones, written by its own service.
+      if (contactId && Object.keys(contactChanges).length) await updateClientContact(contactId, contactChanges);
+      await prisma.contributor.update({ where: { id: contributorId }, data: { teamMember: member, contactId, ...(details && EMPTY_PERSON_DETAILS) } });
+      // Once saved: the comments of the occurrences it made disappear.
+      await after();
+    });
 }
 
 /** Kinds of the people archived and restored with what they are linked to. */
