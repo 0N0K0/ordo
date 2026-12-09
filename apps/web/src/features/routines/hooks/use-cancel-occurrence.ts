@@ -15,18 +15,18 @@ export interface CancelledOccurrence {
  * « Annuler » and « Rétablir » of an occurrence of a routine, the same in the calendar, the table and « Ma journée »:
  * « Annuler » once confirmed (`confirmCancelOccurrence`: it stays shown, struck through, with its comments), its toast
  * with « Annuler » giving it back as it was (its day, kept apart, its times, its comments); « Rétablir » gives a
- * cancelled one back as it was before its cancel (`removeMove` with `undo`).
+ * cancelled one back as it was before its cancel (`removeException` with `undo`).
  * @returns {{ cancel: (occurrence: CancelledOccurrence) => void, restore: (occurrence: CancelledOccurrence) => void }} Actions.
  */
 export function useCancelOccurrence() {
-  const { deleteOccurrence, removeMove } = useRoutineMutations();
+  const { deleteOccurrence, removeException } = useRoutineMutations();
   return {
     cancel: ({ routineId, date, dueDate, movedFrom }: CancelledOccurrence) =>
       confirmCancelOccurrence(dueDate, () =>
         deleteOccurrence.mutateAsync({ id: routineId, date, scope: 'THIS' }).then(({ comments }) => {
-          notifyWithUndo(`Occurrence du ${fmt.dayLong(dueDate)} annulée.`, () => removeMove.mutate({ id: routineId, from: movedFrom ?? date, comments, undo: true }, ON_ERROR));
+          notifyWithUndo(`Occurrence du ${fmt.dayLong(dueDate)} annulée.`, () => removeException.mutate({ id: routineId, from: movedFrom ?? date, comments, undo: true }, ON_ERROR));
         }),
       ),
-    restore: ({ routineId, date }: CancelledOccurrence) => removeMove.mutate({ id: routineId, from: date, undo: true }, toastCallbacks(`Occurrence du ${fmt.dayLong(date)} rétablie.`)),
+    restore: ({ routineId, date }: CancelledOccurrence) => removeException.mutate({ id: routineId, from: date, undo: true }, toastCallbacks(`Occurrence du ${fmt.dayLong(date)} rétablie.`)),
   };
 }

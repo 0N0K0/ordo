@@ -19,18 +19,18 @@ export const ROUTINE_INHERITABLE_FIELDS = [
   'RECURRENCE',
   'CASES',
   'MOMENTS',
-  'MOVES',
+  'EXCEPTIONS',
 ] as const;
 export type RoutineInheritableField = (typeof ROUTINE_INHERITABLE_FIELDS)[number];
 
 /** Fields of the « quand » of a routine (their occurrences follow them): never emptied (first time, repetition), or a rule of their own. */
-export const ROUTINE_WHEN_FIELDS: readonly RoutineInheritableField[] = ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'MOVES', 'OPENS_ON'];
+export const ROUTINE_WHEN_FIELDS: readonly RoutineInheritableField[] = ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'EXCEPTIONS', 'OPENS_ON'];
 
 /**
  * Fields of the « Répétition et moments » of a routine (its first time and exceptions apart): shown, given back and
  * made inherited together.
  */
-export const ROUTINE_REPETITION_FIELDS: readonly RoutineInheritableField[] = [...ROUTINE_WHEN_FIELDS.filter((field) => field !== 'MOVES' && field !== 'START_DATE'), 'SLOT_CONDITION'];
+export const ROUTINE_REPETITION_FIELDS: readonly RoutineInheritableField[] = [...ROUTINE_WHEN_FIELDS.filter((field) => field !== 'EXCEPTIONS' && field !== 'START_DATE'), 'SLOT_CONDITION'];
 
 /** Inherited fields of a routine that cannot be emptied: it always has a first time and a repetition. */
 export const ROUTINE_REQUIRED_FIELDS: readonly RoutineInheritableField[] = ['START_DATE', 'RECURRENCE'];
@@ -62,7 +62,7 @@ export interface InheritingRoutine extends InheritingItem {
   /** Window of its single moment (former form of its moments). */
   fromTime: string | null;
   dueTime: string | null;
-  moves: unknown;
+  exceptions: unknown;
 }
 
 /** Columns of each inherited field of a routine. */
@@ -79,15 +79,15 @@ export const ROUTINE_INHERITED_COLUMNS: InheritedColumns<InheritingRoutine, Rout
   RECURRENCE: ['recurrence', 'scheduleId', 'scheduleAnchor'],
   CASES: ['cases'],
   MOMENTS: ['moments', 'fromTime', 'dueTime'],
-  MOVES: ['moves'],
+  EXCEPTIONS: ['exceptions'],
 };
 
 /**
- * Exceptions of a sub-routine that inherits them (`MOVES`): those of its parent (up the chain) plus its own, its own
- * winning on a day both have one (`withOwnExceptions`); its own ones stay in its `moves`.
+ * Exceptions of a sub-routine that inherits them (`EXCEPTIONS`): those of its parent (up the chain) plus its own, as
+ * `withOwnExceptions` merges them on a day both have one; its own ones stay in its `exceptions`.
  */
 export const ROUTINE_COMBINED_FIELDS: CombinedFields<InheritingRoutine, RoutineInheritableField> = {
-  MOVES: (inherited, own) => ({ moves: withOwnExceptions(datedExceptions(inherited.moves), datedExceptions(own.moves)) }),
+  EXCEPTIONS: (inherited, own) => ({ exceptions: withOwnExceptions(datedExceptions(inherited.exceptions), datedExceptions(own.exceptions)) }),
 };
 
 /**
@@ -183,7 +183,7 @@ export const ROUTINE_FIELD_INPUTS: Record<RoutineInheritableField, readonly stri
   MOMENTS: ['moments', 'fromTime', 'dueTime'],
   // Its own exceptions given while it inherits its parent's add to them (`ROUTINE_COMBINED_FIELDS`): they never make
   // them its own.
-  MOVES: [],
+  EXCEPTIONS: [],
 };
 
 /**
@@ -201,7 +201,7 @@ export function routineFieldsGiven(input: object): RoutineInheritableField[] {
  * its repetition are never empty; no case means it follows its own repetition, no moment one moment without hours, and
  * no exception none on the days of its own rule. Its « Ouverture », none, is taken as any empty field.
  */
-const NEVER_ADOPTED: readonly RoutineInheritableField[] = ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'MOVES'];
+const NEVER_ADOPTED: readonly RoutineInheritableField[] = ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'EXCEPTIONS'];
 
 /**
  * Fields of a top-level routine without any value of its own: those it inherits once placed under a parent after the

@@ -3558,7 +3558,7 @@ model Routine {
   parent               Routine?               @relation("RoutineTree", fields: [parentId], references: [id], onDelete: SetNull)
   children             Routine[]              @relation("RoutineTree")
   /// Fields it takes from its parent, live: PROJECT, ASSIGNEES, BENEFICIARIES, SLOT_CONDITION, OPENS_ON,
-  /// LOCATION, CATEGORIES, PRIORITY, START_DATE, RECURRENCE, CASES, MOMENTS, MOVES. A field not listed is its own value (emptied
+  /// LOCATION, CATEGORIES, PRIORITY, START_DATE, RECURRENCE, CASES, MOMENTS, EXCEPTIONS. A field not listed is its own value (emptied
   /// on purpose when it has none); always empty for a top-level routine. Its effective values: `effectiveRoutine`.
   inheritedFields      String[]               @default([])
   /// First occurrence: the rule repeats from it.
@@ -3574,8 +3574,8 @@ model Routine {
   cases                Json                   @default("[]")
   /// Exceptions, in the common shape of the exceptions of a rule: [{ date, to?, kind, startDate?, times, apart?,
   /// merged?, mergedRows?, previous? }] by day of the rule (YYYY-MM-DD): occurrences removed (NONE), cancelled, changed
-  /// or moved (MOVED). The `exceptions` of the other repeated items, under the name `moves`.
-  moves                Json                   @default("[]")
+  /// or moved (MOVED).
+  exceptions           Json                   @default("[]")
   /// Calendar schedule ("créneau") it follows instead of its own times and repetition: it occurs on the days of the
   /// schedule, before its start (START), during it (WHOLE) or after its end (END).
   scheduleId           String?

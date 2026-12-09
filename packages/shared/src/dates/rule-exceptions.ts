@@ -641,7 +641,7 @@ export function exceptionsCutAt<T extends DatedException>(exceptions: readonly T
 /**
  * Exceptions read day by day: each period of occurrences « annulées » or « modifiées » as one exception per day (its
  * kind, reason and change, without `to`); days and periods « supprimées » as they are. What reads the occurrence of
- * a day among those changed alone (a routine's moves).
+ * a day among those changed alone (a routine's exceptions).
  * @template T
  * @param {readonly T[]} exceptions Exceptions.
  * @returns {T[]} Exceptions, in order of their day.

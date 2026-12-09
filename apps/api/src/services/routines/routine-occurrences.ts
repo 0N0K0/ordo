@@ -56,7 +56,7 @@ import { loadRoutineInheritance, type StoredInheritingRoutine } from './routine-
  * Routine with what its occurrences are computed from; with its parent and inherited list, the fields of its « quand »
  * and its condition it inherits are those of the routine it goes by (`occurrenceTiming`).
  */
-export type RoutineTiming = Pick<Routine, 'startDate' | 'recurrence' | 'cases' | 'moves' | 'fromTime' | 'dueTime' | 'scheduleIds' | 'excludedScheduleIds' | 'moments' | 'slotCondition'> &
+export type RoutineTiming = Pick<Routine, 'startDate' | 'recurrence' | 'cases' | 'exceptions' | 'fromTime' | 'dueTime' | 'scheduleIds' | 'excludedScheduleIds' | 'moments' | 'slotCondition'> &
   Partial<Pick<Routine, 'opensOn' | 'archivedAt' | 'id' | 'parentId' | 'inheritedFields'>>;
 
 /** Calendar schedules of the workspace, for the routines following them or done out of them. */
@@ -149,7 +149,7 @@ export async function loadScheduleContext(change?: ScheduleChange): Promise<Sche
  */
 async function loadApartTicks(routines: ReadonlyMap<string, StoredInheritingRoutine>): Promise<Map<string, RoutineTick[]>> {
   const wanted = [...routines.values()].flatMap((routine) =>
-    storedMoves(effectiveRoutineTiming(routine, routines).moves)
+    storedRoutineExceptions(effectiveRoutineTiming(routine, routines).exceptions)
       .filter((move) => move.apart && exceptionDay(move))
       .map((move) => ({ routineId: routine.id, date: parseDay(move.date) })),
   );
@@ -241,28 +241,28 @@ const exceptionsRead = new WeakMap<object, RoutineException[]>();
 
 /**
  * Exceptions of a routine as its rule and its cases are read with them (`storedRule`, `storedCases`): those of
- * `storedMoves`, the one reader of its column, read once per stored list.
- * @param {Pick<RoutineTiming, 'moves'>} routine Routine.
+ * `storedRoutineExceptions`, the one reader of its column, read once per stored list.
+ * @param {Pick<RoutineTiming, 'exceptions'>} routine Routine.
  * @returns {RoutineException[]} Exceptions.
  */
-function ruleExceptionsOf(routine: Pick<RoutineTiming, 'moves'>): RoutineException[] {
-  const stored = routine.moves;
-  if (!stored || typeof stored !== 'object') return storedMoves(stored);
+function ruleExceptionsOf(routine: Pick<RoutineTiming, 'exceptions'>): RoutineException[] {
+  const stored = routine.exceptions;
+  if (!stored || typeof stored !== 'object') return storedRoutineExceptions(stored);
   const known = exceptionsRead.get(stored);
   if (known) return known;
-  const read = storedMoves(stored);
+  const read = storedRoutineExceptions(stored);
   exceptionsRead.set(stored, read);
   return read;
 }
 
 /**
  * Rule of a routine read with its exceptions (`storedRepetition`: its rhythm, `storedRhythm`, with the exceptions of
- * its `moves`): its occurrences « supprimées » left out, those « annulées » shown but taking no place in a number of
+ * its `exceptions`): its occurrences « supprimées » left out, those « annulées » shown but taking no place in a number of
  * times. What every reader of its occurrences gets.
- * @param {Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition' | 'moves'>} routine Routine.
+ * @param {Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition' | 'exceptions'>} routine Routine.
  * @returns {Recurrence | null} Rule.
  */
-export function storedRule(routine: Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition' | 'moves'>): Recurrence | null {
+export function storedRule(routine: Pick<RoutineTiming, 'recurrence' | 'scheduleIds' | 'slotCondition' | 'exceptions'>): Recurrence | null {
   const rule = storedRhythm(routine);
   return rule && withExceptions(rule, ruleExceptionsOf(routine));
 }
@@ -359,10 +359,10 @@ export const storedCaseRhythms = (routine: Pick<RoutineTiming, 'cases' | 'startD
 
 /**
  * Cases of a routine read with its exceptions (`casesWithExceptions`): what every reader of its occurrences gets.
- * @param {Pick<RoutineTiming, 'cases' | 'startDate' | 'moves'>} routine Routine.
+ * @param {Pick<RoutineTiming, 'cases' | 'startDate' | 'exceptions'>} routine Routine.
  * @returns {RoutineCase[]} Cases.
  */
-export const storedCases = (routine: Pick<RoutineTiming, 'cases' | 'startDate' | 'moves'>): RoutineCase[] => casesWithExceptions(storedCaseRhythms(routine), ruleExceptionsOf(routine));
+export const storedCases = (routine: Pick<RoutineTiming, 'cases' | 'startDate' | 'exceptions'>): RoutineCase[] => casesWithExceptions(storedCaseRhythms(routine), ruleExceptionsOf(routine));
 
 /**
  * Stored moments of a routine readable one by one (`storedRoutineSlotSchema`: the checks of a save apply to the writes
@@ -386,13 +386,13 @@ export function storedMoments(routine: RoutineTiming): RoutineSlot[] {
 /**
  * Number of the stored parts of the « quand » of a routine that cannot be read (left out by their readers): its cases,
  * its moments, its exceptions. A save of them is refused while there is one (`UNREADABLE_TIMING`), not to lose it.
- * @param {Pick<RoutineTiming, 'cases' | 'moments' | 'moves'>} routine Routine as stored.
+ * @param {Pick<RoutineTiming, 'cases' | 'moments' | 'exceptions'>} routine Routine as stored.
  * @returns {number} Unreadable parts.
  */
-export function unreadableTiming(routine: Pick<RoutineTiming, 'cases' | 'moments' | 'moves'>): number {
+export function unreadableTiming(routine: Pick<RoutineTiming, 'cases' | 'moments' | 'exceptions'>): number {
   // A stored value that is not a list counts as one unreadable part (nothing at all: none).
   const count = (value: unknown, read: number) => (Array.isArray(value) ? value.length - read : value === null || value === undefined ? 0 : 1);
-  return unreadableRoutineCases(routine.cases) + count(routine.moments, readMoments(routine.moments).length) + count(routine.moves, storedMoves(routine.moves).length);
+  return unreadableRoutineCases(routine.cases) + count(routine.moments, readMoments(routine.moments).length) + count(routine.exceptions, storedRoutineExceptions(routine.exceptions).length);
 }
 
 /** Refusal of a save of the « quand » of a routine of which a stored part cannot be read (`unreadableTiming`). */
@@ -401,19 +401,19 @@ export const UNREADABLE_TIMING = 'Une partie enregistrée de la répétition de 
 /**
  * Refuses a write that rewrites, copies or converts the « quand » of routines of which a stored part cannot be read
  * (`unreadableTiming`): it would be lost.
- * @param {...Pick<RoutineTiming, 'cases' | 'moments' | 'moves'>} routines Routines as stored (the one written, those it takes from).
+ * @param {...Pick<RoutineTiming, 'cases' | 'moments' | 'exceptions'>} routines Routines as stored (the one written, those it takes from).
  * @returns {void}
  */
-export function assertTimingReadable(...routines: Pick<RoutineTiming, 'cases' | 'moments' | 'moves'>[]): void {
+export function assertTimingReadable(...routines: Pick<RoutineTiming, 'cases' | 'moments' | 'exceptions'>[]): void {
   if (routines.some((routine) => unreadableTiming(routine))) throw clientError('BAD_USER_INPUT', UNREADABLE_TIMING);
 }
 
 /**
- * Stored exceptions of a routine (`moves`), every kind, read one by one: an unreadable one is left out, the others kept.
+ * Stored exceptions of a routine (`exceptions`), every kind, read one by one: an unreadable one is left out, the others kept.
  * @param {unknown} value Stored JSON.
  * @returns {RoutineException[]} Exceptions, by day of the rule.
  */
-export function storedMoves(value: unknown): RoutineException[] {
+export function storedRoutineExceptions(value: unknown): RoutineException[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry) => {
     const parsed = routineExceptionSchema.safeParse(entry);
@@ -436,7 +436,7 @@ function timingRead(routine: RoutineTiming): object {
     moments: storedMoments(routine),
     condition: storedCondition(routine),
     opens: readOpens(routine.opensOn ?? null),
-    moves: storedMoves(routine.moves),
+    exceptions: storedRoutineExceptions(routine.exceptions),
     parentId: routine.parentId ?? null,
     inherited: ROUTINE_TIMING_FIELDS.filter((field) => marksInherited({ parentId: routine.parentId ?? null, inheritedFields: routine.inheritedFields ?? [] }, field)),
   };
@@ -697,7 +697,7 @@ export function ruleSpans(routine: RoutineTiming, from: string, to: string, sche
 
 /**
  * Whether an exception of a day of a routine still applies: its day is one of its rule (or of its cases), doable there
- * or not (`liveMoves`).
+ * or not (`liveExceptions`).
  * @param {RoutineTiming} routine Routine (its « quand » as it goes).
  * @param {ScheduleContext} schedules Schedules.
  * @param {RoutineException} move Exception of a day.
@@ -716,8 +716,8 @@ export const isLiveMove = (routine: RoutineTiming, schedules: ScheduleContext, m
  * @param {ScheduleContext} schedules Schedules.
  * @returns {RoutineException[]} Exceptions changing an occurrence alone (« annulée », « modifiée ») that apply, one per day.
  */
-export function liveMoves(routine: RoutineTiming, schedules: ScheduleContext): RoutineException[] {
-  return remember(routine, schedules, 'liveMoves', () => changesByDay(storedMoves(routine.moves)).filter((move) => isLiveMove(routine, schedules, move)));
+export function liveExceptions(routine: RoutineTiming, schedules: ScheduleContext): RoutineException[] {
+  return remember(routine, schedules, 'liveExceptions', () => changesByDay(storedRoutineExceptions(routine.exceptions)).filter((move) => isLiveMove(routine, schedules, move)));
 }
 
 
@@ -751,9 +751,9 @@ export function occurrenceSpansBetween(
   const reach = routineReach(routine);
   const rule = new Map<string, RoutineOccurrenceSpan>(ruleSpans(routine, addDays(from, -reach), last, schedules).map((span) => [span.end, { ...span, date: span.end }]));
   const spans = new Map(rule);
-  const moves = liveMoves(routine, schedules);
-  for (const move of moves) spans.delete(move.date);
-  for (const move of moves) {
+  const exceptions = liveExceptions(routine, schedules);
+  for (const move of exceptions) spans.delete(move.date);
+  for (const move of exceptions) {
     // Merged into the occurrence of its new day: that one stays as it is.
     if (move.merged) continue;
     const key = moveKey(move);

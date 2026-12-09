@@ -103,7 +103,7 @@ interface RoutineFormValues extends Record<string, unknown> {
   relatedIds: string[];
   opensOn: RoutineOpens | null;
   /** Its own occurrences « supprimées » (exceptions `NONE`), edited with its repetition; its other exceptions apart. */
-  moves: RoutineException[];
+  exceptions: RoutineException[];
   beneficiaryIds: string[];
   beneficiaryRelationIds: string[];
   /** Fields it takes from its parent. */
@@ -112,7 +112,7 @@ interface RoutineFormValues extends Record<string, unknown> {
 
 /**
  * Keys of the form showing each inherited field of a sub-routine. Its exceptions are not among them: its own ones
- * (`moves`, its occurrences « supprimées » edited with its repetition) add to those it inherits, never replaced by them.
+ * (`exceptions`, its occurrences « supprimées » edited with its repetition) add to those it inherits, never replaced by them.
  */
 const FORM_COLUMNS: Partial<Record<RoutineInheritableField, readonly (keyof RoutineFormValues & string)[]>> = {
   PROJECT: ['projectId'],
@@ -140,7 +140,7 @@ const FORM_FIELDS = Object.keys(FORM_COLUMNS) as RoutineInheritableField[];
  * its exceptions (its own ones, none at first, add to them: its occurrences « supprimées » in the form, the others
  * changed from the agenda).
  */
-const NEW_SUB_ROUTINE_FIELDS: RoutineInheritableField[] = [...FORM_FIELDS, 'MOVES'];
+const NEW_SUB_ROUTINE_FIELDS: RoutineInheritableField[] = [...FORM_FIELDS, 'EXCEPTIONS'];
 
 /**
  * Values of the inherited fields among values of the form (those of a parent).
@@ -187,7 +187,7 @@ function routineFormValues(routine: Routine): RoutineFormValues {
     beneficiaryIds: routine.beneficiaryIds,
     beneficiaryRelationIds: routine.beneficiaryRelationIds,
     opensOn: readOpens(routine.opensOn),
-    moves: listedOf(routine),
+    exceptions: listedOf(routine),
     inheritedFields: routine.inheritedFields as RoutineInheritableField[],
   };
 }
@@ -286,7 +286,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
           beneficiaryRelationIds: parent?.beneficiaryRelationIds ?? [],
           opensOn: null,
           // Its own exceptions: none yet (those of its parent are inherited).
-          moves: [],
+          exceptions: [],
           // A new sub-routine inherits from its parent: its values shown greyed (also sent; the API
           // computes its occurrences from its parent's while it inherits them).
           ...(parent && pickParent(routineFormValues(parent))),
@@ -322,15 +322,15 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
    */
   const inputOf = (values: RoutineFormValues) => formInput(values, inheritanceOf(values).inheritedFields(values));
   // Moves restored in the repetition modal: sent with the save of the repetition that follows, all or nothing.
-  const restoredMoves = useRef<string[]>([]);
+  const restoredExceptions = useRef<string[]>([]);
   const { form, saving, commit, fieldProps } = useFieldSave(base, {
-    // The fields changed only (`routinePatch`); the moves restored only with the save of the repetition (another field
+    // The fields changed only (`routinePatch`); the exceptions restored only with the save of the repetition (another field
     // saved before it does not take them).
     save: routine
       ? (changes) =>
           patch.mutateAsync({
             id: routine.id,
-            input: { ...routinePatch(changes, current ?? routine), ...(ROUTINE_REPETITION_KEYS.some((key) => key in changes) && { restoredMoves: restoredMoves.current.splice(0) }) },
+            input: { ...routinePatch(changes, current ?? routine), ...(ROUTINE_REPETITION_KEYS.some((key) => key in changes) && { restoredExceptions: restoredExceptions.current.splice(0) }) },
           })
       : null,
     schema: routineSchema,
@@ -553,7 +553,7 @@ export function RoutineForm({ routine, parent, categoryId = null, projectId = nu
               />
             </PanelGroup>
             <PanelGroup>
-              <RoutineRepetition {...scheduleProps} routine={current} onRestoreMoves={(froms) => (restoredMoves.current = [...froms])} inherited={{ from: parentName, state: inheritance.group(ROUTINE_REPETITION_FIELDS, ROUTINE_FIELD_LABELS), readOnly }} />
+              <RoutineRepetition {...scheduleProps} routine={current} onRestoreExceptions={(froms) => (restoredExceptions.current = [...froms])} inherited={{ from: parentName, state: inheritance.group(ROUTINE_REPETITION_FIELDS, ROUTINE_FIELD_LABELS), readOnly }} />
             </PanelGroup>
           </>
         }

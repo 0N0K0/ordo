@@ -80,7 +80,7 @@ describe('rappels des routines', () => {
 
   it('rings nothing for a routine that has sub-routines: each sub-routine rings its own', async () => {
     const parent = await routine({ ...MORNING, label: 'Rituel du matin' });
-    const child = await routine({ ...MORNING, label: 'Ouvrir les volets', parentId: parent, inheritedFields: ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'MOVES'] });
+    const child = await routine({ ...MORNING, label: 'Ouvrir les volets', parentId: parent, inheritedFields: ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'EXCEPTIONS'] });
     expect(await remindedOccurrences(parent)).toEqual([]);
     expect((await remindedOccurrences(child)).map((occurrence) => occurrence.date)).toEqual(['2026-11-03', '2026-11-04']);
   });

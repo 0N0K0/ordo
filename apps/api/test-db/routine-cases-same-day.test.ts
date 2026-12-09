@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { formatDay, twoDigits, type RoutineCaseInput } from '@ordo/shared';
 import { prisma } from '../src/db';
 import { changeRoutineOccurrence, createRoutine, moveRoutineOccurrence, occurrencesOf, patchRoutine, setRoutineDone, slotsOf } from '../src/services/routines/routines';
-import { loadScheduleContext, storedCases, storedMoves } from '../src/services/routines/routine-occurrences';
+import { loadScheduleContext, storedCases, storedRoutineExceptions } from '../src/services/routines/routine-occurrences';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { parisAt, routineFactory, rule } from '../prisma/fixtures/factories';
 import { freezeAt, freshWorkspace, routineWithChecks } from './database';
@@ -140,11 +140,11 @@ describe('une occurrence due par plusieurs cas changée depuis l’agenda', () =
   /**
    * The routine as stored.
    * @param {string} id Routine.
-   * @returns {Promise<{ cases: ReturnType<typeof storedCases>, moves: ReturnType<typeof storedMoves> }>} Its cases and exceptions read.
+   * @returns {Promise<{ cases: ReturnType<typeof storedCases>, exceptions: ReturnType<typeof storedRoutineExceptions> }>} Its cases and exceptions read.
    */
   const stored = async (id: string) => {
     const routine = await runInWorkspace(workspace, () => prisma.routine.findUniqueOrThrow({ where: { id } }));
-    return { cases: storedCases(routine), moves: storedMoves(routine.moves) };
+    return { cases: storedCases(routine), exceptions: storedRoutineExceptions(routine.exceptions) };
   };
 
   beforeEach(() => freezeAt(parisAt('2026-12-08', 8)));
@@ -178,7 +178,7 @@ describe('une occurrence due par plusieurs cas changée depuis l’agenda', () =
             label: 'Repas',
             startDate: '2026-11-04',
             cases: [wednesdays([['12:00', '14:00']]), wednesdays([['19:00', '21:00']])],
-            moves: [
+            exceptions: [
               { date: '2026-12-16', kind: 'MOVED', times: [{ fromTime: '12:30', dueTime: '13:30' }, { fromTime: '20:00', dueTime: '20:30' }] },
               { date: '2026-12-23', kind: 'CANCELLED', times: null },
             ],
@@ -186,7 +186,7 @@ describe('une occurrence due par plusieurs cas changée depuis l’agenda', () =
         )
       ).id;
       await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', scope, '2026-12-10', 1, { fromTime: '20:00', dueTime: '20:30' }, true));
-      expect((await stored(id)).moves.map(({ date, kind, times }) => ({ date, kind, times }))).toEqual([
+      expect((await stored(id)).exceptions.map(({ date, kind, times }) => ({ date, kind, times }))).toEqual([
         { date: '2026-12-16', kind: 'MOVED', times: [{ fromTime: '12:30', dueTime: '13:30' }] },
         { date: '2026-12-23', kind: 'CANCELLED', times: null },
       ]);
@@ -258,12 +258,12 @@ describe('une occurrence due par plusieurs cas changée depuis l’agenda', () =
     const six = (base: number): [string, string][] => Array.from({ length: 6 }, (_, index) => [`${twoDigits(base + index)}:00`, `${twoDigits(base + index)}:30`]);
     const id = await wednesdayMeals(six(8), six(14));
     await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-09', 'THIS', '2026-12-09', 11, { fromTime: '19:00', dueTime: '19:30' }));
-    const { moves } = await stored(id);
-    expect(moves).toHaveLength(1);
-    expect(moves[0].times).toHaveLength(12);
-    expect(moves[0].times?.[11]).toEqual({ fromTime: '19:00', dueTime: '19:30' });
+    const { exceptions } = await stored(id);
+    expect(exceptions).toHaveLength(1);
+    expect(exceptions[0].times).toHaveLength(12);
+    expect(exceptions[0].times?.[11]).toEqual({ fromTime: '19:00', dueTime: '19:30' });
     // The first moment changed alone: the times written stop at it.
     await runInWorkspace(workspace, () => changeRoutineOccurrence(id, '2026-12-16', 'THIS', '2026-12-16', 0, { fromTime: '07:00', dueTime: '07:30' }));
-    expect((await stored(id)).moves.find((move) => move.date === '2026-12-16')?.times).toEqual([{ fromTime: '07:00', dueTime: '07:30' }]);
+    expect((await stored(id)).exceptions.find((move) => move.date === '2026-12-16')?.times).toEqual([{ fromTime: '07:00', dueTime: '07:30' }]);
   });
 });

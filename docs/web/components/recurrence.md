@@ -118,7 +118,7 @@ Exceptions d'une seule règle dans une modale de répétition (`openRuleExceptio
 - `ExceptionsFocusContext` : vrai dans une modale de répétition ouverte par « Modifier les exceptions » : `ExceptionsList` y défile jusqu’à elle une fois montrée (`useScrollIntoView`).
 - `OpenedExceptionContext` : le jour de l'exception sur laquelle une action d'une occurrence ouvre la modale (« Modifier » d'une alarme, « Annuler » et « Modifier la date » d'une facture récurrente) : sa carte est développée à l'ouverture, son « Motif » et ce qu'elle change visibles ; aucun : toutes réduites.
 
-Garde eslint : une liste d'exceptions écrite à la main dans du JSX (`….exceptions.map(…)`, `….moves.map(…)`) est refusée.
+Garde eslint : une liste d'exceptions écrite à la main dans du JSX (`….exceptions.map(…)`) est refusée.
 
 ### `exceptions.ts`
 

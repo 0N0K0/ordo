@@ -49,7 +49,7 @@ import {
   inheritedRoutineExceptionsOf,
   isInheritedException,
   listedOf,
-  movesOf,
+  occurrenceChangesOf,
   occurrenceBoundByParent,
   restoredListed,
   routineExceptionLines,
@@ -77,7 +77,7 @@ interface RoutineScheduleValues {
   moments: RoutineSlot[];
   opensOn: RoutineOpens | null;
   /** Its exceptions of its list (`listedOf`: « supprimées », « annulées » or with other times, a day or a period), edited with its repetition; those written by the actions on an occurrence apart. */
-  moves: RoutineException[];
+  exceptions: RoutineException[];
   reminders: Reminder[];
   location: string;
   locationLat: number | null;
@@ -87,10 +87,10 @@ interface RoutineScheduleValues {
 }
 
 /** How a routine repeats, as edited: its first day, its mode, rule, cases, schedules, moments and « Ouverture ». */
-type RoutineRepetitionValue = Pick<RoutineScheduleValues, 'startDate' | 'recurrence' | 'cases' | 'slotCondition' | 'moments' | 'opensOn' | 'moves'> & {
+type RoutineRepetitionValue = Pick<RoutineScheduleValues, 'startDate' | 'recurrence' | 'cases' | 'slotCondition' | 'moments' | 'opensOn' | 'exceptions'> & {
   mode: RepetitionModeValue;
-  /** Keys of the moves restored in the draft (`exceptionKey`): removed once it is applied. */
-  restoredMoves?: string[];
+  /** Keys of the exceptions restored in the draft (`exceptionKey`): removed once it is applied. */
+  restoredExceptions?: string[];
 };
 
 /** Times of a rule or a case of a routine: its moments, its condition on calendar schedules, its « Ouverture ». */
@@ -343,8 +343,8 @@ function RoutineRepetitionEditor({
 }) {
   const start = draft.startDate || parisToday();
   const moveEntries = useRoutineMoveEntries(routine, {
-    restored: draft.restoredMoves ?? [],
-    onRestore: (key) => setDraft({ ...draft, restoredMoves: [...(draft.restoredMoves ?? []), key] }),
+    restored: draft.restoredExceptions ?? [],
+    onRestore: (key) => setDraft({ ...draft, restoredExceptions: [...(draft.restoredExceptions ?? []), key] }),
   });
   // Those it takes from its parent: shown read only, never written on it.
   const inheritedDeleted = routine ? inheritedDeletedOf(routine) : [];
@@ -355,7 +355,7 @@ function RoutineRepetitionEditor({
   // list as edited, its other ones as saved.
   const inherited = routine ? inheritedRoutineExceptionsOf(routine) : [];
   const withDeleted = (rule: Recurrence | null) =>
-    rule && withExceptions(rule, [...(routine ? movesOf(routine).filter((move) => !writtenFromList(move) || isInheritedException(inherited, move)) : []), ...inheritedDeleted, ...draft.moves]);
+    rule && withExceptions(rule, [...(routine ? occurrenceChangesOf(routine).filter((move) => !writtenFromList(move) || isInheritedException(inherited, move)) : []), ...inheritedDeleted, ...draft.exceptions]);
   /**
    * Times of the day an occurrence « modifiée » changes: those of its rule; with cases, those of each case due on the
    * day of the exception (the first one of a period), in the order of the cases (the ranks of its ticks).
@@ -368,7 +368,7 @@ function RoutineRepetitionEditor({
   const unbound = (add: ExceptionsAdd): ExceptionsAdd => (routine ? { ...add, isDay: (day) => add.isDay(day) && !occurrenceBoundByParent(routine, day) } : add);
   // A day added is one of its own (those it inherits stay its parent's), those of its other exceptions left to them.
   const ownDeleted = (rules: readonly (Recurrence | null | undefined)[]) =>
-    deletedExceptions(rules).filter((exception) => !isInheritedException(inheritedDeleted, exception) && !draft.moves.some((other) => other.kind !== 'NONE' && exceptionKey(other) === exceptionKey(exception)));
+    deletedExceptions(rules).filter((exception) => !isInheritedException(inheritedDeleted, exception) && !draft.exceptions.some((other) => other.kind !== 'NONE' && exceptionKey(other) === exceptionKey(exception)));
   return (
     <Stack gap="md">
       {withStart && <DateField label="Première fois" required value={draft.startDate || null} onChange={(date) => date && setDraft({ ...draft, startDate: date })} />}
@@ -404,23 +404,23 @@ function RoutineRepetitionEditor({
       {withExceptionsList && (
         <LabeledField label="Exceptions">
           <PeriodExceptions
-            exceptions={draft.moves}
-            onChange={(moves) => setDraft({ ...draft, moves })}
+            exceptions={draft.exceptions}
+            onChange={(exceptions) => setDraft({ ...draft, exceptions })}
             text={(exception) => exceptionInWords(exception, routineMoveDetails(exception))}
             kinds={ROUTINE_LIST_KINDS}
             changed={(exception, changes) => changedRoutineException(exception, changes, momentsOf(exception))}
             changeFields={(exception, set) => <RoutineChangedTimes exception={exception} moments={momentsOf(exception)} onChange={set} />}
             others={[...moveEntries, ...inheritedLines]}
             // Days of its other exceptions, and those of its parent that bind it (one changing only the times of a day gives way).
-            taken={[...(routine ? movesOf(routine).filter((move) => !writtenFromList(move) && !isInheritedException(inherited, move)) : []), ...inherited.filter(bindsHeirs)]}
+            taken={[...(routine ? occurrenceChangesOf(routine).filter((move) => !writtenFromList(move) && !isInheritedException(inherited, move)) : []), ...inherited.filter(bindsHeirs)]}
             add={unbound(
               draft.mode === 'CASES'
                 ? casesDayAdding(
                     editedCases(draft).map((item) => ({ ...item, rule: withDeleted(item.rule) })),
                     start,
-                    (cases) => setDraft({ ...draft, moves: [...draft.moves.filter((exception) => exception.kind !== 'NONE'), ...ownDeleted(cases.map((item) => item.rule))] }),
+                    (cases) => setDraft({ ...draft, exceptions: [...draft.exceptions.filter((exception) => exception.kind !== 'NONE'), ...ownDeleted(cases.map((item) => item.rule))] }),
                   )
-                : ruleDayAdding(withDeleted(draft.recurrence)!, start, (recurrence) => setDraft({ ...draft, moves: [...draft.moves.filter((exception) => exception.kind !== 'NONE'), ...ownDeleted([recurrence])] })),
+                : ruleDayAdding(withDeleted(draft.recurrence)!, start, (recurrence) => setDraft({ ...draft, exceptions: [...draft.exceptions.filter((exception) => exception.kind !== 'NONE'), ...ownDeleted([recurrence])] })),
             )}
           />
         </LabeledField>
@@ -430,7 +430,7 @@ function RoutineRepetitionEditor({
 }
 
 /** Whole repetition of a routine, as saved. */
-type RoutineRepetition = Pick<RoutineScheduleValues, 'startDate' | 'recurrence' | 'cases' | 'slotCondition' | 'moments' | 'opensOn' | 'moves'>;
+type RoutineRepetition = Pick<RoutineScheduleValues, 'startDate' | 'recurrence' | 'cases' | 'slotCondition' | 'moments' | 'opensOn' | 'exceptions'>;
 
 /**
  * Repetition of a routine, to edit.
@@ -449,7 +449,7 @@ function routineRepetitionValue(routine: Routine): RoutineRepetitionValue {
     slotCondition: readSlotCondition(routine.slotCondition),
     moments: (routine.moments as RoutineSlot[] | null)?.length ? (routine.moments as RoutineSlot[]) : [ANY_TIME],
     opensOn: readOpens(routine.opensOn),
-    moves: listedOf(routine),
+    exceptions: listedOf(routine),
   };
 }
 
@@ -461,7 +461,7 @@ function routineRepetitionValue(routine: Routine): RoutineRepetitionValue {
  */
 const validRepetition = (draft: RoutineRepetitionValue) =>
   Boolean(draft.startDate) &&
-  !exceptionOverlapError(draft.moves) &&
+  !exceptionOverlapError(draft.exceptions) &&
   (draft.mode !== 'CASES' ? !routineRuleLimitError(draft.recurrence, draft.opensOn) : draft.cases.length > 0 && draft.cases.every((item) => !routineRuleLimitError(item.recurrence, readOpens(item.opens))));
 
 /**
@@ -478,13 +478,13 @@ const appliedRepetition = (value: RoutineRepetitionValue): RoutineRepetition => 
   slotCondition: value.mode === 'CASES' ? null : value.slotCondition,
   moments: value.mode === 'CASES' ? [] : momentsInOpening(value.moments, value.recurrence, value.opensOn),
   opensOn: value.mode === 'CASES' ? null : value.opensOn,
-  moves: value.moves,
+  exceptions: value.exceptions,
 });
 
 /**
  * Every repetition setting of a routine in the common modal, out of its form (a table cell): applied to it, or to every
- * routine selected (then without its moves, restored at once on one routine only).
- * @param {{ routine: Routine, opened: boolean, onClose: () => void, onApply: (repetition: RoutineRepetition & { restoredMoves?: string[] }) => void, header?: ReactNode }} props Routine edited, opened, closing, saving (with the moves restored, saved with it all or nothing), what it applies to.
+ * routine selected (then without its exceptions, restored at once on one routine only).
+ * @param {{ routine: Routine, opened: boolean, onClose: () => void, onApply: (repetition: RoutineRepetition & { restoredExceptions?: string[] }) => void, header?: ReactNode }} props Routine edited, opened, closing, saving (with the exceptions restored, saved with it all or nothing), what it applies to.
  * @returns {JSX.Element} Modal.
  */
 export function RoutineRepetitionModal({
@@ -497,7 +497,7 @@ export function RoutineRepetitionModal({
   routine: Routine;
   opened: boolean;
   onClose: () => void;
-  onApply: (repetition: Omit<RoutineRepetition, 'moves'> & { moves?: RoutineException[]; restoredMoves?: string[] }) => void;
+  onApply: (repetition: Omit<RoutineRepetition, 'exceptions'> & { exceptions?: RoutineException[]; restoredExceptions?: string[] }) => void;
   header?: ReactNode;
 }) {
   const { names } = useSlotChoices();
@@ -514,13 +514,13 @@ export function RoutineRepetitionModal({
       setDraft={setDraft}
       valid={validRepetition}
       editor={(value, change) => <RoutineRepetitionEditor draft={value} setDraft={change} names={names} routine={header ? undefined : routine} withExceptionsList={!header} />}
-      // The moves restored with the repetition, all or nothing (one routine only); its occurrences « supprimées » when
+      // The exceptions restored with the repetition, all or nothing (one routine only); its occurrences « supprimées » when
       // changed (one routine only: they are its own, a selection takes the repetition alone).
       onApply={(value) => {
-        const { moves, ...repetition } = appliedRepetition(value);
-        const changed = !header && JSON.stringify(moves) !== JSON.stringify(listedOf(routine));
-        const restoredMoves = header ? [] : [...(value.restoredMoves ?? []), ...restoredListed(opening, moves)];
-        onApply({ ...repetition, ...(changed && { moves }), ...(restoredMoves.length ? { restoredMoves } : {}) });
+        const { exceptions, ...repetition } = appliedRepetition(value);
+        const changed = !header && JSON.stringify(exceptions) !== JSON.stringify(listedOf(routine));
+        const restoredExceptions = header ? [] : [...(value.restoredExceptions ?? []), ...restoredListed(opening, exceptions)];
+        onApply({ ...repetition, ...(changed && { exceptions }), ...(restoredExceptions.length ? { restoredExceptions } : {}) });
       }}
     />
   );
@@ -537,10 +537,10 @@ interface RoutineFieldsProps {
   onCommit?: (fields: (keyof RoutineScheduleValues & string)[], always?: boolean) => void;
   /** A sub-routine: what the field shows of its inheritance, and its parent's name. Optional. */
   inherited?: { from: string; state: InheritedFieldState; readOnly?: boolean };
-  /** Routine shown (its exceptions that are moves); none: a new one. Optional. */
+  /** Routine shown (its exceptions that change occurrences); none: a new one. Optional. */
   routine?: Routine;
   /** Moves restored in the repetition modal, to send with the save of the repetition that follows (all or nothing). Optional. */
-  onRestoreMoves?: (froms: string[]) => void;
+  onRestoreExceptions?: (froms: string[]) => void;
 }
 
 /**
@@ -557,7 +557,7 @@ const inheritedProps = (inherited: RoutineFieldsProps['inherited']) => ({ ...(in
  * @param {RoutineFieldsProps} props Component props.
  * @returns {JSX.Element} Field.
  */
-export function RoutineRepetition({ values, errors, onChange, onCommit, inherited, routine, onRestoreMoves }: RoutineFieldsProps) {
+export function RoutineRepetition({ values, errors, onChange, onCommit, inherited, routine, onRestoreExceptions }: RoutineFieldsProps) {
   const { names } = useSlotChoices();
   const value: RoutineRepetitionValue = { ...values, mode: values.cases.length ? 'CASES' : 'RULE' };
   return (
@@ -570,17 +570,17 @@ export function RoutineRepetition({ values, errors, onChange, onCommit, inherite
         value={value}
         valid={validRepetition}
         onChange={(next) => {
-          const { recurrence, cases, slotCondition, moments, opensOn, moves } = appliedRepetition(next);
-          // The moves restored are saved with the repetition, all or nothing (those of its list taken out of it too).
-          const restoredMoves = routine ? [...(next.restoredMoves ?? []), ...restoredListed(values.moves, moves)] : [];
-          const restoring = restoredMoves.length > 0;
-          if (restoring) onRestoreMoves?.(restoredMoves);
-          onChange({ recurrence, cases, slotCondition, moments, opensOn, moves });
-          // Saved even unchanged when moves are restored: they go with this save.
+          const { recurrence, cases, slotCondition, moments, opensOn, exceptions } = appliedRepetition(next);
+          // The exceptions restored are saved with the repetition, all or nothing (those of its list taken out of it too).
+          const restoredExceptions = routine ? [...(next.restoredExceptions ?? []), ...restoredListed(values.exceptions, exceptions)] : [];
+          const restoring = restoredExceptions.length > 0;
+          if (restoring) onRestoreExceptions?.(restoredExceptions);
+          onChange({ recurrence, cases, slotCondition, moments, opensOn, exceptions });
+          // Saved even unchanged when exceptions are restored: they go with this save.
           onCommit?.([...ROUTINE_REPETITION_KEYS], restoring);
         }}
         describe={(item) => routineRepetitionLines(item, names)}
-        exceptions={(item) => routineExceptionLines(routine, item.moves)}
+        exceptions={(item) => routineExceptionLines(routine, item.exceptions)}
         editor={(draft, setDraft) => <RoutineRepetitionEditor draft={draft} setDraft={setDraft} names={names} withStart={false} routine={routine} />}
       />
     </InheritedField>

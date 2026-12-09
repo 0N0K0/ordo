@@ -476,7 +476,7 @@ const RESTRICTED_SYNTAX = [
   ...RECURRENCE_RULES,
   {
     // Exceptions of a repetition listed by hand in JSX: the summary and the list are the same everywhere.
-    selector: "JSXExpressionContainer > CallExpression[callee.property.name='map']:matches([callee.object.name=/^(exceptions|moves)$/], [callee.object.property.name=/^(exceptions|moves)$/])",
+    selector: "JSXExpressionContainer > CallExpression[callee.property.name='map']:matches([callee.object.name='exceptions'], [callee.object.property.name='exceptions'])",
     message: 'Utiliser ExceptionsSummary (synthèse sous la répétition) ou ExceptionsList (modale) de components/recurrence : les exceptions s’affichent partout de la même façon.',
   },
   {

@@ -325,7 +325,7 @@ async function loadTimes(space: DemoWorkspace, refs: Refs): Promise<void> {
 const slots = (moments: readonly DemoMoment[]) => moments.map((moment) => ({ fromTime: moment.from, dueTime: moment.to, optional: moment.optional ?? false }));
 
 /** Fields of the « quand » a sub-routine takes from its parent. */
-const TIMING: NonNullable<RoutineInput['inheritedFields']> = ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'MOVES'];
+const TIMING: NonNullable<RoutineInput['inheritedFields']> = ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'EXCEPTIONS'];
 
 /**
  * Routines (parents first): their rule or cases and moments, their days off (occurrences « supprimées »), place,
@@ -349,7 +349,7 @@ async function loadRoutines(space: DemoWorkspace, refs: Refs): Promise<void> {
         : {
             moments: slots(routine.moments ?? []),
             cases: (routine.cases ?? []).map((item) => ({ recurrence: item.rule, slots: slots(item.moments) })),
-            moves: (routine.skipped ?? []).map((date) => ({ date, kind: 'NONE' as const, times: null })),
+            exceptions: (routine.skipped ?? []).map((date) => ({ date, kind: 'NONE' as const, times: null })),
           }),
       location: place?.address ?? null,
       locationLat: place?.lat ?? null,

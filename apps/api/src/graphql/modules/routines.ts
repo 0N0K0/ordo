@@ -38,7 +38,7 @@ const TIMING = {
   startDate: true,
   recurrence: true,
   cases: true,
-  moves: true,
+  exceptions: true,
   fromTime: true,
   dueTime: true,
   opensOn: true,
@@ -215,7 +215,7 @@ async function goesBy(ctx: Context, id: string): Promise<EffectiveRoutine<Stored
 /** Values a routine goes by: its own, or inherited from its parent. */
 const RoutineEffectiveRef = builder.objectRef<StoredInheritingRoutine>('RoutineEffective').implement({
   description:
-    'Values a routine goes by: each inherited field from its parent, live. Its « quand » (startDate, recurrence, cases, moments, moves, opensOn) is given here; its occurrences (currentDate, slots, routineOccurrences…) are computed from it.',
+    'Values a routine goes by: each inherited field from its parent, live. Its « quand » (startDate, recurrence, cases, moments, exceptions, opensOn) is given here; its occurrences (currentDate, slots, routineOccurrences…) are computed from it.',
   fields: (t) => ({
     projectId: t.exposeID('projectId', { nullable: true }),
     assigneeIds: t.idList({ resolve: (routine) => routine.assigneeIds }),
@@ -232,7 +232,7 @@ const RoutineEffectiveRef = builder.objectRef<StoredInheritingRoutine>('RoutineE
     recurrence: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedRhythm(routine) ?? routine.recurrence }),
     cases: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedCaseRhythms(routine) }),
     moments: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedMoments(routine) }),
-    moves: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedMoves(routine.moves) }),
+    exceptions: t.field({ type: 'JSON', resolve: (routine) => occurrences.storedRoutineExceptions(routine.exceptions) }),
   }),
 });
 
@@ -263,7 +263,7 @@ builder.prismaObject('Routine', {
     startDate: t.expose('startDate', { type: 'Date' }),
     recurrence: t.field({
       type: 'JSON',
-      description: 'Rule of its repetition, its rhythm alone (every day for one saved following calendar schedules); its exceptions are in moves.',
+      description: 'Rule of its repetition, its rhythm alone (every day for one saved following calendar schedules); its exceptions are in the field exceptions.',
       select: { recurrence: true, scheduleIds: true, slotCondition: true },
       resolve: (routine) => occurrences.storedRhythm(routine) ?? routine.recurrence,
     }),
@@ -393,12 +393,12 @@ builder.prismaObject('Routine', {
       select: { ...TIMING, ...TODAY_CHECKS },
       resolve: async (routine, _args, ctx) => parseOptionalDay(dueDayOf(routine, routines.occurrencesOf(routine, undefined, await slotsOf(ctx)).next, await slotsOf(ctx), false)),
     }),
-    cases: t.field({ type: 'JSON', description: 'Cases (days and times of the day), as read, their rules their rhythm alone (their exceptions are in moves); empty: its repetition.', resolve: (routine) => occurrences.storedCaseRhythms(routine) }),
-    moves: t.field({
+    cases: t.field({ type: 'JSON', description: 'Cases (days and times of the day), as read, their rules their rhythm alone (their exceptions are in the field exceptions); empty: its repetition.', resolve: (routine) => occurrences.storedCaseRhythms(routine) }),
+    exceptions: t.field({
       type: 'JSON',
-      description: 'Its own exceptions (inheriting its parent\'s, MOVES: those it adds to them, effective.moves those it goes by): ' + '[{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own, taking no place in a number of times; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.',
-      select: { moves: true },
-      resolve: (routine) => occurrences.storedMoves(routine.moves),
+      description: 'Its own exceptions (inheriting its parent\'s, EXCEPTIONS: those it adds to them, effective.exceptions those it goes by): ' + '[{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own, taking no place in a number of times; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.',
+      select: { exceptions: true },
+      resolve: (routine) => occurrences.storedRoutineExceptions(routine.exceptions),
     }),
     slots: t.field({
       type: [RoutineSlotRef],
@@ -448,8 +448,8 @@ const CategoryInput = builder.inputType('RoutineCategoryInput', {
 });
 
 /** Description of the exceptions given with a routine. */
-const ROUTINE_MOVES_INPUT =
-  'Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent\'s, MOVES, adds them to its parent\'s and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).';
+const ROUTINE_EXCEPTIONS_INPUT =
+  'Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field exceptions gives them; a sub-routine inheriting its parent\'s, EXCEPTIONS, adds them to its parent\'s and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineException), given back by an undo only (restoring).';
 
 const RoutineInputType = builder.inputType('RoutineInput', {
   fields: (t) => ({
@@ -483,7 +483,7 @@ const RoutineInputType = builder.inputType('RoutineInput', {
       type: [RoutineInheritableFieldEnum],
       description: 'Under a parent: the fields it inherits, live (their values given are not used, its project is its parent’s). Omitted: none for a new routine, unchanged for an update.',
     }),
-    moves: t.field({ type: 'JSON', description: ROUTINE_MOVES_INPUT }),
+    exceptions: t.field({ type: 'JSON', description: ROUTINE_EXCEPTIONS_INPUT }),
   }),
 });
 
@@ -513,8 +513,8 @@ const repetitionChangeFields = (t: InputFields) => ({
 });
 
 /** Description of the exceptions restored with a save of a routine. */
-const RESTORED_MOVES_DESCRIPTION =
-  'Keys of exceptions (moves, cancels) restored with the save (`removeRoutineMove`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.';
+const RESTORED_EXCEPTIONS_DESCRIPTION =
+  'Keys of exceptions (occurrences moved, cancelled) restored with the save (`removeRoutineException`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.';
 
 const RoutinePatch = builder.inputType('RoutinePatch', {
   description: 'Changes of a routine (omitted fields unchanged).',
@@ -540,7 +540,7 @@ const RoutinePatch = builder.inputType('RoutinePatch', {
     reminders: t.field({ type: [ReminderInput], description: 'Minutes (24 hours at most) before the lowest date and time of an occurrence, or a time of its first day.' }),
     opensOn: t.field({ type: 'JSON', description: '« Ouverture »: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none.' }),
     ...repetitionChangeFields(t),
-    moves: t.field({ type: 'JSON', description: ROUTINE_MOVES_INPUT }),
+    exceptions: t.field({ type: 'JSON', description: ROUTINE_EXCEPTIONS_INPUT }),
     ...routineInheritanceFields(t),
   }),
 });
@@ -633,7 +633,7 @@ const routineInput = (input: typeof RoutineInputType.$inferInput): RoutineInput 
   requiredIds: input.requiredIds,
   relatedIds: input.relatedIds,
   inheritedFields: input.inheritedFields ?? undefined,
-  moves: (input.moves ?? undefined) as RoutineInput['moves'],
+  exceptions: (input.exceptions ?? undefined) as RoutineInput['exceptions'],
 });
 
 /** Occurrence of a routine on a day, with its times of the day. */
@@ -780,12 +780,12 @@ builder.queryFields((t) => ({
       const more = outside.length ? await prisma.routineCheck.findMany({ where: { OR: outside }, select: { routineId: true, date: true, slot: true, doneAt: true } }) : [];
       const result = found.flatMap(({ routine, spans }) => {
         // Its exceptions as it goes (its parent's when it inherits them).
-        const moves = occurrences.liveMoves(occurrences.occurrenceTiming(routine, context), context);
+        const exceptions = occurrences.liveExceptions(occurrences.occurrenceTiming(routine, context), context);
         // A group (sub-routines not archived) is never ticked: its ticks of before are not read.
         const checks = occurrences.hasSubRoutines(routine.id, context) ? [] : [...routine.checks, ...more.filter((check) => check.routineId === routine.id)];
         return spans.map((span) => {
           const { start, end, due = end, date, cancelled = false, reason = null } = span;
-          const ruleDay = movedFrom(moves, date);
+          const ruleDay = movedFrom(exceptions, date);
           // Its last day with a window and the instant it is late from: the end of its last window allowed.
           const started = timing ? performance.now() : 0;
           const ended = routines.occurrenceEndOf(routine, date, context, span);
@@ -900,12 +900,12 @@ builder.mutationFields((t) => ({
       input: t.arg({ type: RoutineInputType, required: true }),
       restoring: t.arg.boolean({ description: 'Undo: archived values and hourless « avant » reminders given back are accepted, links out of the tree it moves back to are dropped; every other check is made.' }),
       confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
-      restoredMoves: t.arg({ type: ['String'], description: RESTORED_MOVES_DESCRIPTION }),
+      restoredExceptions: t.arg({ type: ['String'], description: RESTORED_EXCEPTIONS_DESCRIPTION }),
     },
-    resolve: (_root, { id, input, restoring, confirmLoss, restoredMoves }) =>
+    resolve: (_root, { id, input, restoring, confirmLoss, restoredExceptions }) =>
       // An undo puts back what was there: nothing asked.
       removedLinks(
-        routines.withRestoredMoves(id, restoredMoves ?? [], () => routines.updateRoutine(id, routineInput(input), { restoring: restoring ?? false, confirmLoss: restoring ? undefined : (confirmLoss ?? false) })),
+        routines.withRestoredExceptions(id, restoredExceptions ?? [], () => routines.updateRoutine(id, routineInput(input), { restoring: restoring ?? false, confirmLoss: restoring ? undefined : (confirmLoss ?? false) })),
       ),
   }),
   patchRoutine: t.field({
@@ -916,9 +916,9 @@ builder.mutationFields((t) => ({
       id: t.arg.id({ required: true }),
       input: t.arg({ type: RoutinePatch, required: true }),
       confirmLoss: t.arg.boolean({ description: CONFIRM_LOSS_DESCRIPTION }),
-      restoredMoves: t.arg({ type: ['String'], description: RESTORED_MOVES_DESCRIPTION }),
+      restoredExceptions: t.arg({ type: ['String'], description: RESTORED_EXCEPTIONS_DESCRIPTION }),
     },
-    resolve: async (_root, { id, input, confirmLoss, restoredMoves }) => {
+    resolve: async (_root, { id, input, confirmLoss, restoredExceptions }) => {
       const changes: Partial<RoutineInput> = {};
       if (input.label !== undefined && input.label !== null) changes.label = input.label;
       if (input.description !== undefined) changes.description = input.description || null;
@@ -954,8 +954,8 @@ builder.mutationFields((t) => ({
       if (input.cases !== undefined && input.cases !== null) changes.cases = input.cases as RoutineInput['cases'];
       if (input.moments !== undefined && input.moments !== null) changes.moments = input.moments as RoutineInput['moments'];
       if (input.slotCondition !== undefined) changes.slotCondition = (input.slotCondition ?? null) as RoutineInput['slotCondition'];
-      if (input.moves !== undefined && input.moves !== null) changes.moves = input.moves as RoutineInput['moves'];
-      const removed = await routines.withRestoredMoves(id, restoredMoves ?? [], () => routines.patchRoutine(id, changes, { confirmLoss: confirmLoss ?? false, inherit: input.inherit, clear: input.clear }));
+      if (input.exceptions !== undefined && input.exceptions !== null) changes.exceptions = input.exceptions as RoutineInput['exceptions'];
+      const removed = await routines.withRestoredExceptions(id, restoredExceptions ?? [], () => routines.patchRoutine(id, changes, { confirmLoss: confirmLoss ?? false, inherit: input.inherit, clear: input.clear }));
       return { removedLinks: removed, ids: await subtreeIds('routine', id) };
     },
   }),
@@ -1068,7 +1068,7 @@ builder.mutationFields((t) => ({
       return routines.deleteRoutineOccurrence(id, date, scope);
     },
   }),
-  removeRoutineMove: t.boolean({
+  removeRoutineException: t.boolean({
     description: 'Removes an exception: the occurrence goes back to its own day; after its deletion (undo), with the comments deleted with it; undoing a cancel or a merge (undo), as it was before.',
     args: {
       id: t.arg.id({ required: true }),
@@ -1077,7 +1077,7 @@ builder.mutationFields((t) => ({
       undo: t.arg.boolean({ description: 'Undo of a cancel or a merge: the occurrence comes back with the exception it had before (moved, kept apart, other times).' }),
       to: t.arg({ type: 'Date', description: 'Last day of a period removed whole (from the list of its exceptions); omitted: the exception of that day (a day of a period stands apart from it).' }),
     },
-    resolve: (_root, { id, from, comments, undo, to }) => done(routines.removeRoutineMove(id, from, comments ?? [], undo ?? false, to ?? null)),
+    resolve: (_root, { id, from, comments, undo, to }) => done(routines.removeRoutineException(id, from, comments ?? [], undo ?? false, to ?? null)),
   }),
   setRoutineDone: t.field({
     type: 'Date',

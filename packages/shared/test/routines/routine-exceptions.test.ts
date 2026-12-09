@@ -84,7 +84,7 @@ describe('the occurrences « supprimées » apart from the changes', () => {
     { date: '2026-11-16', kind: 'CANCELLED', times: null },
   ];
 
-  it('the moves read the changes alone', () => {
+  it('the changes of occurrences read alone (`occurrenceChanges`)', () => {
     expect(occurrenceChanges(exceptions)).toEqual([exceptions[1]]);
   });
 

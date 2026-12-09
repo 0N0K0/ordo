@@ -27,7 +27,7 @@ const routine = (values: Partial<InheritingRoutine>): InheritingRoutine => ({
   moments: [],
   fromTime: null,
   dueTime: null,
-  moves: [],
+  exceptions: [],
   ...values,
 });
 
@@ -60,4 +60,30 @@ describe('moments of a sub-routine', () => {
     expect(timed.startDate).toBe('2026-10-01');
     expect(timed.moments).toEqual(own);
   });
+});
+
+describe('exceptions of a sub-routine', () => {
+  const removed = { date: '2026-11-05', kind: 'NONE' as const, times: null };
+  const cancelled = { date: '2026-11-06', kind: 'CANCELLED' as const, times: null };
+  const parent = routine({ id: 'p', exceptions: [removed, cancelled] });
+  const ownMoved = { date: '2026-11-08', kind: 'MOVED' as const, startDate: '2026-11-09', times: null };
+  const heir = routine({ id: 'c', parentId: 'p', inheritedFields: [...ROUTINE_INHERITABLE_FIELDS], exceptions: [ownMoved] });
+  const apart = routine({ id: 'd', parentId: 'p', inheritedFields: ROUTINE_INHERITABLE_FIELDS.filter((field) => field !== 'EXCEPTIONS'), exceptions: [ownMoved] });
+  const byId = new Map([parent, heir, apart].map((item) => [item.id, item]));
+
+  it('are the inheritable field EXCEPTIONS of its « quand »', () => {
+    expect(ROUTINE_INHERITABLE_FIELDS).toContain('EXCEPTIONS');
+    expect(ROUTINE_WHEN_FIELDS).toContain('EXCEPTIONS');
+  });
+
+  it('inherited, are those of its parent plus its own', () => {
+    const { routine: effective } = effectiveRoutine(heir, byId);
+    expect(effective.exceptions).toEqual([removed, cancelled, ownMoved]);
+    expect(effectiveRoutineTiming(heir, byId).exceptions).toEqual([removed, cancelled, ownMoved]);
+  });
+
+  it('own, stay its own only, the rest of its « quand » inherited', () => {
+    expect(effectiveRoutineTiming(apart, byId).exceptions).toEqual([ownMoved]);
+  });
+
 });

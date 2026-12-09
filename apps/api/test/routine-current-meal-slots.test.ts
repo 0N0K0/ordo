@@ -54,7 +54,7 @@ const MEALS: RoutineTiming = {
   startDate: new Date('2026-11-01T00:00:00Z'),
   recurrence: { ...DEFAULT_RECURRENCE, frequency: 'DAILY' },
   cases: [],
-  moves: [],
+  exceptions: [],
   fromTime: null,
   dueTime: null,
   scheduleIds: [],
@@ -122,13 +122,13 @@ describe('two cases due the same day add up', () => {
   });
 
   it('moved to another day, the occurrence keeps the moments of both cases, at their ranks, each in its slot', () => {
-    const moved: RoutineTiming = { ...TWO_CASES, moves: [{ date: TODAY, kind: 'MOVED', startDate: '2026-12-11', times: null, apart: true }] };
+    const moved: RoutineTiming = { ...TWO_CASES, exceptions: [{ date: TODAY, kind: 'MOVED', startDate: '2026-12-11', times: null, apart: true }] };
     expect(moments(moved, TODAY)).toEqual([
       { moment: 0, windows: [{ fromTime: '12:00', dueTime: '14:00' }] },
       { moment: 1, windows: [{ fromTime: '19:00', dueTime: '21:00' }] },
     ]);
     // Its exception changing the dinner hours: rank 1.
-    const changed: RoutineTiming = { ...TWO_CASES, moves: [{ date: TODAY, kind: 'MOVED', startDate: null, times: [null, { fromTime: '20:00', dueTime: '20:30' }] }] };
+    const changed: RoutineTiming = { ...TWO_CASES, exceptions: [{ date: TODAY, kind: 'MOVED', startDate: null, times: [null, { fromTime: '20:00', dueTime: '20:30' }] }] };
     expect(slotsOf(changed, TODAY, SCHEDULES).map(({ fromTime, dueTime }) => [fromTime, dueTime])).toEqual([
       ['12:00', '14:00'],
       ['20:00', '20:30'],
@@ -177,7 +177,7 @@ describe('sub-routine with its own daily rule under a weekly parent', () => {
 
 describe('sub-routine with the two cases under a daily parent', () => {
   const PARENT = { ...MEALS, id: 'parent', parentId: null, inheritedFields: [], slotCondition: null };
-  const HEIR = { ...TWO_CASES, id: 'heir', parentId: 'parent', inheritedFields: ['OPENS_ON', 'MOVES'] };
+  const HEIR = { ...TWO_CASES, id: 'heir', parentId: 'parent', inheritedFields: ['OPENS_ON', 'EXCEPTIONS'] };
   const CONTEXT = { ...SCHEDULES, routines: new Map<string, unknown>([['parent', PARENT], ['heir', HEIR]]) } as unknown as ScheduleContext;
 
   it('today is current, with both moments', () => {

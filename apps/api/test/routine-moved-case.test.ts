@@ -1,6 +1,6 @@
 import { DEFAULT_RECURRENCE, routineCaseSchema, ruleExceptions, withExceptions, type RoutineCase, type RoutineException } from '@ordo/shared';
 import { describe, expect, it } from 'vitest';
-import { changedOccurrenceOn, movedMomentRank, movedOccurrenceCases, movesKeptWithCase, ticksMeaningChanged } from '../src/services/routines/routines';
+import { changedOccurrenceOn, movedMomentRank, movedOccurrenceCases, exceptionsKeptWithCase, ticksMeaningChanged } from '../src/services/routines/routines';
 
 // An occurrence due by several cases moved « Toutes » or « Celle-ci et les suivantes » from the calendar
 // (`docs/business-rules/activities/routines.md`, « Exceptions et déplacements »): only the case of the moment moved shifts.
@@ -126,7 +126,7 @@ describe('movedOccurrenceCases: ranks, shifts and the other cases', () => {
   });
 });
 
-describe('movesKeptWithCase: the exceptions of the other cases stay', () => {
+describe('exceptionsKeptWithCase: the exceptions of the other cases stay', () => {
   const CASES = [LUNCH, DINNER];
   const lunchTimes = { fromTime: '12:30', dueTime: '13:30' };
   const dinnerTimes = { fromTime: '20:00', dueTime: '20:30' };
@@ -145,14 +145,14 @@ describe('movesKeptWithCase: the exceptions of the other cases stay', () => {
   ] as const) {
     it(`${scope}, the dinner moved: the lunch changed, moved or cancelled stays; the dinner's entries go`, () => {
       const shifted = movedOccurrenceCases(CASES, START, '2026-12-09', '2026-12-10', 1, NEW_HOURS, scope);
-      const moves: RoutineException[] = [
+      const exceptions: RoutineException[] = [
         changed('2026-12-16', [lunchTimes]),
         changed('2026-12-23', [lunchTimes, dinnerTimes]),
         changed('2026-12-30', [null, dinnerTimes]),
         changed('2027-01-06', [null, dinnerTimes], '2027-01-07'),
         { date: '2027-01-13', kind: 'CANCELLED', times: null },
       ];
-      expect(movesKeptWithCase(moves, CASES, START, shifted, keeps, '2026-12-09')).toEqual([
+      expect(exceptionsKeptWithCase(exceptions, CASES, START, shifted, keeps, '2026-12-09')).toEqual([
         changed('2026-12-16', [lunchTimes]),
         changed('2026-12-23', [lunchTimes]),
         // The dinner hours alone, on its own day: nothing left.
@@ -164,7 +164,7 @@ describe('movesKeptWithCase: the exceptions of the other cases stay', () => {
 
   it('the lunch moved: the dinner entries move up to rank 0', () => {
     const shifted = movedOccurrenceCases(CASES, START, '2026-12-09', '2026-12-10', 0, NEW_HOURS, 'ALL');
-    expect(movesKeptWithCase([changed('2026-12-16', [lunchTimes, dinnerTimes])], CASES, START, shifted, () => false, '2026-12-09')).toEqual([changed('2026-12-16', [dinnerTimes])]);
+    expect(exceptionsKeptWithCase([changed('2026-12-16', [lunchTimes, dinnerTimes])], CASES, START, shifted, () => false, '2026-12-09')).toEqual([changed('2026-12-16', [dinnerTimes])]);
   });
 
   it('the dinner joining a day of the lunch before it in the order of the cases: the lunch entry moves to its new rank', () => {
@@ -172,14 +172,14 @@ describe('movesKeptWithCase: the exceptions of the other cases stay', () => {
     const thursdayLunch = wednesdays('12:00', '14:00', { ...DEFAULT_RECURRENCE, weekdays: [4] });
     const cases = [DINNER, thursdayLunch];
     const shifted = movedOccurrenceCases(cases, START, '2026-12-09', '2026-12-10', 0, NEW_HOURS, 'ALL');
-    expect(movesKeptWithCase([changed('2026-12-17', [lunchTimes])], cases, START, shifted, () => false, '2026-12-09')).toEqual([changed('2026-12-17', [null, lunchTimes])]);
+    expect(exceptionsKeptWithCase([changed('2026-12-17', [lunchTimes])], cases, START, shifted, () => false, '2026-12-09')).toEqual([changed('2026-12-17', [null, lunchTimes])]);
   });
 
   it('a day only the moved case is due on: its exceptions go with it; a day it is not due on: kept', () => {
     const mondays = wednesdays('12:00', '14:00', { ...DEFAULT_RECURRENCE, weekdays: [1] });
     const shifted = movedOccurrenceCases([mondays, DINNER], START, '2026-12-09', '2026-12-10', 0, NEW_HOURS, 'ALL');
-    const moves: RoutineException[] = [changed('2026-12-14', [lunchTimes]), changed('2026-12-16', [dinnerTimes]), { date: '2026-12-23', kind: 'NONE', times: null }];
-    expect(movesKeptWithCase(moves, [mondays, DINNER], START, shifted, () => false, '2026-12-09')).toEqual([changed('2026-12-14', [lunchTimes])]);
+    const exceptions: RoutineException[] = [changed('2026-12-14', [lunchTimes]), changed('2026-12-16', [dinnerTimes]), { date: '2026-12-23', kind: 'NONE', times: null }];
+    expect(exceptionsKeptWithCase(exceptions, [mondays, DINNER], START, shifted, () => false, '2026-12-09')).toEqual([changed('2026-12-14', [lunchTimes])]);
   });
 
   it('a weekly case on Monday and Wednesday of which the Wednesday moves: the exceptions of its Mondays stay', () => {
@@ -188,13 +188,13 @@ describe('movesKeptWithCase: the exceptions of the other cases stay', () => {
     const shifted = movedOccurrenceCases(cases, START, '2026-12-09', '2026-12-10', 1, NEW_HOURS, 'ALL');
     const monday = changed('2026-12-14', [dinnerTimes]);
     const wednesday = changed('2026-12-16', [lunchTimes, dinnerTimes]);
-    expect(movesKeptWithCase([monday, wednesday], cases, START, shifted, () => false, '2026-12-09')).toEqual([monday, changed('2026-12-16', [lunchTimes])]);
+    expect(exceptionsKeptWithCase([monday, wednesday], cases, START, shifted, () => false, '2026-12-09')).toEqual([monday, changed('2026-12-16', [lunchTimes])]);
   });
 
   it('kept anyway: before the cut', () => {
     const shifted = movedOccurrenceCases(CASES, START, '2026-12-09', '2026-12-10', 1, NEW_HOURS, 'FOLLOWING');
     const before = changed('2026-12-02', [null, dinnerTimes]);
-    expect(movesKeptWithCase([before], CASES, START, shifted, (move) => move.date < '2026-12-09', '2026-12-09')).toEqual([before]);
+    expect(exceptionsKeptWithCase([before], CASES, START, shifted, (move) => move.date < '2026-12-09', '2026-12-09')).toEqual([before]);
   });
 });
 
@@ -293,13 +293,13 @@ describe('exceptions of a case moved as a whole', () => {
 
   it('one case: exactly as a rule moved (only those kept anyway), « Toutes » +1 and « Celle-ci et les suivantes »', () => {
     const daily = wednesdays('19:00', '21:00', DAILY);
-    const moves = [changed('2026-12-01', [hours]), changed('2026-12-15', [hours]), { date: '2026-12-20', kind: 'CANCELLED' as const, times: null }];
+    const exceptions = [changed('2026-12-01', [hours]), changed('2026-12-15', [hours]), { date: '2026-12-20', kind: 'CANCELLED' as const, times: null }];
     for (const [scope, keeps] of [
       ['ALL', () => false],
       ['FOLLOWING', (move: RoutineException) => move.date < '2026-12-09'],
     ] as const) {
       const shifted = movedOccurrenceCases([daily], START, '2026-12-09', '2026-12-10', 0, NEW_HOURS, scope);
-      expect(movesKeptWithCase(moves, [daily], START, shifted, keeps, '2026-12-09')).toEqual(moves.filter(keeps));
+      expect(exceptionsKeptWithCase(exceptions, [daily], START, shifted, keeps, '2026-12-09')).toEqual(exceptions.filter(keeps));
     }
   });
 
@@ -307,14 +307,14 @@ describe('exceptions of a case moved as a whole', () => {
     const dinner = wednesdays('19:00', '21:00', DAILY);
     const lunch = { fromTime: '12:30', dueTime: '13:30' };
     const shifted = movedOccurrenceCases([LUNCH, dinner], START, '2026-12-09', '2026-12-10', 1, NEW_HOURS, 'ALL');
-    const moves = [changed('2026-12-15', [hours]), changed('2026-12-16', [lunch, hours])];
-    expect(movesKeptWithCase(moves, [LUNCH, dinner], START, shifted, () => false, '2026-12-09')).toEqual([changed('2026-12-16', [lunch])]);
+    const exceptions = [changed('2026-12-15', [hours]), changed('2026-12-16', [lunch, hours])];
+    expect(exceptionsKeptWithCase(exceptions, [LUNCH, dinner], START, shifted, () => false, '2026-12-09')).toEqual([changed('2026-12-16', [lunch])]);
   });
 
   it('the occurrence moved alone before (Wednesday to Friday), then « Toutes » +3: its exception goes', () => {
     const moved = changed('2026-12-02', null, '2026-12-04');
     const shifted = movedOccurrenceCases([LUNCH, DINNER], START, '2026-12-02', '2026-12-05', 1, NEW_HOURS, 'ALL');
-    expect(movesKeptWithCase([moved], [LUNCH, DINNER], START, shifted, () => false, '2026-12-02')).toEqual([]);
+    expect(exceptionsKeptWithCase([moved], [LUNCH, DINNER], START, shifted, () => false, '2026-12-02')).toEqual([]);
   });
 });
 

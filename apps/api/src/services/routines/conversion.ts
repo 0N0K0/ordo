@@ -129,7 +129,7 @@ export const convertTaskToRoutine = automated(async function convertTaskToRoutin
     startDate: parseDay(due),
     recurrence: recurrence as unknown as Prisma.JsonValue,
     cases: [],
-    moves: [],
+    exceptions: [],
     fromTime: null,
     dueTime: null,
     scheduleIds: [],

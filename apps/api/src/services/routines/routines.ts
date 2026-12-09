@@ -11,7 +11,7 @@ import {
   caseStart,
   changedList,
   crossedWeeks,
-  dayTakenByMoves,
+  dayTakenByExceptions,
   daysBetween,
   movedWeekdays,
   weeksChange,
@@ -148,7 +148,7 @@ import {
   constrains,
   occurrenceSlots,
   isLiveMove,
-  liveMoves,
+  liveExceptions,
   loadScheduleContext,
   LOOK_DAYS,
   momentWindows,
@@ -164,7 +164,7 @@ import {
   storedRhythm,
   storedCondition,
   storedMoments,
-  storedMoves,
+  storedRoutineExceptions,
   storedRule,
   type RoutineDaySlot,
   type RoutineOccurrenceSpan,
@@ -180,7 +180,7 @@ import {
   sameRoutineTiming,
   assertTimingReadable,
 } from './routine-occurrences';
-import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, inheritEqualRoutineValues, loadRoutineInheritance, assertNotBoundByParent, ownMovesData, parentExceptions, syncInheritedRoutineProjects, type StoredInheritingRoutine } from './routine-inheritance';
+import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, freezeRoutineInheritance, inheritEqualRoutineValues, loadRoutineInheritance, assertNotBoundByParent, ownExceptionsData, parentExceptions, syncInheritedRoutineProjects, type StoredInheritingRoutine } from './routine-inheritance';
 import { assertRhythmsOnly } from '../core/repetition';
 
 /**
@@ -245,13 +245,13 @@ export function occurrencesOf(
     const ticks = checks?.map((check) => ({ date: formatDay(check.date), doneAt: check.doneAt?.getTime() })) ?? [];
     const pick = (dates: string[]) =>
       checks ? ((unticking ? lastTicked(dates, ticks) : undefined) ?? dates.find((date) => !occurrenceDone(routine, date, checks, schedules)) ?? dates.at(-1)!) : dates[0];
-    const moves = liveMoves(routine, schedules);
-    const found = movedOccurrences(compute, moves, today, pick);
+    const exceptions = liveExceptions(routine, schedules);
+    const found = movedOccurrences(compute, exceptions, today, pick);
     if (!now || !found.current) return found;
     // An earlier one still running (its last window not ended) and not done stays current, the earliest first; to take
     // a tick away, the one ticked last.
     for (let back = routineReach(routine); back >= 1; back -= 1) {
-      const earlier = movedOccurrences(compute, moves, addDays(today, -back), pick).current;
+      const earlier = movedOccurrences(compute, exceptions, addDays(today, -back), pick).current;
       if (!earlier || earlier >= found.current || occurrenceEndOf(routine, earlier, schedules).lateFrom.getTime() <= now.getTime()) continue;
       if (unticking) return { current: lastTicked([earlier, found.current], ticks) ?? found.current, next: found.next };
       if (checks && occurrenceDone(routine, earlier, checks, schedules)) continue;
@@ -277,7 +277,7 @@ export function occurrenceEndOf(given: RoutineTiming, date: string, schedules: S
   const routine = occurrenceTiming(given, schedules);
   return remember(routine, schedules, `end|${date}`, () => {
     const span = known ?? occurrenceOn(routine, date, schedules);
-    const realDue = span?.due ?? span?.end ?? occurrenceDueDay(liveMoves(routine, schedules), date);
+    const realDue = span?.due ?? span?.end ?? occurrenceDueDay(liveExceptions(routine, schedules), date);
     const slots = slotsOf(routine, date, schedules).map((slot) => ({ ...slot, done: false }));
     const days: { day: string; windows: TimeWindow[] }[] = [];
     for (let day = realDue; day <= (span?.last ?? realDue); day = addDays(day, 1)) days.push({ day, windows: slotsOnDay(routine, date, day, slots, schedules).flatMap((slot) => slot.windows) });
@@ -320,7 +320,7 @@ export function occurrencesBetween(routine: RoutineTiming, from: string, to: str
  * @returns {RoutineOccurrenceSpan | undefined} Occurrence.
  */
 export function occurrenceOn(routine: RoutineTiming, date: string, schedules: ScheduleContext = NO_SCHEDULES): RoutineOccurrenceSpan | undefined {
-  const due = occurrenceDueDay(liveMoves(occurrenceTiming(routine, schedules), schedules), date);
+  const due = occurrenceDueDay(liveExceptions(occurrenceTiming(routine, schedules), schedules), date);
   return occurrenceSpansBetween(routine, due, due, schedules).find((span) => span.date === date);
 }
 
@@ -332,7 +332,7 @@ export function occurrenceOn(routine: RoutineTiming, date: string, schedules: Sc
  * @returns {string} Due day.
  */
 export const occurrenceDueDayOf = (routine: RoutineTiming, date: string, schedules: ScheduleContext = NO_SCHEDULES): string =>
-  occurrenceDueDay(liveMoves(occurrenceTiming(routine, schedules), schedules), date);
+  occurrenceDueDay(liveExceptions(occurrenceTiming(routine, schedules), schedules), date);
 
 /**
  * Whether a routine has the occurrence identified by a day (`moveKey`).
@@ -352,7 +352,7 @@ export const hasOccurrence = (routine: RoutineTiming, date: string, schedules: S
 export const shownDay = (span: RoutineSpan, today: string) => (span.end < today ? span.end : span.start <= today ? today : span.start);
 
 /**
- * First occurrence of a routine (looked for over ten years from its start; moves included), by due day.
+ * First occurrence of a routine (looked for over ten years from its start; exceptions included), by due day.
  * @param {RoutineTiming} routine Routine.
  * @param {ScheduleContext} [schedules] Schedules. Optional. Default = none.
  * @returns {string | null} Day, null without any.
@@ -382,7 +382,7 @@ function firstOccurrenceOf(routine: RoutineTiming, schedules: ScheduleContext): 
 }
 
 /**
- * Last occurrence of a routine due on or before a day (looked for year by year, over ten years back; moves included).
+ * Last occurrence of a routine due on or before a day (looked for year by year, over ten years back; exceptions included).
  * @param {RoutineTiming} routine Routine.
  * @param {string} day Day.
  * @param {ScheduleContext} [schedules] Schedules. Optional. Default = none.
@@ -547,13 +547,13 @@ export function remindedRoutine<R extends Routine & { checks: RoutineTick[] }>(r
 /**
  * Where an occurrence of a routine comes from: the day of its rule, its due day, and its exception moving it to a day
  * (none: not moved).
- * @param {readonly RoutineException[]} moves Exceptions that apply (`liveMoves`).
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply (`liveExceptions`).
  * @param {string} occurrence Day that identifies the occurrence.
  * @returns {{ date: string, due: string, move: RoutineException | undefined }} Origin.
  */
-function occurrenceOrigin(moves: readonly RoutineException[], occurrence: string): { date: string; due: string; move: RoutineException | undefined } {
-  const date = movedFrom(moves, occurrence);
-  return { date, due: occurrenceDueDay(moves, occurrence), move: moves.find((item) => item.date === date && exceptionDay(item) !== null && moveKey(item) === occurrence) };
+function occurrenceOrigin(exceptions: readonly RoutineException[], occurrence: string): { date: string; due: string; move: RoutineException | undefined } {
+  const date = movedFrom(exceptions, occurrence);
+  return { date, due: occurrenceDueDay(exceptions, occurrence), move: exceptions.find((item) => item.date === date && exceptionDay(item) !== null && moveKey(item) === occurrence) };
 }
 
 /**
@@ -572,7 +572,7 @@ function occurrenceOrigin(moves: readonly RoutineException[], occurrence: string
  */
 export function slotsOnDay<S extends RoutineDaySlot & { done: boolean }>(given: RoutineTiming, occurrence: string, day: string, slots: readonly S[], schedules: ScheduleContext = NO_SCHEDULES): S[] {
   const routine = occurrenceTiming(given, schedules);
-  const { date, due, move } = occurrenceOrigin(liveMoves(routine, schedules), occurrence);
+  const { date, due, move } = occurrenceOrigin(liveExceptions(routine, schedules), occurrence);
   const moved = Boolean(move) || date !== due;
   // Moved: its own on its new day; the days after, the end of its windows started that day.
   if (moved && day === due) return [...slots];
@@ -619,7 +619,7 @@ function firstShownDay<S extends RoutineDaySlot & { done: boolean; index: number
  * @returns {RoutineDaySlot[]} Times.
  */
 function slotsOn(routine: RoutineTiming, occurrence: string, schedules: ScheduleContext): RoutineDaySlot[] {
-  const { date, due, move } = occurrenceOrigin(liveMoves(routine, schedules), occurrence);
+  const { date, due, move } = occurrenceOrigin(liveExceptions(routine, schedules), occurrence);
   const base = date === due ? ruleSlotsOn(routine, date, schedules) : occurrenceSlots(routine, date, [due], schedules, due);
   return withMovedTimes(base, move?.times ?? null).map((slot, index) =>
     slot.fromTime === base[index]?.fromTime && slot.dueTime === base[index]?.dueTime ? slot : { ...slot, windows: [{ fromTime: slot.fromTime, dueTime: slot.dueTime }], endDays: null, endTime: null },
@@ -721,7 +721,7 @@ export interface RoutineSaveOptions {
 const TREE_KEYS = ['parentId', 'projectId', 'requiredIds', 'relatedIds', 'projectResourceIds'] as const;
 
 /** Fields of the input of its « quand »: its occurrences, those of its sub-routines and its exceptions follow them. */
-const WHEN_KEYS = ['parentId', 'startDate', 'recurrence', 'cases', 'moments', 'fromTime', 'dueTime', 'slotCondition', 'opensOn', 'moves', 'scheduleIds', 'excludedScheduleIds'] as const;
+const WHEN_KEYS = ['parentId', 'startDate', 'recurrence', 'cases', 'moments', 'fromTime', 'dueTime', 'slotCondition', 'opensOn', 'exceptions', 'scheduleIds', 'excludedScheduleIds'] as const;
 
 /**
  * Whether a save touches one of some fields of the input (every one for a whole routine saved).
@@ -760,7 +760,7 @@ const UNSAVED_ID = 'unsaved';
  * @returns {RoutineTiming & { id: string }} Timing.
  */
 function timingFromInput(data: ReturnType<typeof routineSchema.parse>, id?: string): RoutineTiming & { id: string } {
-  return { ...timingOf({ moves: [] } as unknown as Routine, data), id: id ?? UNSAVED_ID };
+  return { ...timingOf({ exceptions: [] } as unknown as Routine, data), id: id ?? UNSAVED_ID };
 }
 
 /**
@@ -1088,7 +1088,7 @@ const scalars = (data: ReturnType<typeof routineSchema.parse>) => ({
   typeId: data.typeId,
   parentId: data.parentId,
   startDate: parseDay(data.startDate),
-  // Its rhythm alone: its exceptions are kept apart, in `moves`.
+  // Its rhythm alone: its exceptions are kept apart, in `exceptions`.
   recurrence: toJson(ruleApart(data.recurrence).recurrence),
   fromTime: data.fromTime,
   dueTime: data.dueTime,
@@ -1160,16 +1160,16 @@ export async function createRoutine(input: RoutineInput, copyOf: string | null =
  */
 async function insertRoutine(input: RoutineInput, copyOf: string | null): Promise<Routine> {
   // A copy takes the « quand » of its source (and of its parents): a part of it unreadable would be left out.
-  const source = copyOf ? await prisma.routine.findUnique({ where: { id: copyOf }, select: { parentId: true, cases: true, moments: true, moves: true } }) : null;
+  const source = copyOf ? await prisma.routine.findUnique({ where: { id: copyOf }, select: { parentId: true, cases: true, moments: true, exceptions: true } }) : null;
   if (source) assertTimingReadable(source, ...(await ancestorTimings(source.parentId)));
   const data = await parseRoutine(input, undefined, { copyOf });
   const position = await nextPositionIn('routine');
-  const moves = await savedExceptions(null, data);
+  const exceptions = await savedExceptions(null, data);
   return prisma.$transaction(async (tx) => {
     const routine = await tx.routine.create({
       data: {
         ...scalars(data),
-        moves: toJson(moves),
+        exceptions: toJson(exceptions),
         position,
         assignees: { connect: connectIds(data.assigneeIds) },
         beneficiaries: { connect: connectIds(data.beneficiaryIds) },
@@ -1254,14 +1254,14 @@ async function reparentedInput(found: Routine, given: RoutineInput): Promise<{ i
 /**
  * Stored « quand » of the parents of a routine, from its parent up (what it inherits is read from them).
  * @param {string | null} parentId Its parent (none: no parent).
- * @returns {Promise<Pick<Routine, 'cases' | 'moments' | 'moves'>[]>} Parents' stored cases, moments and exceptions.
+ * @returns {Promise<Pick<Routine, 'cases' | 'moments' | 'exceptions'>[]>} Parents' stored cases, moments and exceptions.
  */
-async function ancestorTimings(parentId: string | null): Promise<Pick<Routine, 'cases' | 'moments' | 'moves'>[]> {
-  const timings: Pick<Routine, 'cases' | 'moments' | 'moves'>[] = [];
+async function ancestorTimings(parentId: string | null): Promise<Pick<Routine, 'cases' | 'moments' | 'exceptions'>[]> {
+  const timings: Pick<Routine, 'cases' | 'moments' | 'exceptions'>[] = [];
   const seen = new Set<string>();
   for (let id = parentId; id && !seen.has(id); ) {
     seen.add(id);
-    const parent = await prisma.routine.findUnique({ where: { id }, select: { parentId: true, cases: true, moments: true, moves: true } });
+    const parent = await prisma.routine.findUnique({ where: { id }, select: { parentId: true, cases: true, moments: true, exceptions: true } });
     if (!parent) break;
     timings.push(parent);
     id = parent.parentId;
@@ -1309,7 +1309,7 @@ function deletedStillDays(data: ReturnType<typeof routineSchema.parse>, deleted:
 }
 
 /**
- * Exceptions of a routine once saved with a change of it, its own ones (`moves`; while it inherits its parent's, they
+ * Exceptions of a routine once saved with a change of it, its own ones (`exceptions`; while it inherits its parent's, they
  * add to them): its occurrences « supprimées » given replace those it had (none given: kept), and those no longer days
  * of its rule or cases are dropped (`deletedStillDays`; not while it inherits its first time, repetition or cases: its
  * own values may be former ones); its occurrences « annulées » and « modifiées » are those it had (made its own from
@@ -1328,22 +1328,22 @@ async function savedExceptions(
   options: Pick<RoutineSaveOptions, 'restoring' | 'clear'> & { inheritance?: ReadonlyMap<string, StoredInheritingRoutine> | null } = {},
 ): Promise<RoutineException[]> {
   const inherits = (field: RoutineInheritableField) => marksInherited({ parentId: data.parentId, inheritedFields: data.inheritedFields ?? [] }, field);
-  if (options.clear?.includes('MOVES')) return [];
+  if (options.clear?.includes('EXCEPTIONS')) return [];
   // Made its own now: those it went by (its parent's with its own: its own ones given are among them); else its own ones.
-  const madeOwn = Boolean(current && !inherits('MOVES') && marksInherited(current, 'MOVES'));
-  const byId = madeOwn || inherits('MOVES') ? (options.inheritance ?? (await loadRoutineInheritance())) : undefined;
-  const wentBy = madeOwn ? effectiveRoutineOf(byId!, current!.id)?.routine.moves : current?.moves;
-  const before = storedMoves(wentBy ?? []);
-  const given = madeOwn && !options.restoring ? undefined : data.moves;
-  const parent = inherits('MOVES') ? await parentExceptions({ parentId: data.parentId ?? null, inheritedFields: data.inheritedFields ?? [] }, byId) : null;
+  const madeOwn = Boolean(current && !inherits('EXCEPTIONS') && marksInherited(current, 'EXCEPTIONS'));
+  const byId = madeOwn || inherits('EXCEPTIONS') ? (options.inheritance ?? (await loadRoutineInheritance())) : undefined;
+  const wentBy = madeOwn ? effectiveRoutineOf(byId!, current!.id)?.routine.exceptions : current?.exceptions;
+  const before = storedRoutineExceptions(wentBy ?? []);
+  const given = madeOwn && !options.restoring ? undefined : data.exceptions;
+  const parent = inherits('EXCEPTIONS') ? await parentExceptions({ parentId: data.parentId ?? null, inheritedFields: data.inheritedFields ?? [] }, byId) : null;
   // Written from the list of its exceptions: its occurrences « annulées » or « modifiées » (other times) of a day or a
   // period, never moved, merged nor kept apart (those are written by their own actions).
   const listed = given && !options.restoring ? occurrenceChanges(given).filter(writtenFromList) : [];
   // Inheriting those of its parent: one of its own given anew on a day an exception of its parent binds is refused.
-  if (current && given && parent && !options.restoring && newOnBoundDays(parent.moves, before, [...given.filter((exception) => exception.kind === 'NONE'), ...listed])) {
+  if (current && given && parent && !options.restoring && newOnBoundDays(parent.exceptions, before, [...given.filter((exception) => exception.kind === 'NONE'), ...listed])) {
     throw clientError('BAD_USER_INPUT', inheritedExceptionRefusal('routine', parent.label));
   }
-  // Those given replace those of the same day or period written so; the others stay (removed by `restoredMoves`).
+  // Those given replace those of the same day or period written so; the others stay (removed by `restoredExceptions`).
   const replaced = new Set(listed.map(exceptionKey));
   const deleted = (given ?? before).filter((exception) => exception.kind === 'NONE');
   // A day « supprimée » takes the place of what that day had (a day of a period standing apart from it).
@@ -1359,15 +1359,15 @@ async function savedExceptions(
   if (overlap) throw clientError('BAD_USER_INPUT', overlap.message);
   // Inheriting them again: those it had that copy its parent's, or sit on days its parent binds, go (they would never
   // be read, or win over its parent's hours of a day for good).
-  const inheritedAgain = Boolean(current && parent && !options.restoring && !marksInherited(current, 'MOVES'));
-  return inheritedAgain ? ownExceptionsBeside(parent!.moves, own) : own;
+  const inheritedAgain = Boolean(current && parent && !options.restoring && !marksInherited(current, 'EXCEPTIONS'));
+  return inheritedAgain ? ownExceptionsBeside(parent!.exceptions, own) : own;
 }
 
 /** A routine checked for a save (`checkedRoutine`): its data and its own exceptions once saved. */
 interface CheckedRoutine {
   current: Routine;
   data: Awaited<ReturnType<typeof parseRoutine>>;
-  moves: RoutineException[];
+  exceptions: RoutineException[];
 }
 
 /**
@@ -1381,8 +1381,8 @@ interface CheckedRoutine {
 async function checkedRoutine(current: Routine, input: RoutineInput, options: Omit<RoutineSaveOptions, 'copyOf'> & { loads?: RoutineLoads }): Promise<CheckedRoutine> {
   const data = await parseRoutine(input, current.id, options);
   // Its exceptions follow its « quand » and its parent: a patch touching neither keeps them as they are.
-  const moves = touches(options, WHEN_KEYS) ? await savedExceptions(current, data, { ...options, inheritance: data.inheritance ?? options.loads?.inheritance }) : (current.moves as unknown as RoutineException[]);
-  return { current, data, moves };
+  const exceptions = touches(options, WHEN_KEYS) ? await savedExceptions(current, data, { ...options, inheritance: data.inheritance ?? options.loads?.inheritance }) : (current.exceptions as unknown as RoutineException[]);
+  return { current, data, exceptions };
 }
 
 /**
@@ -1392,8 +1392,8 @@ async function checkedRoutine(current: Routine, input: RoutineInput, options: Om
  * @param {CheckedRoutine} checked Routine checked.
  * @returns {Routine | null} Timing once saved, or none.
  */
-function changedTiming({ current, data, moves }: CheckedRoutine): Routine | null {
-  const next = timingOf(current, data, moves);
+function changedTiming({ current, data, exceptions }: CheckedRoutine): Routine | null {
+  const next = timingOf(current, data, exceptions);
   return sameRoutineTiming(current, next) ? null : next;
 }
 
@@ -1417,7 +1417,7 @@ const idsChanged = (before: readonly string[], after: readonly string[]): boolea
  * @param {Pick<RoutineSaveOptions, 'movedWith' | 'touched'>} options Routines moved along, fields a patch touches (only their columns written).
  * @returns {Promise<number>} Links removed because they left its project tree.
  */
-async function writtenRoutine({ current, data, moves }: CheckedRoutine, options: Pick<RoutineSaveOptions, 'movedWith' | 'touched'>): Promise<number> {
+async function writtenRoutine({ current, data, exceptions }: CheckedRoutine, options: Pick<RoutineSaveOptions, 'movedWith' | 'touched'>): Promise<number> {
   const { id } = current;
   // Its « quand » rewritten: a stored part unreadable would be lost.
   if (touches(options, WHEN_KEYS)) assertTimingReadable(current);
@@ -1448,7 +1448,7 @@ async function writtenRoutine({ current, data, moves }: CheckedRoutine, options:
       data: {
         ...writtenScalars(data, options),
         // Its own exceptions (`savedExceptions`), when the save touches them.
-        ...(touches(options, WHEN_KEYS) && { moves: toJson(moves) }),
+        ...(touches(options, WHEN_KEYS) && { exceptions: toJson(exceptions) }),
         assignees: linksSet('assigneeIds'),
         beneficiaries: linksSet('beneficiaryIds'),
         beneficiaryRelations: linksSet('beneficiaryRelationIds'),
@@ -1527,14 +1527,14 @@ async function followInheritedProject(id: string, movedWith: readonly string[]):
  * Timing of a routine once saved with new fields (as `parseRoutine` gives them), its exceptions given or kept; its
  * parent and inherited list those of the input when given (the fields it inherits then are its parent's).
  * @param {Routine} current Routine now.
- * @param {Pick<RoutineInput, 'startDate' | 'recurrence' | 'cases' | 'moments' | 'slotCondition' | 'opensOn' | 'fromTime' | 'dueTime' | 'parentId' | 'inheritedFields' | 'moves'>} input New fields.
- * @param {unknown} [moves] Its exceptions then. Optional. Default = those of the input, else those it has.
+ * @param {Pick<RoutineInput, 'startDate' | 'recurrence' | 'cases' | 'moments' | 'slotCondition' | 'opensOn' | 'fromTime' | 'dueTime' | 'parentId' | 'inheritedFields' | 'exceptions'>} input New fields.
+ * @param {unknown} [exceptions] Its exceptions then. Optional. Default = those of the input, else those it has.
  * @returns {Routine} Routine as it will be (to compute its occurrences).
  */
 function timingOf(
   current: Routine,
-  input: Pick<RoutineInput, 'startDate' | 'recurrence' | 'cases' | 'moments' | 'slotCondition' | 'opensOn' | 'fromTime' | 'dueTime' | 'parentId' | 'inheritedFields' | 'moves'>,
-  moves: unknown = input.moves ?? current.moves,
+  input: Pick<RoutineInput, 'startDate' | 'recurrence' | 'cases' | 'moments' | 'slotCondition' | 'opensOn' | 'fromTime' | 'dueTime' | 'parentId' | 'inheritedFields' | 'exceptions'>,
+  exceptions: unknown = input.exceptions ?? current.exceptions,
 ): Routine {
   const json = (value: unknown) => value as Routine['cases'];
   const cases = input.cases ?? [];
@@ -1551,7 +1551,7 @@ function timingOf(
     dueTime: input.dueTime ?? null,
     scheduleIds: [],
     excludedScheduleIds: [],
-    moves: json(moves),
+    exceptions: json(exceptions),
     parentId: input.parentId === undefined ? current.parentId : input.parentId,
     inheritedFields: input.inheritedFields ?? current.inheritedFields,
   };
@@ -1798,7 +1798,7 @@ function storedInput(routine: RoutineWithLinks): RoutineInput {
     ...linkedDocumentIds(routine),
     inheritedFields: routine.inheritedFields as RoutineInheritableField[],
     // Its occurrences « supprimées » go with it (a copy takes them); its other exceptions stay as they are.
-    moves: storedMoves(routine.moves),
+    exceptions: storedRoutineExceptions(routine.exceptions),
   };
 }
 
@@ -1826,7 +1826,7 @@ async function inheritedInputOf(id: string): Promise<Partial<RoutineInput>> {
     ...(has('RECURRENCE') && { recurrence: storedRhythm(routine) ?? (routine.recurrence as RoutineInput['recurrence']) }),
     ...(has('CASES') && { cases: storedCaseRhythms(routine) }),
     ...(has('MOMENTS') && { moments: storedMoments(routine), fromTime: routine.fromTime, dueTime: routine.dueTime }),
-    ...(has('MOVES') && { moves: storedMoves(routine.moves) }),
+    ...(has('EXCEPTIONS') && { exceptions: storedRoutineExceptions(routine.exceptions) }),
   };
 }
 
@@ -2299,8 +2299,8 @@ async function assertNotTicked(id: string, date: string, verb: 'déplacer' | 'ch
 /** What becomes of an occurrence moved onto a day that has its own: both kept apart, or merged into one. */
 export type SameDayChoice = 'KEEP_BOTH' | 'MERGE';
 
-/** Exceptions of a routine as a write reads them: those that apply (`liveMoves`), and those ignored, kept as they are. */
-interface WriteMoves {
+/** Exceptions of a routine as a write reads them: those that apply (`liveExceptions`), and those ignored, kept as they are. */
+interface WriteExceptions {
   live: RoutineException[];
   dead: RoutineException[];
 }
@@ -2312,10 +2312,10 @@ interface WriteMoves {
  * @param {RoutineTiming} routine Routine (its « quand » as it goes).
  * @param {ScheduleContext} schedules Schedules.
  * @param {readonly string[]} [days] Days written (an occurrence changed, the day it goes to). Optional. Default = none.
- * @returns {WriteMoves} Exceptions.
+ * @returns {WriteExceptions} Exceptions.
  */
-function writeMoves(routine: RoutineTiming, schedules: ScheduleContext, days: readonly string[] = []): WriteMoves {
-  const stored = days.reduce<RoutineException[]>((list, day) => withDayApart(list, day), storedMoves(routine.moves));
+function writeExceptions(routine: RoutineTiming, schedules: ScheduleContext, days: readonly string[] = []): WriteExceptions {
+  const stored = days.reduce<RoutineException[]>((list, day) => withDayApart(list, day), storedRoutineExceptions(routine.exceptions));
   const live = occurrenceChanges(stored).filter((move) => exceptionEnd(move) > move.date || isLiveMove(routine, schedules, move));
   const kept = new Set(live);
   // Its occurrences « supprimées » and the exceptions ignored are kept as they are.
@@ -2325,10 +2325,10 @@ function writeMoves(routine: RoutineTiming, schedules: ScheduleContext, days: re
 /**
  * Exceptions to save: those changed, with those ignored kept as they were.
  * @param {readonly RoutineException[]} dead Exceptions ignored.
- * @param {readonly RoutineException[]} moves Exceptions that apply, changed.
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply, changed.
  * @returns {RoutineException[]} Exceptions, by day of the rule.
  */
-const withDead = (dead: readonly RoutineException[], moves: readonly RoutineException[]): RoutineException[] => [...dead, ...moves].sort((a, b) => a.date.localeCompare(b.date));
+const withDead = (dead: readonly RoutineException[], exceptions: readonly RoutineException[]): RoutineException[] => [...dead, ...exceptions].sort((a, b) => a.date.localeCompare(b.date));
 
 /**
  * Refuses exceptions past the common limits (`exceptionLimitErrors`: 5000 in all, 500 « annulée » or « modifiée »).
@@ -2344,16 +2344,16 @@ function assertExceptionLimits(exceptions: readonly RoutineException[]): void {
  * Whether a day identifies another occurrence of a routine than the one coming from a day of its rule (its ticks,
  * comments, checklist and links with events are on that day): one moved there, one kept apart or cancelled from it,
  * or the occurrence of its rule there while it stays on it, or one merged from it into another occurrence (the day of
- * its rule stays its own until the merge is undone; not the day it went into) (`dayTakenByMoves`).
+ * its rule stays its own until the merge is undone; not the day it went into) (`dayTakenByExceptions`).
  * @param {RoutineTiming} routine Routine (its « quand » as it goes).
  * @param {ScheduleContext} schedules Schedules.
- * @param {readonly RoutineException[]} moves Exceptions that apply.
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply.
  * @param {string} from Day of the rule of the occurrence looked at.
  * @param {string} day Day.
  * @returns {boolean} Taken by another one.
  */
-function identifiesAnother(routine: RoutineTiming, schedules: ScheduleContext, moves: readonly RoutineException[], from: string, day: string): boolean {
-  return dayTakenByMoves(moves, from, day) ?? ruleSpans(routine, day, day, schedules, true).some((span) => span.end === day);
+function identifiesAnother(routine: RoutineTiming, schedules: ScheduleContext, exceptions: readonly RoutineException[], from: string, day: string): boolean {
+  return dayTakenByExceptions(exceptions, from, day) ?? ruleSpans(routine, day, day, schedules, true).some((span) => span.end === day);
 }
 
 /**
@@ -2362,12 +2362,12 @@ function identifiesAnother(routine: RoutineTiming, schedules: ScheduleContext, m
  * exception nor its rule has it that day (its doability aside: a day of its rule left without a moment still counts).
  * @param {RoutineTiming} routine Routine (its « quand » as it goes).
  * @param {ScheduleContext} schedules Schedules.
- * @param {readonly RoutineException[]} moves Exceptions that apply.
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply.
  * @param {string} date Day given (the day that identifies the occurrence).
  * @returns {void}
  */
-function assertDesignated(routine: RoutineTiming, schedules: ScheduleContext, moves: readonly RoutineException[], date: string): void {
-  if (!designatesOccurrence(moves, date, (day) => ruleSpans(routine, day, day, schedules, true).some((span) => span.end === day))) throw clientError('BAD_USER_INPUT', NO_OCCURRENCE);
+function assertDesignated(routine: RoutineTiming, schedules: ScheduleContext, exceptions: readonly RoutineException[], date: string): void {
+  if (!designatesOccurrence(exceptions, date, (day) => ruleSpans(routine, day, day, schedules, true).some((span) => span.end === day))) throw clientError('BAD_USER_INPUT', NO_OCCURRENCE);
 }
 
 /** Refusal of a move that would give an occurrence the day another one is identified by. */
@@ -2387,29 +2387,29 @@ const BACK_TAKEN = 'Une autre occurrence a été déplacée sur son jour d’ori
  * on its own day while another one moved there is identified by it, refused too.
  * @param {RoutineTiming} routine Routine as it goes, before the move.
  * @param {ScheduleContext} schedules Schedules.
- * @param {readonly RoutineException[]} moves Exceptions that apply (`writeMoves`).
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply (`writeExceptions`).
  * @param {string} date Occurrence moved (the day that identifies it).
  * @param {string | null} to Its new day (null: called off).
  * @param {SameDayChoice} [choice] Answer to the question. Optional. Default = not answered.
  * @returns {RoutineMoveJoin} How it is identified.
  */
-function sameDayJoin(routine: RoutineTiming, schedules: ScheduleContext, moves: readonly RoutineException[], date: string, to: string | null, choice?: SameDayChoice): RoutineMoveJoin {
-  const from = movedFrom(moves, date);
+function sameDayJoin(routine: RoutineTiming, schedules: ScheduleContext, exceptions: readonly RoutineException[], date: string, to: string | null, choice?: SameDayChoice): RoutineMoveJoin {
+  const from = movedFrom(exceptions, date);
   // Called off: identified by the day of its rule, as when back on it.
   if (!to || to === from) {
-    if (date !== from && identifiesAnother(routine, schedules, moves, from, from)) throw clientError('BAD_USER_INPUT', BACK_TAKEN);
+    if (date !== from && identifiesAnother(routine, schedules, exceptions, from, from)) throw clientError('BAD_USER_INPUT', BACK_TAKEN);
     return 'OWN';
   }
   // Already on that day (its times changed): as it is.
-  const current = moves.find((move) => move.date === from);
+  const current = exceptions.find((move) => move.date === from);
   if (current && exceptionDay(current) === to) return current.apart ? 'APART' : 'OWN';
   const others = occurrenceSpansBetween(routine, to, to, schedules).filter((span) => span.end === to && span.date !== date);
-  const originTaken = identifiesAnother(routine, schedules, moves, from, from);
+  const originTaken = identifiesAnother(routine, schedules, exceptions, from, from);
   if (!others.length) {
-    if (!identifiesAnother(routine, schedules, moves, from, to)) return 'OWN';
+    if (!identifiesAnother(routine, schedules, exceptions, from, to)) return 'OWN';
     if (originTaken) {
       // The day of an occurrence merged into another one stays its own until the merge is undone.
-      const reason = mergedAway(moves, to) ? 'Ce jour reste celui d’une occurrence fusionnée avec une autre et son jour d’origine désigne déjà une autre occurrence' : 'Ce jour et son jour d’origine désignent déjà d’autres occurrences';
+      const reason = mergedAway(exceptions, to) ? 'Ce jour reste celui d’une occurrence fusionnée avec une autre et son jour d’origine désigne déjà une autre occurrence' : 'Ce jour et son jour d’origine désignent déjà d’autres occurrences';
       throw clientError('BAD_USER_INPUT', `${reason} : choisissez un autre jour.`);
     }
     return 'APART';
@@ -2441,7 +2441,7 @@ export async function moveRoutineOccurrence(id: string, date: string, to: string
   const schedules = await loadScheduleContext();
   // Its « quand » as it goes: its exceptions, inherited, are the base of its own from then on.
   const routine = occurrenceTiming(found, schedules);
-  const { live: stored, dead } = writeMoves(routine, schedules, [date, to]);
+  const { live: stored, dead } = writeExceptions(routine, schedules, [date, to]);
   assertDesignated(routine, schedules, stored, date);
   // One following an exception of its parent: only its parent changes it.
   await assertNotBoundByParent(found, movedFrom(stored, date));
@@ -2466,9 +2466,9 @@ export async function moveRoutineOccurrence(id: string, date: string, to: string
   const day = parseInput(daySchema(), to);
   parseInput(routineExceptionSchema, { date: from, kind: 'MOVED', ...(day !== from && { startDate: day }), times: changed?.some(Boolean) ? changed : null });
   if (day < formatDay(routine.startDate)) throw fieldError('to', 'La routine n’a pas encore commencé ce jour-là.');
-  const moves = withMove(stored, date, day, changed, sameDayJoin(routine, schedules, stored, date, day, sameDay));
-  assertExceptionLimits(withDead(dead, moves));
-  return saveMoves(found, { before: stored, moves, dead }, date);
+  const exceptions = withMove(stored, date, day, changed, sameDayJoin(routine, schedules, stored, date, day, sameDay));
+  assertExceptionLimits(withDead(dead, exceptions));
+  return saveExceptions(found, { before: stored, exceptions, dead }, date);
 }
 
 /**
@@ -2498,26 +2498,26 @@ function assertAtInWindow(at: string | null | undefined, window: { fromTime: str
 }
 
 /**
- * Saves exceptions given on a routine (`ownMovesData`: its own ones, inherited ones kept while it inherits them); the ticks aside, the rows of the
+ * Saves exceptions given on a routine (`ownExceptionsData`: its own ones, inherited ones kept while it inherits them); the ticks aside, the rows of the
  * occurrence moved (comments, checklist, links with events) follow it to the day that identifies it now (cancelled:
  * the day of its rule; merged: the occurrence it went into, the rows it brought noted on its exception), on it and on
  * the sub-routines taking its exceptions (theirs move with it).
  * @param {Routine} routine Routine (stored).
- * @param {{ before: readonly RoutineException[], moves: readonly RoutineException[], dead?: readonly RoutineException[] }} exceptions Its exceptions that apply as it went (inherited ones included), and now; those ignored, kept.
+ * @param {{ before: readonly RoutineException[], exceptions: readonly RoutineException[], dead?: readonly RoutineException[] }} exceptions Its exceptions that apply as it went (inherited ones included), and now; those ignored, kept.
  * @param {string} date Occurrence moved (the day that identified it).
  * @returns {Promise<string>} Day that identifies it now.
  */
-async function saveMoves(routine: Routine, { before, moves, dead = [] }: { before: readonly RoutineException[]; moves: readonly RoutineException[]; dead?: readonly RoutineException[] }, date: string): Promise<string> {
+async function saveExceptions(routine: Routine, { before, exceptions, dead = [] }: { before: readonly RoutineException[]; exceptions: readonly RoutineException[]; dead?: readonly RoutineException[] }, date: string): Promise<string> {
   // Its exceptions rewritten: a stored part unreadable would be lost.
   assertTimingReadable(routine);
   const from = movedFrom(before, date);
-  const move = moves.find((item) => item.date === from);
+  const move = exceptions.find((item) => item.date === from);
   // Back on its day, or cancelled: the day of its rule.
   const key = move ? moveKey(move) : from;
   const moved = { from: date, to: key };
-  const draft = await ownMovesData(routine, withDead(dead, moves));
+  const draft = await ownExceptionsData(routine, withDead(dead, exceptions));
   // Cancelled too: the sub-routines taking its exceptions have their rows back on the day of its rule with it.
-  const { follow, following, stranded } = await occurrenceChange([{ ...routine, ...draft, moves: draft.moves as Routine['moves'] }], moved);
+  const { follow, following, stranded } = await occurrenceChange([{ ...routine, ...draft, exceptions: draft.exceptions as Routine['exceptions'] }], moved);
   // Merged into another occurrence: the rows it brings are noted, to give them back if the merge is undone.
   const prior = before.find((item) => item.date === from);
   const merging = move?.merged && !prior?.merged;
@@ -2530,8 +2530,8 @@ async function saveMoves(routine: Routine, { before, moves, dead = [] }: { befor
   if (rowsRefusal) throw clientError('BAD_USER_INPUT', rowsRefusal);
   // Cancelled or merged: the exception it had before is kept, given back when that is undone.
   const previous = move && previousMove(prior, move);
-  const saved = moves.map((item) => (item === move && (merging || previous) ? { ...item, ...(merging && { mergedRows }), ...(previous && { previous }) } : item));
-  await prisma.routine.update({ where: { id: routine.id }, data: await ownMovesData(routine, withDead(dead, saved)) });
+  const saved = exceptions.map((item) => (item === move && (merging || previous) ? { ...item, ...(merging && { mergedRows }), ...(previous && { previous }) } : item));
+  await prisma.routine.update({ where: { id: routine.id }, data: await ownExceptionsData(routine, withDead(dead, saved)) });
   await followOccurrence(routine.id, moved.from, moved.to);
   await follow();
   // An exception now its parent's (or, for its sub-routines, theirs): left out, inherited.
@@ -2584,14 +2584,14 @@ export interface RoutineOccurrenceDeletion {
  * when the day it was moved to now identifies another occurrence (as any occurrence moved onto such a day).
  * @param {RoutineTiming} routine Routine (its « quand » as it goes).
  * @param {ScheduleContext} schedules Schedules.
- * @param {readonly RoutineException[]} moves Exceptions that apply.
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply.
  * @param {RoutineException} move Exception of the cancel or the merge.
  * @returns {RoutineException | null} Exception (null: none, the occurrence goes back to its own day).
  */
-function restoredMove(routine: RoutineTiming, schedules: ScheduleContext, moves: readonly RoutineException[], move: RoutineException): RoutineException | null {
+function restoredMove(routine: RoutineTiming, schedules: ScheduleContext, exceptions: readonly RoutineException[], move: RoutineException): RoutineException | null {
   const restored = previousException(move);
   if (!restored?.startDate) return restored;
-  if (!restored.apart && identifiesAnother(routine, schedules, moves, move.date, restored.startDate)) return { ...restored, apart: true };
+  if (!restored.apart && identifiesAnother(routine, schedules, exceptions, move.date, restored.startDate)) return { ...restored, apart: true };
   return restored;
 }
 
@@ -2610,7 +2610,7 @@ function restoredMove(routine: RoutineTiming, schedules: ScheduleContext, moves:
  * the exception of that day (a day of a period stands apart from it first).
  * @returns {Promise<void>}
  */
-export async function removeRoutineMove(id: string, from: string, comments: readonly CommentSnapshot[] = [], undo = false, to: string | null = null): Promise<void> {
+export async function removeRoutineException(id: string, from: string, comments: readonly CommentSnapshot[] = [], undo = false, to: string | null = null): Promise<void> {
   const found = await findRoutine(id);
   refuseArchived(found);
   // Its exceptions rewritten: a stored part unreadable would be lost.
@@ -2619,36 +2619,36 @@ export async function removeRoutineMove(id: string, from: string, comments: read
   const schedules = await loadScheduleContext();
   // Its exceptions as it goes (its parent's, inherited): those left are its own.
   const routine = occurrenceTiming(found, schedules);
-  const { live: moves, dead } = writeMoves(routine, schedules, to ? [] : [from]);
-  const move = moves.find((item) => item.date === from && (item.to ?? null) === to);
+  const { live: exceptions, dead } = writeExceptions(routine, schedules, to ? [] : [from]);
+  const move = exceptions.find((item) => item.date === from && (item.to ?? null) === to);
   if (!move) {
     // An exception ignored (left by a change of the rule) goes alone: an occurrence « supprimée » that day stays.
     const ignored = (item: RoutineException) => item.date === from && item.kind !== 'NONE';
-    if (dead.some(ignored)) await prisma.routine.update({ where: { id }, data: await ownMovesData(found, withDead(dead.filter((item) => !ignored(item)), moves)) });
+    if (dead.some(ignored)) await prisma.routine.update({ where: { id }, data: await ownExceptionsData(found, withDead(dead.filter((item) => !ignored(item)), exceptions)) });
     return;
   }
   // The day that identifies it: the day it went to (the day of its rule when kept apart, or cancelled); the one it
   // comes back to: the day of its rule, or the one its former exception gives.
   const key = moveKey(move);
-  const restored = undo ? restoredMove(routine, schedules, moves, move) : null;
+  const restored = undo ? restoredMove(routine, schedules, exceptions, move) : null;
   const target = restored ? moveKey(restored) : from;
-  if (key !== target && identifiesAnother(routine, schedules, moves, from, target)) throw clientError('BAD_USER_INPUT', BACK_TAKEN);
-  const next = withDead([], [...moves.filter((item) => item.date !== from), ...(restored ? [restored] : [])]);
+  if (key !== target && identifiesAnother(routine, schedules, exceptions, from, target)) throw clientError('BAD_USER_INPUT', BACK_TAKEN);
+  const next = withDead([], [...exceptions.filter((item) => item.date !== from), ...(restored ? [restored] : [])]);
   if (move.merged) {
-    await prisma.routine.update({ where: { id }, data: await ownMovesData(found, withDead(dead, next)) });
+    await prisma.routine.update({ where: { id }, data: await ownExceptionsData(found, withDead(dead, next)) });
     await putOccurrenceRows('routineId', move.mergedRows ?? [], target);
     // Its sub-routines settled with its exceptions.
     await inheritEqualRoutineValues([id]);
   } else {
     // Ticked on the day it went to, it stays there: a ticked occurrence is not moved.
     if (key !== from) await assertNotTicked(id, key, 'déplacer');
-    await saveMoves(found, { before: moves, moves: next, dead }, key);
+    await saveExceptions(found, { before: exceptions, exceptions: next, dead }, key);
   }
   await restoreComments('ROUTINE', id, target, comments);
 }
 
 /**
- * Restores exceptions of a routine (`removeRoutineMove`, one after the other) and saves a change of it, all or
+ * Restores exceptions of a routine (`removeRoutineException`, one after the other) and saves a change of it, all or
  * nothing (`inTransaction`): a refusal (a loss not confirmed, a move that cannot be restored) or a failure restores
  * none of them and saves nothing.
  * @param {string} id Routine id.
@@ -2656,13 +2656,13 @@ export async function removeRoutineMove(id: string, from: string, comments: read
  * @param {() => Promise<T>} save The change (`updateRoutine`, `patchRoutine`).
  * @returns {Promise<T>} What the change gives.
  */
-export function withRestoredMoves<T>(id: string, froms: readonly string[], save: () => Promise<T>): Promise<T> {
+export function withRestoredExceptions<T>(id: string, froms: readonly string[], save: () => Promise<T>): Promise<T> {
   if (!froms.length) return save();
   return inTransaction(async () => {
     // A period by its key (`exceptionKey`: « first/last »), removed whole.
     for (const key of froms) {
       const [from, to] = key.split('/');
-      await removeRoutineMove(id, parseInput(daySchema(), from), [], false, to ? parseInput(daySchema(), to) : null);
+      await removeRoutineException(id, parseInput(daySchema(), from), [], false, to ? parseInput(daySchema(), to) : null);
     }
     return save();
   });
@@ -3092,12 +3092,12 @@ export const FOLLOWING_TICKS_REFUSAL = 'Des occurrences suivantes sont déjà co
  * (`movedOccurrenceCases`): those the move keeps anyway (`kept`: before the cut, or « Toutes » on the same day); with
  * one case, those only, as for a rule moved. Otherwise also those of days whose occurrence of the moved case the move
  * leaves as it is (not due there before nor after, or its other weekdays when only one weekday of a weekly case
- * moves: `affected`; the other cases stay as they are), and those of days it shares with other cases, their times
+ * exceptions: `affected`; the other cases stay as they are), and those of days it shares with other cases, their times
  * following the moments of the other cases (the moved case's entries taken out, the others at their new ranks; nothing
  * changed left for an exception « modifiée » on its day: dropped). Those of the day of the occurrence moved, and of days
  * whose occurrence of the moved case is the only one there and moves (a daily case moved by a day: every day), go (they
  * no longer match), as for a rule moved, « supprimées » ones too (the moved case holds its own in its rule).
- * @param {readonly RoutineException[]} moves Exceptions (the ignored ones too).
+ * @param {readonly RoutineException[]} exceptions Exceptions (the ignored ones too).
  * @param {readonly RoutineCase[]} cases Cases before the move (with their exceptions, as read: `storedCases`).
  * @param {string} start First time of the routine.
  * @param {MovedOccurrenceCases} shifted The move.
@@ -3105,8 +3105,8 @@ export const FOLLOWING_TICKS_REFUSAL = 'Des occurrences suivantes sont déjà co
  * @param {string} origin Day of the rule of the occurrence moved.
  * @returns {RoutineException[]} Exceptions kept.
  */
-export function movesKeptWithCase(
-  moves: readonly RoutineException[],
+export function exceptionsKeptWithCase(
+  exceptions: readonly RoutineException[],
   cases: readonly RoutineCase[],
   start: string,
   shifted: MovedOccurrenceCases,
@@ -3114,9 +3114,9 @@ export function movesKeptWithCase(
   origin: string,
 ): RoutineException[] {
   // One case: as a rule moved.
-  if (cases.length < 2) return moves.filter(kept);
+  if (cases.length < 2) return exceptions.filter(kept);
   const days = movedDays(cases, start, shifted);
-  return moves.flatMap((move) => {
+  return exceptions.flatMap((move) => {
     if (kept(move)) return [move];
     const affected = exceptionDays(move).filter((each) => days.affected(each));
     if (!affected.length) return [move];
@@ -3196,9 +3196,9 @@ export async function changeRoutineOccurrence(
   const parsedTo = parseInput(daySchema(), to);
   const window = parseInput(routineSlotSchema, { fromTime: times.fromTime, dueTime: times.dueTime, optional: false });
   if (parsedTo < start) throw fieldError('to', 'La routine n’a pas encore commencé ce jour-là.');
-  const { live: moves, dead } = writeMoves(routine, schedules, [date, parsedTo]);
-  assertDesignated(routine, schedules, moves, date);
-  const origin = movedFrom(moves, date);
+  const { live: exceptions, dead } = writeExceptions(routine, schedules, [date, parsedTo]);
+  assertDesignated(routine, schedules, exceptions, date);
+  const origin = movedFrom(exceptions, date);
   // One following an exception of its parent: only its parent changes it.
   await assertNotBoundByParent(found, origin);
   const base = ruleSlotsOn(routine, origin, schedules);
@@ -3208,7 +3208,7 @@ export async function changeRoutineOccurrence(
   const rule = storedRule(routine);
 
   if (scope === 'THIS') {
-    const current = moves.find((move) => move.date === origin)?.times ?? null;
+    const current = exceptions.find((move) => move.date === origin)?.times ?? null;
     const slots = base.length ? base : [{ fromTime: null, dueTime: null, optional: false }];
     const changed = slots.map((item, index) => {
       // The start of its block placed by hand stays with its range (which stays as it is).
@@ -3216,10 +3216,10 @@ export async function changeRoutineOccurrence(
       return value && (value.fromTime !== item.fromTime || value.dueTime !== item.dueTime || value.at) ? value : null;
     });
     // Onto a day that has its own occurrence: both kept apart, or merged, as answered.
-    const join = sameDayJoin(routine, schedules, moves, date, parsedTo, sameDay);
-    const next = withMove(moves, date, parsedTo, changed, join);
+    const join = sameDayJoin(routine, schedules, exceptions, date, parsedTo, sameDay);
+    const next = withMove(exceptions, date, parsedTo, changed, join);
     assertExceptionLimits(withDead(dead, next));
-    const saved = await saveMoves(found, { before: moves, moves: next, dead }, date);
+    const saved = await saveExceptions(found, { before: exceptions, exceptions: next, dead }, date);
     // Merged into the occurrence of its new day: its moment is not one of that occurrence (none to follow).
     return { date: saved, slot: join === 'MERGED' ? null : slot };
   }
@@ -3228,14 +3228,14 @@ export async function changeRoutineOccurrence(
   const moment = base[slot]?.moment ?? slot;
   // The exceptions of the occurrences changed no longer match (those ignored alike).
   // Inheriting those of its parent: its own ones only (those of its parent stay as they are).
-  const ownMoves = marksInherited(found, 'MOVES') ? storedMoves(found.moves) : withDead(dead, moves);
+  const ownExceptions = marksInherited(found, 'EXCEPTIONS') ? storedRoutineExceptions(found.exceptions) : withDead(dead, exceptions);
   /**
-   * Whether an exception stays whatever moves: before the cut, or every one when « Toutes » keeps the day.
+   * Whether an exception stays whatever exceptions: before the cut, or every one when « Toutes » keeps the day.
    * @param {RoutineException} move Exception.
    * @returns {boolean} It stays.
    */
   const keeps = (move: RoutineException) => (scope === 'ALL' ? delta === 0 : move.date < origin);
-  let keptMoves = ownMoves.filter(keeps);
+  let keptExceptions = ownExceptions.filter(keeps);
   let changes: Partial<RoutineInput>;
   // The occurrence's rows (comments, checklist, links) follow it, unless another case is still due on its day.
   let rowsFollow = true;
@@ -3251,11 +3251,11 @@ export async function changeRoutineOccurrence(
     if (delta !== 0 || scope === 'FOLLOWING') {
       const from = origin < parsedTo ? origin : parsedTo;
       const ticked = await prisma.routineCheck.findMany({ where: { routineId: id }, distinct: ['date', 'slot'], select: { date: true, slot: true } });
-      const ruleTicks = ticked.map((tick) => ({ day: movedFrom(moves, formatDay(tick.date)), slot: tick.slot })).filter((tick) => scope === 'ALL' || tick.day >= from);
+      const ruleTicks = ticked.map((tick) => ({ day: movedFrom(exceptions, formatDay(tick.date)), slot: tick.slot })).filter((tick) => scope === 'ALL' || tick.day >= from);
       if (ticksMeaningChanged(cases, start, shifted, ruleTicks)) throw clientError('BAD_USER_INPUT', scope === 'ALL' ? TICKS_MEANING_REFUSAL : FOLLOWING_TICKS_REFUSAL);
     }
     // The other cases stay as they are, with the exceptions of their days.
-    keptMoves = movesKeptWithCase(ownMoves, cases, start, shifted, keeps, origin);
+    keptExceptions = exceptionsKeptWithCase(ownExceptions, cases, start, shifted, keeps, origin);
     changes = { cases: shifted.cases, ...(shifted.startDate !== start && { startDate: shifted.startDate }) };
   } else {
     if (!rule) throw clientError('BAD_USER_INPUT', 'Cette routine n’a pas de répétition.');
@@ -3293,15 +3293,15 @@ export async function changeRoutineOccurrence(
   }
   // The other occurrences the new rule no longer has lose their comments, once confirmed (the one changed keeps its
   // own), on it and on the sub-routines going by its « quand ». The fields changed are its own, its exceptions written
-  // as any exception written on it (`ownMovesData`).
+  // as any exception written on it (`ownExceptionsData`).
   const current = await inputOf(id);
   // Its occurrences « supprimées » go with the rules that hold them (moved with them); its other exceptions kept.
-  const saved = rhythmChanges(changes, keptMoves, start);
+  const saved = rhythmChanges(changes, keptExceptions, start);
   // Its deletions moved with a case may be written day by day.
   if (cases.length) assertExceptionLimits(withDead(dead, saved.exceptions));
-  const written = await ownMovesData({ ...found, inheritedFields: changedRoutineInheritance(current.inheritedFields ?? [], { input: changes, hasParent: Boolean(current.parentId) }) }, saved.exceptions, true);
+  const written = await ownExceptionsData({ ...found, inheritedFields: changedRoutineInheritance(current.inheritedFields ?? [], { input: changes, hasParent: Boolean(current.parentId) }) }, saved.exceptions, true);
   const change = await occurrenceChange(
-    [timingOf(found, { ...current, ...saved.changes, inheritedFields: written.inheritedFields as RoutineInheritableField[] }, written.moves)],
+    [timingOf(found, { ...current, ...saved.changes, inheritedFields: written.inheritedFields as RoutineInheritableField[] }, written.exceptions)],
     rowsFollow ? { from: date, to: parsedTo } : undefined,
   );
   assertLossConfirmed(change.losses, confirmLoss);
@@ -3323,17 +3323,17 @@ export async function changeRoutineOccurrence(
  * that are identified before it (moved earlier from a day of the rule from the cut on).
  * @param {RoutineTiming} routine Routine (its « quand » as it goes).
  * @param {ScheduleContext} schedules Schedules.
- * @param {readonly RoutineException[]} moves Exceptions that apply.
+ * @param {readonly RoutineException[]} exceptions Exceptions that apply.
  * @param {string} date Occurrence the deletion starts at (the day that identifies it).
  * @returns {GoneCommentOccurrences[]} Occurrences whose comments go.
  */
-function followingGone(routine: RoutineTiming & { id: string }, schedules: ScheduleContext, moves: readonly RoutineException[], date: string): GoneCommentOccurrences[] {
-  const origin = movedFrom(moves, date);
-  const movedDays = new Set(moves.map((move) => move.date));
+function followingGone(routine: RoutineTiming & { id: string }, schedules: ScheduleContext, exceptions: readonly RoutineException[], date: string): GoneCommentOccurrences[] {
+  const origin = movedFrom(exceptions, date);
+  const movedDays = new Set(exceptions.map((move) => move.date));
   // Kept: occurrences of the rule before the cut not moved, and the exceptions of the days before it.
   const ruled = origin > date ? ruleSpans(routine, date, addDays(origin, -1), schedules, true).map((span) => span.end).filter((day) => !movedDays.has(day)) : [];
-  const except = [...new Set([...ruled, ...moves.filter((move) => move.date < origin && !move.merged).map(moveKey)])].filter((day) => day >= date);
-  const earlier = moves.filter((move) => move.date >= origin && !move.merged && moveKey(move) < date).map((move) => ({ id: routine.id, on: moveKey(move) }));
+  const except = [...new Set([...ruled, ...exceptions.filter((move) => move.date < origin && !move.merged).map(moveKey)])].filter((day) => day >= date);
+  const earlier = exceptions.filter((move) => move.date >= origin && !move.merged && moveKey(move) < date).map((move) => ({ id: routine.id, on: moveKey(move) }));
   // Postponed past days of its rule: those days, from the cut on, go too (not moved: still identified there).
   const skipped = origin < date ? ruleSpans(routine, addDays(origin, 1), addDays(date, -1), schedules, true).map((span) => span.end).filter((day) => day > origin && day < date && !movedDays.has(day)) : [];
   return [{ id: routine.id, from: date, except }, ...earlier, ...skipped.map((on) => ({ id: routine.id, on }))];
@@ -3373,9 +3373,9 @@ export async function followingOccurrencesGone(id: string, date: string): Promis
   const schedules = await loadScheduleContext();
   const found = await findRoutine(id);
   const routine = occurrenceTiming(found, schedules);
-  const moves = writeMoves(routine, schedules).live;
-  const gone = followingGone(routine, schedules, moves, date);
-  const cut = followingCut(routine, movedFrom(moves, date));
+  const exceptions = writeExceptions(routine, schedules).live;
+  const gone = followingGone(routine, schedules, exceptions, date);
+  const cut = followingCut(routine, movedFrom(exceptions, date));
   if (!cut) return gone;
   const { losses } = await occurrenceChange([timingOf(found, patchedInput(await inputOf(id), rhythmChanges(cut, [], formatDay(routine.startDate)).changes))]);
   return [...gone, ...losses.flatMap((loss) => loss.occurrences)];
@@ -3400,33 +3400,33 @@ export async function deleteRoutineOccurrence(id: string, date: string, scope: '
   const schedules = await loadScheduleContext();
   // Its « quand » as it goes (its parent's, inherited): what the deletion starts from, its own from then on.
   const routine = occurrenceTiming(found, schedules);
-  const { live: moves, dead } = writeMoves(routine, schedules, [date]);
-  assertDesignated(routine, schedules, moves, date);
+  const { live: exceptions, dead } = writeExceptions(routine, schedules, [date]);
+  assertDesignated(routine, schedules, exceptions, date);
   // One following an exception of its parent: only its parent changes it.
-  await assertNotBoundByParent(found, movedFrom(moves, date));
+  await assertNotBoundByParent(found, movedFrom(exceptions, date));
   // Cancelled, it stays shown struck through on the day of its rule, with its comments (moved there with it):
   // « Annuler » removes the exception.
   if (scope === 'THIS') {
     await placeLegacyRoutineComments([id]);
-    const next = withMove(moves, date, null, undefined, sameDayJoin(routine, schedules, moves, date, null));
+    const next = withMove(exceptions, date, null, undefined, sameDayJoin(routine, schedules, exceptions, date, null));
     assertExceptionLimits(withDead(dead, next));
-    await saveMoves(found, { before: moves, moves: next, dead }, date);
+    await saveExceptions(found, { before: exceptions, exceptions: next, dead }, date);
     return { comments: [] };
   }
-  const origin = movedFrom(moves, date);
+  const origin = movedFrom(exceptions, date);
   const cut = followingCut(routine, origin);
   // Nothing before it: deleting is never archiving, the routine itself is deleted (`deleteRoutines`); refused before any write.
   if (!cut) throw clientError('BAD_USER_INPUT', NOTHING_BEFORE_REFUSAL);
   // The following ones go, with their comments (those written before placed first), checklists and links with events,
   // deleted once it is saved; an occurrence that stays (one from before moved after the cut) keeps its own.
   await placeLegacyRoutineComments([id]);
-  const dropComments = () => deleteGoneOccurrenceRows({ routines: followingGone(routine, schedules, moves, date) });
+  const dropComments = () => deleteGoneOccurrenceRows({ routines: followingGone(routine, schedules, exceptions, date) });
   // Inheriting those of its parent: its own ones only (those of its parent stay as they are).
-  const pastMoves = marksInherited(found, 'MOVES') ? storedMoves(found.moves).filter((move) => move.kind === 'NONE' || move.date < origin) : withDead(dead, moves.filter((move) => move.date < origin));
+  const pastExceptions = marksInherited(found, 'EXCEPTIONS') ? storedRoutineExceptions(found.exceptions).filter((move) => move.kind === 'NONE' || move.date < origin) : withDead(dead, exceptions.filter((move) => move.date < origin));
   // The sub-routines going by its repetition lose those occurrences too, with their comments (the deletion is confirmed).
-  const saved = rhythmChanges(cut, pastMoves, formatDay(routine.startDate));
+  const saved = rhythmChanges(cut, pastExceptions, formatDay(routine.startDate));
   await patchRoutine(id, saved.changes, { confirmLoss: true });
-  await prisma.routine.update({ where: { id }, data: await ownMovesData(await findRoutine(id), saved.exceptions, true) });
+  await prisma.routine.update({ where: { id }, data: await ownExceptionsData(await findRoutine(id), saved.exceptions, true) });
   await dropComments();
   return { comments: [] };
 }

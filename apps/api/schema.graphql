@@ -3169,9 +3169,9 @@ type Mutation {
     input: RoutinePatch!
 
     """
-    Keys of exceptions (moves, cancels) restored with the save (`removeRoutineMove`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
+    Keys of exceptions (occurrences moved, cancelled) restored with the save (`removeRoutineException`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
     """
-    restoredMoves: [String!]
+    restoredExceptions: [String!]
   ): RoutinePatchResult!
 
   """
@@ -3229,7 +3229,7 @@ type Mutation {
   """
   Removes an exception: the occurrence goes back to its own day; after its deletion (undo), with the comments deleted with it; undoing a cancel or a merge (undo), as it was before.
   """
-  removeRoutineMove(
+  removeRoutineException(
     """Comments deleted with the occurrence, given back on it."""
     comments: [CommentSnapshotInput!]
     from: Date!
@@ -3826,9 +3826,9 @@ type Mutation {
     input: RoutineInput!
 
     """
-    Keys of exceptions (moves, cancels) restored with the save (`removeRoutineMove`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
+    Keys of exceptions (occurrences moved, cancelled) restored with the save (`removeRoutineException`): a day of the rule (YYYY-MM-DD), or a period « first/last » removed whole; all or nothing: a refusal or a failure restores none and saves nothing.
     """
-    restoredMoves: [String!]
+    restoredExceptions: [String!]
 
     """
     Undo: archived values and hourless « avant » reminders given back are accepted, links out of the tree it moves back to are dropped; every other check is made.
@@ -4980,7 +4980,7 @@ type Routine {
   beneficiaryRelationIds: [ID!]!
 
   """
-  Cases (days and times of the day), as read, their rules their rhythm alone (their exceptions are in moves); empty: its repetition.
+  Cases (days and times of the day), as read, their rules their rhythm alone (their exceptions are in the field exceptions); empty: its repetition.
   """
   cases: JSON!
 
@@ -5025,6 +5025,11 @@ type Routine {
   """Values it goes by."""
   effective: RoutineEffective!
 
+  """
+  Its own exceptions (inheriting its parent's, EXCEPTIONS: those it adds to them, effective.exceptions those it goes by): [{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own, taking no place in a number of times; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.
+  """
+  exceptions: JSON!
+
   """First occurrence of the routine (from its start)."""
   firstDate: Date
 
@@ -5065,11 +5070,6 @@ type Routine {
   """
   moments: JSON!
 
-  """
-  Its own exceptions (inheriting its parent's, MOVES: those it adds to them, effective.moves those it goes by): [{ date, to?, kind, startDate?, times, apart?, merged?, mergedRows?, previous? }] (YYYY-MM-DD), in the common shape of the exceptions, by day of the rule (date): NONE an occurrence « supprimée » (to: a period of them), CANCELLED « annulée » (shown struck through), MOVED « modifiée » (startDate: its new day; times: its times of the day changed, by moment); apart: moved onto a day that has its own and kept apart (identified by date); merged: merged into the occurrence of that day (no longer one of its own, taking no place in a number of times; mergedRows: the rows it brought); previous: cancelled or merged, the exception it had before ({ startDate?, times, apart? }), given back when that is undone.
-  """
-  moves: JSON!
-
   """First occurrence after today, by the day that identifies it."""
   nextDate: Date
 
@@ -5102,7 +5102,7 @@ type Routine {
   projectResourceIds: [ID!]!
 
   """
-  Rule of its repetition, its rhythm alone (every day for one saved following calendar schedules); its exceptions are in moves.
+  Rule of its repetition, its rhythm alone (every day for one saved following calendar schedules); its exceptions are in the field exceptions.
   """
   recurrence: JSON!
 
@@ -5257,7 +5257,7 @@ type RoutineCheck {
 }
 
 """
-Values a routine goes by: each inherited field from its parent, live. Its « quand » (startDate, recurrence, cases, moments, moves, opensOn) is given here; its occurrences (currentDate, slots, routineOccurrences…) are computed from it.
+Values a routine goes by: each inherited field from its parent, live. Its « quand » (startDate, recurrence, cases, moments, exceptions, opensOn) is given here; its occurrences (currentDate, slots, routineOccurrences…) are computed from it.
 """
 type RoutineEffective {
   assigneeIds: [ID!]!
@@ -5265,11 +5265,11 @@ type RoutineEffective {
   beneficiaryRelationIds: [ID!]!
   cases: JSON!
   categoryIds: [ID!]!
+  exceptions: JSON!
   location: String
   locationLat: Float
   locationLon: Float
   moments: JSON!
-  moves: JSON!
   opensOn: JSON
   priorityId: ID
   projectId: ID
@@ -5279,16 +5279,16 @@ type RoutineEffective {
 }
 
 """
-Field a sub-routine inherits from its parent; START_DATE, RECURRENCE, CASES, MOMENTS, MOVES and OPENS_ON make its « quand ».
+Field a sub-routine inherits from its parent; START_DATE, RECURRENCE, CASES, MOMENTS, EXCEPTIONS and OPENS_ON make its « quand ».
 """
 enum RoutineInheritableField {
   ASSIGNEES
   BENEFICIARIES
   CASES
   CATEGORIES
+  EXCEPTIONS
   LOCATION
   MOMENTS
-  MOVES
   OPENS_ON
   PRIORITY
   PROJECT
@@ -5319,6 +5319,11 @@ input RoutineInput {
   """HH:MM."""
   dueTime: String
 
+  """
+  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field exceptions gives them; a sub-routine inheriting its parent's, EXCEPTIONS, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineException), given back by an undo only (restoring).
+  """
+  exceptions: JSON
+
   """HH:MM."""
   fromTime: String
 
@@ -5345,11 +5350,6 @@ input RoutineInput {
   Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within each occurrence when the occurrences can fall on several weekdays (`onWeekdays`, 1 Monday to 7; none: every day; none of them in an occurrence: not possible in it, except an occurrence moved, which keeps the moments possible on its day of origin).
   """
   moments: JSON
-
-  """
-  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
-  """
-  moves: JSON
 
   """
   « Ouverture » of the occurrences of its rule: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none.
@@ -5497,6 +5497,11 @@ input RoutinePatch {
   """HH:MM; null: no limit."""
   dueTime: String
 
+  """
+  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field exceptions gives them; a sub-routine inheriting its parent's, EXCEPTIONS, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineException), given back by an undo only (restoring).
+  """
+  exceptions: JSON
+
   """HH:MM; null: no limit."""
   fromTime: String
 
@@ -5521,11 +5526,6 @@ input RoutinePatch {
 
   """Times of the day following its rule."""
   moments: JSON
-
-  """
-  Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring).
-  """
-  moves: JSON
 
   """« Ouverture »: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none."""
   opensOn: JSON
