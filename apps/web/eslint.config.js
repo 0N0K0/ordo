@@ -118,6 +118,20 @@ const LIB_PURE = [
   { group: ['**/graphql'], importNames: ['graphql'], message: 'lib/ = calcul pur : une requête GraphQL va dans src/api/ (ou api/ de sa feature).' },
 ];
 
+// The lib/ of a feature is pure computation too: it reads the types and keys of the api/ of its feature, but calls no
+// API, reads no cache of the queries and downloads nothing from the API (its feature's api/ or hooks/ do, from the
+// content its lib/ computes).
+const FEATURE_LIB_PURE = {
+  group: ['**/api/exports', '**/api/current-week', '**/api/graphql-client', '**/api/query-client', '**/api/api-fetch'],
+  message: 'lib/ d’une feature = calcul pur : un appel ou un téléchargement de l’API va dans api/ (ou hooks/) de la feature, la semaine de l’espace (currentWeek) se reçoit en paramètre.',
+};
+
+// The imports banned in the treasury: the same, and a table made by hand.
+const TREASURY_PATHS = [
+  ...RESTRICTED_PATHS,
+  { name: '@mantine/core', importNames: ['Table'], message: 'Utiliser DataTable (components/data-table) : la trésorerie n’a pas de tableau fait à la main (la répartition est EntryLinesTable).' },
+];
+
 // The same, Menu allowed: the genuinely special menus.
 const RESTRICTED_PATHS_BUT_MENU = RESTRICTED_PATHS.filter((path) => !path.importNames.includes('Menu'));
 
@@ -1728,10 +1742,7 @@ export default defineConfig([
       'no-restricted-imports': [
         'error',
         {
-          paths: [
-            ...RESTRICTED_PATHS,
-            { name: '@mantine/core', importNames: ['Table'], message: 'Utiliser DataTable (components/data-table) : la trésorerie n’a pas de tableau fait à la main (la répartition est EntryLinesTable).' },
-          ],
+          paths: TREASURY_PATHS,
           patterns: [NO_RULE_FIELD, NO_API_CODE],
         },
       ],
@@ -1765,6 +1776,20 @@ export default defineConfig([
     // The other places where the « Rappels » of a task, a routine or an event are edited: their field (ItemReminders).
     files: ['src/features/tasks/components/TaskCreateForm.tsx', 'src/features/routines/components/RoutineSchedule.tsx', 'src/features/alarms/{components,hooks,lib}/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { paths: [...RESTRICTED_PATHS, ITEM_REMINDERS_PATH], patterns: [NO_RULE_FIELD, NO_API_CODE] }] },
+  },
+  {
+    // lib/ of a feature: pure computation (the options of a rule replace those of the blocks above, so they are
+    // repeated here, the treasury and the alarms with their own).
+    files: ['src/features/*/lib/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, FEATURE_LIB_PURE] }] },
+  },
+  {
+    files: ['src/features/treasury/lib/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: TREASURY_PATHS, patterns: [NO_RULE_FIELD, NO_API_CODE, FEATURE_LIB_PURE] }] },
+  },
+  {
+    files: ['src/features/alarms/lib/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { paths: [...RESTRICTED_PATHS, ITEM_REMINDERS_PATH], patterns: [NO_RULE_FIELD, NO_API_CODE, FEATURE_LIB_PURE] }] },
   },
   {
     // Several values of a cell are shown one under the other (StackedValues, StackedLines, the `values` of a column),

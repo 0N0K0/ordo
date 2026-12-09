@@ -10,7 +10,7 @@ import { execute, executeIn } from '../../../api/graphql-client';
 import { playRingtone } from '../../../lib/alarm-sound';
 import { claim, systemNotification, type RingLink } from '../../alarms/components/ringing';
 import { notifyInfo } from '../../../components/feedback/notify';
-import { switchWorkspace } from '../../workspaces/lib/switch';
+import { switchWorkspace } from '../../workspaces/api/switch';
 import { MAIL_CHECK_MS, onMailCheck } from '../lib/mail-check';
 import { taggedKey } from '../../../lib/tagged-key';
 

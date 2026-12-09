@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { ON_ERROR, toastCallbacks } from '../../../components/feedback/notify';
 
 import { useWorkspaceMutations, useWorkspaces, type NotificationSource, type Workspace, type WorkspaceKind } from '../api';
-import { switchWorkspace } from '../lib/switch';
+import { switchWorkspace } from '../api/switch';
 import { WorkspaceKindIcon } from './WorkspaceKindIcon';
 import { SettingsGrid } from '../../../components/settings/SettingsGrid';
 import { SettingsSection } from '../../../components/settings/SettingsSection';

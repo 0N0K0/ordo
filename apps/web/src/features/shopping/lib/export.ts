@@ -1,5 +1,5 @@
 import { shoppingCost, sumOf } from '@ordo/shared';
-import { postTablePdf, type PdfTableRow } from '../../../api/exports';
+import type { PdfTable, PdfTableRow } from '../../../lib/pdf-table';
 import type { ShoppingItem, ShoppingList } from '../api';
 import type { ShoppingRow } from './shopping-format';
 import * as fmt from '../../../lib/format';
@@ -51,13 +51,14 @@ export function shoppingText(list: ShoppingList, rows: ShoppingRow<ShoppingItem>
 }
 
 /**
- * Downloads a list as PDF (built by the API, as the tables of the app).
+ * A list as a PDF table (built by the API, as the tables of the app): the categories as a tree, the estimated total
+ * as subtitle.
  * @param {ShoppingList} list List.
  * @param {ShoppingRow<ShoppingItem>[]} tableRows Rows of the list (the categories as a tree).
  * @param {{ members: Map<string, string>, relations: Map<string, string> }} people Names by id.
- * @returns {Promise<void>}
+ * @returns {PdfTable} Table of the PDF.
  */
-export async function downloadShoppingPdf(list: ShoppingList, tableRows: ShoppingRow<ShoppingItem>[], people: { members: Map<string, string>; relations: Map<string, string> }): Promise<void> {
+export function shoppingPdfTable(list: ShoppingList, tableRows: ShoppingRow<ShoppingItem>[], people: { members: Map<string, string>; relations: Map<string, string> }): PdfTable {
   const total = shoppingTotal(list.items);
   const rows = tableRows.map((row): PdfTableRow => {
     if (row.kind === 'group') return { kind: 'group', depth: row.depth, cells: [row.label] };
@@ -69,11 +70,11 @@ export async function downloadShoppingPdf(list: ShoppingList, tableRows: Shoppin
       cells: [item.purchasedAt ? 'Oui' : '', item.label, fmt.quantity(item), peopleText(item, people), [item.note, item.url].filter(Boolean).join('\n'), cost !== null ? fmt.money(cost) : ''],
     };
   });
-  await postTablePdf({
+  return {
     title: list.label,
     subtitle: total ? `Total estimé : ${fmt.money(total)}` : '',
     columns: ['Acheté', 'Produit', 'Quantité', 'Bénéficiaires', 'Note', 'Prix estimé'],
     rows,
     align: ['left', 'left', 'right', 'left', 'left', 'right'],
-  });
+  };
 }

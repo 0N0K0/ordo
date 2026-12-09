@@ -1,5 +1,6 @@
 import { fileName } from '@ordo/shared';
 import { download } from '../lib/download';
+import type { PdfTable } from '../lib/pdf-table';
 import { apiFetch } from './api-fetch';
 import { GraphQLRequestError } from './graphql-client';
 
@@ -47,18 +48,11 @@ export async function postExport(path: string, body: unknown, filename: string, 
   download(await response.blob(), filename);
 }
 
-/** Row of a PDF table: a heading of a group, or a row of cells, indented by its depth. */
-export interface PdfTableRow {
-  kind: 'group' | 'row';
-  depth: number;
-  cells: string[];
-}
-
 /**
  * Downloads a table as PDF (built by the API): its title, its rows, each column aligned.
- * @param {{ title: string, subtitle?: string, columns: string[], rows: PdfTableRow[], align: ('left' | 'right')[] }} table Table.
+ * @param {PdfTable} table Table.
  * @returns {Promise<void>}
  */
-export function postTablePdf(table: { title: string; subtitle?: string; columns: string[]; rows: PdfTableRow[]; align: ('left' | 'right')[] }): Promise<void> {
+export function postTablePdf(table: PdfTable): Promise<void> {
   return postExport('/api/exports/table.pdf', table, fileName(table.title, 'pdf'));
 }

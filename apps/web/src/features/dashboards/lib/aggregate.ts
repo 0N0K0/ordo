@@ -20,10 +20,10 @@ import {
   joinedKey,
   type SeriesType,
   defaultChartConfig,
+  type WeekSpan,
 } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
 import { periodName, quarterName, relativePeriodName } from '../../../lib/periods';
-import { currentWeek } from '../../../api/current-week';
 import { collator, countOf } from '../../../lib/text';
 import { yearOfDay } from '../../../lib/dates';
 import { paletteColor } from '../../../lib/chart-colors';
@@ -192,13 +192,14 @@ export const none = (label: string): Key[] => [{ key: 'none', label, order: NONE
  * Bucket of a day: the day, the Monday of its week, the first of its month, quarter or year.
  * @param {string} day YYYY-MM-DD.
  * @param {ChartBucket} bucket Bucket.
+ * @param {WeekSpan} week Week of the workspace (`currentWeek`).
  * @returns {string} First day of the bucket.
  */
-export function bucketOf(day: string, bucket: ChartBucket): string {
+export function bucketOf(day: string, bucket: ChartBucket, week: WeekSpan): string {
   if (bucket === 'day') return day;
   if (bucket !== 'week') return calendarStart(bucket, day);
   // Weeks from the first day of those of the workspace (7 days each: buckets do not overlap).
-  return weekStartOf(day, currentWeek());
+  return weekStartOf(day, week);
 }
 
 /**
@@ -230,10 +231,11 @@ export function bucketLabel(start: string, bucket: ChartBucket): string {
  * First day and day after the last one of the period of a time axis, or nulls for everything.
  * @param {ChartConfig['period']} period Period.
  * @param {string} today Today in Paris.
+ * @param {WeekSpan} week Week of the workspace (`currentWeek`).
  * @returns {[string | null, string | null]} Range.
  */
-export function periodRange(period: ChartConfig['period'], today: string): [string | null, string | null] {
-  return calendarRange(period, today) ?? (period === 'all' ? [null, null] : filterPeriod(period, today, currentWeek()));
+export function periodRange(period: ChartConfig['period'], today: string, week: WeekSpan): [string | null, string | null] {
+  return calendarRange(period, today) ?? (period === 'all' ? [null, null] : filterPeriod(period, today, week));
 }
 
 const ROLLING_LABELS: Record<string, string> = {
@@ -282,11 +284,12 @@ function compareKeys(a: Key, b: Key): number {
  * @param {ChartRecord[]} records Records.
  * @param {ChartConfig} config Configuration.
  * @param {string} today Today in Paris (YYYY-MM-DD).
+ * @param {WeekSpan} week Week of the workspace (`currentWeek`).
  * @returns {ChartData} Data.
  */
-export function aggregate(records: ChartRecord[], config: ChartConfig, today: string): ChartData {
+export function aggregate(records: ChartRecord[], config: ChartConfig, today: string, week: WeekSpan): ChartData {
   const time = isTimeDimension(config.dimension);
-  const [from, to] = time ? periodRange(config.period, today) : [null, null];
+  const [from, to] = time ? periodRange(config.period, today, week) : [null, null];
   const axis = new Map<string, Key>();
   const seriesKeys = new Map<string, Key>();
   const cells = new Map<string, number>();
@@ -297,7 +300,7 @@ export function aggregate(records: ChartRecord[], config: ChartConfig, today: st
     if (time) {
       const day = record.day(config.dimension);
       if (!day || (from && day < from) || (to && day >= to)) continue;
-      const start = bucketOf(day, config.bucket);
+      const start = bucketOf(day, config.bucket, week);
       xs = [{ key: start, label: bucketLabel(start, config.bucket), order: start }];
     } else {
       xs = record.keys(config.dimension as ChartGroupDimension);
@@ -317,8 +320,8 @@ export function aggregate(records: ChartRecord[], config: ChartConfig, today: st
   // A time axis has every bucket of the period, empty ones included.
   if (time && axis.size > 0) {
     const starts = [...axis.keys()].sort();
-    const first = from ? bucketOf(from, config.bucket) : starts[0];
-    const last = to ? bucketOf(addDays(to, -1), config.bucket) : starts[starts.length - 1];
+    const first = from ? bucketOf(from, config.bucket, week) : starts[0];
+    const last = to ? bucketOf(addDays(to, -1), config.bucket, week) : starts[starts.length - 1];
     for (let start = first; start <= last; start = nextBucket(start, config.bucket)) {
       if (!axis.has(start))
         axis.set(start, {

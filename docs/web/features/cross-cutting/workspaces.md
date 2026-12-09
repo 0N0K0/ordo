@@ -15,6 +15,18 @@ Tous les fichiers de `apps/web/src/features/workspaces/` : requête des espaces,
 | `useActiveWorkspace()`                | `{ workspace, perso }` : l’espace affiché et s’il est personnel. Utilisé par toutes les vues qui diffèrent en PERSO (barre latérale, formulaires de projet, accueil, agenda, trésorerie, achats, tableaux de bord, bénéficiaires…).        |
 | `useWorkspaceMutations()`             | `{ create, update, setNotifications, setWeek, move, remove }` (`useInvalidatingMutation`) ; toutes invalident `workspacesQueryKey`, sauf `setWeek` qui invalide tout le cache (« cette semaine » change partout). `create` rend l’id créé. |
 
+### `api/switch.ts`
+
+Mémoire de l’espace de la fenêtre. Effets de bord au chargement du module : épingle les requêtes sur l’espace de la fenêtre (`sessionStorage`) dès la première requête, et remet le cookie sur cet espace quand la fenêtre reprend le focus ou redevient visible (`reclaimCookie`).
+
+| Export                       | Rôle                                                                                                                                                                                                                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rememberWorkspace(id)`      | Mémorise l’espace de la fenêtre (`sessionStorage` `ordo.workspace`), pose le cookie `ordo_workspace` (un an, `samesite=lax`, lu par l’API pour les liens et téléchargements) et épingle les requêtes (`pinWorkspace` de `api/graphql-client`). Appelé par `useWorkspaces`. |
+| Ouverture dans un espace (interne `askedWorkspace`, `WORKSPACE_PARAM` = `ordo-workspace`) | Une adresse `?ordo-workspace=<id>` (notification poussée ouverte app fermée, `public/push-sw.js`) : l’espace est mémorisé (`rememberWorkspace`) avant la première requête et le paramètre retiré de l’adresse. |
+| `switchWorkspace(id, path?)` | Ouvre un autre espace dans cette fenêtre seulement : mémorise puis recharge sur `path`, par défaut la même page vue depuis l’autre espace (`samePageElsewhere`). Utilisé par le sélecteur, la gestion, `ElsewhereNotifier`, `MailWatcher`, `CalendarItemPreview` (agenda, aperçu d’un évènement d’un autre espace).     |
+
+Internes : `COOKIE`, `WINDOW_KEY`, `windowWorkspace`, `setCookie`, `ITEM_PAGES` (pages d’un élément → page de leur liste : projet et client → accueil, document comptable → `/accounting`, liste d’achats → `/shopping`), `KEPT_PARAMS` (`tab` seulement), `samePageElsewhere`, `reclaimCookie`.
+
 ## `components/`
 
 ### `components/ElsewhereNotifier.tsx`
@@ -47,20 +59,6 @@ Tous les fichiers de `apps/web/src/features/workspaces/` : requête des espaces,
 ### `components/ProOnly.tsx`
 
 `ProOnly({ children })` : garde de route ; en PERSO, `PageMessage` « Indisponible dans un espace personnel ». Utilisé par `app/router.tsx` pour `/accounting`, `/accounting/imported/:id`, `/accounting/:id` et `/clients/:id`.
-
-## `lib/`
-
-### `lib/switch.ts`
-
-Mémoire de l’espace de la fenêtre. Effets de bord au chargement du module : épingle les requêtes sur l’espace de la fenêtre (`sessionStorage`) dès la première requête, et remet le cookie sur cet espace quand la fenêtre reprend le focus ou redevient visible (`reclaimCookie`).
-
-| Export                       | Rôle                                                                                                                                                                                                                                                                       |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rememberWorkspace(id)`      | Mémorise l’espace de la fenêtre (`sessionStorage` `ordo.workspace`), pose le cookie `ordo_workspace` (un an, `samesite=lax`, lu par l’API pour les liens et téléchargements) et épingle les requêtes (`pinWorkspace` de `api/graphql-client`). Appelé par `useWorkspaces`. |
-| Ouverture dans un espace (interne `askedWorkspace`, `WORKSPACE_PARAM` = `ordo-workspace`) | Une adresse `?ordo-workspace=<id>` (notification poussée ouverte app fermée, `public/push-sw.js`) : l’espace est mémorisé (`rememberWorkspace`) avant la première requête et le paramètre retiré de l’adresse. |
-| `switchWorkspace(id, path?)` | Ouvre un autre espace dans cette fenêtre seulement : mémorise puis recharge sur `path`, par défaut la même page vue depuis l’autre espace (`samePageElsewhere`). Utilisé par le sélecteur, la gestion, `ElsewhereNotifier`, `MailWatcher`, `CalendarItemPreview` (agenda, aperçu d’un évènement d’un autre espace).     |
-
-Internes : `COOKIE`, `WINDOW_KEY`, `windowWorkspace`, `setCookie`, `ITEM_PAGES` (pages d’un élément → page de leur liste : projet et client → accueil, document comptable → `/accounting`, liste d’achats → `/shopping`), `KEPT_PARAMS` (`tab` seulement), `samePageElsewhere`, `reclaimCookie`.
 
 ## `pages/`
 

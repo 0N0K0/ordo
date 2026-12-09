@@ -46,6 +46,13 @@ Documents GraphQL (fragment `CalendarEventOccurrenceFields`, requêtes `WorkSche
 
 Interne : `fetchCategories`, `occurrencesOf(data, includeArchived)` (filtre des archivées via `archivedIds`/`unarchived`), `useCalendarMutation`.
 
+### `api/calendar-pdf.ts`
+
+Téléchargement des PDF de l’agenda (construits par l’API à partir des éléments calculés par `pdfItems` de `lib/calendar-pdf.ts`) :
+
+- `downloadCalendarPdf(view)` : `postExport('/api/exports/calendar.pdf', …)` (titre = la période, sans sous-titre), fichier « Agenda — <titre>.pdf ». Utilisé par `CalendarPage`.
+- `downloadTypicalWeeksPdf({ title, weeks })` : `postExport('/api/exports/typical-weeks.pdf', …)` : la période en mois (`fmt.monthPeriod` : « de septembre 2026 à juin 2027 ») et chaque semaine type (`name`, `monday` de sa première semaine, `items` de `pdfItems`), fichier « Semaines types — <période>.pdf ». Utilisé par `TypicalWeeksPanel`.
+
 ## pages
 
 ### `pages/CalendarPage.tsx`
@@ -353,11 +360,10 @@ Utilisés par `ScheduleSettings`.
 
 ### `lib/calendar-pdf.ts`
 
+- `PdfItem` (interface) : un élément tel que le PDF le dessine (sorti de `pdfItems`, envoyé par `downloadCalendarPdf` et `downloadTypicalWeeksPdf`).
 - `SlotPrint` (interface) : comment un créneau, une éphéméride ou un anniversaire s’imprime, posé là où l’agenda construit son aspect (`extendedProps.print`) : `legend` (nom de son type), `color`, `pattern` (`SlotPattern`), `opacity` (`planned` : heures de travail et bandeaux, `typed` : fond d’un type, `full` : fines lignes, créneaux en cours de modification, anniversaires), `archived`. Écrit par `slotLook` et `birthdayEvents`.
 - `pdfItems(items, classes)` : éléments FullCalendar en éléments du PDF, d'après les classes du module CSS de l'agenda (`closed`, `archived`, `deadline`, `calendarStripe`) : les éléments archivés hors créneaux, classe `archived`, estompés par `--onoko-muted-opacity` et grisés par `grayed(color, ARCHIVED_GRAYSCALE)`, comme le filtre de l’écran ; les barrés (`closed`) estompés par `--onoko-muted-opacity` aussi ; un évènement « Libre » (fond transparent) en contour seul dans sa couleur (`outline`) ; le liseré à la couleur du calendrier (plusieurs calendriers, `calendarStripe` : `edge`) ; l'échéance d'une tâche en pointillés (`deadline` : `dotted`) ; chacun dans son aspect `CalendarPdfKind` (`PDF_KIND` : évènements, calendriers abonnés et anniversaires en `event`, tâches et routines en `task`, chronos en `time`, trajets en `travel`, bandeaux et créneaux en cours de modification en `slot`, un élément `display: 'background'` en `background`, ou en `line` quand il a une voie `slotLane`) ; dates à l’heure de Paris (`parisParts`, `parisDay` ; un jour ou une date-heure sans fuseau, déjà de Paris, gardé tel quel), fins journée entière incluses, couleurs résolues (celle de `print`, sinon fond pour `event`, `slot`, `background`, `line`, bordure pour les autres ; une couleur translucide posée sur blanc) ; avec `print` : `legend`, `pattern`, `opacity` (les jetons `--onoko-planned-opacity`, `--onoko-planned-typed-opacity` de la page, multipliés par `--onoko-muted-opacity` pour un archivé), et `lane`, `column`, `columns` ; `lines` (`itemLines` de `extendedProps.lines` : les champs choisis pour l’encart, aucun sinon).
-- `downloadCalendarPdf(view)` : `postExport('/api/exports/calendar.pdf', …)` (titre = la période, sans sous-titre), fichier « Agenda — <titre>.pdf ».
-- `downloadTypicalWeeksPdf({ title, weeks })` : `postExport('/api/exports/typical-weeks.pdf', …)` : la période en mois (`fmt.monthPeriod` : « de septembre 2026 à juin 2027 ») et chaque semaine type (`name`, `monday` de sa première semaine, `items` de `pdfItems`), fichier « Semaines types — <période>.pdf ». Utilisé par `TypicalWeeksPanel`.
-- Internes : `PDF_KIND`, `FALLBACK_COLOR` (couleur de chaque aspect quand celle de l’élément ne se lit pas), `PRINT_OPACITY`, `MUTED_OPACITY`, type `PdfItem`, `hexColor(color, fallback)` (couleur CSS calculée en `#rrggbb`, une couleur translucide posée sur blanc), `tokenOpacity({ token, fallback })`, `printOpacities()` (les trois jetons lus une fois par export, type `PrintOpacities`), `printOpacity(print, opacities)`, `ARCHIVED_GRAYSCALE`, `grayed(hex, amount)`, `wholeNumber(value, fallback)`, `WALL_TIME`, `parisDateTime(value)`.
+- Internes : `PDF_KIND`, `FALLBACK_COLOR` (couleur de chaque aspect quand celle de l’élément ne se lit pas), `PRINT_OPACITY`, `MUTED_OPACITY`, `hexColor(color, fallback)` (couleur CSS calculée en `#rrggbb`, une couleur translucide posée sur blanc), `tokenOpacity({ token, fallback })`, `printOpacities()` (les trois jetons lus une fois par export, type `PrintOpacities`), `printOpacity(print, opacities)`, `ARCHIVED_GRAYSCALE`, `grayed(hex, amount)`, `wholeNumber(value, fallback)`, `WALL_TIME`, `parisDateTime(value)`.
 
 ### `lib/block-fields.ts`
 

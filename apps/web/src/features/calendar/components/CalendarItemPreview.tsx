@@ -21,7 +21,7 @@ import { useTaskComments } from '../../tasks/api';
 import { TaskComments } from '../../tasks/components/TaskComments';
 import { TaskDoneButton } from '../../tasks/components/TaskDoneButton';
 import { taskNumber, useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
-import { switchWorkspace } from '../../workspaces/lib/switch';
+import { switchWorkspace } from '../../workspaces/api/switch';
 import { useCalendars } from '../api';
 import { useCachedOccurrence } from '../hooks/use-cached-occurrence';
 import { usePreviewResources } from '../hooks/use-preview-resources';

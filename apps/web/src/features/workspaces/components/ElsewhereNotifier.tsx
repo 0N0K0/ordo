@@ -9,7 +9,7 @@ import { ringBirthdayReminders, ringEphemerisReminders } from '../../alarms/comp
 import { fetchCalendarEvents, type EventOccurrence } from '../../calendar/api';
 import { MailWatcher } from '../../mail/components/MailWatcher';
 import { useWorkspaces, type Workspace } from '../api';
-import { switchWorkspace } from '../lib/switch';
+import { switchWorkspace } from '../api/switch';
 import { alarmTarget } from '../../alarms/lib/alarm-labels';
 
 const ElsewhereAlarmsDocument = graphql(`

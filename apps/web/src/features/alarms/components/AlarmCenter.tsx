@@ -11,7 +11,7 @@ import { configureRinging, loadRings, refreshRestoredRings, type KeptRing } from
 import { listenToPushes } from '../lib/push';
 import { useMe } from '../../auth/api';
 import { useWorkspaces } from '../../workspaces/api';
-import { switchWorkspace } from '../../workspaces/lib/switch';
+import { switchWorkspace } from '../../workspaces/api/switch';
 import { unlockAudioOnGesture } from '../../../lib/alarm-sound';
 import { dueAlarms, ringAlarm, ringReminders, ringTaskReminders, type RingLink } from './ring';
 import { markDoneAction, ringRoutineReminders } from './ring-routines';

@@ -81,8 +81,8 @@ export function switchWorkspace(id: string, path = samePageElsewhere()): void {
 }
 
 /**
- * Parameter of an address opening the app in a workspace (a pushed notification opened while the app was closed, lot
- * 17c: `public/push-sw.js`); taken off the address once read.
+ * Parameter of an address opening the app in a workspace (a pushed notification opened while the app was closed:
+ * `public/push-sw.js`); taken off the address once read.
  */
 const WORKSPACE_PARAM = 'ordo-workspace';
 

@@ -13,7 +13,7 @@ DashboardsPage / ProjectPage (onglet overview)
    │                          └─ datasets (datasetParts, mergeDatasets) ── aggregate
    ├─ ChartEditor ── SourceFilters, CalendarPeriodPicker, DatasetsEditor, ChartView
    ├─ TransferChartForm
-   └─ ImageExportForm ── chart-image (chartPng, downloadChartsPdf), chart-table
+   └─ ImageExportForm ── chart-image (chartPng), chart-table, api/exports (downloadChartsPdf, downloadChartTablePdf)
 ```
 
 ## api/
@@ -32,6 +32,13 @@ DashboardsPage / ProjectPage (onglet overview)
 | `useDashboardMutations()`               | Objet de mutations : `create`, `rename`, `remove`, `move` (optimiste), `createChart`, `updateChart` (les champs changés : titre, configuration, largeur ; le graphique rendu écrit dans les tableaux qui le tiennent, rien de rechargé), `duplicateChart`, `transferChart`, `removeChart`, `moveChart` (optimiste).                       |
 
 Internes : documents GraphQL `SprintTaskStatusesDocument`, `DashboardsDocument`, `CreateDashboard`, `RenameDashboard`, `DeleteDashboard`, `MoveDashboard`, `CreateChart`, `UpdateChart`, `DuplicateChart`, `TransferChart`, `DeleteChart`, `MoveChart` ; `useDashboardMutation(fn)` (mutation qui invalide `dashboardsKey`, via `useInvalidatingMutation`) ; `interface ChartValues` (`label`, `config`, `wide`) ; `useMoveDashboard()` et `useMoveChart()` (réordonnent le cache aussitôt avec `moveToIndex`).
+
+### `api/exports.ts`
+
+Téléchargements des graphiques, construits par l’API (le contenu est calculé dans `lib/`) :
+
+- `downloadChartTablePdf(table, title, subtitle)` : PDF du tableau des données (`postTablePdf` de `chartPdfTable`, route `table.pdf`). Utilisé par `DashboardBoard`.
+- `downloadChartsPdf(input)` : envoie les images (`chartPng`) à `/api/exports/charts.pdf` (`postExport`) et télécharge le PDF. Utilisé par `DashboardBoard`.
 
 ## pages/
 
@@ -144,12 +151,12 @@ Données d’un graphique (`ChartScope` : la portée du tableau, `projectId`).
 | `interface Key`                     | Valeur d’un champ (clé, libellé, ordre, couleur).                                                                 |
 | `interface ChartRecord`             | Ce que l’agrégation demande d’un élément : `day`, `keys`, `value`.                                                |
 | `none(label)`                       | Valeur « aucune » (grise, triée en dernier).                                                                      |
-| `bucketOf(day, bucket)`             | Premier jour de la tranche (semaine depuis le premier jour de semaine de l’espace, `currentWeek`).                |
+| `bucketOf(day, bucket, week)`       | Premier jour de la tranche (semaine depuis le premier jour de la semaine de l’espace `week`, reçue de `useChartData` qui la lit par `currentWeek`). |
 | `nextBucket(start, bucket)`         | Tranche suivante.                                                                                                 |
 | `bucketLabel(start, bucket)`        | « 3 nov. », « sem. 3 nov. », « nov. 2026 », « T4 2026 », « 2026 ».                                                |
-| `periodRange(period, today)`        | Bornes `[début, fin[` d’une période (calendaire, glissante via `filterPeriod`, ou nulles pour « all »).           |
+| `periodRange(period, today, week)`  | Bornes `[début, fin[` d’une période (calendaire, glissante via `filterPeriod` avec la semaine de l’espace, ou nulles pour « all »). |
 | `periodLabel(period)`               | Nom d’une période (« 12 derniers mois », « Ce mois-ci », « mars 2026 »…).                                         |
-| `aggregate(records, config, today)` | Répartit les éléments sur l’axe et les séries, mesure, cumule, complète les tranches vides ; produit `ChartData` (une série ou une part sans couleur prend `paletteColor` de son rang, `lib/chart-colors`). |
+| `aggregate(records, config, today, week)` | Répartit les éléments sur l’axe et les séries, mesure, cumule, complète les tranches vides ; produit `ChartData` (une série ou une part sans couleur prend `paletteColor` de son rang, `lib/chart-colors`). |
 | `calendarParts(period)`             | Échelle et ancre d’une période calendaire (année courante pour une période glissante).                            |
 
 Internes : `SERIES_NAMES` (nom de la série unique par mesure), `NONE_ORDER`, `ROLLING_LABELS`, `compareKeys`.
@@ -178,7 +185,7 @@ Internes : `interface DatasetPart`, `compare(kind, a, b)`.
 | Export                                                    | Rôle                                                                                                                                  |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `interface SprintView`                                    | Tâches telles qu’à la fin des sprints terminés (correspondances, statuts, tâches en plus).                                            |
-| `taskChartData(tasks, config, context, today, bySprint?)` | Données d’un graphique de tâches (burndown à part) ; par sprint, une entrée par sprint correspondant avec le statut de fin de sprint. |
+| `taskChartData(tasks, config, context, today, week, bySprint?)` | Données d’un graphique de tâches (burndown à part) ; par sprint, une entrée par sprint correspondant avec le statut de fin de sprint. |
 
 Internes : `CATEGORY_LABELS`, `taskDay`, `groupKeys` (valeurs de chaque champ), `valueOf` (1, `leafEffort`, heures suivies), `burndown`.
 
@@ -186,8 +193,8 @@ Internes : `CATEGORY_LABELS`, `taskDay`, `groupKeys` (valeurs de chaque champ), 
 
 | Export                                                                     | Rôle                                                                                                                                             |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `documentChartData(documents, imported, config, context, projects, today)` | Données d’un graphique de facturation.                                                                                                           |
-| `treasuryChartData(input)`                                                 | Données d’un graphique de trésorerie (mouvements réels et attendus, ventilation, compensation des liés part par part, `linkedEntryParts` de `@ordo/shared` ; les attendus par contexte, d’après les `parts` de la projection ; le non réparti sans contexte ; un mouvement entier dans son contexte ; une part dans chacune de ses catégories ; filtre de catégories par ids, sous-catégories comprises ; détail d’une catégorie) ; délègue le solde à `balanceChartData`. |
+| `documentChartData(documents, imported, config, context, projects, today, week)` | Données d’un graphique de facturation.                                                                                                           |
+| `treasuryChartData(input)`                                                 | Données d’un graphique de trésorerie (`input.today`, `input.week` : la semaine de l’espace) (mouvements réels et attendus, ventilation, compensation des liés part par part, `linkedEntryParts` de `@ordo/shared` ; les attendus par contexte, d’après les `parts` de la projection ; le non réparti sans contexte ; un mouvement entier dans son contexte ; une part dans chacune de ses catégories ; filtre de catégories par ids, sous-catégories comprises ; détail d’une catégorie) ; délègue le solde à `balanceChartData`. |
 | `categoryDetailKeys(categoryIds, detailId, paths)`                         | Valeur du champ « Détail d’une catégorie » d’une part qui a la catégorie détaillée : la combinaison de ses autres catégories (chemins triés joints par « + », clé `categorySetKey`), « [catégorie] seul » sans autre. Utilisé par `treasuryChartData`. |
 
 Internes : `TYPE_ORDER`, `TYPE_COLORS`, `PROJECTION_KINDS`, `interface ChartDocument`, `paymentKeys`, `chartDocuments` (filtres et portée), `interface ChartMovement`, `balanceChartData` (solde par tranche, Réel / Prévu).
@@ -198,9 +205,8 @@ Internes : `TYPE_ORDER`, `TYPE_COLORS`, `PROJECTION_KINDS`, `interface ChartDocu
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `chartTable(data, config)`                      | Tableau des données (axe, séries ou parts), avec ligne de total quand elle a du sens (pas de cumul, de solde, de burndown ni de pourcentage). |
 | `downloadChartCsv(table, title)`                | CSV (via `downloadCsv` de `lib/download`).                                                                                                    |
-| `downloadChartTablePdf(table, title, subtitle)` | PDF du tableau via `postTablePdf` (route `table.pdf`).                                                                                        |
-
-Interne : `interface ChartTable`.
+| `chartPdfTable(table, title, subtitle)`         | Le tableau tel que le PDF le montre (`PdfTable` de `lib/pdf-table`) : montants en euros, ratios en pourcentage, total. Envoyé par `downloadChartTablePdf` (`api/exports.ts`). |
+| `ChartTable` (interface)                        | Tableau des données : colonnes, lignes brutes, colonnes en pourcentage, total, montants. |
 
 ### `lib/chart-image.ts`
 
@@ -209,7 +215,6 @@ Interne : `interface ChartTable`.
 | `type ExportScheme`                            | `current`, `light` ou `dark`.                                                                                                                                                         |
 | `chartSizeFor(frame, legendItems)`             | Taille de dessin pour qu’une image remplisse un cadre donné (titre et légende compris).                                                                                               |
 | `chartPng(container, title, legend, options?)` | PNG d’un graphique dessiné : copie le SVG avec ses styles calculés (dans le schéma demandé, sans repeindre la page), dessine titre, graphique et légende sur un canvas à l’échelle 2. |
-| `downloadChartsPdf(input)`                     | Envoie les images à `/api/exports/charts.pdf` (`postExport`) et télécharge le PDF.                                                                                                    |
 
 Internes : `STYLES`, `SCALE`, `PAD`, `TITLE_HEIGHT`, `LEGEND_LINE`, `resolveColor`, `loadImage`, `withScheme`.
 

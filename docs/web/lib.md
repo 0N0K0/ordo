@@ -136,6 +136,11 @@ La banque de sonneries, générées en Web Audio, sans fichier (une brique commu
 
 Les téléchargements qui appellent l’API (`fetchDownload`, `postExport`, `postTablePdf`) sont dans `api/exports.ts` ([Appels de l’API](api.md#exportsts)).
 
+### `pdf-table.ts`
+
+- `PdfTableRow` (interface) : ligne d’un tableau PDF, un titre de groupe ou une ligne de cellules, en retrait selon sa profondeur.
+- `PdfTable` (interface) : tableau que l’API met en PDF (`postTablePdf`) : titre, sous-titre, colonnes, lignes, alignement de chaque colonne. Calculé par `chartPdfTable` (tableaux de bord) et `shoppingPdfTable` (achats).
+
 ## Texte, liens, ensembles
 
 - `text.ts` : réexports de `@ordo/shared` (seul chemin pour `collator` et `normalize`) : `collator`, `countOf`, `countWith`, `elides`, `ellipsis`, `fitName`, `nameKey`, `normalize`, `plural`, `sameName` ; et `removedLinksNote(count)` : fin du message d’un changement de projet qui a retiré des liens, « 2 liens retirés. » (rien sans lien), pour les tâches transférées et les routines déplacées (venu de `features/tasks/lib/bulk-label.ts`). Voir [Partagé : core](../shared/cross-cutting/core.md) et [Noms](../business-rules/cross-cutting/naming.md).

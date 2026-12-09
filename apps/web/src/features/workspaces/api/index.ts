@@ -4,7 +4,7 @@ import { workspacesQueryKey } from '../../../api/query-keys';
 import { graphql } from '../../../graphql';
 import type { NotificationSource, WorkspaceKind, WorkspacesQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
-import { rememberWorkspace } from '../lib/switch';
+import { rememberWorkspace } from './switch';
 
 export type Workspace = WorkspacesQuery['workspaces'][number];
 export type { NotificationSource, WorkspaceKind };
