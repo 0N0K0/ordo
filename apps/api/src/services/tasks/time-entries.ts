@@ -495,6 +495,20 @@ export async function deleteTimeEntry(id: string): Promise<void> {
 }
 
 /**
+ * Condition of the times deleted with projects (`releaseProjectTime`): theirs, not billed, with no routine, task nor
+ * event; the other times of the projects stay, without project.
+ * @param {string[]} projectIds Projects deleted.
+ * @returns {Prisma.TimeEntryWhereInput} Prisma `where`.
+ */
+export const projectTimeGoneWhere = (projectIds: string[]): Prisma.TimeEntryWhereInput => ({
+  projectId: { in: projectIds },
+  documentId: null,
+  routines: { none: {} },
+  events: { none: {} },
+  tasks: { none: {} },
+});
+
+/**
  * Keeps the time spent in projects about to be deleted: it leaves them, without project, with its
  * routines, tasks and events. Only the time left with nothing at all (no routine, no task, no event) is deleted: a
  * time has at least a project, a task, a routine or an event. A billed time is never deleted (it is part of its
@@ -503,9 +517,8 @@ export async function deleteTimeEntry(id: string): Promise<void> {
  * @returns {Promise<void>}
  */
 export async function releaseProjectTime(projectIds: string[]): Promise<void> {
-  const inProjects = { projectId: { in: projectIds } };
-  await prisma.timeEntry.deleteMany({ where: { ...inProjects, documentId: null, routines: { none: {} }, events: { none: {} }, tasks: { none: {} } } });
-  await prisma.timeEntry.updateMany({ where: inProjects, data: { projectId: null } });
+  await prisma.timeEntry.deleteMany({ where: projectTimeGoneWhere(projectIds) });
+  await prisma.timeEntry.updateMany({ where: { projectId: { in: projectIds } }, data: { projectId: null } });
 }
 
 /** Occurrences of an event about to be deleted: all of them, one (`on`), or it and the following ones (`from`). */

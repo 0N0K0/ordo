@@ -110,3 +110,14 @@ export const mailSearchResultsKey = [...mailQueryKey, 'search-results'];
  * boxes read to find them, so reloaded only by what moves a mail out of a box or back, or changes a copy.
  */
 export const keptMailsKey = ['mail-kept'] as const;
+
+/** Key of the clients, projects, categories and statuses (`useProjectTree`). */
+export const projectTreeQueryKey = ['workspace'] as const;
+
+/**
+ * Cache key of what a deletion of projects takes with them, out of the project tree (`projectTreeQueryKey`): the
+ * refresh of the tree after the deletion never counts again on projects gone.
+ * @param {{ projectId: string } | { clientId: string } | null} target Project, or client whose projects are deleted.
+ * @returns {QueryKey} Key.
+ */
+export const projectLossesQueryKey = (target: { projectId: string } | { clientId: string } | null): QueryKey => ['project-losses', target];

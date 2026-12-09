@@ -10,7 +10,7 @@ import { findOrNotFound } from '../core/lookup';
 import { assertDateRange } from '../core/date-range';
 import { connectIds } from '../core/relations';
 import { releaseProjectTasks } from '../tasks/tasks';
-import { releaseProjectTime } from '../tasks/time-entries';
+import { projectTimeGoneWhere, releaseProjectTime } from '../tasks/time-entries';
 import { automated } from '../tasks/task-automation-engine';
 
 /** Minimal project shape used to reason about the tree. */
@@ -390,6 +390,98 @@ export const deleteProject = automated(async function deleteProject(id: string):
   await prisma.project.delete({ where: { id } });
   await deleteOrphanIcons(iconIds);
 });
+
+/**
+ * What the deletion of projects takes with them and what leaves them, counted for its confirmation (`releaseProjects`
+ * and the database cascades). Deleted with them: their milestones, sprints, GitHub links, views, dashboards, resources,
+ * mail copies, the times left with nothing attached (not billed) and the comments of those times. Left without
+ * project: their tasks, their other times, routines, events, alarms, sheets, accounting documents (imported ones
+ * included), treasury entries (the entry or one of its lines in a project) and scheduled mails.
+ */
+export interface ProjectLosses {
+  milestones: number;
+  sprints: number;
+  githubLinks: number;
+  views: number;
+  dashboards: number;
+  resources: number;
+  mails: number;
+  times: number;
+  comments: number;
+  tasks: number;
+  keptTimes: number;
+  routines: number;
+  events: number;
+  alarms: number;
+  sheets: number;
+  documents: number;
+  treasuryEntries: number;
+  scheduledMails: number;
+}
+
+/**
+ * Counts what the deletion of projects takes with them and what leaves them (see `ProjectLosses`).
+ * @param {string[]} projectIds Projects deleted (a project and its sub-projects, or the projects of a client).
+ * @returns {Promise<ProjectLosses>} Numbers.
+ */
+export async function projectLosses(projectIds: string[]): Promise<ProjectLosses> {
+  const inProjects = { projectId: { in: projectIds } };
+  const timesGone = projectTimeGoneWhere(projectIds);
+  const [milestones, sprints, githubLinks, views, dashboards, resources, mails, times, comments, tasks, allTimes, routines, events, alarms, sheets, documents, imported, treasuryEntries, scheduledMails] =
+    await Promise.all([
+      prisma.milestone.count({ where: inProjects }),
+      prisma.sprint.count({ where: inProjects }),
+      prisma.githubProjectLink.count({ where: inProjects }),
+      prisma.taskView.count({ where: inProjects }),
+      prisma.dashboard.count({ where: inProjects }),
+      prisma.projectResource.count({ where: inProjects }),
+      prisma.mailMessage.count({ where: inProjects }),
+      prisma.timeEntry.count({ where: timesGone }),
+      prisma.comment.count({ where: { timeEntry: { is: timesGone } } }),
+      prisma.task.count({ where: inProjects }),
+      prisma.timeEntry.count({ where: inProjects }),
+      prisma.routine.count({ where: inProjects }),
+      prisma.calendarEvent.count({ where: inProjects }),
+      prisma.alarm.count({ where: inProjects }),
+      prisma.sheet.count({ where: inProjects }),
+      prisma.accountingDocument.count({ where: inProjects }),
+      prisma.importedDocument.count({ where: inProjects }),
+      // A split entry leaves the project by one of its lines too.
+      prisma.treasuryEntry.count({ where: { OR: [inProjects, { lines: { some: inProjects } }] } }),
+      prisma.scheduledMail.count({ where: inProjects }),
+    ]);
+  return {
+    milestones,
+    sprints,
+    githubLinks,
+    views,
+    dashboards,
+    resources,
+    mails,
+    times,
+    comments,
+    tasks,
+    keptTimes: allTimes - times,
+    routines,
+    events,
+    alarms,
+    sheets,
+    documents: documents + imported,
+    treasuryEntries,
+    scheduledMails,
+  };
+}
+
+/**
+ * What the deletion of a project takes with it and its sub-projects, and what leaves them (`projectLosses`).
+ * @param {string} id Project id.
+ * @returns {Promise<ProjectLosses>} Numbers.
+ */
+export async function projectDeletionLosses(id: string): Promise<ProjectLosses> {
+  await findProject(id);
+  const tree = await ProjectTree.load();
+  return projectLosses([id, ...tree.descendants(id).map((descendant) => descendant.id)]);
+}
 
 /**
  * Moves a project (not an archived one), with its sub-projects, to an index under a parent project (not archived) or at

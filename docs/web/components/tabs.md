@@ -54,7 +54,7 @@ Utilisé par `accounting`, `calendar`, `projects`.
 
 `SortableTabs` — barre d’onglets réordonnés par glisser-déposer, l’onglet sélectionné portant son menu, suivie du bouton d’ajout (quand il est donné).
 
-- Props : `items` (`{ id }`), `value`, `onChange(id)`, `onMove(id, index)`, `label(item)`, `leftSection?(item)` (avatar, étoile du défaut…), `name(item)` (pour « Actions de … »), `actions(item)` (premières entrées du menu), `onDelete?(item)`, `deleteDisabled?(item)`, `add?` (`{ label, onClick }` ou `{ label, menu }` : un clic ou un menu des façons d’ajouter ; absent : pas de bouton, rien ne s’ajoute), `ref?` (la barre, dont la hauteur est publiée).
+- Props : `items` (`{ id }`), `value`, `onChange(id)`, `onMove(id, index)`, `label(item)`, `leftSection?(item)` (avatar, punaise de la vue par défaut…), `name(item)` (pour « Actions de … »), `actions(item)` (premières entrées du menu), `onDelete?(item)`, `deleteDisabled?(item)`, `add?` (`{ label, onClick }` ou `{ label, menu }` : un clic ou un menu des façons d’ajouter ; absent : pas de bouton, rien ne s’ajoute), `ref?` (la barre, dont la hauteur est publiée).
 - Menu de l’onglet sélectionné (`ActionsMenu` imbriqué) : les `actions`, puis « Déplacer à gauche » / « Déplacer à droite » (désactivés aux bouts), puis « Supprimer » (danger, désactivable).
 - Glisser au pointeur seulement (`SortableArea` `layout="row"` `pointerOnly`) : les onglets gardent leur navigation clavier, et leur menu les déplace au clavier. Le glisser est horizontal uniquement (`y: 0`).
 - `SortableTab` (interne) — un `Tabs.Tab` avec `useSortable` ; un clic le sélectionne toujours (le glisser démarre après quelques pixels).

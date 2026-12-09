@@ -1,10 +1,10 @@
+import { Tooltip } from '@mantine/core';
 import { SortableTabs } from '../../tabs/SortableTabs';
 import { confirmDestructive } from '../../dialogs/confirm-destructive';
 import { openLabelForm } from '../../dialogs/open-label-form';
 
 import { viewLabelSchema } from '@ordo/shared';
-// eslint-disable-next-line no-restricted-syntax -- the star of the default view, not a favourite.
-import { ArrowCounterClockwiseIcon, FloppyDiskIcon, PencilSimpleIcon, StarIcon } from '@phosphor-icons/react';
+import { ArrowCounterClockwiseIcon, FloppyDiskIcon, PencilSimpleIcon, PushPinIcon } from '@phosphor-icons/react';
 import { duplicateRowsAction, rowMenuEntry } from '../selection/selection-actions';
 import type { SavedView, SavedViewsState } from './use-saved-views';
 import { usePublishedHeight } from '../../../hooks/use-published-height';
@@ -20,6 +20,18 @@ import { UnsavedIndicator, UNSAVED_CHANGES } from './UnsavedIndicator';
  */
 function promptLabel(title: string, initial: string, submitLabel: string, onSubmit: (name: string) => void): void {
   openLabelForm(title, { initial, fieldLabel: 'Libellé de la vue', schema: viewLabelSchema, submitLabel, onSubmit });
+}
+
+/**
+ * Filled pin on the tab of the default view, named in its tooltip (the star is kept for favourites).
+ * @returns {JSX.Element} Icon.
+ */
+function DefaultViewPin() {
+  return (
+    <Tooltip label="Vue par défaut">
+      <PushPinIcon weight="fill" aria-label="Vue par défaut" />
+    </Tooltip>
+  );
 }
 
 /** Words of the deletion of a view: what its configuration holds, what stays untouched. */
@@ -68,7 +80,7 @@ export function ViewTabs<C>({ state, about = TABLE_VIEW_WORDS }: { state: SavedV
       onChange={state.select}
       onMove={state.move}
       name={(view) => view.label}
-      leftSection={(view) => (view.isDefault ? <StarIcon weight="fill" aria-label="Vue par défaut" /> : undefined)}
+      leftSection={(view) => (view.isDefault ? <DefaultViewPin /> : undefined)}
       label={(view) => (
         <UnsavedIndicator dirty={view.id === current?.id && dirty} offset={-4}>
           {view.label}
@@ -81,7 +93,7 @@ export function ViewTabs<C>({ state, about = TABLE_VIEW_WORDS }: { state: SavedV
         dirty && 'divider',
         { label: 'Renommer', icon: <PencilSimpleIcon aria-hidden />, onClick: () => promptLabel('Renommer la vue', view.label, 'Renommer', (name) => state.rename(view.id, name)) },
         rowMenuEntry(duplicateRowsAction([view], state.duplicate)),
-        !view.isDefault && { label: 'Définir par défaut', icon: <StarIcon aria-hidden />, onClick: () => state.setDefault(view) },
+        !view.isDefault && { label: 'Définir par défaut', icon: <PushPinIcon aria-hidden />, onClick: () => state.setDefault(view) },
       ]}
       onDelete={confirmDelete}
       deleteDisabled={() => views.length === 1}

@@ -1,5 +1,6 @@
 import { monthOfYear, yearOfDay } from './days';
 import { twoDigits } from '../core/numbers';
+import { elides } from '../core/text';
 
 /** Names of the months, January first: « janvier », « février »… */
 export const MONTH_LABELS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'] as const;
@@ -14,7 +15,7 @@ export const monthOptions: { value: string; label: string }[] = MONTH_LABELS.map
  */
 export function ofMonth(month: number): string {
   const name = MONTH_LABELS[month - 1];
-  return /^[aeiou]/.test(name) ? `d’${name}` : `de ${name}`;
+  return elides(name) ? `d’${name}` : `de ${name}`;
 }
 
 /**

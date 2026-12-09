@@ -8,7 +8,7 @@ import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
 import { requirePro } from '../workspaces/workspaces';
 import { findOrNotFound } from '../core/lookup';
-import { releaseProjects } from './projects';
+import { projectLosses, releaseProjects, type ProjectLosses } from './projects';
 import { automated } from '../tasks/task-automation-engine';
 
 /**
@@ -146,6 +146,18 @@ export const deleteClient = automated(async function deleteClient(id: string, de
   ]);
   await deleteOrphanIcons([client.iconId]);
 });
+
+/**
+ * What the deletion of a client with its projects takes with them and what leaves them (`projectLosses`).
+ * @param {string} id Client id.
+ * @returns {Promise<ProjectLosses>} Numbers.
+ */
+export async function clientProjectsLosses(id: string): Promise<ProjectLosses> {
+  await findClient(id);
+  // Sub-projects carry the client of their tree.
+  const projects = await prisma.project.findMany({ where: { clientId: id }, select: { id: true } });
+  return projectLosses(projects.map((project) => project.id));
+}
 
 /**
  * Moves a client to a new index among the active clients.

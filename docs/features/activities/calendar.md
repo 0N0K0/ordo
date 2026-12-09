@@ -8,7 +8,7 @@ Route `PAGES.calendar.path` = `/calendar`, composant `CalendarPage`. L’adresse
 
 ### Vues de l’agenda
 
-Comme les tableaux ([Tableau de données](../../web/components/data-table.md#les-vues-enregistrées)), l’agenda a des vues enregistrées, en onglets au-dessus de la barre d’outils (`ViewTabs`, réordonnables par glisser-déposer, étoile sur la vue par défaut), enregistrées comme celles des tableaux (vues `TABLE` de clé `calendar`, configuration `CalendarViewConfig` de `@ordo/shared`, validée par l’API). Une vue enregistre :
+Comme les tableaux ([Tableau de données](../../web/components/data-table.md#les-vues-enregistrées)), l’agenda a des vues enregistrées, en onglets au-dessus de la barre d’outils (`ViewTabs`, réordonnables par glisser-déposer, punaise sur la vue par défaut), enregistrées comme celles des tableaux (vues `TABLE` de clé `calendar`, configuration `CalendarViewConfig` de `@ordo/shared`, validée par l’API). Une vue enregistre :
 
 - son affichage : « Mois », « Semaine » ou « Jour », « Par 5 minutes » et les champs des encarts (« Dans les encarts (semaine, jour) ») ;
 - ce qu’elle montre : les calendriers et les créneaux / éphémérides cochés, « Aussi dans l’agenda » (tâches, routines, créneaux et éphémérides, chronos) et « Afficher les archivés » ;

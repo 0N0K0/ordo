@@ -315,6 +315,9 @@ type Documents = {
     "\n  mutation SetProjectFavorite($id: ID!, $favorite: Boolean!) {\n    setProjectFavorite(id: $id, favorite: $favorite) {\n      ...ProjectFields\n    }\n  }\n": typeof types.SetProjectFavoriteDocument,
     "\n  mutation SetProjectArchived($id: ID!, $archived: Boolean!) {\n    setProjectArchived(id: $id, archived: $archived) {\n      ...ProjectFields\n    }\n  }\n": typeof types.SetProjectArchivedDocument,
     "\n  mutation DeleteProject($id: ID!) {\n    deleteProject(id: $id)\n  }\n": typeof types.DeleteProjectDocument,
+    "\n  fragment ProjectLossesFields on ProjectLosses {\n    milestones\n    sprints\n    githubLinks\n    views\n    dashboards\n    resources\n    mails\n    times\n    comments\n    tasks\n    keptTimes\n    routines\n    events\n    alarms\n    sheets\n    documents\n    treasuryEntries\n    scheduledMails\n  }\n": typeof types.ProjectLossesFieldsFragmentDoc,
+    "\n  query ProjectDeletionLosses($id: ID!) {\n    projectDeletionLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n": typeof types.ProjectDeletionLossesDocument,
+    "\n  query ClientProjectsLosses($id: ID!) {\n    clientProjectsLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n": typeof types.ClientProjectsLossesDocument,
     "\n  mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {\n    moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)\n  }\n": typeof types.MoveProjectDocument,
     "\n  mutation CreateProjectCategory($input: LabelColorInput!) {\n    createProjectCategory(input: $input) {\n      ...LabelFields\n    }\n  }\n": typeof types.CreateProjectCategoryDocument,
     "\n  mutation UpdateProjectCategory($id: ID!, $input: LabelColorPatch!) {\n    updateProjectCategory(id: $id, input: $input) {\n      ...LabelFields\n    }\n  }\n": typeof types.UpdateProjectCategoryDocument,
@@ -862,6 +865,9 @@ const documents: Documents = {
     "\n  mutation SetProjectFavorite($id: ID!, $favorite: Boolean!) {\n    setProjectFavorite(id: $id, favorite: $favorite) {\n      ...ProjectFields\n    }\n  }\n": types.SetProjectFavoriteDocument,
     "\n  mutation SetProjectArchived($id: ID!, $archived: Boolean!) {\n    setProjectArchived(id: $id, archived: $archived) {\n      ...ProjectFields\n    }\n  }\n": types.SetProjectArchivedDocument,
     "\n  mutation DeleteProject($id: ID!) {\n    deleteProject(id: $id)\n  }\n": types.DeleteProjectDocument,
+    "\n  fragment ProjectLossesFields on ProjectLosses {\n    milestones\n    sprints\n    githubLinks\n    views\n    dashboards\n    resources\n    mails\n    times\n    comments\n    tasks\n    keptTimes\n    routines\n    events\n    alarms\n    sheets\n    documents\n    treasuryEntries\n    scheduledMails\n  }\n": types.ProjectLossesFieldsFragmentDoc,
+    "\n  query ProjectDeletionLosses($id: ID!) {\n    projectDeletionLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n": types.ProjectDeletionLossesDocument,
+    "\n  query ClientProjectsLosses($id: ID!) {\n    clientProjectsLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n": types.ClientProjectsLossesDocument,
     "\n  mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {\n    moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)\n  }\n": types.MoveProjectDocument,
     "\n  mutation CreateProjectCategory($input: LabelColorInput!) {\n    createProjectCategory(input: $input) {\n      ...LabelFields\n    }\n  }\n": types.CreateProjectCategoryDocument,
     "\n  mutation UpdateProjectCategory($id: ID!, $input: LabelColorPatch!) {\n    updateProjectCategory(id: $id, input: $input) {\n      ...LabelFields\n    }\n  }\n": types.UpdateProjectCategoryDocument,
@@ -2309,6 +2315,18 @@ export function graphql(source: "\n  mutation SetProjectArchived($id: ID!, $arch
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation DeleteProject($id: ID!) {\n    deleteProject(id: $id)\n  }\n"): typeof import('./graphql').DeleteProjectDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  fragment ProjectLossesFields on ProjectLosses {\n    milestones\n    sprints\n    githubLinks\n    views\n    dashboards\n    resources\n    mails\n    times\n    comments\n    tasks\n    keptTimes\n    routines\n    events\n    alarms\n    sheets\n    documents\n    treasuryEntries\n    scheduledMails\n  }\n"): typeof import('./graphql').ProjectLossesFieldsFragmentDoc;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ProjectDeletionLosses($id: ID!) {\n    projectDeletionLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n"): typeof import('./graphql').ProjectDeletionLossesDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query ClientProjectsLosses($id: ID!) {\n    clientProjectsLosses(id: $id) {\n      ...ProjectLossesFields\n    }\n  }\n"): typeof import('./graphql').ClientProjectsLossesDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

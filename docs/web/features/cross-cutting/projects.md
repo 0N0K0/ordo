@@ -11,7 +11,7 @@ Requête unique `ProjectTree` (clients, projets, catégories, statuts) mise en c
 | Export                                                                                   | Rôle                                                                                                                                                                |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Client`, `Project`, `ProjectCategory`, `ProjectStatus`, `ProjectTree`                   | Types issus des fragments GraphQL `ClientFields`, `ProjectFields`, `LabelFields` (catégorie), `ProjectStatusFields` et de la requête `ProjectTree`.                 |
-| `projectTreeQueryKey`                                                                    | Clé de cache `['workspace']` ; lue aussi par `use-entity-actions` (comptes de projets dans les dialogues) et `features/treasury/api`.                               |
+| `projectTreeQueryKey`, `projectLossesQueryKey`                                                                  | Réexportées de `api/query-keys.ts` : clé de cache `['workspace']`, lue aussi par `use-entity-actions` (comptes de projets dans les dialogues) et `features/treasury/api` ; clé de ce qu’une suppression de projets emporte (`useProjectLosses`), hors de l’arbre.                               |
 | `useProjectTree()`                                                                       | Requête de tout l’arbre ; utilisée par la barre latérale, les pages, les formulaires et une vingtaine de fichiers d’autres features (tâches, trésorerie, alarmes…). |
 | `useCreateClient()`                                                                      | Crée un client (`{ name, color?, icon? }`).                                                                                                                         |
 | `useUpdateClient()`                                                                      | Modifie un client (`{ id, input: { name?, color?, icon?, removeIcon? } }`), avec mise à jour optimiste du nom et de la couleur ; le client rendu écrit dans l’arbre, rien de rechargé.                                     |
@@ -23,6 +23,7 @@ Requête unique `ProjectTree` (clients, projets, catégories, statuts) mise en c
 | `useUpdateProject()`                                                                     | Modifie un projet, optimiste sur le libellé ; le projet rendu écrit dans l’arbre, ses dates rechargent les tâches (celles qui les suivent), son parent ou son client l’arbre (interne `PROJECT_TOUCHES`).                                                                                                                        |
 | `useSetProjectFavorite()`                                                                | Favori d’un projet, optimiste.                                                                                                                                      |
 | `useSetProjectArchived()`                                                                | Archive / restaure ; archiver marque tout le sous-arbre en optimiste.                                                                                               |
+| `ProjectLosses`, `useProjectLosses(target)` | Ce qu’une suppression de projets emporte et ce qui en sort, compté (fragment `ProjectLossesFields`, requêtes `ProjectDeletionLosses` et `ClientProjectsLosses`) ; `target` : `{ projectId }` (le projet et ses sous-projets), `{ clientId }` (les projets du client) ou `null` (rien compté). Clé `projectLossesQueryKey` (hors de l’arbre des projets) ; recompté à chaque ouverture (`staleTime` et `gcTime` à 0), sans nouvel essai ; `paused` (la suppression en cours ou faite) : plus de compte, le dernier gardé ; un échec dit dans un toast d’erreur (`notifyFailure`). Utilisé par `DeleteDialogs`. |
 | `useDeleteProject()`                                                                     | Supprime un projet et son sous-arbre, optimiste.                                                                                                                    |
 | `useMoveProject()`                                                                       | Déplace un projet (`{ id, parentId, clientId, index }`), optimiste : nouvelle place parmi les frères actifs, client hérité du parent et propagé aux descendants.    |
 | `useCreateProjectCategory()`, `useUpdateProjectCategory()`, `useDeleteProjectCategory()` | CRUD des catégories (`LabelColorInput` / `LabelColorPatch`).                                                                                                        |
@@ -48,8 +49,8 @@ Internes : `useProjectTreeMutation` (mutation invalidant l’arbre, et les requ�
 ### `components/DeleteDialogs.tsx`
 
 - `DeleteClientDialog({ client, projectCount, onDone })` : confirmation de suppression d’un client, avec `CascadeChoice` « Que faire de ses N projets ? » (détacher par défaut, ou supprimer : le seul `DestructiveRisks` nomme alors aussi les projets et ce qu’ils emportent) ; `DestructiveRisks` / `DestructiveActions`.
-- `DeleteProjectDialog({ project, subProjectCount, onDone })` : confirmation de suppression d’un projet et de ses sous-projets, qui dit ce qu’ils emportent et ce qui leur reste.
-- Interne : `projectLosses(many)` : la phrase de ce qu’un projet supprimé emporte (jalons, sprints, lien GitHub, vues, tableaux de bord, ressources, copies de mails, temps rattachés à rien d’autre) et de ce qui en sort (tâches, routines, évènements…), la même pour un projet et pour les projets d’un client.
+- `DeleteProjectDialog({ project, subProjectCount, onDone })` : confirmation de suppression d’un projet et de ses sous-projets, qui dit, comptés, ce qu’ils emportent et ce qui leur reste (`useProjectLosses`) ; « Supprimer » désactivé pendant le compte. Le client aussi, une fois « les supprimer aussi » choisi.
+- Internes : `ProjectLossesRisk({ losses, many })` : squelette (`TextSkeleton`) pendant le compte, puis les deux listes de `projectLossItems` (`RiskList` « Ce qui est supprimé avec lui / eux : », « Ce qui reste, sans projet : »), ou la phrase sans nombres si le compte a échoué ; `uncountedLosses(many)` : cette phrase, la même pour un projet et pour les projets d’un client.
 
 Ouverts par `useEntityActions.confirmDelete` dans `openModal`.
 
@@ -143,6 +144,10 @@ Utilisés par `labels.tsx` et `SettingsPage`.
 - `useTreeExpansion()` : lit le contexte (null hors arbre, par exemple dans le `DragOverlay`).
 
 ## `lib/`
+
+### `lib/project-losses.ts`
+
+`projectLossItems(losses, many)` : les deux listes de la confirmation de suppression de projets, `{ deleted, kept }`, chaque sorte comptée avec le déterminant des projets (`countWith` : « ses 3 jalons », « sa vue », « son sprint », « son alarme » devant un mot qui élide, `elides` ; « leur », « leurs » pour plusieurs projets), les sortes sans rien omises : supprimés (jalons, sprints, liens GitHub, vues, tableaux de bord, ressources, mails liés, temps rattachés à rien d’autre, puis « les 2 commentaires de ces temps ») ; gardés sans projet (tâches, avec ce qu’elles perdent, routines, évènements, alarmes, fiches, documents de facturation, mouvements de trésorerie, envois programmés, puis les temps gardés, « autres » à côté de temps supprimés). Internes : `DELETED`, `KEPT` (mot, pluriel, genre de chaque sorte), `determiners`, `counted`. Utilisé par `DeleteDialogs`.
 
 ### `lib/tree.ts`
 

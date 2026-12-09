@@ -1,6 +1,6 @@
 import { CONVERSION_LOSSES, type ConversionLoss, type ConversionLossKind } from '@ordo/shared';
 import { ArrowsClockwiseIcon, CheckSquareIcon } from '@phosphor-icons/react';
-import { List } from '@mantine/core';
+import { RiskList } from '../../../components/dialogs/DestructiveActions';
 import type { ReactNode } from 'react';
 import { countWith } from '../../../lib/text';
 import type { LossDialog } from '../../time/components/confirm-loss';
@@ -73,17 +73,7 @@ export function conversionDialog(direction: ConversionDirection, lost: Conversio
     risks: (
       <>
         {what} {kept}
-        {items.length > 0 && (
-          <>
-            {' '}
-            Elle perd :
-            <List size="sm" mt={4} mb={4}>
-              {items.map((item) => (
-                <List.Item key={item}>{item}</List.Item>
-              ))}
-            </List>
-          </>
-        )}
+        <RiskList heading="Elle perd :" items={items} />
       </>
     ),
   };

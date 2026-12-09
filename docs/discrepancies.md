@@ -81,13 +81,12 @@ Aucun pour l’instant.
 
 Écarts aux [règles d’expérience utilisateur](ux.md), relevés sans audit complet :
 
+- **Client à documents supprimable en apparence :** la fenêtre « Supprimer le client » (`features/projects/components/DeleteDialogs.tsx`) laisse confirmer, ses projets comptés, la suppression d’un client qui a des documents comptables ; l’API la refuse ensuite (« Ce client a des documents comptables : archivez-le plutôt. », `CLIENT_WITH_DOCUMENTS`, `services/projects/clients.ts`) : la raison n’est pas dite avant.
 - Téléphone : les écrans sont peu adaptés aux petits écrans (densité, panneaux, tableaux).
 - Clavier : pas de raccourcis pour les actions fréquentes, pas de recherche rapide accessible de partout, pas de navigation au clavier dans les tableaux (flèches, Entrée, Échap, Espace).
 - Formulaires très simples (minuteurs, listes de réglages) encore ouverts dans le panneau latéral, pas modifiés sur place.
 - Aperçu d’un évènement en lecture (modale) pas encore fait : un clic ouvre le panneau.
 - Rédaction d’un mail dans le panneau latéral (verrouillé), pas comme dans une messagerie connue : viser une fenêtre de rédaction flottante en bas à droite, réductible, agrandissable, plusieurs à la fois, la boîte restant accessible derrière.
-- **Confirmation de suppression d’un projet sans les nombres :** supprimer un projet ou un client avec ses projets (`DeleteDialogs.tsx`) nomme ce qui est emporté (jalons, sprints, lien GitHub, vues, tableaux de bord, ressources, copies de mails, temps rattachés à rien d’autre) sans le chiffrer ([UX](ux.md#annuler-plutôt-que-confirmer) : « chiffre ce qui sera perdu ») : aucune requête de l’API ne donne ces nombres.
-- **Étoile de la vue par défaut :** l’étoile pleine marque aussi la « Vue par défaut » (`components/data-table/views/ViewTabs.tsx`) ; [UX](ux.md) la réserve au favori.
 - **Actions qui défilent avec le contenu :** le pied d’un formulaire et la barre d’un tableau restent visibles ([UX](ux.md#toujours-visible-replié-au-besoin)), sauf : « Enregistrer » d’un document de la bibliothèque, au-dessus de ses commentaires, et ses trois ajouts dans l’en-tête de la page au lieu de la barre de son tableau (`features/library/components/LibraryForms.tsx`, `features/library/pages/LibraryPage.tsx` : la bibliothèque est à réécrire) ; le lien vers l’élément, au bas du panneau d’un rappel (`ReminderItemPanel.tsx`) ; les réponses d’une question dans le corps de sa modale, seul « Annuler » au pied (`components/dialogs/ChoiceList.tsx`).
 
 ## Modèle de données

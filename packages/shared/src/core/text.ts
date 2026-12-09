@@ -119,6 +119,20 @@ export function countOf(count: number, word: string, many?: string): string {
   return `${count} ${plural(count, word, many)}`;
 }
 
+/** Words with a mute h (« l’heure », « son horaire »), the other h being aspirated (« la hache »). */
+const MUTE_H = /^(habit|hébergement|herbe|héritage|heure|heureu|hiver|histoire|homme|honneur|hôpital|horaire|hôtel|huile|humeur|hypoth)/;
+
+/**
+ * Whether a word elides the one before it: it starts with a vowel (accented included) or a mute h (« d’avril »,
+ * « son alarme », « l’heure »; « de mai », « sa fiche », « la hache »).
+ * @param {string} word Word.
+ * @returns {boolean} Elides.
+ */
+export function elides(word: string): boolean {
+  const lower = word.toLowerCase();
+  return /^[aàâæeéèêëiîïoôœuùûüy]/.test(lower) || MUTE_H.test(lower);
+}
+
 /**
  * A count and its word after their determiner, the count dropped for one: « ses 3 tâches » but « sa tâche », « des 2
  * tâches » but « de la tâche ».

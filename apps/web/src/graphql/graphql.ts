@@ -4291,6 +4291,22 @@ export type DeleteProjectMutationVariables = Exact<{
 
 export type DeleteProjectMutation = { deleteProject: boolean };
 
+export type ProjectLossesFieldsFragment = { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, sheets: number, documents: number, treasuryEntries: number, scheduledMails: number };
+
+export type ProjectDeletionLossesQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ProjectDeletionLossesQuery = { projectDeletionLosses: { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, sheets: number, documents: number, treasuryEntries: number, scheduledMails: number } };
+
+export type ClientProjectsLossesQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ClientProjectsLossesQuery = { clientProjectsLosses: { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, sheets: number, documents: number, treasuryEntries: number, scheduledMails: number } };
+
 export type MoveProjectMutationVariables = Exact<{
   id: string | number;
   parentId?: string | number | null | undefined;
@@ -6849,6 +6865,28 @@ export const ProjectFieldsFragmentDoc = new TypedDocumentString(`
   position
   iconUrl
 }`, {"fragmentName":"ProjectFields"}) as unknown as TypedDocumentString<ProjectFieldsFragment, unknown>;
+export const ProjectLossesFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ProjectLossesFields on ProjectLosses {
+  milestones
+  sprints
+  githubLinks
+  views
+  dashboards
+  resources
+  mails
+  times
+  comments
+  tasks
+  keptTimes
+  routines
+  events
+  alarms
+  sheets
+  documents
+  treasuryEntries
+  scheduledMails
+}
+    `, {"fragmentName":"ProjectLossesFields"}) as unknown as TypedDocumentString<ProjectLossesFieldsFragment, unknown>;
 export const DeadTimeFieldsFragmentDoc = new TypedDocumentString(`
     fragment DeadTimeFields on DeadTime {
   label
@@ -11048,6 +11086,58 @@ export const DeleteProjectDocument = new TypedDocumentString(`
   deleteProject(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteProjectMutation, DeleteProjectMutationVariables>;
+export const ProjectDeletionLossesDocument = new TypedDocumentString(`
+    query ProjectDeletionLosses($id: ID!) {
+  projectDeletionLosses(id: $id) {
+    ...ProjectLossesFields
+  }
+}
+    fragment ProjectLossesFields on ProjectLosses {
+  milestones
+  sprints
+  githubLinks
+  views
+  dashboards
+  resources
+  mails
+  times
+  comments
+  tasks
+  keptTimes
+  routines
+  events
+  alarms
+  sheets
+  documents
+  treasuryEntries
+  scheduledMails
+}`) as unknown as TypedDocumentString<ProjectDeletionLossesQuery, ProjectDeletionLossesQueryVariables>;
+export const ClientProjectsLossesDocument = new TypedDocumentString(`
+    query ClientProjectsLosses($id: ID!) {
+  clientProjectsLosses(id: $id) {
+    ...ProjectLossesFields
+  }
+}
+    fragment ProjectLossesFields on ProjectLosses {
+  milestones
+  sprints
+  githubLinks
+  views
+  dashboards
+  resources
+  mails
+  times
+  comments
+  tasks
+  keptTimes
+  routines
+  events
+  alarms
+  sheets
+  documents
+  treasuryEntries
+  scheduledMails
+}`) as unknown as TypedDocumentString<ClientProjectsLossesQuery, ClientProjectsLossesQueryVariables>;
 export const MoveProjectDocument = new TypedDocumentString(`
     mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {
   moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)

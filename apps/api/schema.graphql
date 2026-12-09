@@ -4125,6 +4125,69 @@ input ProjectInput {
   statusId: ID
 }
 
+"""
+What the deletion of projects takes with them and what leaves them, for its confirmation.
+"""
+type ProjectLosses {
+  """Alarms kept without project."""
+  alarms: Int!
+
+  """Comments of those times, deleted with them."""
+  comments: Int!
+
+  """Dashboards deleted with the projects."""
+  dashboards: Int!
+
+  """Accounting documents (imported ones included) kept without project."""
+  documents: Int!
+
+  """Calendar events kept without project."""
+  events: Int!
+
+  """GitHub links deleted with the projects."""
+  githubLinks: Int!
+
+  """Other times of the projects, kept without project."""
+  keptTimes: Int!
+
+  """Mail copies deleted with the projects."""
+  mails: Int!
+
+  """Milestones deleted with the projects."""
+  milestones: Int!
+
+  """Resources deleted with the projects."""
+  resources: Int!
+
+  """Routines kept without project."""
+  routines: Int!
+
+  """Scheduled mails kept without project."""
+  scheduledMails: Int!
+
+  """Sheets kept without project."""
+  sheets: Int!
+
+  """Sprints deleted with the projects."""
+  sprints: Int!
+
+  """Tasks leaving the projects (out of any project)."""
+  tasks: Int!
+
+  """
+  Times of the projects deleted with them: not billed, with no task, routine nor event.
+  """
+  times: Int!
+
+  """
+  Treasury entries (by the entry or one of its lines) kept without project.
+  """
+  treasuryEntries: Int!
+
+  """Saved views of the projects (tasks and tables), deleted with them."""
+  views: Int!
+}
+
 type ProjectResource {
   createdAt: DateTime!
   id: ID!
@@ -4263,6 +4326,11 @@ type Query {
   Every contact of every client (archived clients included), by client then name: those a contributor can be linked to.
   """
   clientContacts: [ClientContact!]!
+
+  """
+  What deleting a client with its projects takes with them, and what leaves them.
+  """
+  clientProjectsLosses(id: ID!): ProjectLosses!
 
   """Every client, archived ones included, in manual order."""
   clients: [Client!]!
@@ -4472,6 +4540,11 @@ type Query {
   """Quantities in stock of the references (for the shopping lists)."""
   productStock: [ProductStock!]!
   projectCategories: [ProjectCategory!]!
+
+  """
+  What deleting a project takes with it and its sub-projects, and what leaves them.
+  """
+  projectDeletionLosses(id: ID!): ProjectLosses!
 
   """Mails linked to a project, latest first."""
   projectMails(projectId: ID!): [LinkedMail!]!

@@ -4,16 +4,19 @@ import { patchQuery, touchedKeys, useInvalidatingMutation } from '../../../api/m
 import { patchedById, replacedById } from '../../../lib/sets';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { tasksQueryKey } from '../../tasks/api';
-import { accountingQueryKey } from '../../../api/query-keys';
+import { accountingQueryKey, projectLossesQueryKey, projectTreeQueryKey } from '../../../api/query-keys';
 import { graphql } from '../../../graphql';
-import type { ClientFieldsFragment, LabelFieldsFragment, ProjectFieldsFragment, ProjectStatusFieldsFragment, ProjectTreeQuery } from '../../../graphql/graphql';
+import type { ClientFieldsFragment, LabelFieldsFragment, ProjectFieldsFragment, ProjectLossesFieldsFragment, ProjectStatusFieldsFragment, ProjectTreeQuery } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
+import { notifyFailure } from '../../../lib/notify';
 
 export type Client = ClientFieldsFragment;
 export type Project = ProjectFieldsFragment;
 export type ProjectCategory = LabelFieldsFragment;
 export type ProjectStatus = ProjectStatusFieldsFragment;
 export type ProjectTree = ProjectTreeQuery;
+/** What the deletion of projects takes with them (deleted) and what leaves them (kept without project), counted. */
+export type ProjectLosses = Omit<ProjectLossesFieldsFragment, '__typename'>;
 
 graphql(`
   fragment ClientFields on Client {
@@ -169,6 +172,45 @@ const DeleteProjectDocument = graphql(`
   }
 `);
 
+graphql(`
+  fragment ProjectLossesFields on ProjectLosses {
+    milestones
+    sprints
+    githubLinks
+    views
+    dashboards
+    resources
+    mails
+    times
+    comments
+    tasks
+    keptTimes
+    routines
+    events
+    alarms
+    sheets
+    documents
+    treasuryEntries
+    scheduledMails
+  }
+`);
+
+const ProjectDeletionLossesDocument = graphql(`
+  query ProjectDeletionLosses($id: ID!) {
+    projectDeletionLosses(id: $id) {
+      ...ProjectLossesFields
+    }
+  }
+`);
+
+const ClientProjectsLossesDocument = graphql(`
+  query ClientProjectsLosses($id: ID!) {
+    clientProjectsLosses(id: $id) {
+      ...ProjectLossesFields
+    }
+  }
+`);
+
 const MoveProjectDocument = graphql(`
   mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {
     moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)
@@ -219,7 +261,7 @@ const DeleteProjectStatusDocument = graphql(`
   }
 `);
 
-export const projectTreeQueryKey = ['workspace'] as const;
+export { projectLossesQueryKey, projectTreeQueryKey };
 
 /**
  * Clients, projects, categories and statuses (everything the sidebar needs).
@@ -229,6 +271,33 @@ export function useProjectTree() {
   return useQuery({
     queryKey: projectTreeQueryKey,
     queryFn: () => execute(ProjectTreeDocument),
+  });
+}
+
+/**
+ * What deleting a project (with its sub-projects) or the projects of a client takes with them, counted when the
+ * confirmation opens (never an older count); a failure is told in an error toast, once (no retry). Its key is out of
+ * the project tree, and it stops while the deletion runs: never counted again on projects just deleted.
+ * @param {{ projectId: string } | { clientId: string } | null} target Project, or client whose projects are deleted; null: nothing counted.
+ * @param {boolean} [paused] The deletion runs or is done: no new count, the last one kept. Optional. Default = false.
+ * @returns {UseQueryResult<ProjectLosses>} Query state.
+ */
+export function useProjectLosses(target: { projectId: string } | { clientId: string } | null, paused = false) {
+  return useQuery({
+    queryKey: projectLossesQueryKey(target),
+    queryFn: async (): Promise<ProjectLosses> => {
+      try {
+        if (target && 'projectId' in target) return (await execute(ProjectDeletionLossesDocument, { id: target.projectId })).projectDeletionLosses;
+        return (await execute(ClientProjectsLossesDocument, { id: (target as { clientId: string }).clientId })).clientProjectsLosses;
+      } catch (error) {
+        notifyFailure(error);
+        throw error;
+      }
+    },
+    enabled: target !== null && !paused,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
   });
 }
 
