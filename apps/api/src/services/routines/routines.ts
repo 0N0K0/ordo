@@ -143,7 +143,8 @@ import { toJson } from '../core/json';
 import { readLinks } from '../core/links';
 import { storedLocation } from '../core/geo';
 import { placeLegacyComments, restoreComments, type CommentSnapshot, type GoneCommentOccurrences } from '../core/comments';
-import { assertLossConfirmed, deleteGoneOccurrenceRows, lostOccurrences, occurrenceRowIds, putOccurrenceRows, remapOccurrenceRows, type AfterSave, type LostOccurrences } from '../core/occurrence-rows';
+import { assertLossConfirmed, type AfterSave, type LostOccurrences } from '../core/occurrence-rows';
+import { deleteGoneOccurrenceRows, lostOccurrences, occurrenceRowIds, putOccurrenceRows, remapOccurrenceRows } from '../calendar/occurrence-rows';
 import {
   constrains,
   occurrenceSlots,

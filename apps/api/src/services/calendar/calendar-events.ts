@@ -88,7 +88,8 @@ import { checkLinkedDocuments, LINKED_DOCUMENTS_SELECT, linkedDocumentIds } from
 import { loadProjectRootOf } from '../projects/project-tree';
 import { releaseSubjectTime, type GoneOccurrences } from '../tasks/time-entries';
 import { toJson } from '../core/json';
-import { assertLossConfirmed, confirmLostOccurrences, refusedLoss, deleteGoneOccurrenceRows, lostOccurrences, remapOccurrenceRows, type OccurrenceLoss } from '../core/occurrence-rows';
+import { assertLossConfirmed, refusedLoss, type OccurrenceLoss } from '../core/occurrence-rows';
+import { confirmLostOccurrences, deleteGoneOccurrenceRows, lostOccurrences, remapOccurrenceRows } from './occurrence-rows';
 import { assertRhythmsOnly } from '../core/repetition';
 import { placeLegacyComments } from '../core/comments';
 import { readLinks } from '../core/links';
@@ -421,7 +422,7 @@ async function goneRoutineLinks(event: EventWithRelations, gone: { on: string } 
  * @returns {Promise<number>} Links.
  */
 async function lostRoutineLinks(event: EventWithRelations, gone: (day: string) => boolean, replaced?: { from: string; kept: OccurrenceDays }): Promise<number> {
-  return (await routineLinksLost(event, gone, replaced)).length;
+  return (await eventRoutineLinksGone(event, gone, replaced)).length;
 }
 
 /**
@@ -431,7 +432,7 @@ async function lostRoutineLinks(event: EventWithRelations, gone: (day: string) =
  * @param {{ from: string, kept: OccurrenceDays }} [replaced] Repetition removed (see `lostRoutineLinks`). Optional.
  * @returns {Promise<{ id: string }[]>} Links.
  */
-async function routineLinksLost(event: EventWithRelations, gone: (day: string) => boolean, replaced?: { from: string; kept: OccurrenceDays }): Promise<{ id: string }[]> {
+async function eventRoutineLinksGone(event: EventWithRelations, gone: (day: string) => boolean, replaced?: { from: string; kept: OccurrenceDays }): Promise<{ id: string }[]> {
   const { held, occurrences } = await shownRoutineLinks(event);
   return held.filter((link) => {
     const occurrence = linkedEventOccurrence(occurrences, link.day);
@@ -1176,7 +1177,7 @@ async function leavingOccurrences(event: EventWithRelations, after: Recurrence):
   const start = formatDay(event.startDate);
   const gone = (day: string) => before !== null && occursOn(before, start, day) && !occursOn(after, start, day);
   const lost = await lostOccurrences('eventId', event.id, gone);
-  const links = await routineLinksLost(event, gone);
+  const links = await eventRoutineLinksGone(event, gone);
   return {
     loss: { times: lost.times, comments: lost.comments, checklists: lost.checklists, links: links.length },
     settle: async (tx) => {
@@ -1555,7 +1556,7 @@ async function followSeries(
   }
   // A link of an occurrence goes to the series of that occurrence, as its comments (none has it: it goes with its
   // comments); one of a day showing several occurrences goes with them when none is left (counted lost,
-  // `routineLinksLost`), else by its day, as one of no occurrence.
+  // `eventRoutineLinksGone`), else by its day, as one of no occurrence.
   await moveRoutineLinks(tx, event, from, shift, (day, occurrence, shown) => {
     if (occurrence) return seriesHolding(targets, occurrence)?.to ?? null;
     if (shown.length && shown.every((other) => !seriesHolding(targets, other))) return null;

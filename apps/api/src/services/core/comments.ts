@@ -5,6 +5,7 @@ import type { Comment, Prisma } from '../../generated/prisma/client';
 import { clientError, notFound, orNotFound, parseField } from '../../graphql/errors';
 import { assertNotArchived, type ArchivableModel } from './archive';
 import { deleteOrNotFound, findOrNotFound } from './lookup';
+import { occurrenceRowMove, occurrenceRowsWhere, ownedRow, OWNED_ROW_SELECT, type OccurrenceRowStore } from './occurrence-rows';
 
 /** Items that take comments (tasks have their own), and their column on a comment. */
 export const COMMENT_TARGETS = {
@@ -152,6 +153,13 @@ export async function placeLegacyComments(
   }
   for (const [day, commentIds] of byDay) await prisma.comment.updateMany({ where: { id: { in: commentIds }, occurrenceDate: null }, data: { occurrenceDate: parseOptionalDay(day) } });
 }
+
+/** The comments as rows kept per occurrence of an event or a routine: they follow their occurrence (`remapRows`). */
+export const COMMENT_OCCURRENCE_ROWS: OccurrenceRowStore = {
+  find: async (owner, query, client) =>
+    (await client.comment.findMany({ where: occurrenceRowsWhere(owner, query) as Prisma.CommentWhereInput, select: OWNED_ROW_SELECT })).map((row) => ownedRow(owner, row)),
+  move: (owner, ids, to, day, client) => client.comment.updateMany({ where: { id: { in: [...ids] } }, data: occurrenceRowMove(owner, to, day) as Prisma.CommentUncheckedUpdateManyInput }),
+};
 
 /** Occurrences about to be deleted: one (`on`), from one on (`from`), or every one (neither). */
 export interface GoneCommentOccurrences {

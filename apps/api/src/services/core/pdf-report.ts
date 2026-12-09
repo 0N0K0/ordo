@@ -1,9 +1,6 @@
 import { createRequire } from 'node:module';
 import PDFDocument from 'pdfkit';
 import { z } from 'zod';
-import { prisma } from '../../db';
-import { currentWorkspaceId } from '../../workspace-context';
-import { currentWorkspaceFields } from '../workspaces/current-workspace';
 import { fileName, LOCALE, TEXT_MAX } from '@ordo/shared';
 import { PARIS } from '../../today';
 
@@ -116,23 +113,10 @@ export interface ReportFile {
   content: Buffer;
 }
 
-/**
- * Issuer of the reports: the company with its logo (professional workspace), or else the workspace.
- * @returns {Promise<{ name: string, logo: Buffer | null }>} Name and logo.
- */
-async function issuer(): Promise<{ name: string; logo: Buffer | null }> {
-  const company = await prisma.companyProfile.findUnique({ where: { workspaceId: currentWorkspaceId() }, select: { logoId: true } });
-  const logo = company?.logoId ? await prisma.attachment.findUnique({ where: { id: company.logoId }, select: { data: true } }) : null;
-  return { name: await issuerName(), logo: logo ? Buffer.from(logo.data) : null };
-}
-
-/**
- * Name the exports bear: the company (professional workspace), or else the workspace.
- * @returns {Promise<string>} Name.
- */
-export async function issuerName(): Promise<string> {
-  const company = await prisma.companyProfile.findUnique({ where: { workspaceId: currentWorkspaceId() }, select: { name: true } });
-  return company?.name.trim() || (await currentWorkspaceFields({ label: true })).label || 'Ordo';
+/** Issuer a report bears (`reportIssuer` of the company): its name, and its logo if any. */
+export interface ReportIssuer {
+  name: string;
+  logo: Buffer | null;
 }
 
 /**
@@ -140,26 +124,27 @@ export async function issuerName(): Promise<string> {
  * company (or the name of the company or of the workspace) and the title at the top, the date of the export, the
  * issuer and the page number at the bottom. The content goes between `top` and `bottom`; pages added keep these
  * margins.
- * @param {{ title: string, pageTitles?: readonly string[], filename?: string, autoFirstPage?: boolean, singlePageNumber?: boolean }} options
- * Title (header and PDF properties), titles in the header of each page instead (a page without one: the title), name
+ * @param {{ title: string, issuer: ReportIssuer, pageTitles?: readonly string[], filename?: string, autoFirstPage?: boolean, singlePageNumber?: boolean }} options
+ * Title (header and PDF properties), issuer (`reportIssuer` of the company: name and logo), titles in the header of each page instead (a page without one: the title), name
  * of the file without its extension (default: the title), whether the first page is added at once (default true), and
  * whether a document of a single page shows « Page 1 / 1 » (default true).
- * @returns {Promise<Report>} Document, content area and finisher.
+ * @returns {Report} Document, content area and finisher.
  */
-export async function startReport({
+export function startReport({
   title,
+  issuer: from,
   pageTitles = [],
   filename = title,
   autoFirstPage = true,
   singlePageNumber = true,
 }: {
   title: string;
+  issuer: ReportIssuer;
   pageTitles?: readonly string[];
   filename?: string;
   autoFirstPage?: boolean;
   singlePageNumber?: boolean;
-}): Promise<Report> {
-  const from = await issuer();
+}): Report {
   const exportedAt = exportFormat.format(new Date());
   const top = REPORT_MARGIN + HEADER_HEIGHT;
   const footer = REPORT_MARGIN + FOOTER_HEIGHT;

@@ -338,6 +338,14 @@ const SERVICE_LAYERS = {
   message: "Un service ne dépend ni de GraphQL (sauf graphql/errors), ni des routes HTTP, ni de la ligne de commande : déplacer le code partagé dans services/.",
 };
 
+// services/core holds the bricks shared by the domains (archiving, ordering, attachments, PDF template…): it depends on
+// no domain; what it needs of one comes as a parameter (models of rows, issuer of a report…), or the code goes to that
+// domain.
+const CORE_NO_DOMAIN = {
+  group: ['../[a-z]*', '../[a-z]*/**', '!../core', '!../core/**', '**/services/[a-z]*', '**/services/[a-z]*/**', '!**/services/core', '!**/services/core/**'],
+  message: "services/core ne dépend d'aucun domaine : recevoir ce qu'il faut du domaine en paramètre, ou ranger le code dans services/<domaine>.",
+};
+
 // The GraphQL resolvers and the HTTP routes read and call the services: every write of the database goes through a
 // service, where its rules are checked.
 const NO_WRITE_OUTSIDE_SERVICES = {
@@ -391,6 +399,10 @@ export default defineConfig([
   {
     files: ['src/services/**/*.ts'],
     rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS] }] },
+  },
+  {
+    files: ['src/services/core/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS, CORE_NO_DOMAIN] }] },
   },
   {
     files: ['src/graphql/**/*.ts', 'src/routes/**/*.ts'],

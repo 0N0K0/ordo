@@ -158,7 +158,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Évènement, agenda, catégorie d’agenda
 
 - **Définition** : un **évènement** est un moment de l’agenda, unique ou répété, dans un **calendrier** de l’espace ; ses occurrences peuvent être changées ou annulées une à une (exceptions) ; il peut porter sur l’occurrence d’une routine.
-- **Où** : `CalendarEvent`, `CalendarEventException`, `CalendarEventRoutine` (`services/calendar/calendar-events.ts`) ; `Calendar` et `CalendarSubscription` (`services/calendar/calendars.ts`) ; `CalendarCategory` (`services/calendar/calendar-categories.ts`).
+- **Où** : `CalendarEvent`, `CalendarEventException`, `CalendarEventRoutine` (`services/calendar/calendar-events.ts` ; ceux des occurrences disparues comptés et supprimés par `services/calendar/occurrence-rows.ts`) ; `Calendar` et `CalendarSubscription` (`services/calendar/calendars.ts`) ; `CalendarCategory` (`services/calendar/calendar-categories.ts`).
 - **Forme** : `label`, `calendarId`, `allDay`, `startDate` / `startTime`, `endDate` / `endTime` (heure de Paris), `recurrence` JSON, `weekdayHours` JSON `[{ weekdays, startTime, endTime }]`, `reminders`, `links`, `busy`, `calledOff`, `postponedFromId` / `postponedFromDate` ; exception : `(eventId, date)`, `to`, champs changés, `cancelled` ; lien de routine : `(eventId, routineId, date)`.
 - **Invariants** : une exception par évènement et jour ; un lien de routine par évènement, routine et jour ; un abonnement par espace et calendrier ; supprimer un calendrier supprime ses évènements.
 - **Règles** : [Agenda](business-rules/activities/calendar.md).

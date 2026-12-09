@@ -7,6 +7,8 @@ import { currentWorkspaceId } from '../../workspace-context';
 import { requirePro } from '../workspaces/workspaces';
 import { checkedPatch, givenColumns } from '../core/patch';
 import { ID_ONLY, idsOf } from '../core/relations';
+import type { ReportIssuer } from '../core/pdf-report';
+import { currentWorkspaceFields } from '../workspaces/current-workspace';
 
 /**
  * The user's business profile (created empty on first access).
@@ -136,4 +138,23 @@ export async function setSequenceStart(type: AccountingDocumentType, year: numbe
     create: { type, year, nextNumber },
     update: { nextNumber },
   });
+}
+
+/**
+ * Issuer of the reports (`startReport`): the company with its logo (professional workspace), or else the workspace.
+ * @returns {Promise<ReportIssuer>} Name and logo.
+ */
+export async function reportIssuer(): Promise<ReportIssuer> {
+  const company = await prisma.companyProfile.findUnique({ where: { workspaceId: currentWorkspaceId() }, select: { logoId: true } });
+  const logo = company?.logoId ? await prisma.attachment.findUnique({ where: { id: company.logoId }, select: { data: true } }) : null;
+  return { name: await issuerName(), logo: logo ? Buffer.from(logo.data) : null };
+}
+
+/**
+ * Name the exports bear: the company (professional workspace), or else the workspace.
+ * @returns {Promise<string>} Name.
+ */
+export async function issuerName(): Promise<string> {
+  const company = await prisma.companyProfile.findUnique({ where: { workspaceId: currentWorkspaceId() }, select: { name: true } });
+  return company?.name.trim() || (await currentWorkspaceFields({ label: true })).label || 'Ordo';
 }

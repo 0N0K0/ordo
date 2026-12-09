@@ -7,6 +7,7 @@ import { assertNoneArchived, refuseArchived } from '../core/archive';
 import { connectIds } from '../core/relations';
 import { patchGives } from '../core/patch';
 import { modelDelegate } from '../core/delegate';
+import { occurrenceRowMove, occurrenceRowsWhere, type OccurrenceRowStore } from '../core/occurrence-rows';
 import { automated } from './task-automation-engine';
 import { PARIS } from '../../today';
 import { schedulePerWorkspace } from '../workspaces/workspaces';
@@ -536,6 +537,24 @@ export interface GoneSubjects {
   routineIds?: readonly string[];
   events?: readonly GoneOccurrences[];
 }
+
+/**
+ * The links of the times with occurrences of events as rows kept per occurrence: they follow their occurrence
+ * (`remapRows`), one per time and occurrence (a link whose new day is taken is deleted: the same link twice).
+ */
+export const TIME_LINK_OCCURRENCE_ROWS: OccurrenceRowStore = {
+  unique: true,
+  dropClash: true,
+  find: async (owner, query, client) =>
+    (await client.timeEntryEvent.findMany({ where: occurrenceRowsWhere(owner, query) as Prisma.TimeEntryEventWhereInput, select: { id: true, eventId: true, timeEntryId: true, occurrenceDate: true } })).map((row) => ({
+      id: row.id,
+      item: row.eventId,
+      day: formatOptionalDay(row.occurrenceDate),
+      key: row.timeEntryId,
+    })),
+  move: (owner, ids, to, day, client) => client.timeEntryEvent.updateMany({ where: { id: { in: [...ids] } }, data: occurrenceRowMove(owner, to, day) as Prisma.TimeEntryEventUncheckedUpdateManyInput }),
+  remove: (ids, client) => client.timeEntryEvent.deleteMany({ where: { id: { in: [...ids] } } }),
+};
 
 /**
  * Condition of the event links of occurrences about to be deleted.

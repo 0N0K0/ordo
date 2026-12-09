@@ -13,7 +13,9 @@ import { calendarEventsGone } from '../../services/calendar/calendars';
 import { EventScope } from './calendar';
 import { reloaded } from '../reload';
 import { commentsLostOnDelete } from '../../services/core/comments';
-import { routineLinksLost, startedChecklistsLost, type OccurrenceLoss } from '../../services/core/occurrence-rows';
+import type { OccurrenceLoss } from '../../services/core/occurrence-rows';
+import { routineLinksLostOnDelete } from '../../services/calendar/occurrence-rows';
+import { startedChecklistsLost } from '../../services/shopping/sheets';
 
 const LostOnDeleteRef = builder.objectRef<OccurrenceLoss>('LostOnDelete').implement({
   description: 'What a deletion takes with it, for its confirmation.',
@@ -253,7 +255,7 @@ builder.queryFields((t) => ({
         times: times.length,
         comments: await commentsLostOnDelete(gone),
         checklists: await startedChecklistsLost(gone, tasksGone),
-        links: await routineLinksLost(gone, await Promise.all(events.map(routineLinksGoneWhere))),
+        links: await routineLinksLostOnDelete(gone, await Promise.all(events.map(routineLinksGoneWhere))),
       };
     },
   }),
