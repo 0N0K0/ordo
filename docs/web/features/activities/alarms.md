@@ -21,8 +21,17 @@ Fragments `AlarmFields`, `ReminderFields` (un rappel : `before`, `at`, `days`, `
 | `sendAlarmSnooze(key)`, `sendAlarmStop(key)` | « Répéter dans N min », « Arrêter »                              | `components/ringing.tsx`                                                                |
 | `PushConfig`, `PushDevice` (types), `pushQueryKey` | Push de ce serveur (clé publique VAPID, null : désactivé) et appareils de l’utilisateur (`endpoint`, `label`, `createdAt`, `lastSuccessAt`) | `OutsideRings` (compte), `lib/push.ts` |
 | `fetchPushConfig()`, `usePushConfig()` | Clé publique et appareils (tous espaces)                                       | `OutsideRings`                                                                   |
-| `sendPushSubscription(input)`, `sendPushRemoval(id)` | Abonne un appareil (renvoie son id) ; retire un appareil          | `lib/push.ts`                                                                    |
+| `sendPushSubscription(input)`, `sendPushRemoval(id)` | Abonne un appareil (renvoie son id) ; retire un appareil          | `api/push.ts`                                                                    |
 | `usePushMutations()`          | `remove` (id), `test` (id : vrai si le service push l’a acceptée) ; rechargent les appareils | `OutsideRings`                                                     |
+
+### `api/push.ts`
+
+Abonnement de cet appareil aux notifications push, envoyé à l’API (`sendPushSubscription`, `sendPushRemoval`).
+
+| Export | Rôle | Utilisé par |
+| --- | --- | --- |
+| `subscribeThisDevice(publicKey)`        | Demande l’autorisation, abonne le service worker avec la clé du serveur, donne l’abonnement à l’API ; une erreur dit quoi faire (pas de service worker, autorisation refusée) | `OutsideRings` |
+| `unsubscribeThisDevice(devices)`        | Désabonne cet appareil (navigateur et API)                                                                                                 | `OutsideRings`   |
 
 ## pages
 
@@ -51,7 +60,7 @@ La page n’a pas de `PageSettings`.
 - Sonnerie : `configureRinging` avec les réglages de l’utilisateur (`useMe().ringSettings`, `readRingSettings`), l’espace ouvert (`useWorkspaces`) et l’ouverture d’une page (`navigate`, ou `switchWorkspace` pour une sonnerie d’un autre espace) ; `loadRings()` au montage puis chaque minute (`RINGS_MS`) : les sonneries gardées par l’API (rechargement, autre onglet, autre appareil) ; `restore` refait les actions d’une sonnerie remontrée de l’espace ouvert depuis sa clé : « Marquer comme faite » (`routineRingOf`, occurrence en cours, `markDoneAction` : `openRoutineTick`), « Ouvrir la fiche » (`birthdayRingOf`) ; `refreshRestoredRings()` une fois les routines et les anniversaires chargés.
 - Vérification toutes les `TICK_MS` = 15 s : `ringReminders` (lien « Voir l’agenda »), `ringRoutineReminders` (lien « Voir les routines », « Marquer comme faite » : « Faite le » dans le panneau latéral, `openRoutineTick`, report via `deferRoutine` (`useSlotRules().nextAllowedAt(routineDoable(routine), at)`, `nextAllowedMoment` partagé avec le serveur, heure de Paris)), `ringTaskReminders` (lien vers la tâche, `alarmTarget`), `ringEphemerisReminders` (lien « Voir l’agenda »), `ringBirthdayReminders` (« Ouvrir la fiche » : `usePersonOpener`), puis `dueAlarms` + `ringAlarm` (liens `alarmTarget`, `markFired`).
 - Les liens des toasts naviguent avec `useNavigate` (les toasts sont hors du routeur) et portent leur page (`to`, liens communs `calendarRingPage()` et `routinesRingPage()` de `@ordo/shared`), gardée avec la sonnerie. Valeurs les plus récentes lues par une ref `latest`. Paliers des alarmes de chrono : ref `trackingSteps`.
-- `listenToPushes()` au montage : ce que dit le service worker (une sonnerie poussée pendant qu’un onglet est visible, un arrêt ou une répétition depuis une notification, une notification ouverte).
+- `usePushListener()` (`hooks/use-push-listener.ts`) : ce que dit le service worker (une sonnerie poussée pendant qu’un onglet est visible, un arrêt ou une répétition depuis une notification, une notification ouverte).
 
 ### `components/ring.tsx`
 
@@ -89,6 +98,11 @@ La page n’a pas de `PageSettings`.
 `AlarmList({ alarms, context, adding?, onAdded?, editing, onEdit, showTarget = true })` : cartes d’alarmes (`ListCard`, estompée inactive ; libellé, badge « Terminée », `describeAlarm`, « Prochaine : … » (alarme active planifiée) : `nextAlarmOccurrence` avec les annulées, barrée et « (annulée) » puis « Puis : … » (`nextRing`), son menu `ActionsMenu` « Actions de l’occurrence du … » (`useAlarmOccurrenceMenu`), lien `alarmTarget` si `showTarget`, note), `StateSwitch` actif/inactif, `InlineActions` « Modifier » (le formulaire `AlarmForm` dans la carte, `EditToggle` « Terminer la modification de « X » »), « Dupliquer » (la copie modifiée dans sa carte), « Supprimer » (`confirmDestructive`) ; `adding` : la carte d’une nouvelle alarme en haut, avec ses valeurs (`AlarmForm` « Créer l’alarme » avec `defaults`, une autre tâche : un nouveau formulaire ; fermée par `onAdded`) ; `editing` / `onEdit` : l’alarme ouverte dans sa carte, tenue par la page. La carte ouverte et la nouvelle défilent jusqu’à l’écran (interne `ShownCard`, `useScrollIntoView`). Utilisé par `AlarmsPage`.
 
 ## hooks
+
+### `hooks/use-push-listener.ts`
+
+- `usePushListener()` : écoute le service worker du montage au démontage : `ordo.push.ring` → `ringPushed` (une sonnerie poussée pendant qu’un onglet est visible sonne ici, sans notification), `ordo.push.changed` → `loadRings` (un arrêt ou une répétition depuis une notification), `ordo.push.open` → `openRingTarget` (une notification ouverte ouvre sa page dans son espace) ; rien sans prise en charge du push (`pushSupported`). Utilisé par `AlarmCenter`.
+- Internes : `listenToPushes()` (renvoie l’arrêt), `PushMessage`.
 
 ### `hooks/use-alarm-page.ts`
 
@@ -142,18 +156,17 @@ La page n’a pas de `PageSettings`.
 
 ### `lib/push.ts`
 
-Notifications push de cet appareil (Web Push). Le service worker de l’app (`public/push-sw.js`, importé par celui généré : `workbox.importScripts` de `vite.config.ts`) montre les sonneries poussées app fermée.
+Notifications push de cet appareil (Web Push) : ce qui se lit de l’appareil (ce que dit le service worker à l’app ouverte : `usePushListener`). Le service worker de l’app (`public/push-sw.js`, importé par celui généré : `workbox.importScripts` de `vite.config.ts`) montre les sonneries poussées app fermée. L’abonnement de l’appareil et son envoi à l’API : `api/push.ts`.
 
 | Export                                  | Rôle                                                                                                                                       | Utilisé par      |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
-| `pushSupported()`                       | Ce navigateur reçoit-il des notifications push (service worker, Push API, notifications)                                                  | `OutsideRings`   |
-| `currentPushSubscription()`             | Abonnement push de cet appareil, s’il y en a un (aucun service worker en développement)                                                   | `OutsideRings`   |
-| `deviceLabel(userAgent?)`               | « Chrome · Android » d’après l’agent utilisateur                                                                                           | ici              |
-| `subscribeThisDevice(publicKey)`        | Demande l’autorisation, abonne le service worker avec la clé du serveur, donne l’abonnement à l’API ; une erreur dit quoi faire (pas de service worker, autorisation refusée) | `OutsideRings` |
-| `unsubscribeThisDevice(devices)`        | Désabonne cet appareil (navigateur et API)                                                                                                 | `OutsideRings`   |
-| `listenToPushes()`                      | Écoute le service worker : `ordo.push.ring` → `ringPushed`, `ordo.push.changed` → `loadRings`, `ordo.push.open` → `openRingTarget` ; renvoie l’arrêt | `AlarmCenter` |
+| `pushSupported()`                       | Ce navigateur reçoit-il des notifications push (service worker, Push API, notifications)                                                  | `OutsideRings`, `api/push.ts` |
+| `pushRegistration()`                    | Enregistrement du service worker de l’app, s’il en a un (aucun en développement)                                                          | `api/push.ts`    |
+| `currentPushSubscription()`             | Abonnement push de cet appareil, s’il y en a un (aucun service worker en développement)                                                   | `OutsideRings`, `api/push.ts` |
+| `deviceLabel(userAgent?)`               | « Chrome · Android » d’après l’agent utilisateur                                                                                           | `api/push.ts`    |
+| `vapidKeyBytes(key)`                    | Clé publique du serveur (base64url) en octets, comme la Push API la prend                                                                  | `api/push.ts`    |
 
-Internes : `registration()`, `keyBytes(key)` (base64url → octets), `BROWSERS`, `SYSTEMS`, `PushMessage`.
+Internes : `BROWSERS`, `SYSTEMS`.
 
 ### `public/push-sw.js` (hors de `src`)
 
