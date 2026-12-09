@@ -52,8 +52,9 @@ interface DeleteClientDialogProps {
 /**
  * Client deletion confirmation, asking what to do with its projects; deleted along, what they take with them and what
  * leaves them is counted (the confirmation waits for the count). Its accounting documents are counted first: a client
- * that has some cannot be deleted, the dialog tells why (`CLIENT_WITH_DOCUMENTS`) and offers only to close it (a count
- * that failed: the deletion offered, the server refusing it then).
+ * that has some cannot be deleted, the dialog tells why (`CLIENT_WITH_DOCUMENTS`) and offers only to close it; while
+ * counting, a skeleton in place of its texts, « Annuler » shown and « Supprimer » disabled; a count that failed: the
+ * deletion offered as usual, the server refusing it then.
  * @param {DeleteClientDialogProps} props Component props.
  * @param {Client} props.client Client to delete.
  * @param {number} props.projectCount Number of its projects (archived included).
@@ -80,7 +81,6 @@ export function DeleteClientDialog({ client, projectCount, onDone }: DeleteClien
     );
   };
 
-  if (documents.isLoading) return <TextSkeleton lines={2} />;
   if (documents.data) {
     return (
       <Stack gap="md">
@@ -96,13 +96,20 @@ export function DeleteClientDialog({ client, projectCount, onDone }: DeleteClien
 
   return (
     <Stack gap="md">
-      <DestructiveRisks>
-        Le client « {client.name} »{withProjects ? ` et ${countWith(projectCount, 'projet', ['son', 'ses'])} (avec leurs sous-projets) seront supprimés` : ' sera supprimé'}{' '}
-        définitivement. Pour le retirer de la liste sans perdre ses données, archivez-le plutôt.
-        {withProjects && <ProjectLossesRisk losses={losses} many={projectCount > 1} />}
-      </DestructiveRisks>
-      {projectCount > 0 && <CascadeChoice label={`Que faire de ${countWith(projectCount, 'projet', ['son', 'ses'])} ?`} keepLabel="Les conserver, sans client" value={mode} onChange={setMode} />}
-      <DestructiveActions onConfirm={handleConfirm} onCancel={() => onDone(false)} loading={deleteClient.isPending} disabled={losses.isLoading} />
+      {/* Its documents being counted: the texts wait, « Annuler » stays and « Supprimer » waits too. */}
+      {documents.isLoading ? (
+        <TextSkeleton lines={2} />
+      ) : (
+        <>
+          <DestructiveRisks>
+            Le client « {client.name} »{withProjects ? ` et ${countWith(projectCount, 'projet', ['son', 'ses'])} (avec leurs sous-projets) seront supprimés` : ' sera supprimé'}{' '}
+            définitivement. Pour le retirer de la liste sans perdre ses données, archivez-le plutôt.
+            {withProjects && <ProjectLossesRisk losses={losses} many={projectCount > 1} />}
+          </DestructiveRisks>
+          {projectCount > 0 && <CascadeChoice label={`Que faire de ${countWith(projectCount, 'projet', ['son', 'ses'])} ?`} keepLabel="Les conserver, sans client" value={mode} onChange={setMode} />}
+        </>
+      )}
+      <DestructiveActions onConfirm={handleConfirm} onCancel={() => onDone(false)} loading={deleteClient.isPending} disabled={losses.isLoading || documents.isLoading} />
     </Stack>
   );
 }

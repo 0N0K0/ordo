@@ -23,6 +23,8 @@ interface FormActionsProps {
   onSubmit?: () => void;
   /** The submit button takes the focus when the dialog opens. Optional. Default = false. */
   autoFocus?: boolean;
+  /** « Annuler » takes the focus when the dialog opens (a question one answer of which deletes: Entrée does nothing for good). Optional. Default = false. */
+  focusCancel?: boolean;
   /** Smaller buttons, for an edit in place (a comment, a description). Optional. Default = the size of the forms. */
   size?: MantineSize;
   /** Actions on the left, apart (« Supprimer » first: DeleteButton). Optional. */
@@ -66,6 +68,7 @@ export function FormActions({
   disabled = false,
   onSubmit,
   autoFocus = false,
+  focusCancel = false,
   size,
   danger,
   secondary,
@@ -74,7 +77,7 @@ export function FormActions({
   const buttons = (
     <Group justify="flex-end" gap={size === 'xs' ? 'xs' : 'sm'}>
       {onCancel && (
-        <ActionButton priority="secondary" size={size} icon={cancelIcon} onClick={onCancel}>
+        <ActionButton priority="secondary" size={size} icon={cancelIcon} onClick={onCancel} data-autofocus={focusCancel || undefined}>
           {cancelLabel}
         </ActionButton>
       )}

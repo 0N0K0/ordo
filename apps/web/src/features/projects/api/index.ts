@@ -303,8 +303,8 @@ export function useProjectLosses(target: { projectId: string } | { clientId: str
 }
 
 /**
- * A count read when a deletion dialog opens (never an older one: not kept once the dialog is gone); a failure is told
- * in an error toast, once (no retry).
+ * A count read when a deletion dialog opens (never an older one: not kept once the dialog is gone), once: neither tried
+ * again nor read again on coming back to the window or the network; a failure is told in an error toast, once.
  * @param {QueryKey} queryKey Key (out of the project tree).
  * @param {() => Promise<T>} read Request.
  * @param {boolean} enabled Read now.
@@ -324,7 +324,10 @@ function useCountOnOpen<T>(queryKey: QueryKey, read: () => Promise<T>, enabled: 
     enabled,
     staleTime: 0,
     gcTime: 0,
+    // Neither tried again nor read again on coming back to the window (a failure would be told again each time).
     retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 

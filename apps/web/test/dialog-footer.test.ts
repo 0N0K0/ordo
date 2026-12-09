@@ -63,4 +63,36 @@ describe('FormActions in a dialog or a panel', () => {
     expect(order.every((index) => index > footerAt)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
+
+  it('an answer that deletes: « Annuler » takes the focus at opening; otherwise no answer is pushed on it', () => {
+    /**
+     * Markup of a question with two answers, the second one deleting or not.
+     * @param {boolean} danger The second answer deletes.
+     * @returns {string} HTML.
+     */
+    const question = (danger: boolean) =>
+      html(
+        createElement(ChoiceList<string>, {
+          question: 'Que faire des deux moments ?',
+          choices: [
+            { value: 'KEEP', label: 'Garder les deux', icon: null },
+            { value: 'DROP', label: 'Retirer le second', icon: null, danger },
+          ],
+          onAnswer: () => undefined,
+        }),
+        true,
+      );
+    const focused = (markup: string) => [...markup.matchAll(/<button[^>]*data-autofocus[^>]*>[\s\S]*?<\/button>/g)].map((match) => match[0]);
+    const withDanger = focused(question(true));
+    expect(withDanger).toHaveLength(1);
+    expect(withDanger[0]).toContain('Annuler');
+    expect(focused(question(false))).toEqual([]);
+  });
+
+  it('the answers in a group named by the question', () => {
+    const markup = html(createElement(ChoiceList<string>, { question: 'Que faire des deux moments ?', choices: [{ value: 'KEEP', label: 'Garder les deux', icon: null }], onAnswer: () => undefined }), true);
+    const id = /<p[^>]*id="([^"]+)"[^>]*>Que faire des deux moments \?<\/p>/.exec(markup)?.[1];
+    expect(id).toBeTruthy();
+    expect(markup).toContain(`role="group" aria-labelledby="${id}"`);
+  });
 });
