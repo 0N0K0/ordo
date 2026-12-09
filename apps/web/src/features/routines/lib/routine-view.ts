@@ -1,4 +1,4 @@
-import { ROUTINE_REPETITIONS, ROUTINE_STATES, readOpens, routineCaseOn, type RoutineCase, type RoutineGroupState } from '@ordo/shared';
+import { ROUTINE_REPETITIONS, ROUTINE_STATES, readOpens, routineCasesOn, routineOpeningDay, type Recurrence, type RoutineCase, type RoutineGroupState } from '@ordo/shared';
 import { occurrenceOpensText, opensText } from './opens-format';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import type { Routine, RoutineCategory, RoutineOccurrence } from '../api';
@@ -21,18 +21,36 @@ export function opensWords(routine: Routine): string | null {
 
 /**
  * When an occurrence of a routine opens, under its due day (« Ouverte 3 jours avant (le 5 nov.) »): the « Ouverture »
- * it follows (that of its case, else of its rule; inherited ones included, the routine being read as the screens read
- * it) and its first day as the API computes it; null without « Ouverture ».
+ * it follows (that of its rule; with cases, that of the case due that day it opens with, the first to open, its first
+ * day kept to the first time of the routine as the API does; none when that case has none; inherited ones included,
+ * the routine being read as the screens read it) and its first day as the API computes it; null without « Ouverture ».
  * @param {Routine} routine Routine.
  * @param {Pick<RoutineOccurrence, 'date' | 'dueDate' | 'startDate' | 'movedFrom'> & { ruleDueDate?: string }} occurrence Occurrence: the day that identifies it, its real due day, its due day by its rule (what its « Ouverture » counts from), its first day, the day of its rule it was moved from.
  * @returns {string | null} Line.
  */
 export function occurrenceOpensWords(routine: Routine, occurrence: Pick<RoutineOccurrence, 'date' | 'dueDate' | 'startDate' | 'movedFrom'> & { ruleDueDate?: string }): string | null {
   const cases = (routine.cases as RoutineCase[] | null) ?? [];
-  const item = cases.length ? routineCaseOn(cases, routine.startDate, occurrence.movedFrom ?? occurrence.date) : null;
-  const opens = readOpens(cases.length ? item?.opens : routine.opensOn);
-  const frequency = cases.length ? item?.recurrence.frequency : ruleOf(routine)?.frequency;
-  return (opens && frequency && occurrenceOpensText(opens, frequency, occurrence.startDate, occurrence.ruleDueDate ?? occurrence.dueDate)) || null;
+  const due = occurrence.ruleDueDate ?? occurrence.dueDate;
+  /**
+   * The occurrence opening as an « Ouverture » tells it, when it has one.
+   * @param {unknown} stored « Ouverture » (JSON).
+   * @param {Recurrence['frequency'] | undefined} frequency Frequency of its rule.
+   * @returns {string | null} Words.
+   */
+  const words = (stored: unknown, frequency: Recurrence['frequency'] | undefined) => {
+    const opens = readOpens(stored);
+    return (opens && frequency && occurrenceOpensText(opens, frequency, occurrence.startDate, due)) || null;
+  };
+  if (!cases.length) return words(routine.opensOn, ruleOf(routine)?.frequency);
+  // Several cases due that day: the occurrence opens with the first of them to open (as the API: each first day kept
+  // to the first time of the routine); one without « Ouverture » opening first, none said.
+  const opening = routineCasesOn(cases, routine.startDate, occurrence.movedFrom ?? occurrence.date).map((item) => {
+    const opens = readOpens(item.opens);
+    return { item, opens, day: routineOpeningDay(due, opens, item.recurrence.frequency, routine.startDate) };
+  });
+  const first = opening.reduce<string | null>((earliest, { day }) => (earliest === null || day < earliest ? day : earliest), null);
+  const item = opening.find((entry) => entry.day === first && entry.opens) ?? opening.find((entry) => entry.day === first);
+  return item?.opens ? words(item.item.opens, item.item.recurrence.frequency) : null;
 }
 
 const ROUTINE_STATE_LOOKS: Record<(typeof ROUTINE_STATES)[number], { label: string; color: string }> = {

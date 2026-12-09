@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipText, collator, countWith, fileName, fitName, nameKey, safeFilename, sameName, UNNAMED_FILE } from '../../src/core/text';
+import { clipText, collator, countWith, elides, fileName, fitName, nameKey, safeFilename, sameName, UNNAMED_FILE } from '../../src/core/text';
 import { TEXT_MAX } from '../../src/core/rules';
 import { movedTo } from '../../src/core/collections';
 import { childrenByParent, isUnderOrSelf, pathOf, reaches, subtreeOf } from '../../src/core/tree';
@@ -42,6 +42,11 @@ describe('words of a count', () => {
     expect(countWith(1, 'tâche', ['sa', 'ses'])).toBe('sa tâche');
     expect(countWith(3, 'tâche', ['sa', 'ses'])).toBe('ses 3 tâches');
     expect(countWith(0, 'tâche', ['sa', 'ses'])).toBe('ses 0 tâche');
+  });
+
+  it('elides before a vowel or a mute h only: « son alarme », « l’heure », « la hache »', () => {
+    expect(['alarme', 'Évènement', 'octobre', 'heure', 'horaire'].map(elides)).toEqual([true, true, true, true, true]);
+    expect(['fiche', 'hache', 'mai'].map(elides)).toEqual([false, false, false]);
   });
 });
 

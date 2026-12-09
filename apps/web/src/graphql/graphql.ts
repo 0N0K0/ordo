@@ -932,11 +932,12 @@ export type PlacePatch = {
   parentId?: string | number | null | undefined;
 };
 
-export type ProductStockInput = {
-  autoStock: boolean;
-  consumable: boolean;
+/** Changes of the stock settings of a reference (omitted fields unchanged; a null place: none). */
+export type ProductStockPatch = {
+  autoStock?: boolean | null | undefined;
+  consumable?: boolean | null | undefined;
   stockLocationId?: string | number | null | undefined;
-  stockTracked: boolean;
+  stockTracked?: boolean | null | undefined;
 };
 
 export type ProjectInput = {
@@ -1387,6 +1388,25 @@ export type SheetItemInput = {
   url?: string | null | undefined;
 };
 
+/** Changes of an item of a sheet or of a checklist (omitted fields unchanged; a null optional field: none). */
+export type SheetItemPatch = {
+  categoryId?: string | number | null | undefined;
+  consumable?: boolean | null | undefined;
+  label?: string | null | undefined;
+  memberIds?: Array<string | number> | null | undefined;
+  note?: string | null | undefined;
+  optional?: boolean | null | undefined;
+  perishable?: boolean | null | undefined;
+  productId?: string | number | null | undefined;
+  quantity?: number | null | undefined;
+  relationIds?: Array<string | number> | null | undefined;
+  storageId?: string | number | null | undefined;
+  storeId?: string | number | null | undefined;
+  /** Unit of its quantity (none: no unit). */
+  unitId?: string | number | null | undefined;
+  url?: string | null | undefined;
+};
+
 export type SheetLinkInput = {
   multiplier: number;
   sheetId: string | number;
@@ -1565,6 +1585,20 @@ export type StockItemInput = {
   /** New item: its quantity to start with. */
   quantity?: number | null | undefined;
   relationIds: Array<string | number>;
+  /** Unit of its quantity (none: no unit). */
+  unitId?: string | number | null | undefined;
+};
+
+/** Changes of an item of the stock (omitted fields unchanged; a null reference, category, unit, place or note: none). */
+export type StockItemPatch = {
+  categoryId?: string | number | null | undefined;
+  label?: string | null | undefined;
+  locationId?: string | number | null | undefined;
+  memberIds?: Array<string | number> | null | undefined;
+  note?: string | null | undefined;
+  perishable?: boolean | null | undefined;
+  productId?: string | number | null | undefined;
+  relationIds?: Array<string | number> | null | undefined;
   /** Unit of its quantity (none: no unit). */
   unitId?: string | number | null | undefined;
 };
@@ -2148,6 +2182,12 @@ export type WorkspaceInput = {
 export type WorkspaceKind =
   | 'PERSO'
   | 'PRO';
+
+/** Changes of a workspace (omitted fields unchanged). */
+export type WorkspacePatch = {
+  kind?: WorkspaceKind | null | undefined;
+  label?: string | null | undefined;
+};
 
 export type TaskViewsQueryVariables = Exact<{
   projectId?: string | number | null | undefined;
@@ -2832,6 +2872,14 @@ export type PatchAlarmMutationVariables = Exact<{
 
 export type PatchAlarmMutation = { patchAlarm: { id: string, label: string, note: string | null, type: AlarmType, startDate: string | null, time: string | null, recurrence: unknown, exceptions: unknown, minutes: number | null, projectId: string | null, taskId: string | null, enabled: boolean, lastFiredAt: string | null, createdAt: string } };
 
+export type SplitAlarmMutationVariables = Exact<{
+  id: string | number;
+  date: string;
+}>;
+
+
+export type SplitAlarmMutation = { splitAlarm: { id: string } };
+
 export type DeleteAlarmMutationVariables = Exact<{
   id: string | number;
 }>;
@@ -3220,6 +3268,7 @@ export type MoveCalendarCategoryMutation = { moveCalendarCategory: boolean };
 export type CreateCalendarEventMutationVariables = Exact<{
   input: CalendarEventInput;
   written?: Array<CalendarEventExceptionWritten> | CalendarEventExceptionWritten | null | undefined;
+  copyOf?: string | number | null | undefined;
 }>;
 
 
@@ -4242,6 +4291,22 @@ export type DeleteProjectMutationVariables = Exact<{
 
 export type DeleteProjectMutation = { deleteProject: boolean };
 
+export type ProjectLossesFieldsFragment = { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, sheets: number, documents: number, treasuryEntries: number, scheduledMails: number };
+
+export type ProjectDeletionLossesQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ProjectDeletionLossesQuery = { projectDeletionLosses: { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, sheets: number, documents: number, treasuryEntries: number, scheduledMails: number } };
+
+export type ClientProjectsLossesQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ClientProjectsLossesQuery = { clientProjectsLosses: { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, sheets: number, documents: number, treasuryEntries: number, scheduledMails: number } };
+
 export type MoveProjectMutationVariables = Exact<{
   id: string | number;
   parentId?: string | number | null | undefined;
@@ -4573,7 +4638,7 @@ export type AddSheetProductsMutation = { addSheetProducts: number };
 
 export type UpdateSheetItemMutationVariables = Exact<{
   id: string | number;
-  input: SheetItemInput;
+  input: SheetItemPatch;
 }>;
 
 
@@ -4683,7 +4748,7 @@ export type AddChecklistItemMutation = { addChecklistItem: string };
 
 export type UpdateChecklistItemMutationVariables = Exact<{
   id: string | number;
-  input: SheetItemInput;
+  input: SheetItemPatch;
 }>;
 
 
@@ -5058,7 +5123,7 @@ export type CreateStockItemMutation = { createStockItem: string };
 
 export type UpdateStockItemMutationVariables = Exact<{
   id: string | number;
-  input: StockItemInput;
+  input: StockItemPatch;
 }>;
 
 
@@ -5095,7 +5160,7 @@ export type RecordStockCountMutation = { recordStockCount: string };
 
 export type SetProductStockMutationVariables = Exact<{
   id: string | number;
-  input: ProductStockInput;
+  input: ProductStockPatch;
 }>;
 
 
@@ -5976,7 +6041,7 @@ export type CreateWorkspaceMutation = { createWorkspace: { id: string } };
 
 export type UpdateWorkspaceMutationVariables = Exact<{
   id: string | number;
-  input: WorkspaceInput;
+  input: WorkspacePatch;
 }>;
 
 
@@ -6800,6 +6865,28 @@ export const ProjectFieldsFragmentDoc = new TypedDocumentString(`
   position
   iconUrl
 }`, {"fragmentName":"ProjectFields"}) as unknown as TypedDocumentString<ProjectFieldsFragment, unknown>;
+export const ProjectLossesFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ProjectLossesFields on ProjectLosses {
+  milestones
+  sprints
+  githubLinks
+  views
+  dashboards
+  resources
+  mails
+  times
+  comments
+  tasks
+  keptTimes
+  routines
+  events
+  alarms
+  sheets
+  documents
+  treasuryEntries
+  scheduledMails
+}
+    `, {"fragmentName":"ProjectLossesFields"}) as unknown as TypedDocumentString<ProjectLossesFieldsFragment, unknown>;
 export const DeadTimeFieldsFragmentDoc = new TypedDocumentString(`
     fragment DeadTimeFields on DeadTime {
   label
@@ -8622,6 +8709,13 @@ export const PatchAlarmDocument = new TypedDocumentString(`
   lastFiredAt
   createdAt
 }`) as unknown as TypedDocumentString<PatchAlarmMutation, PatchAlarmMutationVariables>;
+export const SplitAlarmDocument = new TypedDocumentString(`
+    mutation SplitAlarm($id: ID!, $date: Date!) {
+  splitAlarm(id: $id, date: $date) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<SplitAlarmMutation, SplitAlarmMutationVariables>;
 export const DeleteAlarmDocument = new TypedDocumentString(`
     mutation DeleteAlarm($id: ID!) {
   deleteAlarm(id: $id)
@@ -9390,8 +9484,8 @@ export const MoveCalendarCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<MoveCalendarCategoryMutation, MoveCalendarCategoryMutationVariables>;
 export const CreateCalendarEventDocument = new TypedDocumentString(`
-    mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!]) {
-  createCalendarEvent(input: $input, written: $written)
+    mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {
+  createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)
 }
     `) as unknown as TypedDocumentString<CreateCalendarEventMutation, CreateCalendarEventMutationVariables>;
 export const UpdateCalendarEventDocument = new TypedDocumentString(`
@@ -10992,6 +11086,58 @@ export const DeleteProjectDocument = new TypedDocumentString(`
   deleteProject(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteProjectMutation, DeleteProjectMutationVariables>;
+export const ProjectDeletionLossesDocument = new TypedDocumentString(`
+    query ProjectDeletionLosses($id: ID!) {
+  projectDeletionLosses(id: $id) {
+    ...ProjectLossesFields
+  }
+}
+    fragment ProjectLossesFields on ProjectLosses {
+  milestones
+  sprints
+  githubLinks
+  views
+  dashboards
+  resources
+  mails
+  times
+  comments
+  tasks
+  keptTimes
+  routines
+  events
+  alarms
+  sheets
+  documents
+  treasuryEntries
+  scheduledMails
+}`) as unknown as TypedDocumentString<ProjectDeletionLossesQuery, ProjectDeletionLossesQueryVariables>;
+export const ClientProjectsLossesDocument = new TypedDocumentString(`
+    query ClientProjectsLosses($id: ID!) {
+  clientProjectsLosses(id: $id) {
+    ...ProjectLossesFields
+  }
+}
+    fragment ProjectLossesFields on ProjectLosses {
+  milestones
+  sprints
+  githubLinks
+  views
+  dashboards
+  resources
+  mails
+  times
+  comments
+  tasks
+  keptTimes
+  routines
+  events
+  alarms
+  sheets
+  documents
+  treasuryEntries
+  scheduledMails
+}`) as unknown as TypedDocumentString<ClientProjectsLossesQuery, ClientProjectsLossesQueryVariables>;
 export const MoveProjectDocument = new TypedDocumentString(`
     mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {
   moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)
@@ -11686,7 +11832,7 @@ export const AddSheetProductsDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<AddSheetProductsMutation, AddSheetProductsMutationVariables>;
 export const UpdateSheetItemDocument = new TypedDocumentString(`
-    mutation UpdateSheetItem($id: ID!, $input: SheetItemInput!) {
+    mutation UpdateSheetItem($id: ID!, $input: SheetItemPatch!) {
   updateSheetItem(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateSheetItemMutation, UpdateSheetItemMutationVariables>;
@@ -11772,7 +11918,7 @@ export const AddChecklistItemDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<AddChecklistItemMutation, AddChecklistItemMutationVariables>;
 export const UpdateChecklistItemDocument = new TypedDocumentString(`
-    mutation UpdateChecklistItem($id: ID!, $input: SheetItemInput!) {
+    mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {
   updateChecklistItem(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateChecklistItemMutation, UpdateChecklistItemMutationVariables>;
@@ -12294,7 +12440,7 @@ export const CreateStockItemDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateStockItemMutation, CreateStockItemMutationVariables>;
 export const UpdateStockItemDocument = new TypedDocumentString(`
-    mutation UpdateStockItem($id: ID!, $input: StockItemInput!) {
+    mutation UpdateStockItem($id: ID!, $input: StockItemPatch!) {
   updateStockItem(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<UpdateStockItemMutation, UpdateStockItemMutationVariables>;
@@ -12319,7 +12465,7 @@ export const RecordStockCountDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<RecordStockCountMutation, RecordStockCountMutationVariables>;
 export const SetProductStockDocument = new TypedDocumentString(`
-    mutation SetProductStock($id: ID!, $input: ProductStockInput!) {
+    mutation SetProductStock($id: ID!, $input: ProductStockPatch!) {
   setProductStock(id: $id, input: $input)
 }
     `) as unknown as TypedDocumentString<SetProductStockMutation, SetProductStockMutationVariables>;
@@ -14430,7 +14576,7 @@ export const CreateWorkspaceDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateWorkspaceMutation, CreateWorkspaceMutationVariables>;
 export const UpdateWorkspaceDocument = new TypedDocumentString(`
-    mutation UpdateWorkspace($id: ID!, $input: WorkspaceInput!) {
+    mutation UpdateWorkspace($id: ID!, $input: WorkspacePatch!) {
   updateWorkspace(id: $id, input: $input) {
     id
   }

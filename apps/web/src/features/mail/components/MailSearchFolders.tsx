@@ -16,7 +16,7 @@ import { MailListItem } from './MailListItem';
 import { MailListPane } from './MailListPane';
 import { groupMails } from '../lib/mail-groups';
 import { MailSelectionBar } from './MailOrganizeActions';
-import { openSearchForm } from '../lib/open-search-form';
+import { openSearchForm } from './open-search-form';
 import { selectionFlags, usePageSelection } from '../hooks/use-page-selection';
 
 /**

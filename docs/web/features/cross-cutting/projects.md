@@ -11,7 +11,7 @@ Requête unique `ProjectTree` (clients, projets, catégories, statuts) mise en c
 | Export                                                                                   | Rôle                                                                                                                                                                |
 | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Client`, `Project`, `ProjectCategory`, `ProjectStatus`, `ProjectTree`                   | Types issus des fragments GraphQL `ClientFields`, `ProjectFields`, `LabelFields` (catégorie), `ProjectStatusFields` et de la requête `ProjectTree`.                 |
-| `projectTreeQueryKey`                                                                    | Clé de cache `['workspace']` ; lue aussi par `use-entity-actions` (comptes de projets dans les dialogues) et `features/treasury/api`.                               |
+| `projectTreeQueryKey`, `projectLossesQueryKey`                                                                  | Réexportées de `api/query-keys.ts` : clé de cache `['workspace']`, lue aussi par `use-entity-actions` (comptes de projets dans les dialogues) et `features/treasury/api` ; clé de ce qu’une suppression de projets emporte (`useProjectLosses`), hors de l’arbre.                               |
 | `useProjectTree()`                                                                       | Requête de tout l’arbre ; utilisée par la barre latérale, les pages, les formulaires et une vingtaine de fichiers d’autres features (tâches, trésorerie, alarmes…). |
 | `useCreateClient()`                                                                      | Crée un client (`{ name, color?, icon? }`).                                                                                                                         |
 | `useUpdateClient()`                                                                      | Modifie un client (`{ id, input: { name?, color?, icon?, removeIcon? } }`), avec mise à jour optimiste du nom et de la couleur ; le client rendu écrit dans l’arbre, rien de rechargé.                                     |
@@ -23,6 +23,7 @@ Requête unique `ProjectTree` (clients, projets, catégories, statuts) mise en c
 | `useUpdateProject()`                                                                     | Modifie un projet, optimiste sur le libellé ; le projet rendu écrit dans l’arbre, ses dates rechargent les tâches (celles qui les suivent), son parent ou son client l’arbre (interne `PROJECT_TOUCHES`).                                                                                                                        |
 | `useSetProjectFavorite()`                                                                | Favori d’un projet, optimiste.                                                                                                                                      |
 | `useSetProjectArchived()`                                                                | Archive / restaure ; archiver marque tout le sous-arbre en optimiste.                                                                                               |
+| `ProjectLosses`, `useProjectLosses(target)` | Ce qu’une suppression de projets emporte et ce qui en sort, compté (fragment `ProjectLossesFields`, requêtes `ProjectDeletionLosses` et `ClientProjectsLosses`) ; `target` : `{ projectId }` (le projet et ses sous-projets), `{ clientId }` (les projets du client) ou `null` (rien compté). Clé `projectLossesQueryKey` (hors de l’arbre des projets) ; recompté à chaque ouverture (`staleTime` et `gcTime` à 0), sans nouvel essai ; `paused` (la suppression en cours ou faite) : plus de compte, le dernier gardé ; un échec dit dans un toast d’erreur (`notifyFailure`). Utilisé par `DeleteDialogs`. |
 | `useDeleteProject()`                                                                     | Supprime un projet et son sous-arbre, optimiste.                                                                                                                    |
 | `useMoveProject()`                                                                       | Déplace un projet (`{ id, parentId, clientId, index }`), optimiste : nouvelle place parmi les frères actifs, client hérité du parent et propagé aux descendants.    |
 | `useCreateProjectCategory()`, `useUpdateProjectCategory()`, `useDeleteProjectCategory()` | CRUD des catégories (`LabelColorInput` / `LabelColorPatch`).                                                                                                        |
@@ -47,8 +48,9 @@ Internes : `useProjectTreeMutation` (mutation invalidant l’arbre, et les requ�
 
 ### `components/DeleteDialogs.tsx`
 
-- `DeleteClientDialog({ client, projectCount, onDone })` : confirmation de suppression d’un client, avec `CascadeChoice` « Que faire de ses N projets ? » (détacher par défaut, ou supprimer : un second `DestructiveRisks` dit que leurs tâches sortent des projets) ; `DestructiveRisks` / `DestructiveActions`.
-- `DeleteProjectDialog({ project, subProjectCount, onDone })` : confirmation de suppression d’un projet et de ses sous-projets, qui dit que leurs tâches ne sont pas supprimées mais sortent du projet.
+- `DeleteClientDialog({ client, projectCount, onDone })` : confirmation de suppression d’un client, avec `CascadeChoice` « Que faire de ses N projets ? » (détacher par défaut, ou supprimer : le seul `DestructiveRisks` nomme alors aussi les projets et ce qu’ils emportent) ; `DestructiveRisks` / `DestructiveActions`.
+- `DeleteProjectDialog({ project, subProjectCount, onDone })` : confirmation de suppression d’un projet et de ses sous-projets, qui dit, comptés, ce qu’ils emportent et ce qui leur reste (`useProjectLosses`) ; « Supprimer » désactivé pendant le compte. Le client aussi, une fois « les supprimer aussi » choisi.
+- Internes : `ProjectLossesRisk({ losses, many })` : squelette (`TextSkeleton`) pendant le compte, puis les deux listes de `projectLossItems` (`RiskList` « Ce qui est supprimé avec lui / eux : », « Ce qui reste, sans projet : »), ou la phrase sans nombres si le compte a échoué ; `uncountedLosses(many)` : cette phrase, la même pour un projet et pour les projets d’un client.
 
 Ouverts par `useEntityActions.confirmDelete` dans `openModal`.
 
@@ -109,6 +111,13 @@ Internes : `SectionKey`, `SECTIONS_OPENED`, `TreeSkeleton`, `TreeEmpty` (état v
 
 `TreeRow` (`forwardRef`, props `entity`, `depth?`, `subtitle?`, `muted?`, `expansion?`, `draggable?`, `dragging?` et attributs HTML) : ligne de l’arbre : bouton de pliage, lien vers la page (surligné si ouverte), double-clic = renommer, avatar, nom, `EntityMenu` révélé au survol, clic droit = menu. Utilisé par `ActiveTree`, `StaticTree` et le `DragOverlay`. `Tree.module.css` porte le style de la ligne en cours de glisser.
 
+### `components/fold-entries.tsx`
+
+- `foldEntries(setExpanded)` : entrées « Tout développer » / « Tout réduire ».
+- `newEntityEntries(actions, perso)` : entrées « Nouveau client » (pas en PERSO) et « Nouveau projet ».
+
+Utilisés par `Sidebar`, `SidebarSection`, `EntityMenu`.
+
 ## `hooks/`
 
 ### `hooks/use-entity-actions.tsx`
@@ -128,20 +137,17 @@ Interne : `leaveIfOn` (retour à l’accueil si la page ouverte est celle de l�
 
 Utilisés par `labels.tsx` et `SettingsPage`.
 
-## `lib/`
-
-### `lib/fold-entries.tsx`
-
-- `foldEntries(setExpanded)` : entrées « Tout développer » / « Tout réduire ».
-- `newEntityEntries(actions, perso)` : entrées « Nouveau client » (pas en PERSO) et « Nouveau projet ».
-
-Utilisés par `Sidebar`, `SidebarSection`, `EntityMenu`.
-
-### `lib/tree-expansion.ts`
+### `hooks/use-tree-expansion.ts`
 
 - `TreeExpansion` : interface des actions de pliage d’un arbre (`hasChildren`, `setSubtreeExpanded`).
 - `TreeExpansionContext` : contexte React fourni par `Sidebar` pour chaque section.
 - `useTreeExpansion()` : lit le contexte (null hors arbre, par exemple dans le `DragOverlay`).
+
+## `lib/`
+
+### `lib/project-losses.ts`
+
+`projectLossItems(losses, many)` : les deux listes de la confirmation de suppression de projets, `{ deleted, kept }`, chaque sorte comptée avec le déterminant des projets (`countWith` : « ses 3 jalons », « sa vue », « son sprint », « son alarme » devant un mot qui élide, `elides` ; « leur », « leurs » pour plusieurs projets), les sortes sans rien omises : supprimés (jalons, sprints, liens GitHub, vues, tableaux de bord, ressources, mails liés, temps rattachés à rien d’autre, puis « les 2 commentaires de ces temps ») ; gardés sans projet (tâches, avec ce qu’elles perdent, routines, évènements, alarmes, fiches, documents de facturation, mouvements de trésorerie, envois programmés, puis les temps gardés, « autres » à côté de temps supprimés). Internes : `DELETED`, `KEPT` (mot, pluriel, genre de chaque sorte), `determiners`, `counted`. Utilisé par `DeleteDialogs`.
 
 ### `lib/tree.ts`
 
@@ -150,7 +156,7 @@ Construction des sections de l’arbre et helpers de projets réutilisés ailleu
 | Export                                                                        | Rôle                                                                                                                         | Utilisé par                                                               |
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | `SortMode`                                                                    | `'manual'` ou `'name'`.                                                                                                      | `Sidebar`                                                                 |
-| `clientItems(clients)`                                                        | Clients avec `label = name`, pour les selects d’éléments.                                                                    | `ClientSelect`, `dashboards/source-filters`                               |
+| `clientItems(clients)`                                                        | Clients avec `label = name`, pour les selects d’éléments.                                                                    | `ClientSelect`, `dashboards/SourceFilters`                               |
 | `NO_CLIENT`                                                                   | Id de la racine des projets sans client dans le glisser-déposer (`'none'`).                                                  | `ActiveTree`                                                              |
 | `ProjectNode`, `TreeSection`                                                  | Nœud de projet ; section (clients, `orphans`, clés de `context` `c:<id>` / `p:<id>`).                                        | arbre                                                                     |
 | `projectFullPath(tree, project)`                                              | « Client › Projet › Sous-projet ».                                                                                           | contexte des tâches, trésorerie, documents                                |
@@ -179,7 +185,7 @@ Internes : `labelOf`, `sortItems`, `buildForest`, `filterForest`, `filterSection
 
 ### `pages/ProjectPage.tsx`
 
-`ProjectPage()` : route `/projects/:id`. En-tête avec fil d’Ariane, `PageTabs` (`usePageTab`, onglet `billing` retiré en PERSO) : aperçu (`SubSection`, `ItemBadge`, `ProjectList`, `MarkdownView`, `DashboardBoard`), `TaskBoard`, `RoutinesPanel`, `ListsPanel`, `SheetsTable`, `ProjectTimePanel`, `ProjectBillingPanel`, `ProjectMailsPanel`, `ProjectResourcesPanel` (ressources, dans `features/accounting`). `PageSettings` « Paramètres du projet ».
+`ProjectPage()` : route `/projects/:id`. En-tête avec fil d’Ariane, `PageTabs` (`usePageTab`, onglet `billing` retiré en PERSO) : aperçu (`SubSection`, `ItemBadge`, `ProjectList`, `MarkdownView`, `DashboardBoard` avec l’archivage du projet), `TaskBoard`, `RoutinesPanel`, `ListsPanel`, `SheetsTable`, `ProjectTimePanel`, `ProjectBillingPanel`, `ProjectMailsPanel`, `ProjectResourcesPanel` (ressources, dans `features/accounting`). `PageSettings` « Paramètres du projet ».
 
 Internes : `formatDate`, `PROJECT_TABS`, `ProjectTab` (type), `TAB_LOOK` (libellé et icône de chaque onglet, repris par l’onglet de ses paramètres), `TAB_SETTINGS` (paramètres de l’espace propres à un onglet : `tasks` → `TaskSettings`, `routines` → `RoutineSettings`, `shopping` → `ShoppingSettings`, `sheets` → `SheetsSettings`, `time` → `TimeSettings`, `billing` → `DocumentStatusSettings`, `CompanySettings` et `ProjectDocumentsColumnDefaults`, `mail` → `MailSettings` ; les mêmes composants que sur la page de chaque feature), `tabSettingsOf(tab)`, `TASK_SECTIONS` (`milestones`, `sprints` : depuis l’onglet « Tâches » seulement), `PROJECT_SECTIONS` (`contributors`, `github`, `project` : depuis tous les onglets), `ProjectSection` (type), `LEGACY_SECTIONS`, `TASKS_TAB_SECTIONS` (anciens onglets qui ouvrent aussi l’onglet « Tâches »), `SettingsSection` (type), `PROJECT_SECTION_LOOK` (libellé et icône des sections du projet), `projectSectionsOf(tab)`, `sectionsOf(tab)`, `ProjectSettings({ project, tab, section, onSection })` (onglets : d’abord ceux de l’onglet affiché, précédés de `SettingsScopeNote`, puis `MilestonesPanel` et `SprintsPanel` depuis l’onglet « Tâches », `ProjectContributors`, `ProjectGithubPanel`, `ProjectForm`). Le panneau s’ouvre sur la première section de l’onglet affiché ; changer d’onglet garde une section du projet quand le nouvel onglet la montre, et passe sinon à la première section du nouvel onglet. Un effet redirige les anciens onglets de paramètres vers le panneau (`SETTINGS_PARAM`, `SETTINGS_TAB_PARAM` ; `taskSettings`, `milestones` et `sprints` ouvrent aussi l’onglet « Tâches »).
 

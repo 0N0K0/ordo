@@ -330,6 +330,13 @@ builder.mutationFields((t) => ({
     resolve: async (query, _root, { id, input }) =>
       reloaded(prisma.alarm, query, alarms.patchAlarm(id, Object.fromEntries(Object.entries(input).filter(([key, value]) => value !== undefined && !(value === null && ALARM_REQUIRED.has(key)))) as Partial<AlarmInput>)),
   }),
+  splitAlarm: t.prismaField({
+    type: 'Alarm',
+    description:
+      '« Celle-ci et les suivantes » from an occurrence of a repeated alarm, in one transaction: the alarm stops before it, a new alarm with the same settings starts on it with the rest of its repetition and its exceptions from then. Gives the new alarm (the alarm itself on its first occurrence: « Toutes »).',
+    args: { id: t.arg.id({ required: true }), date: t.arg({ type: 'Date', required: true, description: 'Occurrence (the day of its rule).' }) },
+    resolve: async (query, _root, { id, date }) => reloaded(prisma.alarm, query, alarms.splitAlarm(id, date)),
+  }),
   markAlarmFired: t.boolean({
     description: 'Records that an alarm rang for the occurrence at `at`.',
     args: { id: t.arg.id({ required: true }), at: t.arg({ type: 'DateTime', required: true }) },

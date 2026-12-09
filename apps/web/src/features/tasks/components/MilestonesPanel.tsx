@@ -1,10 +1,10 @@
 import { SectionHeader } from '../../../components/page/SectionHeader';
 import { PlanCard } from './PlanCard';
-import { planCardActions } from '../lib/plan-card-actions';
+import { planCardActions } from './plan-card-actions';
 import { DragHandle } from '../../../components/dnd/DragHandle';
 
 import { ActionButton } from '../../../components/actions/ActionButton';
-import { confirmPlanDelete } from '../lib/confirm-plan-delete';
+import { confirmPlanDelete } from './confirm-plan-delete';
 import { TaskProgress } from './TaskProgress';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 
@@ -17,18 +17,23 @@ import type { ReactNode } from 'react';
 import { milestoneFormSchema, type MilestoneFormValues } from '@ordo/shared';
 import { FlagIcon, PlusIcon } from '@phosphor-icons/react';
 
-import { useSetArchived, useArchivedToggle, unarchived } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
+import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
+import { unarchived } from '../../../lib/archive';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 
 import { parisToday } from '../../../lib/dates';
-import { useAppForm, formCallbacks, useFieldSave } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { formCallbacks } from '../../../lib/form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ON_ERROR } from '../../../lib/notify';
 import { useMilestoneMutations, type Milestone } from '../api';
-import { MILESTONE_ORDER_OPTIONS, useMilestoneOrder, type MilestoneOrder } from '../lib/milestone-order';
+import { MILESTONE_ORDER_OPTIONS, type MilestoneOrder } from '../lib/milestone-order';
+import { useMilestoneOrder } from '../hooks/use-milestone-order';
 import { useTaskContext } from '../hooks/use-task-context';
 import * as fmt from '../../../lib/format';
 

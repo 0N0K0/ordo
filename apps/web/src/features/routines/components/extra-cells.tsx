@@ -8,11 +8,12 @@ import { BellIcon } from '@phosphor-icons/react';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import { LocationCell } from '../../geo/components/LocationCell';
 import type { Routine } from '../api';
-import { routineCellLabel, useRoutineCellEdit } from '../lib/routine-cell-edit';
+import { routineCellLabel } from '../lib/routine-cell-edit';
+import { useRoutineCellEdit } from '../hooks/use-routine-cell-edit';
 import { applyDiff } from '../../../components/data-table/selection/bulk-edit';
 import { EditableMultiSelect, EditableNumber, EditablePopoverCell, EditableTime } from '../../../components/data-table/cells/EditableCells';
 
-import { openRoutineForm } from '../lib/open-routine-form';
+import { openRoutineForm } from './open-routine-form';
 import { OpensOnInput } from './OpensOnInput';
 import { opensText } from '../lib/opens-format';
 import { opensFits, readOpens, subtreeOf } from '@ordo/shared';

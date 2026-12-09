@@ -2,6 +2,7 @@ import { COUNTDOWN_MAX_SECONDS, countdownExtensionSchema, countdownInputSchema, 
 import { prisma } from '../../db';
 import type { Countdown } from '../../generated/prisma/client';
 import { orNotFound, parseInput } from '../../graphql/errors';
+import { assertExists } from '../core/lookup';
 
 /** Clock gap allowed between the device that rings a timer and the server, in milliseconds. */
 const RING_CLOCK_GAP_MS = 5000;
@@ -48,13 +49,15 @@ function findCountdown(userId: string, id: string): Promise<Countdown> {
 }
 
 /**
- * Starts a timer: it ends after its duration. The timers rung more than 6 hours ago are removed on the way.
+ * Starts a timer: it ends after its duration; its workspace, when given, must exist (« Espace introuvable. »). The
+ * timers rung more than 6 hours ago are removed on the way.
  * @param {string} userId User.
  * @param {CountdownInput} input Timer (duration 1 minute to 24 hours, name, ringtone, item it is launched for).
  * @returns {Promise<Countdown>} Timer.
  */
 export async function startCountdown(userId: string, input: CountdownInput): Promise<Countdown> {
   const data = parseInput(countdownInputSchema, input);
+  await assertExists(prisma.workspace, data.workspaceId, 'Espace');
   const now = Date.now();
   await prisma.countdown.deleteMany({ where: { userId, rungAt: { lt: new Date(now - RING_KEPT_MS) } } });
   return prisma.countdown.create({

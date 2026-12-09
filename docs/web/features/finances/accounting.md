@@ -160,7 +160,7 @@ Statuts, factures à relancer et suivi. Documents `DocumentStatuses`, `OverdueIn
 
 | Élément                                                         | Rôle                                                                                                                                                                                                      |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TrackingPanel({ document, onRemind, remindPending })` (export) | Section « Suivi » d’un définitif : statut, retard, envoi, acceptation et devis signé, payé / reste dû / paiements, relances. Ouvre ses formulaires dans le panneau latéral. Utilisé par `DocumentEditor`. |
+| `TrackingPanel({ document, onRemind, remindPending })` (export) | Section « Suivi » d’un définitif : statut, retard, envoi, acceptation et devis signé, payé / reste dû / paiements, relances. Ouvre ses formulaires dans le panneau latéral ; retirer le devis signé et supprimer une relance passent par `confirmDestructive`. Utilisé par `DocumentEditor`. |
 | `AcceptForm`                                                    | Date d’acceptation et devis signé (`accept`).                                                                                                                                                             |
 | `ReminderForm`                                                  | Note d’une relance hors Ordo (`addReminder`) : `Textarea` limité à `PLAIN_TEXT_MAX` (4 000).                                                                                                              |
 | `Dialog` (type)                                                 | `payment`, `accept`, `reminder`, `sent`.                                                                                                                                                                  |
@@ -229,7 +229,7 @@ Les deux sont utilisés par `DocumentsTable`.
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `PayableDocument` (interface, export)        | `id`, `type`, `balance`, `paymentMethods`, `collectionAccountId`.                                                                      |
 | `PaymentForm({ document, onDone })` (export) | Attend comptes et réglages de trésorerie (squelette), filtre les moyens du bon sens. Utilisé par `openPaymentDialog`, `TrackingPanel`. |
-| `PaymentFields`                              | Formulaire (`documentPaymentSchema`) : compte (d’abord celui de `paymentAccountId` : le compte d’encaissement du document, sinon celui par défaut, sinon le premier ; comptes de `useShownAccounts`, dans leur couleur), date, montant, moyen ; message sans compte. |
+| `PaymentFields`                              | Formulaire (`documentPaymentSchema`) : compte (d’abord celui de `paymentAccountId` : le compte d’encaissement du document, sinon celui par défaut, sinon le premier ; comptes de `useShownAccounts`, dans leur couleur), date, montant, moyen (non archivés seulement, `itemSelectProps` ; présélectionné : le premier moyen non archivé nommé dans les conditions de règlement) ; message sans compte. |
 
 ### `components/SentForm.tsx`
 
@@ -366,80 +366,12 @@ Utilisés par `ClientBillingSection` et `openContactForm`.
 | `DOCUMENT_TABS`                                                       | Onglets des documents par type de la page : « Devis », « Factures », « Acomptes », « Avoirs ». `AccountingPage`, `AccountingColumnDefaults`. |
 | `documentsTableKey(type)`                                             | Tableau des documents d’un type (`documents-quote`, `documents-credit-note`…). `AccountingPage`, `AccountingColumnDefaults`. |
 
-### `lib/accounting-columns.tsx`
-
-Colonnes des tableaux de la facturation qui ne dépendent pas des données, lues par leur tableau et par `AccountingColumnDefaults`.
-
-| Export | Rôle |
-| --- | --- |
-| `OVERDUE_COLUMNS` | Colonnes facture, client, envoi, reste dû, dernière relance, destinataire. `OverdueInvoicesPanel`. |
-| `catalogColumns(comments)` | Article, nature (`stateColumn`), unité, prix HT, TVA, commentaires (interne `CATALOG_COLUMNS`). `CatalogPanel`. |
-| `CATALOG_KINDS` | Natures d’un article avec leur pastille (`ColumnState`) : « Prestation » (bleu), « Débours » (violet). Colonne « Nature », sa cellule `ChipChoiceCell` et la pastille « Débours » du libellé (`CatalogPanel`). |
-| `workOf(entry)` | Tâches et description d’un temps en un texte (tri, export de la colonne « Temps ») ; la cellule de `TimeBillingForm` les montre l’une sous l’autre (`StackedLines`). |
-| `BILLING_COLUMNS` | Colonnes « Jour », « Temps », « Durée ». `TimeBillingForm`. |
-| `repetitionText(item)` | Phrase de la répétition d’une récurrente (`describeRecurrence`). `AccountingPage`. |
-| `RECURRING_COLUMNS` | Colonnes des récurrentes : libellé, client, répétition, prochaine, état (`stateColumn`), émises, montant. `AccountingPage`. |
-| `RECURRING_STATES` | États d’une récurrente avec leur pastille (`ColumnState`) : « Active » (vert), « En pause » (gris). Colonne « État » et sa cellule `ChipChoiceCell` (`AccountingPage`). |
-
-### `lib/open-contact.tsx`
-
-| Export                                        | Rôle                                                                                                                                                       |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `openContactForm(clientId, contactId, readOnly)` | Ouvre le panneau d’un contact (`ContactPanel`, « Modifier le contact », « Contact » s’il ou son client est archivé). `ContactRow`, `ContributorLinkField` (« Ouvrir la fiche »). |
-
-### `lib/new-document.tsx`
-
-| Export                           | Rôle                                                                                           |
-| -------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `openDepositForm(preset?)`       | Ouvre `DepositInvoiceForm` dans le panneau latéral.                                            |
-| `openNewDocument(type, preset?)` | Ouvre `NewDocumentForm` (ou `openDepositForm` pour un acompte).                                |
-| `newDocumentMenu(preset?)`       | Entrées du menu « Nouveau document » : un type chacun, puis « Importer un document existant ». |
-
 ### `lib/document-patch.ts`
 
 Logique pure, testée sans navigateur (clés de `api/query-keys`).
 
 - `documentTouchedKeys(input)` : requêtes que recharge un patch de document en plus du document écrit depuis la réponse : ses textes, mentions, service, contact, acompte et jours de prestation, rien ; le temps qu’il facture, les temps et la facturation ; les autres (client, projet, dates, lignes, remise, TVA), la facturation (ce qui est dû, la trésorerie). Utilisé par `useDocumentMutations().update`.
 - `importedTouchedKeys(input)` : de même pour un document importé : sa note, rien ; son numéro, son objet et le nom libre de son client, le prévisionnel et les mouvements qui le règlent (`TREASURY_ENTRY_KEYS` : leurs règlements le montrent) ; les autres, la facturation. Utilisé par `useImportedDocumentMutations().update`.
-
-### `lib/imported-form.tsx`
-
-| Export                      | Rôle                                                   |
-| --------------------------- | ------------------------------------------------------ |
-| `openImportForm(document?)` | Ouvre `ImportedDocumentForm` (import ou modification). |
-
-### `lib/payment-dialog.tsx`
-
-| Export                        | Rôle                                                                                |
-| ----------------------------- | ----------------------------------------------------------------------------------- |
-| `openPaymentDialog(document)` | Ouvre `PaymentForm` (« Paiement de … » / « Remboursement de … »). `DocumentsTable`. |
-
-### `lib/recurring-form.tsx`
-
-| Export                       | Rôle                                                                               |
-| ---------------------------- | ---------------------------------------------------------------------------------- |
-| `openRecurringForm(options)` | Ouvre `RecurringForm` (« Rendre la facture récurrente » / « Facture récurrente »). |
-
-### `lib/open-recurring-exceptions.tsx`
-
-- `openRecurringExceptions({ rule, start, onApply, opened? })` : la modale des exceptions d’une facture récurrente (`openRuleExceptions`) : supprimées, annulées (aucune facture émise) ou modifiées (sa facture émise un autre jour : « Facture le », `DateField` à partir d’aujourd’hui ; « modifiée » sur un seul jour, jamais proposée sur une période, `movedOnDayOnly` ; une période déjà modifiée se montre, sa carte dit qu’elle ne change pas de jour, et change de sorte) ; ouverte depuis une occurrence (`opened`), sa carte développée. Internes `RECURRING_INVOICE_EXCEPTION_KINDS`, `changeFields`. Utilisé par `RecurringForm` et `useRecurringOccurrenceMenu`.
-
-### `lib/sent-dialog.tsx`
-
-| Export                                              | Rôle                                                                                                                                                                                                          |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `openSentDialog(options)`                           | Ouvre `SentForm` avec un titre et une sauvegarde.                                                                                                                                                             |
-| `chooseTrackingStatus(document, status, mutations)` | Applique un statut ; un statut « Envoyé » demande d’abord quand et comment. Fonctionne avec les mutations d’Ordo ou des importés (type interne `TrackingMutations`). `TrackingBadge`, `ImportedDocumentPage`. |
-
-### `lib/document-pdf.tsx`
-
-| Élément                                  | Rôle                                                                                                                                          |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pdfUrl(id, download?, paid?)` (export)  | Adresse du PDF (`/api/accounting/documents/:id/pdf`, `?download=1`, `?paid=1`).                                                               |
-| `openPdfPreview(id, title)` (export)     | Ouvre le PDF régénéré (horodatage dans l’adresse) dans le lecteur de fichiers.                                                                |
-| `documentMailOptions(document)` (export) | Options du rédacteur : destinataire, objet, texte (ou mail de relance via `reminderMail`), PDF et pièces jointes, `onSent`. `DocumentEditor`. |
-| `fetchFile(url, name)`                   | Télécharge un fichier d’Ordo comme `File`.                                                                                                    |
-| `DocumentMail`, `PHRASES`                | Ce que le mail demande ; libellés et articles par type.                                                                                       |
 
 ### `lib/time-lines.ts`
 
@@ -459,4 +391,74 @@ Internes : `TimeLineOptions`, `quantityOf` (heures ou jours, arrondi au quart d�
 
 ## Briques partagées réutilisées
 
-Le dossier s’appuie sur les briques communes plutôt que sur des variantes : `DataTable`, `useDataView`, `bulkSaver`, `RowActions`, `EditableCells` ([Tableau de données](../../components/data-table.md)), `openFormPanel`, `openModal` ([Panneaux](../../components/panels.md)), `confirmDestructive`, `FormActions` ([Dialogues](../../components/dialogs.md)), `ActionButton`, `IconAction`, `InlineActions`, `ActionsMenu` ([Actions](../../components/actions.md)), `EmptyState`, `NoticeAlert`, `ArchivedBadge`, squelettes ([Retours](../../components/feedback.md)), `AmountInput`, `QuantityInput`, `date-range` ([Champs](../../components/inputs.md)), `MarkdownEditor`, `MarkdownView` ([Markdown](../../components/markdown.md)), `SettingsSection`, `SettingsList` ([Paramètres](../../components/settings.md)), `useAppForm`, `formCallbacks`, `lib/notify`, `lib/archive`, `lib/format` ([Bibliothèque web](../../lib.md)).
+Le dossier s’appuie sur les briques communes plutôt que sur des variantes : `DataTable`, `useDataView`, `bulkSaver`, `RowActions`, `EditableCells` ([Tableau de données](../../components/data-table.md)), `openFormPanel`, `openModal` ([Panneaux](../../components/panels.md)), `confirmDestructive`, `FormActions` ([Dialogues](../../components/dialogs.md)), `ActionButton`, `IconAction`, `InlineActions`, `ActionsMenu` ([Actions](../../components/actions.md)), `EmptyState`, `NoticeAlert`, `ArchivedBadge`, squelettes ([Retours](../../components/feedback.md)), `AmountInput`, `QuantityInput`, `date-range` ([Champs](../../components/inputs.md)), `MarkdownEditor`, `MarkdownView` ([Markdown](../../components/markdown.md)), `SettingsSection`, `SettingsList` ([Paramètres](../../components/settings.md)), `useAppForm` ([Hooks](../../hooks.md)), `formCallbacks`, `lib/notify`, `lib/archive`, `lib/format` ([Bibliothèque web](../../lib.md)).
+## `components/`
+
+### `components/payment-dialog.tsx`
+
+| Export                        | Rôle                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------- |
+| `openPaymentDialog(document)` | Ouvre `PaymentForm` (« Paiement de … » / « Remboursement de … »). `DocumentsTable`. |
+
+### `components/new-document.tsx`
+
+| Export                           | Rôle                                                                                           |
+| -------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `openDepositForm(preset?)`       | Ouvre `DepositInvoiceForm` dans le panneau latéral.                                            |
+| `openNewDocument(type, preset?)` | Ouvre `NewDocumentForm` (ou `openDepositForm` pour un acompte).                                |
+| `newDocumentMenu(preset?)`       | Entrées du menu « Nouveau document » : un type chacun, puis « Importer un document existant ». |
+
+### `components/accounting-columns.tsx`
+
+Colonnes des tableaux de la facturation qui ne dépendent pas des données, lues par leur tableau et par `AccountingColumnDefaults`.
+
+| Export | Rôle |
+| --- | --- |
+| `OVERDUE_COLUMNS` | Colonnes facture, client, envoi, reste dû, dernière relance, destinataire. `OverdueInvoicesPanel`. |
+| `catalogColumns(comments)` | Article, nature (`stateColumn`), unité, prix HT, TVA, commentaires (interne `CATALOG_COLUMNS`). `CatalogPanel`. |
+| `CATALOG_KINDS` | Natures d’un article avec leur pastille (`ColumnState`) : « Prestation » (bleu), « Débours » (violet). Colonne « Nature », sa cellule `ChipChoiceCell` et la pastille « Débours » du libellé (`CatalogPanel`). |
+| `workOf(entry)` | Tâches et description d’un temps en un texte (tri, export de la colonne « Temps ») ; la cellule de `TimeBillingForm` les montre l’une sous l’autre (`StackedLines`). |
+| `BILLING_COLUMNS` | Colonnes « Jour », « Temps », « Durée ». `TimeBillingForm`. |
+| `repetitionText(item)` | Phrase de la répétition d’une récurrente (`describeRecurrence`). `AccountingPage`. |
+| `RECURRING_COLUMNS` | Colonnes des récurrentes : libellé, client, répétition, prochaine, état (`stateColumn`), émises, montant. `AccountingPage`. |
+| `RECURRING_STATES` | États d’une récurrente avec leur pastille (`ColumnState`) : « Active » (vert), « En pause » (gris). Colonne « État » et sa cellule `ChipChoiceCell` (`AccountingPage`). |
+
+### `components/open-recurring-exceptions.tsx`
+
+- `openRecurringExceptions({ rule, start, onApply, opened? })` : la modale des exceptions d’une facture récurrente (`openRuleExceptions`) : supprimées, annulées (aucune facture émise) ou modifiées (sa facture émise un autre jour : « Facture le », `DateField` à partir d’aujourd’hui ; « modifiée » sur un seul jour, jamais proposée sur une période, `movedOnDayOnly` ; une période déjà modifiée se montre, sa carte dit qu’elle ne change pas de jour, et change de sorte) ; ouverte depuis une occurrence (`opened`), sa carte développée. Internes `RECURRING_INVOICE_EXCEPTION_KINDS`, `changeFields`. Utilisé par `RecurringForm` et `useRecurringOccurrenceMenu`.
+
+### `components/imported-form.tsx`
+
+| Export                      | Rôle                                                   |
+| --------------------------- | ------------------------------------------------------ |
+| `openImportForm(document?)` | Ouvre `ImportedDocumentForm` (import ou modification). |
+
+### `components/open-contact.tsx`
+
+| Export                                        | Rôle                                                                                                                                                       |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openContactForm(clientId, contactId, readOnly)` | Ouvre le panneau d’un contact (`ContactPanel`, « Modifier le contact », « Contact » s’il ou son client est archivé). `ContactRow`, `ContributorLinkField` (« Ouvrir la fiche »). |
+
+### `components/sent-dialog.tsx`
+
+| Export                                              | Rôle                                                                                                                                                                                                          |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openSentDialog(options)`                           | Ouvre `SentForm` avec un titre et une sauvegarde.                                                                                                                                                             |
+| `chooseTrackingStatus(document, status, mutations)` | Applique un statut ; un statut « Envoyé » demande d’abord quand et comment. Fonctionne avec les mutations d’Ordo ou des importés (type interne `TrackingMutations`). `TrackingBadge`, `ImportedDocumentPage`. |
+
+### `components/recurring-form.tsx`
+
+| Export                       | Rôle                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------- |
+| `openRecurringForm(options)` | Ouvre `RecurringForm` (« Rendre la facture récurrente » / « Facture récurrente »). |
+
+### `components/document-pdf.tsx`
+
+| Élément                                  | Rôle                                                                                                                                          |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pdfUrl(id, download?, paid?)` (export)  | Adresse du PDF (`/api/accounting/documents/:id/pdf`, `?download=1`, `?paid=1`).                                                               |
+| `openPdfPreview(id, title)` (export)     | Ouvre le PDF régénéré (horodatage dans l’adresse) dans le lecteur de fichiers.                                                                |
+| `documentMailOptions(document)` (export) | Options du rédacteur : destinataire, objet, texte (ou mail de relance via `reminderMail`), PDF et pièces jointes, `onSent`. `DocumentEditor`. |
+| `fetchFile(url, name)`                   | Télécharge un fichier d’Ordo comme `File`.                                                                                                    |
+| `DocumentMail`, `PHRASES`                | Ce que le mail demande ; libellés et articles par type.                                                                                       |
+

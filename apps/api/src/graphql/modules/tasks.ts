@@ -824,10 +824,12 @@ builder.mutationFields((t) => ({
     args: {
       id: t.arg.id({ required: true }),
       input: t.arg({ type: ContributorUpdateInput, required: true }),
-      confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday moved or gone (slot conditions).` }),
+      confirmLoss: t.arg.boolean({
+        description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday moved or gone (slot conditions). A member linked to a relation or a contact: its details that one already has (or cannot hold) erased; false refuses with CONFIRMATION_REQUIRED and extension lost.details { birthDate, birthdayReminders, emails, phones } (with the occurrences lost, if any).`,
+      }),
     },
     resolve: async (query, _root, { id, input, confirmLoss }) =>
-      reloaded(prisma.contributor, query, contributors.updateContributor(id, input, peopleSettler(confirmLoss))),
+      reloaded(prisma.contributor, query, contributors.updateContributor(id, input, peopleSettler(confirmLoss), confirmLoss)),
   }),
   deleteContributor: t.boolean({
     args: { id: t.arg.id({ required: true }), confirmLoss: t.arg.boolean({ description: `${CONFIRM_LOSS_DESCRIPTION} Its birthday gone (slot conditions).` }) },

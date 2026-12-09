@@ -8,9 +8,9 @@ L’authentification, les comptes et le partage entre utilisateurs sont décrits
 
 Sources : `apps/api/src/workspace-context.ts`, `apps/api/src/db.ts`.
 
-- Toutes les données appartiennent à un espace, sauf les modèles partagés `Workspace`, `User`, `Session`, `AuthToken` et `RateLimit` (`SHARED` dans `db.ts`).
+- Toutes les données appartiennent à un espace, sauf les modèles partagés `Workspace`, `User`, `Session`, `AuthToken`, `RateLimit`, `AlarmRing`, `Countdown` et `PushSubscription` (`SHARED` dans `db.ts` ; une sonnerie et un minuteur gardent l’espace de leur élément, voir [Espaces et accès](workspaces-and-access.md)).
 - Le client Prisma `prisma` est limité à l’espace courant : les lectures, mises à jour et suppressions sont filtrées par `workspaceId`, et les créations (y compris les créations imbriquées des relations) reçoivent l’espace courant. L’espace d’une ligne ne change jamais.
-- L’espace courant est porté par un `AsyncLocalStorage` (`runInWorkspace`, `currentWorkspace`, `currentWorkspaceId`). Une requête sur des données d’espace hors de tout espace lève une erreur interne (« No workspace… »).
+- L’espace courant est porté par un `AsyncLocalStorage` (`runInWorkspace`, `currentWorkspace`, `currentWorkspaceId` ; `hasWorkspace` dit sans erreur si la requête en a un). Une requête sur des données d’espace hors de tout espace lève une erreur interne (« No workspace… »).
 - `unscopedPrisma` sert aux modèles partagés et aux opérations qui traversent les espaces (liste des espaces, suppression…).
 - `inTransaction(work, timeout?)` (`db.ts`) : tout ce que `prisma` exécute pendant `work` (dans les services appelés aussi, SQL brut et `$transaction` imbriqués compris) fait partie d’une seule transaction : tout est écrit ou rien (un échec annule tout). Appelée à l’intérieur d’une autre, elle en fait partie. Une requête faite par `unscopedPrisma` pendant `work` s’exécute hors de la transaction (elle ne voit pas ses écritures pas encore validées, et une écriture faite ainsi ne serait pas annulée) : seules des lectures y sont admises (ex. la vérification des créneaux et types d’autres espaces cités par une condition, `assertConditionSchedules`). Sert aux annulations qui enchaînent plusieurs écritures habituelles (annuler un transfert de tâches, `undoTaskTransfer` : aucune écriture par `unscopedPrisma` sur son chemin) ; les règles d’automatisation qu’elles déclenchent s’appliquent après la validation. Délai de 60 s par défaut (`timeout`, en millisecondes : l’import d’un tableau de tâches en ligne de commande donne 10 minutes).
 - `afterCommit(job)` (`db.ts`) : lance un appel en tâche de fond à un autre service, qu’un retour en arrière ne pourrait pas défaire (ex. retirer des items GitHub, `forgetGithubItems`), une fois le travail écrit : tout de suite hors de `inTransaction` ; dedans, après sa validation, et jamais si elle échoue.
@@ -22,7 +22,9 @@ Source : `services/workspaces/workspaces.ts` (`workspaceMiddleware`, `requestedW
 
 1. En-tête `x-ordo-workspace`, sinon cookie `ordo_workspace`.
 2. Si l’espace demandé n’existe pas : le premier espace dans l’ordre du sélecteur.
-3. S’il n’existe aucun espace : un espace « Pro » de type `PRO` est créé.
+3. S’il n’existe aucun espace : pour un utilisateur connecté, un espace « Pro » de type `PRO` est créé comme tout nouvel espace (`ensureWorkspace` : mise en place et contextes partagés, voir [Création](#création)) ; une requête anonyme n’en crée pas et passe hors de tout espace (elle n’atteint que ce qui ne demande pas de session : connexion, `me`, réinitialisation du mot de passe… ; le reste la refuse, « Connexion requise. » ou 401). Hors de tout espace, l’utilisateur n’a pas de profil « Moi » (`meContributorId` rend `null`).
+4. La connexion (`login`) d’une requête partie hors de tout espace crée de même l’espace « Pro » s’il n’y en a toujours aucun, et sa réponse est lue dedans (le profil « Moi » de l’utilisateur, `contributorId`).
+5. Une seule création à la fois : les requêtes simultanées du même processus attendent la même création, et le verrou de création (`pg_advisory_xact_lock`), avec une nouvelle lecture du premier espace sous ce verrou, empêche un autre processus d’en créer un second.
 
 La requête `currentWorkspaceId` rend l’espace retenu. Côté web, la fenêtre mémorise son espace et envoie l’en-tête à chaque requête (voir [Espaces, code web](../../web/features/cross-cutting/workspaces.md)).
 
@@ -41,7 +43,8 @@ La requête `currentWorkspaceId` rend l’espace retenu. Côté web, la fenêtre
 - `label` : requis, coupé, 250 caractères au plus (`workspaceLabelSchema`, `TEXT_MAX`) : « Le libellé est requis. », « 250 caractères maximum. ».
 - `kind` : `PRO` ou `PERSO`.
 - Le nouvel espace va à la fin du sélecteur.
-- Mise en place (`setUpWorkspace`), aussi rejouée à chaque modification :
+- La création, sa mise en place et ses contextes partagés forment une seule transaction, sous le verrou de création (`pg_advisory_xact_lock`) : personne ne voit un espace à moitié mis en place, et un échec n’en laisse aucun.
+- Mise en place (`setUpWorkspace`), aussi rejouée à chaque changement de type :
   - un contributeur « Moi » pour **chaque** utilisateur qui n’en a pas encore (`ensureMeContributor`) ;
   - un agenda par défaut (`resolveCalendarId`) ;
   - pour un espace PRO : un statut de suivi pour chaque catégorie de suivi des documents, ceux déjà présents conservés (`ensureDocumentStatuses`) ;
@@ -50,10 +53,12 @@ La requête `currentWorkspaceId` rend l’espace retenu. Côté web, la fenêtre
 
 ## Modification
 
-`updateWorkspace(id, { label, kind })` :
+`updateWorkspace(id, { label?, kind? })` (`WorkspacePatch`) :
 
-- Mêmes validations qu’à la création ; espace introuvable : « Espace introuvable. ».
-- Passer de PRO à PERSO est refusé si l’espace a au moins un client, un document comptable ou un document importé : « Cet espace a des clients ou des documents de facturation : il ne peut pas devenir personnel. ».
+- Les champs changés seulement (libellé ou type), vérifiés comme l’espace entier, avec les mêmes validations qu’à la création ; seuls les champs donnés sont écrits ; espace introuvable : « Espace introuvable. ».
+- Un type qui change vraiment refait la mise en place de l’espace (ci-dessus) ; un libellé seul, ou le même type, rien d’autre.
+- Passer de PRO à PERSO est refusé si l’espace a au moins un client, un document comptable ou un document importé, un article du catalogue (archivé compris) ou une fiche société (nommée, ou avec un logo : la fiche vide créée à sa première lecture ne compte pas). Le message nomme ce qui reste, dans cet ordre : « Cet espace a <…> : il ne peut pas devenir personnel. », avec « des clients », « des documents de facturation » (documents comptables et documents importés), « des articles du catalogue », « une fiche société », séparés par des virgules et « et » avant le dernier (ex. « Cet espace a des clients et une fiche société : il ne peut pas devenir personnel. »).
+- Ne sont pas comptés, et restent en passant en personnel : les compteurs de numérotation des documents (`DocumentSequence`, réglage de la facturation, masqué en PERSO, repris s’il redevient PRO) ; les catégories de trésorerie des paiements de factures et des remboursements d’avoirs (portées par la fiche société, réglage masqué en PERSO ; sans document, rien n’y est prévu) ; les graphiques des tableaux de bord qui lisent la facturation (dessinés vides, sans document ; voir [Écarts relevés](../../discrepancies.md#comportements-à-confirmer)).
 - Passer de PERSO à PRO est toujours possible ; la mise en place crée alors les statuts de suivi.
 
 ## Semaine
@@ -78,7 +83,7 @@ La requête `currentWorkspaceId` rend l’espace retenu. Côté web, la fenêtre
 `deleteWorkspace(id)` :
 
 - Le dernier espace ne peut pas être supprimé : « Le dernier espace ne peut pas être supprimé. ».
-- Dans l’espace, une transaction supprime d’abord ce que d’autres lignes empêchent de supprimer : affectations et écritures de trésorerie, lien source des documents comptables, documents comptables, compte d’encaissement des documents importés (un compte sur lequel des documents sont à encaisser ne se supprime pas). Puis la suppression de l’espace emporte tout le reste en cascade.
+- Dans l’espace, une transaction supprime d’abord ce que d’autres lignes empêchent de supprimer : affectations et écritures de trésorerie, lien source des documents comptables, documents comptables, compte d’encaissement des documents importés (un compte sur lequel des documents sont à encaisser ne se supprime pas). Puis la suppression de l’espace emporte tout le reste en cascade, avec les sonneries et les minuteurs de l’utilisateur lancés depuis cet espace (`AlarmRing`, `Countdown` : leur `workspaceId`).
 - Les boîtes mail elles-mêmes restent sur leur serveur (seules les données d’Ordo partent).
 
 ## Colonnes par défaut des nouvelles vues

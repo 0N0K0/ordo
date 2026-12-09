@@ -8,10 +8,11 @@ import { categoryOptions, categoryPaths } from '../../../components/tree/categor
 import { parisDay } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
-import { commentColumn } from '../../comments/lib/comment-column';
+import { commentColumn } from '../../comments/components/comment-column';
 import { useShoppingData } from '../../shopping/api';
 import { categoryColumn, consumableColumn, noteColumn, quantityColumn, unitColumn } from '../../shopping/lib/product-columns';
-import { rowPeopleKeys, usePeople } from '../../shopping/lib/shopping-format';
+import { rowPeopleKeys } from '../../shopping/lib/shopping-format';
+import { usePeople } from '../../shopping/hooks/use-people';
 import { useStockItems, useStockLocations, type StockCount, type StockItem, type StockLot, type StockMovement } from '../api';
 import { nextExpiry } from '../lib/stock-format';
 
@@ -165,7 +166,7 @@ export function useStockItemColumns(): DataColumn<StockItem>[] {
     consumableColumn<StockItem>({ bulk: false, hiddenByDefault: true }),
     {
       id: 'reference',
-      label: 'Référence',
+      label: 'Produit',
       size: 160,
       hiddenByDefault: true,
       sortValue: (item) => (item.productId ? (products.get(item.productId)?.label ?? '') : null),

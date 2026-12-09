@@ -25,7 +25,9 @@ import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { categoryOptions } from '../../../components/tree/category-tree';
 import { unarchived, unarchivedOffered } from '../../../lib/archive';
 import { parisToday } from '../../../lib/dates';
-import { useAppForm, useFieldSave, formCallbacks, hasFieldError } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
+import { formCallbacks, hasFieldError } from '../../../lib/form';
 import { notifySuccess } from '../../../lib/notify';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { DateField } from '../../../components/inputs/DateField';
@@ -35,7 +37,7 @@ import { PANEL_GROUPS } from '../../../components/panels/panel-groups';
 import { TrackedTime } from '../../time/components/TrackedTime';
 import { onRoutine } from '../../time/api';
 import { RoutineDoneToggles } from './DoneToggle';
-import { addSubRoutineEntry, openRoutineForm } from '../lib/open-routine-form';
+import { addSubRoutineEntry, openRoutineForm } from './open-routine-form';
 import { AssigneesSelect, LabelSelect, ProjectSelect } from '../../tasks/components/task-ui';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useRoutineMutations, useRoutinesData, type Routine } from '../api';
@@ -229,7 +231,7 @@ export interface RoutineFormProps {
  * Routine, laid out as the task and event panels (`DetailLayout`): its done switch, its label and its « … » menu, then
  * its project; on the left its description, « Relations » (parent routine, sub-routines, the routines it depends on,
  * those that depend on it — written in theirs — and those it is related to, of its project tree as the tasks), its repetition and the comments of the occurrence open;
- * on the right « Classement » (categories, priority and type, the lists of the tasks), « Parties prenantes », « Planification » (first time, time to spend, dead
+ * on the right « Classement » (categories, priority and type, the lists of the tasks), « Parties prenantes », « Planification » (first time, dead
  * times, time tracked), « Lieu », « Alarmes » (reminders, saved timers) and « Ressources » (links, documents, sheets). A new
  * routine is a form with « Créer »; an existing one saves each field as soon as it changes (texts and numbers on
  * leaving them, its repetition right in the panel once a value is chosen or a number left, `useFieldSave`), « Enregistrement… » / « Enregistré » in its header.

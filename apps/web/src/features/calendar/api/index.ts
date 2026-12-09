@@ -22,10 +22,11 @@ import type {
   WorkSchedulesQuery,
 } from '../../../graphql/graphql';
 import { execute, executeIn } from '../../../api/graphql-client';
-import { withLossConfirmation } from '../../time/lib/confirm-loss';
+import { withLossConfirmation } from '../../time/components/confirm-loss';
 import { withMovedRuleChoice } from '../../../components/recurrence/ask-moved-rule';
 import { treasuryKey } from '../../treasury/api';
-import { archivedIds, unarchived, useSetArchived } from '../../../lib/archive';
+import { archivedIds, unarchived } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
 
 export type EventOccurrence = CalendarEventOccurrenceFieldsFragment;
 export type WorkSchedule = WorkSchedulesQuery['workSchedules'][number];
@@ -509,8 +510,8 @@ const MoveCalendarCategoryDocument = graphql(`
 `);
 
 const CreateCalendarEventDocument = graphql(`
-  mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!]) {
-    createCalendarEvent(input: $input, written: $written)
+  mutation CreateCalendarEvent($input: CalendarEventInput!, $written: [CalendarEventExceptionWritten!], $copyOf: ID) {
+    createCalendarEvent(input: $input, written: $written, copyOf: $copyOf)
   }
 `);
 
@@ -781,9 +782,11 @@ export function useCalendarEventMutations() {
           ),
       },
     ),
-    // With its occurrences deleted from its creation (`deleted`, days of its rule), kept apart from its rule.
+    // With its occurrences deleted from its creation (`deleted`, days of its rule), kept apart from its rule; a copy
+    // (`copyOf`, « Dupliquer ») keeps the saved timers of the event copied.
     create: useCalendarMutation(
-      async ({ input, written = [] }: { input: CalendarEventInput; written?: readonly EventExceptionWritten[] }) => (await execute(CreateCalendarEventDocument, { input, written: [...written] })).createCalendarEvent,
+      async ({ input, written = [], copyOf = null }: { input: CalendarEventInput; written?: readonly EventExceptionWritten[]; copyOf?: string | null }) =>
+        (await execute(CreateCalendarEventDocument, { input, written: [...written], copyOf })).createCalendarEvent,
     ),
     // A series on the last day of the month moved to another day: its new rule is asked first (`withMovedRuleChoice`);
     // gives the event saved and that rule (none: not asked).

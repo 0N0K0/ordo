@@ -70,15 +70,6 @@ export function listDate(iso: string): string {
 }
 
 /**
- * Escapes text for HTML.
- * @param {string} text Text.
- * @returns {string} Escaped text.
- */
-export function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-/**
  * Subject with a prefix ("Re :", "Tr :"), without stacking it.
  * @param {string} subject Subject.
  * @param {'Re' | 'Tr'} prefix Prefix.
@@ -111,7 +102,7 @@ export function movedMailsMessage(count: number, folder: string): string {
 export function mailsForGoodRisks(count: number, forGood: number, comments: number): string {
   const others = count - forGood;
   return [
-    `${countOf(forGood, 'mail')} ${plural(forGood, 'sera supprimé', 'seront supprimés')} définitivement du serveur (déjà dans la corbeille, ou boîte sans corbeille). Les copies rattachées à des projets sont conservées.`,
+    `${countOf(forGood, 'mail')} ${plural(forGood, 'sera supprimé', 'seront supprimés')} définitivement du serveur (déjà dans la corbeille, ou boîte sans corbeille). Les copies liées à des projets sont conservées.`,
     others ? `${plural(others, 'L’autre sera placé', `Les ${others} autres seront placés`)} dans la corbeille.` : '',
     lostOnDeleteText({ times: 0, comments }),
   ]

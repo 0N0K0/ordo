@@ -3,7 +3,7 @@ import { Collapse } from '@mantine/core';
 import { Caption } from '../../../components/page/Caption';
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { ActionsMenu, type RowMenuEntry } from '../../../components/actions/ActionsMenu';
-import { foldEntries } from '../lib/fold-entries';
+import { foldEntries } from './fold-entries';
 import classes from './SidebarSection.module.css';
 
 export interface SidebarSectionChrome {

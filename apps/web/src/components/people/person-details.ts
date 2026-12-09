@@ -1,6 +1,7 @@
 import type { UseFormReturnType } from '@mantine/form';
 import { readEmails, readPhones, readReminders, type LabelledEmail, type Phone, type Reminder, type ReminderFields } from '@ordo/shared';
-import { nestedErrors, type FieldSave } from '../../lib/form';
+import { nestedErrors } from '../../lib/form';
+import { type FieldSave } from '../../hooks/use-field-save';
 import type { PersonDetailsFields } from './PersonDetailsFields';
 
 /** Details of a person in a form: birth date, birthday reminders, email addresses, phones. */

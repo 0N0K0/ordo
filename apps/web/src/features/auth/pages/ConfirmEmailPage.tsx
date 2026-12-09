@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
 import { useConfirmEmailChange } from '../api';
-import { AuthHeader } from './AuthLayout';
+import { AuthHeader } from '../components/AuthLayout';
 import { useSearchParam } from '../../../hooks/use-search-params';
 import { PAGES } from '../../../app/pages';
 

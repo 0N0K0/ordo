@@ -3,11 +3,11 @@ import { nextRings } from '../../alarms/lib/alarm-labels';
 import { AlarmIcon, PlayIcon, TimerIcon } from '@phosphor-icons/react';
 import { Fragment, useMemo } from 'react';
 import { Link } from 'react-router';
+import { useAlarmPage } from '../../alarms/hooks/use-alarm-page';
 import { useAlarms } from '../../alarms/api';
-import { useAlarmForm } from '../../alarms/hooks/use-alarm-form';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useRunningTimers } from '../../time/api';
-import { openTimerForm } from '../../time/lib/open-timer-form';
+import { openTimerForm } from '../../time/components/open-timer-form';
 import { RunningTimer, TimerStartForm } from '../../time/components/TimerCard';
 import { HomeCard } from './HomeCard';
 import { CountdownList } from '../../countdowns/components/CountdownList';
@@ -18,7 +18,7 @@ import { PAGES } from '../../../app/pages';
 /**
  * Timer and alarms: the running chronos (several at once) and a button starting another one, or the form
  * starting one; the running timers (« minuteurs ») with their commands and « Lancer un minuteur »; a
- * button programming an alarm, with the next one to ring.
+ * button programming an alarm (on the page « Alarmes », in a card at the top: `useAlarmPage`), with the next one to ring.
  * @param {{ context: TaskContext | null }} props Component props.
  * @returns {JSX.Element} Card.
  */
@@ -31,7 +31,7 @@ export function ChronoCard({ context }: { context: TaskContext | null }) {
     return nextRings(alarms.data ?? [], now)[0];
   }, [alarms.data]);
 
-  const openAlarmForm = useAlarmForm(context);
+  const alarmPage = useAlarmPage();
 
   return (
     <HomeCard title="Chrono et alarmes" icon={<TimerIcon aria-hidden />} to={PAGES.time.path} linkLabel="Tous les chronos" loading={!context || running.isPending}>
@@ -66,7 +66,7 @@ export function ChronoCard({ context }: { context: TaskContext | null }) {
               Gérer
             </Anchor>
           </Group>
-          <ActionButton priority="secondary" icon={<AlarmIcon aria-hidden />} onClick={() => openAlarmForm()}>
+          <ActionButton priority="secondary" icon={<AlarmIcon aria-hidden />} onClick={() => alarmPage.add()}>
             Programmer une alarme
           </ActionButton>
         </Stack>

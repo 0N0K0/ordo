@@ -152,6 +152,24 @@ export const SHOPPING_LISTS_PATH = `${PAGES.shopping.path}?tab=lists`;
 /** The column « Minuteurs » of the page « Alarmes » (its tab on a narrow screen), where the saved timers are managed. */
 export const SAVED_COUNTDOWNS_PATH = `${PAGES.alarms.path}?tab=countdowns`;
 
+/** Parameters of the address of the page « Alarmes » opening a card: an alarm to edit, a new alarm (of a task). */
+export const ALARM_PARAMS = { edit: 'edit', add: 'new', task: 'task' } as const;
+
+/**
+ * Page « Alarmes » with an alarm opened in its card, to edit in place (`?edit=`).
+ * @param {string} id Alarm.
+ * @returns {string} Path.
+ */
+export const alarmEditPath = (id: string): string => `${PAGES.alarms.path}?${new URLSearchParams({ [ALARM_PARAMS.edit]: id })}`;
+
+/**
+ * Page « Alarmes » with a new alarm in a card at the top (`?new=1`), of a task (`&task=`: its task, project and label
+ * prefilled) or not.
+ * @param {string} [taskId] Task of the alarm. Optional. Default = none.
+ * @returns {string} Path.
+ */
+export const newAlarmPath = (taskId?: string): string => `${PAGES.alarms.path}?${new URLSearchParams({ [ALARM_PARAMS.add]: '1', ...(taskId && { [ALARM_PARAMS.task]: taskId }) })}`;
+
 /**
  * Time page on the time of a task.
  * @param {string} taskId Task.

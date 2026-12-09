@@ -4,8 +4,8 @@ import { FAVORITE_STATES, nextStateLabel } from '../../../components/data-table/
 import { useProjectTree } from '../api';
 import { canHaveChildren } from '../lib/tree';
 import { entityLabel, useEntityActions, type EntityRef } from '../hooks/use-entity-actions';
-import { useTreeExpansion } from '../lib/tree-expansion';
-import { foldEntries } from '../lib/fold-entries';
+import { useTreeExpansion } from '../hooks/use-tree-expansion';
+import { foldEntries } from './fold-entries';
 import { ActionsMenu } from '../../../components/actions/ActionsMenu';
 
 interface EntityMenuProps {

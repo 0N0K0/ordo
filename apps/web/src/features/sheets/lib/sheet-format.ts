@@ -17,48 +17,6 @@ export const sheetInput = (sheet: { label: string; note?: string | null; project
 });
 
 /**
- * Input of an item of a sheet as it is, with some fields changed.
- * @param {SheetItemValues} item Item.
- * @param {Partial<SheetItemInput>} change Changed fields.
- * @returns {SheetItemInput} Input.
- */
-export const sheetItemInput = (
-  item: {
-    productId?: string | null;
-    label: string;
-    categoryId?: string | null;
-    quantity?: number | null;
-    unitId?: string | null;
-    note?: string | null;
-    consumable: boolean;
-    storeId?: string | null;
-    url?: string | null;
-    perishable?: boolean;
-    storageId?: string | null;
-    memberIds?: string[];
-    relationIds?: string[];
-    optional?: boolean;
-  },
-  change: Partial<SheetItemInput>,
-): SheetItemInput => ({
-  productId: item.productId ?? null,
-  label: item.label,
-  categoryId: item.categoryId ?? null,
-  quantity: item.quantity ?? null,
-  unitId: item.unitId ?? null,
-  note: item.note ?? null,
-  consumable: item.consumable,
-  storeId: item.storeId ?? null,
-  url: item.url ?? null,
-  perishable: item.perishable ?? false,
-  storageId: item.storageId ?? null,
-  memberIds: item.memberIds ?? [],
-  relationIds: item.relationIds ?? [],
-  optional: item.optional ?? false,
-  ...change,
-});
-
-/**
  * Fields of an item added in a group of a sheet or checklist table: the value of the group (its category, unit, store…),
  * none for the group without value; null when an item cannot be given it (a reference, done, a quantity…), so no add
  * row in it.

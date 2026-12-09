@@ -5,7 +5,7 @@ import { Stack, Text } from '@mantine/core';
 import { PlusIcon } from '@phosphor-icons/react';
 import { useAccountingDocuments, useImportedDocuments } from '../api/documents';
 import { DocumentsTable } from './DocumentsTable';
-import { newDocumentMenu } from '../lib/new-document';
+import { newDocumentMenu } from './new-document';
 
 /**
  * Billing tab of a project or documents section of a client: its quotes, invoices, deposit invoices and

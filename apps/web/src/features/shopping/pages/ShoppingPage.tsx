@@ -22,14 +22,15 @@ import { shoppingKey, useShoppingLists, useShoppingMutations, type ShoppingList 
 import { BaseLists } from '../components/BaseLists';
 import { useShoppingListColumns } from '../hooks/use-shopping-columns';
 import { ShoppingPageSettings } from '../components/ShoppingSettings';
-import { openNewList } from '../lib/open-new-list';
+import { openNewList } from '../components/open-new-list';
 import { ListActionsMenu } from '../components/ListActions';
 import { TasksCell } from '../components/shopping-cells';
 import { listClosed, listsOfProjects, listTasks, taskOptions } from '../lib/shopping-format';
 import { archiveItemsAction, deleteRowsAction, duplicateRowsAction, forEachRow } from '../../../components/data-table/selection/selection-actions';
 import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
-import { useSetArchived, useArchivedToggle } from '../../../lib/archive';
+import { useSetArchived } from '../../../hooks/use-set-archived';
+import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ShoppingProgressBadge } from '../components/ShoppingProgressBadge';

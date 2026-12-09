@@ -2,9 +2,9 @@ import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { Anchor, Group, Paper, Stack, Text, ThemeIcon, Title } from '@mantine/core';
 import { ArrowRightIcon } from '@phosphor-icons/react';
 import { DragHandle } from '../../../components/dnd/DragHandle';
-import { useContext, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
-import { DragHandleContext } from '../lib/drag-handle';
+import { useGridHandle } from '../../../components/dnd/grid-handle';
 
 interface HomeCardProps {
   title: string;
@@ -26,7 +26,7 @@ interface HomeCardProps {
  * @returns {JSX.Element} Card.
  */
 export function HomeCard({ title, icon, to, linkLabel = 'Tout voir', loading, note, children }: HomeCardProps) {
-  const handle = useContext(DragHandleContext);
+  const handle = useGridHandle();
   return (
     <Paper withBorder radius="md" p="md" h="100%">
       <Stack gap="sm" h="100%">

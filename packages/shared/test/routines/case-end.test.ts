@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RECURRENCE, type Recurrence } from '../../src/dates/recurrence';
 import { addDays, daysBetween } from '../../src/dates/days';
-import { caseStart, readRoutineCases, unreadableRoutineCases, routineCaseOn, routineCaseSpans, shiftedRoutinePiece, type RoutineCase } from '../../src/routines/routines';
+import { caseStart, readRoutineCases, unreadableRoutineCases, routineCasesOn, routineCaseSpans, shiftedRoutinePiece, type RoutineCase } from '../../src/routines/routines';
 
 /** First time of the routines of the tests (a Monday). */
 const START = '2026-11-02';
@@ -98,9 +98,9 @@ describe('routine cases stored with a last day of their own: their occurrences o
 
   it('two cases one after the other: each day follows its own', () => {
     const cases = read([stored({ frequency: 'DAILY' }, { until: '2026-11-15' }), stored({ frequency: 'WEEKLY', weekdays: [5] }, { from: '2026-11-16' })]);
-    expect(routineCaseOn(cases, START, '2026-11-14')).toBe(cases[0]);
-    expect(routineCaseOn(cases, START, '2026-11-17')).toBeNull();
-    expect(routineCaseOn(cases, START, '2026-11-20')).toBe(cases[1]);
+    expect(routineCasesOn(cases, START, '2026-11-14')).toEqual([cases[0]]);
+    expect(routineCasesOn(cases, START, '2026-11-17')).toEqual([]);
+    expect(routineCasesOn(cases, START, '2026-11-20')).toEqual([cases[1]]);
   });
 });
 
@@ -119,8 +119,8 @@ describe('a routine case with a last day of its own moved (« Toutes »)', () =>
     const cases = read([stored({ frequency: 'DAILY', interval: 3 }, { from: '2026-11-03', until: '2026-11-15' }), stored({ frequency: 'DAILY' }, { from: '2026-11-16' })]);
     const moved = movedCase(stored({ frequency: 'DAILY', interval: 3 }, { from: '2026-11-03', until: '2026-11-15' }), '2026-11-06', '2026-11-08');
     expect(daysOf(moved)).toEqual(['2026-11-05', '2026-11-08', '2026-11-11', '2026-11-14', '2026-11-17']);
-    // The day both have follows the first one.
-    expect(routineCaseOn([moved, cases[1]], START, '2026-11-17')).toEqual(moved);
+    // The day both have is due by both, in their order.
+    expect(routineCasesOn([moved, cases[1]], START, '2026-11-17')).toEqual([moved, cases[1]]);
   });
 });
 

@@ -4,7 +4,9 @@ import { Checkbox, Fieldset, NumberInput, PasswordInput, Select, SimpleGrid, Sta
 import { mailAccountFormSchema, PASSWORD_AGAIN, passwordsToRetype, type MailAccountFormValues } from '@ordo/shared';
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { showFormError, useAppForm, formCallbacks, useFieldSave } from '../../../lib/form';
+import { showFormError, formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { GraphQLRequestError } from '../../../api/graphql-client';
 import { useMailAccountMutations, useMailAccounts, type MailAccount } from '../api';

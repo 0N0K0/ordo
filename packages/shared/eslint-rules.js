@@ -166,8 +166,36 @@ export const ISSUE_RULES = [
   },
 ];
 
+/** Small computations written once in @ordo/shared: for the shared code, the API and the web. */
+export const SMALL_BRICK_RULES = [
+  {
+    // text.replace(/&/g, '&amp;')…: an HTML escape written by hand.
+    selector: "CallExpression[callee.property.name='replace'][arguments.1.value='&amp;']",
+    message: 'Utiliser escapeText(texte) (@ordo/shared) : le texte échappé pour du HTML.',
+  },
+  {
+    // Math.round(value * 100) / 100: a rounding to 2 decimals written by hand.
+    selector: "BinaryExpression[operator='/'][right.value=100][left.callee.object.name='Math'][left.callee.property.name='round']",
+    message: 'Utiliser round2(valeur) (@ordo/shared) : arrondi à 2 décimales, ou fromCents(centimes) pour des centimes.',
+  },
+];
+
+/** Words of the glossary (docs/glossary.md) in the texts of the app: for the shared code, the API and the web. */
+export const GLOSSARY_RULES = [
+  {
+    selector: 'Literal[value=/[Dd]iagramme/], TemplateElement[value.raw=/[Dd]iagramme/], JSXText[value=/[Dd]iagramme/]',
+    message: '« Graphique », pas « diagramme » (glossaire : DashboardChart).',
+  },
+  {
+    selector: 'Literal[value=/[Mm]ails? programmés?/], TemplateElement[value.raw=/[Mm]ails? programmés?/], JSXText[value=/[Mm]ails? programmés?/]',
+    message: '« Envoi programmé », pas « mail programmé » (glossaire : ScheduledMail).',
+  },
+];
+
 export const SHARED_SYNTAX_RULES = [
   ...ISSUE_RULES,
+  ...SMALL_BRICK_RULES,
+  ...GLOSSARY_RULES,
   ...RECURRENCE_RULES,
   ...TEXT_SIZE_RULES,
   ...INHERITANCE_RULES,

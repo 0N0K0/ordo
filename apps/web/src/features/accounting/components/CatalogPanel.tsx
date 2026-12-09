@@ -9,7 +9,9 @@ import { Fieldset, Group, SegmentedControl, Select, SimpleGrid, Stack, Text } fr
 import { ACCOUNTING_UNITS, catalogItemSchema, UNIT_LABELS, type CatalogItemInput } from '@ordo/shared';
 import { PackageIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { archiveEntry, useArchivedToggle, useSetArchived } from '../../../lib/archive';
+import { archiveEntry } from '../../../lib/archive';
+import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
+import { useSetArchived } from '../../../hooks/use-set-archived';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
 import { accountingQueryKey } from '../api';
 import { DataTable } from '../../../components/data-table/table/DataTable';
@@ -17,7 +19,9 @@ import { bulkCellLabels, bulkSaver } from '../../../components/data-table/select
 import { EditableNumber, EditableSelect, EditableText } from '../../../components/data-table/cells/EditableCells';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
-import { useAppForm, useFieldSave, formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
+import { formCallbacks } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { ON_ERROR } from '../../../lib/notify';
 import { useCompanyProfile } from '../api';
@@ -29,7 +33,7 @@ import { archiveItemsAction, deleteItemsAction, rowLabel, rowMenuEntry } from '.
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { vatRateOptions } from '../lib/labels';
-import { CATALOG_KINDS, catalogColumns } from '../lib/accounting-columns';
+import { CATALOG_KINDS, catalogColumns } from './accounting-columns';
 import { ChipChoiceCell } from '../../../components/data-table/cells/ChipChoiceCell';
 import { stateOf } from '../../../components/data-table/table/state-column';
 import { ItemBadge } from '../../../components/items/ItemBadge';

@@ -8,7 +8,7 @@ import { graphql } from '../../../graphql';
 import type { WatchedUnreadMailsQuery } from '../../../graphql/graphql';
 import { execute, executeIn } from '../../../api/graphql-client';
 import { playRingtone } from '../../../lib/alarm-sound';
-import { claim, systemNotification, type RingLink } from '../../alarms/lib/ringing';
+import { claim, systemNotification, type RingLink } from '../../alarms/components/ringing';
 import { notifyInfo } from '../../../lib/notify';
 import { switchWorkspace } from '../../workspaces/lib/switch';
 import { MAIL_CHECK_MS, onMailCheck } from '../lib/mail-check';

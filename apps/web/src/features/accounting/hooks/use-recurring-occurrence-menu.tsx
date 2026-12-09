@@ -9,8 +9,8 @@ import { undoableRepetitionSave } from '../../../components/recurrence/undoable-
 import * as fmt from '../../../lib/format';
 import { useRecurringMutations, type RecurringInvoice } from '../api/documents';
 import { useDeleteRecurringInvoices } from './use-delete-recurring-invoices';
-import { openRecurringExceptions } from '../lib/open-recurring-exceptions';
-import { openRecurringForm } from '../lib/recurring-form';
+import { openRecurringExceptions } from '../components/open-recurring-exceptions';
+import { openRecurringForm } from '../components/recurring-form';
 import { useIssueRecurringEntry } from './use-issue-recurring-entry';
 
 /**

@@ -10,7 +10,7 @@ Tous les fichiers de `apps/web/src/features/mail/` (api, pages, components, hook
 - `hooks/` : ouverture de la rédaction, recherche dans l’URL, sélection d’une page, adresses de l’utilisateur, suppression de mails (corbeille et « Annuler »), détachement d’un projet.
 - `lib/` : options de rédaction (réponse, transfert, brouillon), formats d’affichage, tris et filtres, glisser-déposer, relevé à la demande, requêtes rechargées par une modification.
 
-Briques partagées utilisées (non décrites ici) : `ActionButton`, `IconAction`, `ActionsMenu`, `InlineActions`, `RemoveButton`, `FoldButton`, `FoldHeading` ([actions](../../components/actions.md)) ; `confirmDestructive`, `FormActions`, `openLabelForm` ([dialogs](../../components/dialogs.md)) ; `EmptyState`, `ErrorAlert`, `ListSkeleton`, `DetailSkeleton`, `CountBadge`, `NoticeAlert`, `ArchivedBadge` ([feedback](../../components/feedback.md)) ; `openFormPanel`, `openModal` ([panels](../../components/panels.md)) ; `useDragSensors`, `innermostCollision`, `suppressClickAfterDrop`, `DragLabel` ([dnd](../../components/dnd.md)) ; `SettingsList`, `SettingsSection` ([settings](../../components/settings.md)) ; `BatchMultiSelect`, `StateSwitch`, `LabeledField`, `dateRangeProps`, `formRange` ([inputs](../../components/inputs.md)) ; `useFoldedIds` ([tree](../../components/tree.md)) ; `PageHeader`, `SectionHeader` ([page](../../components/page.md)) ; `FileBadge`, `ItemAvatar`, `ItemBadge`, `listSelectProps` ([items](../../components/items.md)) ; `PersonAvatar` ([people](../../components/people.md)) ; `useAppForm`, `formCallbacks`, `notifySuccess`, `unarchived`, `taggedKey`… ([lib](../../lib.md)) ; `useSetParams` ([hooks](../../hooks.md)).
+Briques partagées utilisées (non décrites ici) : `ActionButton`, `IconAction`, `ActionsMenu`, `InlineActions`, `RemoveButton`, `FoldButton`, `FoldHeading` ([actions](../../components/actions.md)) ; `confirmDestructive`, `FormActions`, `openLabelForm` ([dialogs](../../components/dialogs.md)) ; `EmptyState`, `ErrorAlert`, `ListSkeleton`, `DetailSkeleton`, `CountBadge`, `NoticeAlert`, `ArchivedBadge` ([feedback](../../components/feedback.md)) ; `openFormPanel`, `openModal` ([panels](../../components/panels.md)) ; `useDragSensors`, `innermostCollision`, `suppressClickAfterDrop`, `DragLabel` ([dnd](../../components/dnd.md)) ; `SettingsList`, `SettingsSection` ([settings](../../components/settings.md)) ; `BatchMultiSelect`, `StateSwitch`, `LabeledField`, `dateRangeProps`, `formRange` ([inputs](../../components/inputs.md)) ; `useFoldedIds` ([tree](../../components/tree.md)) ; `PageHeader`, `SectionHeader` ([page](../../components/page.md)) ; `FileBadge`, `ItemAvatar`, `ItemBadge`, `listSelectProps` ([items](../../components/items.md)) ; `PersonAvatar` ([people](../../components/people.md)) ; `useAppForm` ([hooks](../../hooks.md)) ; `formCallbacks`, `notifySuccess`, `unarchived`, `taggedKey`… ([lib](../../lib.md)) ; `useSetParams` ([hooks](../../hooks.md)).
 
 ## api
 
@@ -39,7 +39,7 @@ Constantes et fonctions :
 | `fetchMailDeletion(mails)` | Ce que ferait la suppression de mails d’un dossier (`{ forGood, lostComments }`, requête `mailDeletion`), demandé juste avant, sans cache. | `useDeleteMails`. |
 | `fetchFolderLostComments(folder)` | Nombre de commentaires perdus avec un dossier supprimé (`{ accountId, path }`, requête `mailFolderLostComments`), sans cache. | `AccountFolders` (`askDelete`). |
 
-Documents GraphQL internes : `MailAccountsDocument`, `MailFoldersDocument`, `MailMessagesDocument`, `MailMessageDocument`, `UnreadMailCountDocument`, `TodoMailCountDocument`, `ProjectMailsDocument`, `TestMailAccountDocument`, `CreateMailAccountDocument`, `UpdateMailAccountDocument`, `SetMailSignatureDocument`, `DeleteMailAccountDocument`, `MoveMailAccountDocument`, `SetMailSeenDocument`, `DeleteMailsDocument`, `RestoreMailsDocument`, `MailDeletionDocument`, `MailFolderLostCommentsDocument`, `KeptProjectMailsDocument`, `LinkMailDocument`, `UnlinkMailDocument`, `MailDraftDocument`, `SaveMailDraftDocument`, `DeleteMailDraftDocument`, `SendMailDocument`, `MailLabelsDocument`, `ScheduledMailsDocument`, `MarkMailsDocument`, `ReportMailSpamDocument`, `MoveMailsDocument`, `CreateMailFolderDocument`, `RenameMailFolderDocument`, `DeleteMailFolderDocument`, `CreateMailLabelDocument`, `UpdateMailLabelDocument`, `DeleteMailLabelDocument`, `ScheduleMailDocument`, `SendScheduledMailDocument`, `CancelScheduledMailDocument`, `MailSearchesDocument`, `MailSearchResultsDocument`, `MailAdvancedSearchDocument`, `MoveMailFolderDocument`, `CreateMailSearchDocument`, `UpdateMailSearchDocument`, `DeleteMailSearchDocument`. Fonctions internes : `fetchSearches`, `fetchLabels`, `fetchScheduled`, `useMailMutation` (mutation qui invalide `mailQueryKey`, via `useInvalidatingMutation`), `useMailMoveMutation` (invalide aussi `keptMailsKey` : suppression et remise de mails, déplacement, spam, rattachement, détachement, dossier supprimé, boîte retirée, envoi, programmation et envoi programmé, un mail envoyé pouvant être copié dans des projets).
+Documents GraphQL internes : `MailAccountsDocument`, `MailFoldersDocument`, `MailMessagesDocument`, `MailMessageDocument`, `UnreadMailCountDocument`, `TodoMailCountDocument`, `ProjectMailsDocument`, `TestMailAccountDocument`, `CreateMailAccountDocument`, `UpdateMailAccountDocument`, `SetMailSignatureDocument`, `DeleteMailAccountDocument`, `MoveMailAccountDocument`, `SetMailSeenDocument`, `DeleteMailsDocument`, `RestoreMailsDocument`, `MailDeletionDocument`, `MailFolderLostCommentsDocument`, `KeptProjectMailsDocument`, `LinkMailDocument`, `UnlinkMailDocument`, `MailDraftDocument`, `SaveMailDraftDocument`, `DeleteMailDraftDocument`, `SendMailDocument`, `MailLabelsDocument`, `ScheduledMailsDocument`, `MarkMailsDocument`, `ReportMailSpamDocument`, `MoveMailsDocument`, `CreateMailFolderDocument`, `RenameMailFolderDocument`, `DeleteMailFolderDocument`, `CreateMailLabelDocument`, `UpdateMailLabelDocument`, `DeleteMailLabelDocument`, `ScheduleMailDocument`, `SendScheduledMailDocument`, `CancelScheduledMailDocument`, `MailSearchesDocument`, `MailSearchResultsDocument`, `MailAdvancedSearchDocument`, `MoveMailFolderDocument`, `CreateMailSearchDocument`, `UpdateMailSearchDocument`, `DeleteMailSearchDocument`. Fonctions internes : `fetchSearches`, `fetchLabels`, `fetchScheduled`, `useMailMutation` (mutation qui invalide `mailQueryKey`, via `useInvalidatingMutation`), `useMailMoveMutation` (invalide aussi `keptMailsKey` : suppression et remise de mails, déplacement, spam, liaison, détachement, dossier supprimé, boîte retirée, envoi, programmation et envoi programmé, un mail envoyé pouvant être copié dans des projets).
 
 Requêtes (hooks) :
 
@@ -52,7 +52,7 @@ Requêtes (hooks) :
 | `useMailMessage(params)`               | Mail ouvert (le marque comme lu côté API) ; frais 5 min ; sans nouvel essai.                                                                                                                 | `MailReader`.                                        |
 | `useUnreadMailCount(enabled)`          | Total des non-lus des réceptions ; 10 min.                                                                                                                                                   | `MailNavBadge`, `HomePage`.                          |
 | `useTodoMailCount(enabled)`            | Total des mails à traiter ; 10 min.                                                                                                                                                          | `MailNavBadge`.                                      |
-| `useProjectMails(projectId, enabled?)` | Copies rattachées à un projet.                                                                                                                                                               | `MailReader` (depuis un projet, pour détacher), `useKeptProjectMails`.      |
+| `useProjectMails(projectId, enabled?)` | Copies liées à un projet.                                                                                                                                                               | `MailReader` (depuis un projet, pour détacher), `useKeptProjectMails`.      |
 | `useKeptProjectMails(projectId)` | Copies d’un projet gardées dans Ordo seulement (`keptProjectMails` : sans boîte, boîte archivée, ou mail parti du serveur), de la plus récente à la plus ancienne, lues dans `useProjectMails` ; aucune pendant le chargement. Clé `[...keptMailsKey, projectId]`, fraîche 10 min (`MAIL_CHECK_MS`), pas relue au retour sur l’onglet ni par les autres mutations des mails. | `ProjectLiveMails`. |
 | `useMailSearches()`                    | Dossiers de recherche.                                                                                                                                                                       | `MailSearchFolders`.                                 |
 | `useMailSearchResults(params)`         | Résultats d’un dossier (`{ id, page }`) ou d’une recherche avancée (`{ criteria, page, sort?, ascending? }`) ; 10 min ; garde la page précédente.                                            | `MailSearchList`.                                    |
@@ -99,7 +99,7 @@ Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `col
 
 ### `components/LinkToProject.tsx`
 
-- `LinkToProject({ accountId, folder, uid, linkedProjectIds })` : bouton « Rattacher à un projet » et sa fenêtre (`ProjectSelect` de `features/tasks`, contexte `useTaskContext`) ; désactivé pour un projet déjà rattaché. Utilisé par `MailReader`.
+- `LinkToProject({ accountId, folder, uid, linkedProjectIds })` : bouton « Lier à un projet » et sa fenêtre (`ProjectSelect` de `features/tasks`, contexte `useTaskContext`) ; désactivé pour un projet déjà lié. Utilisé par `MailReader`.
 
 ### `components/MailAccountForm.tsx`
 
@@ -196,7 +196,7 @@ Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `col
 
 ### `components/ProjectMailsPanel.tsx` et `ProjectMailsPanel.module.css`
 
-- `ProjectMailsPanel({ projectId, archived? })` : onglet « Mails » d’un projet : `SectionHeader` (description, `MailHeaderActions` ; rédaction rattachée au projet ; « Nouveau mail » désactivé dans un projet archivé, info-bulle `ARCHIVED_PROJECT_HINT`) et `ProjectLiveMails`. Utilisé par `features/projects/pages/ProjectPage.tsx`.
+- `ProjectMailsPanel({ projectId, archived? })` : onglet « Mails » d’un projet : `SectionHeader` (description, `MailHeaderActions` ; rédaction liée au projet ; « Nouveau mail » désactivé dans un projet archivé, info-bulle `ARCHIVED_PROJECT_HINT`) et `ProjectLiveMails`. Utilisé par `features/projects/pages/ProjectPage.tsx`.
 - `ProjectLiveMails({ projectId, archived })` (interne) : liste et lecteur des mails du projet lus en direct (critères `projectId`, `scope: 'all'`), recherche (`useMailSearch('mail')`), recherche avancée (`AdvancedSearchPanel` sans `place`), tri `MAIL_SORTS_ACROSS`, filtre traité, page et mail ouvert en état local, hauteur ajustée (`useFillHeight`) ; dessous, « Gardés dans Ordo (N) » (`useKeptProjectMails` filtrés par `shownKeptMails`, des `MailListItem` sans case), ouverts dans `KeptMailReader` ; `archived` passé aux lecteurs ; « Gérer les drapeaux… » mène à `settingsPath('/mail')`.
 - CSS : `panes`, `grid`, `scroll`.
 
@@ -211,7 +211,7 @@ Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `col
 
 ### `components/ScheduledMailsList.tsx`
 
-- `ScheduledMailsList()` : liste des envois programmés (objet, destinataires, boîte, statut, erreur) avec « Envoyer maintenant » et « Annuler l’envoi (retour aux brouillons) » ; état vide. Utilisé par `MailPage`.
+- `ScheduledMailsList()` : liste des envois programmés (objet, destinataires « À » s’il y en a, boîte, statut, erreur) avec « Envoyer maintenant » et « Annuler l’envoi (retour aux brouillons) », désactivés avec leur raison en infobulle pour une boîte archivée ; état vide. Utilisé par `MailPage`.
 
 ### `components/SignatureForm.tsx`
 
@@ -253,7 +253,7 @@ Classes partagées par la page et les listes : `page`, `grid`, `gridInner`, `col
 | `SourceMail`                               | Mail répondu ou transféré (lu sur le serveur ou copie d’un projet), avec son emplacement facultatif.                                                                                           | `MailReader`.                                                  |
 | `MailLocation`                             | `{ accountId, folder, uid }`.                                                                                                                                                                  | `MailComposer`.                                                |
 | `SourceFiles`                              | Fichiers d’un mail du serveur à rejoindre (`from`, `files`).                                                                                                                                   | `MailComposer`.                                                |
-| `ComposeOptions`                           | Options d’ouverture de la rédaction : boîte, destinataires, objet, corps, signature, citation, fil, projet, transfert, fichiers repris, fichiers joints (`files`), `onSent`, brouillon repris. | `useMailComposer`, `features/accounting/lib/document-pdf.tsx`. |
+| `ComposeOptions`                           | Options d’ouverture de la rédaction : boîte, destinataires, objet, corps, signature, citation, fil, projet, transfert, fichiers repris, fichiers joints (`files`), `onSent`, brouillon repris. | `useMailComposer`, `features/accounting/components/document-pdf.tsx`. |
 | `mailHtml(body, signature, quote)`         | HTML d’un mail écrit dans Ordo, parties marquées `data-ordo-part`.                                                                                                                             | `MailComposer`.                                                |
 | `splitDraftHtml(html)`                     | Découpe un brouillon en `{ body, withSignature, quote }` ; brouillon écrit ailleurs = tout le corps.                                                                                           | `MailReader`.                                                  |
 | `replyOptions(mail, all, own, projectId?)` | Options de « Répondre » / « Répondre à tous ».                                                                                                                                                 | `MailReader`.                                                  |
@@ -288,7 +288,6 @@ Le glisser-déposer des mails et des dossiers repose sur les briques communes de
 | `MAIL_DONE_STATES`                 | États « Traité » / « À traiter » des mails, « Marquer comme traité » / « Marquer comme à traiter » (`YesNoStates`). | `MailOrganizeActions`, `MailListItem`.                       |
 | `correspondent(mail, own)`         | « À : destinataire » pour un mail envoyé d’une adresse de l’utilisateur, sinon l’expéditeur. | `MailListItem`.                                              |
 | `listDate(iso)`                    | Heure aujourd’hui, jour court cette année, date complète avant.                              | `MailListItem`.                                              |
-| `escapeHtml(text)`                 | Échappe `&`, `<`, `>`, `"`.                                                                  | `compose-options`, `MailReader`, `document-pdf.tsx`.         |
 | `prefixedSubject(subject, prefix)` | Préfixe « Re : » ou « Tr : » sans le doubler (Re/Ré/Aw ; Tr/Fw/Fwd).                         | `compose-options`.                                           |
 | `movedMailsMessage(count, folder)` | « Mail déplacé dans « X ». » / « N mails déplacés dans « X ». ».                             | `AccountFolders`, `MailOrganizeActions`.                     |
 | `mailsForGoodRisks(count, forGood, comments)` | Risques d’une suppression définitive de mails : ceux supprimés pour de bon, les autres mis à la corbeille, les commentaires perdus (`lostOnDeleteText` de `features/time`). | `useDeleteMails`. |
@@ -315,10 +314,6 @@ Requêtes que recharge une modification, en plus de l’élément écrit depuis 
 - `mailAccountTouchedKeys(input)` : une boîte : son libellé, son adresse, son nom d’expéditeur et « Envoyés », rien ; sa connexion, toutes les vues des mails (`mailQueryKey`). Utilisé par `useMailAccountMutations`.
 - `mailSearchTouchedKeys(input)` : un dossier de recherche : son libellé, rien ; un critère, les mails qu’il trouve (`mailSearchResultsKey`). Utilisé par `useMailSearchMutations`.
 
-### `lib/open-search-form.tsx`
-
-- `openSearchForm(search?, onCreated?, initial?)` : ouvre `MailSearchForm` dans le panneau latéral (« Nouveau dossier de recherche » / « Modifier le dossier de recherche ») ; `onCreated(id)` après création. Utilisé par `MailPage`, `MailSearchFolders`, `ProjectLiveMails`.
-
 ## Utilisations hors de la feature
 
 | Fichier                                                   | Ce qu’il utilise                                                        |
@@ -326,12 +321,18 @@ Requêtes que recharge une modification, en plus de l’élément écrit depuis 
 | `app/router.tsx`                                          | `MailPage` sur `PAGES.mail.path` (`/mail`).                             |
 | `app/pages.ts`                                            | `PAGES.mail`, `mailPath(account, folder, uid?)` (lien vers un mail).    |
 | `app/layout/AppLayout.tsx`                                | `MailWatcher` (espace ouvert).                                          |
-| `app/layout/QuickActions.tsx`                             | `useMailComposer` (action rapide « Mail », rattachée au projet ouvert). |
+| `app/layout/QuickActions.tsx`                             | `useMailComposer` (action rapide « Mail », liée au projet ouvert). |
 | `features/projects/components/Sidebar.tsx`                | `MailNavBadge`.                                                         |
 | `features/projects/pages/ProjectPage.tsx`                 | `ProjectMailsPanel` (onglet `mail`).                                    |
 | `features/home/pages/HomePage.tsx`                        | `useMailAccounts`, `useUnreadMailCount`.                                |
 | `features/home/components/MailCard.tsx`                   | `useMailAccounts`, `useUnreadMails`.                                    |
 | `features/workspaces/components/ElsewhereNotifier.tsx`    | `MailWatcher` pour un autre espace.                                     |
 | `features/accounting/components/DocumentEditor.tsx`       | `useMailComposer` (envoi d’un document, relance).                       |
-| `features/accounting/lib/document-pdf.tsx`                | `ComposeOptions`, `escapeHtml`.                                         |
+| `features/accounting/components/document-pdf.tsx`                | `ComposeOptions`.                                                       |
 | `features/accounting/components/OverdueInvoicesPanel.tsx` | `useMailAccounts`, `accountLabel`.                                      |
+## `components/`
+
+### `components/open-search-form.tsx`
+
+- `openSearchForm(search?, onCreated?, initial?)` : ouvre `MailSearchForm` dans le panneau latéral (« Nouveau dossier de recherche » / « Modifier le dossier de recherche ») ; `onCreated(id)` après création. Utilisé par `MailPage`, `MailSearchFolders`, `ProjectLiveMails`.
+

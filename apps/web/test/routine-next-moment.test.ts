@@ -1,0 +1,145 @@
+import { DEFAULT_RECURRENCE, twoDigits } from '@ordo/shared';
+import { describe, expect, it } from 'vitest';
+import type { Routine } from '../src/features/routines/api';
+import { currentRoutineState, exceptionMomentTimes, momentsAtHour, windowOf } from '../src/features/routines/lib/routine-format';
+import { occurrenceOpensWords } from '../src/features/routines/lib/routine-view';
+
+/**
+ * Instant of 9 December 2026 at an hour of Paris (UTC+1 in December).
+ * @param {string} hour Hour (HH:MM).
+ * @returns {Date} Instant.
+ */
+const at = (hour: string) => new Date(`2026-12-09T${twoDigits(Number(hour.slice(0, 2)) - 1)}:${hour.slice(3)}:00Z`);
+
+// What the « Échéance » column tells of a routine due today (`momentsAtHour`, `windowOf`): the next moment to do with
+// its window, a moment whose windows are over unticked shown late before it; never the next occurrence while something
+// remains to do today.
+
+/**
+ * Moment of today of the current occurrence, as the API gives it.
+ * @param {number} index Rank.
+ * @param {string} fromTime Start of its window today.
+ * @param {string} dueTime End of its window today.
+ * @param {boolean} [done] Ticked. Optional. Default = false.
+ * @returns {Routine['slots'][number]} Moment.
+ */
+const slot = (index: number, fromTime: string, dueTime: string, done = false) =>
+  ({ index, fromTime, dueTime, optional: false, done, doneAt: null, windows: [{ fromTime, dueTime }], possible: true, endDays: null, endTime: null }) as unknown as Routine['slots'][number];
+
+/**
+ * The user's routine: every day, lunch 12:00–14:00 (rank 0) and dinner 19:00–21:00 (rank 1), due today.
+ * @param {boolean[]} [done] Each moment ticked. Optional. Default = none.
+ * @param {string | null} [lateFrom] Instant it is late from. Optional. Default = today 21:00 (Paris).
+ * @returns {Routine} Routine.
+ */
+const meals = (done: boolean[] = [false, false], lateFrom = '2026-12-09T20:00:00.000Z') =>
+  ({
+    slots: [slot(0, '12:00', '14:00', done[0]), slot(1, '19:00', '21:00', done[1])],
+    windowFrom: '12:00',
+    windowTo: '14:00',
+    hasSubRoutines: false,
+    done: done.every(Boolean),
+    currentDate: '2026-12-09',
+    currentDueDate: '2026-12-09',
+    currentLateFrom: lateFrom,
+  }) as unknown as Routine;
+
+describe('the next moment of the day to do', () => {
+  it('at 08:57: lunch, 12:00–14:00 (not the next occurrence)', () => {
+    expect(momentsAtHour(meals(), at('08:57'))).toEqual({ missedAfter: null, next: { fromTime: '12:00', dueTime: '14:00' } });
+    expect(currentRoutineState(meals(), true, new Date('2026-12-09T07:57:00Z'))).toBe('due');
+  });
+
+  it('at 12:30: lunch, running', () => {
+    expect(windowOf(meals(), at('12:30'))).toEqual({ fromTime: '12:00', dueTime: '14:00' });
+  });
+
+  it('at 15:00, lunch unticked: lunch late after 14:00, then dinner 19:00–21:00', () => {
+    expect(momentsAtHour(meals(), at('15:00'))).toEqual({ missedAfter: '14:00', next: { fromTime: '19:00', dueTime: '21:00' } });
+  });
+
+  it('lunch ticked: dinner, even before the end of the lunch window', () => {
+    expect(windowOf(meals([true, false]), at('12:30'))).toEqual({ fromTime: '19:00', dueTime: '21:00' });
+    expect(momentsAtHour(meals([true, false]), at('15:00')).missedAfter).toBeNull();
+  });
+
+  it('at 21:30, nothing ticked: late (the end of its last window)', () => {
+    expect(momentsAtHour(meals(), at('21:30'))).toEqual({ missedAfter: '14:00', next: null });
+    expect(currentRoutineState(meals(), true, new Date('2026-12-09T20:30:00Z'))).toBe('late');
+  });
+
+  it('without moments to read: the window the API gives', () => {
+    const plain = { ...meals(), slots: [] } as unknown as Routine;
+    expect(windowOf(plain, at('08:57'))).toEqual({ fromTime: '12:00', dueTime: '14:00' });
+  });
+
+  it('a moment running until midnight (no end) is never over that day', () => {
+    const evening = { ...meals(), slots: [slot(0, '18:00', null as unknown as string)] } as unknown as Routine;
+    expect(momentsAtHour(evening, at('23:30'))).toEqual({ missedAfter: null, next: { fromTime: '18:00', dueTime: null } });
+  });
+});
+
+describe('moments read only on the day they show', () => {
+  it('opened today, due tomorrow, at 15:00: the window the API gives (its moments may be those of tomorrow)', () => {
+    const tomorrow = { ...meals(), currentDueDate: '2026-12-10', windowFrom: '19:00', windowTo: '21:00' } as unknown as Routine;
+    expect(momentsAtHour(tomorrow, at('15:00'))).toEqual({ missedAfter: null, next: null });
+    expect(windowOf(tomorrow, at('15:00'))).toEqual({ fromTime: '19:00', dueTime: '21:00' });
+  });
+
+  it('late since yesterday, at 15:00: nothing read on today’s hour', () => {
+    const yesterday = { ...meals(), currentDate: '2026-12-08', currentDueDate: '2026-12-08' } as unknown as Routine;
+    expect(momentsAtHour(yesterday, at('15:00'))).toEqual({ missedAfter: null, next: null });
+    expect(windowOf(yesterday, at('15:00'))).toEqual({ fromTime: '12:00', dueTime: '14:00' });
+  });
+});
+
+describe('occurrenceOpensWords with several cases due the same day', () => {
+  /**
+   * Case every Sunday, one moment any time.
+   * @param {object | null} opens Its « Ouverture ».
+   * @returns {object} Case.
+   */
+  const sundays = (opens: object | null) => ({ from: null, condition: null, recurrence: { ...DEFAULT_RECURRENCE, weekdays: [7] }, slots: [{ fromTime: null, dueTime: null, optional: false }], opens });
+  /**
+   * A routine with cases, from a first time.
+   * @param {object[]} cases Cases.
+   * @param {string} [startDate] First time. Optional. Default = 1 November 2026.
+   * @returns {Routine} Routine.
+   */
+  const withCases = (cases: object[], startDate = '2026-11-01') => ({ cases, startDate, opensOn: null }) as unknown as Routine;
+  const occurrence = (startDate: string) => ({ date: '2026-12-13', dueDate: '2026-12-13', startDate, movedFrom: null });
+
+  it('tells the « Ouverture » of the case it opens with, whatever the order of the cases', () => {
+    expect(occurrenceOpensWords(withCases([sundays(null), sundays({ mode: 'BEFORE', days: 3 })]), occurrence('2026-12-10'))).toContain('3 jours avant');
+  });
+
+  it('kept to the first time of the routine, as the API: the case opening first by its rule still tells its « Ouverture »', () => {
+    const late = withCases([sundays({ mode: 'BEFORE', days: 1 }), sundays({ mode: 'BEFORE', days: 3 })], '2026-12-12');
+    expect(occurrenceOpensWords(late, occurrence('2026-12-12'))).toContain('veille');
+  });
+
+  it('opening with a case without « Ouverture » (alone first): none said', () => {
+    expect(occurrenceOpensWords(withCases([sundays(null)]), occurrence('2026-12-13'))).toBeNull();
+  });
+});
+
+describe('exceptionMomentTimes: one time per moment of the day of an exception « modifiée »', () => {
+  const lunch = { fromTime: '12:00', dueTime: '14:00', optional: false };
+  const dinner = { fromTime: '19:00', dueTime: '21:00', optional: false };
+
+  it('the dinner changed: lunch keeps its own; the times stored stop at the last changed moment', () => {
+    expect(exceptionMomentTimes([null, { fromTime: '20:00', dueTime: '20:30' }], [lunch, dinner])).toEqual([
+      { fromTime: '12:00', dueTime: '14:00' },
+      { fromTime: '20:00', dueTime: '20:30' },
+    ]);
+    expect(exceptionMomentTimes([{ fromTime: '12:30', dueTime: '13:00' }], [lunch, dinner])).toEqual([
+      { fromTime: '12:30', dueTime: '13:00' },
+      { fromTime: '19:00', dueTime: '21:00' },
+    ]);
+  });
+
+  it('none changed yet: their own; a day without moment: one, any time', () => {
+    expect(exceptionMomentTimes(null, [lunch])).toEqual([{ fromTime: '12:00', dueTime: '14:00' }]);
+    expect(exceptionMomentTimes(null, [])).toEqual([{ fromTime: null, dueTime: null }]);
+  });
+});

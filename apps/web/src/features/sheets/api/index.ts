@@ -186,7 +186,7 @@ const AddSheetProducts = graphql(`
   }
 `);
 const UpdateSheetItem = graphql(`
-  mutation UpdateSheetItem($id: ID!, $input: SheetItemInput!) {
+  mutation UpdateSheetItem($id: ID!, $input: SheetItemPatch!) {
     updateSheetItem(id: $id, input: $input)
   }
 `);
@@ -263,7 +263,7 @@ const AddChecklistItem = graphql(`
   }
 `);
 const UpdateChecklistItem = graphql(`
-  mutation UpdateChecklistItem($id: ID!, $input: SheetItemInput!) {
+  mutation UpdateChecklistItem($id: ID!, $input: SheetItemPatch!) {
     updateChecklistItem(id: $id, input: $input)
   }
 `);
@@ -354,7 +354,7 @@ export function useSheetMutations() {
     }),
     addItem: useSheetMutation(async (variables: { sheetId: string; input: SheetItemInput }) => (await execute(AddSheetItem, variables)).addSheetItem),
     addProducts: useSheetMutation(async (variables: { sheetId: string; productIds: string[] }) => (await execute(AddSheetProducts, variables)).addSheetProducts),
-    updateItem: useSheetMutation(async (variables: { id: string; input: SheetItemInput }) => (await execute(UpdateSheetItem, variables)).updateSheetItem),
+    updateItem: useSheetMutation(async (variables: { id: string; input: Partial<SheetItemInput> }) => (await execute(UpdateSheetItem, variables)).updateSheetItem),
     removeItems: useSheetMutation(async (ids: string[]) => (await execute(DeleteSheetItems, { ids })).deleteSheetItems),
     use: useSheetMutation(async (variables: { id: string; multiplier: number }) => (await execute(UseSheet, variables)).useSheet),
     createCategory: useSheetMutation(async (input: SheetCategoryInput) => (await execute(CreateSheetCategory, { input })).createSheetCategory),
@@ -368,7 +368,7 @@ export function useSheetMutations() {
     resetChecklist: useSheetMutation(async (id: string) => (await execute(ResetChecklist, { id })).resetChecklist),
     addToChecklist: useSheetMutation(async (variables: { id: string; sheetId: string; multiplier: number }) => (await execute(AddSheetToChecklist, variables)).addSheetToChecklist),
     addChecklistItem: useSheetMutation(async (variables: { listId: string; input: SheetItemInput }) => (await execute(AddChecklistItem, variables)).addChecklistItem),
-    updateChecklistItem: useSheetMutation(async (variables: { id: string; input: SheetItemInput }) => (await execute(UpdateChecklistItem, variables)).updateChecklistItem),
+    updateChecklistItem: useSheetMutation(async (variables: { id: string; input: Partial<SheetItemInput> }) => (await execute(UpdateChecklistItem, variables)).updateChecklistItem),
     setChecked: useSheetMutation(async (variables: { ids: string[]; checked: boolean }) => (await execute(SetChecklistItemsChecked, variables)).setChecklistItemsChecked),
     removeChecklistItem: useSheetMutation(async (id: string) => (await execute(DeleteChecklistItem, { id })).deleteChecklistItem),
   };

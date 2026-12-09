@@ -2695,6 +2695,10 @@ type Mutation {
   createCalendar(input: LabelColorInput!): Calendar!
   createCalendarCategory(input: CalendarCategoryInput!): CalendarCategory!
   createCalendarEvent(
+    """
+    Event the new one is a copy of (« Dupliquer »): refused when archived, its saved timers kept.
+    """
+    copyOf: ID
     input: CalendarEventInput!
 
     """
@@ -3431,7 +3435,9 @@ type Mutation {
   setInvoiceTreasuryCategories(creditNoteCategoryIds: [ID!], invoiceCategoryIds: [ID!]): Boolean!
   setMailSeen(accountId: ID!, folder: String!, seen: Boolean!, uids: [Int!]!): Boolean!
   setMailSignature(id: ID!, signature: String!): MailAccount!
-  setProductStock(id: ID!, input: ProductStockInput!): Boolean!
+
+  """Changes some stock settings of a reference, checked as all of them."""
+  setProductStock(id: ID!, input: ProductStockPatch!): Boolean!
 
   """
   Archiving cascades to sub-projects; restoring a project restores its archived ancestors and client.
@@ -3564,6 +3570,15 @@ type Mutation {
   """
   snoozeAlarmRing(key: String!): AlarmRing
 
+  """
+  « Celle-ci et les suivantes » from an occurrence of a repeated alarm, in one transaction: the alarm stops before it, a new alarm with the same settings starts on it with the rest of its repetition and its exceptions from then. Gives the new alarm (the alarm itself on its first occurrence: « Toutes »).
+  """
+  splitAlarm(
+    """Occurrence (the day of its rule)."""
+    date: Date!
+    id: ID!
+  ): Alarm!
+
   """Starts a timer; the others keep running."""
   startCountdown(input: CountdownInput!): Countdown!
 
@@ -3681,7 +3696,11 @@ type Mutation {
   Changes some fields of a catalogue item, checked as the whole item; gives it back as saved.
   """
   updateCatalogItem(id: ID!, input: CatalogItemPatch!): CatalogItem!
-  updateChecklistItem(id: ID!, input: SheetItemInput!): Boolean!
+
+  """
+  Changes some fields of an item of a checklist, checked as the whole item; ticked, the stock follows.
+  """
+  updateChecklistItem(id: ID!, input: SheetItemPatch!): Boolean!
   updateClient(id: ID!, input: ClientUpdateInput!): Client!
 
   """
@@ -3706,7 +3725,7 @@ type Mutation {
   updateCompanyProfile(input: CompanyProfilePatch!): CompanyProfile!
   updateContributor(
     """
-    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (slot conditions).
+    Occurrences made to disappear with their comments, times, started checklists (one item ticked) or routine–event links are confirmed: false (default) refuses with CONFIRMATION_REQUIRED and extension lost { times, comments, checklists, links } when there are some; true deletes them (unstarted checklists go too, unasked). Its birthday moved or gone (slot conditions). A member linked to a relation or a contact: its details that one already has (or cannot hold) erased; false refuses with CONFIRMATION_REQUIRED and extension lost.details { birthDate, birthdayReminders, emails, phones } (with the occurrences lost, if any).
     """
     confirmLoss: Boolean
     id: ID!
@@ -3807,7 +3826,9 @@ type Mutation {
   """
   updateSheet(id: ID!, input: SheetPatch!): Sheet!
   updateSheetCategory(id: ID!, input: LabelColorPatch!): SheetCategory!
-  updateSheetItem(id: ID!, input: SheetItemInput!): Boolean!
+
+  """Changes some fields of an item of a sheet, checked as the whole item."""
+  updateSheetItem(id: ID!, input: SheetItemPatch!): Boolean!
 
   """Changes some fields of a category, checked as the whole category."""
   updateShoppingCategory(id: ID!, input: ShoppingCategoryPatch!): Boolean!
@@ -3841,7 +3862,11 @@ type Mutation {
   Changes some fields of a sprint, checked as the whole sprint; gives it back as saved.
   """
   updateSprint(id: ID!, input: SprintPatch!): Sprint!
-  updateStockItem(id: ID!, input: StockItemInput!): Boolean!
+
+  """
+  Changes some fields of an item of the stock, checked as the whole item (its quantities stay as they are).
+  """
+  updateStockItem(id: ID!, input: StockItemPatch!): Boolean!
 
   """Changes some fields of a place, checked as the whole place."""
   updateStockLocation(id: ID!, input: TreeItemPatch!): Boolean!
@@ -3924,9 +3949,9 @@ type Mutation {
   ): WorkSchedule!
 
   """
-  Renames a workspace or changes its kind (it only becomes personal without clients nor invoicing documents).
+  Renames a workspace or changes its kind, checked as the whole workspace (it only becomes personal without clients nor invoicing documents).
   """
-  updateWorkspace(id: ID!, input: WorkspaceInput!): Workspace!
+  updateWorkspace(id: ID!, input: WorkspacePatch!): Workspace!
 
   """Stores a file to link from a markdown text (10 MB maximum)."""
   uploadAttachment(file: File!): Attachment!
@@ -4043,11 +4068,14 @@ type ProductStock {
   quantity: Float!
 }
 
-input ProductStockInput {
-  autoStock: Boolean!
-  consumable: Boolean!
+"""
+Changes of the stock settings of a reference (omitted fields unchanged; a null place: none).
+"""
+input ProductStockPatch {
+  autoStock: Boolean
+  consumable: Boolean
   stockLocationId: ID
-  stockTracked: Boolean!
+  stockTracked: Boolean
 }
 
 type Project {
@@ -4095,6 +4123,69 @@ input ProjectInput {
   parentId: ID
   startDate: Date
   statusId: ID
+}
+
+"""
+What the deletion of projects takes with them and what leaves them, for its confirmation.
+"""
+type ProjectLosses {
+  """Alarms kept without project."""
+  alarms: Int!
+
+  """Comments of those times, deleted with them."""
+  comments: Int!
+
+  """Dashboards deleted with the projects."""
+  dashboards: Int!
+
+  """Accounting documents (imported ones included) kept without project."""
+  documents: Int!
+
+  """Calendar events kept without project."""
+  events: Int!
+
+  """GitHub links deleted with the projects."""
+  githubLinks: Int!
+
+  """Other times of the projects, kept without project."""
+  keptTimes: Int!
+
+  """Mail copies deleted with the projects."""
+  mails: Int!
+
+  """Milestones deleted with the projects."""
+  milestones: Int!
+
+  """Resources deleted with the projects."""
+  resources: Int!
+
+  """Routines kept without project."""
+  routines: Int!
+
+  """Scheduled mails kept without project."""
+  scheduledMails: Int!
+
+  """Sheets kept without project."""
+  sheets: Int!
+
+  """Sprints deleted with the projects."""
+  sprints: Int!
+
+  """Tasks leaving the projects (out of any project)."""
+  tasks: Int!
+
+  """
+  Times of the projects deleted with them: not billed, with no task, routine nor event.
+  """
+  times: Int!
+
+  """
+  Treasury entries (by the entry or one of its lines) kept without project.
+  """
+  treasuryEntries: Int!
+
+  """Saved views of the projects (tasks and tables), deleted with them."""
+  views: Int!
 }
 
 type ProjectResource {
@@ -4235,6 +4326,11 @@ type Query {
   Every contact of every client (archived clients included), by client then name: those a contributor can be linked to.
   """
   clientContacts: [ClientContact!]!
+
+  """
+  What deleting a client with its projects takes with them, and what leaves them.
+  """
+  clientProjectsLosses(id: ID!): ProjectLosses!
 
   """Every client, archived ones included, in manual order."""
   clients: [Client!]!
@@ -4444,6 +4540,11 @@ type Query {
   """Quantities in stock of the references (for the shopping lists)."""
   productStock: [ProductStock!]!
   projectCategories: [ProjectCategory!]!
+
+  """
+  What deleting a project takes with it and its sub-projects, and what leaves them.
+  """
+  projectDeletionLosses(id: ID!): ProjectLosses!
 
   """Mails linked to a project, latest first."""
   projectMails(projectId: ID!): [LinkedMail!]!
@@ -5893,6 +5994,28 @@ input SheetItemInput {
   url: String
 }
 
+"""
+Changes of an item of a sheet or of a checklist (omitted fields unchanged; a null optional field: none).
+"""
+input SheetItemPatch {
+  categoryId: ID
+  consumable: Boolean
+  label: String
+  memberIds: [ID!]
+  note: String
+  optional: Boolean
+  perishable: Boolean
+  productId: ID
+  quantity: Float
+  relationIds: [ID!]
+  storageId: ID
+  storeId: ID
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
+  url: String
+}
+
 """Sheet of a routine, an event or a task, times a multiplier."""
 type SheetLink {
   eventId: ID
@@ -6390,6 +6513,23 @@ input StockItemInput {
   """New item: its quantity to start with."""
   quantity: Float
   relationIds: [ID!]!
+
+  """Unit of its quantity (none: no unit)."""
+  unitId: ID
+}
+
+"""
+Changes of an item of the stock (omitted fields unchanged; a null reference, category, unit, place or note: none).
+"""
+input StockItemPatch {
+  categoryId: ID
+  label: String
+  locationId: ID
+  memberIds: [ID!]
+  note: String
+  perishable: Boolean
+  productId: ID
+  relationIds: [ID!]
 
   """Unit of its quantity (none: no unit)."""
   unitId: ID
@@ -8232,4 +8372,10 @@ input WorkspaceInput {
 enum WorkspaceKind {
   PERSO
   PRO
+}
+
+"""Changes of a workspace (omitted fields unchanged)."""
+input WorkspacePatch {
+  kind: WorkspaceKind
+  label: String
 }

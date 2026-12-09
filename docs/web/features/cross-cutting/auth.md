@@ -38,18 +38,18 @@ Interne : `useSetMe()` (écrit l’utilisateur dans le cache `me`).
 
 Internes : `LABELS`, `COLORS`, `loadChecker()` (import dynamique unique de `@ordo/shared/password-strength`, hors du paquet principal, réessayé après un échec), `useStrengthChecker()` (charge l’analyseur au montage), valeur différée par `useDeferredValue`.
 
-## `pages/`
-
-### `pages/AuthLayout.tsx` (+ `AuthLayout.module.css`)
+### `components/AuthLayout.tsx` (+ `AuthLayout.module.css`)
 
 - `AuthLayout()` : carte centrée « Ordo » avec `<Outlet />` sous un `Suspense` (`FormSkeleton` pendant le chargement du code d'une page) ; route parente des pages hors application dans `app/router.tsx`.
 - `AuthHeader({ title, description? })` : titre et description d’une carte ; utilisé par chaque page ci-dessous.
 
-### `pages/guards.tsx`
+### `components/AuthGuards.tsx`
 
 - `RequireAuth()` : route parente de l’application ; chargement → `FullPageLoader` « Chargement » ; sans utilisateur → `Navigate` vers `AUTH_PATHS.login` avec `state.from` (la page demandée).
 - `RequireGuest()` : autour de `/login` et `/forgot-password` ; connecté → retour à `state.from` ou à l’accueil.
 - Interne : type `FromState`.
+
+## `pages/`
 
 ### `pages/LoginPage.tsx`
 

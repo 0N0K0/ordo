@@ -7,7 +7,8 @@ import { PasswordInput, Stack, Text, TextInput } from '@mantine/core';
 import { changeEmailFormSchema, changePasswordFormSchema, changeUsernameFormSchema, type ChangeEmailFormValues, type ChangePasswordFormValues, type ChangeUsernameFormValues } from '@ordo/shared';
 import { useMemo } from 'react';
 
-import { useAppForm, formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { formCallbacks } from '../../../lib/form';
 import { toastCallbacks } from '../../../lib/notify';
 import { useCancelEmailChange, useChangePassword, useChangeUsername, useMe, useRequestEmailChange, type AccountUser } from '../../auth/api';
 import { NewPasswordFields } from '../../auth/components/NewPasswordFields';

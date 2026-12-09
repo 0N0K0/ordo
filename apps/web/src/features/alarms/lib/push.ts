@@ -1,5 +1,5 @@
 import { sendPushRemoval, sendPushSubscription, type PushDevice } from '../api';
-import { loadRings, openRingTarget, ringPushed } from './ringing';
+import { loadRings, openRingTarget, ringPushed } from '../components/ringing';
 
 /**
  * Push notifications of this device (Web Push): the service worker of the app (`public/push-sw.js`,

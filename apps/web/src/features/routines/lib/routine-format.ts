@@ -12,6 +12,7 @@ import {
   type RoutineCase,
   readSlotCondition,
   type RoutineException,
+  type RoutineMoveTimes,
   type RuleException,
   exceptionDay,
   occurrenceChanges,
@@ -218,19 +219,81 @@ export function waitingFor(routine: Routine, byId: Map<string, Routine>): Routin
 }
 
 /**
- * Time window of a routine on its current (or next) occurrence: its own times, or those of its calendar schedule.
- * @param {Routine} routine Routine.
- * @returns {{ fromTime: string | null, dueTime: string | null }} Window.
+ * Times of the day an exception « modifiée » of a routine shows, one per moment of its day (of its rule, or of the cases
+ * due that day): those it changes, the others their own (an exception stores none after the last one it changes); a
+ * day without moment: one, any time.
+ * @param {RoutineMoveTimes} times Times of the exception (by moment; null: those of the moment).
+ * @param {readonly RoutineSlot[]} moments Moments of its day.
+ * @returns {NonNullable<RoutineMoveTimes>} Times, one per moment.
  */
-export const windowOf = (routine: Routine) => ({ fromTime: routine.windowFrom, dueTime: routine.windowTo });
+export const exceptionMomentTimes = (times: RoutineMoveTimes, moments: readonly RoutineSlot[]): NonNullable<RoutineMoveTimes> =>
+  (moments.length ? moments : [{ fromTime: null, dueTime: null }]).map((slot, index) => times?.[index] ?? { fromTime: slot.fromTime, dueTime: slot.dueTime });
+
+/** Window of a moment of a routine on a day (HH:MM; `fromTime` null: from midnight, `dueTime` null: until midnight). */
+interface DayWindow {
+  fromTime: string | null;
+  dueTime: string | null;
+}
+
+/** Moments of the current occurrence of a routine at an hour of the day it shows (today): what « Échéance » tells. */
+export interface MomentsAtHour {
+  /** End of the window of the first moment to do whose windows of the day are all over, not ticked (HH:MM); null: none. */
+  missedAfter: string | null;
+  /** Window of the next moment to do (the one running, else the first to open); null: none left that day. */
+  next: DayWindow | null;
+}
+
+/** Nothing read at an hour: the occurrence does not show today's moments. */
+const NO_MOMENTS_AT_HOUR: MomentsAtHour = { missedAfter: null, next: null };
 
 /**
- * When to leave and when back for a routine, from its window (its own or its schedule's), travel times and time to
- * spend on it.
+ * Moments of the current occurrence of a routine at an instant, read only when the windows of its moments (`slots`)
+ * are those of that day: an occurrence due that day, shown that day (nothing otherwise: one due a later day, one late
+ * since a day before, none current). Among its required moments not ticked, possible, with windows that day, the first
+ * whose windows are all over (« Après 14:00 ») and the next one to do: the one whose window runs, else the first to open
+ * (lunch 12:00–14:00 and dinner 19:00–21:00: at 08:57 lunch; at 15:00, lunch unticked missed and dinner next). A
+ * window running past midnight (a night) is never over that day.
+ * @param {Pick<Routine, 'slots' | 'currentDate' | 'currentDueDate'>} routine Routine (its current occurrence and its moments).
+ * @param {Date} [now] Instant. Optional. Default = now.
+ * @returns {MomentsAtHour} Moment missed and next one.
+ */
+export function momentsAtHour(routine: Pick<Routine, 'slots' | 'currentDate' | 'currentDueDate'>, now: Date = new Date()): MomentsAtHour {
+  const { date: today, time: hour } = parisParts(now);
+  if (!routine.currentDate || routine.currentDueDate !== today) return NO_MOMENTS_AT_HOUR;
+  let missedAfter: string | null = null;
+  let next: DayWindow | null = null;
+  for (const slot of routine.slots) {
+    const windows = Array.isArray(slot.windows) ? (slot.windows as DayWindow[]) : [];
+    if (slot.done || slot.optional || slot.possible === false || !windows.length) continue;
+    // A window is over once its end has passed (no end: until midnight, never over that day).
+    const coming = windows.find((window) => window.dueTime === null || window.dueTime > hour);
+    if (!coming) {
+      missedAfter ??= windows.at(-1)!.dueTime;
+      continue;
+    }
+    if (!next || (coming.fromTime ?? '00:00') < (next.fromTime ?? '00:00')) next = { fromTime: coming.fromTime, dueTime: coming.dueTime };
+  }
+  return { missedAfter, next };
+}
+
+/**
+ * Time window of a routine on its current (or next) occurrence: due today, that of the next moment to do at an instant
+ * (`momentsAtHour`: the one running, else the first to open), else that of its time of the day to come as the API gives
+ * it (its own times, or those of its calendar schedule).
  * @param {Routine} routine Routine.
+ * @param {Date} [now] Instant. Optional. Default = now.
+ * @returns {{ fromTime: string | null, dueTime: string | null }} Window.
+ */
+export const windowOf = (routine: Routine, now: Date = new Date()): DayWindow => momentsAtHour(routine, now).next ?? { fromTime: routine.windowFrom, dueTime: routine.windowTo };
+
+/**
+ * When to leave and when back for a routine, from its window (that of its next moment to do: `windowOf`), travel times
+ * and time to spend on it.
+ * @param {Routine} routine Routine.
+ * @param {Date} [now] Instant. Optional. Default = now.
  * @returns {{ leaveAt: string | null, backAt: string | null, backDays: number }} Times, and the days after its start day it is back on.
  */
-export const scheduleOf = (routine: Routine) => routineSchedule({ moment: windowOf(routine), travelBefore: routine.travelBefore, travelAfter: routine.travelAfter });
+export const scheduleOf = (routine: Routine, now?: Date) => routineSchedule({ moment: windowOf(routine, now), travelBefore: routine.travelBefore, travelAfter: routine.travelAfter });
 
 /** Window as words (« 8:20–8:30 », « avant 8:30 »): the shared brick, also used by the rings pushed by the API. */
 export { windowText };

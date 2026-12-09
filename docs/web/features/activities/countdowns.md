@@ -18,7 +18,7 @@ Fragments `DeadTimeFields` (`label`, `minutes`, `ringtone` : repris par les frag
 | `SavedCountdown`, `SavedCountdownTarget` (types) | Un minuteur enregistré ; l’élément qui en cite (`TASK`, `ROUTINE`, `EVENT`, `SHEET`)                         | ici, les éléments                              |
 | `savedCountdownsQueryKey`, `useSavedCountdowns()` | Clé `['savedCountdowns']` ; les minuteurs enregistrés de l’espace, dans leur ordre (archivés compris)        | `CountdownForm`, `CountdownList`, `SavedCountdownsField`, `SavedCountdownsSettings`, `useItemLaunchers` |
 | `useSavedCountdownMutations()` | `{ create, update({ id, input }), remove({ id }) }` (la suppression relit tout : les éléments le perdent)                       | `useSavedCountdownItems`, `SavedCountdownsSettings` |
-| `useSetSavedCountdownLinks(invalidate)` | Les minuteurs enregistrés d’un élément (`setSavedCountdownLinks`), puis les requêtes données relues                  | `SavedCountdownsField`, `EventForm` (copie d’un évènement dupliqué) |
+| `useSetSavedCountdownLinks(invalidate)` | Les minuteurs enregistrés d’un élément (`setSavedCountdownLinks`), puis les requêtes données relues                  | `SavedCountdownsField`                                              |
 
 Interne : `useCountdownMutation`.
 
@@ -83,10 +83,6 @@ Interne : `useCountdownMutation`.
 - `countdownItemInput(item, workspaceId)` : ce que le minuteur lancé garde de l’élément.
 - `countdownOf(countdown, item)` : le minuteur a été lancé pour l’élément (pour une routine ou un évènement : l’occurrence quand elle est donnée).
 
-### `lib/open-countdown-form.tsx`
-
-- `openCountdownForm(props?)` : ouvre `CountdownForm` dans le panneau (`panelId: 'new-countdown'`), « Nouveau minuteur » ou « Lancer un temps mort · Lessive ». Utilisé par « Ajouter › Minuteur » (`QuickActions`), `CountdownList`, `DeadTimesField`, `useItemLaunchers`.
-
 ## Ailleurs
 
 - `features/tasks/lib/task-countdowns.ts` : `taskCountdownItem(task, context)` (lien vers la tâche, `alarmTarget`).
@@ -94,3 +90,9 @@ Interne : `useCountdownMutation`.
 - `features/calendar/lib/event-countdowns.ts` : `eventCountdownItem(event, occurrenceDate)` (lien « Voir l’agenda », `calendarRingPage` partagé).
 - `features/sheets/lib/sheet-countdowns.ts` : `sheetCountdownItem(sheet)` (lien « Ouvrir la fiche », `sheetPath`).
 - `lib/alarm-sound.ts` : `previewRingtone` (« Écouter » de `RingtoneSelect`).
+## `components/`
+
+### `components/open-countdown-form.tsx`
+
+- `openCountdownForm(props?)` : ouvre `CountdownForm` dans le panneau (`panelId: 'new-countdown'`), « Nouveau minuteur » ou « Lancer un temps mort · Lessive ». Utilisé par « Ajouter › Minuteur » (`QuickActions`), `CountdownList`, `DeadTimesField`, `useItemLaunchers`.
+

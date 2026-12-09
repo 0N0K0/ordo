@@ -232,6 +232,20 @@ describe('save of one field of an activity: the queries it sends, the fields it 
     expect(occurrences).toEqual([expect.objectContaining({ eventId: 'event' })]);
   });
 
+  it('a one-off event moved to another day without its links: its links to routines move with it, not refused', async () => {
+    const oneOff = ROWS.calendarEvent;
+    // Linked to the occurrence of « Arroser » of its day, 10 December.
+    ROWS.calendarEvent = { ...(oneOff as Record<string, unknown>), routineLinks: [{ routineId: 'routine', date: new Date('2026-12-10T00:00:00Z'), routine: { ...ROUTINE, parent: null } }] };
+    try {
+      const { queries } = await saveOf('calendarEvent', () => patchCalendarEvent('event', { startDate: '2026-12-12', endDate: '2026-12-12' }));
+      expect(queries).toContain('calendarEvent.update');
+      // Its links written again, on its new days.
+      expect(queries).toContain('calendarEventRoutine.deleteMany');
+    } finally {
+      ROWS.calendarEvent = oneOff;
+    }
+  });
+
   it('a recurring event: refused (changed for a scope chosen)', async () => {
     // A row of its own: the rule of an event is read once per row.
     const oneOff = ROWS.calendarEvent;

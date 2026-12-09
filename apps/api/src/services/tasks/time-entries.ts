@@ -66,23 +66,32 @@ async function placeOf(projectId: string | null | undefined, subjects: TimeSubje
   return subjects.routineIds.map((id) => byId.get(id)).find((id) => id) ?? null;
 }
 
+/** Field and messages of the project tree check: the field, its name, none without project, outside the tree. */
+export interface TreeMessages {
+  field: string;
+  label: string;
+  noProject: string;
+  outside: string;
+}
+
 /** Messages of the project tree check, for tasks and routines. */
-const TREE_MESSAGES = {
+const TREE_MESSAGES: Record<'task' | 'routine', TreeMessages> = {
   task: { field: 'taskIds', label: 'Tâche', noProject: 'Choisissez d’abord le projet des tâches.', outside: 'Les tâches doivent appartenir au projet ou à ses sous-projets.' },
   routine: { field: 'routineIds', label: 'Routine', noProject: 'Choisissez d’abord le projet des routines.', outside: 'Les routines doivent appartenir au projet ou à ses sous-projets.' },
-} as const;
+};
 
 /**
- * Checks that tasks or routines of a time belong to its project or one of its sub-projects (those of no project go
- * with any project); without project, only those of no project.
+ * Checks that tasks or routines of a time (or of an alarm) belong to its project or one of its sub-projects (those of
+ * no project go with any project); without project, only those of no project.
  * @param {'task' | 'routine'} model Tasks or routines.
  * @param {readonly string[]} ids Their ids.
  * @param {Set<string> | null} subtree Project of the time and its sub-projects (null: no project).
+ * @param {Partial<TreeMessages>} [own] Field and messages of the errors, for another item (an alarm). Optional. Default = those of a time.
  * @returns {Promise<void>}
  */
-async function assertInProjectTree(model: 'task' | 'routine', ids: readonly string[], subtree: Set<string> | null): Promise<void> {
+export async function assertInProjectTree(model: 'task' | 'routine', ids: readonly string[], subtree: Set<string> | null, own: Partial<TreeMessages> = {}): Promise<void> {
   if (!ids.length) return;
-  const messages = TREE_MESSAGES[model];
+  const messages = { ...TREE_MESSAGES[model], ...own };
   const items = await modelDelegate<{ findMany(args: object): Promise<{ projectId: string | null }[]> }>(model).findMany({ where: { id: { in: [...ids] } }, select: { projectId: true } });
   if (items.length !== new Set(ids).size) throw notFound(messages.label, messages.field);
   if (!subtree) {
@@ -486,6 +495,20 @@ export async function deleteTimeEntry(id: string): Promise<void> {
 }
 
 /**
+ * Condition of the times deleted with projects (`releaseProjectTime`): theirs, not billed, with no routine, task nor
+ * event; the other times of the projects stay, without project.
+ * @param {string[]} projectIds Projects deleted.
+ * @returns {Prisma.TimeEntryWhereInput} Prisma `where`.
+ */
+export const projectTimeGoneWhere = (projectIds: string[]): Prisma.TimeEntryWhereInput => ({
+  projectId: { in: projectIds },
+  documentId: null,
+  routines: { none: {} },
+  events: { none: {} },
+  tasks: { none: {} },
+});
+
+/**
  * Keeps the time spent in projects about to be deleted: it leaves them, without project, with its
  * routines, tasks and events. Only the time left with nothing at all (no routine, no task, no event) is deleted: a
  * time has at least a project, a task, a routine or an event. A billed time is never deleted (it is part of its
@@ -494,9 +517,8 @@ export async function deleteTimeEntry(id: string): Promise<void> {
  * @returns {Promise<void>}
  */
 export async function releaseProjectTime(projectIds: string[]): Promise<void> {
-  const inProjects = { projectId: { in: projectIds } };
-  await prisma.timeEntry.deleteMany({ where: { ...inProjects, documentId: null, routines: { none: {} }, events: { none: {} }, tasks: { none: {} } } });
-  await prisma.timeEntry.updateMany({ where: inProjects, data: { projectId: null } });
+  await prisma.timeEntry.deleteMany({ where: projectTimeGoneWhere(projectIds) });
+  await prisma.timeEntry.updateMany({ where: { projectId: { in: projectIds } }, data: { projectId: null } });
 }
 
 /** Occurrences of an event about to be deleted: all of them, one (`on`), or it and the following ones (`from`). */

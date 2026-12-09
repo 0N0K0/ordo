@@ -1,12 +1,14 @@
 import { Fieldset, Input, Stack, Switch } from '@mantine/core';
 import { DateField } from '../../../components/inputs/DateField';
-import { DEFAULT_RECURRENCE, recurrenceSchema, recurringInvoiceSchema, ruleApart, storedRepetition, type Recurrence } from '@ordo/shared';
+import { DEFAULT_RECURRENCE, recurrenceSchema, RECURRING_INVOICE_FREQUENCIES, recurringInvoiceSchema, ruleApart, storedRepetition, type Recurrence } from '@ordo/shared';
 import { parisToday } from '../../../lib/dates';
-import { formCallbacks, useAppForm, useFieldSave } from '../../../lib/form';
+import { formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { useRecurringInvoices, useRecurringMutations, type RecurringInvoice } from '../api/documents';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { RuleRepetition } from '../../../components/recurrence/RuleRepetition';
-import { openRecurringExceptions } from '../lib/open-recurring-exceptions';
+import { openRecurringExceptions } from './open-recurring-exceptions';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { LabelField } from '../../../components/inputs/LabelField';
 
@@ -97,6 +99,7 @@ export function RecurringForm({ documentId, recurring, onDone }: RecurringFormPr
           <RuleRepetition
             weekly={false}
             allowNone={false}
+            frequencies={RECURRING_INVOICE_FREQUENCIES}
             rule={values.recurrence}
             onChange={(recurrence) => form.setFieldValue('recurrence', recurrence)}
             onCommit={() => commit(['recurrence'])}

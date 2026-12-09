@@ -47,8 +47,17 @@ export const sheetCategorySchema = z.object({
 });
 export type SheetCategoryInput = z.infer<typeof sheetCategorySchema>;
 
-/** How many times a sheet is added (2 × « Crêpes »). */
+/** Smallest multiplier newly given to a sheet (one stored smaller stays valid while it is kept unchanged). */
+export const SHEET_MULTIPLIER_MIN = 0.25;
+
+/** Message of a multiplier newly given below `SHEET_MULTIPLIER_MIN`. */
+export const SHEET_MULTIPLIER_MIN_MESSAGE = '0,25 au moins.';
+
+/** How many times a sheet is added (2 × « Crêpes »), as it may be stored: positive, 999 at most (2 decimals stored). */
 export const sheetMultiplierSchema = z.number().positive('Multiplicateur positif attendu.').max(999, '999 au plus.');
+
+/** Multiplier newly given (a sheet used, added to a list or to a checklist): from 0,25 to 999. */
+export const newSheetMultiplierSchema = sheetMultiplierSchema.min(SHEET_MULTIPLIER_MIN, SHEET_MULTIPLIER_MIN_MESSAGE);
 
 /** Sheet of a routine, an event or a task, times a multiplier. */
 export const sheetLinkSchema = z.object({ sheetId: z.string().min(1), multiplier: sheetMultiplierSchema });

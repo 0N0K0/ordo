@@ -125,7 +125,7 @@ Page `/mail` ; aussi dans les paramètres d’un projet depuis son onglet « Mai
 
 | Section         | Ce qu’elle gère                                                                                                                                                                                                                                |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| « Boîtes mail » | Comptes IMAP / SMTP : ajouter, modifier, signature, archiver (plus lus ni synchronisés), restaurer, supprimer. Seuls les mails rattachés à un projet sont copiés dans Ordo. Sans boîte active, cette section s’affiche dans la page elle-même. |
+| « Boîtes mail » | Comptes IMAP / SMTP : ajouter, modifier, signature, archiver (plus lus ni synchronisés), restaurer, supprimer. Seuls les mails liés à un projet sont copiés dans Ordo. Sans boîte active, cette section s’affiche dans la page elle-même. |
 | « Drapeaux »    | Drapeaux posés sur les mails (mots-clés IMAP, ou gardés dans Ordo quand le serveur ne les accepte pas).                                                                                                                                        |
 
 ### Routines — « Paramètres des routines »

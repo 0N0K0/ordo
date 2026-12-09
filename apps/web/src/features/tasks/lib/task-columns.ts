@@ -1,4 +1,4 @@
-import { commentTotal } from '../../comments/lib/comment-column';
+import { commentTotal } from '../../comments/components/comment-column';
 import { itemChoices } from '../../../components/items/item-look';
 import { beneficiaryKeys } from '../../beneficiaries/hooks/use-beneficiaries';
 import { eventAssigneeKeys } from '../../beneficiaries/lib/relation-choices';

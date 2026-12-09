@@ -7,6 +7,7 @@ import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { INBOX, isInbox, isSelectable, withImap, withMailbox } from './imap';
 import { DONE_KEYWORD, labelKeyword, messageIdsOf, takesKeywords } from './keywords';
 import { assertExists } from '../core/lookup';
+import { BY_POSITION } from '../core/ordering';
 import { createLabelService } from '../core/labels';
 import { deleteMailComments } from '../core/comments';
 
@@ -16,6 +17,51 @@ const NOT_JUNK = '$NotJunk';
 
 /** Change of the marks of mails: a flag added or removed, or the done state. */
 type MarkChange = { labelId: string; on: boolean } | { done: boolean };
+
+/** Flags (their ids) and done state of a mail. */
+export interface MailMarks {
+  labelIds: string[];
+  done: boolean;
+}
+
+/** Rank of each flag of the workspace in the order of the flags, by id. */
+export type LabelOrder = ReadonlyMap<string, number>;
+
+/**
+ * Order of the flags of the workspace (position, then label), to show the flags of a mail in it wherever they are
+ * read from (IMAP keywords, marks kept in Ordo).
+ * @returns {Promise<LabelOrder>} Rank by flag id.
+ */
+export async function labelOrder(): Promise<LabelOrder> {
+  const labels = await prisma.mailLabel.findMany({ orderBy: BY_POSITION, select: { id: true } });
+  return new Map(labels.map((label, rank) => [label.id, rank]));
+}
+
+/**
+ * Flag ids in the order of the flags; the ids of no flag of the workspace (a flag deleted, its keyword left on the
+ * mail) last, in the order given.
+ * @param {string[]} ids Flag ids.
+ * @param {LabelOrder} order Order of the flags.
+ * @returns {string[]} Ids, sorted.
+ */
+export function inLabelOrder(ids: string[], order: LabelOrder): string[] {
+  return [...ids].sort((a, b) => (order.get(a) ?? Infinity) - (order.get(b) ?? Infinity) || 0);
+}
+
+/**
+ * Marks kept in Ordo for the mails of an account (folders without keywords), by Message-ID: their flags in the order
+ * of the flags, and their done state.
+ * @param {string} accountId Account.
+ * @param {{ messageId?: string, done?: boolean }} [where] Only one mail, or only the mails done (or not). Optional. Default = every mail.
+ * @returns {Promise<Map<string, MailMarks>>} Marks, by Message-ID.
+ */
+export async function storedMarks(accountId: string, where: { messageId?: string; done?: boolean } = {}): Promise<Map<string, MailMarks>> {
+  const marks = await prisma.mailMark.findMany({
+    where: { accountId, ...where },
+    select: { messageId: true, done: true, labels: { select: { labelId: true }, orderBy: BY_POSITION.map((order) => ({ label: order })) } },
+  });
+  return new Map(marks.map((mark) => [mark.messageId, { labelIds: mark.labels.map((label) => label.labelId), done: mark.done }]));
+}
 
 /**
  * Sets a flag or the done state on mails: IMAP keywords when the folder takes them, else marks kept in Ordo
@@ -42,18 +88,19 @@ export async function markMails(accountId: string, folder: string, uids: number[
   });
   if (!fallback) return;
   for (const messageId of fallback.values()) {
-    const mark = await prisma.mailMark.findUnique({ where: { accountId_messageId: { accountId, messageId } } });
-    const labelIds = new Set(mark?.labelIds ?? []);
-    if ('labelId' in change) {
-      if (change.on) labelIds.add(change.labelId);
-      else labelIds.delete(change.labelId);
+    const done = 'done' in change ? change.done : undefined;
+    const mark = prisma.mailMark.upsert({ where: { accountId_messageId: { accountId, messageId } }, create: { accountId, messageId, done: done ?? false }, update: { done } });
+    if (!('labelId' in change)) {
+      await mark;
+      continue;
     }
-    const done = 'done' in change ? change.done : (mark?.done ?? false);
-    await prisma.mailMark.upsert({
-      where: { accountId_messageId: { accountId, messageId } },
-      create: { accountId, messageId, labelIds: [...labelIds], done },
-      update: { labelIds: [...labelIds], done },
-    });
+    const flag = { accountId, messageId, labelId: change.labelId };
+    await prisma.$transaction([
+      mark,
+      change.on
+        ? prisma.mailMarkLabel.upsert({ where: { accountId_messageId_labelId: flag }, create: flag, update: {} })
+        : prisma.mailMarkLabel.deleteMany({ where: flag }),
+    ]);
   }
 }
 
@@ -322,21 +369,8 @@ export async function trashFor(client: ImapFlow, folder: string): Promise<string
   return trash && trash !== folder ? trash : null;
 }
 
-/** Flags of the mails: a label of TEXT_MAX characters like the other labels, unique in the workspace. */
-export const mailLabels = createLabelService<MailLabel>('mailLabel', { notFound: 'Drapeau', conflict: 'Un drapeau porte déjà ce libellé.' });
-
 /**
- * Deletes a flag (its keyword stays on the mails, unused; the marks kept in Ordo lose it).
- * @param {string} id Flag id.
- * @returns {Promise<void>}
+ * Flags of the mails: a label of TEXT_MAX characters like the other labels, unique in the workspace. Deleting one leaves
+ * its keyword on the mails, unused; the marks kept in Ordo lose it (the database cascade).
  */
-export async function deleteLabel(id: string): Promise<void> {
-  await mailLabels.remove(id);
-  const marks = await prisma.mailMark.findMany({ where: { labelIds: { has: id } } });
-  for (const mark of marks) {
-    await prisma.mailMark.update({
-      where: { accountId_messageId: { accountId: mark.accountId, messageId: mark.messageId } },
-      data: { labelIds: mark.labelIds.filter((labelId) => labelId !== id) },
-    });
-  }
-}
+export const mailLabels = createLabelService<MailLabel>('mailLabel', { notFound: 'Drapeau', conflict: 'Un drapeau porte déjà ce libellé.' });

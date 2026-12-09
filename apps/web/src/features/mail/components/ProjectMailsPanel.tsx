@@ -19,7 +19,7 @@ import { KeptMailReader } from './KeptMailReader';
 import { MailListItem } from './MailListItem';
 import { useOwnAddresses } from '../hooks/use-own-addresses';
 import { MailSearchList } from './MailSearchFolders';
-import { openSearchForm } from '../lib/open-search-form';
+import { openSearchForm } from './open-search-form';
 import panel from './ProjectMailsPanel.module.css';
 import { useMailComposer } from '../hooks/use-mail-composer';
 import { useMailSearch } from '../hooks/use-mail-search';
@@ -206,7 +206,7 @@ export function ProjectMailsPanel({ projectId, archived = false }: { projectId: 
   return (
     <Stack gap="md">
       <SectionHeader
-        description="Mails rattachés au projet depuis la page Mails, envoyés depuis ce projet, ou faisant suite à une conversation rattachée."
+        description="Mails liés au projet depuis la page Mails, envoyés depuis ce projet, ou faisant suite à une conversation liée."
         actions={
           <>
             <MailHeaderActions composeDisabled={archived || !unarchived(accounts ?? []).length} composeHint={archived ? ARCHIVED_PROJECT_HINT : undefined} onCompose={() => compose({ projectId })} />

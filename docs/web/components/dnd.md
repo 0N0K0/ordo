@@ -38,7 +38,16 @@ Utilisé par : [Tableau de données](data-table.md) (lignes et colonnes), [Arbre
 
 - Props : `ids` (dans l’ordre), `layout` (`'grid'` → `rectSortingStrategy`, `'list'` → vertical, `'row'` → horizontal, onglets), `pointerOnly?` (défaut `false` : sans capteur clavier, pour des éléments qui gardent leur propre navigation clavier, comme les onglets), `onMove(id, from, to)` appelé quand un élément est lâché sur un autre (rien si lâché sur lui-même ou hors zone).
 - Les éléments utilisent `useSortable` / `useSortableItem` avec leur id.
-- Utilisé par `ColumnsPanel` (colonnes), `SortableTabs`, `recurrence`, `home`, `dashboards`, `tasks`.
+- Utilisé par `ColumnsPanel` (colonnes), `SortableTabs`, `SortableGrid`, `recurrence`, `tasks`.
+
+## `SortableGrid.tsx`
+
+`SortableGrid({ items, cols, onMove })` — grille de cartes réordonnées par glisser-déposer (pointeur, ou clavier sur la poignée) : une `SortableArea` en `layout="grid"` autour d’un `SimpleGrid` (`cols` : colonnes par point de rupture), chaque carte (`SortableGridItem` : `id`, `node`, `wide?` sur toute la ligne) placée dans un nœud trié (`useSortableItem`) qui fournit sa poignée. `onMove(id, from, to)` comme `SortableArea`. Une règle eslint refuse une `SortableArea` en grille écrite ailleurs. Utilisé par `features/home` (cartes de l’accueil) et `features/dashboards` (graphiques d’un tableau de bord).
+
+## `grid-handle.ts`
+
+- `GridHandleContext` — poignée (`SortableHandle`) de la carte d’une `SortableGrid`, `null` hors d’une grille ; fourni par `SortableGrid`.
+- `useGridHandle()` — la lit : la carte étale cette poignée sur sa `DragHandle` (et son ombre suit `dragging`). Utilisé par `HomeCard` et `ChartCard`.
 
 ## `sortable-style.ts`
 
@@ -47,4 +56,4 @@ Utilisé par : [Tableau de données](data-table.md) (lignes et colonnes), [Arbre
 ## `use-sortable-item.ts`
 
 - `SortableHandle` (interface) — ce que prend une `DragHandle` : `activator`, `attributes`, `listeners`, `dragging`.
-- `useSortableItem(id, disabled?)` — élément d’une `SortableArea` déplacé par sa `DragHandle` : renvoie `ref` (à poser sur le nœud), `style` (`sortableStyle`), `dragging` et `handle` (props à étaler sur la `DragHandle`). `disabled` : non déplaçable (lecture seule). Utilisé par `ColumnsPanel`, `recurrence`, `home`, `dashboards`, `tasks`.
+- `useSortableItem(id, disabled?)` — élément d’une `SortableArea` déplacé par sa `DragHandle` : renvoie `ref` (à poser sur le nœud), `style` (`sortableStyle`), `dragging` et `handle` (props à étaler sur la `DragHandle`). `disabled` : non déplaçable (lecture seule). Utilisé par `ColumnsPanel`, `SortableGrid`, `recurrence`, `tasks`.

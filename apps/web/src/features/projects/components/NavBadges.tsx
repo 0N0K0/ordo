@@ -3,7 +3,7 @@ import { Badge, type MantineColor } from '@mantine/core';
 import { formatDuration, isTaskOverdue } from '@ordo/shared';
 import { countOf, plural } from '../../../lib/text';
 import { useToday } from '../../../hooks/use-now';
-import { useHeldEvents, useHomeTasks, useMyTodayTasks, useWeekTime } from '../../home/lib/home-data';
+import { useHeldEvents, useHomeTasks, useMyTodayTasks, useWeekTime } from '../../home/hooks/use-home-data';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useRunningTimers } from '../../time/api';
 import { useTreasuryAccounts } from '../../treasury/api';

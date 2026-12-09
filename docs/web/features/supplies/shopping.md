@@ -58,7 +58,7 @@ Fonctions internes : `useShoppingMutation` (mutation qui invalide `shoppingKey`)
 
 ### `pages/ShoppingListPage.tsx`
 
-- `ShoppingListPage()` : page `/shopping/:id`. Charge listes, données, contexte des tâches, stock par référence (`useProductStock`) ; prend les colonnes de `useShoppingItemColumns(list)`, la vue `shopping-list` (vues `LIST_VIEWS`, colonne de lot « Acheté »), l'en-tête `DetailHeader`, la barre `DataViewBar` (ajout depuis les références / hors références / une fiche via `SheetPicker`, « Commande à distance » → `OrderPanel`, « Mode collecte » → `StoreMode`, `ListActionsMenu`), le tableau `ShoppingTable` (bascule « Acheté » qui appelle `useStockProposal` après achat, actions de ligne, actions de sélection « Ajouter au stock… » et « Retirer de la liste »), le total estimé et les commentaires. Gère les états chargement (`TableSkeleton`), introuvable (`DetailNotFound`), vide (`EmptyState`), clos / archivé (lecture seule ; « Voir » ouvre un élément en lecture seule).
+- `ShoppingListPage()` : page `/shopping/:id`. Charge listes, données, contexte des tâches, stock par référence (`useProductStock`) ; prend les colonnes de `useShoppingItemColumns(list)`, la vue `shopping-list` (vues `LIST_VIEWS`, colonne de lot « Acheté »), l'en-tête `DetailHeader`, la barre `DataViewBar` (ajout depuis les références / hors références / une fiche via `SheetPicker`, « Commande à distance » → `OrderPanel`, « Mode collecte » → `StoreMode`, `ListActionsMenu`), le tableau `ShoppingTable` (bascule « Acheté » qui appelle `useStockProposal` après achat, actions de ligne, actions de sélection « Ajouter au stock… » (pas sur une liste archivée, ni l’action de ligne) et « Retirer de la liste », confirmé, le même sur une ligne et sur une sélection : interne `removeItemsAction(rows, clear?)`), le total estimé et les commentaires. Gère les états chargement (`TableSkeleton`), introuvable (`DetailNotFound`), vide (`EmptyState`), clos / archivé (lecture seule ; « Voir » ouvre un élément en lecture seule).
 - Internes : `LIST_VIEWS` (« Tout », « À acheter », groupées par catégorie), `deliveryName` (nom affiché d'une livraison, `deliveryLabel`), `assignDelivery(moved, deliveryId)` (met des éléments dans une livraison en enregistrant les éléments des livraisons qu'ils quittent et rejoignent, ce seul champ), `bulkDelivery` (cellule « Livraison » en lot).
 
 ## components
@@ -103,7 +103,7 @@ Interfaces internes : `UnitCellProps`, `StoreCellProps`, `PeopleCellProps`, `Con
 
 ### `components/ShoppingForm.tsx`
 
-- `ShoppingForm({ target, onDone })` : formulaire d'un produit (`target.kind === 'product'`, avec `baseListId`, `product?`) ou d'un élément (`kind: 'item'`, `listId`, `item?`) : libellé, référence (produit), catégorie (`ShoppingCategoryField`), magasin (`CreatableSelect` + `itemCreator`), quantité, unité (`UnitField`), prix, périssable + mode + date, bénéficiaires (`PeopleField`), lien, description (`MarkdownEditor`), « Manque » (produit). Schéma `shoppingProductSchema` ou `shoppingItemSchema`. Nouveau : formulaire « Ajouter » (`createProduct` / `addItem`, `formCallbacks`). Existant : panneau enregistré champ par champ (`useFieldSave` : libellé, quantité, prix, lien et description en les quittant, le reste dès qu'il change ; `SaveStatus` en tête ; `updateProduct` / `updateItem` avec les champs changés seulement, l'élément sans les champs d'un produit, interne `itemInput` ; recoché « périssable », le mode et la date qu'il avait avant d'être décoché avec lui, `conservationKeeper` : exception écrite de la garde eslint du `save`) ; le produit du cache (`useShoppingData`) ou l'élément du cache (sa liste suivie par `useCachedItem` sur les listes) est suivi ; produit archivé ou élément d'une liste close ou archivée (`listClosed`, aussi ailleurs, le panneau ouvert : ceux du cache) : lecture seule (`Fieldset` désactivé, commentaires aussi). Commentaires sous le formulaire. Utilisé par `openShoppingForm`.
+- `ShoppingForm({ target, onDone })` : formulaire d'un produit (`target.kind === 'product'`, avec `baseListId`, `product?`) ou d'un élément (`kind: 'item'`, `listId`, `item?`) : libellé, référence (`baseListId`, la liste de produits du produit), catégorie (`ShoppingCategoryField`), magasin (`CreatableSelect` + `itemCreator`), quantité, unité (`UnitField`), prix, périssable + mode + date, bénéficiaires (`PeopleField`), lien, description (`MarkdownEditor`), « Manque » (produit). Schéma `shoppingProductSchema` ou `shoppingItemSchema`. Nouveau : formulaire « Ajouter » (`createProduct` / `addItem`, `formCallbacks`). Existant : panneau enregistré champ par champ (`useFieldSave` : libellé, quantité, prix, lien et description en les quittant, le reste dès qu'il change ; `SaveStatus` en tête ; `updateProduct` / `updateItem` avec les champs changés seulement, l'élément sans les champs d'un produit, interne `itemInput` ; recoché « périssable », le mode et la date qu'il avait avant d'être décoché avec lui, `conservationKeeper` : exception écrite de la garde eslint du `save`) ; le produit du cache (`useShoppingData`) ou l'élément du cache (sa liste suivie par `useCachedItem` sur les listes) est suivi ; produit archivé ou élément d'une liste close ou archivée (`listClosed`, aussi ailleurs, le panneau ouvert : ceux du cache) : lecture seule (`Fieldset` désactivé, commentaires aussi). Commentaires sous le formulaire. Utilisé par `openShoppingForm`.
 - `ShoppingFormProps` (interface) : `target`, `onDone`. Utilisé par `open-shopping-form.tsx`.
 - Internes : `FormValues`, `ON_BLUR`, `shoppingFormValues(target, current?)` (valeurs d'un produit ou d'un élément).
 
@@ -152,7 +152,7 @@ Champs de formulaire partagés par les achats et le stock.
 
 - `OrderPanel({ listId })` : panneau « Commande à distance » ; relit la liste à chaque changement et affiche `OrderFields`. Utilisé par `ShoppingListPage`.
 - Internes :
-  - `OrderFields({ list })` : interrupteur, lieu de livraison (`AddressInput`, enregistré au choix d'une adresse proposée ou au texte vidé), liste des livraisons (réception, modification, suppression confirmée) ;
+  - `OrderFields({ list })` : interrupteur, lieu de livraison (`AddressInput`, enregistré au choix d'une adresse proposée ou au texte vidé), liste des livraisons (réception par le bouton d'état commun `StateButton` avec `DELIVERY_RECEIVED_STATES`, modification, suppression confirmée) ;
   - `DeliveryForm({ list, delivery?, onDone })` : formulaire d'une nouvelle livraison (« Ajouter », `createDelivery`) ou panneau d'une livraison existante enregistré champ par champ (`useFieldSave` : libellé et suivi en les quittant, le lieu par `useLocationDraft` — choisi, vidé ou quitté —, le reste dès qu'il change ; `SaveStatus` ; `updateDelivery` avec les champs changés seulement), la livraison et la liste du cache suivies (`useShoppingLists`) ; schéma `shoppingDeliverySchema` ; ses dates sont liées à `windowFrom` / `windowTo` par `formRange`. Internes : `DeliveryValues`, `ON_BLUR`, `deliveryValues(list, delivery?)`.
 
 ### `components/ShoppingSettings.tsx`
@@ -208,8 +208,8 @@ Colonnes des tableaux des achats, chacune lue par son tableau et par `ShoppingSe
 | `useShoppingListColumns(lists)` | Colonnes de la table des listes (`shopping-lists`) : liste, tâches, projet, état (`stateColumn` : « En cours » bleu, « Clôturée » gris ; interne `LIST_STATES`), achats, restant, produits, total estimé, créée le, clôturée le, payée, catégories, magasins, libellés des produits, commentaires. |
 | `listSheets(items)` | Fiches d'origine des éléments d'une liste, chacune une fois. Utilisé aussi par `ShoppingListPage` (`SheetPicker`). |
 | `useShoppingItemColumns(list)` | Colonnes des éléments d'une liste (`shopping-list`) : `itemColumns` + `optionalColumn` + « Acheté », « En stock », « Livraison » (masquée hors commande à distance), « Fiches », commentaires ; sans liste (paramètres) : sans livraisons, fiches ni commentaires. |
-| `useBaseListColumns(baseList, products)` | Colonnes des produits d'une référence (`shopping-base-list`) : `itemColumns` + commentaires, « Dernier achat », « Manque », « Suivie en stock », « Consommable », « Ajout auto au stock », « Emplacement en stock » ; sans référence : toutes les catégories. |
-| `MISSING_STATES`, `BOUGHT_STATES`, `STOCK_TRACKED_STATES`, `AUTO_STOCK_STATES` | États des boutons d'état (`YesNoStates`) : « Manque » / « Pourvu » (chariot blanc sur fond bleu, `ShoppingCartIcon` en `badge` / carré gris vide), « Acheté » / « À acheter », « Suivie en stock » / « Non suivie en stock », « Ajoutée au stock une fois achetée » / « Pas ajoutée au stock », avec ce que fait un clic ; aussi les icônes et noms de leurs colonnes (`booleanColumn({ states })`). Utilisé par `BaseList`, `ShoppingListPage`, `StoreMode`. |
+| `useBaseListColumns(baseList, products)` | Colonnes des produits d'une référence (`shopping-base-list`) : `itemColumns` + commentaires, « Dernier achat », « Manque », « Suivi en stock », « Consommable », « Ajout auto au stock », « Emplacement en stock » ; sans référence : toutes les catégories. |
+| `MISSING_STATES`, `BOUGHT_STATES`, `STOCK_TRACKED_STATES`, `AUTO_STOCK_STATES` | États des boutons d'état (`YesNoStates`) : « Manque » / « Pourvu » (chariot blanc sur fond bleu, `ShoppingCartIcon` en `badge` / carré gris vide), « Acheté » / « À acheter », « Suivi en stock » / « Non suivi en stock », « Ajouté au stock une fois acheté » / « Pas ajouté au stock », avec ce que fait un clic ; aussi les icônes et noms de leurs colonnes (`booleanColumn({ states })`). Utilisé par `BaseList`, `ShoppingListPage`, `StoreMode`. |
 
 Internes : `ListEnv`, `projectsOf(list, context)`, `listColumns(env)`.
 
@@ -241,7 +241,6 @@ Fonctions de mise en forme et de calcul des produits et éléments. (partagé)
 | `NO_GROUP`                                          | Clé du groupe « sans » dans les groupes repliés (`'none'`).                                                                                                                                       | `StoreMode`                                                 |
 | `shoppingRows(items, grouping, labels)` | Lignes groupées (arbre des catégories, ou magasins, modes, personnes ; groupes sans ligne retirés ; le groupe « sans » à la fin).                                                                                              | `ListActions` (exports), `StoreMode`       |
 | `visibleRows(rows, collapsed)`                      | Lignes restantes une fois des groupes repliés.                                                                                                                                                    | `StoreMode`                                                 |
-| `usePeople()`                                       | Personnes possibles (tout contributeur, toute relation ; relation liée à un contributeur proposée comme lui) : `members`, `relations`, `byKey`, `options`, `optionsFor(relationIds)`, `archived`. | tables et formulaires des achats, `StockTable`, `SheetPage` |
 | `taskChoices(context)`                              | Tâches ouvertes non archivées et leur libellé (interne en pratique).                                                                                                                              | `taskOptions`                                               |
 | `taskOptions(context, chosen)`                      | Options des tâches d'une liste (ouvertes + déjà choisies).                                                                                                                                        | `ListsPanel`, `ListForm`, `NewListForm`                     |
 | `listTasks(list, context)`                          | Tâches d'une liste connues du contexte.                                                                                                                                                           | `ShoppingPage`, `ShoppingListPage`                          |
@@ -296,6 +295,7 @@ Clés de conservation (filtres, regroupement, cellule). (partagé)
 
 ### `lib/delivery-format.ts`
 
+- `DELIVERY_RECEIVED_STATES` : états du bouton d'état « Réceptionnée » d'une livraison : « Réceptionnée » (rond vert coché) / « À réceptionner » (rond gris vide), infobulles « Marquer comme réceptionnée (ses éléments achetés) » / « Marquer comme pas encore réceptionnée ». Utilisé par `OrderPanel`.
 - `deliveryWindow(delivery)` : « du 12 au 14 nov. », « le 12 nov. », ou rien. Utilisé par `OrderPanel`, `StoreMode`, `deliveryLabel`.
 - `deliveryLabel(deliveries, id)` : nom d'une livraison d'une liste (son libellé, sinon « Retrait » / « Livraison » et quand elle est attendue ; rien sans livraison). Utilisé par `ShoppingListPage` et `useShoppingItemColumns`.
 
@@ -307,14 +307,25 @@ Requêtes que recharge une modification, en plus de l'élément écrit depuis la
 - `listTouchedKeys({ label?, taskIds? })` : une liste : ses tâches, les listes (celles de chaque tâche) ; son libellé, rien. Utilisé par `useShoppingMutations` (`updateList`).
 - `deliveryTouchedKeys(input)` : une livraison : les éléments qu'elle apporte, les listes (leurs éléments montrent leur livraison) ; les autres champs, rien. Utilisé par `useStockMutations` (`updateDelivery`).
 
-### `lib/open-new-list.tsx`
+## `components/`
+
+### `components/open-move-products.tsx`
+
+- `openMoveProducts(baseList, productIds = [])` : ouvre « Déplacer vers une autre référence » (`MoveProductsForm`). Utilisé par `BaseList`.
+
+### `components/open-new-list.tsx`
 
 - `openNewList({ baseListIds?, taskIds?, projectIds? })` : ouvre « Nouvelle liste » dans le panneau latéral (`panelId: 'new-shopping-list'`). Utilisé par `ListsPanel`, `BaseList`, `TaskShopping`, `features/tasks/components/extra-cells.tsx`.
 
-### `lib/open-shopping-form.tsx`
+### `components/open-shopping-form.tsx`
 
 - `openShoppingForm(target, readOnly?)` : ouvre `ShoppingForm` avec le bon titre (« Nouveau produit », « Modifier le produit », « Élément hors références », « Modifier l'élément », « Élément » quand `readOnly` : liste close ou archivée ; le panneau suit sa liste). Utilisé par `BaseList`, `ShoppingListPage`.
 
-### `lib/open-move-products.tsx`
+## `hooks/`
 
-- `openMoveProducts(baseList, productIds = [])` : ouvre « Déplacer vers une autre référence » (`MoveProductsForm`). Utilisé par `BaseList`.
+### `hooks/use-people.ts`
+
+| Export                                              | Rôle                                                                                                                                                                                              | Utilisé par                                                 |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `usePeople()`                                       | Personnes possibles (tout contributeur, toute relation ; relation liée à un contributeur proposée comme lui) : `members`, `relations`, `byKey`, `options`, `optionsFor(relationIds)`, `archived`. | tables et formulaires des achats, `StockTable`, `SheetPage` |
+

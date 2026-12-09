@@ -9,7 +9,7 @@ import { itemChoices } from '../../../components/items/item-look';
 import { parisDay } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
-import { commentColumn } from '../../comments/lib/comment-column';
+import { commentColumn } from '../../comments/components/comment-column';
 import { useProductStock, useStockLocations } from '../../stock/api';
 import { type TaskContext, taskNumbered, useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useShoppingData, type ShoppingBaseList, type ShoppingCategory, type ShoppingList, type ShoppingProduct, type ShoppingStore } from '../api';
@@ -17,7 +17,8 @@ import { deliveryLabel } from '../lib/delivery-format';
 import { shoppingTotal } from '../lib/export';
 import { consumableColumn } from '../lib/product-columns';
 import { itemColumns, optionalColumn } from '../lib/shopping-columns';
-import { categoriesForBaseList, leftToBuy, listClosed, listTasks, shoppingProgress, usePeople } from '../lib/shopping-format';
+import { categoriesForBaseList, leftToBuy, listClosed, listTasks, shoppingProgress } from '../lib/shopping-format';
+import { usePeople } from './use-people';
 
 type ShoppingItem = ShoppingList['items'][number];
 
@@ -41,16 +42,16 @@ export const BOUGHT_STATES: YesNoStates = {
   toggleLabels: { yes: 'Marquer comme acheté', no: 'Marquer comme à acheter' },
 };
 
-/** States of « Suivie en stock » of a reference, on its state buttons. */
+/** States of « Suivi en stock » of a product, on its state buttons. */
 export const STOCK_TRACKED_STATES: YesNoStates = {
-  labels: { yes: 'Suivie en stock', no: 'Non suivie en stock' },
+  labels: { yes: 'Suivi en stock', no: 'Non suivi en stock' },
   toggleLabels: { yes: 'Suivre en stock', no: 'Ne plus suivre en stock' },
 };
 
-/** States of « Ajout auto au stock » of a reference, on its state buttons. */
+/** States of « Ajout auto au stock » of a product, on its state buttons. */
 export const AUTO_STOCK_STATES: YesNoStates = {
-  labels: { yes: 'Ajoutée au stock une fois achetée', no: 'Pas ajoutée au stock' },
-  toggleLabels: { yes: 'Ajouter au stock une fois achetée', no: 'Ne plus ajouter au stock une fois achetée' },
+  labels: { yes: 'Ajouté au stock une fois acheté', no: 'Pas ajouté au stock' },
+  toggleLabels: { yes: 'Ajouter au stock une fois acheté', no: 'Ne plus ajouter au stock une fois acheté' },
 };
 /** What the columns of the lists need: the tasks, the categories and the stores. */
 interface ListEnv {
@@ -338,7 +339,7 @@ export function useBaseListColumns(baseList: ShoppingBaseList | null, products: 
         filter: { kind: 'date', value: (product) => (product.lastPurchasedAt ? parisDay(product.lastPurchasedAt) : null) },
       },
       booleanColumn<ShoppingProduct>({ id: 'missing', label: 'Manque', size: 90, hiddenByDefault: true, states: MISSING_STATES, groupLabels: { yes: 'Manquants', no: 'Pourvus' }, value: (product) => product.missing }),
-      booleanColumn<ShoppingProduct>({ id: 'stockTracked', label: 'Suivie en stock', size: 130, bulk: true, hiddenByDefault: true, groupable: true, states: STOCK_TRACKED_STATES, groupLabels: { yes: 'Suivis en stock', no: 'Non suivis en stock' }, value: (product) => product.stockTracked }),
+      booleanColumn<ShoppingProduct>({ id: 'stockTracked', label: 'Suivi en stock', size: 130, bulk: true, hiddenByDefault: true, groupable: true, states: STOCK_TRACKED_STATES, groupLabels: { yes: 'Suivis en stock', no: 'Non suivis en stock' }, value: (product) => product.stockTracked }),
       consumableColumn<ShoppingProduct>({ hiddenByDefault: true }),
       booleanColumn<ShoppingProduct>({ id: 'autoStock', label: 'Ajout auto au stock', size: 150, bulk: true, hiddenByDefault: true, groupable: true, states: AUTO_STOCK_STATES, groupLabels: { yes: 'Ajoutés automatiquement au stock', no: 'Non ajoutés automatiquement au stock' }, value: (product) => product.autoStock }),
       {

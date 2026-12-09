@@ -1,4 +1,3 @@
-import { useLocalStorage } from '@mantine/hooks';
 import type { Milestone } from '../api';
 import { collator } from '../../../lib/text';
 
@@ -16,7 +15,7 @@ export const MILESTONE_ORDER_OPTIONS: { value: MilestoneOrder; label: string }[]
  * @param {string} stored Stored value (JSON).
  * @returns {MilestoneOrder} Order.
  */
-function readMilestoneOrder(stored: string): MilestoneOrder {
+export function readMilestoneOrder(stored: string): MilestoneOrder {
   try {
     const order = JSON.parse(stored) as unknown;
     if (order === 'title') return 'label';
@@ -24,14 +23,6 @@ function readMilestoneOrder(stored: string): MilestoneOrder {
   } catch {
     return 'dueDate';
   }
-}
-
-/**
- * Milestone order chosen by the user, remembered in this browser.
- * @returns {[MilestoneOrder, (order: MilestoneOrder) => void]} Order and its setter.
- */
-export function useMilestoneOrder() {
-  return useLocalStorage<MilestoneOrder>({ key: 'ordo.milestones.order', defaultValue: 'dueDate', deserialize: (stored) => (stored === undefined ? 'dueDate' : readMilestoneOrder(stored)) });
 }
 
 /**

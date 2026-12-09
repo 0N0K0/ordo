@@ -9,7 +9,7 @@ import { LabeledField } from '../../../components/inputs/LabeledField';
 import { RingtoneSelect } from '../../../components/inputs/RingtoneSelect';
 import { useCountdowns, type DeadTimeOutput } from '../api';
 import { countdownOf, type CountdownItem } from '../lib/countdowns';
-import { openCountdownForm } from '../lib/open-countdown-form';
+import { openCountdownForm } from './open-countdown-form';
 import { CountdownRow } from './CountdownRow';
 
 /** A dead time as typed: its duration as text, until it is valid. */

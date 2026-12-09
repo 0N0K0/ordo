@@ -146,6 +146,11 @@ describe('« Faire les courses » once a week: Wednesday 09:00–12:00, or Satur
     expect(movedMoments([A, { ...B, onWeekdays: [7] }], DUE, DUE)).toEqual([null, { ...B, onWeekdays: undefined }]);
   });
 
+  it('moved, each moment read from the first day of its own case (several cases due that day)', () => {
+    // A from a case opened on Wednesday (A possible), B from a case of the Sunday alone (B on Saturday: not possible).
+    expect(movedMoments([A, { ...B, onWeekdays: [6] }], [OPEN, DUE], DUE)).toEqual([{ ...A, onWeekdays: undefined }, null]);
+  });
+
   it('an occurrence of a single day of its rule has only the moments on its weekday', () => {
     expect(momentDayWindows(A, '2026-12-03', '2026-12-03', '2026-12-03')).toEqual([]);
     expect(momentDayWindows(B, '2026-12-05', '2026-12-05', '2026-12-05')).toEqual([{ fromTime: '14:00', dueTime: '17:00' }]);

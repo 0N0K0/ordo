@@ -631,4 +631,4 @@ builder.mutationFields((t) => {
 });
 
 // Deleting a flag also takes it off the marks kept in Ordo.
-labelMutations('MailLabel', { ...organize.mailLabels, remove: organize.deleteLabel });
+labelMutations('MailLabel', organize.mailLabels);

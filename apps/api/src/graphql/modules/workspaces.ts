@@ -2,6 +2,7 @@ import { NOTIFICATION_SOURCES, WORKSPACE_KINDS } from '@ordo/shared';
 import { done } from '../errors';
 import * as workspaces from '../../services/workspaces/workspaces';
 import { currentWorkspaceId } from '../../workspace-context';
+import { patchOf } from '../patch-input';
 import { builder } from '../builder';
 
 const WorkspaceKind = builder.enumType('WorkspaceKind', {
@@ -37,6 +38,11 @@ const WorkspaceInput = builder.inputType('WorkspaceInput', {
   }),
 });
 
+const WorkspacePatch = builder.inputType('WorkspacePatch', {
+  description: 'Changes of a workspace (omitted fields unchanged).',
+  fields: (t) => ({ label: t.string(), kind: t.field({ type: WorkspaceKind }) }),
+});
+
 builder.queryFields((t) => ({
   workspaces: t.prismaField({
     type: ['Workspace'],
@@ -57,9 +63,9 @@ builder.mutationFields((t) => ({
   }),
   updateWorkspace: t.prismaField({
     type: 'Workspace',
-    description: 'Renames a workspace or changes its kind (it only becomes personal without clients nor invoicing documents).',
-    args: { id: t.arg.id({ required: true }), input: t.arg({ type: WorkspaceInput, required: true }) },
-    resolve: (_query, _root, { id, input }) => workspaces.updateWorkspace(id, input),
+    description: 'Renames a workspace or changes its kind, checked as the whole workspace (it only becomes personal without clients nor invoicing documents).',
+    args: { id: t.arg.id({ required: true }), input: t.arg({ type: WorkspacePatch, required: true }) },
+    resolve: (_query, _root, { id, input }) => workspaces.updateWorkspace(id, patchOf(input, [])),
   }),
   setWorkspaceNotifications: t.prismaField({
     type: 'Workspace',

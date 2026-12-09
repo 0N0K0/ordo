@@ -13,6 +13,33 @@ import { builder, type InputFields } from '../builder';
 import { labelMutations, labelObject } from '../label-inputs';
 import { reloaded } from '../reload';
 
+/** Fields of `ProjectLosses`, with what each counts. */
+const PROJECT_LOSSES: [keyof projects.ProjectLosses, string][] = [
+  ['milestones', 'Milestones deleted with the projects.'],
+  ['sprints', 'Sprints deleted with the projects.'],
+  ['githubLinks', 'GitHub links deleted with the projects.'],
+  ['views', 'Saved views of the projects (tasks and tables), deleted with them.'],
+  ['dashboards', 'Dashboards deleted with the projects.'],
+  ['resources', 'Resources deleted with the projects.'],
+  ['mails', 'Mail copies deleted with the projects.'],
+  ['times', 'Times of the projects deleted with them: not billed, with no task, routine nor event.'],
+  ['comments', 'Comments of those times, deleted with them.'],
+  ['tasks', 'Tasks leaving the projects (out of any project).'],
+  ['keptTimes', 'Other times of the projects, kept without project.'],
+  ['routines', 'Routines kept without project.'],
+  ['events', 'Calendar events kept without project.'],
+  ['alarms', 'Alarms kept without project.'],
+  ['sheets', 'Sheets kept without project.'],
+  ['documents', 'Accounting documents (imported ones included) kept without project.'],
+  ['treasuryEntries', 'Treasury entries (by the entry or one of its lines) kept without project.'],
+  ['scheduledMails', 'Scheduled mails kept without project.'],
+];
+
+const ProjectLossesRef = builder.objectRef<projects.ProjectLosses>('ProjectLosses').implement({
+  description: 'What the deletion of projects takes with them and what leaves them, for its confirmation.',
+  fields: (t) => Object.fromEntries(PROJECT_LOSSES.map(([name, description]) => [name, t.exposeInt(name, { description })])),
+});
+
 labelObject('ProjectCategory');
 labelObject('ProjectStatus');
 
@@ -111,6 +138,18 @@ builder.queryFields((t) => ({
   projectCategories: t.prismaField({
     type: ['ProjectCategory'],
     resolve: (query) => prisma.projectCategory.findMany({ ...query, orderBy: BY_POSITION }),
+  }),
+  projectDeletionLosses: t.field({
+    type: ProjectLossesRef,
+    description: 'What deleting a project takes with it and its sub-projects, and what leaves them.',
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (_root, { id }) => projects.projectDeletionLosses(id),
+  }),
+  clientProjectsLosses: t.field({
+    type: ProjectLossesRef,
+    description: 'What deleting a client with its projects takes with them, and what leaves them.',
+    args: { id: t.arg.id({ required: true }) },
+    resolve: (_root, { id }) => clients.clientProjectsLosses(id),
   }),
   projectStatuses: t.prismaField({
     type: ['ProjectStatus'],

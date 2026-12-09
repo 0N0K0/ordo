@@ -11,7 +11,9 @@ import { ArrowsClockwiseIcon, GithubLogoIcon, LinkBreakIcon, PencilSimpleIcon, M
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { toastCallbacks } from '../../../lib/notify';
-import { formCallbacks, useAppForm, useFieldSave } from '../../../lib/form';
+import { formCallbacks } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { githubLinkFormSchema } from '@ordo/shared';
 import { useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';

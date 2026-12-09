@@ -23,7 +23,7 @@ import { CopyIcon, PlusIcon } from '@phosphor-icons/react';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { DIMENSION_LABELS, MEASURE_LABELS, measureLabel, SERIES_TYPE_LABELS } from '../lib/aggregate';
 import { SOURCE_LABELS } from '../lib/chart-data';
-import { SourceFilters } from './source-filters';
+import { SourceFilters } from './SourceFilters';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { LabelField } from '../../../components/inputs/LabelField';
@@ -207,7 +207,7 @@ export function DatasetsEditor({ config, change, context }: DatasetsEditorProps)
                         />
                       )}
                     </SimpleGrid>
-                    <LabeledField label="Type de diagramme">
+                    <LabeledField label="Type de graphique">
                       <SegmentedControl
                         size="xs"
                         data={[{ value: 'chart', label: 'Comme le graphique' }, ...SERIES_TYPES.map((value) => ({ value, label: SERIES_TYPE_LABELS[value] }))]}
@@ -271,7 +271,7 @@ export function DatasetsEditor({ config, change, context }: DatasetsEditorProps)
               />
               <SegmentedControl
                 size="xs"
-                aria-label="Type de diagramme de la comparaison"
+                aria-label="Type de graphique de la comparaison"
                 data={SERIES_TYPES.map((value) => ({ value, label: SERIES_TYPE_LABELS[value] }))}
                 value={comparison.type}
                 onChange={(type) => setComparison(index, { type: type as ChartComparison['type'] })}

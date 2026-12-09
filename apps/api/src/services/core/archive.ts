@@ -64,6 +64,13 @@ interface ArchiveDelegate {
   findMany(args: { where: Record<string, unknown>; select: { id: true } }): PromiseLike<{ id: string }[]>;
 }
 
+/**
+ * Elements of the generic mutation read only through their parent while it is archived, and their relation to it: an
+ * event of an archived calendar, a dashboard, milestone or sprint of an archived project, a product of an archived base
+ * list. They are neither archived nor restored then.
+ */
+const LOCKED_BY: Partial<Record<ArchivableKind, string>> = { CALENDAR_EVENT: 'calendar', DASHBOARD: 'project', MILESTONE: 'project', SPRINT: 'project', SHOPPING_PRODUCT: 'baseList' };
+
 /** Models of the generic mutation also archived along with a parent (`archivedByCascade`): archived or restored here, they are on their own. */
 const ALONG_WITH_PARENT = new Set<ArchivableModel>(['contributor', 'clientContact']);
 
@@ -111,6 +118,7 @@ const archivedWhere = (archived: boolean): Record<string, unknown> => ({ archive
 /**
  * Archives or restores elements of a kind, all at once (an id given twice counts once), with the elements of other
  * kinds that go along with them (`along`), in one transaction. Archiving keeps the date of those archived already.
+ * Elements read only through their archived parent (`LOCKED_BY`: an event of an archived calendar…) are refused.
  * `settle` runs once they are found, before they change: what it does elsewhere (the occurrences of routines a
  * schedule, a kind or a person archived makes disappear, asked then; their comments deleted by what it returns, once
  * saved). `writes` are saved with the change, in the same transaction (the subscriptions of other workspaces to an
@@ -134,6 +142,7 @@ export async function setArchived(kind: ArchivableKind, ids: readonly string[], 
   for (const [target, targetIds] of targets) {
     changing[target] = (await delegate(ARCHIVABLE[target]).findMany({ where: { id: { in: [...targetIds] }, ...archivedWhere(!archived) }, select: { id: true } })).map((item) => item.id);
   }
+  for (const [target, parent] of Object.entries(LOCKED_BY) as [ArchivableKind, string][]) await assertParentsActive(delegate(ARCHIVABLE[target]), changing[target], parent);
   const after = settle && Object.values(changing).some((list) => list.length) ? await settle(changing) : undefined;
   const archivedAt = archived ? new Date() : null;
   await prisma.$transaction([
@@ -180,6 +189,28 @@ export async function assertNoneArchived(target: ArchivableKind | ArchivableMode
   const model = modelOf(target);
   if ((await delegate(model).count({ where: { id: { in: checked }, ...archivedWhere(true) } })) === 0) return;
   throw archivedError(options.field);
+}
+
+/** Model delegate able to count records (`prisma.shoppingProduct`, `prisma.calendarEvent`…). */
+interface CountDelegate {
+  count(args: { where: Record<string, unknown> }): PromiseLike<number>;
+}
+
+/**
+ * Refuses elements read only through their archived parent (BAD_USER_INPUT « Élément archivé… »): a product of an
+ * archived base list, an event of an archived calendar. Those in `keep` stay valid; empty values are skipped, a
+ * missing element is not checked (its own lookup tells it).
+ * @param {CountDelegate} model Model delegate of the elements (`prisma.shoppingProduct`…).
+ * @param {readonly (string | null | undefined)[] | null | undefined} ids Elements. Optional.
+ * @param {string} parent Relation to their parent (« baseList », « calendar »).
+ * @param {ChosenOptions} [options] Elements kept and field of the error. Optional.
+ * @returns {Promise<void>}
+ */
+export async function assertParentsActive(model: CountDelegate, ids: readonly (string | null | undefined)[] | null | undefined, parent: string, options: ChosenOptions = {}): Promise<void> {
+  const kept = keptIds(options.keep);
+  const checked = [...new Set(ids ?? [])].filter((id): id is string => !!id && !kept.has(id));
+  if (!checked.length) return;
+  if (await model.count({ where: { id: { in: checked }, [parent]: archivedWhere(true) } })) throw archivedError(options.field);
 }
 
 /**

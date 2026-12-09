@@ -16,7 +16,7 @@ import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { parisDay, parisToday } from '../../../lib/dates';
 import { notifyError, notifySuccess, onMutationError } from '../../../lib/notify';
 import { useMailAccounts } from '../../mail/api';
-import { OVERDUE_COLUMNS } from '../lib/accounting-columns';
+import { OVERDUE_COLUMNS } from './accounting-columns';
 import { DOCUMENT_TYPE_LABELS } from '../lib/labels';
 import { useOverdueInvoices, useTrackingMutations, type OverdueInvoice } from '../api/tracking';
 import * as fmt from '../../../lib/format';

@@ -1,4 +1,5 @@
 import type { NumberInputProps } from '@mantine/core';
+import { SHEET_MULTIPLIER_MIN } from '@ordo/shared';
 import { DecimalInput } from '../../../components/inputs/DecimalInput';
 
 /**
@@ -8,5 +9,5 @@ import { DecimalInput } from '../../../components/inputs/DecimalInput';
  * @returns {JSX.Element} Field.
  */
 export function MultiplierInput(props: NumberInputProps) {
-  return <DecimalInput min={0.25} max={999} decimalScale={2} prefix="× " {...props} />;
+  return <DecimalInput min={SHEET_MULTIPLIER_MIN} max={999} decimalScale={2} prefix="× " {...props} />;
 }

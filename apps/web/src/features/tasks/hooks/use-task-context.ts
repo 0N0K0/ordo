@@ -7,7 +7,8 @@ import { treeOptions, type TreeOption } from '../../../components/tree/tree-sele
 import { projectFullPath, projectNodes, projectOptions } from '../../projects/lib/tree';
 import { useMe } from '../../auth/api';
 import { unarchived } from '../../../lib/archive';
-import { sortMilestones, useMilestoneOrder, type MilestoneOrder } from '../lib/milestone-order';
+import { sortMilestones, type MilestoneOrder } from '../lib/milestone-order';
+import { useMilestoneOrder } from './use-milestone-order';
 import { useTasksData, type Contributor, type Milestone, type Sprint, type Task, type TaskLabel, type TaskStatus } from '../api';
 import { personName } from '../../../components/people/people-options';
 import { referenceTargets } from '../../../components/markdown/remark-references';

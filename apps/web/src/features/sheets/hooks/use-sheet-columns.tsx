@@ -6,9 +6,9 @@ import { itemChoices } from '../../../components/items/item-look';
 import { parisDay } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
-import { commentColumn } from '../../comments/lib/comment-column';
+import { commentColumn } from '../../comments/components/comment-column';
 import { optionalColumn, sheetShoppingColumns } from '../../shopping/lib/shopping-columns';
-import { usePeople } from '../../shopping/lib/shopping-format';
+import { usePeople } from '../../shopping/hooks/use-people';
 import { useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
 import { useSheetCategories, type ChecklistItem, type Sheet, type SheetCategory, type SheetDetail, type SheetDetailItem } from '../api';
 
@@ -120,7 +120,7 @@ export function useSheetItemColumns(sheet: SheetDetail | null | undefined): Data
     { id: 'label', required: true, label: 'Élément', size: 220, locked: true, bulk: true, sortValue: (item) => item.label, text: (item) => item.label },
     {
       id: 'product',
-      label: 'Référence',
+      label: 'Produit',
       size: 180,
       bulk: true,
       sortValue: (item) => (item.productId ? (productName.get(item.productId) ?? '') : null),

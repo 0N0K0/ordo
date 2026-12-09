@@ -1,4 +1,4 @@
-import { bindsHeirs, exceptionKey, exceptionOverlapError, exceptionsOfKind, normalizedExceptions, routineHasHours, withExceptions, writtenFromList, type Reminder, type RoutineException, type RoutineMoveTimes } from '@ordo/shared';
+import { bindsHeirs, exceptionKey, exceptionOverlapError, exceptionsOfKind, normalizedExceptions, routineHasHours, withExceptions, writtenFromList, type Reminder, type RoutineException } from '@ordo/shared';
 import { InheritedField, type InheritedFieldState } from '../../../components/inheritance/InheritedField';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { AddItemButton } from '../../../components/actions/AddItemButton';
@@ -14,6 +14,7 @@ import {
   OPENS_MISFIT,
   opensLimits,
   readOpens,
+  routineCaseMomentsOn,
   routineRuleLimitError,
   readSlotCondition,
   routineSchedule,
@@ -53,6 +54,7 @@ import {
   restoredListed,
   routineExceptionLines,
   routineMoveDetails,
+  exceptionMomentTimes,
   routineRepetitionLines,
   ruleOf,
 } from '../lib/routine-format';
@@ -279,33 +281,26 @@ const deletedExceptions = (rules: readonly (Recurrence | null | undefined)[]): R
 const ROUTINE_LIST_KINDS = ['NONE', 'CANCELLED', 'MOVED'] as const;
 
 /**
- * Times of the day of the moments of a routine, as an exception « modifiée » starts from: their own.
- * @param {readonly RoutineSlot[]} moments Moments.
- * @returns {RoutineMoveTimes} Times.
- */
-const momentTimes = (moments: readonly RoutineSlot[]): NonNullable<RoutineMoveTimes> => (moments.length ? moments : [ANY_TIME]).map((slot) => ({ fromTime: slot.fromTime, dueTime: slot.dueTime }));
-
-/**
  * Exception of a routine once changed in its list (`changedRuleException`): « modifiée » with its times of the day
  * (those of its moments at first), the others without.
  * @param {RoutineException} exception Exception.
  * @param {PeriodExceptionChange} changes Its period, kind or reason.
- * @param {readonly RoutineSlot[]} moments Moments of its rule.
+ * @param {readonly RoutineSlot[]} moments Moments of its day (of its rule, or of the cases due that day).
  * @returns {RoutineException} Exception.
  */
 const changedRoutineException = (exception: RoutineException, changes: PeriodExceptionChange, moments: readonly RoutineSlot[]): RoutineException => {
   const next = changedRuleException(exception, changes);
-  return { ...next, times: next.kind === 'MOVED' ? (exception.times ?? momentTimes(moments)) : null };
+  return { ...next, times: next.kind === 'MOVED' ? exceptionMomentTimes(exception.times, moments) : null };
 };
 
 /**
- * Times of the day of an exception « modifiée » of a routine, one per moment of its rule (`SlotTimesFields`, within
- * the day).
- * @param {{ exception: RoutineException, moments: readonly RoutineSlot[], onChange: (exception: RoutineException) => void }} props Exception, moments of its rule, its change.
+ * Times of the day of an exception « modifiée » of a routine, one per moment of its day (of its rule, or of the cases
+ * due that day: `SlotTimesFields`, within the day).
+ * @param {{ exception: RoutineException, moments: readonly RoutineSlot[], onChange: (exception: RoutineException) => void }} props Exception, moments of its day, its change.
  * @returns {JSX.Element} Fields.
  */
 function RoutineChangedTimes({ exception, moments, onChange }: { exception: RoutineException; moments: readonly RoutineSlot[]; onChange: (exception: RoutineException) => void }) {
-  const times = exception.times ?? momentTimes(moments);
+  const times = exceptionMomentTimes(exception.times, moments);
   const timeKeys = useItemKeys<(typeof times)[number]>().keysOf(times);
   return (
     <LabeledField label="Horaires">
@@ -361,8 +356,14 @@ function RoutineRepetitionEditor({
   const inherited = routine ? inheritedRoutineExceptionsOf(routine) : [];
   const withDeleted = (rule: Recurrence | null) =>
     rule && withExceptions(rule, [...(routine ? movesOf(routine).filter((move) => !writtenFromList(move) || isInheritedException(inherited, move)) : []), ...inheritedDeleted, ...draft.moves]);
-  // Times of the day an occurrence « modifiée » changes: those of its rule (of its first case).
-  const moments = draft.mode === 'CASES' ? (draft.cases[0]?.slots ?? []) : draft.moments;
+  /**
+   * Times of the day an occurrence « modifiée » changes: those of its rule; with cases, those of each case due on the
+   * day of the exception (the first one of a period), in the order of the cases (the ranks of its ticks).
+   * @param {RoutineException} exception Exception.
+   * @returns {RoutineSlot[]} Moments.
+   */
+  const momentsOf = (exception: RoutineException): RoutineSlot[] =>
+    draft.mode === 'CASES' ? routineCaseMomentsOn(draft.cases, start, exception.date).map((entry) => entry.moment) : draft.moments;
   // A day an exception of its parent binds is never picked: only its parent changes it.
   const unbound = (add: ExceptionsAdd): ExceptionsAdd => (routine ? { ...add, isDay: (day) => add.isDay(day) && !occurrenceBoundByParent(routine, day) } : add);
   // A day added is one of its own (those it inherits stay its parent's), those of its other exceptions left to them.
@@ -398,6 +399,7 @@ function RoutineRepetitionEditor({
         times={routineTimes(names)}
         onCommit={onCommit}
         endFirst
+        overlap="un jour pris par plusieurs cas a les moments de chacun, dans leur ordre"
       />
       {withExceptionsList && (
         <LabeledField label="Exceptions">
@@ -406,8 +408,8 @@ function RoutineRepetitionEditor({
             onChange={(moves) => setDraft({ ...draft, moves })}
             text={(exception) => exceptionInWords(exception, routineMoveDetails(exception))}
             kinds={ROUTINE_LIST_KINDS}
-            changed={(exception, changes) => changedRoutineException(exception, changes, moments)}
-            changeFields={(exception, set) => <RoutineChangedTimes exception={exception} moments={moments} onChange={set} />}
+            changed={(exception, changes) => changedRoutineException(exception, changes, momentsOf(exception))}
+            changeFields={(exception, set) => <RoutineChangedTimes exception={exception} moments={momentsOf(exception)} onChange={set} />}
             others={[...moveEntries, ...inheritedLines]}
             // Days of its other exceptions, and those of its parent that bind it (one changing only the times of a day gives way).
             taken={[...(routine ? movesOf(routine).filter((move) => !writtenFromList(move) && !isInheritedException(inherited, move)) : []), ...inherited.filter(bindsHeirs)]}

@@ -1,6 +1,6 @@
 import { countOf, plural } from '@ordo/shared';
 // eslint-disable-next-line no-restricted-imports -- the one path of collator and normalize in the app.
-export { collator, countOf, countWith, ellipsis, fitName, nameKey, normalize, plural, sameName } from '@ordo/shared';
+export { collator, countOf, countWith, elides, ellipsis, fitName, nameKey, normalize, plural, sameName } from '@ordo/shared';
 
 /**
  * End of the message of a change of project that removed links (they left the project tree): " 2 liens retirés."

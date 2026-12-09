@@ -41,6 +41,14 @@ export function currentWorkspace(): WorkspaceScope {
 }
 
 /**
+ * Whether the current request or job works in a workspace (an anonymous request does not, when the app has none yet).
+ * @returns {boolean} In a workspace.
+ */
+export function hasWorkspace(): boolean {
+  return storage.getStore() !== undefined;
+}
+
+/**
  * Id of the workspace of the current request or job.
  * @returns {string} Id.
  */

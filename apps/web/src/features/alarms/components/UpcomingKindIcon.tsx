@@ -1,6 +1,6 @@
 import { Text } from '@mantine/core';
 import type { UpcomingItemReminder } from '../hooks/use-upcoming-reminders';
-import { ringIcon } from '../lib/ringing';
+import { ringIcon } from './ringing';
 import { UPCOMING_KIND_LABELS } from '../lib/upcoming-reminders';
 
 /**

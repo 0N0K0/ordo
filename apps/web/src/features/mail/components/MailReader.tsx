@@ -28,7 +28,7 @@ import { useProjectTree } from '../../projects/api';
 import { fetchMailDraft, mailQueryKey, useMailActions, useMailLabels, useMailMessage, useProjectMails, type MailView } from '../api';
 import { MailOrganizeActions } from './MailOrganizeActions';
 import { forwardOptions, replyOptions, splitDraftHtml, type SourceMail } from '../lib/compose-options';
-import { escapeHtml } from '../lib/mail-format';
+import { escapeText } from '@ordo/shared';
 import { LinkToProject } from './LinkToProject';
 import { MailBody } from './MailBody';
 import { MailFiles, MailHeader } from './MailHeader';
@@ -103,7 +103,7 @@ export function MailReader({ accountId, folder, uid, isDraft, onDeleted, onManag
   const { run: resume, loading: resuming } = useAsyncAction(
     async () => {
       const draft = await fetchMailDraft({ accountId, folder, uid });
-      const parts = splitDraftHtml(draft.html ?? `<p>${escapeHtml(draft.text ?? '').replace(/\n/g, '<br>')}</p>`);
+      const parts = splitDraftHtml(draft.html ?? `<p>${escapeText(draft.text ?? '').replace(/\n/g, '<br>')}</p>`);
       compose({
         accountId,
         to: draft.to.map((item) => item.address),

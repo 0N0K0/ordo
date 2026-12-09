@@ -57,7 +57,8 @@ import {
   type Recurrence,
   type RoutineBulkChanges as SharedBulkChanges,
   type RoutineCase,
-  routineCaseOn,
+  routineCasesOn,
+  routineCaseMomentsOn,
   shiftedRoutineRule,
   earlierCases,
   shiftedRoutinePiece,
@@ -179,8 +180,9 @@ import { changedRoutineInheritance, clearedRoutineInput, effectiveRoutineOf, fre
 import { assertRhythmsOnly } from '../core/repetition';
 
 /**
- * Current and next occurrences of a routine today (by due day): the current one is the last started on or before
- * today, the next one the first starting after; then its exceptions (occurrences moved to another day or deleted).
+ * Current and next occurrences of a routine today (by due day): the current one is the oldest started on or before
+ * today whose due day is not past (several started at once: an « Ouverture » of the day before on a daily rule), else
+ * the last started; the next one the one after it (the first starting after today when none is current); then its exceptions (occurrences moved to another day or deleted).
  * Each is given by the day that identifies it (`moveKey`). Two due the same day (one moved there and kept apart): the
  * current one is the first not done yet, in the order of their days (the last once both are done), as its ticks tell
  * when the routine comes with its latest ones (`checks`, with those of its occurrences kept apart: `ticksOf`); else the
@@ -219,7 +221,12 @@ export function occurrencesOf(
     const compute = (day: string) => {
       const around = (days: number) => {
         const spans = ruleSpans(routine, addDays(day, -days), addDays(day, days), schedules);
-        return { current: spans.filter((span) => span.start <= day).at(-1)?.end ?? null, next: spans.find((span) => span.start > day)?.end ?? null };
+        // Started ones overlapping (an « Ouverture » reaching the day before the next one is due): the oldest not past
+        // its due day, else the last started; the next one is the one after it.
+        const started = spans.filter((span) => span.start <= day);
+        const current = started.find((span) => span.end >= day) ?? started.at(-1);
+        const next = current ? spans[spans.indexOf(current) + 1] : spans.find((span) => span.start > day);
+        return { current: current?.end ?? null, next: next?.end ?? null };
       };
       let found = around(NEAR_DAYS);
       // None close (a monthly or yearly rule, a pause…), unless the routine starts within those days: further.
@@ -922,9 +929,12 @@ async function parseRoutine(input: RoutineInput, id?: string, { restoring = fals
   // Its own « Ouverture » fits the repetition it goes by (an inherited one, its parent's, is checked there); one that no
   // longer fits after a change of its parent stays.
   if (routines && !inherits('OPENS_ON') && opensMisfitOf(next) && !(wasTiming && opensMisfitOf(wasTiming))) throw fieldError('opensOn', OPENS_MISFIT);
-  // Its own repetition keeps the limits of its durations and « Ouverture » (an inherited one is its parent's, checked
-  // there); one saved before them that breaks them stays, as an undo or a copy of it.
-  const limit = restoring || copyOf || inherits('RECURRENCE') || inherits('CASES') ? null : repetitionLimitOf(next);
+  // The repetition it goes by keeps the limits of its durations and « Ouverture », checked on what it follows: its cases
+  // (each with its « Ouverture »), else its rule with the « Ouverture » of the routine, its own or inherited (an own rule
+  // under an inherited « Ouverture », or the reverse, is checked here); both inherited, they are its parent's, checked
+  // there. One saved before them that breaks them stays, as an undo or a copy of it.
+  const parentLimits = storedCaseRhythms(next).length ? inherits('CASES') : inherits('RECURRENCE') && inherits('OPENS_ON');
+  const limit = restoring || copyOf || parentLimits ? null : repetitionLimitOf(next);
   if (limit && (!was || !repetitionLimitOf(was))) throw fieldError(limit.field, limit.message);
   // Undo: everything counts as kept.
   const keptCategoryIds = restoring ? data.categoryIds : (current?.categories.map((category) => category.id) ?? []);
@@ -2853,30 +2863,38 @@ export async function changeRoutineOccurrence(
   let changes: Partial<RoutineInput>;
 
   if (cases.length) {
-    const item = routineCaseOn(cases, start, origin);
-    if (!item) throw clientError('BAD_USER_INPUT', 'Occurrence introuvable.');
-    const index = cases.indexOf(item);
-    const own = caseStart(item, start);
-    // New hours of a day (`momentWithHours`: over several days, its duration kept).
-    const slots = item.slots.map((other, position) => (position === moment ? hoursChanged(other, window) : other));
-    const split = scope === 'FOLLOWING' && hasBefore(item.recurrence, own, origin);
-    // Each case moves on its own, never compared with the others: its rule (with its end) as the piece gives it.
-    const pieceCase = (piece: ShiftedPiece, from: string | null) => ({ ...item, from, recurrence: piece.recurrence, slots });
-    let pieces: RoutineCase[];
-    if (split) {
-      pieces = [
-        { ...item, recurrence: cutRoutineBefore(item.recurrence, own, origin, parsedTo) ?? endedBefore(item.recurrence, own, origin) },
-        ...shiftedPieces(item.recurrence, own, origin, parsedTo, true, movedRule).map((piece) => pieceCase(piece, piece.from ?? parsedTo)),
-      ];
-    } else {
-      // Weekly on listed days: the weekday changes; else its repetition counts from as much later or earlier (its own
-      // day never before the routine's first time, as it counted).
-      const listed = item.recurrence.frequency === 'WEEKLY' && item.recurrence.weekdays.length > 0;
-      const from = delta === 0 || listed ? item.from && own : addDays(own, delta);
-      pieces = shiftedPieces(item.recurrence, own, origin, parsedTo, false, movedRule).map((piece) => pieceCase(piece, piece.from ?? from));
-    }
+    // Every case due that day moves with the occurrence (it has the moments of each), each on its own.
+    const dueCases = routineCasesOn(cases, start, origin);
+    if (!dueCases.length) throw clientError('BAD_USER_INPUT', 'Occurrence introuvable.');
+    // The moment changed: the case it comes from, at its position there.
+    const changed = routineCaseMomentsOn(cases, start, origin).find((entry) => entry.rank === moment);
+    const moved = new Set<RoutineCase>();
+    const rebuilt = cases.flatMap((item) => {
+      if (!dueCases.includes(item)) return [item];
+      const own = caseStart(item, start);
+      // New hours of a day (`momentWithHours`: over several days, its duration kept).
+      const slots = item.slots.map((other, position) => (item === changed?.item && position === changed.position ? hoursChanged(other, window) : other));
+      const split = scope === 'FOLLOWING' && hasBefore(item.recurrence, own, origin);
+      // Each case moves on its own, never compared with the others: its rule (with its end) as the piece gives it.
+      const pieceCase = (piece: ShiftedPiece, from: string | null) => ({ ...item, from, recurrence: piece.recurrence, slots });
+      let pieces: RoutineCase[];
+      if (split) {
+        pieces = [
+          { ...item, recurrence: cutRoutineBefore(item.recurrence, own, origin, parsedTo) ?? endedBefore(item.recurrence, own, origin) },
+          ...shiftedPieces(item.recurrence, own, origin, parsedTo, true, movedRule).map((piece) => pieceCase(piece, piece.from ?? parsedTo)),
+        ];
+      } else {
+        // Weekly on listed days: the weekday changes; else its repetition counts from as much later or earlier (its own
+        // day never before the routine's first time, as it counted).
+        const listed = item.recurrence.frequency === 'WEEKLY' && item.recurrence.weekdays.length > 0;
+        const from = delta === 0 || listed ? item.from && own : addDays(own, delta);
+        pieces = shiftedPieces(item.recurrence, own, origin, parsedTo, false, movedRule).map((piece) => pieceCase(piece, piece.from ?? from));
+      }
+      for (const piece of split ? pieces.slice(1) : pieces) moved.add(piece);
+      return pieces;
+    });
     // Moved before its first time: the routine starts as much earlier, its other cases where they were.
-    const earlier = earlierCases([...cases.slice(0, index), ...pieces, ...cases.slice(index + 1)], new Set(split ? pieces.slice(1) : pieces), start);
+    const earlier = earlierCases(rebuilt, moved, start);
     changes = { cases: earlier.cases, ...(earlier.startDate !== start && { startDate: earlier.startDate }) };
   } else {
     if (!rule) throw clientError('BAD_USER_INPUT', 'Cette routine n’a pas de répétition.');

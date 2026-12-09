@@ -1,12 +1,48 @@
 # Hooks web (`hooks`)
 
-Hooks transverses de l'application web, sans rien d'une feature : action envoyée au serveur, heure courante, clés des listes, paramètres d'URL, valeur suivie dans un panneau, place dans la fenêtre, écran. Source : `apps/web/src/hooks/` (un fichier `use-*` par hook ou par famille de hooks). Ces hooks ne dépendent d'aucune feature (règle eslint). Ceux des mutations sont dans [API](api.md) ; ceux des formulaires et de l'archivage sont encore à côté de leurs fonctions, dans [Utilitaires](lib.md) ([Écarts relevés](../discrepancies.md#sens-des-dépendances)).
+Hooks transverses de l'application web, sans rien d'une feature : action envoyée au serveur, heure courante, clés des listes, paramètres d'URL, valeur suivie dans un panneau, place dans la fenêtre, écran. Source : `apps/web/src/hooks/` (un fichier `use-*` par hook ou par famille de hooks). Ces hooks ne dépendent d'aucune feature (règle eslint). Ceux des mutations sont dans [API](api.md) ; les fonctions des formulaires et de l'archivage dont ces hooks se servent sont dans [Utilitaires](lib.md) (`form.ts`, `archive.tsx`). eslint refuse un hook exporté par un fichier de `lib/` (`folders/hooks-in-hooks`).
 
 ## Actions
 
 ### `use-async-action.ts`
 
 `useAsyncAction(action, { success, fallback, onDone, onError })` : action d'un formulaire envoyée au serveur (mutation, téléchargement) : `loading` pendant l'exécution, toast de succès (`success`) puis `onDone(result)`, ou échec en toast (`fallback` défaut « Action impossible. ») ou par `onError`. Rend `{ run, loading }`. Imposé par eslint (un `setLoading(false)` dans `finally` est interdit).
+
+## Formulaires
+
+### `use-app-form.ts`
+
+- `useAppForm({ initialValues, schema })` : formulaire Mantine aux règles de l'application : validation par schéma (zod, `schemaResolver` synchrone) au blur, puis à chaque changement d'un champ qui a une erreur ; pas de validation au montage.
+
+### `use-field-save.ts`
+
+- `useFieldSave(base, { save, schema, saved?, onBlur?, readOnly?, onSaved?, toSaved?, check? })` : panneau de détail d'un élément existant enregistré champ par champ, comme celui des tâches : tous les panneaux de détail d'un élément existant s'enregistrent ainsi, la création reste un formulaire avec son bouton. Prend le formulaire `useAppForm` de l'élément et rend `{ form, saving, commit, settled, fieldProps, commitProps }` (interface `FieldSave`, options `FieldSaveOptions`) :
+  - `form` : le même formulaire, dont chaque champ est enregistré dès qu'il change (listes, dates, interrupteurs, `getInputProps` d'un champ de choix, `setFieldValue`, `setValues`), ou en le quittant pour ceux de `onBlur` (textes, nombres, description, liens, lieu ; Entrée dans un texte les enregistre aussi : `onSubmit` remplacé). Les champs passés à `LinksField`, `optionalNumberProps` ou un composant qui prend `form` marchent tels quels.
+  - Chaque champ est d'abord vérifié par le schéma, sur toutes les valeurs (une règle entre champs compte) : son erreur s'affiche sous lui (règles de `useAppForm` : en le quittant, puis à chaque changement) et il n'est pas enregistré.
+  - Le changement s'affiche tout de suite ; les enregistrements passent l'un après l'autre (`save(changes, previous)` : les champs changés seulement, un patch, jamais l'élément entier ; et toutes les valeurs telles qu'enregistrées avant, le dernier envoi). Tous les formulaires n'envoient que `changes` : leur `save` ne prend pas `previous` (garde eslint sur le `save` de tout `useFieldSave`, écrit sur place : une fonction nommée ailleurs est refusée, la garde ne verrait pas ses paramètres), sauf exceptions écrites, où une valeur envoyée se lit dans un autre champ : `TimeEntryForm` (le jour et l'heure de début font un seul champ de l'API), `EntryForm` (le sens est le signe du montant et des lignes), `ImportedDocumentForm` (le nom libre du client dépend de son client), `ShoppingForm` (recoché « périssable », le mode et la date qu'il avait, retenus au décochage, partent avec lui), `SettingsItemForm` (l'entrée d'une liste peut joindre plusieurs champs : ceux qui diffèrent du dernier envoi sont envoyés), `EventForm` (une série, ou une répétition donnée, est enregistrée entière pour sa portée). Un échec remet le champ comme il était enregistré, dans un toast d'erreur (qui reste) ; une erreur de l'API sur l'un des champs va sous lui (la saisie reste) ; une confirmation refusée (`ActionDeclined`, par exemple `withLossConfirmation`) remet le champ sans toast. `onSaved(result, changes)` suit un enregistrement réussi.
+  - `saved` : valeurs de l'élément dans le cache, suivies quand elles changent ailleurs (une cellule, un autre onglet), sauf pour un champ en cours de saisie.
+  - `commit(fields, always?)` : vérifie et enregistre des champs tout de suite (un éditeur sans `getInputProps` : la description en la quittant, un lieu choisi, un lien retiré), quand ils ont changé, ou toujours (`always` : un enregistrement qui emporte plus que ses champs, les déplacements d'une routine rétablis avec sa répétition) ; rend `false` quand l'un est invalide (pas enregistré).
+  - `check(values, fields)` : erreurs que le schéma ne peut pas trouver, sur les champs sur le point d'être enregistrés (une connexion dont un serveur a changé attend son mot de passe : `MailAccountForm`, `passwordsToRetype`) ; les champs ne sont pas enregistrés, les erreurs dessous.
+  - Ce qui n'est pas encore enregistré (un texte tapé sans quitter le champ, tout champ qui diffère de ce qui est enregistré) l'est quand le panneau qui tient le formulaire se ferme (bouton, Échap, clic dehors : un champ invalide le garde ouvert une fois, son erreur dessous), quand le formulaire disparaît (panneau fermé par son contenu ou remplacé, page quittée dans l'app) et quand le navigateur quitte la page (`pagehide`) : `usePanelFlush` (`components/panels`), sans rien à écrire dans les panneaux. Fermé avant la fin de ses enregistrements, le formulaire laisse une notification qui les suit : « Enregistrement… », puis « Enregistré. » ou l'erreur (qui reste jusqu'à sa fermeture ; une erreur sur un champ y est dite, le champ n'étant plus visible). Rien en lecture seule ni sur un nouvel élément. Imposé par eslint : pas de `onBlur` qui lit `event.currentTarget.value` dans un panneau enregistré champ par champ (liste `DETAIL_PANELS` de la règle).
+  - `fieldProps(field)` : `{ value, onChange, onBlur }` d'un éditeur sans `getInputProps` lié à un champ enregistré en le quittant (une description `MarkdownEditor`, une adresse `AddressFields`, des téléphones ou des adresses mail `ContactListField`, une signature `RichEditor` / `LazyRichEditor`). Imposé par eslint (pas de `onBlur={() => commit(...)}` sur ces éditeurs).
+  - `commitProps(field)` : props `getInputProps` du champ plus `onCommit`, enregistré seulement quand le champ annonce sa valeur choisie, quelle que soit la liste `onBlur` : une couleur (`ColorField` : prise dans le nuancier, aussitôt ; tapée, en la quittant). Imposé par eslint (pas de `getInputProps` sur `ColorField` dans un panneau enregistré champ par champ). Utilisé par `ProjectForm`, `ClientForm`, `SettingsItemForm`.
+  - `settled()` : promesse tenue une fois les enregistrements demandés passés (réussis ou non) : avant une action sur l'élément tel qu'enregistré (aperçu du PDF, validation d'un document).
+  - `toSaved(values)` : les valeurs telles qu'elles sont enregistrées, tirées de celles du formulaire (une ligne vierge retirée : `withoutBlankLines` dans `DocumentEditor`) : comparées aux valeurs enregistrées et envoyées ; le formulaire garde ce qui a été saisi (ses erreurs trouvées dessus, à leur place).
+  - `saving` : un enregistrement est en cours (`SaveStatus`).
+  - Sans `save` (un nouvel élément) ou en lecture seule : le formulaire tel quel, enregistré par son bouton (`commit` ne fait rien).
+  Utilisé par `RoutineForm`, `EventForm`, `TimeEntryForm`, `AlarmForm`, `TaskLinks`, `TaskDescription`, l'effort du panneau d'une tâche (`TaskDetail`), les fiches d'une routine, d'un évènement ou d'une tâche (`SheetLinksField`), les panneaux de l'économat (`ShoppingForm`, `ListForm`, `DeliveryForm`, `SheetFields`) et des finances (`RecurringForm`, `ImportedDocumentForm`, `ResourceForm`, `ClientDetailsForm`, `ClientServiceForm`, `ClientContactForm`, `CatalogItemForm`, `CompanyForm`, `DocumentEditor`, `EntryForm`, `BudgetForm`, `RelationForm`), des ressources et du transversal (`ProjectForm`, `ClientForm`, `MilestoneForm`, `SprintForm`, `ContributorForm`, `ChartEditor`, `MailAccountForm`, `MailSearchForm`, `SignatureForm`, `SettingsItemForm`, `ScheduleForm`, `LinkForm`) : tous les panneaux de détail de l'app. Imposé par eslint : pas de bouton « Enregistrer » (`FormActions` sans `submitLabel`, ou « Enregistrer… ») dans ces panneaux (liste des composants dans la règle). Exceptions voulues : « Enregistrer » de la numérotation des documents (`NumberingSettings`), qui change un compteur, et celui des champs qui ne valent qu'ensemble (le jour et les heures d'une occurrence de routine ou d'un créneau depuis l'agenda : `RoutineOccurrenceForm`, `SlotEditForm`, hors de la liste).
+
+## Archivage
+
+Voir [Règles : archivage](../business-rules/cross-cutting/archiving.md) et les fonctions de `lib/archive.tsx` ([Utilitaires](lib.md#archivage-archivetsx)).
+
+### `use-set-archived.ts`
+
+- `useSetArchived(kind, invalidate = [[]], confirmLoss?)` : la mutation, puis les requêtes rafraîchies (par défaut toutes : l'élément peut apparaître dans beaucoup de listes, sélections, filtres) ; `confirmLoss` (`LossConfirmation`, en pratique `withLossConfirmation` des features) demande ce que l'archivage perd quand l'API le refuse sans confirmation (créneaux, types, personnes : `useSlotSourceArchiving`, garde eslint).
+
+### `use-archived-toggle.ts`
+
+- `ArchivedToggle` (interface) et `useArchivedToggle(items, isArchived?)` : « Afficher les archivés » d'une liste, d'un tableau, d'un tableau de bord : éléments affichés (`shown`), état (`showArchived`) et props de l'interrupteur (`toggle` : `checked`, `onChange`, `count` ; sans archivé, l'interrupteur ne s'affiche pas).
 
 ## Temps
 
@@ -35,8 +71,13 @@ Hooks transverses de l'application web, sans rien d'une feature : action envoyé
 
 - `useSetParams()` : change des paramètres d'URL en gardant les autres (`only` : retire les autres), en remplaçant l'entrée d'historique (`push` : en ajoute une) ; valeur `null`, `undefined` ou vide = paramètre retiré.
 - `useSearchParam(key)` : `[valeur, setter]` d'un paramètre (null le retire). Imposé par eslint (`useSearchParams()[0].get('…')` interdit).
+- `useParamsRequest(keys, onRequest, also?)` : une demande faite une fois par des paramètres de l'adresse (`paramsRequest`, `lib/params-request.ts`) (un lien d'une autre page qui ouvre un élément : `/alarms?edit=…`) : leurs valeurs données à `onRequest` pendant le rendu qui les lit (l'état de la page posé), puis les paramètres retirés de l'adresse (entrée d'historique remplacée), avec d'autres changements en même temps (`also` : l'onglet qui montre l'élément), pour qu'un rechargement ou « retour » ne redemande rien ; la même demande refaite plus tard est redonnée. `keys` et `also` constants. Utilisé par `AlarmsPage`.
 
 ## Mise en page et écran
+
+### `use-scroll-into-view.ts`
+
+- `useScrollIntoView(active, block = 'nearest')` : ref d'un élément qui défile jusqu'à l'écran, en douceur, quand `active` devient vrai, une fois affiché (`block` : `start` en haut, `nearest` le moins possible). Imposé par eslint (`scrollIntoView` interdit ailleurs). Utilisé par `ExceptionsList` (la liste d'une modale ouverte par « Modifier les exceptions ») et `AlarmList` (la carte d'une alarme ouverte, la nouvelle).
 
 ### `use-fill-height.ts`
 

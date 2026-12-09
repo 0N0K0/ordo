@@ -1,4 +1,4 @@
-import { openFile } from '../../files/lib/open-file';
+import { openFile } from '../../files/components/open-file';
 import { FileBadge } from '../../../components/items/FileBadge';
 import { SubSection } from '../../../components/page/SubSection';
 import { formCallbacks } from '../../../lib/form';
@@ -22,6 +22,7 @@ import { useDocumentStatuses, useTrackingMutations } from '../api/tracking';
 import * as fmt from '../../../lib/format';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
+import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { ErrorAlert } from '../../../components/feedback/ErrorAlert';
 import { ActionButton } from '../../../components/actions/ActionButton';
 
@@ -158,7 +159,18 @@ export function TrackingPanel({ document, onRemind, remindPending }: { document:
                 filename={document.signedFilename ?? 'Devis signé'}
                 max={48}
                 onClick={() => openFile({ url: document.signedFileUrl!, filename: document.signedFilename ?? 'Devis signé' })}
-                onRemove={locked ? undefined : () => mutations.removeSigned.mutate(document.id, ON_ERROR)}
+                onRemove={
+                  locked
+                    ? undefined
+                    : () =>
+                        confirmDestructive({
+                          title: 'Retirer le devis signé',
+                          risks: `Le devis signé « ${document.signedFilename ?? 'Devis signé'} » sera supprimé définitivement ; l’acceptation du devis reste notée.`,
+                          confirmLabel: 'Retirer',
+                          run: () => mutations.removeSigned.mutateAsync(document.id),
+                          done: 'Devis signé retiré.',
+                        })
+                }
               />
             </div>
           )}
@@ -242,7 +254,21 @@ export function TrackingPanel({ document, onRemind, remindPending }: { document:
                   {fmt.day(reminder.date)}
                   {reminder.note ? ` · ${reminder.note}` : ''}
                 </Text>
-                {!locked && <RemoveButton label="Supprimer" aria-label="Supprimer la relance" size="sm" onClick={() => mutations.deleteReminder.mutate(reminder.id, ON_ERROR)} />}
+                {!locked && (
+                  <RemoveButton
+                    label="Supprimer"
+                    aria-label="Supprimer la relance"
+                    size="sm"
+                    onClick={() =>
+                      confirmDestructive({
+                        title: 'Supprimer la relance',
+                        risks: `La relance du ${fmt.day(reminder.date)}${reminder.note ? ` (« ${reminder.note} »)` : ''} sera supprimée : elle ne comptera plus dans les relances de la facture.`,
+                        run: () => mutations.deleteReminder.mutateAsync(reminder.id),
+                        done: 'Relance supprimée.',
+                      })
+                    }
+                  />
+                )}
               </Group>
             ))
           )}

@@ -18,7 +18,7 @@ import * as fmt from '../../../lib/format';
 import { ON_ERROR } from '../../../lib/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { isDraftRoutine, useRoutineMutations, useRoutinesData, type Routine } from '../api';
-import { openRoutineForm } from '../lib/open-routine-form';
+import { openRoutineForm } from '../components/open-routine-form';
 import { RoutineSettings } from '../components/RoutineSettings';
 import { PageSettings } from '../../../app/layout/PageSettings';
 import { useRunningTimers } from '../../time/api';

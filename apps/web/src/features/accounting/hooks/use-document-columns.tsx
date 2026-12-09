@@ -4,7 +4,7 @@ import { stateColumn, type ColumnState } from '../../../components/data-table/ta
 import type { TreeOption } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
 import { useCommentCounts } from '../../comments/api';
-import { commentColumn } from '../../comments/lib/comment-column';
+import { commentColumn } from '../../comments/components/comment-column';
 import { useProjectTree } from '../../projects/api';
 import { projectFullPath, projectOptions } from '../../projects/lib/tree';
 import type { AccountingDocumentSummary, ImportedDocument } from '../api/documents';

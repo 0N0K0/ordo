@@ -2,7 +2,7 @@ import { storedRepetition } from '@ordo/shared';
 import { deleteItemsAction, rowLabel, runAction } from '../../../components/data-table/selection/selection-actions';
 import { askOccurrenceDeletion } from '../../../components/recurrence/ask-occurrence-deletion';
 import { undoableRepetitionSave } from '../../../components/recurrence/undoable-save';
-import { useEntryCellSave } from '../lib/entry-values';
+import { useEntryCellSave } from './use-entry-cell-save';
 import type { SelectionAction } from '../../../components/data-table/selection/SelectionBar';
 import { useTreasuryMutations, type ForecastEntry, type TreasuryEntry } from '../api';
 

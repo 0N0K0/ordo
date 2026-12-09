@@ -5,14 +5,16 @@ import { addDays, formatDuration } from '@ordo/shared';
 import { useLocalStorage } from '@mantine/hooks';
 import { ArrowCounterClockwiseIcon, FolderPlusIcon, UserPlusIcon } from '@phosphor-icons/react';
 import { useMemo, type ReactNode } from 'react';
+import { arrayMove } from '@dnd-kit/sortable';
 import { useAccountingDocuments, useImportedDocuments } from '../../accounting/api/documents';
 import { useMe } from '../../auth/api';
 import { ChronoCard } from '../components/ChronoCard';
 import { BillingCard, QuotesCard, TreasuryCard } from '../components/FinanceCards';
 import { StatTile } from '../../../components/page/StatTile';
-import { balanceIn30Days, IN_30_DAYS, billingSummary, useMyTodayTasks, useWeekTime } from '../lib/home-data';
+import { balanceIn30Days, IN_30_DAYS, billingSummary } from '../lib/home-data';
+import { useMyTodayTasks, useWeekTime } from '../hooks/use-home-data';
 import { MailCard } from '../components/MailCard';
-import { SortableGrid } from '../components/SortableGrid';
+import { SortableGrid } from '../../../components/dnd/SortableGrid';
 import { RoutinesCard, ShoppingCard } from '../components/LifeCards';
 import { AgendaCard, TasksCard, TimeCard } from '../components/WorkCards';
 import { useMailAccounts, useUnreadMailCount } from '../../mail/api';
@@ -134,8 +136,12 @@ export function HomePage() {
 
       <SortableGrid
         items={shown.map((id) => ({ id, node: cards[id] }))}
+        cols={{ base: 1, md: 2, xl: 3 }}
         // Hidden cards go after the others.
-        onReorder={(ids) => setStoredOrder([...(ids as CardId[]), ...order.filter((id) => !ids.includes(id))])}
+        onMove={(_, from, to) => {
+          const ids = arrayMove(shown, from, to);
+          setStoredOrder([...ids, ...order.filter((id) => !ids.includes(id))]);
+        }}
       />
       {customized && (
         <Group justify="center">

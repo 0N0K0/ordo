@@ -4,7 +4,7 @@ import { Group, Stack, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { addressLabel, senderName, type Address } from '../lib/mail-format';
 import { FileBadge } from '../../../components/items/FileBadge';
-import { handleFileClick } from '../../files/lib/open-file';
+import { handleFileClick } from '../../files/components/open-file';
 import { downloadUrl, viewableKind } from '../../files/lib/viewable';
 
 interface MailHeaderProps {

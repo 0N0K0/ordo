@@ -6,6 +6,7 @@ import {
   notTakingPlaceDays,
   exceptionDays,
   exceptionOn,
+  exceptionsCutAt,
   mappedExceptions,
   MAX_RULE_CHANGES,
   MAX_RULE_EXCEPTIONS,
@@ -1123,6 +1124,38 @@ export function ruleCutBefore(rule: Recurrence, start: string, date: string): Re
   const kept = { ...ended, count: null, until: ended.until && ended.until < last ? ended.until : last };
   // Every occurrence before it moved after it: nothing left.
   return occurrenceDates(kept, start, start, last).length ? kept : null;
+}
+
+/** A rule split at one of its occurrences: the rule of the item kept up to it, and the new one from it. */
+export interface SplitRule {
+  /** Rule of the item, ending before the occurrence (`ruleEndedBefore`), with its exceptions before it. */
+  before: Recurrence;
+  /** First day and rule of the new item, from the occurrence on, with the exceptions from it. */
+  after: { start: string; rule: Recurrence };
+}
+
+/**
+ * Rule of an item whose exceptions are kept with it (an alarm) split at one of its occurrences (« Celle-ci et les
+ * suivantes », as a series of events is cut): the item ends before it (`ruleEndedBefore`: its count reduced to the
+ * occurrences taking place before, else its end date the day before), its exceptions before that day kept (a period
+ * reaching it ends the day before; an earlier occurrence moved to that day or after stays with it, as in the series of
+ * events; `exceptionsCutAt`); the new item starts on the occurrence with the same rhythm (`ruleStartedFrom`: its monthly and yearly values
+ * those of the first day, a count reduced by the occurrences taking place before), with the exceptions from that day
+ * (the part of a period reaching it from before). Nothing before it (its first occurrence): none, « Celle-ci et les
+ * suivantes » is « Toutes ».
+ * @param {Recurrence} rule Rule, with its exceptions.
+ * @param {string} start First day (where its rhythm and count start).
+ * @param {string} date Occurrence the new item starts on (the day of its rule).
+ * @returns {SplitRule | null} The two rules, none when no occurrence comes before.
+ */
+export function splitRule(rule: Recurrence, start: string, date: string): SplitRule | null {
+  if (!hasOccurrenceBefore(rule, start, date)) return null;
+  // An occurrence before it: the item has one left, and the occurrence starts the new one.
+  const ended = ruleEndedBefore(rule, start, date);
+  const started = ruleStartedFrom(rule, start, date);
+  if (!ended || !started) throw new UserError(`Répétition coupée au ${date} sans occurrence avant ou à partir de ce jour.`);
+  const { before, after } = exceptionsCutAt(ruleExceptions(rule), date);
+  return { before: withExceptions(ended, before), after: { start: started.start, rule: withExceptions(started.rule, after) } };
 }
 
 /**

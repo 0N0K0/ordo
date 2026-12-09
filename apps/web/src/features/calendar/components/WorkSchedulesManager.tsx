@@ -19,7 +19,9 @@ import { useEffect, useRef } from 'react';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { readOnlyCells } from '../../../components/data-table/table/data-table';
 import { parisToday } from '../../../lib/dates';
-import { useAppForm, formCallbacks, useFieldSave } from '../../../lib/form';
+import { useAppForm } from '../../../hooks/use-app-form';
+import { formCallbacks } from '../../../lib/form';
+import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { notifyError, ON_ERROR } from '../../../lib/notify';
 
@@ -46,7 +48,7 @@ import { UnavailableSwitch } from './UnavailableSwitch';
 import { NO_KIND, NO_KIND_LABEL, scheduleRows, useScheduleColumns, type ScheduleRow } from '../hooks/use-schedule-columns';
 import { LabelField } from '../../../components/inputs/LabelField';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
-import { openScheduleForm } from '../lib/open-schedules';
+import { openScheduleForm } from './open-schedules';
 
 interface ScheduleValues extends Record<string, unknown> {
   label: string;

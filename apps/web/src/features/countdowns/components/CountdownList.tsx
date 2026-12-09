@@ -8,7 +8,7 @@ import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { useCountdowns, useSavedCountdowns } from '../api';
 import { useStartSavedCountdown } from '../hooks/use-saved-countdowns';
 import { timerLabel } from '../lib/countdowns';
-import { openCountdownForm } from '../lib/open-countdown-form';
+import { openCountdownForm } from './open-countdown-form';
 import { CountdownRow } from './CountdownRow';
 
 /**

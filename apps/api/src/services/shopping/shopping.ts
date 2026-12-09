@@ -35,8 +35,8 @@ import {
 import { clientError, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { type ActiveOptions, assertActive, assertNotArchived, refuseArchived, activeIds, findActive } from '../core/archive';
-import { assertActiveRefs, type ShoppingRefs } from './refs';
+import { type ActiveOptions, assertActive, assertNotArchived, assertParentsActive, refuseArchived, activeIds, findActive } from '../core/archive';
+import { activeProducts, assertActiveRefs, type ShoppingRefs } from './refs';
 import { connectIds } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
@@ -289,16 +289,19 @@ export async function updateProduct(id: string, changes: Partial<ShoppingProduct
  * @returns {Promise<void>}
  */
 export async function setProductsMissing(ids: string[], missing: boolean): Promise<void> {
-  await activeIds(prisma.shoppingProduct, ids, 'Produit');
+  await activeProducts(ids);
   await prisma.$transaction([prisma.shoppingProduct.updateMany({ where: { id: { in: ids } }, data: { missing } })]);
 }
 
 /**
- * Removes a product from the base list (the items of the lists made from it stay).
+ * Removes a product from the base list (the items of the lists made from it stay); refused when the base list is
+ * archived.
  * @param {string} id Product id.
  * @returns {Promise<void>}
  */
 export async function deleteProduct(id: string): Promise<void> {
+  // A product of an archived base list is read only with it (deleting it changes the list).
+  await assertParentsActive(prisma.shoppingProduct, [id], 'baseList');
   await deleteOrNotFound(prisma.shoppingProduct, id, 'Produit');
 }
 
@@ -311,7 +314,7 @@ export async function deleteProduct(id: string): Promise<void> {
  */
 export async function moveProducts(ids: string[], baseListId: string): Promise<number> {
   await assertBaseList(baseListId);
-  await activeIds(prisma.shoppingProduct, ids, 'Produit');
+  await activeProducts(ids);
   const products = await prisma.shoppingProduct.findMany({
     where: { id: { in: ids } },
     orderBy: BY_POSITION,
@@ -659,7 +662,7 @@ export async function addProducts(listId: string, productIds: string[]): Promise
   await findEditableList(listId);
   const ids = [...new Set(productIds)];
   if (ids.length > 500) throw clientError('BAD_USER_INPUT', '500 produits au plus à la fois.');
-  await activeIds(prisma.shoppingProduct, ids, 'Produit');
+  await activeProducts(ids);
   const products = await prisma.shoppingProduct.findMany({ where: { id: { in: ids } }, include: withPeople, orderBy: { label: 'asc' } });
   const present = new Set((await prisma.shoppingItem.findMany({ where: { listId, productId: { in: ids } }, select: { productId: true } })).map((item) => item.productId));
   const added = products.filter((product) => !present.has(product.id));

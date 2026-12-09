@@ -45,9 +45,10 @@ La modale se ferme avant l'action. eslint interdit d'écrire « irréversible »
 
 ## `DestructiveActions.tsx`
 
-- `DestructiveActions` : boutons de tout dialogue destructif, en bas à droite : confirmation (rouge plein, `data-autofocus`) puis « Annuler » (`secondary`) ; dans le pied de la modale (`DialogFooter`). Props : `onConfirm`, `onCancel`, `loading`, `confirmLabel` (défaut « Supprimer »), `confirmIcon`, `disabled` (la confirmation attend un choix du dialogue : un champ encore vide). Utilisé par `confirmDestructive` et par les dialogues destructifs à options (agenda, tâches, projets, mouvements mis dans une répartition ou groupés).
+- `DestructiveActions` : boutons de tout dialogue destructif, en bas à droite : confirmation (rouge plein, `data-autofocus`) puis « Annuler » (`secondary`) ; dans le pied de la modale (`DialogFooter`). Props : `onConfirm`, `onCancel`, `loading`, `confirmLabel` (défaut « Supprimer »), `confirmIcon`, `disabled` (la confirmation attend un choix du dialogue, un champ encore vide, ou ce qu’il charge ; désactivée à l’ouverture, elle reçoit le focus une fois activée). Utilisé par `confirmDestructive` et par les dialogues destructifs à options (agenda, tâches, projets, mouvements mis dans une répartition ou groupés).
 - `DeleteButton` : bouton « Supprimer » d'un formulaire (corbeille, rouge plein), à placer dans la zone `danger` de `FormActions` ; la suppression passe par `confirmDestructive`. Props : `onClick`, `loading`, `children` (défaut « Supprimer »).
 - `DestructiveRisks({ children, reversible? })` : texte des risques suivi de « Cette action est irréversible. » (constante interne `IRREVERSIBLE`, le seul endroit où la phrase est écrite), sauf `reversible`.
+- `RiskList({ heading, items })` : une liste dans les risques d’un dialogue destructif (ce qui est perdu, ce qui reste), après son titre (« Elle perd : »), une ligne par élément ; rien sans élément. Utilisé par `conversionDialog` (routines) et `DeleteDialogs` (projets).
 - `CascadeChoice` : choix, lors d'une suppression, pour ce qui dépend de l'élément (sous-tâches, sous-projets) : garder (`'detach'`, libellé `keepLabel`) ou « Les supprimer aussi, définitivement » (`'delete'`, en rouge). Props : `label`, `keepLabel`, `value`, `onChange`. Utilisé par les tâches et les projets.
 
 ## `FormActions.tsx`

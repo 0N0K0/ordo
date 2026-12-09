@@ -1,4 +1,5 @@
 import { LOCALE } from '../core/numbers';
+import { elides } from '../core/text';
 import { CALENDAR_DAY, monthOfDay, PARIS_ZONE, yearOfDay } from './days';
 import { dayOfMonthOf, dayOfMonthText } from './months';
 
@@ -68,7 +69,7 @@ export function monthPeriodText(from: string, to: string): string {
   const [first, last] = [monthOfDay(from), monthOfDay(to)];
   if (first === last) return monthText(first);
   const start = yearOfDay(from) === yearOfDay(to) ? monthName(first) : monthText(first);
-  return `${/^[aeiou]/.test(start) ? 'd’' : 'de '}${start} à ${monthText(last)}`;
+  return `${elides(start) ? 'd’' : 'de '}${start} à ${monthText(last)}`;
 }
 
 const longDay = dateStyle({ day: 'numeric', month: 'long', year: 'numeric' });

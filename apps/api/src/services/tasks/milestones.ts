@@ -4,7 +4,7 @@ import { prisma } from '../../db';
 import type { Milestone } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
 import { moveInList, nextPositionIn } from '../core/ordering';
-import { assertNotArchived, assertActive, findActive } from '../core/archive';
+import { assertNotArchived, assertActive, assertParentsActive, findActive } from '../core/archive';
 import { deleteOrNotFound } from '../core/lookup';
 import { checkedPatch } from '../core/patch';
 import { automated } from './task-automation-engine';
@@ -78,11 +78,13 @@ export const updateMilestone = automated(async function updateMilestone(id: stri
 });
 
 /**
- * Deletes a milestone; its tasks simply lose it.
+ * Deletes a milestone, even archived; its tasks simply lose it. Refused for a milestone of an archived project (read
+ * only with it).
  * @param {string} id Milestone id.
  * @returns {Promise<void>}
  */
 export const deleteMilestone = automated(async function deleteMilestone(id: string): Promise<void> {
+  await assertParentsActive(prisma.milestone, [id], 'project');
   await deleteOrNotFound(prisma.milestone, id, 'Jalon');
 });
 

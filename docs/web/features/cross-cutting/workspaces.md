@@ -44,6 +44,10 @@ Tous les fichiers de `apps/web/src/features/workspaces/` : requête des espaces,
 
 `WorkspaceSwitcher({ variant = 'button' | 'text' })` : menu `ActionsMenu` (au survol) des espaces, l’actuel coché, et « Gérer les espaces… » ; cible bouton (`AppLayout`, téléphone) ou texte (`app/layout/HeaderTitle.tsx`). Interne : `openWorkspacesManager()` (`openFormPanel('Espaces', …, 'lg')`).
 
+### `components/ProOnly.tsx`
+
+`ProOnly({ children })` : garde de route ; en PERSO, `PageMessage` « Indisponible dans un espace personnel ». Utilisé par `app/router.tsx` pour `/accounting`, `/accounting/imported/:id`, `/accounting/:id` et `/clients/:id`.
+
 ## `lib/`
 
 ### `lib/switch.ts`
@@ -60,6 +64,3 @@ Internes : `COOKIE`, `WINDOW_KEY`, `windowWorkspace`, `setCookie`, `ITEM_PAGES` 
 
 ## `pages/`
 
-### `pages/ProOnly.tsx`
-
-`ProOnly({ children })` : garde de route ; en PERSO, `PageMessage` « Indisponible dans un espace personnel ». Utilisé par `app/router.tsx` pour `/accounting`, `/accounting/imported/:id`, `/accounting/:id` et `/clients/:id`.

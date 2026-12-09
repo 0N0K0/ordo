@@ -68,7 +68,7 @@ export function RoutineRemindersField({ timed, value, onChange, error, disabled 
       label="Rappels"
       description={
         timed
-          ? 'Pour chaque occurrence : avant le début ou la fin de chaque moment non coché, le jour de l’ouverture ou celui de l’échéance (« dès » / « jusqu’à », l’autre heure selon le temps à y consacrer), 24 h au plus ; ou à une heure de l’un de ces jours ou de quelques jours avant.'
+          ? 'Pour chaque occurrence : avant le début ou la fin de chaque moment non coché, le jour de l’ouverture ou celui de l’échéance (« dès » / « jusqu’à », l’autre heure selon la durée du moment), 24 h au plus ; ou à une heure de l’un de ces jours ou de quelques jours avant.'
           : 'À une heure du jour de l’ouverture ou de l’échéance, ou de quelques jours avant : donnez une heure « dès » ou « jusqu’à » à ses moments (ou un créneau) pour des rappels avant eux.'
       }
       kinds={timed ? REMINDER_KINDS : DAY_REMINDER_KINDS}

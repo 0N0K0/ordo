@@ -12,7 +12,7 @@ import { routineInputOf, routinesKey, useRoutineMutations, useRoutinesData, type
 import type { RoutinesDataQuery } from '../../../graphql/graphql';
 import { useQueryClient } from '@tanstack/react-query';
 import { cachedItem } from '../../../api/mutation';
-import { closeRoutinePanels, openRoutineForm } from '../lib/open-routine-form';
+import { closeRoutinePanels, openRoutineForm } from './open-routine-form';
 import { routinesLabel } from '../lib/routine-cell-edit';
 import { isDone, movableOccurrence } from '../lib/routine-format';
 import { usePostponeRoutine } from '../hooks/use-routine-move';

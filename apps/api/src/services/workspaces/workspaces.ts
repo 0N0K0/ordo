@@ -14,17 +14,19 @@ import {
   workspaceLabelSchema,
 } from '@ordo/shared';
 import { z } from 'zod';
-import { prisma, unscopedPrisma } from '../../db';
+import { inTransaction, prisma, unscopedPrisma } from '../../db';
 import { BY_POSITION, nextPositionIn, saveSiblingOrder } from '../core/ordering';
 import { Prisma, type NotificationSource, type Workspace, type WorkspaceKind } from '../../generated/prisma/client';
 import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { assertExists, findOrNotFound } from '../core/lookup';
-import { currentWorkspace, currentWorkspaceId, runInWorkspace } from '../../workspace-context';
+import { checkedPatch, givenColumns } from '../core/patch';
+import { currentWorkspace, currentWorkspaceId, hasWorkspace, runInWorkspace } from '../../workspace-context';
 import { currentWorkspaceFields } from './current-workspace';
 import { toJson } from '../core/json';
 import { resolveCalendarId } from '../calendar/calendars';
 import { freeHandle } from '../projects/contributors';
 import { ensureDocumentStatuses } from '../accounting/document-statuses';
+import { getSession } from '../../auth/session';
 
 /** Cookie (and header) naming the workspace the app shows. */
 const WORKSPACE_COOKIE = 'ordo_workspace';
@@ -44,29 +46,34 @@ export function listWorkspaces(): Promise<Workspace[]> {
 }
 
 /**
- * Workspace a request asks for (header, then cookie), or the first one; one is created when there is none.
+ * Workspace a request asks for (header, then cookie), or the first one. When there is none, a « Pro » one is created
+ * (`ensureWorkspace`), for a signed-in user only: an anonymous request gets none.
  * @param {Request} req Request.
- * @returns {Promise<Workspace>} Workspace.
+ * @param {Response} res Response (the session read may refresh its cookie).
+ * @returns {Promise<Workspace | null>} Workspace, null for an anonymous request when there is none.
  */
-async function requestedWorkspace(req: Request): Promise<Workspace> {
+async function requestedWorkspace(req: Request, res: Response): Promise<Workspace | null> {
   const header = req.headers[WORKSPACE_HEADER];
   const wanted = (typeof header === 'string' && header) || parseCookie(req.headers.cookie ?? '')[WORKSPACE_COOKIE];
   const found = wanted ? await unscopedPrisma.workspace.findUnique({ where: { id: wanted } }) : null;
   if (found) return found;
   const first = await unscopedPrisma.workspace.findFirst({ orderBy: BY_POSITION });
-  return first ?? unscopedPrisma.workspace.create({ data: { label: 'Pro', kind: 'PRO' } });
+  if (first) return first;
+  return (await getSession(req, res)) ? ensureWorkspace() : null;
 }
 
 /**
- * Express middleware: the rest of the request works in the workspace it asks for.
+ * Express middleware: the rest of the request works in the workspace it asks for; outside any workspace when there
+ * is none and the request is anonymous (it reaches only what needs no session: the rest refuses it).
  * @param {Request} req Request.
- * @param {Response} _res Response.
+ * @param {Response} res Response.
  * @param {NextFunction} next Next handler.
  * @returns {Promise<void>}
  */
-export async function workspaceMiddleware(req: Request, _res: Response, next: NextFunction): Promise<void> {
-  const workspace = await requestedWorkspace(req);
-  runInWorkspace(workspace, next);
+export async function workspaceMiddleware(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const workspace = await requestedWorkspace(req, res);
+  if (workspace) runInWorkspace(workspace, next);
+  else next();
 }
 
 /**
@@ -129,11 +136,13 @@ export function requirePro(what: string): void {
 }
 
 /**
- * Contributor profile ("Moi") of a user in the current workspace.
+ * Contributor profile ("Moi") of a user in the current workspace; none outside any workspace.
  * @param {string} userId User.
  * @returns {Promise<string | null>} Contributor id, null when there is none.
  */
 export async function meContributorId(userId: string): Promise<string | null> {
+  // Outside any workspace (an anonymous request when the app has none yet): no profile.
+  if (!hasWorkspace()) return null;
   return (await prisma.contributor.findFirst({ where: { userId }, select: { id: true } }))?.id ?? null;
 }
 
@@ -165,35 +174,109 @@ async function setUpWorkspace(workspace: Workspace): Promise<void> {
   });
 }
 
+/** Key of the database lock taken by the creation of a workspace (`pg_advisory_xact_lock`): one at a time. */
+const WORKSPACE_CREATION_LOCK = 7_301_001;
+
 /**
- * Creates a workspace, last of the switcher.
+ * Takes the lock of the creation of a workspace until the end of the current transaction (`inTransaction`): another
+ * creation, from any process, waits for it.
+ * @returns {Promise<void>}
+ */
+async function lockWorkspaceCreation(): Promise<void> {
+  await prisma.$executeRaw`SELECT pg_advisory_xact_lock(${WORKSPACE_CREATION_LOCK})`;
+}
+
+/**
+ * Creates a workspace, last of the switcher, and sets it up; to run in a transaction holding the creation lock, so
+ * that nobody sees it half set up. The contexts of the budget shared by the other workspaces are contexts here too.
+ * @param {{ label: string, kind: WorkspaceKind }} data Label and kind, checked.
+ * @returns {Promise<Workspace>} Workspace.
+ */
+async function newWorkspace(data: { label: string; kind: WorkspaceKind }): Promise<Workspace> {
+  const workspace = await prisma.workspace.create({ data: { ...data, position: await nextPositionIn('workspace') } });
+  await setUpWorkspace(workspace);
+  await runInWorkspace(workspace, addSharedContexts);
+  return workspace;
+}
+
+/**
+ * Creates a workspace, last of the switcher, set up in the same transaction.
  * @param {{ label: string, kind: WorkspaceKind }} input Label and kind.
  * @returns {Promise<Workspace>} Workspace.
  */
 export async function createWorkspace(input: { label: string; kind: WorkspaceKind }): Promise<Workspace> {
   const data = parseInput(workspaceInputSchema, input);
-  const workspace = await unscopedPrisma.workspace.create({ data: { ...data, position: await nextPositionIn('workspace', {}, unscopedPrisma) } });
-  await setUpWorkspace(workspace);
-  // The contexts of the budget shared by the other workspaces are contexts here too.
-  await addSharedContexts(workspace.id);
-  return workspace;
+  return inTransaction(async () => {
+    await lockWorkspaceCreation();
+    return newWorkspace(data);
+  });
+}
+
+/** The creation of the first workspace under way in this process, shared by the requests that wait for it. */
+let firstWorkspaceCreation: Promise<Workspace> | null = null;
+
+/**
+ * First workspace of the switcher, a « Pro » one created and set up as any new workspace when the app has none.
+ * Concurrent calls share one creation (in this process), and the creation lock with a read again under it keeps
+ * other processes from making a second one.
+ * @returns {Promise<Workspace>} Workspace.
+ */
+export function ensureWorkspace(): Promise<Workspace> {
+  firstWorkspaceCreation ??= inTransaction(async () => {
+    await lockWorkspaceCreation();
+    return (await prisma.workspace.findFirst({ orderBy: BY_POSITION })) ?? newWorkspace({ label: 'Pro', kind: 'PRO' });
+  }).finally(() => {
+    firstWorkspaceCreation = null;
+  });
+  return firstWorkspaceCreation;
 }
 
 /**
- * Renames a workspace or changes its kind. It only becomes personal without clients nor invoicing documents.
+ * What a professional workspace holds that a personal one refuses, as the refusal names it: clients, invoicing
+ * documents (imported ones included), catalogue items, a company profile (named, or with a logo: the empty one made
+ * on first reading does not count).
+ * @param {Workspace} workspace Workspace.
+ * @returns {Promise<string[]>} What it holds, in that order (none: it may become personal).
+ */
+async function professionalData(workspace: Workspace): Promise<string[]> {
+  return runInWorkspace(workspace, async () => {
+    const [clients, documents, imported, catalogue, company] = await Promise.all([
+      prisma.client.count(),
+      prisma.accountingDocument.count(),
+      prisma.importedDocument.count(),
+      prisma.catalogItem.count(),
+      prisma.companyProfile.count({ where: { OR: [{ name: { not: '' } }, { logoId: { not: null } }] } }),
+    ]);
+    const held: [number, string][] = [
+      [clients, 'des clients'],
+      [documents + imported, 'des documents de facturation'],
+      [catalogue, 'des articles du catalogue'],
+      [company, 'une fiche société'],
+    ];
+    return held.filter(([count]) => count > 0).map(([, what]) => what);
+  });
+}
+
+/**
+ * Renames a workspace or changes its kind (`undefined`: unchanged), checked as the whole workspace; only the fields
+ * given are written. It only becomes personal without clients, invoicing documents, catalogue items nor company
+ * profile; a kind really changed sets it up as a new one of that kind.
  * @param {string} id Workspace.
- * @param {{ label: string, kind: WorkspaceKind }} input Label and kind.
+ * @param {Partial<{ label: string, kind: WorkspaceKind }>} changes Label and kind given.
  * @returns {Promise<Workspace>} Workspace.
  */
-export async function updateWorkspace(id: string, input: { label: string; kind: WorkspaceKind }): Promise<Workspace> {
-  const data = parseInput(workspaceInputSchema, input);
+export async function updateWorkspace(id: string, changes: Partial<{ label: string; kind: WorkspaceKind }>): Promise<Workspace> {
   const workspace = await findOrNotFound(unscopedPrisma.workspace, id, 'Espace');
-  if (workspace.kind === 'PRO' && data.kind === 'PERSO') {
-    const used = await runInWorkspace(workspace, async () => (await prisma.client.count()) + (await prisma.accountingDocument.count()) + (await prisma.importedDocument.count()));
-    if (used > 0) throw clientError('BAD_USER_INPUT', 'Cet espace a des clients ou des documents de facturation : il ne peut pas devenir personnel.');
+  const { values } = checkedPatch(workspaceInputSchema, { label: workspace.label, kind: workspace.kind }, changes);
+  if (workspace.kind === 'PRO' && values.kind === 'PERSO') {
+    const held = await professionalData(workspace);
+    if (held.length) {
+      const named = held.length === 1 ? held[0] : `${held.slice(0, -1).join(', ')} et ${held.at(-1)}`;
+      throw clientError('BAD_USER_INPUT', `Cet espace a ${named} : il ne peut pas devenir personnel.`);
+    }
   }
-  const updated = await unscopedPrisma.workspace.update({ where: { id }, data });
-  await setUpWorkspace(updated);
+  const updated = await unscopedPrisma.workspace.update({ where: { id }, data: givenColumns(values, changes) });
+  if (values.kind !== workspace.kind) await setUpWorkspace(updated);
   return updated;
 }
 
