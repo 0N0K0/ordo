@@ -35,7 +35,7 @@ import { releaseChecklistStock, syncChecklistStock } from './stock';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, assertNotArchived, assertActive, refuseArchived, activeIds, findActive } from '../core/archive';
 import { assertActiveRefs, assertProductsActive, type ShoppingRefs } from './refs';
-import { createLabelService } from '../core/labels';
+import { createLabelService, type LabelRows } from '../core/labels';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { connectIds } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
@@ -279,7 +279,7 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
  * @returns {Promise<void>}
  */
 export async function deleteSheet(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.sheet, id, 'Fiche');
+  await deleteOrNotFound(prisma.sheet.deleteMany({ where: { id } }), 'Fiche');
 }
 
 /**
@@ -365,8 +365,15 @@ export async function deleteSheetItems(ids: string[]): Promise<void> {
   await prisma.sheetItem.deleteMany({ where: { id: { in: ids } } });
 }
 
+/** Writes of the categories of the sheets. */
+export const SHEET_CATEGORY_ROWS: LabelRows<SheetCategory> = {
+  insertOne: (data) => prisma.sheetCategory.create({ data: data as Prisma.SheetCategoryUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.sheetCategory.update({ where: { id }, data }),
+  removeById: (id) => prisma.sheetCategory.deleteMany({ where: { id } }),
+};
+
 /** Categories of the sheets; the sheets of a deleted one stay, without it. */
-export const sheetCategories = createLabelService<SheetCategory>('sheetCategory', { notFound: 'Catégorie', conflict: 'Une catégorie porte déjà ce libellé.' }, { schema: sheetCategorySchema });
+export const sheetCategories = createLabelService<SheetCategory>('sheetCategory', SHEET_CATEGORY_ROWS, { notFound: 'Catégorie', conflict: 'Une catégorie porte déjà ce libellé.' }, { schema: sheetCategorySchema });
 
 /**
  * Items of sheets times their multipliers, as they are summed into a list (in the order of the sheets).

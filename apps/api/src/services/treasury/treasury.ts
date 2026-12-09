@@ -30,6 +30,7 @@ import {
   storedRepetition,
 } from '@ordo/shared';
 import { inTransaction, prisma } from '../../db';
+import type { SettingsListRows } from '../core/settings-lists';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { Prisma, type TreasuryAccount, type TreasuryEntry } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
@@ -124,7 +125,7 @@ export async function deleteAccount(id: string): Promise<void> {
   if (await prisma.treasuryEntry.count({ where: { accountId: id } })) throw clientError('BAD_USER_INPUT', 'Ce compte a des mouvements : archivez-le plutôt.');
   const collected = (await prisma.accountingDocument.count({ where: { collectionAccountId: id } })) + (await prisma.importedDocument.count({ where: { collectionAccountId: id } }));
   if (collected) throw clientError('BAD_USER_INPUT', 'Des documents ont ce compte d’encaissement : archivez-le plutôt.');
-  await deleteOrNotFound(prisma.treasuryAccount, id, 'Compte');
+  await deleteOrNotFound(prisma.treasuryAccount.deleteMany({ where: { id } }), 'Compte');
 }
 
 /** Refusal of a line linked to its own entry as a whole. */
@@ -1352,3 +1353,8 @@ export const TREASURY_ARCHIVE_WRITES = {
   TREASURY_COUNTERPARTY: (ids, archivedAt) => prisma.treasuryCounterparty.updateMany(archivedRows(ids, archivedAt)),
   TREASURY_CATEGORY: (ids, archivedAt) => prisma.treasuryCategory.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;
+
+/** Writes of the accounts as a settings list (their look and order). */
+export const TREASURY_ACCOUNT_ROWS: SettingsListRows = {
+  writeOne: (id, data) => prisma.treasuryAccount.update({ where: { id }, data }),
+};

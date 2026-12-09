@@ -91,7 +91,7 @@ export async function linkMessage(accountId: string, folder: string, uid: number
 export async function unlinkMail(id: string): Promise<void> {
   const copy = await orNotFound(prisma.mailMessage.findUnique({ where: { id }, select: { project: { select: { archivedAt: true } } } }), 'Mail');
   refuseArchived(copy.project);
-  await deleteOrNotFound(prisma.mailMessage, id, 'Mail');
+  await deleteOrNotFound(prisma.mailMessage.deleteMany({ where: { id } }), 'Mail');
 }
 
 /**

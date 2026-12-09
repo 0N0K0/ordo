@@ -180,7 +180,7 @@ export async function deleteRelation(id: string, settle: PeopleChangeSettler = N
   const after = await settle(personChange('relation', id, null));
   await inTransaction(async () => {
     await prisma.treasuryEntryLine.updateMany({ where: { relationId: id, loan: true }, data: { loan: false } });
-    await deleteOrNotFound(prisma.treasuryRelation, id, 'Relation');
+    await deleteOrNotFound(prisma.treasuryRelation.deleteMany({ where: { id } }), 'Relation');
   });
   await after();
 }

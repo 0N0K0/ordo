@@ -1,5 +1,6 @@
 import { calendarFormSchema, type CalendarFormValues } from '@ordo/shared';
 import { prisma, unscopedPrisma } from '../../db';
+import type { SettingsListRows } from '../core/settings-lists';
 import type { Calendar, Prisma, WorkspaceKind } from '../../generated/prisma/client';
 import { clientError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { currentWorkspaceId } from '../../workspace-context';
@@ -192,3 +193,8 @@ export const CALENDAR_ARCHIVE_WRITES = {
   CALENDAR_CATEGORY: (ids, archivedAt) => prisma.calendarCategory.updateMany(archivedRows(ids, archivedAt)),
   SCHEDULE_TYPE: (ids, archivedAt) => prisma.scheduleType.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;
+
+/** Writes of the calendars as a settings list (their look and order). */
+export const CALENDAR_ROWS: SettingsListRows = {
+  writeOne: (id, data) => prisma.calendar.update({ where: { id }, data }),
+};

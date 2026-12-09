@@ -5,18 +5,30 @@ import type { Prisma } from '../../generated/prisma/client';
 import { fieldError, notFound, orNotFound } from '../../graphql/errors';
 import { assertNotArchived, type ArchivableModel } from './archive';
 import { atPosition, moveInList, nextPositionIn, type OrderedModel } from './ordering';
+import type { InsertableRows } from './settings-lists';
 
-/** What the models of a tree have in common (each delegate of Prisma has these). */
+/** What the models of a tree are read with (each delegate of Prisma has these). */
 interface TreeDelegate {
   findMany(args: { select: { id: true; parentId: true } }): Promise<{ id: string; parentId: string | null }[]>;
-  updateMany(args: { where: { parentId: string }; data: { parentId: string | null } }): Prisma.PrismaPromise<unknown>;
-  delete(args: { where: { id: string } }): Prisma.PrismaPromise<unknown>;
-  deleteMany(args: { where: { id: { in: string[] } } }): Prisma.PrismaPromise<unknown>;
   findUnique(args: { where: { id: string }; select: { id: true; parentId: true } }): Promise<{ id: string; parentId: string | null } | null>;
 }
 
+/** Writes of the deletion of one item of a tree, its children going up a level, given by the domain of its rows. */
+export interface TreeNodeRows {
+  /** Puts the children of an item under another parent (`updateMany` of the rows whose parent it is). */
+  liftChildren(id: string, parentId: string | null): Prisma.PrismaPromise<unknown>;
+  /** Deletes one row (`delete`). */
+  removeOne(id: string): Prisma.PrismaPromise<unknown>;
+}
+
+/** Writes of the deletion of items of a tree (tasks, routines), alone or with their sub-trees, given by their domain. */
+export interface TreeItemRows extends TreeNodeRows {
+  /** Deletes rows (`deleteMany` of these ids). */
+  removeAll(ids: string[]): Prisma.PrismaPromise<unknown>;
+}
+
 /**
- * Delegate of a tree model (scoped to the current workspace, as every model).
+ * Delegate of a tree model, to read it (scoped to the current workspace, as every model).
  * @param {OrderedModel} model Model.
  * @returns {TreeDelegate} Delegate.
  */
@@ -68,12 +80,12 @@ export async function lineageIds(model: OrderedModel, id: string | null | undefi
 
 /**
  * Deletes an item of a tree, its children going up a level (under its parent), at once.
- * @param {OrderedModel} model Model.
+ * @param {TreeNodeRows} rows Writes of the rows of its model, given by its domain.
  * @param {{ id: string, parentId: string | null }} item Item.
  * @returns {Promise<void>}
  */
-export async function deleteTreeNode(model: OrderedModel, item: { id: string; parentId: string | null }): Promise<void> {
-  await prisma.$transaction([delegate(model).updateMany({ where: { parentId: item.id }, data: { parentId: item.parentId } }), delegate(model).delete({ where: { id: item.id } })]);
+export async function deleteTreeNode(rows: TreeNodeRows, item: { id: string; parentId: string | null }): Promise<void> {
+  await prisma.$transaction([rows.liftChildren(item.id, item.parentId), rows.removeOne(item.id)]);
 }
 
 /**
@@ -104,39 +116,42 @@ export async function deletedTreeIds(model: OrderedModel, ids: readonly string[]
 
 /**
  * Deletes items of a tree (tasks, routines): with their whole sub-tree, or alone, their children going up a level.
- * Ids missing are skipped; selected items moved up by the deletion of their parent are deleted too.
- * @param {OrderedModel} model Model.
+ * Ids missing are skipped; selected items moved up by the deletion of their parent are deleted too. The tree is read
+ * here, its rows deleted by its domain (`rows`).
+ * @param {OrderedModel} model Model, read here.
+ * @param {TreeItemRows} rows Writes of its rows, given by its domain.
  * @param {readonly string[]} ids Items.
  * @param {boolean} withSubtree Their sub-trees are deleted too (else moved up a level).
  * @param {(ids: string[]) => Promise<void>} [before] Run before each deletion, with the ids about to go (links to forget…). Optional.
  * @returns {Promise<void>}
  */
-export async function deleteTreeItems(model: OrderedModel, ids: readonly string[], withSubtree: boolean, before?: (ids: string[]) => Promise<void>): Promise<void> {
+export async function deleteTreeItems(model: OrderedModel, rows: TreeItemRows, ids: readonly string[], withSubtree: boolean, before?: (ids: string[]) => Promise<void>): Promise<void> {
   const unique = [...new Set(ids)];
   for (const id of await topmostIds(model, unique)) {
     const item = await delegate(model).findUnique({ where: { id }, select: { id: true, parentId: true } });
     if (!item) continue;
     const gone = withSubtree ? await subtreeIds(model, id) : [id];
     await before?.(gone);
-    if (withSubtree) await delegate(model).deleteMany({ where: { id: { in: gone } } });
-    else await deleteTreeNode(model, item);
+    if (withSubtree) await rows.removeAll(gone);
+    else await deleteTreeNode(rows, item);
   }
   // Selected items moved up by the deletion of their parent are still selected: deleted as well.
   if (!withSubtree && unique.length) {
     await before?.(unique);
-    await delegate(model).deleteMany({ where: { id: { in: unique } } });
+    await rows.removeAll(unique);
   }
 }
 
 /** Item of a tree as its service reads it. */
 type TreeNode = { id: string; parentId: string | null };
 
-/** What the CRUD of a tree model needs (each delegate of Prisma has these). */
+/** What the CRUD of a tree model reads it with (each delegate of Prisma has these). */
 interface TreeListDelegate<T> {
   findUnique(args: { where: { id: string }; include?: object }): Promise<T | null>;
-  create(args: { data: Record<string, unknown> }): Promise<T>;
-  update(args: { where: { id: string }; data: Record<string, unknown> }): Prisma.PrismaPromise<T>;
 }
+
+/** Writes of the rows of a settings tree, given by the domain that owns them: create, change, and delete one row. */
+export interface TreeListRows<T> extends InsertableRows<T>, TreeNodeRows {}
 
 /** Models of a settings tree: an order, a parent, an archive date. */
 export type TreeListModel = OrderedModel & ArchivableModel;
@@ -150,7 +165,7 @@ export interface TreeListMessages {
 }
 
 /** What differs from one tree to another. */
-export interface TreeListHooks<T extends TreeNode, D extends { parentId?: string | null }> {
+export interface TreeListHooks<T extends TreeNode, D extends { parentId?: string | null }, R = T> {
   /** Validates an input (its schema, the checks of the model), knowing the item changed (none: a new one). */
   parse(input: unknown, current: T | null): Promise<D> | D;
   /** Input saving an item under another parent, all else kept (for a move; under its own parent: the item as stored, the base of a patch). */
@@ -161,22 +176,26 @@ export interface TreeListHooks<T extends TreeNode, D extends { parentId?: string
   createData?(data: D): Record<string, unknown>;
   /** Prisma data of a changed item. Optional. Default = the parsed input. */
   updateData?(data: D): Record<string, unknown>;
-  /** Saves a changed item, in place of a plain update (a cascade…). Optional. */
-  save?(id: string, data: Record<string, unknown>, current: T, parsed: D): Promise<T>;
+  /** Saves a changed item, in place of a plain update (a cascade…), giving back the row written. Optional. */
+  save?(id: string, data: Record<string, unknown>, current: T, parsed: D): Promise<R>;
 }
 
 /**
  * CRUD of a settings tree, with the same rules everywhere: a parent exists and is not the item or one of its
  * descendants, nothing new goes under an archived parent, an archived item is not changed, an item goes last among
- * its siblings when created or put under another parent, and a deleted item's children go up a level.
- * @param {TreeListModel} model Model.
+ * its siblings when created or put under another parent, and a deleted item's children go up a level. The model is read
+ * here, its rows written by its domain (`rows`).
+ * An item is read as `T` (with the relations of `include`), and written and given back as `R`, the row its domain writes
+ * (the same, by default).
+ * @param {TreeListModel} model Model, read here.
+ * @param {TreeListRows<R>} rows Writes of its rows, given by its domain.
  * @param {TreeListMessages} messages Error messages.
- * @param {TreeListHooks<T, D>} hooks What differs from one tree to another.
+ * @param {TreeListHooks<T, D, R>} hooks What differs from one tree to another.
  * @returns {object} Tree service: `create`, `update`, `move` and `remove`, taking inputs of type `I`.
  */
-export function treeListService<T extends TreeNode, D extends { parentId?: string | null }, I = unknown>(model: TreeListModel, messages: TreeListMessages, hooks: TreeListHooks<T, D>) {
+export function treeListService<T extends TreeNode, D extends { parentId?: string | null }, I = unknown, R = T>(model: TreeListModel, rows: TreeListRows<R>, messages: TreeListMessages, hooks: TreeListHooks<T, D, R>) {
   /**
-   * Delegate of the model (scoped to the current workspace, as every model).
+   * Delegate of the model, to read it (scoped to the current workspace, as every model).
    * @returns {TreeListDelegate<T>} Delegate.
    */
   const items = () => modelDelegate<TreeListDelegate<T>>(model);
@@ -215,28 +234,28 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
    * the whole item; under another parent, it goes last.
    * @param {string} id Item id.
    * @param {Partial<I>} input Fields given (all of them: the whole item).
-   * @returns {Promise<T>} Item.
+   * @returns {Promise<R>} Row written.
    */
-  const update = async (id: string, input: Partial<I>): Promise<T> => {
+  const update = async (id: string, input: Partial<I>): Promise<R> => {
     const current = await find(id);
     await assertNotArchived(model, id);
     const given = Object.fromEntries(Object.entries(input as object).filter(([, value]) => value !== undefined));
     const parsed = await parse({ ...(hooks.moveInput(current, current.parentId) as object), ...given }, current);
     const parentId = parsed.parentId ?? null;
     const data = { ...(hooks.updateData ? hooks.updateData(parsed) : parsed), ...(parentId !== current.parentId && { position: await lastPosition(parentId) }) };
-    return hooks.save ? hooks.save(id, data, current, parsed) : items().update({ where: { id }, data });
+    return hooks.save ? hooks.save(id, data, current, parsed) : rows.writeOne(id, data);
   };
 
   return {
     /**
      * Creates an item, last among its siblings.
      * @param {I} input Item.
-     * @returns {Promise<T>} Item.
+     * @returns {Promise<R>} Row written.
      */
-    async create(input: I): Promise<T> {
+    async create(input: I): Promise<R> {
       const parsed = await parse(input, null);
       const data = hooks.createData ? hooks.createData(parsed) : parsed;
-      return items().create({ data: { ...data, position: await lastPosition(parsed.parentId ?? null) } });
+      return rows.insertOne({ ...data, position: await lastPosition(parsed.parentId ?? null) });
     },
 
     update,
@@ -254,7 +273,7 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
       const parent = parentId === undefined ? current.parentId : parentId;
       if (parent !== current.parentId) await update(id, hooks.moveInput(current, parent) as I);
       if (index === null || index === undefined) return;
-      await moveInList(model, (itemId, position) => items().update(atPosition(itemId, position)), id, index, { parentId: parent });
+      await moveInList(model, (itemId, position) => rows.writeOne(itemId, atPosition(itemId, position).data), id, index, { parentId: parent });
     },
 
     /**
@@ -263,7 +282,7 @@ export function treeListService<T extends TreeNode, D extends { parentId?: strin
      * @returns {Promise<void>}
      */
     async remove(id: string): Promise<void> {
-      await deleteTreeNode(model, await find(id));
+      await deleteTreeNode(rows, await find(id));
     },
   };
 }

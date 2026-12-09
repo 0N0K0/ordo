@@ -2,13 +2,13 @@ import type { ImapFlow, ListResponse } from 'imapflow';
 import { mailFolderNameSchema, TREE_LOOP_MESSAGE } from '@ordo/shared';
 import { prisma } from '../../db';
 import { assertActive, assertNotArchived } from '../core/archive';
-import type { MailLabel } from '../../generated/prisma/client';
+import type { MailLabel, Prisma } from '../../generated/prisma/client';
 import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { INBOX, isInbox, isSelectable, withImap, withMailbox } from './imap';
 import { DONE_KEYWORD, labelKeyword, messageIdsOf, takesKeywords } from './keywords';
 import { assertExists } from '../core/lookup';
 import { BY_POSITION } from '../core/ordering';
-import { createLabelService } from '../core/labels';
+import { createLabelService, type LabelRows } from '../core/labels';
 import { deleteMailComments } from '../core/comments';
 
 /** Keywords of the spam state, as most clients and servers read them. */
@@ -369,8 +369,15 @@ export async function trashFor(client: ImapFlow, folder: string): Promise<string
   return trash && trash !== folder ? trash : null;
 }
 
+/** Writes of the flags of the mails. */
+export const MAIL_LABEL_ROWS: LabelRows<MailLabel> = {
+  insertOne: (data) => prisma.mailLabel.create({ data: data as Prisma.MailLabelUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.mailLabel.update({ where: { id }, data }),
+  removeById: (id) => prisma.mailLabel.deleteMany({ where: { id } }),
+};
+
 /**
  * Flags of the mails: a label of TEXT_MAX characters like the other labels, unique in the workspace. Deleting one leaves
  * its keyword on the mails, unused; the marks kept in Ordo lose it (the database cascade).
  */
-export const mailLabels = createLabelService<MailLabel>('mailLabel', { notFound: 'Drapeau', conflict: 'Un drapeau porte déjà ce libellé.' });
+export const mailLabels = createLabelService<MailLabel>('mailLabel', MAIL_LABEL_ROWS, { notFound: 'Drapeau', conflict: 'Un drapeau porte déjà ce libellé.' });

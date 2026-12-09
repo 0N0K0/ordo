@@ -1,5 +1,6 @@
 import { DEFAULT_LABEL_COLOR, type DocumentStatusCategory, type DocumentStatusScope, labelFormSchema, STATUS_CATEGORIES_BY_SCOPE } from '@ordo/shared';
 import { prisma } from '../../db';
+import type { SettingsListRows } from '../core/settings-lists';
 import { Prisma, type AccountingDocumentType, type DocumentStatus } from '../../generated/prisma/client';
 import { clientError, fieldError, notFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
@@ -171,3 +172,8 @@ export async function deleteDocumentStatus(id: string): Promise<void> {
     await tx.documentStatus.delete({ where: { id } });
   });
 }
+
+/** Writes of the statuses of the documents as a settings list (their look and order). */
+export const DOCUMENT_STATUS_ROWS: SettingsListRows = {
+  writeOne: (id, data) => prisma.documentStatus.update({ where: { id }, data }),
+};

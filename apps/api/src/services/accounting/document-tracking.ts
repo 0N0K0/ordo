@@ -256,7 +256,7 @@ export async function addReminder(id: string, note: string | null): Promise<void
  */
 export async function deleteReminder(id: string): Promise<void> {
   await assertNotArchived('ACCOUNTING_DOCUMENT', (await prisma.documentReminder.findUnique({ where: { id }, select: { documentId: true } }))?.documentId);
-  await deleteOrNotFound(prisma.documentReminder, id, 'Relance');
+  await deleteOrNotFound(prisma.documentReminder.deleteMany({ where: { id } }), 'Relance');
 }
 
 /**

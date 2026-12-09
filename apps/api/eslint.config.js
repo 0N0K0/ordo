@@ -251,7 +251,7 @@ const API_SYNTAX_RULES = [
     // await findOrNotFound(…); await prisma.x.delete(…): two queries for one deletion.
     selector:
       "ExpressionStatement[expression.argument.callee.name=/^(assertExists|findOrNotFound|orNotFound)$/] + ExpressionStatement[expression.argument.callee.property.name=/^(delete|deleteMany)$/]",
-    message: 'Utiliser deleteOrNotFound(prisma.x, id, « X ») (services/core/lookup) : supprimé, ou « X introuvable. », en une requête.',
+    message: 'Utiliser deleteOrNotFound(prisma.x.deleteMany({ where: { id } }), « X ») (services/core/lookup) : supprimé, ou « X introuvable. », en une requête.',
   },
   {
     // The saved record read again by hand for the answer of a mutation.
@@ -393,7 +393,7 @@ const NO_WRITE_OUTSIDE_SERVICES = {
 // services/core never types the delegate of a model with a write: the domain that owns the rows gives their write.
 const CORE_NO_WRITE_DELEGATE = {
   selector: ':matches(TSMethodSignature, TSPropertySignature)[key.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/]',
-  message: "services/core n'écrit pas une table d'un domaine par son nom : recevoir l'écriture de ses lignes du domaine (ArchiveWrite, PositionWrite, CascadeRows, OccurrenceRowStore).",
+  message: "services/core n'écrit pas une table d'un domaine par son nom : recevoir l'écriture de ses lignes du domaine (ArchiveWrite, PositionWrite, CascadeRows, OccurrenceRowStore, SettingsListRows, LabelRows, TreeListRows, TreeItemRows).",
 };
 
 // services/core writes only its own tables (comments, attachments, images, places): a write of another table through
@@ -401,7 +401,7 @@ const CORE_NO_WRITE_DELEGATE = {
 const CORE_WRITES_OWN_TABLES = {
   selector:
     "CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx|client)$/][callee.object.property.name!=/^(comment|attachment|icon|place)$/]",
-  message: "services/core n'écrit que ses tables (commentaires, pièces jointes, images, lieux) : recevoir l'écriture des lignes d'un domaine de ce domaine (ArchiveWrite, PositionWrite, CascadeRows, OccurrenceRowStore).",
+  message: "services/core n'écrit que ses tables (commentaires, pièces jointes, images, lieux) : recevoir l'écriture des lignes d'un domaine de ce domaine (ArchiveWrite, PositionWrite, CascadeRows, OccurrenceRowStore, SettingsListRows, LabelRows, TreeListRows, TreeItemRows).",
 };
 
 // A notion is written by the services of its domain, the other domains call them: the people (a contributor by
@@ -511,10 +511,9 @@ export default defineConfig([
   ...WRITING_DOMAINS.map(domainWritesBlock),
   {
     // services/core writes no table of a domain: the domain gives the write of its rows (ArchiveWrite, PositionWrite,
-    // CascadeRows, OccurrenceRowStore). The generic writers of the settings lists (labels, trees, settings-lists) still
-    // write them by their name, and deleteOrNotFound writes through the delegate its caller gives.
+    // CascadeRows, OccurrenceRowStore, SettingsListRows, LabelRows, TreeListRows, TreeItemRows, the deletion counted by
+    // deleteOrNotFound).
     files: ['src/services/core/**/*.ts'],
-    ignores: ['src/services/core/{labels,trees,settings-lists,lookup}.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(null), CORE_NO_WRITE_DELEGATE, CORE_WRITES_OWN_TABLES] },
   },
   {

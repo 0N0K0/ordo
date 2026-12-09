@@ -255,5 +255,5 @@ export async function markAlarmFired(id: string, at: Date): Promise<void> {
  * @returns {Promise<void>}
  */
 export async function deleteAlarm(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.alarm, id, 'Alarme');
+  await deleteOrNotFound(prisma.alarm.deleteMany({ where: { id } }), 'Alarme');
 }

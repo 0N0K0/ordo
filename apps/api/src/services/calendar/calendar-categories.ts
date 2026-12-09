@@ -1,11 +1,21 @@
 import { calendarCategoryFormSchema, type CalendarCategoryFormValues } from '@ordo/shared';
-import { treeListService } from '../core/trees';
-import type { CalendarCategory } from '../../generated/prisma/client';
+import { prisma } from '../../db';
+import { treeListService, type TreeListRows } from '../core/trees';
+import type { CalendarCategory, Prisma } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
+
+/** Writes of the categories of the events. */
+export const CALENDAR_CATEGORY_ROWS: TreeListRows<CalendarCategory> = {
+  insertOne: (data) => prisma.calendarCategory.create({ data: data as Prisma.CalendarCategoryUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.calendarCategory.update({ where: { id }, data }),
+  liftChildren: (id, parentId) => prisma.calendarCategory.updateMany({ where: { parentId: id }, data: { parentId } }),
+  removeOne: (id) => prisma.calendarCategory.delete({ where: { id } }),
+};
 
 /** Categories of the events, in a tree; a deleted one's sub-categories go up a level, its events only lose it. */
 const categories = treeListService<CalendarCategory, CalendarCategoryFormValues>(
   'calendarCategory',
+  CALENDAR_CATEGORY_ROWS,
   { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
   {
     parse: (input) => parseInput(calendarCategoryFormSchema, input),

@@ -94,7 +94,6 @@ Chaque entrée nomme la notion, son domaine, puis les fichiers d’un autre doma
 - **Ligne d’un mouvement** (`services/treasury/treasury.ts`) : `services/shopping/shopping.ts`.
 - **Pièce jointe** (`services/core/attachments.ts`) : `services/library/library.ts` (à réécrire).
 - **Étiquettes de tâches :** créées par la synchronisation GitHub (`prisma.taskTag.create`, `services/github/sync.ts`), écrites par `services/tasks/task-labels.ts`.
-- **Listes de réglages et arbres écrits par `services/core` par leur nom :** `setLook` et `reorder` (`services/core/settings-lists.ts`), `createLabelService` (`services/core/labels.ts`) et `treeListService`, `deleteTreeNode`, `deleteTreeItems` (`services/core/trees.ts`, ce dernier pour les tâches et les routines aussi) écrivent les tables des domaines par `modelDelegate` (dont `shoppingUnit`, écrit par `services/shopping` selon `DOMAIN_WRITERS`) ; ces écritures ne sont pas vues par les gardes (`NO_WRITE_OUTSIDE_SERVICES`, `domainWritesBlock`), et ces fichiers sont exclus de `CORE_NO_WRITE_DELEGATE` et `CORE_WRITES_OWN_TABLES` (`apps/api/eslint.config.js`), comme `services/core/lookup.ts` (`deleteOrNotFound` supprime par le délégué que lui donne son appelant).
 - **Compteurs de tentatives** (`RateLimit`) : écrits hors des services, par la bibliothèque `rate-limiter-flexible` (`RateLimiterPrisma`, `auth/rate-limit.ts`) ; ses écritures ne passent pas par `prisma.<modèle>.create…`, la garde `NO_WRITE_OUTSIDE_SERVICES` ne les voit pas.
 
 ### Identifiant d’une autre ligne dans du JSON (ou sans clé étrangère)

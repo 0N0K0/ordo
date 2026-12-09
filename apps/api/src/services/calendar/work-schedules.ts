@@ -30,7 +30,7 @@ import {
   moreRuleOverlaps,
 } from '@ordo/shared';
 import { BY_POSITION } from '../core/ordering';
-import { createLabelService } from '../core/labels';
+import { createLabelService, type LabelRows } from '../core/labels';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertActive, findActive, refuseArchived, refuseForeignArchived } from '../core/archive';
 import { prisma, unscopedPrisma } from '../../db';
@@ -257,7 +257,7 @@ export async function updateWorkSchedule(id: string, changes: Partial<WorkSchedu
 export async function deleteWorkSchedule(id: string, settle: ScheduleChangeSettler = NO_SETTLER): Promise<void> {
   await assertExists(prisma.workSchedule, id, 'Créneau de travail');
   const after = await settle((own) => own.filter((rule) => rule.id !== id));
-  await deleteOrNotFound(prisma.workSchedule, id, 'Créneau de travail');
+  await deleteOrNotFound(prisma.workSchedule.deleteMany({ where: { id } }), 'Créneau de travail');
   await after();
 }
 
@@ -302,8 +302,15 @@ export async function setScheduleTypeEphemeris(id: string, ephemeris: boolean, s
   await after();
 }
 
+/** Writes of the kinds of time slots. */
+export const SCHEDULE_TYPE_ROWS: LabelRows<ScheduleType> = {
+  insertOne: (data) => prisma.scheduleType.create({ data: data as Prisma.ScheduleTypeUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.scheduleType.update({ where: { id }, data }),
+  removeById: (id) => prisma.scheduleType.deleteMany({ where: { id } }),
+};
+
 /** Kinds of time slots (label, color and display, checked here); the schedules of a deleted one stay, without kind. */
-const baseScheduleTypes = createLabelService<ScheduleType>('scheduleType', { notFound: 'Type de créneau', conflict: 'Un type porte déjà ce libellé.' }, { schema: scheduleTypeSchema });
+const baseScheduleTypes = createLabelService<ScheduleType>('scheduleType', SCHEDULE_TYPE_ROWS, { notFound: 'Type de créneau', conflict: 'Un type porte déjà ce libellé.' }, { schema: scheduleTypeSchema });
 
 /**
  * Budget fields of a kind as it would be saved, checked (`scheduleTypeContextError`).

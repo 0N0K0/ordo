@@ -10,7 +10,7 @@ import { forgetGithubComment, forgetGithubItems, githubItemsLeaving } from '../g
 import { releaseSubjectTime } from './time-entries';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, type ArchivableModel, assertActive, refuseArchived, archiveTree, type CascadeRows, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
-import { deleteTreeItems, subtreeIds, topmostIds } from '../core/trees';
+import { deleteTreeItems, subtreeIds, topmostIds, type TreeItemRows } from '../core/trees';
 import { assertDateRange } from '../core/date-range';
 import { connectIds, orderedPair } from '../core/relations';
 import { patchGives } from '../core/patch';
@@ -846,7 +846,7 @@ export async function updateComment(id: string, body: string): Promise<TaskComme
 export async function deleteComment(id: string): Promise<void> {
   await assertCommentTask(id);
   await forgetGithubComment(id);
-  await deleteOrNotFound(prisma.taskComment, id, 'Commentaire');
+  await deleteOrNotFound(prisma.taskComment.deleteMany({ where: { id } }), 'Commentaire');
 }
 
 /**
@@ -1236,6 +1236,13 @@ export const bulkSetTasksArchived = automated(async function bulkSetTasksArchive
   for (const id of await topmostIds('task', ids)) await setTaskArchived(id, archived);
 });
 
+/** Writes of the tasks deleted (`deleteTreeItems`). */
+const TASK_TREE_ROWS: TreeItemRows = {
+  liftChildren: (id, parentId) => prisma.task.updateMany({ where: { parentId: id }, data: { parentId } }),
+  removeOne: (id) => prisma.task.delete({ where: { id } }),
+  removeAll: (ids) => prisma.task.deleteMany({ where: { id: { in: ids } } }),
+};
+
 /** Deletion of tasks whose transaction ran out of time (rolled back). */
 const DELETE_TIMEOUT_ERROR = 'La suppression a pris trop de temps : rien n’a été supprimé. Réessayez avec moins de tâches.';
 
@@ -1250,7 +1257,7 @@ export const bulkDeleteTasks = automated(async function bulkDeleteTasks(ids: str
   await assertTasks(ids);
   // One transaction: their GitHub items leave the board (their issues closed) once it is committed, never if it fails.
   await inTransaction(() =>
-    deleteTreeItems('task', ids, deleteSubtasks, async (gone) => {
+    deleteTreeItems('task', TASK_TREE_ROWS, ids, deleteSubtasks, async (gone) => {
       // Sub-tasks left by their deleted parent keep, as their own, what they inherited.
       await freezeTaskInheritance((await prisma.task.findMany({ where: { parentId: { in: gone }, id: { notIn: gone } }, select: { id: true } })).map((task) => task.id));
       await forgetGithubItems(gone);

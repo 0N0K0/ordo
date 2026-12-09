@@ -119,7 +119,7 @@ import {
   TREE_LOOP_MESSAGE,
   LINK_LOOP_MESSAGE,
 } from '@ordo/shared';
-import { deleteTreeItems, subtreeIds, topmostIds, treeListService } from '../core/trees';
+import { deleteTreeItems, subtreeIds, topmostIds, treeListService, type TreeItemRows, type TreeListRows } from '../core/trees';
 import { releaseSubjectTime } from '../tasks/time-entries';
 import { inTransaction, prisma, unscopedPrisma } from '../../db';
 import { currentWorkspaceId, runInWorkspace } from '../../workspace-context';
@@ -629,9 +629,18 @@ function slotsOn(routine: RoutineTiming, occurrence: string, schedules: Schedule
 
 // Categories ------------------------------------------------------------------------------------------------------
 
+/** Writes of the categories of the routines. */
+export const ROUTINE_CATEGORY_ROWS: TreeListRows<RoutineCategory> = {
+  insertOne: (data) => prisma.routineCategory.create({ data: data as Prisma.RoutineCategoryUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.routineCategory.update({ where: { id }, data }),
+  liftChildren: (id, parentId) => prisma.routineCategory.updateMany({ where: { parentId: id }, data: { parentId } }),
+  removeOne: (id) => prisma.routineCategory.delete({ where: { id } }),
+};
+
 /** Categories of the routines, in a tree; a deleted one's sub-categories go one level up, its routines lose it. */
 const categories = treeListService<RoutineCategory, RoutineCategoryInput, RoutineCategoryInput>(
   'routineCategory',
+  ROUTINE_CATEGORY_ROWS,
   { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
   {
     parse: (input) => parseInput(routineCategorySchema, input),
@@ -2102,6 +2111,13 @@ export async function bulkSetRoutinesArchived(ids: string[], archived: boolean):
   return changed;
 }
 
+/** Writes of the routines deleted (`deleteTreeItems`). */
+const ROUTINE_TREE_ROWS: TreeItemRows = {
+  liftChildren: (id, parentId) => prisma.routine.updateMany({ where: { parentId: id }, data: { parentId } }),
+  removeOne: (id) => prisma.routine.delete({ where: { id } }),
+  removeAll: (ids) => prisma.routine.deleteMany({ where: { id: { in: ids } } }),
+};
+
 /**
  * Deletes routines: each with its sub-routines, or alone (its sub-routines then go one level up). Their ticks,
  * dependencies, relations, sheets and checklists go with them; their tracked time stays (without them), but the times
@@ -2113,7 +2129,7 @@ export async function bulkSetRoutinesArchived(ids: string[], archived: boolean):
  */
 export async function bulkDeleteRoutines(ids: string[], deleteSubRoutines: boolean): Promise<number> {
   const count = await prisma.routine.count({ where: { id: { in: [...new Set(ids)] } } });
-  await deleteTreeItems('routine', ids, deleteSubRoutines, async (gone) => {
+  await deleteTreeItems('routine', ROUTINE_TREE_ROWS, ids, deleteSubRoutines, async (gone) => {
     // Sub-routines left by their deleted parent keep, as their own, what they inherited.
     await freezeRoutineInheritance((await prisma.routine.findMany({ where: { parentId: { in: gone }, id: { notIn: gone } }, select: { id: true } })).map((routine) => routine.id));
     await releaseSubjectTime({ routineIds: gone });

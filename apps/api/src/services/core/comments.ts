@@ -324,5 +324,5 @@ export async function updateComment(id: string, body: string): Promise<Comment> 
  */
 export async function deleteComment(id: string): Promise<void> {
   await assertCommentTarget(id);
-  await deleteOrNotFound(prisma.comment, id, 'Commentaire');
+  await deleteOrNotFound(prisma.comment.deleteMany({ where: { id } }), 'Commentaire');
 }

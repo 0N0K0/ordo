@@ -57,7 +57,7 @@ export async function updateClientService(id: string, changes: Partial<ClientSer
  */
 export async function deleteClientService(id: string): Promise<void> {
   await assertNotArchived('client', (await findOrNotFound(prisma.clientService, id, 'Service')).clientId);
-  await deleteOrNotFound(prisma.clientService, id, 'Service');
+  await deleteOrNotFound(prisma.clientService.deleteMany({ where: { id } }), 'Service');
 }
 
 /**
@@ -103,7 +103,7 @@ export async function updateClientContact(id: string, changes: Partial<ClientCon
  */
 export async function deleteClientContact(id: string): Promise<void> {
   await assertNotArchived('client', (await findOrNotFound(prisma.clientContact, id, 'Contact')).clientId);
-  await deleteOrNotFound(prisma.clientContact, id, 'Contact');
+  await deleteOrNotFound(prisma.clientContact.deleteMany({ where: { id } }), 'Contact');
 }
 
 /**

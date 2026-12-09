@@ -78,7 +78,7 @@ export const updateSprint = automated(async function updateSprint(id: string, ch
  */
 export const deleteSprint = automated(async function deleteSprint(id: string): Promise<void> {
   await assertParentsActive(prisma.sprint, [id], 'project');
-  await deleteOrNotFound(prisma.sprint, id, 'Sprint');
+  await deleteOrNotFound(prisma.sprint.deleteMany({ where: { id } }), 'Sprint');
 });
 
 /** Status of a task at the end of a sprint it is in. */

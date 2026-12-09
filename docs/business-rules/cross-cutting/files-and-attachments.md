@@ -1,6 +1,6 @@
 # Fichiers et pièces jointes
 
-Stockage des fichiers téléversés (pièces jointes, ressources de projet, documents, logo), des icônes et avatars, leur service par l'API (affichage ou téléchargement, cache, sécurité) et les exports. Sources : `apps/api/src/services/core/attachments.ts`, `apps/api/src/services/projects/linked-documents.ts`, `apps/api/src/services/core/icons.ts`, `apps/api/src/services/core/settings-lists.ts`, `apps/api/src/services/core/zip.ts`, `apps/api/src/routes/**`, `packages/shared/src/core/workspace.ts`, `packages/shared/src/core/text.ts`.
+Stockage des fichiers téléversés (pièces jointes, ressources de projet, documents, logo), des icônes et avatars, leur service par l'API (affichage ou téléchargement, cache, sécurité) et les exports. Sources : `apps/api/src/services/core/attachments.ts`, `apps/api/src/services/projects/linked-documents.ts`, `apps/api/src/services/core/icons.ts`, `apps/api/src/services/core/settings-lists.ts`, `apps/api/src/services/workspaces/settings-lists.ts`, `apps/api/src/services/core/zip.ts`, `apps/api/src/routes/**`, `packages/shared/src/core/workspace.ts`, `packages/shared/src/core/text.ts`.
 
 Voir aussi : [Nommage](naming.md) (noms de fichiers), [Erreurs](errors.md), [Espaces et accès](workspaces-and-access.md).
 
@@ -48,7 +48,7 @@ Icônes des clients, projets, éléments des listes de réglages ; avatars des c
 - Les images matricielles sont redressées (EXIF) et redimensionnées dans un carré de 256 px, converties en WebP (qualité 85) ; illisible : « Cette image est illisible. ».
 - Les SVG sont nettoyés (DOMPurify : scripts, gestionnaires d'évènements, références externes retirés) ; invalide : « Ce fichier SVG est invalide. ».
 - Remplacer ou retirer une icône (`resolveIconUpdate`) puis supprimer les icônes orphelines, plus utilisées par rien (`deleteOrphanIcons`).
-- Couleur d'un élément de réglage : `#rrggbb` (« Couleur invalide (format #rrggbb). »), `setLook` ; refusée aux listes sans couleur (les unités de quantité) : « Les éléments de cette liste n’ont pas de couleur. ».
+- Couleur d'un élément de réglage : `#rrggbb` (« Couleur invalide (format #rrggbb). »), `setLook` (`services/workspaces/settings-lists.ts`, moteur `changeLook`, la ligne écrite par le domaine de la liste) ; refusée aux listes sans couleur (les unités de quantité) : « Les éléments de cette liste n’ont pas de couleur. ».
 - URL : `/api/icons/{id}`.
 
 ## Service des fichiers

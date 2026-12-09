@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { setLook } from '../src/services/core/settings-lists';
+import { setLook } from '../src/services/workspaces/settings-lists';
 
 // The look of an item of a settings list (`docs/business-rules/supplies/shopping.md`, « Unités »): the units of quantity have
 // no color, their image or their initials alone.

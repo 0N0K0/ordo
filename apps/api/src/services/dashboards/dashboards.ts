@@ -74,7 +74,7 @@ export async function renameDashboard(id: string, label: string): Promise<Dashbo
 export async function deleteDashboard(id: string): Promise<void> {
   const dashboard = await prisma.dashboard.findUnique({ where: { id }, select: { project: LOCKS.project } });
   if (dashboard?.project) refuseArchived(dashboard.project);
-  await deleteOrNotFound(prisma.dashboard, id, 'Tableau de bord');
+  await deleteOrNotFound(prisma.dashboard.deleteMany({ where: { id } }), 'Tableau de bord');
 }
 
 /**

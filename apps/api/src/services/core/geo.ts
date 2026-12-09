@@ -1,8 +1,8 @@
 import { lineageOf, mapById, pathOf, placeSchema, type GeoPoint, type PlaceInput, type TravelMode } from '@ordo/shared';
 import { env } from '../../env';
-import { treeListService } from './trees';
+import { treeListService, type TreeListRows } from './trees';
 import { prisma } from '../../db';
-import { type Place } from '../../generated/prisma/client';
+import { type Place, type Prisma } from '../../generated/prisma/client';
 import { clientError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { deleteOrNotFound } from './lookup';
 import { BY_POSITION } from './ordering';
@@ -190,9 +190,18 @@ export async function places(): Promise<PlaceView[]> {
 const PLACE_TAKEN = 'Un lieu porte déjà ce libellé.';
 const ZONE_TAKEN = 'Une zone de ce lieu porte déjà ce libellé.';
 
+/** Writes of the places and their zones. */
+export const PLACE_ROWS: TreeListRows<Place> = {
+  insertOne: (data) => prisma.place.create({ data: data as Prisma.PlaceUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.place.update({ where: { id }, data }),
+  liftChildren: (id, parentId) => prisma.place.updateMany({ where: { parentId: id }, data: { parentId } }),
+  removeOne: (id) => prisma.place.delete({ where: { id } }),
+};
+
 /** Places and their zones, as every settings tree (deleting a place deletes its zones, though: see deletePlace). */
 const placeTree = treeListService<Place, ReturnType<typeof placeSchema.parse>>(
   'place',
+  PLACE_ROWS,
   { notFound: 'Lieu', missingParent: 'Lieu' },
   {
     parse: async (input, current) => {
@@ -240,7 +249,7 @@ export async function savePlace(id: string | null, input: PlaceInput): Promise<P
  * @returns {Promise<void>}
  */
 export async function deletePlace(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.place, id, 'Lieu');
+  await deleteOrNotFound(prisma.place.deleteMany({ where: { id } }), 'Lieu');
 }
 
 /**

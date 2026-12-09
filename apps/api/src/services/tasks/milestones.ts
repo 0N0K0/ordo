@@ -85,7 +85,7 @@ export const updateMilestone = automated(async function updateMilestone(id: stri
  */
 export const deleteMilestone = automated(async function deleteMilestone(id: string): Promise<void> {
   await assertParentsActive(prisma.milestone, [id], 'project');
-  await deleteOrNotFound(prisma.milestone, id, 'Jalon');
+  await deleteOrNotFound(prisma.milestone.deleteMany({ where: { id } }), 'Jalon');
 });
 
 /**

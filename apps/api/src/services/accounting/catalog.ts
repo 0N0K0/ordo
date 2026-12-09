@@ -53,5 +53,5 @@ export async function updateCatalogItem(id: string, changes: Partial<CatalogItem
  * @returns {Promise<void>}
  */
 export async function deleteCatalogItem(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.catalogItem, id, 'Article');
+  await deleteOrNotFound(prisma.catalogItem.deleteMany({ where: { id } }), 'Article');
 }

@@ -102,7 +102,7 @@ export async function updateSearch(id: string, changes: Partial<MailSearchInput>
  * @returns {Promise<void>}
  */
 export async function deleteSearch(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.mailSearch, id, 'Dossier de recherche');
+  await deleteOrNotFound(prisma.mailSearch.deleteMany({ where: { id } }), 'Dossier de recherche');
 }
 
 /**
