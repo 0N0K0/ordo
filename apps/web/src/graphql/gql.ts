@@ -548,6 +548,7 @@ type Documents = {
     "\n  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {\n    createTreasuryBudget(input: $input)\n  }\n": typeof types.CreateTreasuryBudgetDocument,
     "\n  mutation UpdateTreasuryBudget($id: ID!, $input: TreasuryBudgetPatch!) {\n    updateTreasuryBudget(id: $id, input: $input) {\n      ...TreasuryBudgetFields\n    }\n  }\n": typeof types.UpdateTreasuryBudgetDocument,
     "\n  mutation DeleteTreasuryBudget($id: ID!) {\n    deleteTreasuryBudget(id: $id)\n  }\n": typeof types.DeleteTreasuryBudgetDocument,
+    "\n  query TreasuryBudgetChart($from: String, $to: String!) {\n    treasuryBudgetChart(from: $from, to: $to) {\n      kind\n      month\n      memberId\n      relationId\n      contextId\n      categoryIds\n      direction\n      budget\n      actual\n      forecast\n    }\n  }\n": typeof types.TreasuryBudgetChartDocument,
     "\n  query TreasuryLoans {\n    treasuryLoans {\n      relationId\n      balance\n      out\n      in\n      items {\n        lineId\n        entryId\n        date\n        label\n        amount\n      }\n    }\n  }\n": typeof types.TreasuryLoansDocument,
     "\n  mutation ImportTreasuryStatement($accountId: ID!, $mapping: JSON, $rows: [TreasuryStatementRowInput!]!) {\n    importTreasuryStatement(accountId: $accountId, mapping: $mapping, rows: $rows)\n  }\n": typeof types.ImportTreasuryStatementDocument,
     "\n  query Workspaces {\n    workspaces {\n      id\n      label\n      kind\n      position\n      notifyElsewhere\n      weekStart\n      weekEnd\n    }\n    currentWorkspaceId\n  }\n": typeof types.WorkspacesDocument,
@@ -1095,6 +1096,7 @@ const documents: Documents = {
     "\n  mutation CreateTreasuryBudget($input: TreasuryBudgetInput!) {\n    createTreasuryBudget(input: $input)\n  }\n": types.CreateTreasuryBudgetDocument,
     "\n  mutation UpdateTreasuryBudget($id: ID!, $input: TreasuryBudgetPatch!) {\n    updateTreasuryBudget(id: $id, input: $input) {\n      ...TreasuryBudgetFields\n    }\n  }\n": types.UpdateTreasuryBudgetDocument,
     "\n  mutation DeleteTreasuryBudget($id: ID!) {\n    deleteTreasuryBudget(id: $id)\n  }\n": types.DeleteTreasuryBudgetDocument,
+    "\n  query TreasuryBudgetChart($from: String, $to: String!) {\n    treasuryBudgetChart(from: $from, to: $to) {\n      kind\n      month\n      memberId\n      relationId\n      contextId\n      categoryIds\n      direction\n      budget\n      actual\n      forecast\n    }\n  }\n": types.TreasuryBudgetChartDocument,
     "\n  query TreasuryLoans {\n    treasuryLoans {\n      relationId\n      balance\n      out\n      in\n      items {\n        lineId\n        entryId\n        date\n        label\n        amount\n      }\n    }\n  }\n": types.TreasuryLoansDocument,
     "\n  mutation ImportTreasuryStatement($accountId: ID!, $mapping: JSON, $rows: [TreasuryStatementRowInput!]!) {\n    importTreasuryStatement(accountId: $accountId, mapping: $mapping, rows: $rows)\n  }\n": types.ImportTreasuryStatementDocument,
     "\n  query Workspaces {\n    workspaces {\n      id\n      label\n      kind\n      position\n      notifyElsewhere\n      weekStart\n      weekEnd\n    }\n    currentWorkspaceId\n  }\n": types.WorkspacesDocument,
@@ -3241,6 +3243,10 @@ export function graphql(source: "\n  mutation UpdateTreasuryBudget($id: ID!, $in
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
 export function graphql(source: "\n  mutation DeleteTreasuryBudget($id: ID!) {\n    deleteTreasuryBudget(id: $id)\n  }\n"): typeof import('./graphql').DeleteTreasuryBudgetDocument;
+/**
+ * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
+ */
+export function graphql(source: "\n  query TreasuryBudgetChart($from: String, $to: String!) {\n    treasuryBudgetChart(from: $from, to: $to) {\n      kind\n      month\n      memberId\n      relationId\n      contextId\n      categoryIds\n      direction\n      budget\n      actual\n      forecast\n    }\n  }\n"): typeof import('./graphql').TreasuryBudgetChartDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

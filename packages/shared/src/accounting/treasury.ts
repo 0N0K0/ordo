@@ -100,18 +100,6 @@ export function categorySetKey(ids: readonly string[]): string {
   return [...new Set(ids)].sort().join(',');
 }
 
-/**
- * Whether a movement (an entry, a line) counts in a budget: it has every category of the budget (others too, or not);
- * a sub-category does not stand for its parent.
- * @param {readonly string[]} movement Categories of the movement.
- * @param {readonly string[]} budget Categories of the budget (at least one).
- * @returns {boolean} Whether it counts.
- */
-export function coversCategories(movement: readonly string[], budget: readonly string[]): boolean {
-  const own = new Set(movement);
-  return budget.length > 0 && budget.every((id) => own.has(id));
-}
-
 /** Payment method, usable for money in, out or both. */
 export const treasuryPaymentMethodSchema = z
   .object({ label, incoming: z.boolean(), outgoing: z.boolean() })
@@ -237,7 +225,7 @@ export const treasuryBudgetSchema = z
     relationId: z.string().nullish(),
     /** None: everyday spending. */
     contextId: z.string().nullable(),
-    /** At least one: it counts the movements having all of them. */
+    /** At least one: it counts the movements having exactly them (the same set). */
     categoryIds: treasuryCategoryIdsSchema.refine((ids) => ids.length > 0, 'Choisissez au moins une catégorie.'),
     /** Signed: negative for money out (spending allowed), positive for money in (income expected). */
     amount: amount.refine((value) => value !== 0, 'Le montant ne peut pas être nul.'),
@@ -267,6 +255,13 @@ export function budgetMonths(budget: { month: string; repeatEvery: number | null
   for (; current <= last; current += budget.repeatEvery) months.push(monthFromIndex(current));
   return months;
 }
+
+/**
+ * Kinds of rows of the budget charts: a budget (as the report gives it), what no budget covers, and the total of a
+ * month (every budget and every part of a movement counted once).
+ */
+export const BUDGET_CHART_KINDS = ['BUDGET', 'OUTSIDE', 'TOTAL'] as const;
+export type BudgetChartKind = (typeof BUDGET_CHART_KINDS)[number];
 
 /** An occurrence of a repeated forecast still expected: the day of its rule, and its other amount when « modifiée ». */
 export interface ExpectedOccurrence {

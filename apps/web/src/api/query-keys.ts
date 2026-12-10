@@ -45,6 +45,9 @@ export const treasuryProjectionKey = [...treasuryKey, 'projection'];
 /** Key of the budgets and of their comparison with the movements. */
 export const treasuryBudgetsKey = [...treasuryKey, 'budgets'];
 
+/** Key of the rows of the budget charts (apart from the budgets: their cache is not the budgets one). */
+export const treasuryBudgetChartKey = [...treasuryKey, 'budget-chart'];
+
 /** Key of the loans by relation. */
 export const treasuryLoansKey = [...treasuryKey, 'loans'];
 

@@ -263,7 +263,7 @@ function BudgetForm({ budget, defaults, onDone }: { budget?: TreasuryBudget; def
               onCreate={createCategory}
               {...treeSelectProps(categoryOptions(categories, undefined, budget?.categoryIds))}
               nothingFoundMessage="Aucune catégorie : tapez un libellé pour la créer"
-              description="Le budget compte les mouvements qui ont toutes ces catégories (et d’autres, ou non) ; pas ceux de leurs sous-catégories."
+              description="Le budget compte les mouvements qui ont exactement ces catégories (ni plus, ni moins) ; pas ceux de leurs sous-catégories."
               {...form.getInputProps('categoryIds')}
             />
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
@@ -329,8 +329,8 @@ const NO_BUDGETS: TreasuryBudget[] = [];
 /**
  * Budgets: those of a month compared with its actual and forecast movements, net (what is spent, or received, and
  * what is left), what is out of budget (no budget for its member, context and categories), and the budgets defined.
- * A movement without lines is mine, a budget without member is mine; a budget counts the movements having all its
- * categories (not those of their sub-categories). Archived budgets are hidden unless the view includes them, read
+ * A movement without lines is mine, a budget without member is mine; a budget counts the movements having exactly its
+ * categories (neither more nor fewer, not those of their sub-categories): each in one budget at most. Archived budgets are hidden unless the view includes them, read
  * only, and do not count (their movements are out of budget).
  * @returns {JSX.Element} Panel.
  */

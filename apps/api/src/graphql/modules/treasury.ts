@@ -2,6 +2,7 @@ import { CONFIRM_LOSS_DESCRIPTION } from '../occurrence-fields';
 import { peopleSettler } from '../../services/routines/routines';
 import { done } from '../errors';
 import {
+  BUDGET_CHART_KINDS,
   DOCUMENT_STATUS_CATEGORIES,
   DOCUMENT_STATUS_SCOPES,
   formatDay,
@@ -16,6 +17,7 @@ import {
   readReminders,
   REMINDER_DELAY_DAYS,
   splitAmounts,
+  TREASURY_DIRECTIONS,
   TREASURY_ENTRY_STATUSES,
   TREASURY_LINE_MODES,
   TREASURY_REALIZED_PARTS,
@@ -85,6 +87,11 @@ const CategoryEnum = builder.enumType('DocumentStatusCategory', { values: DOCUME
 const EntryStatusEnum = builder.enumType('TreasuryEntryStatus', { values: TREASURY_ENTRY_STATUSES });
 
 const LineModeEnum = builder.enumType('TreasuryLineMode', { values: TREASURY_LINE_MODES });
+const DirectionEnum = builder.enumType('TreasuryDirection', { values: TREASURY_DIRECTIONS, description: 'Money in or out.' });
+const BudgetChartKindEnum = builder.enumType('TreasuryBudgetChartKind', {
+  values: BUDGET_CHART_KINDS,
+  description: 'A budget, what no budget covers, or the total of a month (every budget and every part counted once).',
+});
 
 builder.prismaObject('TreasuryEntryLine', {
   description: 'Part of a split entry: for a member, in categories and a context (none: everyday spending).',
@@ -175,7 +182,7 @@ builder.prismaObject('TreasuryBudget', {
     memberId: t.exposeID('memberId', { nullable: true }),
     relationId: t.exposeID('relationId', { nullable: true }),
     contextId: t.exposeID('contextId', { nullable: true }),
-    categoryIds: t.idList(relationIds('categories', 'Its categories (at least one): it counts the movements having all of them.')),
+    categoryIds: t.idList(relationIds('categories', 'Its categories (at least one): it counts the movements having exactly them (the same set).')),
     amount: t.float({ description: 'Signed: negative for money out allowed, positive for money in expected.', resolve: (budget) => fromDecimal(budget.amount) }),
     repeatEvery: t.exposeInt('repeatEvery', { nullable: true, description: 'Every n months; none: that month only.' }),
     repeatUntil: t.string({ nullable: true, description: 'Last month, YYYY-MM; none: no end.', resolve: (budget) => (budget.repeatUntil ? monthOfDate(budget.repeatUntil) : null) }),
@@ -194,6 +201,22 @@ const BudgetReportRowRef = builder.objectRef<budgets.BudgetReportRow>('TreasuryB
     actual: t.float({ description: 'Signed sum of the actual movements.', resolve: (row) => fromCents(row.actual) }),
     forecast: t.float({ description: 'Signed sum of the forecast movements.', resolve: (row) => fromCents(row.forecast) }),
     budgeted: t.exposeBoolean('budgeted', { description: 'False: out of budget.' }),
+  }),
+});
+
+const BudgetChartRowRef = builder.objectRef<budgets.BudgetChartRow>('TreasuryBudgetChartRow').implement({
+  description: 'A row of the budget charts: a budget of a month, what no budget covers, or the total of a month, by beneficiary, context and direction.',
+  fields: (t) => ({
+    kind: t.field({ type: BudgetChartKindEnum, resolve: (row) => row.kind }),
+    month: t.exposeString('month'),
+    memberId: t.exposeID('memberId', { nullable: true, description: 'None for a relation.' }),
+    relationId: t.exposeID('relationId', { nullable: true }),
+    contextId: t.exposeID('contextId', { nullable: true }),
+    categoryIds: t.exposeIDList('categoryIds', { description: 'Categories of the budget (none for the other kinds).' }),
+    direction: t.field({ type: DirectionEnum, description: 'Sign of the budget; of the parts for the other kinds.', resolve: (row) => row.direction }),
+    budget: t.float({ description: 'Signed sum of the budgets.', resolve: (row) => fromCents(row.budget) }),
+    actual: t.float({ description: 'Signed sum of the actual movements.', resolve: (row) => fromCents(row.actual) }),
+    forecast: t.float({ description: 'Signed sum of the forecast movements (none before the current month).', resolve: (row) => fromCents(row.forecast) }),
   }),
 });
 
@@ -1028,6 +1051,12 @@ builder.queryFields((t) => ({
     description: 'Budgets of a range of months compared with the actual and forecast movements, and what is out of budget.',
     args: { from: t.arg.string({ required: true }), to: t.arg.string({ required: true }) },
     resolve: async (_root, { from, to }, ctx) => budgets.budgetReport(from, to, ctx.session ? await meContributorId(ctx.session.userId) : null),
+  }),
+  treasuryBudgetChart: t.field({
+    type: [BudgetChartRowRef],
+    description: 'Rows of the budget charts over a range of months (YYYY-MM; no first month: from the first budget or movement): the budgets of the report, what no budget covers and the totals.',
+    args: { from: t.arg.string(), to: t.arg.string({ required: true }) },
+    resolve: async (_root, { from, to }, ctx) => budgets.budgetChart(from ?? null, to, ctx.session ? await meContributorId(ctx.session.userId) : null),
   }),
   treasuryRelations: t.prismaField({
     type: ['TreasuryRelation'],

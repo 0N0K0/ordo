@@ -1,4 +1,4 @@
-import { type ChartComparison, type ChartConfig, isTimeDimension, MAIN_DATASET, round2, type SeriesType, sumOf } from '@ordo/shared';
+import { type ChartComparison, type ChartConfig, isTimeDimension, MAIN_DATASET, PERCENT_MEASURES, round2, type SeriesType, sumOf } from '@ordo/shared';
 import { MEASURE_LABELS, type ChartData, type ChartSeries } from './aggregate';
 import { paletteColor } from '../../../lib/chart-colors';
 
@@ -9,6 +9,8 @@ interface DatasetPart {
   config: ChartConfig;
   /** How it is drawn, when not like the chart. */
   type: SeriesType | null;
+  /** Data set its bars or areas stack on; none: its own. */
+  stack: string | null;
 }
 
 /**
@@ -25,6 +27,7 @@ export function datasetParts(config: ChartConfig): DatasetPart[] {
     label: config.label || MEASURE_LABELS[config.measure],
     config: several ? { ...config, datasets: [], comparisons: [] } : config,
     type: null,
+    stack: null,
   };
   return [
     main,
@@ -32,6 +35,7 @@ export function datasetParts(config: ChartConfig): DatasetPart[] {
       id: dataset.id,
       label: dataset.label,
       type: dataset.type,
+      stack: dataset.stack,
       config: {
         ...config,
         source: dataset.source,
@@ -85,14 +89,34 @@ export function mergeDatasets(results: { part: DatasetPart; data: ChartData }[],
   const series: ChartSeries[] = [];
   /** Total of each data set by axis value, for the comparisons. */
   const totals = new Map<string, Map<string, number>>();
+  // Pile of each data set: the root it stacks on, followed up (`stackIssue` keeps one level; a stored chain or loop
+  // still ends).
+  const stackOf = new Map(results.map(({ part }) => [part.id, part.stack]));
+  /**
+   * Root of the pile of a data set.
+   * @param {string} id Data set.
+   * @returns {string | null} Root, null when it stacks on none.
+   */
+  const rootOf = (id: string): string | null => {
+    let root: string | null = null;
+    for (let current = stackOf.get(id) ?? null, steps = 0; current && steps <= stackOf.size; current = stackOf.get(current) ?? null, steps++) root = current;
+    return root;
+  };
+  // Data sets others stack on (« Prévu » on « Réel »).
+  const stackedOn = new Set(results.flatMap(({ part }) => rootOf(part.id) ?? []));
   for (const { part, data } of results) {
     const split = part.config.series !== null;
     // Each data set has its own type (that of the chart by default); its bars stack in stacked bars, its areas when split.
     const kind = part.type ?? chartKind;
-    const stacked = (kind === 'bar' && config.type === 'stackedBar') || (kind === 'area' && split);
+    // Areas split by budget are not stacked: « Global » holds the others.
+    const stacked = (kind === 'bar' && config.type === 'stackedBar') || (kind === 'area' && split && part.config.series !== 'budget');
+    // On another data set (its own pile), or the pile others stack on, or its own when stacked.
+    const stackId = rootOf(part.id) ?? (stackedOn.has(part.id) || stacked ? part.id : null);
     const names = new Map(data.series.map((serie) => [serie.name, unique(split ? `${part.label} · ${serie.name}` : part.label)]));
+    // A share (the budget used) is in percent, on the right axis.
+    const percent = PERCENT_MEASURES.includes(part.config.measure);
     for (const serie of data.series) {
-      series.push({ name: names.get(serie.name)!, color: paletteColor(series.length), type: kind, ...(stacked && { stackId: part.id }) });
+      series.push({ name: names.get(serie.name)!, color: paletteColor(series.length), type: kind, ...(stackId && { stackId }), ...(percent && { yAxisId: 'right' }) });
     }
     const total = new Map<string, number>();
     for (const row of data.rows) {
@@ -102,15 +126,15 @@ export function mergeDatasets(results: { part: DatasetPart; data: ChartData }[],
         order.push(x);
       }
       for (const serie of data.series) {
-        const value = typeof row[serie.name] === 'number' ? (row[serie.name] as number) : 0;
-        rows.get(x)![names.get(serie.name)!] = value;
-        total.set(x, (total.get(x) ?? 0) + value);
+        const value = typeof row[serie.name] === 'number' ? (row[serie.name] as number) : null;
+        rows.get(x)![names.get(serie.name)!] = percent ? value : (value ?? 0);
+        total.set(x, (total.get(x) ?? 0) + (value ?? 0));
       }
     }
     totals.set(part.id, total);
   }
-  // An axis value missing from a data set counts zero there.
-  for (const row of rows.values()) for (const serie of series) row[serie.name] ??= 0;
+  // An axis value missing from a data set counts zero there (a share: none).
+  for (const row of rows.values()) for (const serie of series) if (row[serie.name] === undefined) row[serie.name] = serie.yAxisId === 'right' ? null : 0;
   for (const [index, comparison] of config.comparisons.entries()) {
     const a = totals.get(comparison.a);
     const b = totals.get(comparison.b);
@@ -132,6 +156,6 @@ export function mergeDatasets(results: { part: DatasetPart; data: ChartData }[],
     taskCount: sumOf(results, ({ data }) => data.taskCount),
     empty: results.every(({ data }) => data.empty),
     mixed: true,
-    percentAxis: config.comparisons.some((comparison) => comparison.kind === 'ratio'),
+    percentAxis: series.some((serie) => serie.yAxisId === 'right'),
   };
 }

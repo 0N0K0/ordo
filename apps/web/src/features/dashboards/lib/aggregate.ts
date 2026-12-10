@@ -27,7 +27,7 @@ import * as fmt from '../../../lib/format';
 import { periodName, quarterName, relativePeriodName } from '../../../lib/periods';
 import { collator, countOf } from '../../../lib/text';
 import { yearOfDay } from '../../../lib/dates';
-import { paletteColor } from '../../../lib/chart-colors';
+import { FORECAST_LOOK, paletteColor, REAL_LOOK } from '../../../lib/chart-colors';
 import { DIRECTION_PLURALS } from '../../treasury/lib/direction';
 
 /** Labels of the ways a series is drawn. */
@@ -67,6 +67,7 @@ export const DIMENSION_LABELS: Record<ChartDimension, string> = {
   entryStatus: 'Réel / prévu',
   member: 'Membre ou relation',
   context: 'Contexte',
+  budget: 'Budget',
 };
 export const MEASURE_LABELS: Record<ChartMeasure, string> = {
   count: 'Nombre',
@@ -79,6 +80,11 @@ export const MEASURE_LABELS: Record<ChartMeasure, string> = {
   amount: 'Montant net (entrées − sorties)',
   income: DIRECTION_PLURALS.IN,
   expense: DIRECTION_PLURALS.OUT,
+  budget: 'Budget',
+  actual: REAL_LOOK.label,
+  forecast: FORECAST_LOOK.label,
+  gap: 'Écart',
+  used: 'Consommé (%)',
 };
 /** Name of the single series, by measure. */
 const SERIES_NAMES: Record<ChartMeasure, string> = {
@@ -92,6 +98,11 @@ const SERIES_NAMES: Record<ChartMeasure, string> = {
   amount: 'Net',
   income: DIRECTION_PLURALS.IN,
   expense: DIRECTION_PLURALS.OUT,
+  budget: 'Budget',
+  actual: REAL_LOOK.label,
+  forecast: FORECAST_LOOK.label,
+  gap: 'Écart',
+  used: 'Consommé (%)',
 };
 /**
  * Label of a measure in a source (the balance of the treasury is its cash, not an amount due).
@@ -104,13 +115,14 @@ export function measureLabel(source: ChartSource, measure: ChartMeasure): string
 }
 
 /**
- * Number of records counted by a chart, in words (« 3 documents »).
+ * Number of records counted by a chart, in words (« 3 documents », « 3 budgets »: the budgets of each month).
  * @param {ChartConfig} config Configuration.
  * @param {number} count Number of records.
  * @returns {string} Count.
  */
 export function countLabel(config: ChartConfig, count: number): string {
-  const noun = config.source === 'tasks' ? 'tâche' : config.source === 'documents' ? 'document' : config.measure === 'balance' ? 'point' : 'mouvement';
+  const noun =
+    config.source === 'tasks' ? 'tâche' : config.source === 'documents' ? 'document' : config.source === 'budgets' ? 'budget' : config.measure === 'balance' ? 'point' : 'mouvement';
   return countOf(count, noun);
 }
 
@@ -119,10 +131,11 @@ export const NEW_CHART_LABELS: Record<ChartSource, string> = {
   tasks: 'Tâches créées par semaine',
   documents: 'Chiffre d’affaires HT par mois',
   treasury: 'Entrées et sorties par mois',
+  budgets: 'Écart au budget par mois',
 };
 
 /** Measures in euros. */
-export const MONEY_MEASURES: readonly ChartMeasure[] = ['totalNet', 'totalGross', 'paid', 'balance', 'amount', 'income', 'expense'];
+export const MONEY_MEASURES: readonly ChartMeasure[] = ['totalNet', 'totalGross', 'paid', 'balance', 'amount', 'income', 'expense', 'budget', 'actual', 'forecast', 'gap'];
 
 export interface ChartSeries {
   name: string;

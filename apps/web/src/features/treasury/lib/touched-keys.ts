@@ -6,6 +6,7 @@ import {
   accountingQueryKey,
   birthdaysQueryKey,
   TREASURY_ENTRY_KEYS,
+  treasuryBudgetChartKey,
   treasuryBudgetsKey,
   treasuryLoansKey,
   treasuryProjectionKey,
@@ -38,16 +39,20 @@ export function entryTouchedKeys(input: Partial<TreasuryEntryInput>): QueryKey[]
 }
 
 /**
- * Queries a change of some fields of a budget reloads: the budgets and their comparison; its member, relation or
- * categories, the settings too (the budgets of a relation or of a category, counted).
+ * Queries a change of some fields of a budget reloads: the budgets and their comparison, and the rows of the budget
+ * charts; its member, relation or categories, the settings too (the budgets of a relation or of a category, counted).
  * @param {Partial<TreasuryBudgetInput>} input Fields sent.
  * @returns {QueryKey[]} Keys.
  */
 export function budgetTouchedKeys(input: Partial<TreasuryBudgetInput>): QueryKey[] {
   return touchedKeys(
     input,
-    { memberId: [treasuryBudgetsKey, treasurySettingsKey], relationId: [treasuryBudgetsKey, treasurySettingsKey], categoryIds: [treasuryBudgetsKey, treasurySettingsKey] },
-    [treasuryBudgetsKey],
+    {
+      memberId: [treasuryBudgetsKey, treasuryBudgetChartKey, treasurySettingsKey],
+      relationId: [treasuryBudgetsKey, treasuryBudgetChartKey, treasurySettingsKey],
+      categoryIds: [treasuryBudgetsKey, treasuryBudgetChartKey, treasurySettingsKey],
+    },
+    [treasuryBudgetsKey, treasuryBudgetChartKey],
   );
 }
 

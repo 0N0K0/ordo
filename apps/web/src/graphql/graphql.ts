@@ -1911,6 +1911,12 @@ export type TreasuryAllocationInput = {
   importedDocumentId?: string | number | null | undefined;
 };
 
+/** A budget, what no budget covers, or the total of a month (every budget and every part counted once). */
+export type TreasuryBudgetChartKind =
+  | 'BUDGET'
+  | 'OUTSIDE'
+  | 'TOTAL';
+
 export type TreasuryBudgetInput = {
   /** Signed: negative for money out allowed, positive for money in expected. */
   amount: number;
@@ -1968,6 +1974,11 @@ export type TreasuryCounterpartyPatch = {
   name?: string | null | undefined;
   note?: string | null | undefined;
 };
+
+/** Money in or out. */
+export type TreasuryDirection =
+  | 'IN'
+  | 'OUT';
 
 export type TreasuryEntryInput = {
   accountId: string | number;
@@ -6028,6 +6039,14 @@ export type DeleteTreasuryBudgetMutationVariables = Exact<{
 
 
 export type DeleteTreasuryBudgetMutation = { deleteTreasuryBudget: boolean };
+
+export type TreasuryBudgetChartQueryVariables = Exact<{
+  from?: string | null | undefined;
+  to: string;
+}>;
+
+
+export type TreasuryBudgetChartQuery = { treasuryBudgetChart: Array<{ kind: TreasuryBudgetChartKind, month: string, memberId: string | null, relationId: string | null, contextId: string | null, categoryIds: Array<string>, direction: TreasuryDirection, budget: number, actual: number, forecast: number }> };
 
 export type TreasuryLoansQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -14529,6 +14548,22 @@ export const DeleteTreasuryBudgetDocument = new TypedDocumentString(`
   deleteTreasuryBudget(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteTreasuryBudgetMutation, DeleteTreasuryBudgetMutationVariables>;
+export const TreasuryBudgetChartDocument = new TypedDocumentString(`
+    query TreasuryBudgetChart($from: String, $to: String!) {
+  treasuryBudgetChart(from: $from, to: $to) {
+    kind
+    month
+    memberId
+    relationId
+    contextId
+    categoryIds
+    direction
+    budget
+    actual
+    forecast
+  }
+}
+    `) as unknown as TypedDocumentString<TreasuryBudgetChartQuery, TreasuryBudgetChartQueryVariables>;
 export const TreasuryLoansDocument = new TypedDocumentString(`
     query TreasuryLoans {
   treasuryLoans {

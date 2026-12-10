@@ -1,4 +1,4 @@
-import { type ChartConfig, isTimeDimension, round2, sumOf } from '@ordo/shared';
+import { type ChartConfig, isTimeDimension, PERCENT_MEASURES, round2, sumOf } from '@ordo/shared';
 import { DIMENSION_LABELS, MONEY_MEASURES, type ChartData } from './aggregate';
 import { downloadCsv } from '../../../lib/download';
 import type { PdfTable } from '../../../lib/pdf-table';
@@ -27,12 +27,14 @@ export interface ChartTable {
 export function chartTable(data: ChartData, config: ChartConfig): ChartTable {
   const axis = config.type === 'burndown' ? 'Jour' : isTimeDimension(config.dimension) ? 'Période' : DIMENSION_LABELS[config.dimension];
   const money = !data.mixed && MONEY_MEASURES.includes(config.measure);
-  const summable = config.type !== 'burndown' && !config.cumulative && config.measure !== 'balance';
+  // A share of a single chart (the budget used) is a percent: no total.
+  const share = !data.mixed && PERCENT_MEASURES.includes(config.measure);
+  const summable = config.type !== 'burndown' && !config.cumulative && config.measure !== 'balance' && !share;
   if (config.type === 'donut') {
     const rows = data.slices.map((slice) => [slice.name, slice.value]);
     return { columns: [axis, 'Valeur'], rows, percent: [false, false], total: summable ? [null, sumOf(data.slices, (slice) => slice.value)] : null, money };
   }
-  const percent = [false, ...data.series.map((serie) => serie.yAxisId === 'right')];
+  const percent = [false, ...data.series.map((serie) => share || serie.yAxisId === 'right')];
   const rows = data.rows.map((row) => [String(row.x), ...data.series.map((serie) => (typeof row[serie.name] === 'number' ? (row[serie.name] as number) : null))]);
   const total = summable ? [null, ...data.series.map((_, index) => (percent[index + 1] ? null : round2(sumOf(rows, (row) => (row[index + 1] as number | null) ?? 0))))] : null;
   return { columns: [axis, ...data.series.map((serie) => serie.name)], rows, percent, total, money };

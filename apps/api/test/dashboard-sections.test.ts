@@ -74,7 +74,7 @@ const run = <T>(work: () => Promise<T>, kind: 'PRO' | 'PERSO' = 'PRO') => runInW
  */
 const sent = (queries: CountedQuery[], model: string, operation: string) => queries.filter((query) => query.model === model && query.operation === operation);
 
-const TREASURY_ONLY = 'Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie.';
+const TREASURY_ONLY = 'Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie ou de budgets.';
 const ACCOUNTING_ONLY = 'Un tableau de bord de la facturation ne montre que des graphiques de facturation.';
 
 describe('createDashboard', () => {

@@ -1,4 +1,4 @@
-import { sheetsKey, shoppingKey, stockKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
+import { sheetsKey, shoppingKey, stockKey, treasuryBudgetChartKey, treasuryBudgetsKey, TREASURY_ENTRY_KEYS, treasuryKey, treasuryLoansKey, treasuryProjectionKey, treasurySettingsKey } from '../../../api/query-keys';
 import type { PersonDetailsValues } from '../../../components/people/person-details';
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { patchQuery, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
@@ -14,6 +14,7 @@ import type {
   TreasuryProjectionQuery,
   TreasurySettingsQuery,
   TreasuryBudgetsQuery,
+  TreasuryBudgetChartQuery,
   TreasuryLoansQuery,
 } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
@@ -945,6 +946,55 @@ export function useTreasuryBudgets(from: string, to: string) {
   return useQuery({ queryKey: [...treasuryBudgetsKey, from, to], queryFn: () => execute(BudgetsDocument, { from, to }), placeholderData: (previous) => previous });
 }
 
+const BudgetChartDocument = graphql(`
+  query TreasuryBudgetChart($from: String, $to: String!) {
+    treasuryBudgetChart(from: $from, to: $to) {
+      kind
+      month
+      memberId
+      relationId
+      contextId
+      categoryIds
+      direction
+      budget
+      actual
+      forecast
+    }
+  }
+`);
+
+export type BudgetChartRow = TreasuryBudgetChartQuery['treasuryBudgetChart'][number];
+
+/**
+ * Rows of the budget charts over a range of months (the budgets of the report, what no budget covers, the totals), under
+ * their own key (`treasuryBudgetChartKey`, reloaded by the budgets and the entries changed), the previous ones kept
+ * while another range loads (a period moved from the card of a chart).
+ * @param {string | null} from First month (YYYY-MM); null: from the first month of a budget or a movement.
+ * @param {string} to Last month (YYYY-MM).
+ * @param {boolean} [enabled] Whether to load them. Optional. Default = true.
+ * @returns {UseQueryResult<BudgetChartRow[]>} Query state.
+ */
+export function useTreasuryBudgetChart(from: string | null, to: string, enabled = true) {
+  return useQuery({
+    enabled,
+    queryKey: [...treasuryBudgetChartKey, from, to],
+    queryFn: async () => (await execute(BudgetChartDocument, { from, to })).treasuryBudgetChart,
+    placeholderData: (previous) => previous,
+  });
+}
+
+/**
+ * Budgets query of the cache with a budget saved written in it; another query under the key (none), unchanged.
+ * @param {unknown} data Data of a query under the key of the budgets.
+ * @param {TreasuryBudget} budget Budget saved.
+ * @returns {unknown} Data.
+ */
+export function withBudgetWritten<T>(data: T, budget: TreasuryBudget): T {
+  if (!data || typeof data !== 'object' || !('treasuryBudgets' in data)) return data;
+  const budgets = data as unknown as TreasuryBudgetsQuery;
+  return { ...budgets, treasuryBudgets: replacedById(budgets.treasuryBudgets, budget) } as T;
+}
+
 /**
  * Budgets creation, change and deletion.
  * @returns {object} Mutations.
@@ -957,8 +1007,7 @@ export function useTreasuryBudgetMutations() {
     update: useInvalidatingMutation(async (variables: { id: string; input: Partial<TreasuryBudgetInput> }) => (await execute(UpdateBudget, variables as never)).updateTreasuryBudget, {
       invalidate: ({ input }) => budgetTouchedKeys(input),
       holds: [treasuryBudgetsKey],
-      written: (queryClient, budget) =>
-        queryClient.setQueriesData<TreasuryBudgetsQuery>({ queryKey: treasuryBudgetsKey }, (data) => data && { ...data, treasuryBudgets: replacedById(data.treasuryBudgets, budget) }),
+      written: (queryClient, budget) => queryClient.setQueriesData<TreasuryBudgetsQuery>({ queryKey: treasuryBudgetsKey }, (data) => withBudgetWritten(data, budget)),
     }),
     remove: useTreasuryMutation(async (id: string) => (await execute(DeleteBudget, { id })).deleteTreasuryBudget),
   };

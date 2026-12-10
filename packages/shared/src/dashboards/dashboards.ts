@@ -6,8 +6,8 @@ import { addDays, daysBetween } from '../dates/days';
 import { filterPeriod } from '../tables/filters';
 import { emptyTableFilter, searchTextSchema, tableFilterSchema } from '../tables/table-views';
 
-/** What a chart is drawn from: tasks, accounting documents (quotes, invoices…), treasury movements. */
-const CHART_SOURCES = ['tasks', 'documents', 'treasury'] as const;
+/** What a chart is drawn from: tasks, accounting documents (quotes, invoices…), treasury movements, budgets of the treasury. */
+const CHART_SOURCES = ['tasks', 'documents', 'treasury', 'budgets'] as const;
 export type ChartSource = (typeof CHART_SOURCES)[number];
 
 /** Kinds of chart: bars side by side or stacked, lines, areas, donut, and the burndown of a sprint (tasks). */
@@ -45,13 +45,17 @@ const CHART_GROUP_DIMENSIONS = [
   'entryStatus',
   'member',
   'context',
+  'budget',
 ] as const;
 const CHART_DIMENSIONS = [...CHART_TIME_DIMENSIONS, ...CHART_GROUP_DIMENSIONS] as const;
 export type ChartDimension = (typeof CHART_DIMENSIONS)[number];
 export type ChartGroupDimension = (typeof CHART_GROUP_DIMENSIONS)[number];
 
-/** What is measured: tasks (number, effort, tracked hours), documents (number, amounts), movements (amounts, balance). */
-const CHART_MEASURES = ['count', 'effort', 'trackedTime', 'totalNet', 'totalGross', 'paid', 'balance', 'amount', 'income', 'expense'] as const;
+/**
+ * What is measured: tasks (number, effort, tracked hours), documents (number, amounts), movements (amounts, balance),
+ * budgets (budget, actual, forecast, gap, share used).
+ */
+const CHART_MEASURES = ['count', 'effort', 'trackedTime', 'totalNet', 'totalGross', 'paid', 'balance', 'amount', 'income', 'expense', 'budget', 'actual', 'forecast', 'gap', 'used'] as const;
 export type ChartMeasure = (typeof CHART_MEASURES)[number];
 
 /** Dates, fields and measures of each source. */
@@ -59,17 +63,35 @@ export const SOURCE_TIME_DIMENSIONS: Record<ChartSource, readonly ChartDimension
   tasks: ['createdAt', 'closedAt', 'startDate', 'endDate'],
   documents: ['issueDate', 'dueDate', 'sentAt', 'acceptedAt'],
   treasury: ['date'],
+  budgets: ['date'],
 };
 export const SOURCE_GROUP_DIMENSIONS: Record<ChartSource, readonly ChartGroupDimension[]> = {
   tasks: ['sprint', 'milestone', 'project', 'status', 'statusCategory', 'priority', 'type', 'assignees', 'tags', 'state'],
   documents: ['documentType', 'trackingStatus', 'client', 'project', 'payment', 'documentState', 'origin'],
   treasury: ['category', 'categoryDetail', 'member', 'context', 'account', 'direction', 'project', 'entryStatus'],
+  budgets: ['budget', 'member', 'context', 'direction'],
 };
 export const SOURCE_MEASURES: Record<ChartSource, readonly ChartMeasure[]> = {
   tasks: ['count', 'effort', 'trackedTime'],
   documents: ['totalNet', 'totalGross', 'paid', 'balance', 'count'],
   treasury: ['amount', 'income', 'expense', 'balance', 'count'],
+  budgets: ['budget', 'actual', 'forecast', 'gap', 'used'],
 };
+
+/** Measures in percent (the share of the budget used). */
+export const PERCENT_MEASURES: readonly ChartMeasure[] = ['used'];
+
+/** Sources read over the period of a chart on any axis: the treasury movements and the budgets. */
+const PERIOD_SOURCES: readonly ChartSource[] = ['treasury', 'budgets'];
+
+/** Buckets of a date axis the budgets are spread over (a budget is of a month). */
+export const BUDGET_BUCKETS: readonly ChartBucket[] = ['month', 'quarter', 'year'];
+
+/** Refusal of stacked bars split by budget (« Global » holds the others). */
+const BUDGET_STACK_MESSAGE = 'Les séries par budget ne s’empilent pas : « Global » compte déjà tous les budgets.';
+
+/** Refusal of budgets on a date axis by day or week. */
+const BUDGET_BUCKET_MESSAGE = 'Les budgets se regroupent par mois, trimestre ou année.';
 
 export const CHART_BUCKETS = ['day', 'week', 'month', 'quarter', 'year'] as const;
 export type ChartBucket = (typeof CHART_BUCKETS)[number];
@@ -127,24 +149,35 @@ function chartPeriodDays(period: string, today: string): [string, string] | null
 type PeriodReader = { type: ChartType; dimension: ChartDimension; source: ChartSource; datasets: readonly { source: ChartSource }[] };
 
 /**
- * Whether a chart counts only the records of its period: on a date axis, or of the treasury on any axis (its movements
- * are read over the period); not a burndown (it follows a sprint). Tasks and invoicing on another axis count everything.
+ * Whether a chart counts only the records of its period: on a date axis, or of the treasury or the budgets on any axis
+ * (their movements and budgets are read over the period); not a burndown (it follows a sprint). Tasks and invoicing on
+ * another axis count everything.
  * @param {PeriodReader} config Configuration of the chart.
  * @returns {boolean} True when it reads its period.
  */
 export function chartReadsPeriod(config: PeriodReader): boolean {
   if (config.type === 'burndown') return false;
-  return isTimeDimension(config.dimension) || chartSources(config).includes('treasury');
+  return isTimeDimension(config.dimension) || chartSources(config).some((source) => PERIOD_SOURCES.includes(source));
 }
 
 /**
- * Whether only the treasury part of a chart reads its period: a chart of another source, not on a date axis, with a
- * treasury data set (the tasks and invoicing parts count everything).
+ * Whether only the treasury part of a chart reads its period: a chart of another source than the treasury and the
+ * budgets, not on a date axis, with a data set of one of them (the tasks and invoicing parts count everything).
  * @param {PeriodReader} config Configuration of the chart.
  * @returns {boolean} True when only its treasury part follows its period.
  */
 export function treasuryOnlyPeriod(config: PeriodReader): boolean {
-  return chartReadsPeriod(config) && !isTimeDimension(config.dimension) && config.source !== 'treasury';
+  return chartReadsPeriod(config) && !isTimeDimension(config.dimension) && !PERIOD_SOURCES.includes(config.source);
+}
+
+/**
+ * Sources whose part alone follows the period of a chart (`treasuryOnlyPeriod`): those of its data sets read over
+ * the period (treasury, budgets), each once, in their order; none when the whole chart follows it.
+ * @param {PeriodReader} config Configuration of the chart.
+ * @returns {ChartSource[]} Sources.
+ */
+export function periodOnlySources(config: PeriodReader): ChartSource[] {
+  return treasuryOnlyPeriod(config) ? PERIOD_SOURCES.filter((source) => chartSources(config).includes(source)) : [];
 }
 
 /**
@@ -298,6 +331,8 @@ const chartDatasetSchema = z.object({
   series: z.enum(CHART_GROUP_DIMENSIONS).nullable().default(null),
   /** How it is drawn; the type of the chart when null. */
   type: z.enum(SERIES_TYPES).nullable().default(null),
+  /** Data set its bars or areas stack on (`MAIN_DATASET` or the id of another one: « Prévu » on « Réel »); none: its own. */
+  stack: z.string().min(1).max(DATASET_ID_MAX).nullable().default(null),
   ...chartFilterFields,
 });
 export type ChartDataset = z.infer<typeof chartDatasetSchema>;
@@ -355,6 +390,10 @@ export const chartConfigSchema = z
     if (source === 'treasury' && config.measure === 'balance' && !isTimeDimension(config.dimension)) {
       issue('measure', 'Le solde se suit dans le temps : choisissez la date comme axe.');
     }
+    if (source === 'budgets' && config.type === 'donut') issue('type', 'Les budgets se comparent en barres, courbes ou aires.');
+    // « Global » counts every budget already: a value of the series « Budget » never stacks on the others.
+    if (config.type === 'stackedBar' && (config.series === 'budget' || config.datasets.some((dataset) => dataset.series === 'budget'))) issue('type', BUDGET_STACK_MESSAGE);
+    if (source === 'budgets' && isTimeDimension(config.dimension) && !BUDGET_BUCKETS.includes(config.bucket)) issue('bucket', BUDGET_BUCKET_MESSAGE);
     if (config.datasets.length || config.comparisons.length) {
       if (config.type === 'donut' || config.type === 'burndown') issue('type', 'Plusieurs jeux de données se comparent en barres, courbes ou aires.');
     }
@@ -373,12 +412,19 @@ export const chartConfigSchema = z
       if (dataset.series && (!SOURCE_GROUP_DIMENSIONS[dataset.source].includes(dataset.series) || dataset.series === config.dimension)) {
         context.addIssue({ code: 'custom', path: path('series'), message: `« ${dataset.label} » : séries indisponibles.` });
       }
+      if (time && dataset.source === 'budgets' && !BUDGET_BUCKETS.includes(config.bucket)) {
+        context.addIssue({ code: 'custom', path: path('source'), message: `« ${dataset.label} » : ${BUDGET_BUCKET_MESSAGE.toLowerCase()}` });
+      }
       if (time) {
         const field = dataset.dateField ?? config.dimension;
         if (!SOURCE_TIME_DIMENSIONS[dataset.source].includes(field)) context.addIssue({ code: 'custom', path: path('dateField'), message: `« ${dataset.label} » : choisissez sa date.` });
       } else if (!SOURCE_GROUP_DIMENSIONS[dataset.source].includes(config.dimension as ChartGroupDimension)) {
         context.addIssue({ code: 'custom', path: path('source'), message: `« ${dataset.label} » : l’axe n’existe pas pour sa source.` });
       }
+    });
+    config.datasets.forEach((dataset, index) => {
+      const refused = dataset.stack === null ? null : stackIssue(config, dataset.id, dataset.stack);
+      if (refused) context.addIssue({ code: 'custom', path: ['datasets', index, 'stack'], message: refused });
     });
     config.comparisons.forEach((comparison, index) => {
       if (!ids.has(comparison.a) || !ids.has(comparison.b)) context.addIssue({ code: 'custom', path: ['comparisons', index, 'a'], message: `« ${comparison.label} » : jeu de données introuvable.` });
@@ -387,6 +433,39 @@ export const chartConfigSchema = z
   });
 export type ChartConfig = z.infer<typeof chartConfigSchema>;
 
+/** What tells whether a data set may stack on another: the main data set (type, measure, series) and the others. */
+type StackReader = {
+  type: ChartType;
+  measure: ChartMeasure;
+  series: ChartGroupDimension | null;
+  datasets: readonly { id: string; label: string; stack: string | null; type: SeriesType | null; measure: ChartMeasure; series: ChartGroupDimension | null }[];
+};
+
+/**
+ * Why a data set may not stack on another (`stack`): one rule for the schema and the editor. It stacks on the main
+ * data set or another one, never on itself nor on one stacked already (a pile has one root: no chain, no cycle); both
+ * drawn as bars or areas (not lines), on the same axis (amounts, or percents: `PERCENT_MEASURES`), and neither split
+ * by budget (« Global » holds the others).
+ * @param {StackReader} config Configuration of the chart.
+ * @param {string} id Data set stacked.
+ * @param {string} target Data set it stacks on (`MAIN_DATASET` or the id of another one).
+ * @returns {string | null} Message (« « X » : … »), null when it may.
+ */
+export function stackIssue(config: StackReader, id: string, target: string): string | null {
+  const dataset = config.datasets.find((item) => item.id === id);
+  if (!dataset) return null;
+  const chartKind: SeriesType = config.type === 'line' ? 'line' : config.type === 'area' ? 'area' : 'bar';
+  const main = { stack: null, type: null, measure: config.measure, series: config.series };
+  const other = target === MAIN_DATASET ? main : config.datasets.find((item) => item.id === target);
+  const named = (message: string) => `« ${dataset.label} » : ${message}`;
+  if (!other || target === id) return named('jeu à empiler introuvable.');
+  if (other.stack !== null) return named('empilez sur un jeu qui n’est pas lui-même empilé.');
+  if (dataset.series === 'budget' || other.series === 'budget') return named(BUDGET_STACK_MESSAGE.charAt(0).toLowerCase() + BUDGET_STACK_MESSAGE.slice(1));
+  if ((dataset.type ?? chartKind) === 'line' || (other.type ?? chartKind) === 'line') return named('seules des barres ou des aires s’empilent.');
+  if (PERCENT_MEASURES.includes(dataset.measure) !== PERCENT_MEASURES.includes(other.measure)) return named('empilez sur un jeu du même axe (montants ou pourcentages).');
+  return null;
+}
+
 /**
  * Where a dashboard is shown: the general dashboards (page « Tableaux de bord » and the projects), the tab
  * « Tableau de bord » of the treasury page, or the one of the accounting documents page.
@@ -394,13 +473,13 @@ export type ChartConfig = z.infer<typeof chartConfigSchema>;
 export const DASHBOARD_SECTIONS = ['GENERAL', 'TREASURY', 'ACCOUNTING'] as const;
 export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
 
-/** Only source of the charts of a section (their data sets too); null: every source. */
-export const SECTION_SOURCES: Record<DashboardSection, ChartSource | null> = { GENERAL: null, TREASURY: 'treasury', ACCOUNTING: 'documents' };
+/** Only sources of the charts of a section (their data sets too), the first one by default; null: every source. */
+export const SECTION_SOURCES: Record<DashboardSection, readonly ChartSource[] | null> = { GENERAL: null, TREASURY: ['treasury', 'budgets'], ACCOUNTING: ['documents'] };
 
 /** Refusal of a chart whose source a section does not show. */
 const SECTION_SOURCE_MESSAGES: Record<DashboardSection, string> = {
   GENERAL: '',
-  TREASURY: 'Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie.',
+  TREASURY: 'Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie ou de budgets.',
   ACCOUNTING: 'Un tableau de bord de la facturation ne montre que des graphiques de facturation.',
 };
 
@@ -414,14 +493,14 @@ export function chartSources(config: { source: ChartSource; datasets: readonly {
 }
 
 /**
- * Why a section refuses a chart: one of its sources (its own or that of a data set) is not the source of the section.
+ * Why a section refuses a chart: one of its sources (its own or that of a data set) is not one of the section.
  * @param {DashboardSection} section Section of the dashboard.
  * @param {{ source: ChartSource, datasets: { source: ChartSource }[] }} config Configuration of the chart.
  * @returns {string | null} Message, null when the section takes it.
  */
 export function sectionChartIssue(section: DashboardSection, config: { source: ChartSource; datasets: readonly { source: ChartSource }[] }): string | null {
   const only = SECTION_SOURCES[section];
-  return only && chartSources(config).some((source) => source !== only) ? SECTION_SOURCE_MESSAGES[section] : null;
+  return only && chartSources(config).some((source) => !only.includes(source)) ? SECTION_SOURCE_MESSAGES[section] : null;
 }
 
 export const chartLabelSchema = requiredText();
@@ -436,8 +515,8 @@ export const chartFormSchema = z.object({
 export type ChartFormValues = z.input<typeof chartFormSchema>;
 
 /**
- * Configuration of a new chart of a source: tasks created per week, invoiced revenue per month, or money in
- * and out per month.
+ * Configuration of a new chart of a source: tasks created per week, invoiced revenue per month, money in
+ * and out per month, or the budgets per month.
  * @param {ChartSource} [source] Source. Optional. Default = tasks.
  * @returns {ChartConfig} Configuration.
  */
@@ -454,17 +533,51 @@ export function defaultChartConfig(source: ChartSource = 'tasks'): ChartConfig {
     });
   }
   if (source === 'treasury') return chartConfigSchema.parse({ source, type: 'bar', dimension: 'date', bucket: 'month', period: 'year:0', measure: 'amount', series: 'direction' });
+  if (source === 'budgets') return chartConfigSchema.parse({ source, type: 'bar', dimension: 'date', bucket: 'month', period: 'year:0', measure: 'gap' });
   return chartConfigSchema.parse({ type: 'bar', dimension: 'createdAt', filter: emptyTableFilter() });
 }
 
 /**
- * Stored configuration of a chart, or the default one of a source when it no longer validates: that of the section
- * of its dashboard (`SECTION_SOURCES`), tasks for a general one.
- * @param {unknown} config Stored configuration.
- * @param {ChartSource | null} [fallback] Source of the configuration read when it no longer validates (null: tasks). Optional. Default = tasks.
+ * Chart « Budget et réel » offered in the treasury dashboards, for each month of the current year and each direction:
+ * the budgets as bars (« Budget · Entrées », « Budget · Sorties »), the actual movements as bars with the forecast
+ * stacked on them (« Réel · Entrées » + « Prévu · Entrées », the same for « Sorties »), and the gap of each direction
+ * as a line (« Écart · Entrées » = réel + prévu − budget), each a data set of the budgets.
  * @returns {ChartConfig} Configuration.
  */
-export function parseChartConfig(config: unknown, fallback: ChartSource | null = null): ChartConfig {
+export function budgetActualChartConfig(): ChartConfig {
+  /**
+   * A data set of the budgets.
+   * @param {string} id Id.
+   * @param {string} label Label.
+   * @param {ChartMeasure} measure Measure.
+   * @param {object} fields Its own fields (direction counted, stack, series, type).
+   * @returns {object} Data set.
+   */
+  const dataset = (id: string, label: string, measure: ChartMeasure, fields: object) => ({ id, label, source: 'budgets', measure, ...fields });
+  const of = (direction: 'in' | 'out') => ({ treasury: { direction } });
+  return chartConfigSchema.parse({
+    ...defaultChartConfig('budgets'),
+    measure: 'budget',
+    label: 'Budget',
+    series: 'direction',
+    datasets: [
+      dataset('actualIn', 'Réel · Entrées', 'actual', of('in')),
+      dataset('forecastIn', 'Prévu · Entrées', 'forecast', { ...of('in'), stack: 'actualIn' }),
+      dataset('actualOut', 'Réel · Sorties', 'actual', of('out')),
+      dataset('forecastOut', 'Prévu · Sorties', 'forecast', { ...of('out'), stack: 'actualOut' }),
+      dataset('gap', 'Écart', 'gap', { series: 'direction', type: 'line' }),
+    ],
+  });
+}
+
+/**
+ * Stored configuration of a chart, or the default one of a source when it no longer validates: that of the first
+ * source of the section of its dashboard (`SECTION_SOURCES`), tasks for a general one.
+ * @param {unknown} config Stored configuration.
+ * @param {readonly ChartSource[] | null} [fallback] Sources of the section; the first one gives the configuration read when it no longer validates (null: tasks). Optional. Default = tasks.
+ * @returns {ChartConfig} Configuration.
+ */
+export function parseChartConfig(config: unknown, fallback: readonly ChartSource[] | null = null): ChartConfig {
   const result = chartConfigSchema.safeParse(config);
-  return result.success ? result.data : defaultChartConfig(fallback ?? 'tasks');
+  return result.success ? result.data : defaultChartConfig(fallback?.[0] ?? 'tasks');
 }
