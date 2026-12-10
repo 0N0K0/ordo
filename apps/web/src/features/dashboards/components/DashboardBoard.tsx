@@ -12,12 +12,13 @@ import { confirmDestructive } from '../../../components/dialogs/confirm-destruct
 import { openFormPanel } from '../../../components/panels/panels';
 import { Group, Paper, Stack, Text } from '@mantine/core';
 
-import { chartLabelSchema, dashboardLabelSchema, movableChartPeriod, parseChartConfig, SECTION_SOURCES, treasuryOnlyPeriod, type ChartConfig, type ChartSource, type DashboardSection } from '@ordo/shared';
+import { chartLabelSchema, dashboardLabelSchema, movableChartPeriod, parseChartConfig, SECTION_SOURCES, type ChartConfig, type ChartSource, type DashboardSection } from '@ordo/shared';
 import {
   ArrowBendUpRightIcon,
   ArrowsHorizontalIcon,
   BankIcon,
   ChartBarIcon,
+  PiggyBankIcon,
   CheckSquareOffsetIcon,
   ReceiptIcon,
   FileImageIcon,
@@ -30,7 +31,7 @@ import {
 } from '@phosphor-icons/react';
 import { SortableGrid } from '../../../components/dnd/SortableGrid';
 import { useGridHandle } from '../../../components/dnd/grid-handle';
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { notifyError, ON_ERROR, onMutationError } from '../../../components/feedback/notify';
@@ -52,7 +53,8 @@ import { chartPng, chartSizeFor, type ExportScheme } from '../lib/chart-image';
 import { download, fileName } from '../../../lib/download';
 import { ImageExportForm } from './ImageExportForm';
 import { chartTable, downloadChartCsv } from '../lib/chart-table';
-import { describeChart } from '../lib/chart-data';
+import { describeChart, offeredSources, periodPartNames, proposedCharts, type ChartValues } from '../lib/chart-data';
+import { useActiveWorkspace } from '../../workspaces/api';
 import { useChartData } from '../hooks/use-chart-data';
 import { ChartView } from './ChartView';
 import { TransferChartForm } from './TransferChartForm';
@@ -62,6 +64,14 @@ import * as fmt from '../../../lib/format';
 import { countOf, countWith } from '../../../lib/text';
 import { openLabelForm } from '../../../components/dialogs/open-label-form';
 import { useAsyncAction } from '../../../hooks/use-async-action';
+
+/** Entry of each source in the menu « Nouveau graphique ». */
+const NEW_CHART_SOURCES: Record<ChartSource, { label: string; icon: ReactNode }> = {
+  tasks: { label: 'Tâches', icon: <CheckSquareOffsetIcon aria-hidden /> },
+  documents: { label: 'Facturation (devis, factures…)', icon: <ReceiptIcon aria-hidden /> },
+  treasury: { label: 'Trésorerie', icon: <BankIcon aria-hidden /> },
+  budgets: { label: 'Budgets', icon: <PiggyBankIcon aria-hidden /> },
+};
 
 /** Image of a chart as exported. */
 interface Capture {
@@ -238,7 +248,7 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
                 {data && ` · ${countLabel(config, data.taskCount)}`}
               </Text>
             </Stack>
-            {movable && <ChartPeriodNav chart={chart.label} treasuryOnly={treasuryOnlyPeriod(saved)} saved={saved.period} shown={config.period} onChange={setMoved} />}
+            {movable && <ChartPeriodNav chart={chart.label} part={periodPartNames(saved)?.of} saved={saved.period} shown={config.period} onChange={setMoved} />}
           </Group>
           <ActionsMenu
             name={chart.label}
@@ -343,7 +353,8 @@ interface DashboardBoardProps {
 /**
  * Dashboards of a scope: tabs (created, renamed, reordered by drag and drop or from their menu, archived, restored,
  * deleted), grid of charts, chart editor, exports of one chart (PNG, PDF) or of a whole dashboard (PDF). A new chart
- * is chosen by its source (tasks, invoicing, treasury), or of the only source of a treasury or accounting section.
+ * is chosen by its source (tasks, invoicing, treasury, budgets; those of a treasury section; none to choose in an
+ * accounting section), or among the charts the section offers (« Budget et réel » in the treasury).
  * Archived dashboards are hidden until « Afficher les archivés », read only with their charts; those of an archived
  * project too, and none is added to it.
  * @param {DashboardBoardProps} props Component props.
@@ -351,8 +362,11 @@ interface DashboardBoardProps {
  */
 export function DashboardBoard({ projectId, title, section = 'GENERAL', archived = false }: DashboardBoardProps) {
   const scope = useMemo<DashboardsScope>(() => ({ section, projectId }), [section, projectId]);
-  // The only source of the charts of a treasury or accounting section.
-  const onlySource = SECTION_SOURCES[section];
+  // The sources of the charts of a treasury or accounting section (the first one by default); no invoicing in a personal workspace.
+  const onlySource = SECTION_SOURCES[section]?.[0];
+  const { perso } = useActiveWorkspace();
+  const newSources = offeredSources(section, perso, 'tasks');
+  const proposed = proposedCharts(section);
   const { context, isPending: contextPending } = useTaskContext();
   const { data: dashboards, isPending, error } = useDashboards(scope);
   const mutations = useDashboardMutations();
@@ -411,14 +425,15 @@ export function DashboardBoard({ projectId, title, section = 'GENERAL', archived
   /**
    * Opens the chart editor, for a chart or a new chart of a source.
    * @param {DashboardChart} [chart] Chart to edit. Optional.
-   * @param {ChartSource} [source] Source of a new chart. Optional. Default = the source of the section, or tasks.
+   * @param {ChartSource} [source] Source of a new chart. Optional. Default = the first source of the section, or tasks.
+   * @param {ChartValues} [offered] Chart offered as it is (`proposedCharts`), for a new one. Optional.
    * @returns {void}
    */
-  const openEditor = (chart?: DashboardChart, source: ChartSource = onlySource ?? 'tasks') => {
+  const openEditor = (chart?: DashboardChart, source: ChartSource = onlySource ?? 'tasks', offered?: ChartValues) => {
     if (!context || !current) return;
     openFormPanel(
       chart ? 'Modifier le graphique' : 'Nouveau graphique',
-      (close) => <ChartEditor dashboardId={current.id} chart={chart} source={source} scope={scope} context={context} onDone={close} />,
+      (close) => <ChartEditor dashboardId={current.id} chart={chart} source={source} proposed={offered} scope={scope} context={context} onDone={close} />,
       { size: 'lg' },
     );
   };
@@ -495,14 +510,14 @@ export function DashboardBoard({ projectId, title, section = 'GENERAL', archived
           <ActionButton
             icon={<PlusIcon aria-hidden />}
             disabled={archived || current.archived}
-            // A treasury or accounting section: a chart of its source, no menu.
-            {...(onlySource
+            // A single source (accounting section): a chart of it, no menu. Otherwise its sources, then the charts offered.
+            {...(newSources.length === 1 && !proposed.length
               ? { onClick: () => openEditor() }
               : {
                   menu: [
-                    { label: 'Tâches', icon: <CheckSquareOffsetIcon aria-hidden />, onClick: () => openEditor(undefined, 'tasks') },
-                    { label: 'Facturation (devis, factures…)', icon: <ReceiptIcon aria-hidden />, onClick: () => openEditor(undefined, 'documents') },
-                    { label: 'Trésorerie', icon: <BankIcon aria-hidden />, onClick: () => openEditor(undefined, 'treasury') },
+                    ...newSources.map((source) => ({ label: NEW_CHART_SOURCES[source].label, icon: NEW_CHART_SOURCES[source].icon, onClick: () => openEditor(undefined, source) })),
+                    ...(proposed.length ? [{ section: 'Graphiques proposés' }] : []),
+                    ...proposed.map((offered) => ({ label: offered.label, icon: <ChartBarIcon aria-hidden />, onClick: () => openEditor(undefined, offered.config.source, offered) })),
                   ],
                 })}
           >

@@ -1,7 +1,7 @@
 import { IconAction } from '../../../components/actions/IconAction';
 import { ActionButton } from '../../../components/actions/ActionButton';
 import { Badge, Group, Popover, Stack, Text } from '@mantine/core';
-import { EVERYDAY_CONTEXT, type LinkedDocumentIds, type Recurrence, storedRepetition } from '@ordo/shared';
+import { directionOf, EVERYDAY_CONTEXT, type LinkedDocumentIds, type Recurrence, storedRepetition } from '@ordo/shared';
 import { ArrowSquareOutIcon, LinkIcon, ReceiptIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -220,7 +220,7 @@ export function RecurrenceCell({ entry, save }: { entry: AnyEntry; save: EntrySa
       describe={(value) => (value ? [fmt.capitalize(describeRecurrence(value, entry.date, false))] : [])}
       editor={(draft, setDraft) => <RuleEditor rule={draft} onChange={setDraft} start={entry.date} weekly={false} />}
       exceptions={(value) => [...ruleExceptionLines(value), ...realized]}
-      onEditExceptions={() => rule && openForecastExceptions({ rule, start: entry.date, amount: entry.amount, realized, onApply: (recurrence) => save(entry, { recurrence }) })}
+      onEditExceptions={() => rule && openForecastExceptions({ rule, start: entry.date, amount: Math.abs(entry.amount), direction: directionOf(entry.amount), realized, onApply: (recurrence) => save(entry, { recurrence }) })}
     />
   );
 }

@@ -14,6 +14,7 @@ import {
   SOURCE_MEASURES,
   SERIES_TYPES,
   SOURCE_TIME_DIMENSIONS,
+  stackIssue,
   type ChartComparison,
   type ChartConfig,
   type ChartDataset,
@@ -26,6 +27,7 @@ import { DIMENSION_LABELS, MEASURE_LABELS, measureLabel, SERIES_TYPE_LABELS } fr
 import { offeredSources, SOURCE_LABELS } from '../lib/chart-data';
 import { SourceFilters } from './SourceFilters';
 import { useActiveWorkspace } from '../../workspaces/api';
+import { patchedById } from '../../../lib/sets';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { LabelField } from '../../../components/inputs/LabelField';
 
@@ -90,6 +92,7 @@ export function DatasetsEditor({ config, change, context, section }: DatasetsEdi
       dateField,
       series: source ? null : config.series,
       type: null,
+      stack: null,
       filter: structuredClone(base.filter),
       search: base.search,
       includeArchived: base.includeArchived,
@@ -104,13 +107,29 @@ export function DatasetsEditor({ config, change, context, section }: DatasetsEdi
   };
 
   /**
+   * Stacks a data set on another one (a root), or on none; the data sets stacked on it move to that root.
+   * @param {ChartDataset} dataset Data set.
+   * @param {string | null} target Data set it stacks on, or null.
+   * @returns {void}
+   */
+  const stackOn = (dataset: ChartDataset, target: string | null) =>
+    change({
+      datasets: patchedById(
+        config.datasets.map((other) => ({ ...other, stack: other.stack === dataset.id && target ? target : other.stack })),
+        dataset.id,
+        (item) => ({ ...item, stack: target }),
+      ),
+    });
+
+  /**
    * Removes a data set and the comparisons using it.
    * @param {ChartDataset} dataset Data set.
    * @returns {void}
    */
   const removeDataset = (dataset: ChartDataset) =>
     change({
-      datasets: config.datasets.filter((other) => other.id !== dataset.id),
+      // The data sets stacked on it no longer stack.
+      datasets: config.datasets.filter((other) => other.id !== dataset.id).map((other) => ({ ...other, stack: other.stack === dataset.id ? null : other.stack })),
       comparisons: config.comparisons.filter((comparison) => comparison.a !== dataset.id && comparison.b !== dataset.id),
     });
 
@@ -220,6 +239,16 @@ export function DatasetsEditor({ config, change, context, section }: DatasetsEdi
                         onChange={(type) => setDataset(index, { type: type === 'chart' ? null : (type as ChartDataset['type']) })}
                       />
                     </LabeledField>
+                    <Select
+                      label="Empiler sur"
+                      description="Barres ou aires, sur le même axe : elles s’empilent sur celles de ce jeu (« Prévu » sur « Réel »)."
+                      placeholder="Aucun"
+                      clearable
+                      // The data sets it may stack on (`stackIssue`): neither itself, nor one stacked already, nor a line…
+                      data={options.filter((option) => option.value === dataset.stack || !stackIssue(config, dataset.id, option.value))}
+                      value={dataset.stack}
+                      onChange={(value) => stackOn(dataset, value)}
+                    />
                     <Select
                       label="Séries"
                       placeholder="Aucune (une seule série)"

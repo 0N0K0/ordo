@@ -1,7 +1,8 @@
 import {
+  type BudgetChartKind,
   budgetMonths,
   categorySetKey,
-  coversCategories,
+  directionOf,
   formatDay,
   forecastOccurrences,
   joinedKey,
@@ -12,6 +13,7 @@ import {
   parseOptionalDay,
   splitParts,
   type TreasuryBudgetInput,
+  type TreasuryDirection,
   treasuryBudgetSchema,
 } from '@ordo/shared';
 import { prisma } from '../../db';
@@ -144,26 +146,57 @@ export async function deleteBudget(id: string): Promise<void> {
  * Budgets of a range of months compared with the actual and forecast movements (loans left out): each line of a split
  * entry (for its relation, or its member; a line without either is the app user's, in its context), what the lines
  * leave (the app user's, everyday spending) and a whole entry without lines (the app user's, in its context), counts in full, signed (money in and out together,
- * net), in every budget of its month, member and context whose categories it all has (others too: a sub-category does
- * not stand for its parent); in none, it is out of budget, under its own set of categories. What is expected of the
- * invoices and credit notes counts as forecast in the categories set for them (invoicing settings). Archived budgets
+ * net), in the budget of its month, member, context and exact set of categories (in any order; a superset, a subset
+ * or a sub-category is another set): in at most one budget, so the rows add up; without one, it is out of budget,
+ * under its own set of categories. What is expected of the
+ * invoices and credit notes counts as forecast in the categories set for them (invoicing settings). A month before the
+ * current one has its actual movements only: what was still expected then (a forecast not realized) no longer counts;
+ * the current month and the following ones have their actual and forecast movements. Archived budgets
  * are left out (their movements are out of budget); archived movements count (real money).
  * @param {string} from First month (YYYY-MM).
  * @param {string} to Last month (YYYY-MM).
  * @param {string | null} meId Contributor of the app user.
+ * @param {string} [today] Today in Paris. Optional. Default = today.
  * @returns {Promise<BudgetReportRow[]>} Rows: budgets first, then what is out of budget.
  */
 export async function budgetReport(from: string, to: string, meId: string | null, today: string = parisToday()): Promise<BudgetReportRow[]> {
+  return (await budgetComparison(from, to, meId, today)).rows;
+}
+
+/** A part of a movement as the budgets count it, each once: its month, beneficiary, context, signed amount. */
+interface BudgetPart {
+  month: string;
+  memberId: string | null;
+  relationId: string | null;
+  contextId: string | null;
+  /** Signed, in cents. */
+  amount: number;
+  kind: 'actual' | 'forecast';
+  /** False: no budget covers it (out of budget). */
+  budgeted: boolean;
+}
+
+/**
+ * Rows of the budget report (`budgetReport`), and every part of a movement it counts, each once.
+ * @param {string} from First month (YYYY-MM).
+ * @param {string} to Last month (YYYY-MM).
+ * @param {string | null} meId Contributor of the app user.
+ * @param {string} today Today in Paris.
+ * @returns {Promise<{ rows: BudgetReportRow[], parts: BudgetPart[] }>} Rows (budgets first, then what is out of budget) and parts.
+ */
+async function budgetComparison(from: string, to: string, meId: string | null, today: string): Promise<{ rows: BudgetReportRow[]; parts: BudgetPart[] }> {
   const me = meId ?? 'me';
+  const current = monthOfDay(today);
+  const parts: BudgetPart[] = [];
   const budgets = await prisma.treasuryBudget.findMany({ where: { archivedAt: null, month: { lte: parseDay(`${to}-01`) } }, include: { categories: ID_ONLY } });
   /**
-   * Key of a month and a beneficiary and context: where budgets are looked for.
+   * Key of a month, a beneficiary, a context and a set of categories (in any order): a part counts in the budget of
+   * the same key only.
    * @param {string} month YYYY-MM.
-   * @param {Key} key Member, relation and context.
+   * @param {Key} key Member, relation, context and categories.
    * @returns {string} Key.
    */
-  const placeOf = (month: string, key: Key) => joinedKey(month, key.memberId, key.relationId, key.contextId);
-  const keyOf = (month: string, key: Key) => joinedKey(placeOf(month, key), categorySetKey(key.categoryIds));
+  const keyOf = (month: string, key: Key) => joinedKey(month, key.memberId, key.relationId, key.contextId, categorySetKey(key.categoryIds));
   /**
    * Who a budget or a line is for: its relation, or its member (the app user when none).
    * @param {{ memberId: string | null, relationId: string | null }} row Budget or line.
@@ -172,8 +205,6 @@ export async function budgetReport(from: string, to: string, meId: string | null
   const whom = (row: { memberId: string | null; relationId: string | null }) => (row.relationId ? { memberId: null, relationId: row.relationId } : { memberId: row.memberId ?? me, relationId: null });
 
   const rows = new Map<string, BudgetReportRow>();
-  // Budget rows of each month, beneficiary and context.
-  const budgetRows = new Map<string, BudgetReportRow[]>();
   for (const budget of budgets) {
     const months = budgetMonths({ month: monthOfDate(budget.month), repeatEvery: budget.repeatEvery, repeatUntil: budget.repeatUntil ? monthOfDate(budget.repeatUntil) : null }, from, to);
     for (const month of months) {
@@ -182,15 +213,14 @@ export async function budgetReport(from: string, to: string, meId: string | null
       if (!row) {
         row = { month, ...key, budget: 0, actual: 0, forecast: 0, budgeted: true };
         rows.set(keyOf(month, key), row);
-        budgetRows.set(placeOf(month, key), [...(budgetRows.get(placeOf(month, key)) ?? []), row]);
       }
       row.budget += decimalCents(budget.amount);
     }
   }
 
   /**
-   * Adds a part of a movement to every budget covering it (those whose categories it all has), or out of budget under
-   * its own set of categories.
+   * Adds a part of a movement to the budget of its month, beneficiary, context and exact set of categories, or out of
+   * budget under its own set (a superset, a subset or a sub-category is another set).
    * @param {string} day Day of the movement.
    * @param {Key} key Member, context and categories of the part.
    * @param {number} amount Signed amount, in cents.
@@ -201,13 +231,13 @@ export async function budgetReport(from: string, to: string, meId: string | null
     const month = monthOfDay(day);
     // A line of its own day may fall out of the range (an entry of the range for purchases of the month before).
     if (!amount || month < from || month > to) return;
-    const covering = (budgetRows.get(placeOf(month, key)) ?? []).filter((row) => coversCategories(key.categoryIds, row.categoryIds));
-    for (const row of covering) row[kind] += amount;
-    if (covering.length) return;
+    // A month gone by has its actual movements only: what was still expected then no longer counts.
+    if (kind === 'forecast' && month < current) return;
     const categoryIds = [...new Set(key.categoryIds)].sort();
     const row = rows.get(keyOf(month, key)) ?? { month, ...key, categoryIds, budget: 0, actual: 0, forecast: 0, budgeted: false };
     row[kind] += amount;
     rows.set(keyOf(month, key), row);
+    parts.push({ month, memberId: key.memberId, relationId: key.relationId, contextId: key.contextId, amount, kind, budgeted: row.budgeted });
   };
 
   const first = parseDay(`${from}-01`);
@@ -268,5 +298,94 @@ export async function budgetReport(from: string, to: string, meId: string | null
       add(item.date, { memberId: me, relationId: null, contextId: null, categoryIds }, item.amount, 'forecast');
     }
   }
-  return [...rows.values()].sort((a, b) => a.month.localeCompare(b.month) || Number(b.budgeted) - Number(a.budgeted));
+  return { rows: [...rows.values()].sort((a, b) => a.month.localeCompare(b.month) || Number(b.budgeted) - Number(a.budgeted)), parts };
+}
+
+/**
+ * First month counted by the budget charts over a whole period: that of the first budget (not archived), entry or line of
+ * its own day, the last month asked when there is none.
+ * @param {string} to Last month (YYYY-MM).
+ * @returns {Promise<string>} Month (YYYY-MM).
+ */
+async function firstBudgetMonth(to: string): Promise<string> {
+  const [budget, entry, line] = await Promise.all([
+    prisma.treasuryBudget.findFirst({ where: { archivedAt: null }, orderBy: { month: 'asc' }, select: { month: true } }),
+    prisma.treasuryEntry.findFirst({ orderBy: { date: 'asc' }, select: { date: true } }),
+    prisma.treasuryEntryLine.findFirst({ where: { date: { not: null } }, orderBy: { date: 'asc' }, select: { date: true } }),
+  ]);
+  const months = [budget?.month, entry?.date, line?.date].flatMap((date) => (date ? [monthOfDate(date)] : []));
+  return months.length ? months.reduce((first, month) => (month < first ? month : first), to) : to;
+}
+
+/** A row of the budget charts: a budget of a month, what no budget covers, or the total of a month. */
+export interface BudgetChartRow extends Key {
+  kind: BudgetChartKind;
+  /** YYYY-MM. */
+  month: string;
+  /** Money in or out: the sign of the budget (a part it counts goes with it); of the part for what is out of budget. */
+  direction: TreasuryDirection;
+  /** Signed sums, in cents, as in the report. */
+  budget: number;
+  actual: number;
+  forecast: number;
+}
+
+/**
+ * Rows of the budget charts over a range of months, from the budget report (same budgets, same parts, same matching
+ * rule, the same months gone by without forecast): each budget row of the report (its direction: the sign of its
+ * budget, the parts it counts with it, a refund lowering the spending), what no budget covers by beneficiary, context
+ * and direction (the sign of each part), and the totals of each month by beneficiary, context and direction: the
+ * budgets of that direction and what is out of budget in it, every budget and every part once (loans left out as in
+ * the report).
+ * @param {string | null} from First month (YYYY-MM); null: the first month of a budget or a movement (a whole period).
+ * @param {string} to Last month (YYYY-MM).
+ * @param {string | null} meId Contributor of the app user.
+ * @param {string} [today] Today in Paris. Optional. Default = today.
+ * @returns {Promise<BudgetChartRow[]>} Rows: budgets, then out of budget, then totals.
+ */
+export async function budgetChart(from: string | null, to: string, meId: string | null, today: string = parisToday()): Promise<BudgetChartRow[]> {
+  const { rows, parts } = await budgetComparison(from ?? (await firstBudgetMonth(to)), to, meId, today);
+  const budgets: BudgetChartRow[] = rows
+    .filter((row) => row.budgeted)
+    .map((row) => ({
+      kind: 'BUDGET',
+      month: row.month,
+      memberId: row.memberId,
+      relationId: row.relationId,
+      contextId: row.contextId,
+      categoryIds: row.categoryIds,
+      direction: directionOf(row.budget),
+      budget: row.budget,
+      actual: row.actual,
+      forecast: row.forecast,
+    }));
+  const grouped = new Map<string, BudgetChartRow>();
+  /**
+   * Row of a kind, month, beneficiary, context and direction, created empty when missing.
+   * @param {BudgetChartKind} kind Out of budget or total.
+   * @param {Omit<BudgetChartRow, 'kind' | 'categoryIds' | 'budget' | 'actual' | 'forecast'>} place Month, beneficiary, context, direction.
+   * @returns {BudgetChartRow} Row.
+   */
+  const rowAt = (kind: BudgetChartKind, place: Omit<BudgetChartRow, 'kind' | 'categoryIds' | 'budget' | 'actual' | 'forecast'>) => {
+    const key = joinedKey(kind, place.month, place.memberId, place.relationId, place.contextId, place.direction);
+    let row = grouped.get(key);
+    if (!row) {
+      row = { kind, ...place, categoryIds: [], budget: 0, actual: 0, forecast: 0 };
+      grouped.set(key, row);
+    }
+    return row;
+  };
+  // Out of budget: each part in its own direction (its sign).
+  for (const part of parts.filter((item) => !item.budgeted)) {
+    rowAt('OUTSIDE', { month: part.month, memberId: part.memberId, relationId: part.relationId, contextId: part.contextId, direction: directionOf(part.amount) })[part.kind] += part.amount;
+  }
+  // Totals: the budgets of a direction (a budgeted part in the direction of its budget) and what is out of budget in it.
+  for (const row of [...budgets, ...grouped.values()]) {
+    const total = rowAt('TOTAL', { month: row.month, memberId: row.memberId, relationId: row.relationId, contextId: row.contextId, direction: row.direction });
+    total.budget += row.budget;
+    total.actual += row.actual;
+    total.forecast += row.forecast;
+  }
+  const order: Record<BudgetChartKind, number> = { BUDGET: 0, OUTSIDE: 1, TOTAL: 2 };
+  return [...budgets, ...[...grouped.values()].sort((a, b) => order[a.kind] - order[b.kind] || a.month.localeCompare(b.month))];
 }

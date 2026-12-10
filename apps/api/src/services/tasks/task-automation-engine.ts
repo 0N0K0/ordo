@@ -42,6 +42,7 @@ import { prisma } from '../../db';
 import { userErrorMessage } from '../../graphql/errors';
 import { parisToday } from '../../today';
 import { BY_POSITION } from '../core/ordering';
+import { idsChanged } from '../core/relations';
 import { currentWorkspaceFields } from '../workspaces/current-workspace';
 import { firstUserContributorId } from '../people/members';
 import { currentWorkspaceId } from '../../workspace-context';
@@ -303,11 +304,7 @@ async function loadSnapshot(): Promise<Snapshot> {
  * @returns {boolean} Same.
  */
 function sameValue(a: FieldValue, b: FieldValue): boolean {
-  if (Array.isArray(a) || Array.isArray(b)) {
-    const left = new Set(Array.isArray(a) ? a : []);
-    const right = Array.isArray(b) ? b : [];
-    return left.size === new Set(right).size && right.every((item) => left.has(item));
-  }
+  if (Array.isArray(a) || Array.isArray(b)) return !idsChanged(Array.isArray(a) ? a : [], Array.isArray(b) ? b : []);
   return a === b;
 }
 

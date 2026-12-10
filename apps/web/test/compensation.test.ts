@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AnyEntry } from '../src/features/treasury/lib/entry-env';
 import { compensationPrefill, mirrorLines, mirrorText } from '../src/features/treasury/lib/compensation';
 import type { EntryValues } from '../src/features/treasury/lib/entry-values';
-import { directionChange } from '../src/features/treasury/lib/entry-patch';
+import { directionChange, entryPayload } from '../src/features/treasury/lib/entry-patch';
 
 /** Nothing archived. */
 const NONE = new Set<string>();
@@ -162,9 +162,9 @@ describe('formulaire d’une compensation en miroir', () => {
     expect(mirrorText({ ...values, amount: 80 })).toContain('liées à ses lignes ; non réparti : −20,00');
   });
 
-  it('its direction changed: the lines the other way keep theirs (relative values turned round), not the others', () => {
-    expect(directionChange(values, 'OUT', undefined, true).lines?.map((line) => line.value)).toEqual([60, 10, 5, 35]);
-    expect(directionChange(values, 'OUT', undefined, false)).not.toHaveProperty('lines');
-    expect(directionChange(values, 'IN', undefined, true)).not.toHaveProperty('lines');
+  it('its direction changed: all its lines turn round with it (their values relative to it kept)', () => {
+    const changed = { ...values, ...directionChange('OUT', undefined) };
+    expect(changed.lines).toBe(values.lines);
+    expect(entryPayload(changed).lines.map((line) => line.value)).toEqual(entryPayload(values).lines.map((line) => (line.mode === 'AMOUNT' ? -line.value : line.value)));
   });
 });

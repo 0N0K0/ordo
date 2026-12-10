@@ -154,52 +154,6 @@ export function equalShares(members: readonly { id: string }[], contextId: strin
   );
 }
 
-/**
- * Lines of an entry once some changed, links between them made the same on both sides: a line of the entry linked
- * (or unlinked) from another one gets (or loses) that link too, so that the split sent says it once and the same way
- * (a link between two lines of an entry is stored once, from either side: kept on one side only, it would come back).
- * @param {readonly LineValues[]} before Lines before the change.
- * @param {readonly LineValues[]} after Lines after it.
- * @returns {LineValues[]} Lines after it, their links between them on both sides.
- */
-export function symmetricLinks(before: readonly LineValues[], after: readonly LineValues[]): LineValues[] {
-  const own = new Set(after.map((line) => line.id).filter((id): id is string => id !== null));
-  const added = new Map<string, Set<string>>();
-  const removed = new Map<string, Set<string>>();
-  /**
-   * Notes a change of a link of another line of the entry.
-   * @param {Map<string, Set<string>>} changes Changes, by line.
-   * @param {string} line Line changed.
-   * @param {string} other Line linked or unlinked.
-   * @returns {void}
-   */
-  const note = (changes: Map<string, Set<string>>, line: string, other: string) => changes.set(line, new Set([...(changes.get(line) ?? []), other]));
-  // Read by id: a split may have hundreds of lines.
-  const beforeById = new Map(before.flatMap((item) => (item.id ? [[item.id, item] as const] : [])));
-  for (const line of after) {
-    if (!line.id) continue;
-    const previous = new Set((beforeById.get(line.id)?.linkedLineIds ?? []).filter((id) => own.has(id)));
-    const next = new Set(line.linkedLineIds.filter((id) => own.has(id)));
-    for (const id of next) if (!previous.has(id)) note(added, id, line.id);
-    for (const id of previous) if (!next.has(id)) note(removed, id, line.id);
-  }
-  return after.map((line) => {
-    if (!line.id || (!added.has(line.id) && !removed.has(line.id))) return line;
-    const gone = removed.get(line.id) ?? new Set<string>();
-    const linkedLineIds = [...new Set([...line.linkedLineIds.filter((id) => !gone.has(id)), ...(added.get(line.id) ?? [])])];
-    return { ...line, linkedLineIds, links: line.links.filter((link) => link.kind !== 'line' || !gone.has(link.id)) };
-  });
-}
-
-/**
- * Lines of an entry whose direction changes: those of its former direction follow it (their values, relative to it,
- * kept), those it had the other way keep theirs (a refund in a purchase stays money in): their relative value turns
- * round.
- * @param {readonly LineValues[]} lines Lines, values relative to the former direction.
- * @returns {LineValues[]} Lines, values relative to the new one.
- */
-export const linesForNewDirection = (lines: readonly LineValues[]): LineValues[] => lines.map((line) => (line.value < 0 ? { ...line, value: -line.value } : line));
-
 /** Entry found by the search of a link, with its lines. */
 export interface FoundEntry {
   id: string;

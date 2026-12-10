@@ -272,10 +272,8 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
                 onChange={(direction) =>
                   changeTogether(
                     directionChange(
-                      values,
                       direction as EntryValues['direction'],
                       settings?.treasuryPaymentMethods.find((item) => item.id === values.methodId),
-                      !entry,
                     ),
                   )
                 }
@@ -413,7 +411,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
                   onCommit={() => commit(['recurrence'])}
                   start={values.date}
                   others={realized}
-                  openExceptions={(rule, onApply) => openForecastExceptions({ rule, start: values.date, amount: values.amount, realized, onApply })}
+                  openExceptions={(rule, onApply) => openForecastExceptions({ rule, start: values.date, amount: values.amount, direction: values.direction, realized, onApply })}
                 />
               </>
             )}
