@@ -16,7 +16,7 @@ import { ClientContactForm, ClientDetailsForm, ClientServiceForm } from './Clien
 import { openContactForm } from './open-contact';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
-import { archiveEntry } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { useSlotSourceArchiving } from '../../calendar/api';
 import { EXTERNAL_LINK } from '../../../components/actions/link-props';

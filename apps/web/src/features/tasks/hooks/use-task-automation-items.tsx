@@ -45,7 +45,6 @@ export function useTaskAutomationItems(context: TaskContext | null): SettingsIte
   return {
     kind: 'TASK_AUTOMATION',
     shownIn: [taskAutomationsQueryKey],
-    labelField: 'Nom',
     labelPlaceholder: 'Démarrage, clôture des parents…',
     schema: taskAutomationSchema,
     extra: {

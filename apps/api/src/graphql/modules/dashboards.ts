@@ -1,3 +1,4 @@
+import { DASHBOARD_SECTIONS } from '@ordo/shared';
 import { done } from '../errors';
 import { prisma } from '../../db';
 import * as dashboards from '../../services/dashboards/dashboards';
@@ -6,11 +7,17 @@ import { builder } from '../builder';
 import { patchOf } from '../patch-input';
 import { reloaded } from '../reload';
 
+const SectionEnum = builder.enumType('DashboardSection', {
+  values: DASHBOARD_SECTIONS,
+  description: 'Where a dashboard is shown: general (page and projects), treasury page (treasury charts only), accounting documents page (invoicing charts only).',
+});
+
 builder.prismaObject('Dashboard', {
-  description: 'Dashboard of charts on the tasks, global or of a project tree.',
+  description: 'Dashboard of charts: general (of a project tree, or without project), of the treasury or of the accounting.',
   fields: (t) => ({
     id: t.exposeID('id'),
     projectId: t.exposeID('projectId', { nullable: true }),
+    section: t.field({ type: SectionEnum, resolve: (dashboard) => dashboard.section }),
     label: t.exposeString('label'),
     position: t.exposeInt('position'),
     charts: t.relation('charts', { query: { orderBy: BY_POSITION } }),
@@ -48,16 +55,17 @@ const ChartPatch = builder.inputType('DashboardChartPatch', {
 builder.queryFields((t) => ({
   dashboards: t.prismaField({
     type: ['Dashboard'],
-    description: 'Dashboards of a project, or the global ones.',
-    args: { projectId: t.arg.id() },
-    resolve: (query, _root, { projectId }) => prisma.dashboard.findMany({ ...query, where: { projectId: projectId ?? null }, orderBy: BY_POSITION }),
+    description: 'Dashboards of a section (general by default): of a project, or those without project.',
+    args: { section: t.arg({ type: SectionEnum, defaultValue: 'GENERAL' }), projectId: t.arg.id() },
+    resolve: (query, _root, { section, projectId }) => prisma.dashboard.findMany({ ...query, where: { section: section ?? 'GENERAL', projectId: projectId ?? null }, orderBy: BY_POSITION }),
   }),
 }));
 
 builder.mutationFields((t) => ({
   createDashboard: t.id({
-    args: { label: t.arg.string({ required: true }), projectId: t.arg.id() },
-    resolve: async (_root, { label, projectId }) => (await dashboards.createDashboard(label, projectId ?? null)).id,
+    description: 'Creates a dashboard at the end of its section (general by default); a treasury or accounting one has no project.',
+    args: { label: t.arg.string({ required: true }), projectId: t.arg.id(), section: t.arg({ type: SectionEnum, defaultValue: 'GENERAL' }) },
+    resolve: async (_root, { label, projectId, section }) => (await dashboards.createDashboard(label, projectId ?? null, section ?? 'GENERAL')).id,
   }),
   renameDashboard: t.boolean({
     args: { id: t.arg.id({ required: true }), label: t.arg.string({ required: true }) },
@@ -86,7 +94,7 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { id }) => (await dashboards.duplicateChart(id)).id,
   }),
   transferDashboardChart: t.id({
-    description: 'Moves a chart to another dashboard (or to the first one of a project, created if needed); returns that dashboard.',
+    description: 'Moves a chart to another dashboard whose section takes its sources (or to the first general one of a project, created if needed); returns that dashboard.',
     args: { id: t.arg.id({ required: true }), dashboardId: t.arg.id(), projectId: t.arg.id() },
     resolve: async (_root, { id, dashboardId, projectId }) => (await dashboards.transferChart(id, { dashboardId: dashboardId ?? null, projectId: projectId ?? null })).id,
   }),

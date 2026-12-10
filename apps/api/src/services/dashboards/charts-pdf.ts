@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { parseInput } from '../../graphql/errors';
 import { PDF_TEXT, PRINTED_LABEL_MAX, REPORT_MARGIN, reportHeadingSchema, type ReportFile, startReport, writeHeading } from '../core/pdf-report';
+import { reportIssuer } from '../accounting/company';
 
 const PNG_DATA_URL = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/;
 /** Most characters of the data URL of a chart image. */
@@ -29,7 +30,7 @@ type ChartsPdfInput = z.input<typeof chartsPdfSchema>;
  */
 export async function chartsPdf(input: ChartsPdfInput): Promise<ReportFile> {
   const data = parseInput(chartsPdfSchema, input);
-  const { doc, top, finish } = await startReport({ title: data.title, autoFirstPage: false });
+  const { doc, top, finish } = startReport({ title: data.title, issuer: await reportIssuer(), autoFirstPage: false });
 
   data.charts.forEach((chart, index) => {
     doc.addPage();

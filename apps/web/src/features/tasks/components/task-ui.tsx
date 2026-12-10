@@ -7,7 +7,8 @@ import { listSelectProps, itemSelectProps } from '../../../components/items/item
 import { CheckCircleIcon, CircleIcon, LockIcon, ProhibitIcon } from '@phosphor-icons/react';
 import { Link } from 'react-router';
 import { useTaskLink } from '../hooks/use-task-link';
-import { type Contributor, type Task, type TaskLabel, type TaskLabelKind } from '../api';
+import type { Contributor } from '../../people/api';
+import { type Task, type TaskLabel, type TaskLabelKind } from '../api';
 import { useTaskLabelItems, useTaskStatusItems } from '../hooks/use-label-items';
 import { itemCreator } from '../../../components/settings/create-settings-item';
 import { type TaskContext, taskNumber, taskNumbered } from '../hooks/use-task-context';

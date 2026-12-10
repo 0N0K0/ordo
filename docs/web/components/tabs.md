@@ -1,6 +1,6 @@
 # Onglets (composants web)
 
-Onglets de page, onglets des réglages, barre d’onglets triables (vues des tableaux, tableaux de bord, listes de courses) et hooks qui gardent l’onglet choisi dans l’adresse. Source : `apps/web/src/components/tabs/`.
+Onglets de page, onglets des réglages, barre d’onglets triables (vues des tableaux, tableaux de bord, listes d'achats) et hooks qui gardent l’onglet choisi dans l’adresse. Source : `apps/web/src/components/tabs/`.
 
 ## Principes
 
@@ -45,7 +45,7 @@ Utilisé par `accounting`, `alarms` (ses trois colonnes sur un écran étroit), 
 
 ## `SettingsTabs.tsx`
 
-- `SettingsTabs` — onglets des réglages d’une page, dans le panneau latéral des réglages (`PageSettings`, `app/layout/PageSettings.tsx`, voir [App](../app.md)) : une section à la fois. Props : `value`, `onChange`, `tabs` (`{ value, label, icon? }[]`), `keepMounted?` (défaut `true`), `children` (les panneaux).
+- `SettingsTabs` — onglets des réglages d’une page, dans le panneau latéral des réglages (`PageSettings`, `components/page/PageSettings.tsx`, voir [Structure des pages](page.md#réglages-et-jour-dune-page)) : une section à la fois. Props : `value`, `onChange`, `tabs` (`{ value, label, icon? }[]`), `keepMounted?` (défaut `true`), `children` (les panneaux).
 - `SettingsTabPanel({ value, children })` — panneau d’un onglet (`minWidth: 0`).
 
 Utilisé par `accounting`, `calendar`, `projects`.

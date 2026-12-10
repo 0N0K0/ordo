@@ -7,7 +7,7 @@ import { Group, Stack, Text, ThemeIcon } from '@mantine/core';
 
 import { EnvelopeSimpleIcon, PencilSimpleIcon, PlusIcon, SignatureIcon, TrashIcon } from '@phosphor-icons/react';
 
-import { archiveEntry } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';

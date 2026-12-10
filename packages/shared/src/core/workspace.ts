@@ -25,6 +25,9 @@ export const fileTooLarge = (name: string): string => `« ${name} » est trop lo
 export const MAX_PROJECT_DEPTH = 5;
 export const ICON_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'] as const;
 
+/** Refusal of the deletion of a client that has accounting documents (they keep it), told before by its dialog too. */
+export const CLIENT_WITH_DOCUMENTS = 'Ce client a des documents comptables : archivez-le plutôt.';
+
 /** Label of a project (not unique). */
 export const projectLabelSchema = requiredText();
 

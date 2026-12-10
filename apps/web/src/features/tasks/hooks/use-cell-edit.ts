@@ -1,7 +1,7 @@
 import { unarchived } from '../../../lib/archive';
 import type { TaskColumn } from '@ordo/shared';
 import { useEntityCellEdit } from '../../../components/data-table/selection/bulk-edit';
-import { notifyWithUndo, onMutationError, ON_ERROR } from '../../../lib/notify';
+import { notifyWithUndo, onMutationError, ON_ERROR } from '../../../components/feedback/notify';
 import { useBulkTaskMutations, useTasksData, useUpdateTask, type BulkChanges, type Task, type TaskInputValues } from '../api';
 import { useBulkUndo } from './use-bulk-undo';
 import { tasksLabel } from '../lib/bulk-label';

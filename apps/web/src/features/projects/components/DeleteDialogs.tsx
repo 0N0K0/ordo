@@ -1,10 +1,12 @@
-import { formCallbacks } from '../../../lib/form';
-import { Stack } from '@mantine/core';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
+import { Stack, Text } from '@mantine/core';
+import { CLIENT_WITH_DOCUMENTS } from '@ordo/shared';
+import { FormActions } from '../../../components/dialogs/FormActions';
 import { useState } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { CascadeChoice, DestructiveActions, DestructiveRisks, RiskList } from '../../../components/dialogs/DestructiveActions';
 import { TextSkeleton } from '../../../components/feedback/Skeletons';
-import { useDeleteClient, useDeleteProject, useProjectLosses, type Client, type Project, type ProjectLosses } from '../api';
+import { useClientDocumentCount, useDeleteClient, useDeleteProject, useProjectLosses, type Client, type Project, type ProjectLosses } from '../api';
 import { projectLossItems } from '../lib/project-losses';
 import { countWith } from '../../../lib/text';
 
@@ -49,7 +51,10 @@ interface DeleteClientDialogProps {
 
 /**
  * Client deletion confirmation, asking what to do with its projects; deleted along, what they take with them and what
- * leaves them is counted (the confirmation waits for the count).
+ * leaves them is counted (the confirmation waits for the count). Its accounting documents are counted first: a client
+ * that has some cannot be deleted, the dialog tells why (`CLIENT_WITH_DOCUMENTS`) and offers only to close it; while
+ * counting, a skeleton in place of its texts, « Annuler » shown and « Supprimer » disabled; a count that failed: the
+ * deletion offered as usual, the server refusing it then.
  * @param {DeleteClientDialogProps} props Component props.
  * @param {Client} props.client Client to delete.
  * @param {number} props.projectCount Number of its projects (archived included).
@@ -63,6 +68,7 @@ export function DeleteClientDialog({ client, projectCount, onDone }: DeleteClien
   // Counted once the projects are to be deleted with it.
   // Not counted again once the deletion runs or is done (the dialog closing).
   const losses = useProjectLosses(withProjects ? { clientId: client.id } : null, deleteClient.isPending || deleteClient.isSuccess);
+  const documents = useClientDocumentCount(client.id, deleteClient.isPending || deleteClient.isSuccess);
 
   /**
    * Deletes the client with the chosen mode.
@@ -75,15 +81,35 @@ export function DeleteClientDialog({ client, projectCount, onDone }: DeleteClien
     );
   };
 
+  if (documents.data) {
+    return (
+      <Stack gap="md">
+        <Text size="sm">{CLIENT_WITH_DOCUMENTS}</Text>
+        <Text size="sm">
+          Le client « {client.name} » ne peut pas être supprimé : {countWith(documents.data, 'document comptable', ['son', 'ses'], 'documents comptables')} {documents.data > 1 ? 'le gardent' : 'le garde'} (acheteur,
+          numéros). Archivé, il quitte les listes sans rien perdre.
+        </Text>
+        <FormActions submitLabel={null} onCancel={() => onDone(false)} cancelLabel="Fermer" />
+      </Stack>
+    );
+  }
+
   return (
     <Stack gap="md">
-      <DestructiveRisks>
-        Le client « {client.name} »{withProjects ? ` et ${countWith(projectCount, 'projet', ['son', 'ses'])} (avec leurs sous-projets) seront supprimés` : ' sera supprimé'}{' '}
-        définitivement. Pour le retirer de la liste sans perdre ses données, archivez-le plutôt.
-        {withProjects && <ProjectLossesRisk losses={losses} many={projectCount > 1} />}
-      </DestructiveRisks>
-      {projectCount > 0 && <CascadeChoice label={`Que faire de ${countWith(projectCount, 'projet', ['son', 'ses'])} ?`} keepLabel="Les conserver, sans client" value={mode} onChange={setMode} />}
-      <DestructiveActions onConfirm={handleConfirm} onCancel={() => onDone(false)} loading={deleteClient.isPending} disabled={losses.isLoading} />
+      {/* Its documents being counted: the texts wait, « Annuler » stays and « Supprimer » waits too. */}
+      {documents.isLoading ? (
+        <TextSkeleton lines={2} />
+      ) : (
+        <>
+          <DestructiveRisks>
+            Le client « {client.name} »{withProjects ? ` et ${countWith(projectCount, 'projet', ['son', 'ses'])} (avec leurs sous-projets) seront supprimés` : ' sera supprimé'}{' '}
+            définitivement. Pour le retirer de la liste sans perdre ses données, archivez-le plutôt.
+            {withProjects && <ProjectLossesRisk losses={losses} many={projectCount > 1} />}
+          </DestructiveRisks>
+          {projectCount > 0 && <CascadeChoice label={`Que faire de ${countWith(projectCount, 'projet', ['son', 'ses'])} ?`} keepLabel="Les conserver, sans client" value={mode} onChange={setMode} />}
+        </>
+      )}
+      <DestructiveActions onConfirm={handleConfirm} onCancel={() => onDone(false)} loading={deleteClient.isPending} disabled={losses.isLoading || documents.isLoading} />
     </Stack>
   );
 }

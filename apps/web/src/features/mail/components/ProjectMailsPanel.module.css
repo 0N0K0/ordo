@@ -11,7 +11,7 @@
     }
   }
 
-  /* Its columns and panes: those of the page Mails (MailPage.module.css). */
+  /* Its columns and panes: those of the page Mails (MailPanes.module.css). */
   .grid {
     @media (min-width: $mantine-breakpoint-xl) {
       /* Dimension */

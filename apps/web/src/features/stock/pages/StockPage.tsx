@@ -8,7 +8,7 @@ import { DataTable } from '../../../components/data-table/table/DataTable';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { PageTabs } from '../../../components/tabs/PageTabs';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import { useStockCounts, useStockItems } from '../api';
 import { MovementsTable } from '../components/MovementsTable';
 import { StockLocations } from '../components/StockLocations';
@@ -25,13 +25,13 @@ import { ShoppingUnits } from '../../shopping/components/ShoppingUnits';
 function CountsTable() {
   const { data: counts } = useStockCounts();
   const columns = useCountColumns();
-  const view = useDataView({ tableKey: 'stock-counts', getKey: (count) => count.id, columns, rows: counts ?? [], title: 'Inventaires' });
+  const view = useDataView({ tableKey: 'stock-counts', getKey: (count) => count.id, columns, rows: counts ?? [], title: 'Comptages' });
   return (
     <DataTable
       framed
       view={view}
       verticalSpacing="xs"
-      empty={<EmptyState compact icon={<ListChecksIcon aria-hidden />} message="Aucun inventaire : « Faire l’inventaire » depuis le stock." />}
+      empty={<EmptyState compact icon={<ListChecksIcon aria-hidden />} message="Aucun comptage : « Compter » depuis le stock." />}
       getKey={(count) => count.id}
       cells={() => ({})}
     />
@@ -63,8 +63,8 @@ function StockSettings() {
         <ColumnDefaults tableKey="stock-lots" columns={LOT_COLUMNS} label="Lots d’un article" />
         <ColumnDefaults tableKey="stock-movements" columns={MOVEMENT_COLUMNS} label="Mouvements" />
         <ColumnDefaults tableKey="stock-item-movements" columns={MOVEMENT_COLUMNS} label="Historique d’un article" />
-        <ColumnDefaults tableKey="stock-counts" columns={countColumns} label="Inventaires" />
-        <ColumnDefaults tableKey="stock-count" columns={countFormColumns} label="Faire l’inventaire" />
+        <ColumnDefaults tableKey="stock-counts" columns={countColumns} label="Comptages" />
+        <ColumnDefaults tableKey="stock-count" columns={countFormColumns} label="Comptage" />
       </Stack>
     </PageSettings>
   );
@@ -92,7 +92,7 @@ export function StockPage() {
             Mouvements
           </PageTabs.Tab>
           <PageTabs.Tab value="counts" leftSection={<ListChecksIcon aria-hidden />}>
-            Inventaires
+            Comptages
           </PageTabs.Tab>
         </PageTabs.List>
         <PageTabs.Panel value="stock">

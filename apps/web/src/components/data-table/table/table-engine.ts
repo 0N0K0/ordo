@@ -19,7 +19,7 @@ import {
 import { hasAvatar, itemRenderOption } from '../../items/item-look';
 import type { FilterFields } from '../../filters/FilterBuilder';
 import { NO_LABEL, sortRows, YES_LABEL, type ColumnChoice, type ColumnFilter, type DataColumn } from './data-table';
-import { currentWeek } from '../../../lib/week';
+import { currentWeek } from '../../../api/current-week';
 import { parisDay, monthOfDay, yearOfDay } from '../../../lib/dates';
 import * as fmt from '../../../lib/format';
 import { periodName, quarterName } from '../../../lib/periods';

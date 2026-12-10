@@ -18,7 +18,8 @@ import { ROW_ACTIONS_WIDTH, RowActions } from '../../../components/data-table/ce
 import { readOnlyCells } from '../../../components/data-table/table/data-table';
 import { archiveItemsAction, duplicateRowsAction, rowMenuEntry, type DuplicateOptions } from '../../../components/data-table/selection/selection-actions';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { archiveEntry, unarchived } from '../../../lib/archive';
+import { unarchived } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
 

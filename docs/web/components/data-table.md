@@ -255,7 +255,7 @@ Comportement interne notable :
 
 - `TableExport<R>` (interface) — `title`, `subtitle`, `columns` (affichées), `groups`, `grouped`.
 - `downloadTableCsv(table)` — CSV via `downloadCsv` (`lib/download`).
-- `downloadTablePdf(table)` — PDF via `postTablePdf` (`lib/download`, rendu par l’API).
+- `downloadTablePdf(table)` — PDF via `postTablePdf` (`api/exports`, rendu par l’API).
 
 ### `TableFooter.tsx`
 
@@ -325,7 +325,7 @@ Classes du tableau : `.scroller` (zone de défilement), `.table`, `.head`, `.hea
 
 ### `api.ts`
 
-- `ViewKind` (type) — ré-export GraphQL (tâches, routines, listes de courses, `TABLE`…).
+- `ViewKind` (type) — ré-export GraphQL (tâches, routines, listes d'achats, `TABLE`…).
 - `TaskViewRecord` (interface) — `id`, `label`, `config` (brut), `isDefault`, `position`.
 - `useTaskViews(projectId, kind?, tableKey?)` — requête `taskViews` (clé `['taskViews', kind, tableKey, projectId]`).
 - `fetchTaskViews(projectId, kind, tableKey)` — les vues d’une portée lues à l’API (la requête de `useTaskViews`) ; relues par « Réessayer » des premières vues (`useSavedViews`).
@@ -352,7 +352,7 @@ Classes du tableau : `.scroller` (zone de défilement), `.table`, `.head`, `.hea
 | `conditionFilter(field, operator, value?, id?)`                      | Filtre d’une seule condition (« closed est faux », « state dans OPEN »…). Utilisé par `routines`, `shopping`, `tasks`.                                                                                                                                                                                                                                                                                                                                                    |
 | `RowSelection` (interface)                                           | Lignes cochées : `isChecked`, `check(keys, on)`, `setChecked(keys)`, `keys` (lignes affichées).                                                                                                                                                                                                                                                                                                                                                                           |
 | `DataView<R>` (interface)                                            | Ce que rend `useDataView` : `tableKey`, `title`, `views`, `config`, `columns`, `shown`, `layout`, `newViewLayout` (disposition d’une nouvelle vue du tableau : « Colonnes des nouvelles vues » de l’espace, sinon celles de l’app ; « Colonnes par défaut » des options ; `null` tant qu’elles ne sont pas lues, ou si leur lecture échoue : le bouton est alors désactivé), `sorting`, `rows` (gardées et triées), `total` (avant recherche et filtre), `archivedToggle`, `groups`, `groupColumn`, `change`, `setLayout`, `setSorting`, `filterOpened` / `setFilterOpened`, `columnExtras(id)`, `keyOf`, `selection` / `setSelection`, `cellProps(columnId, key)`, `bulkLabel(columnId)`, `rowSelection`.                                           |
-| `useTableViews({ tableKey, projectId?, first?, ready? })`            | Vues enregistrées d’un tableau, lues avant ses lignes quand celles-ci dépendent de la vue (les événements listés avec les tâches) ; toute nouvelle vue part des colonnes du tableau dans l’espace (`useTableColumnDefaults`, lues avant qu’une vue soit créée). Paramètre d’adresse `<tableKey>-view`. Utilisé par `useDataView` et `tasks`.                                                                                                                                                                                                                     |
+| `useTableViews({ tableKey, projectId?, first?, ready? })`            | Vues enregistrées d’un tableau, lues avant ses lignes quand celles-ci dépendent de la vue (les évènements listés avec les tâches) ; toute nouvelle vue part des colonnes du tableau dans l’espace (`useTableColumnDefaults`, lues avant qu’une vue soit créée). Paramètre d’adresse `<tableKey>-view`. Utilisé par `useDataView` et `tasks`.                                                                                                                                                                                                                     |
 | `useDataView(options)`                                               | Le hook des tableaux (voir « Comment ça marche ») ; ses colonnes rendues proposent dans leurs filtres de mois les mois des lignes (`withMonthChoices`). Options : `tableKey`, `projectId?`, `columns`, `rows`, `title`, `first?`, `getKey?` (nécessaire pour la modification en masse), `bulkColumns?` (cellules propres hors colonnes, avec leur nom), `archived?(row)` et `archivedLabel?` (« Afficher les archivés » : l'interrupteur, partout, plutôt qu'une colonne ou des vues « Actifs / Archivés »), `alwaysKept?(row)` (ligne gardée quels que soient recherche et filtre : celle qu’on crée), `views?` (vues lues avant, `useTableViews`). |
 
 Internes : `BUDGET_KEY_VALUES` et `LEGACY_FILTER_VALUES` (anciennes valeurs « none » des filtres « Qui » et « Contexte » des tables `treasury-budgets`, `treasury-budget-report`, `treasury-budget-outside`, relues comme `ME_KEY`), `NEVER_ARCHIVED`.

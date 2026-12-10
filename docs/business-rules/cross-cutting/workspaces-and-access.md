@@ -1,6 +1,6 @@
 # Espaces de travail et accès
 
-Espaces professionnels et personnels, isolation des données par espace, partage entre espaces (abonnements, notifications), compte utilisateur, connexion, sessions et limites de tentatives. Sources : `apps/api/src/services/workspaces/workspaces.ts`, `apps/api/src/workspace-context.ts`, `apps/api/src/db.ts`, `apps/api/src/services/core/auth.ts`, `apps/api/src/auth/{session,crypto,rate-limit}.ts`, `apps/api/src/graphql/{builder,context}.ts`, `apps/api/src/{env,index,security-headers}.ts`, `apps/api/src/routes/http.ts`, `apps/api/src/graphql/modules/{auth,workspaces}.ts`, `apps/api/src/cli/create-user.ts`, `apps/api/src/services/calendar/{calendars,work-schedules,my-day-settings}.ts`, `packages/shared/src/core/{auth,password-rules,password-strength,workspace}.ts`.
+Espaces professionnels et personnels, isolation des données par espace, partage entre espaces (abonnements, notifications), compte utilisateur, connexion, sessions et limites de tentatives. Sources : `apps/api/src/services/workspaces/workspaces.ts`, `apps/api/src/workspace-context.ts`, `apps/api/src/db.ts`, `apps/api/src/services/account/{account,sessions}.ts`, `apps/api/src/auth/{crypto,rate-limit}.ts`, `apps/api/src/graphql/{builder,context}.ts`, `apps/api/src/{env,index,security-headers}.ts`, `apps/api/src/routes/http.ts`, `apps/api/src/graphql/modules/{auth,workspaces}.ts`, `apps/api/src/cli/create-user.ts`, `apps/api/src/services/calendar/{calendars,work-schedules,my-day-settings}.ts`, `packages/shared/src/core/{auth,password-rules,password-strength,workspace}.ts`.
 
 Voir aussi : [Personnes](people.md), [Erreurs](errors.md), [Tâches de fond](background-jobs.md), [Fonctionnalités : espaces](../../features/cross-cutting/workspaces.md), [Fonctionnalités : authentification](../../features/cross-cutting/auth.md).
 
@@ -15,7 +15,7 @@ Voir aussi : [Personnes](people.md), [Erreurs](errors.md), [Tâches de fond](bac
 
 ### Création, modification, suppression
 
-- Création : en dernier du sélecteur ; mise en place (`setUpWorkspace`) : un profil « Moi » pour chaque utilisateur, un premier agenda, les statuts de suivi des documents (PRO), les unités de courses par défaut (« pièce », « kg »…) si l'espace n'en a pas.
+- Création : en dernier du sélecteur ; mise en place (`setUpWorkspace`) : un profil « Moi » pour chaque utilisateur, un premier calendrier, les statuts de suivi des documents (PRO), les unités des achats par défaut (« pièce », « kg »…) si l'espace n'en a pas.
 - La mise en place est rejouée à chaque modification de l'espace (elle complète sans dupliquer).
 - Réglages de l'espace : notifications données quand un autre espace est ouvert (`MAILS` ; alarmes et rappels sonnent toujours, quel que soit l'espace ouvert), semaine (premier et dernier jours), colonnes de départ des vues de tâches, créneaux sans type (libellé, couleur, affichage).
 - Ordre : glisser-déposer dans le sélecteur (`moveWorkspace`).
@@ -24,21 +24,21 @@ Voir aussi : [Personnes](people.md), [Erreurs](errors.md), [Tâches de fond](bac
 
 ### Isolation des données
 
-- Chaque requête HTTP travaille dans **un** espace : celui de l'en-tête `x-ordo-workspace`, sinon du cookie `ordo_workspace`, sinon le premier espace (`workspaceMiddleware`). Le middleware passe avant l'authentification : il ne lit la session que s'il n'existe aucun espace (seul un utilisateur connecté en fait créer un).
+- Chaque requête HTTP travaille dans **un** espace : celui de l'en-tête `x-ordo-workspace`, sinon du cookie `ordo_workspace`, sinon le premier espace (`workspaceMiddleware`, `routes/http.ts`, qui demande l'espace au service `requestedWorkspace`). Le middleware passe avant l'authentification : il ne lit la session que s'il n'existe aucun espace (seul un utilisateur connecté en fait créer un).
 - Toutes les lignes, sauf `Workspace`, `User`, `Session`, `AuthToken`, `RateLimit`, `AlarmRing` (les sonneries de l’utilisateur, de tous ses espaces ; chacune garde l’espace de son élément et part avec lui), `Countdown` (ses minuteurs, de même) et `PushSubscription` (ses appareils, de même), appartiennent à un espace. Le client Prisma étendu (`apps/api/src/db.ts`) ajoute `workspaceId` à toutes les lectures, mises à jour et suppressions, et donne l'espace à toutes les créations (y compris imbriquées) ; l'espace d'une ligne ne change jamais. Une requête hors espace échoue (« No workspace… », erreur interne).
 - `unscopedPrisma` (sans limite) ne sert qu'aux espaces eux-mêmes, aux abonnements entre espaces, aux créneaux et types des autres espaces qu'une condition de créneaux cite (`otherWorkspaceSchedules`, `assertConditionSchedules`) et à la suppression d'un espace. Le SQL brut filtre lui-même par `currentWorkspaceId()`, sauf `archivedUnsubscribed` (`services/calendar/calendars.ts`), qui supprime exprès les abonnements des autres espaces à un calendrier ou à un type de créneaux archivé.
 - Les tâches de fond tournent espace par espace (`forEachWorkspace`), une erreur dans un espace n'arrêtant pas les autres.
 
 ### Partage entre espaces
 
-- **Agendas** : un espace peut afficher en lecture seule un agenda d'un autre espace (abonnement, `CalendarSubscription`, unique par agenda) ; on ne s'abonne pas à son propre agenda (« Ce calendrier appartient déjà à cet espace. »).
+- **Calendriers** : un espace peut afficher en lecture seule un calendrier d'un autre espace (abonnement, `CalendarSubscription`, unique par calendrier) ; on ne s'abonne pas à son propre calendrier (« Ce calendrier appartient déjà à cet espace. »).
 - **Créneaux** : un espace peut afficher en lecture seule un type de créneaux d'un autre espace, ou ses créneaux sans type (`WorkScheduleSubscription`, un abonnement par type et un seul aux créneaux sans type : index unique partiel ; s'abonner deux fois ne fait rien) ; pas ses propres créneaux (« Ces créneaux appartiennent déjà à cet espace. ») ; couleur et affichage réglables côté abonné. Une condition de créneaux de tâche ou de routine peut citer les créneaux et types d'un autre espace, abonné ou non ; elle note un tel type `ws:<espace>:<type | default>` (comme les abonnements).
 - **Notifications d'ailleurs** : les espaces non ouverts notifient toujours leurs alarmes et les rappels de leurs tâches, routines et évènements, et leurs nouveaux mails s'ils l'ont choisi (réglage de l'espace). Écran : voir [Espaces](../../features/cross-cutting/workspaces.md#notifications-dun-espace-fermé).
 - Supprimer l'espace source supprime ses abonnements (cascade).
 
 ## Compte et utilisateurs
 
-- Le compte est créé en ligne de commande (`npm run user:create`, `apps/api/src/cli/create-user.ts`) ; refusé s'il existe déjà un compte : « Un compte existe déjà. Ordo ne gère qu’une seule utilisatrice. ». Aucun écran d'inscription.
+- Le compte est créé en ligne de commande (`npm run user:create`, `apps/api/src/cli/create-user.ts`), par le service des comptes (`createAccount`, `services/account/account.ts`, le seul qui crée un compte : les données de démo aussi) : identifiant, email et mot de passe robuste vérifiés, mot de passe stocké haché, un profil « Moi » dans chaque espace ; refusé s'il existe déjà un compte : « Un compte existe déjà. Ordo ne gère qu’une seule utilisatrice. » (la ligne de commande le dit avant toute question, `hasAccount`) ; la vérification et la création se font sous un verrou de la base (`pg_advisory_xact_lock`, dans une transaction) : deux créations lancées ensemble font un seul compte, l'autre refusée. Un refus du service s'affiche en ligne de commande par son seul message. Aucun écran d'inscription.
 - Tous les espaces sont accessibles à tout utilisateur connecté ; il n'y a ni rôles ni permissions par espace dans le code actuel (le partage multi-utilisateur est prévu sur la branche `multi-user-sharing`).
 - Réglages d'un utilisateur dans un espace (`UserWorkspaceSettings`, une ligne par utilisateur et par espace, celle de « Ma journée ») : lus et écrits seulement par cet utilisateur, dans l'espace de la requête dont il est membre (il y a son profil « Moi ») ; sinon « Espace introuvable. » (voir [Ma journée](../activities/my-day.md#réglages)).
 - Identifiant : 3 à 32 caractères `[a-z0-9._-]`, en minuscules, unique ; email unique, en minuscules.

@@ -5,7 +5,7 @@ import { FormActions } from '../../../components/dialogs/FormActions';
 import { AmountInput } from '../../../components/inputs/AmountInput';
 import { DateField } from '../../../components/inputs/DateField';
 import { signedText } from '../../../components/money/signed-text';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import * as fmt from '../../../lib/format';
 import { useTreasuryMutations, type ForecastEntry, type ProjectionItem } from '../api';
 import type { LinkCandidate } from '../lib/lines';

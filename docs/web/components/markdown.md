@@ -47,10 +47,8 @@ Rendu GitHub Flavored Markdown (tableaux, listes de tâches, barré, liens autom
 
 Composants internes :
 
-- `MarkdownLink` : un lien « ?task=… » ouvre la tâche par-dessus la page courante (paramètre ajouté à l'URL) ; `/api/attachments/…` passe par `FileLink` de `features/files` (PDF et images dans la visionneuse, autres fichiers téléchargés) ; un chemin interne passe par le routeur ; un lien externe s'ouvre dans un nouvel onglet ;
+- `MarkdownLink` : un lien « ?task=… » ouvre la tâche par-dessus la page courante (paramètre ajouté à l'URL) ; `/api/attachments/…` passe par `FileLink` ([Fichiers](files.md#filelinktsx)) (PDF et images dans la visionneuse, autres fichiers téléchargés) ; un chemin interne passe par le routeur ; un lien externe s'ouvre dans un nouvel onglet ;
 - `MarkdownImage` : image à la largeur du texte, ouverte en grand au clic.
-
-Exception eslint connue : ce fichier importe `features/files` (une brique commune ne dépend normalement pas d'une feature).
 
 ## `remark-references.ts`
 

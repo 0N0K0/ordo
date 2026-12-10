@@ -3,6 +3,7 @@ import { TrashIcon, XIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ActionButton } from '../actions/ActionButton';
 import { DialogFooter } from './DialogFooter';
+import { focusUntouched } from './focus-untouched';
 
 interface DestructiveActionsProps {
   onConfirm: () => void;
@@ -13,7 +14,7 @@ interface DestructiveActionsProps {
   confirmLabel?: string;
   /** Icon before the confirmation label. Optional. Default = a trash. */
   confirmIcon?: ReactNode;
-  /** The confirmation waits for a choice of the dialog (a field still empty) or for what it loads; disabled when the dialog opens, it gets the focus once enabled. Optional. Default = false. */
+  /** The confirmation waits for a choice of the dialog (a field still empty) or for what it loads; disabled when the dialog opens, it gets the focus once enabled, unless the user moved it meanwhile. Optional. Default = false. */
   disabled?: boolean;
 }
 
@@ -25,12 +26,22 @@ interface DestructiveActionsProps {
  */
 export function DestructiveActions({ onConfirm, onCancel, loading = false, confirmLabel = 'Supprimer', confirmIcon = <TrashIcon aria-hidden />, disabled = false }: DestructiveActionsProps) {
   const group = useRef<HTMLDivElement>(null);
-  // Disabled at opening (what it waits for loads): the focus it could not take then, given once enabled.
+  // Disabled at opening (what it waits for loads): the focus it could not take then, given once enabled, unless the
+  // user moved it meanwhile (`focusUntouched`).
   const waiting = useRef(disabled);
+  // Where the focus was once the dialog opened (after its own first focus, the next frame).
+  const opening = useRef<Element | null | undefined>(undefined);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      opening.current = document.activeElement;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   useEffect(() => {
     if (!waiting.current || disabled) return;
     waiting.current = false;
-    group.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    const button = group.current?.querySelector<HTMLButtonElement>('button');
+    if (button && focusUntouched(document.activeElement, { body: document.body, dialog: button.closest('[role="dialog"]'), opening: opening.current })) button.focus();
   }, [disabled]);
   return (
     <DialogFooter>

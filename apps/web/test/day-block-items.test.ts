@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_RECURRENCE, scheduleSlotsOn, type PeriodTask } from '@ordo/shared';
+import type { Routine, RoutineOccurrence } from '../src/features/routines/api';
+import type { Task } from '../src/features/tasks/api';
+import { dayBlockRoutines, dayBlockTasks, routineBlockKey, taskBlockKey, taskDaysRange } from '../src/features/calendar/lib/day-block-items';
+
+// What the agenda places as blocks (`docs/features/activities/calendar.md`, « Ce que l’agenda affiche »):
+// the tasks looking for a day with their days, the days they read, the moments of the routines.
+
+/** Today: Monday 23 November 2026. */
+const TODAY = '2026-11-23';
+/** « Moi »: the contributor of the user. */
+const ME_ID = 'ann';
+const PRIORITIES = [{ id: 'high' }, { id: 'low' }];
+const NO_SLOTS = scheduleSlotsOn([]);
+
+/**
+ * A task of the test, open, of nobody: what `dayBlockTasks` reads, and the rest of its fields left out.
+ * @param {string} id Task.
+ * @param {Record<string, unknown>} [fields] Its fields. Optional.
+ * @returns {Task} Task.
+ */
+const task = (id: string, fields: Record<string, unknown> = {}): Task =>
+  ({
+    id,
+    assigneeIds: [],
+    effectiveMinDate: '2026-11-20',
+    startDate: null,
+    endDate: null,
+    dueDay: '2026-11-25',
+    closed: false,
+    archived: false,
+    duration: 30,
+    slotCondition: null,
+    hours: null,
+    priorityId: null,
+    position: 0,
+    blockedByIds: [],
+    ...fields,
+  }) as unknown as Task;
+
+/**
+ * Tasks placed from some tasks: their days, by task.
+ * @param {Task[]} tasks Tasks.
+ * @param {string | null} [meId] « Moi ». Optional. Default = ME_ID.
+ * @returns {Record<string, string[]>} Days, by task.
+ */
+const daysOf = (tasks: Task[], meId: string | null = ME_ID) =>
+  Object.fromEntries(dayBlockTasks({ tasks, priorities: PRIORITIES, meId, slotsOn: NO_SLOTS, today: TODAY }).map((placed) => [placed.item.itemId, placed.days.map((day) => day.day)]));
+
+/** « Horaires » of a task on Tuesdays 14:00–16:00. */
+const TUESDAY_AFTERNOONS = { cases: [{ start: null, rule: { ...DEFAULT_RECURRENCE, weekdays: [2] }, times: { allDay: false, ranges: [{ start: '14:00', end: '16:00' }] } }], exceptions: [] };
+
+describe('dayBlockTasks', () => {
+  it('a task with a « Durée » looks for a day from today (its « Ouverture » past) to its real « Échéance », its block keyed by the task', () => {
+    const [placed] = dayBlockTasks({ tasks: [task('t', { priorityId: 'low', position: 4, blockedByIds: ['b'] })], priorities: PRIORITIES, meId: ME_ID, slotsOn: NO_SLOTS, today: TODAY });
+    expect(placed.due).toBe(true);
+    expect(placed.days).toEqual([
+      { day: '2026-11-23', windows: null },
+      { day: '2026-11-24', windows: null },
+      { day: '2026-11-25', windows: null },
+    ]);
+    expect(placed.item).toEqual({ key: taskBlockKey('t'), kind: 'task', itemId: 't', assigneeIds: [], duration: 30, windows: null, priority: 1, position: 4, after: ['b'] });
+  });
+
+  it('those of « Moi » or of nobody; not those of others, nor any assigned one without « Moi »', () => {
+    const tasks = [task('nobody'), task('mine', { assigneeIds: [ME_ID, 'bob'] }), task('others', { assigneeIds: ['bob'] })];
+    expect(Object.keys(daysOf(tasks))).toEqual(['nobody', 'mine']);
+    expect(Object.keys(daysOf(tasks, null))).toEqual(['nobody']);
+  });
+
+  it('none without « Durée » nor range, nor closed, archived, finished or without dates', () => {
+    expect(
+      daysOf([
+        task('no-duration', { duration: null }),
+        task('closed', { closed: true }),
+        task('archived', { archived: true }),
+        task('finished', { endDate: '2026-11-22' }),
+        task('no-date', { effectiveMinDate: null, dueDay: null }),
+      ]),
+    ).toEqual({});
+  });
+
+  it('a range alone is enough; a day its range leaves no window is left out', () => {
+    const [placed] = dayBlockTasks({ tasks: [task('t', { duration: null, hours: TUESDAY_AFTERNOONS })], priorities: PRIORITIES, meId: ME_ID, slotsOn: NO_SLOTS, today: TODAY });
+    expect(placed.days).toEqual([{ day: '2026-11-24', windows: [{ start: 14 * 60, end: 16 * 60 }] }]);
+    expect(placed.item.duration).toBeNull();
+    // Its range on no day of its days: no day at all.
+    expect(daysOf([task('t', { hours: TUESDAY_AFTERNOONS, dueDay: '2026-11-23' })])).toEqual({});
+  });
+
+  it('a priority unknown or none: no rank', () => {
+    const items = dayBlockTasks({ tasks: [task('a', { priorityId: 'high' }), task('b', { priorityId: 'gone' }), task('c')], priorities: PRIORITIES, meId: ME_ID, slotsOn: NO_SLOTS, today: TODAY }).map(
+      (placed) => placed.item.priority,
+    );
+    expect(items).toEqual([0, null, null]);
+  });
+});
+
+describe('taskDaysRange', () => {
+  /**
+   * A task looking for a day on some days.
+   * @param {string[]} days Its days.
+   * @returns {PeriodTask} Task.
+   */
+  const looking = (days: string[]) => ({ due: true, days: days.map((day) => ({ day, windows: null })), item: {} }) as unknown as PeriodTask;
+
+  it('none without task', () => {
+    expect(taskDaysRange([], TODAY)).toBeNull();
+  });
+
+  it('from the day before today (its night) to the last day of the tasks', () => {
+    expect(taskDaysRange([looking(['2026-11-23', '2026-11-30']), looking(['2026-11-24', '2026-12-02']), looking(['2026-11-25'])], TODAY)).toEqual({ from: '2026-11-22', to: '2026-12-02' });
+  });
+});
+
+describe('dayBlockRoutines', () => {
+  /**
+   * A routine of the test, at the top level, of nobody, without condition.
+   * @param {string} id Routine.
+   * @param {Record<string, unknown>} [fields] Its fields. Optional.
+   * @returns {Routine} Routine.
+   */
+  const routine = (id: string, fields: Record<string, unknown> = {}): Routine =>
+    ({ id, parentId: null, archived: false, position: 0, slotCondition: null, cases: null, assigneeIds: [], priorityId: null, requiredIds: [], travelBefore: 0, travelAfter: 0, ...fields }) as unknown as Routine;
+
+  /**
+   * An occurrence of a routine on Tuesday 24 November 2026 (identified by the 23rd: moved), one moment 08:00–09:00 of 20 minutes.
+   * @param {string} routineId Routine.
+   * @param {Record<string, unknown>} [fields] Its fields. Optional.
+   * @param {Record<string, unknown>} [slot] Fields of its moment. Optional.
+   * @returns {RoutineOccurrence} Occurrence.
+   */
+  const occurrence = (routineId: string, fields: Record<string, unknown> = {}, slot: Record<string, unknown> = {}): RoutineOccurrence =>
+    ({
+      routineId,
+      date: '2026-11-23',
+      shownDate: '2026-11-24',
+      lastDate: '2026-11-24',
+      lateFrom: '2026-11-24T23:00:00.000Z',
+      archived: false,
+      cancelled: false,
+      slots: [{ index: 0, fromTime: '08:00', dueTime: '09:00', windows: [], endDays: 0, endTime: null, duration: 20, at: null, ...slot }],
+      ...fields,
+    }) as unknown as RoutineOccurrence;
+
+  /**
+   * Keys of the moments placed.
+   * @param {Routine[]} routines Routines.
+   * @param {RoutineOccurrence[]} occurrences Occurrences.
+   * @returns {string[]} Keys.
+   */
+  const keys = (routines: Routine[], occurrences: RoutineOccurrence[]) => dayBlockRoutines({ routines, occurrences, priorities: PRIORITIES }).map((entry) => entry.item.key);
+
+  it('each moment on the day its occurrence shows, keyed by the day that identifies it, with its window and what it reads of its routine', () => {
+    const routines = [routine('r', { priorityId: 'high', assigneeIds: [ME_ID], requiredIds: ['other'], travelBefore: 5, travelAfter: 10 })];
+    expect(dayBlockRoutines({ routines, occurrences: [occurrence('r')], priorities: PRIORITIES })).toEqual([
+      {
+        day: '2026-11-24',
+        item: {
+          key: routineBlockKey('r', '2026-11-23', 0),
+          kind: 'routine',
+          itemId: 'r',
+          assigneeIds: [ME_ID],
+          duration: 20,
+          windows: [{ start: 8 * 60, end: 9 * 60 }],
+          priority: 0,
+          position: 0,
+          after: ['other'],
+          travelBefore: 5,
+          travelAfter: 10,
+          travelWithin: false,
+          at: null,
+        },
+      },
+    ]);
+  });
+
+  it('leaves out the occurrences cancelled or archived, those of a routine unknown, and the moments without « Durée » nor hours', () => {
+    const routines = [routine('r')];
+    expect(keys(routines, [occurrence('r', { cancelled: true }), occurrence('r', { archived: true }), occurrence('gone')])).toEqual([]);
+    expect(keys(routines, [occurrence('r', {}, { duration: null, fromTime: null, dueTime: null })])).toEqual([]);
+    // Hours alone, or a « Durée » alone: placed.
+    expect(keys(routines, [occurrence('r', {}, { duration: null })])).toEqual([routineBlockKey('r', '2026-11-23', 0)]);
+    expect(keys(routines, [occurrence('r', {}, { fromTime: null, dueTime: null })])).toEqual([routineBlockKey('r', '2026-11-23', 0)]);
+  });
+
+  it('leaves out a parent routine (with a sub-routine not archived), not one whose sub-routines are all archived', () => {
+    const occurrences = [occurrence('parent'), occurrence('child'), occurrence('alone')];
+    expect(keys([routine('parent'), routine('child', { parentId: 'parent' }), routine('alone', { position: 1 })], occurrences)).toEqual([
+      routineBlockKey('child', '2026-11-23', 0),
+      routineBlockKey('alone', '2026-11-23', 0),
+    ]);
+    expect(keys([routine('parent'), routine('child', { parentId: 'parent', archived: true }), routine('alone', { position: 1 })], occurrences)).toHaveLength(3);
+  });
+
+  it('ranks the routines in their manual order (a sub-routine under its parent); its travel within the hours of its schedules with a condition', () => {
+    const routines = [routine('second', { position: 1 }), routine('first', { position: 0, slotCondition: { mode: 'IN' } }), routine('cased', { position: 2, cases: [{ condition: { mode: 'OUT' } }] })];
+    const items = dayBlockRoutines({ routines, occurrences: [occurrence('second'), occurrence('first'), occurrence('cased')], priorities: PRIORITIES }).map((entry) => [entry.item.itemId, entry.item.position, entry.item.travelWithin]);
+    expect(items).toEqual([
+      ['second', 1, false],
+      ['first', 0, true],
+      ['cased', 2, true],
+    ]);
+  });
+
+  it('a moment placed by hand: its minute in its range', () => {
+    const [entry] = dayBlockRoutines({ routines: [routine('r')], occurrences: [occurrence('r', {}, { at: '08:30' })], priorities: PRIORITIES });
+    expect(entry.item.at).toBe(8 * 60 + 30);
+  });
+});

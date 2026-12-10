@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { updateClientContact, updateClientDetails } from '../src/services/accounting/client-parties';
+import { updateClientContact } from '../src/services/accounting/client-parties';
+import { updateClientDetails } from '../src/services/projects/clients';
 import { updateCatalogItem } from '../src/services/accounting/catalog';
 import { updateCompanyProfile } from '../src/services/accounting/company';
 import { updateDocument } from '../src/services/accounting/accounting-documents';

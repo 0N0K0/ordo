@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import { createRequire } from 'node:module';
-import { ensureWorkspace, meContributorId, updateWorkspace, workspaceMiddleware } from '../src/services/workspaces/workspaces';
+import { ensureWorkspace, updateWorkspace } from '../src/services/workspaces/workspaces';
+import { meContributorId } from '../src/services/people/contributors';
+import { workspaceMiddleware } from '../src/routes/http';
 import { currentWorkspaceId, hasWorkspace } from '../src/workspace-context';
 import { schema } from '../src/graphql/schema';
 import type { Context } from '../src/graphql/context';
@@ -28,8 +30,8 @@ vi.mock('../src/db', async (importOriginal) => ({
   },
 }));
 
-vi.mock('../src/services/core/auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/services/core/auth')>()),
+vi.mock('../src/services/account/account', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/services/account/account')>()),
   login: () => Promise.resolve({ id: 'user', username: 'tom', email: 'tom@example.org' }),
 }));
 
@@ -37,8 +39,8 @@ vi.mock('../src/services/core/delegate', () => ({
   modelDelegate: (model: string, client: object = fake.client) => Reflect.get(client, model),
 }));
 
-vi.mock('../src/auth/session', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/auth/session')>()),
+vi.mock('../src/services/account/sessions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/services/account/sessions')>()),
   getSession: () => {
     session.reads += 1;
     return Promise.resolve(session.signedIn ? { id: 'session', userId: 'user' } : null);
@@ -211,6 +213,15 @@ describe('updateWorkspace: a professional workspace made personal', () => {
   it('the same kind given again: not set up again', async () => {
     await updateWorkspace('pro', { kind: 'PRO' });
     expect(sent(counter.queries, 'shoppingUnit', 'count')).toEqual([]);
+  });
+
+  it('a kind changed: written and set up again in one transaction, under the lock of the creation; a label alone takes neither', async () => {
+    await updateWorkspace('pro', { label: 'Atelier' });
+    expect(transactions.count).toBe(0);
+    expect(sent(counter.queries, '$raw', '$executeRaw')).toEqual([]);
+    await updateWorkspace('pro', { kind: 'PERSO' });
+    expect(transactions.count).toBe(1);
+    expect(sent(counter.queries, '$raw', '$executeRaw')).toHaveLength(1);
   });
 
   it('a kind alone made personal: the kind written alone, its label kept, set up again', async () => {

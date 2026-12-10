@@ -11,7 +11,7 @@ import { shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput } 
 
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCachedItem } from '../../../api/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 

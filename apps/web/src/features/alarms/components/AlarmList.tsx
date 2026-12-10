@@ -9,7 +9,7 @@ import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { EditToggle } from '../../../components/actions/EditToggle';
 import { Link } from 'react-router';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { alarmTarget, describeAlarm, nextRing } from '../lib/alarm-labels';
 import { toAlarmInput } from '../lib/alarm-input';

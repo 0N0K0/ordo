@@ -1,7 +1,5 @@
-import { useActiveWorkspace } from '../../features/workspaces/api';
-
 /** Option of a select of people. */
-interface PersonChoice {
+export interface PersonChoice {
   value: string;
   label: string;
 }
@@ -70,6 +68,21 @@ export function relationWords(perso: boolean): RelationWords {
       { noun, many: relationNoun(perso, true), the: 'la relation', a: 'une relation', to: 'à la relation', new: 'Nouvelle relation', none: 'Aucune relation.', feminine: true };
 }
 
+/** Words of the whole of the contributors: the team in a pro workspace, the household in a personal one. */
+export interface TeamWords {
+  /** « Équipe » / « Foyer ». */
+  noun: string;
+  /** « de l’équipe » / « du foyer ». */
+  of: string;
+}
+
+/**
+ * Words of the whole of the contributors: « Équipe » in a pro workspace, « Foyer » in a personal one.
+ * @param {boolean} perso A personal workspace.
+ * @returns {TeamWords} Words.
+ */
+export const teamWords = (perso: boolean): TeamWords => (perso ? { noun: 'Foyer', of: 'du foyer' } : { noun: 'Équipe', of: 'de l’équipe' });
+
 /**
  * Options of a select of people, grouped: « Contributeurs », then « Relations » in a pro workspace or « Proches » in a
  * personal one; an empty group left out.
@@ -83,13 +96,4 @@ export function peopleOptions(contributors: PersonChoice[], relations: PersonCho
     { group: 'Contributeurs', items: contributors },
     { group: relationNoun(perso, true), items: relations },
   ].filter((group) => group.items.length > 0);
-}
-
-/**
- * The options builder of the people selects (peopleOptions), with the labels of the active workspace.
- * @returns {(contributors: PersonChoice[], relations: PersonChoice[]) => PeopleGroup[]} Builder.
- */
-export function usePeopleOptions(): (contributors: PersonChoice[], relations: PersonChoice[]) => PeopleGroup[] {
-  const { perso } = useActiveWorkspace();
-  return (contributors, relations) => peopleOptions(contributors, relations, perso);
 }

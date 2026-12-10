@@ -4,7 +4,7 @@ import { done } from '../errors';
 import { taskDoability, type TaskDoability } from '../../services/tasks/task-doability';
 import { prisma } from '../../db';
 import { storeAttachment, attachmentUrl } from '../../services/core/attachments';
-import * as contributors from '../../services/projects/contributors';
+import * as contributors from '../../services/people/contributors';
 import * as milestones from '../../services/tasks/milestones';
 import * as sprints from '../../services/tasks/sprints';
 import { iconUrl } from '../../services/core/icons';
@@ -16,7 +16,6 @@ import { effectiveTaskOf, loadTaskInheritance } from '../../services/tasks/task-
 import { FieldOriginRef, InheritSourceEnum, TaskInheritableFieldEnum } from '../inheritance-fields';
 import type { Context } from '../context';
 import { perRequest } from '../batch';
-import * as workspaces from '../../services/workspaces/workspaces';
 import { BY_POSITION } from '../../services/core/ordering';
 import { TaskTransferResult, transferResult } from '../removed-links';
 import { builder, type InputFields } from '../builder';
@@ -24,7 +23,7 @@ import { labelMutations, labelObject } from '../label-inputs';
 import { relationIds } from '../relation-fields';
 import { linkedDocumentsInputFields } from '../document-fields';
 import { isMember } from '../../services/people/members';
-import { contributorDetails, CONTRIBUTOR_LINK_SELECT } from '../../services/people/contributor-links';
+import { contributorDetails, CONTRIBUTOR_LINK_SELECT, keptPersonDetails } from '../../services/people/contributor-links';
 import { reloaded } from '../reload';
 import { locationInputFields } from '../located-fields';
 import { ItemLinkInput, ItemLinkRef } from '../link-fields';
@@ -89,6 +88,14 @@ builder.prismaObject('Contributor', {
       description: "[{ label, number }]: its own as a member, its relation's, its contact's; none otherwise.",
       select: CONTRIBUTOR_LINK_SELECT,
       resolve: (contributor) => contributorDetails(contributor).phones,
+    }),
+    keptDetails: t.field({
+      type: 'JSON',
+      nullable: true,
+      description:
+        'Linked to nothing: the details kept on its row (a former member), given to the relation or the contact it is linked to next: { birthDate, birthdayReminders (count), emails (addresses), phones (numbers) }; none otherwise.',
+      select: CONTRIBUTOR_LINK_SELECT,
+      resolve: (contributor) => keptPersonDetails(contributor),
     }),
   }),
 });
@@ -224,14 +231,6 @@ builder.prismaObject('TaskView', {
     config: t.expose('config', { type: 'JSON' }),
     isDefault: t.exposeBoolean('isDefault'),
     position: t.exposeInt('position'),
-  }),
-});
-
-builder.prismaObject('TaskComment', {
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    body: t.exposeString('body'),
-    createdAt: t.expose('createdAt', { type: 'DateTime' }),
   }),
 });
 
@@ -402,7 +401,6 @@ builder.prismaObject('Task', {
       select: { timeEntries: { where: { duration: { not: null } }, select: { duration: true, _count: { select: { tasks: true } } } } },
       resolve: (task) => Math.round(sumOf(task.timeEntries, (entry) => (entry.duration ?? 0) / Math.max(1, entry._count.tasks))),
     }),
-    comments: t.relation('comments', { query: { orderBy: { createdAt: 'asc' } } }),
   }),
 });
 
@@ -586,7 +584,7 @@ builder.queryFields((t) => ({
     description: 'Open tasks and whether they can be done now (Paris time): opened, allowed by their hours and their slot condition, kept by no event of their people; else why not.',
     // Still accepted so that an app installed before Paris time was read on the server keeps working until it updates.
     args: { utcOffset: t.arg.int({ required: false, deprecationReason: 'Ignored: doability is read in Paris time.' }) },
-    resolve: async (_root, _args, ctx) => taskDoability(ctx.session ? await workspaces.meContributorId(ctx.session.userId) : null),
+    resolve: async (_root, _args, ctx) => taskDoability(ctx.session ? await contributors.meContributorId(ctx.session.userId) : null),
   }),
   taskViews: t.prismaField({
     type: ['TaskView'],
@@ -786,20 +784,6 @@ builder.mutationFields((t) => ({
   removeTaskRelation: t.boolean({
     args: { taskId: t.arg.id({ required: true }), otherId: t.arg.id({ required: true }) },
     resolve: (_root, { taskId, otherId }) => done(tasks.removeTaskRelation(taskId, otherId)),
-  }),
-  addTaskComment: t.prismaField({
-    type: 'TaskComment',
-    args: { taskId: t.arg.id({ required: true }), body: t.arg.string({ required: true }) },
-    resolve: async (query, _root, { taskId, body }) => reloaded(prisma.taskComment, query, tasks.addComment(taskId, body)),
-  }),
-  updateTaskComment: t.prismaField({
-    type: 'TaskComment',
-    args: { id: t.arg.id({ required: true }), body: t.arg.string({ required: true }) },
-    resolve: async (query, _root, { id, body }) => reloaded(prisma.taskComment, query, tasks.updateComment(id, body)),
-  }),
-  deleteTaskComment: t.boolean({
-    args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(tasks.deleteComment(id)),
   }),
 
   createContributor: t.prismaField({

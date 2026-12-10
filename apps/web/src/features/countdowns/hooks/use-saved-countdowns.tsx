@@ -6,7 +6,7 @@ import { RingtoneSelect } from '../../../components/inputs/RingtoneSelect';
 import { itemMutations } from '../../../components/settings/settings-api';
 import type { SettingsItemKind } from '../../../components/settings/SettingsItemForm';
 import { unarchived } from '../../../lib/archive';
-import { toastCallbacks } from '../../../lib/notify';
+import { toastCallbacks } from '../../../components/feedback/notify';
 import { useWorkspaces } from '../../workspaces/api';
 import { savedCountdownsQueryKey, useCountdownMutations, useSavedCountdownMutations, useSavedCountdowns, type DeadTimeOutput, type SavedCountdown } from '../api';
 import { countdownItemInput, countdownStartedMessage, timerLabel, type CountdownItem } from '../lib/countdowns';
@@ -98,7 +98,6 @@ export function useSavedCountdownItems(): SettingsItemKind<SavedCountdown, Saved
   return {
     kind: 'SAVED_COUNTDOWN',
     shownIn: [savedCountdownsQueryKey],
-    labelField: 'Nom',
     labelPlaceholder: 'Œufs durs, lessive, lave-vaisselle…',
     schema: savedCountdownFormSchema,
     extra: {

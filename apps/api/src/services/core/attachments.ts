@@ -1,6 +1,6 @@
 import { clipText, fileTooLarge, MAX_ATTACHMENT_BYTES, safeFilename, UNNAMED_FILE } from '@ordo/shared';
 import { prisma } from '../../db';
-import type { Attachment } from '../../generated/prisma/client';
+import type { Attachment, Prisma } from '../../generated/prisma/client';
 import { clientError } from '../../graphql/errors';
 
 /** Types shown in place (images in markdown); every other file is downloaded. */
@@ -112,6 +112,26 @@ export async function storeAttachment(file: File, owner: { accountingDocumentId?
   if (file.size > MAX_ATTACHMENT_BYTES) throw clientError('BAD_USER_INPUT', fileTooLarge(file.name));
   // eslint-disable-next-line no-restricted-syntax -- storeAttachment itself.
   return prisma.attachment.create({ data: { ...attachmentData(file.name, Buffer.from(await file.arrayBuffer())), ...owner } });
+}
+
+/**
+ * Stores a file fetched from elsewhere, not uploaded (an attachment of a mail copied from its server), as any stored
+ * file (`attachmentData`: its name made safe, its type by its first bytes), with its owner; its size is not checked
+ * (what the server holds is kept whole), a file without name gets `UNNAMED_FILE`. In a transaction or not.
+ * @param {string | null | undefined} name File name.
+ * @param {Buffer} content Content.
+ * @param {{ mailMessageId: string, contentId: string | null }} owner Mail copy it belongs to, and its Content-ID (an image shown in its text).
+ * @param {Prisma.TransactionClient} [client] Client or transaction. Optional. Default = the client of the workspace.
+ * @returns {Promise<{ id: string, filename: string }>} Stored file (its content not read back).
+ */
+export function storeFetchedFile(
+  name: string | null | undefined,
+  content: Buffer,
+  owner: { mailMessageId: string; contentId: string | null },
+  client: Prisma.TransactionClient = prisma,
+): Promise<{ id: string; filename: string }> {
+  // eslint-disable-next-line no-restricted-syntax -- storeFetchedFile itself.
+  return client.attachment.create({ data: { ...attachmentData(name || UNNAMED_FILE, content), ...owner }, select: { id: true, filename: true } });
 }
 
 /**

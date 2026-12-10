@@ -1,4 +1,4 @@
-import { ON_ERROR, toastCallbacks } from '../../../lib/notify';
+import { ON_ERROR, toastCallbacks } from '../../../components/feedback/notify';
 import type { SaveCallbacks } from '../../../components/recurrence/undoable-save';
 import { useTreasuryMutations, type ForecastEntry, type TreasuryEntry } from '../api';
 import { entryPatch } from '../lib/entry-patch';

@@ -1,6 +1,6 @@
 import { TreasuryColumnDefaults } from './TreasuryColumnDefaults';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
-import { toastCallbacks } from '../../../lib/notify';
+import { toastCallbacks } from '../../../components/feedback/notify';
 import { SettingsList } from '../../../components/settings/SettingsList';
 import { ListSkeleton } from '../../../components/feedback/Skeletons';
 import { SimpleGrid, Stack } from '@mantine/core';

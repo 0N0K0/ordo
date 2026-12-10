@@ -5,7 +5,7 @@ import { PAGES } from '../../../app/pages';
 import { BackLink } from '../../../components/page/BackLink';
 import { PageHeader } from '../../../components/page/PageHeader';
 import { SettingsList } from '../../../components/settings/SettingsList';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useTaskAutomationMutations, useTaskAutomations, type TaskAutomation } from '../api/automations';
 import { useTaskAutomationItems } from '../hooks/use-task-automation-items';
 import { useTaskContext } from '../hooks/use-task-context';

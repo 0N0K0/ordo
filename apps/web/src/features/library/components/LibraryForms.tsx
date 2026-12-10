@@ -1,7 +1,7 @@
 import { Button, FileButton, Group, Stack, Text, TextInput } from '@mantine/core';
 import { UploadSimpleIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { notifySuccess } from '../../../lib/notify';
+import { notifySuccess } from '../../../components/feedback/notify';
 import { useLibraryMutations, type DocumentFolder, type LibraryDocument } from '../api';
 import { treeOptions, treeSelectProps } from '../../../components/tree/tree-select';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';

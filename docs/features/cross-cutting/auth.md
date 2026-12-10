@@ -1,6 +1,6 @@
 # Connexion et mot de passe
 
-Pages hors de l’application : connexion, mot de passe oublié, nouveau mot de passe, confirmation d’une nouvelle adresse email ; et les gardes qui protègent les pages. Code web : `apps/web/src/features/auth/` (voir [Connexion, code web](../../web/features/cross-cutting/auth.md)) ; API : `apps/api/src/services/core/auth.ts`, `apps/api/src/graphql/modules/auth.ts` ; règles : [Espaces et accès](../../business-rules/cross-cutting/workspaces-and-access.md).
+Pages hors de l’application : connexion, mot de passe oublié, nouveau mot de passe, confirmation d’une nouvelle adresse email ; et les gardes qui protègent les pages. Code web : `apps/web/src/features/auth/` (voir [Connexion, code web](../../web/features/cross-cutting/auth.md)) ; API : `apps/api/src/services/account/{account,sessions}.ts`, `apps/api/src/graphql/modules/auth.ts` ; règles : [Espaces et accès](../../business-rules/cross-cutting/workspaces-and-access.md).
 
 ## Mise en page
 

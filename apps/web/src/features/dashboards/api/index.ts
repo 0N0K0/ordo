@@ -1,5 +1,5 @@
 import { tasksQueryKey } from '../../tasks/api';
-import { joinedKey } from '@ordo/shared';
+import { joinedKey, type DashboardSection } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { moveToIndex, useInvalidatingMutation } from '../../../api/mutation';
 import { patchedById, replacedById } from '../../../lib/sets';
@@ -60,10 +60,11 @@ graphql(`
 `);
 
 const DashboardsDocument = graphql(`
-  query Dashboards($projectId: ID) {
-    dashboards(projectId: $projectId) {
+  query Dashboards($section: DashboardSection!, $projectId: ID) {
+    dashboards(section: $section, projectId: $projectId) {
       id
       projectId
+      section
       archived
       label
       position
@@ -75,8 +76,8 @@ const DashboardsDocument = graphql(`
 `);
 
 const CreateDashboard = graphql(`
-  mutation CreateDashboard($label: String!, $projectId: ID) {
-    createDashboard(label: $label, projectId: $projectId)
+  mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {
+    createDashboard(label: $label, projectId: $projectId, section: $section)
   }
 `);
 const RenameDashboard = graphql(`
@@ -127,13 +128,20 @@ const MoveChart = graphql(`
   }
 `);
 
+/** Dashboards a board shows: a section, and in the general one a project (or none). */
+export interface DashboardsScope {
+  section: DashboardSection;
+  /** Project of the dashboards (general section only), or null. */
+  projectId: string | null;
+}
+
 /**
- * Dashboards of a project, or the global ones, with their charts.
- * @param {string | null} projectId Project, or null.
+ * Dashboards of a section (of a project, or without project), with their charts.
+ * @param {DashboardsScope} scope Section and project.
  * @returns {UseQueryResult} Query state.
  */
-export function useDashboards(projectId: string | null) {
-  return useQuery({ queryKey: [...dashboardsKey, projectId], queryFn: async () => (await execute(DashboardsDocument, { projectId })).dashboards });
+export function useDashboards({ section, projectId }: DashboardsScope) {
+  return useQuery({ queryKey: [...dashboardsKey, section, projectId], queryFn: async () => (await execute(DashboardsDocument, { section, projectId })).dashboards });
 }
 
 /**
@@ -157,7 +165,7 @@ interface ChartValues {
  */
 export function useDashboardMutations() {
   return {
-    create: useDashboardMutation(async (variables: { label: string; projectId: string | null }) => (await execute(CreateDashboard, variables)).createDashboard),
+    create: useDashboardMutation(async (variables: { label: string } & DashboardsScope) => (await execute(CreateDashboard, variables)).createDashboard),
     rename: useDashboardMutation(async (variables: { id: string; label: string }) => (await execute(RenameDashboard, variables)).renameDashboard),
     remove: useDashboardMutation(async (id: string) => (await execute(DeleteDashboard, { id })).deleteDashboard),
     move: useMoveDashboard(),

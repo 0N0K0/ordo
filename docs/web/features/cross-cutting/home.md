@@ -8,13 +8,13 @@ Tous les fichiers de `apps/web/src/features/home/` : la page d’accueil, ses ca
 
 `HomePage()` : route `/` (index de `AppLayout`) ; son « aujourd’hui » (`useToday`) change tout seul à minuit. En-tête « Bonjour … » avec « Nouveau client » (PRO) et « Nouveau projet » (`useEntityActions`), tuiles `StatTile`, puis la grille triable des cartes (`SortableGrid` de `components/dnd`, 1 / 2 / 3 colonnes, nouvel ordre par `arrayMove`). Ordre gardé par `useLocalStorage` `ordo.home.cards` ; bouton « Disposition par défaut ».
 
-Internes : `CardId`, `DEFAULT_ORDER` (`tasks`, `routines`, `agenda`, `chrono`, `shopping`, `billing`, `quotes`, `treasury`, `mail`, `time`), `PRO_CARDS` (`billing`, `quotes`). Données : `useMyTodayTasks`, `useWeekTime`, `useAccountingDocuments`, `useImportedDocuments` + `billingSummary`, `useTreasuryProjection` sur 90 jours + `balanceIn30Days`, `useMailAccounts`, `useUnreadMailCount`.
+Internes : `CardId`, `DEFAULT_ORDER` (`tasks`, `routines`, `agenda`, `chrono`, `shopping`, `billing`, `quotes`, `treasury`, `mail`, `time`), `PRO_CARDS` (`billing`, `quotes`). Données : `useMyTodayTasks`, `useWeekTime`, `useBillingSummary` (facturation, [code web](../finances/accounting.md#hooksuse-billing-summaryts)), `useReceivables` (trésorerie ; tuile « À encaisser » : `receivable` et `lateTotal`, `failed` sur `isError`), tous deux non lus en PERSO (`enabled` = `!perso`), `useTreasuryProjection` sur 90 jours + `balanceIn30Days`, `useMailAccounts`, `useUnreadMailCount`.
 
 ## `components/`
 
 ### `components/HomeCard.tsx`
 
-- `HomeCard({ title, icon, to?, linkLabel = 'Tout voir', loading?, note?, children })` : carte (titre, icône, lien, note sous le titre, squelette `ListSkeleton`) ; dans la grille, affiche la poignée lue par `useGridHandle` (`components/dnd/grid-handle`). Utilisé par toutes les cartes.
+- `HomeCard({ title, icon, to?, linkLabel = 'Tout voir', loading?, failed?, note?, children })` : carte (titre, icône, lien, note sous le titre, squelette `ListSkeleton` ; `failed` : `ErrorAlert` « Chargement impossible. » à la place du contenu) ; dans la grille, affiche la poignée lue par `useGridHandle` (`components/dnd/grid-handle`). Utilisé par toutes les cartes.
 - `CardFigure({ label, value, color? })` : petit chiffre d’une carte. Utilisé par `TasksCard`… (`WorkCards`, `LifeCards`, `FinanceCards`).
 - Tout retard de l’accueil est en orange, la couleur de retard commune (`LATE_COLOR`, `LateBadge` de `components/feedback`) : indices des tuiles, tâches, routines, factures et prochaines échéances de trésorerie.
 
@@ -34,13 +34,13 @@ Utilisés par `WorkCards`, `LifeCards`, `FinanceCards`, `MailCard`. `Home.module
 
 ### `components/LifeCards.tsx`
 
-- `RoutinesCard({ today })` : « Routines » : vue par défaut de la page des routines (`useDefaultTableView('routines')`, colonnes `useRoutineColumns`, `useViewRows` sans les archivées, `viewList`), lien `viewPath` ; sans vue, « Routines du jour » : routines `due` ou `late` (`currentRoutineState`, `doable` de `useRoutineColumns`), triées ; note `viewNote` ; « Reporter au lendemain » seulement avec `movableOccurrence` ; `RoutineDoneToggles`, `WaitingIcon` (`waitingFor`), `LateBadge`, horaires du prochain moment à faire (`scheduleOf`, `windowText`, `windowOf` : aussi pour le tri ; relus chaque minute, `useNow`), « Reporter au lendemain » (`usePostponeRoutine`).
+- `RoutinesCard({ today })` : « Routines » : vue par défaut de la page des routines (`useDefaultTableView('routines')`, colonnes `useRoutineColumns`, `useViewRows` sans les archivées, `viewList`), lien `viewPath` ; sans vue, « Routines du jour » : routines `due` ou `late` (`currentRoutineState` : une routine due l'est même quand ses créneaux ou ses assignés ne le permettent pas à cet instant), triées ; note `viewNote` ; « Reporter au lendemain » seulement avec `movableOccurrence` ; `RoutineDoneToggles`, `WaitingIcon` (`waitingFor`), `LateBadge`, horaires du prochain moment à faire (`scheduleOf`, `windowText`, `windowOf` : aussi pour le tri ; relus chaque minute, `useNow`), « Reporter au lendemain » (`usePostponeRoutine`).
 - `ShoppingCard()` : « Achats » : produits manquants (`useShoppingData`), listes ouvertes (`useShoppingLists`, `leftToBuy`).
 
 ### `components/FinanceCards.tsx`
 
-- `BillingCard({ summary, today })` : « Facturation » : chiffres de `BillingSummary` et factures en retard (`useOverdueInvoices`).
-- `QuotesCard({ summary, today })` : « Devis en attente » (`summary.pendingQuotes`, `fmt.daysAgo`).
+- `BillingCard({ summary, failed, today })` : « Facturation » : chiffres de `BillingSummary` (facturation) et factures en retard (`useOverdueInvoices` : la liste de « À relancer », `LateBadge` sur `payableOn`) ; `failed` (ou la liste non lue) : « Chargement impossible. ».
+- `QuotesCard({ summary, failed, today })` : « Devis en attente » (`summary.pendingQuotes`, `fmt.daysAgo`) ; `failed` : « Chargement impossible. ».
 - `TreasuryCard({ projection, today })` : « Trésorerie » : aujourd’hui, à 30 jours (`balanceIn30Days`), point bas sur 3 mois, `Sparkline`, mouvements prévus dans les 30 jours (non `ACTUAL`, non archivés) avec `SignedAmount`.
 
 ### `components/ChronoCard.tsx`
@@ -73,6 +73,4 @@ Utilisés par `WorkCards`, `LifeCards`, `FinanceCards`, `MailCard`. `Home.module
 | `ViewItem<T>`, `viewList(view, keyOf)`        | Lignes d’une vue (`ViewRows`) en éléments de `HomeList` (`key`, `group`, `row` ; une ligne de plusieurs groupes dans chacun), avec les titres de groupes quand la vue regroupe. | `RoutinesCard` |
 | `IN_30_DAYS`                                  | Libellé « Dans 30 jours ».                                                                                                                                                                                                              | `HomePage`, `TreasuryCard`              |
 | `balanceIn30Days(series, today)`              | Dernier point de la projection à J+30 au plus tard.                                                                                                                                                                                     | `HomePage`, `TreasuryCard`              |
-| `BillingSummary`                              | Reste dû, en retard (montant et nombre), CA HT du mois et de l’année, devis en attente (et total HT), brouillons.                                                                                                                       | `HomePage`, `FinanceCards`              |
-| `billingSummary(documents, today, imported?)` | Calcul du résumé : archivés exclus ; brouillons comptés à part ; devis en attente = catégorie de suivi `SENT` ; avoirs en négatif ; documents importés (hors devis) comptés dans le CA ; devis triés du plus ancien envoi.              | `HomePage`                              |
 | `WeekTime`                                    | Secondes du jour, de la semaine, et par projet (décroissant).                                                                                                                                                                           | `HomePage`, `TimeCard`                  |

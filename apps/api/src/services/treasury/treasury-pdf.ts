@@ -30,7 +30,8 @@ import { prisma } from '../../db';
 import { BY_POSITION } from '../core/ordering';
 import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { accountBalances } from './treasury';
-import { issuerName, PDF_TABLE, PDF_TEXT, REPORT_MARGIN, startReport, writeHeading } from '../core/pdf-report';
+import { PDF_TABLE, PDF_TEXT, REPORT_MARGIN, startReport, writeHeading } from '../core/pdf-report';
+import { issuerName, reportIssuer } from '../accounting/company';
 import { decimalCents, fromDecimal } from '../core/decimal';
 import { ID_ONLY, idsOf } from '../core/relations';
 
@@ -191,8 +192,9 @@ export async function treasuryStatementPdf(input: StatementInput): Promise<{ fil
   const linked = linkedEntryTotals(entries.map(linkableEntry));
 
   const several = accounts.length > 1;
-  const { doc, top, finish } = await startReport({
+  const { doc, top, finish } = startReport({
     title: `Relevé du ${printedDay(from)} au ${printedDay(to)}`,
+    issuer: await reportIssuer(),
     filename: `Relevé ${several ? 'trésorerie' : accounts[0].label} du ${from} au ${to}`,
   });
 

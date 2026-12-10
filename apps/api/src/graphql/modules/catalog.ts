@@ -10,7 +10,7 @@ import { LineKindEnum, UnitEnum } from './accounting-documents';
 import { fromDecimal } from '../../services/core/decimal';
 
 builder.prismaObject('CatalogItem', {
-  description: 'Product or service of the catalogue: default fields of a document line.',
+  description: 'Item or service of the catalogue: default fields of a document line.',
   fields: (t) => ({
     id: t.exposeID('id'),
     kind: t.field({ type: LineKindEnum, resolve: (item) => item.kind }),

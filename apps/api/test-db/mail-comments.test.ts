@@ -71,7 +71,7 @@ const inWorkspace = <T>(fn: () => Promise<T>): Promise<T> => runInWorkspace(work
  * Message-IDs of the mails that still have comments.
  * @returns {Promise<string[]>} Message-IDs, sorted.
  */
-const commented = async () => (await inWorkspace(() => prisma.comment.findMany({ select: { mailMessageId: true } }))).map((comment) => comment.mailMessageId!).sort();
+const commented = async () => (await inWorkspace(() => prisma.comment.findMany({ select: { mailHeaderId: true } }))).map((comment) => comment.mailHeaderId!).sort();
 
 beforeEach(async () => {
   workspace = await freshWorkspace();
@@ -97,7 +97,7 @@ beforeEach(async () => {
   const label = 'Boîte des tests de commentaires';
   accountId = (await inWorkspace(async () => (await prisma.mailAccount.findFirst({ where: { label } })) ?? prisma.mailAccount.create({ data: { label, email: 'moi@example.org', ...connection } }))).id;
   await inWorkspace(async () => {
-    await prisma.comment.createMany({ data: [{ body: 'Un', mailMessageId: 'one@example.org' }, { body: 'Deux', mailMessageId: 'two@example.org' }] });
+    await prisma.comment.createMany({ data: [{ body: 'Un', mailHeaderId: 'one@example.org' }, { body: 'Deux', mailHeaderId: 'two@example.org' }] });
   });
 });
 
@@ -106,7 +106,7 @@ describe('commentaires d’un mail', () => {
     await expect(inWorkspace(() => assertMailAt({ accountId, folder: 'INBOX', uid: 1 }, 'one@example.org'))).resolves.toBeUndefined();
     await expect(inWorkspace(() => assertMailAt({ accountId, folder: 'INBOX', uid: 1 }, 'two@example.org'))).rejects.toThrow('Élément introuvable.');
     await expect(inWorkspace(() => assertMailAt({ accountId, folder: 'INBOX', uid: 9 }, 'one@example.org'))).rejects.toThrow('Élément introuvable.');
-    await expect(inWorkspace(() => addComment('MAIL', 'one@example.org', 'Trois'))).resolves.toMatchObject({ mailMessageId: 'one@example.org' });
+    await expect(inWorkspace(() => addComment('MAIL', 'one@example.org', 'Trois'))).resolves.toMatchObject({ mailHeaderId: 'one@example.org' });
   });
 
   it('keeps them while the mail is only in the trash', async () => {

@@ -2,7 +2,7 @@ import { Stack, Text } from '@mantine/core';
 import { newSheetMultiplierSchema } from '@ordo/shared';
 import { CookingPotIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { notifyInfo, notifySuccess, onMutationError } from '../../../lib/notify';
+import { notifyInfo, notifySuccess, onMutationError } from '../../../components/feedback/notify';
 import { useSheetMutations } from '../api';
 import { countOf, plural } from '../../../lib/text';
 import { FormActions } from '../../../components/dialogs/FormActions';

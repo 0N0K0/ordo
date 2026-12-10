@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_LABEL_COLOR, sumOf } from '@ordo/shared';
+import { sumOf } from '@ordo/shared';
 import { prisma } from '../src/db';
 import { createUnit, deleteUnit, setItemPurchased, unitUsage, updateUnit } from '../src/services/shopping/shopping';
 import { addPurchase, createStockItem } from '../src/services/shopping/stock';
@@ -68,7 +68,7 @@ describe('achat décoché', () => {
 
 describe('unités', () => {
   it('renames, counts and removes a unit of every row that points to it', async () => {
-    const unit = await inWorkspace(() => createUnit({ label: 'sachet', color: DEFAULT_LABEL_COLOR }));
+    const unit = await inWorkspace(() => createUnit({ label: 'sachet' }));
     await inWorkspace(async () => {
       const baseList = await prisma.shoppingBaseList.create({ data: { label: 'Courses' } });
       await prisma.shoppingProduct.create({ data: { baseListId: baseList.id, label: 'Thé', unitId: unit.id } });
@@ -104,7 +104,7 @@ describe('unités', () => {
 
   it('refuses a unit of another workspace, or none', async () => {
     const { id: otherId, kind } = await workspaceOf('PERSO', 'Maison');
-    const elsewhere = await runInWorkspace({ id: otherId, kind }, async () => (await prisma.shoppingUnit.findFirst()) ?? createUnit({ label: 'bocal', color: DEFAULT_LABEL_COLOR }));
+    const elsewhere = await runInWorkspace({ id: otherId, kind }, async () => (await prisma.shoppingUnit.findFirst()) ?? createUnit({ label: 'bocal' }));
     const item = (unitId: string) => ({ productId: null, label: 'Riz', categoryId: null, unitId, locationId: null, note: null, perishable: false, memberIds: [], relationIds: [], quantity: null, expiresAt: null });
     await expect(inWorkspace(() => createStockItem(item(elsewhere.id)))).rejects.toThrow('Unité introuvable.');
     await expect(inWorkspace(() => createStockItem(item('missing')))).rejects.toThrow('Unité introuvable.');

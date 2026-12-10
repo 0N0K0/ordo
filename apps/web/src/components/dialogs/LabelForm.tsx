@@ -1,6 +1,6 @@
 import { Stack } from '@mantine/core';
 import { z } from 'zod';
-import { showFormError } from '../../lib/form';
+import { showFormError } from '../feedback/form-feedback';
 import { useAppForm } from '../../hooks/use-app-form';
 import { useAsyncAction } from '../../hooks/use-async-action';
 import { FormActions } from './FormActions';

@@ -94,7 +94,7 @@ Mots des rappels, les mêmes dans l'éditeur et là où ils sont dits :
 
 ## Libellé
 
-- `LabelField` (`LabelField.tsx`) : champ du libellé d'un formulaire (« Libellé » par défaut, « Nom » d'une personne, d'un client, d'un minuteur), requis par défaut, le même dans tous les formulaires : **fixe en haut du panneau latéral** pendant que le reste du formulaire défile (dans `StickyTop`, voir [Panneaux](panels.md)). Props de `TextInput`, et `sticky` (défaut vrai ; faux : le libellé d'une page, d'une ligne de liste ou d'un jeu de données). Fixe seulement dans son parent : placé dans une ligne (`Group`), il défile avec elle. eslint interdit un `TextInput` « Libellé » écrit à la main.
+- `LabelField` (`LabelField.tsx`) : champ du libellé d'un formulaire (« Libellé » par défaut, « Nom » d'une personne, d'un client), requis par défaut, le même dans tous les formulaires : **fixe en haut du panneau latéral** pendant que le reste du formulaire défile (dans `StickyTop`, voir [Panneaux](panels.md)). Props de `TextInput`, et `sticky` (défaut vrai ; faux : le libellé d'une page, d'une ligne de liste ou d'un jeu de données). Fixe seulement dans son parent : placé dans une ligne (`Group`), il défile avec elle. eslint interdit un `TextInput` « Libellé » écrit à la main.
 - `LabelFieldProps` (interface) : props de `LabelField`.
 
 ## Couleur, icône, liens, groupe de contrôles
@@ -113,7 +113,7 @@ Interrupteur d'un réglage ou d'un mode (un état des données, même dans un en
 
 ## Dates et périodes
 
-Aujourd'hui (« Aujourd’hui » et le jour mis en avant dans le calendrier) est le jour à Paris dans chacun d'eux, quel que soit le fuseau du navigateur (`parisToday`, `parisTodayDays`). Un seul champ par rôle, partout (gardes eslint : `DatePickerInput`, `DateInput`, `DateTimePicker`, `MonthPickerInput` et `DatePicker` de Mantine ne s'importent que dans ces briques et `app/theme.ts` ; une période n'est pas deux `DateField` / `DateTimeField` étalés d'une borne `{...range.start}`). Chaque sélecteur met en avant le jour du jour dans son calendrier (`highlightToday`) et offre « Aujourd’hui » à côté (« Ce mois-ci » pour un mois), sauf quand ce jour ne peut pas être choisi ; les semaines commencent le lundi (`WeekDatesProvider`). Validation inchangée : au blur (à la fermeture du calendrier pour une période), messages des schémas, `END_AFTER_START` pour une fin avant le début.
+Aujourd'hui (« Aujourd’hui » et le jour mis en avant dans le calendrier) est le jour à Paris dans chacun d'eux, quel que soit le fuseau du navigateur (`parisToday`, `parisTodayDays`). Un seul champ par rôle, partout (gardes eslint : `DatePickerInput`, `DateInput`, `DateTimePicker`, `MonthPickerInput` et `DatePicker` de Mantine ne s'importent que dans ces briques, `PeriodPicker` (`components/page`, avec `MonthPicker` et `YearPicker`) et `app/theme.ts` ; une période n'est pas deux `DateField` / `DateTimeField` étalés d'une borne `{...range.start}`). Chaque sélecteur met en avant le jour du jour dans son calendrier (`highlightToday`) et offre « Aujourd’hui » à côté (« Ce mois-ci » pour un mois), sauf quand ce jour ne peut pas être choisi ; les semaines commencent le lundi (`WeekDatesProvider`). Validation inchangée : au blur (à la fermeture du calendrier pour une période), messages des schémas, `END_AFTER_START` pour une fin avant le début.
 
 ### `DateField`
 

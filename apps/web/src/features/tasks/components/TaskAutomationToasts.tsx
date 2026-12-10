@@ -2,7 +2,7 @@ import { TASK_AUTOMATIONS_EXTENSION, taskAutomationMessage, type TaskAutomationR
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { onResponseExtensions } from '../../../api/graphql-client';
-import { notifyWarning, notifyWithUndo } from '../../../lib/notify';
+import { notifyWarning, notifyWithUndo } from '../../../components/feedback/notify';
 import { tasksQueryKey } from '../../../api/query-keys';
 import { useBulkUndo } from '../hooks/use-bulk-undo';
 

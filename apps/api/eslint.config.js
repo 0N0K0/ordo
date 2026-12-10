@@ -251,7 +251,7 @@ const API_SYNTAX_RULES = [
     // await findOrNotFound(…); await prisma.x.delete(…): two queries for one deletion.
     selector:
       "ExpressionStatement[expression.argument.callee.name=/^(assertExists|findOrNotFound|orNotFound)$/] + ExpressionStatement[expression.argument.callee.property.name=/^(delete|deleteMany)$/]",
-    message: 'Utiliser deleteOrNotFound(prisma.x, id, « X ») (services/core/lookup) : supprimé, ou « X introuvable. », en une requête.',
+    message: 'Utiliser deleteOrNotFound(prisma.x.deleteMany({ where: { id } }), « X ») (services/core/lookup) : supprimé, ou « X introuvable. », en une requête.',
   },
   {
     // The saved record read again by hand for the answer of a mutation.
@@ -275,6 +275,16 @@ const API_SYNTAX_RULES = [
   {
     selector: 'TSAsExpression > TSNeverKeyword.typeAnnotation',
     message: 'Utiliser unchecked(value) (graphql/unchecked) : le seul forçage de type d’une entrée GraphQL vers un service.',
+  },
+  {
+    // { where: { id }, data: { position } }: the write of a row's position.
+    selector: "ObjectExpression:has(> Property[key.name='where'][value.properties.length=1][value.properties.0.key.name='id']):has(> Property[key.name='data'][value.properties.length=1][value.properties.0.key.name='position'])",
+    message: 'Utiliser atPosition(id, position) (services/core/ordering).',
+  },
+  {
+    // { where: { id: { in: ids } }, data: { archivedAt } }: the archive of rows on their own.
+    selector: "ObjectExpression:has(> Property[key.name='where'][value.properties.length=1][value.properties.0.key.name='id'][value.properties.0.value.properties.length=1][value.properties.0.value.properties.0.key.name='in']):has(> Property[key.name='data'][value.properties.0.key.name='archivedAt'])",
+    message: 'Utiliser archivedRows(ids, archivedAt) ou archivedOnTheirOwn(ids, archivedAt) (services/core/archive).',
   },
 ];
 
@@ -319,7 +329,7 @@ const FIXTURE_SYNTAX_RULES = [
   {
     // A row of the demo written by hand (through the client or `modelDelegate`) skips the checks of its service.
     selector:
-      "CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|upsert)$/]:matches([callee.object.property.name=/^(calendarEvent|calendarEventException|routine|routineCheck|alarm|task|taskComment|taskBlock|project|client|contributor|milestone|sprint|timeEntry|workSchedule|calendar|dashboard|dashboardChart|treasuryEntry|accountingDocument|documentReminder)$/], [callee.object.callee.name='modelDelegate'][callee.object.arguments.0.value=/^(calendarEvent|calendarEventException|routine|routineCheck|alarm|task|taskComment|taskBlock|project|client|contributor|milestone|sprint|timeEntry|workSchedule|calendar|dashboard|dashboardChart|treasuryEntry|accountingDocument|documentReminder)$/])",
+      "CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|upsert)$/]:matches([callee.object.property.name=/^(calendarEvent|calendarEventException|routine|routineCheck|alarm|task|taskBlock|project|client|contributor|milestone|sprint|timeEntry|workSchedule|calendar|dashboard|dashboardChart|treasuryEntry|accountingDocument|documentReminder)$/], [callee.object.callee.name='modelDelegate'][callee.object.arguments.0.value=/^(calendarEvent|calendarEventException|routine|routineCheck|alarm|task|taskBlock|project|client|contributor|milestone|sprint|timeEntry|workSchedule|calendar|dashboard|dashboardChart|treasuryEntry|accountingDocument|documentReminder)$/])",
     message:
       'Passer par le service du domaine ou par une fabrique (fixtures/factories : projectFactory, taskFactory, timeEntryFactory, workScheduleFactory, calendarEventFactory, routineFactory, alarmFactory) : la donnée passe par ses contrôles.',
   },
@@ -338,8 +348,38 @@ const SERVICE_LAYERS = {
   message: "Un service ne dépend ni de GraphQL (sauf graphql/errors), ni des routes HTTP, ni de la ligne de commande : déplacer le code partagé dans services/.",
 };
 
-// The GraphQL resolvers and the HTTP routes read and call the services: every write of the database goes through a
-// service, where its rules are checked.
+// services/core holds the bricks shared by the domains (archiving, ordering, attachments, PDF template…): it depends on
+// no domain; what it needs of one comes as a parameter (models of rows, issuer of a report…), or the code goes to that
+// domain.
+const CORE_NO_DOMAIN = {
+  group: ['../[a-z]*', '../[a-z]*/**', '!../core', '!../core/**', '**/services/[a-z]*', '**/services/[a-z]*/**', '!**/services/core', '!**/services/core/**'],
+  message: "services/core ne dépend d'aucun domaine : recevoir ce qu'il faut du domaine en paramètre, ou ranger le code dans services/<domaine>.",
+};
+
+// auth/ (hashes, tokens, limits of attempts) and mail/ (the mails of the app itself) are layers under the services: they
+// depend on no service nor on what calls the services (GraphQL apart from its errors, routes, command line).
+const UNDER_SERVICES = {
+  group: ['**/services', '**/services/**', ...SERVICE_LAYERS.group],
+  message: "auth/ et mail/ sont sous les services : ils n'importent ni un service, ni GraphQL (sauf graphql/errors), ni les routes, ni la ligne de commande.",
+};
+
+// The session of a request is read by its callers (GraphQL, routes): a service of another domain than the account is
+// given what it needs of it.
+const SESSION_READ_BY_CALLERS = {
+  group: ['**/account/sessions'],
+  importNames: ['getSession'],
+  message: 'Un service ne lit pas la session : son appelant (GraphQL, une route) lui donne ce qu’il en faut (ex. requestedWorkspace).',
+};
+
+// services/core holds no domain, the account apart: the hashes, tokens and limits (auth/) and the mails of the app
+// (mail/) serve the account (services/account).
+const CORE_NO_ACCOUNT_LAYERS = {
+  group: ['**/auth/*', '**/src/mail/*', '../../mail/*'],
+  message: "services/core n'utilise ni auth/ ni mail/ : le compte, ses sessions et ses mails sont dans services/account.",
+};
+
+// The GraphQL resolvers, the HTTP routes, the command line and auth/ read and call the services: every write of the
+// database goes through a service, where its rules are checked.
 const NO_WRITE_OUTSIDE_SERVICES = {
   // Read on the names of the clients (prisma, unscopedPrisma, tx): a client under another name is not seen.
   selector: [
@@ -347,8 +387,81 @@ const NO_WRITE_OUTSIDE_SERVICES = {
     "CallExpression[callee.property.name=/^\\$executeRaw/][callee.object.name=/^(prisma|unscopedPrisma|tx)$/]",
     "TaggedTemplateExpression[tag.property.name=/^\\$executeRaw/][tag.object.name=/^(prisma|unscopedPrisma|tx)$/]",
   ].join(', '),
-  message: 'Écrire en base dans un service (services/<domaine>) : GraphQL et les routes appellent le service, qui vérifie les règles.',
+  message: 'Écrire en base dans un service (services/<domaine>) : GraphQL, les routes, la ligne de commande et auth/ appellent le service, qui vérifie les règles.',
 };
+
+// services/core never types the delegate of a model with a write: the domain that owns the rows gives their write.
+const CORE_NO_WRITE_DELEGATE = {
+  selector: ':matches(TSMethodSignature, TSPropertySignature)[key.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/]',
+  message: "services/core n'écrit pas une table d'un domaine par son nom : recevoir l'écriture de ses lignes du domaine (ArchiveWrite, PositionWrite, CascadeRows, OccurrenceRowStore, SettingsListRows, LabelRows, TreeListRows, TreeItemRows).",
+};
+
+// services/core writes only its own tables (comments, attachments, images, places): a write of another table through
+// the client goes to the domain of that table, which gives it to core.
+const CORE_WRITES_OWN_TABLES = {
+  selector:
+    "CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx|client)$/][callee.object.property.name!=/^(comment|attachment|icon|place)$/]",
+  message: "services/core n'écrit que ses tables (commentaires, pièces jointes, images, lieux) : recevoir l'écriture des lignes d'un domaine de ce domaine (ArchiveWrite, PositionWrite, CascadeRows, OccurrenceRowStore, SettingsListRows, LabelRows, TreeListRows, TreeItemRows).",
+};
+
+// A notion is written by the services of its domain, the other domains call them: the people (a contributor by
+// services/people, a client by services/projects, a contact of a client by services/accounting, a relation by
+// services/treasury), a workspace by services/workspaces, the units of the shopping by services/shopping, the
+// accounting documents and the imported documents by services/accounting, the settlements by services/treasury.
+const DOMAIN_WRITERS = {
+  contributor: 'people',
+  client: 'projects',
+  clientContact: 'accounting',
+  treasuryRelation: 'treasury',
+  workspace: 'workspaces',
+  shoppingUnit: 'shopping',
+  accountingDocument: 'accounting',
+  importedDocument: 'accounting',
+  treasuryAllocation: 'treasury',
+};
+
+// services/github reads the tasks, their tags, their milestones and sprints and their comments, and writes them through
+// the services of their domain (services/tasks: task-github.ts, task-labels.ts, milestones.ts, sprints.ts;
+// services/core/comments.ts).
+const GITHUB_WRITES_THROUGH = {
+  task: 'tasks',
+  taskTag: 'tasks',
+  milestone: 'tasks',
+  sprint: 'tasks',
+  comment: 'core/comments.ts',
+};
+
+/** Domains that write one of the models of `DOMAIN_WRITERS`. */
+const WRITING_DOMAINS = [...new Set(Object.values(DOMAIN_WRITERS))];
+
+/**
+ * Rules refusing the writes of models, each sent to the service that writes it.
+ * @param {Record<string, string>} writers Model → its service, under services/.
+ * @returns {object[]} no-restricted-syntax rules.
+ */
+const writesRefused = (writers) =>
+  Object.entries(writers).map(([model, owner]) => ({
+    selector: `CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx)$/][callee.object.property.name='${model}']`,
+    message: `Appeler le service de son domaine, services/${owner} : une notion est écrite par les services de son domaine.`,
+  }));
+
+/**
+ * Rules refusing the writes of the models of other domains than the file's.
+ * @param {string | null} domain Domain of the file, or none (a domain that owns none of these models).
+ * @returns {object[]} no-restricted-syntax rules.
+ */
+const domainWritesOf = (domain) => writesRefused(Object.fromEntries(Object.entries(DOMAIN_WRITERS).filter(([, owner]) => owner !== domain)));
+
+/**
+ * Block of the services of a domain: the base rules and the refusal of the writes of the models of the others.
+ * @param {string | null} domain Domain, or none: the services of every other domain.
+ * @returns {object} Config block.
+ */
+const domainWritesBlock = (domain) => ({
+  files: [domain ? `src/services/${domain}/**/*.ts` : 'src/services/**/*.ts'],
+  ignores: domain ? [] : [`src/services/{${[...WRITING_DOMAINS, 'library'].join(',')}}/**`],
+  rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(domain)] },
+});
 
 export default defineConfig([
   globalIgnores(['dist', 'src/generated', 'prisma/migrations']),
@@ -390,11 +503,39 @@ export default defineConfig([
   },
   {
     files: ['src/services/**/*.ts'],
+    ignores: ['src/services/account/**'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS, SESSION_READ_BY_CALLERS] }] },
+  },
+  {
+    files: ['src/services/account/**/*.ts'],
     rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS] }] },
   },
   {
-    files: ['src/graphql/**/*.ts', 'src/routes/**/*.ts'],
+    files: ['src/services/core/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, SERVICE_LAYERS, CORE_NO_DOMAIN, CORE_NO_ACCOUNT_LAYERS, SESSION_READ_BY_CALLERS] }] },
+  },
+  {
+    files: ['src/auth/**/*.ts', 'src/mail/**/*.ts'],
+    rules: { 'no-restricted-imports': ['error', { patterns: [NO_WEB_CODE, UNDER_SERVICES] }] },
+  },
+  {
+    // The command line and the layer under the services (auth/) do not write either: they call the service.
+    files: ['src/graphql/**/*.ts', 'src/routes/**/*.ts', 'src/cli/**/*.ts', 'src/auth/**/*.ts'],
     rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, NO_WRITE_OUTSIDE_SERVICES] },
+  },
+  domainWritesBlock(null),
+  ...WRITING_DOMAINS.map(domainWritesBlock),
+  {
+    // services/github writes the tasks, their tags, milestones, sprints and comments through their domain.
+    files: ['src/services/github/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(null), ...writesRefused(GITHUB_WRITES_THROUGH)] },
+  },
+  {
+    // services/core writes no table of a domain: the domain gives the write of its rows (ArchiveWrite, PositionWrite,
+    // CascadeRows, OccurrenceRowStore, SettingsListRows, LabelRows, TreeListRows, TreeItemRows, the deletion counted by
+    // deleteOrNotFound).
+    files: ['src/services/core/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(null), CORE_NO_WRITE_DELEGATE, CORE_WRITES_OWN_TABLES] },
   },
   {
     // The documents library, to be rewritten entirely: not brought in line.

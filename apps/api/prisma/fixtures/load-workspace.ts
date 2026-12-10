@@ -2,9 +2,10 @@ import { addDays, monthOfDay, occurrenceDates, occurrenceKey, parisInstant, time
 import { prisma } from '../../src/db';
 import type { Place } from '../../src/generated/prisma/client';
 import { postponeCalendarEvent, setEventCalledOff, updateCalendarEvent } from '../../src/services/calendar/calendar-events';
+import { addComment } from '../../src/services/core/comments';
 import { savePlace } from '../../src/services/core/geo';
 import { setClientArchived } from '../../src/services/projects/clients';
-import { createContributor, freeHandle, setProjectContributors, updateContributor } from '../../src/services/projects/contributors';
+import { createContributor, ensureMeContributor, freeHandle, meContributorId, setProjectContributors, updateContributor } from '../../src/services/people/contributors';
 import { projectCategories } from '../../src/services/projects/project-categories';
 import { projectStatuses } from '../../src/services/projects/project-statuses';
 import { setProjectArchived, setProjectFavorite } from '../../src/services/projects/projects';
@@ -13,12 +14,11 @@ import { LATEST_CHECKS, loadScheduleContext } from '../../src/services/routines/
 import { createMilestone } from '../../src/services/tasks/milestones';
 import { createSprint } from '../../src/services/tasks/sprints';
 import { taskPriorities, taskStatuses, taskTags, taskTypes } from '../../src/services/tasks/task-labels';
-import { addComment, addTaskBlock, setTaskArchived, setTasksClosed } from '../../src/services/tasks/tasks';
+import { addTaskBlock, setTaskArchived, setTasksClosed } from '../../src/services/tasks/tasks';
 import { createAccount, realizeForecast } from '../../src/services/treasury/treasury';
 import { createCounterparty, createPaymentMethod } from '../../src/services/treasury/treasury-settings';
 import { createBudget } from '../../src/services/treasury/treasury-budgets';
 import { addMember, saveContext, saveRelation } from '../../src/services/treasury/treasury-team';
-import { ensureMeContributor, meContributorId } from '../../src/services/workspaces/workspaces';
 import { alarmFactory, calendarEventFactory, contextPeriod, createEntry, EMPTY_ENTRY, projectFactory, routineFactory, rule, taskFactory, timeEntryFactory, treasuryCategoryMaker, workScheduleFactory } from './factories';
 import { rebuildHistory } from './history';
 import { initialsFile } from './images';
@@ -207,7 +207,7 @@ async function loadTasks(space: DemoWorkspace, refs: Refs): Promise<void> {
     });
     refs.tasks.set(task.key, created.id);
     const comments: string[] = [];
-    for (const comment of task.comments ?? []) comments.push((await addComment(created.id, comment.body)).id);
+    for (const comment of task.comments ?? []) comments.push((await addComment('TASK', created.id, comment.body)).id);
     refs.comments.set(task.key, comments);
     for (const blocker of task.blockedBy ?? []) await addTaskBlock(idOf(refs.tasks, blocker, 'tâche'), created.id);
     if (task.closedOn) await setTasksClosed([created.id], true, false, cancelled.has(task.status) ? 'NOT_PLANNED' : 'COMPLETED');
@@ -325,7 +325,7 @@ async function loadTimes(space: DemoWorkspace, refs: Refs): Promise<void> {
 const slots = (moments: readonly DemoMoment[]) => moments.map((moment) => ({ fromTime: moment.from, dueTime: moment.to, optional: moment.optional ?? false }));
 
 /** Fields of the « quand » a sub-routine takes from its parent. */
-const TIMING: NonNullable<RoutineInput['inheritedFields']> = ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'MOVES'];
+const TIMING: NonNullable<RoutineInput['inheritedFields']> = ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'EXCEPTIONS'];
 
 /**
  * Routines (parents first): their rule or cases and moments, their days off (occurrences « supprimées »), place,
@@ -349,7 +349,7 @@ async function loadRoutines(space: DemoWorkspace, refs: Refs): Promise<void> {
         : {
             moments: slots(routine.moments ?? []),
             cases: (routine.cases ?? []).map((item) => ({ recurrence: item.rule, slots: slots(item.moments) })),
-            moves: (routine.skipped ?? []).map((date) => ({ date, kind: 'NONE' as const, times: null })),
+            exceptions: (routine.skipped ?? []).map((date) => ({ date, kind: 'NONE' as const, times: null })),
           }),
       location: place?.address ?? null,
       locationLat: place?.lat ?? null,

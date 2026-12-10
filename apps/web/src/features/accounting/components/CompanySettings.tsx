@@ -9,7 +9,7 @@ import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { nestedErrors } from '../../../lib/form';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
-import { ON_ERROR, toastCallbacks } from '../../../lib/notify';
+import { ON_ERROR, toastCallbacks } from '../../../components/feedback/notify';
 import { useCompanyMutations, useCompanyProfile, useDocumentSequences, type AccountingDocumentType, type CompanyProfile } from '../api';
 import { DOCUMENT_TYPE_LABELS } from '../lib/labels';
 import { parisToday, yearOfDay } from '../../../lib/dates';

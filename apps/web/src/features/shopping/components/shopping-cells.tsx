@@ -80,7 +80,7 @@ interface PeopleCellProps {
 }
 
 /**
- * "Pour" cell: contributors and relations the row is for (saved when the list closes).
+ * « Bénéficiaires » cell: contributors and relations the row is for (saved when the list closes).
  * @param {PeopleCellProps} props Component props.
  * @returns {JSX.Element} Cell.
  */

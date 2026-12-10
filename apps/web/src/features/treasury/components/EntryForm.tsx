@@ -13,7 +13,8 @@ import { ContextForm } from './TeamPanel';
 import { useState } from 'react';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { formCallbacks, nestedErrors } from '../../../lib/form';
+import { nestedErrors } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useCachedItem } from '../../../api/mutation';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { useAccountingDocuments, useImportedDocuments } from '../../accounting/api/documents';
@@ -484,7 +485,7 @@ export function EntryForm({ entry, status = 'ACTUAL', prefill, onDone }: EntryFo
 
             {!split && (
               <Text size="xs" c="dimmed">
-                La répartition par membre, catégorie et contexte se fait dans le tableau, une fois le mouvement enregistré : action « Répartir » de sa ligne.
+                La répartition par bénéficiaire, catégorie et contexte se fait dans le tableau, une fois le mouvement enregistré : action « Répartir » de sa ligne.
               </Text>
             )}
             {/* The split is not edited here: what the save refuses of it is told. */}

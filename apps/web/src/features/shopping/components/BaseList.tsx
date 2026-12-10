@@ -8,7 +8,8 @@ import { Group, Stack, Text } from '@mantine/core';
 
 import { ArrowsLeftRightIcon, BasketIcon, ListPlusIcon, PencilSimpleIcon, PlusIcon, TrashIcon, SquareIcon } from '@phosphor-icons/react';
 
-import { archiveEntry, unarchived, unarchivedOffered } from '../../../lib/archive';
+import { unarchived, unarchivedOffered } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
@@ -17,7 +18,7 @@ import { openMoveProducts } from './open-move-products';
 import { DataViewBar } from '../../../components/data-table/toolbar/DataViewBar';
 import { useDataView, type FirstTableView, conditionFilter } from '../../../components/data-table/views/use-data-view';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
-import { ON_ERROR, toastCallbacks } from '../../../lib/notify';
+import { ON_ERROR, toastCallbacks } from '../../../components/feedback/notify';
 import { shoppingKey, useShoppingData, useShoppingMutations, type ShoppingBaseList, type ShoppingProduct } from '../api';
 import { openNewList } from './open-new-list';
 import { openShoppingForm } from './open-shopping-form';

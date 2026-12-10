@@ -1,4 +1,4 @@
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { Popover, Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { FolderSimplePlusIcon } from '@phosphor-icons/react';

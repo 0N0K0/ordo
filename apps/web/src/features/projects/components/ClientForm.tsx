@@ -2,7 +2,7 @@ import { ColorField } from '../../../components/inputs/ColorField';
 import { Fieldset, Stack } from '@mantine/core';
 import { clientFormSchema, type ClientFormValues } from '@ordo/shared';
 import { useAppForm } from '../../../hooks/use-app-form';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { useCreateClient, useProjectTree, useUpdateClient, type Client } from '../api';
 import { IconField } from '../../../components/inputs/IconField';

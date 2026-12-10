@@ -1,6 +1,6 @@
 # Retours : alertes, états vides, chargements, badges d'état
 
-Briques qui disent l'état de ce qui est affiché : alertes, états vides, pages d'erreur, squelettes de chargement, badges « Archivé », retard et compteurs. Source : `apps/web/src/components/feedback/`. Les toasts sont dans `lib/notify` (voir [lib](../lib.md#notifytsx)), qui reprend les couleurs et icônes de ce dossier.
+Briques qui disent l'état de ce qui est affiché : alertes, états vides, pages d'erreur, squelettes de chargement, badges « Archivé », retard et compteurs. Source : `apps/web/src/components/feedback/`. Les toasts aussi (`notify.tsx`, [Toasts](#toasts-notifytsx)), avec les couleurs et icônes de ce dossier.
 
 ## Couleurs et icônes
 
@@ -36,7 +36,7 @@ Par défaut : bloc encadré centré (`Paper`), icône dans un `ThemeIcon` rond.
 
 ### `PageMessage`
 
-Page qui ne peut pas s'afficher (introuvable, indisponible dans cet espace) : icône, code HTTP facultatif au-dessus (« 404 »), titre (`h1` taille `h3`), message, et bouton « Retour à l'accueil » (`secondary`, vers `PAGES.home.path`). Utilisé par `NotFoundPage`, `DetailNotFound` et `features/workspaces` (`ProOnly`).
+Page qui ne peut pas s'afficher (introuvable, indisponible dans cet espace) : icône, code HTTP facultatif au-dessus (« 404 »), titre (`h1` taille `h3`), message, et bouton « Retour à l'accueil » (`secondary`, vers `APP_PATHS.home` de `@ordo/shared`, l’adresse que reprend `PAGES.home` : une brique commune n’importe pas `app/`). Utilisé par `NotFoundPage`, `DetailNotFound` et `features/workspaces` (`ProOnly`).
 
 ### `DetailNotFound`
 
@@ -83,6 +83,36 @@ Tous les badges sont en capitales (défaut de Mantine) ; aucun ne les annule (`t
 - `RealDueDate({ day, ruleDay, reason, noneLabel })` (`RealDueDate.tsx`, `realDueTooltip` et le type `RealDue` dans `real-due.ts`) : échéance réelle d’un élément, la même pour les tâches et les routines, montrée seule à la place de celle de sa règle : le jour réel (« ven. 27 nov. »), infobulle « Échéance du dim. 29 nov., hors horaires » (`reason`) quand ils diffèrent (`realDueTooltip`) ; sans jour réel quand la règle en a un : triangle orange nommé `noneLabel` (`RealDueWarning`, `YesNoIcon` `warning`). Un éditeur de l’échéance (un champ de date) la montre de même par `realDueTooltip` et `RealDueWarning`. Utilisé par `DateCell` et `TaskPanel` (« Échéance » des tâches), `StateCell` / `DueBadge` (routines).
 - `AlertWords({ icon, words, color })` (`AlertWords.tsx`) : icône d’alerte avec ses mots à côté, dans la teinte foncée de sa couleur de retour (`<color>.7`), l’icône alors décorative. Utilisé par `DayLoadAlert` et `TaskDayAlert`.
 - `LateBadge` : retard d'une ligne de l'accueil, « 3 j de retard » (`fmt.daysLate`) en orange (`LATE_COLOR`). Props : `due`, `today` (YYYY-MM-DD). Utilisé par `features/home`.
-- `ProgressBadge({ done, total, label, size?, color?, withEmpty? })` : avancement « 2/3 », le même partout où des éléments sont faits sur un nombre prévu (pastille « Routines » du menu, routine parente, liste de courses) : clair, `color` (couleur primaire par défaut) tant que tout n’est pas fait, vert ensuite ; `label` en infobulle et pour les lecteurs d’écran ; rien pour un total nul, sauf `withEmpty` (« 0/0 »). Taille `sm` par défaut. Utilisé par `RoutinesNavBadge`, `RoutineGroupProgress` et `ShoppingProgressBadge`. Imposé par eslint (pas de `Badge` « a/b » écrit à la main).
+- `ProgressBadge({ done, total, label, size?, color?, withEmpty? })` : avancement « 2/3 », le même partout où des éléments sont faits sur un nombre prévu (pastille « Routines » du menu, routine parente, liste d'achats) : clair, `color` (couleur primaire par défaut) tant que tout n’est pas fait, vert ensuite ; `label` en infobulle et pour les lecteurs d’écran ; rien pour un total nul, sauf `withEmpty` (« 0/0 »). Taille `sm` par défaut. Utilisé par `RoutinesNavBadge`, `RoutineGroupProgress` et `ShoppingProgressBadge`. Imposé par eslint (pas de `Badge` « a/b » écrit à la main).
 - `WaitingIcon({ waiting })` (`WaitingIcon.tsx`) : sablier orange « En attente de : … » d’une routine qui en attend d’autres ; rien sans attente. Utilisé par `RoutinesPanel` et `LifeCards` (accueil).
 - `CountBadge` : petit compte d'un onglet, d'un bouton ou d'une entrée de navigation (filtres, documents à envoyer, mails non lus) ; rond tant qu'il tient sur un chiffre (taille `xs`), rien pour 0 ou moins. Props : `count`, `color` (défaut couleur primaire), `variant` (`filled` par défaut, `light`), `size` (`xs`), `label` (pour les lecteurs d'écran, « 3 non lus ») ; les autres props vont au badge. Imposé par eslint (pas de `Badge` avec un compte seul).
+
+## Toasts (`notify.tsx`)
+
+Toasts (en haut à droite, `Notifications` de `main.tsx`) : une erreur reste jusqu'à fermeture ; les autres se ferment seules (4 s, 8 s avec un titre, du texte à lire ou des actions ; en pause au survol).
+
+- `NotifyAction` (interface) : bouton d'un toast (`label`, `icon` défaut flèche, `onClick`), qui ferme le toast puis agit.
+- `notifyInfo({ id, title, lines, actions, icon })` : toast d'information (nouveau mail, nouvelle version) ; un même `id` remplace le toast affiché.
+- `notifyAlarm({ id, title, lines, actions, icon, ringing })` : toast d'une alarme ou d'un rappel qui sonne : reste jusqu'à une de ses actions, sans bouton de fermeture, couleur d'avertissement pendant qu'il sonne ; un même `id` le met à jour sur place. Seul `startRinging` l'appelle (garde eslint).
+- `closeToast(id)` : ferme un toast (une sonnerie arrêtée dans un autre onglet).
+- `notifySuccess(message)` : succès (4 s).
+- `notifyWarning(title, message)` : avertissement (8 s).
+- `notifyError(message, actions?, toastId?)` : erreur, titre « Erreur », persistante ; avec ses actions (`NotifyAction`, ex. « Réessayer »), chacune fermant le toast d'abord ; avec `toastId`, un toast de cet id déjà affiché reste seul.
+- `RELOAD_ACTION` : action « Recharger » (`reloadApp`), du toast de nouvelle version (`UpdatePrompt`) et de celui d'une page d'une ancienne version.
+- `onMutationError(error)` : le gestionnaire de tout `onError` (→ `notifyFailure`).
+- `ON_ERROR` : `{ onError: onMutationError }`, options d'une mutation sans toast de succès.
+- `revertOnError(revert?)` : gestionnaire `onError` d’un changement montré avant d’être enregistré (un glisser dans l’agenda) : `onMutationError`, puis `revert`. Utilisé par `CalendarPage` et `useCalendarEdits`.
+- `toastCallbacks(message)` : `onSuccess` (toast) et `onError` d'une mutation sans formulaire ; `message` peut être fait du résultat de la mutation : `{ info }` pour un toast d'information quand rien n'a été fait mais que c'est à dire (« Ce chrono était déjà arrêté. »), `null` pour ne pas afficher de toast.
+- `notifyFailure(error, fallback?, actions?)` : échec d'une action quelconque en toast d'erreur : son message, ou « Une erreur inattendue est survenue. » ; une session expirée (`UNAUTHENTICATED`) reste silencieuse (retour à la connexion), une action refusée à sa confirmation (`ActionDeclined`) aussi. Une écriture refusée parce que la page date d'avant une mise à jour (`STALE_PAGE`) : un seul toast d'erreur, persistant, quel que soit le nombre d'écritures refusées (id fixe `ordo-stale-page`), « Cette page date d’avant une mise à jour : rechargez-la. » avec `RELOAD_ACTION`.
+- `ActionDeclined` (classe) : erreur d'une action que l'utilisateur a refusée à sa confirmation (« Action annulée. ») ; elle s'arrête sans toast. Lancée par `withLossConfirmation`.
+- `notifyWithUndo(message, onUndo)` : succès avec bouton « Annuler » (8 s).
+- `formFailureMessage(error, fallback?)` : message d'un échec d'écriture à montrer dans son formulaire (sous son champ), ou `null` quand il est dit ailleurs : une écriture refusée parce que la page date d'avant une mise à jour (`STALE_PAGE`) va dans son toast avec « Recharger ». Garde eslint : `setError(error.message)` à la main refusé (réglages GitHub).
+- `notifyProgress(message)` → `ProgressToast` `{ success, error, failure }` : toast avec roue d’attente, sans bouton de fermeture, pendant une action longue (« Envoi sur GitHub… »), changé sur place en toast de succès ou d’erreur (`failure` : règles de `notifyFailure`, fermé quand l’échec est silencieux ou que la page date d'avant une mise à jour, dit par son propre toast) ; écarté entre-temps (glissé), l’issue est montrée dans un nouveau toast.
+- Internes : `toastBody` (lignes de texte et boutons `tertiary`), `successToast`, `errorToast` (les toasts de succès et d’erreur, partagés avec `notifyProgress`), `failureMessage` (message d’un échec, `null` quand il est silencieux), `notifiedStalePage` (le toast d’un `STALE_PAGE`, `STALE_PAGE_TOAST`).
+
+eslint interdit `notifications.show` / `update` hors de ce fichier, `notifySuccess` seul dans un `onSuccess`, `{ onError: onMutationError }` écrit à la main, et `notifyError(error.message)`.
+
+## Retours d’un formulaire (`form-feedback.ts`)
+
+- `showFormError(form, error)` : erreur de l'API : messages par champ sur le formulaire si l'un des champs y est (`GraphQLRequestError.fields`, préfixe avant le premier « . »), sinon un toast (`notifyFailure`).
+- `formCallbacks(form, message, onDone?, { then })` : `onSuccess` / `onError` de la mutation d'un formulaire : toast de succès (`message`, ou fonction du résultat ; `null` : pas de toast), fermeture (`onDone(result)`), suite (`then`) ; erreur sur les champs (ou en toast, et toujours en toast sans formulaire). ~53 fichiers ; imposé par eslint.

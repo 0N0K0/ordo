@@ -210,7 +210,7 @@ describe('days of the moments of a sub-routine', () => {
     moments: [A, B],
     fromTime: null,
     dueTime: null,
-    moves: [],
+    exceptions: [],
     ...values,
   });
 

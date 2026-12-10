@@ -46,7 +46,7 @@ beforeEach(async () => {
         startDate: '2026-11-02',
         parentId: parent,
         moments: [{ fromTime: '07:00', dueTime: '07:30' }],
-        inheritedFields: ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'MOVES'],
+        inheritedFields: ['START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'EXCEPTIONS'],
       }),
     )
   ).id;

@@ -1,4 +1,4 @@
-import { Group, type MantineSize } from '@mantine/core';
+import { Group, Stack, type MantineSize } from '@mantine/core';
 import { ArrowsLeftRightIcon, CheckIcon, DownloadSimpleIcon, FloppyDiskIcon, PencilSimpleIcon, PlusIcon, XIcon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { ActionButton } from '../actions/ActionButton';
@@ -23,12 +23,16 @@ interface FormActionsProps {
   onSubmit?: () => void;
   /** The submit button takes the focus when the dialog opens. Optional. Default = false. */
   autoFocus?: boolean;
+  /** « Annuler » takes the focus when the dialog opens (a question one answer of which deletes: Entrée does nothing for good). Optional. Default = false. */
+  focusCancel?: boolean;
   /** Smaller buttons, for an edit in place (a comment, a description). Optional. Default = the size of the forms. */
   size?: MantineSize;
   /** Actions on the left, apart (« Supprimer » first: DeleteButton). Optional. */
   danger?: ReactNode;
   /** Other actions that are not destructive (« Tester la connexion », « Joindre des fichiers »), on the left, after the danger ones. Optional. */
   secondary?: ReactNode;
+  /** Actions above the row of buttons, in the same footer (the answers of a question, one under the other). Optional. */
+  above?: ReactNode;
 }
 
 /**
@@ -49,8 +53,8 @@ function defaultSubmitIcon(label: ReactNode): ReactNode {
 /**
  * Buttons of every form and dialog, bottom-right: « Annuler », then the action (submitting the form); the deletion and
  * the other actions on the item sit on the left (`danger`), then the other actions that are not destructive
- * (`secondary`). In a modal or a panel, in its footer, always visible (`DialogFooter`): the last child of the Stack of
- * the form. The destructive dialogs have theirs, the other way round (DestructiveActions).
+ * (`secondary`); actions above them (`above`: the answers of a question). In a modal or a panel, in its footer, always
+ * visible (`DialogFooter`): the last child of the Stack of the form. The destructive dialogs have theirs, the other way round (DestructiveActions).
  * @param {FormActionsProps} props Component props.
  * @returns {JSX.Element} Buttons.
  */
@@ -64,14 +68,16 @@ export function FormActions({
   disabled = false,
   onSubmit,
   autoFocus = false,
+  focusCancel = false,
   size,
   danger,
   secondary,
+  above,
 }: FormActionsProps) {
   const buttons = (
     <Group justify="flex-end" gap={size === 'xs' ? 'xs' : 'sm'}>
       {onCancel && (
-        <ActionButton priority="secondary" size={size} icon={cancelIcon} onClick={onCancel}>
+        <ActionButton priority="secondary" size={size} icon={cancelIcon} onClick={onCancel} data-autofocus={focusCancel || undefined}>
           {cancelLabel}
         </ActionButton>
       )}
@@ -90,7 +96,7 @@ export function FormActions({
       )}
     </Group>
   );
-  const row =
+  const actions =
     danger || secondary ? (
       <Group justify="space-between" gap="sm">
         <Group gap="sm">
@@ -102,6 +108,14 @@ export function FormActions({
     ) : (
       buttons
     );
+  const row = above ? (
+    <Stack gap="sm">
+      {above}
+      {actions}
+    </Stack>
+  ) : (
+    actions
+  );
   // An edit in place keeps its buttons by it; the others, in a modal or a panel, go to its footer.
   return size === 'xs' ? row : <DialogFooter>{row}</DialogFooter>;
 }

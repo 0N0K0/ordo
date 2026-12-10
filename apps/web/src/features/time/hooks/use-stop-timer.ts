@@ -1,5 +1,5 @@
 import { agreed, formatDuration, reachedDurationMax, sumOf } from '@ordo/shared';
-import { notifyInfo, toastCallbacks } from '../../../lib/notify';
+import { notifyInfo, toastCallbacks } from '../../../components/feedback/notify';
 import { countOf, plural } from '../../../lib/text';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { runningTimersQueryKey, timeQueryKey, useTimeMutations, type TimeEntry } from '../api';

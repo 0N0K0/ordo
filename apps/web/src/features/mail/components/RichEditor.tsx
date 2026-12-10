@@ -8,7 +8,7 @@ import { useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { useEffect } from 'react';
 import { uploadAttachment } from '../../../components/markdown/attachments';
-import { notifyFailure } from '../../../lib/notify';
+import { notifyFailure } from '../../../components/feedback/notify';
 
 interface RichEditorProps {
   /** HTML content. */

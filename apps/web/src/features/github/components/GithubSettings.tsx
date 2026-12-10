@@ -4,7 +4,7 @@ import { confirmDestructive } from '../../../components/dialogs/confirm-destruct
 import { Anchor, Badge, Group, PasswordInput, Table, Text, TextInput } from '@mantine/core';
 import { GithubLogoIcon, PlugsIcon, KeyIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { formFailureMessage, notifySuccess } from '../../../lib/notify';
+import { formFailureMessage, notifySuccess } from '../../../components/feedback/notify';
 import { useGithubContributors, useGithubLogin, useGithubMutations } from '../api';
 import { SettingsGrid } from '../../../components/settings/SettingsGrid';
 import { SettingsSection } from '../../../components/settings/SettingsSection';

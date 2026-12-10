@@ -1,5 +1,5 @@
 import type { CalendarEventInput } from '@ordo/shared';
-import type { AddDay } from '../../../app/layout/page-add';
+import type { AddDay } from '../../../components/page/page-add';
 import { useCalendars } from '../../calendar/api';
 import { useEventForm } from '../../calendar/hooks/use-event-form';
 import { newEventDefaults } from '../../calendar/lib/event-input';

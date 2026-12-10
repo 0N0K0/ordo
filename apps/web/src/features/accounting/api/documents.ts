@@ -563,6 +563,7 @@ graphql(`
     settled
     paid
     balance
+    overdue
     trackingStatus {
       id
       archived

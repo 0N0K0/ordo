@@ -43,7 +43,7 @@ Le nom d’un client n’est pas unique.
 
 `deleteClient(id, deleteProjects)` :
 
-- Un client qui a des documents comptables est refusé (`CLIENT_WITH_DOCUMENTS` : « Ce client a des documents comptables : archivez-le plutôt. »), rien n’est changé ; voir [Facturation](../finances/accounting.md).
+- Un client qui a des documents comptables est refusé (`CLIENT_WITH_DOCUMENTS` de `@ordo/shared` : « Ce client a des documents comptables : archivez-le plutôt. »), rien n’est changé ; la fenêtre de suppression le dit d’abord et ne propose pas la suppression (nombre de documents : champ `documentCount` du client) ; voir [Facturation](../finances/accounting.md).
 - Les contributeurs de ses contacts archivés avec lui restent archivés, seuls (`archivedByCascade = false`).
 - `deleteProjects = true` : tous les projets du client (archivés compris, avec leurs sous-projets) sont supprimés, puis le client. Icônes orphelines supprimées.
 - `deleteProjects = false` : les projets passent « sans client » (`clientId = null`, `archivedByCascade = false`) en gardant leur arborescence ; les projets racines sont placés à la fin des projets sans client, dans leur ordre actuel. Puis le client est supprimé.
@@ -75,7 +75,7 @@ Source : `apps/api/src/services/projects/projects.ts`.
 
 - Un projet a au plus un parent ; la profondeur maximale est `MAX_PROJECT_DEPTH = 5` (un projet racine est au niveau 1).
 - Le parent doit exister (« Projet parent introuvable. ») et ne pas être archivé (« Élément archivé… », champ `parentId`).
-- Un projet ne peut pas être placé sous lui-même ni sous l’un de ses descendants : « Un projet ne peut pas être placé dans l’un de ses sous-projets. ».
+- Un projet ne peut pas être placé sous lui-même ni sous l’un de ses descendants : « Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. ».
 - La profondeur du parent plus la hauteur du sous-arbre déplacé ne doit pas dépasser 5 : « Les projets sont limités à 5 niveaux. ».
 - **Héritage du client** : un sous-projet prend toujours le client de son parent ; le `clientId` envoyé est ignoré quand un parent est donné. Quand un projet change de client (déplacement d’une racine), tous ses descendants prennent le nouveau client.
 - Frères : même parent, ou, pour les racines, même client (`siblingsWhere`). Un nouveau projet va à la fin de ses frères.
@@ -148,7 +148,7 @@ Source : `services/projects/project-resources.ts`. Une ressource est un fichier 
 
 ## Contributeurs
 
-Source : `services/projects/contributors.ts`. Vue d’ensemble des personnes dans [Personnes](people.md).
+Source : `services/people/contributors.ts`. Vue d’ensemble des personnes dans [Personnes](people.md).
 
 ### Champs
 

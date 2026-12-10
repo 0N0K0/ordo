@@ -89,8 +89,8 @@ const ROUTINE_OWN_FIELDS = reloadingNothing<keyof RoutinePatchValues>([
  * @param {RoutinePatchValues} input Patch.
  * @returns {QueryKey[]} Keys.
  */
-export function routineTouchedKeys({ inherit, clear, restoredMoves, ...changes }: RoutinePatchValues): QueryKey[] {
+export function routineTouchedKeys({ inherit, clear, restoredExceptions, ...changes }: RoutinePatchValues): QueryKey[] {
   // A field made inherited again or emptied touches what its values do.
   const columns = Object.fromEntries([...(inherit ?? []), ...(clear ?? [])].flatMap((field) => (ROUTINE_INHERITED_COLUMNS[field] ?? []).map((key) => [key, null])));
-  return touchedKeys({ ...columns, ...changes, ...(restoredMoves?.length && { moves: restoredMoves }) }, { ...ROUTINE_OWN_FIELDS, projectId: [routinesKey, tasksQueryKey], parentId: [routinesKey, tasksQueryKey] }, [routinesKey]);
+  return touchedKeys({ ...columns, ...changes, ...(restoredExceptions?.length && { exceptions: restoredExceptions }) }, { ...ROUTINE_OWN_FIELDS, projectId: [routinesKey, tasksQueryKey], parentId: [routinesKey, tasksQueryKey] }, [routinesKey]);
 }

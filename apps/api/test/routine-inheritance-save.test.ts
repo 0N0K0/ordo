@@ -39,7 +39,7 @@ const OWN: RoutineInput = {
   libraryDocumentIds: [],
   projectResourceIds: [],
   inheritedFields: ['PROJECT', 'CATEGORIES'],
-  moves: [{ date: '2026-11-05', kind: 'NONE', times: null }],
+  exceptions: [{ date: '2026-11-05', kind: 'NONE', times: null }],
 };
 
 /** A routine without parent, with its own values. */
@@ -58,7 +58,7 @@ describe('« Rétablir l’héritage » of one sub-routine (its panel menu, a ce
   });
 
   it('« Vider » on a routine without parent leaves it as it is', () => {
-    const input = patchedInput(TOP, {}, { clear: ['MOMENTS', 'ASSIGNEES', 'MOVES'] });
+    const input = patchedInput(TOP, {}, { clear: ['MOMENTS', 'ASSIGNEES', 'EXCEPTIONS'] });
     expect(input.moments).toEqual(TOP.moments);
     expect(input.assigneeIds).toEqual(TOP.assigneeIds);
     expect(input.inheritedFields).toEqual([]);
@@ -77,11 +77,11 @@ describe('« Héritage… » of several routines at once (`bulkRoutineInput`)', 
   });
 
   it('a routine without parent is left as it is: nothing inherited, nothing emptied', () => {
-    const input = bulkRoutineInput(TOP, undefined, { inheritFields: ['MOMENTS'], clearFields: ['ASSIGNEES', 'MOVES', 'OPENS_ON'] }, 'top');
+    const input = bulkRoutineInput(TOP, undefined, { inheritFields: ['MOMENTS'], clearFields: ['ASSIGNEES', 'EXCEPTIONS', 'OPENS_ON'] }, 'top');
     expect(input.inheritedFields).toEqual([]);
     expect(input.assigneeIds).toEqual(TOP.assigneeIds);
     expect(input.opensOn).toEqual(TOP.opensOn);
-    expect(input.moves).toEqual(TOP.moves);
+    expect(input.exceptions).toEqual(TOP.exceptions);
   });
 
   it('« Vider » on a sub-routine empties the field, its own from then on', () => {
@@ -108,8 +108,8 @@ describe('« Héritage… » of several routines at once (`bulkRoutineInput`)', 
   });
 
   it('exceptions inherited again: those of its own on days its parent binds go, the others stay', () => {
-    const input = bulkRoutineInput(OWN, undefined, { inheritFields: ['MOVES'] }, 'r');
-    expect(input.inheritedFields).toContain('MOVES');
+    const input = bulkRoutineInput(OWN, undefined, { inheritFields: ['EXCEPTIONS'] }, 'r');
+    expect(input.inheritedFields).toContain('EXCEPTIONS');
     const parent: RoutineException[] = [
       { date: '2026-11-05', kind: 'CANCELLED', times: null },
       { date: '2026-11-12', kind: 'MOVED', startDate: '2026-11-12', times: [{ fromTime: '10:00', dueTime: '11:00' }] },
@@ -138,11 +138,11 @@ const reversed = (value: object): object => Object.fromEntries(Object.entries(va
 const STORED: RoutineTiming = {
   id: 'r',
   parentId: 'house',
-  inheritedFields: ['PROJECT', 'MOVES'],
+  inheritedFields: ['PROJECT', 'EXCEPTIONS'],
   startDate: new Date('2026-11-02T00:00:00Z'),
   recurrence: reversed(WEEKLY),
   cases: [],
-  moves: [{ kind: 'NONE', date: '2026-11-05', times: null }],
+  exceptions: [{ kind: 'NONE', date: '2026-11-05', times: null }],
   fromTime: '08:00',
   dueTime: '09:00',
   scheduleIds: [],
@@ -157,7 +157,7 @@ describe('a save that leaves the occurrences as they are checks none of them (`s
     const next: RoutineTiming = {
       ...STORED,
       recurrence: WEEKLY,
-      moves: [{ date: '2026-11-05', kind: 'NONE', times: null }],
+      exceptions: [{ date: '2026-11-05', kind: 'NONE', times: null }],
       moments: [{ fromTime: '08:00', dueTime: '09:00', optional: false }],
       opensOn: { mode: 'BEFORE', days: 1 },
     };
@@ -167,15 +167,15 @@ describe('a save that leaves the occurrences as they are checks none of them (`s
   it('its moments, its repetition, its exceptions or its « Ouverture » changed: checked', () => {
     expect(sameRoutineTiming(STORED, { ...STORED, moments: [{ fromTime: '10:00', dueTime: '11:00', optional: false }] })).toBe(false);
     expect(sameRoutineTiming(STORED, { ...STORED, recurrence: { ...DEFAULT_RECURRENCE, frequency: 'DAILY' } })).toBe(false);
-    expect(sameRoutineTiming(STORED, { ...STORED, moves: [] })).toBe(false);
+    expect(sameRoutineTiming(STORED, { ...STORED, exceptions: [] })).toBe(false);
     expect(sameRoutineTiming(STORED, { ...STORED, opensOn: null })).toBe(false);
   });
 
   it('a field of its « quand » inherited again, or another parent: checked', () => {
-    expect(sameRoutineTiming(STORED, { ...STORED, inheritedFields: ['PROJECT', 'MOVES', 'MOMENTS'] })).toBe(false);
+    expect(sameRoutineTiming(STORED, { ...STORED, inheritedFields: ['PROJECT', 'EXCEPTIONS', 'MOMENTS'] })).toBe(false);
     expect(sameRoutineTiming(STORED, { ...STORED, parentId: 'other' })).toBe(false);
     // A field outside its « quand » (its project): same occurrences.
-    expect(sameRoutineTiming(STORED, { ...STORED, inheritedFields: ['MOVES'] })).toBe(true);
+    expect(sameRoutineTiming(STORED, { ...STORED, inheritedFields: ['EXCEPTIONS'] })).toBe(true);
   });
 });
 

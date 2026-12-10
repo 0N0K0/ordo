@@ -1,13 +1,12 @@
 import { labelFormSchema } from '@ordo/shared';
 import { z } from 'zod';
-import { prisma } from '../../db';
 import type { Prisma } from '../../generated/prisma/client';
 import { fieldError, parseInput, rethrowUnique } from '../../graphql/errors';
 import { assertActive } from './archive';
 import { deleteOrNotFound } from './lookup';
 import { modelDelegate } from './delegate';
 import { nextPositionIn } from './ordering';
-import type { SETTINGS_LISTS } from './settings-lists';
+import type { InsertableRows, SETTINGS_LISTS } from './settings-lists';
 
 export interface Label {
   id: string;
@@ -19,13 +18,18 @@ export interface Label {
 /** Model of a list of items with a label, a color and a manual position (task statuses, stores, mail flags…). */
 export type LabelModel = (typeof SETTINGS_LISTS)[keyof typeof SETTINGS_LISTS];
 
-/** Prisma delegate subset shared by the label tables. */
-interface LabelDelegate<T> {
-  create(args: { data: Record<string, unknown> }): Promise<T>;
-  update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<T>;
+/** What the label tables are read with (each delegate of Prisma has these). */
+interface LabelDelegate {
   findUnique(args: { where: { id: string }; select: { archivedAt: true } }): Promise<{ archivedAt: Date | null } | null>;
-  findUniqueOrThrow(args: { where: { id: string } }): Promise<T>;
-  deleteMany(args: { where: { id: string } }): Promise<{ count: number }>;
+}
+
+/**
+ * Writes of the rows of a label table, given by the domain that owns them: create, change (`writeOne`) and delete one
+ * row.
+ */
+export interface LabelRows<T> extends InsertableRows<T> {
+  /** Deletes the row of this id (`deleteMany`): how many were deleted (0 or 1). */
+  removeById(id: string): Prisma.PrismaPromise<{ count: number }>;
 }
 
 export interface LabelMessages {
@@ -35,7 +39,7 @@ export interface LabelMessages {
   conflict: string;
 }
 
-export interface LabelOptions<T = Label> {
+export interface LabelOptions {
   /** Fields of an item. Optional. Default = a label and a required color. */
   schema?: z.ZodObject;
   /** Extra fields of the table (e.g. status category), all optional. Optional. */
@@ -44,8 +48,6 @@ export interface LabelOptions<T = Label> {
   clearable?: readonly string[];
   /** Values as stored, from those checked (a JSON column emptied: `Prisma.DbNull`). Optional. Default = as checked. */
   stored?: (data: Record<string, unknown>) => Record<string, unknown>;
-  /** Writes following an update, in its transaction (e.g. the records copying its label follow it). Optional. */
-  afterUpdate?: (tx: Prisma.TransactionClient, before: T, after: T) => Promise<void>;
 }
 
 /**
@@ -74,23 +76,23 @@ function presentFields<T extends object>(parsed: T, given: Record<string, unknow
 
 /**
  * CRUD of a list of items with a label and a color, in a manual order: a label taken is a CONFLICT (the tables have a
- * unique label), an archived item is not changed.
- * @param {LabelModel} model Table.
+ * unique label), an archived item is not changed. The table is read here, its rows written by its domain (`rows`).
+ * @param {LabelModel} model Table, read here.
+ * @param {LabelRows<T>} rows Writes of its rows, given by its domain.
  * @param {LabelMessages} messages Error messages.
- * @param {LabelOptions<T>} [options] Fields of an item and update hook. Optional. Default = a label and a required color.
+ * @param {LabelOptions} [options] Fields of an item and how they are stored. Optional. Default = a label and a required color.
  * @returns {object} Label service.
  */
-export function createLabelService<T extends { id: string } = Label>(model: LabelModel, messages: LabelMessages, options: LabelOptions<T> = {}) {
+export function createLabelService<T extends { id: string } = Label>(model: LabelModel, rows: LabelRows<T>, messages: LabelMessages, options: LabelOptions = {}) {
   const schema = (options.schema ?? labelFormSchema).extend(options.extraSchema?.shape ?? {});
   const patchSchema = schema.partial();
 
   /**
-   * Delegate of the table (scoped to the current workspace, as every model).
-   * @param {object} [client] Client or transaction. Optional. Default = the scoped client.
+   * Delegate of the table, to read it (scoped to the current workspace, as every model).
    * @returns {LabelDelegate} Delegate.
    */
-  const delegate = (client: object = prisma) => modelDelegate<LabelDelegate<T>>(model, client);
-  const { afterUpdate, stored = (data: Record<string, unknown>) => data } = options;
+  const delegate = () => modelDelegate<LabelDelegate>(model);
+  const { stored = (data: Record<string, unknown>) => data } = options;
   const clearable = new Set(options.clearable ?? []);
 
   return {
@@ -103,7 +105,7 @@ export function createLabelService<T extends { id: string } = Label>(model: Labe
       const data = stored(parseInput(schema, input));
       const position = await nextPositionIn(model);
       try {
-        return await delegate().create({ data: { ...data, position } });
+        return await rows.insertOne({ ...data, position });
       } catch (error) {
         rethrowUnique(error, messages.conflict);
       }
@@ -124,13 +126,7 @@ export function createLabelService<T extends { id: string } = Label>(model: Labe
       // it (the nature of a kind of éphémérides, set at its creation, turned back into créneaux on every change).
       const data = stored(presentFields(parseInput(patchSchema, changes), changes));
       try {
-        if (!afterUpdate) return await delegate().update({ where: { id }, data });
-        return await prisma.$transaction(async (tx) => {
-          const before = await delegate(tx).findUniqueOrThrow({ where: { id } });
-          const after = await delegate(tx).update({ where: { id }, data });
-          await afterUpdate(tx, before, after);
-          return after;
-        });
+        return await rows.writeOne(id, data);
       } catch (error) {
         rethrowUnique(error, messages.conflict);
       }
@@ -142,7 +138,7 @@ export function createLabelService<T extends { id: string } = Label>(model: Labe
      * @returns {Promise<void>}
      */
     async remove(id: string): Promise<void> {
-      await deleteOrNotFound(delegate(), id, messages.notFound);
+      await deleteOrNotFound(rows.removeById(id), messages.notFound);
     },
   };
 }

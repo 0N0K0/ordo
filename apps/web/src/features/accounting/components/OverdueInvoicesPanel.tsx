@@ -6,7 +6,7 @@ import { openModal } from '../../../components/panels/open-modal';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 import { Anchor, Badge, Checkbox, Group, Select, Stack, Text } from '@mantine/core';
 
-import { daysBetween, REMINDER_DELAY_DAYS, SENDING_CHANNEL_LABELS, type SendingChannel, toCents, sumOf } from '@ordo/shared';
+import { daysBetween, payableOn, REMINDER_DELAY_DAYS, SENDING_CHANNEL_LABELS, type SendingChannel, toCents, sumOf } from '@ordo/shared';
 import { CheckCircleIcon, FileTextIcon, PaperPlaneTiltIcon, ListChecksIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -14,7 +14,7 @@ import { DataTable } from '../../../components/data-table/table/DataTable';
 import { useDataView } from '../../../components/data-table/views/use-data-view';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { parisDay, parisToday } from '../../../lib/dates';
-import { notifyError, notifySuccess, onMutationError } from '../../../lib/notify';
+import { notifyError, notifySuccess, onMutationError } from '../../../components/feedback/notify';
 import { useMailAccounts } from '../../mail/api';
 import { OVERDUE_COLUMNS } from './accounting-columns';
 import { DOCUMENT_TYPE_LABELS } from '../lib/labels';
@@ -43,7 +43,8 @@ function daysSinceReminder(invoice: OverdueInvoice, today: string): number | nul
 }
 
 /**
- * Invoices to remind (sent at least 15 days ago, still due): when and how they were sent, what is still due, reminders already made and to whom the reminder goes; the
+ * Invoices to remind (`useOverdueInvoices`: sent, still due, late by more than `REMINDER_DELAY_DAYS` days): when and how they
+ * were sent, when they were payable, what is still due, reminders already made and to whom the reminder goes; the
  * chosen ones are reminded at once, one mail each with the invoice joined.
  * @returns {JSX.Element} Panel.
  */
@@ -115,7 +116,7 @@ export function OverdueInvoicesPanel() {
 
   if (isPending) return <TableSkeleton rows={4} />;
   if (!invoices?.length) {
-    return <EmptyState icon={<CheckCircleIcon aria-hidden />} iconColor="green" message={<>Aucune facture à relancer : celles envoyées depuis {REMINDER_DELAY_DAYS} jours ou plus sont réglées.</>} />;
+    return <EmptyState icon={<CheckCircleIcon aria-hidden />} iconColor="green" message={`Aucune facture à relancer : celles envoyées et en retard de plus de ${REMINDER_DELAY_DAYS} jours sont réglées.`} />;
   }
 
   const total = sumOf(view.rows, (invoice) => toCents(invoice.balance ?? 0));
@@ -189,7 +190,6 @@ export function OverdueInvoicesPanel() {
           ),
         }}
         cells={(invoice) => {
-          // Reminders count from the sending.
           const sentDay = invoice.sentAt ? parisDay(invoice.sentAt) : null;
           const sentSince = sentDay ? daysBetween(sentDay, today) : 0;
           const since = daysSinceReminder(invoice, today);
@@ -220,11 +220,9 @@ export function OverdueInvoicesPanel() {
                 <Badge size="xs" variant="light" color={sentSince > 45 ? 'red' : LATE_COLOR}>
                   Envoyée {fmt.daysAgo(sentSince)}
                 </Badge>
-                {invoice.dueDate && (
-                  <Text size="xs" c="dimmed">
-                    Échéance {fmt.day(invoice.dueDate)}
-                  </Text>
-                )}
+                <Text size="xs" c="dimmed">
+                  {invoice.dueDate ? `Échéance ${fmt.day(invoice.dueDate)}` : `Payable à réception, le ${fmt.day(payableOn(invoice))}`}
+                </Text>
               </>
             ),
             balance: fmt.money(invoice.balance ?? 0, invoice.currency),

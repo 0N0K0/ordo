@@ -13,7 +13,7 @@ Voir aussi : [Tâches](tasks.md), [Héritage](tasks.md#héritage), [Archivage](.
 
 | Champ       | Règle                                                                                   | Message                                                          |
 | ----------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `label`     | Nom requis, 250 caractères, unique dans l’espace                                        | « Le nom est requis. », « Une règle porte déjà ce nom. »         |
+| `label`     | Libellé requis, 250 caractères, unique dans l’espace                                    | « Le libellé est requis. », « Une règle porte déjà ce libellé. »         |
 | `color`     | Couleur `#rrggbb`, comme toute liste de réglages                                        | « Couleur invalide (format #rrggbb). »                           |
 | `enabled`   | Active ou non ; active par défaut                                                       | —                                                                |
 | `trigger`   | Déclencheur (voir [Déclencheurs](#déclencheurs))                                        | « Choisissez le déclencheur. », « Choisissez le champ. », « Choisissez le changement. », « Choisissez la valeur. », « Une valeur précise se choisit pour un champ à liste de choix. » |

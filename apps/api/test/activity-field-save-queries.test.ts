@@ -35,8 +35,8 @@ const ROUTINE = {
   links: [],
   travelBefore: 0,
   travelAfter: 0,
-  inheritedFields: ['PROJECT', 'START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'MOVES', 'SLOT_CONDITION', 'OPENS_ON'],
-  moves: [],
+  inheritedFields: ['PROJECT', 'START_DATE', 'RECURRENCE', 'CASES', 'MOMENTS', 'EXCEPTIONS', 'SLOT_CONDITION', 'OPENS_ON'],
+  exceptions: [],
   archivedAt: null,
   categories: [],
   assignees: [],
@@ -82,7 +82,7 @@ const OWN_INPUT = {
   libraryDocumentIds: [],
   projectResourceIds: [],
   inheritedFields: ['RECURRENCE'],
-  moves: [],
+  exceptions: [],
 };
 
 const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {
@@ -197,16 +197,16 @@ describe('save of one field of an activity: the queries it sends, the fields it 
   it('the times of a routine: its « quand » read with the inheritance and its exceptions, its occurrences checked', async () => {
     const { queries, written } = await saveOf('routine', () => patchRoutine('routine', { moments: [{ fromTime: '07:00', dueTime: '08:00', optional: false }] }, { confirmLoss: true }));
     expect(queries).toContain('routine.findMany');
-    expect(written).toEqual(expect.arrayContaining(['fromTime', 'dueTime', 'moments', 'inheritedFields', 'moves']));
+    expect(written).toEqual(expect.arrayContaining(['fromTime', 'dueTime', 'moments', 'inheritedFields', 'exceptions']));
     // Its occurrences checked: the occurrences of the routines and what they hold read.
     expect(queries).toEqual(expect.arrayContaining(['routineCheck.findMany', 'comment.findMany', 'checklist.findMany']));
   });
 
   it('its own exceptions given alone, or emptied on purpose: computed and written', async () => {
-    const given = await saveOf('routine', () => patchRoutine('routine', { moves: [{ date: '2026-11-09', kind: 'NONE', times: null }] }, { confirmLoss: true }));
-    expect(given.written).toContain('moves');
-    const emptied = await saveOf('routine', () => patchRoutine('routine', {}, { clear: ['MOVES'], confirmLoss: true }));
-    expect(emptied.written).toEqual(expect.arrayContaining(['moves', 'inheritedFields']));
+    const given = await saveOf('routine', () => patchRoutine('routine', { exceptions: [{ date: '2026-11-09', kind: 'NONE', times: null }] }, { confirmLoss: true }));
+    expect(given.written).toContain('exceptions');
+    const emptied = await saveOf('routine', () => patchRoutine('routine', {}, { clear: ['EXCEPTIONS'], confirmLoss: true }));
+    expect(emptied.written).toEqual(expect.arrayContaining(['exceptions', 'inheritedFields']));
   });
 
   it('a repetition of its own given alone: the cases it went by, dropped by the patch, touched with it', () => {

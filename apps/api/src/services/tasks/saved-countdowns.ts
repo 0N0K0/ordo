@@ -4,7 +4,7 @@ import { prisma } from '../../db';
 import type { Prisma, SavedCountdown } from '../../generated/prisma/client';
 import { orNotFound, parseInput } from '../../graphql/errors';
 import { activeIds, assertNotArchived, refuseArchived } from '../core/archive';
-import { createLabelService } from '../core/labels';
+import { createLabelService, type LabelRows } from '../core/labels';
 import { connectIds } from '../core/relations';
 
 /**
@@ -13,10 +13,18 @@ import { connectIds } from '../core/relations';
  * linked to. Started, it is a timer of the user (`Countdown`) copying its name, duration and ringtone.
  */
 
+/** Writes of the saved timers. */
+export const SAVED_COUNTDOWN_ROWS: LabelRows<SavedCountdown> = {
+  insertOne: (data) => prisma.savedCountdown.create({ data: data as Prisma.SavedCountdownUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.savedCountdown.update({ where: { id }, data }),
+  removeById: (id) => prisma.savedCountdown.deleteMany({ where: { id } }),
+};
+
 /** CRUD of the saved timers: a name taken is a conflict; a null ringtone is the one of the settings. */
 export const savedCountdowns = createLabelService<SavedCountdown>(
   'savedCountdown',
-  { notFound: 'Minuteur', conflict: 'Un minuteur porte déjà ce nom.' },
+  SAVED_COUNTDOWN_ROWS,
+  { notFound: 'Minuteur', conflict: 'Un minuteur porte déjà ce libellé.' },
   { schema: savedCountdownSchema, clearable: ['ringtone'] },
 );
 

@@ -1,6 +1,7 @@
 import type { QueryKey } from '@tanstack/react-query';
 import { useInvalidatingMutation } from '../api/mutation';
-import { setArchived, type ArchivableKind, type LossConfirmation } from '../lib/archive';
+import { setArchived } from '../api/archive';
+import type { ArchivableKind, LossConfirmation } from '../lib/archive';
 
 /**
  * Archives or restores elements of a kind (`mutate({ ids, archived })`), then refreshes the queries showing them.

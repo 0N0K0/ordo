@@ -1,11 +1,12 @@
 import { calendarFormSchema, type CalendarFormValues } from '@ordo/shared';
 import { prisma, unscopedPrisma } from '../../db';
+import type { SettingsListRows } from '../core/settings-lists';
 import type { Calendar, Prisma, WorkspaceKind } from '../../generated/prisma/client';
-import { clientError, orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, orNotFound, parseInput, rethrowUnique } from '../../graphql/errors';
 import { currentWorkspaceId } from '../../workspace-context';
 import { currentWorkspaceFields } from '../workspaces/current-workspace';
 import { BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
-import { type ArchiveTargets, firstActive, refuseArchived, refuseForeignArchived } from '../core/archive';
+import { type ArchiveTargets, firstActive, refuseArchived, refuseForeignArchived, archivedRows, type ArchiveWrites } from '../core/archive';
 import { findOrNotFound } from '../core/lookup';
 import { assertLabelFree } from '../core/labels';
 import { releaseSubjectTime } from '../tasks/time-entries';
@@ -67,7 +68,8 @@ export async function createCalendar(input: CalendarFormValues): Promise<Calenda
   const data = parseInput(calendarFormSchema, input);
   await assertLabelFree('calendar', data.label, { message: CALENDAR_TAKEN });
   const position = await nextPositionIn('calendar');
-  return prisma.calendar.create({ data: { ...data, position } });
+  // Checked first above; the database holds it too (a calendar named at the same time).
+  return prisma.calendar.create({ data: { ...data, position } }).catch((error: unknown) => rethrowUnique(error, CALENDAR_TAKEN));
 }
 
 /**
@@ -82,7 +84,7 @@ export async function updateCalendar(id: string, input: Partial<CalendarFormValu
   // The fields given over those it has, checked as the whole calendar.
   const data = parseInput(calendarFormSchema, { label: input.label ?? current.label, color: input.color ?? current.color });
   await assertLabelFree('calendar', data.label, { message: CALENDAR_TAKEN, exceptId: id });
-  return prisma.calendar.update({ where: { id }, data });
+  return prisma.calendar.update({ where: { id }, data }).catch((error: unknown) => rethrowUnique(error, CALENDAR_TAKEN));
 }
 
 /**
@@ -182,3 +184,17 @@ export async function subscribe(calendarId: string): Promise<void> {
 export async function unsubscribe(calendarId: string): Promise<void> {
   await prisma.calendarSubscription.deleteMany({ where: { calendarId } });
 }
+
+/** Writes of the archive of the elements of the calendar (events, schedules and their settings) archived through the generic mutation (`setArchived`). */
+export const CALENDAR_ARCHIVE_WRITES = {
+  CALENDAR_EVENT: (ids, archivedAt) => prisma.calendarEvent.updateMany(archivedRows(ids, archivedAt)),
+  WORK_SCHEDULE: (ids, archivedAt) => prisma.workSchedule.updateMany(archivedRows(ids, archivedAt)),
+  CALENDAR: (ids, archivedAt) => prisma.calendar.updateMany(archivedRows(ids, archivedAt)),
+  CALENDAR_CATEGORY: (ids, archivedAt) => prisma.calendarCategory.updateMany(archivedRows(ids, archivedAt)),
+  SCHEDULE_TYPE: (ids, archivedAt) => prisma.scheduleType.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;
+
+/** Writes of the calendars as a settings list (their look and order). */
+export const CALENDAR_ROWS: SettingsListRows = {
+  writeOne: (id, data) => prisma.calendar.update({ where: { id }, data }),
+};

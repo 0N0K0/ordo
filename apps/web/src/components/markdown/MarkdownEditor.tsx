@@ -18,7 +18,7 @@ import {
 } from '@phosphor-icons/react';
 import { useId, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { attachmentMarkdown, uploadAttachment } from './attachments';
-import { notifyError, notifyFailure } from '../../lib/notify';
+import { notifyError, notifyFailure } from '../feedback/notify';
 import { completeReference, insertLink, isUrl, prefixLines, referenceAt, wrapSelection, type EditResult, type ReferenceToken } from './markdown-commands';
 import classes from './MarkdownEditor.module.css';
 import { MarkdownView } from './MarkdownView';

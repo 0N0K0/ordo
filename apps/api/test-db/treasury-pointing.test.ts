@@ -4,7 +4,8 @@ import { createAccount, realizeForecast, updateEntry } from '../src/services/tre
 import { groupEntries, moveEntriesIntoSplit } from '../src/services/treasury/treasury-moves';
 import { setPointed } from '../src/services/treasury/treasury-pointing';
 import { importStatement } from '../src/services/treasury/treasury-import';
-import { ARCHIVED_MESSAGE, setArchived } from '../src/services/core/archive';
+import { ARCHIVED_MESSAGE } from '../src/services/core/archive';
+import { setArchived } from '../src/services/workspaces/archive';
 import { BY_POSITION_ONLY } from '../src/services/core/ordering';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
 import { createEntry, EMPTY_ENTRY, parisAt } from '../prisma/fixtures/factories';

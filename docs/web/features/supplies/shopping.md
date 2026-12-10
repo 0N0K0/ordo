@@ -47,14 +47,16 @@ Hooks :
 
 Fonctions internes : `useShoppingMutation` (mutation qui invalide `shoppingKey`), `useOptimisticMutation` (mutation avec patch optimiste du cache, remis en cas d'échec), `patchItem` (change un élément dans les listes en cache), `patchProducts` (change des produits dans le cache des données), `cached` (champs donnés d'une saisie tels que mis en cache : textes vides → null, non périssable sans mode ni date), `itemVariables` / `productVariables` (variables GraphQL, bénéficiaires toujours fournis).
 
+### `api/export.ts`
+
+- `downloadShoppingPdf(list, tableRows, people)` : PDF de la liste construit par l'API (`postTablePdf` de `shoppingPdfTable`). Utilisé par `ListActions`.
+
 ## pages
 
 ### `pages/ShoppingPage.tsx`
 
-- `ShoppingPage()` : page `/shopping` (route dans `app/router.tsx`) : `PageHeader`, `ShoppingPageSettings`, onglets `base` (« Références », `BaseLists`) et `lists` (« Listes », `ListsPanel`) via `usePageTab(SHOPPING_TABS)`.
-- `ListsPanel({ projectId?, projectIds? })` : table des listes (`DataTable`, `useDataView` clé `shopping-lists`), vues `LIST_VIEWS`, total estimé de chaque groupe (`moneyGroupSummary`), cellules modifiables (libellé `EditableText`, tâches `TasksCell`, progression `ShoppingProgressBadge`), menu `ListActionsMenu`, actions de sélection (dupliquer, clôturer / rouvrir, archiver, supprimer), interrupteur des archivées. Avec `projectIds`, seules les listes des tâches de ces projets (`listsOfProjects`) et les vues du projet. Utilisé aussi par `features/projects/pages/ProjectPage.tsx` (onglet « shopping »).
-- Colonnes : `useShoppingListColumns(lists)` (`hooks/use-shopping-columns.tsx`).
-- Internes : `LIST_VIEWS` (vues « En cours » / « Clôturées »), `SHOPPING_TABS`.
+- `ShoppingPage()` : page `/shopping` (route dans `app/router.tsx`) : `PageHeader`, `ShoppingPageSettings`, onglets `base` (« Références », `BaseLists`) et `lists` (« Listes », `ListsPanel` de `components/ListsPanel.tsx`) via `usePageTab(SHOPPING_TABS)`.
+- Interne : `SHOPPING_TABS`.
 
 ### `pages/ShoppingListPage.tsx`
 
@@ -62,6 +64,12 @@ Fonctions internes : `useShoppingMutation` (mutation qui invalide `shoppingKey`)
 - Internes : `LIST_VIEWS` (« Tout », « À acheter », groupées par catégorie), `deliveryName` (nom affiché d'une livraison, `deliveryLabel`), `assignDelivery(moved, deliveryId)` (met des éléments dans une livraison en enregistrant les éléments des livraisons qu'ils quittent et rejoignent, ce seul champ), `bulkDelivery` (cellule « Livraison » en lot).
 
 ## components
+
+### `components/ListsPanel.tsx`
+
+- `ListsPanel({ projectId?, projectIds? })` : table des listes (`DataTable`, `useDataView` clé `shopping-lists`), vues `LIST_VIEWS`, total estimé de chaque groupe (`moneyGroupSummary`), cellules modifiables (libellé `EditableText`, tâches `TasksCell`, progression `ShoppingProgressBadge`), menu `ListActionsMenu`, actions de sélection (dupliquer, clôturer / rouvrir, archiver, supprimer), interrupteur des archivées. Avec `projectIds`, seules les listes des tâches de ces projets (`listsOfProjects`) et les vues du projet. Utilisé par `ShoppingPage` et `features/projects/pages/ProjectPage.tsx` (onglet « shopping »).
+- Colonnes : `useShoppingListColumns(lists)` (`hooks/use-shopping-columns.tsx`).
+- Interne : `LIST_VIEWS` (vues « En cours » / « Clôturées »).
 
 ### `components/BaseLists.tsx`
 
@@ -194,7 +202,7 @@ Définitions des listes de paramètres (liste + formulaire + création depuis un
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | `useStoreItems()`            | Magasins (`SHOPPING_STORE`, `labelFormSchema`), avec `remove`.                                                         | `ShoppingSettings`, `ShoppingForm`            |
 | `useStorageItems()`          | Modes de conservation (`SHOPPING_STORAGE`), avec `remove`.                                                             | `ShoppingSettings`, `ShoppingForm`            |
-| `useUnitItems()`             | Unités (`SHOPPING_UNIT`, sans couleur, envoyées avec `UNIT_COLOR`), avec `remove`.                                     | `ShoppingUnits`, `UnitField`                  |
+| `useUnitItems()`             | Unités (`SHOPPING_UNIT`, `shoppingUnitSchema` : libellé et image, sans couleur), avec `remove`.                         | `ShoppingUnits`, `UnitField`                  |
 | `useShoppingCategoryItems()` | Catégories (`SHOPPING_CATEGORY`, `shoppingCategorySchema`), avec le champ en plus « Références » (`BatchMultiSelect`). | `ShoppingCategories`, `ShoppingCategoryField` |
 
 Interne : `WithRemove`.
@@ -246,7 +254,6 @@ Fonctions de mise en forme et de calcul des produits et éléments. (partagé)
 | `listTasks(list, context)`                          | Tâches d'une liste connues du contexte.                                                                                                                                                           | `ShoppingPage`, `ShoppingListPage`                          |
 | `listClosed(list, context)`                         | Liste close (à la main, ou toutes ses tâches fermées, d'après le contexte à jour).                                                                                                                | `ShoppingPage`, `ShoppingListPage`, `ListActions`           |
 | `listsOfProjects(lists, context, projectIds)`       | Listes dont une tâche appartient à ces projets.                                                                                                                                                   | `ListsPanel`                                                |
-| `UNIT_COLOR`                                        | Couleur envoyée pour les unités (`DEFAULT_LABEL_COLOR`).                                                                                                                                          | `useUnitItems`                                              |
 | `sheetSourceText(source)`                           | « Gâteau · 1,5 » : fiche d'origine et sa part.                                                                                                                                                    | `ShoppingTable`, `ShoppingForm`                             |
 
 Interne : `ShoppingGroupLabels`.
@@ -290,7 +297,7 @@ Clés de conservation (filtres, regroupement, cellule). (partagé)
 
 - `shoppingTotal(items)` : total estimé (éléments sans prix ignorés, `shoppingCost`). Utilisé par `ShoppingPage`, `ShoppingListPage`, `TaskShopping`.
 - `shoppingText(list, rows, people)` : liste en texte (« Copier en texte »). Utilisé par `ListActions`.
-- `downloadShoppingPdf(list, tableRows, people)` : PDF construit par l'API (`postTablePdf`). Utilisé par `ListActions`.
+- `shoppingPdfTable(list, tableRows, people)` : la liste telle que le PDF la montre (`PdfTable` de `lib/pdf-table`) : catégories en arbre, « Acheté », produit, quantité, bénéficiaires, note, prix estimé ; total estimé en sous-titre. Envoyée par `downloadShoppingPdf`.
 - Interne : `peopleText(item, people)` (noms des bénéficiaires d'un élément).
 
 ### `lib/delivery-format.ts`

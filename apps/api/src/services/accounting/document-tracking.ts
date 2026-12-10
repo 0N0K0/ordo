@@ -1,4 +1,4 @@
-import { type DocumentPaymentInput, documentPaymentSchema, fitName, isInvoice, optionalPlainText, parseDay, SENDING_CHANNELS, sumOf } from '@ordo/shared';
+import { type DocumentPaymentInput, documentPaymentSchema, countOf, fitName, formatDay, byPayableDay, formatOptionalDay, INVOICE_TYPES, isInvoice, optionalPlainText, parseDay, reminderRefusal, SENDING_CHANNELS, sumOf } from '@ordo/shared';
 import { z } from 'zod';
 import { prisma } from '../../db';
 import { invoiceCategories } from './company';
@@ -6,7 +6,7 @@ import { assertMethodFor } from '../treasury/treasury-settings';
 import { type AccountingDocument, type DocumentStatus } from '../../generated/prisma/client';
 import { clientError, orNotFound, parseInput } from '../../graphql/errors';
 import { deleteAttachment, storeAttachment } from '../core/attachments';
-import { assertNotArchived, assertActive, refuseArchived } from '../core/archive';
+import { assertNotArchived, assertActive, refuseArchived, type ArchiveTargets } from '../core/archive';
 import { scopedStatus, scopeOf, statusOf } from './document-statuses';
 import { parisToday } from '../../today';
 import { deleteOrNotFound, findOrNotFound } from '../core/lookup';
@@ -75,6 +75,72 @@ export async function importedBalances(): Promise<Map<string, DocumentBalance>> 
       return [document.id, { paid, credited: 0, balance: document.settled ? 0 : decimalCents(document.totalGross) - paid }];
     }),
   );
+}
+
+/** Dates of a document as the database holds them. */
+interface StoredDueDates {
+  type: string;
+  issueDate: Date;
+  dueDate: Date | null;
+}
+
+/**
+ * Dates of a stored document as days (`isInvoiceLate`, `payableOn`).
+ * @param {StoredDueDates} document Document.
+ * @returns {{ type: string, issueDate: string, dueDate: string | null }} Days.
+ */
+export const dueDays = (document: StoredDueDates) => ({ type: document.type, issueDate: formatDay(document.issueDate), dueDate: formatOptionalDay(document.dueDate) });
+
+/**
+ * Invoices of Ordo to remind (`reminderRefusal`: final invoices and deposit invoices sent, still due, late by more than
+ * `REMINDER_DELAY_DAYS`), the first payable first (then by number).
+ * @param {string} today Today in Paris.
+ * @param {Map<string, DocumentBalance>} [balances] Balances already read (`documentBalances`). Optional.
+ * @returns {Promise<string[]>} Their ids.
+ */
+export async function remindableInvoiceIds(today: string, balances?: Map<string, DocumentBalance>): Promise<string[]> {
+  const known = balances ?? (await documentBalances());
+  // Only those still due and sent are read.
+  const due = [...known].filter(([, balance]) => balance.balance > 0).map(([id]) => id);
+  const documents = await prisma.accountingDocument.findMany({
+    where: { id: { in: due }, status: 'FINAL', type: { in: [...INVOICE_TYPES] }, sentAt: { not: null } },
+    select: { id: true, type: true, number: true, issueDate: true, dueDate: true, sentAt: true },
+  });
+  return documents
+    .map((document) => ({ id: document.id, number: document.number, sentAt: document.sentAt?.toISOString() ?? null, ...dueDays(document) }))
+    .filter((document) => reminderRefusal(document, known.get(document.id)?.balance ?? 0, today) === null)
+    .sort(byPayableDay)
+    .map((document) => document.id);
+}
+
+/** Refusal of the archive of an invoice still due: archived, it could no longer take its payment. */
+export const UNSETTLED_ARCHIVE_MESSAGE = 'Facture non réglée : elle ne peut pas être archivée.';
+
+/**
+ * Refuses to archive invoices and deposit invoices (of Ordo, final, or imported) with an amount still due; a restore is
+ * never refused.
+ * @param {ArchiveTargets} changing Elements whose archive changes, by kind.
+ * @param {boolean} archived Archives (else restores).
+ * @returns {Promise<void>}
+ */
+export async function assertSettledBeforeArchive(changing: ArchiveTargets, archived: boolean): Promise<void> {
+  const ordo = changing.ACCOUNTING_DOCUMENT ?? [];
+  const imported = changing.IMPORTED_DOCUMENT ?? [];
+  if (!archived || (!ordo.length && !imported.length)) return;
+  const where = (ids: readonly string[]) => ({ id: { in: [...ids] }, type: { in: [...INVOICE_TYPES] } });
+  const [ordoBalances, importedBalancesRead, ordoInvoices, importedInvoices] = await Promise.all([
+    ordo.length ? documentBalances() : new Map<string, DocumentBalance>(),
+    imported.length ? importedBalances() : new Map<string, DocumentBalance>(),
+    ordo.length ? prisma.accountingDocument.findMany({ where: { ...where(ordo), status: 'FINAL' }, select: { id: true, number: true } }) : [],
+    imported.length ? prisma.importedDocument.findMany({ where: where(imported), select: { id: true, number: true } }) : [],
+  ]);
+  const due = [
+    ...ordoInvoices.filter((document) => (ordoBalances.get(document.id)?.balance ?? 0) > 0),
+    ...importedInvoices.filter((document) => (importedBalancesRead.get(document.id)?.balance ?? 0) > 0),
+  ];
+  if (!due.length) return;
+  const many = `${countOf(due.length, 'facture')} non réglées ne peuvent pas être archivées : ${due.map((document) => document.number ?? '').join(', ')}.`;
+  throw clientError('BAD_USER_INPUT', due.length === 1 ? UNSETTLED_ARCHIVE_MESSAGE : many);
 }
 
 /**
@@ -256,7 +322,7 @@ export async function addReminder(id: string, note: string | null): Promise<void
  */
 export async function deleteReminder(id: string): Promise<void> {
   await assertNotArchived('ACCOUNTING_DOCUMENT', (await prisma.documentReminder.findUnique({ where: { id }, select: { documentId: true } }))?.documentId);
-  await deleteOrNotFound(prisma.documentReminder, id, 'Relance');
+  await deleteOrNotFound(prisma.documentReminder.deleteMany({ where: { id } }), 'Relance');
 }
 
 /**

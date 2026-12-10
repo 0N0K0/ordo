@@ -1,6 +1,6 @@
 # Paramètres
 
-Où se règle quoi : le panneau de paramètres de chaque page (barre latérale de droite ouverte par le bouton ⚙) et la page « Paramètres » de l’espace, section par section. Vue fonctionnelle seulement. Sources : `apps/web/src/app/layout/{PageSettings,SettingsAside,SettingsButton,SettingsOverlay}.tsx`, `apps/web/src/app/layout/page-settings.ts`, `apps/web/src/features/projects/pages/SettingsPage.tsx` et les composants de paramètres de chaque feature. Code des briques communes : [components/settings](../../web/components/settings.md) ; cadre de l’app : [app](../../web/app.md).
+Où se règle quoi : le panneau de paramètres de chaque page (barre latérale de droite ouverte par le bouton ⚙) et la page « Paramètres » de l’espace, section par section. Vue fonctionnelle seulement. Sources : `apps/web/src/components/page/PageSettings.tsx`, `apps/web/src/app/layout/{SettingsAside,SettingsButton,SettingsOverlay}.tsx`, `apps/web/src/components/page/{page-settings,page-add}.ts`, `apps/web/src/features/projects/pages/SettingsPage.tsx` et les composants de paramètres de chaque feature. Code des briques communes : [components/settings](../../web/components/settings.md) ; cadre de l’app : [app](../../web/app.md).
 
 ## Le panneau de paramètres d’une page
 
@@ -108,7 +108,7 @@ Page `/calendar`. Voir [Agenda](../activities/calendar.md).
 
 Les créneaux eux-mêmes se gèrent par un bouton de la page, pas dans le panneau.
 
-Réglages de l’agenda, selon ce qu’ils règlent :
+Paramètres de l’agenda, selon ce qu’ils règlent :
 
 | Réglage                                                                                                   | Portée      | Où                                   |
 | --------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------ |
@@ -150,7 +150,7 @@ Pages `/sheets` et page d’une fiche ; aussi dans les paramètres d’un projet
 
 ### Inventaire — « Paramètres de l’inventaire »
 
-Page `/stock`. Sections « Emplacements » (où sont rangés les articles, en arborescence : Cuisine › Frigo), puis « Catégories » et « Unités » des articles (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Lots d’un article », « Mouvements », « Historique d’un article », « Inventaires », « Faire l’inventaire ». Voir [Inventaire](../supplies/stock.md).
+Page `/stock`. Sections « Emplacements » (où sont rangés les articles, en arborescence : Cuisine › Frigo), puis « Catégories » et « Unités » des articles (les mêmes que celles des achats), puis « Colonnes des nouvelles vues » des tableaux « Stock », « Lots d’un article », « Mouvements », « Historique d’un article », « Comptages », « Compter ». Voir [Inventaire](../supplies/stock.md).
 
 ### Chronos — « Paramètres des chronos »
 

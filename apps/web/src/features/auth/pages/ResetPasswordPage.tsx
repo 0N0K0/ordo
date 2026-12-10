@@ -5,7 +5,7 @@ import { resetPasswordFormSchema, type ResetPasswordFormValues } from '@ordo/sha
 import { Link, useNavigate } from 'react-router';
 
 import { useAppForm } from '../../../hooks/use-app-form';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useResetPassword } from '../api';
 import { AuthHeader } from '../components/AuthLayout';
 import { NewPasswordFields } from '../components/NewPasswordFields';

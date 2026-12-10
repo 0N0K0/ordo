@@ -11,7 +11,7 @@ import type { TaskContext } from '../hooks/use-task-context';
 import { useBulkUndo } from '../hooks/use-bulk-undo';
 import { tasksLabel } from '../lib/bulk-label';
 import { inheritanceRowsAction } from '../../../components/inheritance/inheritance-action';
-import { notifyError, notifyProgress, notifyWithUndo } from '../../../lib/notify';
+import { notifyError, notifyProgress, notifyWithUndo } from '../../../components/feedback/notify';
 import { useSendTasksToGithub } from '../../github/api';
 import { TASK_INHERITANCE_OPTIONS } from '../lib/task-inheritance';
 

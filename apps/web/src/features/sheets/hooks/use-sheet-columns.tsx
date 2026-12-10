@@ -15,8 +15,8 @@ import { useSheetCategories, type ChecklistItem, type Sheet, type SheetCategory,
 
 /** States of « Fait » of an item of a checklist, on its state buttons. */
 export const CHECKLIST_DONE_STATES: YesNoStates = {
-  labels: { yes: 'Collecté', no: 'À collecter' },
-  toggleLabels: { yes: 'Marquer comme collecté', no: 'Marquer comme à collecter' },
+  labels: { yes: 'Fait', no: 'À faire' },
+  toggleLabels: { yes: 'Marquer comme fait', no: 'Marquer comme à faire' },
 };
 /**
  * Columns of the sheets.
@@ -162,7 +162,7 @@ export function useChecklistColumns(list: { items: readonly ChecklistItem[] } | 
   const { data: shopping } = useShoppingData();
   const categories = shopping?.shoppingCategories ?? [];
   return [
-    booleanColumn<ChecklistItem>({ id: 'done', label: 'Fait', size: 70, bulk: true, states: CHECKLIST_DONE_STATES, groupLabels: { yes: 'Collectés', no: 'À collecter' }, value: (item) => Boolean(item.checkedAt) }),
+    booleanColumn<ChecklistItem>({ id: 'done', label: 'Fait', size: 70, bulk: true, states: CHECKLIST_DONE_STATES, groupLabels: { yes: 'Faits', no: 'À faire' }, value: (item) => Boolean(item.checkedAt) }),
     { id: 'label', required: true, label: 'Élément', size: 220, locked: true, bulk: true, sortValue: (item) => item.label, text: (item) => item.label },
     quantityColumn<ChecklistItem>(),
     unitColumn<ChecklistItem>(shopping?.shoppingUnits ?? []),

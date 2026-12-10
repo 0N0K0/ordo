@@ -6,23 +6,24 @@ import { ROUTINE_DONE_STATES } from '../../routines/lib/routine-columns';
 import { doneAtText, windowText } from '../../routines/lib/routine-format';
 import type { RoutineOccurrenceRef } from '../hooks/calendar-edits';
 import { useCachedOccurrence } from '../hooks/use-cached-occurrence';
+import type { FollowedOccurrence } from '../lib/followed-occurrence';
 
 /**
  * State button of the time of the day of an occurrence of a routine opened from the calendar (its panel, its preview),
  * followed by its state: « Faite le 5 nov. à 08:12 », « À faire » or « Pas encore ouverte ». A click ticks it (« Faite
  * le »), the clock changes its time, a click on the ticked button unticks it (`RoutineTickButton`); disabled before its
  * first day, and for a routine with sub-routines. Read from the occurrence of the cache (ticked elsewhere too).
- * @param {{ occurrence: RoutineOccurrenceRef, movedFrom: string | null }} props Occurrence, and the day of the rule it was moved from (if any).
+ * @param {{ occurrence: RoutineOccurrenceRef, movedFrom: string | null, followed?: FollowedOccurrence | null }} props Occurrence, the day of the rule it was moved from (if any), and where a save from its panel left it (optional).
  * @returns {JSX.Element} Button and state.
  */
-export function RoutineOccurrenceTick({ occurrence, movedFrom }: { occurrence: RoutineOccurrenceRef; movedFrom: string | null }) {
-  const { current, currentSlot, cachedRoutine } = useCachedOccurrence(occurrence, movedFrom);
+export function RoutineOccurrenceTick({ occurrence, movedFrom, followed = null }: { occurrence: RoutineOccurrenceRef; movedFrom: string | null; followed?: FollowedOccurrence | null }) {
+  const { current, currentSlot, date, slot, cachedRoutine } = useCachedOccurrence(occurrence, movedFrom, followed);
   // Ticked from its first day (« Ouverture »).
   const opened = (current?.startDate ?? occurrence.dueDate) <= useToday();
   return (
     <Group gap="xs" wrap="nowrap">
       <RoutineTickButton
-        tick={{ id: occurrence.routine.id, date: current?.date ?? occurrence.date, slot: occurrence.slot.index }}
+        tick={{ id: occurrence.routine.id, date: current?.date ?? date, slot }}
         label={(current?.slots.length ?? 1) > 1 ? `${occurrence.routine.label}, ${windowText(occurrence.slot) || `fois ${occurrence.slot.index + 1}`}` : occurrence.routine.label}
         hint={opened ? ROUTINE_DONE_STATES.toggleLabels.yes : 'Pas encore ouverte'}
         done={Boolean(currentSlot?.done)}

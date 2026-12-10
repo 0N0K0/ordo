@@ -5,7 +5,7 @@ import { ColorField } from '../../../components/inputs/ColorField';
 import { Fieldset, Select, SimpleGrid, Stack } from '@mantine/core';
 import { projectFormSchema, type ProjectFormValues, subtreeOf } from '@ordo/shared';
 import { useAppForm } from '../../../hooks/use-app-form';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { MAX_PROJECT_DEPTH } from '@ordo/shared';

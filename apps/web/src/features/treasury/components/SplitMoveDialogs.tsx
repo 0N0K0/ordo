@@ -10,7 +10,7 @@ import { LabelField } from '../../../components/inputs/LabelField';
 import { countOf } from '../../../lib/text';
 import { itemSelectProps } from '../../../components/items/item-look';
 import { unarchived } from '../../../lib/archive';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useTreasuryMutations, type TreasuryAccount } from '../api';
 import { DIRECTION_OPTIONS } from '../lib/direction';
 import type { LinkCandidate } from '../lib/lines';

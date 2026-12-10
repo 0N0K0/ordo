@@ -7,7 +7,7 @@ import type { TaskContext } from '../hooks/use-task-context';
 import { listDiff } from '../../../components/data-table/selection/bulk-edit';
 import { personOptionRenderer } from '../../../components/people/person-option';
 import { idsOfKind, parsePersonKey, personKey } from '../../../components/people/people-keys';
-import { usePeopleOptions } from '../../../components/people/people-options';
+import { usePeopleOptions } from '../../people/hooks/use-people-options';
 import type { ColumnChoice } from '../../../components/data-table/table/data-table';
 
 interface AssigneesCellProps {

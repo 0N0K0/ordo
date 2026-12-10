@@ -1,10 +1,10 @@
 import { input, password as passwordPrompt } from '@inquirer/prompts';
 import { emailSchema, firstIssue, usernameSchema } from '@ordo/shared';
 import { strongPasswordSchema } from '@ordo/shared/password-strength';
+import { GraphQLError } from 'graphql';
 import type { z } from 'zod';
-import { hashPassword } from '../auth/crypto';
 import { prisma } from '../db';
-import { ensureMeContributor, forEachWorkspace } from '../services/workspaces/workspaces';
+import { ACCOUNT_EXISTS_MESSAGE, createAccount, hasAccount } from '../services/account/account';
 
 /**
  * Turns a zod schema into an inquirer validator.
@@ -15,8 +15,9 @@ function validateWith(schema: z.ZodType): (value: string) => true | string {
   return (value) => firstIssue(schema, value) ?? true;
 }
 
-if ((await prisma.user.count()) > 0) {
-  console.error('Un compte existe déjà. Ordo ne gère qu’une seule utilisatrice.');
+// Refused before any question: the app has one account.
+if (await hasAccount()) {
+  console.error(ACCOUNT_EXISTS_MESSAGE);
   process.exit(1);
 }
 
@@ -33,8 +34,14 @@ await passwordPrompt({
   validate: (value) => value === password || 'Les mots de passe ne correspondent pas.',
 });
 
-const user = await prisma.user.create({ data: { username, email, passwordHash: await hashPassword(password) } });
-// The user gets a contributor profile ("Moi") in every workspace so tasks can be assigned to them.
-await forEachWorkspace(() => ensureMeContributor(user));
-await prisma.$disconnect();
-console.log(`Compte « ${username} » créé.`);
+try {
+  // Its « Moi » in every workspace comes with it.
+  await createAccount({ username, email, password });
+  console.log(`Compte « ${username} » créé.`);
+} catch (error) {
+  // A refusal of the service (an account made meanwhile, a field refused): its message alone; anything else in full.
+  console.error(error instanceof GraphQLError ? error.message : error);
+  process.exitCode = 1;
+} finally {
+  await prisma.$disconnect();
+}

@@ -1,5 +1,5 @@
 import { sumOf } from '@ordo/shared';
-import { PDF_TABLE, PDF_TEXT, type PdfDoc, PRINTED_CELL_MAX, PRINTED_LABEL_MAX, REPORT_MARGIN, reportHeadingSchema, type ReportFile, startReport, writeHeading } from './pdf-report';
+import { PDF_TABLE, PDF_TEXT, type PdfDoc, PRINTED_CELL_MAX, PRINTED_LABEL_MAX, REPORT_MARGIN, reportHeadingSchema, type ReportFile, type ReportIssuer, startReport, writeHeading } from './pdf-report';
 import { z } from 'zod';
 import { parseInput } from '../../graphql/errors';
 
@@ -70,11 +70,12 @@ function columnWidths(doc: PdfDoc, table: z.infer<typeof tablePdfSchema>, pageWi
  * marker and events with a round one in the first column, indented by level, or plain rows of data (columns
  * aligned as asked); in the template shared by every export (logo, date, page numbers).
  * @param {TablePdfInput} input Table.
+ * @param {() => Promise<ReportIssuer>} issuer Reads the issuer of the report (`reportIssuer` of the company), once the table is checked.
  * @returns {Promise<ReportFile>} PDF and its file name.
  */
-export async function tablePdf(input: TablePdfInput): Promise<ReportFile> {
+export async function tablePdf(input: TablePdfInput, issuer: () => Promise<ReportIssuer>): Promise<ReportFile> {
   const table = parseInput(tablePdfSchema, input);
-  const { doc, top, finish } = await startReport({ title: table.title });
+  const { doc, top, finish } = startReport({ title: table.title, issuer: await issuer() });
 
   const pageWidth = doc.page.width - 2 * REPORT_MARGIN;
   const widths = columnWidths(doc, table, pageWidth);

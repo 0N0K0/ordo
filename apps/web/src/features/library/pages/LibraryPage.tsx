@@ -39,11 +39,11 @@ import {
 } from '@phosphor-icons/react';
 import { useRef, useState, type DragEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { notifyError, notifySuccess, onMutationError } from '../../../lib/notify';
+import { notifyError, notifySuccess, onMutationError } from '../../../components/feedback/notify';
 import { useLibrary, useLibraryMutations, useLibraryOptimism, zipUrl, type DocumentFolder, type LibraryDocument } from '../api';
 import { folderPaths, folderSubtree } from '../lib/folders';
 import { DocumentForm, FolderNameForm, LinkForm, MoveForm } from '../components/LibraryForms';
-import { openFile } from '../../files/components/open-file';
+import { openFile } from '../../../components/files/open-file';
 import { DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { dndId, libraryCollision } from '../lib/library-dnd';

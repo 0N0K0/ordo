@@ -25,6 +25,7 @@ import { buyerSnapshot, documentTotals, findDocument, lineInput, sellerSnapshot,
 import { documentBalances } from './document-tracking';
 import { FACTUR_X_FILENAME, facturXml, facturXmp, hasFacturX } from './factur-x';
 import { decimalCents, fromDecimal } from '../core/decimal';
+import { markdownBlocks, type TextBlock } from '../core/printed-markdown';
 
 const COLORS = { ...PDF_TEXT, border: PDF_TABLE.border, fill: PDF_TABLE.fill, accent: '#aa9371' };
 const PAGE = { margin: 34, bottom: 60 };
@@ -43,119 +44,6 @@ function printedAddress(address: unknown): string[] {
   return addressLines(address as Address, (code) => countryNames.of(code) ?? code);
 }
 
-/** Block of a markdown text, as printed: plain paragraph, heading or list item. */
-interface TextBlock {
-  text: string;
-  heading: boolean;
-  bullet: string | null;
-  indent?: number;
-  task?: boolean;
-}
-
-/**
- * Markdown as printable blocks: headings, list items and paragraphs, inline marks removed; a link printed with its
- * address, but a link of the app (a file attached, a task reference) with its text alone.
- * @param {string} markdown Markdown.
- * @returns {TextBlock[]} Blocks.
- */
-export function markdownBlocks(markdown: string): TextBlock[] {
-  const blocks: TextBlock[] = [];
-  let paragraph: string[] = [];
-
-  const inline = (text: string) =>
-    text
-      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-      // A link of the app (a file attached, a task: « /api/… », « ?task=… ») is no address for the reader: its text alone.
-      .replace(/\[([^\]]+)\]\(([/?][^)]*)\)/g, '$1')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)')
-      .replace(/(\*\*|__)(.+?)\1/g, '$2')
-      .replace(/\*(.+?)\*/g, '$1')
-      .replace(/(^|\W)_([^_]+)_(?!\w)/g, '$1$2')
-      .replace(/~~(.+?)~~/g, '$1')
-      .replace(/`([^`]+)`/g, '$1')
-      .replace(/^\s*>\s?/, '');
-
-  const flush = () => {
-    if (paragraph.length) {
-      blocks.push({
-        text: inline(paragraph.join(' ')),
-        heading: false,
-        bullet: null,
-      });
-      paragraph = [];
-    }
-  };
-
-  for (const raw of markdown.split('\n')) {
-    const line = raw.replace(/\s+$/, '');
-    const trimmed = line.trim();
-
-    if (!trimmed || /^(-{3,}|\*{3,})$/.test(trimmed)) {
-      flush();
-      continue;
-    }
-
-    const heading = /^#{1,6}\s+(.*)$/.exec(trimmed);
-
-    if (heading) {
-      flush();
-      blocks.push({
-        text: inline(heading[1]),
-        heading: true,
-        bullet: null,
-      });
-      continue;
-    }
-
-    const indent = Math.floor((line.length - line.trimStart().length) / 2);
-
-    const task = /^[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(trimmed);
-
-    if (task) {
-      flush();
-      blocks.push({
-        text: inline(task[2]),
-        heading: false,
-        bullet: task[1].toLowerCase() === 'x' ? '1' : '0',
-        indent,
-        task: true,
-      });
-      continue;
-    }
-
-    const bullet = /^[-*+]\s+(.*)$/.exec(trimmed);
-
-    if (bullet) {
-      flush();
-      blocks.push({
-        text: inline(bullet[1]),
-        heading: false,
-        bullet: '•',
-        indent,
-      });
-      continue;
-    }
-
-    const ordered = /^(\d+)[.)]\s+(.*)$/.exec(trimmed);
-
-    if (ordered) {
-      flush();
-      blocks.push({
-        text: inline(ordered[2]),
-        heading: false,
-        bullet: `${ordered[1]}.`,
-        indent,
-      });
-      continue;
-    }
-
-    paragraph.push(trimmed);
-  }
-
-  flush();
-
-  return blocks;
-}
 /**
  * Writes text blocks at a position, or measures them.
  * @param {PdfDoc} doc PDF document.

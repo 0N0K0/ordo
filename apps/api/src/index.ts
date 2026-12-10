@@ -18,7 +18,7 @@ import { exportsRouter } from './routes/exports';
 import { libraryRouter } from './routes/library';
 import { iconsRouter } from './routes/icons';
 import { mailRouter } from './routes/mail';
-import { sessionRequired } from './routes/http';
+import { sessionRequired, workspaceMiddleware } from './routes/http';
 import { prisma } from './db';
 import { treasuryRouter } from './routes/treasury';
 import { deployedPageVersion, pageVersionPlugin, pageVersionRequired } from './page-version';
@@ -28,7 +28,6 @@ import { scheduleMailSending } from './services/mail/scheduled';
 import { scheduleGithubSync } from './services/github/sync';
 import { scheduleOutsideRings } from './services/tasks/outside-rings';
 import { scheduleTimerCap } from './services/tasks/time-entries';
-import { workspaceMiddleware } from './services/workspaces/workspaces';
 
 const disableIntrospection: Plugin = {
   /**

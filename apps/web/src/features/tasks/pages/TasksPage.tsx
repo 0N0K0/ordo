@@ -3,7 +3,7 @@ import { PageHeader } from '../../../components/page/PageHeader';
 import { Stack } from '@mantine/core';
 import { TaskBoard } from '../components/TaskBoard';
 import { TaskSettings } from '../components/TaskSettings';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 
 /**
  * Every task, of every project and of none, with their own saved views (filters, groups, the period of the events…).

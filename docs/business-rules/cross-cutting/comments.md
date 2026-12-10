@@ -1,17 +1,14 @@
 # Règles métier — Commentaires
 
-Règles des commentaires markdown : ceux des tâches (`TaskComment`, synchronisables avec GitHub) et ceux de tous les autres éléments (`Comment`, une cible par commentaire). Sources : `apps/api/src/services/core/comments.ts`, `apps/api/src/services/core/occurrence-rows.ts`, `apps/api/src/services/tasks/tasks.ts` (commentaires de tâche), `apps/api/src/graphql/modules/comments.ts`, `apps/api/src/graphql/modules/tasks.ts`, `packages/shared/src/tasks/tasks.ts` (`commentBodySchema`), `apps/api/src/services/github/sync.ts` et `links.ts`.
+Règles des commentaires markdown, ceux des tâches (synchronisables avec GitHub) comme ceux de tous les autres éléments : une seule table `Comment`, une cible par commentaire. Sources : `apps/api/src/services/core/comments.ts`, `apps/api/src/services/core/occurrence-rows.ts` (le moteur du déplacement des lignes par occurrence, `remapRows` : ordre, collisions, et la confirmation des pertes), `apps/api/src/services/calendar/occurrence-rows.ts` (les lignes d’un évènement ou d’une routine, chaque sorte lue, déplacée et supprimée par son domaine, `OccurrenceRowStore` : commentaires dans `core/comments.ts`, liens des temps dans `tasks/time-entries.ts`, listes à cocher dans `shopping/sheets.ts`, liens avec des évènements dans ce fichier), `apps/api/src/graphql/modules/comments.ts`, `apps/api/src/graphql/modules/github.ts` (`Comment.githubAuthor`), `apps/api/src/services/routines/conversion.ts` (transformation tâche ↔ routine), `packages/shared/src/tasks/tasks.ts` (`commentBodySchema`), `apps/api/src/services/github/sync.ts` et `links.ts`.
 
 Voir aussi : [Tâches](../activities/tasks.md), [Archivage](archiving.md), [GitHub](github.md), [Mails](../resources/mail.md), [Erreurs](errors.md).
 
-## Deux sortes de commentaires
+## Un commentaire
 
-|        | Commentaires de tâche                                                                                  | Commentaires des autres éléments                                            |
-| ------ | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Modèle | `TaskComment`                                                                                          | `Comment`                                                                   |
-| API    | `addTaskComment`, `updateTaskComment`, `deleteTaskComment`, champ `Task.comments`, `Task.commentCount` | `comments`, `commentCounts`, `addComment`, `updateComment`, `deleteComment` |
-| GitHub | synchronisés avec les commentaires de l’issue                                                          | non                                                                         |
-| Champs | `body`, `createdAt`, `updatedAt`, `githubCommentId`, `githubBody`, `githubAuthor`                      | `body`, `createdAt`, `updatedAt`, une colonne de cible, `occurrenceDate`    |
+- Modèle `Comment` : `body`, `createdAt`, `updatedAt`, une colonne de cible, `occurrenceDate` (routines et évènements) et, pour une tâche seulement, son lien GitHub `githubCommentId`, `githubBody`, `githubAuthor` (contrainte de la base `Comment_github_task_check` : vides sur toute autre cible).
+- API : `comments`, `commentCounts`, `addComment`, `updateComment`, `deleteComment`, le champ `Comment.githubAuthor`, et `Task.commentCount`.
+- Seuls les commentaires d’une tâche sont synchronisés avec GitHub (avec les commentaires de son issue).
 
 ## Corps d’un commentaire
 
@@ -22,14 +19,15 @@ Source : `commentBody` (`services/core/comments.ts`), `commentBodySchema`.
 - Erreur rendue sous le champ `body`.
 - Mentions `@identifiant` et références `#12` : voir le composant markdown ([Markdown](../../web/components/markdown.md)).
 
-## Cibles des commentaires génériques
+## Cibles des commentaires
 
 Source : `COMMENT_TARGETS`, `TARGET_MODELS`.
 
-Chaque `Comment` a exactement une cible. Types de cible (enum GraphQL `CommentTarget`) et élément qui verrouille le commentaire quand il est archivé :
+Chaque `Comment` a exactement une cible (contrainte de la base `Comment_one_target_check`). Types de cible (enum GraphQL `CommentTarget`) et élément qui verrouille le commentaire quand il est archivé :
 
 | Cible               | Colonne              | Verrou d’archivage                    |
 | ------------------- | -------------------- | ------------------------------------- |
+| `TASK`              | `taskId`             | la tâche                              |
 | `ROUTINE`           | `routineId`          | la routine                            |
 | `EVENT`             | `eventId`            | l’évènement                           |
 | `SCHEDULE`          | `scheduleId`         | l’horaire (créneaux de travail)         |
@@ -46,7 +44,7 @@ Chaque `Comment` a exactement une cible. Types de cible (enum GraphQL `CommentTa
 | `BUDGET`            | `budgetId`           | le budget                             |
 | `RELATION`          | `relationId`         | la relation                           |
 | `LIBRARY_DOCUMENT`  | `libraryDocumentId`  | aucun                                 |
-| `MAIL`              | `mailMessageId`      | aucun (le mail reste sur son serveur) |
+| `MAIL`              | `mailHeaderId`       | aucun (le mail reste sur son serveur) |
 
 - Un mail est désigné par son en-tête `Message-ID` (sans chevrons) ; l’ajout donne aussi l’emplacement du mail sur son serveur, où il est lu et vérifié (« Élément introuvable. » s’il n’y est pas, ou n’a pas ce Message-ID). Voir [Mails](../resources/mail.md#commentaires-sur-un-mail).
 - Pour les autres cibles, l’élément doit exister (« Élément introuvable. »).
@@ -67,7 +65,7 @@ Source : `TARGET_MODELS` (`occurrences`), `onOccurrences`, `commentsWhere`, `rem
 - Une occurrence **supprimée** (évènement : « cette occurrence », « celle-ci et les suivantes » ; routine : « Supprimer celle-ci et les suivantes ») supprime ses commentaires, sa liste à cocher et, pour une routine, ses liens avec des évènements (`deleteGoneOccurrenceRows` ; ceux d’un évènement : `goneRoutineLinks`) ; tout l’évènement ou toute la routine : en cascade. La confirmation en donne le nombre (`lostOnDelete`, `commentsLostOnDelete`, avec les temps, les listes à cocher commencées et les liens).
 - Une occurrence **reportée** emmène ses commentaires (et ses temps) vers l’évènement de report.
 - « Annuler » après la suppression d’une occurrence de routine (`THIS`) rend ses commentaires (`deleteGoneComments` renvoie ceux supprimés, `restoreComments` les recrée sur l’occurrence, texte vérifié, dates d’origine). Une occurrence d’évènement supprimée n’a pas d’« Annuler ».
-- Une règle changée qui fait disparaître des occurrences (sans les décaler) supprime leurs commentaires (avec leurs listes à cocher et, pour une routine, leurs liens avec des évènements ; les liens de routines d'une occurrence d'évènement perdue partent de même), après confirmation (`lostOccurrences`, `assertLossConfirmed`, `confirmLostOccurrences` de `occurrence-rows.ts`, erreur `CONFIRMATION_REQUIRED` tant que `confirmLoss` n’est pas vrai), une fois l’élément enregistré (dans sa transaction pour un évènement) : un enregistrement refusé ne perd rien. De même pour un changement de créneaux, de types ou de personnes qui fait disparaître des occurrences de routines (`settleScheduleChange`) : ses commentaires, listes à cocher et liens avec des évènements partent une fois le changement enregistré.
+- Une règle changée qui fait disparaître des occurrences (sans les décaler) supprime leurs commentaires (avec leurs listes à cocher et, pour une routine, leurs liens avec des évènements ; les liens de routines d'une occurrence d'évènement perdue partent de même), après confirmation (`lostOccurrences`, `confirmLostOccurrences` de `services/calendar/occurrence-rows.ts`, `assertLossConfirmed` de `services/core/occurrence-rows.ts`, erreur `CONFIRMATION_REQUIRED` tant que `confirmLoss` n’est pas vrai), une fois l’élément enregistré (dans sa transaction pour un évènement) : un enregistrement refusé ne perd rien. De même pour un changement de créneaux, de types ou de personnes qui fait disparaître des occurrences de routines (`settleScheduleChange`) : ses commentaires, listes à cocher et liens avec des évènements partent une fois le changement enregistré.
 - Une occurrence déplacée (une exception, une série décalée ou coupée) emmène ses commentaires, sa liste à cocher et, pour une routine, ses liens avec des évènements (`remapOccurrenceRows`). Une occurrence de routine fusionnée avec celle du jour où elle va note les lignes qu'elle y apporte (`occurrenceRowIds`) : défaire la fusion les remet à son jour (`putOccurrenceRows`, sur `remapOccurrenceRows` : une liste à cocher ou un lien que ce jour a déjà reste où il est), celles de l'autre restent. « Celle-ci et les suivantes » d'une routine garde les commentaires des occurrences qui restent après la coupure (`except` de `GoneCommentOccurrences`). Voir [Agenda](../activities/calendar.md) et [Routines](../activities/routines.md).
 
 ### Commentaires écrits avant les occurrences
@@ -83,27 +81,27 @@ Source : `placeLegacyComments` (`services/core/comments.ts`), `placeLegacyRoutin
 ## Archivage : lecture seule
 
 - Un élément archivé est en lecture seule, ses commentaires aussi : ajouter, modifier ou supprimer un commentaire d’un élément archivé (ou d’un article d’une liste ou fiche archivée) est refusé : « Élément archivé : restaurez-le pour le modifier. ».
-- Même règle pour les tâches : pas de commentaire ajouté, modifié ou supprimé sur une tâche archivée (« Tâche introuvable. » si la tâche n’existe pas, « Commentaire introuvable. » si le commentaire n’existe pas).
+- Même règle pour les tâches : pas de commentaire ajouté, modifié ou supprimé sur une tâche archivée (« Élément introuvable. » si la tâche n’existe pas, « Commentaire introuvable. » si le commentaire n’existe pas).
 - La synchronisation GitHub n’y est pas soumise : les commentaires d’une tâche archivée liée à une issue restent synchronisés (ceux ajoutés, modifiés ou supprimés sur GitHub le sont dans Ordo), et une tâche dont l’item quitte le tableau reçoit le commentaire « Retirée du tableau GitHub le JJ/MM/AAAA : tâche archivée. » (voir [GitHub](github.md#étapes)).
 
 ## Lecture et comptage
 
-- `comments(target, id, occurrenceDate?)` : les commentaires de l’élément, du plus ancien au plus récent ; pour une routine ou un évènement, ceux de l’occurrence donnée (aucune : ceux d’un évènement unique). `Task.comments` : même ordre.
+- `comments(target, id, occurrenceDate?)` : les commentaires de l’élément, du plus ancien au plus récent ; pour une routine ou un évènement, ceux de l’occurrence donnée (aucune : ceux d’un évènement unique).
 - `commentCounts(target, ids)` : nombre de commentaires par élément demandé (0 compris), sans doublon ; pour `ROUTINE` et `EVENT`, les `ids` sont des clés d’occurrence (`occurrenceKey` : « id|AAAA-MM-JJ », l’identifiant seul pour un évènement unique).
-- `Task.commentCount` : nombre de commentaires de la tâche.
+- `Task.commentCount` : nombre de commentaires de la tâche (lu avec les tâches ; un commentaire ajouté, modifié ou supprimé recharge aussi les tâches).
 - Les compteurs de l’API ne comptent **pas** la description. Écran (colonne « Commentaires », où une description remplie compte pour un) : voir [Commentaires](../../features/cross-cutting/comments.md#colonne--commentaires-).
 
 ## Commentaires de tâche et GitHub
 
-Source : `services/github/sync.ts` (`syncComments`), `forgetGithubComment` (`services/github/links.ts`).
+Source : `services/github/sync.ts` (`syncComments`, qui écrit par `writeSyncedComment`, `addSyncedComment` et `deleteSyncedComment` de `services/core/comments.ts`), `forgetGithubComment` (`services/github/links.ts`, appelé par la mutation `deleteComment` avec le commentaire supprimé que rend `deleteComment` de `services/core/comments.ts`).
 
 - Pour une tâche liée à une issue GitHub, les commentaires sont synchronisés dans les deux sens : un nouveau commentaire de chaque côté est copié de l’autre ; un commentaire modifié est fusionné à trois voies contre son dernier corps synchronisé (`githubBody`), la modification la plus récente gagnant un conflit ; un commentaire supprimé d’un côté est supprimé de l’autre.
 - `githubAuthor` : auteur sur GitHub, enregistré pour tout commentaire synchronisé, le compte connecté compris (un commentaire publié depuis Ordo : le compte qui l’a publié) ; l’API ne le rend que quand ce n’est pas le compte connecté (ou le dernier connu, jeton oublié) (ses propres commentaires et ceux écrits dans Ordo n’affichent pas d’auteur). Voir [GitHub](github.md#commentaires-issues).
-- Supprimer un commentaire de tâche synchronisé supprime aussi le commentaire de l’issue (en tâche de fond ; un échec est seulement journalisé : « Commentaire GitHub non supprimé. »).
+- Supprimer un commentaire de tâche synchronisé supprime aussi le commentaire de l’issue, une fois supprimé dans Ordo (en tâche de fond ; un échec est seulement journalisé : « Commentaire GitHub non supprimé. », et le commentaire resté sur l’issue revient dans Ordo à la synchronisation suivante).
 - Détails dans [GitHub](github.md).
 
 ## Duplication et suppression de tâche
 
 - Dupliquer une tâche ne copie pas ses commentaires.
 - Supprimer une tâche supprime ses commentaires.
-- Transformer une tâche en routine recopie ses commentaires en commentaires de la routine, sur sa première occurrence (textes et dates gardés, lien GitHub perdu) ; transformer une routine en tâche recopie ceux de son occurrence en cours (sinon la suivante, sinon la première) en commentaires de tâche, les autres sont supprimés avec la routine (comptés dans la confirmation). Voir [Tâches](../activities/tasks.md#transformer-en-routine) et [Routines](../activities/routines.md#transformer-en-tâche).
+- Transformer une tâche en routine déplace ses commentaires sur la routine, à sa première occurrence (identifiant, texte et date d’écriture gardés ; la date de dernière modification devient celle de la transformation ; lien GitHub perdu) ; transformer une routine en tâche déplace sur la tâche ceux de son occurrence en cours (sinon la suivante, sinon la première), les autres sont supprimés avec la routine (comptés dans la confirmation). Source : `moveComments` (`services/core/comments.ts`). Voir [Tâches](../activities/tasks.md#transformer-en-routine) et [Routines](../activities/routines.md#transformer-en-tâche).

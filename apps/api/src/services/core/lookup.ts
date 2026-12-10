@@ -60,20 +60,15 @@ export async function assertAllExist(model: CountByIdsDelegate, ids: readonly st
   if ((await model.count({ where: { id: { in: unique } } })) !== unique.length) throw notFound(what, options.field);
 }
 
-/** Model delegate able to delete records by id (`prisma.project`, `tx.client`…). */
-interface DeleteByIdDelegate {
-  deleteMany(args: { where: { id: string } }): PromiseLike<{ count: number }>;
-}
-
 /**
- * Deletes a record, NOT_FOUND when there was none.
- * @param {DeleteByIdDelegate} model Model delegate (`prisma.project`…).
- * @param {string} id Record id.
+ * Deletes a record, NOT_FOUND when there was none: the deletion is the domain's (`prisma.x.deleteMany({ where: { id } })`),
+ * counted here.
+ * @param {PromiseLike<{ count: number }>} deletion Deletion of the record by its id, by the domain of its table.
  * @param {string} what Human-readable name of the record ("Client", "Projet"…).
  * @returns {Promise<void>}
  */
-export async function deleteOrNotFound(model: DeleteByIdDelegate, id: string, what: string): Promise<void> {
-  const { count } = await model.deleteMany({ where: { id } });
+export async function deleteOrNotFound(deletion: PromiseLike<{ count: number }>, what: string): Promise<void> {
+  const { count } = await deletion;
   if (!count) throw notFound(what);
 }
 

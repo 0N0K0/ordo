@@ -70,7 +70,7 @@ builder.prismaObject('StockMovement', {
     note: t.exposeString('note', { nullable: true }),
     source: t.string({
       nullable: true,
-      description: 'What it comes from: the shopping list, the sheet, the checklist, the inventory.',
+      description: 'What it comes from: the shopping list, the sheet, the checklist, the count.',
       select: { shoppingItem: { select: { list: { select: { label: true } } } }, sheet: { select: { label: true } }, checklistItem: { select: { label: true } }, count: { select: { date: true } } },
       resolve: (movement) =>
         movement.shoppingItem
@@ -80,7 +80,7 @@ builder.prismaObject('StockMovement', {
             : movement.checklistItem
               ? 'Liste à cocher'
               : movement.count
-                ? 'Inventaire'
+                ? 'Comptage'
                 : null,
     }),
     shoppingListId: t.id({ nullable: true, select: { shoppingItem: { select: { listId: true } } }, resolve: (movement) => movement.shoppingItem?.listId ?? null }),

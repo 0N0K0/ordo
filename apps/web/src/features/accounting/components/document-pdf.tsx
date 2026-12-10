@@ -1,4 +1,4 @@
-import { openFile } from '../../files/components/open-file';
+import { openFile } from '../../../components/files/open-file';
 
 import { escapeText, paidOnReceipt, reminderMail, type AccountingDocumentType } from '@ordo/shared';
 import { apiFetch } from '../../../api/api-fetch';

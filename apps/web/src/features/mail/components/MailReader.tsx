@@ -23,7 +23,7 @@ import { useEffect } from 'react';
 import { useOwnAddresses } from '../hooks/use-own-addresses';
 import { Link } from 'react-router';
 
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useProjectTree } from '../../projects/api';
 import { fetchMailDraft, mailQueryKey, useMailActions, useMailLabels, useMailMessage, useProjectMails, type MailView } from '../api';
 import { MailOrganizeActions } from './MailOrganizeActions';

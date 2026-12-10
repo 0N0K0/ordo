@@ -100,12 +100,12 @@ interface AsyncMutation<V> {
 }
 
 /**
- * Fields of an input that differ from those of the item as saved (`sameValue`).
+ * Fields of an input that differ from those of the item as saved (`sameValue`): what a save field by field sends.
  * @param {I} input Input of the item changed.
  * @param {I} saved Input of the item as saved.
  * @returns {Partial<I>} Fields changed.
  */
-const changedInput = <I>(input: I, saved: I): Partial<I> => Object.fromEntries(Object.entries(input as object).filter(([key, value]) => !sameValue(value, (saved as Record<string, unknown>)[key]))) as Partial<I>;
+export const changedInput = <I>(input: I, saved: I): Partial<I> => Object.fromEntries(Object.entries(input as object).filter(([key, value]) => !sameValue(value, (saved as Record<string, unknown>)[key]))) as Partial<I>;
 
 /**
  * Creation and update of the items of a list from its mutations (create from its input, update `{ id, input }` taking

@@ -1,6 +1,7 @@
 import { taskAutomationSchema } from '@ordo/shared';
+import { prisma } from '../../db';
 import { Prisma, type TaskAutomation } from '../../generated/prisma/client';
-import { createLabelService } from '../core/labels';
+import { createLabelService, type LabelRows } from '../core/labels';
 
 /**
  * Automations of the tasks (« quand … alors … ») of the workspace: a settings list (name, color, image, manual order,
@@ -8,10 +9,18 @@ import { createLabelService } from '../core/labels';
  * them is `task-automation-engine.ts`.
  */
 
+/** Writes of the automations of the tasks. */
+export const TASK_AUTOMATION_ROWS: LabelRows<TaskAutomation> = {
+  insertOne: (data) => prisma.taskAutomation.create({ data: data as Prisma.TaskAutomationUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.taskAutomation.update({ where: { id }, data }),
+  removeById: (id) => prisma.taskAutomation.deleteMany({ where: { id } }),
+};
+
 /** CRUD of the rules: a name taken is a conflict; the condition may be emptied (every task). */
 export const taskAutomations = createLabelService<TaskAutomation>(
   'taskAutomation',
-  { notFound: 'Règle', conflict: 'Une règle porte déjà ce nom.' },
+  TASK_AUTOMATION_ROWS,
+  { notFound: 'Règle', conflict: 'Une règle porte déjà ce libellé.' },
   {
     schema: taskAutomationSchema,
     clearable: ['condition'],

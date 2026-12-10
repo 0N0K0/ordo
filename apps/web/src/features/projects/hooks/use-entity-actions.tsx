@@ -5,8 +5,9 @@ import { openModal } from '../../../components/panels/open-modal';
 
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
-import { notifyWithUndo, onMutationError } from '../../../lib/notify';
-import { archiveEntry, type ArchiveMutation } from '../../../lib/archive';
+import { notifyWithUndo, onMutationError } from '../../../components/feedback/notify';
+import { type ArchiveMutation } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import {
   useSetClientArchived,
   useSetClientFavorite,

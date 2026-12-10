@@ -13,14 +13,15 @@ import { mapById, EVERYDAY_CONTEXT, personDetailsSchema, treasuryContextSchema, 
 import { CalendarStarIcon, EyeIcon, PencilSimpleIcon, PlusIcon, TrashIcon, UserMinusIcon } from '@phosphor-icons/react';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
 import { ShowArchivedSwitch } from '../../../components/filters/ShowArchivedSwitch';
-import { archiveEntry, unarchived } from '../../../lib/archive';
+import { unarchived } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useArchivedToggle } from '../../../hooks/use-archived-toggle';
 import { useState } from 'react';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { formCallbacks } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
-import { toastCallbacks } from '../../../lib/notify';
+import { toastCallbacks } from '../../../components/feedback/notify';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useColorSwatches } from '../../../hooks/use-color-swatches';
 import { useActiveWorkspace } from '../../workspaces/api';
@@ -37,11 +38,11 @@ import { useScheduleTypeItems } from '../../calendar/hooks/use-settings-items';
 import { openSchedulesManager } from '../../calendar/components/open-schedules';
 import { inWorkspace } from '../../calendar/lib/layer-label';
 import { personOptionRenderer } from '../../../components/people/person-option';
-import { relationWords } from '../../../components/people/people-options';
+import { relationWords, teamWords } from '../../../components/people/people-options';
 import { openRelationForm } from './open-relation';
 import { openMemberForm } from './open-member';
 import { useTeamConversion } from '../hooks/use-team-conversion';
-import type { Contributor } from '../../tasks/api';
+import type { Contributor } from '../../people/api';
 import { PersonDetailsFields } from '../../../components/people/PersonDetailsFields';
 import { NO_PERSON_DETAILS_VALUES, PERSON_DETAILS_ON_BLUR, personDetailsProps, personDetailsValues, type PersonDetailsValues } from '../../../components/people/person-details';
 import { LabelField } from '../../../components/inputs/LabelField';
@@ -74,7 +75,7 @@ export function TeamMembers() {
   const { shown: shownMembers, toggle: membersToggle } = useArchivedToggle(members);
   // A contributor linked to a relation or a contact is not a member too.
   const others = unarchived(context?.contributors ?? []).filter((contributor) => contributor.link === 'NONE');
-  const team = perso ? 'Foyer' : 'Équipe';
+  const team = teamWords(perso).noun;
 
   return (
     <SettingsSection

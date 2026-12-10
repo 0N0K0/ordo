@@ -1,6 +1,6 @@
 # Archivage
 
-Règles communes d'archivage et de restauration : ce qui peut être archivé, ce qu'implique l'état archivé (lecture seule), les cascades et le choix de valeurs archivées dans les formulaires. Sources : `apps/api/src/services/core/archive.ts`, `apps/api/src/graphql/modules/archive.ts`, `apps/api/src/services/projects/clients.ts`, `apps/api/src/services/projects/projects.ts`, `apps/api/src/services/tasks/tasks.ts`, `apps/api/src/services/routines/routines.ts`, `apps/api/src/services/people/contributor-links.ts` (`linkedPeople`, `assertPeopleArchivable`).
+Règles communes d'archivage et de restauration : ce qui peut être archivé, ce qu'implique l'état archivé (lecture seule), les cascades et le choix de valeurs archivées dans les formulaires. Sources : `apps/api/src/services/core/archive.ts`, `apps/api/src/services/workspaces/archive.ts`, `apps/api/src/graphql/modules/archive.ts`, `apps/api/src/services/projects/clients.ts`, `apps/api/src/services/projects/projects.ts`, `apps/api/src/services/tasks/tasks.ts`, `apps/api/src/services/routines/routines.ts`, `apps/api/src/services/people/contributor-links.ts` (`linkedPeople`, `assertPeopleArchivable`).
 
 Voir aussi : [Erreurs](errors.md), [Nommage](naming.md), [tables](../../shared/cross-cutting/tables.md) (option « archivés » des vues).
 
@@ -24,6 +24,7 @@ Voir aussi : [Erreurs](errors.md), [Nommage](naming.md), [tables](../../shared/c
 - `confirmLoss` : archiver ou restaurer un créneau (`WORK_SCHEDULE`), un type de créneaux (`SCHEDULE_TYPE`), un contributeur (`CONTRIBUTOR`), une relation (`TREASURY_RELATION`) ou un contact (`CLIENT_CONTACT`, par son contributeur) change ce que donnent les conditions de créneaux (un archivé n'y compte plus) : les occurrences de routines qui disparaissent perdent leurs commentaires, listes à cocher et liens avec des évènements une fois confirmé, sinon `CONFIRMATION_REQUIRED` et rien ne change (`archiveEdit`, `settleScheduleChange`, vérifié sur les seuls éléments dont l'état change, personnes liées comprises, après l'existence ; une seule confirmation pour le tout). Voir [Routines](../activities/routines.md#créneaux-de-lagenda-conditionwindows-windowsallowed).
 - `writes` : écritures enregistrées dans la même transaction que l'archivage, d'après les éléments dont l'état change : archiver un calendrier (`CALENDAR`) ou un type de créneaux (`SCHEDULE_TYPE`) supprime les abonnements des autres espaces à lui (`archivedUnsubscribed`), définitivement (le restaurer ne les rend pas). Les abonnements d’un type partent avec leurs propres réglages (couleur, affichage, « Indisponible ici ») : restaurer le type ne les rend pas, l’autre espace s’abonne de nouveau et les règle de nouveau ; entre-temps, ces horaires ne bloquent plus ses tâches, ses routines ni ses rappels, et aucune occurrence n’est perdue par là. Le web relit le nombre d’abonnements sur le serveur juste avant de décider (`subscriberCount`, un abonnement pris entre-temps compte), puis confirme d’abord un tel archivage quand des abonnements existent (confirmation destructive).
 - Les **clients**, **projets**, **tâches** et **routines** ont leurs propres mutations, à cause de leurs cascades.
+- Qui écrit : le moteur (`archiveElements`, `services/core/archive.ts`) lit les éléments, décide lesquels changent et quand (existence, personnes liées, parents archivés, `settle`, transaction) ; chaque domaine écrit ses lignes (`<DOMAINE>_ARCHIVE_WRITES` : une `ArchiveWrite` par type, `prisma.<modèle>.updateMany(archivedRows(ids, archivedAt))`, ou `archivedOnTheirOwn` pour les contributeurs et les contacts, qui remet aussi `archivedByCascade` à faux : archivés ou restaurés ici, ils le sont pour eux-mêmes). `setArchived` (`services/workspaces/archive.ts`) assemble ces écritures (`ARCHIVE_WRITES`, un type manquant est une erreur de typage) et appelle le moteur. De même, l’archivage en cascade (`cascadeArchive`, `archiveTree`) reçoit l’écriture des lignes de son domaine (`CascadeRows` : `PROJECT_CASCADE_ROWS`, `TASK_CASCADE_ROWS`, `ROUTINE_CASCADE_ROWS`).
 
 ## Lecture seule
 
@@ -52,7 +53,7 @@ Toute modification d'un élément archivé, ou d'un sous-élément d'un élémen
 Une valeur archivée ne peut plus être **nouvellement** choisie, mais les valeurs déjà présentes restent valides.
 
 - `assertNotArchived(target, id, { keep, field })`, `assertNoneArchived(target, ids, { keep, field })`, `activeIds(model, ids, what, { keep, field, missingField })` : les ids de `keep` (valeurs actuelles du champ) sont acceptés même archivés ; l'erreur est rattachée à `field`.
-- S'applique partout : catégories, statuts, priorités, types, étiquettes, agendas, créneaux, contributeurs (assignés, bénéficiaires), relations, contacts (documents, lien d'un contributeur), projets et clients archivés, routines préalables, parents d'arbre, etc.
+- S'applique partout : catégories, statuts, priorités, types, étiquettes, calendriers, créneaux, contributeurs (assignés, bénéficiaires), relations, contacts (documents, lien d'un contributeur), projets et clients archivés, routines préalables, parents d'arbre, etc.
 - Annuler une action (« undo ») qui rend des valeurs anciennes accepte les valeurs archivées (paramètre `restoring` de certains services, ex. routines).
 
 ## Cascades
@@ -98,6 +99,7 @@ Les projets, tâches, routines, contacts et contributeurs utilisent un indicateu
 
 ## Effets de l'archivage ailleurs
 
+- Factures et acomptes encore dus (d’Ordo ou importés) : l’archivage est refusé (« Facture non réglée : elle ne peut pas être archivée. ») ; archivés, ils ne pourraient plus recevoir leur paiement (voir [Facturation](../finances/accounting.md#archivage)).
 - Factures récurrentes archivées : n'ont rien à émettre ; l'archivage est refusé tant qu'une récurrente de la sélection a des factures à émettre (« Émettez ou annulez d’abord les factures à émettre. ») ; à la restauration, elles repartent d'aujourd'hui, sans rattraper les dates tombées pendant l'archivage (voir [Comptabilité](../finances/accounting.md#factures-récurrentes)).
 - Boîtes mail archivées : leurs envois programmés attendent la restauration ; le suivi des conversations les ignore.
 - Calendriers archivés : jamais affichés ni proposés dans un autre espace ; leurs abonnements sont supprimés à l'archivage, pour de bon (voir [Règles de l’agenda](../activities/calendar.md#abonnements-aux-calendriers-dautres-espaces)).

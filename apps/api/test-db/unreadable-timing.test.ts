@@ -20,12 +20,12 @@ describe('partie illisible du « quand » d’une routine', () => {
   it('refuses a save of its « quand », not of its label', async () => {
     const id = (await runInWorkspace(workspace, () => routineFactory.create({ label: 'Arroser', startDate: '2026-11-02', recurrence: rule({ frequency: 'DAILY' }) }))).id;
     // An exception written by a former version, that this one cannot read.
-    await runInWorkspace(workspace, () => prisma.routine.update({ where: { id }, data: { moves: [{ date: 'illisible' }] } }));
+    await runInWorkspace(workspace, () => prisma.routine.update({ where: { id }, data: { exceptions: [{ date: 'illisible' }] } }));
     await expect(runInWorkspace(workspace, () => patchRoutine(id, { recurrence: rule({ frequency: 'WEEKLY' }) }))).rejects.toThrow(UNREADABLE_TIMING);
     await expect(runInWorkspace(workspace, () => patchRoutine(id, { label: 'Arroser les plantes' }))).resolves.toBeDefined();
     const saved = await runInWorkspace(workspace, () => prisma.routine.findUniqueOrThrow({ where: { id } }));
     expect(saved.label).toBe('Arroser les plantes');
-    expect(saved.moves).toEqual([{ date: 'illisible' }]);
+    expect(saved.exceptions).toEqual([{ date: 'illisible' }]);
   });
 
   it('refuses a deletion of an occurrence, a copy, and a sub-routine leaving a parent of which a part is unreadable', async () => {

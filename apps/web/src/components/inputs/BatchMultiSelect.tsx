@@ -3,7 +3,7 @@ import { MultiSelect, Pill, UnstyledButton, type ComboboxData, type ComboboxItem
 import { MAX_STACKED, stackedCount } from '../data-table/cells/stacked';
 import { ItemAvatar } from '../items/ItemAvatar';
 import { hasAvatar } from '../items/item-look';
-import { onMutationError } from '../../lib/notify';
+import { onMutationError } from '../feedback/notify';
 import { CREATE_VALUE, keepCreate, withCreate } from './creatable';
 import { useRef, useState } from 'react';
 import classes from './BatchMultiSelect.module.css';

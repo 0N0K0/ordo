@@ -12,9 +12,9 @@ import { DataTable, type RowMove } from '../../../components/data-table/table/Da
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { useDataView, useTableViews, type FirstTableView, conditionFilter } from '../../../components/data-table/views/use-data-view';
 import { parisToday } from '../../../lib/dates';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import * as fmt from '../../../lib/format';
-import { currentWeek } from '../../../lib/week';
+import { currentWeek } from '../../../api/current-week';
 import { useTaskAlarmCounts } from '../../alarms/api';
 import { useCalendarEvents } from '../../calendar/api';
 import { useCommentCounts } from '../../comments/api';

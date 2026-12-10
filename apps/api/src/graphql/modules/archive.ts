@@ -9,13 +9,15 @@ import { assertPeopleArchivable, LINKED_PEOPLE_KINDS, linkedPeople } from '../..
 import { automated } from '../../services/tasks/task-automation-engine';
 import { archivedUnsubscribed } from '../../services/calendar/calendars';
 import { settleRecurringArchive } from '../../services/accounting/recurring-invoices';
+import { assertSettledBeforeArchive } from '../../services/accounting/document-tracking';
 import { parisToday } from '../../today';
+import { setArchived } from '../../services/workspaces/archive';
 
 /** Kinds whose archive changes what tasks go by (the dates of a milestone, the sprints of today): through the rules of the tasks. */
 const TASK_FOLLOWED_KINDS = new Set<archive.ArchivableKind>(['MILESTONE', 'SPRINT']);
 
 /** Archive of elements applying the rules of the tasks. */
-const automatedSetArchived = automated(archive.setArchived);
+const automatedSetArchived = automated(setArchived);
 
 const ArchivableKindEnum = builder.enumType('ArchivableKind', {
   description: 'Kind of element archived or restored by `setArchived`: main elements of the features and every settings list (clients, projects, tasks and routines have their own mutations).',
@@ -66,7 +68,7 @@ for (const type of TYPES) {
 
 builder.mutationFields((t) => ({
   setArchived: t.boolean({
-    description: 'Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today.',
+    description: 'Archives (hidden by default, read only) or restores elements of a kind, all at once; people with those they are linked to (a contributor with its relation or its contact); « Moi » is never archived, a contact of an archived client is not restored; an archived calendar or kind of schedules loses the subscriptions of the other workspaces to it, for good; a recurring invoice with invoices to issue is not archived, and restored starts again from today; an invoice or deposit invoice still due (of Ordo or imported) is not archived.',
     args: {
       kind: t.arg({ type: ArchivableKindEnum, required: true }),
       ids: t.arg.idList({ required: true }),
@@ -76,11 +78,13 @@ builder.mutationFields((t) => ({
     },
     resolve: (_root, { kind, ids, archived, confirmLoss }) =>
       done(
-        (TASK_FOLLOWED_KINDS.has(kind) ? automatedSetArchived : archive.setArchived)(kind, ids, archived, {
+        (TASK_FOLLOWED_KINDS.has(kind) ? automatedSetArchived : setArchived)(kind, ids, archived, {
           // People go with those they are linked to: a contributor with its relation or its contact.
           along: LINKED_PEOPLE_KINDS.has(kind) ? (found) => linkedPeople(kind, found) : undefined,
           settle: async (changing) => {
             await assertPeopleArchivable(changing, archived);
+            // An invoice still due is not archived: archived, it could no longer take its payment.
+            await assertSettledBeforeArchive(changing, archived);
             // A recurring invoice is archived with nothing to issue; restored, it starts again from today.
             await settleRecurringArchive(changing.RECURRING_INVOICE ?? [], archived, parisToday());
             const edit = archiveEdit(changing, archived);

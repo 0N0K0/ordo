@@ -6,7 +6,7 @@ import { DateField } from '../../../components/inputs/DateField';
 import { readTaskHours, taskLabelSchema, type TaskColumn, subtreeOf } from '@ordo/shared';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useTaskBlock, useTaskRelation, type Task, type TaskLabel } from '../api';
 import { confirmDestructive } from '../../../components/dialogs/confirm-destructive';
 import { TaskSelect } from './task-ui';

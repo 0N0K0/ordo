@@ -45,7 +45,7 @@ export function RoutinesCard({ today }: { today: string }) {
   const routines = useMemo(() => data?.routines ?? [], [data]);
   const categories = useMemo(() => data?.routineCategories ?? [], [data]);
   const { view, isPending } = useDefaultTableView('routines');
-  const { columns, byId, doable } = useRoutineColumns(routines, categories, today);
+  const { columns, byId } = useRoutineColumns(routines, categories, today);
   // Refreshed every minute, as the « Échéance » cell: the window shown is that of the next moment to do.
   const minute = useNow(true, 60_000);
   const instant = useMemo(() => new Date(minute), [minute]);
@@ -53,7 +53,7 @@ export function RoutinesCard({ today }: { today: string }) {
   const list = useMemo(() => {
     if (view) return viewList(shown, (routine) => routine.id);
     const todo = unarchived(routines)
-      .filter((routine) => ['due', 'late'].includes(currentRoutineState(routine, doable(routine))))
+      .filter((routine) => ['due', 'late'].includes(currentRoutineState(routine)))
       // Late ones first, then by time to leave (or to do it by), those of any time of the day last.
       .sort(
         (a, b) =>
@@ -62,7 +62,7 @@ export function RoutinesCard({ today }: { today: string }) {
           collator.compare(a.label, b.label),
       );
     return { items: todo.map((routine): ViewItem<Routine> => ({ key: routine.id, group: '', row: routine })), group: undefined };
-  }, [view, shown, routines, doable, instant]);
+  }, [view, shown, routines, instant]);
   const loading = !data || isPending || (view !== null && columns.length === 0);
 
   return (

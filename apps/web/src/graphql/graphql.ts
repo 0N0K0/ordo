@@ -205,9 +205,11 @@ export type ArchivableKind =
   | 'TREASURY_RELATION'
   | 'WORK_SCHEDULE';
 
-export type BirthdayLookInput = {
+/** Changes of the birthdays display (omitted fields unchanged; a null leaves « shown » unchanged, but clears the color). */
+export type BirthdayLookPatch = {
+  /** Null: none (the gray of the éphémérides). */
   color?: string | null | undefined;
-  shown: boolean;
+  shown?: boolean | null | undefined;
 };
 
 /** Omitted fields are left unchanged; null clears a field. */
@@ -465,7 +467,7 @@ export type CommentSnapshotInput = {
   updatedAt: string;
 };
 
-/** Kind of item a comment goes on (tasks have their own comments). */
+/** Kind of item a comment goes on. */
 export type CommentTarget =
   | 'BUDGET'
   | 'CATALOG_ITEM'
@@ -482,6 +484,7 @@ export type CommentTarget =
   | 'SHOPPING_LIST'
   | 'SHOPPING_PRODUCT'
   | 'STOCK_ITEM'
+  | 'TASK'
   | 'TIME_ENTRY'
   | 'TREASURY_ENTRY';
 
@@ -590,6 +593,12 @@ export type DashboardChartPatch = {
   wide?: boolean | null | undefined;
 };
 
+/** Where a dashboard is shown: general (page and projects), treasury page (treasury charts only), accounting documents page (invoicing charts only). */
+export type DashboardSection =
+  | 'ACCOUNTING'
+  | 'GENERAL'
+  | 'TREASURY';
+
 export type DeadTimeInput = {
   label: string;
   /** 1 to 1 440. */
@@ -598,13 +607,15 @@ export type DeadTimeInput = {
   ringtone?: string | null | undefined;
 };
 
-export type DefaultScheduleKindInput = {
+/** Changes of the schedules without kind (omitted fields unchanged; a null leaves a field unchanged, but clears the color). */
+export type DefaultScheduleKindPatch = {
+  /** Null: none (the green of working hours). */
   color?: string | null | undefined;
-  dayBar: boolean;
-  dayDisplay: string;
+  dayBar?: boolean | null | undefined;
+  dayDisplay?: string | null | undefined;
   /** Empty: "Travail". */
-  label: string;
-  monthDisplay: string;
+  label?: string | null | undefined;
+  monthDisplay?: string | null | undefined;
 };
 
 export type DiscountType =
@@ -783,6 +794,16 @@ export type LabelColorPatch = {
   label?: string | null | undefined;
 };
 
+/** Label of an item of a simple list without color. */
+export type LabelInput = {
+  label: string;
+};
+
+/** Changes of an item of a simple list without color (omitted fields unchanged). */
+export type LabelPatch = {
+  label?: string | null | undefined;
+};
+
 /** Empty passwords keep the saved ones on edition. */
 export type MailAccountInput = {
   displayName: string;
@@ -895,14 +916,14 @@ export type MilestoneUpdateInput = {
   label?: string | null | undefined;
 };
 
-/** Settings of « Ma journée », saved as a whole, read as a view of the agenda (a field invalid takes its default). */
-export type MyDaySettingsInput = {
-  filters: unknown;
-  hiddenCalendarIds: Array<string>;
-  hiddenScheduleIds: Array<string>;
-  routines: boolean;
-  schedules: boolean;
-  tasks: boolean;
+/** Changes of the settings of « Ma journée » (omitted or null fields unchanged), read as a view of the agenda (a field invalid takes its default). */
+export type MyDaySettingsPatch = {
+  filters?: unknown;
+  hiddenCalendarIds?: Array<string> | null | undefined;
+  hiddenScheduleIds?: Array<string> | null | undefined;
+  routines?: boolean | null | undefined;
+  schedules?: boolean | null | undefined;
+  tasks?: boolean | null | undefined;
 };
 
 /** Kind of notification a workspace can give while another one is open. */
@@ -1067,15 +1088,15 @@ export type RoutineCategoryInput = {
   parentId?: string | number | null | undefined;
 };
 
-/** Field a sub-routine inherits from its parent; START_DATE, RECURRENCE, CASES, MOMENTS, MOVES and OPENS_ON make its « quand ». */
+/** Field a sub-routine inherits from its parent; START_DATE, RECURRENCE, CASES, MOMENTS, EXCEPTIONS and OPENS_ON make its « quand ». */
 export type RoutineInheritableField =
   | 'ASSIGNEES'
   | 'BENEFICIARIES'
   | 'CASES'
   | 'CATEGORIES'
+  | 'EXCEPTIONS'
   | 'LOCATION'
   | 'MOMENTS'
-  | 'MOVES'
   | 'OPENS_ON'
   | 'PRIORITY'
   | 'PROJECT'
@@ -1097,6 +1118,8 @@ export type RoutineInput = {
   description?: string | null | undefined;
   /** HH:MM. */
   dueTime?: string | null | undefined;
+  /** Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field exceptions gives them; a sub-routine inheriting its parent's, EXCEPTIONS, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineException), given back by an undo only (restoring). */
+  exceptions?: unknown;
   /** HH:MM. */
   fromTime?: string | null | undefined;
   /** Under a parent: the fields it inherits, live (their values given are not used, its project is its parent’s). Omitted: none for a new routine, unchanged for an update. */
@@ -1112,8 +1135,6 @@ export type RoutineInput = {
   locationLon?: number | null | undefined;
   /** Moments, [{ fromTime, dueTime, minutes, duration?, optional, onWeekdays? }]: their range (start, end time, its length in minutes, over several days too), their « Durée » (`duration`: the time doing it takes, in minutes, within the range) and the weekdays they start on within each occurrence when the occurrences can fall on several weekdays (`onWeekdays`, 1 Monday to 7; none: every day; none of them in an occurrence: not possible in it, except an occurrence moved, which keeps the moments possible on its day of origin). */
   moments?: unknown;
-  /** Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring). */
-  moves?: unknown;
   /** « Ouverture » of the occurrences of its rule: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none. */
   opensOn?: unknown;
   parentId?: string | number | null | undefined;
@@ -1162,6 +1183,8 @@ export type RoutinePatch = {
   description?: string | null | undefined;
   /** HH:MM; null: no limit. */
   dueTime?: string | null | undefined;
+  /** Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field exceptions gives them; a sub-routine inheriting its parent's, EXCEPTIONS, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineException), given back by an undo only (restoring). */
+  exceptions?: unknown;
   /** HH:MM; null: no limit. */
   fromTime?: string | null | undefined;
   /** Fields made inherited from its parent again (« Rétablir l’héritage »); a sub-routine only. */
@@ -1178,8 +1201,6 @@ export type RoutinePatch = {
   locationLon?: number | null | undefined;
   /** Times of the day following its rule. */
   moments?: unknown;
-  /** Its own exceptions in the common shape ([{ date, to?, kind, startDate?, times, … }], as the field moves gives them; a sub-routine inheriting its parent's, MOVES, adds them to its parent's and keeps inheriting them); omitted: kept. Its occurrences « supprimées » (NONE) given replace those it has (a new routine, a copy, takes them); its occurrences « annulées » and « modifiées » (other times) of a day or a period written from the list of its exceptions replace those of the same day or period; those moved, merged or kept apart are written by their own actions (moveRoutineOccurrence, changeRoutineOccurrence, deleteRoutineOccurrence, removeRoutineMove), given back by an undo only (restoring). */
-  moves?: unknown;
   /** « Ouverture »: { mode: DAY | WEEKDAY | WEEK | BEFORE, … }; null: none. */
   opensOn?: unknown;
   /** Null: top level. */
@@ -2189,6 +2210,16 @@ export type WorkspacePatch = {
   label?: string | null | undefined;
 };
 
+export type SetArchivedMutationVariables = Exact<{
+  kind: ArchivableKind;
+  ids: Array<string | number> | string | number;
+  archived: boolean;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type SetArchivedMutation = { setArchived: boolean };
+
 export type TaskViewsQueryVariables = Exact<{
   projectId?: string | number | null | undefined;
   kind?: ViewKind | null | undefined;
@@ -2548,7 +2579,7 @@ export type MoveProjectResourceMutationVariables = Exact<{
 
 export type MoveProjectResourceMutation = { moveProjectResource: boolean };
 
-export type ImportedDocumentFieldsFragment = { id: string, archived: boolean, type: AccountingDocumentType, number: string, issueDate: string, dueDate: string | null, clientId: string | null, clientName: string, projectId: string | null, collectionAccountId: string | null, label: string | null, totalNet: number, totalVat: number, totalGross: number, currency: string, note: string | null, fileUrl: string | null, filename: string | null, settled: boolean, paid: number | null, balance: number | null, fileMimeType: string | null, sentAt: string | null, sentVia: string | null, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null };
+export type ImportedDocumentFieldsFragment = { id: string, archived: boolean, type: AccountingDocumentType, number: string, issueDate: string, dueDate: string | null, clientId: string | null, clientName: string, projectId: string | null, collectionAccountId: string | null, label: string | null, totalNet: number, totalVat: number, totalGross: number, currency: string, note: string | null, fileUrl: string | null, filename: string | null, settled: boolean, paid: number | null, balance: number | null, overdue: boolean, fileMimeType: string | null, sentAt: string | null, sentVia: string | null, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null };
 
 export type ImportedDocumentsQueryVariables = Exact<{
   clientId?: string | number | null | undefined;
@@ -2556,14 +2587,14 @@ export type ImportedDocumentsQueryVariables = Exact<{
 }>;
 
 
-export type ImportedDocumentsQuery = { importedDocuments: Array<{ id: string, archived: boolean, type: AccountingDocumentType, number: string, issueDate: string, dueDate: string | null, clientId: string | null, clientName: string, projectId: string | null, collectionAccountId: string | null, label: string | null, totalNet: number, totalVat: number, totalGross: number, currency: string, note: string | null, fileUrl: string | null, filename: string | null, settled: boolean, paid: number | null, balance: number | null, fileMimeType: string | null, sentAt: string | null, sentVia: string | null, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null }> };
+export type ImportedDocumentsQuery = { importedDocuments: Array<{ id: string, archived: boolean, type: AccountingDocumentType, number: string, issueDate: string, dueDate: string | null, clientId: string | null, clientName: string, projectId: string | null, collectionAccountId: string | null, label: string | null, totalNet: number, totalVat: number, totalGross: number, currency: string, note: string | null, fileUrl: string | null, filename: string | null, settled: boolean, paid: number | null, balance: number | null, overdue: boolean, fileMimeType: string | null, sentAt: string | null, sentVia: string | null, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null }> };
 
 export type ImportedDocumentQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type ImportedDocumentQuery = { importedDocument: { id: string, archived: boolean, type: AccountingDocumentType, number: string, issueDate: string, dueDate: string | null, clientId: string | null, clientName: string, projectId: string | null, collectionAccountId: string | null, label: string | null, totalNet: number, totalVat: number, totalGross: number, currency: string, note: string | null, fileUrl: string | null, filename: string | null, settled: boolean, paid: number | null, balance: number | null, fileMimeType: string | null, sentAt: string | null, sentVia: string | null, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null } | null };
+export type ImportedDocumentQuery = { importedDocument: { id: string, archived: boolean, type: AccountingDocumentType, number: string, issueDate: string, dueDate: string | null, clientId: string | null, clientName: string, projectId: string | null, collectionAccountId: string | null, label: string | null, totalNet: number, totalVat: number, totalGross: number, currency: string, note: string | null, fileUrl: string | null, filename: string | null, settled: boolean, paid: number | null, balance: number | null, overdue: boolean, fileMimeType: string | null, sentAt: string | null, sentVia: string | null, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null } | null };
 
 export type MarkImportedDocumentSentMutationVariables = Exact<{
   id: string | number;
@@ -2598,7 +2629,7 @@ export type UpdateImportedDocumentMutationVariables = Exact<{
 }>;
 
 
-export type UpdateImportedDocumentMutation = { updateImportedDocument: { id: string, archived: boolean, type: AccountingDocumentType, number: string, issueDate: string, dueDate: string | null, clientId: string | null, clientName: string, projectId: string | null, collectionAccountId: string | null, label: string | null, totalNet: number, totalVat: number, totalGross: number, currency: string, note: string | null, fileUrl: string | null, filename: string | null, settled: boolean, paid: number | null, balance: number | null, fileMimeType: string | null, sentAt: string | null, sentVia: string | null, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null } };
+export type UpdateImportedDocumentMutation = { updateImportedDocument: { id: string, archived: boolean, type: AccountingDocumentType, number: string, issueDate: string, dueDate: string | null, clientId: string | null, clientName: string, projectId: string | null, collectionAccountId: string | null, label: string | null, totalNet: number, totalVat: number, totalGross: number, currency: string, note: string | null, fileUrl: string | null, filename: string | null, settled: boolean, paid: number | null, balance: number | null, overdue: boolean, fileMimeType: string | null, sentAt: string | null, sentVia: string | null, trackingStatus: { id: string, archived: boolean, label: string, color: string, category: DocumentStatusCategory } | null } };
 
 export type DeleteImportedDocumentMutationVariables = Exact<{
   id: string | number;
@@ -2721,9 +2752,7 @@ export type DocumentStatusesQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type DocumentStatusesQuery = { documentStatuses: Array<{ id: string, archived: boolean, scope: DocumentStatusScope, label: string, color: string, iconUrl: string | null, category: DocumentStatusCategory, position: number, documentCount: number }> };
 
-export type OverdueInvoicesQueryVariables = Exact<{
-  today: string;
-}>;
+export type OverdueInvoicesQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type OverdueInvoicesQuery = { overdueInvoices: Array<{ id: string, archived: boolean, type: AccountingDocumentType, number: string | null, clientId: string, clientName: string, projectId: string | null, contactId: string | null, serviceId: string | null, issueDate: string, dueDate: string | null, sentAt: string | null, sentVia: string | null, totalGross: number, currency: string, balance: number | null, billingEmail: string | null, reminderCount: number, lastReminderAt: string | null }> };
@@ -2879,6 +2908,17 @@ export type SplitAlarmMutationVariables = Exact<{
 
 
 export type SplitAlarmMutation = { splitAlarm: { id: string } };
+
+export type UndoAlarmSplitMutationVariables = Exact<{
+  id: string | number;
+  splitId: string | number;
+  date: string;
+  recurrence: unknown;
+  exceptions: unknown;
+}>;
+
+
+export type UndoAlarmSplitMutation = { undoAlarmSplit: { id: string } };
 
 export type DeleteAlarmMutationVariables = Exact<{
   id: string | number;
@@ -3063,14 +3103,14 @@ export type SubscribeScheduleKindMutationVariables = Exact<{
 export type SubscribeScheduleKindMutation = { subscribeScheduleKind: boolean };
 
 export type SaveDefaultScheduleKindMutationVariables = Exact<{
-  input: DefaultScheduleKindInput;
+  input: DefaultScheduleKindPatch;
 }>;
 
 
 export type SaveDefaultScheduleKindMutation = { saveDefaultScheduleKind: { label: string } };
 
 export type SaveBirthdayLookMutationVariables = Exact<{
-  input: BirthdayLookInput;
+  input: BirthdayLookPatch;
 }>;
 
 
@@ -3322,7 +3362,7 @@ export type CommentsQueryVariables = Exact<{
 }>;
 
 
-export type CommentsQuery = { comments: Array<{ id: string, body: string, createdAt: string }> };
+export type CommentsQuery = { comments: Array<{ id: string, body: string, createdAt: string, githubAuthor: string | null }> };
 
 export type CommentCountsQueryVariables = Exact<{
   target: CommentTarget;
@@ -3452,15 +3492,17 @@ export type SprintTaskStatusesQuery = { sprintTaskStatuses: Array<{ sprintId: st
 export type DashboardChartFieldsFragment = { id: string, dashboardId: string, label: string, config: unknown, wide: boolean, position: number };
 
 export type DashboardsQueryVariables = Exact<{
+  section: DashboardSection;
   projectId?: string | number | null | undefined;
 }>;
 
 
-export type DashboardsQuery = { dashboards: Array<{ id: string, projectId: string | null, archived: boolean, label: string, position: number, charts: Array<{ id: string, dashboardId: string, label: string, config: unknown, wide: boolean, position: number }> }> };
+export type DashboardsQuery = { dashboards: Array<{ id: string, projectId: string | null, section: DashboardSection, archived: boolean, label: string, position: number, charts: Array<{ id: string, dashboardId: string, label: string, config: unknown, wide: boolean, position: number }> }> };
 
 export type CreateDashboardMutationVariables = Exact<{
   label: string;
   projectId?: string | number | null | undefined;
+  section: DashboardSection;
 }>;
 
 
@@ -4187,11 +4229,46 @@ export type MyDaySettingsQueryVariables = Exact<{ [key: string]: never; }>;
 export type MyDaySettingsQuery = { myDaySettings: { tasks: boolean, routines: boolean, schedules: boolean, hiddenCalendarIds: Array<string>, hiddenScheduleIds: Array<string>, filters: unknown } };
 
 export type UpdateMyDaySettingsMutationVariables = Exact<{
-  input: MyDaySettingsInput;
+  input: MyDaySettingsPatch;
 }>;
 
 
 export type UpdateMyDaySettingsMutation = { updateMyDaySettings: { tasks: boolean, routines: boolean, schedules: boolean, hiddenCalendarIds: Array<string>, hiddenScheduleIds: Array<string>, filters: unknown } };
+
+export type ContributorFieldsFragment = { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
+
+export type CreateContributorMutationVariables = Exact<{
+  input: ContributorInput;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type CreateContributorMutation = { createContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
+
+export type UpdateContributorMutationVariables = Exact<{
+  id: string | number;
+  input: ContributorUpdateInput;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type UpdateContributorMutation = { updateContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
+
+export type SetProjectContributorsMutationVariables = Exact<{
+  projectId: string | number;
+  contributorIds: Array<string | number> | string | number;
+}>;
+
+
+export type SetProjectContributorsMutation = { setProjectContributors: boolean };
+
+export type DeleteContributorMutationVariables = Exact<{
+  id: string | number;
+  confirmLoss?: boolean | null | undefined;
+}>;
+
+
+export type DeleteContributorMutation = { deleteContributor: boolean };
 
 export type ClientFieldsFragment = { id: string, name: string, iconUrl: string | null, color: string | null, position: number, favorite: boolean, archived: boolean };
 
@@ -4307,6 +4384,13 @@ export type ClientProjectsLossesQueryVariables = Exact<{
 
 export type ClientProjectsLossesQuery = { clientProjectsLosses: { milestones: number, sprints: number, githubLinks: number, views: number, dashboards: number, resources: number, mails: number, times: number, comments: number, tasks: number, keptTimes: number, routines: number, events: number, alarms: number, sheets: number, documents: number, treasuryEntries: number, scheduledMails: number } };
 
+export type ClientDocumentCountQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ClientDocumentCountQuery = { client: { id: string, documentCount: number } | null };
+
 export type MoveProjectMutationVariables = Exact<{
   id: string | number;
   parentId?: string | number | null | undefined;
@@ -4361,12 +4445,12 @@ export type DeleteProjectStatusMutationVariables = Exact<{
 
 export type DeleteProjectStatusMutation = { deleteProjectStatus: boolean };
 
-export type RoutineFieldsFragment = { id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, moves: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, moves: unknown } };
+export type RoutineFieldsFragment = { id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, exceptions: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, exceptions: unknown } };
 
 export type RoutinesDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type RoutinesDataQuery = { routineCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number }>, routines: Array<{ id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, moves: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, moves: unknown } }> };
+export type RoutinesDataQuery = { routineCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number }>, routines: Array<{ id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, exceptions: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, exceptions: unknown } }> };
 
 export type CreateRoutineCategoryMutationVariables = Exact<{
   input: RoutineCategoryInput;
@@ -4436,7 +4520,7 @@ export type UpdateRoutineMutationVariables = Exact<{
   input: RoutineInput;
   restoring?: boolean | null | undefined;
   confirmLoss?: boolean | null | undefined;
-  restoredMoves?: Array<string> | string | null | undefined;
+  restoredExceptions?: Array<string> | string | null | undefined;
 }>;
 
 
@@ -4446,11 +4530,11 @@ export type PatchRoutineMutationVariables = Exact<{
   id: string | number;
   input: RoutinePatch;
   confirmLoss?: boolean | null | undefined;
-  restoredMoves?: Array<string> | string | null | undefined;
+  restoredExceptions?: Array<string> | string | null | undefined;
 }>;
 
 
-export type PatchRoutineMutation = { patchRoutine: { removedLinks: number, routines: Array<{ id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, moves: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, moves: unknown } }> } };
+export type PatchRoutineMutation = { patchRoutine: { removedLinks: number, routines: Array<{ id: string, label: string, description: string | null, categoryIds: Array<string>, priorityId: string | null, typeId: string | null, parentId: string | null, startDate: string, recurrence: unknown, fromTime: string | null, dueTime: string | null, slotCondition: unknown, moments: unknown, savedCountdownIds: Array<string>, cases: unknown, exceptions: unknown, done: boolean, hasSubRoutines: boolean, windowFrom: string | null, windowTo: string | null, location: string | null, locationLat: number | null, locationLon: number | null, travelBefore: number, travelAfter: number, projectId: string | null, position: number, archived: boolean, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, requiredIds: Array<string>, relatedIds: Array<string>, currentDate: string | null, currentDueDate: string | null, currentLateFrom: string | null, currentRuleDueDate: string | null, firstDate: string | null, nextDate: string | null, nextDueDate: string | null, nextRuleDueDate: string | null, doneDates: Array<string>, lastDoneAt: string | null, trackedSeconds: number, opensOn: unknown, inheritedFields: Array<RoutineInheritableField>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }>, reminderOccurrences: Array<{ date: string, dueDate: string, day: string, firstDay: string | null, slots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }>, openingSlots: Array<{ slot: number, fromTime: string | null, dueTime: string | null, endDays: number | null }> }>, slots: Array<{ index: number, fromTime: string | null, dueTime: string | null, optional: boolean, done: boolean, doneAt: string | null, windows: unknown, possible: boolean, endDays: number | null, endTime: string | null, duration: number | null, at: string | null }>, links: Array<{ url: string, label: string }>, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, categoryIds: Array<string>, priorityId: string | null, slotCondition: unknown, opensOn: unknown, location: string | null, locationLat: number | null, locationLon: number | null, startDate: string, recurrence: unknown, cases: unknown, moments: unknown, exceptions: unknown } }> } };
 
 export type MoveRoutineMutationVariables = Exact<{
   id: string | number;
@@ -4536,7 +4620,7 @@ export type ChangeRoutineOccurrenceMutationVariables = Exact<{
 }>;
 
 
-export type ChangeRoutineOccurrenceMutation = { changeRoutineOccurrence: string };
+export type ChangeRoutineOccurrenceMutation = { changeRoutineOccurrence: { date: string, slot: number | null } };
 
 export type DeleteRoutineOccurrenceMutationVariables = Exact<{
   id: string | number;
@@ -4547,7 +4631,7 @@ export type DeleteRoutineOccurrenceMutationVariables = Exact<{
 
 export type DeleteRoutineOccurrenceMutation = { deleteRoutineOccurrence: { comments: Array<{ body: string, createdAt: string, updatedAt: string }> } };
 
-export type RemoveRoutineMoveMutationVariables = Exact<{
+export type RemoveRoutineExceptionMutationVariables = Exact<{
   id: string | number;
   from: string;
   comments?: Array<CommentSnapshotInput> | CommentSnapshotInput | null | undefined;
@@ -4556,7 +4640,7 @@ export type RemoveRoutineMoveMutationVariables = Exact<{
 }>;
 
 
-export type RemoveRoutineMoveMutation = { removeRoutineMove: boolean };
+export type RemoveRoutineExceptionMutation = { removeRoutineException: boolean };
 
 export type RoutineOccurrencesQueryVariables = Exact<{
   from: string;
@@ -4778,7 +4862,7 @@ export type ShoppingDeliveryFieldsFragment = { id: string, label: string | null,
 export type ShoppingDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ShoppingDataQuery = { shoppingCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, baseListIds: Array<string> }>, shoppingStorages: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingUnits: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingStores: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingBaseLists: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number }>, shoppingProducts: Array<{ id: string, archived: boolean, baseListId: string, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, missing: boolean, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null }> };
+export type ShoppingDataQuery = { shoppingCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, baseListIds: Array<string> }>, shoppingStorages: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingUnits: Array<{ id: string, archived: boolean, label: string, iconUrl: string | null, position: number }>, shoppingStores: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingBaseLists: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number }>, shoppingProducts: Array<{ id: string, archived: boolean, baseListId: string, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, missing: boolean, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null }> };
 
 export type ShoppingListsQueryVariables = Exact<{
   taskId?: string | number | null | undefined;
@@ -4819,7 +4903,7 @@ export type MoveShoppingCategoryMutationVariables = Exact<{
 export type MoveShoppingCategoryMutation = { moveShoppingCategory: boolean };
 
 export type CreateShoppingUnitMutationVariables = Exact<{
-  input: LabelColorInput;
+  input: LabelInput;
 }>;
 
 
@@ -4827,7 +4911,7 @@ export type CreateShoppingUnitMutation = { createShoppingUnit: { id: string } };
 
 export type UpdateShoppingUnitMutationVariables = Exact<{
   id: string | number;
-  input: LabelColorPatch;
+  input: LabelPatch;
 }>;
 
 
@@ -5241,8 +5325,6 @@ export type DeleteTaskAutomationMutationVariables = Exact<{
 
 export type DeleteTaskAutomationMutation = { deleteTaskAutomation: boolean };
 
-export type ContributorFieldsFragment = { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> };
-
 export type SprintFieldsFragment = { id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string };
 
 export type MilestoneFieldsFragment = { id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number };
@@ -5253,19 +5335,10 @@ export type FieldOriginFieldsFragment = { field: string, state: InheritState, so
 
 export type TaskFieldsFragment = { id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> };
 
-export type TaskCommentFieldsFragment = { id: string, body: string, createdAt: string, githubAuthor: string | null };
-
 export type TasksDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type TasksDataQuery = { tasks: Array<{ id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> }>, contributors: Array<{ id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }>, taskStatuses: Array<{ category: TaskStatusCategory, id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskPriorities: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTypes: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTags: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, milestones: Array<{ id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number }>, sprints: Array<{ id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string }> };
-
-export type TaskCommentsQueryVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type TaskCommentsQuery = { task: { id: string, comments: Array<{ id: string, body: string, createdAt: string, githubAuthor: string | null }> } | null };
+export type TasksDataQuery = { tasks: Array<{ id: string, number: number | null, label: string, description: string | null, projectId: string | null, statusId: string | null, priorityId: string | null, typeId: string | null, effort: number | null, duration: number | null, startDate: string | null, endDate: string | null, parentId: string | null, milestoneId: string | null, sprintIds: Array<string>, deadline: string | null, minDate: string | null, effectiveDeadline: string | null, effectiveMinDate: string | null, dueDay: string | null, deadlineSource: InheritSource | null, minDateSource: InheritSource | null, inheritedFields: Array<TaskInheritableField>, cancelled: boolean, position: number, archived: boolean, createdAt: string, updatedAt: string, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, libraryDocumentIds: Array<string>, projectResourceIds: Array<string>, tagIds: Array<string>, blockingIds: Array<string>, blockedByIds: Array<string>, relatedIds: Array<string>, commentCount: number, trackedSeconds: number, closed: boolean, closedAt: string | null, closeReason: TaskCloseReason | null, githubLinked: boolean, githubUrl: string | null, githubNumber: number | null, githubState: GithubTaskState | null, githubSendable: boolean, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, savedCountdownIds: Array<string>, ownHours: unknown, inheritance: Array<{ field: string, state: InheritState, source: InheritSource | null, sourceId: string | null }>, effective: { projectId: string | null, priorityId: string | null, milestoneId: string | null, assigneeIds: Array<string>, beneficiaryIds: Array<string>, beneficiaryRelationIds: Array<string>, slotCondition: unknown, hours: unknown, location: string | null, locationLat: number | null, locationLon: number | null, minDate: string | null, deadline: string | null }, links: Array<{ url: string, label: string }>, reminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }>, deadTimes: Array<{ label: string, minutes: number, ringtone: string | null }> }>, contributors: Array<{ id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> }>, taskStatuses: Array<{ category: TaskStatusCategory, id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskPriorities: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTypes: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, taskTags: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, milestones: Array<{ id: string, archived: boolean, projectId: string, label: string, description: string | null, dueDate: string | null, position: number }>, sprints: Array<{ id: string, archived: boolean, projectId: string, label: string, goal: string | null, startDate: string, endDate: string }> };
 
 export type CreateTaskMutationVariables = Exact<{
   input: TaskInput;
@@ -5331,62 +5404,6 @@ export type RemoveTaskRelationMutationVariables = Exact<{
 
 
 export type RemoveTaskRelationMutation = { removeTaskRelation: boolean };
-
-export type AddTaskCommentMutationVariables = Exact<{
-  taskId: string | number;
-  body: string;
-}>;
-
-
-export type AddTaskCommentMutation = { addTaskComment: { id: string, body: string, createdAt: string, githubAuthor: string | null } };
-
-export type UpdateTaskCommentMutationVariables = Exact<{
-  id: string | number;
-  body: string;
-}>;
-
-
-export type UpdateTaskCommentMutation = { updateTaskComment: { id: string, body: string, createdAt: string, githubAuthor: string | null } };
-
-export type DeleteTaskCommentMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteTaskCommentMutation = { deleteTaskComment: boolean };
-
-export type CreateContributorMutationVariables = Exact<{
-  input: ContributorInput;
-  confirmLoss?: boolean | null | undefined;
-}>;
-
-
-export type CreateContributorMutation = { createContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
-
-export type UpdateContributorMutationVariables = Exact<{
-  id: string | number;
-  input: ContributorUpdateInput;
-  confirmLoss?: boolean | null | undefined;
-}>;
-
-
-export type UpdateContributorMutation = { updateContributor: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
-
-export type SetProjectContributorsMutationVariables = Exact<{
-  projectId: string | number;
-  contributorIds: Array<string | number> | string | number;
-}>;
-
-
-export type SetProjectContributorsMutation = { setProjectContributors: boolean };
-
-export type DeleteContributorMutationVariables = Exact<{
-  id: string | number;
-  confirmLoss?: boolean | null | undefined;
-}>;
-
-
-export type DeleteContributorMutation = { deleteContributor: boolean };
 
 export type CreateTaskStatusMutationVariables = Exact<{
   input: TaskLabelInput;
@@ -5693,7 +5710,6 @@ export type ForecastEntriesQueryVariables = Exact<{ [key: string]: never; }>;
 export type ForecastEntriesQuery = { forecastEntries: Array<{ id: string, archived: boolean, accountId: string, accountLabel: string, status: TreasuryEntryStatus, date: string, valueDate: string, label: string, amount: number, pointed: boolean, categoryIds: Array<string>, contextId: string | null, methodId: string | null, methodLabel: string | null, clientId: string | null, counterpartyId: string | null, payerName: string | null, projectId: string | null, note: string | null, url: string | null, recurrence: unknown, exceptions: unknown, realizedDate: string | null, realizedPartLabel: string | null, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus }>, realizedForecast: { id: string, label: string } | null, realizations: Array<{ id: string, date: string, occurrence: string, lineId: string | null, entryLabel: string, part: TreasuryRealizedPart, partLineId: string | null, partLabel: string | null, partExpected: number | null, partWithRest: boolean }>, lines: Array<{ id: string, label: string | null, mode: TreasuryLineMode, value: number, memberId: string | null, relationId: string | null, loan: boolean, pointed: boolean, date: string | null, categoryIds: Array<string>, contextId: string | null, projectId: string | null, counterpartyId: string | null, url: string | null, realizedDate: string | null, realizedPartLabel: string | null, realizedForecast: { id: string, label: string } | null, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }>, linkedLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, linkedEntries: Array<{ id: string, date: string, label: string, amount: number, status: TreasuryEntryStatus, remainder: number | null }> }>, linkedByLines: Array<{ id: string, entryId: string, entryLabel: string, date: string, label: string | null, amount: number, status: TreasuryEntryStatus }>, allocations: Array<{ id: string, amount: number, documentId: string | null, importedDocumentId: string | null, documentLabel: string }>, documents: Array<{ id: string, source: string, kind: string, label: string, url: string, projectId: string | null, place: string }> }> };
 
 export type TreasuryProjectionQueryVariables = Exact<{
-  today: string;
   from: string;
   until: string;
   accountId?: string | number | null | undefined;
@@ -5930,7 +5946,7 @@ export type UpdateTreasuryMemberMutationVariables = Exact<{
 }>;
 
 
-export type UpdateTreasuryMemberMutation = { updateTreasuryMember: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
+export type UpdateTreasuryMemberMutation = { updateTreasuryMember: { id: string, archived: boolean, name: string, handle: string, avatarUrl: string | null, isMe: boolean, projectIds: Array<string>, link: ContributorLinkKind, relationId: string | null, contactId: string | null, linkName: string | null, birthDate: string | null, emails: unknown, phones: unknown, keptDetails: unknown, birthdayReminders: Array<{ before: number | null, at: string | null, days: number | null, anchor: string, ringtone: string | null }> } };
 
 export type CreateTreasuryRelationMutationVariables = Exact<{
   input: TreasuryRelationInput;
@@ -6096,16 +6112,6 @@ export type ElsewhereMarkAlarmFiredMutationVariables = Exact<{
 
 
 export type ElsewhereMarkAlarmFiredMutation = { markAlarmFired: boolean };
-
-export type SetArchivedMutationVariables = Exact<{
-  kind: ArchivableKind;
-  ids: Array<string | number> | string | number;
-  archived: boolean;
-  confirmLoss?: boolean | null | undefined;
-}>;
-
-
-export type SetArchivedMutation = { setArchived: boolean };
 
 export class TypedDocumentString<TResult, TVariables>
   extends String
@@ -6351,6 +6357,7 @@ export const ImportedDocumentFieldsFragmentDoc = new TypedDocumentString(`
   settled
   paid
   balance
+  overdue
   trackingStatus {
     id
     archived
@@ -6807,6 +6814,34 @@ export const MyDaySettingsFieldsFragmentDoc = new TypedDocumentString(`
   filters
 }
     `, {"fragmentName":"MyDaySettingsFields"}) as unknown as TypedDocumentString<MyDaySettingsFieldsFragment, unknown>;
+export const ContributorFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ContributorFields on Contributor {
+  id
+  archived
+  name
+  handle
+  avatarUrl
+  isMe
+  projectIds
+  link
+  relationId
+  contactId
+  linkName
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  keptDetails
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}`, {"fragmentName":"ContributorFields"}) as unknown as TypedDocumentString<ContributorFieldsFragment, unknown>;
 export const ClientFieldsFragmentDoc = new TypedDocumentString(`
     fragment ClientFields on Client {
   id
@@ -6943,7 +6978,7 @@ export const RoutineFieldsFragmentDoc = new TypedDocumentString(`
     }
   }
   cases
-  moves
+  exceptions
   done
   hasSubRoutines
   slots {
@@ -7013,7 +7048,7 @@ export const RoutineFieldsFragmentDoc = new TypedDocumentString(`
     recurrence
     cases
     moments
-    moves
+    exceptions
   }
 }
     fragment ReminderFields on Reminder {
@@ -7121,33 +7156,6 @@ export const TaskAutomationFieldsFragmentDoc = new TypedDocumentString(`
   actions
 }
     `, {"fragmentName":"TaskAutomationFields"}) as unknown as TypedDocumentString<TaskAutomationFieldsFragment, unknown>;
-export const ContributorFieldsFragmentDoc = new TypedDocumentString(`
-    fragment ContributorFields on Contributor {
-  id
-  archived
-  name
-  handle
-  avatarUrl
-  isMe
-  projectIds
-  link
-  relationId
-  contactId
-  linkName
-  birthDate
-  birthdayReminders {
-    ...ReminderFields
-  }
-  emails
-  phones
-}
-    fragment ReminderFields on Reminder {
-  before
-  at
-  days
-  anchor
-  ringtone
-}`, {"fragmentName":"ContributorFields"}) as unknown as TypedDocumentString<ContributorFieldsFragment, unknown>;
 export const SprintFieldsFragmentDoc = new TypedDocumentString(`
     fragment SprintFields on Sprint {
   id
@@ -7283,14 +7291,6 @@ fragment FieldOriginFields on FieldOrigin {
   source
   sourceId
 }`, {"fragmentName":"TaskFields"}) as unknown as TypedDocumentString<TaskFieldsFragment, unknown>;
-export const TaskCommentFieldsFragmentDoc = new TypedDocumentString(`
-    fragment TaskCommentFields on TaskComment {
-  id
-  body
-  createdAt
-  githubAuthor
-}
-    `, {"fragmentName":"TaskCommentFields"}) as unknown as TypedDocumentString<TaskCommentFieldsFragment, unknown>;
 export const TimeEntryFieldsFragmentDoc = new TypedDocumentString(`
     fragment TimeEntryFields on TimeEntry {
   id
@@ -7485,6 +7485,16 @@ export const TreasuryBudgetFieldsFragmentDoc = new TypedDocumentString(`
   repeatUntil
 }
     `, {"fragmentName":"TreasuryBudgetFields"}) as unknown as TypedDocumentString<TreasuryBudgetFieldsFragment, unknown>;
+export const SetArchivedDocument = new TypedDocumentString(`
+    mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {
+  setArchived(
+    kind: $kind
+    ids: $ids
+    archived: $archived
+    confirmLoss: $confirmLoss
+  )
+}
+    `) as unknown as TypedDocumentString<SetArchivedMutation, SetArchivedMutationVariables>;
 export const TaskViewsDocument = new TypedDocumentString(`
     query TaskViews($projectId: ID, $kind: ViewKind, $tableKey: String) {
   taskViews(projectId: $projectId, kind: $kind, tableKey: $tableKey) {
@@ -8149,6 +8159,7 @@ export const ImportedDocumentsDocument = new TypedDocumentString(`
   settled
   paid
   balance
+  overdue
   trackingStatus {
     id
     archived
@@ -8188,6 +8199,7 @@ export const ImportedDocumentDocument = new TypedDocumentString(`
   settled
   paid
   balance
+  overdue
   trackingStatus {
     id
     archived
@@ -8242,6 +8254,7 @@ export const UpdateImportedDocumentDocument = new TypedDocumentString(`
   settled
   paid
   balance
+  overdue
   trackingStatus {
     id
     archived
@@ -8505,8 +8518,8 @@ export const DocumentStatusesDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<DocumentStatusesQuery, DocumentStatusesQueryVariables>;
 export const OverdueInvoicesDocument = new TypedDocumentString(`
-    query OverdueInvoices($today: Date!) {
-  overdueInvoices(today: $today) {
+    query OverdueInvoices {
+  overdueInvoices {
     id
     archived
     type
@@ -8716,6 +8729,19 @@ export const SplitAlarmDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<SplitAlarmMutation, SplitAlarmMutationVariables>;
+export const UndoAlarmSplitDocument = new TypedDocumentString(`
+    mutation UndoAlarmSplit($id: ID!, $splitId: ID!, $date: Date!, $recurrence: JSON!, $exceptions: JSON!) {
+  undoAlarmSplit(
+    id: $id
+    splitId: $splitId
+    date: $date
+    recurrence: $recurrence
+    exceptions: $exceptions
+  ) {
+    id
+  }
+}
+    `) as unknown as TypedDocumentString<UndoAlarmSplitMutation, UndoAlarmSplitMutationVariables>;
 export const DeleteAlarmDocument = new TypedDocumentString(`
     mutation DeleteAlarm($id: ID!) {
   deleteAlarm(id: $id)
@@ -9063,14 +9089,14 @@ export const SubscribeScheduleKindDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<SubscribeScheduleKindMutation, SubscribeScheduleKindMutationVariables>;
 export const SaveDefaultScheduleKindDocument = new TypedDocumentString(`
-    mutation SaveDefaultScheduleKind($input: DefaultScheduleKindInput!) {
+    mutation SaveDefaultScheduleKind($input: DefaultScheduleKindPatch!) {
   saveDefaultScheduleKind(input: $input) {
     label
   }
 }
     `) as unknown as TypedDocumentString<SaveDefaultScheduleKindMutation, SaveDefaultScheduleKindMutationVariables>;
 export const SaveBirthdayLookDocument = new TypedDocumentString(`
-    mutation SaveBirthdayLook($input: BirthdayLookInput!) {
+    mutation SaveBirthdayLook($input: BirthdayLookPatch!) {
   saveBirthdayLook(input: $input) {
     shown
   }
@@ -9644,6 +9670,7 @@ export const CommentsDocument = new TypedDocumentString(`
     id
     body
     createdAt
+    githubAuthor
   }
 }
     `) as unknown as TypedDocumentString<CommentsQuery, CommentsQueryVariables>;
@@ -9807,10 +9834,11 @@ export const SprintTaskStatusesDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<SprintTaskStatusesQuery, SprintTaskStatusesQueryVariables>;
 export const DashboardsDocument = new TypedDocumentString(`
-    query Dashboards($projectId: ID) {
-  dashboards(projectId: $projectId) {
+    query Dashboards($section: DashboardSection!, $projectId: ID) {
+  dashboards(section: $section, projectId: $projectId) {
     id
     projectId
+    section
     archived
     label
     position
@@ -9828,8 +9856,8 @@ export const DashboardsDocument = new TypedDocumentString(`
   position
 }`) as unknown as TypedDocumentString<DashboardsQuery, DashboardsQueryVariables>;
 export const CreateDashboardDocument = new TypedDocumentString(`
-    mutation CreateDashboard($label: String!, $projectId: ID) {
-  createDashboard(label: $label, projectId: $projectId)
+    mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {
+  createDashboard(label: $label, projectId: $projectId, section: $section)
 }
     `) as unknown as TypedDocumentString<CreateDashboardMutation, CreateDashboardMutationVariables>;
 export const RenameDashboardDocument = new TypedDocumentString(`
@@ -10812,7 +10840,7 @@ export const MyDaySettingsDocument = new TypedDocumentString(`
   filters
 }`) as unknown as TypedDocumentString<MyDaySettingsQuery, MyDaySettingsQueryVariables>;
 export const UpdateMyDaySettingsDocument = new TypedDocumentString(`
-    mutation UpdateMyDaySettings($input: MyDaySettingsInput!) {
+    mutation UpdateMyDaySettings($input: MyDaySettingsPatch!) {
   updateMyDaySettings(input: $input) {
     ...MyDaySettingsFields
   }
@@ -10825,6 +10853,82 @@ export const UpdateMyDaySettingsDocument = new TypedDocumentString(`
   hiddenScheduleIds
   filters
 }`) as unknown as TypedDocumentString<UpdateMyDaySettingsMutation, UpdateMyDaySettingsMutationVariables>;
+export const CreateContributorDocument = new TypedDocumentString(`
+    mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {
+  createContributor(input: $input, confirmLoss: $confirmLoss) {
+    ...ContributorFields
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment ContributorFields on Contributor {
+  id
+  archived
+  name
+  handle
+  avatarUrl
+  isMe
+  projectIds
+  link
+  relationId
+  contactId
+  linkName
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  keptDetails
+}`) as unknown as TypedDocumentString<CreateContributorMutation, CreateContributorMutationVariables>;
+export const UpdateContributorDocument = new TypedDocumentString(`
+    mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {
+  updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {
+    ...ContributorFields
+  }
+}
+    fragment ReminderFields on Reminder {
+  before
+  at
+  days
+  anchor
+  ringtone
+}
+fragment ContributorFields on Contributor {
+  id
+  archived
+  name
+  handle
+  avatarUrl
+  isMe
+  projectIds
+  link
+  relationId
+  contactId
+  linkName
+  birthDate
+  birthdayReminders {
+    ...ReminderFields
+  }
+  emails
+  phones
+  keptDetails
+}`) as unknown as TypedDocumentString<UpdateContributorMutation, UpdateContributorMutationVariables>;
+export const SetProjectContributorsDocument = new TypedDocumentString(`
+    mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {
+  setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)
+}
+    `) as unknown as TypedDocumentString<SetProjectContributorsMutation, SetProjectContributorsMutationVariables>;
+export const DeleteContributorDocument = new TypedDocumentString(`
+    mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {
+  deleteContributor(id: $id, confirmLoss: $confirmLoss)
+}
+    `) as unknown as TypedDocumentString<DeleteContributorMutation, DeleteContributorMutationVariables>;
 export const ProjectTreeDocument = new TypedDocumentString(`
     query ProjectTree {
   clients {
@@ -11138,6 +11242,14 @@ export const ClientProjectsLossesDocument = new TypedDocumentString(`
   treasuryEntries
   scheduledMails
 }`) as unknown as TypedDocumentString<ClientProjectsLossesQuery, ClientProjectsLossesQueryVariables>;
+export const ClientDocumentCountDocument = new TypedDocumentString(`
+    query ClientDocumentCount($id: ID!) {
+  client(id: $id) {
+    id
+    documentCount
+  }
+}
+    `) as unknown as TypedDocumentString<ClientDocumentCountQuery, ClientDocumentCountQueryVariables>;
 export const MoveProjectDocument = new TypedDocumentString(`
     mutation MoveProject($id: ID!, $parentId: ID, $clientId: ID, $index: Int!) {
   moveProject(id: $id, parentId: $parentId, clientId: $clientId, index: $index)
@@ -11276,7 +11388,7 @@ fragment RoutineFields on Routine {
     }
   }
   cases
-  moves
+  exceptions
   done
   hasSubRoutines
   slots {
@@ -11346,7 +11458,7 @@ fragment RoutineFields on Routine {
     recurrence
     cases
     moments
-    moves
+    exceptions
   }
 }
 fragment FieldOriginFields on FieldOrigin {
@@ -11396,25 +11508,25 @@ export const CreateRoutineDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<CreateRoutineMutation, CreateRoutineMutationVariables>;
 export const UpdateRoutineDocument = new TypedDocumentString(`
-    mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredMoves: [String!]) {
+    mutation UpdateRoutine($id: ID!, $input: RoutineInput!, $restoring: Boolean, $confirmLoss: Boolean, $restoredExceptions: [String!]) {
   updateRoutine(
     id: $id
     input: $input
     restoring: $restoring
     confirmLoss: $confirmLoss
-    restoredMoves: $restoredMoves
+    restoredExceptions: $restoredExceptions
   ) {
     removedLinks
   }
 }
     `) as unknown as TypedDocumentString<UpdateRoutineMutation, UpdateRoutineMutationVariables>;
 export const PatchRoutineDocument = new TypedDocumentString(`
-    mutation PatchRoutine($id: ID!, $input: RoutinePatch!, $confirmLoss: Boolean, $restoredMoves: [String!]) {
+    mutation PatchRoutine($id: ID!, $input: RoutinePatch!, $confirmLoss: Boolean, $restoredExceptions: [String!]) {
   patchRoutine(
     id: $id
     input: $input
     confirmLoss: $confirmLoss
-    restoredMoves: $restoredMoves
+    restoredExceptions: $restoredExceptions
   ) {
     removedLinks
     routines {
@@ -11474,7 +11586,7 @@ fragment RoutineFields on Routine {
     }
   }
   cases
-  moves
+  exceptions
   done
   hasSubRoutines
   slots {
@@ -11544,7 +11656,7 @@ fragment RoutineFields on Routine {
     recurrence
     cases
     moments
-    moves
+    exceptions
   }
 }
 fragment FieldOriginFields on FieldOrigin {
@@ -11622,7 +11734,10 @@ export const ChangeRoutineOccurrenceDocument = new TypedDocumentString(`
     confirmLoss: $confirmLoss
     sameDay: $sameDay
     movedRule: $movedRule
-  )
+  ) {
+    date
+    slot
+  }
 }
     `) as unknown as TypedDocumentString<ChangeRoutineOccurrenceMutation, ChangeRoutineOccurrenceMutationVariables>;
 export const DeleteRoutineOccurrenceDocument = new TypedDocumentString(`
@@ -11636,9 +11751,9 @@ export const DeleteRoutineOccurrenceDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<DeleteRoutineOccurrenceMutation, DeleteRoutineOccurrenceMutationVariables>;
-export const RemoveRoutineMoveDocument = new TypedDocumentString(`
-    mutation RemoveRoutineMove($id: ID!, $from: Date!, $comments: [CommentSnapshotInput!], $undo: Boolean, $to: Date) {
-  removeRoutineMove(
+export const RemoveRoutineExceptionDocument = new TypedDocumentString(`
+    mutation RemoveRoutineException($id: ID!, $from: Date!, $comments: [CommentSnapshotInput!], $undo: Boolean, $to: Date) {
+  removeRoutineException(
     id: $id
     from: $from
     comments: $comments
@@ -11646,7 +11761,7 @@ export const RemoveRoutineMoveDocument = new TypedDocumentString(`
     to: $to
   )
 }
-    `) as unknown as TypedDocumentString<RemoveRoutineMoveMutation, RemoveRoutineMoveMutationVariables>;
+    `) as unknown as TypedDocumentString<RemoveRoutineExceptionMutation, RemoveRoutineExceptionMutationVariables>;
 export const RoutineOccurrencesDocument = new TypedDocumentString(`
     query RoutineOccurrences($from: Date!, $to: Date!, $doneInPeriod: Boolean) {
   routineOccurrences(from: $from, to: $to, doneInPeriod: $doneInPeriod) {
@@ -11956,7 +12071,6 @@ export const ShoppingDataDocument = new TypedDocumentString(`
     id
     archived
     label
-    color
     iconUrl
     position
   }
@@ -12097,14 +12211,14 @@ export const MoveShoppingCategoryDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<MoveShoppingCategoryMutation, MoveShoppingCategoryMutationVariables>;
 export const CreateShoppingUnitDocument = new TypedDocumentString(`
-    mutation CreateShoppingUnit($input: LabelColorInput!) {
+    mutation CreateShoppingUnit($input: LabelInput!) {
   createShoppingUnit(input: $input) {
     id
   }
 }
     `) as unknown as TypedDocumentString<CreateShoppingUnitMutation, CreateShoppingUnitMutationVariables>;
 export const UpdateShoppingUnitDocument = new TypedDocumentString(`
-    mutation UpdateShoppingUnit($id: ID!, $input: LabelColorPatch!) {
+    mutation UpdateShoppingUnit($id: ID!, $input: LabelPatch!) {
   updateShoppingUnit(id: $id, input: $input) {
     id
   }
@@ -12623,6 +12737,7 @@ fragment ContributorFields on Contributor {
   }
   emails
   phones
+  keptDetails
 }
 fragment SprintFields on Sprint {
   id
@@ -12740,21 +12855,6 @@ fragment TaskFields on Task {
   }
   savedCountdownIds
 }`) as unknown as TypedDocumentString<TasksDataQuery, TasksDataQueryVariables>;
-export const TaskCommentsDocument = new TypedDocumentString(`
-    query TaskComments($id: ID!) {
-  task(id: $id) {
-    id
-    comments {
-      ...TaskCommentFields
-    }
-  }
-}
-    fragment TaskCommentFields on TaskComment {
-  id
-  body
-  createdAt
-  githubAuthor
-}`) as unknown as TypedDocumentString<TaskCommentsQuery, TaskCommentsQueryVariables>;
 export const CreateTaskDocument = new TypedDocumentString(`
     mutation CreateTask($input: TaskInput!) {
   createTask(input: $input) {
@@ -13004,109 +13104,6 @@ export const RemoveTaskRelationDocument = new TypedDocumentString(`
   removeTaskRelation(taskId: $taskId, otherId: $otherId)
 }
     `) as unknown as TypedDocumentString<RemoveTaskRelationMutation, RemoveTaskRelationMutationVariables>;
-export const AddTaskCommentDocument = new TypedDocumentString(`
-    mutation AddTaskComment($taskId: ID!, $body: String!) {
-  addTaskComment(taskId: $taskId, body: $body) {
-    ...TaskCommentFields
-  }
-}
-    fragment TaskCommentFields on TaskComment {
-  id
-  body
-  createdAt
-  githubAuthor
-}`) as unknown as TypedDocumentString<AddTaskCommentMutation, AddTaskCommentMutationVariables>;
-export const UpdateTaskCommentDocument = new TypedDocumentString(`
-    mutation UpdateTaskComment($id: ID!, $body: String!) {
-  updateTaskComment(id: $id, body: $body) {
-    ...TaskCommentFields
-  }
-}
-    fragment TaskCommentFields on TaskComment {
-  id
-  body
-  createdAt
-  githubAuthor
-}`) as unknown as TypedDocumentString<UpdateTaskCommentMutation, UpdateTaskCommentMutationVariables>;
-export const DeleteTaskCommentDocument = new TypedDocumentString(`
-    mutation DeleteTaskComment($id: ID!) {
-  deleteTaskComment(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteTaskCommentMutation, DeleteTaskCommentMutationVariables>;
-export const CreateContributorDocument = new TypedDocumentString(`
-    mutation CreateContributor($input: ContributorInput!, $confirmLoss: Boolean) {
-  createContributor(input: $input, confirmLoss: $confirmLoss) {
-    ...ContributorFields
-  }
-}
-    fragment ReminderFields on Reminder {
-  before
-  at
-  days
-  anchor
-  ringtone
-}
-fragment ContributorFields on Contributor {
-  id
-  archived
-  name
-  handle
-  avatarUrl
-  isMe
-  projectIds
-  link
-  relationId
-  contactId
-  linkName
-  birthDate
-  birthdayReminders {
-    ...ReminderFields
-  }
-  emails
-  phones
-}`) as unknown as TypedDocumentString<CreateContributorMutation, CreateContributorMutationVariables>;
-export const UpdateContributorDocument = new TypedDocumentString(`
-    mutation UpdateContributor($id: ID!, $input: ContributorUpdateInput!, $confirmLoss: Boolean) {
-  updateContributor(id: $id, input: $input, confirmLoss: $confirmLoss) {
-    ...ContributorFields
-  }
-}
-    fragment ReminderFields on Reminder {
-  before
-  at
-  days
-  anchor
-  ringtone
-}
-fragment ContributorFields on Contributor {
-  id
-  archived
-  name
-  handle
-  avatarUrl
-  isMe
-  projectIds
-  link
-  relationId
-  contactId
-  linkName
-  birthDate
-  birthdayReminders {
-    ...ReminderFields
-  }
-  emails
-  phones
-}`) as unknown as TypedDocumentString<UpdateContributorMutation, UpdateContributorMutationVariables>;
-export const SetProjectContributorsDocument = new TypedDocumentString(`
-    mutation SetProjectContributors($projectId: ID!, $contributorIds: [ID!]!) {
-  setProjectContributors(projectId: $projectId, contributorIds: $contributorIds)
-}
-    `) as unknown as TypedDocumentString<SetProjectContributorsMutation, SetProjectContributorsMutationVariables>;
-export const DeleteContributorDocument = new TypedDocumentString(`
-    mutation DeleteContributor($id: ID!, $confirmLoss: Boolean) {
-  deleteContributor(id: $id, confirmLoss: $confirmLoss)
-}
-    `) as unknown as TypedDocumentString<DeleteContributorMutation, DeleteContributorMutationVariables>;
 export const CreateTaskStatusDocument = new TypedDocumentString(`
     mutation CreateTaskStatus($input: TaskLabelInput!) {
   createTaskStatus(input: $input) {
@@ -13826,9 +13823,8 @@ fragment TreasuryEntryFields on TreasuryEntry {
   }
 }`) as unknown as TypedDocumentString<ForecastEntriesQuery, ForecastEntriesQueryVariables>;
 export const TreasuryProjectionDocument = new TypedDocumentString(`
-    query TreasuryProjection($today: Date!, $from: Date!, $until: Date!, $accountId: ID, $perAccount: Boolean) {
+    query TreasuryProjection($from: Date!, $until: Date!, $accountId: ID, $perAccount: Boolean) {
   treasuryProjection(
-    today: $today
     from: $from
     until: $until
     accountId: $accountId
@@ -14416,6 +14412,7 @@ fragment ContributorFields on Contributor {
   }
   emails
   phones
+  keptDetails
 }`) as unknown as TypedDocumentString<UpdateTreasuryMemberMutation, UpdateTreasuryMemberMutationVariables>;
 export const CreateTreasuryRelationDocument = new TypedDocumentString(`
     mutation CreateTreasuryRelation($input: TreasuryRelationInput!, $confirmLoss: Boolean) {
@@ -14749,13 +14746,3 @@ export const ElsewhereMarkAlarmFiredDocument = new TypedDocumentString(`
   markAlarmFired(id: $id, at: $at)
 }
     `) as unknown as TypedDocumentString<ElsewhereMarkAlarmFiredMutation, ElsewhereMarkAlarmFiredMutationVariables>;
-export const SetArchivedDocument = new TypedDocumentString(`
-    mutation SetArchived($kind: ArchivableKind!, $ids: [ID!]!, $archived: Boolean!, $confirmLoss: Boolean) {
-  setArchived(
-    kind: $kind
-    ids: $ids
-    archived: $archived
-    confirmLoss: $confirmLoss
-  )
-}
-    `) as unknown as TypedDocumentString<SetArchivedMutation, SetArchivedMutationVariables>;

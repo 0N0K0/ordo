@@ -123,18 +123,29 @@ export const doneAtParts = (doneAt: string): RoutineDoneAt => {
 
 /**
  * State of a routine now (`routineStateAt`): late once the last window of its current occurrence has ended (a night
- * due Monday: from Tuesday 06:00), « à faire » only while its slots allow it now (« à venir » otherwise). A routine
- * that has sub-routines (a group) is never to do itself, nor late: « à venir » (its progress is read from its
- * sub-routines).
+ * due Monday: from Tuesday 06:00), « à faire » while its current occurrence is due, even when its slots or its
+ * assignees do not allow it at this instant (« Faisable maintenant » tells that). A routine that has sub-routines (a
+ * group) is never to do itself, nor late: « à venir » (its progress is read from its sub-routines).
  * @param {Routine} routine Routine.
- * @param {boolean} [doable] Its slot rule allows now. Optional. Default = true.
  * @param {Date} [now] Now. Optional. Default = now.
  * @returns {RoutineState} State.
  */
-export const currentRoutineState = (routine: Routine, doable = true, now = new Date()): RoutineState => {
+export const currentRoutineState = (routine: Routine, now = new Date()): RoutineState => {
   if (routine.hasSubRoutines) return 'upcoming';
-  const state = routineStateAt(routine.currentDate, routine.currentLateFrom, isDone(routine), now);
-  return state === 'due' && !doable ? 'upcoming' : state;
+  return routineStateAt(routine.currentDate, routine.currentLateFrom, isDone(routine), now);
+};
+
+/**
+ * What the « Échéance » cell of a routine shows now: its state (`currentRoutineState`), and, due, whether it is greyed
+ * because its slots or its assignees do not allow it at this instant (`busy`: it still shows the next thing to do).
+ * @param {Routine} routine Routine.
+ * @param {boolean} doable Its slots and its assignees allow it now.
+ * @param {Date} [now] Now. Optional. Default = now.
+ * @returns {{ state: RoutineState, busy: boolean }} State and greyed.
+ */
+export const routineCellState = (routine: Routine, doable: boolean, now = new Date()): { state: RoutineState; busy: boolean } => {
+  const state = currentRoutineState(routine, now);
+  return { state, busy: state === 'due' && !doable };
 };
 
 /**
@@ -364,30 +375,30 @@ export function routineRepetitionWords(routine: Routine, names: Map<string, stri
 /**
  * Exceptions of a routine in the common shape, every kind: those it goes by (`effective`: its parent's with its own
  * when it inherits them, none when emptied on purpose), as its occurrences are computed.
- * @param {Pick<Routine, 'moves' | 'effective'>} routine Routine.
+ * @param {Pick<Routine, 'exceptions' | 'effective'>} routine Routine.
  * @returns {RoutineException[]} Exceptions, by day of the rule.
  */
-export const routineExceptionsOf = (routine: Pick<Routine, 'moves' | 'effective'>): RoutineException[] =>
+export const routineExceptionsOf = (routine: Pick<Routine, 'exceptions' | 'effective'>): RoutineException[] =>
   // eslint-disable-next-line no-restricted-syntax -- the exceptions it goes by: its row keeps its own ones (`routineRow`).
-  ((routine.effective.moves ?? routine.moves) as RoutineException[] | null) ?? [];
+  ((routine.effective.exceptions ?? routine.exceptions) as RoutineException[] | null) ?? [];
 
 /**
- * Own exceptions of a routine (`moves`): those it writes; while it inherits its parent's, those it adds to them (its
+ * Own exceptions of a routine (`exceptions`): those it writes; while it inherits its parent's, those it adds to them (its
  * own winning on a day both have one).
- * @param {Pick<Routine, 'moves'>} routine Routine.
+ * @param {Pick<Routine, 'exceptions'>} routine Routine.
  * @returns {RoutineException[]} Exceptions, by day of the rule.
  */
-export const ownRoutineExceptionsOf = (routine: Pick<Routine, 'moves'>): RoutineException[] => (routine.moves as RoutineException[] | null) ?? [];
+export const ownRoutineExceptionsOf = (routine: Pick<Routine, 'exceptions'>): RoutineException[] => (routine.exceptions as RoutineException[] | null) ?? [];
 
 /**
- * Exceptions a routine takes from its parent (it inherits them, `MOVES`): those it goes by that are not its own
+ * Exceptions a routine takes from its parent (it inherits them, `EXCEPTIONS`): those it goes by that are not its own
  * (`isOwnException`); none
  * otherwise. Shown, never changed on it.
- * @param {Pick<Routine, 'moves' | 'effective' | 'parentId' | 'inheritedFields'>} routine Routine.
+ * @param {Pick<Routine, 'exceptions' | 'effective' | 'parentId' | 'inheritedFields'>} routine Routine.
  * @returns {RoutineException[]} Exceptions, by day of the rule.
  */
-export function inheritedRoutineExceptionsOf(routine: Pick<Routine, 'moves' | 'effective' | 'parentId' | 'inheritedFields'>): RoutineException[] {
-  if (!marksInherited(routine, 'MOVES')) return [];
+export function inheritedRoutineExceptionsOf(routine: Pick<Routine, 'exceptions' | 'effective' | 'parentId' | 'inheritedFields'>): RoutineException[] {
+  if (!marksInherited(routine, 'EXCEPTIONS')) return [];
   const own = ownRoutineExceptionsOf(routine);
   return routineExceptionsOf(routine).filter((exception) => !isOwnException(own, exception));
 }
@@ -395,33 +406,33 @@ export function inheritedRoutineExceptionsOf(routine: Pick<Routine, 'moves' | 'e
 /**
  * Exceptions of a routine that change an occurrence alone: occurrences « annulées » or « modifiées » (moved to another
  * day, other times, merged), those it goes by (`routineExceptionsOf`).
- * @param {Pick<Routine, 'moves' | 'effective'>} routine Routine.
+ * @param {Pick<Routine, 'exceptions' | 'effective'>} routine Routine.
  * @returns {RoutineException[]} Exceptions, by day of the rule.
  */
-export const movesOf = (routine: Pick<Routine, 'moves' | 'effective'>): RoutineException[] => occurrenceChanges(routineExceptionsOf(routine));
+export const occurrenceChangesOf = (routine: Pick<Routine, 'exceptions' | 'effective'>): RoutineException[] => occurrenceChanges(routineExceptionsOf(routine));
 
 /**
  * Exception cancelling an occurrence of a routine (« annulée », of the day or of a period covering it), those it goes
  * by: shown with its reason on the occurrence.
- * @param {Pick<Routine, 'moves' | 'effective'>} routine Routine.
+ * @param {Pick<Routine, 'exceptions' | 'effective'>} routine Routine.
  * @param {string | null} date Occurrence (the day of its rule); none: none.
  * @returns {RoutineException | undefined} Exception.
  */
-export const cancelledOn = (routine: Pick<Routine, 'moves' | 'effective'>, date: string | null): RoutineException | undefined =>
+export const cancelledOn = (routine: Pick<Routine, 'exceptions' | 'effective'>, date: string | null): RoutineException | undefined =>
   date ? changesByDay(routineExceptionsOf(routine)).find((exception) => exception.kind === 'CANCELLED' && exception.date === date) : undefined;
 
 /**
  * Own exceptions of a routine its list of exceptions edits (`ownRoutineExceptionsOf`): its occurrences « supprimées »,
  * and those « annulées » or « modifiées » (other times) of a day or a period written so (`writtenFromList`); those it
  * inherits shown apart (`inheritedDeletedOf`), those written by the actions on an occurrence (moved, merged…) too.
- * @param {Pick<Routine, 'moves'>} routine Routine.
+ * @param {Pick<Routine, 'exceptions'>} routine Routine.
  * @returns {RoutineException[]} Exceptions.
  */
-export const listedOf = (routine: Pick<Routine, 'moves'>): RoutineException[] => ownRoutineExceptionsOf(routine).filter((exception) => exception.kind === 'NONE' || writtenFromList(exception));
+export const listedOf = (routine: Pick<Routine, 'exceptions'>): RoutineException[] => ownRoutineExceptionsOf(routine).filter((exception) => exception.kind === 'NONE' || writtenFromList(exception));
 
 /**
  * Keys of the exceptions « annulées » or « modifiées » of the list of a routine (`listedOf`) taken out of it (or moved
- * to other days) while it was edited: restored with the save (`restoredMoves`), those given replacing the others. Only
+ * to other days) while it was edited: restored with the save (`restoredExceptions`), those given replacing the others. Only
  * those the edit started from: one written meanwhile elsewhere (the calendar) stays.
  * @param {readonly RoutineException[]} before Its exceptions of its list the edit started from.
  * @param {readonly RoutineException[]} listed Its exceptions of its list, as edited.
@@ -434,10 +445,10 @@ export function restoredListed(before: readonly RoutineException[], listed: read
 
 /**
  * Occurrences « supprimées » a routine takes from its parent (`inheritedRoutineExceptionsOf`).
- * @param {Pick<Routine, 'moves' | 'effective' | 'parentId' | 'inheritedFields'>} routine Routine.
+ * @param {Pick<Routine, 'exceptions' | 'effective' | 'parentId' | 'inheritedFields'>} routine Routine.
  * @returns {RoutineException[]} Exceptions « supprimée ».
  */
-export const inheritedDeletedOf = (routine: Pick<Routine, 'moves' | 'effective' | 'parentId' | 'inheritedFields'>): RoutineException[] =>
+export const inheritedDeletedOf = (routine: Pick<Routine, 'exceptions' | 'effective' | 'parentId' | 'inheritedFields'>): RoutineException[] =>
   inheritedRoutineExceptionsOf(routine).filter((exception) => exception.kind === 'NONE');
 
 /**
@@ -447,23 +458,23 @@ export const inheritedDeletedOf = (routine: Pick<Routine, 'moves' | 'effective' 
  * @template R
  * @param {R} routine Routine (as the API gives it).
  * @param {readonly RoutineException[]} listed Its own exceptions of its list.
- * @returns {Pick<R, 'moves' | 'effective'>} Its exceptions.
+ * @returns {Pick<R, 'exceptions' | 'effective'>} Its exceptions.
  */
-export function withOwnListed<R extends Pick<Routine, 'moves' | 'effective' | 'parentId' | 'inheritedFields'>>(routine: R, listed: readonly RoutineException[]): Pick<R, 'moves' | 'effective'> {
+export function withOwnListed<R extends Pick<Routine, 'exceptions' | 'effective' | 'parentId' | 'inheritedFields'>>(routine: R, listed: readonly RoutineException[]): Pick<R, 'exceptions' | 'effective'> {
   const own = [...occurrenceChanges(ownRoutineExceptionsOf(routine)).filter((exception) => !writtenFromList(exception)), ...listed].sort((a, b) => a.date.localeCompare(b.date));
-  const goneBy = marksInherited(routine, 'MOVES') ? withOwnExceptions(inheritedRoutineExceptionsOf(routine), own) : own;
-  return { moves: own, effective: { ...routine.effective, moves: goneBy } } as Pick<R, 'moves' | 'effective'>;
+  const goneBy = marksInherited(routine, 'EXCEPTIONS') ? withOwnExceptions(inheritedRoutineExceptionsOf(routine), own) : own;
+  return { exceptions: own, effective: { ...routine.effective, exceptions: goneBy } } as Pick<R, 'exceptions' | 'effective'>;
 }
 
 /**
  * Whether the occurrence of a day of the rule of a sub-routine follows an exception of its parent binding it
  * (`boundByParent`: « supprimée », « annulée », moved to another day): only its parent changes it, its actions open
  * the parent instead.
- * @param {Pick<Routine, 'moves' | 'effective' | 'parentId' | 'inheritedFields'>} routine Routine.
+ * @param {Pick<Routine, 'exceptions' | 'effective' | 'parentId' | 'inheritedFields'>} routine Routine.
  * @param {string} day Day of the rule of the occurrence.
  * @returns {boolean} Bound.
  */
-export const occurrenceBoundByParent = (routine: Pick<Routine, 'moves' | 'effective' | 'parentId' | 'inheritedFields'>, day: string): boolean =>
+export const occurrenceBoundByParent = (routine: Pick<Routine, 'exceptions' | 'effective' | 'parentId' | 'inheritedFields'>, day: string): boolean =>
   boundByParent(inheritedRoutineExceptionsOf(routine), day);
 
 /**
@@ -521,14 +532,14 @@ export const deletedLines = (deleted: readonly RuleException[]): ExceptionLine[]
  * Exceptions of a routine in words: those written by the actions on its occurrences (moved, merged… those it goes by),
  * and those of its list as edited (`listedOf`: « supprimées », « annulées » or with other times, a day or a period);
  * those it takes from its parent followed by « (exception héritée) ».
- * @param {Pick<Routine, 'moves' | 'effective' | 'parentId' | 'inheritedFields'> | undefined} routine Routine (none: a new one, without moves).
+ * @param {Pick<Routine, 'exceptions' | 'effective' | 'parentId' | 'inheritedFields'> | undefined} routine Routine (none: a new one, without exceptions).
  * @param {readonly RoutineException[]} listed Its own exceptions of its list, as edited.
  * @returns {ExceptionLine[]} Lines.
  */
-export function routineExceptionLines(routine: Pick<Routine, 'moves' | 'effective' | 'parentId' | 'inheritedFields'> | undefined, listed: readonly RoutineException[]): ExceptionLine[] {
+export function routineExceptionLines(routine: Pick<Routine, 'exceptions' | 'effective' | 'parentId' | 'inheritedFields'> | undefined, listed: readonly RoutineException[]): ExceptionLine[] {
   const inherited = routine ? inheritedRoutineExceptionsOf(routine) : [];
   return [
-    ...(routine ? movesOf(routine) : []).flatMap((move) => (isInheritedException(inherited, move) ? [inheritedExceptionLine(routineMoveLine(move))] : writtenFromList(move) ? [] : [routineMoveLine(move)])),
+    ...(routine ? occurrenceChangesOf(routine) : []).flatMap((move) => (isInheritedException(inherited, move) ? [inheritedExceptionLine(routineMoveLine(move))] : writtenFromList(move) ? [] : [routineMoveLine(move)])),
     ...deletedLines(listed.filter((exception) => exception.kind === 'NONE')),
     ...listed.filter((exception) => exception.kind !== 'NONE').map(routineMoveLine),
     ...deletedLines(inherited.filter((exception) => exception.kind === 'NONE')).map(inheritedExceptionLine),
@@ -562,7 +573,7 @@ export function movableOccurrence(routine: Routine): string | null {
  */
 export const moveTo = (routine: Routine, date: string | null): RoutineException | undefined =>
   date
-    ? movesOf(routine).find((move) => {
+    ? occurrenceChangesOf(routine).find((move) => {
         const to = exceptionDay(move);
         return to !== null && to !== move.date && !move.merged && moveKey(move) === date;
       })

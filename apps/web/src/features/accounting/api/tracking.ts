@@ -7,6 +7,7 @@ import { execute } from '../../../api/graphql-client';
 import { accountingQueryKey, useAccountingMutation } from './index';
 
 export type DocumentStatus = DocumentStatusesQuery['documentStatuses'][number];
+/** An invoice to remind (sent, still due, late by more than `REMINDER_DELAY_DAYS` days). */
 export type OverdueInvoice = OverdueInvoicesQuery['overdueInvoices'][number];
 
 const DocumentStatusesDocument = graphql(`
@@ -26,8 +27,8 @@ const DocumentStatusesDocument = graphql(`
 `);
 
 const OverdueInvoicesDocument = graphql(`
-  query OverdueInvoices($today: Date!) {
-    overdueInvoices(today: $today) {
+  query OverdueInvoices {
+    overdueInvoices {
       id
       archived
       type
@@ -121,15 +122,16 @@ export function useDocumentStatuses() {
 }
 
 /**
- * Final invoices still due after their due date, with their reminders (archived ones left out).
- * @param {string} today Today (YYYY-MM-DD).
- * @returns {UseQueryResult} Query state.
+ * Invoices to remind (`reminderRefusal`: sent, still due, late by more than `REMINDER_DELAY_DAYS` days, today in Paris as the
+ * API reads it), with their reminders, the first payable first (`byPayableDay`, by the API); archived ones left out.
+ * @param {string} today Today (YYYY-MM-DD): keys the query only, so that it is read again on a new day.
+ * @returns {UseQueryResult<OverdueInvoice[]>} Query state.
  */
 export function useOverdueInvoices(today: string) {
   // An archived invoice is not reminded (hidden from the day-to-day views).
   return useQuery({
     queryKey: [...accountingQueryKey, 'overdue', today],
-    queryFn: async () => unarchived((await execute(OverdueInvoicesDocument, { today })).overdueInvoices),
+    queryFn: async () => unarchived((await execute(OverdueInvoicesDocument)).overdueInvoices),
   });
 }
 

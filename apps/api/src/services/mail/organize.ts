@@ -1,14 +1,14 @@
 import type { ImapFlow, ListResponse } from 'imapflow';
-import { mailFolderNameSchema } from '@ordo/shared';
+import { mailFolderNameSchema, TREE_LOOP_MESSAGE } from '@ordo/shared';
 import { prisma } from '../../db';
 import { assertActive, assertNotArchived } from '../core/archive';
-import type { MailLabel } from '../../generated/prisma/client';
+import type { MailLabel, Prisma } from '../../generated/prisma/client';
 import { clientError, notFound, parseInput } from '../../graphql/errors';
 import { INBOX, isInbox, isSelectable, withImap, withMailbox } from './imap';
 import { DONE_KEYWORD, labelKeyword, messageIdsOf, takesKeywords } from './keywords';
 import { assertExists } from '../core/lookup';
 import { BY_POSITION } from '../core/ordering';
-import { createLabelService } from '../core/labels';
+import { createLabelService, type LabelRows } from '../core/labels';
 import { deleteMailComments } from '../core/comments';
 
 /** Keywords of the spam state, as most clients and servers read them. */
@@ -250,7 +250,7 @@ export async function moveFolder(accountId: string, path: string, parent: string
     if (parent) {
       const destination = folders.find((item) => item.path === parent);
       if (!destination) throw notFound('Dossier de destination');
-      if (parent === path || parent.startsWith(`${path}${folder.delimiter}`)) throw clientError('BAD_USER_INPUT', 'Un dossier ne peut pas aller dans lui-même ou dans un de ses sous-dossiers.');
+      if (parent === path || parent.startsWith(`${path}${folder.delimiter}`)) throw clientError('BAD_USER_INPUT', TREE_LOOP_MESSAGE);
       target = `${parent}${destination.delimiter}${folder.name}`;
     } else target = (client.namespace?.prefix ?? '') + folder.name;
     if (folders.some((item) => item.path === target)) throw clientError('BAD_USER_INPUT', `Un dossier « ${folder.name} » existe déjà à cet endroit.`);
@@ -292,7 +292,7 @@ async function folderMessageIds(client: ImapFlow, folder: ListResponse): Promise
 export async function deleteFolder(accountId: string, path: string): Promise<void> {
   await assertNotArchived('MAIL_ACCOUNT', accountId);
   // Only read when some mail has comments: the mails of the folders are deleted for good with them.
-  const commented = (await prisma.comment.count({ where: { mailMessageId: { not: null } } })) > 0;
+  const commented = (await prisma.comment.count({ where: { mailHeaderId: { not: null } } })) > 0;
   // The mails of the folders already deleted, their comments forgotten even when a later folder is refused.
   const gone: string[] = [];
   try {
@@ -316,7 +316,7 @@ export async function deleteFolder(accountId: string, path: string): Promise<voi
  * @returns {Promise<number>} Comments.
  */
 export async function folderLostComments(accountId: string, path: string): Promise<number> {
-  if (!(await prisma.comment.count({ where: { mailMessageId: { not: null } } }))) return 0;
+  if (!(await prisma.comment.count({ where: { mailHeaderId: { not: null } } }))) return 0;
   const ids = await withImap(accountId, async (client) => {
     const all: string[] = [];
     for (const folder of folderTree(await client.list(), path, 'Les dossiers spéciaux ne se suppriment pas.')) all.push(...(await folderMessageIds(client, folder)));
@@ -354,7 +354,7 @@ export async function forgetMailComments(messageIds: string[]): Promise<void> {
  */
 export async function lostMailComments(messageIds: string[]): Promise<number> {
   const ids = await commentsGoingWith(messageIds);
-  return ids.length ? prisma.comment.count({ where: { mailMessageId: { in: ids } } }) : 0;
+  return ids.length ? prisma.comment.count({ where: { mailHeaderId: { in: ids } } }) : 0;
 }
 
 /**
@@ -369,8 +369,15 @@ export async function trashFor(client: ImapFlow, folder: string): Promise<string
   return trash && trash !== folder ? trash : null;
 }
 
+/** Writes of the flags of the mails. */
+export const MAIL_LABEL_ROWS: LabelRows<MailLabel> = {
+  insertOne: (data) => prisma.mailLabel.create({ data: data as Prisma.MailLabelUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.mailLabel.update({ where: { id }, data }),
+  removeById: (id) => prisma.mailLabel.deleteMany({ where: { id } }),
+};
+
 /**
  * Flags of the mails: a label of TEXT_MAX characters like the other labels, unique in the workspace. Deleting one leaves
  * its keyword on the mails, unused; the marks kept in Ordo lose it (the database cascade).
  */
-export const mailLabels = createLabelService<MailLabel>('mailLabel', { notFound: 'Drapeau', conflict: 'Un drapeau porte déjà ce libellé.' });
+export const mailLabels = createLabelService<MailLabel>('mailLabel', MAIL_LABEL_ROWS, { notFound: 'Drapeau', conflict: 'Un drapeau porte déjà ce libellé.' });

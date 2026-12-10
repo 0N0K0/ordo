@@ -5,7 +5,7 @@ import { createBudget } from '../src/services/treasury/treasury-budgets';
 import { createCategory } from '../src/services/treasury/treasury-settings';
 import { addMember, deleteRelation, memberToRelation, relationToMember, saveRelation } from '../src/services/treasury/treasury-team';
 import { addComment } from '../src/services/core/comments';
-import { setArchived } from '../src/services/core/archive';
+import { setArchived } from '../src/services/workspaces/archive';
 import { birthdays } from '../src/services/calendar/birthdays';
 import { peopleSettler } from '../src/services/routines/routines';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -115,7 +115,7 @@ describe('transformer une relation en membre', () => {
     });
   });
 
-  it('leaves a single beneficiary and participant where the relation and its contributor both were', async () => {
+  it('leaves a single beneficiary and assignee where the relation and its contributor both were', async () => {
     await run(async () => {
       const paul = await addMember({ name: 'Paul' });
       const relation = await memberToRelation(paul.id);

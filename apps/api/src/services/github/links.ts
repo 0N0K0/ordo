@@ -126,12 +126,11 @@ export async function githubItemsLeaving(ids: string[], projectId: string | null
 }
 
 /**
- * Deletes on GitHub the comment of an Ordo comment about to be deleted, in the background.
- * @param {string} id Comment id.
- * @returns {Promise<void>}
+ * Deletes on GitHub, in the background, the comment an Ordo comment deleted was synchronized with (a task's comment).
+ * @param {{ githubCommentId: string | null }} comment Comment deleted (none synchronized: nothing to do).
+ * @returns {void}
  */
-export async function forgetGithubComment(id: string): Promise<void> {
-  const comment = await prisma.taskComment.findUnique({ where: { id }, select: { githubCommentId: true } });
-  if (!comment?.githubCommentId) return;
-  void (async () => deleteIssueComment(await githubToken(), comment.githubCommentId!))().catch((error: unknown) => console.warn('Commentaire GitHub non supprimé.', error));
+export function forgetGithubComment({ githubCommentId }: { githubCommentId: string | null }): void {
+  if (!githubCommentId) return;
+  void (async () => deleteIssueComment(await githubToken(), githubCommentId))().catch((error: unknown) => console.warn('Commentaire GitHub non supprimé.', error));
 }

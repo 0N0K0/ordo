@@ -4,14 +4,14 @@ import { simpleParser } from 'mailparser';
 import { prisma } from '../../db';
 import type { MailMessage } from '../../generated/prisma/client';
 import { errorMessage, orNotFound } from '../../graphql/errors';
-import { attachmentData, attachmentUrl } from '../core/attachments';
+import { attachmentUrl, storeFetchedFile } from '../core/attachments';
 import { isInbox, withImap, withMailbox } from './imap';
 import { findSpecialFolder } from './organize';
 import { bareMessageId, fetchParsed, messageHtml, parsedAddresses } from './reader';
-import { schedulePerWorkspace } from '../workspaces/workspaces';
+import { schedulePerWorkspace } from '../workspaces/jobs';
 import { deleteOrNotFound } from '../core/lookup';
 import { assertActive, refuseArchived } from '../core/archive';
-import { NO_SUBJECT, UNNAMED_FILE } from '@ordo/shared';
+import { NO_SUBJECT } from '@ordo/shared';
 
 /**
  * Message-IDs a message refers to (In-Reply-To and References).
@@ -59,15 +59,7 @@ export async function copyToProject(parsed: ParsedMail, { projectId, accountId, 
     });
     const urls: string[] = [];
     for (const attachment of parsed.attachments) {
-      // eslint-disable-next-line no-restricted-syntax -- the attachments of a mail copied from the server, not an upload (storeAttachment takes an uploaded file).
-      const stored = await tx.attachment.create({
-        data: {
-          ...attachmentData(attachment.filename || UNNAMED_FILE, attachment.content),
-          mailMessageId: message.id,
-          contentId: attachment.contentId?.replace(/^<|>$/g, '') ?? null,
-        },
-        select: { id: true, filename: true },
-      });
+      const stored = await storeFetchedFile(attachment.filename, attachment.content, { mailMessageId: message.id, contentId: attachment.contentId?.replace(/^<|>$/g, '') ?? null }, tx);
       urls.push(attachmentUrl(stored));
     }
     // Inline images point to the stored copies.
@@ -99,7 +91,7 @@ export async function linkMessage(accountId: string, folder: string, uid: number
 export async function unlinkMail(id: string): Promise<void> {
   const copy = await orNotFound(prisma.mailMessage.findUnique({ where: { id }, select: { project: { select: { archivedAt: true } } } }), 'Mail');
   refuseArchived(copy.project);
-  await deleteOrNotFound(prisma.mailMessage, id, 'Mail');
+  await deleteOrNotFound(prisma.mailMessage.deleteMany({ where: { id } }), 'Mail');
 }
 
 /**

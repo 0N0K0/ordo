@@ -4,12 +4,12 @@ import { prisma } from '../../db';
 import type { MailAccount } from '../../generated/prisma/client';
 import { clientError, errorMessage, fieldError, parseInput } from '../../graphql/errors';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
-import { moveInList, nextPositionIn } from '../core/ordering';
+import { atPosition, moveInList, nextPositionIn } from '../core/ordering';
 import { closeImap, createImapClient, rethrowImapError } from './imap';
 import { sanitizeMailHtml } from './sanitize';
 import { decryptSecret, encryptSecret } from './secret';
 import { findOrNotFound } from '../core/lookup';
-import { findActive } from '../core/archive';
+import { findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 
 /**
  * Rethrows an SMTP failure as a user error with its detail: « Envoi impossible (…). ».
@@ -196,5 +196,11 @@ export async function deleteMailAccount(id: string): Promise<void> {
  */
 export async function moveMailAccount(id: string, index: number): Promise<void> {
   await findActiveAccount(id);
-  await moveInList('mailAccount', id, index);
+  await moveInList('mailAccount', (item, position) => prisma.mailAccount.update(atPosition(item, position)), id, index);
 }
+
+/** Writes of the archive of the elements of the mail (accounts and labels) archived through the generic mutation (`setArchived`). */
+export const MAIL_ARCHIVE_WRITES = {
+  MAIL_ACCOUNT: (ids, archivedAt) => prisma.mailAccount.updateMany(archivedRows(ids, archivedAt)),
+  MAIL_LABEL: (ids, archivedAt) => prisma.mailLabel.updateMany(archivedRows(ids, archivedAt)),
+} satisfies Partial<ArchiveWrites>;

@@ -4,7 +4,7 @@ Règles appliquées aux tableaux de bord et à leurs graphiques : validation de 
 
 ## Modèle
 
-- `Dashboard` : `label`, `projectId` (null : tableau général), `position`, `archivedAt`, `workspaceId`. Supprimé en cascade avec son projet ou son espace.
+- `Dashboard` : `label`, `section` (`GENERAL` par défaut, `TREASURY`, `ACCOUNTING` : voir [Sections](#sections)), `projectId` (null : tableau sans projet), `position`, `archivedAt`, `workspaceId`. Un tableau de la trésorerie ou de la facturation n’a pas de projet (contrainte de la base `Dashboard_section_project_check`). Supprimé en cascade avec son projet ou son espace.
 - `DashboardChart` : `dashboardId`, `label`, `config` (JSON validé par `chartConfigSchema`), `wide` (demi ou pleine largeur, faux par défaut), `position`. Supprimé en cascade avec son tableau.
 - Chaque ligne appartient à l’espace actif ([Espaces et accès](../cross-cutting/workspaces-and-access.md)).
 
@@ -22,13 +22,27 @@ Source : `packages/shared/src/dashboards/dashboards.ts`, `packages/shared/src/co
 
 Les libellés de tableaux ne sont pas uniques : deux tableaux peuvent porter le même nom (voir [Nommage](../cross-cutting/naming.md)).
 
+## Sections
+
+Source : `packages/shared/src/dashboards/dashboards.ts` (`DASHBOARD_SECTIONS`, `SECTION_SOURCES`, `sectionChartIssue`), `apps/api/src/services/dashboards/dashboards.ts`.
+
+| Section      | Où                                                                 | Sources des graphiques (jeux de données compris) | Projet           |
+| ------------ | ------------------------------------------------------------------ | ------------------------------------------------ | ---------------- |
+| `GENERAL`    | Page « Tableaux de bord » et onglet « Vue d’ensemble » des projets | toutes                                           | aucun ou un seul |
+| `TREASURY`   | Onglet « Tableau de bord » de la page Trésorerie                   | `treasury` seulement                             | jamais           |
+| `ACCOUNTING` | Onglet « Tableau de bord » de la page Facturation                  | `documents` seulement                            | jamais           |
+
+- Un graphique dont la source, ou celle d’un de ses jeux de données, n’est pas celle de la section est refusé (sous le champ `config`) à la création, à la modification de sa configuration, à la duplication et au transfert : « Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie. », « Un tableau de bord de la facturation ne montre que des graphiques de facturation. »
+- La section `ACCOUNTING` n’existe pas dans un espace PERSO : la création d’un tableau de cette section, et tout changement d’un tableau ou d’un graphique de cette section (création, modification, duplication, déplacement, suppression d’un graphique, transfert vers elle), sont refusés (`requirePro`, « Indisponible dans un espace personnel (facturation). »), comme la source `documents` n’y est pas proposée.
+- Un tableau de la trésorerie ou de la facturation avec un projet est refusé : « Un tableau de bord de la trésorerie ou de la facturation n’a pas de projet. »
+
 ## Tableaux
 
 Source : `apps/api/src/services/dashboards/dashboards.ts`.
 
-- **Portée** : la requête `dashboards(projectId)` renvoie les tableaux d’un projet, ou les tableaux généraux quand `projectId` est absent, triés par position.
-- **Création** (`createDashboard`) : le projet, s’il est donné, doit exister (« Projet introuvable. ») et ne pas être archivé (« Élément archivé : restaurez-le pour le modifier. »). Le tableau va à la fin de la liste de sa portée (`nextPositionIn('dashboard', { projectId })`).
-- **Renommer / déplacer** (`renameDashboard`, `moveDashboard`) : tableau existant (« Tableau de bord introuvable. »), non archivé, et son projet non archivé (« Élément archivé : restaurez-le pour le modifier. » : les tableaux d’un projet archivé sont en lecture seule avec lui, comme ses ressources). Le déplacement réordonne parmi les tableaux de la même portée ([Ordre](../cross-cutting/ordering.md)).
+- **Portée** : la requête `dashboards(section, projectId)` renvoie les tableaux d’une section (`GENERAL` par défaut) : ceux d’un projet, ou ceux sans projet quand `projectId` est absent, triés par position. La page « Tableaux de bord » et les projets ne montrent donc jamais les tableaux de la trésorerie ni de la facturation.
+- **Création** (`createDashboard`, section `GENERAL` par défaut) : le projet, s’il est donné, doit exister (« Projet introuvable. ») et ne pas être archivé (« Élément archivé : restaurez-le pour le modifier. »). Le tableau va à la fin de la liste de sa section et de son projet (`nextPositionIn('dashboard', { section, projectId })`).
+- **Renommer / déplacer** (`renameDashboard`, `moveDashboard`) : tableau existant (« Tableau de bord introuvable. »), non archivé, et son projet non archivé (« Élément archivé : restaurez-le pour le modifier. » : les tableaux d’un projet archivé sont en lecture seule avec lui, comme ses ressources). Le déplacement réordonne parmi les tableaux de la même section et du même projet ([Ordre](../cross-cutting/ordering.md)).
 - **Archivage** : par la mutation générique `setArchived` (kind `DASHBOARD`), refusé pour un tableau d’un projet archivé (archivage comme restauration). Un tableau archivé est en lecture seule, ses graphiques avec lui ([Archivage](../cross-cutting/archiving.md)).
 - **Suppression** (`deleteDashboard`) : définitive, avec ses graphiques (cascade). Elle reste permise pour un tableau archivé (règle commune, voir [Archivage](../cross-cutting/archiving.md#archiver-ou-supprimer)), pas pour un tableau d’un projet archivé (un sous-élément d’un élément archivé ne se supprime pas). Erreur « Tableau de bord introuvable. » s’il n’existe pas.
 
@@ -39,10 +53,10 @@ Source : `apps/api/src/services/dashboards/dashboards.ts`.
 - **Position** : un nouveau graphique va à la fin du tableau. Le déplacement réordonne dans le tableau.
 - **Duplication** (`duplicateChart`) : même libellé, même configuration et même largeur, placée juste après l’original.
 - **Transfert** (`transferChart`) vers un autre tableau :
-  - un tableau donné (non archivé, d’un projet non archivé) ; ou bien le premier tableau non archivé d’un projet (ou des tableaux généraux sans projet), **créé sous le nom « Tableau de bord »** s’il n’y en a pas ; le projet cible doit exister et ne pas être archivé ;
+  - un tableau donné (non archivé, d’un projet non archivé), dont la section prend toutes les sources du graphique (voir [Sections](#sections)) ; ou bien le premier tableau général non archivé d’un projet (ou des tableaux généraux sans projet), **créé sous le nom « Tableau de bord »** (section `GENERAL`) s’il n’y en a pas ; le projet cible doit exister et ne pas être archivé ;
   - si la cible est le tableau actuel, rien ne change ;
   - le graphique va à la fin du tableau cible ; ses données suivent ensuite la portée du nouveau tableau.
-- Une configuration enregistrée qui ne valide plus (après une évolution du schéma) est lue avec la configuration par défaut côté web (`parseConfig`).
+- Une configuration enregistrée qui ne valide plus (après une évolution du schéma) est lue avec la configuration par défaut de la source de sa section : tâches pour un tableau général, trésorerie ou facturation pour ceux de ces sections (`parseChartConfig`, côté web et pour le contrôle de section d’un transfert).
 
 ## Configuration d’un graphique (`chartConfigSchema`)
 
@@ -111,12 +125,23 @@ Le filtre de tâches d’un graphique (jeu principal et autres jeux) est celui d
 
 `month:0` = mois courant, `month:-1` = mois précédent, `month:AAAA-MM-JJ` = le mois de ce jour (idem trimestre, année). Le résultat est `[premier jour, lendemain du dernier jour]`. Écran : voir [Éditeur de graphique](../../features/resources/dashboards.md#champs).
 
+### Période affichée (déplacée depuis la carte)
+
+Source : `packages/shared/src/dashboards/dashboards.ts` (`movableChartPeriod`, `shiftChartPeriod`, `chartPeriodAt`, `chartPeriodPick`, `sameChartPeriod`, `shownRange`). Écran : voir [Période d’un graphique](../../features/resources/dashboards.md#période-dun-graphique).
+
+- Se déplacent les graphiques qui lisent une période (`chartReadsPeriod`) : sur un axe de dates, ou de trésorerie sur tout axe (sa source ou celle d’un jeu de données : ses mouvements sont lus sur la période) ; pas le burndown (il suit son sprint) ni « Toute la période » (`all`) (`movableChartPeriod`).
+- Période calendaire : elle avance ou recule d’un mois, d’un trimestre ou d’une année (`month:0` reculé d’un cran = `month:` premier jour du mois précédent). Période glissante (`past:N`, `next:N`) : elle se déplace de sa propre longueur (« 3 derniers mois », 91 jours, reculé d’un cran = les 91 jours d’avant) et devient une plage de jours `range:AAAA-MM-JJ:AAAA-MM-JJ` (`[premier jour, lendemain du dernier jour[`) ; une plage se déplace de sa longueur aussi.
+- Choisie : une période calendaire par l’un de ses jours (son mois, son trimestre ou son année) ; une période glissante par son dernier jour, sa longueur gardée.
+- Affichage seulement : la configuration enregistrée ne change pas (`chartConfigSchema` refuse une plage `range:`) ; la période déplacée est oubliée au rechargement de la page, quand la période enregistrée change dans l’éditeur et quand le graphique ne se déplace plus (axe ou type changé). Revenue sur les mêmes jours que la période enregistrée (`sameChartPeriod`), c’est de nouveau la période enregistrée.
+- Les autres jeux de données et les comparaisons d’un graphique suivent la période affichée : ils n’ont pas de période propre.
+
 ## Règles de calcul (web)
 
 Source : `apps/web/src/features/dashboards/lib/**`.
 
 ### Communes (`aggregate`)
 
+- Période (`chartReadsPeriod`) : sur un axe de dates, quelle que soit la source ; sur un autre axe, seule la trésorerie compte les mouvements de sa période (lus sur la période par `useChartData`), les tâches et la facturation comptent tout ; dans un graphique d’une autre source avec un jeu de trésorerie, seul ce jeu suit la période (`treasuryOnlyPeriod`). La description du graphique nomme la période dès qu’il la lit, pour la trésorerie seule dans ce cas (« Tâches · Nombre · par statut · trésorerie : 3 derniers mois ») ; sa navigation le dit aussi (« Période précédente de la trésorerie », « Revenir à la période enregistrée de la trésorerie »).
 - Axe de dates : seuls les éléments dont la date tombe dans la période (`[début, fin[`) comptent ; regroupés par jour, semaine (7 jours depuis le premier jour de semaine de l’espace), mois, trimestre ou année. Toutes les tranches de la période apparaissent, même vides.
 - Un élément qui a plusieurs valeurs d’un champ (assignés, étiquettes, sprints) compte pour chacune.
 - Valeur absente : une valeur « Sans … » (« Sans sprint », « Non assignées », « Sans catégorie »…) placée en dernier.
@@ -134,11 +159,11 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 
 - Documents d’Ordo et, si demandé, importés ; archivés exclus ; brouillons exclus sauf option ; filtres types, clients, statuts de suivi ; dans un tableau de projet, seuls les documents rattachés au projet ou à ses sous-projets.
 - Avoirs : montants négatifs quand `creditNotesNegative` (le nombre reste positif).
-- Paiement : brouillon ou devis « Sans objet » ; avoir avec reste « À rembourser », sinon « Soldé » ; facture sans reste « Payé », en retard « En retard », partiellement payée « Partiellement payé », sinon « À payer ». Un importé est en retard si son échéance est passée avec un reste dû.
+- Paiement : brouillon ou devis « Sans objet » ; avoir avec reste « À rembourser », sinon « Soldé » ; facture sans reste « Payé », en retard « En retard » (d’Ordo ou importée, son champ `overdue` : voir [Retard](../finances/accounting.md#retard)), partiellement payée « Partiellement payé », sinon « À payer ».
 
 ### Trésorerie (`finance-records.ts`)
 
-- Mouvements réels de la période ; avec `includeForecast`, les mouvements attendus de la projection (prévisions, factures à encaisser, avoirs à rembourser, documents importés à régler, factures récurrentes à venir), une part par contexte comme les compte le rapport des budgets (`parts` de la projection : une prévision non décomposée dans son contexte, une décomposée ligne par ligne et le reste sans contexte ; un document sans contexte, « Quotidien »).
+- Mouvements réels de la période, sur tout axe (un anneau par catégorie aussi) ; avec `includeForecast`, les mouvements attendus de la projection (prévisions, factures à encaisser, avoirs à rembourser, documents importés à régler, factures récurrentes à venir), une part par contexte comme les compte le rapport des budgets (`parts` de la projection : une prévision non décomposée dans son contexte, une décomposée ligne par ligne et le reste sans contexte ; un document sans contexte, « Quotidien »).
 - Écriture ventilée : une part par ligne (sa date propre si elle en a une, ses catégories, son projet, son membre ou sa relation, son contexte) et une part pour le reste non ventilé (sans catégorie, sans contexte : « Quotidien ») ; un mouvement non ventilé, une part avec ses catégories et son contexte (aucun : « Quotidien »).
 - Par catégorie (`category`) : une part compte, en entier et signée, dans **chacune** de ses catégories (par chemin complet ; deux sous-catégories de même nom restent à part) : le total d’une catégorie est la somme signée de tout ce qui l’a, et les parts d’un anneau par catégorie peuvent donc dépasser le total des mouvements. Une part sans catégorie va dans « Sans catégorie » ; un mouvement attendu, dans le groupe de son origine (« Prévision », « Factures à encaisser »…).
 - Détail d’une catégorie (`categoryDetail`, la catégorie dans `treasury.detailCategoryId`) : seules les parts qui ont cette catégorie comptent (les mouvements attendus, sans catégorie, n’y sont pas) ; une valeur par **combinaison de leurs autres catégories** (chemins triés, joints par « + » : « Informatique + Maison »), « [catégorie] seul » pour celles qui n’en ont pas d’autre (`categoryDetailKeys`) ; les valeurs s’additionnent au total de la catégorie. Une sous-catégorie ne vaut pas sa parente.
@@ -157,5 +182,6 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 Source : `apps/api/src/services/dashboards/charts-pdf.ts`, route `POST /api/exports/charts.pdf` (`apps/api/src/routes/exports.ts`, erreur « Export PDF impossible. »).
 
 - Entrée : `title` (requis, 1 à 500), `subtitle` (500 max), `charts` de 1 à 40, chacun avec `title` (500 max), `description` (500 max) — 500 = `PRINTED_LABEL_MAX` (2 × `TEXT_MAX`) — et `image` PNG en data URL (12 Mo max, sinon « Image PNG attendue. »).
+- Un graphique déplacé depuis sa carte s’exporte (image, PDF, données en CSV ou PDF) avec les données de la période affichée ; seuls les exports PDF la nomment (description du graphique) : l’image PNG et le CSV ne la nomment pas.
 - PDF A4 paysage dans le gabarit commun des exports (logo, date, numéros de page) : un graphique par page, la première page portant aussi le titre de l’export (16 pt gras, sous-titre 10 pt gris, `writeHeading`) ; la description en petit sous l’en-tête ; l’image ajustée à la place restante.
 - Le tableau de données en PDF passe par la route commune `table.pdf` ([Erreurs](../cross-cutting/errors.md) pour le format des messages).

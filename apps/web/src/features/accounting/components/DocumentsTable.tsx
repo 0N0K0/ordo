@@ -14,16 +14,16 @@ import { useTrackingMutations } from '../api/tracking';
 import { RowActions } from '../../../components/data-table/cells/RowActions';
 import { useDataView, type FirstTableView, withinFilter } from '../../../components/data-table/views/use-data-view';
 import { parisToday } from '../../../lib/dates';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import { useDocumentMutations, useImportedDocumentMutations, type AccountingDocumentSummary, type ImportedDocument } from '../api/documents';
 import { openImportForm } from './imported-form';
 import { DOCUMENT_TYPE_LABELS, documentName, isFeminineDocumentType } from '../lib/labels';
 import { openDepositForm } from './new-document';
-import { openFile } from '../../files/components/open-file';
-import { downloadUrl } from '../../files/lib/viewable';
+import { openFile } from '../../../components/files/open-file';
+import { downloadUrl } from '../../../components/files/viewable';
 import { pdfUrl } from './document-pdf';
 import { openPaymentDialog } from './payment-dialog';
-import { DraftBadge, StatusMenu, TrackingBadge } from './TrackingBadge';
+import { DraftBadge, OverdueBadge, StatusMenu, TrackingBadge } from './TrackingBadge';
 import { openSentDialog } from './sent-dialog';
 import * as fmt from '../../../lib/format';
 import { useProjectTree } from '../../projects/api';
@@ -31,7 +31,8 @@ import { projectOptions } from '../../projects/lib/tree';
 import { DocumentAttachmentsCell, DocumentProjectCell } from './document-cells';
 import { archiveRowsAction, deleteItemsAction, rowMenuEntry, duplicateRowsAction } from '../../../components/data-table/selection/selection-actions';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { archiveEntry, unarchived } from '../../../lib/archive';
+import { unarchived } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { accountingQueryKey } from '../api';
 import { selectedLabel } from '../../../components/data-table/selection/selection-label';
@@ -69,7 +70,7 @@ interface StatusChoice {
 const scopeOf = (type: string): StatusChoice['scope'] => (type === 'QUOTE' ? 'QUOTE' : 'INVOICE');
 
 /**
- * Tracking status of an imported document, chosen in place.
+ * Tracking status of an imported document, chosen in place, with what remains due and « En retard » when late.
  * @param {{ document: ImportedDocument, onSelect: (status: { id: string, category: string }) => void }} props Document, and what a chosen status does.
  * @returns {JSX.Element} Cell.
  */
@@ -78,6 +79,7 @@ function ImportedTracking({ document, onSelect }: { document: ImportedDocument; 
     <Group gap={4} wrap="nowrap" onClick={(event) => event.stopPropagation()}>
       <StatusMenu type={document.type} current={document.trackingStatus} onSelect={onSelect} readOnly={document.archived} />
       {document.type !== 'QUOTE' && <DocumentBalanceBadge size="sm" balance={document.balance} currency={document.currency} />}
+      {document.overdue && <OverdueBadge type={document.type} />}
     </Group>
   );
 }
@@ -346,8 +348,11 @@ export function DocumentsTable({ tableKey, projectId = null, title, documents, i
         return [
           archiveRowsAction({
             archived: rows.every((row) => row.document.archived),
-            apply: (archived) =>
-              Promise.all([ordo.length && archiveOrdo.mutateAsync({ ids: ids(ordo), archived }), importedRows.length && archiveImported.mutateAsync({ ids: ids(importedRows), archived })]),
+            // Documents of Ordo first, then the imported ones: a refusal stops there, nothing else is archived.
+            apply: async (archived) => {
+              if (ordo.length) await archiveOrdo.mutateAsync({ ids: ids(ordo), archived });
+              if (importedRows.length) await archiveImported.mutateAsync({ ids: ids(importedRows), archived });
+            },
             label: countOf(rows.length, 'document'),
             count: rows.length,
             clear,

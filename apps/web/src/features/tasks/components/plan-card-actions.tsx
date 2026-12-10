@@ -1,6 +1,7 @@
 import { PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react';
 import type { RowMenuEntry } from '../../../components/actions/ActionsMenu';
-import { archiveEntry, type ArchiveMutation } from '../../../lib/archive';
+import { type ArchiveMutation } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 
 /** Milestone or sprint, as its menu needs it. */
 interface PlanItem {

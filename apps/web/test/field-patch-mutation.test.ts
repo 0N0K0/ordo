@@ -1,6 +1,6 @@
 import { MutationObserver, QueryClient, QueryObserver, type QueryKey } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
-import { invalidatingMutationOptions, touchedKeys } from '../src/api/mutation';
+import { invalidatingMutationOptions, objectPatchOptions, touchedKeys } from '../src/api/mutation';
 import { patchedById, replacedById } from '../src/lib/sets';
 
 interface Item {
@@ -184,29 +184,75 @@ describe('loads cancelled by a save', () => {
   });
 });
 
-describe('saves of a queue', () => {
-  it('a save not sent (a newer one sends it all): its stand-in result never written, even once its options are made again', async () => {
+describe('saves of a queue, an object saved field by field (objectPatchOptions)', () => {
+  /** Settings held by a query. */
+  type Settings = { a: number; b: number };
+  const SETTINGS = ['settings'] as const;
+
+  /**
+   * Two saves of a queue in a row, each failing or not: what each one sends, the settings shown along the way, the
+   * failures told.
+   * @param {[Partial<Settings>, Partial<Settings>]} changes Fields of each save.
+   * @param {[boolean, boolean]} fails Each save fails.
+   * @returns {Promise<{ sent: Partial<Settings>[], shown: Settings[], failures: number }>} Sent, shown (once both started, after the first ended, after the second ended), failures.
+   */
+  async function twoSaves(changes: [Partial<Settings>, Partial<Settings>], fails: [boolean, boolean]) {
     const queryClient = new QueryClient();
-    // Two saves of the queue pending: the one about to run is not sent.
-    const never = () => new Promise<Item>(() => undefined);
-    for (let index = 0; index < 2; index += 1) void new MutationObserver(queryClient, { mutationFn: never, scope: { id: 'queue' } }).mutate().catch(() => undefined);
-    await wait(0);
-    const writes: Item[] = [];
+    queryClient.setQueryData<Settings>(SETTINGS, { a: 1, b: 1 });
+    const sent: Partial<Settings>[] = [];
+    const gates: (() => void)[] = [];
     /**
-     * Options of the save, made again at each render as `useInvalidatingMutation` does.
-     * @returns {ReturnType<typeof invalidatingMutationOptions<{ input: Partial<Item> }, Item>>} Options.
+     * Request of a save: it ends once let go (`gates`), failing or not.
+     * @param {Partial<Settings>} input Fields sent.
+     * @returns {Promise<Settings>} Settings saved.
      */
-    const options = () =>
-      invalidatingMutationOptions(queryClient, async () => ({ id: 'a', label: 'Envoyé', dueDate: null }), {
-        invalidate: [],
-        queue: { id: 'queue', superseded: () => ({ id: 'a', label: 'Remplacé', dueDate: null }) },
-        written: (_client, item) => writes.push(item),
-      });
-    const variables = { input: { label: 'Après' } };
-    const result = await options().mutationFn!(variables, undefined as never);
-    await options().onSuccess!(result, variables, { previous: [], stale: [] }, undefined as never);
-    expect(result.label).toBe('Remplacé');
-    expect(writes).toEqual([]);
+    const mutationFn = async (input: Partial<Settings>) => {
+      const index = sent.push(input) - 1;
+      await new Promise<void>((resolve) => gates.push(resolve));
+      if (fails[index]) throw new Error('Refusé.');
+      return { a: 1, b: 1, ...input };
+    };
+    const options = invalidatingMutationOptions(queryClient, mutationFn, {
+      invalidate: [],
+      holds: [SETTINGS],
+      queue: { id: 'settings' },
+      ...objectPatchOptions<Settings, Settings>(SETTINGS, (settings) => settings, (_settings, changed) => changed),
+    });
+    let failures = 0;
+    const shown: Settings[] = [];
+    const runs = changes.map((input) => new MutationObserver(queryClient, options).mutate(input).catch(() => (failures += 1)));
+    await wait(0);
+    shown.push(queryClient.getQueryData<Settings>(SETTINGS)!);
+    for (const run of runs) {
+      gates.shift()?.();
+      await run;
+      await wait(0);
+      shown.push(queryClient.getQueryData<Settings>(SETTINGS)!);
+    }
+    return { sent, shown, failures };
+  }
+
+  it('the first one failing while the second waits: the second sent with its own fields, nothing put back until the last fails, then only its fields', async () => {
+    const { sent, shown, failures } = await twoSaves([{ a: 2 }, { b: 3 }], [true, true]);
+    expect(sent).toEqual([{ a: 2 }, { b: 3 }]);
+    expect(failures).toBe(2);
+    expect(shown).toEqual([
+      { a: 2, b: 3 },
+      { a: 2, b: 3 },
+      // Its field as it was before the first change waiting; the other one shown until the settings are read again.
+      { a: 2, b: 1 },
+    ]);
+  });
+
+  it('the same field changed twice, both failing: put back as it was before the first one', async () => {
+    const { shown } = await twoSaves([{ a: 2 }, { a: 3 }], [true, true]);
+    expect(shown[2]).toEqual({ a: 1, b: 1 });
+  });
+
+  it('the last one saved: nothing put back', async () => {
+    const { shown, failures } = await twoSaves([{ a: 2 }, { b: 3 }], [true, false]);
+    expect(failures).toBe(1);
+    expect(shown[2]).toEqual({ a: 2, b: 3 });
   });
 });
 

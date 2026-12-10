@@ -2,7 +2,7 @@ import { Text, TextInput, UnstyledButton, type UnstyledButtonProps } from '@mant
 import { issueMessage } from '@ordo/shared';
 import { PlusIcon } from '@phosphor-icons/react';
 import { useState, type ComponentPropsWithRef } from 'react';
-import { notifyError, notifyFailure } from '../../../lib/notify';
+import { notifyError, notifyFailure } from '../../feedback/notify';
 import classes from './AddRowField.module.css';
 import type { CellSchema } from './cell-field';
 

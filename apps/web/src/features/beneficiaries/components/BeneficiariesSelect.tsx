@@ -2,7 +2,7 @@ import { PeopleSelect } from '../../../components/people/PeopleSelect';
 import { relationNoun } from '../../../components/people/people-options';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { EditableMultiSelect } from '../../../components/data-table/cells/EditableCells';
-import type { Contributor } from '../../tasks/api';
+import type { Contributor } from '../../people/api';
 import { beneficiariesOf, beneficiaryKeys, useBeneficiaries, type Beneficiaries } from '../hooks/use-beneficiaries';
 
 /** Label of the field, everywhere. */

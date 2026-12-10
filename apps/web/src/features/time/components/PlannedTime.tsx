@@ -8,7 +8,7 @@ import { useActiveWorkspace } from '../../workspaces/api';
 import { useTimeEntriesSince } from '../api';
 import { useNow, useToday } from '../../../hooks/use-now';
 import * as fmt from '../../../lib/format';
-import { currentWeek } from '../../../lib/week';
+import { currentWeek } from '../../../api/current-week';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 
 /**

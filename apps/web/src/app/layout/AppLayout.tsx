@@ -17,13 +17,13 @@ import { TaskAutomationToasts } from '../../features/tasks/components/TaskAutoma
 import { ElsewhereNotifier } from '../../features/workspaces/components/ElsewhereNotifier';
 import { WorkspaceGate } from '../../features/workspaces/components/WorkspaceGate';
 import { WorkspaceSwitcher } from '../../features/workspaces/components/WorkspaceSwitcher';
-import { ON_ERROR } from '../../lib/notify';
+import { ON_ERROR } from '../../components/feedback/notify';
 import classes from './AppLayout.module.css';
 import { HeaderClock } from './HeaderClock';
 import { HeaderTitle } from './HeaderTitle';
 import { QuickActions } from './QuickActions';
-import { PageSettingsContext, useSettingsOpened } from './page-settings';
-import { PageAddContext, type AddDay } from './page-add';
+import { PageSettingsContext, useSettingsOpened } from '../../components/page/page-settings';
+import { PageAddContext, type AddDay } from '../../components/page/page-add';
 import { SettingsAside } from './SettingsAside';
 import { SettingsButton } from './SettingsButton';
 import { SettingsOverlay } from './SettingsOverlay';

@@ -5,7 +5,7 @@ import { SubSection } from '../../../components/page/SubSection';
 import { parisDay } from '../../../lib/dates';
 import { Group, SimpleGrid, Stack, Text } from '@mantine/core';
 import { Sparkline } from '@mantine/charts';
-import { addDays, daysBetween } from '@ordo/shared';
+import { addDays, daysBetween, payableOn } from '@ordo/shared';
 import { BankIcon, CheckCircleIcon, FileTextIcon, ReceiptIcon } from '@phosphor-icons/react';
 import { useMemo } from 'react';
 
@@ -13,23 +13,31 @@ import { useOverdueInvoices } from '../../accounting/api/tracking';
 import type { TreasuryProjection } from '../../treasury/api';
 import { CardFigure, HomeCard } from './HomeCard';
 import { HOME_ROWS, HomeList, HomeRow } from './HomeList';
-import { balanceIn30Days, IN_30_DAYS, dayLabel, type BillingSummary } from '../lib/home-data';
+import { balanceIn30Days, IN_30_DAYS, dayLabel } from '../lib/home-data';
+import type { BillingSummary } from '../../accounting/lib/billing-summary';
 import * as fmt from '../../../lib/format';
 import { countOf } from '../../../lib/text';
-import { documentPath, OVERDUE_INVOICES_PATH, PAGES } from '../../../app/pages';
+import { documentPath, OVERDUE_INVOICES_PATH, PAGES, PENDING_QUOTES_PATH } from '../../../app/pages';
 import { unarchived } from '../../../lib/archive';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
 import { SignedAmount } from '../../../components/money/SignedAmount';
 
 /**
- * Revenue of the month and of the year, drafts to finish, and the overdue invoices to follow up.
- * @param {{ summary: BillingSummary | null, today: string }} props Component props.
+ * Revenue of the month and of the year, drafts to finish, and the invoices to remind (`useOverdueInvoices`, the list of « À relancer »).
+ * @param {{ summary: BillingSummary | null, failed: boolean, today: string }} props Summary, whether it could not be read, today.
  * @returns {JSX.Element} Card.
  */
-export function BillingCard({ summary, today }: { summary: BillingSummary | null; today: string }) {
+export function BillingCard({ summary, failed, today }: { summary: BillingSummary | null; failed: boolean; today: string }) {
   const overdue = useOverdueInvoices(today);
   return (
-    <HomeCard title="Facturation" icon={<ReceiptIcon aria-hidden />} to={OVERDUE_INVOICES_PATH} linkLabel="Relancer" loading={!summary || !overdue.data}>
+    <HomeCard
+      title="Facturation"
+      icon={<ReceiptIcon aria-hidden />}
+      to={OVERDUE_INVOICES_PATH}
+      linkLabel="Relancer"
+      loading={!summary || !overdue.data}
+      failed={failed || (overdue.isError && !overdue.data)}
+    >
       {summary && overdue.data && (
         <Stack gap="sm">
           <SimpleGrid cols={3}>
@@ -51,7 +59,7 @@ export function BillingCard({ summary, today }: { summary: BillingSummary | null
                     subtitle={`${invoice.number}${invoice.reminderCount > 0 ? ` · ${countOf(invoice.reminderCount, 'relance')}` : ''}`}
                     value={
                       <Group gap="xs" wrap="nowrap">
-                        {invoice.dueDate && <LateBadge due={invoice.dueDate} today={today} />}
+                        <LateBadge due={payableOn(invoice)} today={today} />
                         <Text size="sm" fw={600} c={LATE_COLOR}>
                           {fmt.money(invoice.balance ?? 0)}
                         </Text>
@@ -70,12 +78,12 @@ export function BillingCard({ summary, today }: { summary: BillingSummary | null
 
 /**
  * Quotes sent and waiting for an answer, oldest first.
- * @param {{ summary: BillingSummary | null, today: string }} props Component props.
+ * @param {{ summary: BillingSummary | null, failed: boolean, today: string }} props Summary, whether it could not be read, today.
  * @returns {JSX.Element} Card.
  */
-export function QuotesCard({ summary, today }: { summary: BillingSummary | null; today: string }) {
+export function QuotesCard({ summary, failed, today }: { summary: BillingSummary | null; failed: boolean; today: string }) {
   return (
-    <HomeCard title="Devis en attente" icon={<FileTextIcon aria-hidden />} to={PAGES.accounting.path} loading={!summary}>
+    <HomeCard title="Devis en attente" icon={<FileTextIcon aria-hidden />} to={PENDING_QUOTES_PATH} loading={!summary} failed={failed}>
       {summary && summary.pendingQuotes.length === 0 && <EmptyState compact icon={<CheckCircleIcon aria-hidden />} message="Aucun devis en attente de réponse." />}
       {summary && summary.pendingQuotes.length > 0 && (
         <HomeList

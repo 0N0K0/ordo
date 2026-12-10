@@ -7,7 +7,7 @@ import remarkGfm from 'remark-gfm';
 import type { MarkdownViewProps } from './MarkdownView';
 import { remarkReferences } from './remark-references';
 import { remarkTaskOffsets, toggleTask } from './task-list';
-import { FileLink } from '../../features/files/components/FileLink';
+import { FileLink } from '../files/FileLink';
 import { EXTERNAL_LINK } from '../actions/link-props';
 
 /**

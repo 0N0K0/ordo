@@ -2,7 +2,7 @@
 
 Les mots exacts du domaine, les mêmes dans l’interface, la documentation et le code : pour chaque terme, le mot de l’interface (français), le nom dans le code (anglais : modèle Prisma, type GraphQL, identifiants), une définition courte et les mots à ne pas employer pour lui. Les règles de formulation (« Libellé » ou « Nom », accords, messages) sont dans [Nommage](business-rules/cross-cutting/naming.md#mots-employés) ; la forme de chaque notion dans [Modèle de données](data-model.md). Les écarts relevés entre l’interface, la documentation et le code sont dans [Écarts relevés](discrepancies.md#mots-du-domaine).
 
-Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la variante est voulue, donnée par des fonctions du web (`relationWords`, `relationNoun`, `schedulesTitle`) ; « Équipe » / « Foyer » sont encore écrits à la main ([Écarts relevés](discrepancies.md#mots-du-domaine)).
+Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la variante est voulue, donnée par des fonctions du web (`relationWords`, `relationNoun`, `teamWords`, `schedulesTitle`).
 
 ## Transversal
 
@@ -16,11 +16,11 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Contact | `ClientContact` | Personne chez un client. | — |
 | Contributeur | `Contributor` | Personne de l’équipe (PRO) ou du foyer (PERSO), assignable ; l’utilisateur y est « Prénom (moi) ». | « utilisateur », « membre » |
 | Membre | `Contributor` (`teamMember`) | Contributeur qui fait partie de l’équipe ou du foyer, dans la trésorerie. | — |
-| Équipe / Foyer | — | L’ensemble des contributeurs, « Équipe » en PRO, « Foyer » en PERSO. | — |
+| Équipe / Foyer | `teamWords` (web) | L’ensemble des contributeurs, « Équipe » en PRO, « Foyer » en PERSO. | — |
 | Relation (PRO) / Proche (PERSO) | `TreasuryRelation` | Personne hors de l’équipe ou du foyer (ami, famille, partenaire). | « contact » (c’est la personne d’un client) |
 | Bénéficiaires | `beneficiaryIds`, `beneficiaryRelationIds` | Pour qui est un élément (contributeurs et relations), ligne de trésorerie comprise. | « Pour », « membre » |
 | Assignés | `assigneeIds`, `assignees` | Qui fait une tâche, une routine, un évènement. | « participants » |
-| Commentaire | `Comment`, `TaskComment` | Texte markdown écrit sur un élément. | « note » (c’est un champ de l’élément) |
+| Commentaire | `Comment` | Texte markdown écrit sur un élément. | « note » (c’est un champ de l’élément) |
 | Pièce jointe | `Attachment` | Fichier joint à un texte, un mail ou un document. | — |
 | Lieu, zone | `Place` (`parentId`) | Adresse enregistrée et ses zones. | — |
 | Libellé | `label` | Texte qui identifie un élément qui n’est pas une personne. | « Nom », « Titre » |
@@ -103,7 +103,8 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Suivi, statut de suivi | `DocumentStatus` | Statut d’un document définitif (« Envoyé », « Payée »). | « statut » seul quand il peut se confondre avec l’état |
 | Relance | `DocumentReminder` | Relance d’une facture impayée. | « rappel » |
 | Facture récurrente | `RecurringInvoice` | Facture émise depuis un modèle selon une répétition. | « échéancier » |
-| Catalogue, article | `CatalogItem` | Produit ou prestation qui préremplit une ligne. | « produit » |
+| Catalogue, article | `CatalogItem` | Article ou prestation (ou débours) qui préremplit une ligne. | « produit » |
+| Article ou prestation | `ITEM` (`LineKind`, nature d’un `CatalogItem`) | Type d’une ligne (et nature d’un article du catalogue) qui facture un article ou une prestation, avec TVA ; à côté de « Débours », « Texte », « Déjà facturé ». | « produit », « service », « article » ou « prestation » seul |
 | Document importé | `ImportedDocument` | Devis ou facture émis hors d’Ordo. | — |
 | Société | `CompanyProfile` | L’entreprise de l’utilisateur, imprimée sur les documents. | — |
 | Mode de règlement | `paymentMethods` (document) | Moyens acceptés, imprimés sur un document. | — |

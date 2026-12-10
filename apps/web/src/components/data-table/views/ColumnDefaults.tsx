@@ -1,7 +1,7 @@
 import { Text } from '@mantine/core';
 import { DataColumnsPanel } from '../toolbar/ColumnsPanel';
 import type { DataColumn } from '../table/data-table';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../feedback/notify';
 import { SettingsSection } from '../../settings/SettingsSection';
 import { useSetTableColumnDefaults, useTableColumnDefaults } from './api';
 

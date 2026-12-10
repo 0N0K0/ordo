@@ -1,6 +1,6 @@
 # Inventaire
 
-Ce que l'utilisateur peut faire sur la page « Inventaire » : le stock (articles et lots), ses mouvements, les inventaires faits, les emplacements, et les liens avec les achats et les fiches. Sources : `apps/web/src/features/stock/**`, et les réglages de stock des références dans `apps/web/src/features/shopping/components/BaseList.tsx`. Les règles de l'API sont dans [Règles du stock](../../business-rules/supplies/stock.md).
+Ce que l'utilisateur peut faire sur la page « Inventaire » : le stock (articles et lots), ses mouvements, les comptages faits, les emplacements, et les liens avec les achats et les fiches. Sources : `apps/web/src/features/stock/**`, et les réglages de stock des références dans `apps/web/src/features/shopping/components/BaseList.tsx`. Les règles de l'API sont dans [Règles du stock](../../business-rules/supplies/stock.md).
 
 ## Vocabulaire
 
@@ -9,7 +9,7 @@ Ce que l'utilisateur peut faire sur la page « Inventaire » : le stock (article
 | « Article »                   | `StockItem`                    | Ce qui est en stock : un produit suivi en stock, ou un article à lui.                             |
 | « Lot »                       | `StockLot`                     | Quantité d'un article avec sa date de péremption ; la quantité de l'article est la somme de ses lots. |
 | « Mouvement »                 | `StockMovement`                | Entrée ou sortie de quantité, signée, avec son origine.                                               |
-| « Inventaire »                | `StockCount`                   | Comptage d'un emplacement (ou de tout le stock) un jour donné.                                        |
+| « Comptage »                  | `StockCount`                   | Comptage d'un emplacement (ou de tout le stock) un jour donné.                                        |
 | « Emplacement »               | `StockLocation`                | Où sont rangés les articles, en arbre (« Cuisine › Frigo »).                                          |
 | « Produit suivi en stock »    | `ShoppingProduct.stockTracked` | Produit d'une référence des achats dont les achats entrent dans le stock.                             |
 
@@ -17,7 +17,7 @@ Ce que l'utilisateur peut faire sur la page « Inventaire » : le stock (article
 
 - Menu latéral, groupe « Économat » : « Inventaire » (`/stock`). Identique en PRO et en PERSO.
 - Paramètres dans la barre latérale : « Paramètres de l'inventaire ».
-- Trois onglets (paramètre `tab`) : « Stock » (`stock`, par défaut), « Mouvements » (`movements`), « Inventaires » (`counts`).
+- Trois onglets (paramètre `tab`) : « Stock » (`stock`, par défaut), « Mouvements » (`movements`), « Comptages » (`counts`).
 
 ## Onglet « Stock »
 
@@ -35,7 +35,7 @@ Table des articles (`StockTable`), comme toutes les tables (vues, filtres, tris,
   - masquées par défaut : « Lots » (quantité · date de chaque lot), « Périssable » (bouton d’état modifiable « Périssable » / « Durable » : triangle orange, coche bleue), « Consommable » (celui du produit ; un article à lui est consommable ; « Consommable » / « Permanent »), « Référence » (nom de la référence ; filtre oui / non), « Valeur » (dernier prix de la référence × quantité, total en pied et, quand la colonne est affichée, dans l’en-tête de chaque groupe : « Valeur X »), « Description » (markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Modifié le » ;
   - commentaires.
 - Toutes les cellules modifiables le sont aussi en lot (sélection de cellules).
-- Boutons : « Afficher les archivés », « Faire l'inventaire » (désactivé sans article non archivé), « Nouvel article ».
+- Boutons : « Afficher les archivés », « Compter » (désactivé sans article non archivé), « Nouvel article ».
 - Action principale d'une ligne : « Retirer 1 » (consommation d'une unité ; « Il n'y en a plus en stock. » s'il n'y a rien).
 - Menu d'une ligne : « Consommer, ajouter, perdre… », « Historique » (mouvements de l'article, panneau large), « Archiver » / « Restaurer », « Supprimer ».
 - Sélection : « Archiver », « Supprimer » (confirmation : « … seront supprimés définitivement du stock, avec leurs lots et leur historique. »).
@@ -57,7 +57,7 @@ Panneau « Nouvel article » (`StockItemForm`) :
 | « Article »       | Requis, 250 caractères. Saisie libre avec proposition des produits : choisir un produit reprend sa catégorie, son unité, « Périssable » et son emplacement par défaut. |
 | « Emplacement »   | Facultatif ; taper un nom absent crée l'emplacement.                                                                                                                        |
 | « Catégorie »     | Catégorie des achats, créable.                                                                                                                                              |
-| « Quantité »      | ≥ 0, quantité de départ (enregistrée comme un inventaire « Quantité de départ »).                                                                                           |
+| « Quantité »      | ≥ 0, quantité de départ (enregistrée comme un comptage « Quantité de départ »).                                                                                           |
 | « Unité »         | Unité des achats, créable.                                                                                                                                                  |
 | « Périssable »    | « Par lots datés » ; cochée, affiche « Date de péremption » (date du premier lot).                                                                                          |
 | « Bénéficiaires » | Contributeurs et relations.                                                                                                                                                 |
@@ -77,27 +77,27 @@ Panneau au nom de l'article (`StockMoveForm`) :
 - « Note » : markdown, dans l'éditeur markdown partagé (65 536 caractères).
 - Toasts « Ajouté au stock. » / « Retiré du stock. ».
 
-### Faire l'inventaire
+### Compter
 
-Panneau large « Faire l'inventaire » (`StockCountForm`) :
+Panneau large « Compter » (`StockCountForm`) :
 
 - « Emplacement » (« Tout le stock » par défaut) : les articles de l'emplacement et de ses sous-emplacements ; les archivés ne sont pas comptés.
 - Tableau : « Article », « Emplacement », « Attendu », « Compté » (saisie alignée à droite comme les quantités, l'attendu en indication).
 - « Saisissez ce que vous comptez : seuls les articles comptés sont enregistrés, l'écart avec l'attendu est noté dans l'historique. »
 - « Description » : markdown, dans l'éditeur markdown partagé (65 536 caractères).
-- « Enregistrer l'inventaire » (désactivé sans compte) : toast « Inventaire enregistré (N articles). ».
+- « Enregistrer le comptage » (désactivé sans compte) : toast « Comptage enregistré (N articles). ».
 
 ## Onglet « Mouvements »
 
-Table des mouvements, les plus récents d'abord (2000 au plus) (`MovementsTable`) : « Date » (date et heure), « Mois » (filtre par mois : en cours, précédent, suivant, passés, à venir, ou parmi les mois des mouvements), « Article », « Mouvement » (pastille colorée, centrée : « Achat » vert, « Consommation » bleu, « Inventaire » violet, « Perte » rouge, « Correction » gris ; triée dans cet ordre), « Quantité » (signée : « + » en vert pour une entrée, « − » en orange pour une sortie), « Origine » (« Liste « X » » avec lien vers la liste, « Fiche « X » » avec lien vers la fiche, « Liste à cocher », « Inventaire »), « Description » (note). Vide : « Aucun mouvement. ». La même table, filtrée sur un article, sert à « Historique ».
+Table des mouvements, les plus récents d'abord (2000 au plus) (`MovementsTable`) : « Date » (date et heure), « Mois » (filtre par mois : en cours, précédent, suivant, passés, à venir, ou parmi les mois des mouvements), « Article », « Mouvement » (pastille colorée, centrée : « Achat » vert, « Consommation » bleu, « Comptage » violet, « Perte » rouge, « Correction » gris ; triée dans cet ordre), « Quantité » (signée : « + » en vert pour une entrée, « − » en orange pour une sortie), « Origine » (« Liste « X » » avec lien vers la liste, « Fiche « X » » avec lien vers la fiche, « Liste à cocher », « Comptage »), « Description » (note). Vide : « Aucun mouvement. ». La même table, filtrée sur un article, sert à « Historique ».
 
-## Onglet « Inventaires »
+## Onglet « Comptages »
 
-Table des inventaires, les plus récents d'abord : « Date », « Emplacement » (son chemin, ou « Tout le stock »), « Écarts notés » (nombre de mouvements créés), « Description ». Vide : « Aucun inventaire : « Faire l'inventaire » depuis le stock. ».
+Table des comptages, les plus récents d'abord : « Date », « Emplacement » (son chemin, ou « Tout le stock »), « Écarts notés » (nombre de mouvements créés), « Description ». Vide : « Aucun comptage : « Compter » depuis le stock. ».
 
 ## Paramètres de l'inventaire
 
-« Emplacements » : arbre (« Où sont rangés les articles, en arborescence (Cuisine › Frigo) : glissez un emplacement sur un autre pour l'y ranger. »), nom, couleur, image, parent ; usage en nombre d'articles ; ajout, modification, archivage, suppression (ses sous-emplacements remontent d'un niveau, ses articles restent sans emplacement). Puis « Catégories » et « Unités » des articles : celles des achats, les mêmes listes et le même enregistrement que dans les paramètres des achats (voir [Achats](shopping.md)). En dernier, « Colonnes des nouvelles vues » des tableaux « Stock », « Lots d’un article », « Mouvements », « Historique d’un article », « Inventaires » et « Faire l’inventaire » ([Colonnes des nouvelles vues](../cross-cutting/settings.md#colonnes-des-nouvelles-vues)). Voir [Paramètres](../cross-cutting/settings.md).
+« Emplacements » : arbre (« Où sont rangés les articles, en arborescence (Cuisine › Frigo) : glissez un emplacement sur un autre pour l'y ranger. »), nom, couleur, image, parent ; usage en nombre d'articles ; ajout, modification, archivage, suppression (ses sous-emplacements remontent d'un niveau, ses articles restent sans emplacement). Puis « Catégories » et « Unités » des articles : celles des achats, les mêmes listes et le même enregistrement que dans les paramètres des achats (voir [Achats](shopping.md)). En dernier, « Colonnes des nouvelles vues » des tableaux « Stock », « Lots d’un article », « Mouvements », « Historique d’un article », « Comptages » et « Compter » ([Colonnes des nouvelles vues](../cross-cutting/settings.md#colonnes-des-nouvelles-vues)). Voir [Paramètres](../cross-cutting/settings.md).
 
 ## Lien avec les achats
 

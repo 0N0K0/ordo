@@ -34,6 +34,10 @@ Ce que l’utilisateur peut faire dans la trésorerie : comptes bancaires, mouve
 - Avec un compte choisi, ses mouvements et ses prévisions comptent, et les factures, avoirs, factures importées et factures récurrentes dont c’est le « Compte d’encaissement » ([Facturation](accounting.md#colonne-latérale)) ; ceux sans compte d’encaissement ne comptent qu’avec « Tous les comptes » (dans le solde prévu, les courbes, le point bas et le tableau).
 - Pendant qu’un autre compte ou une autre période se charge, les chiffres et le graphique d’avant restent affichés, estompés (on ne les lit pas comme les nouveaux) ; au premier chargement, les tuiles montrent un squelette.
 
+### Tableau de bord
+
+Onglet « Tableau de bord » (`tab=dashboard`, par défaut) : les chiffres clés, l’évolution du solde, puis les tableaux de bord de la trésorerie (`DashboardBoard`, section `TREASURY` : graphiques de trésorerie seulement, « Nouveau graphique » sans menu de source ; voir [Tableaux de bord](../resources/dashboards.md)). Le sélecteur « Compte » de l’en-tête filtre les tuiles et l’évolution du solde (pas les graphiques, qui ont leur filtre de comptes).
+
 ### Chiffres clés (4 tuiles)
 
 Dans un espace personnel (sans facturation), « À encaisser » et « En retard » ne sont pas affichées : deux tuiles. Les tuiles sont celles du compte choisi (« À encaisser » et « En retard » : les documents encaissés sur lui), ou de tous les comptes ouverts (tous les documents).
@@ -42,8 +46,10 @@ Dans un espace personnel (sans facturation), « À encaisser » et « En retard 
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | « Solde aujourd’hui »                 | Solde de tous les comptes ouverts aujourd’hui (orange si négatif) ; indice : nombre de comptes non archivés (« 2 comptes ») ; dessous, avec au moins deux comptes ouverts, une ligne par compte, l’une sous l’autre (pastille de sa couleur, libellé, solde, orange si négatif : « Courant 1 240 € »). Avec un compte choisi : son solde seul, sans indice. |
 | « À encaisser »                       | Somme des factures validées et des factures importées encore dues (montants positifs du prévisionnel) ; indice « Factures validées non réglées ».                 |
-| « En retard »                         | Somme des échéances positives dépassées (hors prévisions saisies) ; indice « N échéances dépassées » ; en orange (couleur de retard) s’il y en a.                             |
+| « En retard »                         | Somme des factures en retard (voir [Retard](../../business-rules/finances/accounting.md#retard) ; hors prévisions saisies) ; indice « N échéances dépassées » ; en orange (couleur de retard) s’il y en a.                             |
 | « Solde au … » / « Solde prévu au … » | Solde au dernier jour de la période affichée (réel si la période est passée, prévu sinon) ; indice « Point bas X le JJ/MM » : plus bas solde prévu de la période. |
+
+Une tuile dont la projection n’a pas pu être lue montre « — » et « Chargement impossible » (en rouge), jamais 0.
 
 ### Évolution du solde
 
@@ -51,12 +57,12 @@ Dans un espace personnel (sans facturation), « À encaisser » et « En retard 
 - Période : un mois, un trimestre ou une année civile (contrôle segmenté « Durée de la période », options `CALENDAR_SCALE_OPTIONS`), défaut : le mois courant.
 - Navigation par flèches précédent / suivant et bouton « aujourd’hui » (`PeriodNav`) ; un bouton au milieu affiche le nom de la période et ouvre un sélecteur de mois (mois ou trimestre, choisi par l’un de ses mois) ou d’année.
 - Changer d’échelle garde la période qui contient le premier jour de la période précédente.
-- Le prévisionnel (liste des mouvements attendus) va toujours au moins un an après aujourd’hui, quelle que soit la période affichée.
+- Le prévisionnel (liste des mouvements attendus) va toujours au moins un an après aujourd’hui, quelle que soit la période affichée ; l’onglet « Prévisionnel » le lit sur le mois courant et l’année qui suit, quelle que soit la période du graphique. La période revient au mois courant quand on quitte l’onglet.
 - Pendant le chargement : squelette de bloc.
 
 ### Onglets
 
-Onglets de page (paramètre d’URL `tab`) : « Prévisionnel » (`forecast`, défaut), « Mouvements » (`entries`), « Budgets » (`budgets`), « Prêts » (`loans`). Les anciennes valeurs `tab=settings` et `tab=accounts` ouvrent la barre latérale des paramètres. Changer d’onglet garde la barre latérale telle qu’elle est, et le compte choisi.
+Onglets de page (paramètre d’URL `tab`) : « Tableau de bord » (`dashboard`, défaut), « Prévisionnel » (`forecast`), « Mouvements » (`entries`), « Budgets » (`budgets`), « Prêts » (`loans`). Les anciennes valeurs `tab=settings` et `tab=accounts` ouvrent la barre latérale des paramètres. Changer d’onglet garde la barre latérale telle qu’elle est, et le compte choisi.
 
 ## Onglet « Prévisionnel »
 
@@ -150,7 +156,7 @@ La répartition d’un mouvement ne se fait qu’ici, pas dans son formulaire. S
 - « Parts égales entre les membres » (barre d’outils, s’il y a plus d’un membre) : une ligne en % par membre (la dernière prend l’arrondi) ; s’il y a déjà des lignes, confirmation « Répartir à parts égales » (« Les lignes … sont remplacées par une ligne par membre : leurs catégories, pièces justificatives, liens et leur pointage sont perdus. », bouton « Remplacer »).
 - Résumé de groupe : « +entrées · −sorties » des lignes du groupe.
 - Recherche « Rechercher (libellé, bénéficiaire, catégorie) » ; s’il en reste, « Non réparti : X » dans la barre, puis, si des lignes d’autres mouvements sont liées à son non réparti, « Non réparti lié à : » et leurs badges (« Compensation : Cour… › Courses · +45,00 € », le détail au survol), chacun avec « Délier » (le lien est retiré de la ligne qui le porte).
-- Sans ligne : « Ce mouvement n’est pas réparti. Répartissez-le par membre, catégorie et contexte, en euros ou en pourcentage : une valeur positive va dans son sens, une négative en sens inverse (remboursement inclus dans un achat…). Ce qui reste est « non réparti ». », avec « Ajouter une ligne » et « Parts égales entre les membres ».
+- Sans ligne : « Ce mouvement n’est pas réparti. Répartissez-le par bénéficiaire, catégorie et contexte, en euros ou en pourcentage : une valeur positive va dans son sens, une négative en sens inverse (remboursement inclus dans un achat…). Ce qui reste est « non réparti ». », avec « Ajouter une ligne » et « Parts égales entre les membres ».
 
 ## Colonnes partagées des mouvements
 
@@ -201,7 +207,7 @@ Comportements :
 
 - Documents proposés : factures validées (entrée) ou avoirs (sortie), Ordo ou importés, non archivés et encore dus, ou déjà réglés par ce mouvement ; libellé « N° — client (reste X) ».
 - Choisir un document propose comme montant réglé le reste dû (dans la limite du montant restant à affecter) ; un mouvement sans montant prend ce montant ; un mouvement sans libellé prend « Règlement [document] » / « Remboursement [document] ».
-- La répartition ne se modifie pas dans le formulaire (voir [Répartition dépliée](#répartition-dépliée)) : les lignes d’un mouvement décomposé sont gardées telles quelles à chaque enregistrement. Texte, décomposé : « Décomposé : catégories, contexte, projet, pièces justificatives et liens se précisent sur chaque ligne de sa répartition, dépliée sous le mouvement dans le tableau (« détails »). » ; une compensation nouvelle d’un mouvement décomposé : « Décomposé en miroir du mouvement compensé : N lignes de montants opposés, liées à ses lignes ; à ajuster ensuite dans sa répartition, dépliée sous le mouvement dans le tableau (« détails »). » (ses lignes, envoyées avec sa création ; son montant changé, « ; non réparti : X » avant « ; à ajuster ») ; sinon : « La répartition par membre, catégorie et contexte se fait dans le tableau, une fois le mouvement enregistré : action « Répartir » de sa ligne. ». Une erreur de l’enregistrement sur une ligne s’affiche en alerte « Répartition : … ».
+- La répartition ne se modifie pas dans le formulaire (voir [Répartition dépliée](#répartition-dépliée)) : les lignes d’un mouvement décomposé sont gardées telles quelles à chaque enregistrement. Texte, décomposé : « Décomposé : catégories, contexte, projet, pièces justificatives et liens se précisent sur chaque ligne de sa répartition, dépliée sous le mouvement dans le tableau (« détails »). » ; une compensation nouvelle d’un mouvement décomposé : « Décomposé en miroir du mouvement compensé : N lignes de montants opposés, liées à ses lignes ; à ajuster ensuite dans sa répartition, dépliée sous le mouvement dans le tableau (« détails »). » (ses lignes, envoyées avec sa création ; son montant changé, « ; non réparti : X » avant « ; à ajuster ») ; sinon : « La répartition par bénéficiaire, catégorie et contexte se fait dans le tableau, une fois le mouvement enregistré : action « Répartir » de sa ligne. ». Une erreur de l’enregistrement sur une ligne s’affiche en alerte « Répartition : … ».
 - « Dupliquer » (menu d’une ligne) : la copie, au même libellé, est enregistrée tout de suite, sans les documents réglés ni la prévision réalisée et avec ses propres lignes ; la copie d’une prévision répétée attend toutes ses occurrences (celles réalisées de l’original restent les siennes) (« Mouvement dupliqué. »), puis son formulaire s’ouvre.
 - En modification, les commentaires du mouvement s’affichent sous le formulaire (lecture seule s’il est archivé).
 - Un mouvement ouvert depuis un lien (la prévision réalisée, le mouvement d’une occurrence réalisée) s’ouvre dans le même panneau « Modifier le mouvement », chargé à part (squelette pendant le chargement ; « Ce mouvement n’existe plus. » s’il a été supprimé ; alerte « Le mouvement n’a pas pu être chargé. » si le chargement échoue).
@@ -274,5 +280,5 @@ Dans l’onglet « contributors » de la page Paramètres (`features/projects/pa
 - Tableaux de bord : sources de mouvements et de soldes ([Tableaux de bord](../resources/dashboards.md)).
 - Facturation : enregistrement d’un règlement depuis un document, qui crée un mouvement ([Facturation](accounting.md)).
 - Achats : recherche de mouvements pour lier une liste ([Achats](../supplies/shopping.md)).
-- Agenda : un événement peut concerner des relations de la trésorerie ([Agenda](../activities/calendar.md)).
+- Agenda : un évènement peut concerner des relations de la trésorerie ([Agenda](../activities/calendar.md)).
 - Contributeurs : la liste des contributeurs signale les membres, les relations et les contacts liés ([Personnes](../../business-rules/cross-cutting/people.md)).

@@ -1,10 +1,9 @@
-import { labelFormSchema, shoppingCategorySchema } from '@ordo/shared';
+import { labelFormSchema, shoppingCategorySchema, shoppingUnitSchema } from '@ordo/shared';
 import { BatchMultiSelect } from '../../../components/inputs/BatchMultiSelect';
 import { listMutations, itemMutations } from '../../../components/settings/settings-api';
 import type { SettingsItemKind } from '../../../components/settings/SettingsItemForm';
 import { unarchived } from '../../../lib/archive';
 import { shoppingKey, useShoppingData, useShoppingMutations, type ShoppingCategory, type ShoppingStorage, type ShoppingStore, type ShoppingUnit } from '../api';
-import { UNIT_COLOR } from '../lib/shopping-format';
 
 /** Deletion of an item of a list, besides its form (the settings list deletes it). */
 type WithRemove = { remove: (id: string) => Promise<unknown> };
@@ -37,8 +36,8 @@ export function useUnitItems(): SettingsItemKind<ShoppingUnit> & WithRemove {
     kind: 'SHOPPING_UNIT',
     shownIn: [shoppingKey],
     withColor: false,
-    schema: labelFormSchema.pick({ label: true }),
-    ...listMutations({ create: createUnit, update: updateUnit, remove: deleteUnit }, (values) => ({ label: values.label, color: UNIT_COLOR })),
+    schema: shoppingUnitSchema,
+    ...listMutations({ create: createUnit, update: updateUnit, remove: deleteUnit }, (values) => ({ label: values.label })),
   };
 }
 

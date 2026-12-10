@@ -2,7 +2,7 @@ import { Stack } from '@mantine/core';
 import { countBy, labelFormSchema } from '@ordo/shared';
 import { listMutations } from '../../../components/settings/settings-api';
 import { SettingsList } from '../../../components/settings/SettingsList';
-import { PageSettings } from '../../../app/layout/PageSettings';
+import { PageSettings } from '../../../components/page/PageSettings';
 import { ShoppingCategories } from '../../shopping/components/ShoppingCategories';
 import { ShoppingUnits } from '../../shopping/components/ShoppingUnits';
 import { sheetsKey, useSheetCategories, useSheetMutations, useSheets } from '../api';

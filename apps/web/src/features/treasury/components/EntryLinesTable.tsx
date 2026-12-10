@@ -210,7 +210,7 @@ export function EntryLinesTable({ entry, env, save }: { entry: AnyEntry; env: En
       empty={
         <EmptyState
           compact
-          message="Ce mouvement n’est pas réparti. Répartissez-le par membre, catégorie et contexte, en euros ou en pourcentage : une valeur positive va dans son sens, une négative en sens inverse (remboursement inclus dans un achat…). Ce qui reste est « non réparti »."
+          message="Ce mouvement n’est pas réparti. Répartissez-le par bénéficiaire, catégorie et contexte, en euros ou en pourcentage : une valeur positive va dans son sens, une négative en sens inverse (remboursement inclus dans un achat…). Ce qui reste est « non réparti »."
           action={
             <Group gap="xs">
               <AddItemButton onClick={addLine} disabled={left <= 0}>

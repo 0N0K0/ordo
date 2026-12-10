@@ -1,4 +1,3 @@
-import { fileName, postExport } from '../../../lib/download';
 import type { ChartSeries } from './aggregate';
 
 /** Styles copied from the page onto the exported SVG (Mantine charts color it with CSS variables). */
@@ -161,13 +160,4 @@ export async function chartPng(container: HTMLElement, title: string, legend: Ch
   } finally {
     URL.revokeObjectURL(url);
   }
-}
-
-/**
- * Downloads charts as a PDF (laid out by the API).
- * @param {{ title: string, subtitle: string, charts: { title: string, description: string, image: string }[] }} input Charts.
- * @returns {Promise<void>}
- */
-export async function downloadChartsPdf(input: { title: string; subtitle: string; charts: { title: string; description: string; image: string }[] }): Promise<void> {
-  await postExport('/api/exports/charts.pdf', input, fileName(input.title, 'pdf'));
 }

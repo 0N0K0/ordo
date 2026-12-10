@@ -8,10 +8,10 @@ import type { Routine } from '../../routines/api';
 import { useAlarmMutations, type Alarm } from '../api';
 import { useRingSources } from '../hooks/use-ring-sources';
 import { configureRinging, loadRings, refreshRestoredRings, type KeptRing } from './ringing';
-import { listenToPushes } from '../lib/push';
+import { usePushListener } from '../hooks/use-push-listener';
 import { useMe } from '../../auth/api';
 import { useWorkspaces } from '../../workspaces/api';
-import { switchWorkspace } from '../../workspaces/lib/switch';
+import { switchWorkspace } from '../../workspaces/api/switch';
 import { unlockAudioOnGesture } from '../../../lib/alarm-sound';
 import { dueAlarms, ringAlarm, ringReminders, ringTaskReminders, type RingLink } from './ring';
 import { markDoneAction, ringRoutineReminders } from './ring-routines';
@@ -58,7 +58,7 @@ export function AlarmCenter() {
 
   useEffect(() => unlockAudioOnGesture(), []);
   // What the service worker tells: a ring pushed while visible, a ring stopped or snoozed from a notification.
-  useEffect(() => listenToPushes(), []);
+  usePushListener();
   useCountdownRinger();
 
   // The ring follows the settings of the user; a link of a ring kept by the API opens its page in its workspace; a ring

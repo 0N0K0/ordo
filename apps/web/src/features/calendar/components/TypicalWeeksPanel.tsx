@@ -12,9 +12,10 @@ import { countOf } from '../../../lib/text';
 import { useAsyncAction } from '../../../hooks/use-async-action';
 import { useScheduleSources } from '../api';
 import { scheduleSources, type ShownSlots, slotEvents, slotInstant, slotLook } from '../lib/calendar-events';
-import { downloadTypicalWeeksPdf, pdfItems } from '../lib/calendar-pdf';
+import { downloadTypicalWeeksPdf } from '../api/calendar-pdf';
+import { pdfItems } from '../lib/calendar-pdf';
 import { scheduleChoices } from '../lib/layer-label';
-import classes from '../pages/CalendarPage.module.css';
+import classes from './Calendar.module.css';
 import { HiddenChecklist } from './HiddenChecklist';
 
 /**

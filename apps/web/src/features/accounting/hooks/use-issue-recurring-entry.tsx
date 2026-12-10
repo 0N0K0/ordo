@@ -1,6 +1,6 @@
 import { FilePlusIcon } from '@phosphor-icons/react';
 import type { RowAction } from '../../../components/actions/ActionsMenu';
-import { toastCallbacks } from '../../../lib/notify';
+import { toastCallbacks } from '../../../components/feedback/notify';
 import * as fmt from '../../../lib/format';
 import { countOf } from '../../../lib/text';
 import { useRecurringMutations, type RecurringInvoice } from '../api/documents';

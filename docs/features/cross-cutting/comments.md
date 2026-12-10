@@ -1,6 +1,6 @@
 # Commentaires
 
-Ce que l’utilisateur peut faire avec les commentaires : le fil de commentaires d’une tâche et des autres éléments (routines, évènements, horaires, temps, achats, fiches, stock, documents, catalogue, trésorerie, documents de la bibliothèque, mails), et la colonne « Commentaires » des tableaux. Sources : `apps/web/src/features/comments/**`, `apps/web/src/features/tasks/components/TaskComments.tsx`, le fil partagé `apps/web/src/components/comments/**`.
+Ce que l’utilisateur peut faire avec les commentaires : le fil de commentaires d’une tâche et des autres éléments (routines, évènements, horaires, temps, achats, fiches, stock, documents, catalogue, trésorerie, documents de la bibliothèque, mails), et la colonne « Commentaires » des tableaux. Sources : `apps/web/src/features/comments/**`, le fil partagé `apps/web/src/components/comments/**`.
 
 Règles appliquées par l’API : [Règles métier — Commentaires](../../business-rules/cross-cutting/comments.md). Code : [Code web — Commentaires](../../web/features/cross-cutting/comments.md) et [Composants — Commentaires](../../web/components/comments.md).
 

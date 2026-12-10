@@ -35,11 +35,13 @@ import { releaseChecklistStock, syncChecklistStock } from './stock';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
 import { assertNoneArchived, assertNotArchived, assertActive, refuseArchived, activeIds, findActive } from '../core/archive';
 import { assertActiveRefs, assertProductsActive, type ShoppingRefs } from './refs';
-import { createLabelService } from '../core/labels';
+import { createLabelService, type LabelRows } from '../core/labels';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
 import { connectIds } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { toJson } from '../core/json';
+import { goneOccurrenceRowsWhere, type GoneComments } from '../core/comments';
+import { occurrenceRowMove, occurrenceRowsWhere, ownedRow, OWNED_ROW_SELECT, type OccurrenceRowStore } from '../core/occurrence-rows';
 import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 
 /** What a checklist belongs to: a routine or an event (one occurrence), or a task. */
@@ -277,7 +279,7 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
  * @returns {Promise<void>}
  */
 export async function deleteSheet(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.sheet, id, 'Fiche');
+  await deleteOrNotFound(prisma.sheet.deleteMany({ where: { id } }), 'Fiche');
 }
 
 /**
@@ -363,8 +365,15 @@ export async function deleteSheetItems(ids: string[]): Promise<void> {
   await prisma.sheetItem.deleteMany({ where: { id: { in: ids } } });
 }
 
+/** Writes of the categories of the sheets. */
+export const SHEET_CATEGORY_ROWS: LabelRows<SheetCategory> = {
+  insertOne: (data) => prisma.sheetCategory.create({ data: data as Prisma.SheetCategoryUncheckedCreateInput }),
+  writeOne: (id, data) => prisma.sheetCategory.update({ where: { id }, data }),
+  removeById: (id) => prisma.sheetCategory.deleteMany({ where: { id } }),
+};
+
 /** Categories of the sheets; the sheets of a deleted one stay, without it. */
-export const sheetCategories = createLabelService<SheetCategory>('sheetCategory', { notFound: 'Catégorie', conflict: 'Une catégorie porte déjà ce libellé.' }, { schema: sheetCategorySchema });
+export const sheetCategories = createLabelService<SheetCategory>('sheetCategory', SHEET_CATEGORY_ROWS, { notFound: 'Catégorie', conflict: 'Une catégorie porte déjà ce libellé.' }, { schema: sheetCategorySchema });
 
 /**
  * Items of sheets times their multipliers, as they are summed into a list (in the order of the sheets).
@@ -682,6 +691,37 @@ export async function copiedEventSheetLinks(
 }
 
 // Checklists -----------------------------------------------------------------------------------------------------
+
+/** The checklists as rows kept per occurrence of an event or a routine: they follow their occurrence (`remapRows`), one per occurrence. */
+export const CHECKLIST_OCCURRENCE_ROWS: OccurrenceRowStore = {
+  unique: true,
+  find: async (owner, query, client) =>
+    (await client.checklist.findMany({ where: occurrenceRowsWhere(owner, query) as Prisma.ChecklistWhereInput, select: OWNED_ROW_SELECT })).map((row) => ownedRow(owner, row)),
+  move: (owner, ids, to, day, client) => client.checklist.updateMany({ where: { id: { in: [...ids] } }, data: occurrenceRowMove(owner, to, day) as Prisma.ChecklistUncheckedUpdateManyInput }),
+};
+
+/**
+ * Checklists started (one item ticked at least) that a deletion takes: those of the tasks and routines deleted, and of
+ * the occurrences deleted (those not started go too, uncounted).
+ * @param {GoneComments} gone Routines and occurrences deleted.
+ * @param {readonly string[]} [taskIds] Tasks deleted. Optional. Default = none.
+ * @returns {Promise<number>} Checklists.
+ */
+export async function startedChecklistsLost(gone: GoneComments, taskIds: readonly string[] = []): Promise<number> {
+  const any = [...goneOccurrenceRowsWhere(gone), ...(taskIds.length ? [{ taskId: { in: [...taskIds] } }] : [])] as Prisma.ChecklistWhereInput[];
+  return any.length ? prisma.checklist.count({ where: { OR: any, items: { some: { checkedAt: { not: null } } } } }) : 0;
+}
+
+/**
+ * Deletes the checklists of occurrences of routines and events deleted (whole items: in cascade).
+ * @param {Pick<GoneComments, 'routines' | 'events'>} gone Occurrences deleted.
+ * @param {Prisma.TransactionClient} client Client or transaction.
+ * @returns {Promise<void>}
+ */
+export async function deleteGoneChecklists(gone: Pick<GoneComments, 'routines' | 'events'>, client: Prisma.TransactionClient): Promise<void> {
+  const checklists = goneOccurrenceRowsWhere(gone) as Prisma.ChecklistWhereInput[];
+  if (checklists.length) await client.checklist.deleteMany({ where: { OR: checklists } });
+}
 
 /**
  * Occurrence the checklist of an owner is on: the day of an occurrence of a routine or of a recurring event; none for a

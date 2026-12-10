@@ -4,7 +4,8 @@ import { AddressFields } from '../../../components/address/AddressFields';
 import { ContactListField } from '../../../components/inputs/ContactListField';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
-import { formCallbacks, nestedErrors } from '../../../lib/form';
+import { nestedErrors } from '../../../lib/form';
+import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
 import { FormSkeleton } from '../../../components/feedback/Skeletons';
 

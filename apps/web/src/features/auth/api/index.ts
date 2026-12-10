@@ -4,6 +4,7 @@ import { graphql } from '../../../graphql';
 import type { AccountUserFragment } from '../../../graphql/graphql';
 import { execute } from '../../../api/graphql-client';
 import { useInvalidatingMutation } from '../../../api/mutation';
+import { meQueryKey } from '../../../api/query-keys';
 
 export type AccountUser = AccountUserFragment;
 
@@ -102,7 +103,7 @@ const CancelEmailChangeMutation = graphql(`
   }
 `);
 
-export const meQueryKey = ['me'] as const;
+export { meQueryKey };
 
 /**
  * Current user, or null when logged out.

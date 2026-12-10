@@ -1,5 +1,5 @@
 import { listDiff } from '../../../components/data-table/selection/bulk-edit';
-import { ON_ERROR, onMutationError } from '../../../lib/notify';
+import { ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { useRoutineMutations, type Routine } from '../api';
 
 /**

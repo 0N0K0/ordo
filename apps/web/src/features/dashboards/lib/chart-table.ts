@@ -1,10 +1,11 @@
 import { type ChartConfig, isTimeDimension, round2, sumOf } from '@ordo/shared';
 import { DIMENSION_LABELS, MONEY_MEASURES, type ChartData } from './aggregate';
-import { downloadCsv, postTablePdf } from '../../../lib/download';
+import { downloadCsv } from '../../../lib/download';
+import type { PdfTable } from '../../../lib/pdf-table';
 import * as fmt from '../../../lib/format';
 
 /** Data of a chart as a table: one row per value of the axis, one column per series. */
-interface ChartTable {
+export interface ChartTable {
   columns: string[];
   /** Raw values: the axis label, then numbers (null: none). */
   rows: (string | number | null)[][];
@@ -52,16 +53,16 @@ export function downloadChartCsv(table: ChartTable, title: string): void {
 }
 
 /**
- * Downloads the data of a chart as a PDF table (built by the API): amounts in euros, ratios in percent.
+ * Data of a chart as a PDF table (built by the API): amounts in euros, ratios in percent.
  * @param {ChartTable} table Table.
  * @param {string} title Title.
  * @param {string} subtitle Subtitle (what the chart shows).
- * @returns {Promise<void>}
+ * @returns {PdfTable} Table of the PDF.
  */
-export async function downloadChartTablePdf(table: ChartTable, title: string, subtitle: string): Promise<void> {
+export function chartPdfTable(table: ChartTable, title: string, subtitle: string): PdfTable {
   const format = (value: string | number | null, index: number) =>
     value === null ? '' : typeof value === 'string' ? value : table.percent[index] ? `${fmt.number(value, 2)} %` : table.money ? fmt.money(value) : fmt.number(value);
   const rows = table.rows.map((row) => ({ kind: 'row' as const, depth: 0, cells: row.map(format) }));
   if (table.total) rows.push({ kind: 'row', depth: 0, cells: ['Total', ...table.total.slice(1).map((value, index) => format(value, index + 1))] });
-  await postTablePdf({ title, subtitle, columns: table.columns, rows, align: table.columns.map((_, index) => (index === 0 ? 'left' : 'right')) });
+  return { title, subtitle, columns: table.columns, rows, align: table.columns.map((_, index) => (index === 0 ? 'left' : 'right')) };
 }

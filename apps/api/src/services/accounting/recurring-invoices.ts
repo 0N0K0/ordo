@@ -26,7 +26,7 @@ import { parisToday } from '../../today';
 import type { RecurringInvoice } from '../../generated/prisma/client';
 import { clientError, parseInput } from '../../graphql/errors';
 import { createDocument, editableFields, findDocument, latestIssueDate, withoutDeductions } from './accounting-documents';
-import { requirePro } from '../workspaces/workspaces';
+import { requirePro } from '../workspaces/current-workspace';
 import { findActive, refuseArchived } from '../core/archive';
 import { findOrNotFound } from '../core/lookup';
 

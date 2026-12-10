@@ -1,7 +1,7 @@
 import { LabelField } from '../../../components/inputs/LabelField';
 import { MarkdownEditor } from '../../../components/markdown/MarkdownEditor';
 import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
-import { openFile } from '../../files/components/open-file';
+import { openFile } from '../../../components/files/open-file';
 import { FileBadge } from '../../../components/items/FileBadge';
 import { IconAction } from '../../../components/actions/IconAction';
 import { DuplicateButton } from '../../../components/actions/DuplicateButton';
@@ -60,7 +60,7 @@ import { parisToday } from '../../../lib/dates';
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
 import { SaveStatus } from '../../../components/feedback/SaveStatus';
-import { notifySuccess, onMutationError, toastCallbacks, ON_ERROR } from '../../../lib/notify';
+import { notifySuccess, onMutationError, toastCallbacks, ON_ERROR } from '../../../components/feedback/notify';
 import { confirmRemoveAttachment } from '../lib/remove-attachment';
 import { useMailComposer } from '../../mail/hooks/use-mail-composer';
 
@@ -69,7 +69,8 @@ import { useClientBilling, useCompanyProfile } from '../api';
 import { documentMailOptions, openPdfPreview, pdfUrl } from './document-pdf';
 import { useAccountingDocument, useDocumentMutations, useLatestDocumentDate, useRecurringInvoices, type AccountingDocument } from '../api/documents';
 import { ArchivedBadge } from '../../../components/feedback/ArchivedBadge';
-import { archiveEntry, unarchived } from '../../../lib/archive';
+import { unarchived } from '../../../lib/archive';
+import { archiveEntry } from '../../../components/actions/archive-entries';
 import { useSetArchived } from '../../../hooks/use-set-archived';
 import { accountingQueryKey } from '../api';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
@@ -83,7 +84,7 @@ import { useTrackingMutations } from '../api/tracking';
 import { TimeBillingForm } from './TimeBillingForm';
 import { TrackingPanel } from './TrackingPanel';
 import { openRecurringForm } from './recurring-form';
-import { FilePreview, PAGE_PREVIEW_HEIGHT } from '../../files/components/FilePreview';
+import { FilePreview, PAGE_PREVIEW_HEIGHT } from '../../../components/files/FilePreview';
 import { clientProjectOptions } from '../../projects/lib/tree';
 import { treeSelectProps } from '../../../components/tree/tree-select';
 import * as fmt from '../../../lib/format';
@@ -94,7 +95,7 @@ import { formRange } from '../../../components/inputs/date-range';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { DetailHeader } from '../../../components/page/DetailHeader';
 import { ActionButton } from '../../../components/actions/ActionButton';
-import { documentPath, PAGES } from '../../../app/pages';
+import { documentPath, documentsTabPath, PAGES } from '../../../app/pages';
 
 type FormValues = AccountingDocumentInput & Record<string, unknown>;
 
@@ -254,7 +255,7 @@ function Editor({ document }: { document: AccountingDocument }) {
     confirmDestructive({
       title: 'Supprimer le brouillon',
       risks: 'Ce brouillon sera supprimé définitivement avec ses pièces jointes.',
-      run: () => mutations.remove.mutateAsync(document.id).then(() => navigate(PAGES.accounting.path)),
+      run: () => mutations.remove.mutateAsync(document.id).then(() => navigate(documentsTabPath(document.type))),
       done: 'Brouillon supprimé.',
     });
   };
@@ -349,7 +350,7 @@ function Editor({ document }: { document: AccountingDocument }) {
   return (
     <Stack gap="md">
       <DetailHeader
-        back={{ to: PAGES.accounting.path, label: PAGES.accounting.label }}
+        back={{ to: documentsTabPath(document.type), label: PAGES.accounting.label }}
         order={1}
         title={isTemplate ? 'Modèle de facture récurrente' : documentTitle(document)}
         badges={
@@ -834,7 +835,7 @@ export function DocumentEditor({ id }: { id: string }) {
   const { data: document, isPending, error } = useAccountingDocument(id);
   if (isPending) return <DetailSkeleton fields={6} />;
   if (error) return <ErrorAlert>{error.message}</ErrorAlert>;
-  if (!document) return <DetailNotFound what="Ce document" backTo={PAGES.accounting.path} backLabel={PAGES.accounting.label} />;
+  if (!document) return <DetailNotFound what="Ce document" backTo={documentsTabPath()} backLabel={PAGES.accounting.label} />;
   // A validated document is shown again, read only.
   return <Editor key={`${document.id}-${document.status}`} document={document} />;
 }

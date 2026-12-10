@@ -2,6 +2,7 @@ import { capitalize } from '@ordo/shared';
 import { assertNotArchived } from '../../services/core/archive';
 import { iconUrl } from '../../services/core/icons';
 import * as lists from '../../services/core/settings-lists';
+import { reorder, setLook } from '../../services/workspaces/settings-lists';
 import { builder } from '../builder';
 import { done } from '../errors';
 
@@ -45,12 +46,12 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { kind, id, input }) => {
       // An archived item is read only.
       await assertNotArchived(kind, id);
-      return iconUrl(await lists.setLook(kind, id, input));
+      return iconUrl(await setLook(kind, id, input));
     },
   }),
   reorderSettingsItems: t.boolean({
     description: 'Puts the items of a flat settings list in the order given.',
     args: { kind: t.arg({ type: SettingsListKindEnum, required: true }), ids: t.arg.idList({ required: true }) },
-    resolve: (_root, { kind, ids }) => done(lists.reorder(kind, ids)),
+    resolve: (_root, { kind, ids }) => done(reorder(kind, ids)),
   }),
 }));

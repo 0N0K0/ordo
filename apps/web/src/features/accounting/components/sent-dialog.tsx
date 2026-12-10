@@ -1,5 +1,5 @@
 import { openFormPanel } from '../../../components/panels/panels';
-import { ON_ERROR } from '../../../lib/notify';
+import { ON_ERROR } from '../../../components/feedback/notify';
 import type { SendingChannel } from '@ordo/shared';
 import { SentForm } from './SentForm';
 
