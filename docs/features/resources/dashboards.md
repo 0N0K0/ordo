@@ -41,6 +41,7 @@ Chaque tableau de bord est un onglet. L’onglet ouvert est gardé dans l’adre
 - Deux colonnes sur grand écran, une sur petit. Un graphique est en demi-largeur ou en « Pleine largeur ».
 - Chaque carte : poignée de déplacement, titre, sous-titre décrivant le graphique (ex. « Tâches · Nombre · par date de création · par semaine, 3 derniers mois ») suivi du nombre d’éléments comptés (« 12 tâches », « 4 documents », « 30 mouvements », ou « points » pour un solde), puis le dessin (hauteur 288 px).
 - Réordonner : glisser-déposer par la poignée (ou clavier), ou les entrées de déplacement du menu.
+- Sur un axe de dates, la période du graphique se déplace depuis sa carte (voir [Période d’un graphique](#période-dun-graphique)).
 - État vide du tableau : « Ce tableau de bord n’a pas encore de graphique. »
 - Graphique sans donnée : « Aucune donnée ne correspond à ce graphique. » (burndown sans sprint : « Choisissez le sprint suivi. »).
 - Squelette pendant le chargement ; erreur de chargement en alerte.
@@ -62,6 +63,16 @@ Chaque tableau de bord est un onglet. L’onglet ouvert est gardé dans l’adre
 | « Supprimer »                               | Confirmation « Supprimer le graphique » : « Le graphique « X » sera supprimé définitivement. Les données affichées ne sont pas modifiées. » |
 
 Sur un tableau archivé, seuls les quatre exports restent. Les exports sont désactivés quand le graphique est vide ou pas encore calculé.
+
+### Période d’un graphique
+
+Dans l’en-tête de la carte, à droite du titre (en dessous sur une carte étroite ; le nom de la période coupé, entier en infobulle), pour un graphique sur un axe de dates (pas un burndown, pas « Toute la période ») ; aussi sur un tableau archivé :
+
+- « Revenir à la période enregistrée » (icône de « Aujourd’hui ») : revient à la période enregistrée ; inactif quand elle est affichée.
+- « Période précédente » / « Période suivante » : un mois, un trimestre ou une année de plus ou de moins pour une période calendaire ; la même durée avant ou après pour une période glissante (« 3 derniers mois » → les 3 mois d’avant).
+- Le nom de la période affichée (« Ce mois-ci », « Novembre 2026 », « T3 2026 », « Du 11 juin au 9 sept. 2026 ») ouvre un sélecteur : un mois (un trimestre par l’un de ses mois) ou une année pour une période calendaire, le dernier jour (« Dernier jour de la période ») pour une période glissante.
+- Affichage seulement : la période enregistrée ne change pas (elle se change dans l’éditeur) ; la page rechargée, chaque graphique revient à la sienne. Chaque graphique se déplace seul, dans tous les tableaux de bord (généraux, de projet, de la trésorerie, de la facturation).
+- Le dessin, ses autres jeux de données et comparaisons, le sous-titre et les données des exports suivent la période affichée ; seuls les exports PDF la nomment.
 
 ## Éditeur de graphique
 
@@ -125,7 +136,7 @@ Panneau « Déplacer « X » » : « Destination » (« Tableau de bord généra
 | Données en CSV     | Une ligne par valeur de l’axe, une colonne par série ; ligne « Total » quand une somme a du sens ; format tableur français (points-virgules, virgules décimales, UTF-8 avec BOM), colonnes de pourcentage suffixées « (%) »                                                                                                                | `<portée> — <tableau> — <titre>.csv` |
 | Données en PDF     | Même tableau, montants en euros, ratios en %, mis en page par l’API                                                                                                                                                                                                                                                                        | `<titre>.pdf`                        |
 
-Un graphique pas encore affiché ne peut pas être exporté (« « X » n’est pas encore affiché. ») ; un graphique vide non plus (« « X » est vide. »).
+Chaque export reprend les données de la période affichée par la carte (voir [Période d’un graphique](#période-dun-graphique)) ; seuls les exports PDF la nomment (dans la description du graphique) : l’image PNG et le CSV ne la nomment pas. Un graphique pas encore affiché ne peut pas être exporté (« « X » n’est pas encore affiché. ») ; un graphique vide non plus (« « X » est vide. »).
 
 ## Calculs visibles
 

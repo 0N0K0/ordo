@@ -125,6 +125,16 @@ Le filtre de tâches d’un graphique (jeu principal et autres jeux) est celui d
 
 `month:0` = mois courant, `month:-1` = mois précédent, `month:AAAA-MM-JJ` = le mois de ce jour (idem trimestre, année). Le résultat est `[premier jour, lendemain du dernier jour]`. Écran : voir [Éditeur de graphique](../../features/resources/dashboards.md#champs).
 
+### Période affichée (déplacée depuis la carte)
+
+Source : `packages/shared/src/dashboards/dashboards.ts` (`movableChartPeriod`, `shiftChartPeriod`, `chartPeriodAt`, `chartPeriodPick`, `sameChartPeriod`, `shownRange`). Écran : voir [Période d’un graphique](../../features/resources/dashboards.md#période-dun-graphique).
+
+- Seuls les graphiques sur un axe de dates se déplacent, sauf le burndown (il suit son sprint) et « Toute la période » (`all`).
+- Période calendaire : elle avance ou recule d’un mois, d’un trimestre ou d’une année (`month:0` reculé d’un cran = `month:` premier jour du mois précédent). Période glissante (`past:N`, `next:N`) : elle se déplace de sa propre longueur (« 3 derniers mois », 91 jours, reculé d’un cran = les 91 jours d’avant) et devient une plage de jours `range:AAAA-MM-JJ:AAAA-MM-JJ` (`[premier jour, lendemain du dernier jour[`) ; une plage se déplace de sa longueur aussi.
+- Choisie : une période calendaire par l’un de ses jours (son mois, son trimestre ou son année) ; une période glissante par son dernier jour, sa longueur gardée.
+- Affichage seulement : la configuration enregistrée ne change pas (`chartConfigSchema` refuse une plage `range:`) ; la période déplacée est oubliée au rechargement de la page, quand la période enregistrée change dans l’éditeur et quand le graphique ne se déplace plus (axe ou type changé). Revenue sur les mêmes jours que la période enregistrée (`sameChartPeriod`), c’est de nouveau la période enregistrée.
+- Les autres jeux de données et les comparaisons d’un graphique suivent la période affichée : ils n’ont pas de période propre.
+
 ## Règles de calcul (web)
 
 Source : `apps/web/src/features/dashboards/lib/**`.
@@ -171,5 +181,6 @@ Source : `apps/web/src/features/dashboards/lib/**`.
 Source : `apps/api/src/services/dashboards/charts-pdf.ts`, route `POST /api/exports/charts.pdf` (`apps/api/src/routes/exports.ts`, erreur « Export PDF impossible. »).
 
 - Entrée : `title` (requis, 1 à 500), `subtitle` (500 max), `charts` de 1 à 40, chacun avec `title` (500 max), `description` (500 max) — 500 = `PRINTED_LABEL_MAX` (2 × `TEXT_MAX`) — et `image` PNG en data URL (12 Mo max, sinon « Image PNG attendue. »).
+- Un graphique déplacé depuis sa carte s’exporte (image, PDF, données en CSV ou PDF) avec les données de la période affichée ; seuls les exports PDF la nomment (description du graphique) : l’image PNG et le CSV ne la nomment pas.
 - PDF A4 paysage dans le gabarit commun des exports (logo, date, numéros de page) : un graphique par page, la première page portant aussi le titre de l’export (16 pt gras, sous-titre 10 pt gris, `writeHeading`) ; la description en petit sous l’en-tête ; l’image ajustée à la place restante.
 - Le tableau de données en PDF passe par la route commune `table.pdf` ([Erreurs](../cross-cutting/errors.md) pour le format des messages).

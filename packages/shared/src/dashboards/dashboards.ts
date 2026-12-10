@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { requiredText, shortTextSchema } from '../core/rules';
 import { ACCOUNTING_DOCUMENT_TYPES } from '../accounting/accounting';
 import { calendarStart, shiftCalendar, type CalendarScale } from '../dates/periods';
+import { addDays, daysBetween } from '../dates/days';
+import { filterPeriod } from '../tables/filters';
 import { emptyTableFilter, searchTextSchema, tableFilterSchema } from '../tables/table-views';
 
 /** What a chart is drawn from: tasks, accounting documents (quotes, invoices…), treasury movements. */
@@ -80,6 +82,13 @@ export const CALENDAR_PERIOD = /^(month|quarter|year):(0|-1|\d{4}-\d{2}-\d{2})$/
 export type ChartPeriod = (typeof CHART_PERIODS)[number] | `${CalendarScale}:${string}`;
 
 /**
+ * Period a chart shows when it is moved away from its saved one by the arrows of its card: from a day to the day
+ * after the last one ("range:2026-06-12:2026-09-11"). Shown only, never saved (`chartConfigSchema` refuses it).
+ */
+const SHOWN_RANGE = /^range:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})$/;
+export type ShownRange = `range:${string}:${string}`;
+
+/**
  * First day and day after the last one of a calendar period, or null when the period is not one.
  * @param {string} period Period ("month:0", "quarter:-1", "year:2026-01-01"…).
  * @param {string} today Today in Paris.
@@ -91,6 +100,104 @@ export function calendarRange(period: string, today: string): [string, string] |
   const scale = match[1] as CalendarScale;
   const start = match[2] === '0' ? calendarStart(scale, today) : match[2] === '-1' ? shiftCalendar(scale, calendarStart(scale, today), -1) : calendarStart(scale, match[2]);
   return [start, shiftCalendar(scale, start, 1)];
+}
+
+/**
+ * First day and day after the last one of a period shown away from its saved one, or null when the period is not one.
+ * @param {string} period Period ("range:2026-06-12:2026-09-11").
+ * @returns {[string, string] | null} Range.
+ */
+export function shownRange(period: string): [string, string] | null {
+  const match = SHOWN_RANGE.exec(period);
+  return match ? [match[1], match[2]] : null;
+}
+
+/**
+ * Days of a period of a chart: calendar, rolling, or shown away from its saved one; null for everything (`all`).
+ * @param {string} period Period.
+ * @param {string} today Today in Paris.
+ * @returns {[string, string] | null} First day and day after the last one.
+ */
+function chartPeriodDays(period: string, today: string): [string, string] | null {
+  if (period === 'all') return null;
+  return calendarRange(period, today) ?? shownRange(period) ?? filterPeriod(period, today);
+}
+
+/**
+ * Whether the period of a chart can be moved from its card (previous, next, chosen): a chart on a date axis, but not
+ * a burndown (it follows a sprint) nor a chart over the whole period.
+ * @param {{ type: ChartType, dimension: ChartDimension, period: string }} config Configuration of the chart.
+ * @returns {boolean} True when it can be moved.
+ */
+export function movableChartPeriod(config: { type: ChartType; dimension: ChartDimension; period: string }): boolean {
+  return config.type !== 'burndown' && config.period !== 'all' && isTimeDimension(config.dimension);
+}
+
+/**
+ * Period of a chart moved by some steps: a calendar month, quarter or year by as many of them, a rolling period
+ * (« 3 derniers mois ») by its own length (the 3 months before), a period already moved by its length too.
+ * The whole period (`all`) stays.
+ * @param {ChartConfig['period']} period Period shown.
+ * @param {number} delta Steps to move (negative: back).
+ * @param {string} today Today in Paris.
+ * @returns {ChartConfig['period']} Period moved: a chosen calendar period, or a range of days.
+ */
+export function shiftChartPeriod(period: ChartConfig['period'], delta: number, today: string): ChartConfig['period'] {
+  const days = chartPeriodDays(period, today);
+  if (!days || delta === 0) return period;
+  const calendar = CALENDAR_PERIOD.exec(period);
+  if (calendar) {
+    const scale = calendar[1] as CalendarScale;
+    return `${scale}:${shiftCalendar(scale, days[0], delta)}`;
+  }
+  const step = delta * daysBetween(days[0], days[1]);
+  return `range:${addDays(days[0], step)}:${addDays(days[1], step)}`;
+}
+
+/**
+ * Period of a chart chosen by one of its days: the calendar month, quarter or year of that day, or a period of the
+ * same length as the one shown ending on that day. The whole period (`all`) stays.
+ * @param {ChartConfig['period']} period Period shown.
+ * @param {string} day Day chosen.
+ * @param {string} today Today in Paris.
+ * @returns {ChartConfig['period']} Period chosen.
+ */
+export function chartPeriodAt(period: ChartConfig['period'], day: string, today: string): ChartConfig['period'] {
+  const days = chartPeriodDays(period, today);
+  if (!days) return period;
+  const calendar = CALENDAR_PERIOD.exec(period);
+  if (calendar) {
+    const scale = calendar[1] as CalendarScale;
+    return `${scale}:${calendarStart(scale, day)}`;
+  }
+  return `range:${addDays(day, 1 - daysBetween(days[0], days[1]))}:${addDays(day, 1)}`;
+}
+
+/**
+ * How the period shown by a chart is chosen: by a month or a year (a quarter by one of its months) for a calendar
+ * period, from its first day; by its last day for a rolling period. Null for the whole period.
+ * @param {ChartConfig['period']} period Period shown.
+ * @param {string} today Today in Paris.
+ * @returns {{ scale: CalendarScale | 'day', day: string } | null} Scale of the picker and the day it shows.
+ */
+export function chartPeriodPick(period: ChartConfig['period'], today: string): { scale: CalendarScale | 'day'; day: string } | null {
+  const days = chartPeriodDays(period, today);
+  if (!days) return null;
+  const calendar = CALENDAR_PERIOD.exec(period);
+  return calendar ? { scale: calendar[1] as CalendarScale, day: days[0] } : { scale: 'day', day: addDays(days[1], -1) };
+}
+
+/**
+ * Whether two periods of a chart cover the same days today (« Ce mois-ci » and the month chosen of today).
+ * @param {string} a Period.
+ * @param {string} b Period.
+ * @param {string} today Today in Paris.
+ * @returns {boolean} True for the same days.
+ */
+export function sameChartPeriod(a: string, b: string, today: string): boolean {
+  const first = chartPeriodDays(a, today);
+  const second = chartPeriodDays(b, today);
+  return first === null || second === null ? first === second : first[0] === second[0] && first[1] === second[1];
 }
 
 /**
@@ -193,7 +300,8 @@ export const chartConfigSchema = z
     dimension: z.enum(CHART_DIMENSIONS),
     bucket: z.enum(CHART_BUCKETS).default('week'),
     /** Rolling period (tasks), or a calendar month, quarter or year (invoicing, treasury). */
-    period: z.union([z.enum(CHART_PERIODS), z.string().regex(CALENDAR_PERIOD) as unknown as z.ZodType<`${CalendarScale}:${string}`>]).default('past:91'),
+    // Its type also holds the range shown by a chart moved from its card (`ShownRange`), which never validates.
+    period: z.union([z.enum(CHART_PERIODS), z.string().regex(CALENDAR_PERIOD) as unknown as z.ZodType<`${CalendarScale}:${string}` | ShownRange>]).default('past:91'),
     measure: z.enum(CHART_MEASURES).default('count'),
     /** Series: one line, bar or area per value of this field. */
     series: z.enum(CHART_GROUP_DIMENSIONS).nullable().default(null),

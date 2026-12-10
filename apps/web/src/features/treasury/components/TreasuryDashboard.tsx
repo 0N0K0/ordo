@@ -1,8 +1,8 @@
-import { Button, ColorSwatch, Group, Popover, SegmentedControl, SimpleGrid, Stack, Text, useMantineTheme } from '@mantine/core';
-import { MonthPicker, YearPicker } from '@mantine/dates';
+import { ColorSwatch, Group, SegmentedControl, SimpleGrid, Stack, Text, useMantineTheme } from '@mantine/core';
 import { CALENDAR_SCALE_OPTIONS, type CalendarScale, calendarStart, shiftCalendar } from '@ordo/shared';
 import { useState } from 'react';
 import { PeriodNav } from '../../../components/page/PeriodNav';
+import { PeriodPicker } from '../../../components/page/PeriodPicker';
 import { SettingsSection } from '../../../components/settings/SettingsSection';
 import { BlockSkeleton } from '../../../components/feedback/Skeletons';
 import { Refreshing } from '../../../components/feedback/Refreshing';
@@ -66,7 +66,6 @@ export function TreasuryDashboard({ accounts, accountId, colors }: TreasuryDashb
   // Period of the chart: a month, quarter or calendar year, moved with arrows.
   const [scale, setScale] = useState<CalendarScale>('month');
   const [periodFirst, setPeriodFirst] = useState(() => calendarStart('month', today));
-  const [picking, setPicking] = useState(false);
   const { from, last: periodLast, until } = projectionPeriod(scale, periodFirst, today);
   // The balance and the curve of each account: for all accounts only.
   const { data: projection, isPending: projectionPending, isError: projectionError, isPlaceholderData: refreshing } = useTreasuryProjection({ today, from, until, accountId, perAccount: accountId === null });
@@ -137,34 +136,7 @@ export function TreasuryDashboard({ accounts, accountId, colors }: TreasuryDashb
               onPrevious={() => setPeriodFirst(shiftCalendar(scale, periodFirst, -1))}
               onNext={() => setPeriodFirst(shiftCalendar(scale, periodFirst, 1))}
             >
-              <Popover opened={picking} onChange={setPicking} position="bottom" shadow="md" withArrow>
-                <Popover.Target>
-                  {/* eslint-disable-next-line no-restricted-syntax -- a period picker showing its value (no icon), small and discreet like a field. */}
-                  <Button size="xs" variant="subtle" color="gray" miw={150} onClick={() => setPicking((open) => !open)} aria-label={`Choisir la période (${periodName(scale, periodFirst)})`}>
-                    {periodName(scale, periodFirst)}
-                  </Button>
-                </Popover.Target>
-                <Popover.Dropdown>
-                  {scale === 'year' ? (
-                    <YearPicker
-                      value={periodFirst}
-                      onChange={(value) => {
-                        if (value) setPeriodFirst(calendarStart('year', value));
-                        setPicking(false);
-                      }}
-                    />
-                  ) : (
-                    // A quarter is chosen by one of its months.
-                    <MonthPicker
-                      value={periodFirst}
-                      onChange={(value) => {
-                        if (value) setPeriodFirst(calendarStart(scale, value));
-                        setPicking(false);
-                      }}
-                    />
-                  )}
-                </Popover.Dropdown>
-              </Popover>
+              <PeriodPicker label={periodName(scale, periodFirst)} scale={scale} day={periodFirst} onChange={(day) => setPeriodFirst(calendarStart(scale, day))} />
             </PeriodNav>
             <SegmentedControl
               size="xs"

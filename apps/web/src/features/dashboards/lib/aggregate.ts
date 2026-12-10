@@ -18,6 +18,8 @@ import {
   sumOf,
   joinedKey,
   type SeriesType,
+  shownRange,
+  periodInWords,
   type WeekSpan,
 } from '@ordo/shared';
 import * as fmt from '../../../lib/format';
@@ -216,14 +218,15 @@ export function bucketLabel(start: string, bucket: ChartBucket): string {
 }
 
 /**
- * First day and day after the last one of the period of a time axis, or nulls for everything.
+ * First day and day after the last one of the period of a time axis (saved, or moved from the card of the chart), or
+ * nulls for everything.
  * @param {ChartConfig['period']} period Period.
  * @param {string} today Today in Paris.
  * @param {WeekSpan} week Week of the workspace (`currentWeek`).
  * @returns {[string | null, string | null]} Range.
  */
 export function periodRange(period: ChartConfig['period'], today: string, week: WeekSpan): [string | null, string | null] {
-  return calendarRange(period, today) ?? (period === 'all' ? [null, null] : filterPeriod(period, today, week));
+  return calendarRange(period, today) ?? shownRange(period) ?? (period === 'all' ? [null, null] : filterPeriod(period, today, week));
 }
 
 const ROLLING_LABELS: Record<string, string> = {
@@ -239,12 +242,14 @@ const ROLLING_LABELS: Record<string, string> = {
 };
 
 /**
- * Name of a period: rolling ("12 derniers mois"), current or previous ("Ce mois-ci"), or chosen ("mars 2026",
- * "T2 2026", "2026").
+ * Name of a period: rolling ("12 derniers mois"), current or previous ("Ce mois-ci"), chosen ("mars 2026",
+ * "T2 2026", "2026"), or the days a chart moved from its card shows ("Du 11 juin au 9 sept. 2026").
  * @param {ChartConfig['period']} period Period.
  * @returns {string} Name.
  */
 export function periodLabel(period: ChartConfig['period']): string {
+  const range = shownRange(period);
+  if (range) return fmt.capitalize(periodInWords(range[0], addDays(range[1], -1)));
   const match = CALENDAR_PERIOD.exec(period);
   if (!match) return ROLLING_LABELS[period] ?? period;
   const scale = match[1] as CalendarScale;

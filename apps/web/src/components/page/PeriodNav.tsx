@@ -17,6 +17,12 @@ interface PeriodNavProps {
   last?: boolean;
   /** What is moved, for the labels of the arrows: « Période précédente », « Jour précédent ». Optional. */
   labels?: { previous: string; next: string };
+  /** What « Aujourd’hui » goes back to, in its tooltip (« Revenir à la période enregistrée »). Optional. Default = its label. */
+  todayHint?: string;
+  /** Small, in a card: « Aujourd’hui » as an icon alone named by `todayHint`, smaller arrows. Optional. Default = false. */
+  compact?: boolean;
+  /** Element whose period is moved (a chart): its name in the hidden labels of the buttons. Optional. */
+  item?: string;
 }
 
 /**
@@ -25,18 +31,36 @@ interface PeriodNavProps {
  * @param {PeriodNavProps} props Component props.
  * @returns {JSX.Element} Navigation.
  */
-export function PeriodNav({ children, onPrevious, onNext, onToday, current = false, last = false, labels = { previous: 'Période précédente', next: 'Période suivante' } }: PeriodNavProps) {
+export function PeriodNav({
+  children,
+  onPrevious,
+  onNext,
+  onToday,
+  current = false,
+  last = false,
+  labels = { previous: 'Période précédente', next: 'Période suivante' },
+  todayHint,
+  compact = false,
+  item,
+}: PeriodNavProps) {
+  const arrow = compact ? 'md' : 'lg';
   return (
-    <Group gap="xs" wrap="nowrap">
-      <ActionButton priority="secondary" icon={<CalendarDotIcon aria-hidden />} disabled={current} onClick={onToday}>
-        Aujourd’hui
-      </ActionButton>
+    <Group gap={compact ? 2 : 'xs'} wrap="nowrap">
+      {compact ? (
+        <IconAction label={todayHint ?? 'Aujourd’hui'} item={item} size={arrow} disabled={current} onClick={onToday}>
+          <CalendarDotIcon aria-hidden />
+        </IconAction>
+      ) : (
+        <ActionButton priority="secondary" icon={<CalendarDotIcon aria-hidden />} disabled={current} onClick={onToday} hint={todayHint}>
+          Aujourd’hui
+        </ActionButton>
+      )}
       <Group gap={2} wrap="nowrap">
-        <IconAction label={labels.previous} size="lg" onClick={onPrevious}>
+        <IconAction label={labels.previous} item={item} size={arrow} onClick={onPrevious}>
           <CaretLeftIcon aria-hidden />
         </IconAction>
         {children}
-        <IconAction label={labels.next} size="lg" disabled={last} onClick={onNext}>
+        <IconAction label={labels.next} item={item} size={arrow} disabled={last} onClick={onNext}>
           <CaretRightIcon aria-hidden />
         </IconAction>
       </Group>

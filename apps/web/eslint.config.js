@@ -54,9 +54,9 @@ const RESTRICTED_PATHS = [
   },
   {
     name: '@mantine/dates',
-    importNames: ['DatePickerInput', 'DateInput', 'DateTimePicker', 'MonthPickerInput', 'DatePicker'],
+    importNames: ['DatePickerInput', 'DateInput', 'DateTimePicker', 'MonthPickerInput', 'DatePicker', 'MonthPicker', 'YearPicker'],
     message:
-      'Utiliser DateField, DateTimeField, PeriodField ou MonthField (components/inputs) : « Aujourd’hui » et le jour mis en avant partout, une date et son heure dans un seul champ, une période dans un seul champ.',
+      'Utiliser DateField, DateTimeField, PeriodField ou MonthField (components/inputs) : « Aujourd’hui » et le jour mis en avant partout, une date et son heure dans un seul champ, une période dans un seul champ ; la période d’une navigation (PeriodNav) : PeriodPicker (components/page).',
   },
   {
     name: '@phosphor-icons/react',
@@ -1913,7 +1913,7 @@ export default defineConfig([
   { files: ['src/**/*.{ts,tsx}', 'test/**/*.{ts,tsx}'], ignores: ['src/app/router.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/page-imports': 'error' } },
   { files: ['src/features/*/pages/**/*.{ts,tsx}'], ignores: ['src/features/*/pages/**/*Page.tsx', 'src/features/*/pages/**/*.test.tsx'], plugins: { folders: FOLDERS_PLUGIN }, rules: { 'folders/only-pages': 'error' } },
   {
-    files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx'],
+    files: ['src/components/inputs/{DateField,DateTimeField,MonthField,PeriodField}.tsx', 'src/components/page/PeriodPicker.tsx'],
     rules: { 'no-restricted-imports': ['error', { paths: RESTRICTED_PATHS_DATE_BRICKS, patterns: SHARED_PATTERNS }] },
   },
   {

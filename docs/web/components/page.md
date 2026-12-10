@@ -48,7 +48,11 @@ Navigation entre jours, la même partout où une page montre un jour (« Ma jour
 
 ### `PeriodNav`
 
-Navigation entre périodes (agenda, graphique de la trésorerie, « Ma journée » par `DayNav`), la même partout : « Aujourd'hui » (`secondary`, désactivé si la période du jour est affichée), puis flèche précédente, la période affichée (nom ou sélecteur), flèche suivante (désactivée avec `last`). Props : `children`, `onPrevious`, `onNext`, `onToday`, `current`, `last`, `labels` (défaut « Période précédente » / « Période suivante »).
+Navigation entre périodes (agenda, graphique de la trésorerie, cartes des graphiques des tableaux de bord, « Ma journée » par `DayNav`), la même partout : « Aujourd'hui » (`secondary`, désactivé si la période du jour est affichée), puis flèche précédente, la période affichée (nom ou sélecteur), flèche suivante (désactivée avec `last`). Props : `children`, `onPrevious`, `onNext`, `onToday`, `current`, `last`, `labels` (défaut « Période précédente » / « Période suivante »), `todayHint` (infobulle de « Aujourd'hui » : ce vers quoi il revient), `compact` (dans une carte : « Aujourd'hui » en icône seule nommée par `todayHint`, flèches plus petites), `item` (élément dont la période change, un graphique : son nom dans les libellés cachés des boutons).
+
+### `PeriodPicker`
+
+Période affichée au milieu d'un `PeriodNav`, choisie depuis lui : son nom en petit bouton discret (« Choisir la période (…) ») qui ouvre un sélecteur de mois (un trimestre par l'un de ses mois), d'année ou de jour (aujourd'hui en heure de Paris mis en avant), fermé dès qu'une valeur est choisie. Props : `label`, `scale` (`month`, `quarter`, `year`, `day`), `day` (jour montré), `onChange(day)` (premier jour du mois ou de l'année choisis, ou le jour), `caption` (ce qu'est le jour choisi, au-dessus du sélecteur), `compact` (sans largeur minimale, nom coupé à 12rem et entier en infobulle), `item` (son nom dans le libellé caché : « Choisir la période de « X » (…) »). Utilisé par `TreasuryDashboard` (« Évolution du solde ») et `ChartPeriodNav` (tableaux de bord). Garde ESLint : `MonthPicker`, `YearPicker` et `DatePicker` de `@mantine/dates` importés ailleurs sont refusés (`no-restricted-imports`).
 
 ## Chiffres clés
 

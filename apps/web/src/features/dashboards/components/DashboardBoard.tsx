@@ -12,7 +12,7 @@ import { confirmDestructive } from '../../../components/dialogs/confirm-destruct
 import { openFormPanel } from '../../../components/panels/panels';
 import { Group, Paper, Stack, Text } from '@mantine/core';
 
-import { chartLabelSchema, dashboardLabelSchema, parseChartConfig, SECTION_SOURCES, type ChartSource, type DashboardSection } from '@ordo/shared';
+import { chartLabelSchema, dashboardLabelSchema, movableChartPeriod, parseChartConfig, SECTION_SOURCES, type ChartConfig, type ChartSource, type DashboardSection } from '@ordo/shared';
 import {
   ArrowBendUpRightIcon,
   ArrowsHorizontalIcon,
@@ -57,6 +57,7 @@ import { useChartData } from '../hooks/use-chart-data';
 import { ChartView } from './ChartView';
 import { TransferChartForm } from './TransferChartForm';
 import { countLabel } from '../lib/aggregate';
+import { ChartPeriodNav } from './ChartPeriodNav';
 import * as fmt from '../../../lib/format';
 import { countOf, countWith } from '../../../lib/text';
 import { openLabelForm } from '../../../components/dialogs/open-label-form';
@@ -118,13 +119,25 @@ interface ChartCardProps {
 /**
  * Chart of a dashboard, moved by its handle (drag and drop, or keyboard), with its actions: edit, duplicate,
  * width, order, move to another dashboard (general or
- * of a project), image and PDF exports, its data as CSV or PDF table, delete. On an archived dashboard: its exports only.
+ * of a project), image and PDF exports, its data as CSV or PDF table, delete. On an archived dashboard: its exports only, and its period may still be moved (a view, not a change).
+ * On a date axis (not a burndown, not the whole period), its period moves from the card (`ChartPeriodNav`), on screen
+ * only until the page is loaded again: the chart, its subtitle and its exports show the period moved to.
  * @param {ChartCardProps} props Component props.
  * @returns {JSX.Element} Card.
  */
 function ChartCard({ chart, index, count, scope, context, dashboardLabel, captures, onEdit, readOnly = false }: ChartCardProps) {
   const handle = useGridHandle();
-  const config = parseChartConfig(chart.config, SECTION_SOURCES[scope.section]);
+  const saved = useMemo(() => parseChartConfig(chart.config, SECTION_SOURCES[scope.section]), [chart.config, scope.section]);
+  const movable = movableChartPeriod(saved);
+  const [moved, setMoved] = useState<ChartConfig['period'] | null>(null);
+  // The period moved to is forgotten once the saved period changes (in the editor), or the chart no longer moves.
+  const [follows, setFollows] = useState({ period: saved.period, movable });
+  if (follows.period !== saved.period || follows.movable !== movable) {
+    setFollows({ period: saved.period, movable });
+    setMoved(null);
+  }
+  const period = movable && moved ? moved : saved.period;
+  const config = useMemo(() => (period === saved.period ? saved : { ...saved, period }), [saved, period]);
   const { data, isPending, error } = useChartData(config, scope, context);
   const { updateChart, duplicateChart, removeChart, moveChart } = useDashboardMutations();
   const queryClient = useQueryClient();
@@ -214,15 +227,19 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
       <Stack gap="sm">
         <Group justify="space-between" wrap="nowrap" align="flex-start">
           {!readOnly && handle && <DragHandle item={chart.label} {...handle} />}
-          <Stack gap={0} style={{ minWidth: 0, flex: 1 }}>
-            <Text fw={600} truncate>
-              {chart.label}
-            </Text>
-            <Text size="xs" c="dimmed" truncate>
-              {description}
-              {data && ` · ${countLabel(config, data.taskCount)}`}
-            </Text>
-          </Stack>
+          {/* On a narrow card, the period goes under the title (the title stays readable). */}
+          <Group gap="xs" wrap="wrap" align="flex-start" style={{ minWidth: 0, flex: 1 }}>
+            <Stack gap={0} style={{ minWidth: 'min(12rem, 100%)', flex: '1 1 12rem' }}>
+              <Text fw={600} truncate>
+                {chart.label}
+              </Text>
+              <Text size="xs" c="dimmed" truncate>
+                {description}
+                {data && ` · ${countLabel(config, data.taskCount)}`}
+              </Text>
+            </Stack>
+            {movable && <ChartPeriodNav chart={chart.label} saved={saved.period} shown={config.period} onChange={setMoved} />}
+          </Group>
           <ActionsMenu
             name={chart.label}
             loading={exporting}
