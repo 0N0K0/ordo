@@ -350,3 +350,61 @@ export async function deleteComment(id: string): Promise<Comment> {
   await deleteOrNotFound(prisma.comment.deleteMany({ where: { id } }), 'Commentaire');
   return comment;
 }
+
+/** Columns a GitHub sync writes on a task's comment: its text and its GitHub comment (id, last body synchronized, author). */
+export type SyncedCommentData = Pick<Prisma.CommentUpdateInput, 'body' | 'githubCommentId' | 'githubBody' | 'githubAuthor'>;
+
+/**
+ * Writes what a GitHub sync gives a task's comment, as given: the text is the one of GitHub or of Ordo already, the item
+ * is not checked (an archived task is synchronized as any other).
+ * @param {string} id Comment.
+ * @param {SyncedCommentData} data Columns to write.
+ * @returns {Promise<void>}
+ */
+export async function writeSyncedComment(id: string, data: SyncedCommentData): Promise<void> {
+  await prisma.comment.update({ where: { id }, data });
+}
+
+/**
+ * Deletes a task's comment deleted on GitHub (the item is not checked, as for `writeSyncedComment`).
+ * @param {string} id Comment.
+ * @returns {Promise<void>}
+ */
+export async function deleteSyncedComment(id: string): Promise<void> {
+  await prisma.comment.delete({ where: { id } });
+}
+
+/**
+ * Creates a task's comment copied from GitHub, with its date and its GitHub comment.
+ * @param {object} data Comment.
+ * @param {string} data.taskId Task.
+ * @param {string} data.body Text, as on GitHub.
+ * @param {Date} data.createdAt Date of the comment on GitHub.
+ * @param {string} data.githubCommentId GitHub comment.
+ * @param {string | null} data.githubAuthor Its author on GitHub.
+ * @returns {Promise<void>}
+ */
+export async function addSyncedComment(data: { taskId: string; body: string; createdAt: Date; githubCommentId: string; githubAuthor: string | null }): Promise<void> {
+  await prisma.comment.create({ data: { ...data, githubBody: data.body } });
+}
+
+/**
+ * Comments tasks with a text written by the app (a GitHub sync saying what it did): neither the text nor the tasks are
+ * checked. Not yet sent, so that it can go in a batch (`prisma.$transaction([...])`).
+ * @param {readonly string[]} taskIds Tasks.
+ * @param {string} body Text.
+ * @returns {Prisma.PrismaPromise<Prisma.BatchPayload>} Creation, not yet sent.
+ */
+export function addAppTaskComments(taskIds: readonly string[], body: string): Prisma.PrismaPromise<Prisma.BatchPayload> {
+  return prisma.comment.createMany({ data: taskIds.map((taskId) => ({ taskId, body })) });
+}
+
+/**
+ * Clears the GitHub link of comments (their GitHub comment and last body synchronized; their GitHub author kept). Not yet
+ * sent, so that it can go in a batch.
+ * @param {Prisma.CommentWhereInput} where Comments.
+ * @returns {Prisma.PrismaPromise<Prisma.BatchPayload>} Write, not yet sent.
+ */
+export function forgetGithubComments(where: Prisma.CommentWhereInput): Prisma.PrismaPromise<Prisma.BatchPayload> {
+  return prisma.comment.updateMany({ where, data: { githubCommentId: null, githubBody: null } });
+}

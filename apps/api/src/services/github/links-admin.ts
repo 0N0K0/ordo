@@ -10,6 +10,9 @@ import { assertActive } from '../core/archive';
 import { toJson } from '../core/json';
 import { givenColumns, patchGives } from '../core/patch';
 import { setGithubLogin } from '../people/contributors';
+import { forgetGithubComments } from '../core/comments';
+import { forgetSprintsGithubLinks } from '../tasks/sprints';
+import { writeTasksGithubLinks } from '../tasks/task-github';
 
 /**
  * Saves the personal access token after checking it on GitHub.
@@ -176,7 +179,7 @@ export async function saveGithubLink(projectId: string, input: GithubLinkInput):
   // Another board: the tasks of the previous one are no longer linked. Another iteration field: the sprints are paired
   // again with its iterations, by name. Either way, what the link knew of the iteration writes concerned the former field.
   if (current && current.githubProjectId !== data.githubProjectId) await forgetLinks(projectId);
-  else if (current && current.iterationFieldId !== input.iterationFieldId) await forgetSprintLinks([projectId, ...descendants]);
+  else if (current && current.iterationFieldId !== input.iterationFieldId) await forgetSprintsGithubLinks([projectId, ...descendants]);
   const forgotten = current && (current.githubProjectId !== data.githubProjectId || current.iterationFieldId !== input.iterationFieldId);
   return current
     ? prisma.githubProjectLink.update({ where: { projectId }, data: { ...data, ...(forgotten && FORGOTTEN_ITERATIONS) } })
@@ -259,7 +262,7 @@ export async function updateGithubLink(projectId: string, changes: Partial<Omit<
     ...givenColumns(switchColumns(input), given),
   };
   const forgotten = data.iterationFieldId !== undefined && data.iterationFieldId !== current.iterationFieldId;
-  if (forgotten) await forgetSprintLinks([projectId, ...descendants]);
+  if (forgotten) await forgetSprintsGithubLinks([projectId, ...descendants]);
   return prisma.githubProjectLink.update({ where: { projectId }, data: { ...data, ...(forgotten && FORGOTTEN_ITERATIONS) } });
 }
 
@@ -273,14 +276,11 @@ export async function updateGithubLink(projectId: string, changes: Partial<Omit<
 async function forgetLinks(projectId: string): Promise<void> {
   const tree = [projectId, ...(await relatives(projectId)).descendants];
   await prisma.$transaction([
-    prisma.task.updateMany({
-      where: { projectId: { in: tree } },
-      data: { githubItemId: null, githubContentId: null, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull },
-    }),
-    prisma.task.updateMany({ where: { projectId: { in: tree }, githubContentType: { not: REMOVED_FROM_BOARD } }, data: { githubContentType: null } }),
-    prisma.comment.updateMany({ where: { task: { is: { projectId: { in: tree } } } }, data: { githubCommentId: null, githubBody: null } }),
+    writeTasksGithubLinks({ projectId: { in: tree } }, { githubItemId: null, githubContentId: null, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull }),
+    writeTasksGithubLinks({ projectId: { in: tree }, githubContentType: { not: REMOVED_FROM_BOARD } }, { githubContentType: null }),
+    forgetGithubComments({ task: { is: { projectId: { in: tree } } } }),
   ]);
-  await forgetSprintLinks(tree);
+  await forgetSprintsGithubLinks(tree);
 }
 
 /**
@@ -292,15 +292,6 @@ async function forgetLinks(projectId: string): Promise<void> {
 export async function resumeGithubIterations(projectId: string): Promise<void> {
   await orNotFound(prisma.githubProjectLink.findUnique({ where: { projectId } }), 'Lien GitHub');
   await prisma.githubProjectLink.update({ where: { projectId }, data: { iterationWriteError: null } });
-}
-
-/**
- * Clears the iterations of the sprints of a project tree and their snapshots.
- * @param {string[]} tree Projects of the tree.
- * @returns {Promise<void>}
- */
-async function forgetSprintLinks(tree: string[]): Promise<void> {
-  await prisma.sprint.updateMany({ where: { projectId: { in: tree } }, data: { githubIterationId: null, githubSnapshot: Prisma.DbNull } });
 }
 
 /**

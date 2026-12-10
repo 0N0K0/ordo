@@ -420,21 +420,37 @@ const DOMAIN_WRITERS = {
   treasuryAllocation: 'treasury',
 };
 
+// services/github reads the tasks, their tags, their milestones and sprints and their comments, and writes them through
+// the services of their domain (services/tasks: task-github.ts, task-labels.ts, milestones.ts, sprints.ts;
+// services/core/comments.ts).
+const GITHUB_WRITES_THROUGH = {
+  task: 'tasks',
+  taskTag: 'tasks',
+  milestone: 'tasks',
+  sprint: 'tasks',
+  comment: 'core/comments.ts',
+};
+
 /** Domains that write one of the models of `DOMAIN_WRITERS`. */
 const WRITING_DOMAINS = [...new Set(Object.values(DOMAIN_WRITERS))];
+
+/**
+ * Rules refusing the writes of models, each sent to the service that writes it.
+ * @param {Record<string, string>} writers Model → its service, under services/.
+ * @returns {object[]} no-restricted-syntax rules.
+ */
+const writesRefused = (writers) =>
+  Object.entries(writers).map(([model, owner]) => ({
+    selector: `CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx)$/][callee.object.property.name='${model}']`,
+    message: `Appeler le service de son domaine, services/${owner} : une notion est écrite par les services de son domaine.`,
+  }));
 
 /**
  * Rules refusing the writes of the models of other domains than the file's.
  * @param {string | null} domain Domain of the file, or none (a domain that owns none of these models).
  * @returns {object[]} no-restricted-syntax rules.
  */
-const domainWritesOf = (domain) =>
-  Object.entries(DOMAIN_WRITERS)
-    .filter(([, owner]) => owner !== domain)
-    .map(([model, owner]) => ({
-      selector: `CallExpression[callee.property.name=/^(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert|delete|deleteMany)$/][callee.object.type='MemberExpression'][callee.object.object.name=/^(prisma|unscopedPrisma|tx)$/][callee.object.property.name='${model}']`,
-      message: `Appeler le service de son domaine, services/${owner} : une notion est écrite par les services de son domaine.`,
-    }));
+const domainWritesOf = (domain) => writesRefused(Object.fromEntries(Object.entries(DOMAIN_WRITERS).filter(([, owner]) => owner !== domain)));
 
 /**
  * Block of the services of a domain: the base rules and the refusal of the writes of the models of the others.
@@ -509,6 +525,11 @@ export default defineConfig([
   },
   domainWritesBlock(null),
   ...WRITING_DOMAINS.map(domainWritesBlock),
+  {
+    // services/github writes the tasks, their tags, milestones, sprints and comments through their domain.
+    files: ['src/services/github/**/*.ts'],
+    rules: { 'no-restricted-syntax': ['error', ...SHARED_SYNTAX_RULES, ...API_SYNTAX_RULES, ...domainWritesOf(null), ...writesRefused(GITHUB_WRITES_THROUGH)] },
+  },
   {
     // services/core writes no table of a domain: the domain gives the write of its rows (ArchiveWrite, PositionWrite,
     // CascadeRows, OccurrenceRowStore, SettingsListRows, LabelRows, TreeListRows, TreeItemRows, the deletion counted by

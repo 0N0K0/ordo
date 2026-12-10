@@ -98,3 +98,16 @@ export async function moveMilestone(id: string, index: number): Promise<void> {
   const milestone = await findEditableMilestone(id);
   await moveInList('milestone', (item, position) => prisma.milestone.update(atPosition(item, position)), id, index, { projectId: milestone.projectId });
 }
+
+/**
+ * Creates a milestone at the end of its project's list, with a label already cut to the rule of the milestones (the
+ * title of a GitHub milestone): neither the project nor the label is checked again.
+ * @param {string} projectId Project.
+ * @param {string} label Label.
+ * @returns {Promise<string>} Milestone id.
+ */
+export async function addMilestoneOfGithub(projectId: string, label: string): Promise<string> {
+  const position = await nextPositionIn('milestone', { projectId });
+  const { id } = await prisma.milestone.create({ data: { projectId, label, position }, select: { id: true } });
+  return id;
+}

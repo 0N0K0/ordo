@@ -39,7 +39,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Utilisateur, session, réglages de l’utilisateur
 
 - **Définition** : compte qui se connecte ; ses sessions, ses jetons envoyés par mail, ses compteurs de tentatives, ses réglages par espace.
-- **Où** : `User` (`services/account/account.ts`, créé par `createAccount` ; aussi écrit par `services/tasks/alarm-rings.ts`), `Session` (`services/account/sessions.ts`), `AuthToken` (`services/account/account.ts`), `RateLimit` (`auth/rate-limit.ts`), `UserWorkspaceSettings` (`services/calendar/my-day-settings.ts`).
+- **Où** : `User` (`services/account/account.ts`, créé par `createAccount` ; aussi écrit par `services/tasks/alarm-rings.ts`), `Session` (`services/account/sessions.ts`), `AuthToken` (`services/account/account.ts`), `RateLimit` (`auth/rate-limit.ts` : écrite par la bibliothèque `rate-limiter-flexible` elle-même, `RateLimiterPrisma`, sans `prisma.<modèle>.create…` que la garde `NO_WRITE_OUTSIDE_SERVICES` verrait ; seule exception à l'écriture par les services), `UserWorkspaceSettings` (`services/calendar/my-day-settings.ts`).
 - **Forme** : `User` : `username`, `email`, `passwordHash`, `ringSettings` JSON (sonnerie des alarmes). `UserWorkspaceSettings.myDay` JSON `{ tasks, routines, schedules, hiddenCalendarIds, hiddenScheduleIds, filters }` (lu par `readMyDaySettings`).
 - **Invariants** : `username` et `email` uniques dans l’application ; `tokenHash` unique ; une ligne de réglages par utilisateur et espace (`@@unique([workspaceId, userId])`) ; tout part avec l’utilisateur (cascade).
 - **Règles** : [Espaces de travail et accès](business-rules/cross-cutting/workspaces-and-access.md#compte-et-utilisateurs).
@@ -77,7 +77,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Commentaire
 
 - **Définition** : texte markdown écrit sur un élément ; ceux d’une tâche sont synchronisés avec GitHub.
-- **Où** : `Comment` (`services/core/comments.ts` ; son lien GitHub écrit par `services/github/sync.ts`).
+- **Où** : `Comment` (`services/core/comments.ts`, qui écrit aussi ce que la synchronisation GitHub lui donne : `writeSyncedComment`, `addSyncedComment`, `deleteSyncedComment`, `addAppTaskComments`, `forgetGithubComments` ; appelés par `services/github/sync.ts` et `links-admin.ts`).
 - **Forme** : `Comment.body` et une cible parmi `taskId`, `routineId`, `eventId`, `scheduleId`, `timeEntryId`, `shoppingListId`, `shoppingProductId`, `shoppingItemId`, `sheetItemId`, `stockItemId`, `documentId`, `importedDocumentId`, `catalogItemId`, `treasuryEntryId`, `budgetId`, `relationId`, `libraryDocumentId`, ou un mail par son en-tête Message-ID (`mailHeaderId`) ; `occurrenceDate` pour une occurrence d’une routine ou d’un évènement ; pour une tâche, son lien GitHub `githubCommentId`, `githubBody`, `githubAuthor`.
 - **Invariants** : exactement une cible (contrainte `Comment_one_target_check` : `num_nonnulls` des colonnes de cible, `mailHeaderId` compris, égal à 1) ; supprimer la cible supprime ses commentaires (cascade), sauf ceux d’un mail (`mailHeaderId` est un en-tête Message-ID, sans clé étrangère : le mail reste sur son serveur) ; `githubCommentId` unique ; lien GitHub vide sauf sur une tâche (contrainte `Comment_github_task_check`).
 - **Règles** : [Commentaires](business-rules/cross-cutting/comments.md).
@@ -111,7 +111,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Tâche
 
 - **Définition** : travail à faire, dans un projet ou non, en arbre (sous-tâches), fermée une fois faite ou annulée.
-- **Où** : `Task` (`services/tasks/tasks.ts` ; héritage : `task-inheritance.ts`, horaires : `task-hours.ts`, copie : `task-copy.ts`, import : `task-import.ts`) ; liens `TaskBlock` (« bloque ») et `TaskRelation` (« relative à ») dans `tasks.ts` ; historique des statuts `TaskStatusChange` (écrit par un déclencheur de la base).
+- **Où** : `Task` (`services/tasks/tasks.ts` ; héritage : `task-inheritance.ts`, horaires : `task-hours.ts`, copie : `task-copy.ts`, import : `task-import.ts`, colonnes GitHub et valeurs tirées de GitHub : `task-github.ts`, appelé par `services/github`) ; liens `TaskBlock` (« bloque ») et `TaskRelation` (« relative à ») dans `tasks.ts` ; historique des statuts `TaskStatusChange` (écrit par un déclencheur de la base).
 - **Forme** : `number` (numéro dans le projet), `label`, `description`, `projectId`, `parentId`, `statusId`, `priorityId`, `typeId`, `milestoneId`, `minDate` (« Ouverture »), `deadline` (« Échéance »), `startDate` / `endDate`, `effort`, `duration`, `closedAt` / `closeReason` (`COMPLETED` / `NOT_PLANNED`), `inheritedFields` (champs suivis de la parente) ; JSON `hours` `{ cases, exceptions }` (« Horaires »), `slotCondition` (condition de créneaux, groupes « et » / « ou »), `reminders` `[{ before, at }]`, `deadTimes` `[{ label, minutes, ringtone? }]`, `links` `[{ url, label }]`.
 - **Invariants** : numéro unique dans le projet (`@@unique([projectId, number])`, donné par le déclencheur `task_project_number`) ; une sous-tâche perd sa parente supprimée (`SetNull`) ; « bloque » est rangé `(blocker, blocked)`, « relative à » une fois par paire, la plus petite d’abord (`orderedPair` ; contrainte `TaskRelation_ordered_pair_check`, ordre des octets) ; une tâche ne se bloque pas et n’est pas relative à elle-même (contraintes `TaskBlock_not_self_check`, `TaskRelation_not_self_check`) ; un lien part avec l’une de ses tâches (cascade) ; une tâche fermée ne bloque plus. Exception voulue : l’historique des statuts (`TaskStatusChange.statusId`) garde l’identifiant du statut sans clé étrangère, encore là après la suppression du statut : c’est un historique, il dit ce qui a été, même quand ce statut n’existe plus.
 - **Règles** : [Tâches](business-rules/activities/tasks.md), [Automatisations des tâches](business-rules/activities/task-automations.md).
@@ -126,7 +126,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 ### Jalon, sprint
 
 - **Définition** : un **jalon** est une étape d’un projet, utilisable par les tâches de son arbre ; un **sprint** une période où sont planifiées des tâches de l’arbre du projet.
-- **Où** : `Milestone` (`services/tasks/milestones.ts`), `Sprint` (`services/tasks/sprints.ts`, itérations GitHub : `services/github/iterations.ts`).
+- **Où** : `Milestone` (`services/tasks/milestones.ts`), `Sprint` (`services/tasks/sprints.ts` ; les itérations GitHub sont lues et fusionnées par `services/github/iterations.ts`, qui écrit les sprints par `sprints.ts`).
 - **Forme** : jalon : `label`, `dueDate` ; sprint : `label`, `goal`, `startDate` / `endDate`.
 - **Invariants** : supprimés avec leur projet (cascade) ; un jalon supprimé est retiré de ses tâches.
 - **Règles** : [Tâches](business-rules/activities/tasks.md).

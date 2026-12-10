@@ -162,3 +162,45 @@ La commande `npm run tasks:import` importe un tableau aux colonnes fixes dans un
 
 1. Une opération de l’aperçu peut réaliser plusieurs prévisions, chacune proposée comme une ligne (montant et date de la prévision).
 2. L’import (`importStatement`) crée le mouvement de l’opération, puis réalise ces prévisions dans sa répartition (`realizeIntoSplit`), dans la même transaction.
+
+## Design et petits écrans
+
+### Besoin
+
+Les écrans s’utilisent sur un téléphone comme sur un grand écran : densité, panneaux latéraux et tableaux adaptés aux petits écrans, avec un travail de design d’ensemble mené à part.
+
+### Ce qui existe
+
+Les règles de mise en page (grille, points de rupture, densité) sont dans les règles de design ; les écrans actuels sont faits pour un grand écran et restent peu adaptés aux petits.
+
+### Ce qu’il faut changer
+
+Reprendre chaque écran selon les points de rupture et la densité : panneaux en plein écran sur un téléphone, tableaux repliés en cartes ou à colonnes réduites, en-têtes et barres d’outils compactes.
+
+## Clavier
+
+### Besoin
+
+Les actions fréquentes se font au clavier : raccourcis, recherche rapide accessible de partout, navigation dans les tableaux (flèches, Entrée, Échap, Espace).
+
+### Ce qui existe
+
+Aucun raccourci, aucune recherche rapide globale ; les tableaux se parcourent à la tabulation seulement.
+
+### Ce qu’il faut changer
+
+Une liste de raccourcis commune, une recherche rapide ouverte de partout, et la navigation aux flèches dans le tableau commun (`DataTable`).
+
+## Rédaction d’un mail dans une fenêtre flottante
+
+### Besoin
+
+Rédiger un mail comme dans une messagerie connue : une fenêtre de rédaction flottante en bas à droite, réductible, agrandissable, plusieurs à la fois, la boîte restant accessible derrière.
+
+### Ce qui existe
+
+La rédaction s’ouvre dans le panneau latéral, verrouillé pendant l’écriture (`use-mail-composer.tsx`).
+
+### Ce qu’il faut changer
+
+Une fenêtre de rédaction flottante propre aux mails, qui garde les brouillons en cours de chaque fenêtre ouverte.

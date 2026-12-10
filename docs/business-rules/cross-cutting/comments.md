@@ -93,7 +93,7 @@ Source : `placeLegacyComments` (`services/core/comments.ts`), `placeLegacyRoutin
 
 ## Commentaires de tâche et GitHub
 
-Source : `services/github/sync.ts` (`syncComments`), `forgetGithubComment` (`services/github/links.ts`, appelé par la mutation `deleteComment` avec le commentaire supprimé que rend `deleteComment` de `services/core/comments.ts`).
+Source : `services/github/sync.ts` (`syncComments`, qui écrit par `writeSyncedComment`, `addSyncedComment` et `deleteSyncedComment` de `services/core/comments.ts`), `forgetGithubComment` (`services/github/links.ts`, appelé par la mutation `deleteComment` avec le commentaire supprimé que rend `deleteComment` de `services/core/comments.ts`).
 
 - Pour une tâche liée à une issue GitHub, les commentaires sont synchronisés dans les deux sens : un nouveau commentaire de chaque côté est copié de l’autre ; un commentaire modifié est fusionné à trois voies contre son dernier corps synchronisé (`githubBody`), la modification la plus récente gagnant un conflit ; un commentaire supprimé d’un côté est supprimé de l’autre.
 - `githubAuthor` : auteur sur GitHub, enregistré pour tout commentaire synchronisé, le compte connecté compris (un commentaire publié depuis Ordo : le compte qui l’a publié) ; l’API ne le rend que quand ce n’est pas le compte connecté (ou le dernier connu, jeton oublié) (ses propres commentaires et ceux écrits dans Ordo n’affichent pas d’auteur). Voir [GitHub](github.md#commentaires-issues).

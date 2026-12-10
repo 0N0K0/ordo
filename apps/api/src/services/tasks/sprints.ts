@@ -1,6 +1,6 @@
 import { addDays, formatDay, groupBy, markdownSchema, parseDay, sprintSchema } from '@ordo/shared';
 import { prisma } from '../../db';
-import type { Sprint } from '../../generated/prisma/client';
+import { Prisma, type Sprint } from '../../generated/prisma/client';
 import { parseInput } from '../../graphql/errors';
 import { assertNotArchived, assertActive, assertParentsActive, refuseArchived } from '../core/archive';
 import { findOrNotFound, deleteOrNotFound } from '../core/lookup';
@@ -117,4 +117,73 @@ export async function sprintTaskStatuses(today: string): Promise<SprintTaskStatu
     }
   }
   return result;
+}
+
+/** GitHub columns of a sprint: its iteration and the snapshot of its last sync. */
+export type SprintGithubLink = Pick<Prisma.SprintUpdateManyMutationInput, 'githubIterationId' | 'githubSnapshot'>;
+
+/**
+ * Writes the GitHub link of a sprint (its iteration, its snapshot), keeping its last change: that write is no change of
+ * the sprint. Changed meanwhile by a user (its last change is no longer the one given), the sprint is not written when
+ * `required` is false, or written with the date of now.
+ * @param {Pick<Sprint, 'id' | 'updatedAt'>} sprint Sprint, as read by the caller.
+ * @param {SprintGithubLink} data GitHub link to write.
+ * @param {boolean} required Written even when the sprint changed meanwhile.
+ * @returns {Promise<Sprint | null>} Sprint written, or null when not written.
+ */
+export async function writeSprintGithubLink(sprint: Pick<Sprint, 'id' | 'updatedAt'>, data: SprintGithubLink, required: boolean): Promise<Sprint | null> {
+  const { count } = await prisma.sprint.updateMany({ where: { id: sprint.id, updatedAt: sprint.updatedAt }, data: { ...data, updatedAt: sprint.updatedAt } });
+  if (!count && !required) return null;
+  return count ? prisma.sprint.findUniqueOrThrow({ where: { id: sprint.id } }) : prisma.sprint.update({ where: { id: sprint.id }, data });
+}
+
+/**
+ * Clears the GitHub links of the sprints of projects (their iterations and snapshots).
+ * @param {string[]} projectIds Projects.
+ * @returns {Promise<void>}
+ */
+export async function forgetSprintsGithubLinks(projectIds: string[]): Promise<void> {
+  await prisma.sprint.updateMany({ where: { projectId: { in: projectIds } }, data: { githubIterationId: null, githubSnapshot: Prisma.DbNull } });
+}
+
+/**
+ * Writes the values a GitHub sync took from an iteration into its sprint, unless the sprint changed meanwhile (its last
+ * change is no longer the one given).
+ * @param {Pick<Sprint, 'id' | 'updatedAt'>} sprint Sprint, as read by the caller.
+ * @param {object} values Values taken.
+ * @param {string} values.label Label.
+ * @param {Date} values.startDate First day.
+ * @param {Date} values.endDate Last day.
+ * @returns {Promise<Sprint | null>} Sprint written, or null when it changed meanwhile.
+ */
+export async function writePulledSprintValues(sprint: Pick<Sprint, 'id' | 'updatedAt'>, values: { label: string; startDate: Date; endDate: Date }): Promise<Sprint | null> {
+  const { count } = await prisma.sprint.updateMany({ where: { id: sprint.id, updatedAt: sprint.updatedAt }, data: values });
+  return count ? prisma.sprint.findUniqueOrThrow({ where: { id: sprint.id } }) : null;
+}
+
+/**
+ * Creates the sprint of an iteration read by a GitHub sync, with its GitHub link (its values as GitHub gives them).
+ * @param {object} data Sprint.
+ * @param {string} data.projectId Project.
+ * @param {string} data.label Label.
+ * @param {Date} data.startDate First day.
+ * @param {Date} data.endDate Last day.
+ * @param {string} data.githubIterationId Iteration.
+ * @param {Prisma.InputJsonValue} data.githubSnapshot Snapshot of the iteration.
+ * @returns {Promise<Sprint>} Sprint created.
+ */
+export function createSprintOfIteration(data: { projectId: string; label: string; startDate: Date; endDate: Date; githubIterationId: string; githubSnapshot: Prisma.InputJsonValue }): Promise<Sprint> {
+  return prisma.sprint.create({ data });
+}
+
+/**
+ * Merges a sprint into another one: its tasks join the other sprint, then it is deleted.
+ * @param {string} fromId Sprint merged (deleted).
+ * @param {string} intoId Sprint kept.
+ * @returns {Promise<void>}
+ */
+export async function mergeSprintInto(fromId: string, intoId: string): Promise<void> {
+  const tasks = await prisma.task.findMany({ where: { sprints: { some: { id: fromId } } }, select: { id: true } });
+  if (tasks.length) await prisma.sprint.update({ where: { id: intoId }, data: { tasks: { connect: tasks } } });
+  await prisma.sprint.delete({ where: { id: fromId } });
 }

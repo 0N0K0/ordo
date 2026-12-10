@@ -76,6 +76,10 @@ import { toJson } from '../core/json';
 import { parisToday } from '../../today';
 import { adoptedTaskFields, effectiveTaskOf, freezeTaskInheritance, loadTaskInheritance } from '../tasks/task-inheritance';
 import { automated } from '../tasks/task-automation-engine';
+import { setTaskNumber, writePulledTaskValues, writeTaskGithubLink, writeTasksGithubLinks, type TaskGithubLink } from '../tasks/task-github';
+import { TASK_TAG_ROWS } from '../tasks/task-labels';
+import { addMilestoneOfGithub } from '../tasks/milestones';
+import { addAppTaskComments, addSyncedComment, deleteSyncedComment, forgetGithubComments, writeSyncedComment } from '../core/comments';
 
 interface SyncSummary {
   /** Tasks created from items, and items created from tasks. */
@@ -427,7 +431,7 @@ async function pullData(values: SyncFields, task: SyncedTask, maps: Maps, item: 
       if (!tag) {
         const label = item.labels.find((entry) => nameKey(entry.name) === key);
         const position = await nextPositionIn('taskTag');
-        tag = await prisma.taskTag.create({ data: { label: clipText(label?.name ?? key), color: DEFAULT_LABEL_COLOR, position } });
+        tag = await TASK_TAG_ROWS.insertOne({ label: clipText(label?.name ?? key), color: DEFAULT_LABEL_COLOR, position });
         tags.push(tag);
       }
       ids.push(tag.id);
@@ -469,8 +473,7 @@ async function milestoneOf(projectId: string, title: string, maps: Maps): Promis
   const cut = clipText(title);
   const found = await prisma.milestone.findFirst({ where: { projectId, label: cut }, select: { id: true } });
   if (found) return found.id;
-  const position = await nextPositionIn('milestone', { projectId });
-  const { id } = await prisma.milestone.create({ data: { projectId, label: cut, position }, select: { id: true } });
+  const id = await addMilestoneOfGithub(projectId, cut);
   maps.milestoneLabel.set(id, cut);
   return id;
 }
@@ -490,9 +493,9 @@ async function matchIssueNumber(taskId: string, number: number): Promise<boolean
   if (holder?.githubContentType === 'ISSUE' && holder.githubNumber === number) return false;
   if (holder) {
     const { _max } = await prisma.task.aggregate({ where: { projectId: task.projectId }, _max: { number: true } });
-    await prisma.task.update({ where: { id: holder.id }, data: { number: Math.max(_max.number ?? 0, number) + 1 } });
+    await setTaskNumber(holder.id, Math.max(_max.number ?? 0, number) + 1);
   }
-  await prisma.task.update({ where: { id: task.id }, data: { number } });
+  await setTaskNumber(task.id, number);
   return true;
 }
 
@@ -664,42 +667,33 @@ async function syncComments(token: string, taskId: string, item: RemoteItem, log
       // A comment of another account whose issue was forgotten, or whose project was unlinked or linked to another board, stays in Ordo only.
       if (!commentToPublish(comment, login)) continue;
       const id = await addIssueComment(token, item.contentId, comment.body);
-      await prisma.comment.update({ where: { id: comment.id }, data: { githubCommentId: id, githubBody: comment.body, githubAuthor: login || null } });
+      await writeSyncedComment(comment.id, { githubCommentId: id, githubBody: comment.body, githubAuthor: login || null });
       changes += 1;
       continue;
     }
     const theirs = remote.get(comment.githubCommentId);
     remote.delete(comment.githubCommentId);
     if (!theirs) {
-      await prisma.comment.delete({ where: { id: comment.id } });
+      await deleteSyncedComment(comment.id);
       changes += 1;
       continue;
     }
     // A comment synchronized before its author was recorded (the account connected then) takes it from GitHub.
-    if (!comment.githubAuthor && theirs.author) await prisma.comment.update({ where: { id: comment.id }, data: { githubAuthor: theirs.author } });
+    if (!comment.githubAuthor && theirs.author) await writeSyncedComment(comment.id, { githubAuthor: theirs.author });
     if (comment.body === theirs.body) {
-      if (comment.githubBody !== theirs.body) await prisma.comment.update({ where: { id: comment.id }, data: { githubBody: theirs.body } });
+      if (comment.githubBody !== theirs.body) await writeSyncedComment(comment.id, { githubBody: theirs.body });
       continue;
     }
     const pull = comment.body === comment.githubBody || (theirs.body !== comment.githubBody && !changedAfter(comment.updatedAt, theirs.updatedAt));
-    if (pull) await prisma.comment.update({ where: { id: comment.id }, data: { body: theirs.body, githubBody: theirs.body } });
+    if (pull) await writeSyncedComment(comment.id, { body: theirs.body, githubBody: theirs.body });
     else {
       await updateIssueComment(token, theirs.id, comment.body);
-      await prisma.comment.update({ where: { id: comment.id }, data: { githubBody: comment.body } });
+      await writeSyncedComment(comment.id, { githubBody: comment.body });
     }
     changes += 1;
   }
   for (const comment of remote.values()) {
-    await prisma.comment.create({
-      data: {
-        taskId,
-        body: comment.body,
-        createdAt: new Date(comment.createdAt),
-        githubCommentId: comment.id,
-        githubBody: comment.body,
-        githubAuthor: comment.author,
-      },
-    });
+    await addSyncedComment({ taskId, body: comment.body, createdAt: new Date(comment.createdAt), githubCommentId: comment.id, githubAuthor: comment.author });
     changes += 1;
   }
   return changes;
@@ -761,13 +755,13 @@ const running = new Map<string, Promise<void>>();
  * are cleared (what is given marks what follows: no content left, sent again as a new task; or off the board). The
  * comments of others keep their author: they stay in Ordo only, never published under the account connected.
  * @param {string} taskId Task.
- * @param {Prisma.TaskUpdateInput} mark Content id and type to write.
+ * @param {Pick<TaskGithubLink, 'githubContentId' | 'githubContentType'>} mark Content id and type to write.
  * @returns {Promise<void>}
  */
-async function forgetIssue(taskId: string, mark: Prisma.TaskUpdateInput): Promise<void> {
+async function forgetIssue(taskId: string, mark: Pick<TaskGithubLink, 'githubContentId' | 'githubContentType'>): Promise<void> {
   await prisma.$transaction([
-    prisma.task.update({ where: { id: taskId }, data: { ...mark, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull } }),
-    prisma.comment.updateMany({ where: { taskId }, data: { githubCommentId: null, githubBody: null } }),
+    writeTaskGithubLink(taskId, { ...mark, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull }),
+    forgetGithubComments({ taskId }),
   ]);
 }
 
@@ -858,14 +852,11 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
         if (holder) {
           console.warn('Synchronisation GitHub : issue déjà liée à une autre tâche.', { taskId: task.id, holderId: holder.id });
           await forgetIssue(task.id, { githubContentId: null, githubContentType: REMOVED_FROM_BOARD });
-          await prisma.comment.create({ data: { taskId: task.id, body: alreadyLinkedComment(parisToday()) } });
+          await addAppTaskComments([task.id], alreadyLinkedComment(parisToday()));
           return;
         }
         // Its own last change kept: linking it again is not a change of the task (the merge compares the dates).
-        await prisma.task.update({
-          where: { id: task.id },
-          data: { githubItemId: itemId, githubSnapshot: toJson(readdedItemSnapshot(task.githubSnapshot as SyncFields | null, link, issueFieldIds)), updatedAt: task.updatedAt },
-        });
+        await writeTaskGithubLink(task.id, { githubItemId: itemId, githubSnapshot: toJson(readdedItemSnapshot(task.githubSnapshot as SyncFields | null, link, issueFieldIds)), updatedAt: task.updatedAt });
         readded.add(task.id);
         summary.pushedNew += 1;
       }, failedTask(task.id));
@@ -886,12 +877,12 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
       for (const id of [...roots, ...goneIds.filter((id) => !roots.includes(id))]) await setTaskArchived(id, true);
       const body = removedFromBoardComment(parisToday());
       await prisma.$transaction([
-        prisma.task.updateMany({
-          where: { id: { in: goneIds } },
-          data: { githubItemId: null, githubContentId: null, githubContentType: REMOVED_FROM_BOARD, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull },
-        }),
-        prisma.comment.updateMany({ where: { taskId: { in: goneIds } }, data: { githubCommentId: null, githubBody: null } }),
-        prisma.comment.createMany({ data: goneIds.map((taskId) => ({ taskId, body })) }),
+        writeTasksGithubLinks(
+          { id: { in: goneIds } },
+          { githubItemId: null, githubContentId: null, githubContentType: REMOVED_FROM_BOARD, githubUrl: null, githubNumber: null, githubSnapshot: Prisma.DbNull },
+        ),
+        forgetGithubComments({ taskId: { in: goneIds } }),
+        addAppTaskComments(goneIds, body),
       ]);
       summary.unlinked = gone.length;
     }
@@ -903,16 +894,13 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
     for (const item of items.filter((entry) => created.has(entry.itemId))) {
       const task = await createTask({ label: clipText(item.title) || `Item GitHub ${item.number ?? ''}`.trim(), projectId });
       // Empty snapshot except the title: every GitHub value is new, so it is pulled.
-      await prisma.task.update({
-        where: { id: task.id },
-        data: {
-          githubItemId: item.itemId,
-          githubContentId: item.contentId,
-          githubContentType: item.type,
-          githubUrl: item.url,
-          githubNumber: item.number,
-          githubSnapshot: { title: task.label, body: '', archived: false, assignees: [], labels: [], parent: null, closed: false, status: null, priority: null, iteration: null, start: null, end: null, effort: null },
-        },
+      await writeTaskGithubLink(task.id, {
+        githubItemId: item.itemId,
+        githubContentId: item.contentId,
+        githubContentType: item.type,
+        githubUrl: item.url,
+        githubNumber: item.number,
+        githubSnapshot: { title: task.label, body: '', archived: false, assignees: [], labels: [], parent: null, closed: false, status: null, priority: null, iteration: null, start: null, end: null, effort: null },
       });
       summary.pulledNew += 1;
     }
@@ -1010,15 +998,12 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
         const pulledData = await pullData(acceptedValues(result.pull, task), task, maps, item);
         // A parent pulled but refused by Ordo is not written: nothing follows from it.
         const parentPulled = 'parent' in pulledData;
-        await prisma.task.update({
-          where: { id: task.id },
-          data: { ...pulledData, githubContentId: item.contentId, githubContentType: item.type, githubUrl: item.url, githubNumber: item.number },
-        });
+        await writePulledTaskValues(task.id, { ...pulledData, githubContentId: item.contentId, githubContentType: item.type, githubUrl: item.url, githubNumber: item.number });
         // Archived or restored on the board: archived or restored in Ordo, with the usual cascade, on the lineage the
         // parent pulled just gave it (its sub-tasks follow in this pass, the ancestors it restores at the next sync).
         // Before the snapshot is written: a failure leaves the last one, and the next sync takes the archive again.
         if ('archived' in result.pull) await setTaskArchived(task.id, result.pull.archived === true);
-        await prisma.task.update({ where: { id: task.id }, data: { githubSnapshot: toJson(result.snapshot) } });
+        await writeTaskGithubLink(task.id, { githubSnapshot: toJson(result.snapshot) });
         // Placed under a parent of another project of the tree: one inheriting its project follows it.
         if (parentPulled) await followParentProjects([task.id]);
         // A value its sub-tasks may inherit changed: they go by the new one when their turn comes.
@@ -1062,9 +1047,13 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
         // Linked at once, with what the item has now: a failure of the pushes below leaves the pair to the next sync
         // (merged as a first sync for the values not sent), never an item sent twice.
         const onItem: SyncFields = { title: task.label, body: task.description ?? '', archived: false, ...(link.syncAssignees && { assignees: assigneeLogins(task, maps) }), ...(created.type === 'ISSUE' && { closed: false }) };
-        await prisma.task.update({
-          where: { id: task.id },
-          data: { githubItemId: created.itemId, githubContentId: created.contentId, githubContentType: created.type, githubUrl: created.url, githubNumber: created.number, githubSnapshot: toJson(onItem) },
+        await writeTaskGithubLink(task.id, {
+          githubItemId: created.itemId,
+          githubContentId: created.contentId,
+          githubContentType: created.type,
+          githubUrl: created.url,
+          githubNumber: created.number,
+          githubSnapshot: toJson(onItem),
         });
         // A parent sent in this same run is known now.
         const parent = task.parentId ? await prisma.task.findUnique({ where: { id: task.parentId }, select: { githubContentId: true, githubContentType: true } }) : null;
@@ -1096,7 +1085,7 @@ async function runGithubSync(projectId: string, send: ReadonlySet<string> = new 
         await pushTrackedTime(token, link, item, task, maps.issueFields);
         // Values that could not be sent are seen as GitHub's (empty), so they are not sent again.
         const snapshot = Object.fromEntries(Object.entries(local).map(([key, value]) => [key, isUnmapped(value, 'ordo') ? null : value]));
-        await prisma.task.update({ where: { id: task.id }, data: { githubSnapshot: toJson(snapshot) } });
+        await writeTaskGithubLink(task.id, { githubSnapshot: toJson(snapshot) });
         if (created.number !== null && (await matchIssueNumber(task.id, created.number))) summary.renumbered += 1;
         if (type === 'ISSUE') summary.comments += await syncComments(token, task.id, item, login);
         summary.pushedNew += 1;
