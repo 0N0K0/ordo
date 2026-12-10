@@ -1,4 +1,4 @@
-import { isTimeDimension, type ChartConfig } from '@ordo/shared';
+import { isTimeDimension, SECTION_SOURCES, type ChartConfig, type ChartSource, type DashboardSection } from '@ordo/shared';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { DIMENSION_LABELS, measureLabel, periodLabel } from './aggregate';
 
@@ -15,6 +15,20 @@ export const SOURCE_LABELS: Record<ChartConfig['source'], string> = {
   documents: 'Facturation',
   treasury: 'Trésorerie',
 };
+
+/**
+ * Sources offered for a chart or one of its data sets: the only one of its section, or every one (no invoicing in a
+ * personal workspace, unless it is the one already chosen).
+ * @param {DashboardSection} section Section of the dashboard.
+ * @param {boolean} perso Personal workspace.
+ * @param {ChartSource} current Source chosen.
+ * @returns {ChartSource[]} Sources.
+ */
+export function offeredSources(section: DashboardSection, perso: boolean, current: ChartSource): ChartSource[] {
+  const only = SECTION_SOURCES[section];
+  if (only) return [only];
+  return (Object.keys(SOURCE_LABELS) as ChartSource[]).filter((source) => !perso || source !== 'documents' || source === current);
+}
 
 /**
  * What a chart shows, in words (subtitle of the charts and exports).

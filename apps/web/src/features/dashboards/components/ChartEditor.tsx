@@ -14,6 +14,9 @@ import {
   chartConfigSchema,
   chartFormSchema,
   defaultChartConfig,
+  parseChartConfig,
+  SECTION_SOURCES,
+  type DashboardSection,
   isTimeDimension,
   issueMessage,
   SCALE_LABELS,
@@ -27,10 +30,11 @@ import {
   type ChartSource,
 } from '@ordo/shared';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
-import { calendarParts, countLabel, DIMENSION_LABELS, measureLabel, NEW_CHART_LABELS, parseConfig, periodLabel } from '../lib/aggregate';
+import { calendarParts, countLabel, DIMENSION_LABELS, measureLabel, NEW_CHART_LABELS, periodLabel } from '../lib/aggregate';
 import { CalendarPeriodPicker } from './CalendarPeriodPicker';
-import { useDashboardMutations, useDashboards, type DashboardChart } from '../api';
-import { useChartData, type ChartScope } from '../hooks/use-chart-data';
+import { useDashboardMutations, useDashboards, type DashboardChart, type DashboardsScope } from '../api';
+import { useChartData } from '../hooks/use-chart-data';
+import { offeredSources, SOURCE_LABELS } from '../lib/chart-data';
 import { ChartView } from './ChartView';
 import { DatasetsEditor } from './DatasetsEditor';
 import { SourceFilters } from './SourceFilters';
@@ -53,8 +57,8 @@ interface ChartEditorProps {
   chart?: DashboardChart;
   /** Source of a new chart. */
   source: ChartSource;
-  /** Scope of the dashboard. */
-  scope: ChartScope;
+  /** Scope of the dashboard: its section (the sources it takes) and project. */
+  scope: DashboardsScope;
   context: TaskContext;
   onDone: () => void;
 }
@@ -66,10 +70,11 @@ type ChartValues = Omit<ChartFormValues, 'config'> & { config: ChartConfig };
  * Values of the editor of a chart. Invoicing and treasury charts follow a calendar month, quarter or year (an older
  * rolling period becomes the current year).
  * @param {DashboardChart} chart Chart.
+ * @param {DashboardSection} section Section of its dashboard (the default configuration of a stored one that no longer validates).
  * @returns {ChartValues} Values.
  */
-function chartValues(chart: DashboardChart): ChartValues {
-  const config = parseConfig(chart.config);
+function chartValues(chart: DashboardChart, section: DashboardSection): ChartValues {
+  const config = parseChartConfig(chart.config, SECTION_SOURCES[section]);
   const { scale, anchor } = calendarParts(config.period);
   return { label: chart.label, config: config.source !== 'tasks' ? { ...config, period: `${scale}:${anchor}` as ChartConfig['period'] } : config, wide: chart.wide };
 }
@@ -87,21 +92,21 @@ function chartValues(chart: DashboardChart): ChartValues {
 export function ChartEditor({ dashboardId, chart, source: newSource, scope, context, onDone }: ChartEditorProps) {
   // No invoicing in a personal workspace.
   const { perso } = useActiveWorkspace();
-  const { data: dashboards } = useDashboards(scope.projectId);
+  const { data: dashboards } = useDashboards(scope);
   const dashboard = dashboards?.find((item) => item.id === dashboardId);
   const current = chart && (dashboard?.charts.find((item) => item.id === chart.id) ?? chart);
   const readOnly = Boolean(dashboard?.archived);
   const { createChart, updateChart } = useDashboardMutations();
   // Renamed from its menu, in the side panel: the default title follows the source until it is renamed.
   const base = useAppForm<ChartValues>({
-    initialValues: chart ? chartValues(chart) : { label: NEW_CHART_LABELS[newSource], config: defaultChartConfig(newSource), wide: false },
+    initialValues: chart ? chartValues(chart, scope.section) : { label: NEW_CHART_LABELS[newSource], config: defaultChartConfig(newSource), wide: false },
     schema: chartFormSchema,
   });
   const { form, saving, commit } = useFieldSave(base, {
     // The field changed only (its configuration as validated).
     save: chart ? ({ config, ...changes }) => updateChart.mutateAsync({ id: chart.id, input: { ...changes, ...(config !== undefined && { config: chartConfigSchema.parse(config) }) } }) : null,
     schema: chartFormSchema,
-    saved: current && chartValues(current),
+    saved: current && chartValues(current, scope.section),
     // The configuration holds texts too: saved on leaving them (see `change`).
     onBlur: ['config'],
     readOnly,
@@ -119,6 +124,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
     if (!typing) commit(['config']);
   };
   const source = config.source;
+  const sources = offeredSources(scope.section, perso, source);
   const burndown = config.type === 'burndown';
   const time = isTimeDimension(config.dimension);
   // The balance of the treasury: its cash at each date, not a sum of movements.
@@ -165,9 +171,11 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
         <Fieldset variant="unstyled" disabled={readOnly} p={0} m={0}>
           <Stack gap="sm">
             {chart && !readOnly && <SaveStatus saving={saving} />}
+            {/* A treasury or accounting dashboard: its own source only, not offered. */}
+            {sources.length > 1 && (
             <SegmentedControl
               fullWidth
-              data={[{ value: 'tasks', label: 'Tâches' }, ...(perso && source !== 'documents' ? [] : [{ value: 'documents', label: 'Facturation' }]), { value: 'treasury', label: 'Trésorerie' }]}
+              data={sources.map((value) => ({ value, label: SOURCE_LABELS[value] }))}
               value={source}
               // Another source starts from its own defaults (axes and measures differ).
               onChange={(value) => {
@@ -180,6 +188,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
                 commit(['config', 'label']);
               }}
             />
+            )}
             <Select
               label="Type"
               allowDeselect={false}
@@ -322,7 +331,7 @@ export function ChartEditor({ dashboardId, chart, source: newSource, scope, cont
             {!burndown && config.type !== 'donut' && !treasuryBalance && (
               <>
                 <Divider label="Jeux de données et comparaisons" labelPosition="left" />
-                <DatasetsEditor config={config} change={change} context={context} />
+                <DatasetsEditor config={config} change={change} context={context} section={scope.section} />
               </>
             )}
             {!validation.success && <ErrorAlert p="xs">{issueMessage(validation.error)}</ErrorAlert>}

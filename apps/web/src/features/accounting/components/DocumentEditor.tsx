@@ -95,7 +95,7 @@ import { formRange } from '../../../components/inputs/date-range';
 import { PeriodField } from '../../../components/inputs/PeriodField';
 import { DetailHeader } from '../../../components/page/DetailHeader';
 import { ActionButton } from '../../../components/actions/ActionButton';
-import { documentPath, PAGES } from '../../../app/pages';
+import { documentPath, documentsTabPath, PAGES } from '../../../app/pages';
 
 type FormValues = AccountingDocumentInput & Record<string, unknown>;
 
@@ -255,7 +255,7 @@ function Editor({ document }: { document: AccountingDocument }) {
     confirmDestructive({
       title: 'Supprimer le brouillon',
       risks: 'Ce brouillon sera supprimé définitivement avec ses pièces jointes.',
-      run: () => mutations.remove.mutateAsync(document.id).then(() => navigate(PAGES.accounting.path)),
+      run: () => mutations.remove.mutateAsync(document.id).then(() => navigate(documentsTabPath(document.type))),
       done: 'Brouillon supprimé.',
     });
   };
@@ -350,7 +350,7 @@ function Editor({ document }: { document: AccountingDocument }) {
   return (
     <Stack gap="md">
       <DetailHeader
-        back={{ to: PAGES.accounting.path, label: PAGES.accounting.label }}
+        back={{ to: documentsTabPath(document.type), label: PAGES.accounting.label }}
         order={1}
         title={isTemplate ? 'Modèle de facture récurrente' : documentTitle(document)}
         badges={
@@ -835,7 +835,7 @@ export function DocumentEditor({ id }: { id: string }) {
   const { data: document, isPending, error } = useAccountingDocument(id);
   if (isPending) return <DetailSkeleton fields={6} />;
   if (error) return <ErrorAlert>{error.message}</ErrorAlert>;
-  if (!document) return <DetailNotFound what="Ce document" backTo={PAGES.accounting.path} backLabel={PAGES.accounting.label} />;
+  if (!document) return <DetailNotFound what="Ce document" backTo={documentsTabPath()} backLabel={PAGES.accounting.label} />;
   // A validated document is shown again, read only.
   return <Editor key={`${document.id}-${document.status}`} document={document} />;
 }

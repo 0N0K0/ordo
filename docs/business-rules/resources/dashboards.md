@@ -4,7 +4,7 @@ Règles appliquées aux tableaux de bord et à leurs graphiques : validation de 
 
 ## Modèle
 
-- `Dashboard` : `label`, `projectId` (null : tableau général), `position`, `archivedAt`, `workspaceId`. Supprimé en cascade avec son projet ou son espace.
+- `Dashboard` : `label`, `section` (`GENERAL` par défaut, `TREASURY`, `ACCOUNTING` : voir [Sections](#sections)), `projectId` (null : tableau sans projet), `position`, `archivedAt`, `workspaceId`. Un tableau de la trésorerie ou de la facturation n’a pas de projet (contrainte de la base `Dashboard_section_project_check`). Supprimé en cascade avec son projet ou son espace.
 - `DashboardChart` : `dashboardId`, `label`, `config` (JSON validé par `chartConfigSchema`), `wide` (demi ou pleine largeur, faux par défaut), `position`. Supprimé en cascade avec son tableau.
 - Chaque ligne appartient à l’espace actif ([Espaces et accès](../cross-cutting/workspaces-and-access.md)).
 
@@ -22,13 +22,27 @@ Source : `packages/shared/src/dashboards/dashboards.ts`, `packages/shared/src/co
 
 Les libellés de tableaux ne sont pas uniques : deux tableaux peuvent porter le même nom (voir [Nommage](../cross-cutting/naming.md)).
 
+## Sections
+
+Source : `packages/shared/src/dashboards/dashboards.ts` (`DASHBOARD_SECTIONS`, `SECTION_SOURCES`, `sectionChartIssue`), `apps/api/src/services/dashboards/dashboards.ts`.
+
+| Section      | Où                                                                 | Sources des graphiques (jeux de données compris) | Projet           |
+| ------------ | ------------------------------------------------------------------ | ------------------------------------------------ | ---------------- |
+| `GENERAL`    | Page « Tableaux de bord » et onglet « Vue d’ensemble » des projets | toutes                                           | aucun ou un seul |
+| `TREASURY`   | Onglet « Tableau de bord » de la page Trésorerie                   | `treasury` seulement                             | jamais           |
+| `ACCOUNTING` | Onglet « Tableau de bord » de la page Facturation                  | `documents` seulement                            | jamais           |
+
+- Un graphique dont la source, ou celle d’un de ses jeux de données, n’est pas celle de la section est refusé (sous le champ `config`) à la création, à la modification de sa configuration, à la duplication et au transfert : « Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie. », « Un tableau de bord de la facturation ne montre que des graphiques de facturation. »
+- La section `ACCOUNTING` n’existe pas dans un espace PERSO : la création d’un tableau de cette section, et tout changement d’un tableau ou d’un graphique de cette section (création, modification, duplication, déplacement, suppression d’un graphique, transfert vers elle), sont refusés (`requirePro`, « Indisponible dans un espace personnel (facturation). »), comme la source `documents` n’y est pas proposée.
+- Un tableau de la trésorerie ou de la facturation avec un projet est refusé : « Un tableau de bord de la trésorerie ou de la facturation n’a pas de projet. »
+
 ## Tableaux
 
 Source : `apps/api/src/services/dashboards/dashboards.ts`.
 
-- **Portée** : la requête `dashboards(projectId)` renvoie les tableaux d’un projet, ou les tableaux généraux quand `projectId` est absent, triés par position.
-- **Création** (`createDashboard`) : le projet, s’il est donné, doit exister (« Projet introuvable. ») et ne pas être archivé (« Élément archivé : restaurez-le pour le modifier. »). Le tableau va à la fin de la liste de sa portée (`nextPositionIn('dashboard', { projectId })`).
-- **Renommer / déplacer** (`renameDashboard`, `moveDashboard`) : tableau existant (« Tableau de bord introuvable. »), non archivé, et son projet non archivé (« Élément archivé : restaurez-le pour le modifier. » : les tableaux d’un projet archivé sont en lecture seule avec lui, comme ses ressources). Le déplacement réordonne parmi les tableaux de la même portée ([Ordre](../cross-cutting/ordering.md)).
+- **Portée** : la requête `dashboards(section, projectId)` renvoie les tableaux d’une section (`GENERAL` par défaut) : ceux d’un projet, ou ceux sans projet quand `projectId` est absent, triés par position. La page « Tableaux de bord » et les projets ne montrent donc jamais les tableaux de la trésorerie ni de la facturation.
+- **Création** (`createDashboard`, section `GENERAL` par défaut) : le projet, s’il est donné, doit exister (« Projet introuvable. ») et ne pas être archivé (« Élément archivé : restaurez-le pour le modifier. »). Le tableau va à la fin de la liste de sa section et de son projet (`nextPositionIn('dashboard', { section, projectId })`).
+- **Renommer / déplacer** (`renameDashboard`, `moveDashboard`) : tableau existant (« Tableau de bord introuvable. »), non archivé, et son projet non archivé (« Élément archivé : restaurez-le pour le modifier. » : les tableaux d’un projet archivé sont en lecture seule avec lui, comme ses ressources). Le déplacement réordonne parmi les tableaux de la même section et du même projet ([Ordre](../cross-cutting/ordering.md)).
 - **Archivage** : par la mutation générique `setArchived` (kind `DASHBOARD`), refusé pour un tableau d’un projet archivé (archivage comme restauration). Un tableau archivé est en lecture seule, ses graphiques avec lui ([Archivage](../cross-cutting/archiving.md)).
 - **Suppression** (`deleteDashboard`) : définitive, avec ses graphiques (cascade). Elle reste permise pour un tableau archivé (règle commune, voir [Archivage](../cross-cutting/archiving.md#archiver-ou-supprimer)), pas pour un tableau d’un projet archivé (un sous-élément d’un élément archivé ne se supprime pas). Erreur « Tableau de bord introuvable. » s’il n’existe pas.
 
@@ -39,10 +53,10 @@ Source : `apps/api/src/services/dashboards/dashboards.ts`.
 - **Position** : un nouveau graphique va à la fin du tableau. Le déplacement réordonne dans le tableau.
 - **Duplication** (`duplicateChart`) : même libellé, même configuration et même largeur, placée juste après l’original.
 - **Transfert** (`transferChart`) vers un autre tableau :
-  - un tableau donné (non archivé, d’un projet non archivé) ; ou bien le premier tableau non archivé d’un projet (ou des tableaux généraux sans projet), **créé sous le nom « Tableau de bord »** s’il n’y en a pas ; le projet cible doit exister et ne pas être archivé ;
+  - un tableau donné (non archivé, d’un projet non archivé), dont la section prend toutes les sources du graphique (voir [Sections](#sections)) ; ou bien le premier tableau général non archivé d’un projet (ou des tableaux généraux sans projet), **créé sous le nom « Tableau de bord »** (section `GENERAL`) s’il n’y en a pas ; le projet cible doit exister et ne pas être archivé ;
   - si la cible est le tableau actuel, rien ne change ;
   - le graphique va à la fin du tableau cible ; ses données suivent ensuite la portée du nouveau tableau.
-- Une configuration enregistrée qui ne valide plus (après une évolution du schéma) est lue avec la configuration par défaut côté web (`parseConfig`).
+- Une configuration enregistrée qui ne valide plus (après une évolution du schéma) est lue avec la configuration par défaut de la source de sa section : tâches pour un tableau général, trésorerie ou facturation pour ceux de ces sections (`parseChartConfig`, côté web et pour le contrôle de section d’un transfert).
 
 ## Configuration d’un graphique (`chartConfigSchema`)
 

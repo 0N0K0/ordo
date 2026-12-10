@@ -19,9 +19,10 @@ features/treasury/
     SplitMoveDialogs.tsx      StatementForm.tsx       StatementImport.tsx
     SupportingDocumentsSelect.tsx
     TeamPanel.tsx             TreasuryEntryPanel.tsx  TreasuryItemForms.tsx
+    TreasuryDashboard.tsx
     entry-cells.tsx           entry-links.tsx
   hooks/
-    use-shown-accounts.ts
+    use-shown-accounts.ts     use-receivables.ts
     use-delete-entries.ts     use-link-candidates.ts  use-settings-items.tsx
     use-split-moves.tsx       use-pointing.tsx        use-team-conversion.tsx
   lib/
@@ -31,7 +32,7 @@ features/treasury/
     open-forecast-exceptions.tsx                      open-treasury-entry.tsx
     realizations.ts           split-moves.ts          compensation.ts
     payers.ts                 pointing.ts
-    open-compensation.tsx     team-conversion.ts
+    open-compensation.tsx     team-conversion.ts      receivables.ts
 ```
 
 ## api
@@ -93,11 +94,9 @@ Internes : `pointItems` (la requête de `point`), `writeChangedEntry`, `tellUnpo
 
 | Élément                                     | Rôle                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `TreasuryPage` (export)                     | Page `/treasury` (route dans `app/router.tsx`) : en-tête (avec « Nouveau compte » sans compte ; sinon le sélecteur « Compte », `itemSelectProps` des comptes de `useShownAccounts` (`shownItems` : dans leur couleur, aussi pour l’environnement des mouvements et les panneaux), paramètre d’URL `account` lu par `chosenAccountId`, gardé au changement d’onglet), état vide sans compte, 4 tuiles (2 en PERSO ; squelette au premier chargement ; tuiles et graphique estompés par `Refreshing` tant que ce sont les données d’avant, `isPlaceholderData` ; le solde de chaque compte sous « Solde aujourd’hui », `AccountBalanceLines`), graphique « Évolution du solde » (`BalanceChart`, `PeriodNav`, sélecteur mois / année, échelle), onglets `PageTabs` (`forecast`, `entries`, `budgets`, `loans`), « Nouveau mouvement » + « Nouvelle prévision » (un seul bouton, `newEntry`) dans la barre des tableaux « Prévisionnel » et « Mouvements » (`bar.actions`, `EntriesPanel` `actions`) et barre de paramètres `PageSettings` avec `SettingsPanel`. Contient la table du prévisionnel : vue `treasury-forecast`, résumé de groupe « +entrées · −sorties » (`forecastTotals`, écrit par `inOutSummary`), édition en place et en masse des prévisions (chaque entrée une fois), lignes dépliées (`EntryLinesTable`), actions de ligne (une occurrence d’une facture récurrente : `useRecurringOccurrenceMenu` de la facturation, la récurrente lue dans `useRecurringInvoices`) et de sélection. |
+| `TreasuryPage` (export)                     | Page `/treasury` (route dans `app/router.tsx`) : en-tête (avec « Nouveau compte » sans compte ; sinon le sélecteur « Compte », `itemSelectProps` des comptes de `useShownAccounts` (`shownItems` : dans leur couleur, aussi pour l’environnement des mouvements et les panneaux), paramètre d’URL `account` lu par `chosenAccountId`, gardé au changement d’onglet), état vide sans compte, onglets `PageTabs` (`dashboard` par défaut : `TreasuryDashboard` ; `forecast`, `entries`, `budgets`, `loans`), « Nouveau mouvement » + « Nouvelle prévision » (un seul bouton, `newEntry`) dans la barre des tableaux « Prévisionnel » et « Mouvements » (`bar.actions`, `EntriesPanel` `actions`) et barre de paramètres `PageSettings` avec `SettingsPanel`. Contient la table du prévisionnel (`useTreasuryProjection` sur `defaultProjectionPeriod` : la même requête que le tableau de bord à son ouverture) : vue `treasury-forecast`, résumé de groupe « +entrées · −sorties » (`forecastTotals`, écrit par `inOutSummary`), édition en place et en masse des prévisions (chaque entrée une fois), lignes dépliées (`EntryLinesTable`), actions de ligne (une occurrence d’une facture récurrente : `useRecurringOccurrenceMenu` de la facturation, la récurrente lue dans `useRecurringInvoices`) et de sélection. |
 | `NO_ACCOUNTS`                               | Liste vide stable.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `RealizeForm` | Dans `components/RealizeForm.tsx`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `AmountTile({ label, value, hint, color, details, loading })` | Tuile de chiffre (`StatTile`), orange si négatif ; `details` sous l’indice ; `loading` : squelette.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `AccountBalanceLines({ balances })` | Solde de chaque compte, l’un sous l’autre (`StackedValues`) : pastille de sa couleur (couleur CSS de `useShownAccounts`), libellé, solde (orange si négatif). |
 | `ACCOUNT_PARAM` | Paramètre d’URL du compte choisi (`account`). |
 | `Dialog`                                    | Formulaire ouvert : mouvement (nouveau, modifié, copié) ou réalisation.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `TREASURY_TABS`                             | Onglets de la page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -117,9 +116,16 @@ Fonctions internes de `TreasuryPage` : `forecastOf` (mouvement d’une ligne), `
 
 - `BadgeAccountSetting` : section « Badge du menu » des paramètres, champ « Compte du badge » (`AccountSelectField`, compte du rôle `navBadge` lu par `accountWithRole`, vide : « Tous les comptes », `setBadgeAccount`, toast « Compte du badge enregistré. ») ; rien sans compte ouvert. Utilisé par `SettingsPanel`.
 
+### `components/TreasuryDashboard.tsx`
+
+| Élément | Rôle |
+| ------- | ---- |
+| `TreasuryDashboard({ accounts, accountId, colors })` (export) | Onglet « Tableau de bord » de `TreasuryPage` : 4 tuiles `AmountTile` (2 en PERSO ; squelette au premier chargement ; tuiles et graphique estompés par `Refreshing` tant que ce sont les données d’avant, `isPlaceholderData` ; le solde de chaque compte sous « Solde aujourd’hui » ; « À encaisser » et « En retard » par `receivablesOf`), section « Évolution du solde » (`BalanceChart`, `PeriodNav`, sélecteur mois / année, échelle ; période gardée tant que l’onglet est ouvert, demandée par `projectionPeriod`), puis `DashboardBoard section="TREASURY" title="Trésorerie"`. |
+| `AccountBalanceLines({ balances })` | Solde de chaque compte, l’un sous l’autre (`StackedValues`) : pastille de sa couleur (couleur CSS de `useShownAccounts`), libellé, solde (orange si négatif). |
+
 ### `components/BalanceChart.tsx`
 
-- `BalanceChart({ series, accounts?, labels?, from, last })` : graphique « Évolution du solde » (`AreaChart` Mantine en escalier, ligne rouge à 0), ses courbes faites par `balanceChart` : « Réel » puis « Prévu », ou, avec `accounts`, une courbe par compte et le « Total » plus épais (`areaProps`), aucune remplie, chacune affichée ou masquée par sa puce (`Chip.Group`, « Courbes affichées ») ; toutes masquées : `EmptyState` à la hauteur du graphique (`CHART_HEIGHT`). Infobulle `ChartTooltip` avec une valeur par courbe (`oneValuePerCurve`). Utilisé par `TreasuryPage`.
+- `BalanceChart({ series, accounts?, labels?, from, last })` : graphique « Évolution du solde » (`AreaChart` Mantine en escalier, ligne rouge à 0), ses courbes faites par `balanceChart` : « Réel » puis « Prévu », ou, avec `accounts`, une courbe par compte et le « Total » plus épais (`areaProps`), aucune remplie, chacune affichée ou masquée par sa puce (`Chip.Group`, « Courbes affichées ») ; toutes masquées : `EmptyState` à la hauteur du graphique (`CHART_HEIGHT`). Infobulle `ChartTooltip` avec une valeur par courbe (`oneValuePerCurve`). Utilisé par `TreasuryDashboard`.
 
 ### `components/AccountsSettings.tsx`
 
@@ -290,6 +296,10 @@ Internes : `LostOnMove` (« Perdus (une ligne n’en a pas) : » et la liste), `
 
 ## hooks
 
+### `hooks/use-receivables.ts`
+
+- `useReceivables()` : `receivablesOf` de tous les comptes ouverts, sur la projection demandée comme la page Trésorerie à son ouverture (`defaultProjectionPeriod`, `perAccount`), avec `isPending`. Utilisé par `AccountingDashboard` (facturation).
+
 ### `hooks/use-shown-accounts.ts`
 
 - `useShownAccounts()` : les comptes (`useTreasuryAccounts`), chacun avec sa couleur de partout en `shownColor` (`accountColors` avec le thème, `withAccountColors` ; `color` reste celle enregistrée), et la couleur de chacun (`colors`) ; `isPending`. Seul appelant de `accountColors` (garde eslint). `TreasuryPage`, `AccountsSettings`, `AccountSelectField`, `EntryForm`, `PaymentForm` (facturation).
@@ -342,6 +352,15 @@ Définitions de listes de paramètres et créateurs à la volée. Les quatre lis
 Internes : `AccountExtra`, `MethodExtra`, `CounterpartyExtra`, `COUNTERPARTY_FORM_SCHEMA` (nom dans le champ libellé), `Creator`. Utilisés par `AccountsSettings`, `TreasuryItemForms`, `SettingsPanel`, `EntryForm`, `EntryLinesTable`, `BudgetsPanel`.
 
 ## lib
+
+### `lib/receivables.ts`
+
+| Export | Rôle |
+| ------ | ---- |
+| `Receivables` | `receivable` (à encaisser), `late` (mouvements attendus en retard), `lateTotal`. |
+| `receivablesOf(items)` | Sommes à encaisser des mouvements attendus de la projection : « À encaisser » (montants positifs des `INVOICE` et `IMPORTED`), « En retard » (en retard, positifs, hors `FORECAST`). Utilisé par `TreasuryDashboard` et `useReceivables`. |
+| `projectionPeriod(scale, first, today)` | Période demandée à la projection pour un mois, un trimestre ou une année affichés : `from` (premier jour), `last` (dernier jour), `until` (le dernier jour ou un an après aujourd’hui, le plus tard). Utilisé par `TreasuryDashboard`. |
+| `defaultProjectionPeriod(today)` | La période par défaut : le mois courant. Utilisé par `TreasuryPage` (onglet « Prévisionnel ») et `useReceivables`, pour lire la même requête que le tableau de bord. |
 
 ### `lib/account-balances.ts`
 

@@ -21,7 +21,7 @@ Tuiles cliquables (2 colonnes sur téléphone, 3 ensuite, 6 en grand écran — 
 | « Temps cette semaine »    | temps suivi depuis le début de la semaine         | « Aujourd’hui : … »                                         | « Chronos »                                    |
 | « Mails non lus »          | non lus des boîtes de réception, « — » sans boîte | « Boîte de réception » ou « Aucune boîte configurée »       | « Mails »                                      |
 | « À encaisser » (PRO)      | reste dû des factures                             | « X en retard » ou « Rien en retard »                       | factures en retard (`/accounting?tab=overdue`) |
-| « Devis en attente » (PRO) | nombre de devis envoyés sans réponse              | « X HT »                                                    | « Facturation »                                |
+| « Devis en attente » (PRO) | nombre de devis envoyés sans réponse              | « X HT »                                                    | onglet « Devis » de la facturation (`PENDING_QUOTES_PATH`, `/accounting?tab=QUOTE`) |
 | « Trésorerie »             | solde du jour                                     | « Dans 30 jours : … » (orange si négatif)                    | « Trésorerie »                                 |
 
 ### Cartes

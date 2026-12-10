@@ -16,7 +16,7 @@ import { HOME_ROWS, HomeList, HomeRow } from './HomeList';
 import { balanceIn30Days, IN_30_DAYS, dayLabel, type BillingSummary } from '../lib/home-data';
 import * as fmt from '../../../lib/format';
 import { countOf } from '../../../lib/text';
-import { documentPath, OVERDUE_INVOICES_PATH, PAGES } from '../../../app/pages';
+import { documentPath, OVERDUE_INVOICES_PATH, PAGES, PENDING_QUOTES_PATH } from '../../../app/pages';
 import { unarchived } from '../../../lib/archive';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
 import { SignedAmount } from '../../../components/money/SignedAmount';
@@ -75,7 +75,7 @@ export function BillingCard({ summary, today }: { summary: BillingSummary | null
  */
 export function QuotesCard({ summary, today }: { summary: BillingSummary | null; today: string }) {
   return (
-    <HomeCard title="Devis en attente" icon={<FileTextIcon aria-hidden />} to={PAGES.accounting.path} loading={!summary}>
+    <HomeCard title="Devis en attente" icon={<FileTextIcon aria-hidden />} to={PENDING_QUOTES_PATH} loading={!summary}>
       {summary && summary.pendingQuotes.length === 0 && <EmptyState compact icon={<CheckCircleIcon aria-hidden />} message="Aucun devis en attente de réponse." />}
       {summary && summary.pendingQuotes.length > 0 && (
         <HomeList

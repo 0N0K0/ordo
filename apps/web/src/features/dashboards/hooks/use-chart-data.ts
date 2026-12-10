@@ -10,27 +10,21 @@ import { useTaskColumns } from '../../tasks/hooks/use-task-columns';
 import type { TaskContext } from '../../tasks/hooks/use-task-context';
 import { useTreasuryAccounts, useTreasuryEntries, useTreasuryProjection, useTreasurySettings } from '../../treasury/api';
 import { periodRange, type ChartData } from '../lib/aggregate';
-import { sprintTaskKey, useSprintTaskStatuses } from '../api';
+import { sprintTaskKey, useSprintTaskStatuses, type DashboardsScope } from '../api';
 import { datasetParts, mergeDatasets } from '../lib/datasets';
 import { documentChartData, treasuryChartData } from '../lib/finance-records';
 import { taskChartData, type SprintView } from '../lib/task-records';
-
-/** Scope of a dashboard: every record, or those of a project tree. */
-export interface ChartScope {
-  /** Project of the dashboard (its tree), or null. */
-  projectId: string | null;
-}
 
 /**
  * Data of a chart: each of its data sets from its source (tasks: its filter on top of the dashboard scope;
  * accounting documents or treasury movements: of the project tree for a project dashboard), joined on the
  * axis with their comparisons when there are several.
  * @param {ChartConfig} config Configuration.
- * @param {ChartScope} scope Scope of the dashboard.
+ * @param {DashboardsScope} scope Scope of the dashboard: every record, or those of a project tree.
  * @param {TaskContext | null} context Task context.
  * @returns {{ data: ChartData | null, isPending: boolean, error: Error | null }} Data.
  */
-export function useChartData(config: ChartConfig, scope: ChartScope, context: TaskContext | null) {
+export function useChartData(config: ChartConfig, scope: DashboardsScope, context: TaskContext | null) {
   const today = parisToday();
   // The week of the workspace, the same object while its days stay the same (the data are not computed again).
   const { start: weekStart, end: weekEnd } = currentWeek();

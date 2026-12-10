@@ -255,6 +255,43 @@ export const chartConfigSchema = z
   });
 export type ChartConfig = z.infer<typeof chartConfigSchema>;
 
+/**
+ * Where a dashboard is shown: the general dashboards (page « Tableaux de bord » and the projects), the tab
+ * « Tableau de bord » of the treasury page, or the one of the accounting documents page.
+ */
+export const DASHBOARD_SECTIONS = ['GENERAL', 'TREASURY', 'ACCOUNTING'] as const;
+export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
+
+/** Only source of the charts of a section (their data sets too); null: every source. */
+export const SECTION_SOURCES: Record<DashboardSection, ChartSource | null> = { GENERAL: null, TREASURY: 'treasury', ACCOUNTING: 'documents' };
+
+/** Refusal of a chart whose source a section does not show. */
+const SECTION_SOURCE_MESSAGES: Record<DashboardSection, string> = {
+  GENERAL: '',
+  TREASURY: 'Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie.',
+  ACCOUNTING: 'Un tableau de bord de la facturation ne montre que des graphiques de facturation.',
+};
+
+/**
+ * Sources of a chart: its own and those of its data sets.
+ * @param {{ source: ChartSource, datasets: { source: ChartSource }[] }} config Configuration of the chart.
+ * @returns {ChartSource[]} Sources, each once.
+ */
+export function chartSources(config: { source: ChartSource; datasets: readonly { source: ChartSource }[] }): ChartSource[] {
+  return [...new Set([config.source, ...config.datasets.map((dataset) => dataset.source)])];
+}
+
+/**
+ * Why a section refuses a chart: one of its sources (its own or that of a data set) is not the source of the section.
+ * @param {DashboardSection} section Section of the dashboard.
+ * @param {{ source: ChartSource, datasets: { source: ChartSource }[] }} config Configuration of the chart.
+ * @returns {string | null} Message, null when the section takes it.
+ */
+export function sectionChartIssue(section: DashboardSection, config: { source: ChartSource; datasets: readonly { source: ChartSource }[] }): string | null {
+  const only = SECTION_SOURCES[section];
+  return only && chartSources(config).some((source) => source !== only) ? SECTION_SOURCE_MESSAGES[section] : null;
+}
+
 export const chartLabelSchema = requiredText();
 export const dashboardLabelSchema = requiredText();
 
@@ -286,4 +323,16 @@ export function defaultChartConfig(source: ChartSource = 'tasks'): ChartConfig {
   }
   if (source === 'treasury') return chartConfigSchema.parse({ source, type: 'bar', dimension: 'date', bucket: 'month', period: 'year:0', measure: 'amount', series: 'direction' });
   return chartConfigSchema.parse({ type: 'bar', dimension: 'createdAt', filter: emptyTableFilter() });
+}
+
+/**
+ * Stored configuration of a chart, or the default one of a source when it no longer validates: that of the section
+ * of its dashboard (`SECTION_SOURCES`), tasks for a general one.
+ * @param {unknown} config Stored configuration.
+ * @param {ChartSource | null} [fallback] Source of the configuration read when it no longer validates (null: tasks). Optional. Default = tasks.
+ * @returns {ChartConfig} Configuration.
+ */
+export function parseChartConfig(config: unknown, fallback: ChartSource | null = null): ChartConfig {
+  const result = chartConfigSchema.safeParse(config);
+  return result.success ? result.data : defaultChartConfig(fallback ?? 'tasks');
 }

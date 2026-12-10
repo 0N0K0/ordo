@@ -282,10 +282,10 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ### Tableau de bord, graphique
 
-- **Définition** : tableau de graphiques, général ou d’un arbre de projets ; chaque graphique lit une source de données.
+- **Définition** : tableau de graphiques, général (sans projet ou d’un arbre de projets), de la trésorerie ou de la facturation ; chaque graphique lit une source de données.
 - **Où** : `Dashboard`, `DashboardChart` (`services/dashboards/dashboards.ts`).
-- **Forme** : graphique : `label`, `wide`, `config` JSON (type, axes, mesure, séries, filtres ; schéma de `@ordo/shared`, `dashboards`).
-- **Invariants** : les graphiques partent avec leur tableau, le tableau avec son projet (cascade).
+- **Forme** : tableau : `label`, `section` (enum `DashboardSection` : `GENERAL` par défaut, `TREASURY`, `ACCOUNTING`), `projectId`, `position` ; graphique : `label`, `wide`, `config` JSON (type, axes, mesure, séries, filtres ; schéma de `@ordo/shared`, `dashboards`).
+- **Invariants** : les graphiques partent avec leur tableau, le tableau avec son projet (cascade) ; un tableau de la trésorerie ou de la facturation n’a pas de projet (contrainte `Dashboard_section_project_check`) ; ses graphiques n’ont que la source de sa section (service) ; l’ordre est par section et projet.
 - **Règles** : [Tableaux de bord](business-rules/resources/dashboards.md).
 
 ### Bibliothèque

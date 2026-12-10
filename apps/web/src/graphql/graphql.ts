@@ -593,6 +593,12 @@ export type DashboardChartPatch = {
   wide?: boolean | null | undefined;
 };
 
+/** Where a dashboard is shown: general (page and projects), treasury page (treasury charts only), accounting documents page (invoicing charts only). */
+export type DashboardSection =
+  | 'ACCOUNTING'
+  | 'GENERAL'
+  | 'TREASURY';
+
 export type DeadTimeInput = {
   label: string;
   /** 1 to 1 440. */
@@ -3488,15 +3494,17 @@ export type SprintTaskStatusesQuery = { sprintTaskStatuses: Array<{ sprintId: st
 export type DashboardChartFieldsFragment = { id: string, dashboardId: string, label: string, config: unknown, wide: boolean, position: number };
 
 export type DashboardsQueryVariables = Exact<{
+  section: DashboardSection;
   projectId?: string | number | null | undefined;
 }>;
 
 
-export type DashboardsQuery = { dashboards: Array<{ id: string, projectId: string | null, archived: boolean, label: string, position: number, charts: Array<{ id: string, dashboardId: string, label: string, config: unknown, wide: boolean, position: number }> }> };
+export type DashboardsQuery = { dashboards: Array<{ id: string, projectId: string | null, section: DashboardSection, archived: boolean, label: string, position: number, charts: Array<{ id: string, dashboardId: string, label: string, config: unknown, wide: boolean, position: number }> }> };
 
 export type CreateDashboardMutationVariables = Exact<{
   label: string;
   projectId?: string | number | null | undefined;
+  section: DashboardSection;
 }>;
 
 
@@ -9825,10 +9833,11 @@ export const SprintTaskStatusesDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<SprintTaskStatusesQuery, SprintTaskStatusesQueryVariables>;
 export const DashboardsDocument = new TypedDocumentString(`
-    query Dashboards($projectId: ID) {
-  dashboards(projectId: $projectId) {
+    query Dashboards($section: DashboardSection!, $projectId: ID) {
+  dashboards(section: $section, projectId: $projectId) {
     id
     projectId
+    section
     archived
     label
     position
@@ -9846,8 +9855,8 @@ export const DashboardsDocument = new TypedDocumentString(`
   position
 }`) as unknown as TypedDocumentString<DashboardsQuery, DashboardsQueryVariables>;
 export const CreateDashboardDocument = new TypedDocumentString(`
-    mutation CreateDashboard($label: String!, $projectId: ID) {
-  createDashboard(label: $label, projectId: $projectId)
+    mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {
+  createDashboard(label: $label, projectId: $projectId, section: $section)
 }
     `) as unknown as TypedDocumentString<CreateDashboardMutation, CreateDashboardMutationVariables>;
 export const RenameDashboardDocument = new TypedDocumentString(`

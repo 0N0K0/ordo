@@ -243,6 +243,7 @@ Seuls les comptes comptés sont pris en compte.
 - `payerName` : client ou tiers du mouvement, client du document (ou nom de client saisi sur un importé).
 - `archived` : le mouvement ou le document est archivé ; il compte quand même (argent réel) ; écran : voir [Actions du prévisionnel](../../features/finances/treasury.md#actions-du-prévisionnel).
 - Tri : par date attendue, puis montant décroissant.
+- Sommes à encaisser (`receivablesOf`, `apps/web/src/features/treasury/lib/receivables.ts`), lues sur ces mouvements : « À encaisser » = somme des montants positifs des `INVOICE` et `IMPORTED` ; « En retard » = les mouvements attendus en retard de montant positif, hors `FORECAST`. Les tuiles du tableau de bord de la trésorerie (compte choisi) et de celui de la facturation (tous les comptes, sur la période par défaut : `useReceivables`) les montrent.
 
 ### Solde et courbe
 

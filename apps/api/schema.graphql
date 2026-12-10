@@ -1452,7 +1452,9 @@ input CountdownInput {
   workspaceId: ID
 }
 
-"""Dashboard of charts on the tasks, global or of a project tree."""
+"""
+Dashboard of charts: general (of a project tree, or without project), of the treasury or of the accounting.
+"""
 type Dashboard {
   """Archived: hidden by default, read only."""
   archived: Boolean!
@@ -1461,6 +1463,7 @@ type Dashboard {
   label: String!
   position: Int!
   projectId: ID
+  section: DashboardSection!
 }
 
 type DashboardChart {
@@ -1484,6 +1487,15 @@ input DashboardChartPatch {
   config: JSON
   label: String
   wide: Boolean
+}
+
+"""
+Where a dashboard is shown: general (page and projects), treasury page (treasury charts only), accounting documents page (invoicing charts only).
+"""
+enum DashboardSection {
+  ACCOUNTING
+  GENERAL
+  TREASURY
 }
 
 """Calendar date, YYYY-MM-DD."""
@@ -2750,7 +2762,11 @@ type Mutation {
     confirmLoss: Boolean
     input: ContributorInput!
   ): Contributor!
-  createDashboard(label: String!, projectId: ID): ID!
+
+  """
+  Creates a dashboard at the end of its section (general by default); a treasury or accounting one has no project.
+  """
+  createDashboard(label: String!, projectId: ID, section: DashboardSection = GENERAL): ID!
   createDashboardChart(dashboardId: ID!, input: DashboardChartInput!): ID!
 
   """
@@ -3664,7 +3680,7 @@ type Mutation {
   testPushSubscription(id: ID!): Boolean!
 
   """
-  Moves a chart to another dashboard (or to the first one of a project, created if needed); returns that dashboard.
+  Moves a chart to another dashboard whose section takes its sources (or to the first general one of a project, created if needed); returns that dashboard.
   """
   transferDashboardChart(dashboardId: ID, id: ID!, projectId: ID): ID!
 
@@ -4437,8 +4453,10 @@ type Query {
   """
   currentWorkspaceId: ID!
 
-  """Dashboards of a project, or the global ones."""
-  dashboards(projectId: ID): [Dashboard!]!
+  """
+  Dashboards of a section (general by default): of a project, or those without project.
+  """
+  dashboards(projectId: ID, section: DashboardSection = GENERAL): [Dashboard!]!
 
   """
   Final deposit invoices of a client not deducted in full yet (the deductions of `documentId` left out).

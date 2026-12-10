@@ -32,6 +32,11 @@ Voir aussi : [Fonctionnalités : tableaux de bord](../../features/resources/dash
 | `chartFormSchema` / `ChartFormValues`                                  | Graphique dans son éditeur : `label` (`chartLabelSchema`), `config` (`chartConfigSchema`), `wide` (pleine largeur).                                                                                                                               |
 | `dashboardLabelSchema`                                                 | Libellé de tableau de bord : requis, 250.                                                                                                                                                                                                         |
 | `defaultChartConfig(source = 'tasks')`                                 | Nouveau graphique : tâches créées par semaine (barres) ; documents : CA HT facturé par mois sur l'année en cours (factures, acomptes, avoirs) ; trésorerie : montants par mois de l'année en cours, séries par sens.                              |
+| `parseChartConfig(config, fallback?)` | Configuration enregistrée validée par `chartConfigSchema`, ou `defaultChartConfig(fallback)` si elle ne valide plus (`fallback` : la source de la section, `SECTION_SOURCES[section]` ; null ou absente : tâches) (cartes et éditeur web, contrôle de section d’un transfert côté API). |
+| `DASHBOARD_SECTIONS` / `DashboardSection` | Section d’un tableau : `GENERAL` (page et projets), `TREASURY` (page Trésorerie), `ACCOUNTING` (page Facturation). |
+| `SECTION_SOURCES` | Seule source des graphiques d’une section (`treasury`, `documents`), `null` pour `GENERAL` (toutes). |
+| `chartSources(config)` | Sources d’un graphique : la sienne et celles de ses jeux de données, chacune une fois. |
+| `sectionChartIssue(section, config)` | Refus d’un graphique qu’une section ne montre pas (« Un tableau de bord de la trésorerie ne montre que des graphiques de trésorerie. », « … de la facturation ne montre que des graphiques de facturation. »), ou `null`. |
 
 Champs et mesures par source :
 

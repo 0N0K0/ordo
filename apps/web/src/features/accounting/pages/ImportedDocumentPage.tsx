@@ -26,7 +26,7 @@ import { MarkdownView } from '../../../components/markdown/MarkdownView';
 import { Comments } from '../../comments/components/Comments';
 import { DetailHeader } from '../../../components/page/DetailHeader';
 import { ActionButton } from '../../../components/actions/ActionButton';
-import { PAGES } from '../../../app/pages';
+import { documentsTabPath, PAGES } from '../../../app/pages';
 
 /**
  * Page of a document issued before Ordo: its file shown in place (a PDF or an image, like the documents made in
@@ -43,7 +43,7 @@ export function ImportedDocumentPage() {
   if (isLoading) {
     return <DetailSkeleton fields={6} />;
   }
-  if (!document) return <DetailNotFound what="Ce document" backTo={PAGES.accounting.path} backLabel={PAGES.accounting.label} />;
+  if (!document) return <DetailNotFound what="Ce document" backTo={documentsTabPath()} backLabel={PAGES.accounting.label} />;
 
   const kind = document.fileUrl ? viewableKind({ url: document.fileUrl, filename: document.filename, mimeType: document.fileMimeType }) : null;
   const money = (amount: number) => fmt.money(amount, document.currency);
@@ -59,7 +59,7 @@ export function ImportedDocumentPage() {
   return (
     <Stack gap="md">
       <DetailHeader
-        back={{ to: PAGES.accounting.path, label: PAGES.accounting.label }}
+        back={{ to: documentsTabPath(document.type), label: PAGES.accounting.label }}
         order={1}
         title={documentTitle(document)}
         badges={

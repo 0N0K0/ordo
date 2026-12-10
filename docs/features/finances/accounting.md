@@ -12,13 +12,13 @@ Ce que l’utilisateur peut faire dans la facturation : devis, factures, facture
 
 | Page             | Adresse                                         | Contenu                                                                                                                            |
 | ---------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Facturation      | `/accounting` (onglet `?tab=…`)                 | Onglets des documents par type, « À envoyer », « À relancer », « Récurrentes », « Catalogue » ; paramètres dans la barre latérale. |
+| Facturation      | `/accounting` (onglet `?tab=…`)                 | « Tableau de bord » (par défaut), onglets des documents par type, « À envoyer », « À relancer », « Récurrentes », « Catalogue » ; paramètres dans la barre latérale. |
 | Document d’Ordo  | `/accounting/:id`                               | Éditeur d’un brouillon ou d’un modèle de facture récurrente, lecture d’un document définitif.                                      |
 | Document importé | `/accounting/imported/:id`                      | Fichier du document importé, ses informations et son suivi.                                                                        |
 | Fiche client     | `/clients/:id`                                  | Section « Facturation » (coordonnées, services, contacts) dans les paramètres du client, et tableau « Documents comptables ».      |
 | Projet           | `/projects/:id?tab=billing` et `?tab=resources` | Onglet des documents comptables du projet ; onglet des ressources (fichiers et liens) du projet.                                   |
 
-Adresses utiles : `/accounting?tab=overdue` (`OVERDUE_INVOICES_PATH`, utilisée par l’accueil), `/accounting?settings=1&section=company` (paramètres ouverts sur « Ma société »). L’ancien onglet `?tab=tracking` ouvre les paramètres ; l’ancien paramètre `settingsTab` est converti vers celui de toutes les pages.
+Adresses utiles : `/accounting?tab=overdue` (`OVERDUE_INVOICES_PATH`, utilisée par l’accueil), `/accounting?tab=<type>` (`documentsTabPath`, l’onglet des documents d’un type : retour d’un document ; `PENDING_QUOTES_PATH` = `?tab=QUOTE`, utilisée par l’accueil pour « Devis en attente »), `/accounting?settings=1&section=company` (paramètres ouverts sur « Ma société »). L’ancien onglet `?tab=tracking` ouvre les paramètres ; l’ancien paramètre `settingsTab` est converti vers celui de toutes les pages.
 
 ## Page « Facturation »
 
@@ -34,7 +34,8 @@ Bouton « Nouveau document », dans la barre du tableau de chaque onglet de docu
 
 | Onglet          | Valeur `tab`         | Contenu                                                                                                                                                |
 | --------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| « Devis »       | `QUOTE` (par défaut) | Devis d’Ordo et devis importés.                                                                                                                        |
+| « Tableau de bord » | `dashboard` (par défaut) | Chiffres clés et tableaux de bord de la facturation (voir [Tableau de bord](#tableau-de-bord)). |
+| « Devis »       | `QUOTE`              | Devis d’Ordo et devis importés.                                                                                                                        |
 | « Factures »    | `INVOICE`            | Factures d’Ordo et importées.                                                                                                                          |
 | « Acomptes »    | `DEPOSIT_INVOICE`    | Factures d’acompte.                                                                                                                                    |
 | « Avoirs »      | `CREDIT_NOTE`        | Avoirs.                                                                                                                                                |
@@ -44,6 +45,17 @@ Bouton « Nouveau document », dans la barre du tableau de chaque onglet de docu
 | « Catalogue »   | `catalog`            | Articles du catalogue.                                                                                                                                 |
 
 Pendant le chargement, un squelette de tableau s’affiche.
+
+### Tableau de bord
+
+Onglet « Tableau de bord » : quatre tuiles (une, deux ou quatre colonnes selon la largeur ; squelette au premier chargement), puis les tableaux de bord de la facturation (`DashboardBoard`, section `ACCOUNTING` : graphiques de facturation seulement, « Nouveau graphique » sans menu de source ; voir [Tableaux de bord](../resources/dashboards.md)).
+
+| Tuile                  | Contenu                                                                                                                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| « Facturé cette année » | Chiffre d’affaires HT des documents définitifs (et importés) non archivés émis dans l’année civile, avoirs déduits, devis exclus (comme l’accueil) ; indice « HT, avoirs déduits ». |
+| « À encaisser »        | Comme la tuile de la trésorerie (tous les comptes) : factures validées et factures importées encore dues ; indice « Factures validées non réglées ».                           |
+| « En retard »          | Comme la tuile de la trésorerie : échéances positives dépassées ; indice « N échéances dépassées » ; orange (couleur de retard) s’il y en a.                                  |
+| « Devis en attente »   | Total HT des devis définitifs non archivés au statut de catégorie « Envoyé » (comme l’accueil) ; indice « HT · N devis envoyés ».                                             |
 
 ### Tableau des documents
 
@@ -126,6 +138,7 @@ Tableau des articles : « Article » (libellé modifiable, badge « Débours »,
 
 ### En-tête
 
+- Lien de retour « Facturation » : l’onglet du type du document (`?tab=QUOTE`, `INVOICE`, `DEPOSIT_INVOICE`, `CREDIT_NOTE`), pas le tableau de bord ; de même pour un document importé.
 - Titre : « Facture F2600042 », « Devis Brouillon »… ; pour un modèle : « Modèle de facture récurrente ».
 - Badge : « Définitif » (vert), « Modèle » (violet) ou « Brouillon » (gris) ; badge « Archivé ».
 - Sous-titre : « Établi à partir de D2600004 » (lien), ou « Établi à partir du devis importé … ».
@@ -140,7 +153,7 @@ Boutons selon l’état :
 | « Facture acquittée »               | Facture ou acompte définitif entièrement payé : PDF portant « acquittée » et ses règlements.                             |
 | « Envoyer »                         | Définitif non archivé : ouvre un mail préparé (voir [Envoi par mail](#envoi-par-mail)).                                  |
 | « Valider »                         | Brouillon non archivé (voir [Validation](#validation)).                                                                  |
-| « Supprimer le brouillon »          | Brouillon : confirmation « Ce brouillon sera supprimé définitivement avec ses pièces jointes. », puis retour à la liste. |
+| « Supprimer le brouillon »          | Brouillon : confirmation « Ce brouillon sera supprimé définitivement avec ses pièces jointes. », puis retour à l’onglet de son type. |
 | « Facture d’acompte », « Facturer » | Devis définitif non archivé.                                                                                             |
 | « Créer un avoir »                  | Facture ou acompte définitif non archivé.                                                                                |
 | « Rendre récurrente »               | Facture (pas un modèle), non archivée.                                                                                   |
@@ -198,7 +211,7 @@ Section « Conditions et mentions » :
 - « Documents liés » : documents établis à partir de celui-ci, avec leur total.
 - Commentaires du document (lecture seule si archivé).
 
-États : squelette pendant le chargement, message d’erreur, « Ce document » introuvable avec retour à la facturation.
+États : squelette pendant le chargement, message d’erreur, « Ce document » introuvable avec retour à la facturation (onglet « Devis »).
 
 ### Validation
 

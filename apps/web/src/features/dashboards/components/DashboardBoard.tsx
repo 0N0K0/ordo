@@ -12,7 +12,7 @@ import { confirmDestructive } from '../../../components/dialogs/confirm-destruct
 import { openFormPanel } from '../../../components/panels/panels';
 import { Group, Paper, Stack, Text } from '@mantine/core';
 
-import { chartLabelSchema, dashboardLabelSchema, type ChartSource } from '@ordo/shared';
+import { chartLabelSchema, dashboardLabelSchema, parseChartConfig, SECTION_SOURCES, type ChartSource, type DashboardSection } from '@ordo/shared';
 import {
   ArrowBendUpRightIcon,
   ArrowsHorizontalIcon,
@@ -36,7 +36,7 @@ import { createPortal } from 'react-dom';
 import { notifyError, ON_ERROR, onMutationError } from '../../../components/feedback/notify';
 import { moveEntries } from '../../../components/actions/move-entries';
 import { useTaskContext, type TaskContext } from '../../tasks/hooks/use-task-context';
-import { dashboardsKey, useDashboardMutations, useDashboards, type Dashboard, type DashboardChart } from '../api';
+import { dashboardsKey, useDashboardMutations, useDashboards, type Dashboard, type DashboardChart, type DashboardsScope } from '../api';
 import { useQueryClient } from '@tanstack/react-query';
 import { duplicateRowsAction, rowMenuEntry } from '../../../components/data-table/selection/selection-actions';
 import { cachedItem } from '../../../api/mutation';
@@ -53,10 +53,10 @@ import { download, fileName } from '../../../lib/download';
 import { ImageExportForm } from './ImageExportForm';
 import { chartTable, downloadChartCsv } from '../lib/chart-table';
 import { describeChart } from '../lib/chart-data';
-import { useChartData, type ChartScope } from '../hooks/use-chart-data';
+import { useChartData } from '../hooks/use-chart-data';
 import { ChartView } from './ChartView';
 import { TransferChartForm } from './TransferChartForm';
-import { countLabel, parseConfig } from '../lib/aggregate';
+import { countLabel } from '../lib/aggregate';
 import * as fmt from '../../../lib/format';
 import { countOf, countWith } from '../../../lib/text';
 import { openLabelForm } from '../../../components/dialogs/open-label-form';
@@ -104,7 +104,7 @@ interface ChartCardProps {
   chart: DashboardChart;
   index: number;
   count: number;
-  scope: ChartScope;
+  scope: DashboardsScope;
   context: TaskContext;
   /** Title of the dashboard, for the file names. */
   dashboardLabel: string;
@@ -124,7 +124,7 @@ interface ChartCardProps {
  */
 function ChartCard({ chart, index, count, scope, context, dashboardLabel, captures, onEdit, readOnly = false }: ChartCardProps) {
   const handle = useGridHandle();
-  const config = parseConfig(chart.config);
+  const config = parseChartConfig(chart.config, SECTION_SOURCES[scope.section]);
   const { data, isPending, error } = useChartData(config, scope, context);
   const { updateChart, duplicateChart, removeChart, moveChart } = useDashboardMutations();
   const queryClient = useQueryClient();
@@ -264,7 +264,7 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
                       label: 'Déplacer vers…',
                       icon: <ArrowBendUpRightIcon aria-hidden />,
                       onClick: () =>
-                        openFormPanel(`Déplacer « ${chart.label} »`, (close) => <TransferChartForm chart={chart} projectId={scope.projectId} context={context} onDone={close} />, {
+                        openFormPanel(`Déplacer « ${chart.label} »`, (close) => <TransferChartForm chart={chart} scope={scope} context={context} onDone={close} />, {
                           panelId: `transfer-chart-${chart.id}`,
                         }),
                     },
@@ -302,9 +302,21 @@ function ChartCard({ chart, index, count, scope, context, dashboardLabel, captur
   );
 }
 
+/** Empty state of a section without dashboard: what its charts can follow. */
+const EMPTY_MESSAGES: Record<DashboardSection, string> = {
+  GENERAL: 'Aucun tableau de bord. Créez-en un pour suivre vos indicateurs : tâches fermées par semaine, vélocité par sprint, burndown, charge par assigné…',
+  TREASURY: 'Aucun tableau de bord. Créez-en un pour suivre votre trésorerie : entrées et sorties par mois, dépenses par catégorie, solde…',
+  ACCOUNTING: 'Aucun tableau de bord. Créez-en un pour suivre votre facturation : chiffre d’affaires par mois, par client, reste dû…',
+};
+
 interface DashboardBoardProps {
-  /** Project whose tasks (sub-projects included) are charted, or null for every task. */
+  /** Project whose records (sub-projects included) are charted, or null for every record. */
   projectId: string | null;
+  /**
+   * Section of the dashboards: general, or the one of the treasury or accounting page (no project; its charts on its
+   * source only). Optional. Default = GENERAL.
+   */
+  section?: DashboardSection;
   /** What is charted ("Tous les projets", project label), for the exports. */
   title: string;
   /** The project is archived: its dashboards are read only with it (their exports only). Optional. Default = false. */
@@ -313,16 +325,19 @@ interface DashboardBoardProps {
 
 /**
  * Dashboards of a scope: tabs (created, renamed, reordered by drag and drop or from their menu, archived, restored,
- * deleted), grid of charts on the tasks, chart editor, exports of one chart (PNG, PDF) or of a whole dashboard (PDF).
+ * deleted), grid of charts, chart editor, exports of one chart (PNG, PDF) or of a whole dashboard (PDF). A new chart
+ * is chosen by its source (tasks, invoicing, treasury), or of the only source of a treasury or accounting section.
  * Archived dashboards are hidden until « Afficher les archivés », read only with their charts; those of an archived
  * project too, and none is added to it.
  * @param {DashboardBoardProps} props Component props.
  * @returns {JSX.Element} Board.
  */
-export function DashboardBoard({ projectId, title, archived = false }: DashboardBoardProps) {
-  const scope = useMemo<ChartScope>(() => ({ projectId }), [projectId]);
+export function DashboardBoard({ projectId, title, section = 'GENERAL', archived = false }: DashboardBoardProps) {
+  const scope = useMemo<DashboardsScope>(() => ({ section, projectId }), [section, projectId]);
+  // The only source of the charts of a treasury or accounting section.
+  const onlySource = SECTION_SOURCES[section];
   const { context, isPending: contextPending } = useTaskContext();
-  const { data: dashboards, isPending, error } = useDashboards(projectId);
+  const { data: dashboards, isPending, error } = useDashboards(scope);
   const mutations = useDashboardMutations();
   const captures: Captures = useRef(new Map());
   const setArchived = useSetArchived('DASHBOARD', [dashboardsKey]);
@@ -359,7 +374,7 @@ export function DashboardBoard({ projectId, title, archived = false }: Dashboard
       placeholder: 'KPI, Sprint, Mensuel…',
       submitLabel: dashboard ? 'Renommer' : 'Créer',
       onSubmit: (label) =>
-        dashboard ? mutations.rename.mutate({ id: dashboard.id, label }, ON_ERROR) : mutations.create.mutate({ label, projectId }, { onSuccess: (id) => select(id), onError: onMutationError }),
+        dashboard ? mutations.rename.mutate({ id: dashboard.id, label }, ON_ERROR) : mutations.create.mutate({ label, ...scope }, { onSuccess: (id) => select(id), onError: onMutationError }),
     });
 
   /**
@@ -379,10 +394,10 @@ export function DashboardBoard({ projectId, title, archived = false }: Dashboard
   /**
    * Opens the chart editor, for a chart or a new chart of a source.
    * @param {DashboardChart} [chart] Chart to edit. Optional.
-   * @param {ChartSource} [source] Source of a new chart. Optional. Default = tasks.
+   * @param {ChartSource} [source] Source of a new chart. Optional. Default = the source of the section, or tasks.
    * @returns {void}
    */
-  const openEditor = (chart?: DashboardChart, source: ChartSource = 'tasks') => {
+  const openEditor = (chart?: DashboardChart, source: ChartSource = onlySource ?? 'tasks') => {
     if (!context || !current) return;
     openFormPanel(
       chart ? 'Modifier le graphique' : 'Nouveau graphique',
@@ -421,7 +436,7 @@ export function DashboardBoard({ projectId, title, archived = false }: Dashboard
         </ActionsRow>
         <EmptyState
           icon={<ChartBarIcon aria-hidden />}
-          message={archived ? 'Aucun tableau de bord.' : 'Aucun tableau de bord. Créez-en un pour suivre vos indicateurs : tâches fermées par semaine, vélocité par sprint, burndown, charge par assigné…'}
+          message={archived ? 'Aucun tableau de bord.' : EMPTY_MESSAGES[section]}
         />
       </Stack>
     );
@@ -463,11 +478,16 @@ export function DashboardBoard({ projectId, title, archived = false }: Dashboard
           <ActionButton
             icon={<PlusIcon aria-hidden />}
             disabled={archived || current.archived}
-            menu={[
-              { label: 'Tâches', icon: <CheckSquareOffsetIcon aria-hidden />, onClick: () => openEditor(undefined, 'tasks') },
-              { label: 'Facturation (devis, factures…)', icon: <ReceiptIcon aria-hidden />, onClick: () => openEditor(undefined, 'documents') },
-              { label: 'Trésorerie', icon: <BankIcon aria-hidden />, onClick: () => openEditor(undefined, 'treasury') },
-            ]}
+            // A treasury or accounting section: a chart of its source, no menu.
+            {...(onlySource
+              ? { onClick: () => openEditor() }
+              : {
+                  menu: [
+                    { label: 'Tâches', icon: <CheckSquareOffsetIcon aria-hidden />, onClick: () => openEditor(undefined, 'tasks') },
+                    { label: 'Facturation (devis, factures…)', icon: <ReceiptIcon aria-hidden />, onClick: () => openEditor(undefined, 'documents') },
+                    { label: 'Trésorerie', icon: <BankIcon aria-hidden />, onClick: () => openEditor(undefined, 'treasury') },
+                  ],
+                })}
           >
             Nouveau graphique
           </ActionButton>

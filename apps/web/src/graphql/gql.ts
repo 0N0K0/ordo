@@ -198,8 +198,8 @@ type Documents = {
     "\n  mutation SetSavedCountdownLinks($target: SavedCountdownTarget!, $id: ID!, $savedCountdownIds: [ID!]!) {\n    setSavedCountdownLinks(target: $target, id: $id, savedCountdownIds: $savedCountdownIds)\n  }\n": typeof types.SetSavedCountdownLinksDocument,
     "\n  query SprintTaskStatuses($today: Date!) {\n    sprintTaskStatuses(today: $today) {\n      sprintId\n      taskId\n      statusId\n      closed\n    }\n  }\n": typeof types.SprintTaskStatusesDocument,
     "\n  fragment DashboardChartFields on DashboardChart {\n    id\n    dashboardId\n    label\n    config\n    wide\n    position\n  }\n": typeof types.DashboardChartFieldsFragmentDoc,
-    "\n  query Dashboards($projectId: ID) {\n    dashboards(projectId: $projectId) {\n      id\n      projectId\n      archived\n      label\n      position\n      charts {\n        ...DashboardChartFields\n      }\n    }\n  }\n": typeof types.DashboardsDocument,
-    "\n  mutation CreateDashboard($label: String!, $projectId: ID) {\n    createDashboard(label: $label, projectId: $projectId)\n  }\n": typeof types.CreateDashboardDocument,
+    "\n  query Dashboards($section: DashboardSection!, $projectId: ID) {\n    dashboards(section: $section, projectId: $projectId) {\n      id\n      projectId\n      section\n      archived\n      label\n      position\n      charts {\n        ...DashboardChartFields\n      }\n    }\n  }\n": typeof types.DashboardsDocument,
+    "\n  mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {\n    createDashboard(label: $label, projectId: $projectId, section: $section)\n  }\n": typeof types.CreateDashboardDocument,
     "\n  mutation RenameDashboard($id: ID!, $label: String!) {\n    renameDashboard(id: $id, label: $label)\n  }\n": typeof types.RenameDashboardDocument,
     "\n  mutation DeleteDashboard($id: ID!) {\n    deleteDashboard(id: $id)\n  }\n": typeof types.DeleteDashboardDocument,
     "\n  mutation MoveDashboard($id: ID!, $index: Int!) {\n    moveDashboard(id: $id, index: $index)\n  }\n": typeof types.MoveDashboardDocument,
@@ -745,8 +745,8 @@ const documents: Documents = {
     "\n  mutation SetSavedCountdownLinks($target: SavedCountdownTarget!, $id: ID!, $savedCountdownIds: [ID!]!) {\n    setSavedCountdownLinks(target: $target, id: $id, savedCountdownIds: $savedCountdownIds)\n  }\n": types.SetSavedCountdownLinksDocument,
     "\n  query SprintTaskStatuses($today: Date!) {\n    sprintTaskStatuses(today: $today) {\n      sprintId\n      taskId\n      statusId\n      closed\n    }\n  }\n": types.SprintTaskStatusesDocument,
     "\n  fragment DashboardChartFields on DashboardChart {\n    id\n    dashboardId\n    label\n    config\n    wide\n    position\n  }\n": types.DashboardChartFieldsFragmentDoc,
-    "\n  query Dashboards($projectId: ID) {\n    dashboards(projectId: $projectId) {\n      id\n      projectId\n      archived\n      label\n      position\n      charts {\n        ...DashboardChartFields\n      }\n    }\n  }\n": types.DashboardsDocument,
-    "\n  mutation CreateDashboard($label: String!, $projectId: ID) {\n    createDashboard(label: $label, projectId: $projectId)\n  }\n": types.CreateDashboardDocument,
+    "\n  query Dashboards($section: DashboardSection!, $projectId: ID) {\n    dashboards(section: $section, projectId: $projectId) {\n      id\n      projectId\n      section\n      archived\n      label\n      position\n      charts {\n        ...DashboardChartFields\n      }\n    }\n  }\n": types.DashboardsDocument,
+    "\n  mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {\n    createDashboard(label: $label, projectId: $projectId, section: $section)\n  }\n": types.CreateDashboardDocument,
     "\n  mutation RenameDashboard($id: ID!, $label: String!) {\n    renameDashboard(id: $id, label: $label)\n  }\n": types.RenameDashboardDocument,
     "\n  mutation DeleteDashboard($id: ID!) {\n    deleteDashboard(id: $id)\n  }\n": types.DeleteDashboardDocument,
     "\n  mutation MoveDashboard($id: ID!, $index: Int!) {\n    moveDashboard(id: $id, index: $index)\n  }\n": types.MoveDashboardDocument,
@@ -1844,11 +1844,11 @@ export function graphql(source: "\n  fragment DashboardChartFields on DashboardC
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  query Dashboards($projectId: ID) {\n    dashboards(projectId: $projectId) {\n      id\n      projectId\n      archived\n      label\n      position\n      charts {\n        ...DashboardChartFields\n      }\n    }\n  }\n"): typeof import('./graphql').DashboardsDocument;
+export function graphql(source: "\n  query Dashboards($section: DashboardSection!, $projectId: ID) {\n    dashboards(section: $section, projectId: $projectId) {\n      id\n      projectId\n      section\n      archived\n      label\n      position\n      charts {\n        ...DashboardChartFields\n      }\n    }\n  }\n"): typeof import('./graphql').DashboardsDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "\n  mutation CreateDashboard($label: String!, $projectId: ID) {\n    createDashboard(label: $label, projectId: $projectId)\n  }\n"): typeof import('./graphql').CreateDashboardDocument;
+export function graphql(source: "\n  mutation CreateDashboard($label: String!, $projectId: ID, $section: DashboardSection!) {\n    createDashboard(label: $label, projectId: $projectId, section: $section)\n  }\n"): typeof import('./graphql').CreateDashboardDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */

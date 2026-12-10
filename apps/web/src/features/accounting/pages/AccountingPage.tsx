@@ -11,7 +11,7 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { TableSkeleton } from '../../../components/feedback/Skeletons';
 
 import { Badge, Group, Stack, Text } from '@mantine/core';
-import { ArrowsClockwiseIcon, BellRingingIcon, BuildingsIcon, ColumnsIcon, FileTextIcon, FileZipIcon, PackageIcon, PaperPlaneTiltIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
+import { ArrowsClockwiseIcon, BellRingingIcon, BuildingsIcon, ChartBarIcon, ColumnsIcon, FileTextIcon, FileZipIcon, PackageIcon, PaperPlaneTiltIcon, PencilSimpleIcon, PlusIcon } from '@phosphor-icons/react';
 import { DataTable } from '../../../components/data-table/table/DataTable';
 import { bulkCellLabels, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
 import { EditableText } from '../../../components/data-table/cells/EditableCells';
@@ -22,6 +22,7 @@ import { useSearchParams } from 'react-router';
 import { parisToday, yearOfDay } from '../../../lib/dates';
 import { ON_ERROR } from '../../../components/feedback/notify';
 import { CatalogPanel } from '../components/CatalogPanel';
+import { AccountingDashboard } from '../components/AccountingDashboard';
 import { OverdueInvoicesPanel } from '../components/OverdueInvoicesPanel';
 import { useOverdueInvoices } from '../api/tracking';
 import { useAccountingDocuments, useImportedDocuments, useRecurringInvoices, useRecurringMutations, type RecurringChanges, type RecurringInvoice } from '../api/documents';
@@ -55,8 +56,8 @@ import { moneyGroupSummary } from '../../../components/money/money-totals';
 /** Tabs of the settings sidebar. */
 const SETTINGS_TABS = ['zip', 'statuses', 'company', 'columns'] as const;
 
-/** Tabs of the page: the documents by type, then the others. */
-const PAGE_TABS = [...DOCUMENT_TABS.map((item) => item.value), 'toSend', 'overdue', 'recurring', 'catalog'] as const;
+/** Tabs of the page: its dashboard, the documents by type, then the others. */
+const PAGE_TABS = ['dashboard', ...DOCUMENT_TABS.map((item) => item.value), 'toSend', 'overdue', 'recurring', 'catalog'] as const;
 
 /** Former tabs of the page: the tracking statuses, in the settings sidebar. */
 const ACCOUNTING_MOVED_TABS = { tracking: { changes: { [SETTINGS_PARAM]: '1' } } };
@@ -165,7 +166,7 @@ function RecurringList() {
 }
 
 /**
- * Accounting: quotes, invoices, deposit invoices and credit notes (imported ones listed with their type), the
+ * Accounting: its dashboard (key figures, dashboards of the accounting), quotes, invoices, deposit invoices and credit notes (imported ones listed with their type), the
  * documents to send (or deposit),
  * invoices to follow up, recurring invoices, catalogue; the tracking statuses of the documents in the settings sidebar.
  * @returns {JSX.Element} Page.
@@ -175,7 +176,7 @@ export function AccountingPage() {
   const setParams = useSetParams();
   // Imported documents are now listed with their type (the former tab shows the quotes).
   // The old tab of the tracking statuses: its settings, in the sidebar.
-  const [tab, setTab] = usePageTab(PAGE_TABS, 'QUOTE', ACCOUNTING_MOVED_TABS);
+  const [tab, setTab] = usePageTab(PAGE_TABS, 'dashboard', ACCOUNTING_MOVED_TABS);
   const { data: documents, isPending } = useAccountingDocuments();
   const imported = useImportedDocuments();
   const overdue = useOverdueInvoices(parisToday());
@@ -209,6 +210,9 @@ export function AccountingPage() {
       <PageHeader title={PAGES.accounting.label} />
       <PageTabs value={tab} onChange={(value) => setTab(value)} keepMounted={false}>
         <PageTabs.List>
+          <PageTabs.Tab value="dashboard" leftSection={<ChartBarIcon aria-hidden />}>
+            Tableau de bord
+          </PageTabs.Tab>
           {DOCUMENT_TABS.map((item) => (
             <PageTabs.Tab key={item.value} value={item.value}>
               {item.label}
@@ -227,6 +231,9 @@ export function AccountingPage() {
             Catalogue
           </PageTabs.Tab>
         </PageTabs.List>
+        <PageTabs.Panel value="dashboard">
+          <AccountingDashboard />
+        </PageTabs.Panel>
         {DOCUMENT_TABS.map((item) => (
           <PageTabs.Panel key={item.value} value={item.value}>
             {isPending || imported.isPending ? (

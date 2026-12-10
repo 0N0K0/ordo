@@ -8,8 +8,10 @@ Ce que l’utilisateur peut faire avec les tableaux de bord et leurs graphiques 
 | ---------------------------------------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Page « Tableaux de bord » (menu « Ressources »)            | `/dashboards`                       | Tableaux généraux : toutes les tâches, tous les documents, tous les mouvements. Titre des exports : « Tous les projets ».                                                                                 |
 | Onglet « Vue d’ensemble » d’un projet, sous la description | `/projects/:id` (onglet `overview`) | Tableaux du projet : seules les tâches du projet **et de ses sous-projets** comptent ; pour la facturation et la trésorerie, seuls les documents et mouvements rattachés au projet ou à ses sous-projets. |
+| Onglet « Tableau de bord » de la page Trésorerie, sous les chiffres clés et l’évolution du solde | `/treasury` (onglet `dashboard`) | Tableaux de la trésorerie : graphiques de trésorerie seulement, tous les mouvements. Titre des exports : « Trésorerie ». Voir [Trésorerie](../finances/treasury.md#tableau-de-bord). |
+| Onglet « Tableau de bord » de la page Facturation, sous les chiffres clés | `/accounting` (onglet `dashboard`, PRO) | Tableaux de la facturation : graphiques de facturation seulement, tous les documents. Titre des exports : « Facturation ». Voir [Facturation](../finances/accounting.md#tableau-de-bord). |
 
-Les deux endroits affichent le même composant (`DashboardBoard`) ; seule la portée change. Les tableaux d’un projet et les tableaux généraux sont des listes distinctes.
+Tous ces endroits affichent le même composant (`DashboardBoard`) ; seule la portée change. Les tableaux généraux, ceux de chaque projet, ceux de la trésorerie et ceux de la facturation sont des listes distinctes : la page « Tableaux de bord » ne montre pas ceux de la trésorerie ni de la facturation.
 
 ## Onglets de tableaux
 
@@ -22,13 +24,17 @@ Chaque tableau de bord est un onglet. L’onglet ouvert est gardé dans l’adre
 - **Projet archivé** : ses tableaux sont en lecture seule avec lui : ni « Nouveau tableau de bord » (ni le « + » des onglets), ni « Renommer », « Archiver » / « Restaurer » ou « Supprimer » dans le menu d’un onglet, ni « Nouveau graphique » ; ses graphiques n’ont que leurs exports.
 - **Supprimer** : menu de l’onglet, après confirmation « Supprimer le tableau de bord » : « « X » et ses N graphiques seront supprimés définitivement. Les données affichées ne sont pas modifiées. » Notification « Tableau de bord supprimé. »
 
-État vide (aucun tableau visible) : « Aucun tableau de bord. Créez-en un pour suivre vos indicateurs : tâches fermées par semaine, vélocité par sprint, burndown, charge par assigné… », avec l’interrupteur « Afficher les archivés » et « Nouveau tableau de bord ».
+État vide (aucun tableau visible), avec l’interrupteur « Afficher les archivés » et « Nouveau tableau de bord » :
+
+- général et projets : « Aucun tableau de bord. Créez-en un pour suivre vos indicateurs : tâches fermées par semaine, vélocité par sprint, burndown, charge par assigné… » ;
+- trésorerie : « Aucun tableau de bord. Créez-en un pour suivre votre trésorerie : entrées et sorties par mois, dépenses par catégorie, solde… » ;
+- facturation : « Aucun tableau de bord. Créez-en un pour suivre votre facturation : chiffre d’affaires par mois, par client, reste dû… ».
 
 ## Barre d’actions du tableau ouvert
 
 - « Afficher les archivés » (interrupteur, visible quand il y a des archivés).
 - « Exporter en PDF » : tous les graphiques du tableau dans un PDF A4 paysage, un graphique par page (désactivé sans graphique).
-- « Nouveau graphique » (désactivé sur un tableau archivé), menu de source : « Tâches », « Facturation (devis, factures…) », « Trésorerie ».
+- « Nouveau graphique » (désactivé sur un tableau archivé), menu de source : « Tâches », « Facturation (devis, factures…) », « Trésorerie ». Sur un tableau de la trésorerie ou de la facturation, un simple bouton : le graphique prend la source du tableau.
 
 ## Grille de graphiques
 
@@ -71,7 +77,7 @@ Le titre n’est pas dans l’éditeur : il se change par « Renommer ». Un nou
 
 ### Champs
 
-- **Source** (contrôle segmenté) : « Tâches », « Facturation », « Trésorerie ». Changer de source repart des réglages par défaut de la nouvelle source. Dans un espace PERSO, « Facturation » n’est pas proposée (sauf pour un graphique déjà sur cette source).
+- **Source** (contrôle segmenté) : « Tâches », « Facturation », « Trésorerie ». Changer de source repart des réglages par défaut de la nouvelle source. Dans un espace PERSO, « Facturation » n’est pas proposée (sauf pour un graphique déjà sur cette source). Absente sur un tableau de la trésorerie ou de la facturation (une seule source permise, celle du tableau ; de même pour chaque jeu de données).
 - **Type** : « Barres », « Barres empilées », « Courbes », « Aires », « Anneau », « Burndown de sprint » (tâches seulement). Avec des jeux de données supplémentaires ou des comparaisons, ni anneau ni burndown.
 - **Burndown** : « Sprint » (requis ; placeholder « Aucun sprint : créez-en dans l’onglet Sprints d’un projet » s’il n’y en a pas ; dans un projet, ses sprints seulement ; les sprints archivés ne sont plus proposés sauf celui du graphique) et « Reste à faire » : « Tâches » ou « Effort ».
 - **Axe** (« Parts » pour un anneau), groupé en « Dates » et « Champs » selon la source (voir tableau ci-dessous).
@@ -107,7 +113,7 @@ Section « Jeux de données et comparaisons » (absente pour un burndown, un ann
 
 ## Déplacer un graphique vers un autre tableau
 
-Panneau « Déplacer « X » » : « Destination » (« Tableau de bord général (tous les projets) » ou un projet non archivé, en arborescence), puis « Tableau de bord » parmi ceux, non archivés, de la destination. Sans tableau à la destination : « Ce projet n’a pas encore de tableau de bord : un tableau « Tableau de bord » sera créé. » (ou « Aucun autre tableau de bord général… »). Rappel : « Le graphique quitte son tableau de bord actuel. Il ne comptera plus que le projet et ses sous-projets. » (ou « Il comptera tous les projets. »). Notification « Graphique déplacé. »
+Panneau « Déplacer « X » » : « Destination » (« Tableau de bord général (tous les projets) », « Tableau de bord de la trésorerie » pour un graphique dont toutes les sources sont la trésorerie, « Tableau de bord de la facturation » pour un graphique de facturation seulement (PRO), ou un projet non archivé, en arborescence), puis « Tableau de bord » parmi ceux, non archivés, de la destination. La trésorerie ou la facturation sans tableau : « Aucun autre tableau de bord de la trésorerie : créez-en un dans l’onglet « Tableau de bord » de la page Trésorerie. » (ou « … de la facturation … page Facturation. »), et « Déplacer » désactivé. Sans tableau à la destination : « Ce projet n’a pas encore de tableau de bord : un tableau « Tableau de bord » sera créé. » (ou « Aucun autre tableau de bord général… »). Rappel : « Le graphique quitte son tableau de bord actuel. Il ne comptera plus que le projet et ses sous-projets. » (ou « Il comptera tous les projets. »). Notification « Graphique déplacé. »
 
 ## Exports
 
@@ -133,4 +139,4 @@ Un graphique pas encore affiché ne peut pas être exporté (« « X » n’est 
 
 ## Différences PRO / PERSO
 
-Dans un espace PERSO, la source « Facturation » n’est pas proposée dans l’éditeur ni pour les jeux de données (un graphique existant sur cette source la garde). Tout le reste est identique.
+Dans un espace PERSO, la source « Facturation » n’est pas proposée dans l’éditeur ni pour les jeux de données (un graphique existant sur cette source la garde), ni la destination « Tableau de bord de la facturation » d’un déplacement ; la page Facturation et ses tableaux n’existent pas. Tout le reste est identique.

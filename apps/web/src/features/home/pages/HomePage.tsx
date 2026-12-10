@@ -24,7 +24,7 @@ import { useEntityActions } from '../../projects/hooks/use-entity-actions';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useToday } from '../../../hooks/use-now';
 import * as fmt from '../../../lib/format';
-import { OVERDUE_INVOICES_PATH, PAGES } from '../../../app/pages';
+import { OVERDUE_INVOICES_PATH, PAGES, PENDING_QUOTES_PATH } from '../../../app/pages';
 import { unarchived } from '../../../lib/archive';
 import { LATE_COLOR } from '../../../components/feedback/feedback-colors';
 
@@ -121,7 +121,7 @@ export function HomePage() {
               to={OVERDUE_INVOICES_PATH}
               loading={!summary}
             />
-            <StatTile label="Devis en attente" value={summary?.pendingQuotes.length ?? 0} hint={`${fmt.money(summary?.pendingQuotesNet ?? 0)} HT`} to={PAGES.accounting.path} loading={!summary} />
+            <StatTile label="Devis en attente" value={summary?.pendingQuotes.length ?? 0} hint={`${fmt.money(summary?.pendingQuotesNet ?? 0)} HT`} to={PENDING_QUOTES_PATH} loading={!summary} />
           </>
         )}
         <StatTile

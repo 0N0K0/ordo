@@ -1,7 +1,7 @@
-import { type ChartConfig, chartConfigSchema, chartLabelSchema, dashboardLabelSchema } from '@ordo/shared';
+import { type ChartConfig, chartConfigSchema, chartLabelSchema, dashboardLabelSchema, type DashboardSection, parseChartConfig, SECTION_SOURCES, sectionChartIssue } from '@ordo/shared';
 import { prisma } from '../../db';
 import type { Dashboard, DashboardChart, Prisma } from '../../generated/prisma/client';
-import { orNotFound, parseInput } from '../../graphql/errors';
+import { clientError, fieldError, orNotFound, parseInput } from '../../graphql/errors';
 import { atPosition, BY_POSITION, moveInList, nextPositionIn } from '../core/ordering';
 import { deleteOrNotFound } from '../core/lookup';
 import { activeIds, assertActive, refuseArchived, archivedRows, type ArchiveWrites } from '../core/archive';
@@ -22,37 +22,75 @@ function refuseLocked(dashboard: { archivedAt: Date | null; project: { archivedA
 }
 
 /**
- * Loads a dashboard that can be changed (neither it nor its project archived) or throws.
+ * Refuses a change of a dashboard of the accounting in a personal workspace (no invoicing there).
+ * @param {DashboardSection} section Section of the dashboard.
+ * @returns {void}
+ */
+function refuseSectionUnavailable(section: DashboardSection): void {
+  if (section === 'ACCOUNTING') requirePro('facturation');
+}
+
+/**
+ * Loads a dashboard that can be changed (neither it nor its project archived; an accounting one in a PRO workspace
+ * only) or throws.
  * @param {string} id Dashboard id.
  * @returns {Promise<Dashboard>} Dashboard.
  */
 async function findWritableDashboard(id: string): Promise<Dashboard> {
   const { project, ...dashboard } = await orNotFound(prisma.dashboard.findUnique({ where: { id }, include: { project: LOCKS.project } }), 'Tableau de bord');
   refuseLocked({ ...dashboard, project });
+  refuseSectionUnavailable(dashboard.section);
   return dashboard;
 }
 
+/** Chart with the section of its dashboard (the sources it takes). */
+type SectionChart = DashboardChart & { section: DashboardSection };
+
 /**
- * Loads a chart of a dashboard that can be changed (neither the dashboard nor its project archived) or throws.
+ * Loads a chart of a dashboard that can be changed (neither the dashboard nor its project archived; an accounting
+ * one in a PRO workspace only) or throws, with the section of its dashboard.
  * @param {string} id Chart id.
- * @returns {Promise<DashboardChart>} Chart.
+ * @returns {Promise<SectionChart>} Chart.
  */
-async function findWritableChart(id: string): Promise<DashboardChart> {
-  const { dashboard, ...chart } = await orNotFound(prisma.dashboardChart.findUnique({ where: { id }, include: { dashboard: { select: LOCKS } } }), 'Graphique');
+async function findWritableChart(id: string): Promise<SectionChart> {
+  const { dashboard, ...chart } = await orNotFound(prisma.dashboardChart.findUnique({ where: { id }, include: { dashboard: { select: { ...LOCKS, section: true } } } }), 'Graphique');
   refuseLocked(dashboard);
-  return chart;
+  refuseSectionUnavailable(dashboard.section);
+  return { ...chart, section: dashboard.section };
 }
 
 /**
- * Creates a dashboard, global or of a project, at the end of its list.
+ * Refuses a chart whose sources (its own and those of its data sets) the section of its dashboard does not show.
+ * @param {DashboardSection} section Section of the dashboard.
+ * @param {Pick<ChartConfig, 'source' | 'datasets'>} config Configuration of the chart, validated.
+ * @returns {void}
+ */
+function assertSectionTakes(section: DashboardSection, config: Pick<ChartConfig, 'source' | 'datasets'>): void {
+  const issue = sectionChartIssue(section, config);
+  if (issue) throw fieldError('config', issue);
+}
+
+/**
+ * Siblings of a dashboard: those of its section and project (the order of its list).
+ * @param {Pick<Dashboard, 'section' | 'projectId'>} dashboard Dashboard.
+ * @returns {{ section: DashboardSection, projectId: string | null }} Scope of its list.
+ */
+const scopeOf = (dashboard: Pick<Dashboard, 'section' | 'projectId'>) => ({ section: dashboard.section, projectId: dashboard.projectId });
+
+/**
+ * Creates a dashboard at the end of its list: general (of a project, or without one), of the treasury or of the
+ * accounting (never of a project; the accounting one in a PRO workspace only).
  * @param {string} label Label.
- * @param {string | null} projectId Project, or null for a global dashboard.
+ * @param {string | null} projectId Project, or null for a dashboard without project.
+ * @param {DashboardSection} [section] Section. Optional. Default = GENERAL.
  * @returns {Promise<Dashboard>} Dashboard.
  */
-export async function createDashboard(label: string, projectId: string | null): Promise<Dashboard> {
+export async function createDashboard(label: string, projectId: string | null, section: DashboardSection = 'GENERAL'): Promise<Dashboard> {
+  refuseSectionUnavailable(section);
+  if (section !== 'GENERAL' && projectId) throw clientError('BAD_USER_INPUT', 'Un tableau de bord de la trésorerie ou de la facturation n’a pas de projet.');
   await assertActive(prisma.project, projectId, 'Projet');
-  const position = await nextPositionIn('dashboard', { projectId });
-  return prisma.dashboard.create({ data: { label: parseInput(dashboardLabelSchema, label), projectId, position } });
+  const position = await nextPositionIn('dashboard', { section, projectId });
+  return prisma.dashboard.create({ data: { label: parseInput(dashboardLabelSchema, label), projectId, section, position } });
 }
 
 /**
@@ -78,14 +116,14 @@ export async function deleteDashboard(id: string): Promise<void> {
 }
 
 /**
- * Moves a dashboard among those of its scope.
+ * Moves a dashboard among those of its section and project.
  * @param {string} id Dashboard id.
  * @param {number} index Target index.
  * @returns {Promise<void>}
  */
 export async function moveDashboard(id: string, index: number): Promise<void> {
   const dashboard = await findWritableDashboard(id);
-  await moveInList('dashboard', (item, position) => prisma.dashboard.update(atPosition(item, position)), id, index, { projectId: dashboard.projectId });
+  await moveInList('dashboard', (item, position) => prisma.dashboard.update(atPosition(item, position)), id, index, scopeOf(dashboard));
 }
 
 export interface ChartInput {
@@ -159,16 +197,18 @@ async function assertChartRefs(config: ChartConfig, current: ChartConfig | null)
 
 /**
  * Validated data of a chart, or of the fields of it given (`undefined`: left out): its title and configuration
- * checked by their schemas (what the configuration newly points to checked, `assertChartRefs`), the configuration
- * stored with the defaults of its schema.
+ * checked by their schemas (its sources by the section of its dashboard, what the configuration newly points to by
+ * `assertChartRefs`), the configuration stored with the defaults of its schema.
  * @param {Partial<ChartInput>} input Chart, or fields of it.
+ * @param {DashboardSection} section Section of its dashboard.
  * @param {unknown} [current] Configuration the chart has (its references stay valid). Optional. Default = a new chart.
  * @returns {Promise<object>} Prisma data.
  */
-async function chartData(input: ChartInput, current?: unknown): Promise<ChartData>;
-async function chartData(input: Partial<ChartInput>, current?: unknown): Promise<Partial<ChartData>>;
-async function chartData({ label, config, wide }: Partial<ChartInput>, current?: unknown): Promise<Partial<ChartData>> {
+async function chartData(input: ChartInput, section: DashboardSection, current?: unknown): Promise<ChartData>;
+async function chartData(input: Partial<ChartInput>, section: DashboardSection, current?: unknown): Promise<Partial<ChartData>>;
+async function chartData({ label, config, wide }: Partial<ChartInput>, section: DashboardSection, current?: unknown): Promise<Partial<ChartData>> {
   const parsed = config === undefined ? undefined : parseInput(chartConfigSchema, config);
+  if (parsed) assertSectionTakes(section, parsed);
   if (parsed) await assertChartRefs(parsed, chartConfigSchema.safeParse(current).data ?? null);
   return {
     ...(label !== undefined && { label: parseInput(chartLabelSchema, label) }),
@@ -185,8 +225,8 @@ async function chartData({ label, config, wide }: Partial<ChartInput>, current?:
  * @returns {Promise<DashboardChart>} Chart.
  */
 export async function createChart(dashboardId: string, input: ChartInput, copyOf?: unknown): Promise<DashboardChart> {
-  await findWritableDashboard(dashboardId);
-  const data = await chartData(input, copyOf);
+  const dashboard = await findWritableDashboard(dashboardId);
+  const data = await chartData(input, dashboard.section, copyOf);
   const position = await nextPositionIn('dashboardChart', { dashboardId });
   return prisma.dashboardChart.create({ data: { ...data, dashboardId, position } });
 }
@@ -200,7 +240,7 @@ export async function createChart(dashboardId: string, input: ChartInput, copyOf
  */
 export async function updateChart(id: string, changes: Partial<ChartInput>): Promise<DashboardChart> {
   const chart = await findWritableChart(id);
-  return prisma.dashboardChart.update({ where: { id }, data: await chartData(changes, chart.config) });
+  return prisma.dashboardChart.update({ where: { id }, data: await chartData(changes, chart.section, chart.config) });
 }
 
 /**
@@ -238,8 +278,9 @@ export async function moveChart(id: string, index: number): Promise<void> {
 }
 
 /**
- * Moves a chart to the end of another dashboard: a given one, or the first one of a project (or of the general
- * dashboards when no project), created when there is none. Its data then follow the scope of that dashboard.
+ * Moves a chart to the end of another dashboard: a given one, whose section must take its sources, or the first
+ * general one of a project (or of the general dashboards when no project), created when there is none. Its data then
+ * follow the scope of that dashboard.
  * @param {string} id Chart id.
  * @param {{ dashboardId: string | null, projectId: string | null }} target Dashboard, or project of the dashboard.
  * @returns {Promise<Dashboard>} Dashboard the chart is now on.
@@ -251,9 +292,13 @@ export async function transferChart(id: string, target: { dashboardId: string | 
   else {
     await assertActive(prisma.project, target.projectId, 'Projet');
     // An archived dashboard takes no chart.
-    dashboard = (await prisma.dashboard.findFirst({ where: { projectId: target.projectId, archivedAt: null }, orderBy: BY_POSITION })) ?? (await createDashboard('Tableau de bord', target.projectId));
+    dashboard =
+      (await prisma.dashboard.findFirst({ where: { section: 'GENERAL', projectId: target.projectId, archivedAt: null }, orderBy: BY_POSITION })) ??
+      (await createDashboard('Tableau de bord', target.projectId));
   }
   if (dashboard.id === chart.dashboardId) return dashboard;
+  // A configuration that no longer validates is read as the default one of the section it is in.
+  assertSectionTakes(dashboard.section, parseChartConfig(chart.config, SECTION_SOURCES[chart.section]));
   const position = await nextPositionIn('dashboardChart', { dashboardId: dashboard.id });
   await prisma.dashboardChart.update({ where: { id }, data: { dashboardId: dashboard.id, position } });
   return dashboard;

@@ -34,6 +34,10 @@ Ce que l’utilisateur peut faire dans la trésorerie : comptes bancaires, mouve
 - Avec un compte choisi, ses mouvements et ses prévisions comptent, et les factures, avoirs, factures importées et factures récurrentes dont c’est le « Compte d’encaissement » ([Facturation](accounting.md#colonne-latérale)) ; ceux sans compte d’encaissement ne comptent qu’avec « Tous les comptes » (dans le solde prévu, les courbes, le point bas et le tableau).
 - Pendant qu’un autre compte ou une autre période se charge, les chiffres et le graphique d’avant restent affichés, estompés (on ne les lit pas comme les nouveaux) ; au premier chargement, les tuiles montrent un squelette.
 
+### Tableau de bord
+
+Onglet « Tableau de bord » (`tab=dashboard`, par défaut) : les chiffres clés, l’évolution du solde, puis les tableaux de bord de la trésorerie (`DashboardBoard`, section `TREASURY` : graphiques de trésorerie seulement, « Nouveau graphique » sans menu de source ; voir [Tableaux de bord](../resources/dashboards.md)). Le sélecteur « Compte » de l’en-tête filtre les tuiles et l’évolution du solde (pas les graphiques, qui ont leur filtre de comptes).
+
 ### Chiffres clés (4 tuiles)
 
 Dans un espace personnel (sans facturation), « À encaisser » et « En retard » ne sont pas affichées : deux tuiles. Les tuiles sont celles du compte choisi (« À encaisser » et « En retard » : les documents encaissés sur lui), ou de tous les comptes ouverts (tous les documents).
@@ -51,12 +55,12 @@ Dans un espace personnel (sans facturation), « À encaisser » et « En retard 
 - Période : un mois, un trimestre ou une année civile (contrôle segmenté « Durée de la période », options `CALENDAR_SCALE_OPTIONS`), défaut : le mois courant.
 - Navigation par flèches précédent / suivant et bouton « aujourd’hui » (`PeriodNav`) ; un bouton au milieu affiche le nom de la période et ouvre un sélecteur de mois (mois ou trimestre, choisi par l’un de ses mois) ou d’année.
 - Changer d’échelle garde la période qui contient le premier jour de la période précédente.
-- Le prévisionnel (liste des mouvements attendus) va toujours au moins un an après aujourd’hui, quelle que soit la période affichée.
+- Le prévisionnel (liste des mouvements attendus) va toujours au moins un an après aujourd’hui, quelle que soit la période affichée ; l’onglet « Prévisionnel » le lit sur le mois courant et l’année qui suit, quelle que soit la période du graphique. La période revient au mois courant quand on quitte l’onglet.
 - Pendant le chargement : squelette de bloc.
 
 ### Onglets
 
-Onglets de page (paramètre d’URL `tab`) : « Prévisionnel » (`forecast`, défaut), « Mouvements » (`entries`), « Budgets » (`budgets`), « Prêts » (`loans`). Les anciennes valeurs `tab=settings` et `tab=accounts` ouvrent la barre latérale des paramètres. Changer d’onglet garde la barre latérale telle qu’elle est, et le compte choisi.
+Onglets de page (paramètre d’URL `tab`) : « Tableau de bord » (`dashboard`, défaut), « Prévisionnel » (`forecast`), « Mouvements » (`entries`), « Budgets » (`budgets`), « Prêts » (`loans`). Les anciennes valeurs `tab=settings` et `tab=accounts` ouvrent la barre latérale des paramètres. Changer d’onglet garde la barre latérale telle qu’elle est, et le compte choisi.
 
 ## Onglet « Prévisionnel »
 

@@ -54,7 +54,7 @@ Navigation entre périodes (agenda, graphique de la trésorerie, « Ma journée 
 
 ### `StatTile`
 
-Chiffre clé (accueil, trésorerie) : légende (`Caption`), valeur en gras (couleur `valueColor`, rouge sous zéro par exemple), détail en dessous (`hint`, couleur `hintColor`, défaut atténué) ; lien vers sa page avec `to` (survol : `StatTile.module.css`). `loading` : squelette de titre. Hauteur stable (ligne de détail réservée même vide). `details` : contenu sous le détail (le solde de chaque compte sous « Solde aujourd’hui » de la trésorerie).
+Chiffre clé (accueil, tableaux de bord de la trésorerie et de la facturation ; un montant : `AmountTile` de [money](money.md)) : légende (`Caption`), valeur en gras (couleur `valueColor`, rouge sous zéro par exemple), détail en dessous (`hint`, couleur `hintColor`, défaut atténué) ; lien vers sa page avec `to` (survol : `StatTile.module.css`). `loading` : squelette de titre. Hauteur stable (ligne de détail réservée même vide). `details` : contenu sous le détail (le solde de chaque compte sous « Solde aujourd’hui » de la trésorerie).
 
 ## Réglages et jour d’une page
 

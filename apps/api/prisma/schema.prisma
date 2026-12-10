@@ -1222,12 +1222,15 @@ model GithubProjectLink {
   @@index([workspaceId])
 }
 
-/// Dashboard of charts on the tasks: global (no project) or of a project tree.
+/// Dashboard of charts: global (no project), of a project tree, or of the treasury or accounting page.
 model Dashboard {
   id          String           @id @default(cuid())
   projectId   String?
   project     Project?         @relation(fields: [projectId], references: [id], onDelete: Cascade)
   label       String
+  /// Where it is shown: general (page « Tableaux de bord », projects), treasury page, accounting documents page; a
+  /// dashboard of the treasury or of the accounting has no project (database check).
+  section     DashboardSection @default(GENERAL)
   position    Int              @default(0)
   /// Archived: hidden by default and read only until restored.
   archivedAt  DateTime?
@@ -1239,6 +1242,13 @@ model Dashboard {
 
   @@index([projectId])
   @@index([workspaceId])
+}
+
+/// Where a dashboard is shown; a treasury dashboard takes only treasury charts, an accounting one only invoicing charts.
+enum DashboardSection {
+  GENERAL
+  TREASURY
+  ACCOUNTING
 }
 
 /// Chart of a dashboard: type, axes, measure, series and filters (JSON, validated by the shared schema).
