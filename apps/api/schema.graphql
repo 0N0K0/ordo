@@ -2563,9 +2563,9 @@ type Mutation {
   addSheetToChecklist(id: ID!, multiplier: Float!, sheetId: ID!): Boolean!
 
   """
-  Adds a sheet (times a multiplier) to a shopping list, summed with its items; returns the number of items of the sheet.
+  Adds a sheet (times a multiplier) to a shopping list, summed with its items; a product followed in stock brings only what the stock lacks.
   """
-  addSheetToShoppingList(listId: ID!, multiplier: Float!, sheetId: ID!): Int!
+  addSheetToShoppingList(listId: ID!, multiplier: Float!, sheetId: ID!): SheetsAdded!
 
   """Adds an item of this list only (not a product) to a list."""
   addShoppingItem(input: ShoppingItemInput!, listId: ID!): ID!
@@ -2817,9 +2817,9 @@ type Mutation {
   createShoppingDelivery(input: ShoppingDeliveryInput!, listId: ID!): ID!
 
   """
-  Creates a list: empty, with the missing products (missing) and / or with sheets (each once, summed as when added).
+  Creates a list: empty, with the missing products (missing) and / or with sheets (each once, summed as when added; a product followed in stock brings only what the stock lacks).
   """
-  createShoppingList(label: String!, missing: Boolean!, sheetIds: [ID!], taskIds: [ID!]!): ID!
+  createShoppingList(label: String!, missing: Boolean!, sheetIds: [ID!], taskIds: [ID!]!): NewShoppingList!
 
   """
   Adds a product, with its stock settings (omitted: not followed in stock, used up, not added by itself, no place).
@@ -4100,6 +4100,13 @@ input MyDaySettingsPatch {
   routines: Boolean
   schedules: Boolean
   tasks: Boolean
+}
+
+type NewShoppingList {
+  id: ID!
+
+  """What its sheets added, and what the stock covers."""
+  sheets: SheetsAdded!
 }
 
 """Kind of notification a workspace can give while another one is open."""
@@ -6202,6 +6209,15 @@ type SheetSource {
 
   """Label of the sheet when it was added."""
   label: String!
+
+  """
+  What the sheet asks for, before the stock (shopping list; none in a checklist).
+  """
+  needed: Float
+
+  """
+  Quantity it brings to an item of a checklist (none on a shopping list: see `needed`).
+  """
   quantity: Float
 
   """Sheet added (none once it is deleted)."""
@@ -6214,6 +6230,16 @@ type SheetUse {
 
   """Items taken from the stock."""
   taken: Int!
+}
+
+type SheetsAdded {
+  """
+  Shares of the sheets added that add something to buy (or have no quantity).
+  """
+  added: Int!
+
+  """Shares of the sheets added that the stock covers (they add 0)."""
+  covered: Int!
 }
 
 """
@@ -6300,6 +6326,11 @@ Item of a shopping list: a copy of a product, or an item of this list only.
 type ShoppingItem {
   categoryId: ID
 
+  """
+  Covered by the stock: not bought, nothing to buy while something is wanted (by hand, or by one of its sheets), read now.
+  """
+  covered: Boolean!
+
   """Delivery of the remote order it comes with."""
   deliveryId: ID
   expiresAt: Date
@@ -6315,11 +6346,15 @@ type ShoppingItem {
   position: Int!
   productId: ID
   purchasedAt: DateTime
+
+  """
+  To buy: what it wants in all (`wanted`, and what its sheets ask for) less the stock of a product followed in stock, read now (`itemsToBuy`); once bought, what was bought. Never given.
+  """
   quantity: Float
   relationIds: [ID!]!
 
   """
-  Sheets it comes from, with their share of its quantity; none: added by hand.
+  Sheets it comes from, each with what it asks for (`needed`); none: added by hand.
   """
   sheetSources: [SheetSource!]!
   storageId: ID
@@ -6330,6 +6365,11 @@ type ShoppingItem {
   unitId: ID
   unitPrice: Float
   url: String
+
+  """
+  Quantity typed by hand, wanted in all, the stock included; its sheets add their needs to it (`wanted` of its input).
+  """
+  wanted: Float
 }
 
 input ShoppingItemInput {
@@ -6342,7 +6382,6 @@ input ShoppingItemInput {
   """Not needed: bought if possible."""
   optional: Boolean
   perishable: Boolean
-  quantity: Float
   relationIds: [ID!]!
   storageId: ID
   storeId: ID
@@ -6351,6 +6390,11 @@ input ShoppingItemInput {
   unitId: ID
   unitPrice: Float
   url: String
+
+  """
+  Quantity wanted, typed by hand: what is wanted in all, its sheets apart (its quantity to buy is counted from it).
+  """
+  wanted: Float
 }
 
 """
@@ -6366,7 +6410,6 @@ input ShoppingItemPatch {
   """Not needed: bought if possible."""
   optional: Boolean
   perishable: Boolean
-  quantity: Float
   relationIds: [ID!]
   storageId: ID
   storeId: ID
@@ -6375,6 +6418,11 @@ input ShoppingItemPatch {
   unitId: ID
   unitPrice: Float
   url: String
+
+  """
+  Quantity wanted, typed by hand: what is wanted in all, its sheets apart (its quantity to buy is counted from it).
+  """
+  wanted: Float
 }
 
 """

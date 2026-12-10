@@ -127,6 +127,59 @@ export const roundQuantity = (value: number): number => Math.round(value * 1000)
  */
 export const addQuantities = (a: number | null, b: number | null): number | null => (a === null && b === null ? null : roundQuantity((a ?? 0) + (b ?? 0)));
 
+/** An item of a shopping list as the stock is counted: the quantity wanted typed by hand, and what each of its sheets asks for. */
+export interface NeedLine {
+  /** Quantity wanted, typed by hand (none: no quantity). */
+  wanted: number | null;
+  /** What each of its sheets asks for, in their order (none: no quantity). */
+  needs: readonly (number | null)[];
+}
+
+/** An item of a shopping list once the stock is counted: its quantity to buy, and what each of its sheets adds to it. */
+export interface StockedLine {
+  quantity: number | null;
+  shares: (number | null)[];
+}
+
+/**
+ * Whether an item of a shopping list is covered by the stock: not bought, nothing to buy (0), while something is
+ * wanted (by hand, or by one of its sheets): the stock of its product has it all.
+ * @param {{ purchasedAt: unknown, quantity: number | null, wanted: number | null, sources: readonly { needed: number | null }[] }} item Item (`quantity`: to buy) and its sources.
+ * @returns {boolean} Covered by the stock.
+ */
+export const coveredByStock = (item: { purchasedAt: unknown; quantity: number | null; wanted: number | null; sources: readonly { needed: number | null }[] }): boolean =>
+  !item.purchasedAt && item.quantity === 0 && ((item.wanted ?? 0) > 0 || item.sources.some((source) => (source.needed ?? 0) > 0));
+
+/**
+ * Items of a shopping list of one product once its stock is counted: the stock (all places together) covers what is
+ * wanted in all, in the order of the items, each the quantity typed by hand then what its sheets ask for; an item is to
+ * buy for what the stock left lacks, so the items hold max(0, Σ wanted + Σ needs − stock) (0 when the stock covers it
+ * all). Without stock to count (a product not followed in stock, another unit, a label of its own), an item is to buy
+ * for what is wanted: typed by hand plus what its sheets ask for.
+ * @param {readonly NeedLine[]} lines Items, in their order.
+ * @param {number | null} inStock Quantity in stock (none: not counted).
+ * @returns {StockedLine[]} Items, in the same order.
+ */
+export function linesAfterStock(lines: readonly NeedLine[], inStock: number | null): StockedLine[] {
+  let free = inStock === null ? 0 : Math.max(0, inStock);
+  /**
+   * What lacks of a quantity once the stock left covers it (all of it without stock to count).
+   * @param {number | null} wanted Quantity.
+   * @returns {number | null} To buy.
+   */
+  const lacking = (wanted: number | null): number | null => {
+    if (wanted === null || inStock === null) return wanted;
+    const short = roundQuantity(Math.max(0, wanted - free));
+    free = roundQuantity(Math.max(0, free - wanted));
+    return short;
+  };
+  return lines.map((line) => {
+    const own = lacking(line.wanted);
+    const shares = line.needs.map(lacking);
+    return { quantity: shares.reduce<number | null>((sum, share) => addQuantities(sum, share), own), shares };
+  });
+}
+
 /**
  * Quantity of a sheet item times a multiplier.
  * @param {number | null} value Quantity.

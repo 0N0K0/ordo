@@ -1,0 +1,27 @@
+import type { Prisma } from '../../generated/prisma/client';
+
+/**
+ * Keys of the database locks (`pg_advisory_xact_lock`), one per kind of work done one at a time: the creation, set-up
+ * again and deletion of a workspace; the creation of the account; a sheet put inside a sheet (in a workspace); the
+ * items of a shopping list written (in a list: sheets added or taken out, items changed, bought, removed).
+ */
+export const LOCKS = {
+  workspaceCreation: 7_301_001,
+  accountCreation: 7_301_002,
+  sheetChildren: 7_301_003,
+  shoppingListItems: 7_301_004,
+} as const;
+
+/**
+ * Takes a database lock until the end of the current transaction: the same work, from any process, waits for it.
+ * @param {Pick<Prisma.TransactionClient, '$executeRaw'>} client Client of the transaction (the scoped client inside `inTransaction`).
+ * @param {number} key Kind of work (`LOCKS`).
+ * @param {string} [scope] What it is done on (a workspace, a list): the others go on at once. Optional. Default = everything.
+ * @returns {Promise<void>}
+ */
+export async function lockUntilCommit(client: Pick<Prisma.TransactionClient, '$executeRaw'>, key: number, scope?: string): Promise<void> {
+  // eslint-disable-next-line no-restricted-syntax -- lockUntilCommit itself.
+  if (scope === undefined) await client.$executeRaw`SELECT pg_advisory_xact_lock(${key})`;
+  // eslint-disable-next-line no-restricted-syntax -- lockUntilCommit itself.
+  else await client.$executeRaw`SELECT pg_advisory_xact_lock(${key}, hashtext(${scope}))`;
+}

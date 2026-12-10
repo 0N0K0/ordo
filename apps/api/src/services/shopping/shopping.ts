@@ -6,6 +6,8 @@ import {
   type ProductStockInput,
   productStockSchema,
   parseOptionalDay,
+  QUANTITY_MAX,
+  roundQuantity,
   type ShoppingCategoryInput,
   shoppingCategorySchema,
   type ShoppingItemInput,
@@ -23,8 +25,11 @@ import {
 import { CATEGORY_TREE_MESSAGES, colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
 import { createLabelService, type LabelRows } from '../core/labels';
 import { inTransaction, prisma } from '../../db';
-import { MANUAL_MISSING, MISSING_SELECT, isMissing, productStockColumns, purchaseEffects, syncExpiry, withoutEmptyCounts } from './stock';
+import { MANUAL_MISSING, productsMissing, productStockColumns, purchaseEffects, syncExpiry, withoutEmptyCounts } from './stock';
 import { productOfItem } from './item-products';
+import { COVERED_MESSAGE, lockListItems, SOURCES_ORDER } from './sheet-parts';
+import { itemsToBuy, itemToBuy, wantedInAll } from './list-stock';
+import { quantitiesInStock } from './stock-quantities';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
 import {
   type Prisma,
@@ -64,7 +69,8 @@ async function assertStorage(storageId: string | null): Promise<void> {
   await assertExists(prisma.shoppingStorage, storageId, 'Mode de conservation');
 }
 
-type Parsed = Omit<ReturnType<typeof shoppingItemSchema.parse>, 'optional'>;
+/** Fields of a product or an item as validated (the quantity of a product, the quantity wanted and « optional » of an item apart). */
+type Parsed = Omit<ReturnType<typeof shoppingItemSchema.parse>, 'optional' | 'wanted'>;
 
 /**
  * Row fields of a product or an item (people apart).
@@ -77,7 +83,6 @@ const fields = (input: Parsed) => ({
   storeId: input.storeId,
   url: input.url,
   note: input.note,
-  quantity: toDecimal(input.quantity),
   unitId: input.unitId,
   unitPrice: toDecimal(input.unitPrice),
   perishable: input.perishable,
@@ -116,7 +121,6 @@ const storedFields = (row: StoredShopping) => ({
   storeId: row.storeId,
   url: row.url,
   note: row.note,
-  quantity: fromDecimal(row.quantity),
   unitId: row.unitId,
   unitPrice: fromDecimal(row.unitPrice),
   perishable: row.perishable,
@@ -248,7 +252,7 @@ export async function createProduct(input: ShoppingProductInput, stock: Partial<
   const settings = parseInput(productStockSchema, { ...NO_STOCK, ...stock });
   await assertActive(prisma.stockLocation, settings.stockLocationId, 'Emplacement', { field: 'stockLocationId' });
   return prisma.shoppingProduct.create({
-    data: { ...fields(data), ...renewalColumns(data, settings.stockTracked), ...productStockColumns(settings, settings), ...peopleData(data, 'connect') },
+    data: { ...fields(data), quantity: toDecimal(data.quantity), ...renewalColumns(data, settings.stockTracked), ...productStockColumns(settings, settings), ...peopleData(data, 'connect') },
   });
 }
 
@@ -263,12 +267,12 @@ export async function createProduct(input: ShoppingProductInput, stock: Partial<
 export async function updateProduct(id: string, changes: Partial<ShoppingProductInput>): Promise<ShoppingProduct> {
   const current = await orNotFound(prisma.shoppingProduct.findUnique({ where: { id }, include: withPeople }), 'Produit');
   refuseArchived(current);
-  const stored = { ...storedFields(current), renewal: current.renewal, missing: current.missing, stockThreshold: fromDecimal(current.stockThreshold) };
+  const stored = { ...storedFields(current), quantity: fromDecimal(current.quantity), renewal: current.renewal, missing: current.missing, stockThreshold: fromDecimal(current.stockThreshold) };
   const { values } = checkedPatch(shoppingProductSchema, stored, changes);
   await assertGivenRefs(values, changes, current);
   return prisma.shoppingProduct.update({
     where: { id },
-    data: { ...givenShoppingColumns(values, changes), ...givenColumns(renewalColumns(values, current.stockTracked), changes, RENEWAL_COLUMNS) },
+    data: { ...givenShoppingColumns(values, changes), ...givenColumns({ quantity: toDecimal(values.quantity) }, changes), ...givenColumns(renewalColumns(values, current.stockTracked), changes, RENEWAL_COLUMNS) },
   });
 }
 
@@ -304,10 +308,11 @@ export async function setProductsMissing(ids: string[], missing: boolean): Promi
 async function missingProducts(): Promise<(ShoppingProduct & WithPeople)[]> {
   const products = await prisma.shoppingProduct.findMany({
     where: { archivedAt: null, renewal: 'REGULAR', OR: [{ missing: true }, { stockTracked: true }] },
-    include: { ...withPeople, stockLots: MISSING_SELECT.stockLots },
+    include: withPeople,
     orderBy: { label: 'asc' },
   });
-  return products.filter(isMissing);
+  const missing = await productsMissing(products);
+  return products.filter((_product, index) => missing[index]);
 }
 
 /**
@@ -396,20 +401,23 @@ export async function deleteUnit(id: string): Promise<void> {
 // Lists ----------------------------------------------------------------------------------------------------------
 
 /**
- * Item data copied from a product (or from another item).
+ * Item data copied from a product (or from another item), not bought: it wants the quantity of the product (or the one
+ * given); what it is to buy is read from it (`itemsToBuy`).
  * @param {ShoppingProduct | ShoppingItem} source Product or item, with its people.
  * @param {string | null} productId Product the item comes from.
  * @param {number} position Position in the list.
+ * @param {Prisma.Decimal | null} [wanted] Quantity wanted. Optional. Default = the quantity of the source.
  * @returns {object} Nested item creation.
  */
-export const copyOf = (source: (ShoppingProduct | ShoppingItem) & WithPeople, productId: string | null, position: number) => ({
+export const copyOf = (source: (ShoppingProduct | ShoppingItem) & WithPeople, productId: string | null, position: number, wanted: Prisma.Decimal | null = source.quantity) => ({
   productId,
   label: source.label,
   categoryId: source.categoryId,
   storeId: source.storeId,
   url: source.url,
   note: source.note,
-  quantity: source.quantity,
+  quantity: null,
+  wanted,
   unitId: source.unitId,
   unitPrice: source.unitPrice,
   perishable: source.perishable,
@@ -487,7 +495,10 @@ async function assertTasks(taskIds: string[], current: string[] = []): Promise<s
 }
 
 /**
- * Creates a list: empty, or with the missing products (not archived), by label.
+ * Creates a list: empty, or with the missing products (not archived), by label, each to buy for the quantity of the
+ * product (none: no quantity): it wants that quantity plus its stock (a product followed in stock), the stock read once
+ * (`quantitiesInStock`), so that what it is to buy (`itemsToBuy`) is the quantity of the product; never more than
+ * `QUANTITY_MAX` (a stock that large: less to buy).
  * @param {{ label: string, taskIds: string[], missing: boolean }} input List, and whether it takes the missing products.
  * @returns {Promise<ShoppingList>} List.
  */
@@ -496,7 +507,16 @@ export async function createList({ label, taskIds, missing }: { label: string; t
   const data = { label: parseInput(shoppingListLabelSchema, label), tasks: { connect: tasks } };
   // The archived products are not offered anymore.
   const products = missing ? await missingProducts() : [];
-  return prisma.shoppingList.create({ data: { ...data, items: { create: products.map((product, position) => copyOf(product, product.id, position)) } } });
+  const inStock = await quantitiesInStock(products.filter((product) => product.stockTracked).map((product) => product.id));
+  /**
+   * What a missing product wants on the list: its quantity, plus its stock when it is followed in stock.
+   * @param {ShoppingProduct} product Product.
+   * @returns {Prisma.Decimal | null} Quantity wanted.
+   */
+  const wanted = (product: ShoppingProduct): Prisma.Decimal | null =>
+    // Never beyond the largest quantity (its quantity to buy is then less, the stock being so large).
+    product.quantity === null ? null : toDecimal(Math.min(QUANTITY_MAX, roundQuantity(Number(product.quantity) + (product.stockTracked ? Math.max(0, inStock.get(product.id) ?? 0) : 0))));
+  return prisma.shoppingList.create({ data: { ...data, items: { create: products.map((product, position) => copyOf(product, product.id, position, wanted(product))) } } });
 }
 
 /**
@@ -542,12 +562,13 @@ export async function setListClosed(id: string, closed: boolean): Promise<Shoppi
  * @returns {Promise<ShoppingList>} Copy.
  */
 export async function duplicateList(id: string): Promise<ShoppingList> {
-  const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: withPeople, orderBy: BY_POSITION } } }), 'Liste');
+  const list = await orNotFound(prisma.shoppingList.findUnique({ where: { id }, include: { items: { include: { ...withPeople, sources: SOURCES_ORDER }, orderBy: BY_POSITION } } }), 'Liste');
   refuseArchived(list);
   return prisma.shoppingList.create({
     data: {
       label: list.label,
-      items: { create: list.items.map((item, position) => copyOf(item, item.productId, position)) },
+      // Each wants what the original wanted in all (by hand and by its sheets), without its sheets.
+      items: { create: list.items.map((item, position) => copyOf(item, item.productId, position, toDecimal(wantedInAll(item)))) },
     },
   });
 }
@@ -576,9 +597,11 @@ export async function attachListEntry(id: string, entryId: string | null): Promi
   if (list.entryId === entryId) throw clientError('BAD_USER_INPUT', 'La liste est déjà rattachée à ce mouvement.');
   await assertNotArchived('TREASURY_ENTRY', entryId);
   const entry = await orNotFound(prisma.treasuryEntry.findUnique({ where: { id: entryId }, select: { amount: true, lines: { select: { position: true } } } }), 'Mouvement');
+  // Not bought yet: what it is to buy now.
+  const toBuy = await itemsToBuy([id]);
   const { members, relations, total } = shoppingShares(
     list.items.map((item) => ({
-      quantity: fromDecimal(item.quantity),
+      quantity: item.purchasedAt ? fromDecimal(item.quantity) : (toBuy.get(item.id)?.quantity ?? null),
       unitPrice: fromDecimal(item.unitPrice),
       ...peopleIds(item),
     })),
@@ -627,7 +650,7 @@ function findItem(id: string): Promise<ShoppingItem> {
 export async function addItem(listId: string, input: ShoppingItemInput): Promise<ShoppingItem> {
   await findEditableList(listId);
   const data = await parseShopping(shoppingItemSchema, input);
-  return prisma.shoppingItem.create({ data: { ...fields(data), optional: data.optional, listId, position: await nextPositionIn('shoppingItem', { listId }), ...peopleData(data, 'connect') } });
+  return prisma.shoppingItem.create({ data: { ...fields(data), wanted: toDecimal(data.wanted), optional: data.optional, listId, position: await nextPositionIn('shoppingItem', { listId }), ...peopleData(data, 'connect') } });
 }
 
 /**
@@ -642,37 +665,51 @@ export async function addProducts(listId: string, productIds: string[]): Promise
   if (ids.length > 500) throw clientError('BAD_USER_INPUT', '500 produits au plus à la fois.');
   await activeProducts(ids);
   const products = await prisma.shoppingProduct.findMany({ where: { id: { in: ids } }, include: withPeople, orderBy: { label: 'asc' } });
-  const present = new Set((await prisma.shoppingItem.findMany({ where: { listId, productId: { in: ids } }, select: { productId: true } })).map((item) => item.productId));
-  const added = products.filter((product) => !present.has(product.id));
-  const start = await nextPositionIn('shoppingItem', { listId });
-  await prisma.shoppingList.update({ where: { id: listId }, data: { items: { create: added.map((product, index) => copyOf(product, product.id, start + index)) } } });
-  return added.length;
+  return inTransaction(async () => {
+    // Those already in it read under the lock: two adds at once add a product once.
+    await lockListItems(prisma, listId);
+    const present = new Set((await prisma.shoppingItem.findMany({ where: { listId, productId: { in: ids } }, select: { productId: true } })).map((item) => item.productId));
+    const added = products.filter((product) => !present.has(product.id));
+    const start = await nextPositionIn('shoppingItem', { listId });
+    await prisma.shoppingList.update({ where: { id: listId }, data: { items: { create: added.map((product, index) => copyOf(product, product.id, start + index)) } } });
+    return added.length;
+  });
 }
 
 /**
  * Changes some fields of an item (`undefined`: unchanged; null empties a field that may be empty), checked as the
  * whole item; what the fields given refer to checked, and only their columns written. Its product
  * stays as it is, but its date, which follows the items bought (when the item is, and its date or whether it perishes
- * changes).
+ * changes). Its quantity wanted changed, a bought item keeps what was bought (a purchase is a fact). Read and written
+ * under the lock of its list.
  * @param {string} id Item id.
  * @param {Partial<ShoppingItemInput>} changes Fields given.
  * @returns {Promise<ShoppingItem>} Item.
  */
 export async function updateItem(id: string, changes: Partial<ShoppingItemInput>): Promise<ShoppingItem> {
-  const current = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
-  await assertItemEditable(current);
-  const { values } = checkedPatch(shoppingItemSchema, { ...storedFields(current), optional: current.optional }, changes);
-  await assertGivenRefs(values, changes, current);
-  return prisma.$transaction(async (tx) => {
-    const item = await tx.shoppingItem.update({ where: { id }, data: { ...givenShoppingColumns(values, changes), ...givenColumns({ optional: values.optional }, changes) } });
-    if (item.productId && item.purchasedAt && patchGives(changes, ['perishable', 'expiresAt'])) await syncExpiry(tx, item.productId);
+  const { listId } = await findItem(id);
+  return inTransaction(async () => {
+    // Read under the lock: bought or not, as it is now.
+    await lockListItems(prisma, listId);
+    const current = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
+    await assertItemEditable(current);
+    const { values } = checkedPatch(shoppingItemSchema, { ...storedFields(current), wanted: fromDecimal(current.wanted), optional: current.optional }, changes);
+    await assertGivenRefs(values, changes, current);
+    // Its quantity wanted only: what was bought stays (a purchase is a fact).
+    const item = await prisma.shoppingItem.update({
+      where: { id },
+      data: { ...givenShoppingColumns(values, changes), ...givenColumns({ wanted: toDecimal(values.wanted) }, changes), ...givenColumns({ optional: values.optional }, changes) },
+    });
+    if (item.productId && item.purchasedAt && patchGives(changes, ['perishable', 'expiresAt'])) await syncExpiry(prisma, item.productId);
     return item;
   });
 }
 
 /**
  * Ticks an item as bought, or unticks it. Its product follows: bought, it is no longer missing
- * and keeps the date and the price; unticked, it is missing again (renewed regularly only).
+ * and keeps the date and the price; unticked, it is missing again (renewed regularly only). An item covered by the
+ * stock (`itemsToBuy`: nothing to buy) is refused (« Déjà en stock : rien à acheter. », CONFLICT). Bought, it keeps
+ * what it is to buy at that moment (its quantity); unticked, none. Under the lock of the items of its list.
  * @param {string} id Item id.
  * @param {boolean} purchased Bought.
  * @returns {Promise<ShoppingItem>} Item.
@@ -682,9 +719,16 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
   // Allowed on a closed list (the store mode), not on an archived one.
   await assertNotArchived('SHOPPING_LIST', item.listId);
   const now = new Date();
-  return prisma.$transaction(async (tx) => {
-    const updated = await tx.shoppingItem.update({ where: { id }, data: { purchasedAt: purchased ? (item.purchasedAt ?? now) : null } });
-    await purchaseEffects(tx, item, purchased, now);
+  return inTransaction(async () => {
+    await lockListItems(prisma, item.listId);
+    // Read again under the lock: bought, it keeps what it is to buy now; unticked, nothing (read from what it wants).
+    const current = await findItem(id);
+    if (purchased && current.purchasedAt) return current;
+    if (!purchased && !current.purchasedAt) return current;
+    const toBuy = purchased ? await itemToBuy(current) : undefined;
+    if (toBuy?.covered) throw clientError('CONFLICT', COVERED_MESSAGE);
+    const updated = await prisma.shoppingItem.update({ where: { id }, data: purchased ? { purchasedAt: now, quantity: toDecimal(toBuy?.quantity ?? null) } : { purchasedAt: null, quantity: null } });
+    await purchaseEffects(prisma, updated, purchased, now);
     return updated;
   });
 }
@@ -695,9 +739,10 @@ export async function setItemPurchased(id: string, purchased: boolean): Promise<
  * @returns {Promise<ShoppingItem>} New item.
  */
 export async function duplicateItem(id: string): Promise<ShoppingItem> {
-  const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
+  const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: { ...withPeople, sources: SOURCES_ORDER } }), 'Élément');
   await assertItemEditable(item);
-  return prisma.shoppingItem.create({ data: { ...copyOf(item, item.productId, await nextPositionIn('shoppingItem', { listId: item.listId })), listId: item.listId } });
+  // It wants what the item wants in all (by hand and by its sheets), without its sheets.
+  return prisma.shoppingItem.create({ data: { ...copyOf(item, item.productId, await nextPositionIn('shoppingItem', { listId: item.listId }), toDecimal(wantedInAll(item))), listId: item.listId } });
 }
 
 /**
@@ -719,7 +764,8 @@ export async function saveItemAsProduct(id: string): Promise<ShoppingProduct> {
  * @returns {Promise<void>}
  */
 export async function deleteItem(id: string): Promise<void> {
-  await assertItemEditable(await findItem(id));
+  const item = await findItem(id);
+  await assertItemEditable(item);
   await prisma.shoppingItem.delete({ where: { id } });
 }
 

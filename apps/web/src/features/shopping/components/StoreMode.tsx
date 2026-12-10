@@ -14,7 +14,7 @@ import { useStockMutations } from '../../stock/api';
 import { useStockProposal } from '../../stock/hooks/use-stock-proposal';
 import { deliveryWindow } from '../lib/delivery-format';
 import { useShoppingData, useShoppingMutations, type ShoppingItem, type ShoppingList } from '../api';
-import { NO_GROUP, shoppingRows, visibleRows } from '../lib/shopping-format';
+import { NO_GROUP, shoppingRows, stockCovered, visibleRows } from '../lib/shopping-format';
 import * as fmt from '../../../lib/format';
 import classes from './Shopping.module.css';
 import { StickyTop } from '../../../components/panels/StickyTop';
@@ -90,7 +90,8 @@ export function StoreMode({ list, onClose }: { list: ShoppingList; onClose: () =
   const stores = data?.shoppingStores ?? [];
   const known = new Set(stores.map((store) => store.id));
   const items = [...list.items].sort(byPosition);
-  const toBuy = items.filter((item) => !item.purchasedAt);
+  // Covered by the stock: nothing to buy.
+  const toBuy = items.filter((item) => !item.purchasedAt && !stockCovered(item));
   const bought = items.filter((item) => item.purchasedAt);
   // A remote order: its deliveries first (to receive), then what is bought in stores.
   const deliveries = list.remote ? list.deliveries : [];

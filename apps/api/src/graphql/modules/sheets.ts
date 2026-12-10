@@ -15,13 +15,14 @@ import { patchOf } from '../patch-input';
 import { BY_POSITION, BY_POSITION_ONLY } from '../../services/core/ordering';
 
 /** Share of a sheet in an item of a list. */
-export const SheetSourceRef = builder.objectRef<SheetSource & { id: string }>('SheetSource').implement({
+export const SheetSourceRef = builder.objectRef<SheetSource & { id: string; needed: number | null }>('SheetSource').implement({
   description: 'Share of a sheet in an item of a shopping list or of a checklist.',
   fields: (t) => ({
     id: t.exposeID('id'),
     sheetId: t.exposeID('sheetId', { nullable: true, description: 'Sheet added (none once it is deleted).' }),
     label: t.exposeString('label', { description: 'Label of the sheet when it was added.' }),
-    quantity: t.exposeFloat('quantity', { nullable: true }),
+    quantity: t.exposeFloat('quantity', { nullable: true, description: 'Quantity it brings to an item of a checklist (none on a shopping list: see `needed`).' }),
+    needed: t.exposeFloat('needed', { nullable: true, description: 'What the sheet asks for, before the stock (shopping list; none in a checklist).' }),
   }),
 });
 
@@ -256,6 +257,14 @@ const SheetUseRef = builder.objectRef<{ taken: number; short: string[] }>('Sheet
   }),
 });
 
+/** What adding sheets to a shopping list did. */
+export const SheetsAddedRef = builder.objectRef<sheets.SheetsAdded>('SheetsAdded').implement({
+  fields: (t) => ({
+    added: t.exposeInt('added', { description: 'Shares of the sheets added that add something to buy (or have no quantity).' }),
+    covered: t.exposeInt('covered', { description: 'Shares of the sheets added that the stock covers (they add 0).' }),
+  }),
+});
+
 builder.queryFields((t) => ({
   sheetCategories: t.prismaField({
     type: ['SheetCategory'],
@@ -353,8 +362,9 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(sheets.deleteSheet(id)),
   }),
-  addSheetToShoppingList: t.int({
-    description: 'Adds a sheet (times a multiplier) to a shopping list, summed with its items; returns the number of items of the sheet.',
+  addSheetToShoppingList: t.field({
+    type: SheetsAddedRef,
+    description: 'Adds a sheet (times a multiplier) to a shopping list, summed with its items; a product followed in stock brings only what the stock lacks.',
     args: { listId: t.arg.id({ required: true }), sheetId: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },
     resolve: (_root, { listId, sheetId, multiplier }) => sheets.addSheetToShoppingList(listId, sheetId, multiplier),
   }),

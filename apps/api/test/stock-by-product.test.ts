@@ -164,10 +164,9 @@ describe('stock d’une ligne déplacé, retiré, repris', () => {
 });
 
 describe('produit en manque lu de l’API', () => {
-  it('sums the lots of every place against its threshold', () => {
-    const lots = (...quantities: number[]) => quantities.map((quantity) => ({ quantity: new Prisma.Decimal(quantity) }));
-    const product = { renewal: 'REGULAR' as const, stockTracked: true, missing: false, stockThreshold: new Prisma.Decimal(3), stockLots: lots(1, 1.5) };
-    expect(isMissing(product)).toBe(true);
-    expect(isMissing({ ...product, stockLots: lots(2, 1) })).toBe(false);
+  it('reads its stock of every place against its threshold', () => {
+    const product = { renewal: 'REGULAR' as const, stockTracked: true, missing: false, stockThreshold: new Prisma.Decimal(3) };
+    expect(isMissing(product, 2.5)).toBe(true);
+    expect(isMissing(product, 3)).toBe(false);
   });
 });

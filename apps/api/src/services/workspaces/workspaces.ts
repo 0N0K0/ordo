@@ -20,6 +20,7 @@ import { checkedPatch, givenColumns } from '../core/patch';
 import { currentWorkspaceId, runInWorkspace } from '../../workspace-context';
 import { currentWorkspaceFields } from './current-workspace';
 import { toJson } from '../core/json';
+import { LOCKS, lockUntilCommit } from '../core/locks';
 import { resolveCalendarId } from '../calendar/calendars';
 import { ensureMeContributor } from '../people/contributors';
 import { ensureDocumentStatuses } from '../accounting/document-statuses';
@@ -74,18 +75,12 @@ async function setUpWorkspace(workspace: Workspace): Promise<void> {
 }
 
 /**
- * Key of the database lock taken by the creation of a workspace, its set-up again on a change of kind and its deletion
- * (`pg_advisory_xact_lock`): one at a time.
- */
-const WORKSPACE_CREATION_LOCK = 7_301_001;
-
-/**
  * Takes the lock of the creation of a workspace until the end of the current transaction (`inTransaction`): another
  * creation, set-up or deletion, from any process, waits for it.
  * @returns {Promise<void>}
  */
 async function lockWorkspaceCreation(): Promise<void> {
-  await prisma.$executeRaw`SELECT pg_advisory_xact_lock(${WORKSPACE_CREATION_LOCK})`;
+  await lockUntilCommit(prisma, LOCKS.workspaceCreation);
 }
 
 /**

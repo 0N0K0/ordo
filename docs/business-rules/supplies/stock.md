@@ -7,7 +7,7 @@ Toutes les données sont propres à l'espace courant. Erreurs au format commun (
 ## Quantités
 
 - Les quantités sont des décimaux (12, 3), arrondies au millième (`roundQuantity`) à chaque calcul.
-- Tout ce qui est en stock est un produit de l'espace : un lot appartient à un produit et à un emplacement (aucun : sans emplacement). La quantité d'un produit à un emplacement est la somme de ses lots là (`lotsQuantity`), celle d'un produit la somme de tous ses lots ; elles ne sont pas stockées.
+- Tout ce qui est en stock est un produit de l'espace : un lot appartient à un produit et à un emplacement (aucun : sans emplacement). La quantité d'un produit à un emplacement est la somme de ses lots là (`lotsQuantity`), celle d'un produit la somme de tous ses lots, lue à un seul endroit pour plusieurs produits à la fois (`quantitiesInStock`, `services/shopping/stock-quantities.ts` : le « Manque » calculé, le stock par produit, les quantités à acheter des listes ; garde eslint : pas d'autre somme des lots par produit, `groupBy` / `aggregate` de `stockLot` ou lots lus avec leur quantité dans un produit) ; elles ne sont pas stockées.
 - Un lot vidé (quantité ≤ 0) est supprimé.
 
 ## Emplacements
@@ -98,7 +98,9 @@ Produit absent : « Produit introuvable. » ; archivé : refusée (« Élément 
 
 ### Produit en manque
 
-Un produit à renouveler régulièrement et suivi en stock manque quand sa quantité en stock, tous emplacements confondus, est sous son seuil (`stockThreshold`) ; sans seuil, ou à 0 : quand il n'en reste plus (0 ou moins). La valeur est calculée à la lecture, en un seul endroit (`productMissing` du paquet partagé, lu par `isMissing` avec `MISSING_SELECT`) : le champ `missing` d'un produit dans l'API, les produits en manque d'une nouvelle liste (`createShoppingList` avec `missing`). Elle n'est pas enregistrée : la marque « Manque » à la main (`ShoppingProduct.missing`) n'est que celle d'un produit à renouveler régulièrement et non suivi en stock (contrainte `ShoppingProduct_manual_missing_check` ; garde eslint : pas de `where: { missing: true }` dans l'API).
+Un produit à renouveler régulièrement et suivi en stock manque quand sa quantité en stock, tous emplacements confondus, est sous son seuil (`stockThreshold`) ; sans seuil, ou à 0 : quand il n'en reste plus (0 ou moins). La valeur est calculée à la lecture, en un seul endroit (`productMissing` du paquet partagé, lu par `isMissing` avec `MISSING_SELECT` et le stock de `quantitiesInStock`, pour plusieurs produits à la fois par `productsMissing` : par lot dans l'API, `batchedBy`) : le champ `missing` d'un produit dans l'API, les produits en manque d'une nouvelle liste (`createShoppingList` avec `missing`). Elle n'est pas enregistrée : la marque « Manque » à la main (`ShoppingProduct.missing`) n'est que celle d'un produit à renouveler régulièrement et non suivi en stock (contrainte `ShoppingProduct_manual_missing_check` ; garde eslint : pas de `where: { missing: true }` dans l'API).
+
+Le même stock, tous emplacements confondus (`quantitiesInStock`), sert à lire la quantité à acheter des éléments d'une liste d'achats (lue, jamais enregistrée) : les éléments d'un produit suivi en stock, régulier ou occasionnel, sont à acheter pour max(0, ce qu'ils veulent en tout − stock), ce qu'ils veulent étant leurs quantités voulues et ce que demandent leurs fiches, un élément acheté gardant ce qu'il veut moins ce qui a été acheté sans entrer au stock ; un élément couvert reste à 0. Un mouvement du stock change aussitôt ce que les listes ont à acheter. Chaque liste, ouverte, close ou archivée, compte tout le stock : deux listes ne se le partagent pas, chacune le compte en entier (voir [Quantité voulue et quantité à acheter](shopping.md#quantité-voulue-et-quantité-à-acheter)). Les listes à cocher, elles, listent ce qui sert : le stock n'y change rien.
 
 ## Achats et stock
 

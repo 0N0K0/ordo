@@ -17,7 +17,7 @@ import { type TaskContext, taskNumbered, useTaskContext } from '../../tasks/hook
 import { useShoppingData, type ShoppingCategory, type ShoppingList, type ShoppingProduct, type ShoppingStore } from '../api';
 import { deliveryLabel } from '../lib/delivery-format';
 import { shoppingTotal } from '../lib/export';
-import { consumableColumn } from '../lib/product-columns';
+import { consumableColumn, quantityColumn } from '../lib/product-columns';
 import { itemColumns, optionalColumn } from '../lib/shopping-columns';
 import { leftToBuy, listClosed, listTasks, shoppingProgress } from '../lib/shopping-format';
 import { usePeople } from './use-people';
@@ -243,6 +243,19 @@ export const listSheets = (items: ShoppingItem[]) => [
 ];
 
 /**
+ * « Quantité voulue » of the items of a list: the quantity typed (by hand), edited in place and in bulk, next to « À
+ * acheter » (the quantity to buy, read: what is wanted in all, the needs of the sheets added, less the stock).
+ */
+const WANTED_COLUMN: DataColumn<ShoppingItem> = {
+  ...quantityColumn<ShoppingItem>({ size: 120 }),
+  id: 'wanted',
+  label: 'Quantité voulue',
+  sortValue: (item) => item.wanted ?? null,
+  text: (item) => fmt.quantity({ quantity: item.wanted }),
+  filter: { kind: 'number', value: (item) => item.wanted ?? null },
+};
+
+/**
  * Columns of the table of the items of a shopping list: on its page, and in the settings (no list: its deliveries,
  * sheets and comments left out).
  * @param {ShoppingList | undefined} list List.
@@ -306,7 +319,7 @@ export function useShoppingItemColumns(list: ShoppingList | undefined): DataColu
         (item) => item.note,
       ),
     ],
-  );
+  ).flatMap((column) => (column.id === 'quantity' ? [{ ...column, label: 'À acheter', bulk: false }, WANTED_COLUMN] : [column]));
 }
 
 /**

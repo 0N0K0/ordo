@@ -11,7 +11,7 @@ import { addSheetItem, addSheetProducts, checklist, createSheet, setChecklistIte
 import { addToStock, createLocation, moveStock, recordCount, setProductStock, useSheet } from '../../src/services/shopping/stock';
 import { createView } from '../../src/services/tasks/task-views';
 import { setWorkspaceNotifications } from '../../src/services/workspaces/workspaces';
-import { calendarCategory, chart, EMPTY_ARTICLE, withUnitId } from './factories';
+import { asItem, calendarCategory, chart, EMPTY_ARTICLE, withUnitId } from './factories';
 import { emptyRefs, idOf, loadTreasury, loadTreasurySettings, loadWorkspace, settleWorkspace, type Refs } from './load-workspace';
 import { pdfFile } from './mail';
 import { parisAt, weekDay, type DemoPerso } from './scenario';
@@ -110,11 +110,11 @@ async function seedShopping(refs: Refs, entries: Map<string, string>, today: str
   const saturday = await createList({ label: 'Courses du samedi', taskIds: [], missing: true });
   for (const item of (await prisma.shoppingItem.findMany({ where: { listId: saturday.id }, orderBy: BY_POSITION })).slice(0, 2)) await setItemPurchased(item.id, true);
   const party = await createList({ label: 'Anniversaire de Tom', taskIds: [idOf(refs.tasks, 'party', 'tâche')], missing: false });
-  await addItem(party.id, await withUnitId(article('Gâteau', grocery, supermarket, { quantity: 1, unitPrice: 18, note: 'Au chocolat, sans noix.' })));
-  await addItem(party.id, await withUnitId(article('Bougies', grocery, supermarket, { quantity: 1, unitPrice: 2.5 })));
+  await addItem(party.id, asItem(await withUnitId(article('Gâteau', grocery, supermarket, { quantity: 1, unitPrice: 18, note: 'Au chocolat, sans noix.' }))));
+  await addItem(party.id, asItem(await withUnitId(article('Bougies', grocery, supermarket, { quantity: 1, unitPrice: 2.5 }))));
   // Last Saturday's: its items bought, the list closed and attached to the movement of the same amount.
   const last = await createList({ label: 'Courses de samedi dernier', taskIds: [], missing: false });
-  for (const item of LAST_GROCERIES) await addItem(last.id, await withUnitId(article(item.label, ['Pâtes'].includes(item.label) ? grocery : fresh, item.label === 'Lait' ? supermarket : market, { quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice })));
+  for (const item of LAST_GROCERIES) await addItem(last.id, asItem(await withUnitId(article(item.label, ['Pâtes'].includes(item.label) ? grocery : fresh, item.label === 'Lait' ? supermarket : market, { quantity: item.quantity, unit: item.unit, unitPrice: item.unitPrice }))));
   for (const item of await prisma.shoppingItem.findMany({ where: { listId: last.id } })) await setItemPurchased(item.id, true);
   await setListClosed(last.id, true);
   await attachListEntry(last.id, idOf(entries, 'last-groceries', 'mouvement'));

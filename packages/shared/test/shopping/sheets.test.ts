@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { portionsMultiplier, portionsOf, sheetPortionsSchema, sheetSchema, sheetWouldLoop, unfoldSheet } from '../../src/shopping/sheets';
+import { coveredByStock, linesAfterStock, portionsMultiplier, portionsOf, sheetPortionsSchema, sheetSchema, sheetWouldLoop, unfoldSheet } from '../../src/shopping/sheets';
 
 /** Lines of the sheets of the test: a weekend contains a suitcase × 1,5, which contains a kit × 2. */
 const LINES: Record<string, { id: string; childSheetId?: string; multiplier?: number }[]> = {
@@ -58,5 +58,49 @@ describe('portions', () => {
     expect(sheetPortionsSchema.safeParse(2.5).error?.issues[0].message).toBe('Nombre entier attendu.');
     expect(sheetPortionsSchema.safeParse(0).error?.issues[0].message).toBe('1 au moins.');
     expect(sheetPortionsSchema.safeParse(1000).error?.issues[0].message).toBe('999 au plus.');
+  });
+});
+
+describe('linesAfterStock', () => {
+  it('buys what the stock lacks, sheet after sheet', () => {
+    // 3 kg in stock: a sheet of 2 kg is covered, then a second one of 2 kg adds 1 kg.
+    expect(linesAfterStock([{ wanted: null, needs: [2] }], 3)).toEqual([{ quantity: 0, shares: [0] }]);
+    expect(linesAfterStock([{ wanted: null, needs: [2, 2] }], 3)).toEqual([{ quantity: 1, shares: [0, 1] }]);
+    // 5 kg then 2 kg: 4 kg in all.
+    expect(linesAfterStock([{ wanted: null, needs: [5, 2] }], 3)).toEqual([{ quantity: 4, shares: [2, 2] }]);
+  });
+
+  it('counts again once a sheet is taken out', () => {
+    // The 5 kg taken out: the 2 kg left are covered.
+    expect(linesAfterStock([{ wanted: null, needs: [2] }], 3)).toEqual([{ quantity: 0, shares: [0] }]);
+  });
+
+  it('takes what is typed by hand as wanted in all, the stock covering the total', () => {
+    // 3 in stock, 3 wanted, a sheet of 2: 2 to buy.
+    expect(linesAfterStock([{ wanted: 3, needs: [2] }], 3)).toEqual([{ quantity: 2, shares: [2] }]);
+    // 10 in stock, 2 wanted, a sheet of 3: covered.
+    expect(linesAfterStock([{ wanted: 2, needs: [3] }], 10)).toEqual([{ quantity: 0, shares: [0] }]);
+    // Over the items of the product, in their order.
+    expect(linesAfterStock([{ wanted: 2, needs: [] }, { wanted: null, needs: [3] }], 3)).toEqual([
+      { quantity: 0, shares: [] },
+      { quantity: 2, shares: [2] },
+    ]);
+  });
+
+  it('buys what is wanted without stock to count, and keeps a need without quantity', () => {
+    expect(linesAfterStock([{ wanted: 1, needs: [2, null] }], null)).toEqual([{ quantity: 3, shares: [2, null] }]);
+    expect(linesAfterStock([{ wanted: null, needs: [null] }], 3)).toEqual([{ quantity: null, shares: [null] }]);
+  });
+});
+
+describe('coveredByStock', () => {
+  it('is true when nothing is to buy while something is wanted, the item not bought', () => {
+    expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: null, sources: [{ needed: 2 }] })).toBe(true);
+    expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: 2, sources: [] })).toBe(true);
+    // Wanted by hand on top of a covered sheet, beyond the stock: something to buy.
+    expect(coveredByStock({ purchasedAt: null, quantity: 1, wanted: 2, sources: [{ needed: 2 }] })).toBe(false);
+    expect(coveredByStock({ purchasedAt: null, quantity: 0, wanted: 0, sources: [{ needed: 0 }] })).toBe(false);
+    expect(coveredByStock({ purchasedAt: null, quantity: null, wanted: null, sources: [{ needed: null }] })).toBe(false);
+    expect(coveredByStock({ purchasedAt: new Date(), quantity: 0, wanted: null, sources: [{ needed: 2 }] })).toBe(false);
   });
 });

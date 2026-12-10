@@ -5,6 +5,7 @@ import { notFound } from '../../graphql/errors';
 import { BY_POSITION, BY_POSITION_ONLY } from '../core/ordering';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { peopleIds, withPeople, type WithPeople } from './people';
+import { LOCKS, lockUntilCommit } from '../core/locks';
 
 /** Item of a sheet once unfolded (the sheets it contains opened), as it is summed into a list or taken from the stock. */
 export interface SheetPart {
@@ -101,16 +102,21 @@ export interface StoredSource {
   id: string;
   sheetId: string | null;
   label: string;
-  quantity: Prisma.Decimal | null;
+  /** Quantity it brings (checklists only). */
+  quantity?: Prisma.Decimal | null;
+  /** What the sheet asks for, before the stock (shopping lists only). */
+  needed?: Prisma.Decimal | null;
 }
 
 /**
- * Sources of an item as the database keeps them, in the shape of the lists, each with the id of its row.
+ * Sources of an item as the database keeps them, in the shape of the lists, each with the id of its row: on a
+ * checklist, the quantity it brings (no need); on a shopping list, what its sheet asks for (no quantity: what an item
+ * is to buy is read, `itemsToBuy`).
  * @param {readonly StoredSource[]} rows Rows, in their order.
- * @returns {(SheetSource & { id: string })[]} Sources.
+ * @returns {(SheetSource & { id: string, needed: number | null })[]} Sources.
  */
-export const readSources = (rows: readonly StoredSource[]): (SheetSource & { id: string })[] =>
-  rows.map((row) => ({ id: row.id, sheetId: row.sheetId, label: row.label, quantity: fromDecimal(row.quantity) }));
+export const readSources = (rows: readonly StoredSource[]): (SheetSource & { id: string; needed: number | null })[] =>
+  rows.map((row) => ({ id: row.id, sheetId: row.sheetId, label: row.label, quantity: fromDecimal(row.quantity ?? null), needed: fromDecimal(row.needed ?? null) }));
 
 /**
  * Rows of the sources of an item, in their order (nested `create` of a new item, or after its old ones are removed).
@@ -119,5 +125,17 @@ export const readSources = (rows: readonly StoredSource[]): (SheetSource & { id:
  */
 export const sourceRows = (sources: readonly SheetSource[]) => sources.map((source, position) => ({ sheetId: source.sheetId, label: source.label, quantity: toDecimal(source.quantity), position }));
 
-/** Order of the sources of an item. */
-export const SOURCES_ORDER = { orderBy: BY_POSITION_ONLY };
+/** Order of the sources of an item: their position, then their id (never two read at the same place). */
+export const SOURCES_ORDER: { orderBy: [{ position: 'asc' }, { id: 'asc' }] } = { orderBy: [BY_POSITION_ONLY, { id: 'asc' }] };
+
+/** Message refusing to tick bought an item covered by the stock. */
+export const COVERED_MESSAGE = 'Déjà en stock : rien à acheter.';
+
+/**
+ * Takes the lock of the items of a shopping list until the end of the current transaction (`LOCKS.shoppingListItems`):
+ * the sheets added or taken out (which count the items again) and the writes of its items wait for each other.
+ * @param {Pick<Prisma.TransactionClient, '$executeRaw'>} client Client of the transaction.
+ * @param {string} listId List.
+ * @returns {Promise<void>}
+ */
+export const lockListItems = (client: Pick<Prisma.TransactionClient, '$executeRaw'>, listId: string): Promise<void> => lockUntilCommit(client, LOCKS.shoppingListItems, listId);

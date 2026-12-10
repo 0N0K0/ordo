@@ -85,9 +85,10 @@ Sur la page d'une liste d'achats, « Ajouter » › « Depuis une fiche… » ou
 
 - « Fiche » (les archivées ne sont pas proposées) et « Fois » (« Portions », « pour 6 », quand la fiche choisie a des portions).
 - Une fiche qui en contient d'autres y est dépliée : leurs éléments s'ajoutent aussi, multipliés, notés comme venant de la fiche ajoutée.
-- Texte : « Ses éléments s'ajoutent à ceux de la liste : un même produit (ou un même libellé dans la même unité) n'y figure qu'une fois, quantités additionnées et fiches indiquées. »
+- Texte : « Ses éléments s'ajoutent à ceux de la liste : un même produit (ou un même libellé dans la même unité) n'y figure qu'une fois, quantités additionnées et fiches indiquées. Un produit suivi en stock n’ajoute que ce qui manque au stock. »
+- Un produit suivi en stock (régulier ou occasionnel), dans son unité, n'est à acheter que pour ce qui manque au stock pour toute la liste, lu à chaque chargement (3 kg de farine en stock, une recette de 5 kg puis une de 2 kg : 4 kg) ; entièrement couvert, sa ligne reste à 0, grisée, avec le badge « déjà en stock ». Retirer une fiche, utiliser le stock : la quantité à acheter suit. Un élément dans une autre unité que celle du produit est à acheter pour ce que demandent ses fiches.
 - « Fiches de la liste » : chaque fiche déjà ajoutée (pas celles supprimées depuis), avec « Retirer » (confirmation : « La part de « … » sera retirée des quantités de la liste, et les éléments qu'elle seule apportait (pas encore achetés ou cochés) seront supprimés. »).
-- Toasts « Fiche ajoutée. », « Fiche retirée. ».
+- Toasts « Fiche ajoutée. », « Fiche retirée. » ; quand le stock en couvre une part : « Fiche ajoutée : 2 éléments ajoutés, 3 déjà en stock. ».
 
 Voir [Achats](shopping.md).
 

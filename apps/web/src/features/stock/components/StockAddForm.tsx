@@ -43,7 +43,7 @@ export function StockAddForm({ locationId = null, onDone }: { locationId?: strin
           placeholder="Un produit, ou un nouveau"
           // The archived products are not offered.
           {...itemSelectProps(data?.shoppingProducts ?? [], values.productId || null)}
-          onCreate={async (label) => createProduct.mutateAsync({ ...blankInput(label, {}), missing: false, stock: { stockTracked: true, stockLocationId: values.locationId } })}
+          onCreate={async (label) => createProduct.mutateAsync({ ...blankInput(label, {}), quantity: null, missing: false, stock: { stockTracked: true, stockLocationId: values.locationId } })}
           value={values.productId || null}
           onChange={(productId) => {
             const chosen = productId ? products.get(productId) : undefined;

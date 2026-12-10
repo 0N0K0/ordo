@@ -19,7 +19,8 @@ export async function productOfItem(tx: Prisma.TransactionClient, item: Shopping
       storeId: item.storeId,
       url: item.url,
       note: item.note,
-      quantity: item.quantity,
+      // Its usual quantity: what the item wants (typed by hand), else what it had to buy.
+      quantity: item.wanted ?? item.quantity,
       unitId: item.unitId,
       unitPrice: item.unitPrice,
       perishable: item.perishable,

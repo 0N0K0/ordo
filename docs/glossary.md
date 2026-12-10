@@ -80,6 +80,9 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Seuil de stock | `stockThreshold` | Quantité en stock d’un produit, tous emplacements confondus, sous laquelle il manque. | — |
 | Liste d’achats | `ShoppingList` | Liste d’éléments à acheter. | « liste de courses » |
 | Élément | `ShoppingItem`, `SheetItem`, `ChecklistItem` | Ligne d’une liste d’achats, d’une fiche ou d’une liste à cocher. | « article » |
+| Quantité voulue | `ShoppingItem.wanted` (saisie : `wanted`) | Quantité d’un élément d’une liste d’achats tapée à la main, voulue en tout stock compris ; les fiches ajoutent leurs besoins en plus. | « supplément » |
+| À acheter (quantité à acheter) | `ShoppingItem.quantity` (lu seulement, jamais saisi) | Quantité d’un élément d’une liste d’achats lue, jamais enregistrée : ce qui est voulu (quantité voulue et besoins des fiches) moins le stock d’un produit suivi en stock ; une fois acheté, ce qui a été acheté. | « besoin » (c’est ce que demande une fiche) |
+| Déjà en stock | `covered` | Élément d’une liste d’achats que le stock couvre : rien à acheter alors que quelque chose est voulu. | « couvert » à l’écran |
 | Magasin | `ShoppingStore` | Où un produit s’achète. | — |
 | Conservation | `ShoppingStorage` | Mode de conservation d’un produit périssable. | — |
 | Unité | `ShoppingUnit` | Unité de quantité (« kg », « boîte »). | — |

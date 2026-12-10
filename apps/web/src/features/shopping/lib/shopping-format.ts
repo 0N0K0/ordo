@@ -1,7 +1,7 @@
 import { idsOfKind, peopleKeys } from '../../../components/people/people-keys';
 import { categoryTree } from '../../../components/tree/category-tree';
 import { type TaskContext, taskNumbered } from '../../tasks/hooks/use-task-context';
-import type { ShoppingItemInput } from '@ordo/shared';
+import type { ShoppingItemInput, ShoppingProductInput } from '@ordo/shared';
 import type { ShoppingCategory, ShoppingStore } from '../api';
 import * as fmt from '../../../lib/format';
 import { countOf, plural } from '../../../lib/text';
@@ -48,25 +48,44 @@ export function offeredProducts<T extends { id: string; archived: boolean }>(dat
   return unarchived(data?.shoppingProducts ?? [], keep);
 }
 
+/** What tells an item of a list covered by the stock (`covered`, told by the API; a query may leave it out). */
+type CoverFields = { purchasedAt?: unknown; covered?: boolean | null };
+
 /**
- * Items of a list still to buy: not bought, and not optional (bought if possible).
+ * Whether an item of a list is covered by the stock (`covered`, read by the API, `itemsToBuy`): not bought, nothing to
+ * buy while something is wanted (its quantity wanted, or what one of its sheets asks for). Shown greyed with « déjà en
+ * stock », its « Acheté » disabled, left out of what is to buy.
+ * @param {CoverFields} item Item.
+ * @returns {boolean} Covered by the stock.
+ */
+export const stockCovered = (item: CoverFields): boolean => !item.purchasedAt && Boolean(item.covered);
+
+/**
+ * Items of a list still to buy: not bought, not optional (bought if possible), not covered by the stock.
  * @param {readonly T[]} items Items.
  * @returns {T[]} Items.
  */
-export const leftToBuy = <T extends { purchasedAt?: unknown; optional?: boolean | null }>(items: readonly T[]): T[] => items.filter((item) => !item.purchasedAt && !item.optional);
+export const leftToBuy = <T extends { optional?: boolean | null } & CoverFields>(items: readonly T[]): T[] => items.filter((item) => !item.purchasedAt && !item.optional && !stockCovered(item));
+
+/** What the progress of a list reads of an item: bought, optional, covered by the stock. */
+export type ProgressItem = { optional?: boolean | null } & CoverFields;
 
 /**
- * Progress of a list: its required items bought, out of all of them (the optional ones apart).
- * @param {readonly { purchasedAt?: unknown, optional?: boolean | null }[]} items Items.
+ * Progress of a list: its required items bought, out of all of them (the optional ones and those covered by the stock apart).
+ * @param {readonly ProgressItem[]} items Items.
  * @returns {{ bought: number, total: number }} Counts.
  */
-export function shoppingProgress(items: readonly { purchasedAt?: unknown; optional?: boolean | null }[]): { bought: number; total: number } {
-  const required = items.filter((item) => !item.optional);
+export function shoppingProgress(items: readonly ProgressItem[]): { bought: number; total: number } {
+  const required = items.filter((item) => !item.optional && !stockCovered(item));
   return { bought: required.filter((item) => item.purchasedAt).length, total: required.length };
 }
 
+/** Fields of a product or an item changed in a shared table or form: those they share, a product's quantity, an item's quantity wanted and « optional ». */
+export type ShoppingRowPatch = Partial<ShoppingItemInput> & Partial<Pick<ShoppingProductInput, 'quantity'>>;
+
 /**
- * Input of a new product or item with only a label, in a category (or store).
+ * Input of a new product or item with only a label, in a category (or store): the fields they share (a product adds its
+ * quantity, an item its quantity wanted, both empty by default).
  * @param {string} label Label.
  * @param {{ categoryId: string | null, storeId: string | null }} place Category and store.
  * @returns {ShoppingItemInput} Input.
@@ -77,7 +96,6 @@ export const blankInput = (label: string, place: Partial<Omit<ShoppingItemInput,
   storeId: null,
   url: null,
   note: null,
-  quantity: null,
   unitId: null,
   unitPrice: null,
   memberIds: [],
@@ -340,11 +358,15 @@ export function listsOfProjects<T extends { taskIds: string[] }>(lists: T[], con
 }
 
 /**
- * « Gâteau · 1,5 »: a sheet an item of a list comes from, with its share (none: its label alone).
- * @param {{ label: string, quantity: number | null }} source Sheet and share.
+ * « Crêpes · 2 kg » : a sheet an item comes from and what it asks for (on a shopping list, before the stock; else its share).
+ * @param {{ label: string, quantity: number | null, needed?: number | null }} source Source.
+ * @param {string | null} [unit] Unit of the item. Optional. Default = none.
  * @returns {string} Text.
  */
-export const sheetSourceText = (source: { label: string; quantity: number | null }) => (source.quantity !== null ? `${source.label} · ${fmt.quantity({ quantity: source.quantity })}` : source.label);
+export function sheetSourceText(source: { label: string; quantity: number | null; needed?: number | null }, unit: string | null = null): string {
+  const asked = source.needed ?? source.quantity;
+  return asked !== null ? `${source.label} · ${fmt.quantity({ quantity: asked, unit })}` : source.label;
+}
 
 /**
  * Shopping lists of a task, the archived ones hidden (its « Achats », the count of its « Ressources »).
@@ -376,4 +398,18 @@ export function stockLossText(products: readonly StockLossProduct[], { quantitie
     return ` Ses lots (${fmt.quantity({ quantity: quantities.get(product.id) ?? 0, unit: product.unit })} en stock) et l’historique de son stock seront supprimés.`;
   }
   return ` ${countOf(stocked.length, 'produit')} ${plural(stocked.length, 'a', 'ont')} du stock ou un historique de stock : ${plural(stocked.length, 'ses', 'leurs')} lots et l’historique de ${plural(stocked.length, 'son', 'leur')} stock seront supprimés.`;
+}
+
+/** What the stock changes to the sheets added to a shopping list, said where they are chosen. */
+export const STOCK_LACK_NOTE = 'Un produit suivi en stock n’ajoute que ce qui manque au stock.';
+
+/**
+ * Toast once sheets are added to a shopping list: what was done, then, when the stock covered some of their items,
+ * how many were added and how many are already in stock (« Fiche ajoutée : 2 éléments ajoutés, 3 déjà en stock. »).
+ * @param {string} done What was done, without its full stop (« Fiche ajoutée »).
+ * @param {{ added: number, covered: number }} result Items of the sheets added, and those the stock covers.
+ * @returns {string} Message.
+ */
+export function sheetsAddedMessage(done: string, { added, covered }: { added: number; covered: number }): string {
+  return covered ? `${done} : ${countOf(added, 'élément')} ${plural(added, 'ajouté')}, ${covered} déjà en stock.` : `${done}.`;
 }

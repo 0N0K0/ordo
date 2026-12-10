@@ -6,12 +6,13 @@ import { shoppingCategoryUsageKey, shoppingDataKey, shoppingListsKey, shoppingUn
 /**
  * Queries a change of some fields of an item of a list reloads besides the item written from its answer: its date or
  * whether it perishes, the products (the date of its product, that of its last purchase); its unit, the usage of the
- * units; the others, nothing (its product keeps its own fields).
+ * units and the lists; its quantity wanted, the lists (the quantities to buy of the items of its product are counted
+ * again); the others, nothing (its product keeps its own fields).
  * @param {Partial<ShoppingItemInput>} input Fields sent.
  * @returns {QueryKey[]} Keys.
  */
 export function itemTouchedKeys(input: Partial<ShoppingItemInput>): QueryKey[] {
-  return touchedKeys(input, { expiresAt: [shoppingDataKey], perishable: [shoppingDataKey], unitId: [shoppingUnitUsageKey], categoryId: [shoppingCategoryUsageKey] }, []);
+  return touchedKeys(input, { expiresAt: [shoppingDataKey], perishable: [shoppingDataKey], unitId: [shoppingUnitUsageKey, shoppingListsKey], categoryId: [shoppingCategoryUsageKey], wanted: [shoppingListsKey] }, []);
 }
 
 /**

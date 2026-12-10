@@ -40,7 +40,7 @@ import { SheetPicker } from '../../sheets/components/SheetPicker';
 import { useSheetMutations } from '../../sheets/api';
 import { openFormPanel } from '../../../components/panels/panels';
 import { ProductPicker } from '../components/ProductPicker';
-import { blankInput, groupingOfColumn, listClosed, listTasks, shoppingProgress } from '../lib/shopping-format';
+import { blankInput, groupingOfColumn, listClosed, listTasks, sheetsAddedMessage, shoppingProgress, STOCK_LACK_NOTE, stockCovered } from '../lib/shopping-format';
 import { ShoppingPageSettings } from '../components/ShoppingSettings';
 import { ShoppingTable } from '../components/ShoppingTable';
 import { StoreMode } from '../components/StoreMode';
@@ -228,6 +228,8 @@ export function ShoppingListPage() {
                           <SheetPicker
                             present={listSheets(list.items)}
                             onAdd={(sheetId, multiplier) => sheetMutations.addToShoppingList.mutateAsync({ listId: list.id, sheetId, multiplier })}
+                            added={(result) => sheetsAddedMessage('Fiche ajoutée', result)}
+                            note={STOCK_LACK_NOTE}
                             onRemove={(sheetId) => sheetMutations.removeFromShoppingList.mutateAsync({ listId: list.id, sheetId })}
                             onDone={close}
                           />
@@ -295,22 +297,32 @@ export function ShoppingListPage() {
               name: 'Acheté',
               value: (item) => Boolean(item.purchasedAt),
               states: BOUGHT_STATES,
+              // Nothing to buy: the stock has it all.
+              locked: (item) => (stockCovered(item) ? 'Déjà en stock' : null),
               // Bought: the products followed in stock are proposed for the stock (unless they go there by themselves).
               onChange: (items, purchased) => {
-                const changed = items.filter((item) => Boolean(item.purchasedAt) !== purchased);
+                const changed = items.filter((item) => Boolean(item.purchasedAt) !== purchased && !stockCovered(item));
                 Promise.all(changed.map((item) => mutations.setPurchased.mutateAsync({ id: item.id, purchased })))
                   .then(() => purchased && changed.length > 0 && propose(changed))
                   .catch(onMutationError);
               },
             }}
-            badge={(item) =>
-              !item.productId && (
-                <Badge size="xs" variant="outline" color="gray" style={{ flex: 'none' }}>
-                  hors liste
-                </Badge>
-              )
-            }
-            summary={(items) => `${items.filter((item) => item.purchasedAt).length} / ${items.length}`}
+            muted={stockCovered}
+            badge={(item) => {
+              // A label of its own is never covered by a stock.
+              const note = !item.productId ? 'hors liste' : stockCovered(item) ? 'déjà en stock' : null;
+              return (
+                note && (
+                  <Badge size="xs" variant="outline" color="gray" style={{ flex: 'none' }}>
+                    {note}
+                  </Badge>
+                )
+              );
+            }}
+            summary={(items) => {
+              const { bought, total } = shoppingProgress(items);
+              return `${bought} / ${total}`;
+            }}
             actions={(item) => (
               <RowActions
                 name={item.label}

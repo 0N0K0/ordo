@@ -99,8 +99,9 @@ Les produits de l’espace : chaque produit est une ligne de `ShoppingProduct`, 
 - Tâches : doivent exister et ne pas être archivées (« Tâche introuvable. »).
 - Fiches : 50 au plus (« 50 fiches au plus. », sous `sheetIds`), chacune existante et non archivée (« Fiche introuvable. », « Élément archivé… »), vérifiées avant toute écriture ; une fiche répétée compte une fois. Avec des fiches, des tâches toutes fermées sont refusées (la liste serait clôturée avec elles) : « Les tâches choisies sont toutes fermées : la liste serait clôturée, les fiches ne peuvent pas y être ajoutées. » (sous `taskIds`, `CLOSED_TASKS_SHEETS_MESSAGE`).
 - Toute la création (la liste, ses produits en manque, ses fiches) est une seule transaction : tout est écrit, ou rien.
-- `missing` : la liste reçoit une copie de chaque produit **en manque** (marqué à la main, ou selon son stock : voir « Manque » ci-dessus) **et non archivé** triés par libellé : libellé, catégorie, magasin, lien, note, quantité, unité, prix, périssable, mode, bénéficiaires, lien `productId`. La date de péremption n'est pas copiée.
-- Puis chaque fiche est ajoutée une fois (multiplicateur 1), dans l'ordre donné, comme [Ajouter une fiche à une liste d'achats](sheets.md#ajouter-une-fiche-à-une-liste-dachats) : ses éléments s'additionnent à ceux de la liste de même produit (ou même libellé et unité).
+- `missing` : la liste reçoit une copie de chaque produit **en manque** (marqué à la main, ou selon son stock : voir « Manque » ci-dessus) **et non archivé** triés par libellé : libellé, catégorie, magasin, lien, note, unité, prix, périssable, mode, bénéficiaires, lien `productId`. La date de péremption n'est pas copiée. Chacun est à acheter pour la quantité du produit (aucune : sans quantité) : il veut cette quantité plus le stock du produit suivi en stock, lu une fois (`quantitiesInStock`), jamais plus que 999 999 (`QUANTITY_MAX` : un stock aussi grand, moins à acheter) ; riz de quantité 2, 3 en stock : il veut 5, 2 à acheter.
+- Puis chaque fiche est ajoutée une fois (multiplicateur 1), dans l'ordre donné, comme [Ajouter une fiche à une liste d'achats](sheets.md#ajouter-une-fiche-à-une-liste-dachats) : ses éléments s'additionnent à ceux de la liste de même produit (ou même libellé et unité) ; les fiches choisies et les produits en manque repris se partagent le stock (voir [Quantité voulue et quantité à acheter](#quantité-voulue-et-quantité-à-acheter)).
+- Rend la liste (`id`) et ce que ses fiches ont fait (`sheets` : `added`, `covered`, type GraphQL `NewShoppingList`).
 - Une tâche du projet (depuis un projet) est demandée par le formulaire, pas par l’API : voir [Nouvelle liste](../../features/supplies/shopping.md#nouvelle-liste).
 
 ### Modification d'une liste
@@ -116,7 +117,7 @@ Les produits de l’espace : chaque produit est une ligne de `ShoppingProduct`, 
 
 ### Duplication
 
-`duplicateShoppingList` : refusée si archivée. La copie garde le libellé, ouverte, avec une copie de tous les éléments (dans l'ordre), **sans** tâche ni mouvement de trésorerie. Les éléments copiés (`copyOf`) ne sont pas achetés et n'ont ni date de péremption, ni « Facultatif », ni fiches d'origine, ni livraison ; leur lien au produit, leurs champs d'achat et leurs bénéficiaires sont gardés. La commande à distance n'est pas copiée.
+`duplicateShoppingList` : refusée si archivée. La copie garde le libellé, ouverte, avec une copie de tous les éléments (dans l'ordre), **sans** tâche ni mouvement de trésorerie. Les éléments copiés (`copyOf`) ne sont pas achetés et n'ont ni date de péremption, ni « Facultatif », ni fiches d'origine, ni livraison ; leur lien au produit, leurs champs d'achat et leurs bénéficiaires sont gardés ; chacun veut ce que voulait l'original en tout (sa quantité voulue et ce que demandaient ses fiches, `wantedInAll`), sa quantité à acheter lue ensuite. La commande à distance n'est pas copiée.
 
 ### Suppression d'une liste
 
@@ -131,7 +132,7 @@ Les produits de l’espace : chaque produit est une ligne de `ShoppingProduct`, 
 - Déjà rattachée à ce mouvement : « La liste est déjà rattachée à ce mouvement. ».
 - Mouvement archivé refusé ; absent : « Mouvement introuvable. ».
 - Calcul (`shoppingShares`, `packages/shared/src/shopping/shopping.ts`) :
-  - coût d'un élément = quantité (1 sans quantité) × prix unitaire, arrondi au centime (`shoppingCost`) ; sans prix, 0 ;
+  - coût d'un élément = quantité (à acheter, lue ; achetée, une fois acheté ; 1 sans quantité) × prix unitaire, arrondi au centime (`shoppingCost`) ; sans prix, 0 ;
   - un élément pour plusieurs personnes est partagé à parts égales ; les centimes restants vont aux premières personnes (membres puis relations) ;
   - un élément pour personne n'est pas réparti (mais compte dans le total).
 - Une ligne de répartition par personne, ajoutée après les lignes existantes, libellée du nom de la liste (250 caractères au plus, comme une ligne) :
@@ -147,25 +148,39 @@ Les produits de l’espace : chaque produit est une ligne de `ShoppingProduct`, 
 - Toute modification d'un élément (ajout, modification, achat, duplication, ajout aux produits, ajout au stock, retrait) est refusée si la liste est archivée (« Liste introuvable. » si absente, « Élément introuvable. » pour un élément absent) ; si la liste est close, tout sauf l'achat (voir [Clôture](#clôture)).
 - Mêmes validations que les produits (catégorie, magasin, mode, valeurs archivées, bénéficiaires, périssable).
 - `optional` (« Facultatif ») : acheté si possible, la liste est faite sans ; ne compte pas dans la progression ni dans « Restant ».
-- Sources (`ShoppingItemSource`, `sheetSources` en GraphQL) : fiches d'origine avec leur part de la quantité, une ligne par fiche avec sa clé étrangère (aucune : ajouté à la main ; une fiche supprimée laisse sa part, sans fiche, avec son libellé). Remplies par l'ajout d'une fiche, voir [Fiches](sheets.md).
+- Sources (`ShoppingItemSource`, `sheetSources` en GraphQL) : fiches d'origine avec ce que chacune demande (`needed`, avant le stock), une ligne par fiche avec sa clé étrangère (aucune : ajouté à la main ; une fiche supprimée laisse sa part, sans fiche, avec son libellé). Remplies par l'ajout d'une fiche, voir [Fiches](sheets.md).
 - Ordre : position manuelle, un nouvel élément va en dernier.
+- Les écritures qui lisent les éléments d'une liste avant d'écrire se font une à la fois sur une liste, sous le verrou de ses éléments (`lockListItems`, `LOCKS.shoppingListItems`), les éléments lus après lui : l'achat (et la réception d'une livraison), la modification d'un élément, l'ajout de produits (ceux déjà présents), l'ajout et le retrait d'une fiche.
+
+### Quantité voulue et quantité à acheter
+
+Source : `itemsToBuy` (`apps/api/src/services/shopping/list-stock.ts`), le stock lu par `quantitiesInStock` (`stock-quantities.ts`, comme le « Manque » calculé), `linesAfterStock`, `coveredByStock` (paquet partagé) ; GraphQL : `quantity` et `covered` de `ShoppingItem`, lus par lot (`batchedBy`).
+
+- Un élément a sa **quantité voulue** (`wanted`) : quantité tapée à la main, voulue en tout stock compris ; les fiches ajoutent leurs besoins en plus. C'est le champ `wanted` de sa saisie (`ShoppingItemInput`, `ShoppingItemPatch`) et de GraphQL.
+- Sa **quantité à acheter** (`quantity` en GraphQL, jamais saisie) est lue quand la liste est lue, comme le « Manque » calculé du stock, jamais enregistrée : pour un produit suivi en stock (à renouveler régulièrement ou occasionnel), les éléments pas encore achetés de la liste et du produit dans son unité (ou tous deux sans unité) se partagent son stock de tous ses emplacements, qui couvre ce qu'ils veulent en tout, dans l'ordre des éléments (leur place, puis leur identifiant), pour chacun sa quantité voulue puis ce que demandent ses fiches : ils sont à acheter pour max(0, Σ voulu + Σ besoins des fiches − stock) (3 en stock, 3 voulus et une fiche de 2 : 2 à acheter ; 10 en stock, 2 voulus et une fiche de 3 : 0). Sinon (produit non suivi, autre unité, libellé propre), un élément est à acheter pour sa quantité voulue plus ce que demandent ses fiches.
+- Un élément acheté d'un produit suivi en stock, dans son unité, garde sur le stock d'aujourd'hui ce qu'il veut en tout moins ce qui a été acheté sans entrer au stock : max(0, voulu en tout − max(0, acheté − entré au stock)), jamais plus que ce qu'il veut, compté avant les autres éléments du produit, que son achat soit entré au stock ou non ; ce qui est entré au-delà de l'achat (mis en stock à la main depuis l'élément) est libre pour les autres (2 voulus et achetés, 5 mis en stock : il en garde 2, les 3 autres couvrent les autres éléments). Un achat ne couvre ainsi jamais son propre besoin et un autre (3 en stock, un élément voulant 5 et un autre 4 : 2 et 4 à acheter ; le premier acheté, 2, entré au stock (5 en stock) ou non (3) : l'autre a toujours 4 à acheter ; 5 œufs voulus, sans stock, achetés et entrés au stock, puis une fiche de 3 : 3 à acheter).
+- Lue, elle suit tout : un mouvement du stock, un réglage du produit (suivi en stock, unité), un élément retiré, coché ou décoché, une fiche ajoutée ou retirée. Le seuil de stock n'entre pas dans le calcul. Chaque liste, ouverte, close ou archivée, compte tout le stock : deux listes ne se le partagent pas.
+- Un élément ne garde une quantité qu'une fois acheté : ce qu'il était à acheter à ce moment (lu sous le verrou de la liste). Décoché, il n'en a plus. Sa quantité voulue changée une fois acheté, ce qui a été acheté ne change pas (un achat est un fait).
+- Une quantité voulue peut comprendre du stock : celle du premier élément d'un produit suivi en stock sur une liste faite avant que la quantité à acheter se lise (la migration `20261210180000_shopping_source_needed` y a mis le stock restant, pour garder ce qu'il avait à acheter). Retirer sa seule fiche le garde alors, à 0, « déjà en stock ».
+- Un élément **couvert par le stock** (`covered`, `coveredByStock`) : pas acheté, rien à acheter (0) alors que quelque chose est voulu (une quantité voulue, ou une fiche qui demande quelque chose). Il reste sur la liste ; il ne se coche pas acheté (voir [Achat](#achat)).
 
 ### Ajouts
 
-- `addShoppingItem` : « autre élément » (sans produit).
-- `addShoppingProducts(listId, productIds)` (produits) : 500 produits au plus à la fois (« 500 produits au plus à la fois. ») ; produits existants et non archivés ; ceux déjà dans la liste (même `productId`) sont ignorés ; ajoutés par libellé, après les éléments existants. Renvoie le nombre ajouté.
-- `duplicateShoppingItem` : ajoute la même ligne (même produit, mêmes champs copiés par `copyOf`), non achetée, sans date, en dernier — pour le même produit acheté avec une autre date.
-- `saveShoppingItemAsProduct(id)` : refusé si l'élément vient déjà d'un produit (« Cet élément est déjà un produit. »). Crée le produit (à renouveler régulièrement) avec les champs de l'élément ; acheté : avec sa date de péremption, `lastPurchasedAt`, `lastPrice`, non manquant ; non acheté : manquant. L'élément est lié au nouveau produit (`productOfItem` de `item-products.ts`, le même pour un élément sans produit mis en stock : suivi en stock, non marqué manquant).
+- `addShoppingItem` : « autre élément » (sans produit), avec sa quantité voulue (`wanted`), sans quantité (elle se lit).
+- `addShoppingProducts(listId, productIds)` (produits) : 500 produits au plus à la fois (« 500 produits au plus à la fois. ») ; produits existants et non archivés ; ceux déjà dans la liste (même `productId`) sont ignorés ; ajoutés par libellé, après les éléments existants, chacun voulant la quantité du produit ; ceux déjà présents lus sous le verrou de la liste. Renvoie le nombre ajouté.
+- `duplicateShoppingItem` : ajoute la même ligne (même produit, mêmes champs copiés par `copyOf`), non achetée, sans date ni fiches, voulant ce que voulait l'original en tout (`wantedInAll`), en dernier — pour le même produit acheté avec une autre date.
+- `saveShoppingItemAsProduct(id)` : refusé si l'élément vient déjà d'un produit (« Cet élément est déjà un produit. »). Crée le produit (à renouveler régulièrement) avec les champs de l'élément (sa quantité : la quantité voulue, sinon la quantité achetée) ; acheté : avec sa date de péremption, `lastPurchasedAt`, `lastPrice`, non manquant ; non acheté : manquant. L'élément est lié au nouveau produit (`productOfItem` de `item-products.ts`, le même pour un élément sans produit mis en stock : suivi en stock, non marqué manquant).
 
 ### Modification d'un élément
 
-`updateShoppingItem` (`ShoppingItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier, comme un produit ci-dessus ; rend l'élément. Le produit ne change pas, sauf sa date (recalculée si l'élément est acheté et que sa date ou « périssable » change).
+`updateShoppingItem` (`ShoppingItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier, comme un produit ci-dessus ; la quantité voulue donnée (`wanted`) est écrite ; un élément acheté garde ce qui a été acheté ; l'élément est lu et écrit sous le verrou de sa liste ; rend l'élément. Le produit ne change pas, sauf sa date (recalculée si l'élément est acheté et que sa date ou « périssable » change).
 
 ### Achat
 
 `setShoppingItemPurchased(id, purchased)` (transaction) :
 
 - Cocher garde la date d'un achat déjà fait.
+- Cocher : l'élément garde ce qu'il est à acheter à ce moment (sa quantité), lu sous le verrou de la liste ; décocher l'efface. Cocher un élément couvert par le stock est refusé : « Déjà en stock : rien à acheter. » (CONFLICT, `COVERED_MESSAGE`). Une coche en masse à l'écran les laisse de côté, comme la réception d'une livraison.
 - Produit d'origine : voir « Manque » ci-dessus.
 - Stock : voir [Règles du stock](stock.md#achats-et-stock) (ajout automatique d'un produit suivi, reprise au décochage).
 
@@ -189,7 +204,7 @@ Source : `apps/api/src/services/shopping/stock.ts` (« Remote orders »), `packa
 - Création en dernier parmi les livraisons de la liste ; création refusée si la liste est archivée ; modification, suppression et réception refusées si la liste est archivée (« Livraison introuvable. » si absente).
 - Modification (`updateShoppingDelivery`, `ShoppingDeliveryPatch`) : les champs changés seulement, vérifiés comme la livraison entière (fenêtre, lieu) ; seules leurs colonnes sont écrites (le point avec l'adresse), ses éléments seulement quand ils sont donnés ; rend la livraison.
 - Suppression : ses éléments restent sur la liste, sans livraison.
-- Réception (`setShoppingDeliveryReceived(id, true)`) : `receivedAt` (garde une date déjà mise) ; chaque élément non encore acheté de la livraison est coché acheté, avec les mêmes effets qu'un achat (`purchaseEffects` de `services/shopping/stock.ts`, le même code : produit plus manquant, date et prix du dernier achat, date du produit recalculée, stock automatique). Renvoie les éléments cochés maintenant (écran : voir [Inventaire](../../features/supplies/stock.md#lien-avec-les-achats)). Annuler la réception vide seulement `receivedAt` : les éléments restent achetés.
+- Réception (`setShoppingDeliveryReceived(id, true)`) : `receivedAt` (garde une date déjà mise) ; chaque élément non encore acheté de la livraison, sauf ceux couverts par le stock (lus sous le verrou de la liste), est coché acheté avec ce qu'il est à acheter, avec les mêmes effets qu'un achat (`purchaseEffects` de `services/shopping/stock.ts`, le même code : produit plus manquant, date et prix du dernier achat, date du produit recalculée, stock automatique). Renvoie les éléments cochés maintenant (écran : voir [Inventaire](../../features/supplies/stock.md#lien-avec-les-achats)). Annuler la réception vide seulement `receivedAt` : les éléments restent achetés.
 
 ## Commentaires
 

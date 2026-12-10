@@ -58,7 +58,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
   checklistItem: { id: 'checklist-item', listId: 'checklist', productId: 'product', label: 'Lait', categoryId: 'category', quantity: decimal(1), unitId: 'litre', note: null, consumable: true, checkedAt: new Date('2026-12-01T10:00:00Z') },
   checklist: { id: 'checklist', routineId: null, eventId: null, taskId: 'task' },
   stockLocation: { id: 'cellar', archivedAt: null },
-  shoppingItem: { ...BOUGHT, id: 'item', listId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
+  shoppingItem: { ...BOUGHT, wanted: decimal(1), id: 'item', listId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
   shoppingList: { id: 'list', label: 'Courses', closedAt: null, archivedAt: null },
   shoppingDelivery: { id: 'delivery', listId: 'list', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
   sheet: { id: 'sheet', label: 'Crêpes', color: null, iconId: null, note: null, projectId: null, archivedAt: null, categories: [{ id: 'dessert' }] },

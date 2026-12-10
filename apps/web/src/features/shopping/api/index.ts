@@ -77,7 +77,10 @@ graphql(`
       sheetId
       label
       quantity
+      needed
     }
+    covered
+    wanted
     position
     memberIds
     relationIds
@@ -278,7 +281,13 @@ const DeleteProduct = graphql(`
 `);
 const CreateList = graphql(`
   mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $sheetIds: [ID!]) {
-    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, sheetIds: $sheetIds)
+    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, sheetIds: $sheetIds) {
+      id
+      sheets {
+        added
+        covered
+      }
+    }
   }
 `);
 const UpdateList = graphql(`
@@ -534,7 +543,8 @@ export function useShoppingMutations() {
     // Some fields of a product, shown at once: the product written from the answer; its unit, the usage of the units
     // reloaded (the lists keep their copy).
     updateProduct: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingProductInput> }) => (await execute(UpdateProduct, variables)).updateShoppingProduct, {
-      invalidate: ({ input }) => touchedKeys(input, { unitId: [shoppingUnitUsageKey], categoryId: [shoppingCategoryUsageKey] }, []),
+      // Its unit: the lists too (what their items of it are to buy is read in its unit).
+      invalidate: ({ input }) => touchedKeys(input, { unitId: [shoppingUnitUsageKey, shoppingListsKey], categoryId: [shoppingCategoryUsageKey] }, []),
       holds: [shoppingDataKey],
       optimistic: (client, { id, input }) => patchProducts(client, (product) => (product.id === id ? { ...product, ...cached(input, client) } : null)),
       written: (client, saved) => patchProducts(client, (product) => (product.id === saved.id ? saved : null)),
@@ -565,6 +575,7 @@ export function useShoppingMutations() {
     updateItem: useInvalidatingMutation(async (variables: { id: string; input: Partial<ShoppingItemInput> }) => (await execute(UpdateItem, variables)).updateShoppingItem, {
       invalidate: ({ input }) => itemTouchedKeys(input),
       holds: [shoppingListsKey],
+      // Its quantity to buy comes with the answer (read from what it wants).
       optimistic: (client, { id, input }) => patchItem(client, id, (item) => ({ ...item, ...cached(input, client) })),
       written: (client, saved) => patchItem(client, saved.id, () => saved),
     }),

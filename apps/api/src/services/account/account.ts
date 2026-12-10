@@ -8,6 +8,7 @@ import { createSession, destroySession, destroyUserSessions, purgeExpiredSession
 import { forEachWorkspace } from '../workspaces/jobs';
 import { ensureMeContributor } from '../people/contributors';
 import { inTransaction, prisma } from '../../db';
+import { LOCKS, lockUntilCommit } from '../core/locks';
 import { env } from '../../env';
 import { type Prisma, type User } from '../../generated/prisma/client';
 import { clientError, fieldError, isUniqueConflict, parseField, parseInput } from '../../graphql/errors';
@@ -19,9 +20,6 @@ const RESET_TTL_MINUTES = 30;
 const EMAIL_CHANGE_TTL_HOURS = 24;
 
 const INVALID_TOKEN_MESSAGE = 'Ce lien est invalide ou a expiré.';
-
-/** Key of the database lock taken by the creation of the account (`pg_advisory_xact_lock`): one at a time. */
-const ACCOUNT_CREATION_LOCK = 7_301_002;
 
 /** Refusal of a second account: the app has one user. */
 export const ACCOUNT_EXISTS_MESSAGE = 'Un compte existe déjà. Ordo ne gère qu’une seule utilisatrice.';
@@ -48,7 +46,7 @@ export async function createAccount(input: { username: string; email: string; pa
   const passwordHash = await hashPassword(password);
   // Checked and created under the lock: two creations at once (from any process) make one account, the other refused.
   const user = await inTransaction(async () => {
-    await prisma.$executeRaw`SELECT pg_advisory_xact_lock(${ACCOUNT_CREATION_LOCK})`;
+    await lockUntilCommit(prisma, LOCKS.accountCreation);
     if (await hasAccount()) throw clientError('CONFLICT', ACCOUNT_EXISTS_MESSAGE);
     return prisma.user.create({ data: { username, email, passwordHash }, select: { id: true, username: true } });
   });

@@ -6,6 +6,20 @@ import { planReferencesConfig, SHARED_SYNTAX_RULES } from '../../packages/shared
 
 // Patterns of the bricks of the API (services/core, graphql, routes/http).
 const API_SYNTAX_RULES = [
+  // The stock of a product, all places together: one reading.
+  {
+    selector: "CallExpression[callee.property.name=/^(groupBy|aggregate)$/][callee.object.property.name='stockLot']",
+    message: 'Utiliser quantitiesInStock(productIds) (services/shopping/stock-quantities) : le stock d’un produit, tous emplacements confondus, lu à un seul endroit.',
+  },
+  {
+    selector: "Property[key.name='stockLots'] > ObjectExpression > Property[key.name='select'] > ObjectExpression > Property[key.name='quantity']",
+    message: 'Utiliser quantitiesInStock(productIds) (services/shopping/stock-quantities) : le stock d’un produit, tous emplacements confondus, lu à un seul endroit.',
+  },
+  // Database locks: one list of keys.
+  {
+    selector: ':matches(TemplateElement[value.raw=/pg_advisory/], Literal[value=/pg_advisory/])',
+    message: 'Utiliser lockUntilCommit(client, LOCKS.x, scope?) (services/core/locks) : les clés des verrous à un seul endroit.',
+  },
   // A module loaded on the fly hides an import cycle: the shared part goes to a module both sides import.
   {
     selector: 'ImportExpression',

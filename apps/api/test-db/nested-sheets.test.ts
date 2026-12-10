@@ -17,6 +17,7 @@ import {
 } from '../src/services/shopping/sheets';
 import { addToStock } from '../src/services/shopping/stock';
 import { SOURCES_ORDER } from '../src/services/shopping/sheet-parts';
+import { itemsToBuy } from '../src/services/shopping/list-stock';
 import { sumOf } from '@ordo/shared';
 import { fromDecimal } from '../src/services/core/decimal';
 import { runInWorkspace, type WorkspaceScope } from '../src/workspace-context';
@@ -63,9 +64,9 @@ describe('fiches dans les fiches', () => {
       await addSheetToShoppingList(list.id, sheets.weekend, 2);
       return { listId: list.id, weekend: sheets.weekend };
     });
-    const items = await inWorkspace(() => prisma.shoppingItem.findMany({ where: { listId }, include: { sources: true } }));
+    const { items, toBuy } = await inWorkspace(async () => ({ items: await prisma.shoppingItem.findMany({ where: { listId }, include: { sources: true } }), toBuy: await itemsToBuy([listId]) }));
     // 1 × 2 of its own, 2 × 1,5 × 2 of the suitcase.
-    expect(items.map((item) => [item.label, fromDecimal(item.quantity), item.sources.map((source) => [source.sheetId, source.label, fromDecimal(source.quantity)])])).toEqual([
+    expect(items.map((item) => [item.label, toBuy.get(item.id)?.quantity, item.sources.map((source) => [source.sheetId, source.label, fromDecimal(source.needed)])])).toEqual([
       ['Chaussettes', 8, [[weekend, 'Week-end ski', 8]]],
     ]);
 
@@ -98,8 +99,16 @@ describe('fiches dans les fiches', () => {
       await addSheetToShoppingList(list.id, sheets.suitcase, 1);
       return { listId: list.id, ...sheets };
     });
-    const read = () => inWorkspace(() => prisma.shoppingItem.findMany({ where: { listId }, include: { sources: SOURCES_ORDER } }));
-    expect((await read()).map((item) => [fromDecimal(item.quantity), item.sources.map((source) => [source.sheetId, fromDecimal(source.quantity)])])).toEqual([
+    /**
+     * Items of the list: what each is to buy, and what each of its sheets asks for.
+     * @returns {Promise<[number | null | undefined, [string | null, number | null][]][]>} Items.
+     */
+    const read = () =>
+      inWorkspace(async () => {
+        const toBuy = await itemsToBuy([listId]);
+        return (await prisma.shoppingItem.findMany({ where: { listId }, include: { sources: SOURCES_ORDER } })).map((item) => [toBuy.get(item.id)?.quantity, item.sources.map((source) => [source.sheetId, fromDecimal(source.needed)])]);
+      });
+    expect(await read()).toEqual([
       [
         6,
         [
@@ -110,7 +119,7 @@ describe('fiches dans les fiches', () => {
     ]);
 
     await inWorkspace(() => removeSheetFromShoppingList(listId, weekend));
-    expect((await read()).map((item) => [fromDecimal(item.quantity), item.sources.map((source) => [source.sheetId, fromDecimal(source.quantity)])])).toEqual([[2, [[suitcase, 2]]]]);
+    expect(await read()).toEqual([[2, [[suitcase, 2]]]]);
   });
 
   it('makes a checklist again from the sheets as they are now (the sheet contained changed), giving back what was ticked', async () => {

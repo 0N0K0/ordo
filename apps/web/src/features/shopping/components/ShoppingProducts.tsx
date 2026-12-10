@@ -147,7 +147,7 @@ export function ShoppingProducts() {
             add={{
               label: 'Ajouter un produit',
               // A product added is usually missing.
-              onCreate: (label, place) => mutations.createProduct.mutateAsync({ ...blankInput(label, place), missing: true }),
+              onCreate: (label, place) => mutations.createProduct.mutateAsync({ ...blankInput(label, place), quantity: null, missing: true }),
             }}
             label="Produits"
             onSave={(product, input) => !product.archived && mutations.updateProduct.mutate({ id: product.id, input }, ON_ERROR)}

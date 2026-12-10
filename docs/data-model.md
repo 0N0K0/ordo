@@ -209,7 +209,7 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 - **Définition** : une **liste d’achats** regroupe des **éléments** à acheter (copies de produits, ou éléments propres à la liste) ; une **livraison** suit une commande à distance.
 - **Où** : `ShoppingList`, `ShoppingItem` (`services/shopping/shopping.ts`, éléments venus des fiches : `services/shopping/sheets.ts`) ; `ShoppingDelivery` (`services/shopping/stock.ts`).
-- **Forme** : liste : `label`, `remote`, adresse de livraison, `closedAt`, `entryId` (mouvement de trésorerie). Élément : `listId`, `productId`, champs du produit, `purchasedAt`, `optional`, `deliveryId` ; ses sources `ShoppingItemSource` (`itemId`, `sheetId` clé étrangère `SetNull`, `label`, `quantity`, `position`).
+- **Forme** : liste : `label`, `remote`, adresse de livraison, `closedAt`, `entryId` (mouvement de trésorerie). Élément : `listId`, `productId`, champs du produit (`quantity` : ce qui a été acheté, une fois acheté ; à acheter : lu, jamais enregistré), `wanted` (quantité voulue, tapée), `purchasedAt`, `optional`, `deliveryId` ; ses sources `ShoppingItemSource` (`itemId`, `sheetId` clé étrangère `SetNull`, `label`, `needed` demandée par la fiche avant le stock, `position`).
 - **Invariants** : éléments et livraisons partent avec leur liste (cascade) ; un produit supprimé laisse l’élément sans produit.
 - **Règles** : [Achats](business-rules/supplies/shopping.md).
 

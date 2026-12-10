@@ -32,6 +32,8 @@ vi.mock('../src/db', async (importOriginal) => ({
   prisma: new Proxy({}, { get: (_target, key) => Reflect.get(fake.client, key) }),
   unscopedPrisma: new Proxy({}, { get: (_target, key) => Reflect.get(fake.client, key) }),
   inTransaction: async (work: () => Promise<unknown>) => {
+    // Inside another one, it is part of it (as the real one).
+    if (fake.inside) return work();
     fake.transactions += 1;
     fake.inside = true;
     try {

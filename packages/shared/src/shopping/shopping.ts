@@ -11,7 +11,10 @@ const linkSchema = z
   .nullable();
 
 /** Quantity of a product (sheet, stock or shopping item): 0 or more. */
-export const quantitySchema = z.number({ error: 'Nombre attendu.' }).min(0, 'Quantité positive attendue.').max(999_999, 'Quantité trop grande.');
+/** Largest quantity of a product, an item, a sheet item or a stock line. */
+export const QUANTITY_MAX = 999_999;
+
+export const quantitySchema = z.number({ error: 'Nombre attendu.' }).min(0, 'Quantité positive attendue.').max(QUANTITY_MAX, 'Quantité trop grande.');
 /** Unit of a product (sheet, stock or shopping item): may be left empty (null). */
 /** Unit of quantity of a line (a product, an item of a list, of a sheet, of a checklist, of the stock): its id; none: no unit. */
 export const unitIdSchema = z.string().nullable().default(null);
@@ -40,14 +43,13 @@ export const shoppingCategorySchema = z.object({
 });
 export type ShoppingCategoryInput = z.input<typeof shoppingCategorySchema>;
 
-/** Fields shared by a product and an item of a list. */
+/** Fields shared by a product and an item of a list (the quantity apart: a product's, the quantity wanted of an item). */
 const shoppingFields = {
   label: requiredText(),
   categoryId: z.string().nullable(),
   storeId: z.string().nullable(),
   url: linkSchema,
   note: itemNoteSchema,
-  quantity: quantitySchema.nullable(),
   unitId: unitIdSchema,
   unitPrice: priceSchema,
   /** Members of the team or household it is for. */
@@ -78,6 +80,8 @@ export const SHOPPING_RENEWAL_LABELS: Record<ShoppingRenewal, string> = {
  */
 export const shoppingProductSchema = z.object({
   ...shoppingFields,
+  /** Its usual quantity (what an item made from it wants). */
+  quantity: quantitySchema.nullable(),
   renewal: z.enum(SHOPPING_RENEWALS).default('REGULAR'),
   missing: z.boolean(),
   stockThreshold: quantitySchema.nullable().default(null),
@@ -107,8 +111,12 @@ export function productMissing(product: { renewal: ShoppingRenewal; stockTracked
   return product.stockThreshold ? inStock < product.stockThreshold : inStock <= 0;
 }
 
-/** Item of a list: its fields, and whether it is optional (bought if possible, the list done without it). */
-export const shoppingItemSchema = z.object({ ...shoppingFields, optional: z.boolean().default(false) });
+/**
+ * Item of a list: its fields, its quantity wanted (typed by hand, wanted in all the stock included; its sheets add their
+ * needs to it; what it is to buy is read, never given), and whether it is optional (bought if possible, the list done
+ * without it).
+ */
+export const shoppingItemSchema = z.object({ ...shoppingFields, wanted: quantitySchema.nullable().default(null), optional: z.boolean().default(false) });
 export type ShoppingItemInput = z.input<typeof shoppingItemSchema>;
 
 export const shoppingListLabelSchema = requiredText();

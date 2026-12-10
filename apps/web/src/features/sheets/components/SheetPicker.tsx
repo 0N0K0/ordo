@@ -11,9 +11,11 @@ import { RemoveButton } from '../../../components/actions/RemoveButton';
 import { unarchived } from '../../../lib/archive';
 import { useAsyncAction } from '../../../hooks/use-async-action';
 
-interface SheetPickerProps {
+interface SheetPickerProps<T> {
   /** Adds a sheet, times a multiplier (resolves once done). */
-  onAdd: (sheetId: string, multiplier: number) => Promise<unknown>;
+  onAdd: (sheetId: string, multiplier: number) => Promise<T>;
+  /** Toast once added, made from what adding gave. Optional. Default = « Fiche ajoutée. ». */
+  added?: (result: T) => string;
   /** Sheets already in the list, that can be taken out (their share of the items). Optional. */
   present?: { sheetId: string; label: string }[];
   onRemove?: (sheetId: string) => Promise<unknown>;
@@ -22,9 +24,14 @@ interface SheetPickerProps {
   offered?: (sheet: Sheet) => boolean;
   /** What adding it does. Optional. Default = its items summed with those of a list. */
   description?: string;
+  /** Said after what adding it does (what the stock changes to it). Optional. */
+  note?: string;
   /** A sheet made for some portions asked for some (« pour 6 portions »); else its multiplier as is. Optional. Default = true. */
   withPortions?: boolean;
 }
+
+/** Toast once a sheet is added. */
+const SHEET_ADDED = 'Fiche ajoutée.';
 
 /** What adding a sheet to a list does, said above its fields. */
 const LIST_DESCRIPTION = 'Ses éléments s’ajoutent à ceux de la liste : un même produit (ou un même libellé dans la même unité) n’y figure qu’une fois, quantités additionnées et fiches indiquées.';
@@ -34,21 +41,21 @@ const LIST_DESCRIPTION = 'Ses éléments s’ajoutent à ceux de la liste : un m
  * items (those of the sheets it contains too) summed with those of the list of the same product (or same label and
  * unit); the sheets of the list taken out of it. The archived sheets are not offered; a sheet put in a sheet takes
  * the same form (its own text, the sheets that would close a loop left out, its multiplier as is).
- * @param {SheetPickerProps} props Component props.
+ * @param {SheetPickerProps<T>} props Component props.
  * @returns {JSX.Element} Form.
  */
-export function SheetPicker({ onAdd, present = [], onRemove, onDone, offered = () => true, description = LIST_DESCRIPTION, withPortions = true }: SheetPickerProps) {
+export function SheetPicker<T>({ onAdd, added = () => SHEET_ADDED, present = [], onRemove, onDone, offered = () => true, description = LIST_DESCRIPTION, note, withPortions = true }: SheetPickerProps<T>) {
   // An archived sheet does not fill lists.
   const { data: all } = useSheets();
   const sheets = all && unarchived(all).filter(offered);
   const [sheetId, setSheetId] = useState<string | null>(null);
   const sheet = sheets?.find((other) => other.id === sheetId);
   const [multiplier, setMultiplier] = useState<number>(1);
-  const { run: add, loading: pending } = useAsyncAction(() => (sheetId ? onAdd(sheetId, multiplier) : Promise.resolve()), { success: 'Fiche ajoutée.', onDone });
+  const { run: add, loading: pending } = useAsyncAction(async () => (sheetId ? added(await onAdd(sheetId, multiplier)) : null), { success: (message) => message ?? SHEET_ADDED, onDone });
   return (
     <Stack gap="md">
       <Text size="sm" c="dimmed">
-        {description}
+        {note ? `${description} ${note}` : description}
       </Text>
       <Group gap="sm" align="flex-end" wrap="nowrap">
         <Select

@@ -28,8 +28,10 @@ import {
   sumOf,
 } from '@ordo/shared';
 import { colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
-import { partsOf, type SheetPart } from './sheet-parts';
-import { prisma } from '../../db';
+import { lockListItems, partsOf, type SheetPart } from './sheet-parts';
+import { itemsToBuy } from './list-stock';
+import { quantitiesInStock } from './stock-quantities';
+import { inTransaction, prisma } from '../../db';
 import { Prisma, type ShoppingDelivery, type StockCount, type StockLocation, type StockLot, type StockMovementKind } from '../../generated/prisma/client';
 import { withPeople } from './people';
 import { productOfItem } from './item-products';
@@ -43,7 +45,8 @@ import { checkedPatch, givenColumns, patchGives } from '../core/patch';
 type Tx = Prisma.TransactionClient;
 
 /**
- * Quantity of lots (of a product at a place, or at every place): their sum.
+ * Quantity of some lots read (those of a product at a place: a line of the stock, a count): their sum. The stock of a
+ * product, all places together, is read by `quantitiesInStock`.
  * @param {{ quantity: Prisma.Decimal }[]} lots Lots.
  * @returns {number} Quantity, rounded to the thousandth.
  */
@@ -555,22 +558,32 @@ async function takeBack(tx: Tx, where: { shoppingItemId?: string; checklistItemI
  * @returns {Promise<{ productId: string, quantity: number, history: boolean }[]>} Stock of each product.
  */
 export async function stockByProduct(): Promise<{ productId: string; quantity: number; history: boolean }[]> {
-  const [sums, moved] = await Promise.all([prisma.stockLot.groupBy({ by: ['productId'], _sum: { quantity: true } }), prisma.stockMovement.groupBy({ by: ['productId'] })]);
-  const quantities = new Map(sums.map((sum) => [sum.productId, roundQuantity(fromDecimal(sum._sum.quantity) ?? 0)]));
+  const [quantities, moved] = await Promise.all([quantitiesInStock(), prisma.stockMovement.groupBy({ by: ['productId'] })]);
   const history = new Set(moved.map((row) => row.productId));
   return [...new Set([...quantities.keys(), ...history])].map((productId) => ({ productId, quantity: quantities.get(productId) ?? 0, history: history.has(productId) }));
 }
 
-/** What a product is read with to tell whether it is missing (`productMissing`), and its lots for its stock. */
-export const MISSING_SELECT = { renewal: true, stockTracked: true, missing: true, stockThreshold: true, stockLots: { select: { quantity: true } } } as const;
+/** What a product is read with to tell whether it is missing (`productMissing`), its stock apart (`quantitiesInStock`). */
+export const MISSING_SELECT = { id: true, renewal: true, stockTracked: true, missing: true, stockThreshold: true } as const;
 
 /**
  * Whether a product read with `MISSING_SELECT` is missing (`productMissing`): its mark by hand, or its stock.
- * @param {{ renewal: ShoppingRenewal, stockTracked: boolean, missing: boolean, stockThreshold: Prisma.Decimal | null, stockLots: { quantity: Prisma.Decimal }[] }} product Product.
+ * @param {{ renewal: ShoppingRenewal, stockTracked: boolean, missing: boolean, stockThreshold: Prisma.Decimal | null }} product Product.
+ * @param {number} inStock Its quantity in stock, all places together (`quantitiesInStock`).
  * @returns {boolean} Missing.
  */
-export function isMissing(product: { renewal: ShoppingRenewal; stockTracked: boolean; missing: boolean; stockThreshold: Prisma.Decimal | null; stockLots: { quantity: Prisma.Decimal }[] }): boolean {
-  return productMissing({ ...product, stockThreshold: fromDecimal(product.stockThreshold) }, lotsQuantity(product.stockLots));
+export function isMissing(product: { renewal: ShoppingRenewal; stockTracked: boolean; missing: boolean; stockThreshold: Prisma.Decimal | null }, inStock: number): boolean {
+  return productMissing({ ...product, stockThreshold: fromDecimal(product.stockThreshold) }, inStock);
+}
+
+/**
+ * Which of some products are missing (`isMissing`), their stock read at once (`quantitiesInStock`).
+ * @param {readonly P[]} products Products read with `MISSING_SELECT`.
+ * @returns {Promise<boolean[]>} Missing, in their order.
+ */
+export async function productsMissing<P extends { id: string; renewal: ShoppingRenewal; stockTracked: boolean; missing: boolean; stockThreshold: Prisma.Decimal | null }>(products: readonly P[]): Promise<boolean[]> {
+  const inStock = await quantitiesInStock(products.filter((product) => product.stockTracked).map((product) => product.id));
+  return products.map((product) => isMissing(product, inStock.get(product.id) ?? 0));
 }
 
 // Sheets and checklists ------------------------------------------------------------------------------------------
@@ -760,21 +773,29 @@ export async function deleteDelivery(id: string): Promise<void> {
 }
 
 /**
- * Marks a delivery received (or not): received, its items are ticked as bought.
+ * Marks a delivery received (or not): received, its items are ticked as bought, but those covered by the stock
+ * (`itemCovered`: nothing to buy), as the items ticked at once on the list. Under the lock of the items of the list.
  * @param {string} id Delivery.
  * @param {boolean} received Received or not.
  * @returns {Promise<string[]>} Items ticked now (to propose adding them to the stock).
  */
 export async function setDeliveryReceived(id: string, received: boolean): Promise<string[]> {
-  const delivery = await orNotFound(prisma.shoppingDelivery.findUnique({ where: { id }, include: { items: { where: { purchasedAt: null }, select: { id: true } } } }), 'Livraison');
-  await assertNotArchived('SHOPPING_LIST', delivery.listId);
+  const found = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
+  await assertNotArchived('SHOPPING_LIST', found.listId);
   const now = new Date();
-  return prisma.$transaction(async (tx) => {
-    await tx.shoppingDelivery.update({ where: { id }, data: { receivedAt: received ? (delivery.receivedAt ?? now) : null } });
+  const { listId } = found;
+  return inTransaction(async () => {
+    await lockListItems(prisma, listId);
+    // Read under the lock: received once only.
+    const delivery = await findOrNotFound(prisma.shoppingDelivery, id, 'Livraison');
+    await prisma.shoppingDelivery.update({ where: { id }, data: { receivedAt: received ? (delivery.receivedAt ?? now) : null } });
     if (!received) return [];
-    const ids = delivery.items.map((item) => item.id);
+    // Read again under the lock: those bought since left out, those covered by the stock too; each keeps what it is to buy.
+    const items = await prisma.shoppingItem.findMany({ where: { deliveryId: id, purchasedAt: null }, select: { id: true } });
+    const toBuy = await itemsToBuy([delivery.listId]);
+    const ids = items.filter((item) => !toBuy.get(item.id)?.covered).map((item) => item.id);
     // Each item bought, as when it is ticked.
-    for (const itemId of ids) await purchaseEffects(tx, await tx.shoppingItem.update({ where: { id: itemId }, data: { purchasedAt: now } }), true, now);
+    for (const itemId of ids) await purchaseEffects(prisma, await prisma.shoppingItem.update({ where: { id: itemId }, data: { purchasedAt: now, quantity: toDecimal(toBuy.get(itemId)?.quantity ?? null) } }), true, now);
     return ids;
   });
 }

@@ -88,9 +88,9 @@ Internes : `ItemChange`, `saveItem(item, change)` (coche par `setChecked`, sinon
 
 | Export                                                | Rôle                                                                                                                                                                                                                                                               |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `SheetPicker({ onAdd, present?, onRemove?, onDone, offered?, description?, withPortions? })` | Choix d'une fiche (non archivée, avec son avatar : `itemSelectProps` ; `offered` en retire d'autres) et d'un multiplicateur (en portions quand la fiche choisie en a, sauf `withPortions` faux) à ajouter à une liste (`description` : le texte au-dessus, celui d'une liste par défaut) ; liste des fiches présentes avec « Retirer » (confirmation) si `present` et `onRemove` sont donnés. Utilisé par `ChecklistPanel`, `SheetPage` (« Une fiche ») et `features/shopping/pages/ShoppingListPage.tsx`. |
+| `SheetPicker({ onAdd, added?, present?, onRemove?, onDone, offered?, description?, note?, withPortions? })` | Choix d'une fiche (non archivée, avec son avatar : `itemSelectProps` ; `offered` en retire d'autres) et d'un multiplicateur (en portions quand la fiche choisie en a, sauf `withPortions` faux) à ajouter à une liste (`description` : le texte au-dessus, celui d'une liste par défaut ; `note` : dit après lui) ; toast « Fiche ajoutée. », ou celui que `added` fait du résultat de `onAdd` ; liste des fiches présentes avec « Retirer » (confirmation) si `present` et `onRemove` sont donnés. Utilisé par `ChecklistPanel`, `SheetPage` (« Une fiche ») et `features/shopping/pages/ShoppingListPage.tsx`. |
 
-Internes : `SheetPickerProps`, `LIST_DESCRIPTION`.
+Internes : `SheetPickerProps`, `LIST_DESCRIPTION`, `SHEET_ADDED`.
 
 ### `components/SheetUseForm.tsx`
 

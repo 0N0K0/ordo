@@ -2,15 +2,17 @@ import { done } from '../errors';
 import { prisma } from '../../db';
 import * as shopping from '../../services/shopping/shopping';
 import { SHOPPING_RENEWALS } from '@ordo/shared';
-import { isMissing, MISSING_SELECT } from '../../services/shopping/stock';
+import { MISSING_SELECT, productsMissing } from '../../services/shopping/stock';
 import { ProductStockPatch, productStockPatch } from './stock';
-import { createListFrom } from '../../services/shopping/sheets';
+import { createListFrom, type SheetsAdded } from '../../services/shopping/sheets';
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder, type BuilderTypes, type InputFields } from '../builder';
 import { relationIds } from '../relation-fields';
 import { LABEL_INPUTS, labelMutations, labelObject, treeItemObject } from '../label-inputs';
-import { SheetSourceRef } from './sheets';
+import { SheetsAddedRef, SheetSourceRef } from './sheets';
 import { readSources, SOURCES_ORDER } from '../../services/shopping/sheet-parts';
+import { itemsToBuy, type ItemToBuy } from '../../services/shopping/list-stock';
+import { batchedBy } from '../batch';
 import { fromDecimal } from '../../services/core/decimal';
 import { PRODUCT_EMPTIED, productIdsPatch, productInput, productInputFields, purchaseInput, purchaseInputFields } from '../product-inputs';
 import { patchOf } from '../patch-input';
@@ -63,6 +65,9 @@ const boughtFields = (t: PothosSchemaTypes.FieldBuilder<BuilderTypes, BoughtShap
   storageId: t.exposeID('storageId', { nullable: true }),
 });
 
+/** Whether the products of a request are missing, their stock read at once (`productsMissing`). */
+const missingOf = batchedBy(productsMissing);
+
 builder.prismaObject('ShoppingProduct', {
   description: 'Product of the workspace (filed by the shopping categories): what is bought, marked when missing.',
   fields: (t) => ({
@@ -81,7 +86,7 @@ builder.prismaObject('ShoppingProduct', {
       description:
         'Missing, put on the next list made of the missing products: renewed regularly, and marked by hand (not followed in stock) or under its threshold in stock (followed in stock, all places together); an occasional product never.',
       select: MISSING_SELECT,
-      resolve: (product) => isMissing(product),
+      resolve: (product, _args, ctx) => missingOf(ctx, product),
     }),
     stockThreshold: t.float({ nullable: true, description: 'Quantity in stock under which it is missing, all places together (none: 0).', resolve: (product) => fromDecimal(product.stockThreshold) }),
     lastPurchasedAt: t.expose('lastPurchasedAt', { type: 'DateTime', nullable: true }),
@@ -92,6 +97,12 @@ builder.prismaObject('ShoppingProduct', {
   }),
 });
 
+/** What the items not bought yet of a request are to buy, read for all their lists at once. */
+const toBuyOf = batchedBy(async (items: { id: string; listId: string }[]): Promise<(ItemToBuy | undefined)[]> => {
+  const toBuy = await itemsToBuy(items.map((item) => item.listId));
+  return items.map((item) => toBuy.get(item.id));
+});
+
 builder.prismaObject('ShoppingItem', {
   description: 'Item of a shopping list: a copy of a product, or an item of this list only.',
   fields: (t) => ({
@@ -100,8 +111,19 @@ builder.prismaObject('ShoppingItem', {
     productId: t.exposeID('productId', { nullable: true }),
     label: t.exposeString('label'),
     ...boughtFields(t as unknown as Parameters<typeof boughtFields>[0]),
+    quantity: t.float({
+      nullable: true,
+      description: 'To buy: what it wants in all (`wanted`, and what its sheets ask for) less the stock of a product followed in stock, read now (`itemsToBuy`); once bought, what was bought. Never given.',
+      select: { listId: true, purchasedAt: true, quantity: true },
+      resolve: async (item, _args, ctx) => (item.purchasedAt ? fromDecimal(item.quantity) : ((await toBuyOf(ctx, item))?.quantity ?? null)),
+    }),
     unitId: t.exposeID('unitId', { nullable: true }),
     unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
+    wanted: t.float({
+      nullable: true,
+      description: 'Quantity typed by hand, wanted in all, the stock included; its sheets add their needs to it (`wanted` of its input).',
+      resolve: (item) => fromDecimal(item.wanted),
+    }),
     expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true }),
     purchasedAt: t.expose('purchasedAt', { type: 'DateTime', nullable: true }),
     optional: t.exposeBoolean('optional', { description: 'Not needed: bought if possible (the list is done without it).' }),
@@ -111,9 +133,14 @@ builder.prismaObject('ShoppingItem', {
     deliveryId: t.exposeID('deliveryId', { nullable: true, description: 'Delivery of the remote order it comes with.' }),
     sheetSources: t.field({
       type: [SheetSourceRef],
-      description: 'Sheets it comes from, with their share of its quantity; none: added by hand.',
+      description: 'Sheets it comes from, each with what it asks for (`needed`); none: added by hand.',
       select: { sources: SOURCES_ORDER },
       resolve: (item) => readSources(item.sources),
+    }),
+    covered: t.boolean({
+      description: 'Covered by the stock: not bought, nothing to buy while something is wanted (by hand, or by one of its sheets), read now.',
+      select: { listId: true, purchasedAt: true },
+      resolve: async (item, _args, ctx) => !item.purchasedAt && Boolean((await toBuyOf(ctx, item))?.covered),
     }),
   }),
 });
@@ -165,7 +192,23 @@ const ProductInput = builder.inputType('ShoppingProductInput', {
   fields: (t) => ({ ...shoppingFields(t, true), renewal: t.field({ type: RenewalEnum }), missing: t.boolean({ required: true }), stockThreshold: t.float() }),
 });
 
-const ItemInput = builder.inputType('ShoppingItemInput', { fields: (t) => ({ ...shoppingFields(t, true), optional: t.boolean({ description: 'Not needed: bought if possible.' }) }) });
+/**
+ * Fields of a shopping item: those of a product but its quantity, its quantity wanted (its quantity to buy is counted,
+ * never given) and whether it is optional.
+ * @param {InputFields} t Field builder.
+ * @param {R} required Whether the label and the people are required.
+ * @returns {object} Fields.
+ */
+const shoppingItemFields = <R extends boolean>(t: InputFields, required: R) => {
+  const { quantity: _quantity, ...fields } = shoppingFields(t, required);
+  return {
+    ...fields,
+    wanted: t.float({ description: 'Quantity wanted, typed by hand: what is wanted in all, its sheets apart (its quantity to buy is counted from it).' }),
+    optional: t.boolean({ description: 'Not needed: bought if possible.' }),
+  };
+};
+
+const ItemInput = builder.inputType('ShoppingItemInput', { fields: (t) => shoppingItemFields(t, true) });
 
 const ProductPatch = builder.inputType('ShoppingProductPatch', {
   description: 'Changes of a product (omitted fields unchanged; a null optional field: none).',
@@ -174,7 +217,7 @@ const ProductPatch = builder.inputType('ShoppingProductPatch', {
 
 const ItemPatch = builder.inputType('ShoppingItemPatch', {
   description: 'Changes of an item (omitted fields unchanged; a null optional field: none).',
-  fields: (t) => ({ ...shoppingFields(t, false), optional: t.boolean({ description: 'Not needed: bought if possible.' }) }),
+  fields: (t) => shoppingItemFields(t, false),
 });
 
 const CategoryPatch = builder.inputType('ShoppingCategoryPatch', {
@@ -183,18 +226,31 @@ const CategoryPatch = builder.inputType('ShoppingCategoryPatch', {
 });
 
 /**
- * Item input with omitted optional fields as null (an empty id too, as in the sheets and the stock).
- * @param {typeof ItemInput.$inferInput} input GraphQL input.
- * @returns {object} Service input.
+ * Fields of a product or an item input with omitted optional fields as null (an empty id too, as in the sheets and the
+ * stock).
+ * @param {I} input GraphQL input.
+ * @returns {object} Service fields.
  */
-const itemInput = (input: typeof ItemInput.$inferInput) => ({
+const shoppingInput = <I extends typeof ProductInput.$inferInput | typeof ItemInput.$inferInput>(input: I) => ({
   ...input,
   ...productInput(input),
   ...purchaseInput(input),
   unitPrice: input.unitPrice ?? null,
   expiresAt: input.expiresAt ?? null,
-  optional: input.optional ?? false,
 });
+
+/**
+ * Item input with omitted optional fields as null: its quantity wanted, never the quantity of a product.
+ * @param {typeof ItemInput.$inferInput} input GraphQL input.
+ * @returns {object} Service input.
+ */
+const itemInput = (input: typeof ItemInput.$inferInput) => {
+  const { quantity: _quantity, ...fields } = shoppingInput(input);
+  return { ...fields, wanted: input.wanted ?? null, optional: input.optional ?? false };
+};
+
+/** Fields of an item a null empties (the others: unchanged): those of a product, its quantity wanted instead of the quantity. */
+const ITEM_EMPTIED = [...PRODUCT_EMPTIED.filter((field) => field !== 'quantity'), 'wanted'] as const;
 
 /**
  * Category input with omitted optional fields as null.
@@ -250,6 +306,14 @@ builder.queryFields((t) => ({
   }),
 }));
 
+/** A list just created: its id, and what its sheets added. */
+const NewShoppingListRef = builder.objectRef<{ id: string; sheets: SheetsAdded }>('NewShoppingList').implement({
+  fields: (t) => ({
+    id: t.exposeID('id'),
+    sheets: t.field({ type: SheetsAddedRef, description: 'What its sheets added, and what the stock covers.', resolve: (created) => created.sheets }),
+  }),
+});
+
 builder.mutationFields((t) => ({
   createShoppingCategory: t.id({
     args: { input: t.arg({ type: CategoryInput, required: true }) },
@@ -276,7 +340,7 @@ builder.mutationFields((t) => ({
     description: 'Adds a product, with its stock settings (omitted: not followed in stock, used up, not added by itself, no place).',
     args: { input: t.arg({ type: ProductInput, required: true }), stock: t.arg({ type: ProductStockPatch }) },
     resolve: async (_root, { input, stock }) =>
-      (await shopping.createProduct({ ...itemInput(input), renewal: input.renewal ?? 'REGULAR', missing: input.missing, stockThreshold: input.stockThreshold ?? null }, stock ? productStockPatch(stock) : {})).id,
+      (await shopping.createProduct({ ...shoppingInput(input), renewal: input.renewal ?? 'REGULAR', missing: input.missing, stockThreshold: input.stockThreshold ?? null }, stock ? productStockPatch(stock) : {})).id,
   }),
   updateShoppingProduct: t.prismaField({
     type: 'ShoppingProduct',
@@ -293,10 +357,14 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(shopping.deleteProduct(id)),
   }),
-  createShoppingList: t.id({
-    description: 'Creates a list: empty, with the missing products (missing) and / or with sheets (each once, summed as when added).',
+  createShoppingList: t.field({
+    type: NewShoppingListRef,
+    description: 'Creates a list: empty, with the missing products (missing) and / or with sheets (each once, summed as when added; a product followed in stock brings only what the stock lacks).',
     args: { label: t.arg.string({ required: true }), taskIds: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }), sheetIds: t.arg.idList() },
-    resolve: async (_root, { label, taskIds, missing, sheetIds }) => (await createListFrom({ label, taskIds, missing, sheetIds: sheetIds ?? [] })).id,
+    resolve: async (_root, { label, taskIds, missing, sheetIds }) => {
+      const { list, ...sheets } = await createListFrom({ label, taskIds, missing, sheetIds: sheetIds ?? [] });
+      return { id: list.id, sheets };
+    },
   }),
   updateShoppingList: t.prismaField({
     type: 'ShoppingList',
@@ -335,7 +403,7 @@ builder.mutationFields((t) => ({
     type: 'ShoppingItem',
     description: 'Changes some fields of an item, checked as the whole item; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: ItemPatch, required: true }) },
-    resolve: (query, _root, { id, input }) => reloaded(prisma.shoppingItem, query, shopping.updateItem(id, productIdsPatch(patchOf(input, PRODUCT_EMPTIED)))),
+    resolve: (query, _root, { id, input }) => reloaded(prisma.shoppingItem, query, shopping.updateItem(id, productIdsPatch(patchOf(input, ITEM_EMPTIED)))),
   }),
   duplicateShoppingItem: t.id({
     description: 'Adds the same item again to its list, not bought, without date (the same product bought with another date).',

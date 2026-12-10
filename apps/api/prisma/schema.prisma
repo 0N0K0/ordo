@@ -3087,7 +3087,11 @@ model ShoppingItem {
   store          ShoppingStore?       @relation(fields: [storeId], references: [id], onDelete: SetNull)
   url            String?
   note           String?
+  /// Quantity bought (once bought: what it was to buy then); none while not bought: what it is to buy is read
+  /// (`itemsToBuy`), never stored.
   quantity       Decimal?             @db.Decimal(12, 3)
+  /// Quantity typed by hand, wanted in all, the stock included; its sheets add their needs to it. None: no quantity.
+  wanted         Decimal?             @db.Decimal(12, 3)
   /// Unit of its quantity (none: no unit); deleted, the line keeps its quantity without unit.
   unitId         String?
   unit           ShoppingUnit?        @relation(fields: [unitId], references: [id], onDelete: SetNull)
@@ -3403,8 +3407,8 @@ model ShoppingItemSource {
   sheet       Sheet?       @relation(fields: [sheetId], references: [id], onDelete: SetNull)
   /// Label of the sheet when it was added.
   label       String
-  /// Quantity it brings (none: no quantity).
-  quantity    Decimal?     @db.Decimal(12, 3)
+  /// Quantity the sheet asks for, before the stock is counted (none: no quantity).
+  needed      Decimal?     @db.Decimal(12, 3)
   position    Int          @default(0)
   /// Workspace the row belongs to (always given by the app; the default fails outside one).
   workspaceId String       @default(dbgenerated("current_setting('ordo.workspace'::text)"))
@@ -3415,7 +3419,7 @@ model ShoppingItemSource {
   @@index([workspaceId])
 }
 
-/// Share of a sheet in an item of a checklist, as `ShoppingItemSource`.
+/// Share of a sheet in an item of a checklist, as `ShoppingItemSource`, with the quantity it brings (no need).
 model ChecklistItemSource {
   id          String        @id @default(cuid())
   itemId      String

@@ -266,7 +266,10 @@ const DeleteSheet = graphql(`
 `);
 const AddSheetToShoppingList = graphql(`
   mutation AddSheetToShoppingList($listId: ID!, $sheetId: ID!, $multiplier: Float!) {
-    addSheetToShoppingList(listId: $listId, sheetId: $sheetId, multiplier: $multiplier)
+    addSheetToShoppingList(listId: $listId, sheetId: $sheetId, multiplier: $multiplier) {
+      added
+      covered
+    }
   }
 `);
 const RemoveSheetFromShoppingList = graphql(`

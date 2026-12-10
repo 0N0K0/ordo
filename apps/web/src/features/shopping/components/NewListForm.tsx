@@ -11,7 +11,7 @@ import { formCallbacks } from '../../../components/feedback/form-feedback';
 import { useTaskContext } from '../../tasks/hooks/use-task-context';
 import { useActiveWorkspace } from '../../workspaces/api';
 import { useShoppingData, useShoppingMutations } from '../api';
-import { taskOptions } from '../lib/shopping-format';
+import { sheetsAddedMessage, STOCK_LACK_NOTE, taskOptions } from '../lib/shopping-format';
 import * as fmt from '../../../lib/format';
 import { FormActions } from '../../../components/dialogs/FormActions';
 import { unarchived } from '../../../lib/archive';
@@ -65,7 +65,7 @@ export function NewListForm({ missing, sheetIds, taskIds, projectIds, onDone }: 
   const handleSubmit = form.onSubmit((values) =>
     createList.mutate(
       { label: values.label, taskIds: values.taskIds, missing: values.missing && missingCount > 0, sheetIds: values.sheetIds },
-      formCallbacks(form, 'Liste créée.', onDone, { then: (id: string) => navigate(shoppingListPath(id)) }),
+      formCallbacks(form, (created: { id: string; sheets: { added: number; covered: number } }) => sheetsAddedMessage('Liste créée', created.sheets), onDone, { then: (created) => navigate(shoppingListPath(created.id)) }),
     ),
   );
 
@@ -92,7 +92,7 @@ export function NewListForm({ missing, sheetIds, taskIds, projectIds, onDone }: 
         />
         <BatchMultiSelect
           label="Fiches"
-          description="Leurs éléments s’ajoutent une fois chacune, quantités additionnées par produit."
+          description={`Leurs éléments s’ajoutent une fois chacune, quantités additionnées par produit. ${STOCK_LACK_NOTE}`}
           placeholder={form.values.sheetIds.length ? undefined : 'Aucune'}
           {...listSelectProps(sheets ?? [])}
           searchable

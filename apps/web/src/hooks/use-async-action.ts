@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { notifyFailure, notifySuccess } from '../components/feedback/notify';
 
 interface AsyncActionOptions<T> {
-  /** Success toast once done. Optional. Default = none. */
-  success?: string;
+  /** Success toast once done (or made from the result). Optional. Default = none. */
+  success?: string | ((result: T) => string);
   /** Error toast when the error has no message. Optional. Default = « Action impossible. ». */
   fallback?: string;
   /** Runs once done (after the success toast): closes the form, opens what was created… Optional. */
@@ -34,7 +34,7 @@ export function useAsyncAction<T, A extends unknown[] = []>(
     setLoading(true);
     try {
       const result = await action(...args);
-      if (success) notifySuccess(success);
+      if (success) notifySuccess(typeof success === 'string' ? success : success(result));
       onDone?.(result);
     } catch (error) {
       if (onError) onError(error);

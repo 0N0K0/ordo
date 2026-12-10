@@ -112,6 +112,7 @@ describe('deletion of a workspace', () => {
     await deleteWorkspace('perso');
     expect(fake.steps).toEqual([
       'begin',
+      // eslint-disable-next-line no-restricted-syntax -- the SQL of the lock, as sent, checked.
       'SELECT pg_advisory_xact_lock(?) 7301001',
       'workspace.findUnique',
       'workspace.count',

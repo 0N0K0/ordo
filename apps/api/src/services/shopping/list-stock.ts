@@ -1,0 +1,105 @@
+import { addQuantities, coveredByStock, linesAfterStock, mapById, roundQuantity, type NeedLine } from '@ordo/shared';
+import { prisma } from '../../db';
+import type { Prisma } from '../../generated/prisma/client';
+import { fromDecimal } from '../core/decimal';
+import { BY_POSITION_ONLY } from '../core/ordering';
+import { quantitiesInStock } from './stock-quantities';
+import { SOURCES_ORDER } from './sheet-parts';
+
+// Quantities to buy of the items of the shopping lists, computed when they are read (as the computed « Manque » of
+// the stock), never stored: what is wanted (by hand, and by the sheets added) less the stock of a product followed in
+// stock. Only an item bought keeps a quantity: what was bought.
+
+/** What an item not bought yet is to buy, as read: its quantity, whether the stock covers it, what each of its sheets adds. */
+export interface ItemToBuy {
+  quantity: number | null;
+  covered: boolean;
+  /** What each of its sheets adds, by source (its row). */
+  shares: Map<string, number | null>;
+}
+
+/**
+ * What an item wants in all: the quantity typed by hand and what each of its sheets asks for (none: no quantity).
+ * @param {{ wanted: Prisma.Decimal | null, sources: readonly { needed: Prisma.Decimal | null }[] }} item Item with its sources.
+ * @returns {number | null} Quantity wanted in all.
+ */
+export const wantedInAll = (item: { wanted: Prisma.Decimal | null; sources: readonly { needed: Prisma.Decimal | null }[] }): number | null =>
+  item.sources.reduce<number | null>((sum, source) => addQuantities(sum, fromDecimal(source.needed)), fromDecimal(item.wanted));
+
+/**
+ * What the items not bought yet of some lists are to buy (`linesAfterStock`), for each list and product: the items of
+ * a product followed in stock, in its unit (or both without unit), share its stock, all places together; it covers
+ * first what the items bought still claim of it (what they want in all less what was bought and did not enter the
+ * stock, never more than they want: a purchase never covers its own need and another one, and what entered beyond
+ * it is free for the others), then what the others want, in their order (the
+ * quantity wanted, then what the sheets ask for). The others are to buy for what they want. Read in a few queries for all the lists (items with their sheets,
+ * the purchases in stock, the products, their stock). Each list counts the whole stock.
+ * @param {readonly string[]} listIds Lists.
+ * @param {Prisma.TransactionClient} [client] Client or transaction. Optional. Default = the scoped client.
+ * @returns {Promise<Map<string, ItemToBuy>>} What each item not bought yet is to buy, by item.
+ */
+export async function itemsToBuy(listIds: readonly string[], client: Prisma.TransactionClient = prisma): Promise<Map<string, ItemToBuy>> {
+  const items = await client.shoppingItem.findMany({
+    where: { listId: { in: [...new Set(listIds)] } },
+    select: { id: true, listId: true, productId: true, unitId: true, wanted: true, quantity: true, purchasedAt: true, sources: { select: { id: true, needed: true }, ...SOURCES_ORDER } },
+    // Their place, then their id: the same order everywhere (never two at the same place).
+    orderBy: [BY_POSITION_ONLY, { id: 'asc' }],
+  });
+  const productIds = [...new Set(items.flatMap((item) => (item.productId ? [item.productId] : [])))];
+  const bought = items.filter((item) => item.purchasedAt && item.productId).map((item) => item.id);
+  const [products, inStock, entered] = await Promise.all([
+    client.shoppingProduct.findMany({ where: { id: { in: productIds } }, select: { id: true, stockTracked: true, unitId: true } }),
+    quantitiesInStock(productIds, client),
+    bought.length ? client.stockMovement.groupBy({ by: ['shoppingItemId'], where: { shoppingItemId: { in: bought }, kind: 'PURCHASE' }, _sum: { quantity: true } }) : Promise.resolve([]),
+  ]);
+  const productById = mapById(products);
+  const enteredBy = new Map(entered.map((row) => [row.shoppingItemId, roundQuantity(fromDecimal(row._sum.quantity) ?? 0)]));
+  const result = new Map<string, ItemToBuy>();
+  /**
+   * Counts some items not bought yet against a stock, after what the items bought still claim of it.
+   * @param {typeof items} open Items not bought yet, in their order.
+   * @param {number[]} taken What the items bought of the same product still claim of the stock.
+   * @param {number | null} stock Stock (none: not counted).
+   * @returns {void}
+   */
+  const count = (open: typeof items, taken: number[], stock: number | null): void => {
+    const lines: NeedLine[] = [...taken.map((quantity) => ({ wanted: quantity, needs: [] })), ...open.map((item) => ({ wanted: fromDecimal(item.wanted), needs: item.sources.map((source) => fromDecimal(source.needed)) }))];
+    linesAfterStock(lines, stock)
+      .slice(taken.length)
+      .forEach((line, index) => {
+        const item = open[index]!;
+        result.set(item.id, { quantity: line.quantity, shares: new Map(item.sources.map((source, position) => [source.id, line.shares[position] ?? null])), covered: coveredByStock({ purchasedAt: null, quantity: line.quantity, wanted: fromDecimal(item.wanted), sources: item.sources.map((source) => ({ needed: fromDecimal(source.needed) })) }) });
+      });
+  };
+  const groups = new Map<string, typeof items>();
+  for (const item of items) {
+    const product = item.productId ? productById.get(item.productId) : undefined;
+    const counted = product?.stockTracked && item.unitId === product.unitId;
+    if (!counted) {
+      if (!item.purchasedAt) count([item], [], null);
+      continue;
+    }
+    const key = `${item.listId}:${item.productId}`;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  for (const group of groups.values()) {
+    const productId = group[0]!.productId!;
+    count(
+      group.filter((item) => !item.purchasedAt),
+      // What a purchase still claims of the stock: what it wants in all, less what was bought and did not enter it
+      // (never more than it wants: more entered than bought is free for the others).
+      group.flatMap((item) => (item.purchasedAt ? [roundQuantity(Math.max(0, (wantedInAll(item) ?? 0) - Math.max(0, (fromDecimal(item.quantity) ?? 0) - (enteredBy.get(item.id) ?? 0))))] : [])),
+      inStock.get(productId) ?? 0,
+    );
+  }
+  return result;
+}
+
+/**
+ * What an item not bought yet is to buy now (`itemsToBuy` of its list).
+ * @param {{ id: string, listId: string }} item Item.
+ * @returns {Promise<ItemToBuy | undefined>} What it is to buy (none: bought, or not found).
+ */
+export async function itemToBuy(item: { id: string; listId: string }): Promise<ItemToBuy | undefined> {
+  return (await itemsToBuy([item.listId])).get(item.id);
+}

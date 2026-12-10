@@ -64,6 +64,16 @@ export const EMPTY_ENTRY = {
 export const EMPTY_ARTICLE = { url: null, note: null, quantity: null, unit: null, unitPrice: null };
 
 /**
+ * An article of the fixtures given to a list as an item: its quantity is the quantity wanted (`wanted`).
+ * @param {T} input Article (its quantity: that of a product).
+ * @returns {Omit<T, 'quantity'> & { wanted: number | null }} Item.
+ */
+export function asItem<T extends { quantity?: number | null }>(input: T): Omit<T, 'quantity'> & { wanted: number | null } {
+  const { quantity, ...rest } = input;
+  return { ...rest, wanted: quantity ?? null };
+}
+
+/**
  * Unit of quantity of the fixtures, by its label: that of the workspace of the same name (case aside), else created
  * (`createUnit`).
  * @param {string | null | undefined} label Label (none: no unit).

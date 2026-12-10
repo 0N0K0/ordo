@@ -44,7 +44,10 @@ type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 
   perishable: boolean;
   storageId: string | null;
   expiresAt: string | null;
+  /** Product: its usual quantity. */
   quantity: number | null;
+  /** Item of a list: its quantity wanted, typed by hand, wanted in all the stock included (its sheets add their needs; what it is to buy is read). */
+  wanted: number | null;
   unitPrice: number | null;
   url: string;
   note: string;
@@ -63,7 +66,7 @@ export interface ShoppingFormProps {
 }
 
 /** Fields of a product or an item saved on leaving them, in its panel: texts and numbers. */
-const ON_BLUR = ['label', 'url', 'note', 'quantity', 'unitPrice', 'stockThreshold'] as const;
+const ON_BLUR = ['label', 'url', 'note', 'quantity', 'wanted', 'unitPrice', 'stockThreshold'] as const;
 
 /**
  * Values of the form of a product or an item, as it is (a new one: empty; a product renewed regularly, « Manque »).
@@ -77,7 +80,8 @@ const shoppingFormValues = (target: ShoppingFormProps['target'], current?: Shopp
   storeId: current?.storeId ?? null,
   url: current?.url ?? '',
   note: current?.note ?? '',
-  quantity: current?.quantity ?? null,
+  quantity: (current && !('wanted' in current) ? current.quantity : null) ?? null,
+  wanted: (current && 'wanted' in current ? current.wanted : null) ?? null,
   unitId: current?.unitId ?? null,
   unitPrice: current?.unitPrice ?? null,
   memberIds: current?.memberIds ?? [],
@@ -92,13 +96,25 @@ const shoppingFormValues = (target: ShoppingFormProps['target'], current?: Shopp
 });
 
 /**
- * Input of an item of a list from the values of the form, or from the fields changed (without the fields of a product).
+ * Input of an item of a list from the values of the form, or from the fields changed (without the fields of a product,
+ * its quantity among them: an item has its quantity wanted).
  * @param {V} values Values, or fields changed.
- * @returns {Omit<V, 'missing' | 'renewal' | 'stockThreshold'>} Input.
+ * @returns {Omit<V, 'missing' | 'renewal' | 'stockThreshold' | 'quantity'>} Input.
  */
-const itemInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'missing' | 'renewal' | 'stockThreshold'> => {
+const itemInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'missing' | 'renewal' | 'stockThreshold' | 'quantity'> => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { missing: _missing, renewal: _renewal, stockThreshold: _stockThreshold, ...input } = values;
+  const { missing: _missing, renewal: _renewal, stockThreshold: _stockThreshold, quantity: _quantity, ...input } = values;
+  return input;
+};
+
+/**
+ * Input of a product from the values of the form, or from the fields changed (without the quantity wanted of an item).
+ * @param {V} values Values, or fields changed.
+ * @returns {Omit<V, 'wanted'>} Input.
+ */
+const productInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'wanted'> => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { wanted: _wanted, ...input } = values;
   return input;
 };
 
@@ -170,7 +186,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
       ? // eslint-disable-next-line no-restricted-syntax -- made perishable again, the storage mode and date it had go with it, kept from the values as saved when it was made not perishable (`conservationKeeper`).
         (changes, previous) => {
           const input = keepConservation(changes, previous);
-          return target.kind === 'product' ? mutations.updateProduct.mutateAsync({ id: target.product!.id, input }) : mutations.updateItem.mutateAsync({ id: target.item!.id, input: itemInput(input) });
+          return target.kind === 'product' ? mutations.updateProduct.mutateAsync({ id: target.product!.id, input: productInput(input) }) : mutations.updateItem.mutateAsync({ id: target.item!.id, input: itemInput(input) });
         }
       : null,
     schema,
@@ -184,7 +200,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   const handleSubmit = form.onSubmit((values) => {
     const callbacks = formCallbacks(form, 'Ajouté.', onDone);
     if (target.kind === 'product') {
-      mutations.createProduct.mutate({ ...values, stock: newStock }, callbacks);
+      mutations.createProduct.mutate({ ...productInput(values), stock: newStock }, callbacks);
       return;
     }
     mutations.addItem.mutate({ listId: target.listId, input: itemInput(values) }, callbacks);
@@ -205,7 +221,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
               <Text size="xs" c="dimmed">
                 Vient {plural(target.item.sheetSources.length, 'de la fiche', 'des fiches')}{' '}
                 <Anchor component={Link} to={PAGES.sheets.path} size="xs">
-                  {target.item.sheetSources.map(sheetSourceText).join(', ')}
+                  {target.item.sheetSources.map((source) => sheetSourceText(source, target.item?.unit ?? null)).join(', ')}
                 </Anchor>
                 .
               </Text>
@@ -228,7 +244,13 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
               />
             </SimpleGrid>
             <SimpleGrid cols={{ base: 1, xs: 3 }}>
-              <QuantityInput label="Quantité" min={0} allowNegative={false} {...optionalNumberProps(form, 'quantity')} />
+              <QuantityInput
+                label={target.kind === 'item' ? 'Quantité voulue' : 'Quantité'}
+                description={target.kind === 'item' && current ? `À acheter : ${current.quantity == null ? '—' : fmt.quantity({ quantity: current.quantity, unit: current.unit })}` : undefined}
+                min={0}
+                allowNegative={false}
+                {...optionalNumberProps(form, target.kind === 'item' ? 'wanted' : 'quantity')}
+              />
               <UnitField current={edited?.unitId} {...form.getInputProps('unitId')} value={values.unitId ?? null} />
               <AmountInput label="Prix unitaire estimé" min={0} allowNegative={false} {...optionalNumberProps(form, 'unitPrice')} />
             </SimpleGrid>
