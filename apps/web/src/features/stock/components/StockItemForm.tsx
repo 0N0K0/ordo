@@ -22,7 +22,7 @@ import { NO_SUGGESTIONS } from '../../../components/markdown/remark-references';
 type Values = NewStockItemInput & Record<string, unknown>;
 
 /**
- * New item of the stock: a reference (its category, unit and conservation proposed) or an item of its own, its place,
+ * New item of the stock: a product (its category, unit and conservation proposed) or an item of its own, its place,
  * what it starts with (and the date of that lot), the people it is for and a description.
  * @param {{ locationId?: string | null, onDone: () => void }} props Place proposed, and what follows.
  * @returns {JSX.Element} Form.
@@ -31,7 +31,7 @@ export function StockItemForm({ locationId = null, onDone }: { locationId?: stri
   const { data } = useShoppingData();
   const locationSelect = useLocationSelect();
   const { createItem } = useStockMutations();
-  // The archived references, places and categories are not offered.
+  // The archived products, places and categories are not offered.
   const products = unarchived(data?.shoppingProducts ?? []);
   const byName = new Map(products.map((product) => [product.label, product]));
   const form = useAppForm<Values>({
@@ -52,7 +52,7 @@ export function StockItemForm({ locationId = null, onDone }: { locationId?: stri
           value={values.label}
           onChange={(label) => {
             const product = byName.get(label);
-            // A reference: its category, unit, conservation and default place.
+            // A product: its category, unit, conservation and default place.
             if (product)
               form.setValues({
                 productId: product.id,

@@ -181,7 +181,6 @@ export type ArchivableKind =
   | 'SCHEDULE_TYPE'
   | 'SHEET'
   | 'SHEET_CATEGORY'
-  | 'SHOPPING_BASE_LIST'
   | 'SHOPPING_CATEGORY'
   | 'SHOPPING_LIST'
   | 'SHOPPING_PRODUCT'
@@ -953,7 +952,7 @@ export type PlacePatch = {
   parentId?: string | number | null | undefined;
 };
 
-/** Changes of the stock settings of a reference (omitted fields unchanged; a null place: none). */
+/** Changes of the stock settings of a product (omitted fields unchanged; a null place: none). */
 export type ProductStockPatch = {
   autoStock?: boolean | null | undefined;
   consumable?: boolean | null | undefined;
@@ -1367,7 +1366,6 @@ export type SettingsListKind =
   | 'SAVED_COUNTDOWN'
   | 'SCHEDULE_TYPE'
   | 'SHEET_CATEGORY'
-  | 'SHOPPING_BASE_LIST'
   | 'SHOPPING_CATEGORY'
   | 'SHOPPING_STORAGE'
   | 'SHOPPING_STORE'
@@ -1385,6 +1383,8 @@ export type SettingsListKind =
 
 export type SheetInput = {
   categoryIds: Array<string | number>;
+  color?: string | null | undefined;
+  icon?: File | null | undefined;
   label: string;
   note?: string | null | undefined;
   projectId?: string | number | null | undefined;
@@ -1433,16 +1433,19 @@ export type SheetLinkInput = {
   sheetId: string | number;
 };
 
-/** Changes of a sheet (omitted fields unchanged; a null note or project: none). */
+/** Changes of a sheet (omitted fields unchanged; a null color, note or project: none). */
 export type SheetPatch = {
   categoryIds?: Array<string | number> | null | undefined;
+  color?: string | null | undefined;
+  /** Replaces the current image. */
+  icon?: File | null | undefined;
   label?: string | null | undefined;
   note?: string | null | undefined;
   projectId?: string | number | null | undefined;
+  removeIcon?: boolean | null | undefined;
 };
 
 export type ShoppingCategoryInput = {
-  baseListIds?: Array<string | number> | null | undefined;
   color?: string | null | undefined;
   label: string;
   parentId?: string | number | null | undefined;
@@ -1450,7 +1453,6 @@ export type ShoppingCategoryInput = {
 
 /** Changes of a category (omitted fields unchanged; a null color: the one of its parent; a null parent: the top level). */
 export type ShoppingCategoryPatch = {
-  baseListIds?: Array<string | number> | null | undefined;
   color?: string | null | undefined;
   label?: string | null | undefined;
   parentId?: string | number | null | undefined;
@@ -1528,7 +1530,6 @@ export type ShoppingOrderInput = {
 };
 
 export type ShoppingProductInput = {
-  baseListId: string | number;
   categoryId?: string | number | null | undefined;
   expiresAt?: string | null | undefined;
   label: string;
@@ -1538,6 +1539,8 @@ export type ShoppingProductInput = {
   perishable?: boolean | null | undefined;
   quantity?: number | null | undefined;
   relationIds: Array<string | number>;
+  renewal?: ShoppingRenewal | null | undefined;
+  stockThreshold?: number | null | undefined;
   storageId?: string | number | null | undefined;
   storeId?: string | number | null | undefined;
   /** Unit of its quantity (none: no unit). */
@@ -1548,7 +1551,6 @@ export type ShoppingProductInput = {
 
 /** Changes of a product (omitted fields unchanged; a null optional field: none). */
 export type ShoppingProductPatch = {
-  baseListId?: string | number | null | undefined;
   categoryId?: string | number | null | undefined;
   expiresAt?: string | null | undefined;
   label?: string | null | undefined;
@@ -1558,6 +1560,8 @@ export type ShoppingProductPatch = {
   perishable?: boolean | null | undefined;
   quantity?: number | null | undefined;
   relationIds?: Array<string | number> | null | undefined;
+  renewal?: ShoppingRenewal | null | undefined;
+  stockThreshold?: number | null | undefined;
   storageId?: string | number | null | undefined;
   storeId?: string | number | null | undefined;
   /** Unit of its quantity (none: no unit). */
@@ -1565,6 +1569,11 @@ export type ShoppingProductPatch = {
   unitPrice?: number | null | undefined;
   url?: string | null | undefined;
 };
+
+/** How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it; never missing by itself). */
+export type ShoppingRenewal =
+  | 'OCCASIONAL'
+  | 'REGULAR';
 
 export type SprintInput = {
   endDate: string;
@@ -1610,7 +1619,7 @@ export type StockItemInput = {
   unitId?: string | number | null | undefined;
 };
 
-/** Changes of an item of the stock (omitted fields unchanged; a null reference, category, unit, place or note: none). */
+/** Changes of an item of the stock (omitted fields unchanged; a null product, category, unit, place or note: none). */
 export type StockItemPatch = {
   categoryId?: string | number | null | undefined;
   label?: string | null | undefined;
@@ -4656,14 +4665,14 @@ export type SheetsQueryVariables = Exact<{
 }>;
 
 
-export type SheetsQuery = { sheets: Array<{ id: string, archived: boolean, label: string, note: string | null, projectId: string | null, categoryIds: Array<string>, position: number, createdAt: string, updatedAt: string, usedBy: number, items: Array<{ id: string, productId: string | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> }> };
+export type SheetsQuery = { sheets: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, projectId: string | null, categoryIds: Array<string>, position: number, createdAt: string, updatedAt: string, usedBy: number, items: Array<{ id: string, productId: string | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> }> };
 
 export type SheetQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type SheetQuery = { sheet: { id: string, archived: boolean, label: string, note: string | null, projectId: string | null, categoryIds: Array<string>, savedCountdownIds: Array<string>, usedBy: number, updatedAt: string, items: Array<{ id: string, productId: string | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> } | null };
+export type SheetQuery = { sheet: { id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, projectId: string | null, categoryIds: Array<string>, savedCountdownIds: Array<string>, usedBy: number, updatedAt: string, items: Array<{ id: string, productId: string | null, label: string, categoryId: string | null, quantity: number | null, unitId: string | null, unit: string | null, note: string | null, consumable: boolean, storeId: string | null, url: string | null, perishable: boolean, storageId: string | null, memberIds: Array<string>, relationIds: Array<string>, optional: boolean, position: number }> } | null };
 
 export type SheetCategoriesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -4702,7 +4711,7 @@ export type UpdateSheetMutationVariables = Exact<{
 }>;
 
 
-export type UpdateSheetMutation = { updateSheet: { id: string, archived: boolean, label: string, note: string | null, projectId: string | null, categoryIds: Array<string>, updatedAt: string } };
+export type UpdateSheetMutation = { updateSheet: { id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, note: string | null, projectId: string | null, categoryIds: Array<string>, updatedAt: string } };
 
 export type AddSheetItemMutationVariables = Exact<{
   sheetId: string | number;
@@ -4853,7 +4862,7 @@ export type DeleteChecklistItemMutationVariables = Exact<{
 
 export type DeleteChecklistItemMutation = { deleteChecklistItem: boolean };
 
-export type ShoppingProductFieldsFragment = { id: string, archived: boolean, baseListId: string, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, missing: boolean, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null };
+export type ShoppingProductFieldsFragment = { id: string, archived: boolean, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, renewal: ShoppingRenewal, missing: boolean, stockThreshold: number | null, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null };
 
 export type ShoppingItemFieldsFragment = { id: string, listId: string, productId: string | null, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, purchasedAt: string | null, optional: boolean, deliveryId: string | null, position: number, memberIds: Array<string>, relationIds: Array<string>, sheetSources: Array<{ sheetId: string, label: string, quantity: number | null }> };
 
@@ -4862,7 +4871,7 @@ export type ShoppingDeliveryFieldsFragment = { id: string, label: string | null,
 export type ShoppingDataQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type ShoppingDataQuery = { shoppingCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number, baseListIds: Array<string> }>, shoppingStorages: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingUnits: Array<{ id: string, archived: boolean, label: string, iconUrl: string | null, position: number }>, shoppingStores: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingBaseLists: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, position: number }>, shoppingProducts: Array<{ id: string, archived: boolean, baseListId: string, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, missing: boolean, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null }> };
+export type ShoppingDataQuery = { shoppingCategories: Array<{ id: string, archived: boolean, label: string, color: string | null, iconUrl: string | null, parentId: string | null, position: number }>, shoppingStorages: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingUnits: Array<{ id: string, archived: boolean, label: string, iconUrl: string | null, position: number }>, shoppingStores: Array<{ id: string, archived: boolean, label: string, color: string, iconUrl: string | null, position: number }>, shoppingProducts: Array<{ id: string, archived: boolean, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, renewal: ShoppingRenewal, missing: boolean, stockThreshold: number | null, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null }> };
 
 export type ShoppingListsQueryVariables = Exact<{
   taskId?: string | number | null | undefined;
@@ -4924,14 +4933,6 @@ export type DeleteShoppingUnitMutationVariables = Exact<{
 
 export type DeleteShoppingUnitMutation = { deleteShoppingUnit: boolean };
 
-export type MoveShoppingProductsMutationVariables = Exact<{
-  ids: Array<string | number> | string | number;
-  baseListId: string | number;
-}>;
-
-
-export type MoveShoppingProductsMutation = { moveShoppingProducts: number };
-
 export type CreateShoppingStorageMutationVariables = Exact<{
   input: LabelColorInput;
 }>;
@@ -4983,28 +4984,6 @@ export type DeleteShoppingStoreMutationVariables = Exact<{
 
 export type DeleteShoppingStoreMutation = { deleteShoppingStore: boolean };
 
-export type CreateShoppingBaseListMutationVariables = Exact<{
-  label: string;
-}>;
-
-
-export type CreateShoppingBaseListMutation = { createShoppingBaseList: string };
-
-export type RenameShoppingBaseListMutationVariables = Exact<{
-  id: string | number;
-  label: string;
-}>;
-
-
-export type RenameShoppingBaseListMutation = { renameShoppingBaseList: boolean };
-
-export type DeleteShoppingBaseListMutationVariables = Exact<{
-  id: string | number;
-}>;
-
-
-export type DeleteShoppingBaseListMutation = { deleteShoppingBaseList: boolean };
-
 export type CreateShoppingProductMutationVariables = Exact<{
   input: ShoppingProductInput;
 }>;
@@ -5018,7 +4997,7 @@ export type UpdateShoppingProductMutationVariables = Exact<{
 }>;
 
 
-export type UpdateShoppingProductMutation = { updateShoppingProduct: { id: string, archived: boolean, baseListId: string, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, missing: boolean, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null } };
+export type UpdateShoppingProductMutation = { updateShoppingProduct: { id: string, archived: boolean, label: string, categoryId: string | null, storeId: string | null, url: string | null, note: string | null, quantity: number | null, unitId: string | null, unit: string | null, unitPrice: number | null, perishable: boolean, storageId: string | null, expiresAt: string | null, renewal: ShoppingRenewal, missing: boolean, stockThreshold: number | null, lastPurchasedAt: string | null, lastPrice: number | null, memberIds: Array<string>, relationIds: Array<string>, stockTracked: boolean, consumable: boolean, autoStock: boolean, stockLocationId: string | null } };
 
 export type SetShoppingProductsMissingMutationVariables = Exact<{
   ids: Array<string | number> | string | number;
@@ -5038,7 +5017,8 @@ export type DeleteShoppingProductMutation = { deleteShoppingProduct: boolean };
 export type CreateShoppingListMutationVariables = Exact<{
   label: string;
   taskIds: Array<string | number> | string | number;
-  baseListIds: Array<string | number> | string | number;
+  missing: boolean;
+  sheetIds?: Array<string | number> | string | number | null | undefined;
 }>;
 
 
@@ -5115,13 +5095,12 @@ export type SetShoppingItemPurchasedMutationVariables = Exact<{
 
 export type SetShoppingItemPurchasedMutation = { setShoppingItemPurchased: boolean };
 
-export type SaveShoppingItemToBaseMutationVariables = Exact<{
+export type SaveShoppingItemAsProductMutationVariables = Exact<{
   id: string | number;
-  baseListId: string | number;
 }>;
 
 
-export type SaveShoppingItemToBaseMutation = { saveShoppingItemToBase: string };
+export type SaveShoppingItemAsProductMutation = { saveShoppingItemAsProduct: string };
 
 export type DeleteShoppingItemMutationVariables = Exact<{
   id: string | number;
@@ -7073,7 +7052,6 @@ export const ShoppingProductFieldsFragmentDoc = new TypedDocumentString(`
     fragment ShoppingProductFields on ShoppingProduct {
   id
   archived
-  baseListId
   label
   categoryId
   storeId
@@ -7086,7 +7064,9 @@ export const ShoppingProductFieldsFragmentDoc = new TypedDocumentString(`
   perishable
   storageId
   expiresAt
+  renewal
   missing
+  stockThreshold
   lastPurchasedAt
   lastPrice
   memberIds
@@ -11800,6 +11780,8 @@ export const SheetsDocument = new TypedDocumentString(`
     id
     archived
     label
+    color
+    iconUrl
     note
     projectId
     categoryIds
@@ -11835,6 +11817,8 @@ export const SheetDocument = new TypedDocumentString(`
     id
     archived
     label
+    color
+    iconUrl
     note
     projectId
     categoryIds
@@ -11929,6 +11913,8 @@ export const UpdateSheetDocument = new TypedDocumentString(`
     id
     archived
     label
+    color
+    iconUrl
     note
     projectId
     categoryIds
@@ -12057,7 +12043,6 @@ export const ShoppingDataDocument = new TypedDocumentString(`
     iconUrl
     parentId
     position
-    baseListIds
   }
   shoppingStorages {
     id
@@ -12082,14 +12067,6 @@ export const ShoppingDataDocument = new TypedDocumentString(`
     iconUrl
     position
   }
-  shoppingBaseLists {
-    id
-    archived
-    label
-    color
-    iconUrl
-    position
-  }
   shoppingProducts {
     ...ShoppingProductFields
   }
@@ -12097,7 +12074,6 @@ export const ShoppingDataDocument = new TypedDocumentString(`
     fragment ShoppingProductFields on ShoppingProduct {
   id
   archived
-  baseListId
   label
   categoryId
   storeId
@@ -12110,7 +12086,9 @@ export const ShoppingDataDocument = new TypedDocumentString(`
   perishable
   storageId
   expiresAt
+  renewal
   missing
+  stockThreshold
   lastPurchasedAt
   lastPrice
   memberIds
@@ -12229,11 +12207,6 @@ export const DeleteShoppingUnitDocument = new TypedDocumentString(`
   deleteShoppingUnit(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteShoppingUnitMutation, DeleteShoppingUnitMutationVariables>;
-export const MoveShoppingProductsDocument = new TypedDocumentString(`
-    mutation MoveShoppingProducts($ids: [ID!]!, $baseListId: ID!) {
-  moveShoppingProducts(ids: $ids, baseListId: $baseListId)
-}
-    `) as unknown as TypedDocumentString<MoveShoppingProductsMutation, MoveShoppingProductsMutationVariables>;
 export const CreateShoppingStorageDocument = new TypedDocumentString(`
     mutation CreateShoppingStorage($input: LabelColorInput!) {
   createShoppingStorage(input: $input) {
@@ -12277,21 +12250,6 @@ export const DeleteShoppingStoreDocument = new TypedDocumentString(`
   deleteShoppingStore(id: $id)
 }
     `) as unknown as TypedDocumentString<DeleteShoppingStoreMutation, DeleteShoppingStoreMutationVariables>;
-export const CreateShoppingBaseListDocument = new TypedDocumentString(`
-    mutation CreateShoppingBaseList($label: String!) {
-  createShoppingBaseList(label: $label)
-}
-    `) as unknown as TypedDocumentString<CreateShoppingBaseListMutation, CreateShoppingBaseListMutationVariables>;
-export const RenameShoppingBaseListDocument = new TypedDocumentString(`
-    mutation RenameShoppingBaseList($id: ID!, $label: String!) {
-  renameShoppingBaseList(id: $id, label: $label)
-}
-    `) as unknown as TypedDocumentString<RenameShoppingBaseListMutation, RenameShoppingBaseListMutationVariables>;
-export const DeleteShoppingBaseListDocument = new TypedDocumentString(`
-    mutation DeleteShoppingBaseList($id: ID!) {
-  deleteShoppingBaseList(id: $id)
-}
-    `) as unknown as TypedDocumentString<DeleteShoppingBaseListMutation, DeleteShoppingBaseListMutationVariables>;
 export const CreateShoppingProductDocument = new TypedDocumentString(`
     mutation CreateShoppingProduct($input: ShoppingProductInput!) {
   createShoppingProduct(input: $input)
@@ -12306,7 +12264,6 @@ export const UpdateShoppingProductDocument = new TypedDocumentString(`
     fragment ShoppingProductFields on ShoppingProduct {
   id
   archived
-  baseListId
   label
   categoryId
   storeId
@@ -12319,7 +12276,9 @@ export const UpdateShoppingProductDocument = new TypedDocumentString(`
   perishable
   storageId
   expiresAt
+  renewal
   missing
+  stockThreshold
   lastPurchasedAt
   lastPrice
   memberIds
@@ -12340,8 +12299,13 @@ export const DeleteShoppingProductDocument = new TypedDocumentString(`
 }
     `) as unknown as TypedDocumentString<DeleteShoppingProductMutation, DeleteShoppingProductMutationVariables>;
 export const CreateShoppingListDocument = new TypedDocumentString(`
-    mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $baseListIds: [ID!]!) {
-  createShoppingList(label: $label, taskIds: $taskIds, baseListIds: $baseListIds)
+    mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $sheetIds: [ID!]) {
+  createShoppingList(
+    label: $label
+    taskIds: $taskIds
+    missing: $missing
+    sheetIds: $sheetIds
+  )
 }
     `) as unknown as TypedDocumentString<CreateShoppingListMutation, CreateShoppingListMutationVariables>;
 export const UpdateShoppingListDocument = new TypedDocumentString(`
@@ -12423,11 +12387,11 @@ export const SetShoppingItemPurchasedDocument = new TypedDocumentString(`
   setShoppingItemPurchased(id: $id, purchased: $purchased)
 }
     `) as unknown as TypedDocumentString<SetShoppingItemPurchasedMutation, SetShoppingItemPurchasedMutationVariables>;
-export const SaveShoppingItemToBaseDocument = new TypedDocumentString(`
-    mutation SaveShoppingItemToBase($id: ID!, $baseListId: ID!) {
-  saveShoppingItemToBase(id: $id, baseListId: $baseListId)
+export const SaveShoppingItemAsProductDocument = new TypedDocumentString(`
+    mutation SaveShoppingItemAsProduct($id: ID!) {
+  saveShoppingItemAsProduct(id: $id)
 }
-    `) as unknown as TypedDocumentString<SaveShoppingItemToBaseMutation, SaveShoppingItemToBaseMutationVariables>;
+    `) as unknown as TypedDocumentString<SaveShoppingItemAsProductMutation, SaveShoppingItemAsProductMutationVariables>;
 export const DeleteShoppingItemDocument = new TypedDocumentString(`
     mutation DeleteShoppingItem($id: ID!) {
   deleteShoppingItem(id: $id)

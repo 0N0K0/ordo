@@ -22,7 +22,6 @@ export const SETTINGS_LISTS = {
   SHOPPING_STORE: 'shoppingStore',
   SHOPPING_UNIT: 'shoppingUnit',
   SHOPPING_STORAGE: 'shoppingStorage',
-  SHOPPING_BASE_LIST: 'shoppingBaseList',
   SHOPPING_CATEGORY: 'shoppingCategory',
   MAIL_LABEL: 'mailLabel',
   CALENDAR: 'calendar',

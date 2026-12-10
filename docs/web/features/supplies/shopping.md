@@ -14,16 +14,16 @@ Types (déduits des requêtes générées) :
 
 | Export                                                                                                        | Rôle                                                                                            |
 | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `ShoppingCategory`, `ShoppingStore`, `ShoppingBaseList`, `ShoppingStorage`, `ShoppingUnit`, `ShoppingProduct` | Lignes de `ShoppingDataQuery` (paramètres, références, produits).                               |
+| `ShoppingCategory`, `ShoppingStore`, `ShoppingStorage`, `ShoppingUnit`, `ShoppingProduct` | Lignes de `ShoppingDataQuery` (paramètres, produits).                               |
 | `ShoppingList`, `ShoppingItem`                                                                                | Une liste de `ShoppingListsQuery` (avec mouvement, livraisons, éléments) et un de ses éléments. |
 
 Constantes et documents :
 
 - `shoppingKey` (`['shopping']`) : clé de toutes les requêtes des achats ; invalidée par les mutations des achats, du stock (`features/stock/api`) et des fiches (`features/sheets/api`). `shoppingListsKey` (`[...shoppingKey, 'lists']`) : les listes, avec leurs éléments et livraisons. Déclarées dans `api/query-keys` (avec `shoppingDataKey`, interne ici). (partagé)
 - Fragments : `ShoppingProductFields`, `ShoppingItemFields`, `ShoppingDeliveryFields` : un produit, un élément, une livraison, tels que les requêtes les lisent et que leurs modifications les rendent.
-- `ShoppingDataDocument` (interne) : `query ShoppingData` — catégories, modes, unités, magasins, références, produits (avec réglages de stock).
+- `ShoppingDataDocument` (interne) : `query ShoppingData` — catégories, modes, unités, magasins, produits (avec renouvellement, seuil de stock et réglages de stock).
 - `ShoppingListsDocument` (interne) : `query ShoppingLists($taskId)` — listes, leur mouvement, livraisons et éléments (avec `sheetSources`).
-- Documents de mutations (internes) : `CreateCategory`, `UpdateCategory`, `DeleteCategory`, `MoveCategory`, `CreateUnit`, `UpdateUnit`, `DeleteUnit`, `MoveProducts`, `CreateStorage`, `UpdateStorage`, `DeleteStorage`, `DuplicateItem`, `CreateStore`, `UpdateStore`, `DeleteStore`, `CreateBaseList`, `RenameBaseList`, `DeleteBaseList`, `CreateProduct`, `UpdateProduct`, `SetProductsMissing`, `DeleteProduct`, `CreateList`, `UpdateList`, `SetListClosed`, `DuplicateList`, `DeleteList`, `AttachEntry`, `AddItem`, `AddProducts`, `UpdateItem`, `SetItemPurchased`, `SaveItemToBase`, `DeleteItem`.
+- Documents de mutations (internes) : `CreateCategory`, `UpdateCategory`, `DeleteCategory`, `MoveCategory`, `CreateUnit`, `UpdateUnit`, `DeleteUnit`, `CreateStorage`, `UpdateStorage`, `DeleteStorage`, `DuplicateItem`, `CreateStore`, `UpdateStore`, `DeleteStore`, `CreateProduct`, `UpdateProduct`, `SetProductsMissing`, `DeleteProduct`, `CreateList`, `UpdateList`, `SetListClosed`, `DuplicateList`, `DeleteList`, `AttachEntry`, `AddItem`, `AddProducts`, `UpdateItem`, `SetItemPurchased`, `SaveItemAsProduct`, `DeleteItem`.
 
 Hooks :
 
@@ -34,13 +34,11 @@ Hooks :
 - `useShoppingMutations()` : objet de mutations (toutes invalident `shoppingKey`, sauf `updateProduct`, `updateList` et `updateItem` : les champs changés seulement, l'élément rendu écrit dans le cache, rechargé ce que ces champs changent) :
   - catégories : `createCategory`, `updateCategory` (les champs changés ; ne recharge que les données des achats, `shoppingDataKey`, d'où les listes, les fiches et le stock la lisent), `deleteCategory`, `moveCategory` (optimiste, `moveInTree`) ;
   - unités : `createUnit`, `updateUnit`, `deleteUnit` ;
-  - `moveProducts` ;
   - modes : `createStorage`, `updateStorage`, `deleteStorage` ;
   - magasins : `createStore`, `updateStore`, `deleteStore` ;
-  - références : `createBaseList`, `renameBaseList`, `deleteBaseList`, `moveBaseList` (optimiste ; enregistre l'ordre complet par `reorderSettingsItems('SHOPPING_BASE_LIST', ids)`) ;
-  - produits : `createProduct`, `updateProduct` (les champs changés, optimiste ; le produit rendu écrit dans les données, rien de rechargé : les listes gardent leur copie), `setMissing` (optimiste), `deleteProduct` ;
-  - listes : `createList`, `updateList` (`{ id, label?, taskIds? }` : ceux donnés seulement ; la liste rendue fusionnée dans les listes, `writeInLists` avec `merged`, `listTouchedKeys`), `setClosed`, `duplicateList`, `deleteList`, `attachEntry` (invalide aussi `treasuryKey`) ;
-  - éléments : `addItem`, `addProducts`, `updateItem` (les champs changés, optimiste ; l'élément rendu écrit dans les listes, `itemTouchedKeys`), `duplicateItem`, `setPurchased` (optimiste), `saveToBase`, `deleteItem`.
+  - produits : `createProduct` (renouvelé régulièrement et sans seuil par défaut, interne `productVariables`), `updateProduct` (les champs changés, optimiste ; le produit rendu écrit dans les données, rien de rechargé : les listes gardent leur copie), `setMissing` (optimiste), `deleteProduct` ;
+  - listes : `createList` (`{ label, taskIds, missing, sheetIds }` : les produits en manque et / ou des fiches), `updateList` (`{ id, label?, taskIds? }` : ceux donnés seulement ; la liste rendue fusionnée dans les listes, `writeInLists` avec `merged`, `listTouchedKeys`), `setClosed`, `duplicateList`, `deleteList`, `attachEntry` (invalide aussi `treasuryKey`) ;
+  - éléments : `addItem`, `addProducts`, `updateItem` (les champs changés, optimiste ; l'élément rendu écrit dans les listes, `itemTouchedKeys`), `duplicateItem`, `setPurchased` (optimiste), `saveAsProduct` (élément qui n’est pas un produit ajouté aux produits), `deleteItem`.
     Utilisé aussi par `features/tasks/components/extra-cells.tsx`.
 
 `patchLists(queryClient, change)` (exportée) : change chaque liste des requêtes des listes en cache (`shoppingListsKey`). Utilisé par `patchItem` et `useStockMutations` (`updateDelivery`).
@@ -55,12 +53,12 @@ Fonctions internes : `useShoppingMutation` (mutation qui invalide `shoppingKey`)
 
 ### `pages/ShoppingPage.tsx`
 
-- `ShoppingPage()` : page `/shopping` (route dans `app/router.tsx`) : `PageHeader`, `ShoppingPageSettings`, onglets `base` (« Références », `BaseLists`) et `lists` (« Listes », `ListsPanel` de `components/ListsPanel.tsx`) via `usePageTab(SHOPPING_TABS)`.
+- `ShoppingPage()` : page `/shopping` (route dans `app/router.tsx`) : `PageHeader`, `ShoppingPageSettings`, onglets `products` (« Produits », `ShoppingProducts`) et `lists` (« Listes », `ListsPanel` de `components/ListsPanel.tsx`) via `usePageTab(SHOPPING_TABS)`.
 - Interne : `SHOPPING_TABS`.
 
 ### `pages/ShoppingListPage.tsx`
 
-- `ShoppingListPage()` : page `/shopping/:id`. Charge listes, données, contexte des tâches, stock par référence (`useProductStock`) ; prend les colonnes de `useShoppingItemColumns(list)`, la vue `shopping-list` (vues `LIST_VIEWS`, colonne de lot « Acheté »), l'en-tête `DetailHeader`, la barre `DataViewBar` (ajout depuis les références / hors références / une fiche via `SheetPicker`, « Commande à distance » → `OrderPanel`, « Mode collecte » → `StoreMode`, `ListActionsMenu`), le tableau `ShoppingTable` (bascule « Acheté » qui appelle `useStockProposal` après achat, actions de ligne, actions de sélection « Ajouter au stock… » (pas sur une liste archivée, ni l’action de ligne) et « Retirer de la liste », confirmé, le même sur une ligne et sur une sélection : interne `removeItemsAction(rows, clear?)`), le total estimé et les commentaires. Gère les états chargement (`TableSkeleton`), introuvable (`DetailNotFound`), vide (`EmptyState`), clos / archivé (lecture seule ; « Voir » ouvre un élément en lecture seule).
+- `ShoppingListPage()` : page `/shopping/:id`. Charge listes, données, contexte des tâches, stock par produit (`useProductStock`) ; prend les colonnes de `useShoppingItemColumns(list)`, la vue `shopping-list` (vues `LIST_VIEWS`, colonne de lot « Acheté »), l'en-tête `DetailHeader`, la barre `DataViewBar` (ajout depuis les produits / autre élément / une fiche via `SheetPicker`, « Commande à distance » → `OrderPanel`, « Mode collecte » → `StoreMode`, `ListActionsMenu`), le tableau `ShoppingTable` (bascule « Acheté » qui appelle `useStockProposal` après achat, actions de ligne, actions de sélection « Ajouter au stock… » (pas sur une liste archivée, ni l’action de ligne) et « Retirer de la liste », confirmé, le même sur une ligne et sur une sélection : interne `removeItemsAction(rows, clear?)`), le total estimé et les commentaires. Gère les états chargement (`TableSkeleton`), introuvable (`DetailNotFound`), vide (`EmptyState`), clos / archivé (lecture seule ; « Voir » ouvre un élément en lecture seule).
 - Internes : `LIST_VIEWS` (« Tout », « À acheter », groupées par catégorie), `deliveryName` (nom affiché d'une livraison, `deliveryLabel`), `assignDelivery(moved, deliveryId)` (met des éléments dans une livraison en enregistrant les éléments des livraisons qu'ils quittent et rejoignent, ce seul champ), `bulkDelivery` (cellule « Livraison » en lot).
 
 ## components
@@ -71,25 +69,20 @@ Fonctions internes : `useShoppingMutation` (mutation qui invalide `shoppingKey`)
 - Colonnes : `useShoppingListColumns(lists)` (`hooks/use-shopping-columns.tsx`).
 - Interne : `LIST_VIEWS` (vues « En cours » / « Clôturées »).
 
-### `components/BaseLists.tsx`
+### `components/ShoppingProducts.tsx`
 
-- `BaseLists()` : onglets des références (`SortableTabs`, réordonnés par glisser-déposer, sélection par `useTabParam('base')`), avec avatar, badge archivée et compteur de manquants (`CountBadge`) ; menus « Modifier », archiver ; création / renommage dans `SettingsItemForm` (panneau `shopping-base-list`) ; suppression confirmée (`confirmDestructive`) ; état vide. Affiche `BaseList` de la référence choisie. Utilisé par `ShoppingPage`.
-- Internes : `schema` (libellé `shoppingBaseListLabelSchema`), `move(id, target)` (index parmi toutes les références, archivées comprises), `openForm(baseList?)`, `confirmDelete(baseList)`.
-
-### `components/BaseList.tsx`
-
-- `BaseList({ baseList })` : produits d'une référence dans `ShoppingTable` : colonnes `useBaseListColumns(baseList, products)`, réglages de stock modifiés via `setProductStock` en lot ; bascule `MISSING_TOGGLE` ; boutons déplacer / nouveau produit / générer une liste ; actions de ligne et de sélection ; « Tout décocher ». Utilisé par `BaseLists`.
-- Internes : `BASE_LIST_VIEWS` (« Tous », « Manquants », groupées par catégorie), `confirmDelete(product, onConfirm)` (confirmation « Retirer le produit »), `MISSING_TOGGLE(save)` (bascule « Manque », caddie orange), `stockBulk` (enregistre les réglages de stock).
+- `ShoppingProducts()` : onglet « Produits » : les produits de l'espace dans `ShoppingTable` (vue `shopping-products`, vues `PRODUCT_VIEWS` groupées par catégorie : « Tous », « Manquants »), colonnes `useProductColumns(products)` ; renouvellement changé sur place (`ChipChoiceCell` sur `RENEWAL_STATES`) et seuil de stock (`EditableNumber`, `shoppingProductSchema.shape.stockThreshold`) par `updateProduct` en lot ; réglages de stock modifiés via `setProductStock` en lot ; bascule `MISSING_TOGGLE` (`applies: canBeMissing` : aucun bouton sur un produit occasionnel, laissé de côté en lot) ; boutons « Nouveau produit », « Générer une liste (N) » (`openNewList({ missing: true })`) ; actions de ligne (« Modifier », archiver, « Supprimer ») et de sélection (« Supprimer », archiver) ; « Tout décocher » ; états vides. Utilisé par `ShoppingPage`.
+- Internes : `PRODUCT_VIEWS`, `confirmDelete(product, onConfirm)`, `MISSING_TOGGLE(save)`.
 
 ### `components/ShoppingTable.tsx`
 
-- `ShoppingTable<T>(props)` : tableau commun des produits et des éléments (sur `DataTable`), groupé seulement par la vue : le regroupement de la vue par « Catégorie », « Magasin », « Conservation » ou « Bénéficiaires » (`groupingOfColumn`) fait des glisser-déposer vers un autre groupe (qui a des lignes) un changement de ce champ (`moveToGroup`) et place la ligne ajoutée dans un groupe (`AddShoppingRow` + `placeInGroup`) ; groupé par une autre colonne ou pas groupé, une ligne lâchée ou ajoutée ne change pas de valeur. Sans tri, la place choisie par glisser-déposer est enregistrée dans la vue (`orderInView` de `DataTable` : `manualOrder`), dans un groupe ou sans regroupement. Cellules modifiables sur place et en lot (`bulkSaver`), bouton d’état en tête (`StateButton` avec les `states` du `toggle`, libellé de cellule `cellLabelOf`), « Facultatif » en bouton d’état (`OPTIONAL_STATES`). Props principales : `items`, `label`, `readOnly`, `rowReadOnly`, `onSave(row, changes)` (les champs changés seulement), `toggle`, `badge`, `extra`, `extraCells`, `actions`, `summary`, `done`, `categories`, `add`, `view`, `selectionActions`, `selectionLabel`. Utilisé par `BaseList` et `ShoppingListPage`.
-- `ShoppingToggle<T>` (interface) : état d'une ligne basculé par son bouton d'état en tête (`id`, `name`, `value`, `states` : `YesNoStates`, `MISSING_STATES` ou `BOUGHT_STATES`, `onChange(rows, on)`). Utilisé par `BaseList` et `ShoppingListPage`.
+- `ShoppingTable<T>(props)` : tableau commun des produits et des éléments (sur `DataTable`), groupé seulement par la vue : le regroupement de la vue par « Catégorie », « Magasin », « Conservation » ou « Bénéficiaires » (`groupingOfColumn`) fait des glisser-déposer vers un autre groupe (qui a des lignes) un changement de ce champ (`moveToGroup`) et place la ligne ajoutée dans un groupe (`AddShoppingRow` + `placeInGroup`) ; groupé par une autre colonne ou pas groupé, une ligne lâchée ou ajoutée ne change pas de valeur. Sans tri, la place choisie par glisser-déposer est enregistrée dans la vue (`orderInView` de `DataTable` : `manualOrder`), dans un groupe ou sans regroupement. Cellules modifiables sur place et en lot (`bulkSaver`), bouton d’état en tête (`StateButton` avec les `states` du `toggle`, libellé de cellule `cellLabelOf`), « Facultatif » en bouton d’état (`OPTIONAL_STATES`). Props principales : `items`, `label`, `readOnly`, `rowReadOnly`, `onSave(row, changes)` (les champs changés seulement), `toggle`, `badge`, `extra`, `extraCells`, `actions`, `summary`, `done`, `add`, `view`, `selectionActions`, `selectionLabel` ; les catégories du tableau sont toutes celles des paramètres. Utilisé par `ShoppingProducts` et `ShoppingListPage`.
+- `ShoppingToggle<T>` (interface) : état d'une ligne basculé par son bouton d'état en tête (`id`, `name`, `value`, `states` : `YesNoStates`, `MISSING_STATES` ou `BOUGHT_STATES`, `onChange(rows, on)`, `applies?(row)` : sans lui la cellule est vide). Utilisé par `ShoppingProducts` et `ShoppingListPage`.
 - Interne : `ShoppingTableProps<T>`, `handleMove(move)`, `cells(item)` (cellules : libellé + note, catégorie, magasin, quantité, unité, prix, conservation, date, bénéficiaires, lien, facultatif, fiches).
 
 ### `components/AddShoppingRow.tsx`
 
-- `AddShoppingRow({ label, onCreate, onPick?, place, groupName })` : champ au bout d'un groupe ; nom + Entrée crée une ligne dans le groupe ; si `onPick` est fourni, un menu propose d'abord « Depuis les références… » ou « Hors références ». Utilisé par `ShoppingTable`.
+- `AddShoppingRow({ label, onCreate, onPick?, place, groupName })` : champ au bout d'un groupe ; nom + Entrée crée une ligne dans le groupe ; si `onPick` est fourni, un menu propose d'abord « Depuis les produits… » ou « Autre élément ». Utilisé par `ShoppingTable`.
 - `ShoppingAdd` (interface) : `label`, `onCreate(label, place)`, `onPick?`. Utilisé par `ShoppingTable`.
 - Interne : `ShoppingPlace` (champs d'une ligne ajoutée dans un groupe), `AddShoppingRowProps`.
 
@@ -111,7 +104,7 @@ Interfaces internes : `UnitCellProps`, `StoreCellProps`, `PeopleCellProps`, `Con
 
 ### `components/ShoppingForm.tsx`
 
-- `ShoppingForm({ target, onDone })` : formulaire d'un produit (`target.kind === 'product'`, avec `baseListId`, `product?`) ou d'un élément (`kind: 'item'`, `listId`, `item?`) : libellé, référence (`baseListId`, la liste de produits du produit), catégorie (`ShoppingCategoryField`), magasin (`CreatableSelect` + `itemCreator`), quantité, unité (`UnitField`), prix, périssable + mode + date, bénéficiaires (`PeopleField`), lien, description (`MarkdownEditor`), « Manque » (produit). Schéma `shoppingProductSchema` ou `shoppingItemSchema`. Nouveau : formulaire « Ajouter » (`createProduct` / `addItem`, `formCallbacks`). Existant : panneau enregistré champ par champ (`useFieldSave` : libellé, quantité, prix, lien et description en les quittant, le reste dès qu'il change ; `SaveStatus` en tête ; `updateProduct` / `updateItem` avec les champs changés seulement, l'élément sans les champs d'un produit, interne `itemInput` ; recoché « périssable », le mode et la date qu'il avait avant d'être décoché avec lui, `conservationKeeper` : exception écrite de la garde eslint du `save`) ; le produit du cache (`useShoppingData`) ou l'élément du cache (sa liste suivie par `useCachedItem` sur les listes) est suivi ; produit archivé ou élément d'une liste close ou archivée (`listClosed`, aussi ailleurs, le panneau ouvert : ceux du cache) : lecture seule (`Fieldset` désactivé, commentaires aussi). Commentaires sous le formulaire. Utilisé par `openShoppingForm`.
+- `ShoppingForm({ target, onDone })` : formulaire d'un produit (`target.kind === 'product'`, `product?`) ou d'un élément (`kind: 'item'`, `listId`, `item?`) : libellé, catégorie (`ShoppingCategoryField`), magasin (`CreatableSelect` + `itemCreator`), quantité, unité (`UnitField`), prix, périssable + mode + date, bénéficiaires (`PeopleField`), lien, description (`MarkdownEditor`) ; un produit aussi : « Renouvellement » (`SegmentedControl` dans `LabeledField`, interne `RENEWAL_OPTIONS`), « Seuil de stock » (`QuantityInput`), « Manque » (seulement quand `canBeMissing`). Schéma `shoppingProductSchema` ou `shoppingItemSchema`. Nouveau : formulaire « Ajouter » (`createProduct` / `addItem`, `formCallbacks`). Existant : panneau enregistré champ par champ (`useFieldSave` : libellé, quantité, prix, seuil de stock, lien et description en les quittant, le reste dès qu'il change ; `SaveStatus` en tête ; `updateProduct` / `updateItem` avec les champs changés seulement, l'élément sans les champs d'un produit, interne `itemInput` ; recoché « périssable », le mode et la date qu'il avait avant d'être décoché avec lui, `conservationKeeper` : exception écrite de la garde eslint du `save`) ; le produit du cache (`useShoppingData`) ou l'élément du cache (sa liste suivie par `useCachedItem` sur les listes) est suivi ; produit archivé ou élément d'une liste close ou archivée (`listClosed`, aussi ailleurs, le panneau ouvert : ceux du cache) : lecture seule (`Fieldset` désactivé, commentaires aussi). Commentaires sous le formulaire. Utilisé par `openShoppingForm`.
 - `ShoppingFormProps` (interface) : `target`, `onDone`. Utilisé par `open-shopping-form.tsx`.
 - Internes : `FormValues`, `ON_BLUR`, `shoppingFormValues(target, current?)` (valeurs d'un produit ou d'un élément).
 
@@ -120,7 +113,7 @@ Interfaces internes : `UnitCellProps`, `StoreCellProps`, `PeopleCellProps`, `Con
 Champs de formulaire partagés par les achats et le stock.
 
 - `UnitField({ value, onChange, current?, ...SelectProps })` : unité, par son identifiant (`CreatableSelect`), parmi les unités non archivées (l'actuelle gardée) ; une unité tapée absente est créée dans les paramètres (`createSettingsItem`). Utilisé par `ShoppingForm`, `StockItemForm`.
-- `ShoppingCategoryField({ value, onChange, current?, baseListId?, ...SelectProps })` : catégorie en arbre (celles de la référence si `baseListId`), créable (à la racine, rattachée à la référence). Utilisé par `ShoppingForm`, `StockItemForm`.
+- `ShoppingCategoryField({ value, onChange, current?, ...SelectProps })` : catégorie en arbre (toutes, archivées à part sauf l'actuelle), créable (à la racine). Utilisé par `ShoppingForm`, `StockItemForm`.
 - Interfaces internes : `UnitFieldProps`, `ShoppingCategoryFieldProps`.
 
 ### `components/PeopleField.tsx`
@@ -130,17 +123,12 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/ProductPicker.tsx`
 
-- `ProductPicker({ list, onDone })` : panneau « Ajouter des produits des références » : recherche (`normalize`), filtre de référence, « Manquants seulement », tout cocher / décocher, produits groupés par référence (déjà présents cochés et verrouillés), « Ajouter (N) » → `addProducts`. Utilisé par `ShoppingListPage`.
-
-### `components/MoveProductsForm.tsx`
-
-- `MoveProductsForm({ baseList, productIds, onDone })` : choix des produits et de la référence cible, `moveProducts`. Utilisé par `openMoveProducts`.
-- Interne : `MoveProductsFormProps`, `submit(event)`.
+- `ProductPicker({ list, onDone })` : panneau « Ajouter des produits » : recherche (`normalize`), « Manquants seulement », tout cocher / décocher, produits par libellé avec le chemin de leur catégorie (déjà présents cochés et verrouillés), « Ajouter (N) » → `addProducts`. Utilisé par `ShoppingListPage`.
 
 ### `components/NewListForm.tsx`
 
-- `NewListForm({ baseListIds, taskIds, projectIds?, onDone })` : nouvelle liste (libellé proposé selon PRO / PERSO, tâches — une requise depuis un projet —, références dont reprendre les manquants) ; `createList` puis navigation vers la liste. Utilisé par `openNewList`.
-- Internes : `schema`, `Values`, `NewListFormProps`, `missingOf(id)` (manquants non archivés d'une référence), `handleSubmit`.
+- `NewListForm({ missing, sheetIds, taskIds, projectIds?, onDone })` : nouvelle liste (libellé proposé selon PRO / PERSO, tâches — une requise depuis un projet —, « Reprendre les produits en manque » (désactivé sans produit en manque non archivé), fiches non archivées avec leur avatar (`BatchMultiSelect`, `listSelectProps`, `useSheets`)) ; `createList` puis navigation vers la liste. Utilisé par `openNewList`.
+- Internes : `schema`, `Values`, `NewListFormProps`, `missingCount` (produits en manque non archivés), `handleSubmit`.
 
 ### `components/ListActions.tsx`
 
@@ -165,12 +153,12 @@ Champs de formulaire partagés par les achats et le stock.
 
 ### `components/ShoppingSettings.tsx`
 
-- `ShoppingSettings()` : paramètres des achats : `ShoppingCategories`, `SettingsList` des magasins, `ShoppingUnits`, `SettingsList` des modes de conservation, puis en dernier les `ColumnDefaults` des tableaux `shopping-base-list` (« Références »), `shopping-lists` (« Listes ») et `shopping-list` (« Une liste »). Interne : `NO_PRODUCTS`. Utilisé par `ShoppingPageSettings` et l’onglet « Achats » des paramètres d’un projet.
+- `ShoppingSettings()` : paramètres des achats : `ShoppingCategories`, `SettingsList` des magasins, `ShoppingUnits`, `SettingsList` des modes de conservation, puis en dernier les `ColumnDefaults` des tableaux `shopping-products` (« Produits »), `shopping-lists` (« Listes ») et `shopping-list` (« Une liste »). Interne : `NO_PRODUCTS`. Utilisé par `ShoppingPageSettings` et l’onglet « Achats » des paramètres d’un projet.
 - `ShoppingPageSettings()` : `ShoppingSettings` dans la barre latérale (`PageSettings` « Paramètres des achats »). Utilisé par `ShoppingPage` et `ShoppingListPage`.
 
 ### `components/ShoppingCategories.tsx`
 
-- `ShoppingCategories()` : `SettingsList` en arbre des catégories (glisser-déposer → `moveCategory`, suppression → `deleteCategory`), badges des références de chaque catégorie ; usage de chaque catégorie partout (`useCategoryUsage`). Utilisé par `ShoppingSettings`, `features/sheets/components/SheetsSettings.tsx` et `StockSettings` (`features/stock/pages/StockPage.tsx`). (partagé)
+- `ShoppingCategories()` : `SettingsList` en arbre des catégories (glisser-déposer → `moveCategory`, suppression → `deleteCategory`) ; usage de chaque catégorie partout (`useCategoryUsage`). Utilisé par `ShoppingSettings`, `features/sheets/components/SheetsSettings.tsx` et `StockSettings` (`features/stock/pages/StockPage.tsx`). (partagé)
 
 ### `components/ShoppingUnits.tsx`
 
@@ -203,7 +191,7 @@ Définitions des listes de paramètres (liste + formulaire + création depuis un
 | `useStoreItems()`            | Magasins (`SHOPPING_STORE`, `labelFormSchema`), avec `remove`.                                                         | `ShoppingSettings`, `ShoppingForm`            |
 | `useStorageItems()`          | Modes de conservation (`SHOPPING_STORAGE`), avec `remove`.                                                             | `ShoppingSettings`, `ShoppingForm`            |
 | `useUnitItems()`             | Unités (`SHOPPING_UNIT`, `shoppingUnitSchema` : libellé et image, sans couleur), avec `remove`.                         | `ShoppingUnits`, `UnitField`                  |
-| `useShoppingCategoryItems()` | Catégories (`SHOPPING_CATEGORY`, `shoppingCategorySchema`), avec le champ en plus « Références » (`BatchMultiSelect`). | `ShoppingCategories`, `ShoppingCategoryField` |
+| `useShoppingCategoryItems()` | Catégories (`SHOPPING_CATEGORY`, `shoppingCategorySchema` : libellé, couleur, image, parent). | `ShoppingCategories`, `ShoppingCategoryField` |
 
 Interne : `WithRemove`.
 
@@ -216,8 +204,9 @@ Colonnes des tableaux des achats, chacune lue par son tableau et par `ShoppingSe
 | `useShoppingListColumns(lists)` | Colonnes de la table des listes (`shopping-lists`) : liste, tâches, projet, état (`stateColumn` : « En cours » bleu, « Clôturée » gris ; interne `LIST_STATES`), achats, restant, produits, total estimé, créée le, clôturée le, payée, catégories, magasins, libellés des produits, commentaires. |
 | `listSheets(items)` | Fiches d'origine des éléments d'une liste, chacune une fois. Utilisé aussi par `ShoppingListPage` (`SheetPicker`). |
 | `useShoppingItemColumns(list)` | Colonnes des éléments d'une liste (`shopping-list`) : `itemColumns` + `optionalColumn` + « Acheté », « En stock », « Livraison » (masquée hors commande à distance), « Fiches », commentaires ; sans liste (paramètres) : sans livraisons, fiches ni commentaires. |
-| `useBaseListColumns(baseList, products)` | Colonnes des produits d'une référence (`shopping-base-list`) : `itemColumns` + commentaires, « Dernier achat », « Manque », « Suivi en stock », « Consommable », « Ajout auto au stock », « Emplacement en stock » ; sans référence : toutes les catégories. |
-| `MISSING_STATES`, `BOUGHT_STATES`, `STOCK_TRACKED_STATES`, `AUTO_STOCK_STATES` | États des boutons d'état (`YesNoStates`) : « Manque » / « Pourvu » (chariot blanc sur fond bleu, `ShoppingCartIcon` en `badge` / carré gris vide), « Acheté » / « À acheter », « Suivi en stock » / « Non suivi en stock », « Ajouté au stock une fois acheté » / « Pas ajouté au stock », avec ce que fait un clic ; aussi les icônes et noms de leurs colonnes (`booleanColumn({ states })`). Utilisé par `BaseList`, `ShoppingListPage`, `StoreMode`. |
+| `useProductColumns(products)` | Colonnes des produits (`shopping-products`) : `itemColumns` + commentaires, « Dernier achat », « Renouvellement » (`stateColumn` sur `RENEWAL_STATES`), « Seuil de stock » (nombre, masquée), « Manque », « Suivi en stock », « Consommable », « Ajout auto au stock », « Emplacement en stock ». |
+| `RENEWAL_STATES` | États du renouvellement (`ColumnState`) : « À renouveler régulièrement » en bleu (`info`), « Occasionnel » en gris ; colonne et cellule `ChipChoiceCell`. Utilisé par `ShoppingProducts`. |
+| `MISSING_STATES`, `BOUGHT_STATES`, `STOCK_TRACKED_STATES`, `AUTO_STOCK_STATES` | États des boutons d'état (`YesNoStates`) : « Manque » / « Pourvu » (chariot blanc sur fond bleu, `ShoppingCartIcon` en `badge` / carré gris vide), « Acheté » / « À acheter », « Suivi en stock » / « Non suivi en stock », « Ajouté au stock une fois acheté » / « Pas ajouté au stock », avec ce que fait un clic ; aussi les icônes et noms de leurs colonnes (`booleanColumn({ states })`). Utilisé par `ShoppingProducts`, `ShoppingListPage`, `StoreMode`. |
 
 Internes : `ListEnv`, `projectsOf(list, context)`, `listColumns(env)`.
 
@@ -232,11 +221,10 @@ Fonctions de mise en forme et de calcul des produits et éléments. (partagé)
 | `taskShoppingLists(lists, taskId)` | Listes d’achats d’une tâche, archivées masquées : « Achats » de `TaskShopping` et compte de « Ressources » du panneau de la tâche. |
 | `unitOptions(units, current?)` | Unités proposées (`{ value: id, label }`), les archivées à part, l'actuelle gardée même archivée. | `UnitField`, `UnitCell` |
 | `ShoppingFields` (interface)                        | Champs communs d'un produit et d'un élément tels qu'affichés.                                                                                                                                     | `ShoppingTable`, `shopping-columns`                         |
-| `offeredProducts(data)` | Produits proposés à l’ajout dans une liste ou une fiche : ni archivés, ni d’une référence archivée. `ProductPicker`, `SheetProductsForm`. |
+| `offeredProducts(data, keep?)` | Produits proposés à l’ajout dans une liste ou une fiche, ou au choix d’un élément : non archivés, et celui déjà choisi. `ProductPicker`, `SheetProductsForm`, `SheetPage`. |
 | `leftToBuy(items)`                                  | Éléments non achetés et non facultatifs.                                                                                                                                                          | `ShoppingPage`, `LifeCards` (accueil)                       |
 | `shoppingProgress(items)`                           | `{ bought, total }` des éléments requis.                                                                                                                                                          | `ShoppingProgressBadge`, `ShoppingPage`, `ShoppingListPage` |
-| `blankInput(label, place)`                          | Saisie d'un nouveau produit ou élément avec seulement un libellé, dans un groupe.                                                                                                                 | `BaseList`, `ShoppingListPage`                              |
-| `categoriesForBaseList(categories, baseListId)`     | Catégories proposées dans une référence (et leurs parents pour garder l'arbre).                                                                                                                   | `BaseList`, `ShoppingCategoryField`                         |
+| `blankInput(label, place)`                          | Saisie d'un nouveau produit ou élément avec seulement un libellé, dans un groupe.                                                                                                                 | `ShoppingProducts`, `ShoppingListPage`                      |
 | `ShoppingGrouping` (type)                           | `'category' \| 'store' \| 'storage' \| 'people'`.                                                                                                                                                 | tables, exports                                             |
 | `groupingOfColumn(columnId)` | Regroupement d'achats d'une vue groupée par « Catégorie », « Magasin », « Conservation » ou « Bénéficiaires » (`category`, `store`, `storage`, `people`) ; `null` pour une autre colonne ou aucune. | `ShoppingTable`, `ShoppingListPage` (exports) |
 | `NO_GROUP_NAME`                                     | Nom du groupe « sans » de chaque regroupement.                                                                                                                                                    | `shopping-columns` (`groupNoneLabel`), `shoppingRows`                             |
@@ -260,7 +248,7 @@ Interne : `ShoppingGroupLabels`.
 
 ### `lib/shopping-columns.ts`
 
-- `itemColumns<T>(names, extra?)` : colonnes communes des produits et éléments (libellé, catégorie, magasin, quantité, unité, prix, conservation, date, bénéficiaires, lien), toutes affichées ; « Catégorie » (arbre), « Magasin », « Conservation » (`groupValue` : le mode d'un périssable) et « Bénéficiaires » se groupent avec leurs groupes dans l'ordre des paramètres (`groupTree`) et leur groupe « sans » (`groupNoneLabel` = `NO_GROUP_NAME`). Utilisé par `BaseList`, `ShoppingListPage`.
+- `itemColumns<T>(names, extra?)` : colonnes communes des produits et éléments (libellé, catégorie, magasin, quantité, unité, prix, conservation, date, bénéficiaires, lien), toutes affichées ; « Catégorie » (arbre), « Magasin », « Conservation » (`groupValue` : le mode d'un périssable) et « Bénéficiaires » se groupent avec leurs groupes dans l'ordre des paramètres (`groupTree`) et leur groupe « sans » (`groupNoneLabel` = `NO_GROUP_NAME`). Utilisé par `ShoppingProducts`, `ShoppingListPage`.
 - `optionalColumn<T>()` : colonne oui / non « Facultatif » (`booleanColumn`, « Facultatif » / « Obligatoire », `NEUTRAL_YES_WARNING_NO_ICONS`). Utilisé par `ShoppingListPage`, `SheetPage`.
 - `OPTIONAL_STATES` : états de « Facultatif » (colonne et bouton d'état) : « Facultatif » / « Obligatoire », coche bleue / triangle orange, « Marquer comme facultatif » / « Marquer comme obligatoire ». Utilisé par `ShoppingTable`, `SheetPage`.
 - `sheetShoppingColumns<T>(names)` : colonnes magasin, conservation, bénéficiaires, lien pour les éléments de fiches. Utilisé par `SheetPage`.
@@ -275,8 +263,8 @@ Colonnes de produits partagées par achats, stock, fiches et listes à cocher. (
 | `quantityColumn(options?)`             | « Quantité », numérique.                                              | `itemColumns`, `StockTable`, `SheetPage`, `ChecklistPanel`                 |
 | `unitColumn(units, options?)` | « Unité » : son libellé ; filtre et groupes par unité (son identifiant, l'ordre des paramètres, « Sans unité »). | idem |
 | `categoryColumn(categories, options?)` | « Catégorie » : chemin complet, filtre en arbre (archivées marquées), groupée en arbre (`groupTree` : `categoryGroups`, couleur héritée), « Sans catégorie ». | idem                                                                       |
-| `consumableColumn(options?)`           | « Consommable », colonne oui / non (`booleanColumn`, « Consommable » / « Permanent »). | `useStockItemColumns`, `useSheetItemColumns`, `useChecklistColumns`, `useBaseListColumns` |
-| `CONSUMABLE_STATES`                    | États de « Consommable » (colonne et bouton d'état) : « Consommable » / « Permanent », « Marquer comme consommable » / « Marquer comme permanent ». | `BaseList`, `SheetPage`, `ChecklistPanel` |
+| `consumableColumn(options?)`           | « Consommable », colonne oui / non (`booleanColumn`, « Consommable » / « Permanent »). | `useStockItemColumns`, `useSheetItemColumns`, `useChecklistColumns`, `useProductColumns` |
+| `CONSUMABLE_STATES`                    | États de « Consommable » (colonne et bouton d'état) : « Consommable » / « Permanent », « Marquer comme consommable » / « Marquer comme permanent ». | `ShoppingProducts`, `SheetPage`, `ChecklistPanel` |
 | `noteColumn(options?)`                 | « Description » (note).                                               | `StockPage`, `StockTable`, `MovementsTable`, `SheetPage`, `ChecklistPanel` |
 
 Interne : `ColumnOptions<T>`.
@@ -316,17 +304,13 @@ Requêtes que recharge une modification, en plus de l'élément écrit depuis la
 
 ## `components/`
 
-### `components/open-move-products.tsx`
-
-- `openMoveProducts(baseList, productIds = [])` : ouvre « Déplacer vers une autre référence » (`MoveProductsForm`). Utilisé par `BaseList`.
-
 ### `components/open-new-list.tsx`
 
-- `openNewList({ baseListIds?, taskIds?, projectIds? })` : ouvre « Nouvelle liste » dans le panneau latéral (`panelId: 'new-shopping-list'`). Utilisé par `ListsPanel`, `BaseList`, `TaskShopping`, `features/tasks/components/extra-cells.tsx`.
+- `openNewList({ missing?, sheetIds?, taskIds?, projectIds? })` : ouvre « Nouvelle liste » dans le panneau latéral (`panelId: 'new-shopping-list'`), avec « Reprendre les produits en manque » coché si `missing` (non par défaut). Utilisé par `ListsPanel`, `ShoppingProducts`, `TaskShopping`, `features/tasks/components/extra-cells.tsx`.
 
 ### `components/open-shopping-form.tsx`
 
-- `openShoppingForm(target, readOnly?)` : ouvre `ShoppingForm` avec le bon titre (« Nouveau produit », « Modifier le produit », « Élément hors références », « Modifier l'élément », « Élément » quand `readOnly` : liste close ou archivée ; le panneau suit sa liste). Utilisé par `BaseList`, `ShoppingListPage`.
+- `openShoppingForm(target, readOnly?)` : ouvre `ShoppingForm` avec le bon titre (« Nouveau produit », « Modifier le produit », « Autre élément », « Modifier l'élément », « Élément » quand `readOnly` : liste close ou archivée ; le panneau suit sa liste). Utilisé par `ShoppingProducts`, `ShoppingListPage`.
 
 ## `hooks/`
 

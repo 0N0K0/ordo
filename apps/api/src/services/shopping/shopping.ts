@@ -2,16 +2,15 @@ import {
   DEFAULT_SHOPPING_UNITS,
   formatOptionalDay,
   fromCents,
-  lineageOf,
-  mapById,
+  canBeMissing,
   parseOptionalDay,
-  shoppingBaseListLabelSchema,
   type ShoppingCategoryInput,
   shoppingCategorySchema,
   type ShoppingItemInput,
   shoppingItemSchema,
   shoppingListLabelSchema,
   type ShoppingProductInput,
+  type ShoppingRenewal,
   shoppingProductSchema,
   shoppingShares,
   type ShoppingUnitInput,
@@ -19,15 +18,13 @@ import {
   sumOf,
   TREASURY_LINES_MAX,
 } from '@ordo/shared';
-import { treeListService, type TreeListRows } from '../core/trees';
+import { CATEGORY_TREE_MESSAGES, colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
 import { createLabelService, type LabelRows } from '../core/labels';
-import { prisma } from '../../db';
-import type { SettingsListRows } from '../core/settings-lists';
+import { inTransaction, prisma } from '../../db';
 import { purchaseEffects, syncExpiry } from './stock';
 import { peopleData, peopleIds, withPeople, type WithPeople, assertPeople } from './people';
 import {
   type Prisma,
-  type ShoppingBaseList,
   type ShoppingCategory,
   type ShoppingItem,
   type ShoppingList,
@@ -39,7 +36,7 @@ import {
 import { clientError, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, nextPositionIn } from '../core/ordering';
 import { assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
-import { type ActiveOptions, assertActive, assertNotArchived, assertParentsActive, refuseArchived, activeIds, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
+import { assertNotArchived, refuseArchived, activeIds, findActive, archivedRows, type ArchiveWrites } from '../core/archive';
 import { activeProducts, assertActiveRefs, type ShoppingRefs } from './refs';
 import { connectIds } from '../core/relations';
 import { decimalCents, fromDecimal, toDecimal } from '../core/decimal';
@@ -167,13 +164,10 @@ const givenShoppingColumns = (values: Parsed, changes: Partial<ShoppingItemInput
 
 // Categories ------------------------------------------------------------------------------------------------------
 
-/** Category of products as its service reads it: with its base lists. */
-type CategoryWithLists = ShoppingCategory & { baseLists: { id: string }[] };
-
 /** Category of products as validated. */
 type ParsedCategory = ReturnType<typeof shoppingCategorySchema.parse>;
 
-/** Writes of the categories of products (given back as written, without their base lists). */
+/** Writes of the categories of products. */
 export const SHOPPING_CATEGORY_ROWS: TreeListRows<ShoppingCategory> = {
   insertOne: (data) => prisma.shoppingCategory.create({ data: data as Prisma.ShoppingCategoryCreateInput }),
   writeOne: (id, data) => prisma.shoppingCategory.update({ where: { id }, data }),
@@ -181,32 +175,18 @@ export const SHOPPING_CATEGORY_ROWS: TreeListRows<ShoppingCategory> = {
   removeOne: (id) => prisma.shoppingCategory.delete({ where: { id } }),
 };
 
-/**
- * Categories of products, in a tree, each with the base lists it belongs to; a deleted one's sub-categories go up a
- * level, its products and items are left without one.
- */
-const categories = treeListService<CategoryWithLists, ParsedCategory, ShoppingCategoryInput, ShoppingCategory>(
+/** Categories of products, in a tree: they file the products; a deleted one's sub-categories go up a level, its products and items are left without one. */
+const categories = treeListService<ShoppingCategory, ParsedCategory, ShoppingCategoryInput>(
   'shoppingCategory',
   SHOPPING_CATEGORY_ROWS,
-  { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
-  {
-    include: { baseLists: { select: { id: true } } },
-    async parse(input, current) {
-      const data = parseInput(shoppingCategorySchema, input);
-      // Archived base lists: no longer chosen, those already there stay.
-      data.baseListIds = await activeIds(prisma.shoppingBaseList, data.baseListIds, 'Référence', { keep: current?.baseLists.map((baseList) => baseList.id), field: 'baseListIds' });
-      return data;
-    },
-    moveInput: (category, parentId) => ({ label: category.label, color: category.color, parentId, baseListIds: category.baseLists.map((baseList) => baseList.id) }),
-    createData: ({ baseListIds, ...data }) => ({ ...data, baseLists: { connect: connectIds(baseListIds) } }),
-    updateData: ({ baseListIds, ...data }) => ({ ...data, baseLists: { set: connectIds(baseListIds) } }),
-  },
+  CATEGORY_TREE_MESSAGES,
+  colorTreeHooks(shoppingCategorySchema),
 );
 
 /**
  * A category: created last among its siblings, updated (under another parent, it goes last), moved under another one
- * (or to the top level) keeping its name, color and base lists, deleted (its sub-categories go up a level, its products
- * and items are left without one).
+ * (or to the top level) keeping its name and color, deleted (its sub-categories go up a level, its products and items
+ * are left without one).
  */
 export const { create: createCategory, update: updateCategory, move: moveCategory, remove: deleteCategory } = categories;
 
@@ -232,66 +212,37 @@ export const shoppingStores = createLabelService<ShoppingStore>('shoppingStore',
 /** Storage modes of the perishable products; products and items of a deleted one are left without one. */
 export const shoppingStorages = createLabelService<ShoppingStorage>('shoppingStorage', SHOPPING_STORAGE_ROWS, { notFound: 'Mode de conservation', conflict: 'Un mode de conservation porte déjà ce libellé.' });
 
-// Base lists -----------------------------------------------------------------------------------------------------
-
-/**
- * Checks that a base list exists and is not archived.
- * @param {string} id Base list id.
- * @param {ActiveOptions} [options] Base list kept and field of the error. Optional.
- * @returns {Promise<void>}
- */
-async function assertBaseList(id: string, options: ActiveOptions = {}): Promise<void> {
-  await assertActive(prisma.shoppingBaseList, id, 'Référence', options);
-}
-
-/**
- * Creates a base list, after the others.
- * @param {string} label Label.
- * @returns {Promise<ShoppingBaseList>} Base list.
- */
-export async function createBaseList(label: string): Promise<ShoppingBaseList> {
-  const data = { label: parseInput(shoppingBaseListLabelSchema, label) };
-  const position = await nextPositionIn('shoppingBaseList');
-  return prisma.shoppingBaseList.create({ data: { ...data, position } });
-}
-
-/**
- * Renames a base list.
- * @param {string} id Base list id.
- * @param {string} label Label.
- * @returns {Promise<ShoppingBaseList>} Base list.
- */
-export async function renameBaseList(id: string, label: string): Promise<ShoppingBaseList> {
-  await assertBaseList(id);
-  return prisma.shoppingBaseList.update({ where: { id }, data: { label: parseInput(shoppingBaseListLabelSchema, label) } });
-}
-
-/**
- * Deletes a base list with its products (the items of the lists made from them stay).
- * @param {string} id Base list id.
- * @returns {Promise<void>}
- */
-export async function deleteBaseList(id: string): Promise<void> {
-  await deleteOrNotFound(prisma.shoppingBaseList.deleteMany({ where: { id } }), 'Référence');
-}
-
 // Products -------------------------------------------------------------------------------------------------------
 
 /**
- * Adds a product to a base list.
+ * Columns of how a product is renewed and of whether it is missing: an occasional product is never missing by itself
+ * (saved not missing, whatever is sent).
+ * @param {{ renewal: ShoppingRenewal, missing: boolean, stockThreshold: number | null }} values Product as validated.
+ * @returns {{ renewal: ShoppingRenewal, missing: boolean, stockThreshold: Prisma.Decimal | null }} Columns.
+ */
+const renewalColumns = (values: { renewal: ShoppingRenewal; missing: boolean; stockThreshold: number | null }) => ({
+  renewal: values.renewal,
+  missing: canBeMissing(values) && values.missing,
+  stockThreshold: toDecimal(values.stockThreshold),
+});
+
+/** Columns of a product written together: how it is renewed and whether it is missing (none when occasional). */
+const RENEWAL_COLUMNS = [['renewal', 'missing']] as const;
+
+/**
+ * Adds a product to the products.
  * @param {ShoppingProductInput} input Product.
  * @returns {Promise<ShoppingProduct>} Product.
  */
 export async function createProduct(input: ShoppingProductInput): Promise<ShoppingProduct> {
   const data = await parseShopping(shoppingProductSchema, input);
-  await assertBaseList(data.baseListId);
-  return prisma.shoppingProduct.create({ data: { ...fields(data), baseListId: data.baseListId, missing: data.missing, ...peopleData(data, 'connect') } });
+  return prisma.shoppingProduct.create({ data: { ...fields(data), ...renewalColumns(data), ...peopleData(data, 'connect') } });
 }
 
 /**
- * Changes some fields of a product of the base list (`undefined`: unchanged; null empties a field that may be empty),
- * checked as the whole product; what the fields given refer to checked, and only their columns written (the lists
- * already made keep their copy).
+ * Changes some fields of a product (`undefined`: unchanged; null empties a field that may be empty),
+ * checked as the whole product; what the fields given refer to checked, and only their columns written (whether it is
+ * missing with how it is renewed: made occasional, it is no longer missing). The lists already made keep their copy.
  * @param {string} id Product id.
  * @param {Partial<ShoppingProductInput>} changes Fields given.
  * @returns {Promise<ShoppingProduct>} Product.
@@ -299,79 +250,41 @@ export async function createProduct(input: ShoppingProductInput): Promise<Shoppi
 export async function updateProduct(id: string, changes: Partial<ShoppingProductInput>): Promise<ShoppingProduct> {
   const current = await orNotFound(prisma.shoppingProduct.findUnique({ where: { id }, include: withPeople }), 'Produit');
   refuseArchived(current);
-  await assertNotArchived('SHOPPING_BASE_LIST', current.baseListId);
-  const { values } = checkedPatch(shoppingProductSchema, { ...storedFields(current), baseListId: current.baseListId, missing: current.missing }, changes);
+  const stored = { ...storedFields(current), renewal: current.renewal, missing: current.missing, stockThreshold: fromDecimal(current.stockThreshold) };
+  const { values } = checkedPatch(shoppingProductSchema, stored, changes);
   await assertGivenRefs(values, changes, current);
-  if (patchGives(changes, ['baseListId'])) await assertBaseList(values.baseListId, { keep: current.baseListId, field: 'baseListId' });
   return prisma.shoppingProduct.update({
     where: { id },
-    data: { ...givenShoppingColumns(values, changes), ...givenColumns({ baseListId: values.baseListId, missing: values.missing }, changes) },
+    data: { ...givenShoppingColumns(values, changes), ...givenColumns(renewalColumns(values), changes, RENEWAL_COLUMNS) },
   });
 }
 
+/** Message refusing « Manque » on an occasional product. */
+export const OCCASIONAL_MISSING_MESSAGE = 'Un produit occasionnel n’est jamais en manque : rendez-le « À renouveler régulièrement ».';
+
 /**
- * Marks products as missing or not.
+ * Marks products as missing or not, in one transaction: missing, each must be renewed regularly (an occasional product
+ * is never missing by itself: refused, nothing changed).
  * @param {string[]} ids Product ids.
  * @param {boolean} missing Missing.
  * @returns {Promise<void>}
  */
 export async function setProductsMissing(ids: string[], missing: boolean): Promise<void> {
-  await activeProducts(ids);
-  await prisma.$transaction([prisma.shoppingProduct.updateMany({ where: { id: { in: ids } }, data: { missing } })]);
+  const unique = await activeProducts(ids);
+  await inTransaction(async () => {
+    // Missing: those renewed regularly only, in the same write; one left out (occasional) refuses the whole change.
+    const { count } = await prisma.shoppingProduct.updateMany({ where: { id: { in: unique }, ...(missing && { renewal: 'REGULAR' as const }) }, data: { missing } });
+    if (count < unique.length) throw clientError('BAD_USER_INPUT', OCCASIONAL_MISSING_MESSAGE);
+  });
 }
 
 /**
- * Removes a product from the base list (the items of the lists made from it stay); refused when the base list is
- * archived.
+ * Removes a product from the products, even archived (the items of the lists made from it stay, without it).
  * @param {string} id Product id.
  * @returns {Promise<void>}
  */
 export async function deleteProduct(id: string): Promise<void> {
-  // A product of an archived base list is read only with it (deleting it changes the list).
-  await assertParentsActive(prisma.shoppingProduct, [id], 'baseList');
   await deleteOrNotFound(prisma.shoppingProduct.deleteMany({ where: { id } }), 'Produit');
-}
-
-/**
- * Moves products to another base list, after its own (in their order). A product keeps its category when the target
- * list offers it (attached to it, or to no list, or through its closest parent with lists), loses it otherwise.
- * @param {string[]} ids Product ids.
- * @param {string} baseListId Target base list.
- * @returns {Promise<number>} Products moved (those already in the list stay).
- */
-export async function moveProducts(ids: string[], baseListId: string): Promise<number> {
-  await assertBaseList(baseListId);
-  await activeProducts(ids);
-  const products = await prisma.shoppingProduct.findMany({
-    where: { id: { in: ids } },
-    orderBy: BY_POSITION,
-    select: { id: true, baseListId: true, categoryId: true },
-  });
-  const moved = products.filter((product) => product.baseListId !== baseListId);
-  if (moved.length === 0) return 0;
-  const categories = await prisma.shoppingCategory.findMany({ select: { id: true, parentId: true, baseLists: { select: { id: true } } } });
-  const byId = mapById(categories);
-  /**
-   * Whether a category is offered in the target list: the lists of the closest category with some (none: all).
-   * @param {string} categoryId Category.
-   * @returns {boolean} Offered.
-   */
-  const offered = (categoryId: string) => {
-    // The base lists of the category, or of its closest parent with some (none: every list).
-    const owner = lineageOf(byId, categoryId).find((current) => current.baseLists.length);
-    return owner ? owner.baseLists.some((list) => list.id === baseListId) : true;
-  };
-  const position = await nextPositionIn('shoppingProduct', { baseListId });
-  const start = position;
-  await prisma.$transaction(
-    moved.map((product, index) =>
-      prisma.shoppingProduct.update({
-        where: { id: product.id },
-        data: { baseListId, position: start + index, ...(product.categoryId && !offered(product.categoryId) && { categoryId: null }) },
-      }),
-    ),
-  );
-  return moved.length;
 }
 
 // Units ----------------------------------------------------------------------------------------------------------
@@ -451,7 +364,7 @@ export async function deleteUnit(id: string): Promise<void> {
 // Lists ----------------------------------------------------------------------------------------------------------
 
 /**
- * Item data copied from a product of a base list (or from another item).
+ * Item data copied from a product (or from another item).
  * @param {ShoppingProduct | ShoppingItem} source Product or item, with its people.
  * @param {string | null} productId Product the item comes from.
  * @param {number} position Position in the list.
@@ -510,7 +423,7 @@ export const CLOSED_LIST_MESSAGE = 'Liste clôturée : rouvrez-la, ou rouvrez l�
 const listTasks = (id: string): Promise<{ closedAt: Date | null }[]> => prisma.task.findMany({ where: { shoppingLists: { some: { id } } }, select: { closedAt: true } });
 
 /**
- * Loads a list whose items can be changed (added, changed, duplicated, put in a base list, removed, a sheet added or
+ * Loads a list whose items can be changed (added, changed, duplicated, made a product, removed, a sheet added or
  * taken out): NOT_FOUND, BAD_USER_INPUT « Élément archivé… » when it is archived, or « Liste clôturée… » when it is
  * closed (by hand, or with its tasks all closed). Ticking its items stays allowed on a closed list (the store mode).
  * @param {string} id List id.
@@ -542,16 +455,15 @@ async function assertTasks(taskIds: string[], current: string[] = []): Promise<s
 }
 
 /**
- * Creates a list: empty, or with the missing products of some base lists.
- * @param {{ label: string, taskIds: string[], baseListIds: string[] }} input List.
+ * Creates a list: empty, or with the missing products (not archived), by label.
+ * @param {{ label: string, taskIds: string[], missing: boolean }} input List, and whether it takes the missing products.
  * @returns {Promise<ShoppingList>} List.
  */
-export async function createList({ label, taskIds, baseListIds }: { label: string; taskIds: string[]; baseListIds: string[] }): Promise<ShoppingList> {
+export async function createList({ label, taskIds, missing }: { label: string; taskIds: string[]; missing: boolean }): Promise<ShoppingList> {
   const tasks = connectIds(await assertTasks(taskIds));
   const data = { label: parseInput(shoppingListLabelSchema, label), tasks: { connect: tasks } };
-  const ids = await activeIds(prisma.shoppingBaseList, baseListIds, 'Référence', { field: 'baseListIds' });
   // The archived products are not offered anymore.
-  const products = ids.length ? await prisma.shoppingProduct.findMany({ where: { missing: true, archivedAt: null, baseListId: { in: ids } }, include: withPeople, orderBy: { label: 'asc' } }) : [];
+  const products = missing ? await prisma.shoppingProduct.findMany({ where: { missing: true, archivedAt: null }, include: withPeople, orderBy: { label: 'asc' } }) : [];
   return prisma.shoppingList.create({ data: { ...data, items: { create: products.map((product, position) => copyOf(product, product.id, position)) } } });
 }
 
@@ -675,7 +587,7 @@ function findItem(id: string): Promise<ShoppingItem> {
 }
 
 /**
- * Adds an item of this list only (not from a base list).
+ * Adds an item of this list only (not a product).
  * @param {string} listId List.
  * @param {ShoppingItemInput} input Item.
  * @returns {Promise<ShoppingItem>} Item.
@@ -687,7 +599,7 @@ export async function addItem(listId: string, input: ShoppingItemInput): Promise
 }
 
 /**
- * Adds products of base lists to a list (copied); those already in it are left out.
+ * Adds products to a list (copied); those already in it are left out.
  * @param {string} listId List.
  * @param {string[]} productIds Products.
  * @returns {Promise<number>} Number of items added.
@@ -707,7 +619,7 @@ export async function addProducts(listId: string, productIds: string[]): Promise
 
 /**
  * Changes some fields of an item (`undefined`: unchanged; null empties a field that may be empty), checked as the
- * whole item; what the fields given refer to checked, and only their columns written. Its product in the base list
+ * whole item; what the fields given refer to checked, and only their columns written. Its product
  * stays as it is, but its date, which follows the items bought (when the item is, and its date or whether it perishes
  * changes).
  * @param {string} id Item id.
@@ -727,8 +639,8 @@ export async function updateItem(id: string, changes: Partial<ShoppingItemInput>
 }
 
 /**
- * Ticks an item as bought, or unticks it. Its product in the base list follows: bought, it is no longer missing
- * and keeps the date and the price; unticked, it is missing again.
+ * Ticks an item as bought, or unticks it. Its product follows: bought, it is no longer missing
+ * and keeps the date and the price; unticked, it is missing again (renewed regularly only).
  * @param {string} id Item id.
  * @param {boolean} purchased Bought.
  * @returns {Promise<ShoppingItem>} Item.
@@ -757,20 +669,18 @@ export async function duplicateItem(id: string): Promise<ShoppingItem> {
 }
 
 /**
- * Adds an item of a list to a base list, and links it to the new product.
+ * Adds an item of a list to the products (renewed regularly), and links it to the new product: bought, with its date,
+ * its last purchase and not missing; not bought yet, missing.
  * @param {string} id Item id.
- * @param {string} baseListId Base list.
  * @returns {Promise<ShoppingProduct>} Product.
  */
-export async function saveItemToBase(id: string, baseListId: string): Promise<ShoppingProduct> {
+export async function saveItemAsProduct(id: string): Promise<ShoppingProduct> {
   const item = await orNotFound(prisma.shoppingItem.findUnique({ where: { id }, include: withPeople }), 'Élément');
-  if (item.productId) throw clientError('BAD_USER_INPUT', 'Cet élément est déjà dans une référence.');
+  if (item.productId) throw clientError('BAD_USER_INPUT', 'Cet élément est déjà un produit.');
   await assertItemEditable(item);
-  await assertBaseList(baseListId);
   return prisma.$transaction(async (tx) => {
     const product = await tx.shoppingProduct.create({
       data: {
-        baseListId,
         label: item.label,
         categoryId: item.categoryId,
         storeId: item.storeId,
@@ -822,12 +732,6 @@ export const SHOPPING_ARCHIVE_WRITES = {
   SHOPPING_STORE: (ids, archivedAt) => prisma.shoppingStore.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_UNIT: (ids, archivedAt) => prisma.shoppingUnit.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_STORAGE: (ids, archivedAt) => prisma.shoppingStorage.updateMany(archivedRows(ids, archivedAt)),
-  SHOPPING_BASE_LIST: (ids, archivedAt) => prisma.shoppingBaseList.updateMany(archivedRows(ids, archivedAt)),
   SHOPPING_CATEGORY: (ids, archivedAt) => prisma.shoppingCategory.updateMany(archivedRows(ids, archivedAt)),
   STOCK_LOCATION: (ids, archivedAt) => prisma.stockLocation.updateMany(archivedRows(ids, archivedAt)),
 } satisfies Partial<ArchiveWrites>;
-
-/** Writes of the base lists as a settings list (their look and order). */
-export const SHOPPING_BASE_LIST_ROWS: SettingsListRows = {
-  writeOne: (id, data) => prisma.shoppingBaseList.update({ where: { id }, data }),
-};

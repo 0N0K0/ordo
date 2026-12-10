@@ -21,6 +21,11 @@ const API_SYNTAX_RULES = [
     selector: "CallExpression[callee.name='cascadeArchive'][arguments.0.value=/^(task|routine)$/]",
     message: 'Utiliser archiveTree(model, id, archived, « X ») (services/core/archive) : sous-éléments et parents archivés trouvés au même endroit.',
   },
+  // Trees of a label and a color.
+  {
+    selector: "Property[key.name='moveInput'] > ArrowFunctionExpression > ObjectExpression:has(Property[key.name='color']):has(Property[key.name='parentId'])",
+    message: 'Utiliser colorTreeMoveInput, ou colorTreeHooks(schema) (services/core/trees) : un élément d’arbre à libellé et couleur déplacé.',
+  },
   {
     selector: "CallExpression[callee.property.name='some'][callee.object.callee.name='ancestorsOf']",
     message: 'Utiliser topmostIds(model, ids) (services/core/trees) : les éléments du haut d’une sélection.',

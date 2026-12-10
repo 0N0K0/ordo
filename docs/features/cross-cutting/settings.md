@@ -138,11 +138,11 @@ Pages `/shopping` et page d’une liste ; aussi dans les paramètres d’un proj
 
 | Section                   | Ce qu’elle gère                                                                                                                 |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| « Catégories »            | Catégories des produits, en arborescence (aussi dans les paramètres des fiches et de l’inventaire) ; une catégorie peut être réservée à certaines références ; son usage compte les produits, les éléments des listes et des fiches et les articles du stock. |
+| « Catégories »            | Catégories des produits, en arborescence : elles rangent les produits (aussi dans les paramètres des fiches et de l’inventaire) ; son usage compte les produits, les éléments des listes et des fiches et les articles du stock. |
 | « Magasins »              | « Où vous achetez les produits. » (PERSO) / « Magasins et fournisseurs des produits. » (PRO).                                   |
 | « Unités »                | Unités de quantité (aussi dans les paramètres des fiches et de l’inventaire) ; renommer une unité la renomme partout : achats, stock, fiches et listes à cocher. |
 | « Modes de conservation » | Frais, congélation, à l’abri de la lumière…                                                                                     |
-| « Colonnes des nouvelles vues : … » | En dernier : « Références », « Listes », « Une liste ». |
+| « Colonnes des nouvelles vues : … » | En dernier : « Produits », « Listes », « Une liste ». |
 
 ### Fiches — « Paramètres des fiches »
 
@@ -199,7 +199,7 @@ Chaque tableau de données a, pour tout l’espace, les colonnes (ordre et colon
 | --- | --- |
 | `tasks` | Paramètres des tâches ; projet, onglet « Tâches » |
 | `routines` | Paramètres des routines ; projet, onglet « Routines » |
-| `shopping-base-list` (« Références »), `shopping-lists` (« Listes »), `shopping-list` (« Une liste ») | Paramètres des achats ; projet, onglet « Achats » |
+| `shopping-products` (« Produits »), `shopping-lists` (« Listes »), `shopping-list` (« Une liste ») | Paramètres des achats ; projet, onglet « Achats » |
 | `sheets` (« Fiches »), `sheet-items` (« Une fiche »), `checklist` (« Listes à cocher ») | Paramètres des fiches ; projet, onglet « Fiches » |
 | `stock`, `stock-lots`, `stock-movements`, `stock-item-movements`, `stock-counts`, `stock-count` | Paramètres de l’inventaire |
 | `time-log` (« Temps passé ») | Paramètres des chronos ; projet, onglet « Temps » |

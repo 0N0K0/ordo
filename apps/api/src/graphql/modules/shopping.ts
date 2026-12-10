@@ -1,7 +1,8 @@
 import { done } from '../errors';
 import { prisma } from '../../db';
 import * as shopping from '../../services/shopping/shopping';
-import { readSheetSources } from '@ordo/shared';
+import { readSheetSources, SHOPPING_RENEWALS } from '@ordo/shared';
+import { createListFrom } from '../../services/shopping/sheets';
 import { BY_POSITION } from '../../services/core/ordering';
 import { builder, type BuilderTypes, type InputFields } from '../builder';
 import { relationIds } from '../relation-fields';
@@ -12,10 +13,7 @@ import { PRODUCT_EMPTIED, productIdsPatch, productInput, productInputFields, pur
 import { patchOf } from '../patch-input';
 import { reloaded } from '../reload';
 
-treeItemObject('ShoppingCategory', { description: 'Category of the shopping products, in a tree.', positionDescription: 'Manual order among its siblings.' });
-builder.prismaObjectFields('ShoppingCategory', (t) => ({
-  baseListIds: t.idList(relationIds('baseLists', 'Base lists it is offered in (none: all; a sub-category without any takes those of its parent).')),
-}));
+treeItemObject('ShoppingCategory', { description: 'Category of the shopping products, in a tree: it files the products of the workspace.', positionDescription: 'Manual order among its siblings.' });
 
 labelObject('ShoppingStorage', { description: 'Storage mode of perishable products (fresh, frozen…).' });
 
@@ -28,16 +26,12 @@ const UsageRef = builder.objectRef<shopping.ShoppingUsage>('ShoppingUsage').impl
 
 labelObject('ShoppingStore', { description: 'Store (or supplier) a product is bought at.' });
 
-builder.prismaObject('ShoppingBaseList', {
-  description: 'Base list (« référence »): products usually bought together.',
-  fields: (t) => ({
-    id: t.exposeID('id'),
-    label: t.exposeString('label'),
-    position: t.exposeInt('position'),
-  }),
+const RenewalEnum = builder.enumType('ShoppingRenewal', {
+  values: SHOPPING_RENEWALS,
+  description: 'How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it; never missing by itself).',
 });
 
-/** What a product of a base list and an item of a shopping list have in common. */
+/** What a product and an item of a shopping list have in common. */
 interface BoughtShape {
   categoryId: string | null;
   storeId: string | null;
@@ -50,7 +44,7 @@ interface BoughtShape {
 }
 
 /**
- * Fields of what is bought, on a base list or a shopping list: its category, store, link, note, quantity, unit, price
+ * Fields of what is bought, among the products or on a shopping list: its category, store, link, note, quantity, unit, price
  * and how it is kept.
  * @param {PothosSchemaTypes.FieldBuilder<BuilderTypes, BoughtShape, 'PrismaObject'>} t Field builder.
  * @returns {object} Fields.
@@ -67,10 +61,9 @@ const boughtFields = (t: PothosSchemaTypes.FieldBuilder<BuilderTypes, BoughtShap
 });
 
 builder.prismaObject('ShoppingProduct', {
-  description: 'Product of a base list: what is usually bought, marked when missing.',
+  description: 'Product of the workspace (filed by the shopping categories): what is bought, marked when missing.',
   fields: (t) => ({
     id: t.exposeID('id'),
-    baseListId: t.exposeID('baseListId'),
     label: t.exposeString('label'),
     stockTracked: t.exposeBoolean('stockTracked', { description: 'Followed in the stock.' }),
     consumable: t.exposeBoolean('consumable', { description: 'Used up (taken from the stock by sheets and checklists).' }),
@@ -80,7 +73,9 @@ builder.prismaObject('ShoppingProduct', {
     unitId: t.exposeID('unitId', { nullable: true }),
     unit: t.string({ nullable: true, description: 'Label of its unit (none: no unit).', select: { unit: { select: { label: true } } }, resolve: (item) => item.unit?.label ?? null }),
     expiresAt: t.expose('expiresAt', { type: 'Date', nullable: true, description: 'Expiry of the last purchase (the latest of its items), for information: the stock keeps the dates of its lots.' }),
-    missing: t.exposeBoolean('missing'),
+    renewal: t.field({ type: RenewalEnum, resolve: (product) => product.renewal }),
+    missing: t.exposeBoolean('missing', { description: 'Put on the next list made of the missing products (renewed regularly only).' }),
+    stockThreshold: t.float({ nullable: true, description: 'Quantity in stock under which it is missing, all places together (none: 0).', resolve: (product) => fromDecimal(product.stockThreshold) }),
     lastPurchasedAt: t.expose('lastPurchasedAt', { type: 'DateTime', nullable: true }),
     lastPrice: t.float({ nullable: true, resolve: (product) => fromDecimal(product.lastPrice) }),
     memberIds: t.idList(relationIds('members')),
@@ -89,7 +84,7 @@ builder.prismaObject('ShoppingProduct', {
 });
 
 builder.prismaObject('ShoppingItem', {
-  description: 'Item of a shopping list: a copy of a product of the base list, or an item of this list only.',
+  description: 'Item of a shopping list: a copy of a product, or an item of this list only.',
   fields: (t) => ({
     id: t.exposeID('id'),
     listId: t.exposeID('listId'),
@@ -138,7 +133,7 @@ builder.prismaObject('ShoppingList', {
 });
 
 const CategoryInput = builder.inputType('ShoppingCategoryInput', {
-  fields: (t) => ({ label: t.string({ required: true }), color: t.string(), parentId: t.id(), baseListIds: t.idList() }),
+  fields: (t) => ({ label: t.string({ required: true }), color: t.string(), parentId: t.id() }),
 });
 
 /**
@@ -157,14 +152,14 @@ const shoppingFields = <R extends boolean>(t: InputFields, required: R) => ({
 });
 
 const ProductInput = builder.inputType('ShoppingProductInput', {
-  fields: (t) => ({ ...shoppingFields(t, true), baseListId: t.id({ required: true }), missing: t.boolean({ required: true }) }),
+  fields: (t) => ({ ...shoppingFields(t, true), renewal: t.field({ type: RenewalEnum }), missing: t.boolean({ required: true }), stockThreshold: t.float() }),
 });
 
 const ItemInput = builder.inputType('ShoppingItemInput', { fields: (t) => ({ ...shoppingFields(t, true), optional: t.boolean({ description: 'Not needed: bought if possible.' }) }) });
 
 const ProductPatch = builder.inputType('ShoppingProductPatch', {
   description: 'Changes of a product (omitted fields unchanged; a null optional field: none).',
-  fields: (t) => ({ ...shoppingFields(t, false), baseListId: t.id(), missing: t.boolean() }),
+  fields: (t) => ({ ...shoppingFields(t, false), renewal: t.field({ type: RenewalEnum }), missing: t.boolean(), stockThreshold: t.float() }),
 });
 
 const ItemPatch = builder.inputType('ShoppingItemPatch', {
@@ -174,7 +169,7 @@ const ItemPatch = builder.inputType('ShoppingItemPatch', {
 
 const CategoryPatch = builder.inputType('ShoppingCategoryPatch', {
   description: 'Changes of a category (omitted fields unchanged; a null color: the one of its parent; a null parent: the top level).',
-  fields: (t) => ({ label: t.string(), color: t.string(), parentId: t.id(), baseListIds: t.idList() }),
+  fields: (t) => ({ label: t.string(), color: t.string(), parentId: t.id() }),
 });
 
 /**
@@ -200,7 +195,6 @@ const categoryInput = (input: typeof CategoryInput.$inferInput) => ({
   label: input.label,
   color: input.color ?? null,
   parentId: input.parentId || null,
-  baseListIds: input.baseListIds ?? [],
 });
 
 builder.queryFields((t) => ({
@@ -212,11 +206,6 @@ builder.queryFields((t) => ({
   shoppingStores: t.prismaField({
     type: ['ShoppingStore'],
     resolve: (query) => prisma.shoppingStore.findMany({ ...query, orderBy: BY_POSITION }),
-  }),
-  shoppingBaseLists: t.prismaField({
-    type: ['ShoppingBaseList'],
-    description: 'Base lists (« références »).',
-    resolve: (query) => prisma.shoppingBaseList.findMany({ ...query, orderBy: BY_POSITION }),
   }),
   shoppingUnits: t.prismaField({
     type: ['ShoppingUnit'],
@@ -240,7 +229,7 @@ builder.queryFields((t) => ({
   }),
   shoppingProducts: t.prismaField({
     type: ['ShoppingProduct'],
-    description: 'Products of all the base lists (references).',
+    description: 'Products of the workspace, by label.',
     resolve: (query) => prisma.shoppingProduct.findMany({ ...query, orderBy: { label: 'asc' } }),
   }),
   shoppingLists: t.prismaField({
@@ -273,35 +262,18 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, { id }) => done(shopping.deleteCategory(id)),
   }),
-  moveShoppingProducts: t.int({
-    description: 'Moves products to another base list (after its own); returns how many moved.',
-    args: { ids: t.arg.idList({ required: true }), baseListId: t.arg.id({ required: true }) },
-    resolve: (_root, { ids, baseListId }) => shopping.moveProducts(ids, baseListId),
-  }),
-  createShoppingBaseList: t.id({
-    args: { label: t.arg.string({ required: true }) },
-    resolve: async (_root, { label }) => (await shopping.createBaseList(label)).id,
-  }),
-  renameShoppingBaseList: t.boolean({
-    args: { id: t.arg.id({ required: true }), label: t.arg.string({ required: true }) },
-    resolve: (_root, { id, label }) => done(shopping.renameBaseList(id, label)),
-  }),
-  deleteShoppingBaseList: t.boolean({
-    description: 'Deletes a base list with its products (the lists made from them keep their items).',
-    args: { id: t.arg.id({ required: true }) },
-    resolve: (_root, { id }) => done(shopping.deleteBaseList(id)),
-  }),
   createShoppingProduct: t.id({
     args: { input: t.arg({ type: ProductInput, required: true }) },
-    resolve: async (_root, { input }) => (await shopping.createProduct({ ...itemInput(input), baseListId: input.baseListId, missing: input.missing })).id,
+    resolve: async (_root, { input }) => (await shopping.createProduct({ ...itemInput(input), renewal: input.renewal ?? 'REGULAR', missing: input.missing, stockThreshold: input.stockThreshold ?? null })).id,
   }),
   updateShoppingProduct: t.prismaField({
     type: 'ShoppingProduct',
     description: 'Changes some fields of a product, checked as the whole product; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: ProductPatch, required: true }) },
-    resolve: (query, _root, { id, input }) => reloaded(prisma.shoppingProduct, query, shopping.updateProduct(id, productIdsPatch(patchOf(input, PRODUCT_EMPTIED)))),
+    resolve: (query, _root, { id, input }) => reloaded(prisma.shoppingProduct, query, shopping.updateProduct(id, productIdsPatch(patchOf(input, [...PRODUCT_EMPTIED, 'stockThreshold'])))),
   }),
   setShoppingProductsMissing: t.boolean({
+    description: 'Marks products missing or not (missing: renewed regularly only, an occasional product refused).',
     args: { ids: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }) },
     resolve: (_root, { ids, missing }) => done(shopping.setProductsMissing(ids, missing)),
   }),
@@ -310,9 +282,9 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id }) => done(shopping.deleteProduct(id)),
   }),
   createShoppingList: t.id({
-    description: 'Creates a list, empty or with the missing products of some base lists.',
-    args: { label: t.arg.string({ required: true }), taskIds: t.arg.idList({ required: true }), baseListIds: t.arg.idList({ required: true }) },
-    resolve: async (_root, { label, taskIds, baseListIds }) => (await shopping.createList({ label, taskIds: taskIds, baseListIds: baseListIds })).id,
+    description: 'Creates a list: empty, with the missing products (missing) and / or with sheets (each once, summed as when added).',
+    args: { label: t.arg.string({ required: true }), taskIds: t.arg.idList({ required: true }), missing: t.arg.boolean({ required: true }), sheetIds: t.arg.idList() },
+    resolve: async (_root, { label, taskIds, missing, sheetIds }) => (await createListFrom({ label, taskIds, missing, sheetIds: sheetIds ?? [] })).id,
   }),
   updateShoppingList: t.prismaField({
     type: 'ShoppingList',
@@ -338,12 +310,12 @@ builder.mutationFields((t) => ({
     resolve: (_root, { id, entryId }) => done(shopping.attachListEntry(id, entryId || null)),
   }),
   addShoppingItem: t.id({
-    description: 'Adds an item of this list only (not from a base list) to a list.',
+    description: 'Adds an item of this list only (not a product) to a list.',
     args: { listId: t.arg.id({ required: true }), input: t.arg({ type: ItemInput, required: true }) },
     resolve: async (_root, { listId, input }) => (await shopping.addItem(listId, itemInput(input))).id,
   }),
   addShoppingProducts: t.int({
-    description: 'Adds products of base lists to a list (those already in it are left out); returns the number added.',
+    description: 'Adds products to a list (those already in it are left out); returns the number added.',
     args: { listId: t.arg.id({ required: true }), productIds: t.arg.idList({ required: true }) },
     resolve: (_root, { listId, productIds }) => shopping.addProducts(listId, productIds),
   }),
@@ -362,10 +334,10 @@ builder.mutationFields((t) => ({
     args: { id: t.arg.id({ required: true }), purchased: t.arg.boolean({ required: true }) },
     resolve: (_root, { id, purchased }) => done(shopping.setItemPurchased(id, purchased)),
   }),
-  saveShoppingItemToBase: t.id({
-    description: 'Adds an item of a list to a base list; returns the product.',
-    args: { id: t.arg.id({ required: true }), baseListId: t.arg.id({ required: true }) },
-    resolve: async (_root, { id, baseListId }) => (await shopping.saveItemToBase(id, baseListId)).id,
+  saveShoppingItemAsProduct: t.id({
+    description: 'Adds an item of a list to the products of the workspace, linked to the new product; returns the product.',
+    args: { id: t.arg.id({ required: true }) },
+    resolve: async (_root, { id }) => (await shopping.saveItemAsProduct(id)).id,
   }),
   deleteShoppingItem: t.boolean({
     args: { id: t.arg.id({ required: true }) },

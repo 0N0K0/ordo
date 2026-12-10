@@ -75,8 +75,9 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 
 | Interface | Code | Définition | À ne pas employer |
 | --- | --- | --- | --- |
-| Référence | `ShoppingBaseList` | Produits achetés ensemble. | « liste type » |
-| Produit | `ShoppingProduct` | Ce qu’on achète d’habitude, marqué manquant. | « article » |
+| Produit | `ShoppingProduct` | Ce qu’on achète, parmi les produits de l’espace (onglet « Produits » des achats) ; « À renouveler régulièrement » (marqué manquant) ou « Occasionnel » (jamais en manque de lui-même). | « article », « référence », « catalogue » (c’est celui de la facturation) |
+| Renouvellement | `renewal` (`REGULAR`, `OCCASIONAL`) | « À renouveler régulièrement » ou « Occasionnel ». | — |
+| Seuil de stock | `stockThreshold` | Quantité en stock d’un produit, tous emplacements confondus, sous laquelle il manque. | — |
 | Liste d’achats | `ShoppingList` | Liste d’éléments à acheter. | « liste de courses » |
 | Élément | `ShoppingItem`, `SheetItem`, `ChecklistItem` | Ligne d’une liste d’achats, d’une fiche ou d’une liste à cocher. | « article » |
 | Magasin | `ShoppingStore` | Où un produit s’achète. | — |
@@ -89,7 +90,7 @@ Un mot qui change entre PRO et PERSO le dit (« relation » / « proche ») : la
 | Lot | `StockLot` | Quantité d’un article, avec sa date limite. | — |
 | Mouvement (de stock) | `StockMovement` | Changement d’une quantité du stock. | — |
 | Comptage, Compter | `StockCount` | Quantités comptées un jour (« Compter » : l’action). | « inventaire » pour lui (c’est la page) |
-| Fiche | `Sheet` | Produits et éléments utilisés ensemble (recette, valise). | — |
+| Fiche | `Sheet` | Produits et éléments utilisés ou achetés ensemble (recette, valise, courses de la semaine). | « référence » |
 | Liste à cocher | `Checklist` | Liste faite des fiches d’une routine, d’un évènement ou d’une tâche. | « checklist » |
 
 ## Finances

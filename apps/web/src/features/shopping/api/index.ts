@@ -2,8 +2,7 @@ import { sheetsKey, shoppingCategoryUsageKey, shoppingDataKey, shoppingKey, shop
 import { itemTouchedKeys, listTouchedKeys } from '../lib/touched-keys';
 import { treasuryKey } from '../../treasury/api';
 import type { QueryClient } from '@tanstack/react-query';
-import { reorderSettingsItems } from '../../../components/settings/settings-api';
-import { moveToIndex, touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
+import { touchedKeys, useInvalidatingMutation, writeInLists } from '../../../api/mutation';
 import { patchedById } from '../../../lib/sets';
 import type { ShoppingCategoryInput, ShoppingItemInput, ShoppingProductInput, ShoppingStoreInput, ShoppingUnitInput } from '@ordo/shared';
 import { useQuery } from '@tanstack/react-query';
@@ -14,7 +13,6 @@ import { execute } from '../../../api/graphql-client';
 
 export type ShoppingCategory = ShoppingDataQuery['shoppingCategories'][number];
 export type ShoppingStore = ShoppingDataQuery['shoppingStores'][number];
-export type ShoppingBaseList = ShoppingDataQuery['shoppingBaseLists'][number];
 export type ShoppingStorage = ShoppingDataQuery['shoppingStorages'][number];
 export type ShoppingUnit = ShoppingDataQuery['shoppingUnits'][number];
 export type ShoppingProduct = ShoppingDataQuery['shoppingProducts'][number];
@@ -27,7 +25,6 @@ graphql(`
   fragment ShoppingProductFields on ShoppingProduct {
     id
     archived
-    baseListId
     label
     categoryId
     storeId
@@ -40,7 +37,9 @@ graphql(`
     perishable
     storageId
     expiresAt
+    renewal
     missing
+    stockThreshold
     lastPurchasedAt
     lastPrice
     memberIds
@@ -109,7 +108,6 @@ const ShoppingDataDocument = graphql(`
       iconUrl
       parentId
       position
-      baseListIds
     }
     shoppingStorages {
       id
@@ -127,14 +125,6 @@ const ShoppingDataDocument = graphql(`
       position
     }
     shoppingStores {
-      id
-      archived
-      label
-      color
-      iconUrl
-      position
-    }
-    shoppingBaseLists {
       id
       archived
       label
@@ -218,11 +208,6 @@ const DeleteUnit = graphql(`
     deleteShoppingUnit(id: $id)
   }
 `);
-const MoveProducts = graphql(`
-  mutation MoveShoppingProducts($ids: [ID!]!, $baseListId: ID!) {
-    moveShoppingProducts(ids: $ids, baseListId: $baseListId)
-  }
-`);
 
 const CreateStorage = graphql(`
   mutation CreateShoppingStorage($input: LabelColorInput!) {
@@ -267,21 +252,6 @@ const DeleteStore = graphql(`
     deleteShoppingStore(id: $id)
   }
 `);
-const CreateBaseList = graphql(`
-  mutation CreateShoppingBaseList($label: String!) {
-    createShoppingBaseList(label: $label)
-  }
-`);
-const RenameBaseList = graphql(`
-  mutation RenameShoppingBaseList($id: ID!, $label: String!) {
-    renameShoppingBaseList(id: $id, label: $label)
-  }
-`);
-const DeleteBaseList = graphql(`
-  mutation DeleteShoppingBaseList($id: ID!) {
-    deleteShoppingBaseList(id: $id)
-  }
-`);
 const CreateProduct = graphql(`
   mutation CreateShoppingProduct($input: ShoppingProductInput!) {
     createShoppingProduct(input: $input)
@@ -305,8 +275,8 @@ const DeleteProduct = graphql(`
   }
 `);
 const CreateList = graphql(`
-  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $baseListIds: [ID!]!) {
-    createShoppingList(label: $label, taskIds: $taskIds, baseListIds: $baseListIds)
+  mutation CreateShoppingList($label: String!, $taskIds: [ID!]!, $missing: Boolean!, $sheetIds: [ID!]) {
+    createShoppingList(label: $label, taskIds: $taskIds, missing: $missing, sheetIds: $sheetIds)
   }
 `);
 const UpdateList = graphql(`
@@ -361,9 +331,9 @@ const SetItemPurchased = graphql(`
     setShoppingItemPurchased(id: $id, purchased: $purchased)
   }
 `);
-const SaveItemToBase = graphql(`
-  mutation SaveShoppingItemToBase($id: ID!, $baseListId: ID!) {
-    saveShoppingItemToBase(id: $id, baseListId: $baseListId)
+const SaveItemAsProduct = graphql(`
+  mutation SaveShoppingItemAsProduct($id: ID!) {
+    saveShoppingItemAsProduct(id: $id)
   }
 `);
 const DeleteItem = graphql(`
@@ -373,7 +343,7 @@ const DeleteItem = graphql(`
 `);
 
 /**
- * Categories, stores, base lists and their products.
+ * Categories, stores, storage modes, units and the products.
  * @returns {UseQueryResult} Query state.
  */
 export function useShoppingData() {
@@ -463,7 +433,7 @@ function patchItem(queryClient: QueryClient, id: string, change: (item: Shopping
 }
 
 /**
- * Changes products in the cached base lists.
+ * Changes products in the cached products.
  * @param {QueryClient} queryClient Query client.
  * @param {(product: ShoppingProduct) => ShoppingProduct | null} change Change (null: unchanged).
  * @returns {void}
@@ -520,14 +490,14 @@ export function patchLists(queryClient: QueryClient, change: (list: ShoppingList
 }
 
 /**
- * GraphQL variables of a product (people always given).
+ * GraphQL variables of a product (people always given; renewed regularly and without threshold by default).
  * @param {ShoppingProductInput} input Product.
  * @returns {object} Variables.
  */
-const productVariables = (input: ShoppingProductInput) => ({ ...itemVariables(input), baseListId: input.baseListId, missing: input.missing });
+const productVariables = (input: ShoppingProductInput) => ({ ...itemVariables(input), renewal: input.renewal ?? 'REGULAR', missing: input.missing, stockThreshold: input.stockThreshold ?? null });
 
 /**
- * Mutations of the shopping lists, their items, the base list and its categories and stores.
+ * Mutations of the shopping lists, their items, the products and their categories, stores, storage modes and units.
  * @returns {object} Mutations.
  */
 export function useShoppingMutations() {
@@ -549,26 +519,12 @@ export function useShoppingMutations() {
       invalidate: [shoppingKey, stockKey, sheetsKey],
     }),
     deleteUnit: useInvalidatingMutation(async ({ id }: { id: string }) => (await execute(DeleteUnit, { id })).deleteShoppingUnit, { invalidate: [shoppingKey, stockKey, sheetsKey] }),
-    moveProducts: useShoppingMutation(async (variables: { ids: string[]; baseListId: string }) => (await execute(MoveProducts, variables)).moveShoppingProducts),
     createStorage: useShoppingMutation(async (input: ShoppingStoreInput) => (await execute(CreateStorage, { input })).createShoppingStorage),
     updateStorage: useShoppingMutation(async (variables: { id: string; input: Partial<ShoppingStoreInput> }) => (await execute(UpdateStorage, variables)).updateShoppingStorage),
     deleteStorage: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DeleteStorage, { id })).deleteShoppingStorage),
     createStore: useShoppingMutation(async (input: ShoppingStoreInput) => (await execute(CreateStore, { input })).createShoppingStore),
     updateStore: useShoppingMutation(async (variables: { id: string; input: Partial<ShoppingStoreInput> }) => (await execute(UpdateStore, variables)).updateShoppingStore),
     deleteStore: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DeleteStore, { id })).deleteShoppingStore),
-    createBaseList: useShoppingMutation(async ({ label }: { label: string }) => (await execute(CreateBaseList, { label })).createShoppingBaseList),
-    renameBaseList: useShoppingMutation(async (variables: { id: string; label: string }) => (await execute(RenameBaseList, variables)).renameShoppingBaseList),
-    deleteBaseList: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DeleteBaseList, { id })).deleteShoppingBaseList),
-    moveBaseList: useOptimisticMutation(
-      // The new order of all the base lists (the list moved at its index), saved as the settings lists are.
-      (variables: { id: string; index: number; ids: string[] }) => reorderSettingsItems('SHOPPING_BASE_LIST', variables.ids),
-      (client, { id, index }) =>
-        client.setQueryData<ShoppingDataQuery>(shoppingDataKey, (data) => {
-          const order = data && moveToIndex(data.shoppingBaseLists, id, index);
-          if (!data || !order) return data;
-          return { ...data, shoppingBaseLists: order.map((baseList, position) => ({ ...baseList, position })) };
-        }),
-    ),
     createProduct: useShoppingMutation(async (input: ShoppingProductInput) => (await execute(CreateProduct, { input: productVariables(input) })).createShoppingProduct),
     // Some fields of a product, shown at once: the product written from the answer; its unit, the usage of the units
     // reloaded (the lists keep their copy).
@@ -583,7 +539,7 @@ export function useShoppingMutations() {
       (client, { ids, missing }) => patchProducts(client, (product) => (ids.includes(product.id) ? { ...product, missing } : null)),
     ),
     deleteProduct: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DeleteProduct, { id })).deleteShoppingProduct),
-    createList: useShoppingMutation(async (variables: { label: string; taskIds: string[]; baseListIds: string[] }) => (await execute(CreateList, variables)).createShoppingList),
+    createList: useShoppingMutation(async (variables: { label: string; taskIds: string[]; missing: boolean; sheetIds: string[] }) => (await execute(CreateList, variables)).createShoppingList),
     // Its label and / or its tasks: the list written from the answer; its tasks, the lists of each task reloaded.
     updateList: useInvalidatingMutation(async (variables: { id: string; label?: string; taskIds?: string[] }) => (await execute(UpdateList, variables)).updateShoppingList, {
       invalidate: listTouchedKeys,
@@ -612,7 +568,7 @@ export function useShoppingMutations() {
       async (variables: { id: string; purchased: boolean }) => (await execute(SetItemPurchased, variables)).setShoppingItemPurchased,
       (client, { id, purchased }) => patchItem(client, id, (item) => ({ ...item, purchasedAt: purchased ? new Date().toISOString() : null })),
     ),
-    saveToBase: useShoppingMutation(async (variables: { id: string; baseListId: string }) => (await execute(SaveItemToBase, variables)).saveShoppingItemToBase),
+    saveAsProduct: useShoppingMutation(async (variables: { id: string }) => (await execute(SaveItemAsProduct, variables)).saveShoppingItemAsProduct),
     deleteItem: useShoppingMutation(async ({ id }: { id: string }) => (await execute(DeleteItem, { id })).deleteShoppingItem),
   };
 }

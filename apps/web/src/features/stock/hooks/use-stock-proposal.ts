@@ -5,7 +5,7 @@ import { useShoppingData, type ShoppingItem } from '../../shopping/api';
 import { StockPurchaseForm } from '../components/StockPurchaseForm';
 
 /**
- * Proposal to add items just bought to the stock: those of references followed in stock that do not go there by
+ * Proposal to add items just bought to the stock: those of products followed in stock that do not go there by
  * themselves (the others are added by the server, or not followed).
  * @returns {(items: ShoppingItem[]) => void} Opens the proposal (nothing when none is concerned).
  */

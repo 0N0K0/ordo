@@ -1,3 +1,4 @@
+import { iconUrl } from '../../services/core/icons';
 import { clientError, done } from '../errors';
 import type { SheetSource } from '@ordo/shared';
 import { readSheetSources } from '@ordo/shared';
@@ -46,7 +47,7 @@ const itemFields = (t: PothosSchemaTypes.FieldBuilder<BuilderTypes, ItemShape, '
 });
 
 builder.prismaObject('SheetItem', {
-  description: 'Item of a sheet: a product of the references, or a label of its own.',
+  description: 'Item of a sheet: a product of the workspace, or a label of its own.',
   fields: (t) => ({
     id: t.exposeID('id'),
     ...itemFields(t as unknown as Parameters<typeof itemFields>[0]),
@@ -71,6 +72,8 @@ builder.prismaObject('Sheet', {
   fields: (t) => ({
     id: t.exposeID('id'),
     label: t.exposeString('label'),
+    color: t.exposeString('color', { nullable: true, description: 'Color of its avatar (none: gray).' }),
+    iconUrl: t.string({ nullable: true, description: 'Image shown as its avatar (none: its initials on its color).', select: { iconId: true }, resolve: (sheet) => iconUrl(sheet.iconId) }),
     note: t.exposeString('note', { nullable: true }),
     projectId: t.exposeID('projectId', { nullable: true }),
     categoryIds: t.idList(relationIds('categories')),
@@ -160,7 +163,7 @@ const itemPatch = (input: typeof SheetItemPatchRef.$inferInput) => {
 };
 
 const SheetInputRef = builder.inputType('SheetInput', {
-  fields: (t) => ({ label: t.string({ required: true }), note: t.string(), projectId: t.id(), categoryIds: t.idList({ required: true }) }),
+  fields: (t) => ({ label: t.string({ required: true }), color: t.string(), icon: t.field({ type: 'File' }), note: t.string(), projectId: t.id(), categoryIds: t.idList({ required: true }) }),
 });
 
 /**
@@ -170,14 +173,24 @@ const SheetInputRef = builder.inputType('SheetInput', {
  */
 const sheetInput = (input: typeof SheetInputRef.$inferInput) => ({
   label: input.label,
+  color: input.color || null,
+  icon: input.icon ?? null,
   note: input.note ?? null,
   projectId: input.projectId || null,
   categoryIds: input.categoryIds,
 });
 
 const SheetPatchRef = builder.inputType('SheetPatch', {
-  description: 'Changes of a sheet (omitted fields unchanged; a null note or project: none).',
-  fields: (t) => ({ label: t.string(), note: t.string(), projectId: t.id(), categoryIds: t.idList() }),
+  description: 'Changes of a sheet (omitted fields unchanged; a null color, note or project: none).',
+  fields: (t) => ({
+    label: t.string(),
+    color: t.string(),
+    icon: t.field({ type: 'File', description: 'Replaces the current image.' }),
+    removeIcon: t.boolean(),
+    note: t.string(),
+    projectId: t.id(),
+    categoryIds: t.idList(),
+  }),
 });
 
 const SheetLinkInputRef = builder.inputType('SheetLinkInput', {
@@ -269,8 +282,16 @@ builder.mutationFields((t) => ({
     description: 'Changes some fields of a sheet, checked as the whole sheet; gives it back as saved.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: SheetPatchRef, required: true }) },
     resolve: (query, _root, { id, input }) => {
-      const changes = patchOf(input, ['note', 'projectId']);
-      return reloaded(prisma.sheet, query, sheets.updateSheet(id, { ...changes, ...(changes.projectId !== undefined && { projectId: changes.projectId || null }) }));
+      const changes = patchOf(input, ['color', 'note', 'projectId']);
+      return reloaded(
+        prisma.sheet,
+        query,
+        sheets.updateSheet(id, {
+          ...changes,
+          ...(changes.color !== undefined && { color: changes.color || null }),
+          ...(changes.projectId !== undefined && { projectId: changes.projectId || null }),
+        }),
+      );
     },
   }),
   addSheetItem: t.id({
@@ -278,7 +299,7 @@ builder.mutationFields((t) => ({
     resolve: async (_root, { sheetId, input }) => (await sheets.addSheetItem(sheetId, itemInput(input))).id,
   }),
   addSheetProducts: t.int({
-    description: 'Adds products of the references to a sheet; returns the number added.',
+    description: 'Adds products of the workspace to a sheet; returns the number added.',
     args: { sheetId: t.arg.id({ required: true }), productIds: t.arg.idList({ required: true }) },
     resolve: (_root, { sheetId, productIds }) => sheets.addSheetProducts(sheetId, productIds),
   }),
@@ -293,7 +314,7 @@ builder.mutationFields((t) => ({
   }),
   useSheet: t.field({
     type: SheetUseRef,
-    description: 'Uses a sheet (times a multiplier): its items used up that are references are taken from the stock.',
+    description: 'Uses a sheet (times a multiplier): its items used up that are products are taken from the stock.',
     args: { id: t.arg.id({ required: true }), multiplier: t.arg.float({ required: true }) },
     resolve: (_root, { id, multiplier }) => stock.useSheet(id, multiplier),
   }),

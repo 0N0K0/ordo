@@ -32,8 +32,7 @@ const stocked = () => inWorkspace(async () => sumOf(await prisma.stockLot.findMa
  */
 const setUp = () =>
   inWorkspace(async () => {
-    const baseList = await prisma.shoppingBaseList.create({ data: { label: 'Maison' } });
-    const product = await prisma.shoppingProduct.create({ data: { baseListId: baseList.id, label: 'Piles', stockTracked: true } });
+    const product = await prisma.shoppingProduct.create({ data: { label: 'Piles', stockTracked: true } });
     await prisma.stockItem.create({ data: { label: 'Piles', productId: product.id, lots: { create: { quantity: 10 } } } });
     const task = await taskFactory.create({ label: 'Randonnée' });
     const list = await prisma.checklist.create({ data: { taskId: task.id } });
@@ -122,8 +121,7 @@ describe('reprise d’un mouvement', () => {
 describe('livraison réceptionnée', () => {
   it('buys its items as a ticked item: the date of the product follows', async () => {
     const productId = await inWorkspace(async () => {
-      const baseList = await prisma.shoppingBaseList.create({ data: { label: 'Courses' } });
-      const product = await prisma.shoppingProduct.create({ data: { baseListId: baseList.id, label: 'Lait', perishable: true, missing: true } });
+      const product = await prisma.shoppingProduct.create({ data: { label: 'Lait', perishable: true, missing: true } });
       const list = await prisma.shoppingList.create({ data: { label: 'Drive' } });
       const delivery = await prisma.shoppingDelivery.create({ data: { listId: list.id, position: 0 } });
       await prisma.shoppingItem.create({ data: { listId: list.id, label: 'Lait', productId: product.id, perishable: true, expiresAt: new Date('2026-11-20'), deliveryId: delivery.id } });

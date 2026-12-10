@@ -15,7 +15,7 @@ Tableau de données commun (vue `sheets`, voir [Tableau de données](../../web/c
 
 | Colonne (id) | Libellé         | Par défaut                       | Contenu                                                                                                          |
 | ------------ | --------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `label`      | « Libellé »     | visible, verrouillée             | Lien vers la page de la fiche, badge « Archivée ».                                                               |
+| `label`      | « Libellé »     | visible, verrouillée             | Avatar (image, ou initiales sur sa couleur), lien vers la page de la fiche, badge « Archivée ».                                                         |
 | `categories` | « Catégories »  | visible                          | Catégories de fiches, modifiables sur place (ajouts et retraits appliqués à la sélection). Filtre, regroupement. |
 | `project`    | « Projet »      | visible (masquée dans un projet) | Projet, modifiable sur place. Filtre, regroupement.                                                              |
 | `items`      | « Éléments »    | visible                          | Éléments l'un sous l'autre avec leur quantité (la description en infobulle).                                     |
@@ -37,7 +37,7 @@ Suppression (dialogue de confirmation) : « La fiche « … » et ses 3 élémen
 - En-tête : retour « Fiches », titre, badge « Archivée », sous-titre « 3 éléments · rattachée à 2 routines, évènements ou tâches ».
 - Action « Utiliser cette fiche » (pas si archivée).
 - Menu : « Dupliquer » (ouvre la copie), « Archiver » / « Restaurer », « Supprimer » (retour à la liste) ; avec des minuteurs enregistrés (fiche non archivée), section « Minuteurs » : « Lancer « Œufs durs (9 min) » » démarre aussitôt le minuteur, rattaché à la fiche (sa sonnerie : « Ouvrir la fiche »).
-- Champs enregistrés chacun dès qu'il change (les textes en les quittant) : « Libellé » (requis, 250 caractères au plus ; vide, l'erreur s'affiche dessous et rien n'est enregistré), « Projet » (« Aucun : fiche de l'espace »), « Catégories », « Note » (texte multiligne, 4 000 caractères au plus), « Minuteurs » (minuteurs enregistrés de l’espace que la fiche lance, voir [Alarmes](../activities/alarms.md#minuteurs-enregistrés) ; enregistrés à part, dès qu’ils changent). « Enregistrement… » puis « Enregistré » au-dessus ; un échec remet le champ comme il était, dans un toast d'erreur ; un champ changé ailleurs est repris. En lecture seule si la fiche est archivée.
+- Champs enregistrés chacun dès qu'il change (les textes en les quittant) : « Libellé » (requis, 250 caractères au plus ; vide, l'erreur s'affiche dessous et rien n'est enregistré), « Projet » (« Aucun : fiche de l'espace »), « Catégories », « Couleur » (facultative, en la quittant), « Image » (choisie ou retirée, son aperçu avec les initiales sur la couleur ; masquée si archivée), « Note » (texte multiligne, 4 000 caractères au plus), « Minuteurs » (minuteurs enregistrés de l’espace que la fiche lance, voir [Alarmes](../activities/alarms.md#minuteurs-enregistrés) ; enregistrés à part, dès qu’ils changent). « Enregistrement… » puis « Enregistré » au-dessus ; un échec remet le champ comme il était, dans un toast d'erreur ; un champ changé ailleurs est repris. En lecture seule si la fiche est archivée.
 - Fiche introuvable : page « Cette fiche » introuvable, avec un retour vers « Fiches ».
 
 ### Tableau des éléments
@@ -47,7 +47,7 @@ Vue `sheet-items`. Chaque cellule se modifie sur place, et sur une sélection de
 | Colonne (id)   | Libellé                  | Contenu                                                                                                                      |
 | -------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `label`        | « Élément »              | Libellé (250 caractères au plus).                                                                                            |
-| `product`      | « Produit »              | Produit des références (base de produits des achats) ; les produits archivés ne sont plus proposés (sauf celui déjà choisi). |
+| `product`      | « Produit »              | Produit des achats ; les produits archivés ne sont plus proposés (sauf celui déjà choisi). |
 | `category`     | « Catégorie »            | Catégorie des achats (groupée en arbre, « Sans catégorie »).                                                                                                        |
 | `quantity`     | « Quantité »             | Nombre, 3 décimales.                                                                                                         |
 | `unit`         | « Unité »                | Unité.                                                                                                                       |
@@ -61,11 +61,11 @@ Vue `sheet-items`. Chaque cellule se modifie sur place, et sur une sélection de
 | commentaires   | (colonne commune)        | Nombre de commentaires de l'élément.                                                                                         |
 
 - Recherche : « Rechercher (élément, description) ».
-- Ligne d'ajout « Ajouter un élément dans … » : un libellé puis Entrée ; s'il correspond au nom d'un produit des références, l'élément devient ce produit (catégorie, unité, consommable). Dans un groupe, l'élément prend la valeur du groupe (catégorie, unité, magasin, consommable, facultatif, conservation, bénéficiaires) ; pas de ligne dans les groupes où c'est impossible (« avec référence »…).
-- « Depuis les références » : panneau « Ajouter des produits des références », produits groupés par liste de base (ni archivés, ni d’une référence archivée, comme pour une liste d’achats) ; toast « 3 éléments ajoutés. ».
+- Ligne d'ajout « Ajouter un élément dans … » : un libellé puis Entrée ; s'il correspond au nom d'un produit, l'élément devient ce produit (catégorie, unité, consommable). Dans un groupe, l'élément prend la valeur du groupe (catégorie, unité, magasin, consommable, facultatif, conservation, bénéficiaires) ; pas de ligne dans les groupes où c'est impossible (« avec produit »…).
+- « Depuis les produits » : panneau « Ajouter des produits », « Produits » par libellé (non archivés, comme pour une liste d’achats) ; toast « 3 éléments ajoutés. ».
 - Menu d'un élément : « Commentaires » (panneau), « Retirer » (confirmation : « « … » sera retiré de la fiche, avec ses commentaires. Les listes déjà faites le gardent. »).
 - Sélection : « Retirer » (« 3 éléments seront retirés de la fiche. »).
-- État vide : « Aucun élément : tapez-en un ci-dessous, ou ajoutez des produits des références. » (« Aucun élément. » si archivée).
+- État vide : « Aucun élément : tapez-en un ci-dessous, ou ajoutez des produits. » (« Aucun élément. » si archivée).
 
 ## Utiliser une fiche
 
@@ -77,6 +77,8 @@ Panneau « Utiliser « … » » : « Combien de fois » (multiplicateur de 0,25
 Voir [Stock](stock.md).
 
 ## Fiches dans une liste d'achats
+
+Partout où une fiche se choisit (ajout à une liste d’achats ou à une liste à cocher, fiches d’une routine, d’un évènement ou d’une tâche, nouvelle liste d’achats) et dans les fiches d’un élément en lecture, chaque fiche a son avatar (son image, ou ses initiales sur sa couleur).
 
 Sur la page d'une liste d'achats, « Ajouter » › « Depuis une fiche… » ouvre « Ajouter une fiche » :
 
@@ -102,7 +104,7 @@ Une liste par occurrence de routine ou d'évènement, une par tâche. Faite à l
 - En-tête : « 2 / 5 faits · lundi 10 novembre 2026 ».
 - « Ajouter une fiche » : même panneau que pour les listes d'achats (sans retrait), éléments additionnés à ceux de la liste.
 - « Refaire depuis les fiches » (confirmation : « La liste sera refaite à partir des fiches : ce qui est coché, ajouté ou modifié dans cette liste sera perdu. », toast « Liste refaite. »).
-- Tableau (vue `checklist`) : « Fait » (bouton d’état : rond gris vide « À faire », rond vert coché « Fait », la colonne en lecture seule les mêmes en carré ; infobulle « Marquer comme fait » / « Marquer comme à faire » ; groupes « Faits » / « À faire »), « Élément », « Quantité », « Unité », « Catégorie », « Consommable » (masquée ; bouton d’état « Consommable » / « Permanent » ; consommable, un élément de référence est retiré du stock quand il est coché et rendu quand il est décoché), « Description » (masquée ; markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Fiches » (d'où vient l'élément ; filtre, regroupement). Les lignes faites sont marquées comme telles.
+- Tableau (vue `checklist`) : « Fait » (bouton d’état : rond gris vide « À faire », rond vert coché « Fait », la colonne en lecture seule les mêmes en carré ; infobulle « Marquer comme fait » / « Marquer comme à faire » ; groupes « Faits » / « À faire »), « Élément », « Quantité », « Unité », « Catégorie », « Consommable » (masquée ; bouton d’état « Consommable » / « Permanent » ; consommable, un élément d’un produit est retiré du stock quand il est coché et rendu quand il est décoché), « Description » (masquée ; markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Fiches » (d'où vient l'élément ; filtre, regroupement). Les lignes faites sont marquées comme telles.
 - Ligne d'ajout « Ajouter un élément dans … » (élément consommable par défaut, valeur du groupe reprise).
 - « Retirer » un élément (menu) ou une sélection, avec confirmation « Retirer l’élément » / « Retirer les éléments » : « « X » sera retiré de la liste à cocher, avec sa coche ; ce qu’il avait sorti du stock y sera rendu. » (« 3 éléments seront retirés… avec leurs coches ; ce qu’ils avaient sorti… ») ; toast « Élément retiré. » / « 3 éléments retirés. ».
 - Sans fiche attachée : « Aucune fiche : ajoutez-en pour faire la liste à cocher. » et le champ des fiches.

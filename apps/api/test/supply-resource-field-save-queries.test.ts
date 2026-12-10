@@ -17,7 +17,7 @@ import { countingClient, rowsAnswer } from './query-counter';
  */
 const decimal = (value: number) => ({ toNumber: () => value });
 
-/** What a product of a base list and an item of a list have in common, as stored. */
+/** What a product and an item of a list have in common, as stored. */
 const BOUGHT = {
   label: 'Lait',
   categoryId: 'category',
@@ -36,7 +36,7 @@ const BOUGHT = {
 };
 
 const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> = {
-  shoppingProduct: { ...BOUGHT, id: 'product', baseListId: 'base', missing: true, stockTracked: true, consumable: true, autoStock: true, stockLocationId: null, baseList: { archivedAt: null } },
+  shoppingProduct: { ...BOUGHT, id: 'product', renewal: 'REGULAR', missing: true, stockThreshold: null, stockTracked: true, consumable: true, autoStock: true, stockLocationId: null },
   stockItem: { id: 'stock', productId: 'product', label: 'Lait', categoryId: 'category', unitId: 'litre', locationId: 'fridge', note: null, perishable: true, archivedAt: null, members: [{ id: 'ann' }], relations: [] },
   sheetItem: {
     id: 'sheet-item',
@@ -62,7 +62,7 @@ const ROWS: Record<string, Record<string, unknown> | Record<string, unknown>[]> 
   shoppingItem: { ...BOUGHT, id: 'item', listId: 'list', productId: 'product', optional: false, purchasedAt: new Date('2026-12-01T10:00:00Z') },
   shoppingList: { id: 'list', label: 'Courses', closedAt: null, archivedAt: null },
   shoppingDelivery: { id: 'delivery', listId: 'list', label: null, trackingUrl: null, pickup: false, windowFrom: null, windowTo: null, address: null, lat: null, lon: null, receivedAt: null },
-  sheet: { id: 'sheet', label: 'Crêpes', note: null, projectId: null, archivedAt: null, categories: [{ id: 'dessert' }] },
+  sheet: { id: 'sheet', label: 'Crêpes', color: null, iconId: null, note: null, projectId: null, archivedAt: null, categories: [{ id: 'dessert' }] },
   mailSearch: { id: 'search', label: 'À traiter', criteria: { state: 'todo' }, position: 0 },
   mailAccount: {
     id: 'account',
@@ -186,6 +186,19 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     expect(written.sort()).toEqual(['expiresAt', 'perishable', 'storageId']);
   });
 
+  it('a product made occasional: no longer missing, written with it', async () => {
+    const { written, queries } = await saveOf('shoppingProduct', () => updateProduct('product', { renewal: 'OCCASIONAL' }));
+    expect(written.sort()).toEqual(['missing', 'renewal']);
+    const write = counter.queries.find((query) => query.model === 'shoppingProduct' && query.operation === 'update');
+    expect((write?.args as { data: Record<string, unknown> }).data).toMatchObject({ renewal: 'OCCASIONAL', missing: false });
+    expect(queries.filter((query) => /^(shoppingCategory|shoppingStore|shoppingStorage|shoppingUnit)\./.test(query))).toEqual([]);
+  });
+
+  it('a product stock threshold: written alone; a negative one refused', async () => {
+    expect((await saveOf('shoppingProduct', () => updateProduct('product', { stockThreshold: 2 }))).written).toEqual(['stockThreshold']);
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateProduct('product', { stockThreshold: -1 }))).rejects.toThrow('Certains champs sont invalides.');
+  });
+
   it('a product label emptied: refused as the whole product', async () => {
     await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateProduct('product', { label: '' }))).rejects.toThrow();
   });
@@ -219,6 +232,13 @@ describe('save of one field of a supply or a resource: the queries it sends, the
     const { queries, written } = await saveOf('sheet', () => updateSheet('sheet', { note: 'Pour 6.' }));
     expect(queries).toEqual(['sheet.findUnique', 'sheet.update']);
     expect(written).toEqual(['note']);
+  });
+
+  it('a sheet color: written alone, its image untouched; an invalid one refused', async () => {
+    const { queries, written } = await saveOf('sheet', () => updateSheet('sheet', { color: '#40c057' }));
+    expect(queries).toEqual(['sheet.findUnique', 'sheet.update']);
+    expect(written).toEqual(['color']);
+    await expect(runInWorkspace({ id: 'workspace', kind: 'PERSO' }, () => updateSheet('sheet', { color: 'vert' }))).rejects.toThrow('Certains champs sont invalides.');
   });
 
   it('a search folder label: its criteria not written again; a criterion: the criteria only', async () => {

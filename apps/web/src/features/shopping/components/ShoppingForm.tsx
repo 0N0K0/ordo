@@ -5,9 +5,10 @@ import { listClosed, sheetSourceText } from '../lib/shopping-format';
 import { conservationKeeper } from '../lib/conservation';
 import { useState } from 'react';
 import { itemSelectProps } from '../../../components/items/item-look';
-import { Anchor, Checkbox, Fieldset, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
+import { LabeledField } from '../../../components/inputs/LabeledField';
+import { Anchor, Checkbox, Fieldset, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core';
 import { Link } from 'react-router';
-import { shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput } from '@ordo/shared';
+import { canBeMissing, SHOPPING_RENEWAL_LABELS, SHOPPING_RENEWALS, shoppingItemSchema, shoppingProductSchema, type ShoppingProductInput, type ShoppingRenewal } from '@ordo/shared';
 
 import { useAppForm } from '../../../hooks/use-app-form';
 import { useFieldSave } from '../../../hooks/use-field-save';
@@ -33,7 +34,9 @@ import { relationNoun } from '../../../components/people/people-options';
 import { optionalNumberProps } from '../../../components/inputs/number-format';
 import { LabelField } from '../../../components/inputs/LabelField';
 
-type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 'note' | 'unitId' | 'perishable' | 'storageId' | 'expiresAt'> & {
+type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 'note' | 'unitId' | 'perishable' | 'storageId' | 'expiresAt' | 'renewal' | 'stockThreshold'> & {
+  renewal: ShoppingRenewal;
+  stockThreshold: number | null;
   perishable: boolean;
   storageId: string | null;
   expiresAt: string | null;
@@ -48,18 +51,18 @@ type FormValues = Omit<ShoppingProductInput, 'quantity' | 'unitPrice' | 'url' | 
 
 export interface ShoppingFormProps {
   /**
-   * Product of a base list, or item of a list (edited when given). The item of a closed or archived list is read only,
-   * the list of the cache followed (a product of a base list stays editable).
+   * Product, or item of a list (edited when given). An archived product, the item of a closed or
+   * archived list are read only, the product or the list of the cache followed.
    */
-  target: { kind: 'product'; baseListId: string; product?: ShoppingProduct } | { kind: 'item'; listId: string; item?: ShoppingItem };
+  target: { kind: 'product'; product?: ShoppingProduct } | { kind: 'item'; listId: string; item?: ShoppingItem };
   onDone: () => void;
 }
 
 /** Fields of a product or an item saved on leaving them, in its panel: texts and numbers. */
-const ON_BLUR = ['label', 'url', 'note', 'quantity', 'unitPrice'] as const;
+const ON_BLUR = ['label', 'url', 'note', 'quantity', 'unitPrice', 'stockThreshold'] as const;
 
 /**
- * Values of the form of a product or an item, as it is (a new one: empty, a product « Manque »).
+ * Values of the form of a product or an item, as it is (a new one: empty; a product renewed regularly, « Manque »).
  * @param {ShoppingFormProps['target']} target Product or item.
  * @param {ShoppingProduct | ShoppingItem} [current] Product or item edited, as the cache holds it. Optional.
  * @returns {FormValues} Values.
@@ -78,25 +81,30 @@ const shoppingFormValues = (target: ShoppingFormProps['target'], current?: Shopp
   perishable: current?.perishable ?? false,
   storageId: current?.storageId ?? null,
   expiresAt: current?.expiresAt ?? null,
-  baseListId: target.kind === 'product' ? ((current as ShoppingProduct | undefined)?.baseListId ?? target.baseListId) : '',
+  renewal: (current as ShoppingProduct | undefined)?.renewal ?? 'REGULAR',
   // A new product is usually added because it is missing.
   missing: target.kind === 'product' ? ((current as ShoppingProduct | undefined)?.missing ?? true) : false,
+  stockThreshold: (current as ShoppingProduct | undefined)?.stockThreshold ?? null,
 });
 
 /**
  * Input of an item of a list from the values of the form, or from the fields changed (without the fields of a product).
  * @param {V} values Values, or fields changed.
- * @returns {Omit<V, 'missing' | 'baseListId'>} Input.
+ * @returns {Omit<V, 'missing' | 'renewal' | 'stockThreshold'>} Input.
  */
-const itemInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'missing' | 'baseListId'> => {
+const itemInput = <V extends Partial<FormValues>>(values: V): Omit<V, 'missing' | 'renewal' | 'stockThreshold'> => {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { missing: _missing, baseListId: _baseListId, ...input } = values;
+  const { missing: _missing, renewal: _renewal, stockThreshold: _stockThreshold, ...input } = values;
   return input;
 };
 
+/** Choices of how a product is renewed, in their order. */
+const RENEWAL_OPTIONS = SHOPPING_RENEWALS.map((value) => ({ value, label: SHOPPING_RENEWAL_LABELS[value] }));
+
 /**
- * Product of a base list or item of a list: name, category, store, quantity and unit, unit price, link, description and
- * the people it is for; a product is also marked missing or not. A new one is a form with « Ajouter »; an existing one,
+ * Product or item of a list: name, category, store, quantity and unit, unit price, link, description
+ * and the people it is for; a product also says how often it is renewed, its stock threshold, and is marked missing or
+ * not (renewed regularly only: an occasional product is never missing by itself). A new one is a form with « Ajouter »; an existing one,
  * its panel, saves each field as soon as it changes, that field only (texts and numbers on leaving them,
  * `useFieldSave`), the one of the cache followed (written from the answer of its save). An archived product, an item
  * of a closed or archived list are read only.
@@ -131,7 +139,7 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
   // Its storage mode and date, kept when it is made not perishable, sent again when it is made perishable again.
   const [keepConservation] = useState(() => conservationKeeper({ storageId: edited?.storageId ?? null, expiresAt: edited?.expiresAt ?? null }));
   const { form, saving, fieldProps } = useFieldSave(base, {
-    // The fields changed only (an item has neither reference nor « Manque »).
+    // The fields changed only (an item has neither « Manque », renewal nor threshold).
     save: edited
       ? // eslint-disable-next-line no-restricted-syntax -- made perishable again, the storage mode and date it had go with it, kept from the values as saved when it was made not perishable (`conservationKeeper`).
         (changes, previous) => {
@@ -173,19 +181,9 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
                 .
               </Text>
             )}
-            {target.kind === 'product' && (
-              <Select
-                label="Référence"
-                required
-                allowDeselect={false}
-                {...itemSelectProps(data?.shoppingBaseLists ?? [], values.baseListId, undefined, target.kind === 'product' ? target.product?.baseListId : null)}
-                {...form.getInputProps('baseListId')}
-              />
-            )}
             <SimpleGrid cols={{ base: 1, xs: 2 }}>
               <ShoppingCategoryField
                 current={edited?.categoryId}
-                baseListId={target.kind === 'product' ? values.baseListId : null}
                 {...form.getInputProps('categoryId')}
                 value={values.categoryId ?? null}
                 onChange={(categoryId) => form.setFieldValue('categoryId', categoryId)}
@@ -227,7 +225,23 @@ export function ShoppingForm({ target, onDone }: ShoppingFormProps) {
             />
             <TextInput label="Lien vers le produit" placeholder="https://…" type="url" {...form.getInputProps('url')} />
             <MarkdownEditor label="Description" {...fieldProps('note')} suggestions={context?.suggestionsFor(null) ?? NO_SUGGESTIONS} minRows={2} />
-            {target.kind === 'product' && <Checkbox label="Manque" description="Il sera mis sur la prochaine liste générée." {...form.getInputProps('missing', { type: 'checkbox' })} />}
+            {target.kind === 'product' && (
+              <>
+                <LabeledField label="Renouvellement" description="Un produit occasionnel (acheté quand une liste en demande) n’est jamais en manque de lui-même.">
+                  <SegmentedControl data={RENEWAL_OPTIONS} {...form.getInputProps('renewal')} />
+                </LabeledField>
+                <QuantityInput
+                  label="Seuil de stock"
+                  description="Quantité en stock, tous emplacements confondus, sous laquelle il manque (vide : 0)."
+                  min={0}
+                  allowNegative={false}
+                  {...optionalNumberProps(form, 'stockThreshold')}
+                />
+                {canBeMissing(values) && (
+                  <Checkbox label="Manque" description="Il sera mis sur la prochaine liste faite des produits en manque." {...form.getInputProps('missing', { type: 'checkbox' })} />
+                )}
+              </>
+            )}
             {!edited && <FormActions onCancel={onDone} submitLabel="Ajouter" loading={pending} />}
           </Stack>
         </Fieldset>

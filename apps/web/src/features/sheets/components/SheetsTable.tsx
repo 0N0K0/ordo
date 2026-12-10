@@ -1,3 +1,4 @@
+import { ItemAvatar } from '../../../components/items/ItemAvatar';
 import { countOf, plural } from '../../../lib/text';
 import { Anchor, Group, Text } from '@mantine/core';
 import { listSelectProps } from '../../../components/items/item-look';
@@ -110,6 +111,7 @@ export function SheetsTable({ projectId = null }: { projectId?: string | null })
       cells={(sheet) => ({
         label: (
           <Group gap="xs" wrap="nowrap">
+            <ItemAvatar name={sheet.label} iconUrl={sheet.iconUrl} color={sheet.color} />
             <Anchor component={Link} to={sheetPath(sheet.id)} fw={600} size="sm" onClick={(event: React.MouseEvent) => event.stopPropagation()}>
               {sheet.label}
             </Anchor>

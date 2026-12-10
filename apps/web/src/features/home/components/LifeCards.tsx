@@ -116,7 +116,7 @@ export function RoutinesCard({ today }: { today: string }) {
 }
 
 /**
- * Shopping: products missing from the base lists, and the open lists with what is left to buy in each.
+ * Shopping: products missing, and the open lists with what is left to buy in each.
  * @returns {JSX.Element} Card.
  */
 export function ShoppingCard() {

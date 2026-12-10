@@ -1,8 +1,7 @@
 import { calendarCategoryFormSchema, type CalendarCategoryFormValues } from '@ordo/shared';
 import { prisma } from '../../db';
-import { treeListService, type TreeListRows } from '../core/trees';
+import { CATEGORY_TREE_MESSAGES, colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
 import type { CalendarCategory, Prisma } from '../../generated/prisma/client';
-import { parseInput } from '../../graphql/errors';
 
 /** Writes of the categories of the events. */
 export const CALENDAR_CATEGORY_ROWS: TreeListRows<CalendarCategory> = {
@@ -16,11 +15,8 @@ export const CALENDAR_CATEGORY_ROWS: TreeListRows<CalendarCategory> = {
 const categories = treeListService<CalendarCategory, CalendarCategoryFormValues>(
   'calendarCategory',
   CALENDAR_CATEGORY_ROWS,
-  { notFound: 'Catégorie', missingParent: 'Catégorie parente' },
-  {
-    parse: (input) => parseInput(calendarCategoryFormSchema, input),
-    moveInput: (category, parentId) => ({ label: category.label, color: category.color, parentId }),
-  },
+  CATEGORY_TREE_MESSAGES,
+  colorTreeHooks(calendarCategoryFormSchema),
 );
 
 /**

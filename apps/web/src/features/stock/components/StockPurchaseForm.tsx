@@ -18,7 +18,7 @@ import { unarchived } from '../../../lib/archive';
 type Line = { item: ShoppingItem; quantity: number; locationId?: string | null; expiresAt: string | null };
 
 /**
- * Items bought added to the stock: for each, how much, where (the place of its reference by default; archived, the
+ * Items bought added to the stock: for each, how much, where (the place of its product by default; archived, the
  * first place not archived), until when.
  * @param {{ items: ShoppingItem[], onDone: () => void }} props Items bought, and what follows.
  * @returns {JSX.Element} Form.
@@ -37,7 +37,7 @@ export function StockPurchaseForm({ items, onDone }: { items: ShoppingItem[]; on
     })),
   );
   /**
-   * Place of a line: the one chosen, else the place of its reference, or the first place not archived when that one is.
+   * Place of a line: the one chosen, else the place of its product, or the first place not archived when that one is.
    * @param {Line} line Line.
    * @returns {string | null} Place id, or none.
    */

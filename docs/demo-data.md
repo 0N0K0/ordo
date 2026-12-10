@@ -1,6 +1,6 @@
 # Données de démo
 
-Les données de démo (`npm run db:seed`, rechargées après `npm run test:db` et sur le staging) racontent une seule histoire, la même à chaque chargement, datée à partir du jour où elles sont chargées : passé récent, en cours, à venir. Elles remplissent le premier espace professionnel et le premier espace personnel (créés s’ils manquent), après les avoir vidés ; le compte qui administre l’app n’est jamais touché (sa ligne : identifiant, mail, mot de passe, réglages), ni ses contributeurs « Moi », les boîtes mail et les autres espaces.
+Les données de démo (`npm run db:seed`, rechargées après `npm run test:db` et sur le staging) racontent une seule histoire, la même à chaque chargement, datée à partir du jour où elles sont chargées : passé récent, en cours, à venir. Elles remplissent le premier espace professionnel et le premier espace personnel (créés s’ils manquent), après les avoir vidés (tout ce qui est à l’espace, produits compris : `purgeWorkspace` de `fixtures/purge.ts`) ; le compte qui administre l’app n’est jamais touché (sa ligne : identifiant, mail, mot de passe, réglages), ni ses contributeurs « Moi », les boîtes mail et les autres espaces.
 
 ## L’histoire
 
@@ -17,6 +17,8 @@ Une petite agence web lyonnaise. La gérante (« Moi », l’utilisateur de l’
 
 Autour : les horaires de l’atelier (lundi au jeudi 9 h – 12 h 30 et 14 h – 18 h, vendredi matin, une journée de formation, la fermeture), les astreintes de maintenance un samedi matin sur quatre, les routines du bureau (courrier, temps de la semaine, facturation du mois, sauvegardes, pauses, ménage avec ses sous-routines, plantes, veille archivée) cochées les trois dernières semaines, la trésorerie (loyer, logiciels, salaires, rémunération de la gérante, charges, dépenses de l’équipe partagées entre membres, un prêt à un voisin à moitié remboursé, une avance refacturée au client, un relevé à trier), les achats du bureau, la bibliothèque, les tableaux de bord et la boîte mail de démo (échanges avec les contacts des clients, liés à leurs projets).
 
+Les achats de l’agence : des produits (alimentation et ses sous-catégories, papeterie, informatique, ménage), regroupé en trois fiches « Cuisine du bureau », « Fournitures » et « Entretien » ; le câble USB-C est occasionnel, le café manque sous un demi-kilo ; la liste de la semaine est faite des produits en manque, celle du salon est rattachée à sa tâche, les fournitures de bureau sont achetées et payées.
+
 ### Espace personnel : la maison
 
 Le foyer de la gérante : Alex, et leurs enfants Léa et Tom ; Mamie Jeanne garde les enfants le mercredi après-midi.
@@ -27,6 +29,7 @@ Le foyer de la gérante : Alex, et leurs enfants Léa et Tom ; Mamie Jeanne gard
 - Le jardin, les papiers de la maison, les routines de la famille (dents, école, devoirs, cartables, ménage, arrosage, vitamine) cochées aux heures de leurs moments.
 - Le compte joint reçoit la rémunération de la gérante aux jours où l’agence la verse, le salaire d’Alex ; il paie le loyer, l’électricité, la cantine, les courses du samedi (celles de samedi dernier sont la liste d’achats fermée de même montant), les activités des enfants.
 - La cuisine a son stock, commencé il y a trois semaines : placard (pâtes, farine, sucre, céréales, riz), réfrigérateur (lait, œufs qui périment dans deux jours), congélateur (poisson pané, petits pois). Le placard a été compté lundi dernier (un paquet de pâtes et la moitié de la farine partis sans être notés), le lait et les pâtes de samedi dernier y sont rangés, et la fiche « Crêpes » (catégorie « Recettes », faite des produits des courses) a été utilisée dimanche dernier : ses ingrédients sont sortis du stock.
+- Les produits des achats (frais, épicerie, soins) se regroupent en deux fiches, « Courses habituelles » et « Pharmacie » ; la farine et le sucre sont occasionnels (achetés pour une recette), le lait manque sous 2 L ; la liste du samedi est faite des produits en manque.
 - La fiche « Valise Ardèche » (catégorie « Bagages », du projet des vacances) est celle de la tâche « Préparer les valises » ; sa checklist est commencée (deux éléments cochés).
 
 L’agence voit le calendrier de la famille et les mercredis chez Mamie ; la maison voit le calendrier de l’agence et ses horaires.

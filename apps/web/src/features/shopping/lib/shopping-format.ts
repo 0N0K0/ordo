@@ -1,5 +1,4 @@
 import { idsOfKind, peopleKeys } from '../../../components/people/people-keys';
-import { mapById, lineageOf } from '@ordo/shared';
 import { categoryTree } from '../../../components/tree/category-tree';
 import { type TaskContext, taskNumbered } from '../../tasks/hooks/use-task-context';
 import type { ShoppingItemInput } from '@ordo/shared';
@@ -17,7 +16,7 @@ import { unarchived } from '../../../lib/archive';
 export const unitOptions = (units: readonly { id: string; label: string; archived: boolean }[], current?: string | null) =>
   unarchived(units, current).map((unit) => ({ value: unit.id, label: unit.label }));
 
-/** Fields shared by a product of a base list and an item of a list, as shown in a table. */
+/** Fields shared by a product and an item of a list, as shown in a table. */
 export interface ShoppingFields {
   id: string;
   label: string;
@@ -38,18 +37,14 @@ export interface ShoppingFields {
 }
 
 /**
- * Products offered to add to a list or a sheet, or to choose for an item: neither archived nor of an archived
- * reference, but the one already chosen.
- * @param {{ shoppingProducts: readonly T[], shoppingBaseLists: readonly { id: string, archived: boolean }[] } | undefined} data Shopping data.
+ * Products offered to add to a list or a sheet, or to choose for an item: those not archived, and the
+ * one already chosen.
+ * @param {{ shoppingProducts: readonly T[] } | undefined} data Shopping data.
  * @param {string | null} [keep] Product already chosen, kept. Optional. Default = none.
  * @returns {T[]} Products.
  */
-export function offeredProducts<T extends { id: string; baseListId: string; archived: boolean }>(
-  data: { shoppingProducts: readonly T[]; shoppingBaseLists: readonly { id: string; archived: boolean }[] } | undefined,
-  keep: string | null = null,
-): T[] {
-  const offered = new Set(unarchived(data?.shoppingBaseLists ?? []).map((baseList) => baseList.id));
-  return unarchived(data?.shoppingProducts ?? [], keep).filter((product) => product.id === keep || offered.has(product.baseListId));
+export function offeredProducts<T extends { id: string; archived: boolean }>(data: { shoppingProducts: readonly T[] } | undefined, keep: string | null = null): T[] {
+  return unarchived(data?.shoppingProducts ?? [], keep);
 }
 
 /**
@@ -91,31 +86,6 @@ export const blankInput = (label: string, place: Partial<Omit<ShoppingItemInput,
   expiresAt: null,
   ...place,
 });
-
-/**
- * Categories offered in a base list: those attached to it, and those attached to none (a sub-category without any
- * takes those of its parent); the parents of the ones offered stay, to keep the tree.
- * @param {readonly ShoppingCategory[]} categories All categories.
- * @param {string} baseListId Base list.
- * @returns {ShoppingCategory[]} Categories offered.
- */
-export function categoriesForBaseList(categories: readonly ShoppingCategory[], baseListId: string): ShoppingCategory[] {
-  const byId = mapById(categories);
-  /**
-   * Base lists a category is offered in, its own or those of the closest parent with some (none: all).
-   * @param {ShoppingCategory} category Category.
-   * @returns {string[]} Base lists.
-   */
-  const listsOf = (category: ShoppingCategory): string[] => lineageOf(byId, category.id).find((current) => current.baseListIds.length)?.baseListIds ?? [];
-
-  const kept = new Set<string>();
-  for (const category of categories) {
-    const lists = listsOf(category);
-    if (lists.length && !lists.includes(baseListId)) continue;
-    for (const current of lineageOf(byId, category.id)) kept.add(current.id);
-  }
-  return categories.filter((category) => kept.has(category.id));
-}
 
 /** Way products and items are grouped: category, store, way of keeping, or the people they are for. */
 export type ShoppingGrouping = 'category' | 'store' | 'storage' | 'people';

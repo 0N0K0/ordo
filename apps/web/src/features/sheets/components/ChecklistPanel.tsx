@@ -149,7 +149,7 @@ export function ChecklistPanel({ owner, occurrenceDate = null }: { owner: SheetO
             <CategoryCell value={item.categoryId ?? null} categories={categories} label={cellLabelOf('category', item, 'Catégorie')} onSave={(categoryId) => bulk('category')(item, { categoryId })} />
           ),
           note: <EditableMarkdown value={item.note ?? null} label={cellLabelOf('note', item, 'Description')} onSave={(note) => bulk('note')(item, { note })} />,
-          // Ticked, a consumable item that is a reference is taken from the stock.
+          // Ticked, a consumable item that is a product is taken from the stock.
           consumable: <StateButton {...CONSUMABLE_STATES} value={item.consumable} label={cellLabelOf('consumable', item, 'Consommable')} onChange={(consumable) => bulk('consumable')(item, { consumable })} />,
           sources: (
             <StackedValues>

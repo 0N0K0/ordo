@@ -25,11 +25,11 @@ import {
   timesSheet,
 } from '@ordo/shared';
 import { z } from 'zod';
-import { prisma } from '../../db';
-import { Prisma, type Sheet, type SheetCategory, type SheetItem, type Checklist, type ChecklistItem } from '../../generated/prisma/client';
+import { inTransaction, prisma } from '../../db';
+import { Prisma, type Sheet, type SheetCategory, type SheetItem, type Checklist, type ChecklistItem, type ShoppingList } from '../../generated/prisma/client';
 import { clientError, fieldError, isUniqueConflict, notFound, orNotFound, parseInput } from '../../graphql/errors';
 import { BY_POSITION, BY_POSITION_ONLY, nextPositionIn } from '../core/ordering';
-import { copyOf, findEditableList } from './shopping';
+import { copyOf, createList, findEditableList, tasksClosed } from './shopping';
 import { assertPeople, peopleData, peopleIds, withPeople } from './people';
 import { releaseChecklistStock, syncChecklistStock } from './stock';
 import { assertAllExist, assertExists, deleteOrNotFound, findOrNotFound } from '../core/lookup';
@@ -37,6 +37,7 @@ import { assertNoneArchived, assertNotArchived, assertActive, refuseArchived, ac
 import { assertActiveRefs, assertProductsActive, type ShoppingRefs } from './refs';
 import { createLabelService, type LabelRows } from '../core/labels';
 import { linkedSavedCountdowns } from '../tasks/saved-countdowns';
+import { deleteOrphanIcons, resolveIconUpdate, storeIcon } from '../core/icons';
 import { connectIds } from '../core/relations';
 import { fromDecimal, toDecimal } from '../core/decimal';
 import { toJson } from '../core/json';
@@ -189,14 +190,21 @@ async function assertCategories(ids: string[], current: string[] = []): Promise<
   return activeIds(prisma.sheetCategory, ids, 'Catégorie', { keep: current, field: 'categoryIds' });
 }
 
+/** Image of a sheet given with a change: a new file, or the current one removed. */
+export interface SheetIconChange {
+  icon?: File | null;
+  removeIcon?: boolean | null;
+}
+
 /**
- * Creates a sheet, last of the list (its items are added on its page).
- * @param {SheetInput} input Sheet.
+ * Creates a sheet, last of the list (its items are added on its page), with its image when one is given.
+ * @param {SheetInput & SheetIconChange} input Sheet, and its image. Optional image.
  * @returns {Promise<Sheet>} Sheet.
  */
-export async function createSheet(input: SheetInput): Promise<Sheet> {
+export async function createSheet({ icon, removeIcon: _removeIcon, ...input }: SheetInput & SheetIconChange): Promise<Sheet> {
   const data = await newSheetData(input);
-  return prisma.sheet.create({ data: { ...data, position: await nextPositionIn('sheet') } });
+  const iconId = icon ? await storeIcon(icon) : null;
+  return prisma.sheet.create({ data: { ...data, iconId, position: await nextPositionIn('sheet') } });
 }
 
 /**
@@ -209,32 +217,39 @@ async function newSheetData(input: SheetInput, kept: { projectId: string | null;
   const data = parseInput(sheetSchema, input);
   await assertActive(prisma.project, data.projectId, 'Projet', { keep: kept?.projectId, field: 'projectId' });
   const categories = await assertCategories(data.categoryIds, kept?.categoryIds);
-  return { label: data.label, note: data.note || null, projectId: data.projectId, categories: { connect: connectIds(categories) } };
+  return { label: data.label, color: data.color, note: data.note || null, projectId: data.projectId, categories: { connect: connectIds(categories) } };
 }
 
 /**
- * Changes some fields of a sheet (`undefined`: unchanged; a null note or project: none): its name, note, project and
- * categories, checked as the whole sheet; the project and the categories checked when given, and only the fields
- * given written.
+ * Changes some fields of a sheet (`undefined`: unchanged; a null color, note or project: none): its name, color, note,
+ * project and categories, checked as the whole sheet; the project and the categories checked when given, and only the
+ * fields given written; its image replaced or removed when given (the image left without use deleted).
  * @param {string} id Sheet.
- * @param {Partial<SheetInput>} changes Fields given.
+ * @param {Partial<SheetInput> & SheetIconChange} changes Fields given, and its image.
  * @returns {Promise<Sheet>} Sheet.
  */
-export async function updateSheet(id: string, changes: Partial<SheetInput>): Promise<Sheet> {
+export async function updateSheet(id: string, { icon, removeIcon, ...changes }: Partial<SheetInput> & SheetIconChange): Promise<Sheet> {
   const sheet = await orNotFound(prisma.sheet.findUnique({ where: { id }, include: { categories: { select: { id: true } } } }), 'Fiche');
   refuseArchived(sheet);
   const current = sheet.categories.map((category) => category.id);
-  const { values } = checkedPatch(sheetSchema, { label: sheet.label, note: sheet.note, projectId: sheet.projectId, categoryIds: current }, changes);
+  const { values } = checkedPatch(sheetSchema, { label: sheet.label, color: sheet.color, note: sheet.note, projectId: sheet.projectId, categoryIds: current }, changes);
   if (patchGives(changes, ['projectId'])) await assertActive(prisma.project, values.projectId, 'Projet', { keep: sheet.projectId, field: 'projectId' });
   const categories = patchGives(changes, ['categoryIds']) ? await assertCategories(values.categoryIds, current) : null;
-  return prisma.sheet.update({
+  const iconId = await resolveIconUpdate(sheet.iconId, { icon, removeIcon });
+  const updated = await prisma.sheet.update({
     where: { id },
-    data: { ...givenColumns({ label: values.label, note: values.note || null, projectId: values.projectId }, changes), ...(categories && { categories: { set: connectIds(categories) } }) },
+    data: {
+      ...givenColumns({ label: values.label, color: values.color, note: values.note || null, projectId: values.projectId }, changes),
+      ...(iconId !== undefined && { iconId }),
+      ...(categories && { categories: { set: connectIds(categories) } }),
+    },
   });
+  if (iconId !== undefined) await deleteOrphanIcons([sheet.iconId]);
+  return updated;
 }
 
 /**
- * Copies a sheet (same label) with its items and saved timers, last of the list, in one go; its project and categories
+ * Copies a sheet (same label, color and image) with its items and saved timers, last of the list, in one go; its project and categories
  * are kept even archived.
  * @param {string} id Sheet.
  * @returns {Promise<Sheet>} Copy.
@@ -244,10 +259,11 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
   refuseArchived(sheet);
   const categoryIds = sheet.categories.map((category) => category.id);
   // Its project and categories go with it, even archived (they are already its own).
-  const data = await newSheetData({ label: sheet.label, note: sheet.note, projectId: sheet.projectId, categoryIds }, { projectId: sheet.projectId, categoryIds });
+  const data = await newSheetData({ label: sheet.label, color: sheet.color, note: sheet.note, projectId: sheet.projectId, categoryIds }, { projectId: sheet.projectId, categoryIds });
   // The sheet, its saved timers and its items at once: a copy is whole or not made.
   return prisma.$transaction(async (tx) => {
-    const copy = await tx.sheet.create({ data: { ...data, position: await nextPositionIn('sheet', {}, tx), savedCountdowns: await linkedSavedCountdowns('SHEET', id, tx) } });
+    // The same image (an image may be used by several rows).
+    const copy = await tx.sheet.create({ data: { ...data, iconId: sheet.iconId, position: await nextPositionIn('sheet', {}, tx), savedCountdowns: await linkedSavedCountdowns('SHEET', id, tx) } });
     for (const item of sheet.items)
       await tx.sheetItem.create({
         data: {
@@ -274,12 +290,16 @@ export async function duplicateSheet(id: string): Promise<Sheet> {
 }
 
 /**
- * Deletes a sheet (its links to routines, events and tasks with it; the lists made of it stay).
+ * Deletes a sheet (its links to routines, events and tasks with it, its image when nothing else uses it; the lists
+ * made of it stay).
  * @param {string} id Sheet.
  * @returns {Promise<void>}
  */
 export async function deleteSheet(id: string): Promise<void> {
+  const sheet = await prisma.sheet.findUnique({ where: { id }, select: { iconId: true } });
   await deleteOrNotFound(prisma.sheet.deleteMany({ where: { id } }), 'Fiche');
+  // Its image, when nothing else uses it.
+  await deleteOrphanIcons([sheet?.iconId]);
 }
 
 /**
@@ -298,9 +318,9 @@ export async function addSheetItem(sheetId: string, input: SheetItemInput): Prom
 }
 
 /**
- * Adds products of the references to a sheet (their category and unit), last.
+ * Adds products to a sheet (their category and unit), last.
  * @param {string} sheetId Sheet.
- * @param {string[]} productIds References.
+ * @param {string[]} productIds Products.
  * @returns {Promise<number>} Items added.
  */
 export async function addSheetProducts(sheetId: string, productIds: string[]): Promise<number> {
@@ -548,6 +568,31 @@ export async function addSheetToShoppingList(listId: string, sheetId: string, mu
       byKey.set(key, created);
     }
     return parts.length;
+  });
+}
+
+/** Most sheets a new shopping list is made of. */
+const NEW_LIST_SHEETS_MAX = 50;
+
+/** Message refusing sheets on a new list whose tasks are all closed (it would be closed with them). */
+export const CLOSED_TASKS_SHEETS_MESSAGE = 'Les tâches choisies sont toutes fermées : la liste serait clôturée, les fiches ne peuvent pas y être ajoutées.';
+
+/**
+ * Creates a shopping list (`createList`): empty, with the missing products, and / or with sheets, each
+ * once, added as `addSheetToShoppingList` adds one (summed by product, or by label and unit), in the order given; all
+ * of it in one transaction (all written or none). The sheets are checked before anything is written: 50 at most, each
+ * existing and not archived; refused when the tasks chosen are all closed (the list would be closed with them).
+ * @param {{ label: string, taskIds: string[], missing: boolean, sheetIds: string[] }} input List, whether it takes the missing products, sheets.
+ * @returns {Promise<ShoppingList>} List.
+ */
+export async function createListFrom({ sheetIds, ...input }: { label: string; taskIds: string[]; missing: boolean; sheetIds: string[] }): Promise<ShoppingList> {
+  if (new Set(sheetIds).size > NEW_LIST_SHEETS_MAX) throw fieldError('sheetIds', `${NEW_LIST_SHEETS_MAX} fiches au plus.`);
+  const sheets = await activeIds(prisma.sheet, sheetIds, 'Fiche', { field: 'sheetIds' });
+  if (sheets.length && tasksClosed(await prisma.task.findMany({ where: { id: { in: input.taskIds } }, select: { closedAt: true } }))) throw fieldError('taskIds', CLOSED_TASKS_SHEETS_MESSAGE);
+  return inTransaction(async () => {
+    const list = await createList(input);
+    for (const sheetId of sheets) await addSheetToShoppingList(list.id, sheetId, 1);
+    return list;
   });
 }
 

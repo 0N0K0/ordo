@@ -28,7 +28,7 @@ const LEGACY_LABEL_COLUMNS: Readonly<Record<string, 'title' | 'name'>> = {
   sheets: 'name',
   'shopping-lists': 'name',
   'shopping-list': 'name',
-  'shopping-base-list': 'name',
+  'shopping-products': 'name',
   'work-schedules': 'name',
 };
 

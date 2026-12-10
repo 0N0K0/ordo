@@ -13,7 +13,7 @@ import { unarchived } from '../../../lib/archive';
 import { taskShoppingLists } from '../lib/shopping-format';
 
 /**
- * Shopping lists of a task: their progress and total, a new list (from the missing products of base lists),
+ * Shopping lists of a task: their progress and total, a new list (from the missing products, or sheets),
  * or an open list attached to it too (a list can be for several tasks).
  * @param {{ task: Task }} props Component props.
  * @returns {JSX.Element} Section.

@@ -1,3 +1,4 @@
+import { chosenAvatar, itemOptions, itemRenderOption } from '../../../components/items/item-look';
 import { LabeledField } from '../../../components/inputs/LabeledField';
 import { AddItemButton } from '../../../components/actions/AddItemButton';
 import { Group, Select, Text } from '@mantine/core';
@@ -8,7 +9,7 @@ import { useFieldSave } from '../../../hooks/use-field-save';
 import { useSheetLinks, useSheetMutations, useSheets, type SheetOwner } from '../api';
 import { MultiplierInput } from './MultiplierInput';
 import { RemoveButton } from '../../../components/actions/RemoveButton';
-import { unarchived, archivedIds } from '../../../lib/archive';
+import { archivedIds } from '../../../lib/archive';
 
 /** A sheet of the owner as its panel edits it: the multiplier being typed may be empty. */
 interface LinkValue {
@@ -62,10 +63,11 @@ function SheetLinksForm({ owner, links }: { owner: SheetOwner; links: LinkValue[
     commit(['links']);
   };
   // The archived sheets are not offered (those linked already stay).
-  const options = unarchived(
+  const options = itemOptions(
     sheets ?? [],
+    undefined,
     current.map((link) => link.sheetId),
-  ).map((sheet) => ({ value: sheet.id, label: sheet.label }));
+  );
   const archived = archivedIds(sheets);
   const free = options.filter((option) => !archived.has(option.value) && !current.some((link) => link.sheetId === option.value));
   return (
@@ -81,6 +83,8 @@ function SheetLinksForm({ owner, links }: { owner: SheetOwner; links: LinkValue[
             aria-label={`Fiche ${index + 1}`}
             allowDeselect={false}
             data={options.filter((option) => option.value === link.sheetId || free.includes(option))}
+            renderOption={itemRenderOption(options)}
+            leftSection={chosenAvatar(sheets ?? [], link.sheetId)}
             value={link.sheetId}
             onChange={(sheetId) => sheetId && change(current.map((other, position) => (position === index ? { ...other, sheetId } : other)))}
           />

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { SHOPPING_RENEWAL_LABELS, type ShoppingRenewal } from '@ordo/shared';
 import { ShoppingCartIcon } from '@phosphor-icons/react';
 import { booleanColumn } from '../../../components/data-table/table/boolean-column';
 import { stateColumn, type ColumnState } from '../../../components/data-table/table/state-column';
@@ -12,23 +13,29 @@ import { useCommentCounts } from '../../comments/api';
 import { commentColumn } from '../../comments/components/comment-column';
 import { useProductStock, useStockLocations } from '../../stock/api';
 import { type TaskContext, taskNumbered, useTaskContext } from '../../tasks/hooks/use-task-context';
-import { useShoppingData, type ShoppingBaseList, type ShoppingCategory, type ShoppingList, type ShoppingProduct, type ShoppingStore } from '../api';
+import { useShoppingData, type ShoppingCategory, type ShoppingList, type ShoppingProduct, type ShoppingStore } from '../api';
 import { deliveryLabel } from '../lib/delivery-format';
 import { shoppingTotal } from '../lib/export';
 import { consumableColumn } from '../lib/product-columns';
 import { itemColumns, optionalColumn } from '../lib/shopping-columns';
-import { categoriesForBaseList, leftToBuy, listClosed, listTasks, shoppingProgress } from '../lib/shopping-format';
+import { leftToBuy, listClosed, listTasks, shoppingProgress } from '../lib/shopping-format';
 import { usePeople } from './use-people';
 
 type ShoppingItem = ShoppingList['items'][number];
 
 
-/** States of « Manque » of a reference, in its column and on its state buttons: a blue cart (to buy), an empty one. */
+/** States of « Manque » of a product, in its column and on its state buttons: a blue cart (to buy), an empty one. */
 export const MISSING_STATES: YesNoStates = {
   labels: { yes: 'Manque', no: 'Pourvu' },
   icons: { yes: { icon: ShoppingCartIcon, tone: 'info', badge: true }, no: 'empty' },
-  toggleLabels: { yes: 'Marquer comme manquant (sur la prochaine liste générée)', no: 'Marquer comme pourvu' },
+  toggleLabels: { yes: 'Marquer comme manquant (sur la prochaine liste des produits en manque)', no: 'Marquer comme pourvu' },
 };
+
+/** How a product is renewed, in its column and its cell: regularly in blue, occasional in gray. */
+export const RENEWAL_STATES: ColumnState<ShoppingRenewal>[] = [
+  { id: 'REGULAR', label: SHOPPING_RENEWAL_LABELS.REGULAR, color: FEEDBACK_COLORS.info },
+  { id: 'OCCASIONAL', label: SHOPPING_RENEWAL_LABELS.OCCASIONAL, color: 'gray' },
+];
 
 /** States of a shopping list: open blue (under way), closed gray. */
 const LIST_STATES: ColumnState<'OPEN' | 'CLOSED'>[] = [
@@ -306,18 +313,16 @@ export function useShoppingItemColumns(list: ShoppingList | undefined): DataColu
 }
 
 /**
- * Columns of the table of the products of a base list: on the base list, and in the settings (no base list: every
- * category).
- * @param {ShoppingBaseList | null} baseList Base list.
- * @param {readonly ShoppingProduct[]} products Its products shown (their comments counted).
+ * Columns of the table of the products: on the page of the products, and in the settings.
+ * @param {readonly ShoppingProduct[]} products Products shown (their comments counted).
  * @returns {DataColumn<ShoppingProduct>[]} Columns.
  */
-export function useBaseListColumns(baseList: ShoppingBaseList | null, products: readonly ShoppingProduct[]): DataColumn<ShoppingProduct>[] {
+export function useProductColumns(products: readonly ShoppingProduct[]): DataColumn<ShoppingProduct>[] {
   const { data } = useShoppingData();
   const people = usePeople();
   const { data: locations } = useStockLocations();
   const places = categoryPaths(locations ?? []);
-  const categories = baseList ? categoriesForBaseList(data?.shoppingCategories ?? [], baseList.id) : (data?.shoppingCategories ?? []);
+  const categories = data?.shoppingCategories ?? [];
   const productComments = useCommentCounts(
     'SHOPPING_PRODUCT',
     products.map((product) => product.id),
@@ -337,6 +342,17 @@ export function useBaseListColumns(baseList: ShoppingBaseList | null, products: 
         sortValue: (product) => product.lastPurchasedAt ?? null,
         text: (product) => (product.lastPurchasedAt ? `${fmt.day(product.lastPurchasedAt)}${product.lastPrice !== null ? ` · ${fmt.money(product.lastPrice)}` : ''}` : ''),
         filter: { kind: 'date', value: (product) => (product.lastPurchasedAt ? parisDay(product.lastPurchasedAt) : null) },
+      },
+      stateColumn<ShoppingProduct, ShoppingRenewal>({ id: 'renewal', label: 'Renouvellement', size: 190, bulk: true, groupable: true, states: RENEWAL_STATES, value: (product) => product.renewal }),
+      {
+        id: 'stockThreshold',
+        label: 'Seuil de stock',
+        size: 120,
+        numeric: true,
+        hiddenByDefault: true,
+        sortValue: (product) => product.stockThreshold ?? null,
+        text: (product) => (product.stockThreshold === null ? '' : fmt.quantity({ quantity: product.stockThreshold, unit: product.unit })),
+        filter: { kind: 'number', value: (product) => product.stockThreshold ?? null },
       },
       booleanColumn<ShoppingProduct>({ id: 'missing', label: 'Manque', size: 90, hiddenByDefault: true, states: MISSING_STATES, groupLabels: { yes: 'Manquants', no: 'Pourvus' }, value: (product) => product.missing }),
       booleanColumn<ShoppingProduct>({ id: 'stockTracked', label: 'Suivi en stock', size: 130, bulk: true, hiddenByDefault: true, groupable: true, states: STOCK_TRACKED_STATES, groupLabels: { yes: 'Suivis en stock', no: 'Non suivis en stock' }, value: (product) => product.stockTracked }),

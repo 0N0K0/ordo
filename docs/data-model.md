@@ -197,13 +197,13 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ## Économat
 
-### Référence, produit
+### Produit
 
-- **Définition** : une **référence** regroupe les produits achetés ensemble ; un **produit** est ce qu’on achète d’habitude, marqué manquant quand il faut le racheter.
-- **Où** : `ShoppingBaseList` (liste de réglages), `ShoppingProduct` (`services/shopping/shopping.ts`).
-- **Forme** : produit : `baseListId`, `label`, `categoryId`, `storeId`, `quantity`, `unitId` (clé étrangère vers `ShoppingUnit`), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `missing`, `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
-- **Invariants** : supprimé avec sa référence (cascade).
-- **Règles** : [Achats](business-rules/supplies/shopping.md).
+- **Définition** : un **produit** est ce qu’on achète ; ceux de l’espace sont rangés par l’arbre des catégories des achats. Il est **à renouveler régulièrement** (marqué manquant quand il faut le racheter) ou **occasionnel** (jamais en manque de lui-même). Les produits achetés ensemble se regroupent dans une fiche.
+- **Où** : `ShoppingProduct` (`services/shopping/shopping.ts` ; réglages de stock : `services/shopping/stock.ts`).
+- **Forme** : `label`, `categoryId`, `storeId`, `quantity`, `unitId` (clé étrangère vers `ShoppingUnit`), `unitPrice`, `perishable`, `storageId`, `expiresAt`, `renewal` (`REGULAR`, `OCCASIONAL`), `missing`, `stockThreshold` (décimal, facultatif), `lastPurchasedAt`, `lastPrice`, suivi du stock (`stockTracked`, `consumable`, `autoStock`, `stockLocationId`).
+- **Invariants** : un produit occasionnel n’est pas manquant (contrainte `ShoppingProduct_occasional_not_missing_check`) ; un seuil de stock n’est pas négatif (`ShoppingProduct_stockThreshold_check`) ; supprimé, il laisse les éléments des listes, des fiches, des listes à cocher et les articles du stock sans produit (`SetNull`).
+- **Règles** : [Achats](business-rules/supplies/shopping.md#produits).
 
 ### Liste d’achats, élément, livraison
 
@@ -230,9 +230,9 @@ Règles de tout changement du modèle (elles sont aussi dans `CLAUDE.md`) ; un �
 
 ### Fiche, liste à cocher
 
-- **Définition** : une **fiche** rassemble des produits et éléments utilisés ensemble (une recette, une valise) ; ajoutée à une liste d’achats ou faite **liste à cocher** pour une routine, un évènement ou une tâche.
+- **Définition** : une **fiche** rassemble des produits et éléments utilisés ou achetés ensemble (une recette, une valise, les courses de la semaine) ; ajoutée à une liste d’achats ou faite **liste à cocher** pour une routine, un évènement ou une tâche.
 - **Où** : `Sheet`, `SheetItem`, `SheetLink`, `Checklist`, `ChecklistItem` (`services/shopping/sheets.ts`) ; `SheetCategory` (liste de réglages).
-- **Forme** : lien : `sheetId`, `multiplier`, une cible parmi `routineId`, `eventId`, `taskId`. Liste à cocher : une cible, `occurrenceDate` ; élément : `consumable` (oui par défaut), `checkedAt`, `sources` JSON `[{ sheetId, label, quantity }]`.
+- **Forme** : fiche : `label`, `color`, `iconId` (clé étrangère vers `Icon`, `SetNull`), `note`, `projectId`, catégories. Lien : `sheetId`, `multiplier`, une cible parmi `routineId`, `eventId`, `taskId`. Liste à cocher : une cible, `occurrenceDate` ; élément : `consumable` (oui par défaut), `checkedAt`, `sources` JSON `[{ sheetId, label, quantity }]`.
 - **Invariants** : une liste à cocher par routine (ou évènement) et occurrence, par évènement unique et par tâche (contraintes de la base, un index partiel pour l’évènement unique) ; supprimer la fiche ou la cible supprime ses liens (cascade) ; exactement une cible par lien et par liste (contraintes `SheetLink_one_target_check`, `Checklist_one_target_check`).
 - **Règles** : [Fiches](business-rules/supplies/sheets.md).
 

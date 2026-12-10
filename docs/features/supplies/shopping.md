@@ -1,16 +1,15 @@
 # Achats
 
-Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les références (produits achetés ensemble), les listes d'achats, le mode collecte, les commandes à distance et les paramètres (catégories, magasins, unités, modes de conservation). Sources : `apps/web/src/features/shopping/**`, et les liens vers le stock (`apps/web/src/features/stock/**`). Les règles appliquées par l'API sont dans [Règles des achats](../../business-rules/supplies/shopping.md).
+Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les produits, les listes d'achats, le mode collecte, les commandes à distance et les paramètres (catégories, magasins, unités, modes de conservation). Sources : `apps/web/src/features/shopping/**`, et les liens vers le stock (`apps/web/src/features/stock/**`). Les règles appliquées par l'API sont dans [Règles des achats](../../business-rules/supplies/shopping.md).
 
 ## Vocabulaire
 
 | Terme dans l'app              | Terme dans le code              | Rôle                                                                                    |
 | ----------------------------- | ------------------------------- | --------------------------------------------------------------------------------------- |
-| « Référence »                 | `ShoppingBaseList`              | Ensemble de produits achetés d'habitude (alimentation, fournitures scolaires…).         |
-| « Produit » (d'une référence) | `ShoppingProduct`               | Ce qu'on achète d'habitude ; coché « Manque » quand il faut en racheter.                |
-| « Liste »                     | `ShoppingList`                  | Liste d'achats concrète, faite à partir des produits manquants ou à la main.            |
-| « Élément »                   | `ShoppingItem`                  | Ligne d'une liste : copie d'un produit d'une référence, ou élément « hors références ». |
-| « Catégorie »                 | `ShoppingCategory`              | Classement des produits, en arbre ; peut être réservée à certaines références.          |
+| « Produit »                   | `ShoppingProduct`               | Ce qu'on achète, parmi les produits de l'espace ; « À renouveler régulièrement » (coché « Manque » quand il faut en racheter) ou « Occasionnel » (acheté quand une liste en demande). |
+| « Liste »                     | `ShoppingList`                  | Liste d'achats concrète, faite des produits en manque, de fiches ou à la main.          |
+| « Élément »                   | `ShoppingItem`                  | Ligne d'une liste : copie d'un produit, ou « autre élément ».     |
+| « Catégorie »                 | `ShoppingCategory`              | Classement des produits, en arbre.                                                        |
 | « Magasin »                   | `ShoppingStore`                 | Magasin ou fournisseur où l'on achète.                                                  |
 | « Unité »                     | `ShoppingUnit`                  | Unité de quantité (« kg », « boîte »…), désignée par les produits et éléments (renommée : partout).               |
 | « Mode de conservation »      | `ShoppingStorage`               | Comment se conserve un produit périssable (frais, congélation…).                        |
@@ -34,46 +33,35 @@ Ce que l'utilisateur peut faire dans la fonctionnalité « Achats » : les réf�
 
 En-tête « Achats », paramètres dans la barre latérale (« Paramètres des achats », voir plus bas), deux onglets (paramètre d'URL `tab`) :
 
-- « Références » (`tab=base`, par défaut) ;
+- « Produits » (`tab=products`, par défaut) : les produits de l’espace ;
 - « Listes » (`tab=lists`, adresse `SHOPPING_LISTS_PATH`).
 
-### Onglet « Références »
+### Onglet « Produits »
 
-- Un onglet par référence (paramètre d'URL `base` = id de la référence), avec son avatar (image ou initiales sur sa couleur), son nom, un badge « Archivée » le cas échéant et un badge orange du nombre de produits manquants.
-- Onglets réordonnés par glisser-déposer (ordre enregistré comme les listes de paramètres).
-- Menu de chaque onglet : « Modifier » (sauf archivée), « Archiver » / « Restaurer », « Supprimer ». Bouton « + » : « Nouvelle référence ».
-- Interrupteur « Afficher les archivées » : les références archivées sont masquées par défaut ; affichées, elles sont en lecture seule.
-- Formulaire de référence (panneau latéral « Nouvelle référence » / « Modifier la référence ») : libellé (requis, 250 caractères), image et couleur facultative (formulaire commun des paramètres). Une référence créée est sélectionnée à la fermeture.
-- Suppression : confirmation « Supprimer la référence » : « « X » sera supprimée définitivement, avec N produits et leur historique d'achat. Les listes déjà faites gardent leurs éléments. » Toast « Référence supprimée. ».
-- Aucune référence : état vide « Aucune référence : créez-en une par sorte d'achats (alimentation, fournitures scolaires, vêtements des enfants…), puis cochez ce qui manque pour générer une liste. » avec « Nouvelle référence ».
-
-### Produits d'une référence
-
-Tableau commun (`ShoppingTable`, la table de données de l'app) sous les onglets :
+Les produits de l'espace, rangés par l'arbre des catégories des achats, dans le tableau commun (`ShoppingTable`, la table de données de l'app) :
 
 - Vues créées la première fois, groupées par catégorie : « Tous », « Manquants » (filtre « Manque » vrai). Recherche « Rechercher un produit ». Sans tri : l'ordre choisi à la main, sinon les produits par libellé (texte « Sans tri : l’ordre choisi à la main (glissez les produits), sinon par libellé. »).
-- Regroupement : seulement celui de la vue, comme tout tableau (« Grouper par » des options, ou le menu d'en-tête d'une colonne) ; il se change ou se retire et s'enregistre dans la vue. « Catégorie » groupe en arbre des catégories proposées dans cette référence (« Sans catégorie » pour les produits sans) ; « Magasin », « Conservation » et « Bénéficiaires » dans l'ordre de leurs paramètres, avec « Sans magasin », « Non périssable ou sans mode », « Personne en particulier ». Un produit pour plusieurs personnes apparaît sous chacune. Les groupes sans produit ne s'affichent pas.
+- Regroupement : seulement celui de la vue, comme tout tableau (« Grouper par » des options, ou le menu d'en-tête d'une colonne) ; il se change ou se retire et s'enregistre dans la vue. « Catégorie » groupe en arbre des catégories (« Sans catégorie » pour les produits sans) ; « Magasin », « Conservation » et « Bénéficiaires » dans l'ordre de leurs paramètres, avec « Sans magasin », « Non périssable ou sans mode », « Personne en particulier » ; « Renouvellement » par « À renouveler régulièrement » / « Occasionnel ». Un produit pour plusieurs personnes apparaît sous chacune. Les groupes sans produit ne s'affichent pas.
 - Résumé de chaque groupe : « N manquants sur M ».
-- Bouton d’état en tête de ligne « Manque » (chariot blanc sur rond bleu « Manque », rond gris vide « Pourvu » ; la colonne, en lecture seule, montre les mêmes en carré) : un clic marque manquant ou non (infobulle « Marquer comme manquant (sur la prochaine liste générée) » / « Marquer comme pourvu »). Modifiable en lot (sélection de cellules). « Suivi en stock », « Consommable » et « Ajout auto au stock » (colonnes masquées) sont aussi des boutons d’état.
-- Colonnes (affichables, triables, filtrables, groupables, exportables comme toute table) : « Libellé » (modifiable sur place, description en gris dessous), « Catégorie », « Magasin », « Quantité », « Unité », « Prix unitaire estimé » (total en pied), « Conservation » (« Non périssable », « Périssable » ou un mode), « Date de péremption » (rouge une fois dépassée), « Bénéficiaires », « Lien vers le produit », commentaires, « Dernier achat » (date · prix), et masquées par défaut : « Manque » (oui / non « Manquants » / « Pourvus » : triangle orange, coche bleue), « Suivi en stock » (« Suivis en stock » / « Non suivis en stock »), « Consommable » (« Consommable » / « Permanent »), « Ajout auto au stock » (« Ajoutés automatiquement au stock » / « Non ajoutés automatiquement au stock » ; modifiable seulement si le produit est suivi en stock), « Emplacement en stock ».
+- Bouton d’état en tête de ligne « Manque » (chariot blanc sur rond bleu « Manque », rond gris vide « Pourvu » ; la colonne, en lecture seule, montre les mêmes en carré) : un clic marque manquant ou non (infobulle « Marquer comme manquant (sur la prochaine liste des produits en manque) » / « Marquer comme pourvu »). Modifiable en lot (sélection de cellules). Un produit occasionnel n'a pas ce bouton (cellule vide) et est laissé de côté par une modification en lot. « Suivi en stock », « Consommable » et « Ajout auto au stock » (colonnes masquées) sont aussi des boutons d’état.
+- Colonnes (affichables, triables, filtrables, groupables, exportables comme toute table) : « Libellé » (modifiable sur place, description en gris dessous), « Catégorie », « Magasin », « Quantité », « Unité », « Prix unitaire estimé » (total en pied), « Conservation » (« Non périssable », « Périssable » ou un mode), « Date de péremption » (rouge une fois dépassée), « Bénéficiaires », « Lien vers le produit », commentaires, « Dernier achat » (date · prix), « Renouvellement » (pastille centrée « À renouveler régulièrement » en bleu / « Occasionnel » en gris, changée sur place par un choix, en lot aussi), et masquées par défaut : « Seuil de stock » (nombre, avec l'unité du produit, modifiable sur place ; vide : aucun), « Manque » (oui / non « Manquants » / « Pourvus »), « Suivi en stock » (« Suivis en stock » / « Non suivis en stock »), « Consommable » (« Consommable » / « Permanent »), « Ajout auto au stock » (« Ajoutés automatiquement au stock » / « Non ajoutés automatiquement au stock » ; modifiable seulement si le produit est suivi en stock), « Emplacement en stock ».
 - Toutes les cellules sont modifiables sur place et en lot ; groupé par catégorie, magasin, conservation ou bénéficiaires, glisser une ligne sur un autre groupe (l'en-tête ou une ligne d'un groupe affiché) change sa catégorie, son magasin, son mode de conservation ou sa personne. Les groupes vides n'apparaissent pas pendant le glisser : pour mettre un produit dans une catégorie (un magasin…) qui n'a encore rien, on change sa cellule « Catégorie » (ou le champ du formulaire). Groupé par une autre colonne, le glisser ne change pas de valeur. Quand la vue n'a pas de tri, glisser une ligne la place aussi à la main (dans son groupe, dans un autre ou sans regroupement) : cet ordre est enregistré dans la vue (`manualOrder`, comme les tableaux sans enregistrement propre ; les produits et éléments n'ont pas de mutation d'ordre côté API).
-- Ligne d'ajout au bout de chaque groupe et du tableau (non groupé, ou groupé en arbre sans groupe « Sans catégorie » affiché) : taper un nom puis Entrée crée un produit coché « Manque », dans ce groupe quand le tableau est groupé par catégorie, magasin, conservation ou bénéficiaires.
-- Boutons : « Afficher les archivés », « Déplacer des produits » (vers une autre référence), « Nouveau produit », « Générer une liste (N) » (N = produits manquants non archivés ; ouvre « Nouvelle liste » avec cette référence cochée).
-- Actions d'une ligne : « Modifier » (formulaire), « Déplacer vers une autre référence… », « Archiver » / « Restaurer », « Retirer » (confirmation « Retirer le produit » : « « X » sera retiré de la référence, avec son historique d'achat. Les listes déjà faites le gardent. »).
-- Actions de la sélection : « Déplacer vers une autre référence… », « Retirer » (confirmation « Retirer les produits »), « Archiver ».
+- Ligne d'ajout au bout de chaque groupe et du tableau (non groupé, ou groupé en arbre sans groupe « Sans catégorie » affiché) : taper un nom puis Entrée crée un produit à renouveler régulièrement, coché « Manque », dans ce groupe quand le tableau est groupé par catégorie, magasin, conservation ou bénéficiaires.
+- Boutons : « Afficher les archivés », « Nouveau produit », « Générer une liste (N) » (N = produits en manque non archivés ; ouvre « Nouvelle liste » avec « Reprendre les produits en manque » coché).
+- Actions d'une ligne : « Modifier » (formulaire), « Archiver » / « Restaurer », « Supprimer » (confirmation « Supprimer le produit » : « « X » sera supprimé définitivement, avec son historique d’achat. Les listes et les fiches déjà faites gardent leurs éléments. », toast « Produit supprimé. »).
+- Actions de la sélection : « Supprimer » (confirmation « Supprimer les produits »), « Archiver ».
 - Sous le tableau, quand des produits manquent : « Cocher un produit comme acheté sur une liste le retire des manquants. » et « Tout décocher » (plus aucun manquant).
-- Référence archivée : tout est en lecture seule. Produit archivé : ligne grisée en lecture seule, badge « Archivé », absent des listes générées.
-- Référence vide : « « X » est vide : ajoutez-y ce que vous achetez d'habitude. ».
+- Produit archivé : ligne grisée en lecture seule, badge « Archivé », absent des listes faites des produits en manque et des choix (listes, fiches, stock) ; il reste supprimable.
+- Aucun produit : « Aucun produit : ajoutez ce que vous achetez, rangé par catégorie. » ; tous les produits archivés et masqués : « Aucun produit affiché : les produits archivés sont masqués. ».
 
 ### Formulaire d'un produit ou d'un élément
 
-Panneau latéral « Nouveau produit » / « Modifier le produit » / « Élément hors références » / « Modifier l'élément » (`ShoppingForm`) :
+Panneau latéral « Nouveau produit » / « Modifier le produit » / « Autre élément » / « Modifier l'élément » (`ShoppingForm`) :
 
 | Champ                    | Règle                                                                                                           |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | « Label »                | Requis, 250 caractères.                                                                                         |
-| « Référence »            | Produit seulement, requis (« La référence est requise. »).                                                     |
-| « Catégorie »            | Arbre des catégories (celles de la référence pour un produit) ; taper un nom absent crée la catégorie.          |
+| « Catégorie »            | Arbre des catégories ; taper un nom absent crée la catégorie.                                                   |
 | « Magasin »              | Facultatif ; taper un nom absent crée le magasin.                                                               |
 | « Quantité »             | ≥ 0, facultative.                                                                                               |
 | « Unité »                | Une unité des paramètres ; taper une unité absente l'ajoute aux paramètres.                                     |
@@ -82,13 +70,11 @@ Panneau latéral « Nouveau produit » / « Modifier le produit » / « Élémen
 | « Bénéficiaires »        | Contributeurs et relations ; sert à la répartition d'un mouvement de trésorerie qui paie la liste.              |
 | « Lien vers le produit » | URL http ou https.                                                                                              |
 | « Description »          | Markdown, 65 536 caractères.                                                                                    |
-| « Manque »               | Produit seulement ; coché par défaut pour un nouveau produit (« Il sera mis sur la prochaine liste générée. »). |
+| « Renouvellement »       | Produit seulement : « À renouveler régulièrement » (par défaut) ou « Occasionnel » (« Un produit occasionnel (acheté quand une liste en demande) n’est jamais en manque de lui-même. ») ; rendu occasionnel, il n'est plus en manque. |
+| « Seuil de stock »       | Produit seulement ; ≥ 0, facultatif (« Quantité en stock, tous emplacements confondus, sous laquelle il manque (vide : 0). »). |
+| « Manque »               | Produit à renouveler régulièrement seulement (masqué pour un produit occasionnel) ; coché par défaut pour un nouveau produit (« Il sera mis sur la prochaine liste faite des produits en manque. »). |
 
-Un élément venu de fiches affiche « Vient de la fiche … » avec leur part. Les commentaires du produit ou de l'élément s'affichent sous le formulaire. Un nouveau produit ou élément : bouton « Ajouter », toast « Ajouté. ». Un produit ou un élément existant s'enregistre champ par champ : chaque champ dès qu'il change (« Label », « Quantité », « Prix unitaire estimé », « Lien vers le produit » et « Description » en les quittant), sans bouton « Enregistrer » ; « Enregistrement… » puis « Enregistré » en haut du panneau ; un champ invalide garde son erreur dessous et n'est pas enregistré, un échec le remet comme il était, dans un toast d'erreur ; un champ changé ailleurs (une cellule, un autre onglet) est repris, sauf pendant sa saisie. Un produit archivé s'ouvre en lecture seule, comme un élément d'une liste close ou archivée (action « Voir », panneau « Élément », commentaires en lecture seule) ; un produit d'une référence reste modifiable.
-
-### Déplacer des produits
-
-Panneau « Déplacer vers une autre référence » : « Produits » (multi-sélection, requis), « Vers la référence » (requis ; « Ils y passent après ses produits ; une catégorie qu'elle ne propose pas leur est retirée. »). Toast « N produits déplacés vers « X ». ».
+Un élément venu de fiches affiche « Vient de la fiche … » avec leur part. Les commentaires du produit ou de l'élément s'affichent sous le formulaire. Un nouveau produit ou élément : bouton « Ajouter », toast « Ajouté. ». Un produit ou un élément existant s'enregistre champ par champ : chaque champ dès qu'il change (« Label », « Quantité », « Prix unitaire estimé », « Seuil de stock », « Lien vers le produit » et « Description » en les quittant), sans bouton « Enregistrer » ; « Enregistrement… » puis « Enregistré » en haut du panneau ; un champ invalide garde son erreur dessous et n'est pas enregistré, un échec le remet comme il était, dans un toast d'erreur ; un champ changé ailleurs (une cellule, un autre onglet) est repris, sauf pendant sa saisie. Un produit archivé s'ouvre en lecture seule, comme un élément d'une liste close ou archivée (action « Voir », panneau « Élément », commentaires en lecture seule).
 
 ### Onglet « Listes »
 
@@ -99,7 +85,7 @@ Table des listes (`ListsPanel`) :
 - Une liste close ou archivée est en lecture seule.
 - Boutons : « Afficher les archivées », « Nouvelle liste ».
 - Menu de chaque ligne : les actions de la liste (voir « Actions d'une liste »).
-- Sélection : « Dupliquer », « Clôturer » (ou « Rouvrir » si toutes sont closes à la main), « Archiver », « Supprimer » (confirmation : « N listes et leurs éléments seront supprimés définitivement. Les références et la répartition d'un mouvement rattaché ne changent pas. »). Aucune copie ni clôture si une liste archivée est sélectionnée.
+- Sélection : « Dupliquer », « Clôturer » (ou « Rouvrir » si toutes sont closes à la main), « Archiver », « Supprimer » (confirmation : « N listes et leurs éléments seront supprimés définitivement. Les produits et la répartition d'un mouvement rattaché ne changent pas. »). Aucune copie ni clôture si une liste archivée est sélectionnée.
 - Vide : « Aucune liste pour le moment. » (sur un projet : « Aucune liste : une liste rattachée à une tâche du projet s'affiche ici. »).
 
 ### Nouvelle liste
@@ -108,8 +94,9 @@ Panneau « Nouvelle liste » (`NewListForm`) :
 
 - « Libellé » (requis, 250 caractères ; proposé « Achats du … » ou « Consommables du … »).
 - « Tâches » (multi-sélection des tâches ouvertes ; requis depuis un projet : « Choisissez une tâche du projet : la liste y apparaît par ses tâches. »).
-- « Reprendre les produits manquants de » : une case par référence non archivée, « X (N manquants) », désactivée sans manquant.
-- « D'autres produits des références pourront être ajoutés ensuite. »
+- « Reprendre les produits en manque (N produits) » : une case, désactivée sans produit en manque (non archivé) ; cochée d'avance depuis « Générer une liste » de l’onglet « Produits ».
+- « Fiches » (multi-sélection des fiches non archivées, chacune avec son avatar, « Leurs éléments s’ajoutent une fois chacune, quantités additionnées par produit. ») : chaque fiche est ajoutée une fois, comme « Depuis une fiche… ».
+- « D'autres produits pourront être ajoutés ensuite. »
 - « Créer » : toast « Liste créée. » puis ouverture de la liste.
 
 ## Page d'une liste (`/shopping/:id`)
@@ -121,38 +108,38 @@ Panneau « Nouvelle liste » (`NewListForm`) :
 
 ### Tableau des éléments
 
-Même tableau que les références (`ShoppingTable`), avec :
+Même tableau que les produits (`ShoppingTable`), avec :
 
-- Vues créées la première fois, groupées par catégorie : « Tout », « À acheter » (filtre « Acheté » faux). Recherche « Rechercher un produit ». Sans tri : l'ordre choisi à la main, sinon celui de la liste (texte « Sans tri : l’ordre choisi à la main (glissez les éléments), sinon celui de la liste. »). Regroupement, glisser-déposer et ordre manuel de la vue, comme les références.
+- Vues créées la première fois, groupées par catégorie : « Tout », « À acheter » (filtre « Acheté » faux). Recherche « Rechercher un produit ». Sans tri : l'ordre choisi à la main, sinon celui de la liste (texte « Sans tri : l’ordre choisi à la main (glissez les éléments), sinon celui de la liste. »). Regroupement, glisser-déposer et ordre manuel de la vue, comme les produits.
 - Bouton d’état en tête « Acheté » (rond gris vide « À acheter », rond vert coché « Acheté » ; la colonne « Acheté » en lecture seule : les mêmes en carré) : infobulle « Marquer comme acheté » / « Marquer comme à acheter ». Une ligne achetée est barrée. En lot aussi.
 - Une fois des éléments cochés achetés, si certains sont des produits suivis en stock sans ajout automatique, le panneau « Ajouter au stock » s'ouvre (voir [Inventaire](stock.md)).
-- Colonnes en plus de celles des produits : « Facultatif » (acheté si possible, la liste est faite sans ; bouton d’état « Facultatif » / « Obligatoire » : coche bleue, triangle orange), « Acheté » (masquée ; « Acheté » / « À acheter »), « En stock » (quantité en stock de la référence), « Livraison » (visible pour une commande à distance, modifiable : choix d'une livraison), « Fiches » (fiches d'origine, avec leur part : « Gâteau · 1,5 »), commentaires.
-- Badge « hors liste » sur un élément qui ne vient d'aucune référence.
+- Colonnes en plus de celles des produits : « Facultatif » (acheté si possible, la liste est faite sans ; bouton d’état « Facultatif » / « Obligatoire » : coche bleue, triangle orange), « Acheté » (masquée ; « Acheté » / « À acheter »), « En stock » (quantité en stock du produit), « Livraison » (visible pour une commande à distance, modifiable : choix d'une livraison), « Fiches » (fiches d'origine, avec leur part : « Gâteau · 1,5 »), commentaires.
+- Badge « hors liste » sur un élément qui ne vient pas d’un produit.
 - Résumé de groupe : « achetés / total ».
-- Ligne d'ajout : un menu propose « Depuis les références… » (s'il y a des références) ou « Hors références » (saisie d'un nom).
-- Liste vide : « La liste est vide : ajoutez des produits des références ou d'autres éléments. ».
+- Ligne d'ajout : un menu propose « Depuis les produits… » (s'il y a des produits non archivés) ou « Autre élément » (saisie d'un nom).
+- Liste vide : « La liste est vide : ajoutez des produits ou d'autres éléments. ».
 - Total en bas : « Total estimé : X ».
 - Commentaires de la liste en bas de page (lecture seule si archivée).
 
 ### Boutons de la barre
 
-- « Ajouter un produit » (si la liste n'est pas close) : « Depuis les références… » (désactivé sans référence), « Hors références… », « Depuis une fiche… » (panneau « Ajouter une fiche » : ajoute ou retire une fiche, avec un multiplicateur).
+- « Ajouter un produit » (si la liste n'est pas close) : « Depuis les produits… » (désactivé sans produit non archivé), « Autre élément… », « Depuis une fiche… » (panneau « Ajouter une fiche » : ajoute ou retire une fiche, avec un multiplicateur).
 - « Commande à distance » ou « Commande · N livraisons en cours » (désactivé si archivée).
 - « Mode collecte » (désactivé si vide ou archivée).
 - Menu des actions de la liste.
 
-### Ajouter des produits des références
+### Ajouter des produits
 
-Panneau « Ajouter des produits des références » (`ProductPicker`) : recherche, filtre par référence (« Toutes les références »), « Manquants seulement », « Tout cocher » / « Tout décocher », produits groupés par référence avec le chemin de leur catégorie et les badges « manque » et « déjà dans la liste » (cochés et verrouillés). « Ajouter (N) » : toast « N produits ajoutés. ». Références et produits archivés non proposés.
+Panneau « Ajouter des produits » (`ProductPicker`) : recherche, « Manquants seulement », « Tout cocher » / « Tout décocher », produits par libellé avec le chemin de leur catégorie et les badges « manque » et « déjà dans la liste » (cochés et verrouillés). « Ajouter (N) » : toast « N produits ajoutés. ». Produits archivés non proposés ; sans produit : « Aucun produit. ».
 
 ### Actions d'un élément
 
 - « Modifier » (panneau de l'élément, liste non close) ; liste close ou archivée : « Voir » (même panneau, en lecture seule).
-- « Ajouter à « Référence » » pour chaque référence (élément hors références, liste non close) : crée le produit dans la référence et lie l'élément. Toast « Ajouté à « X ». ».
+- « Ajouter aux produits » (autre élément (pas un produit), liste non close) : crée le produit (à renouveler régulièrement) et lie l'élément. Toast « Ajouté aux produits. ».
 - « Ajouter avec une autre date » (élément périssable) : ajoute la même ligne, non achetée, sans date (« Le même produit, acheté avec une autre date de péremption »). Toast « Ligne ajoutée : indiquez sa date. ».
 - « Ajouter au stock… » : panneau « Ajouter au stock » (absent sur une liste archivée).
-- « Retirer de la liste », toujours confirmé (« Retirer l’élément ») : un élément venu d'une référence, « « X » sera retiré de la liste, avec ce qui y est noté (achat, prix, date de péremption, livraison, fiches d’où il vient) ; il reste dans sa référence. » ; sinon « « X » n'est dans aucune référence : il sera supprimé définitivement. ». Toast « 1 élément retiré. ».
-- Sélection : « Ajouter au stock… » (sauf liste archivée), « Retirer de la liste » (confirmation « Retirer les éléments » : « 3 éléments seront retirés de la liste, avec ce qui y est noté (…) ; ceux qui ne sont dans aucune référence seront supprimés définitivement. »).
+- « Retirer de la liste », toujours confirmé (« Retirer l’élément ») : un élément venu d’un produit, « « X » sera retiré de la liste, avec ce qui y est noté (achat, prix, date de péremption, livraison, fiches d’où il vient) ; il reste parmi les produits. » ; sinon « « X » n’est pas un produit : il sera supprimé définitivement. ». Toast « 1 élément retiré. ».
+- Sélection : « Ajouter au stock… » (sauf liste archivée), « Retirer de la liste » (confirmation « Retirer les éléments » : « 3 éléments seront retirés de la liste, avec ce qui y est noté (…) ; ceux qui ne sont pas des produits seront supprimés définitivement. »).
 
 ### Actions d'une liste
 
@@ -165,7 +152,7 @@ Menu de la liste (page et table des listes, `ListActionsMenu`) :
 - « Exporter en PDF » : colonnes « Acheté » (« Oui » pour un élément acheté, vide sinon : plus lisible sur papier), « Produit », « Quantité », « Bénéficiaires », « Note », « Prix estimé » ; sous-titre « Total estimé : X ». Groupé comme la liste est affichée sur sa page quand sa vue est groupée par catégorie, magasin, conservation ou bénéficiaires ; sinon (et depuis la table des listes) par catégorie.
 - « Clôturer » / « Rouvrir » (« Liste clôturée. » / « Liste rouverte. »). Une liste close avec ses tâches ne se rouvre pas d'ici : « Les tâches de la liste sont fermées : rouvrez-en une pour rouvrir la liste. ».
 - « Archiver » / « Restaurer ».
-- « Supprimer » : confirmation « Supprimer la liste » (« « X » et ses N éléments seront supprimés définitivement. Les références et la répartition d'un mouvement rattaché ne changent pas. »). Toast « Liste supprimée. », retour aux listes.
+- « Supprimer » : confirmation « Supprimer la liste » (« « X » et ses N éléments seront supprimés définitivement. Les produits et la répartition d'un mouvement rattaché ne changent pas. »). Toast « Liste supprimée. », retour aux listes.
 - Liste archivée : seulement les exports, « Restaurer » et « Supprimer ».
 
 ### États d'une liste
@@ -201,16 +188,16 @@ Panneau « Commande à distance » (`OrderPanel`) :
 
 Barre latérale « Paramètres des achats » (pages `/shopping` et `/shopping/:id`, et paramètres d’un projet depuis son onglet « Achats » ; les catégories et les unités aussi dans les paramètres des fiches et de l’inventaire) :
 
-- « Catégories » : arbre ; glisser une catégorie sur une autre pour l'y ranger ; une sous-catégorie sans couleur prend celle de sa parente ; champ « Références » (aucune : toutes ; une sous-catégorie sans liste prend celles de sa parente) ; badges des références de chaque catégorie ; nombre de lignes qui l'utilisent, partout (produits, listes d’achats, stock, fiches, listes à cocher), comme les unités.
+- « Catégories » : arbre, qui range les produits ; glisser une catégorie sur une autre pour l'y ranger ; une sous-catégorie sans couleur prend celle de sa parente ; nombre de lignes qui l'utilisent, partout (produits, listes d’achats, stock, fiches, listes à cocher), comme les unités.
 - « Magasins » : nom, couleur, image ; usage en nombre de produits et éléments.
 - « Unités » : nom et image, sans couleur ; usage en nombre d’éléments qui l’ont, partout (produits, listes d’achats, stock, fiches, listes à cocher) ; « Renommer une unité la renomme partout : achats, stock, fiches et listes à cocher. » ; un nouvel espace commence avec « pièce », « kg », « g », « L », « cl », « boîte », « paquet », « bouteille », « sachet », « lot », « rouleau », « carton », « paire ».
 - « Modes de conservation » : « Comment se conservent les produits périssables : frais, congélation, à l'abri de la lumière… ».
 - Chaque liste : ajout, modification, archivage, suppression, ordre manuel (voir [Paramètres](../cross-cutting/settings.md)).
-- En dernier, « Colonnes des nouvelles vues » des tableaux « Références », « Listes » et « Une liste » : colonnes et ordre avec lesquels démarrent leurs nouvelles vues ([Colonnes des nouvelles vues](../cross-cutting/settings.md#colonnes-des-nouvelles-vues)).
+- En dernier, « Colonnes des nouvelles vues » des tableaux « Produits », « Listes » et « Une liste » : colonnes et ordre avec lesquels démarrent leurs nouvelles vues ([Colonnes des nouvelles vues](../cross-cutting/settings.md#colonnes-des-nouvelles-vues)).
 
 ## Ce qui se passe automatiquement
 
-- Cocher un élément acheté : son produit n'est plus « Manque », sa date et son prix de dernier achat sont mis à jour ; décoché, il manque à nouveau.
+- Cocher un élément acheté : son produit n'est plus « Manque », sa date et son prix de dernier achat sont mis à jour ; décoché, il manque à nouveau (s'il est à renouveler régulièrement ; un produit occasionnel ne manque jamais de lui-même).
 - Produit suivi en stock avec « Ajout auto au stock » : l'achat entre dans le stock sans question (et en sort si on décoche ; ce qui a été ajouté par « Ajouter au stock » y reste).
 - Liste dont toutes les tâches sont fermées : affichée « Clôturée ».
 

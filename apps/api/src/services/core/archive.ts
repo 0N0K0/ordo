@@ -93,10 +93,10 @@ export const archivedOnTheirOwn = (ids: string[], archivedAt: Date | null) => ({
 
 /**
  * Elements of the generic mutation read only through their parent while it is archived, and their relation to it: an
- * event of an archived calendar, a dashboard, milestone or sprint of an archived project, a product of an archived base
- * list. They are neither archived nor restored then.
+ * event of an archived calendar, a dashboard, milestone or sprint of an archived project. They are neither archived nor
+ * restored then.
  */
-const LOCKED_BY: Partial<Record<ArchivableKind, string>> = { CALENDAR_EVENT: 'calendar', DASHBOARD: 'project', MILESTONE: 'project', SPRINT: 'project', SHOPPING_PRODUCT: 'baseList' };
+const LOCKED_BY: Partial<Record<ArchivableKind, string>> = { CALENDAR_EVENT: 'calendar', DASHBOARD: 'project', MILESTONE: 'project', SPRINT: 'project' };
 
 /** Elements by kind. */
 export type ArchiveTargets = Partial<Record<ArchivableKind, readonly string[]>>;
@@ -215,18 +215,18 @@ export async function assertNoneArchived(target: ArchivableKind | ArchivableMode
   throw archivedError(options.field);
 }
 
-/** Model delegate able to count records (`prisma.shoppingProduct`, `prisma.calendarEvent`…). */
+/** Model delegate able to count records (`prisma.calendarEvent`, `prisma.milestone`…). */
 interface CountDelegate {
   count(args: { where: Record<string, unknown> }): PromiseLike<number>;
 }
 
 /**
- * Refuses elements read only through their archived parent (BAD_USER_INPUT « Élément archivé… »): a product of an
- * archived base list, an event of an archived calendar. Those in `keep` stay valid; empty values are skipped, a
+ * Refuses elements read only through their archived parent (BAD_USER_INPUT « Élément archivé… »): an event of an
+ * archived calendar, a milestone of an archived project. Those in `keep` stay valid; empty values are skipped, a
  * missing element is not checked (its own lookup tells it).
- * @param {CountDelegate} model Model delegate of the elements (`prisma.shoppingProduct`…).
+ * @param {CountDelegate} model Model delegate of the elements (`prisma.calendarEvent`…).
  * @param {readonly (string | null | undefined)[] | null | undefined} ids Elements. Optional.
- * @param {string} parent Relation to their parent (« baseList », « calendar »).
+ * @param {string} parent Relation to their parent (« calendar », « project »).
  * @param {ChosenOptions} [options] Elements kept and field of the error. Optional.
  * @returns {Promise<void>}
  */

@@ -171,7 +171,7 @@ function useListActions(list: ShoppingList, grouping: ShoppingGrouping, onDelete
     onClick: () =>
       confirmDestructive({
         title: 'Supprimer la liste',
-        risks: `${list.items.length ? `« ${list.label} » et ${countWith(list.items.length, 'élément', ['son', 'ses'])} seront supprimés` : `La liste « ${list.label} » sera supprimée`} définitivement. Les références et la répartition d’un mouvement rattaché ne changent pas.`,
+        risks: `${list.items.length ? `« ${list.label} » et ${countWith(list.items.length, 'élément', ['son', 'ses'])} seront supprimés` : `La liste « ${list.label} » sera supprimée`} définitivement. Les produits et la répartition d’un mouvement rattaché ne changent pas.`,
         run: () => mutations.deleteList.mutateAsync({ id: list.id }).then(() => onDeleted?.()),
         done: 'Liste supprimée.',
       }),

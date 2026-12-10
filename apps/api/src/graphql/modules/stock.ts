@@ -27,7 +27,7 @@ builder.prismaObject('StockLot', {
 });
 
 builder.prismaObject('StockItem', {
-  description: 'Item of the stock: a reference followed in stock, or an item of its own; its quantity is that of its lots.',
+  description: 'Item of the stock: a product of the workspace followed in stock, or an item of its own; its quantity is that of its lots.',
   fields: (t) => ({
     id: t.exposeID('id'),
     productId: t.exposeID('productId', { nullable: true }),
@@ -50,7 +50,7 @@ builder.prismaObject('StockItem', {
     memberIds: t.idList(relationIds('members')),
     relationIds: t.idList(relationIds('relations')),
     consumable: t.boolean({
-      description: 'Used up: that of its reference (an item of its own is).',
+      description: 'Used up: that of its product (an item of its own is).',
       select: { product: { select: { consumable: true } } },
       resolve: (item) => item.product?.consumable ?? true,
     }),
@@ -118,7 +118,7 @@ builder.prismaObject('ShoppingDelivery', {
   }),
 });
 
-/** Quantity in stock of a reference. */
+/** Quantity in stock of a product. */
 const ProductStockRef = builder.objectRef<{ productId: string; quantity: number }>('ProductStock').implement({
   fields: (t) => ({ productId: t.exposeID('productId'), quantity: t.exposeFloat('quantity') }),
 });
@@ -135,7 +135,7 @@ const ItemInput = builder.inputType('StockItemInput', {
   }),
 });
 const ItemPatch = builder.inputType('StockItemPatch', {
-  description: 'Changes of an item of the stock (omitted fields unchanged; a null reference, category, unit, place or note: none).',
+  description: 'Changes of an item of the stock (omitted fields unchanged; a null product, category, unit, place or note: none).',
   fields: (t) => ({
     productId: t.id(),
     label: t.string(),
@@ -163,7 +163,7 @@ const CountInput = builder.inputType('StockCountInput', {
   fields: (t) => ({ locationId: t.id(), note: t.string(), lines: t.field({ type: [CountLineInput], required: true }) }),
 });
 const ProductStockPatch = builder.inputType('ProductStockPatch', {
-  description: 'Changes of the stock settings of a reference (omitted fields unchanged; a null place: none).',
+  description: 'Changes of the stock settings of a product (omitted fields unchanged; a null place: none).',
   fields: (t) => ({ stockTracked: t.boolean(), consumable: t.boolean(), autoStock: t.boolean(), stockLocationId: t.id() }),
 });
 
@@ -254,7 +254,7 @@ builder.queryFields((t) => ({
   }),
   productStock: t.field({
     type: [ProductStockRef],
-    description: 'Quantities in stock of the references (for the shopping lists).',
+    description: 'Quantities in stock of the products (for the shopping lists).',
     resolve: () => stock.stockByProduct(),
   }),
 }));
@@ -322,7 +322,7 @@ builder.mutationFields((t) => ({
       ).id,
   }),
   setProductStock: t.boolean({
-    description: 'Changes some stock settings of a reference, checked as all of them.',
+    description: 'Changes some stock settings of a product, checked as all of them.',
     args: { id: t.arg.id({ required: true }), input: t.arg({ type: ProductStockPatch, required: true }) },
     resolve: (_root, { id, input }) => {
       const changes = patchOf(input, ['stockLocationId']);

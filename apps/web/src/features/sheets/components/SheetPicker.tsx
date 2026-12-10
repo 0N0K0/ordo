@@ -1,3 +1,4 @@
+import { itemSelectProps } from '../../../components/items/item-look';
 import { Group, Select, Stack, Text } from '@mantine/core';
 import { newSheetMultiplierSchema } from '@ordo/shared';
 import { LabeledField } from '../../../components/inputs/LabeledField';
@@ -43,7 +44,7 @@ export function SheetPicker({ onAdd, present = [], onRemove, onDone }: SheetPick
           label="Fiche"
           placeholder={sheets?.length ? 'Choisir une fiche' : 'Aucune fiche'}
           searchable
-          data={(sheets ?? []).map((sheet) => ({ value: sheet.id, label: sheet.label }))}
+          {...itemSelectProps(sheets ?? [], sheetId)}
           value={sheetId}
           onChange={setSheetId}
           style={{ flex: 1 }}

@@ -6,12 +6,14 @@ Règles des fiches (listes d'éléments réutilisables), de leurs catégories, d
 
 | Table           | Rôle                                                                                                                                                                                              |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Sheet`         | Fiche : libellé, note, projet (sinon fiche de l'espace), catégories, ordre, archivage.                                                                                                            |
-| `SheetItem`     | Élément : produit des références ou libellé propre, catégorie des achats, quantité, unité, note, consommable, magasin, lien, périssable et conservation, bénéficiaires, facultatif, commentaires. |
+| `Sheet`         | Fiche : libellé, couleur et image (son avatar), note, projet (sinon fiche de l'espace), catégories, ordre, archivage.                                                                                                            |
+| `SheetItem`     | Élément : produit ou libellé propre, catégorie des achats, quantité, unité, note, consommable, magasin, lien, périssable et conservation, bénéficiaires, facultatif, commentaires. |
 | `SheetCategory` | Catégorie de fiches (liste plate, libellé et couleur).                                                                                                                                            |
 | `SheetLink`     | Fiche attachée à une routine, un évènement ou une tâche, avec un multiplicateur.                                                                                                                  |
 | `Checklist`     | Liste à cocher d'une occurrence de routine ou d'évènement (`occurrenceDate`), ou d'une tâche.                                                                                                     |
 | `ChecklistItem` | Élément d'une liste à cocher : produit ou libellé, catégorie, quantité, unité, note, sources, consommable, `checkedAt`.                                                                           |
+
+Une fiche sert aussi à regrouper des produits achetés ensemble (« Courses de la semaine ») : choisie à la création d’une liste d’achats ([Création](shopping.md#création)) ou ajoutée ensuite.
 
 Une fiche « consommable » (recette) est consommée quand elle sert ; un élément non consommable (valise) revient. Un élément est consommable par défaut (schéma, GraphQL et base, élément ajouté à la main dans une liste à cocher compris) ; dans une liste à cocher, une ligne faite depuis les fiches l'est si l'une de ses parts l'est.
 
@@ -24,6 +26,7 @@ Fiche (`sheetSchema`) :
 | Champ         | Règle et message                                                                                            |
 | ------------- | ----------------------------------------------------------------------------------------------------------- |
 | `label`       | Requis (« Le libellé est requis. »), 250 caractères au plus (`TEXT_MAX`).                      |
+| `color`       | Couleur `#rrggbb` facultative (« Couleur invalide (format #rrggbb). ») ; vide enregistrée `null`. L'image (JPG, PNG, WebP ou SVG, 1 Mo au plus) est donnée à part : remplacée ou retirée ; une image que plus rien n'utilise est supprimée (`resolveIconUpdate`, `deleteOrphanIcons`). |
 | `note`        | Texte multiligne, 4 000 caractères au plus (« 4 000 caractères maximum. ») ; vide enregistrée `null`.       |
 | `projectId`   | Projet actif (« Projet ») ; un projet archivé déjà en place est accepté.                                    |
 | `categoryIds` | 50 au plus ; doublons retirés ; existantes et non archivées, sauf celles déjà sur la fiche (« Catégorie »). |
@@ -33,7 +36,7 @@ Fiche (`sheetSchema`) :
 | Champ                      | Règle et message                                                                                                       |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `label`                    | Requis, 250 caractères au plus.                                                                                        |
-| `productId`, `categoryId`  | Doivent exister (« Produit », « Catégorie ») ; non archivés (un produit d’une référence archivée l’est avec elle), sauf ceux déjà sur l'élément. |
+| `productId`, `categoryId`  | Doivent exister (« Produit », « Catégorie ») ; non archivés, sauf ceux déjà sur l'élément. |
 | `quantity`                 | Nombre (« Nombre attendu. »), ≥ 0 (« Quantité positive attendue. »), ≤ 999 999 (« Quantité trop grande. »), ou `null`. |
 | `unitId`                   | Une unité de l'espace (`unitIdSchema` ; « Unité introuvable. » sinon), vide = `null` ; unité archivée refusée si nouvelle. |
 | `note`                     | Markdown, 65 536 caractères au plus (`itemNoteSchema`), vide = `null`.                                                 |
@@ -53,11 +56,11 @@ Multiplicateur (`sheetMultiplierSchema`) : strictement positif (« Multiplicateu
 Source : `createSheet`, `updateSheet`, `duplicateSheet`, `deleteSheet`.
 
 - Créée en dernière de la liste ; ses éléments s'ajoutent ensuite un par un.
-- Modification (`updateSheet`, `SheetPatch`) : les champs changés seulement (nom, note, projet, catégories), vérifiés comme la fiche entière ; le projet et les catégories ne sont vérifiés que donnés (le projet ou les catégories qu’elle a restent valables, même archivés), seuls les champs donnés sont écrits ; rend la fiche.
+- Modification (`updateSheet`, `SheetPatch`) : les champs changés seulement (nom, couleur, image, note, projet, catégories), vérifiés comme la fiche entière ; le projet et les catégories ne sont vérifiés que donnés (le projet ou les catégories qu’elle a restent valables, même archivés), seuls les champs donnés sont écrits ; rend la fiche.
 - Fiche archivée : lecture seule (« Fiche » archivée refusée à la modification, à l'ajout, au changement et au retrait d'éléments, à la duplication, à l'usage). L'archivage passe par la mutation commune `setArchived` (type `SHEET`) : voir [Archivage](../cross-cutting/archiving.md).
 - Minuteurs enregistrés (`savedCountdownIds`) : ceux de l’espace que la fiche lance (20 au plus), changés par `setSavedCountdownLinks` (pas par `updateSheet`), refusé pour une fiche archivée ; voir [Alarmes](../activities/alarms.md#minuteurs-enregistrés).
-- Duplication : même libellé, mêmes note, projet, catégories (gardés même archivés : ils sont déjà les siens), minuteurs enregistrés, éléments (tous leurs champs, bénéficiaires compris, même ordre), en dernière de la liste, en une seule transaction ; les commentaires ne sont pas copiés.
-- Suppression : ses éléments (et leurs commentaires) et ses rattachements aux routines, évènements et tâches partent avec elle ; les listes d'achats et listes à cocher déjà faites gardent leurs éléments (leurs sources gardent le libellé de la fiche).
+- Duplication : même libellé, mêmes couleur, image, note, projet, catégories (gardés même archivés : ils sont déjà les siens), minuteurs enregistrés, éléments (tous leurs champs, bénéficiaires compris, même ordre), en dernière de la liste, en une seule transaction ; les commentaires ne sont pas copiés.
+- Suppression : ses éléments (et leurs commentaires) et ses rattachements aux routines, évènements et tâches partent avec elle, son image aussi quand plus rien ne l'utilise ; les listes d'achats et listes à cocher déjà faites gardent leurs éléments (leurs sources gardent le libellé de la fiche).
 - Requête `sheets(projectId?)` : toutes, ou celles d'un projet, dans l'ordre ; `usedBy` = nombre de rattachements.
 
 ## Éléments de fiche
@@ -65,7 +68,7 @@ Source : `createSheet`, `updateSheet`, `duplicateSheet`, `deleteSheet`.
 Source : `addSheetItem`, `addSheetProducts`, `updateSheetItem`, `deleteSheetItems`.
 
 - Ajouté en dernier.
-- Depuis les références (`addSheetProducts`) : produits non archivés, d’une référence non archivée, triés par libellé, chacun avec sa catégorie, quantité, unité, consommable, magasin, lien, conservation et bénéficiaires ; renvoie le nombre ajouté.
+- Depuis les produits (`addSheetProducts`) : produits non archivés, triés par libellé, chacun avec sa catégorie, quantité, unité, consommable, magasin, lien, conservation et bénéficiaires ; renvoie le nombre ajouté.
 - Retrait de plusieurs éléments refusé si l'un est dans une fiche archivée ; leurs commentaires partent avec eux.
 - Modification (`updateSheetItem`, `SheetItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier ; seul ce qu'ils désignent est vérifié de nouveau (produit, catégorie, magasin, conservation, unité, bénéficiaires : ceux qu'il a restent valables, même archivés), seuls les champs donnés sont écrits (la conservation avec « périssable ») ; refusée dans une fiche archivée.
 - Un élément dont le produit est supprimé garde son libellé.

@@ -68,8 +68,8 @@ const LIST_VIEWS: FirstTableView[] = [
 ];
 
 /**
- * Page of a shopping list: its items (grouped by category at first, as its view says), ticked as bought (their products of the base list
- * follow), products of the base list or other items added, the estimated total; its task and the treasury entry
+ * Page of a shopping list: its items (grouped by category at first, as its view says), ticked as bought (their products
+ * follow), products or other items added, the estimated total; its task and the treasury entry
  * paying it; copy, export, store mode, closing, archive and deletion. Closed or archived, it is read only; archived,
  * nothing of it is added to the stock.
  * @returns {JSX.Element} Page.
@@ -131,15 +131,15 @@ export function ShoppingListPage() {
   const tasks = listTasks(list, context);
   // Closed (by hand or with its tasks) or archived: read only.
   const closed = listClosed(list, context) || list.archived;
-  const baseLists = unarchived(data?.shoppingBaseLists ?? []);
+  const offered = unarchived(data?.shoppingProducts ?? []);
   const total = shoppingTotal(list.items);
   const spent = shoppingTotal(list.items.filter((item) => item.purchasedAt));
   // Its required items (the optional ones apart).
   const { bought, total: required } = shoppingProgress(list.items);
 
   /**
-   * « Retirer de la liste » of items, on one row or a selection, confirmed: what is noted on them is lost, an item of
-   * no reference is deleted for good (a product of a reference stays in it, to be added again).
+   * « Retirer de la liste » of items, on one row or a selection, confirmed: what is noted on them is lost, an item out
+   *  is deleted for good (a product stays there, to be added again).
    * @param {readonly ShoppingItem[]} rows Items.
    * @param {() => void} [clear] Clears the selection once done. Optional.
    * @returns {SelectionAction} Action.
@@ -152,9 +152,9 @@ export function ShoppingListPage() {
       title: one ? 'Retirer l’élément' : 'Retirer les éléments',
       risks: one
         ? rows[0].productId
-          ? `« ${rows[0].label} » sera retiré de la liste, avec ce qui y est noté ${noted} ; il reste dans sa référence.`
-          : `« ${rows[0].label} » n’est dans aucune référence : il sera supprimé définitivement.`
-        : `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste, avec ce qui y est noté ${noted} ; ceux qui ne sont dans aucune référence seront supprimés définitivement.`,
+          ? `« ${rows[0].label} » sera retiré de la liste, avec ce qui y est noté ${noted} ; il reste parmi les produits.`
+          : `« ${rows[0].label} » n’est pas un produit : il sera supprimé définitivement.`
+        : `${countOf(rows.length, 'élément')} ${plural(rows.length, 'sera retiré', 'seront retirés')} de la liste, avec ce qui y est noté ${noted} ; ceux qui ne sont pas des produits seront supprimés définitivement.`,
       remove: (item) => mutations.deleteItem.mutateAsync({ id: item.id }),
       done: `${countOf(rows.length, 'élément')} ${plural(rows.length, 'retiré')}.`,
       clear,
@@ -214,12 +214,12 @@ export function ShoppingListPage() {
                   icon={<PlusIcon aria-hidden />}
                   menu={[
                     {
-                      label: 'Depuis les références…',
+                      label: 'Depuis les produits…',
                       icon: <ListPlusIcon aria-hidden />,
-                      disabled: baseLists.length === 0,
-                      onClick: () => openFormPanel('Ajouter des produits des références', (close) => <ProductPicker list={list} onDone={close} />),
+                      disabled: offered.length === 0,
+                      onClick: () => openFormPanel('Ajouter des produits', (close) => <ProductPicker list={list} onDone={close} />),
                     },
-                    { label: 'Hors références…', icon: <PencilSimpleLineIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', listId: list.id }) },
+                    { label: 'Autre élément…', icon: <PencilSimpleLineIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', listId: list.id }) },
                     {
                       label: 'Depuis une fiche…',
                       icon: <ClipboardTextIcon aria-hidden />,
@@ -250,7 +250,7 @@ export function ShoppingListPage() {
         />
 
         {list.items.length === 0 ? (
-          <EmptyState icon={<ListPlusIcon aria-hidden />} message="La liste est vide : ajoutez des produits des références ou d’autres éléments." />
+          <EmptyState icon={<ListPlusIcon aria-hidden />} message="La liste est vide : ajoutez des produits ou d’autres éléments." />
         ) : (
           <ShoppingTable
             view={view}
@@ -267,9 +267,9 @@ export function ShoppingListPage() {
               closed
                 ? undefined
                 : {
-                    label: 'Ajouter un élément hors références',
+                    label: 'Ajouter un autre élément',
                     onCreate: (label, place) => mutations.addItem.mutateAsync({ listId: list.id, input: blankInput(label, place) }),
-                    onPick: baseLists.length ? () => openFormPanel('Ajouter des produits des références', (close) => <ProductPicker list={list} onDone={close} />) : undefined,
+                    onPick: offered.length ? () => openFormPanel('Ajouter des produits', (close) => <ProductPicker list={list} onDone={close} />) : undefined,
                   }
             }
             onSave={(item, input) => mutations.updateItem.mutate({ id: item.id, input }, ON_ERROR)}
@@ -295,7 +295,7 @@ export function ShoppingListPage() {
               name: 'Acheté',
               value: (item) => Boolean(item.purchasedAt),
               states: BOUGHT_STATES,
-              // Bought: the references followed in stock are proposed for the stock (unless they go there by themselves).
+              // Bought: the products followed in stock are proposed for the stock (unless they go there by themselves).
               onChange: (items, purchased) => {
                 const changed = items.filter((item) => Boolean(item.purchasedAt) !== purchased);
                 Promise.all(changed.map((item) => mutations.setPurchased.mutateAsync({ id: item.id, purchased })))
@@ -320,13 +320,12 @@ export function ShoppingListPage() {
                     : { label: 'Modifier', icon: <PencilSimpleIcon aria-hidden />, onClick: () => openShoppingForm({ kind: 'item', listId: list.id, item }) }
                 }
                 items={[
-                  ...(!item.productId && !closed
-                    ? baseLists.map((baseList) => ({
-                        label: `Ajouter à « ${baseList.label} »`,
-                        icon: <ListPlusIcon aria-hidden />,
-                        onClick: () => mutations.saveToBase.mutate({ id: item.id, baseListId: baseList.id }, toastCallbacks(`Ajouté à « ${baseList.label} ».`)),
-                      }))
-                    : []),
+                  !item.productId &&
+                    !closed && {
+                      label: 'Ajouter aux produits',
+                      icon: <ListPlusIcon aria-hidden />,
+                      onClick: () => mutations.saveAsProduct.mutate({ id: item.id }, toastCallbacks('Ajouté aux produits.')),
+                    },
                   item.perishable && {
                     label: 'Ajouter avec une autre date',
                     icon: <CalendarPlusIcon aria-hidden />,

@@ -28,7 +28,7 @@ Source : `stock.ts` (« Items »), `stockItemSchema`, `newStockItemSchema`.
 | Champ                      | Règle                                                                                                                      |
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `label`                    | Requis, 250 caractères.                                                                                                    |
-| `productId`                | Produit des achats facultatif : doit exister (« Produit introuvable. ») et ne pas être nouvellement archivé, ni nouvellement choisi d’une référence (liste de produits des achats) archivée. |
+| `productId`                | Produit facultatif : doit exister (« Produit introuvable. ») et ne pas être nouvellement archivé. |
 | `categoryId`               | Catégorie des achats, existante (« Catégorie introuvable. »), non nouvellement archivée.                                   |
 | `unitId`                   | Une unité de l'espace (« Unité introuvable. » sinon), vide → null ; unité archivée refusée si elle change.                 |
 | `locationId`               | Emplacement existant (« Emplacement introuvable. »), non nouvellement archivé.                                             |
@@ -106,7 +106,7 @@ Une quantité sort du lot donné (« Lot introuvable. » s'il n'est pas à l'art
 | `autoStock`       | « Ajout auto au stock » : entre dans le stock tout seul une fois acheté (sinon proposé). Forcé à faux si le produit n'est pas suivi.    |
 | `stockLocationId` | Emplacement par défaut ; l'emplacement actuel reste valable même archivé.                                                                  |
 
-Produit absent : « Produit introuvable. » ; archivé, ou d’une référence (liste de produits des achats) archivée : refusée (« Élément archivé : restaurez-le pour le modifier. »).
+Produit absent : « Produit introuvable. » ; archivé : refusée (« Élément archivé : restaurez-le pour le modifier. »). Le seuil de stock d'un produit (`stockThreshold`) est un champ du produit, pas un réglage de stock : voir [Règles des achats](shopping.md#produits).
 
 ## Achats et stock
 
@@ -136,7 +136,7 @@ Parmi les articles **non archivés** du même produit (ou, sans produit, de mêm
 Voir aussi [Fiches](sheets.md).
 
 - Sortie d'un produit (`consumeProduct`) : prend sur tous ses articles non archivés, en commençant par l'article dont le premier lot périme le plus tôt, puis lot par lot comme une sortie ; partielle si le stock manque.
-- Utiliser une fiche (`useSheet(sheetId, multiplier)`) : multiplicateur > 0 (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; fiche archivée refusée (« Fiche introuvable. » si absente). Chaque élément consommable, lié à une référence et avec une quantité sort quantité × multiplicateur (mouvement « Consommation » lié à la fiche). Renvoie le nombre d'éléments sortis et les libellés de ceux qui manquaient (`short`).
+- Utiliser une fiche (`useSheet(sheetId, multiplier)`) : multiplicateur > 0 (« Multiplicateur positif attendu. »), 999 au plus (« 999 au plus. ») ; fiche archivée refusée (« Fiche introuvable. » si absente). Chaque élément consommable, lié à un produit et avec une quantité sort quantité × multiplicateur (mouvement « Consommation » lié à la fiche). Renvoie le nombre d'éléments sortis et les libellés de ceux qui manquaient (`short`).
 - Liste à cocher (`syncChecklistStock`) : élément consommable, lié à un produit, avec une quantité. Coché : sort sa quantité (une seule fois, s'il n'a pas déjà de mouvement). Décoché, retiré, liste refaite, ou modifié coché (produit, quantité, consommable) : ce qu'il avait sorti est repris comme un achat décoché (`releaseChecklistStock`), quoi qu'il soit devenu.
 
 ## Commentaires et archivage

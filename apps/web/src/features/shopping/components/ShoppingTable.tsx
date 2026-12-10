@@ -4,7 +4,7 @@ import { StateButton } from '../../../components/data-table/cells/StateButton';
 import { shoppingItemSchema, type ShoppingItemInput } from '@ordo/shared';
 import { useMemo, type ReactNode } from 'react';
 import { AddShoppingRow, type ShoppingAdd } from './AddShoppingRow';
-import { useShoppingData, type ShoppingCategory } from '../api';
+import { useShoppingData } from '../api';
 import { CategoryCell, ConservationCell, ExpiryCell, PeopleCell, StoreCell, UnitCell } from './shopping-cells';
 import { OPTIONAL_STATES } from '../lib/shopping-columns';
 import { applyDiff, bulkCellLabels, type BulkChange, bulkSaver } from '../../../components/data-table/selection/bulk-edit';
@@ -30,6 +30,8 @@ export interface ShoppingToggle<T> {
   states: YesNoStates;
   /** Toggles some rows (one, or those of the bulk selection). */
   onChange: (rows: T[], on: boolean) => void;
+  /** Whether the state applies to a row (« Manque » of an occasional product does not): its cell empty otherwise. Optional. Default = every row. */
+  applies?: (row: T) => boolean;
 }
 
 interface ShoppingTableProps<T extends ShoppingFields> {
@@ -57,8 +59,6 @@ interface ShoppingTableProps<T extends ShoppingFields> {
   summary?: (items: T[]) => ReactNode;
   /** Row shown struck through (bought). */
   done?: (row: T) => boolean;
-  /** Categories of the tree (all by default; those of a base list). Optional. */
-  categories?: ShoppingCategory[];
   /** Row added at the end of each group and of the table. Optional. */
   add?: ShoppingAdd;
   /** Saved views of the table: the rows it keeps, sorted, its columns, its grouping (as on every table). */
@@ -82,7 +82,6 @@ export function ShoppingTable<T extends ShoppingFields>({
   items,
   label,
   summary,
-  categories,
   add,
   view,
   selectionActions,
@@ -98,7 +97,7 @@ export function ShoppingTable<T extends ShoppingFields>({
   done,
 }: ShoppingTableProps<T>) {
   const { data } = useShoppingData();
-  const allCategories = useMemo(() => categories ?? data?.shoppingCategories ?? [], [categories, data]);
+  const allCategories = useMemo(() => data?.shoppingCategories ?? [], [data]);
   // Category, store, way of keeping or people the view groups by (a drop or an add in a group sets it); null: another.
   const grouping = groupingOfColumn(view.groupColumn?.id);
   // A change in a cell saves its row, or every row of the bulk selection of its column.
@@ -250,7 +249,7 @@ export function ShoppingTable<T extends ShoppingFields>({
       optional: 'optional' in item && (
         <StateButton {...OPTIONAL_STATES} value={Boolean(item.optional)} label={cellLabelOf('optional', item, 'Facultatif')} readOnly={readOnly} onChange={(optional) => save('optional', { optional })} />
       ),
-      // Sheets an item of a list comes from, with their share (products of the references have none).
+      // Sheets an item of a list comes from, with their share (products have none).
       sheets: 'sheetSources' in item && Array.isArray(item.sheetSources) && (
         <StackedValues>
           {(item.sheetSources as { sheetId: string; label: string; quantity: number | null }[]).map((source) => (
@@ -284,15 +283,16 @@ export function ShoppingTable<T extends ShoppingFields>({
         id: toggle.id,
         width: 52,
         header: null,
-        cell: (item) => (
-          <StateButton
-            {...toggle.states}
-            value={toggle.value(item)}
-            label={cellLabelOf(toggle.id, item, toggle.name)}
-            readOnly={tableReadOnly || Boolean(rowReadOnly?.(item))}
-            onChange={(on) => saveToggle(item, on)}
-          />
-        ),
+        cell: (item) =>
+          toggle.applies?.(item) === false ? null : (
+            <StateButton
+              {...toggle.states}
+              value={toggle.value(item)}
+              label={cellLabelOf(toggle.id, item, toggle.name)}
+              readOnly={tableReadOnly || Boolean(rowReadOnly?.(item))}
+              onChange={(on) => saveToggle(item, on)}
+            />
+          ),
       }}
       cells={cells}
       actions={(item) => (

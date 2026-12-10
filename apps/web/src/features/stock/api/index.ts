@@ -225,7 +225,7 @@ export function useStockCounts() {
 }
 
 /**
- * Quantities in stock of the references, by reference.
+ * Quantities in stock of the products, by product.
  * @returns {Map<string, number>} Quantities.
  */
 export function useProductStock(): Map<string, number> {
@@ -243,13 +243,13 @@ function useStockMutation<V, R>(fn: (variables: V) => Promise<R>) {
 }
 
 /**
- * Changes of the stock, of the stock settings of the references and of the remote orders.
+ * Changes of the stock, of the stock settings of the products and of the remote orders.
  * @returns {object} Mutations.
  */
 export function useStockMutations() {
   return {
     createLocation: useStockMutation(async (input: StockLocationInput) => (await execute(CreateLocation, { input })).createStockLocation),
-    // Some fields of a place: the places only (the items and references show it from them).
+    // Some fields of a place: the places only (the items and products show it from them).
     updateLocation: useInvalidatingMutation(async (variables: { id: string; input: Partial<StockLocationInput> }) => (await execute(UpdateLocation, variables)).updateStockLocation, {
       invalidate: ({ input }) => touchedKeys(input, {}, [stockLocationsKey]),
     }),
@@ -262,7 +262,7 @@ export function useStockMutations() {
     move: useStockMutation(async (input: StockMoveInput) => (await execute(MoveStock, { input })).moveStock),
     setLotExpiry: useStockMutation(async (variables: { id: string; expiresAt: string | null }) => (await execute(SetLotExpiry, variables)).setStockLotExpiry),
     recordCount: useStockMutation(async (input: StockCountInput) => (await execute(RecordCount, { input })).recordStockCount),
-    // Some stock settings of a reference.
+    // Some stock settings of a product.
     setProductStock: useStockMutation(async (variables: { id: string; input: Partial<ProductStockInput> }) => (await execute(SetProductStock, variables)).setProductStock),
     addPurchase: useStockMutation(async (input: StockPurchaseInput) => (await execute(AddPurchase, { input })).addStockPurchase),
     setOrder: useStockMutation(async (variables: { listId: string; input: ShoppingOrderInput }) => (await execute(SetOrder, variables)).setShoppingOrder),

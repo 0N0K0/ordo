@@ -165,7 +165,7 @@ export function useStockItemColumns(): DataColumn<StockItem>[] {
     booleanColumn<StockItem>({ id: 'perishable', label: 'Périssable', size: 110, bulk: true, hiddenByDefault: true, groupable: true, states: PERISHABLE_STATES, value: (item) => item.perishable }),
     consumableColumn<StockItem>({ bulk: false, hiddenByDefault: true }),
     {
-      id: 'reference',
+      id: 'product',
       label: 'Produit',
       size: 160,
       hiddenByDefault: true,

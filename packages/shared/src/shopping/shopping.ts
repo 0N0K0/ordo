@@ -37,12 +37,10 @@ export const shoppingCategorySchema = z.object({
   label: requiredText(),
   color: optionalColorSchema,
   parentId: z.string().nullable(),
-  /** Base lists it is offered in (none: all; a sub-category without any takes those of its parent). */
-  baseListIds: z.array(z.string()).max(100).default([]),
 });
 export type ShoppingCategoryInput = z.input<typeof shoppingCategorySchema>;
 
-/** Fields shared by a product of the base list and an item of a list. */
+/** Fields shared by a product and an item of a list. */
 const shoppingFields = {
   label: requiredText(),
   categoryId: z.string().nullable(),
@@ -63,16 +61,39 @@ const shoppingFields = {
   expiresAt: dateSchema.default(null),
 };
 
-/** Product of a base list: its fields, the base list holding it and whether it is missing. */
-export const shoppingProductSchema = z.object({ ...shoppingFields, baseListId: z.string().min(1, 'La référence est requise.'), missing: z.boolean() });
+/** How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it). */
+export const SHOPPING_RENEWALS = ['REGULAR', 'OCCASIONAL'] as const;
+export type ShoppingRenewal = (typeof SHOPPING_RENEWALS)[number];
+
+/** Names of the ways a product is renewed. */
+export const SHOPPING_RENEWAL_LABELS: Record<ShoppingRenewal, string> = {
+  REGULAR: 'À renouveler régulièrement',
+  OCCASIONAL: 'Occasionnel',
+};
+
+/**
+ * Product: its fields, how often it is renewed, whether it is missing (a product renewed regularly
+ * only: an occasional one is saved not missing) and the quantity in stock under which it is missing (all places
+ * together; none: 0).
+ */
+export const shoppingProductSchema = z.object({
+  ...shoppingFields,
+  renewal: z.enum(SHOPPING_RENEWALS).default('REGULAR'),
+  missing: z.boolean(),
+  stockThreshold: quantitySchema.nullable().default(null),
+});
 export type ShoppingProductInput = z.input<typeof shoppingProductSchema>;
+
+/**
+ * Whether a product may be marked missing by hand: renewed regularly (an occasional one is never missing by itself).
+ * @param {{ renewal: ShoppingRenewal }} product Product.
+ * @returns {boolean} Whether « Manque » applies.
+ */
+export const canBeMissing = (product: { renewal: ShoppingRenewal }): boolean => product.renewal === 'REGULAR';
 
 /** Item of a list: its fields, and whether it is optional (bought if possible, the list done without it). */
 export const shoppingItemSchema = z.object({ ...shoppingFields, optional: z.boolean().default(false) });
 export type ShoppingItemInput = z.input<typeof shoppingItemSchema>;
-
-/** Base list (« référence »): its label. */
-export const shoppingBaseListLabelSchema = requiredText();
 
 export const shoppingListLabelSchema = requiredText();
 

@@ -29,8 +29,7 @@ beforeEach(async () => {
 describe('achat décoché', () => {
   it('takes back what went in by itself, keeps what was added by hand', async () => {
     const itemId = await inWorkspace(async () => {
-      const baseList = await prisma.shoppingBaseList.create({ data: { label: 'Courses' } });
-      const product = await prisma.shoppingProduct.create({ data: { baseListId: baseList.id, label: 'Riz', stockTracked: true, autoStock: true } });
+      const product = await prisma.shoppingProduct.create({ data: { label: 'Riz', stockTracked: true, autoStock: true } });
       const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
       return (await prisma.shoppingItem.create({ data: { listId: list.id, label: 'Riz', productId: product.id, quantity: 2 } })).id;
     });
@@ -52,8 +51,7 @@ describe('achat décoché', () => {
 
   it('keeps a correction « Annulé » written before the take-back', async () => {
     const itemId = await inWorkspace(async () => {
-      const baseList = await prisma.shoppingBaseList.create({ data: { label: 'Courses' } });
-      const product = await prisma.shoppingProduct.create({ data: { baseListId: baseList.id, label: 'Pâtes', stockTracked: true, autoStock: true } });
+      const product = await prisma.shoppingProduct.create({ data: { label: 'Pâtes', stockTracked: true, autoStock: true } });
       const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
       return (await prisma.shoppingItem.create({ data: { listId: list.id, label: 'Pâtes', productId: product.id, quantity: 1 } })).id;
     });
@@ -70,8 +68,7 @@ describe('unités', () => {
   it('renames, counts and removes a unit of every row that points to it', async () => {
     const unit = await inWorkspace(() => createUnit({ label: 'sachet' }));
     await inWorkspace(async () => {
-      const baseList = await prisma.shoppingBaseList.create({ data: { label: 'Courses' } });
-      await prisma.shoppingProduct.create({ data: { baseListId: baseList.id, label: 'Thé', unitId: unit.id } });
+      await prisma.shoppingProduct.create({ data: { label: 'Thé', unitId: unit.id } });
       const list = await prisma.shoppingList.create({ data: { label: 'Semaine' } });
       await prisma.shoppingItem.create({ data: { listId: list.id, label: 'Thé', unitId: unit.id } });
       await prisma.stockItem.create({ data: { label: 'Thé', unitId: unit.id } });

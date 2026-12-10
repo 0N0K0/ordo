@@ -4,7 +4,6 @@ import {
   addItem,
   addProducts,
   attachListEntry,
-  createBaseList,
   createCategory,
   createList,
   createProduct,
@@ -13,6 +12,7 @@ import {
   setItemPurchased,
   setListClosed,
 } from '../../src/services/shopping/shopping';
+import { addSheetProducts, createSheet } from '../../src/services/shopping/sheets';
 import { createEntry } from '../../src/services/treasury/treasury';
 import { EMPTY_ARTICLE, EMPTY_ENTRY, treasuryCategoryIds, withUnitId } from './factories';
 import { idOf, type Refs } from './load-workspace';
@@ -24,9 +24,10 @@ import { BY_POSITION } from '../../src/services/core/ordering';
 type Article = Partial<Omit<ShoppingItemInput, 'unitId'>> & { label: string; unit?: string | null };
 
 /**
- * Shopping of the agency: stores, storage modes, categories (with sub-categories, some tied to references),
- * references with their products (missing ones, perishable ones with a storage mode and a date, prices, people they are
- * for), and lists: the week's, made from the missing products and partly bought; the material of the trade fair,
+ * Shopping of the agency: stores, storage modes, categories (with sub-categories), the products
+ * (missing ones, an occasional one, a stock threshold, perishable ones with a storage mode and a date, prices, people
+ * they are for), the sheets that group them (kitchen, supplies, upkeep), and lists: the week's, made from the missing
+ * products and partly bought; the material of the trade fair,
  * attached to its task; the office supplies, bought and attached to their payment. After the people, the tasks and the
  * treasury (account, categories).
  * @param {Refs} refs References of the professional workspace.
@@ -53,21 +54,18 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
     storages.set(label, (await shoppingStorages.create({ label, color })).id);
   }
 
-  // --- Base lists and categories ----------------------------------------------------------------------
-  const kitchen = await createBaseList('Cuisine du bureau');
-  const supplies = await createBaseList('Fournitures');
-  const upkeep = await createBaseList('Entretien');
+  // --- Categories -------------------------------------------------------------------------------------
   const categories = new Map<string, string>();
-  const category = async (label: string, color: string | null, baseListIds: string[], parent?: string) => {
-    categories.set(label, (await createCategory({ label, color, parentId: parent ? (categories.get(parent) ?? null) : null, baseListIds })).id);
+  const category = async (label: string, color: string | null, parent?: string) => {
+    categories.set(label, (await createCategory({ label, color, parentId: parent ? (categories.get(parent) ?? null) : null })).id);
   };
-  await category('Alimentation', '#40c057', [kitchen.id]);
-  await category('Boissons', '#15aabf', [kitchen.id], 'Alimentation');
-  await category('Produits frais', '#82c91e', [kitchen.id], 'Alimentation');
-  await category('Épicerie', '#fab005', [kitchen.id], 'Alimentation');
-  await category('Papeterie', '#fd7e14', [supplies.id]);
-  await category('Informatique', '#7950f2', [supplies.id]);
-  await category('Ménage', '#e64980', [upkeep.id]);
+  await category('Alimentation', '#40c057');
+  await category('Boissons', '#15aabf', 'Alimentation');
+  await category('Produits frais', '#82c91e', 'Alimentation');
+  await category('Épicerie', '#fab005', 'Alimentation');
+  await category('Papeterie', '#fd7e14');
+  await category('Informatique', '#7950f2');
+  await category('Ménage', '#e64980');
 
   const [ines, camille] = [idOf(refs.people, 'ines', 'personne'), idOf(refs.people, 'camille', 'personne')];
   const article = async ({ label, ...changes }: Article, categoryLabel: string, storeLabel: string | null): Promise<ShoppingItemInput> =>
@@ -80,41 +78,51 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
     });
   const perishable = (storage: string, days: number) => ({ perishable: true, storageId: storages.get(storage) ?? null, expiresAt: addDays(today, days) });
 
-  // --- Products of the base lists ---------------------------------------------------------------------
+  // --- Products, by the sheet that groups them -----------------------------------------
+  const [kitchen, supplies, upkeep] = ['Cuisine du bureau', 'Fournitures', 'Entretien'];
   const products: [string, Article, string, string | null, boolean][] = [
-    [kitchen.id, { label: 'Café en grains', quantity: 1, unit: 'kg', unitPrice: 18.9 }, 'Boissons', 'Biocoop', true],
-    [kitchen.id, { label: 'Thé vert', quantity: 2, unit: 'boîtes', unitPrice: 6.5, memberIds: [camille] }, 'Boissons', 'Biocoop', false],
-    [kitchen.id, { label: 'Lait d’avoine', quantity: 6, unit: 'L', unitPrice: 1.95, ...perishable('Placard', 60) }, 'Boissons', 'Carrefour', true],
-    [kitchen.id, { label: 'Yaourts nature', quantity: 8, unitPrice: 0.45, ...perishable('Réfrigérateur', 4) }, 'Produits frais', 'Carrefour', false],
-    [kitchen.id, { label: 'Beurre doux', quantity: 1, unit: 'plaquette', unitPrice: 2.8, ...perishable('Réfrigérateur', -2) }, 'Produits frais', 'Biocoop', false],
-    [kitchen.id, { label: 'Pain de mie', quantity: 1, unitPrice: 2.2, ...perishable('Congélateur', 30) }, 'Épicerie', 'Carrefour', false],
-    [kitchen.id, { label: 'Biscuits', quantity: 3, unit: 'paquets', unitPrice: 2.4, note: 'Sans huile de palme.' }, 'Épicerie', 'Biocoop', true],
-    [supplies.id, { label: 'Ramettes A4', quantity: 5, unit: 'ramettes', unitPrice: 5.9 }, 'Papeterie', 'Bureau Vallée', true],
-    [supplies.id, { label: 'Post-it', quantity: 4, unit: 'blocs', unitPrice: 3.2, memberIds: [ines] }, 'Papeterie', 'Bureau Vallée', false],
-    [supplies.id, { label: 'Cartouches d’encre', quantity: 2, unitPrice: 24.9, url: 'https://www.example.com/cartouches' }, 'Informatique', 'En ligne', true],
-    [supplies.id, { label: 'Câble USB-C', quantity: 2, unitPrice: 12, relationIds: [idOf(refs.relations, 'julien', 'relation')] }, 'Informatique', 'En ligne', false],
-    [upkeep.id, { label: 'Liquide vaisselle', quantity: 1, unitPrice: 2.9 }, 'Ménage', 'Biocoop', true],
-    [upkeep.id, { label: 'Éponges', quantity: 1, unit: 'lot', unitPrice: 3.5 }, 'Ménage', 'Carrefour', false],
-    [upkeep.id, { label: 'Sacs poubelle', quantity: 1, unit: 'rouleau', unitPrice: 4.2 }, 'Ménage', 'Carrefour', true],
+    [kitchen, { label: 'Café en grains', quantity: 1, unit: 'kg', unitPrice: 18.9 }, 'Boissons', 'Biocoop', true],
+    [kitchen, { label: 'Thé vert', quantity: 2, unit: 'boîtes', unitPrice: 6.5, memberIds: [camille] }, 'Boissons', 'Biocoop', false],
+    [kitchen, { label: 'Lait d’avoine', quantity: 6, unit: 'L', unitPrice: 1.95, ...perishable('Placard', 60) }, 'Boissons', 'Carrefour', true],
+    [kitchen, { label: 'Yaourts nature', quantity: 8, unitPrice: 0.45, ...perishable('Réfrigérateur', 4) }, 'Produits frais', 'Carrefour', false],
+    [kitchen, { label: 'Beurre doux', quantity: 1, unit: 'plaquette', unitPrice: 2.8, ...perishable('Réfrigérateur', -2) }, 'Produits frais', 'Biocoop', false],
+    [kitchen, { label: 'Pain de mie', quantity: 1, unitPrice: 2.2, ...perishable('Congélateur', 30) }, 'Épicerie', 'Carrefour', false],
+    [kitchen, { label: 'Biscuits', quantity: 3, unit: 'paquets', unitPrice: 2.4, note: 'Sans huile de palme.' }, 'Épicerie', 'Biocoop', true],
+    [supplies, { label: 'Ramettes A4', quantity: 5, unit: 'ramettes', unitPrice: 5.9 }, 'Papeterie', 'Bureau Vallée', true],
+    [supplies, { label: 'Post-it', quantity: 4, unit: 'blocs', unitPrice: 3.2, memberIds: [ines] }, 'Papeterie', 'Bureau Vallée', false],
+    [supplies, { label: 'Cartouches d’encre', quantity: 2, unitPrice: 24.9, url: 'https://www.example.com/cartouches' }, 'Informatique', 'En ligne', true],
+    [supplies, { label: 'Câble USB-C', quantity: 2, unitPrice: 12, relationIds: [idOf(refs.relations, 'julien', 'relation')] }, 'Informatique', 'En ligne', false],
+    [upkeep, { label: 'Liquide vaisselle', quantity: 1, unitPrice: 2.9 }, 'Ménage', 'Biocoop', true],
+    [upkeep, { label: 'Éponges', quantity: 1, unit: 'lot', unitPrice: 3.5 }, 'Ménage', 'Carrefour', false],
+    [upkeep, { label: 'Sacs poubelle', quantity: 1, unit: 'rouleau', unitPrice: 4.2 }, 'Ménage', 'Carrefour', true],
   ];
-  for (const [baseListId, item, categoryLabel, storeLabel, missing] of products) {
-    await createProduct({ ...(await article(item, categoryLabel, storeLabel)), baseListId, missing });
+  const grouped = new Map<string, string[]>();
+  for (const [sheet, item, categoryLabel, storeLabel, missing] of products) {
+    // A cable is bought when a list asks for it; the coffee is missing under half a kilo.
+    const renewal = item.label === 'Câble USB-C' ? 'OCCASIONAL' : 'REGULAR';
+    const product = await createProduct({ ...(await article(item, categoryLabel, storeLabel)), renewal, missing, stockThreshold: item.label === 'Café en grains' ? 0.5 : null });
+    grouped.set(sheet, [...(grouped.get(sheet) ?? []), product.id]);
+  }
+  const supplyIds = grouped.get(supplies) ?? [];
+  for (const [label, ids] of grouped) {
+    const sheet = await createSheet({ label, note: null, projectId: null, categoryIds: [] });
+    await addSheetProducts(sheet.id, ids);
   }
 
   // --- Lists ----------------------------------------------------------------------------------------
-  // The week's: the missing products of two references, a few of them bought.
-  const week = await createList({ label: 'Courses de la semaine', taskIds: [], baseListIds: [kitchen.id, upkeep.id] });
+  // The week's: the missing products, a few of them bought.
+  const week = await createList({ label: 'Courses de la semaine', taskIds: [], missing: true });
   for (const item of (await prisma.shoppingItem.findMany({ where: { listId: week.id }, orderBy: BY_POSITION })).slice(0, 2)) await setItemPurchased(item.id, true);
 
   // The trade fair's, attached to the task that prepares the stand.
-  const fair = await createList({ label: 'Matériel du salon', taskIds: [idOf(refs.tasks, 'g-fair', 'tâche')], baseListIds: [] });
+  const fair = await createList({ label: 'Matériel du salon', taskIds: [idOf(refs.tasks, 'g-fair', 'tâche')], missing: false });
   await addItem(fair.id, await article({ label: 'Kakémono', quantity: 1, unitPrice: 89, url: 'https://www.example.com/kakemono', note: 'Avec le logo et l’adresse du site.' }, 'Papeterie', 'En ligne'));
   await addItem(fair.id, await article({ label: 'Cartes de visite', quantity: 500, unitPrice: 0.06 }, 'Papeterie', 'En ligne'));
   await addItem(fair.id, await article({ label: 'Bonbons pour le stand', quantity: 2, unit: 'sachets', unitPrice: 4.5 }, 'Épicerie', 'Carrefour'));
 
   // Done four weeks ago: the office supplies, bought and paid with a movement of the treasury of their total.
-  const supplyProducts = await prisma.shoppingProduct.findMany({ where: { baseListId: supplies.id }, select: { id: true, quantity: true, unitPrice: true } });
-  const done = await createList({ label: 'Fournitures de bureau', taskIds: [], baseListIds: [] });
+  const supplyProducts = await prisma.shoppingProduct.findMany({ where: { id: { in: supplyIds } }, select: { id: true, quantity: true, unitPrice: true } });
+  const done = await createList({ label: 'Fournitures de bureau', taskIds: [], missing: false });
   await addProducts(
     done.id,
     supplyProducts.map(({ id }) => id),
@@ -137,5 +145,5 @@ export async function seedShopping(refs: Refs, today: string): Promise<void> {
   }
 
   // An empty list, not attached yet.
-  await createList({ label: 'Goûter du vendredi', taskIds: [], baseListIds: [] });
+  await createList({ label: 'Goûter du vendredi', taskIds: [], missing: false });
 }

@@ -394,7 +394,6 @@ enum ArchivableKind {
   SCHEDULE_TYPE
   SHEET
   SHEET_CATEGORY
-  SHOPPING_BASE_LIST
   SHOPPING_CATEGORY
   SHOPPING_LIST
   SHOPPING_PRODUCT
@@ -2558,7 +2557,7 @@ type Mutation {
   addProjectLink(label: String!, note: String, projectId: ID!, url: String!): Boolean!
   addSheetItem(input: SheetItemInput!, sheetId: ID!): ID!
 
-  """Adds products of the references to a sheet; returns the number added."""
+  """Adds products of the workspace to a sheet; returns the number added."""
   addSheetProducts(productIds: [ID!]!, sheetId: ID!): Int!
   addSheetToChecklist(id: ID!, multiplier: Float!, sheetId: ID!): Boolean!
 
@@ -2567,11 +2566,11 @@ type Mutation {
   """
   addSheetToShoppingList(listId: ID!, multiplier: Float!, sheetId: ID!): Int!
 
-  """Adds an item of this list only (not from a base list) to a list."""
+  """Adds an item of this list only (not a product) to a list."""
   addShoppingItem(input: ShoppingItemInput!, listId: ID!): ID!
 
   """
-  Adds products of base lists to a list (those already in it are left out); returns the number added.
+  Adds products to a list (those already in it are left out); returns the number added.
   """
   addShoppingProducts(listId: ID!, productIds: [ID!]!): Int!
 
@@ -2808,12 +2807,13 @@ type Mutation {
   createScheduleType(input: ScheduleTypeInput!): ScheduleType!
   createSheet(input: SheetInput!): ID!
   createSheetCategory(input: LabelColorInput!): SheetCategory!
-  createShoppingBaseList(label: String!): ID!
   createShoppingCategory(input: ShoppingCategoryInput!): ID!
   createShoppingDelivery(input: ShoppingDeliveryInput!, listId: ID!): ID!
 
-  """Creates a list, empty or with the missing products of some base lists."""
-  createShoppingList(baseListIds: [ID!]!, label: String!, taskIds: [ID!]!): ID!
+  """
+  Creates a list: empty, with the missing products (missing) and / or with sheets (each once, summed as when added).
+  """
+  createShoppingList(label: String!, missing: Boolean!, sheetIds: [ID!], taskIds: [ID!]!): ID!
   createShoppingProduct(input: ShoppingProductInput!): ID!
   createShoppingStorage(input: LabelColorInput!): ShoppingStorage!
   createShoppingStore(input: LabelColorInput!): ShoppingStore!
@@ -2950,11 +2950,6 @@ type Mutation {
   deleteSheet(id: ID!): Boolean!
   deleteSheetCategory(id: ID!): Boolean!
   deleteSheetItems(ids: [ID!]!): Boolean!
-
-  """
-  Deletes a base list with its products (the lists made from them keep their items).
-  """
-  deleteShoppingBaseList(id: ID!): Boolean!
   deleteShoppingCategory(id: ID!): Boolean!
   deleteShoppingDelivery(id: ID!): Boolean!
   deleteShoppingItem(id: ID!): Boolean!
@@ -3162,11 +3157,6 @@ type Mutation {
   moveShoppingCategory(id: ID!, index: Int, parentId: ID): Boolean!
 
   """
-  Moves products to another base list (after its own); returns how many moved.
-  """
-  moveShoppingProducts(baseListId: ID!, ids: [ID!]!): Int!
-
-  """
   Quantity in or out of an item by hand; returns the quantity moved (signed).
   """
   moveStock(input: StockMoveInput!): Float!
@@ -3319,7 +3309,6 @@ type Mutation {
 
   """Renames a folder; returns its new path."""
   renameMailFolder(accountId: ID!, name: String!, path: String!): String!
-  renameShoppingBaseList(id: ID!, label: String!): Boolean!
 
   """
   Moves a folder among the folders of a parent (into that parent first when it is another one).
@@ -3392,8 +3381,10 @@ type Mutation {
   saveMailDraft(input: SaveMailDraftInput!): SavedMailDraft!
   savePlace(id: ID, input: PlaceInput!): ID!
 
-  """Adds an item of a list to a base list; returns the product."""
-  saveShoppingItemToBase(baseListId: ID!, id: ID!): ID!
+  """
+  Adds an item of a list to the products of the workspace, linked to the new product; returns the product.
+  """
+  saveShoppingItemAsProduct(id: ID!): ID!
 
   """
   Creates a context (without id: a kind of éphémérides « Sert de contexte au budget ») or changes one (its kind, of this workspace).
@@ -3501,7 +3492,7 @@ type Mutation {
   setMailSeen(accountId: ID!, folder: String!, seen: Boolean!, uids: [Int!]!): Boolean!
   setMailSignature(id: ID!, signature: String!): MailAccount!
 
-  """Changes some stock settings of a reference, checked as all of them."""
+  """Changes some stock settings of a product, checked as all of them."""
   setProductStock(id: ID!, input: ProductStockPatch!): Boolean!
 
   """
@@ -3580,6 +3571,10 @@ type Mutation {
   setShoppingItemPurchased(id: ID!, purchased: Boolean!): Boolean!
   setShoppingListClosed(closed: Boolean!, id: ID!): Boolean!
   setShoppingOrder(input: ShoppingOrderInput!, listId: ID!): Boolean!
+
+  """
+  Marks products missing or not (missing: renewed regularly only, an occasional product refused).
+  """
   setShoppingProductsMissing(ids: [ID!]!, missing: Boolean!): Boolean!
   setStockLotExpiry(expiresAt: Date, id: ID!): Boolean!
 
@@ -4045,7 +4040,7 @@ type Mutation {
   uploadAttachment(file: File!): Attachment!
 
   """
-  Uses a sheet (times a multiplier): its items used up that are references are taken from the stock.
+  Uses a sheet (times a multiplier): its items used up that are products are taken from the stock.
   """
   useSheet(id: ID!, multiplier: Float!): SheetUse!
 }
@@ -4157,7 +4152,7 @@ type ProductStock {
 }
 
 """
-Changes of the stock settings of a reference (omitted fields unchanged; a null place: none).
+Changes of the stock settings of a product (omitted fields unchanged; a null place: none).
 """
 input ProductStockPatch {
   autoStock: Boolean
@@ -4627,7 +4622,7 @@ type Query {
   overdueInvoices: [AccountingDocument!]!
   places: [Place!]!
 
-  """Quantities in stock of the references (for the shopping lists)."""
+  """Quantities in stock of the products (for the shopping lists)."""
   productStock: [ProductStock!]!
   projectCategories: [ProjectCategory!]!
 
@@ -4708,9 +4703,6 @@ type Query {
   """Sheets, in their order: all, or those of a project."""
   sheets(projectId: ID): [Sheet!]!
 
-  """Base lists (« références »)."""
-  shoppingBaseLists: [ShoppingBaseList!]!
-
   """Categories of the shopping products (a tree)."""
   shoppingCategories: [ShoppingCategory!]!
 
@@ -4722,7 +4714,7 @@ type Query {
   """Shopping lists, latest first: all, or those of a task."""
   shoppingLists(taskId: ID): [ShoppingList!]!
 
-  """Products of all the base lists (references)."""
+  """Products of the workspace, by label."""
   shoppingProducts: [ShoppingProduct!]!
 
   """Storage modes of the perishable products."""
@@ -5991,7 +5983,6 @@ enum SettingsListKind {
   SAVED_COUNTDOWN
   SCHEDULE_TYPE
   SHEET_CATEGORY
-  SHOPPING_BASE_LIST
   SHOPPING_CATEGORY
   SHOPPING_STORAGE
   SHOPPING_STORE
@@ -6015,7 +6006,13 @@ type Sheet {
   """Archived: hidden by default, read only."""
   archived: Boolean!
   categoryIds: [ID!]!
+
+  """Color of its avatar (none: gray)."""
+  color: String
   createdAt: DateTime!
+
+  """Image shown as its avatar (none: its initials on its color)."""
+  iconUrl: String
   id: ID!
   items: [SheetItem!]!
   label: String!
@@ -6046,12 +6043,14 @@ type SheetCategory {
 
 input SheetInput {
   categoryIds: [ID!]!
+  color: String
+  icon: File
   label: String!
   note: String
   projectId: ID
 }
 
-"""Item of a sheet: a product of the references, or a label of its own."""
+"""Item of a sheet: a product of the workspace, or a label of its own."""
 type SheetItem {
   categoryId: ID
 
@@ -6136,13 +6135,18 @@ input SheetLinkInput {
 }
 
 """
-Changes of a sheet (omitted fields unchanged; a null note or project: none).
+Changes of a sheet (omitted fields unchanged; a null color, note or project: none).
 """
 input SheetPatch {
   categoryIds: [ID!]
+  color: String
+
+  """Replaces the current image."""
+  icon: File
   label: String
   note: String
   projectId: ID
+  removeIcon: Boolean
 }
 
 """Share of a sheet in an item of a shopping list or of a checklist."""
@@ -6161,28 +6165,12 @@ type SheetUse {
   taken: Int!
 }
 
-"""Base list (« référence »): products usually bought together."""
-type ShoppingBaseList {
-  """Archived: hidden by default, read only."""
-  archived: Boolean!
-  color: String
-
-  """Image shown as its avatar (none: its initials on its color)."""
-  iconUrl: String
-  id: ID!
-  label: String!
-  position: Int!
-}
-
-"""Category of the shopping products, in a tree."""
+"""
+Category of the shopping products, in a tree: it files the products of the workspace.
+"""
 type ShoppingCategory {
   """Archived: hidden by default, read only."""
   archived: Boolean!
-
-  """
-  Base lists it is offered in (none: all; a sub-category without any takes those of its parent).
-  """
-  baseListIds: [ID!]!
   color: String
 
   """Image shown as its avatar (none: its initials on its color)."""
@@ -6196,7 +6184,6 @@ type ShoppingCategory {
 }
 
 input ShoppingCategoryInput {
-  baseListIds: [ID!]
   color: String
   label: String!
   parentId: ID
@@ -6206,7 +6193,6 @@ input ShoppingCategoryInput {
 Changes of a category (omitted fields unchanged; a null color: the one of its parent; a null parent: the top level).
 """
 input ShoppingCategoryPatch {
-  baseListIds: [ID!]
   color: String
   label: String
   parentId: ID
@@ -6258,7 +6244,7 @@ input ShoppingDeliveryPatch {
 }
 
 """
-Item of a shopping list: a copy of a product of the base list, or an item of this list only.
+Item of a shopping list: a copy of a product, or an item of this list only.
 """
 type ShoppingItem {
   categoryId: ID
@@ -6375,14 +6361,15 @@ input ShoppingOrderInput {
   remote: Boolean!
 }
 
-"""Product of a base list: what is usually bought, marked when missing."""
+"""
+Product of the workspace (filed by the shopping categories): what is bought, marked when missing.
+"""
 type ShoppingProduct {
   """Archived: hidden by default, read only."""
   archived: Boolean!
 
   """Added to the stock by itself once bought (else proposed)."""
   autoStock: Boolean!
-  baseListId: ID!
   categoryId: ID
 
   """Used up (taken from the stock by sheets and checklists)."""
@@ -6397,14 +6384,24 @@ type ShoppingProduct {
   lastPrice: Float
   lastPurchasedAt: DateTime
   memberIds: [ID!]!
+
+  """
+  Put on the next list made of the missing products (renewed regularly only).
+  """
   missing: Boolean!
   note: String
   perishable: Boolean!
   quantity: Float
   relationIds: [ID!]!
+  renewal: ShoppingRenewal!
 
   """Place it goes to in the stock."""
   stockLocationId: ID
+
+  """
+  Quantity in stock under which it is missing, all places together (none: 0).
+  """
+  stockThreshold: Float
 
   """Followed in the stock."""
   stockTracked: Boolean!
@@ -6419,7 +6416,6 @@ type ShoppingProduct {
 }
 
 input ShoppingProductInput {
-  baseListId: ID!
   categoryId: ID
   expiresAt: Date
   label: String!
@@ -6429,6 +6425,8 @@ input ShoppingProductInput {
   perishable: Boolean
   quantity: Float
   relationIds: [ID!]!
+  renewal: ShoppingRenewal
+  stockThreshold: Float
   storageId: ID
   storeId: ID
 
@@ -6442,7 +6440,6 @@ input ShoppingProductInput {
 Changes of a product (omitted fields unchanged; a null optional field: none).
 """
 input ShoppingProductPatch {
-  baseListId: ID
   categoryId: ID
   expiresAt: Date
   label: String
@@ -6452,6 +6449,8 @@ input ShoppingProductPatch {
   perishable: Boolean
   quantity: Float
   relationIds: [ID!]
+  renewal: ShoppingRenewal
+  stockThreshold: Float
   storageId: ID
   storeId: ID
 
@@ -6459,6 +6458,14 @@ input ShoppingProductPatch {
   unitId: ID
   unitPrice: Float
   url: String
+}
+
+"""
+How often a product is bought: renewed regularly (milk), or occasional (puff pastry, bought when a list asks for it; never missing by itself).
+"""
+enum ShoppingRenewal {
+  OCCASIONAL
+  REGULAR
 }
 
 """Storage mode of perishable products (fresh, frozen…)."""
@@ -6569,14 +6576,14 @@ input StockCountLineInput {
 }
 
 """
-Item of the stock: a reference followed in stock, or an item of its own; its quantity is that of its lots.
+Item of the stock: a product of the workspace followed in stock, or an item of its own; its quantity is that of its lots.
 """
 type StockItem {
   """Archived: hidden by default, read only."""
   archived: Boolean!
   categoryId: ID
 
-  """Used up: that of its reference (an item of its own is)."""
+  """Used up: that of its product (an item of its own is)."""
   consumable: Boolean!
   createdAt: DateTime!
   id: ID!
@@ -6620,7 +6627,7 @@ input StockItemInput {
 }
 
 """
-Changes of an item of the stock (omitted fields unchanged; a null reference, category, unit, place or note: none).
+Changes of an item of the stock (omitted fields unchanged; a null product, category, unit, place or note: none).
 """
 input StockItemPatch {
   categoryId: ID

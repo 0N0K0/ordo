@@ -1,6 +1,6 @@
 # Inventaire
 
-Ce que l'utilisateur peut faire sur la page « Inventaire » : le stock (articles et lots), ses mouvements, les comptages faits, les emplacements, et les liens avec les achats et les fiches. Sources : `apps/web/src/features/stock/**`, et les réglages de stock des références dans `apps/web/src/features/shopping/components/BaseList.tsx`. Les règles de l'API sont dans [Règles du stock](../../business-rules/supplies/stock.md).
+Ce que l'utilisateur peut faire sur la page « Inventaire » : le stock (articles et lots), ses mouvements, les comptages faits, les emplacements, et les liens avec les achats et les fiches. Sources : `apps/web/src/features/stock/**`, et les réglages de stock des produits dans `apps/web/src/features/shopping/components/ShoppingProducts.tsx`. Les règles de l'API sont dans [Règles du stock](../../business-rules/supplies/stock.md).
 
 ## Vocabulaire
 
@@ -11,7 +11,7 @@ Ce que l'utilisateur peut faire sur la page « Inventaire » : le stock (article
 | « Mouvement »                 | `StockMovement`                | Entrée ou sortie de quantité, signée, avec son origine.                                               |
 | « Comptage »                  | `StockCount`                   | Comptage d'un emplacement (ou de tout le stock) un jour donné.                                        |
 | « Emplacement »               | `StockLocation`                | Où sont rangés les articles, en arbre (« Cuisine › Frigo »).                                          |
-| « Produit suivi en stock »    | `ShoppingProduct.stockTracked` | Produit d'une référence des achats dont les achats entrent dans le stock.                             |
+| « Produit suivi en stock »    | `ShoppingProduct.stockTracked` | Produit des achats dont les achats entrent dans le stock.                             |
 
 ## Accès
 
@@ -32,7 +32,7 @@ Table des articles (`StockTable`), comme toutes les tables (vues, filtres, tris,
   - « Unité » (modifiable, unités des achats) ;
   - « Date de péremption » : la première date des lots, en badge rouge si dépassée, orange avec un signe d'alerte à 3 jours ou moins, gris sinon ;
   - « Bénéficiaires » (modifiables) ;
-  - masquées par défaut : « Lots » (quantité · date de chaque lot), « Périssable » (bouton d’état modifiable « Périssable » / « Durable » : triangle orange, coche bleue), « Consommable » (celui du produit ; un article à lui est consommable ; « Consommable » / « Permanent »), « Référence » (nom de la référence ; filtre oui / non), « Valeur » (dernier prix de la référence × quantité, total en pied et, quand la colonne est affichée, dans l’en-tête de chaque groupe : « Valeur X »), « Description » (markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Modifié le » ;
+  - masquées par défaut : « Lots » (quantité · date de chaque lot), « Périssable » (bouton d’état modifiable « Périssable » / « Durable » : triangle orange, coche bleue), « Consommable » (celui du produit ; un article à lui est consommable ; « Consommable » / « Permanent »), « Produit » (nom du produit ; filtre oui / non), « Valeur » (dernier prix du produit × quantité, total en pied et, quand la colonne est affichée, dans l’en-tête de chaque groupe : « Valeur X »), « Description » (markdown, modifiable dans l'éditeur markdown ouvert dans un popover), « Modifié le » ;
   - commentaires.
 - Toutes les cellules modifiables le sont aussi en lot (sélection de cellules).
 - Boutons : « Afficher les archivés », « Compter » (désactivé sans article non archivé), « Nouvel article ».

@@ -26,7 +26,7 @@ import {
   subtreeOf,
   sumOf,
 } from '@ordo/shared';
-import { treeListService, type TreeListRows } from '../core/trees';
+import { colorTreeHooks, treeListService, type TreeListRows } from '../core/trees';
 import { prisma } from '../../db';
 import { Prisma, type ShoppingDelivery, type StockCount, type StockItem, type StockLocation, type StockMovementKind } from '../../generated/prisma/client';
 import { peopleData, peopleIds, assertPeople, withPeople } from './people';
@@ -65,10 +65,7 @@ const locations = treeListService<StockLocation, StockLocationInput>(
   'stockLocation',
   STOCK_LOCATION_ROWS,
   { notFound: 'Emplacement', missingParent: 'Emplacement parent' },
-  {
-    parse: (input) => parseInput(stockLocationSchema, input),
-    moveInput: (place, parentId) => ({ label: place.label, color: place.color, parentId }),
-  },
+  colorTreeHooks(stockLocationSchema),
 );
 
 /**
@@ -114,7 +111,7 @@ export function deleteLocation(id: string): Promise<void> {
 // Items ----------------------------------------------------------------------------------------------------------
 
 /**
- * Checks what an item refers to: its reference, category, place and people.
+ * Checks what an item refers to: its product, category, place and people.
  * @param {StockItemInput} data Item.
  * @param {StockItem | null} [current] Item changed (its archived settings items stay valid). Optional. Default = a new one.
  * @returns {Promise<void>}
@@ -169,7 +166,7 @@ export async function createStockItem(input: NewStockItemInput): Promise<StockIt
 
 /**
  * Changes some fields of an item of the stock (`undefined`: unchanged; its quantities stay as they are), checked as the
- * whole item; only what the fields given refer to is checked again (its reference, category, place, unit, people), and
+ * whole item; only what the fields given refer to is checked again (its product, category, place, unit, people), and
  * only those fields are written.
  * @param {string} id Item.
  * @param {Partial<StockItemInput>} changes Fields given.
@@ -355,13 +352,13 @@ export async function recordCount(input: StockCountInput): Promise<StockCount> {
   });
 }
 
-// References -------------------------------------------------------------------------------------------------------
+// Products ---------------------------------------------------------------------------------------------------------
 
 /**
- * Changes some stock settings of a reference (`undefined`: unchanged), checked as all of them: followed in stock, used
+ * Changes some stock settings of a product (`undefined`: unchanged), checked as all of them: followed in stock, used
  * up, added by itself once bought (never when it is not followed), and where; only the settings given are written
  * (« added by itself » with « followed »), its place checked only when given.
- * @param {string} id Reference.
+ * @param {string} id Product.
  * @param {Partial<ProductStockInput>} changes Settings given.
  * @returns {Promise<void>}
  */
@@ -369,13 +366,11 @@ export async function setProductStock(id: string, changes: Partial<ProductStockI
   const product = await orNotFound(
     prisma.shoppingProduct.findUnique({
       where: { id },
-      select: { id: true, stockTracked: true, consumable: true, autoStock: true, stockLocationId: true, archivedAt: true, baseList: { select: { archivedAt: true } } },
+      select: { id: true, stockTracked: true, consumable: true, autoStock: true, stockLocationId: true, archivedAt: true },
     }),
     'Produit',
   );
   refuseArchived(product);
-  // A product of an archived base list is read only with it.
-  refuseArchived(product.baseList);
   const stored = { stockTracked: product.stockTracked, consumable: product.consumable, autoStock: product.autoStock, stockLocationId: product.stockLocationId };
   const { values } = checkedPatch(productStockSchema, stored, changes);
   if (patchGives(changes, ['stockLocationId'])) await assertActive(prisma.stockLocation, values.stockLocationId, 'Emplacement', { keep: product.stockLocationId, field: 'stockLocationId' });
@@ -383,7 +378,7 @@ export async function setProductStock(id: string, changes: Partial<ProductStockI
 }
 
 /**
- * Item of the stock a reference (or a label and unit) goes to: the one at the place asked, else the first one, else a
+ * Item of the stock a product (or a label and unit) goes to: the one at the place asked, else the first one, else a
  * new one made of it (the archived ones are left as they are).
  * @param {Tx} tx Transaction.
  * @param {{ productId: string | null, label: string, unitId: string | null, categoryId: string | null, perishable: boolean, memberIds: string[], relationIds: string[] }} source What is stored.
@@ -457,7 +452,7 @@ async function storePurchase(tx: Tx, shoppingItemId: string, quantity: number, l
 }
 
 /**
- * Once an item of a shopping list is ticked as bought: a reference followed in stock that goes there by itself is
+ * Once an item of a shopping list is ticked as bought: a product followed in stock that goes there by itself is
  * added (its quantity, at its place, until its date); unticked, what it put in the stock is taken back.
  * @param {Tx} tx Transaction.
  * @param {string} shoppingItemId Item of the list.
@@ -489,9 +484,9 @@ export async function syncExpiry(tx: Prisma.TransactionClient, productId: string
 }
 
 /**
- * What buying an item does (ticked on its list, or its delivery received), the same everywhere: a reference followed
+ * What buying an item does (ticked on its list, or its delivery received), the same everywhere: a product followed
  * in stock that goes there by itself is added (taken back when unticked); its product is no longer missing and keeps
- * the date and the price (missing again when unticked), its date that of its last purchase.
+ * the date and the price (missing again when unticked, renewed regularly only), its date that of its last purchase.
  * @param {Tx} tx Transaction.
  * @param {{ id: string, productId: string | null, unitPrice: Prisma.Decimal | null }} item Item of a shopping list.
  * @param {boolean} purchased Bought or not.
@@ -501,10 +496,9 @@ export async function syncExpiry(tx: Prisma.TransactionClient, productId: string
 export async function purchaseEffects(tx: Tx, item: { id: string; productId: string | null; unitPrice: Prisma.Decimal | null }, purchased: boolean, now: Date): Promise<void> {
   await syncPurchaseStock(tx, item.id, purchased);
   if (!item.productId) return;
-  await tx.shoppingProduct.update({
-    where: { id: item.productId },
-    data: purchased ? { missing: false, lastPurchasedAt: now, ...(item.unitPrice !== null ? { lastPrice: item.unitPrice } : {}) } : { missing: true },
-  });
+  if (purchased) await tx.shoppingProduct.update({ where: { id: item.productId }, data: { missing: false, lastPurchasedAt: now, ...(item.unitPrice !== null ? { lastPrice: item.unitPrice } : {}) } });
+  // Unticked: missing again, when renewed regularly (an occasional product is never missing by itself).
+  else await tx.shoppingProduct.updateMany({ where: { id: item.productId, renewal: 'REGULAR' }, data: { missing: true } });
   await syncExpiry(tx, item.productId);
 }
 
@@ -532,7 +526,7 @@ async function takeBack(tx: Tx, where: { shoppingItemId?: string; checklistItemI
 }
 
 /**
- * Quantities in stock of the references, for the shopping lists.
+ * Quantities in stock of the products, for the shopping lists.
  * @returns {Promise<{ productId: string, quantity: number }[]>} Quantities.
  */
 export async function stockByProduct(): Promise<{ productId: string; quantity: number }[]> {
@@ -545,9 +539,9 @@ export async function stockByProduct(): Promise<{ productId: string; quantity: n
 // Sheets and checklists ------------------------------------------------------------------------------------------
 
 /**
- * Takes a quantity of a reference out of the stock, from all its items not archived (the lots that expire first first).
+ * Takes a quantity of a product out of the stock, from all its items not archived (the lots that expire first first).
  * @param {Tx} tx Transaction.
- * @param {string} productId Reference.
+ * @param {string} productId Product.
  * @param {number} quantity Quantity.
  * @param {MoveSource} source Movement.
  * @returns {Promise<number>} Quantity taken.
@@ -565,7 +559,7 @@ async function consumeProduct(tx: Tx, productId: string, quantity: number, sourc
 }
 
 /**
- * Uses a sheet (times a multiplier): its items used up that are references take their quantities out of the stock.
+ * Uses a sheet (times a multiplier): its items used up that are products take their quantities out of the stock.
  * @param {string} sheetId Sheet.
  * @param {number} multiplier Times.
  * @returns {Promise<{ taken: number, short: string[] }>} Items taken, and those short of stock.
@@ -589,7 +583,7 @@ export async function useSheet(sheetId: string, multiplier: number): Promise<{ t
 }
 
 /**
- * Once items of a checklist are ticked: those used up that are references take their quantities out of the stock;
+ * Once items of a checklist are ticked: those used up that are products take their quantities out of the stock;
  * unticked, it is given back.
  * @param {Tx} tx Transaction.
  * @param {string[]} ids Items of checklists.

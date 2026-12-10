@@ -75,7 +75,7 @@ export const documentOptionsKey = [...accountingQueryKey, 'document-options'] as
 /** Key of every query of the shopping (lists, products, settings), refreshed by what changes them. */
 export const shoppingKey = ['shopping'] as const;
 
-/** Key of the products, base lists and settings of the shopping. */
+/** Key of the products and the settings of the shopping. */
 export const shoppingDataKey = [...shoppingKey, 'data'];
 
 /** Key of the rows in each unit of quantity (shopping, stock, sheets, checklists), refreshed with the shopping. */

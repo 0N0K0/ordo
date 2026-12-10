@@ -3,9 +3,9 @@ import { NewListForm } from './NewListForm';
 
 /**
  * Opens the form of a new list.
- * @param {{ baseListIds?: string[], taskIds?: string[], projectIds?: ReadonlySet<string> }} [options] Base lists whose missing products it takes, tasks, projects it is made for (one of their tasks asked). Optional.
+ * @param {{ missing?: boolean, sheetIds?: string[], taskIds?: string[], projectIds?: ReadonlySet<string> }} [options] Whether it takes the missing products at first (default: no), sheets it is made of, tasks, projects it is made for (one of their tasks asked). Optional.
  * @returns {void}
  */
-export function openNewList({ baseListIds = [], taskIds = [], projectIds }: { baseListIds?: string[]; taskIds?: string[]; projectIds?: ReadonlySet<string> } = {}): void {
-  openFormPanel('Nouvelle liste', (close) => <NewListForm baseListIds={baseListIds} taskIds={taskIds} projectIds={projectIds} onDone={close} />, { panelId: 'new-shopping-list' });
+export function openNewList({ missing = false, sheetIds = [], taskIds = [], projectIds }: { missing?: boolean; sheetIds?: string[]; taskIds?: string[]; projectIds?: ReadonlySet<string> } = {}): void {
+  openFormPanel('Nouvelle liste', (close) => <NewListForm missing={missing} sheetIds={sheetIds} taskIds={taskIds} projectIds={projectIds} onDone={close} />, { panelId: 'new-shopping-list' });
 }

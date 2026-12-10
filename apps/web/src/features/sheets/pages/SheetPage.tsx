@@ -53,12 +53,15 @@ import { useCountdownMenuEntries } from '../../countdowns/hooks/use-saved-countd
 import { sheetCountdownItem } from '../lib/sheet-countdowns';
 import { deleteSheetsAction } from '../lib/delete-sheets';
 import { LabelField } from '../../../components/inputs/LabelField';
+import { ColorField } from '../../../components/inputs/ColorField';
+import { IconField } from '../../../components/inputs/IconField';
+import { formIconProps } from '../../../components/inputs/icon-field';
 import { offeredProducts } from '../../shopping/lib/shopping-format';
 
 type ItemChange = Partial<Omit<SheetItemInput, 'id'>>;
 
 /**
- * Products of the references added to a sheet at once.
+ * Products added to a sheet at once.
  * @param {{ sheetId: string, onDone: () => void }} props Sheet, and what follows.
  * @returns {JSX.Element} Form.
  */
@@ -66,20 +69,15 @@ function SheetProductsForm({ sheetId, onDone }: { sheetId: string; onDone: () =>
   const { data } = useShoppingData();
   const { addProducts } = useSheetMutations();
   const [ids, setIds] = useState<string[]>([]);
-  const baseNames = new Map((data?.shoppingBaseLists ?? []).map((baseList) => [baseList.id, baseList.label]));
-  // The archived products, and those of an archived reference, are not offered (as on a list).
-  const products = offeredProducts(data);
-  const groups = [...new Set(products.map((product) => product.baseListId))].map((baseListId) => ({
-    group: baseNames.get(baseListId) ?? '',
-    items: products.filter((product) => product.baseListId === baseListId).map((product) => ({ value: product.id, label: product.label })),
-  }));
+  // The archived products are not offered (as on a list).
+  const products = offeredProducts(data).map((product) => ({ value: product.id, label: product.label }));
   return (
     <Stack gap="md">
       <BatchMultiSelect
-        label="Produits des références"
+        label="Produits"
         placeholder="Rechercher un produit…"
         searchable
-        data={groups}
+        data={products}
         value={ids}
         onChange={setIds}
         data-autofocus
@@ -101,18 +99,18 @@ function SheetProductsForm({ sheetId, onDone }: { sheetId: string; onDone: () =>
   );
 }
 
-/** Values of the fields of a sheet. */
-type SheetValues = SheetInput & Record<string, unknown>;
+/** Values of the fields of a sheet: its fields, its color as typed ('' for none), and the image chosen or removed. */
+type SheetValues = Omit<SheetInput, 'color'> & { color: string; icon: File | null; removeIcon: boolean } & Record<string, unknown>;
 
 /**
- * Fields of a sheet as the form holds them.
+ * Fields of a sheet as the form holds them (no image chosen).
  * @param {SheetDetail} sheet Sheet.
  * @returns {SheetValues} Values.
  */
-const sheetValues = (sheet: SheetDetail): SheetValues => sheetInput(sheet, {});
+const sheetValues = (sheet: SheetDetail): SheetValues => ({ ...sheetInput(sheet, {}), color: sheet.color ?? '', icon: null, removeIcon: false });
 
 /**
- * Name, project, categories and note of a sheet, each saved as soon as it changes, that field only (the texts on
+ * Name, project, categories, color, image and note of a sheet, each saved as soon as it changes, that field only (the texts on
  * leaving them, `useFieldSave`, `SaveStatus`), the sheet given back written in the cache and followed; read only when
  * it is archived. Its saved timers
  * (« Minuteurs », saved on their own).
@@ -124,11 +122,15 @@ function SheetFields({ sheet }: { sheet: SheetDetail }) {
   const { data: categories } = useSheetCategories();
   const { context } = useTaskContext();
   const base = useAppForm<SheetValues>({ initialValues: sheetValues(sheet), schema: sheetSchema });
-  const { form, saving } = useFieldSave(base, {
-    save: (changes) => update.mutateAsync({ id: sheet.id, input: { ...changes, ...(changes.note !== undefined && { note: changes.note || null }) } }),
+  const { form, saving, commitProps } = useFieldSave(base, {
+    save: (changes) =>
+      update.mutateAsync({
+        id: sheet.id,
+        input: { ...changes, ...(changes.note !== undefined && { note: changes.note || null }), ...(changes.color !== undefined && { color: changes.color || null }) },
+      }),
     schema: sheetSchema,
     saved: sheetValues(sheet),
-    onBlur: ['label', 'note'],
+    onBlur: ['label', 'note', 'color'],
     readOnly: sheet.archived,
   });
   return (
@@ -158,6 +160,10 @@ function SheetFields({ sheet }: { sheet: SheetDetail }) {
               {...form.getInputProps('categoryIds')}
             />
           </SimpleGrid>
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+            <ColorField placeholder="Aucune" readOnly={sheet.archived} {...commitProps('color')} />
+            {!sheet.archived && <IconField {...formIconProps(form, 'icon', 'removeIcon')} currentUrl={sheet.iconUrl ?? null} name={form.values.label} color={form.values.color || null} />}
+          </SimpleGrid>
           <Textarea label="Note" autosize minRows={1} maxRows={8} readOnly={sheet.archived} {...form.getInputProps('note')} value={form.values.note ?? ''} />
           <SavedCountdownsField target="SHEET" id={sheet.id} value={sheet.savedCountdownIds} invalidate={[sheetsKey]} readOnly={sheet.archived} />
         </Stack>
@@ -168,7 +174,7 @@ function SheetFields({ sheet }: { sheet: SheetDetail }) {
 
 /**
  * Page of a sheet: its fields, and its items in a table like every other (each field changed in place, and in bulk;
- * their comments); items added by their label, or from the references. Archived, it is read only (« Restaurer »,
+ * their comments); items added by their label, or from the products. Archived, it is read only (« Restaurer »,
  * « Supprimer »).
  * @returns {JSX.Element} Page.
  */
@@ -180,7 +186,7 @@ export function SheetPage() {
   const mutations = useSheetMutations();
   const setArchived = useSetArchived('SHEET', [sheetsKey]);
   const countdownEntries = useCountdownMenuEntries();
-  // Neither archived nor of an archived reference (as on a list; the current one kept in its cell).
+  // Not archived (as on a list; the current one kept in its cell).
   const offered = offeredProducts(shopping);
   const shoppingCategories = shopping?.shoppingCategories ?? [];
   const columns = useSheetItemColumns(sheet);
@@ -199,7 +205,7 @@ export function SheetPage() {
 
   /**
    * Row adding an item by its label, at the end of the table or of a group (the item takes the value of its group); a
-   * label that is a reference becomes it (its category and unit with it). None while archived.
+   * label that is a product becomes it (its category and unit with it). None while archived.
    * @param {RowGroup<SheetDetailItem> | null} group Group it adds to (null: the table).
    * @returns {ReactNode} Add row, or nothing.
    */
@@ -295,16 +301,16 @@ export function SheetPage() {
               icon={<ListPlusIcon aria-hidden />}
               priority="secondary"
               disabled={locked}
-              onClick={() => openFormPanel('Ajouter des produits des références', (close) => <SheetProductsForm sheetId={sheet.id} onDone={close} />)}
+              onClick={() => openFormPanel('Ajouter des produits', (close) => <SheetProductsForm sheetId={sheet.id} onDone={close} />)}
             >
-              Depuis les références
+              Depuis les produits
             </ActionButton>
           ),
         }}
         empty={
           <EmptyState
             icon={<ClipboardTextIcon aria-hidden />}
-            message={locked ? 'Aucun élément.' : 'Aucun élément : tapez-en un ci-dessous, ou ajoutez des produits des références.'}
+            message={locked ? 'Aucun élément.' : 'Aucun élément : tapez-en un ci-dessous, ou ajoutez des produits.'}
             action={addRow(null)}
           />
         }

@@ -9,7 +9,7 @@ import { FormActions } from '../../../components/dialogs/FormActions';
 import { MultiplierInput } from './MultiplierInput';
 
 /**
- * Use of a sheet (times a multiplier): its consumable items that are references followed in stock are taken from it,
+ * Use of a sheet (times a multiplier): its consumable items that are products followed in stock are taken from it,
  * the lots that expire first first.
  * @param {{ sheetId: string, label: string, onDone: () => void }} props Sheet, its label, and what follows.
  * @returns {JSX.Element} Form.

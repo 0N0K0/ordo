@@ -1,11 +1,11 @@
 import { z } from 'zod';
 import { optionalPlainText, requiredText } from '../core/rules';
-import { colorSchema } from '../core/workspace';
+import { colorSchema, optionalColorSchema } from '../core/workspace';
 import { itemNoteSchema, quantitySchema, shoppingItemSchema, unitIdSchema } from './shopping';
 
 const shopping = shoppingItemSchema.shape;
 
-/** Item of a sheet: a product of the base lists, or a label of its own. */
+/** Item of a sheet: a product, or a label of its own. */
 export const sheetItemSchema = z.object({
   /** Item kept (its comments with it); none: a new one. */
   id: z.string().nullish(),
@@ -30,15 +30,17 @@ export const sheetItemSchema = z.object({
 });
 export type SheetItemInput = z.input<typeof sheetItemSchema>;
 
-/** Sheet: a label, a note, its project and categories (its items are changed one by one). */
+/** Sheet: a label, a color, a note, its project and categories (its items are changed one by one; its image apart). */
 export const sheetSchema = z.object({
   label: requiredText(),
+  /** Color of its avatar (none: gray). */
+  color: optionalColorSchema.default(null),
   note: optionalPlainText(),
   /** Project it belongs to; none: of the workspace. */
   projectId: z.string().nullable(),
   categoryIds: z.array(z.string()).max(50),
 });
-export type SheetInput = z.infer<typeof sheetSchema>;
+export type SheetInput = z.input<typeof sheetSchema>;
 
 /** Category of the sheets: a label and a color. */
 export const sheetCategorySchema = z.object({

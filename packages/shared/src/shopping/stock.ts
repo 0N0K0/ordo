@@ -12,7 +12,7 @@ export const stockLocationSchema = z.object({
 });
 export type StockLocationInput = z.infer<typeof stockLocationSchema>;
 
-/** Item of the stock: a reference followed in stock, or an item of its own. */
+/** Item of the stock: a product followed in stock, or an item of its own. */
 export const stockItemSchema = z.object({
   productId: z.string().nullable(),
   label: requiredText(),
@@ -78,7 +78,7 @@ export const stockCountSchema = z.object({
 });
 export type StockCountInput = z.infer<typeof stockCountSchema>;
 
-/** Stock settings of a reference. */
+/** Stock settings of a product. */
 export const productStockSchema = z.object({
   stockTracked: z.boolean(),
   consumable: z.boolean(),

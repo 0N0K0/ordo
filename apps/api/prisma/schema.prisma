@@ -116,7 +116,6 @@ model Workspace {
   shoppingUnits             ShoppingUnit[]
   calendarEventRoutines     CalendarEventRoutine[]
   comments                  Comment[]
-  shoppingBaseLists         ShoppingBaseList[]
   shoppingProducts          ShoppingProduct[]
   shoppingLists             ShoppingList[]
   shoppingItems             ShoppingItem[]
@@ -420,6 +419,7 @@ model Icon {
   taskTags               TaskTag[]
   documentStatuses       DocumentStatus[]
   sheetCategories        SheetCategory[]
+  sheets                 Sheet[]
   savedCountdowns        SavedCountdown[]
   taskAutomations        TaskAutomation[]
   shoppingStores         ShoppingStore[]
@@ -431,7 +431,6 @@ model Icon {
   treasuryAccounts       TreasuryAccount[]
   treasuryPaymentMethods TreasuryPaymentMethod[]
   treasuryCounterparties TreasuryCounterparty[]
-  shoppingBaseLists      ShoppingBaseList[]
   treasuryCategories     TreasuryCategory[]
   shoppingCategories     ShoppingCategory[]
   routineCategories      RoutineCategory[]
@@ -2233,7 +2232,7 @@ model RecurringInvoice {
   @@index([workspaceId])
 }
 
-/// Item or service of the catalogue: default label, description, unit, price and VAT of a line.
+/// Item or service : default label, description, unit, price and VAT of a line.
 model CatalogItem {
   id          String             @id @default(cuid())
   /// Item or disbursement.
@@ -2880,8 +2879,6 @@ model ShoppingCategory {
   children       ShoppingCategory[] @relation("ShoppingCategoryTree")
   /// Manual order among siblings.
   position       Int                @default(0)
-  /// Base lists it is offered in (none: all; a sub-category without any takes those of its parent).
-  baseLists      ShoppingBaseList[] @relation("ShoppingCategoryBaseLists")
   /// Archived: hidden by default and read only until restored.
   archivedAt     DateTime?
   createdAt      DateTime           @default(now())
@@ -2944,7 +2941,6 @@ model ShoppingStorage {
   @@index([workspaceId])
 }
 
-/// Base list (« référence »): products usually bought together (food, school supplies, children's clothes…).
 /// Unit of quantity (« kg », « boîte »…), set per workspace; products, items of shopping lists, of the stock, of sheets
 /// and of checklists point to it (`unitId`).
 model ShoppingUnit {
@@ -2971,32 +2967,16 @@ model ShoppingUnit {
   @@index([workspaceId])
 }
 
-model ShoppingBaseList {
-  id          String             @id @default(cuid())
-  label       String
-  /// Image shown as its avatar (none: its initials on its color).
-  iconId      String?
-  icon        Icon?              @relation(fields: [iconId], references: [id], onDelete: SetNull)
-  /// Color of the item (none: gray).
-  color       String?
-  position    Int                @default(0)
-  /// Archived: hidden by default and read only until restored.
-  archivedAt  DateTime?
-  createdAt   DateTime           @default(now())
-  products    ShoppingProduct[]
-  categories  ShoppingCategory[] @relation("ShoppingCategoryBaseLists")
-  /// Workspace the row belongs to (always given by the app; the default fails outside one).
-  workspaceId String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
-  workspace   Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@index([workspaceId])
+/// How often a product is bought: renewed regularly (milk, used up every day), or occasional (puff pastry, bought when a
+/// list asks for it).
+enum ShoppingRenewal {
+  REGULAR
+  OCCASIONAL
 }
 
-/// Product of a base list: what is usually bought, marked when missing.
+/// Product of the workspace (filed by the shopping categories): what is bought, marked when missing.
 model ShoppingProduct {
   id              String             @id @default(cuid())
-  baseListId      String
-  baseList        ShoppingBaseList   @relation(fields: [baseListId], references: [id], onDelete: Cascade)
   label           String
   categoryId      String?
   category        ShoppingCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
@@ -3018,8 +2998,14 @@ model ShoppingProduct {
   storage         ShoppingStorage?   @relation(fields: [storageId], references: [id], onDelete: SetNull)
   /// Expiry of the last purchase (the latest of its items), for information (the stock keeps the dates of its lots).
   expiresAt       DateTime?          @db.Date
-  /// Missing: put on the next generated list.
+  /// Renewed regularly or occasional; an occasional product is never missing by itself (the check
+  /// "ShoppingProduct_occasional_not_missing_check" of the migrations).
+  renewal         ShoppingRenewal    @default(REGULAR)
+  /// Missing: put on the next list made of the missing products (a product renewed regularly only).
   missing         Boolean            @default(false)
+  /// Quantity in stock under which it is missing, all places together, in its unit (none: 0); at least 0 (the check
+  /// "ShoppingProduct_stockThreshold_check" of the migrations).
+  stockThreshold  Decimal?           @db.Decimal(12, 3)
   /// Last time it was ticked as bought on a list, and its price then.
   lastPurchasedAt DateTime?
   lastPrice       Decimal?           @db.Decimal(14, 4)
@@ -3049,7 +3035,6 @@ model ShoppingProduct {
   workspaceId     String             @default(dbgenerated("current_setting('ordo.workspace'::text)"))
   workspace       Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
-  @@index([baseListId])
   @@index([categoryId])
   @@index([storeId])
   @@index([storageId])
@@ -3090,12 +3075,12 @@ model ShoppingList {
   @@index([workspaceId])
 }
 
-/// Item of a shopping list: a copy of a product of the base list, or an item of this list only.
+/// Item of a shopping list: a copy of a product, or an item of this list only.
 model ShoppingItem {
   id             String             @id @default(cuid())
   listId         String
   list           ShoppingList       @relation(fields: [listId], references: [id], onDelete: Cascade)
-  /// Product of the base list it comes from: ticking the item as bought clears its "missing".
+  /// Product it comes from: ticking the item as bought clears its "missing".
   productId      String?
   product        ShoppingProduct?   @relation(fields: [productId], references: [id], onDelete: SetNull)
   label          String
@@ -3325,7 +3310,7 @@ model ShoppingDelivery {
   @@index([workspaceId])
 }
 
-/// Sheet: products (of the base lists) and other items used together, a recipe, the content of a suitcase…, added to
+/// Sheet: products and other items used together, a recipe, the content of a suitcase…, added to
 /// shopping lists (summed with the other sheets) or made a checklist of for a routine, an event or a task.
 /// Category of the sheets (flat, set in the settings): « Recettes », « Valises »…
 model SheetCategory {
@@ -3351,6 +3336,11 @@ model SheetCategory {
 model Sheet {
   id              String           @id @default(cuid())
   label           String
+  /// Image shown as its avatar (none: its initials on its color).
+  iconId          String?
+  icon            Icon?            @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  /// Color of its avatar (none: gray).
+  color           String?
   note            String?
   /// Project it belongs to (shown in its tab); none: of the workspace.
   projectId       String?
@@ -3375,7 +3365,7 @@ model Sheet {
   @@index([workspaceId])
 }
 
-/// Item of a sheet: a product of a base list (summed by product), or a label of its own (summed by label and unit).
+/// Item of a sheet: a product (summed by product), or a label of its own (summed by label and unit).
 model SheetItem {
   id          String             @id @default(cuid())
   sheetId     String

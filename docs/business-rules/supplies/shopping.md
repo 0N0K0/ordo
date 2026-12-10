@@ -1,6 +1,6 @@
 # Règles des achats
 
-Règles appliquées par l'API aux références, produits, listes d'achats, éléments, commandes à distance et paramètres des achats. Sources : `apps/api/src/services/shopping/shopping.ts`, `refs.ts`, `people.ts`, la partie « Remote orders » de `stock.ts`, `apps/api/src/graphql/modules/shopping.ts` et `stock.ts`, `packages/shared/src/shopping/shopping.ts` et `stock.ts`. Ce que voit l'utilisateur : [Achats](../../features/supplies/shopping.md).
+Règles appliquées par l'API aux produits, aux listes d'achats, éléments, commandes à distance et paramètres des achats. Sources : `apps/api/src/services/shopping/shopping.ts`, `refs.ts`, `people.ts`, `sheets.ts` (`createListFrom`), la partie « Remote orders » de `stock.ts`, `apps/api/src/graphql/modules/shopping.ts` et `stock.ts`, `packages/shared/src/shopping/shopping.ts` et `stock.ts`. Ce que voit l'utilisateur : [Achats](../../features/supplies/shopping.md).
 
 Toutes les données sont propres à l'espace de travail courant (colonne `workspaceId`, voir [Espaces et accès](../cross-cutting/workspaces-and-access.md)). Les erreurs suivent le format commun ([Erreurs](../cross-cutting/errors.md)) : « X introuvable. » (NOT_FOUND), « Élément archivé : restaurez-le pour le modifier. » (BAD_USER_INPUT, sous le champ quand il y en a un).
 
@@ -12,10 +12,10 @@ Source : `packages/shared/src/shopping/shopping.ts`.
 | ------------------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
 | Libellé d'un produit ou d'un élément              | Requis, 250 caractères (`TEXT_MAX`), espaces retirés        | « Le libellé est requis. », « 250 caractères maximum. »                           |
 | Libellé d'une liste                               | Requis, 250 caractères (`shoppingListLabelSchema`)                       | idem                                                                              |
-| Libellé d'une référence                           | Requis, 250 caractères                                                   | idem                                                                              |
 | Libellé d'une catégorie                           | Requis, 250 caractères                                                   | idem                                                                              |
 | Libellé d'un magasin, mode de conservation, unité | Requis, 250 caractères (`labelFormSchema`)                               | idem                                                                              |
-| Quantité                                          | Nombre, 0 à 999 999, facultative                                         | « Nombre attendu. », « Quantité positive attendue. », « Quantité trop grande. »   |
+| Quantité, seuil de stock d'un produit             | Nombre, 0 à 999 999, facultatif                                          | « Nombre attendu. », « Quantité positive attendue. », « Quantité trop grande. »   |
+| Renouvellement d'un produit                       | `REGULAR` (« À renouveler régulièrement », par défaut) ou `OCCASIONAL` (« Occasionnel ») | —                                                                    |
 | Unité                                             | Identifiant d'une unité des paramètres, facultatif (`unitIdSchema`) ; archivée : refusée si nouvellement choisie | « Élément archivé : restaurez-le pour le modifier. » |
 | Note (description)                                | Markdown facultatif, 65 536 caractères (`itemNoteSchema`) ; blanc → null | « Texte trop long. »                                                              |
 | Prix unitaire                                     | 0 à 9 999 999, facultatif                                                | « Montant attendu. », « Le prix ne peut pas être négatif. », « Prix trop grand. » |
@@ -25,7 +25,7 @@ Source : `packages/shared/src/shopping/shopping.ts`.
 
 Ces limites (unité, note, quantité) sont les mêmes pour les fiches et le stock, par les mêmes schémas (`unitIdSchema`, `itemNoteSchema`, `quantitySchema`, `packages/shared/src/shopping/shopping.ts`).
 
-Stockage : quantité en décimal (12, 3), prix en décimal (14, 4).
+Stockage : quantité et seuil de stock en décimal (12, 3), prix en décimal (14, 4).
 
 ## Paramètres : catégories, magasins, modes de conservation, unités
 
@@ -33,12 +33,11 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 
 ### Catégories (arbre)
 
-- Créée en dernier parmi ses sœurs ; déplacée sous un autre parent, elle passe en dernier. Déplacement (`moveShoppingCategory`) sous un parent ou à la racine, à un index (dernier sans index), en gardant nom, couleur et références.
+- Créée en dernier parmi ses sœurs ; déplacée sous un autre parent, elle passe en dernier. Déplacement (`moveShoppingCategory`) sous un parent ou à la racine, à un index (dernier sans index), en gardant nom et couleur. Les catégories rangent les produits : tout produit peut en prendre une.
 - Le parent doit exister (« Catégorie parente introuvable. ») et ne pas être la catégorie ni une descendante (« Un élément ne peut pas être rangé sous lui-même ni sous l’un de ses sous-éléments. », sous `parentId`).
 - Rien de nouveau sous un parent archivé (le parent actuel reste valable). Une catégorie archivée ne se modifie ni ne se déplace.
 - Couleur facultative (`#rrggbb`) ; l’affichage d’une sous-catégorie sans couleur : voir [Paramètres des achats](../../features/supplies/shopping.md#paramètres-des-achats).
 - Modification (`updateShoppingCategory`, `ShoppingCategoryPatch`) : les champs changés seulement, vérifiés comme la catégorie entière (voir [Ordre](../cross-cutting/ordering.md)).
-- `baseListIds` (100 au plus) : références où elle est proposée. Aucune : toutes. Une sous-catégorie sans référence prend celles de son ancêtre le plus proche qui en a. Une référence archivée ne peut plus être choisie (« Référence introuvable. » si elle n'existe pas) ; celles déjà là restent.
 - Suppression : ses sous-catégories remontent d'un niveau (sous son parent), ses produits, éléments, éléments de fiches, de listes à cocher et articles du stock restent sans catégorie.
 - Usage d'une catégorie (`categoryUsage`, requête `shoppingCategoryUsage`) : le nombre de lignes de ces cinq sortes qui la désignent (archivées comprises), comme celui d'une unité.
 
@@ -58,57 +57,50 @@ Source : `apps/api/src/services/shopping/shopping.ts`, `services/core/trees.ts`,
 
 ### Archivage des paramètres
 
-Catégories, magasins, modes, unités, références et emplacements sont des listes de paramètres archivables par la mutation générique ([Archivage](../cross-cutting/archiving.md)). Règle commune des valeurs choisies (`services/shopping/refs.ts`, `assertActiveRefs`) : une catégorie, un magasin, un mode, un emplacement, un produit (archivé, ou d’une référence archivée : `assertProductsActive`) ou une unité **archivés** sont refusés quand on les choisit de nouveau, mais restent valables sur un élément qui les a déjà. L'unité suit la même règle, par son identifiant (`SHOPPING_UNIT`), et doit être une unité de l'espace (« Unité introuvable. »).
+Catégories, magasins, modes, unités et emplacements sont des listes de paramètres archivables par la mutation générique ([Archivage](../cross-cutting/archiving.md)). Règle commune des valeurs choisies (`services/shopping/refs.ts`, `assertActiveRefs`) : une catégorie, un magasin, un mode, un emplacement, un produit (archivé : `assertProductsActive`) ou une unité **archivés** sont refusés quand on les choisit de nouveau, mais restent valables sur un élément qui les a déjà. L'unité suit la même règle, par son identifiant (`SHOPPING_UNIT`), et doit être une unité de l'espace (« Unité introuvable. »).
 
-## Références
+## Produits
 
-- Création en dernier (`nextPositionIn`). Ordre changé comme les autres listes de paramètres (`reorderSettingsItems('SHOPPING_BASE_LIST')`).
-- Renommer : refusé si archivée (« Référence introuvable. » si absente).
-- Archivée, ses produits sont en lecture seule avec elle : modification, « Manquant », déplacement, réglages de stock (`setProductStock`), ajout à une liste d’achats ou à une fiche, choix comme référence d’un élément de fiche ou d’un article du stock (sauf celle déjà en place), commentaires et suppression d’un produit sont refusés (« Élément archivé : restaurez-le pour le modifier. » ; `activeProducts`, `assertProductsActive` de `refs.ts`). La référence elle-même reste supprimable.
-- Suppression (`deleteShoppingBaseList`) : supprime ses produits (cascade) avec leur historique d'achat. Les éléments des listes faites à partir d'eux restent (leur lien `productId` est vidé).
-
-## Produits d'une référence
+Les produits de l’espace : chaque produit est une ligne de `ShoppingProduct`, rangée par sa catégorie (l'arbre des catégories des achats), sans autre groupe. Les fiches regroupent des produits pour les ajouter ensemble (voir [Fiches](sheets.md)).
 
 ### Création et modification
 
-- Champs : ceux d'un élément + `baseListId` (requis : « La référence est requise. ») + `missing`.
+- Champs : ceux d'un élément + `renewal` (renouvellement) + `missing` (« Manque ») + `stockThreshold` (seuil de stock).
 - La catégorie, le magasin et le mode doivent exister (« Catégorie introuvable. », « Magasin introuvable. », « Mode de conservation introuvable. ») et ne pas être nouvellement archivés.
-- La référence choisie doit exister et ne pas être archivée (« Référence introuvable. » / « Élément archivé… » sous `baseListId`).
-- Modification refusée pour un produit archivé (« Produit introuvable. » s'il n'existe pas) ou dont la référence actuelle est archivée (`assertNotArchived('SHOPPING_BASE_LIST')`).
+- Modification refusée pour un produit archivé (« Produit introuvable. » s'il n'existe pas).
 - Non périssable : mode de conservation et date de péremption sont mis à null, quoi qu'on envoie.
 - Les bénéficiaires sont vérifiés comme des bénéficiaires : tout contributeur, toute relation (`assertPeople` → `assertBeneficiaries`, voir [Personnes](../cross-cutting/people.md)).
 - Modifier un produit ne change pas les listes déjà faites (elles en ont une copie).
-- Modification (`updateShoppingProduct`, `ShoppingProductPatch`) : les champs changés seulement (un `null` vide un champ facultatif), vérifiés comme le produit entier ; ce à quoi renvoient les champs donnés est vérifié (catégorie, magasin, mode, unité, bénéficiaires, référence ; ceux qu'il garde restent valables), seules leurs colonnes sont écrites (le mode et la date avec « périssable ») ; rend le produit.
+- Modification (`updateShoppingProduct`, `ShoppingProductPatch`) : les champs changés seulement (un `null` vide un champ facultatif, le seuil de stock compris), vérifiés comme le produit entier ; ce à quoi renvoient les champs donnés est vérifié (catégorie, magasin, mode, unité, bénéficiaires ; ceux qu'il garde restent valables), seules leurs colonnes sont écrites (le mode et la date avec « périssable », « Manque » avec le renouvellement) ; rend le produit.
+
+### Renouvellement et seuil de stock
+
+- `renewal` : `REGULAR` (« À renouveler régulièrement » : le lait, consommé chaque jour ; par défaut) ou `OCCASIONAL` (« Occasionnel » : la pâte feuilletée, achetée quand une liste en demande).
+- Un produit occasionnel n'est jamais en manque de lui-même : il est enregistré sans « Manque », quoi qu'on envoie (création, modification ; rendu occasionnel, il n'est plus en manque) ; contrainte de la base `ShoppingProduct_occasional_not_missing_check`.
+- `stockThreshold` : quantité en stock, tous emplacements confondus, dans l'unité du produit, sous laquelle il manque (aucun : 0) ; 0 à 999 999 ou vide ; contrainte de la base `ShoppingProduct_stockThreshold_check` (pas négatif). Il est enregistré et affiché ; « Manque » reste coché à la main.
 
 ### Manque
 
-- `setShoppingProductsMissing(ids, missing)` : tous les produits doivent exister et n’être ni archivés ni dans une référence archivée.
-- Cocher acheté un élément issu d'un produit : le produit n'est plus manquant, `lastPurchasedAt` = maintenant, `lastPrice` = prix unitaire de l'élément (s'il en a un). Décocher : le produit redevient manquant (sa date et son prix de dernier achat restent).
+- `setShoppingProductsMissing(ids, missing)` : tous les produits doivent exister et ne pas être archivés. Marquer en manque n'écrit que les produits à renouveler régulièrement, dans une transaction : si un produit occasionnel en est, tout est refusé, rien n'est changé : « Un produit occasionnel n’est jamais en manque : rendez-le « À renouveler régulièrement ». » (`OCCASIONAL_MISSING_MESSAGE`) ; le marquer pourvu est permis.
+- Cocher acheté un élément issu d'un produit : le produit n'est plus manquant, `lastPurchasedAt` = maintenant, `lastPrice` = prix unitaire de l'élément (s'il en a un). Décocher : le produit redevient manquant s'il est à renouveler régulièrement (un produit occasionnel reste pourvu) ; sa date et son prix de dernier achat restent.
 - Date du produit (`expiresAt`) : recalculée à chaque achat ou modification d'un élément acheté : la date la plus tardive parmi les éléments achetés de ce produit **sur la liste de son dernier achat** (null sans achat). Elle est pour information ; le stock garde les dates de ses lots. Une date passée ne marque pas le produit manquant : un produit périmé n'est pas forcément manquant.
-
-### Déplacement vers une autre référence
-
-`moveShoppingProducts(ids, baseListId)` :
-
-- La référence cible doit exister et ne pas être archivée ; les produits doivent exister et n’être ni archivés ni dans une référence archivée.
-- Ceux déjà dans la cible ne bougent pas ; les autres passent après les produits de la cible, dans leur ordre.
-- Un produit garde sa catégorie si la cible la propose (catégorie rattachée à la cible, ou à aucune référence, ou via son ancêtre le plus proche qui a des références) ; sinon il la perd.
-- Renvoie le nombre de produits déplacés.
 
 ### Suppression d'un produit
 
-`deleteShoppingProduct` : possible même archivé, mais refusé quand sa référence est archivée (« Élément archivé… ») ; les éléments des listes qui en viennent restent (lien vidé). Les articles du stock liés gardent leur libellé (lien vidé).
+`deleteShoppingProduct` : possible même archivé ; les éléments des listes qui en viennent restent (lien vidé), les éléments des fiches et des listes à cocher gardent leur libellé (lien vidé), les articles du stock liés aussi.
 
 ## Listes d'achats
 
 ### Création
 
-`createShoppingList(label, taskIds, baseListIds)` :
+`createShoppingList(label, taskIds, missing, sheetIds)` (`createListFrom` de `sheets.ts`, puis `createList` de `shopping.ts`) :
 
 - Tâches : doivent exister et ne pas être archivées (« Tâche introuvable. »).
-- Références : doivent exister et ne pas être archivées (« Référence introuvable. »).
-- La liste reçoit une copie de chaque produit **manquant et non archivé** des références choisies, triés par libellé : libellé, catégorie, magasin, lien, note, quantité, unité, prix, périssable, mode, bénéficiaires, lien `productId`. La date de péremption n'est pas copiée.
-- Une tâche du projet (depuis un projet) et le choix des seules références qui ont des manquants sont demandés par le formulaire, pas par l’API : voir [Nouvelle liste](../../features/supplies/shopping.md#nouvelle-liste).
+- Fiches : 50 au plus (« 50 fiches au plus. », sous `sheetIds`), chacune existante et non archivée (« Fiche introuvable. », « Élément archivé… »), vérifiées avant toute écriture ; une fiche répétée compte une fois. Avec des fiches, des tâches toutes fermées sont refusées (la liste serait clôturée avec elles) : « Les tâches choisies sont toutes fermées : la liste serait clôturée, les fiches ne peuvent pas y être ajoutées. » (sous `taskIds`, `CLOSED_TASKS_SHEETS_MESSAGE`).
+- Toute la création (la liste, ses produits en manque, ses fiches) est une seule transaction : tout est écrit, ou rien.
+- `missing` : la liste reçoit une copie de chaque produit **en manque et non archivé** triés par libellé : libellé, catégorie, magasin, lien, note, quantité, unité, prix, périssable, mode, bénéficiaires, lien `productId`. La date de péremption n'est pas copiée.
+- Puis chaque fiche est ajoutée une fois (multiplicateur 1), dans l'ordre donné, comme [Ajouter une fiche à une liste d'achats](sheets.md#ajouter-une-fiche-à-une-liste-dachats) : ses éléments s'additionnent à ceux de la liste de même produit (ou même libellé et unité).
+- Une tâche du projet (depuis un projet) est demandée par le formulaire, pas par l’API : voir [Nouvelle liste](../../features/supplies/shopping.md#nouvelle-liste).
 
 ### Modification d'une liste
 
@@ -119,7 +111,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 - Une liste est **close** si `closedAt` est rempli (à la main) **ou** si elle a des tâches et que toutes sont fermées (champ calculé `closed`).
 - `setShoppingListClosed(id, closed)` : refusé si archivée. Clore garde la date d'une clôture déjà faite.
 - Rouvrir une liste dont toutes les tâches sont fermées est refusé : « La tâche de cette liste est fermée : rouvrez la tâche. » (une tâche) ou « Les tâches de cette liste sont fermées : rouvrez-en une. » (plusieurs).
-- Une liste close a ses éléments en lecture seule : ajouter (élément, produits des références, fiche), modifier (et déplacer), dupliquer, ajouter à une référence, retirer un élément ou une fiche sont refusés (« Liste clôturée : rouvrez-la, ou rouvrez l’une de ses tâches, pour changer ses éléments. », `findEditableList`). Restent permis sur une liste close : cocher et décocher ses éléments (mode collecte), la commande à distance et ses livraisons, la modification de la liste (libellé, tâches), son rattachement à un mouvement, sa duplication, sa réouverture, son archivage et sa suppression, les commentaires.
+- Une liste close a ses éléments en lecture seule : ajouter (élément, produits, fiche), modifier (et déplacer), dupliquer, ajouter aux produits, retirer un élément ou une fiche sont refusés (« Liste clôturée : rouvrez-la, ou rouvrez l’une de ses tâches, pour changer ses éléments. », `findEditableList`). Restent permis sur une liste close : cocher et décocher ses éléments (mode collecte), la commande à distance et ses livraisons, la modification de la liste (libellé, tâches), son rattachement à un mouvement, sa duplication, sa réouverture, son archivage et sa suppression, les commentaires.
 
 ### Duplication
 
@@ -151,7 +143,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 ### Règles générales
 
-- Toute modification d'un élément (ajout, modification, achat, duplication, ajout à une référence, ajout au stock, retrait) est refusée si la liste est archivée (« Liste introuvable. » si absente, « Élément introuvable. » pour un élément absent) ; si la liste est close, tout sauf l'achat (voir [Clôture](#clôture)).
+- Toute modification d'un élément (ajout, modification, achat, duplication, ajout aux produits, ajout au stock, retrait) est refusée si la liste est archivée (« Liste introuvable. » si absente, « Élément introuvable. » pour un élément absent) ; si la liste est close, tout sauf l'achat (voir [Clôture](#clôture)).
 - Mêmes validations que les produits (catégorie, magasin, mode, valeurs archivées, bénéficiaires, périssable).
 - `optional` (« Facultatif ») : acheté si possible, la liste est faite sans ; ne compte pas dans la progression ni dans « Restant ».
 - `sheetSources` : fiches d'origine avec leur part de la quantité (vide : ajouté à la main). Rempli par l'ajout d'une fiche, voir [Fiches](sheets.md).
@@ -159,14 +151,14 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 ### Ajouts
 
-- `addShoppingItem` : élément « hors références » (sans produit).
-- `addShoppingProducts(listId, productIds)` : 500 produits au plus à la fois (« 500 produits au plus à la fois. ») ; produits existants et non archivés ; ceux déjà dans la liste (même `productId`) sont ignorés ; ajoutés par libellé, après les éléments existants. Renvoie le nombre ajouté.
+- `addShoppingItem` : « autre élément » (sans produit).
+- `addShoppingProducts(listId, productIds)` (produits) : 500 produits au plus à la fois (« 500 produits au plus à la fois. ») ; produits existants et non archivés ; ceux déjà dans la liste (même `productId`) sont ignorés ; ajoutés par libellé, après les éléments existants. Renvoie le nombre ajouté.
 - `duplicateShoppingItem` : ajoute la même ligne (même produit, mêmes champs copiés par `copyOf`), non achetée, sans date, en dernier — pour le même produit acheté avec une autre date.
-- `saveShoppingItemToBase(id, baseListId)` : refusé si l'élément vient déjà d'une référence (« Cet élément est déjà dans une référence. ») ou si la référence est archivée. Crée le produit avec les champs de l'élément ; acheté : avec sa date de péremption, `lastPurchasedAt`, `lastPrice`, non manquant ; non acheté : manquant. L'élément est lié au nouveau produit.
+- `saveShoppingItemAsProduct(id)` : refusé si l'élément vient déjà d'un produit (« Cet élément est déjà un produit. »). Crée le produit (à renouveler régulièrement) avec les champs de l'élément ; acheté : avec sa date de péremption, `lastPurchasedAt`, `lastPrice`, non manquant ; non acheté : manquant. L'élément est lié au nouveau produit.
 
 ### Modification d'un élément
 
-`updateShoppingItem` (`ShoppingItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier, comme un produit ci-dessus ; rend l'élément. Le produit de la référence ne change pas, sauf sa date (recalculée si l'élément est acheté et que sa date ou « périssable » change).
+`updateShoppingItem` (`ShoppingItemPatch`) : les champs changés seulement, vérifiés comme l'élément entier, comme un produit ci-dessus ; rend l'élément. Le produit ne change pas, sauf sa date (recalculée si l'élément est acheté et que sa date ou « périssable » change).
 
 ### Achat
 
@@ -174,7 +166,7 @@ Catégories, magasins, modes, unités, références et emplacements sont des lis
 
 - Cocher garde la date d'un achat déjà fait.
 - Produit d'origine : voir « Manque » ci-dessus.
-- Stock : voir [Règles du stock](stock.md#achats-et-stock) (ajout automatique d'une référence suivie, reprise au décochage).
+- Stock : voir [Règles du stock](stock.md#achats-et-stock) (ajout automatique d'un produit suivi, reprise au décochage).
 
 ### Retrait
 
@@ -204,7 +196,7 @@ Les listes, produits et éléments prennent des commentaires (`services/core/com
 
 ## Archivage
 
-Listes et produits sont archivés par la mutation générique (`SHOPPING_LIST`, `SHOPPING_PRODUCT`) ; les références par la liste de paramètres (`SHOPPING_BASE_LIST`). Archivé = lecture seule jusqu'à restauration. Un produit archivé n'est plus copié dans les nouvelles listes ni proposé à l'ajout. Voir [Archivage](../cross-cutting/archiving.md).
+Listes et produits sont archivés par la mutation générique (`SHOPPING_LIST`, `SHOPPING_PRODUCT`), un produit seul. Archivé = lecture seule jusqu'à restauration. Un produit archivé n'est plus copié dans les nouvelles listes ni proposé à l'ajout (listes, fiches, stock) ; il reste supprimable. Voir [Archivage](../cross-cutting/archiving.md).
 
 ## Tâches de fond
 

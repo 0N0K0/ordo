@@ -17,6 +17,12 @@ export type SheetLink = SheetLinksQuery['sheetLinks'][number];
 export type Checklist = NonNullable<ChecklistQuery['checklist']>;
 export type ChecklistItem = Checklist['items'][number];
 
+/** Image of a sheet given with a change: a new file, or the current one removed. */
+export interface SheetIconChange {
+  icon?: File | null;
+  removeIcon?: boolean;
+}
+
 /** Owner of sheets and checklists: a routine or an event (an occurrence for its checklist), or a task. */
 export type SheetOwner = { routineId: string } | { eventId: string } | { taskId: string };
 
@@ -39,6 +45,8 @@ const SheetsDocument = graphql(`
       id
       archived
       label
+      color
+      iconUrl
       note
       projectId
       categoryIds
@@ -75,6 +83,8 @@ const SheetDocument = graphql(`
       id
       archived
       label
+      color
+      iconUrl
       note
       projectId
       categoryIds
@@ -168,6 +178,8 @@ const UpdateSheet = graphql(`
       id
       archived
       label
+      color
+      iconUrl
       note
       projectId
       categoryIds
@@ -344,7 +356,7 @@ export function useSheetMutations() {
   return {
     create: useSheetMutation(async (input: SheetInput) => (await execute(CreateSheet, { input })).createSheet),
     // Some fields: the sheet written from the answer (its page, the lists); its project, the lists of a project reloaded.
-    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<SheetInput> }) => (await execute(UpdateSheet, variables)).updateSheet, {
+    update: useInvalidatingMutation(async (variables: { id: string; input: Partial<SheetInput> & SheetIconChange }) => (await execute(UpdateSheet, variables)).updateSheet, {
       invalidate: ({ input }) => sheetTouchedKeys(input),
       holds: [sheetListsKey, sheetKey],
       written: (queryClient, sheet) => {

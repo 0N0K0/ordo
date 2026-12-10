@@ -4,12 +4,13 @@ import { conservationOf } from '../../shopping/lib/conservation';
 
 /**
  * Input of a sheet as it is, with some fields changed.
- * @param {{ label: string, note?: string | null, projectId?: string | null, categoryIds: string[] }} sheet Sheet.
+ * @param {{ label: string, color?: string | null, note?: string | null, projectId?: string | null, categoryIds: string[] }} sheet Sheet.
  * @param {Partial<SheetInput>} change Changed fields.
  * @returns {SheetInput} Input.
  */
-export const sheetInput = (sheet: { label: string; note?: string | null; projectId?: string | null; categoryIds: string[] }, change: Partial<SheetInput>): SheetInput => ({
+export const sheetInput = (sheet: { label: string; color?: string | null; note?: string | null; projectId?: string | null; categoryIds: string[] }, change: Partial<SheetInput>): SheetInput => ({
   label: sheet.label,
+  color: sheet.color ?? null,
   note: sheet.note ?? null,
   projectId: sheet.projectId ?? null,
   categoryIds: sheet.categoryIds,
@@ -18,7 +19,7 @@ export const sheetInput = (sheet: { label: string; note?: string | null; project
 
 /**
  * Fields of an item added in a group of a sheet or checklist table: the value of the group (its category, unit, store…),
- * none for the group without value; null when an item cannot be given it (a reference, done, a quantity…), so no add
+ * none for the group without value; null when an item cannot be given it (a product, done, a quantity…), so no add
  * row in it.
  * @param {string} columnId Column the table is grouped by.
  * @param {string} key Key of the group ('' for the one without value).
@@ -41,7 +42,7 @@ export function itemGroupFields(columnId: string, key: string): Partial<SheetIte
       return conservationOf(key);
     case 'people':
       return { memberIds: idsOfKind(key ? [key] : [], 'member'), relationIds: idsOfKind(key ? [key] : [], 'relation') };
-    // A new item has no reference, is not done, has no source sheet.
+    // A new item has no product, is not done, has no source sheet.
     case 'product':
     case 'done':
       return yes ? null : {};

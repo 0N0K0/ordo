@@ -23,7 +23,7 @@ for (const type of TYPES) {
 }
 
 // Colors and orders the lists did not have.
-for (const type of ['TreasuryAccount', 'TreasuryPaymentMethod', 'TreasuryCounterparty', 'ShoppingBaseList'] as const) {
+for (const type of ['TreasuryAccount', 'TreasuryPaymentMethod', 'TreasuryCounterparty'] as const) {
   builder.prismaObjectField(type as 'TreasuryAccount', 'color', (t) => t.exposeString('color', { nullable: true }));
 }
 for (const type of ['TreasuryPaymentMethod', 'TreasuryCounterparty'] as const) {

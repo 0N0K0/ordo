@@ -1,24 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { unscopedPrisma } from '../src/db';
 import { addSheetItem, checklist, createSheet, setSheetLinks, sheetCategories } from '../src/services/shopping/sheets';
-import { createUnit } from '../src/services/shopping/shopping';
+import { createProduct, createUnit } from '../src/services/shopping/shopping';
 import { createLocation, createStockItem, recordCount } from '../src/services/shopping/stock';
 import { startCountdown } from '../src/services/tasks/countdowns';
 import { savedCountdowns } from '../src/services/tasks/saved-countdowns';
 import { taskAutomations } from '../src/services/tasks/task-automations';
 import { runInWorkspace } from '../src/workspace-context';
-import { taskFactory } from '../prisma/fixtures/factories';
+import { EMPTY_ARTICLE, taskFactory } from '../prisma/fixtures/factories';
 import { purgeWorkspace } from '../prisma/fixtures/purge';
 import { freshWorkspace, withDisposableUser } from './database';
 
 // The purge of a workspace before its demo data (`purgeWorkspace`) empties every table of the workspace: the task
-// rules, the saved and running timers, the sheets and their checklists, the stock, the shopping units included.
+// rules, the saved and running timers, the sheets and their checklists, the stock, the products, the shopping units included.
 
 /** Tables of the workspace the purge must empty, by their model. */
-const TABLES = ['taskAutomation', 'savedCountdown', 'sheetCategory', 'sheet', 'sheetItem', 'checklist', 'checklistItem', 'stockLocation', 'stockItem', 'stockLot', 'stockMovement', 'stockCount', 'shoppingUnit'] as const;
+const TABLES = ['taskAutomation', 'savedCountdown', 'sheetCategory', 'sheet', 'sheetItem', 'checklist', 'checklistItem', 'stockLocation', 'stockItem', 'stockLot', 'stockMovement', 'stockCount', 'shoppingProduct', 'shoppingUnit'] as const;
 
 describe('purge d’un espace', () => {
-  it('empties its rules, timers, sheets, checklists, stock and units', async () => {
+  it('empties its rules, timers, sheets, checklists, stock, products and units', async () => {
     const workspace = await freshWorkspace();
     // A user of the test alone, deleted at its end: the account that administers the app is never touched.
     await withDisposableUser('test-purge', async (account) => {
@@ -27,6 +27,7 @@ describe('purge d’un espace', () => {
         await savedCountdowns.create({ label: 'Thé', color: '#40c057', minutes: 4, ringtone: null });
         await startCountdown(account.id, { label: 'Thé', seconds: 240, workspaceId: workspace.id });
         const kg = await createUnit({ label: 'kg' });
+        await createProduct({ label: 'Farine', categoryId: null, storeId: null, ...EMPTY_ARTICLE, unitId: kg.id, missing: true });
         const category = await sheetCategories.create({ label: 'Recettes', color: '#fd7e14' });
         const sheet = await createSheet({ label: 'Crêpes', note: '', projectId: null, categoryIds: [category.id] });
         await addSheetItem(sheet.id, { productId: null, label: 'Farine', categoryId: null, quantity: 0.25, unitId: kg.id, note: null, consumable: false, perishable: false, storageId: null, memberIds: [], relationIds: [], optional: false });

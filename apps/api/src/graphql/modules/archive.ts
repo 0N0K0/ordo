@@ -52,7 +52,6 @@ const TYPES = [
   'TreasuryCounterparty',
   'TaskStatus',
   'DocumentStatus',
-  'ShoppingBaseList',
   'ShoppingCategory',
   'CalendarCategory',
   'ScheduleType',
